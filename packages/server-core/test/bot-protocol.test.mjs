@@ -225,6 +225,7 @@ test('5.8 invalidations carry only bot id/revision; revocation ends subscription
 			[
 				FEATURE_CAPABILITIES.bots,
 				FEATURE_CAPABILITIES.botSources,
+				FEATURE_CAPABILITIES.botSessionPages,
 				FEATURE_CAPABILITIES.botOrder,
 			].includes(capabilityOf(operation)),
 		);
@@ -485,4 +486,58 @@ test('file upload operations sniff content, enforce bounds and preserve authorit
 			upload(bytes, r.bot.id, { ...context, claims }),
 			(e) => e.code === 'forbidden',
 		);
+});
+
+test('a long session history lists while a running session changes between response pieces', async (t) => {
+	const r = await setup(t);
+	const composition = compose(r.service);
+	await composition.start();
+	t.after(() => composition.shutdown());
+	const { client, hello } = await connect(t, composition, {
+		clientId: 'writer',
+		authScope: 'write',
+	});
+	assert.ok(hello.capabilities.includes(FEATURE_CAPABILITIES.botSessionPages));
+	const snapshot = {
+		agentId: 'fake.agent',
+		modelId: null,
+		signIn: { kind: 'none' },
+		approvalMode: 'autonomous',
+		instructions: '',
+		context: 'c'.repeat(200 * 1024),
+	};
+	// Well over one 1 MiB response piece of runner output and context.
+	for (let n = 0; n < 12; n++) {
+		const s = r.sessions.create(r.bot.id, { kind: 'chat' }, snapshot);
+		r.sessions.runner(s.id, 'r'.repeat(250 * 1024));
+		r.sessions.patch(s.id, { state: 'completed', open: false, endedAt: 1 });
+	}
+	const live = r.sessions.create(r.bot.id, { kind: 'chat' }, snapshot);
+	r.sessions.patch(live.id, { state: 'running' });
+	// The running session moves after every piece read.
+	const transport = new TerminayClientFacade(client);
+	const changing = {
+		...transport,
+		queryWithBody: async (...args) => {
+			const answer = await transport.queryWithBody(...args);
+			r.sessions.runner(live.id, 'more ');
+			r.sessions.append(live.id, { kind: 'agent', text: 'streaming' });
+			r.sessions.patch(live.id, { durationMs: Math.random() * 1000 });
+			return answer;
+		},
+	};
+	const facade = new BotsClient(changing);
+	const page = await facade.sessionPage(r.bot.id, {}, { limit: 200 });
+	assert.equal(page.sessions[0].id, live.id);
+	let ids = page.sessions.map((s) => s.id);
+	for (let cursor = page.cursor; cursor !== null; ) {
+		const next = await facade.sessionPage(r.bot.id, {}, { cursor });
+		ids = [...ids, ...next.sessions.map((s) => s.id)];
+		cursor = next.cursor;
+	}
+	assert.equal(new Set(ids).size, 13);
+	assert.equal(ids.length, 13);
+	// A bundle without paged lists still reads the whole of a long history.
+	const legacy = await facade.sessions(r.bot.id);
+	assert.equal(legacy.length, 13);
 });

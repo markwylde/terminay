@@ -26,8 +26,8 @@ import {
 } from '@terminay/design-system';
 import type {
 	BotProfile,
-	BotSessionRecord,
 	BotSessionState,
+	BotSessionSummary,
 } from '@terminay/protocol';
 import { Square } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -35,7 +35,6 @@ import { BotPaneSeparator } from './BotPaneSeparator';
 import { PermissionPrompt } from './BotPermissionPrompt';
 import { BotTranscript } from './BotTranscript';
 import {
-	activeFirst,
 	backgroundWaitView,
 	FAILURE_KIND_LABELS,
 	newerCopy,
@@ -49,6 +48,14 @@ import {
 	shortAge,
 	startupSummary,
 } from './botsModel';
+import {
+	appendPage,
+	mergeHead,
+	readSessionPage,
+	SESSION_PAGE_SIZE,
+	SESSION_READ_MAX,
+	type SessionPageFilter,
+} from './sessionPages';
 import { foldTranscript } from './transcriptModel';
 import {
 	type BotPlaceInside,
@@ -143,7 +150,7 @@ const SessionRow = memo(function SessionRow({
 	);
 });
 
-function BackgroundWait({ record }: { record: BotSessionRecord }) {
+function BackgroundWait({ record }: { record: BotSessionSummary }) {
 	const view = backgroundWaitView(record);
 	if (!view) return null;
 	return (
@@ -207,7 +214,19 @@ export function BotSessionsPanel({
 	const [outcome, setOutcome] = useState<OutcomeFilter>('all');
 	const [search, setSearch] = useState('');
 	const [query, setQuery] = useState('');
-	const [list, setList] = useState<readonly BotSessionRecord[]>();
+	const [list, setList] = useState<readonly BotSessionSummary[]>();
+	// Where the next page starts; null once the last is loaded.
+	const [cursor, setCursor] = useState<string | null>(null);
+	const loaded = useRef<{
+		list: readonly BotSessionSummary[];
+		cursor: string | null;
+	}>({ list: [], cursor: null });
+	loaded.current = { list: list ?? [], cursor };
+	// Bumped by every read that starts the list over; a further page asked
+	// for before it is dropped.
+	const generation = useRef(0);
+	const [loadingMore, setLoadingMore] = useState(false);
+	const moreInFlight = useRef(false);
 	// The session the user chose, and the one shown while none is chosen:
 	// that stays shown while it is listed, even when it ends and moves down.
 	const [selected, setSelected] = useState<string>();
@@ -262,8 +281,9 @@ export function BotSessionsPanel({
 		inFlight: false,
 		dirty: false,
 	});
+	const pagesSupported = server.sessionPagesSupported === true;
 	const read = useCallback(
-		function read(filters: ListFilters) {
+		function read(filters: ListFilters, live = false) {
 			const state = reads.current;
 			clearTimeout(state.trailing);
 			state.trailing = undefined;
@@ -278,21 +298,34 @@ export function BotSessionsPanel({
 				state.dirty = false;
 				const wait = state.startedAt + LIVE_READ_MS - Date.now();
 				state.trailing = setTimeout(
-					() => read(latestFilters.current),
+					() => read(latestFilters.current, true),
 					Math.max(0, wait),
 				);
 			};
-			const { origin, outcome, query, triggerId, opened } = filters;
-			client
-				.sessions(botId, {
-					...(origin === 'all' ? {} : { origin }),
-					...(outcome === 'all' ? {} : { state: outcome }),
-					...(query === '' ? {} : { search: query }),
-					...(triggerId === undefined ? {} : { triggerId }),
-				})
-				.then((sessions) => {
+			// A live re-read reads again the rows already loaded, up to a bound;
+			// rows below that stay as they were read.
+			const held = loaded.current;
+			const limit = live
+				? Math.min(
+						Math.max(held.list.length, SESSION_PAGE_SIZE),
+						SESSION_READ_MAX,
+					)
+				: SESSION_PAGE_SIZE;
+			if (!live) generation.current += 1;
+			const started = generation.current;
+			readSessionPage(client, pagesSupported, botId, pageFilter(filters), {
+				limit,
+			})
+				.then((page) => {
 					if (sequence !== reads.current.sequence) return;
-					const next = activeFirst(listedSessions(sessions, origin, opened));
+					const keepTail =
+						live &&
+						started === generation.current &&
+						loaded.current.list.length > limit;
+					const next = keepTail
+						? mergeHead(loaded.current.list, page.sessions, limit)
+						: [...page.sessions];
+					setCursor(keepTail ? loaded.current.cursor : page.cursor);
 					setList(next);
 					setShown((held) =>
 						held !== undefined && next.some((s) => s.id === held)
@@ -308,15 +341,59 @@ export function BotSessionsPanel({
 					settled();
 				});
 		},
-		[client, botId],
+		[client, botId, pagesSupported],
 	);
 	useEffect(
 		() => () => {
 			clearTimeout(reads.current.trailing);
 			reads.current.sequence += 1;
+			generation.current += 1;
 		},
 		[],
 	);
+	// The next page, as the end of the loaded rows comes into view.
+	const loadMore = useCallback(() => {
+		const after = loaded.current.cursor;
+		if (after === null || moreInFlight.current) return;
+		moreInFlight.current = true;
+		setLoadingMore(true);
+		const started = generation.current;
+		readSessionPage(
+			client,
+			pagesSupported,
+			botId,
+			pageFilter(latestFilters.current),
+			{ limit: SESSION_PAGE_SIZE, cursor: after },
+		)
+			.then((page) => {
+				if (started !== generation.current) return;
+				setList((current) => appendPage(current ?? [], page.sessions));
+				setCursor(page.cursor);
+			})
+			.catch((cause: unknown) => {
+				if (started === generation.current) setError(refusalText(cause));
+			})
+			.finally(() => {
+				moreInFlight.current = false;
+				setLoadingMore(false);
+			});
+	}, [client, botId, pagesSupported]);
+	const rowsPane = useRef<HTMLDivElement>(null);
+	const sentinel = useRef<HTMLDivElement>(null);
+	const listLength = list?.length ?? 0;
+	// Rebuilt after every page, so a view still showing the end asks again.
+	useEffect(() => {
+		const target = sentinel.current;
+		if (!target || cursor === null || loadingMore) return;
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) loadMore();
+			},
+			{ root: rowsPane.current, rootMargin: '0px 0px 100% 0px' },
+		);
+		observer.observe(target);
+		return () => observer.disconnect();
+	}, [cursor, loadingMore, listLength, loadMore]);
 	const recent = server.sessions.get(bot.id);
 	const latestRecent = useRef(recent);
 	latestRecent.current = recent;
@@ -340,8 +417,12 @@ export function BotSessionsPanel({
 			return;
 		}
 		const wait = state.startedAt + LIVE_READ_MS - Date.now();
-		if (wait <= 0) read(latestFilters.current);
-		else state.trailing ??= setTimeout(() => read(latestFilters.current), wait);
+		if (wait <= 0) read(latestFilters.current, true);
+		else
+			state.trailing ??= setTimeout(
+				() => read(latestFilters.current, true),
+				wait,
+			);
 	}, [recent, read]);
 
 	const record =
@@ -402,7 +483,8 @@ export function BotSessionsPanel({
 						label="Search sessions"
 						value={search}
 						onChange={setSearch}
-						count={list?.length}
+						// Counted once every match is loaded.
+						count={cursor === null ? list?.length : undefined}
 						data={{ 'data-terminay-bot-sessions-search': 'true' }}
 					/>
 					<div className="bots-sfilters">
@@ -441,7 +523,7 @@ export function BotSessionsPanel({
 						/>
 					) : null}
 				</div>
-				<div className="bots-slist__rows tds-pane">
+				<div className="bots-slist__rows tds-pane" ref={rowsPane}>
 					{error ? <Banner role="alert" title={error} /> : null}
 					{list === undefined ? (
 						<Placeholder rows={4} two mark waitingFor="Loading sessions" />
@@ -468,14 +550,33 @@ export function BotSessionsPanel({
 							/>
 						)
 					) : (
-						rows.map((row) => (
-							<SessionRow
-								key={row.id}
-								{...row}
-								selected={row.id === record?.id}
-								onOpen={openRow}
-							/>
-						))
+						<>
+							{rows.map((row) => (
+								<SessionRow
+									key={row.id}
+									{...row}
+									selected={row.id === record?.id}
+									onOpen={openRow}
+								/>
+							))}
+							{cursor === null ? null : (
+								<div
+									ref={sentinel}
+									data-terminay-bot-sessions-more={
+										loadingMore ? 'loading' : 'waiting'
+									}
+								>
+									{loadingMore ? (
+										<Placeholder
+											rows={2}
+											two
+											mark
+											waitingFor="Loading older sessions"
+										/>
+									) : null}
+								</div>
+							)}
+						</>
 					)}
 				</div>
 			</div>
@@ -508,15 +609,30 @@ export function BotSessionsPanel({
 	);
 }
 
+/** What the server is asked for: every filter, and remember sessions only
+ * under the Remember origin filter or when opened by request. */
+function pageFilter(filters: ListFilters): SessionPageFilter {
+	const { origin, outcome, query, triggerId, opened } = filters;
+	return {
+		...(origin === 'all' ? {} : { origin }),
+		...(outcome === 'all' ? {} : { state: outcome }),
+		...(query === '' ? {} : { search: query }),
+		...(triggerId === undefined ? {} : { triggerId }),
+		...(origin === 'remember'
+			? {}
+			: { hideRemember: true, ...(opened ? { include: opened } : {}) }),
+	};
+}
+
 /**
  * The sessions a list shows: remember sessions only under the Remember
  * origin filter, or the one session opened by request.
  */
 export function listedSessions(
-	sessions: readonly BotSessionRecord[],
+	sessions: readonly BotSessionSummary[],
 	origin: OriginFilter,
 	opened?: string,
-): BotSessionRecord[] {
+): BotSessionSummary[] {
 	if (origin === 'remember') return [...sessions];
 	return sessions.filter(
 		(s) => s.origin.kind !== 'remember' || s.id === opened,
@@ -525,7 +641,7 @@ export function listedSessions(
 
 /** What a remember session recorded, as its detail says it. */
 export function rememberOutcome(
-	record: BotSessionRecord,
+	record: BotSessionSummary,
 ): Readonly<{ line?: string; text: string }> {
 	const marker = record.remember;
 	if (record.state === 'queued' || record.state === 'running')
@@ -557,7 +673,7 @@ function SessionDetail({
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
-	record: BotSessionRecord;
+	record: BotSessionSummary;
 	onOpenInChat: (sessionId: string) => void;
 	onOpenTriggers?: () => void;
 	onOpenMessage?: (messageId: string) => void;
@@ -611,7 +727,7 @@ function SessionDetail({
 				<Banner
 					title="The server restarted during this session"
 					detail={`Its execution commands were ended and its transcript is kept up to the last saved update.${
-						record.recoveryMayHaveLostUpdates
+						(session ?? record).recoveryMayHaveLostUpdates
 							? ' Some of the latest updates may be missing.'
 							: ''
 					}`}
@@ -833,9 +949,11 @@ function SessionDetail({
 					<details className="bots-runner" data-terminay-bot-runner="true">
 						<summary>Runner output</summary>
 						<Code>
-							{record.runnerOutput.length === 0
-								? 'No output.'
-								: record.runnerOutput}
+							{session === undefined
+								? 'Loading.'
+								: session.runnerOutput.length === 0
+									? 'No output.'
+									: session.runnerOutput}
 						</Code>
 					</details>
 				</Form>
@@ -849,7 +967,7 @@ function RememberOutcome({
 	messageId,
 	onOpenMessage,
 }: Readonly<{
-	record: BotSessionRecord;
+	record: BotSessionSummary;
 	messageId: string;
 	onOpenMessage?: (messageId: string) => void;
 }>) {

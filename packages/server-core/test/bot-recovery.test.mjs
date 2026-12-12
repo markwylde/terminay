@@ -54,7 +54,7 @@ test('confirmed deletion removes local records and messages during an engine out
  r.hooks.deletion={begin:(id,home)=>pending.begin(id,home,pin),cleanup:async()=>false};
  await assert.rejects(r.service.remove(r.bot.id,true,false),/confirmation/);
  const result=await r.service.remove(r.bot.id,true,true);assert.match(result.warning,/Removal is pending/);
- assert.equal(r.bots.list().length,0);assert.equal(r.sessions.list(r.bot.id).length,0);assert.equal(r.service.messages.list(r.bot.id).total,0);assert.equal(pending.list()[0].deleteHome,true);
+ assert.equal(r.bots.list().length,0);assert.equal([...r.sessions.each(r.bot.id)].length,0);assert.equal(r.service.messages.list(r.bot.id).total,0);assert.equal(pending.list()[0].deleteHome,true);
 });
 
 test('deletion settles local observations even when active process cleanup cannot reach the engine', {timeout:15000}, async t=>{
@@ -65,7 +65,7 @@ test('deletion settles local observations even when active process cleanup canno
  r.hooks.deletion={begin(){},cleanup:async()=>false};
  const result=await r.service.remove(r.bot.id,true,true);
  assert.match(result.warning,/Removal is pending/);assert.equal(r.bots.list().length,0);
- assert.equal(r.sessions.list(r.bot.id).length,0);
+ assert.equal([...r.sessions.each(r.bot.id)].length,0);
 });
 
 test('new messages and profile writes cannot restart work while confirmed deletion is pending', async t=>{

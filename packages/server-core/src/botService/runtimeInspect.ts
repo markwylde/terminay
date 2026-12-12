@@ -436,18 +436,21 @@ async function read(
 		case 'bots_sessions_list': {
 			if (a.activeOnly !== undefined && typeof a.activeOnly !== 'boolean')
 				throw new BotError('validation', 'activeOnly must be boolean');
-			const records = service.sessions
-				.list(bot.id)
-				.filter(
-					(r) =>
-						!a.activeOnly ||
-						['queued', 'running', 'needs-you'].includes(r.state),
-				)
-				.sort(
-					(x, y) =>
-						(y.runtime?.order ?? 0) - (x.runtime?.order ?? 0) ||
-						y.id.localeCompare(x.id),
-				);
+			// Only the rows this page can reach, from the index.
+			const window = messages.executionsWindow(
+				bot.id,
+				`inspect:${a.activeOnly ?? false}`,
+				cursor,
+				limit,
+			);
+			const records = service.sessions.byOrder(bot.id, {
+				activeOnly: a.activeOnly === true,
+				includeRemember: true,
+				through: window.through,
+				order: window.position,
+				afterId: window.afterId,
+				limit: window.count + 1,
+			});
 			// Size the redacted rows: replacement text can be longer than a token.
 			const rows = await Promise.all(
 				records.map((r) => sessionSummary(service, r, redact)),

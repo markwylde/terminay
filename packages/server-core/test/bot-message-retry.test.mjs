@@ -44,8 +44,7 @@ async function failedMessage(r, key = 'first') {
 	return sent.message;
 }
 const chatExecutions = (r, messageId) =>
-	r.sessions
-		.list(r.bot.id)
+	[...r.sessions.each(r.bot.id)]
 		.filter(
 			(s) => s.origin.kind === 'chat' && s.origin.messageId === messageId,
 		);
@@ -131,7 +130,7 @@ test('a late retry naming an earlier attempt, or a stale revision, is refused', 
 	const failed = await failedMessage(r);
 	failStarts(r);
 	await r.service.retryUserMessage(r.bot.id, failed.id, failed.revision, 1);
-	const before = r.sessions.list(r.bot.id).length;
+	const before = [...r.sessions.each(r.bot.id)].length;
 	await assert.rejects(
 		r.service.retryUserMessage(r.bot.id, failed.id, failed.revision, 1),
 		(e) => e.code === 'conflict',
@@ -145,7 +144,7 @@ test('a late retry naming an earlier attempt, or a stale revision, is refused', 
 		r.service.dismissDispatchFailure(r.bot.id, failed.id, failed.revision, 2),
 		(e) => e.code === 'conflict',
 	);
-	assert.equal(r.sessions.list(r.bot.id).length, before);
+	assert.equal([...r.sessions.each(r.bot.id)].length, before);
 	const current = r.service.messages.get(r.bot.id, failed.id);
 	assert.equal(current.dispatch.state, 'failed');
 	assert.equal(current.dispatch.dismissed, undefined);
@@ -263,7 +262,7 @@ test('restart reconciles a pending retry without starting more work', async (t) 
 					undefined,
 				);
 			}
-			const count = r.sessions.list(r.bot.id).length;
+			const count = [...r.sessions.each(r.bot.id)].length;
 			await r.service.reconcile();
 			const after = r.service.messages.get(r.bot.id, failed.id).dispatch;
 			assert.equal(after.attempt, 2);
@@ -274,7 +273,7 @@ test('restart reconciles a pending retry without starting more work', async (t) 
 				assert.equal(after.state, 'failed');
 				assert.match(after.error, /Retry it/);
 			}
-			assert.equal(r.sessions.list(r.bot.id).length, count);
+			assert.equal([...r.sessions.each(r.bot.id)].length, count);
 		});
 	}
 });

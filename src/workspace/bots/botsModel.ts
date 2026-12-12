@@ -16,8 +16,8 @@ import type {
 	BotOtherBots,
 	BotPermission,
 	BotProfile,
-	BotSessionRecord,
 	BotSessionState,
+	BotSessionSummary,
 } from '@terminay/protocol';
 import {
 	BOT_MESSAGE_UPLOAD_LIMITS,
@@ -81,7 +81,7 @@ export type BotEntry = Readonly<{
 	serverLabel: string;
 	bot: BotProfile;
 	/** Newest first. */
-	sessions: readonly BotSessionRecord[];
+	sessions: readonly BotSessionSummary[];
 	environment: BotEnvironmentSummary;
 	/** The agent's display name, once the server's agent list has loaded. */
 	agentName?: string;
@@ -97,15 +97,15 @@ const LIVE_STATES: ReadonlySet<BotSessionState> = new Set(['running']);
  * the Sessions tab lists it, under its own filter.
  */
 export function isRememberSession(
-	session: Pick<BotSessionRecord, 'origin'>,
+	session: Pick<BotSessionSummary, 'origin'>,
 ): boolean {
 	return session.origin.kind === 'remember';
 }
 
 /** The sessions a bot's foreground views show: all but remember executions. */
 export function foregroundSessions(
-	sessions: readonly BotSessionRecord[],
-): BotSessionRecord[] {
+	sessions: readonly BotSessionSummary[],
+): BotSessionSummary[] {
 	return sessions.filter((s) => !isRememberSession(s));
 }
 
@@ -130,7 +130,7 @@ export function botAgentRemember(
  * down is stopped, and otherwise idle.
  */
 export function botActivity(
-	all: readonly BotSessionRecord[],
+	all: readonly BotSessionSummary[],
 	environment: BotEnvironmentSummary,
 ): BotActivity {
 	const sessions = foregroundSessions(all);
@@ -346,7 +346,7 @@ export const OTHER_BOTS_MENTION_NOTE =
 	"Whatever the level, a bot you @mention in another bot's channel can read that one thread and reply in it once.";
 
 /** How many failures a failure investigation covers, listed or only counted. */
-function failureCount(origin: BotSessionRecord['origin']): number {
+function failureCount(origin: BotSessionSummary['origin']): number {
 	return origin.kind === 'failure'
 		? origin.failures.length + origin.overflow
 		: 0;
@@ -358,7 +358,7 @@ function failureCount(origin: BotSessionRecord['origin']): number {
  */
 export function startupSummary(
 	session: Pick<
-		BotSessionRecord,
+		BotSessionSummary,
 		| 'attempts'
 		| 'retryLimit'
 		| 'retryAt'
@@ -408,7 +408,7 @@ export type BackgroundWaitView = Readonly<{
  * it never waited on background work.
  */
 export function backgroundWaitView(
-	session: Pick<BotSessionRecord, 'backgroundWait' | 'state'>,
+	session: Pick<BotSessionSummary, 'backgroundWait' | 'state'>,
 	formatTime: (at: number) => string = (at) =>
 		new Date(at).toLocaleTimeString(undefined, {
 			hour: '2-digit',
@@ -452,7 +452,7 @@ export function backgroundWaitView(
 }
 /** What the bot judged about a problem, as Sessions says it. */
 export const OUTCOME_LABELS: Readonly<
-	Record<NonNullable<BotSessionRecord['outcome']>['disposition'], string>
+	Record<NonNullable<BotSessionSummary['outcome']>['disposition'], string>
 > = {
 	'outside-control': 'Outside the bot’s control',
 	'needs-human': 'Needs you',
@@ -460,7 +460,7 @@ export const OUTCOME_LABELS: Readonly<
 };
 
 /** A session's title: its trigger's name, a failure investigation, or the chat's first words. */
-export function sessionTitle(session: BotSessionRecord): string {
+export function sessionTitle(session: BotSessionSummary): string {
 	if (session.origin.kind === 'failure') {
 		const n = failureCount(session.origin);
 		return n > 1
@@ -477,7 +477,7 @@ export function sessionTitle(session: BotSessionRecord): string {
 	return 'Chat';
 }
 
-export type SessionOrigin = BotSessionRecord['origin']['kind'];
+export type SessionOrigin = BotSessionSummary['origin']['kind'];
 export type SessionOriginFilter = 'all' | SessionOrigin;
 /** The Sessions origin filter, in menu order. */
 export const SESSION_ORIGIN_FILTER_LABELS: Readonly<
@@ -503,7 +503,9 @@ export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
 	mention: 'Mention',
 };
 /** What started a session, as its detail view says it. */
-export function sessionOriginLabel(origin: BotSessionRecord['origin']): string {
+export function sessionOriginLabel(
+	origin: BotSessionSummary['origin'],
+): string {
 	switch (origin.kind) {
 		case 'chat':
 			return 'Chat';
@@ -584,11 +586,11 @@ const ACTIVE_SESSION_STATES: ReadonlySet<BotSessionState> = new Set([
 ]);
 
 /** Whether a session is live: queued, running, or waiting on the user. */
-export function isActiveSession(session: BotSessionRecord): boolean {
+export function isActiveSession(session: BotSessionSummary): boolean {
 	return ACTIVE_SESSION_STATES.has(session.state);
 }
 
-const newestFirst = (a: BotSessionRecord, b: BotSessionRecord) =>
+const newestFirst = (a: BotSessionSummary, b: BotSessionSummary) =>
 	b.startedAt - a.startedAt;
 
 /**
@@ -596,8 +598,8 @@ const newestFirst = (a: BotSessionRecord, b: BotSessionRecord) =>
  * rest, each group newest first. A new array; nothing is left out.
  */
 export function activeFirst(
-	sessions: readonly BotSessionRecord[],
-): BotSessionRecord[] {
+	sessions: readonly BotSessionSummary[],
+): BotSessionSummary[] {
 	const sorted = [...sessions].sort(newestFirst);
 	return [
 		...sorted.filter(isActiveSession),
@@ -611,11 +613,11 @@ export function activeFirst(
  * bot's own copy, which moves with every update.
  */
 export function newerCopy(
-	live: BotSessionRecord | undefined,
-	listed: BotSessionRecord,
-): BotSessionRecord {
+	live: BotSessionSummary | undefined,
+	listed: BotSessionSummary,
+): BotSessionSummary {
 	if (live === undefined) return listed;
-	const ended = (s: BotSessionRecord) => (isActiveSession(s) ? 0 : 1);
+	const ended = (s: BotSessionSummary) => (isActiveSession(s) ? 0 : 1);
 	if (ended(live) !== ended(listed))
 		return ended(live) > ended(listed) ? live : listed;
 	return listed.transcriptBytes > live.transcriptBytes ? listed : live;
@@ -626,9 +628,9 @@ export function newerCopy(
  * ones, each group newest first, then cut to `limit`.
  */
 export function recentSessions(
-	sessions: readonly BotSessionRecord[],
+	sessions: readonly BotSessionSummary[],
 	limit: number,
-): BotSessionRecord[] {
+): BotSessionSummary[] {
 	return activeFirst(foregroundSessions(sessions)).slice(0, limit);
 }
 
@@ -639,9 +641,9 @@ export function recentSessions(
  * a place from its other sessions; the Sessions tab reads them itself.
  */
 export function retainRecentSessions(
-	sessions: readonly BotSessionRecord[],
+	sessions: readonly BotSessionSummary[],
 	limit: number,
-): BotSessionRecord[] {
+): BotSessionSummary[] {
 	return foregroundSessions(sessions)
 		.sort(newestFirst)
 		.filter((s, index) => index < limit || isActiveSession(s));

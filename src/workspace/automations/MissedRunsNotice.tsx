@@ -17,7 +17,7 @@ import {
 	Row,
 } from '@terminay/design-system';
 import { useState } from 'react';
-import { refusalMessage } from './automationsModel';
+import { automationsOnShow, refusalMessage } from './automationsModel';
 import type { ServerAutomations } from './useServerAutomations';
 import './automations.css';
 
@@ -29,7 +29,7 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 	const servers = [...automations.values()].filter(
-		(server) => server.status === 'ready' && server.missed.length > 0,
+		(server) => automationsOnShow(server) && server.missed.length > 0,
 	);
 	if (servers.length === 0) return null;
 	const namesServers = automations.size > 1;

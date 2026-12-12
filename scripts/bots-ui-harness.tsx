@@ -33,7 +33,7 @@ import type {
 	ServerBots,
 } from '../src/workspace/bots/useServerBots';
 
-type Call = { op: string; args: unknown[] };
+type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
 	/** How far this device has read each bot's chat, as Chat left it. */
@@ -63,6 +63,8 @@ type Scenario = {
 	 * the server does; by default it applies only the origin filter.
 	 */
 	filterSessions?: boolean;
+	/** The fake server pages sessions (`bots.sessions.page.v1`). */
+	sessionPages?: boolean;
 	/** Triggers listed after the fixed `tr1`. */
 	/** The bot has no triggers at all. */
 	noTriggers?: boolean;
@@ -123,11 +125,15 @@ declare global {
 			setTranscript: (sessionId: string, updates: unknown[]) => void;
 			setVisible: (visible: boolean) => void;
 			switchServer: (serverId: string) => void;
+			/** The same server over a new connection: new client identities. */
+			reconnect: () => void;
 			releaseEngineStatus: () => void;
 			/** The watched environment state changes, as a projection would. */
 			setEnvironment: (botId: string, state: string) => void;
 		};
 		__older: OlderControl;
+		/** While set, a thread's first page waits for this promise. */
+		__holdThreadList?: Promise<void>;
 		/** What the fake server's bookmarks are now. */
 		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
@@ -760,6 +766,43 @@ const client = {
 					: reject(new Error(hold.refuse));
 		});
 	}),
+	// Pages of the active-first list; the cursor is the next row's index.
+	sessionPage: record('sessionPage', (botId, filter, page) => {
+		const f = (filter ?? {}) as {
+			origin?: string;
+			state?: string;
+			triggerId?: string;
+			hideRemember?: boolean;
+			include?: string;
+		};
+		const { limit = 50, cursor } = (page ?? {}) as {
+			limit?: number;
+			cursor?: string;
+		};
+		const active = new Set(['queued', 'running', 'needs-you']);
+		const rows = (sessionsNow.get(String(botId)) ?? [])
+			.filter(
+				(s) =>
+					(f.origin === undefined || s.origin.kind === f.origin) &&
+					(f.state === undefined || s.state === f.state) &&
+					(f.triggerId === undefined ||
+						(s.origin as { triggerId?: string }).triggerId === f.triggerId) &&
+					(!f.hideRemember ||
+						s.origin.kind !== 'remember' ||
+						s.id === f.include),
+			)
+			.sort(
+				(a, b) =>
+					Number(active.has(b.state)) - Number(active.has(a.state)) ||
+					b.startedAt - a.startedAt,
+			);
+		const from = cursor === undefined ? 0 : Number(cursor);
+		const to = from + limit;
+		return {
+			sessions: structuredClone(rows.slice(from, to)),
+			cursor: to < rows.length ? String(to) : null,
+		};
+	}),
 	session: record('session', (botId, id) => session(String(botId), String(id))),
 	send: record('send', (botId) => {
 		if (scenario.sendRefusal) throw new Error(scenario.sendRefusal);
@@ -981,7 +1024,10 @@ const environment = {
 
 // Keep the transport stable between projection updates, as a real connection is.
 let releaseEngineStatus = () => {};
+/** Which connection a command went through, counted from 1. */
+let connectionCount = 0;
 function serverConnection(serverId: string, holdStatus = false) {
+	const via = ++connectionCount;
 	const gate = holdStatus
 		? new Promise<void>((resolve) => {
 				releaseEngineStatus = resolve;
@@ -993,12 +1039,19 @@ function serverConnection(serverId: string, holdStatus = false) {
 			...transport,
 			query: async (...args: Parameters<typeof transport.query>) => {
 				if (args[0] === 'bots.engine.status') await gate;
+				if (
+					args[0] === 'bots.messages.list' &&
+					(args[1] as { threadId?: string } | undefined)?.threadId &&
+					window.__holdThreadList
+				)
+					await window.__holdThreadList;
 				return transport.query(...args);
 			},
 			command: async (...args: Parameters<typeof transport.command>) => {
 				window.__calls.push({
 					op: 'server.command',
 					args: [serverId, ...args],
+					via,
 				});
 				return transport.command(...args);
 			},
@@ -1019,6 +1072,7 @@ function makeServer(
 		status: 'ready',
 		revision,
 		...(scenario.bookmarks ? { bookmarksSupported: true } : {}),
+		...(scenario.sessionPages ? { sessionPagesSupported: true } : {}),
 		bots: scenario.bots,
 		...(scenario.botsLoaded ? { loadedAt: 1 } : {}),
 		sessions,
@@ -1042,7 +1096,9 @@ function Harness() {
 	const [revision, setRevision] = useState(1);
 	const [visible, setVisible] = useState(true);
 	const [tabView, setTabView] = useState<BotTabView>('chat');
-	const [connection, setConnection] = useState(() => serverConnection('local'));
+	const [connection, setConnection] = useState<
+		ReturnType<typeof serverConnection> & { client?: typeof client }
+	>(() => serverConnection('local'));
 	window.__harness = {
 		setSessions: (botId, next) => {
 			sessionsNow = new Map(sessionsNow).set(botId, next);
@@ -1054,6 +1110,11 @@ function Harness() {
 		},
 		setVisible,
 		switchServer: (id) => setConnection(serverConnection(id, true)),
+		reconnect: () =>
+			setConnection((current) => ({
+				...serverConnection(current.serverId),
+				client: { ...client },
+			})),
 		releaseEngineStatus: () => releaseEngineStatus(),
 		setEnvironment: (botId, state) => {
 			scenario.environments = { ...scenario.environments, [botId]: state };

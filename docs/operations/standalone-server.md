@@ -1422,6 +1422,16 @@ the file and its `.previous` aside, for example
 It creates the store empty. Keep the moved files until you no longer need
 them for diagnosis.
 
+The bot sessions directory also holds `index.sqlite`, an index of the
+session directories beside it (ADR-0200). The session directories are the
+record; the index is rebuilt from them. A corrupt index is set aside as
+`index.sqlite.corrupt-<timestamp>` and rebuilt on its own. After the same
+data root has been run by a server older than this index, the index no longer
+matches the directories: stop the server, delete `index.sqlite` and its
+`-wal` and `-shm` files, and start it. The first start after that, like the
+first start of a version with the index, reads every session directory once
+before bots are ready.
+
 For incident diagnostics, collect:
 
 1. `terminay-server --status` output;

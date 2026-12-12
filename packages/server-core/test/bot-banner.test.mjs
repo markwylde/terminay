@@ -500,7 +500,7 @@ test('a banner action posts its message as the user, starts a session, and is no
 	});
 	assert.ok(message.dispatch.executionId, `a session started for it: ${JSON.stringify(message.dispatch)}`);
 	assert.equal(
-		s.sessions.list(b.id, { origin: 'remember' }).length,
+		[...s.sessions.each(b.id, { origin: 'remember' })].length,
 		0,
 		'no remember execution for a banner action',
 	);

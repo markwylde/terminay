@@ -5,6 +5,7 @@ import type {
 	BotEnvironmentOverview,
 	BotProfile,
 	BotSessionRecord,
+	BotSessionSummary,
 } from '@terminay/protocol';
 import {
 	acceptChatFiles,
@@ -104,7 +105,7 @@ const session = (
 
 const entry = (
 	name: string,
-	sessions: BotSessionRecord[],
+	sessions: BotSessionSummary[],
 	environment: BotEntry['environment'] = 'running',
 ): BotEntry => ({
 	serverId: 'local',
@@ -498,10 +499,10 @@ test('startup attempts read as plain words', () => {
 
 const at = (
 	id: string,
-	state: BotSessionRecord['state'],
+	state: BotSessionSummary['state'],
 	startedAt: number,
-): BotSessionRecord => session(id, state, { startedAt });
-const ids = (list: readonly BotSessionRecord[]) => list.map((s) => s.id);
+): BotSessionSummary => session(id, state, { startedAt });
+const ids = (list: readonly BotSessionSummary[]) => list.map((s) => s.id);
 
 test('queued, running and needs you are active; every other state is not', () => {
 	for (const state of ['queued', 'running', 'needs-you'] as const)
@@ -590,7 +591,7 @@ test('the Sessions list order puts every active session first, each group newest
 		{
 			...at('remembered', 'running', 250),
 			origin: { kind: 'remember', messageId: 'm' },
-		} as BotSessionRecord,
+		} as BotSessionSummary,
 		at('done-4', 'stopped', 100),
 	];
 	const before = ids(input);

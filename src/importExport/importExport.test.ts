@@ -574,6 +574,9 @@ const automationInShell = (id: string, shellProfileId: string): Automation => ({
 	settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 0 },
 });
 
+// @covers server-import-export: Built-in shell profile references bind by name on the target
+// @covers server-import-export: Bundles with built-in shell profile references are version 2
+// @covers server-import-export: An unresolvable built-in shell profile blocks review
 test('bundle: an automation in a discovered shell exports, imports and binds by name on the target (#1068)', async () => {
 	const local = fakeServer({
 		builtInProfiles: [{ id: 'profile:discovered:zsh', name: 'zsh', kind: 'discovered' }],
@@ -610,6 +613,7 @@ test('bundle: an automation in a discovered shell exports, imports and binds by 
 	assert.match(blocked.targets[0].nodes[0].blockedReason ?? '', /zsh/);
 });
 
+// @covers server-import-export: Forbidden fields are structural
 test('bundle: user-keyed maps may hold keys named id, revision or cursor (#1068)', async () => {
 	const local = fakeServer({
 		macros: [{ ...macro('m', 'Deploy'), fields: [{ id: 'f1', name: 'id', label: 'Id', default: '' }] }],
@@ -629,6 +633,9 @@ test('bundle: user-keyed maps may hold keys named id, revision or cursor (#1068)
 	assert.throws(() => validatePortable({ kind: 'automation', name: 'x', content: { enabled: false, trigger: { kind: 'manual' }, action: { kind: 'runCommand', command: '', shellProfile: 'Fish', builtInShellProfile: 'zsh' }, settings: {} } }), /two shell profiles/);
 });
 
+// @covers server-import-export: An unresolvable built-in shell profile blocks review
+// @covers server-import-export: Review warns about an unavailable built-in shell
+// @covers server-import-export: Built-in shell profile references bind by name on the target
 test('built-in shell profiles: System default, case folding, duplicates, custom isolation, unreadable (#1068)', async () => {
 	const builtInOn = (id: string, name: string, kind: 'system' | 'discovered' = 'discovered') => ({ id, name, kind });
 	const local = fakeServer({

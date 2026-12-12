@@ -1635,11 +1635,46 @@ export class BotMessageStore extends EventEmitter {
 			throw new BotError('validation', 'Page limit must be 1..25');
 		return value;
 	}
+	/**
+	 * Where an executions page starts, and how many rows it takes: what a
+	 * caller needs to read only the rows the page can reach.
+	 */
+	executionsWindow(
+		botId: string,
+		filter: string,
+		cursor?: string,
+		limit?: number,
+	): { through: number; position: number; afterId?: string; count: number } {
+		const s = this.state(botId);
+		const c: Cursor = cursor
+			? this.decode(botId, cursor, 'executions', filter)
+			: {
+					botId,
+					epoch: s.epoch,
+					kind: 'executions',
+					filter,
+					through: s.sequence,
+					position: Number.MAX_SAFE_INTEGER,
+				};
+		return {
+			through: c.through,
+			position: c.position,
+			afterId: c.afterId,
+			count: this.limit(limit),
+		};
+	}
 	pageRecords<T>(
 		botId: string,
 		kind: string,
 		filter: string,
-		records: readonly T[],
+		/** The rows, or, for executions, the rows a cursor can still reach:
+		 * at least `count + 1` of them when there are more. */
+		source:
+			| readonly T[]
+			| ((
+					cursor: Readonly<Pick<Cursor, 'through' | 'position' | 'afterId'>>,
+					count: number,
+				) => readonly T[]),
 		cursor?: string,
 		limit?: number,
 	): { items: T[]; nextCursor: string | null; truncated: boolean } {
@@ -1655,6 +1690,7 @@ export class BotMessageStore extends EventEmitter {
 					through: s.sequence,
 					position: kind === 'executions' ? Number.MAX_SAFE_INTEGER : 0,
 				};
+		const records = typeof source === 'function' ? source(c, count) : source;
 		const rows =
 			kind === 'executions'
 				? records.filter((row) => {

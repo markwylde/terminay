@@ -86,6 +86,7 @@ import { AutomationTerminalView } from './AutomationTerminalView';
 import { ExitedAutomationTerminalView } from './ExitedAutomationTerminalView';
 import {
 	ACTION_LABELS,
+	AUTOMATIONS_FEATURE,
 	type AutomationForm,
 	type AutomationServerCandidate,
 	type AutomationSpaceTerminal,
@@ -763,8 +764,25 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 	const compact = useCompactHome();
 	const [compactTab, setCompactTab] = useState<AutomationsCompactTab>('all');
 	const selection = useMemo(
-		() => selectAutomationServer(servers, requestedServer, workingServerId),
-		[requestedServer, servers, workingServerId],
+		() =>
+			selectAutomationServer(
+				// A server between connections whose automations are still held
+				// stays a choice, so the list keeps them on show (#1063).
+				servers.map((candidate) =>
+					candidate.usable ||
+					candidate.serverId === undefined ||
+					!automations.has(candidate.serverId)
+						? candidate
+						: {
+								...candidate,
+								usable: true,
+								capabilities: [AUTOMATIONS_FEATURE],
+							},
+				),
+				requestedServer,
+				workingServerId,
+			),
+		[automations, requestedServer, servers, workingServerId],
 	);
 	const serverId = selection.selected?.serverId;
 	const server = servers.find((candidate) => candidate.serverId === serverId);
@@ -1641,13 +1659,16 @@ export function AutomationRunPanel({
 	Readonly<{ serverId: string; automationId: string; runId: string }>) {
 	const { now } = shared;
 	const binding = useBinding(shared, serverId, host);
-	const ready = binding.state === 'ready' ? binding : undefined;
+	// Runs not yet read are unknown, not empty: until a runs read answers, the
+	// tab waits rather than judging its run removed.
+	const ready =
+		binding.state === 'ready' && binding.data.runsLoaded ? binding : undefined;
 	const { space } = useAutomationSpace(ready?.context);
 	const { errorBanner, perform } = useActionError();
 
-	const automation = ready?.data.automations.find(
-		(candidate) => candidate.id === automationId,
-	);
+	const automation = (
+		binding.state === 'ready' ? binding.data : undefined
+	)?.automations.find((candidate) => candidate.id === automationId);
 	const run = ready?.data.runs.find((candidate) => candidate.runId === runId);
 	const terminals = useMemo(
 		() =>
@@ -1672,21 +1693,32 @@ export function AutomationRunPanel({
 		'the run was removed',
 	);
 
-	if (ready === undefined)
+	if (binding.state !== 'ready')
 		return <BindingPlaceholder binding={binding} host={host} title="Run" />;
-	if (run === undefined)
+	if (ready === undefined || run === undefined) {
+		const runsError = ready === undefined ? binding.data.runsError : undefined;
 		return (
 			<AutomationPage
 				title={name}
 				{...(host.compact ? { onBack: host.requestClose } : {})}
 			>
 				<Body>
-					<CardNote label="Run">
-						<Placeholder two waitingFor="Loading this run" />
-					</CardNote>
+					{runsError === undefined ? (
+						<CardNote label="Run">
+							<Placeholder two waitingFor="Loading this run" />
+						</CardNote>
+					) : (
+						<Banner
+							role="alert"
+							title="This server’s runs could not be read"
+							detail={runsError}
+							action={{ label: 'Try again', onPress: binding.data.refresh }}
+						/>
+					)}
 				</Body>
 			</AutomationPage>
 		);
+	}
 
 	const server = serverNote(shared, serverId);
 	return (

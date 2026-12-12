@@ -530,7 +530,7 @@ test('runtime trigger preview, Run now and scheduled firing use the shared sched
 	await r.time.advance(start + MINUTE, r.engine);
 	assert.equal(r.bots.trigger(r.bot.id, created.trigger.id).enabled, false);
 	assert.equal(
-		r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'trigger').length,
+		[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'trigger').length,
 		1,
 	);
 	assert.ok(
@@ -660,8 +660,7 @@ test('a bot write survives unrelated work and yields to a user edit', async (t) 
 	});
 	const before = r.bots.revision;
 	await r.time.advance(start + 5 * MINUTE, r.engine);
-	const fired = r.sessions
-		.list(r.bot.id)
+	const fired = [...r.sessions.each(r.bot.id)]
 		.find((s) => s.origin.kind === 'trigger');
 	await finish(r, fired.id);
 	r.triggers.create(other.id, draft());
@@ -1106,7 +1105,7 @@ test('6.1 idle trigger starts a new session through send; disabled trigger never
 	);
 	await r.time.advance(start + MINUTE, r.engine);
 	assert.equal(sent.length, 1);
-	const session = r.sessions.list(r.bot.id)[0];
+	const session = [...r.sessions.each(r.bot.id)][0];
 	assert.equal(session.origin.kind, 'trigger');
 	assert.equal(session.origin.triggerId, trigger.id);
 	assert.ok(r.turns[0].text.includes(trigger.prompt));
@@ -1172,7 +1171,7 @@ test('distinct firings from one busy trigger wait instead of being skipped and r
 		r.triggers.observations
 			.pending(r.bot.id)
 			.filter(
-				(e) => !r.sessions.list(r.bot.id).some((s) => s.id === e.sessionId),
+				(e) => ![...r.sessions.each(r.bot.id)].some((s) => s.id === e.sessionId),
 			).length,
 		1,
 	);
@@ -1183,7 +1182,7 @@ test('distinct firings from one busy trigger wait instead of being skipped and r
 		r.triggers.observations
 			.pending(r.bot.id)
 			.filter(
-				(e) => !r.sessions.list(r.bot.id).some((s) => s.id === e.sessionId),
+				(e) => ![...r.sessions.each(r.bot.id)].some((s) => s.id === e.sessionId),
 			).length,
 		0,
 	);
@@ -1479,7 +1478,7 @@ test('project events are refused for new triggers and do not subscribe bots to w
 			),
 		/unsupported/,
 	);
-	assert.equal(r.sessions.list(r.bot.id).length, 0);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 0);
 	const condition = {
 		kind: 'files',
 		path: '/home/bot/watch',
@@ -1647,8 +1646,7 @@ test('restart restores queued accepted events with the same session and skips on
 	const restored = firings.find((f) => f.id === pending.id);
 	assert.equal(restored.sessionId, pending.sessionId);
 	assert.equal(
-		second.sessions
-			.list(second.bot.id)
+		[...second.sessions.each(second.bot.id)]
 			.filter((s) => s.id === pending.sessionId).length,
 		1,
 	);
@@ -1708,15 +1706,15 @@ test('generic command checks do not wake AI on nonmatches; tests leave memory un
 	assert.equal(r.turns.length, 0);
 	await r.triggers.runNow(r.bot.id, trigger.id);
 	await flush();
-	assert.equal(r.sessions.list(r.bot.id).length, 2);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 2);
 	assert.equal(r.triggers.memory(r.bot.id, trigger.id).total, 2);
 	await r.time.advance(start + MINUTE, r.engine);
 	await flush();
-	assert.equal(r.sessions.list(r.bot.id).length, 2);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 2);
 	items = [{ id: 1 }, { id: 3 }];
 	await r.time.advance(start + 2 * MINUTE, r.engine);
 	await flush();
-	assert.equal(r.sessions.list(r.bot.id).length, 3);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 3);
 	assert.ok(calls.every((c) => c.botId === r.bot.id));
 	assert.equal(
 		r.triggers.list(r.bot.id).triggers[0].health.lastSuccess,
@@ -1833,11 +1831,11 @@ test('a source disabled during asynchronous redaction cannot accept a late resul
 	await work;
 	await r.triggers.idle();
 	assert.equal(r.triggers.memory(r.bot.id, trigger.id).total, 0);
-	assert.equal(r.sessions.list(r.bot.id).length, 0);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 0);
 	r.service.redactMessage = original;
 	await r.triggers.runNow(r.bot.id, trigger.id);
 	await flush();
-	assert.equal(r.sessions.list(r.bot.id).length, 1);
+	assert.equal([...r.sessions.each(r.bot.id)].length, 1);
 	assert.equal(r.bots.trigger(r.bot.id, trigger.id).enabled, false);
 });
 
@@ -1979,7 +1977,7 @@ test('a firing that cannot start records the structured cause on the firing and 
 });
 
 const investigations = (r) =>
-	r.sessions.list(r.bot.id).filter((s) => s.origin.kind === 'failure');
+	[...r.sessions.each(r.bot.id)].filter((s) => s.origin.kind === 'failure');
 async function settle(r) {
 	for (let i = 0; i < 5; i++) {
 		await r.service.failureFollowUps.idle(r.bot.id);
@@ -2323,8 +2321,7 @@ test('a failed trigger execution wakes the bot once, naming the execution and tr
 	const trigger = r.triggers.create(r.bot.id, draft());
 	await r.time.advance(start + 5 * MINUTE, r.engine);
 	await flush();
-	const run = r.sessions
-		.list(r.bot.id)
+	const run = [...r.sessions.each(r.bot.id)]
 		.find((s) => s.origin.kind === 'trigger');
 	r.sessions.patch(run.id, {
 		state: 'failed',
@@ -2342,8 +2339,7 @@ test('a failed trigger execution wakes the bot once, naming the execution and tr
 });
 
 const triggerRuns = (r) =>
-	r.sessions
-		.list(r.bot.id)
+	[...r.sessions.each(r.bot.id)]
 		.filter((s) => s.origin.kind === 'trigger')
 		.sort((a, b) => a.startedAt - b.startedAt);
 const captureErrors = (t) => {

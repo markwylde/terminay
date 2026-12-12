@@ -65,6 +65,23 @@ export function supportsAutomations(
 }
 
 /**
+ * Whether a server's automations are on show: read and current, or carried
+ * over while a reconnect reads them again (#1063). A failed read shows its
+ * own stale notice instead.
+ */
+export function automationsOnShow(
+	server: Readonly<{
+		status: 'loading' | 'ready' | 'error';
+		loadedAt?: number;
+	}>,
+): boolean {
+	return (
+		server.status === 'ready' ||
+		(server.status === 'loading' && server.loadedAt !== undefined)
+	);
+}
+
+/**
  * Which server the section shows: the one a person chose, else the one the
  * window is working in, else the first that serves automations. Automations
  * are per server and never merged, so exactly one is shown. Another per-server

@@ -57,29 +57,29 @@ function setup(t) {
 test('the trigger filter lists a trigger’s firings and Run now sessions, newest first', (t) => {
 	const { sessions, ids } = setup(t);
 	assert.deepEqual(
-		sessions.list(BOT, { triggerId: A }).map((s) => s.id),
+		[...sessions.each(BOT, { triggerId: A })].map((s) => s.id),
 		[ids.aRunNow, ids.aFired],
 	);
 	assert.deepEqual(
-		sessions.list(BOT, { triggerId: B }).map((s) => s.id),
+		[...sessions.each(BOT, { triggerId: B })].map((s) => s.id),
 		[ids.b],
 	);
-	assert.equal(sessions.list(BOT).length, 4);
+	assert.equal([...sessions.each(BOT)].length, 4);
 });
 
 test('the trigger filter combines with the origin filter', (t) => {
 	const { sessions, ids } = setup(t);
 	assert.deepEqual(
-		sessions.list(BOT, { triggerId: A, origin: 'run-now' }).map((s) => s.id),
+		[...sessions.each(BOT, { triggerId: A, origin: 'run-now' })].map((s) => s.id),
 		[ids.aRunNow],
 	);
-	assert.deepEqual(sessions.list(BOT, { triggerId: A, origin: 'chat' }), []);
+	assert.deepEqual([...sessions.each(BOT, { triggerId: A, origin: 'chat' })], []);
 });
 
 test('an id no session of the bot records returns no sessions', (t) => {
 	const { sessions } = setup(t);
-	assert.deepEqual(sessions.list(BOT, { triggerId: 'trigger-gone' }), []);
-	assert.deepEqual(sessions.list(BOT, { triggerId: 'trigger-o' }), []);
+	assert.deepEqual([...sessions.each(BOT, { triggerId: 'trigger-gone' })], []);
+	assert.deepEqual([...sessions.each(BOT, { triggerId: 'trigger-o' })], []);
 });
 
 test('the bots.sessions query filters by trigger only within the requested bot', async (t) => {

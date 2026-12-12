@@ -9,7 +9,9 @@ import {
 	type BotProfile,
 	type BotQueue,
 	type BotSession,
+	type BotSessionPage,
 	type BotSessionRecord,
+	type BotSessionSummary,
 	type BotTrigger,
 	type BotTriggerDraft,
 	type BotTriggerFiring,
@@ -102,6 +104,21 @@ export function botMemoryListing(value: unknown): BotMemoryListing {
 		index: r.index,
 		memories: r.memories,
 	}) as unknown as BotMemoryListing;
+}
+/** A list row: a record without runner output, runtime or full snapshot. */
+function sessionSummary(value: unknown): BotSessionSummary {
+	const r = record(value);
+	if (
+		typeof r.id !== 'string' ||
+		!/^[a-z0-9]{24}$/.test(r.id) ||
+		typeof r.botId !== 'string' ||
+		typeof r.state !== 'string' ||
+		!Number.isFinite(r.startedAt) ||
+		typeof record(r.origin).kind !== 'string' ||
+		typeof record(r.snapshot).agentId !== 'string'
+	)
+		throw new TypeError('invalid bot session');
+	return structuredClone(r) as unknown as BotSessionSummary;
 }
 function session(value: unknown): BotSessionRecord {
 	const r = record(value);
@@ -579,6 +596,44 @@ export class BotsClient {
 		);
 		if (!Array.isArray(response)) throw new TypeError('invalid bot sessions');
 		return response.map(session);
+	}
+	/**
+	 * One page of a bot's sessions, active first, each group newest first
+	 * (`bots.sessions.page.v1`). Pass the returned cursor for the next page.
+	 */
+	async sessionPage(
+		botId: string,
+		filter: {
+			origin?: string;
+			state?: string;
+			search?: string;
+			triggerId?: string;
+			hideRemember?: boolean;
+			include?: string;
+		} = {},
+		page: { limit?: number; cursor?: string } = {},
+		options: QueryOptions = {},
+	): Promise<BotSessionPage> {
+		const r = record(
+			await this.read(
+				op.sessionPage,
+				json(
+					Object.fromEntries(
+						Object.entries({ botId, ...filter, ...page }).filter(
+							([, value]) => value !== undefined,
+						),
+					),
+				),
+				options,
+			),
+		);
+		if (
+			!Array.isArray(r.sessions) ||
+			(r.cursor !== null &&
+				(typeof r.cursor !== 'string' || r.cursor.length > 256))
+		)
+			throw new TypeError('invalid bot session page');
+		return { sessions: r.sessions.map(sessionSummary), cursor: r.cursor };
 	}
 	async session(
 		botId: string,

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
 	assertJsonValue,
@@ -17,6 +17,7 @@ import {
 	type BotSessionOrigin,
 	type BotSessionRecord,
 	type BotSessionSnapshot,
+	type BotSessionSummary,
 	botEnvironmentId,
 	botTriggerOrigin,
 	isBotImageMime,
@@ -29,6 +30,15 @@ import {
 	writeFileDurablySync,
 } from '../durableFile.js';
 import type { BotDeadlineClock } from './idle.js';
+import {
+	BotSessionIndex,
+	type BotSessionIndexFilter,
+	LISTED_ACTIVE_STATES,
+	searchableText,
+	sessionSummary,
+	UNENDED_STATES,
+	unfinishedRecord,
+} from './sessionIndex.js';
 import { BotError, object, signIn, text } from './store.js';
 
 export const BOT_TRANSCRIPT_LIMIT = 8 * 1024 * 1024;
@@ -44,14 +54,6 @@ function stamp(update: JsonValue, receivedAt: number): JsonValue {
 	if (typeof update !== 'object' || update === null || Array.isArray(update))
 		return update;
 	return { ...update, receivedAt };
-}
-/** An update as transcript search sees it: without the server's top-level
- * admission time, so a numeric search never matches every stamped session. */
-function searchable(update: JsonValue): JsonValue {
-	if (typeof update !== 'object' || update === null || Array.isArray(update))
-		return update;
-	const { receivedAt: _, ...rest } = update;
-	return rest;
 }
 const timers: BotDeadlineClock = {
 	setTimeout(fn, ms) {
@@ -448,8 +450,63 @@ function parseRecord(value: unknown): BotSessionRecord {
 /** Segments are committed before metadata counts them; no append-in-place writes. */
 /** Validates a stored session record; throws when it is malformed. */
 export { parseRecord as parseBotSessionRecord };
+
+/** Ended sessions kept in memory after a read, besides unfinished ones. */
+const CACHED_ENDED = 8;
+/** A page of the session list stays inside one bot response piece. */
+export const BOT_SESSION_PAGE_BYTES = 512 * 1024;
+const BATCH = 256;
+
+export interface BotSessionFilter {
+	readonly origin?: string;
+	readonly state?: string;
+	readonly search?: string;
+	readonly triggerId?: string;
+	/** Leave remember sessions out, except the one named by `include`. */
+	readonly hideRemember?: boolean;
+	readonly include?: string;
+}
+
+type Cursor =
+	| { readonly g: 'a'; readonly t: number; readonly i: string }
+	| { readonly g: 'e'; readonly s?: number };
+
+function encodeCursor(cursor: Cursor): string {
+	return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+}
+function decodeCursor(value: unknown): Cursor | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (typeof value !== 'string' || value.length > 256)
+		throw new BotError('validation', 'invalid session cursor');
+	try {
+		const c = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+		if (
+			c?.g === 'a' &&
+			Number.isFinite(c.t) &&
+			typeof c.i === 'string' &&
+			c.i.length <= 24
+		)
+			return { g: 'a', t: c.t, i: c.i };
+		if (
+			c?.g === 'e' &&
+			(c.s === undefined || (Number.isSafeInteger(c.s) && c.s > 0))
+		)
+			return c.s === undefined ? { g: 'e' } : { g: 'e', s: c.s };
+	} catch {}
+	throw new BotError('validation', 'invalid session cursor');
+}
+
+/**
+ * Bot sessions: one directory each, canonical, with a derived index
+ * (ADR-0200). Unfinished sessions, sessions with uncommitted work and a few
+ * recently read ended sessions are held in memory; every other session is
+ * read from disk when asked for, and found through the index.
+ */
 export class BotSessionStore extends EventEmitter {
-	private readonly entries = new Map<string, Entry>();
+	private readonly entries = new Map<string, Entry & { marked?: boolean }>();
+	private readonly index: BotSessionIndex;
+	/** Sessions this process has written: read back, they lost nothing. */
+	private readonly written = new Set<string>();
 	constructor(
 		readonly root: string,
 		private readonly clock = timers,
@@ -457,54 +514,109 @@ export class BotSessionStore extends EventEmitter {
 	) {
 		super();
 		mkdirSync(root, { recursive: true, mode: 0o700 });
-		for (const dir of readdirSync(root, { withFileTypes: true })) {
+		this.index = new BotSessionIndex(root);
+		if (this.index.needsBuild) this.build();
+		else
+			for (const id of this.index.marked()) {
+				const files = this.readFiles(id);
+				if (!files) this.index.remove(id);
+				else
+					this.index.reindex(
+						files.record,
+						files.segments,
+						!unfinishedRecord(files.record),
+					);
+			}
+		for (const { id } of this.index.unfinished()) {
+			const files = this.readFiles(id);
+			if (!files) {
+				this.index.remove(id);
+				continue;
+			}
+			this.entries.set(id, this.entryOf(files));
+		}
+	}
+	/** Fills a new index with every session directory, oldest first. */
+	private build(): void {
+		const found: { id: string; startedAt: number }[] = [];
+		for (const dir of readdirSync(this.root, { withFileTypes: true })) {
 			if (!dir.isDirectory() || !/^[a-z0-9]{24}$/.test(dir.name)) continue;
-			const path = join(root, dir.name);
-			const record = loadCanonicalStateSync(
-				join(path, 'session.json'),
-				'bot-sessions',
-				{ validate: parseRecord },
+			const record = this.readRecord(dir.name);
+			if (record) found.push({ id: record.id, startedAt: record.startedAt });
+		}
+		found.sort((a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1));
+		// stderr: stdout carries the standalone server's readiness line.
+		if (found.length > 0)
+			console.error(
+				`[terminay] indexing ${found.length} bot sessions in ${this.root}`,
 			);
-			if (!record) continue;
-			if (record.id !== dir.name)
+		for (const { id } of found) {
+			const files = this.readFiles(id);
+			if (files) this.index.reindex(files.record, files.segments, true);
+		}
+		this.index.markBuilt();
+		if (found.length > 0) console.error('[terminay] bot session index built');
+	}
+	private readRecord(id: string): BotSessionRecord | undefined {
+		const record = loadCanonicalStateSync(
+			join(this.root, id, 'session.json'),
+			'bot-sessions',
+			{ validate: parseRecord },
+		);
+		if (!record) return undefined;
+		if (record.id !== id)
+			throw new BotError(
+				'state_unreadable',
+				'session directory does not match metadata',
+			);
+		return record;
+	}
+	/** A session's record and committed segments, as its files hold them. */
+	private readFiles(
+		id: string,
+	): { record: BotSessionRecord; segments: JsonValue[][] } | undefined {
+		const path = join(this.root, id);
+		if (!existsSync(join(path, 'session.json'))) return undefined;
+		const record = this.readRecord(id);
+		if (!record) return undefined;
+		for (const name of readdirSync(path)) {
+			const match = /^segment-(\d+)\.json$/.exec(name);
+			if (match && Number(match[1]) >= record.segments)
+				preserveCorruptFile(join(path, name));
+		}
+		const segments: JsonValue[][] = [];
+		for (let n = 0; n < record.segments; n++) {
+			const result = readStateFileSync<JsonValue[]>(
+				join(path, `segment-${n}.json`),
+				{
+					kind: 'canonical',
+					validate(value) {
+						if (!Array.isArray(value) || value.length > 256)
+							throw new Error('invalid segment');
+						assertJsonValue(value);
+						return value;
+					},
+				},
+			);
+			if (result.status !== 'ok' && result.status !== 'restored')
 				throw new BotError(
 					'state_unreadable',
-					'session directory does not match metadata',
+					'session transcript cannot be read',
 				);
-			const updates: JsonValue[] = [];
-			for (const name of readdirSync(path)) {
-				const match = /^segment-(\d+)\.json$/.exec(name);
-				if (match && Number(match[1]) >= record.segments)
-					preserveCorruptFile(join(path, name));
-			}
-			for (let n = 0; n < record.segments; n++) {
-				const result = readStateFileSync<JsonValue[]>(
-					join(path, `segment-${n}.json`),
-					{
-						kind: 'canonical',
-						validate(value) {
-							if (!Array.isArray(value) || value.length > 256)
-								throw new Error('invalid segment');
-							assertJsonValue(value);
-							return value;
-						},
-					},
-				);
-				if (result.status !== 'ok' && result.status !== 'restored')
-					throw new BotError(
-						'state_unreadable',
-						'session transcript cannot be read',
-					);
-				updates.push(...result.value);
-			}
-			const entry: Entry = {
-				record: { ...record, recoveryMayHaveLostUpdates: true },
-				updates,
-				pending: [],
-				dirty: false,
-			};
-			this.entries.set(record.id, entry);
+			segments.push(result.value);
 		}
+		return { record, segments };
+	}
+	private entryOf(files: {
+		record: BotSessionRecord;
+		segments: JsonValue[][];
+	}): Entry {
+		return {
+			record: this.recovered(files.record),
+			updates: files.segments.flat(),
+			pending: [],
+			dirty: false,
+		};
 	}
 	create(
 		botId: string,
@@ -515,7 +627,9 @@ export class BotSessionStore extends EventEmitter {
 		botEnvironmentId(botId);
 		if (
 			reservedId &&
-			(!/^[a-z0-9]{24}$/.test(reservedId) || this.entries.has(reservedId))
+			(!/^[a-z0-9]{24}$/.test(reservedId) ||
+				this.entries.has(reservedId) ||
+				this.index.has(reservedId))
 		)
 			throw new Error('Invalid or duplicate session reservation');
 		const record: BotSessionRecord = {
@@ -553,12 +667,14 @@ export class BotSessionStore extends EventEmitter {
 	}
 	/** The bot an execution belongs to, or undefined. Cheap: no copy. */
 	botOf(id: string): string | undefined {
-		try {
-			return this.entry(id).record.botId;
-		} catch {
-			return undefined;
-		}
+		if (typeof id !== 'string' || !/^[a-z0-9]{24}$/.test(id)) return undefined;
+		return this.entries.get(id)?.record.botId ?? this.index.botOf(id);
 	}
+	/** Whether the session exists. */
+	has(id: string): boolean {
+		return this.botOf(id) !== undefined;
+	}
+	/** The session with its whole transcript. */
 	get(id: string): BotSession {
 		const e = this.entry(id);
 		return structuredClone({
@@ -566,32 +682,196 @@ export class BotSessionStore extends EventEmitter {
 			updates: [...e.updates, ...e.pending],
 		});
 	}
-	list(
+	/** The session's record, without reading its transcript. */
+	record(id: string): BotSessionRecord {
+		const resident = this.entries.get(sessionId(id));
+		if (resident) return structuredClone(resident.record);
+		if (!this.index.has(id))
+			throw new BotError('not_found', 'session not found');
+		const record = this.readRecord(id);
+		if (!record) throw new BotError('not_found', 'session not found');
+		return this.recovered(record);
+	}
+	/** A record read from disk: one an earlier process wrote may have lost
+	 * updates it had not committed. */
+	private recovered(record: BotSessionRecord): BotSessionRecord {
+		return this.written.has(record.id)
+			? record
+			: { ...record, recoveryMayHaveLostUpdates: true };
+	}
+	/** The record, or undefined once the session no longer exists. */
+	find(id: string): BotSessionRecord | undefined {
+		try {
+			return this.record(id);
+		} catch {
+			return undefined;
+		}
+	}
+	/**
+	 * A bot's sessions that have not ended: queued, running, needs-you and
+	 * suspended. Every one of them is held in memory.
+	 */
+	active(botId: string): BotSessionRecord[] {
+		const out: BotSessionRecord[] = [];
+		for (const e of this.entries.values())
+			if (e.record.botId === botId && UNENDED_STATES.includes(e.record.state))
+				out.push(structuredClone(e.record));
+		return out.sort((a, b) => b.startedAt - a.startedAt);
+	}
+	/** Every session, of any bot, that startup recovery must see. */
+	unfinished(botId?: string): BotSessionRecord[] {
+		const out: BotSessionRecord[] = [];
+		for (const e of this.entries.values())
+			if (
+				(botId === undefined || e.record.botId === botId) &&
+				unfinishedRecord(e.record)
+			)
+				out.push(structuredClone(e.record));
+		return out.sort((a, b) => b.startedAt - a.startedAt);
+	}
+	/** Up to `limit` records matching `filter`, newest first. */
+	records(
 		botId: string,
-		filter: {
-			origin?: string;
-			state?: string;
-			search?: string;
-			triggerId?: string;
-		} = {},
+		filter: BotSessionIndexFilter,
+		limit: number,
+		options: { readonly byEnd?: boolean } = {},
 	): BotSessionRecord[] {
 		botEnvironmentId(botId);
-		return [...this.entries.values()]
-			.filter(
-				(e) =>
-					e.record.botId === botId &&
-					(!filter.origin || e.record.origin.kind === filter.origin) &&
-					(!filter.state || e.record.state === filter.state) &&
-					(!filter.triggerId ||
-						botTriggerOrigin(e.record.origin)?.triggerId ===
-							filter.triggerId) &&
-					(!filter.search ||
-						JSON.stringify([...e.updates, ...e.pending].map(searchable))
-							.toLocaleLowerCase()
-							.includes(filter.search.toLocaleLowerCase())),
+		return this.index
+			.ids(botId, filter, { limit, byEnd: options.byEnd })
+			.map(({ id }) => this.find(id))
+			.filter((r): r is BotSessionRecord => r !== undefined);
+	}
+	/** Every record matching `filter`, read in batches. */
+	*each(
+		botId: string,
+		filter: BotSessionIndexFilter = {},
+		ascending = false,
+	): Generator<BotSessionRecord> {
+		botEnvironmentId(botId);
+		let after: number | undefined;
+		for (;;) {
+			const ids = this.index.ids(botId, filter, {
+				limit: BATCH,
+				ascending,
+				afterSeq: after,
+			});
+			for (const { id } of ids) {
+				const r = this.find(id);
+				if (r) yield r;
+			}
+			if (ids.length < BATCH) return;
+			after = ids.at(-1)?.seq;
+		}
+	}
+	exists(botId: string, filter: BotSessionIndexFilter): boolean {
+		botEnvironmentId(botId);
+		return this.index.exists(botId, filter);
+	}
+	/** Records by runtime order, newest first, for the runtime's session list. */
+	byOrder(
+		botId: string,
+		options: Parameters<BotSessionIndex['byOrder']>[1],
+	): BotSessionRecord[] {
+		return this.index
+			.byOrder(botId, options)
+			.map((id) => this.find(id))
+			.filter((r): r is BotSessionRecord => r !== undefined);
+	}
+	private matches(e: Entry, f: BotSessionFilter): boolean {
+		const r = e.record;
+		return (
+			(!f.origin || r.origin.kind === f.origin) &&
+			(!f.hideRemember || r.origin.kind !== 'remember' || r.id === f.include) &&
+			(!f.state || r.state === f.state) &&
+			(f.triggerId === undefined ||
+				botTriggerOrigin(r.origin)?.triggerId === f.triggerId) &&
+			(!f.search ||
+				searchableText([...e.updates, ...e.pending])
+					.toLocaleLowerCase()
+					.includes(f.search.toLocaleLowerCase()))
+		);
+	}
+	/**
+	 * One page of a bot's sessions: active ones (queued, running, needs-you)
+	 * newest first, then every other one newest first. A page holds at most
+	 * `limit` rows and BOT_SESSION_PAGE_BYTES of JSON, and at least one row.
+	 */
+	page(
+		botId: string,
+		filter: BotSessionFilter,
+		limit: number,
+		cursor?: unknown,
+	): { sessions: BotSessionSummary[]; cursor: string | null } {
+		botEnvironmentId(botId);
+		const at = decodeCursor(cursor);
+		const out: BotSessionSummary[] = [];
+		let bytes = 0;
+		const fits = (summary: BotSessionSummary): boolean => {
+			const size = Buffer.byteLength(JSON.stringify(summary));
+			if (
+				out.length > 0 &&
+				(out.length >= limit || bytes + size > BOT_SESSION_PAGE_BYTES)
 			)
-			.sort((a, b) => b.record.startedAt - a.record.startedAt)
-			.map((e) => structuredClone(e.record));
+				return false;
+			out.push(summary);
+			bytes += size;
+			return true;
+		};
+		if (at === undefined || at.g === 'a') {
+			const active = [...this.entries.values()]
+				.filter(
+					(e) =>
+						e.record.botId === botId &&
+						LISTED_ACTIVE_STATES.includes(e.record.state) &&
+						this.matches(e, filter),
+				)
+				.map((e) => e.record)
+				.sort(
+					(a, b) =>
+						b.startedAt - a.startedAt ||
+						(b.id < a.id ? -1 : b.id > a.id ? 1 : 0),
+				)
+				.filter(
+					(r) =>
+						at === undefined ||
+						r.startedAt < at.t ||
+						(r.startedAt === at.t && r.id < at.i),
+				);
+			for (const r of active)
+				if (!fits(structuredClone(sessionSummary(r)))) {
+					const last = out.at(-1) as BotSessionSummary;
+					return {
+						sessions: out,
+						cursor: encodeCursor({ g: 'a', t: last.startedAt, i: last.id }),
+					};
+				}
+		}
+		const before = at?.g === 'e' ? at.s : undefined;
+		const want = Math.max(limit - out.length, 1);
+		const rows = this.index.rows(
+			botId,
+			{ ...filter, notListedActive: true },
+			want + 1,
+			before,
+		);
+		let last: number | undefined;
+		for (const row of rows) {
+			const resident = this.entries.get(row.id);
+			const summary = resident
+				? structuredClone(sessionSummary(resident.record))
+				: (JSON.parse(row.summary) as BotSessionSummary);
+			if (!fits(summary))
+				return {
+					sessions: out,
+					cursor:
+						last === undefined
+							? encodeCursor({ g: 'e', ...(before ? { s: before } : {}) })
+							: encodeCursor({ g: 'e', s: last }),
+				};
+			last = row.seq;
+		}
+		return { sessions: out, cursor: null };
 	}
 	append(id: string, update: JsonValue): void {
 		assertJsonValue(update);
@@ -614,7 +894,7 @@ export class BotSessionStore extends EventEmitter {
 		const tail = Buffer.from(e.record.runnerOutput + chunk)
 			.subarray(-BOT_RUNNER_LIMIT)
 			.toString('utf8')
-			.replace(/^\uFFFD+/, '');
+			.replace(/^�+/, '');
 		e.record = { ...e.record, runnerOutput: tail };
 		e.dirty = true;
 		this.damp(id, e);
@@ -650,6 +930,11 @@ export class BotSessionStore extends EventEmitter {
 		if (e.timer !== undefined) this.clock.clearTimeout(e.timer);
 		e.timer = undefined;
 		if (!e.dirty) return;
+		// Marked first, so a crash after the files move is re-indexed.
+		if (!e.marked) {
+			this.index.mark(id);
+			e.marked = true;
+		}
 		const directory = join(this.root, id);
 		mkdirSync(directory, { recursive: true, mode: 0o700 });
 		const next = {
@@ -667,62 +952,113 @@ export class BotSessionStore extends EventEmitter {
 			JSON.stringify(next),
 			{ keepPrevious: true },
 		);
+		this.written.add(id);
+		const segment = e.pending.length
+			? { n: e.record.segments, updates: e.pending }
+			: undefined;
 		e.record = next;
 		e.updates.push(...e.pending);
 		e.pending = [];
 		e.dirty = false;
+		const unmark = !unfinishedRecord(e.record);
+		try {
+			this.index.committed(e.record, segment, unmark);
+			if (unmark) e.marked = false;
+		} catch (error) {
+			// The files are canonical and the mark stays: the next start
+			// re-indexes this session.
+			console.error(
+				`[terminay] bot session index update failed: session=${id}:`,
+				error,
+			);
+		}
 		this.emit('changed', { botId: e.record.botId });
+		this.trim();
 	}
 	/**
 	 * Keeps the newest 200 sessions or 30 days, whichever is more, counting
 	 * no remember session; and, apart from them, the newest 50 remember
-	 * sessions or 7 days, whichever is more (ADR-0152).
+	 * sessions or 7 days, whichever is more (ADR-0152). Removes at most a
+	 * bounded batch per call; each later call continues.
 	 */
 	retain(botId: string): void {
-		const records = this.list(botId);
+		botEnvironmentId(botId);
 		const day = 24 * 60 * 60_000;
-		const bound = (
-			kept: readonly BotSessionRecord[],
-			newest: number,
-			days: number,
-		) => {
-			const cutoff = this.now() - days * day;
-			for (const record of kept.slice(newest))
-				if (
-					record.startedAt < cutoff &&
-					!['running', 'needs-you', 'suspended', 'queued'].includes(
-						record.state,
-					)
-				)
-					this.remove(record.id);
-		};
-		bound(
-			records.filter((r) => r.origin.kind !== 'remember'),
-			200,
-			30,
-		);
-		bound(
-			records.filter((r) => r.origin.kind === 'remember'),
-			50,
-			7,
-		);
+		for (const [remember, keep, days] of [
+			[false, 200, 30],
+			[true, 50, 7],
+		] as const)
+			for (const id of this.index.expired(
+				botId,
+				remember,
+				keep,
+				this.now() - days * day,
+				4 * BATCH,
+			))
+				this.remove(id);
 	}
 	removeBot(botId: string): void {
-		for (const r of this.list(botId)) this.remove(r.id);
+		botEnvironmentId(botId);
+		for (;;) {
+			const ids = this.index.ids(botId, {}, { limit: BATCH });
+			for (const { id } of ids) this.remove(id);
+			if (ids.length < BATCH) break;
+		}
+		for (const e of [...this.entries.values()])
+			if (e.record.botId === botId) this.remove(e.record.id);
 	}
 	close(): void {
-		for (const id of this.entries.keys()) this.commit(id);
+		for (const id of [...this.entries.keys()]) this.commit(id);
 	}
 	remove(id: string): void {
-		const e = this.entry(id);
-		if (e.timer !== undefined) this.clock.clearTimeout(e.timer);
-		rmSync(join(this.root, id), { recursive: true, force: true });
-		this.entries.delete(id);
-	}
-	private entry(id: string): Entry {
 		const e = this.entries.get(sessionId(id));
-		if (!e) throw new BotError('not_found', 'session not found');
+		if (!e && !this.index.has(id))
+			throw new BotError('not_found', 'session not found');
+		if (e?.timer !== undefined) this.clock.clearTimeout(e.timer);
+		rmSync(join(this.root, id), { recursive: true, force: true });
+		this.index.remove(id);
+		this.entries.delete(id);
+		this.written.delete(id);
+	}
+	private entry(id: string): Entry & { marked?: boolean } {
+		const key = sessionId(id);
+		const resident = this.entries.get(key);
+		if (resident) {
+			if (this.evictable(resident)) {
+				// Most recently read last, so the oldest read goes first.
+				this.entries.delete(key);
+				this.entries.set(key, resident);
+			}
+			return resident;
+		}
+		if (!this.index.has(key))
+			throw new BotError('not_found', 'session not found');
+		const files = this.readFiles(key);
+		if (!files) throw new BotError('not_found', 'session not found');
+		const e = this.entryOf(files);
+		this.entries.set(key, e);
+		this.trim();
 		return e;
+	}
+	private evictable(e: Entry): boolean {
+		return (
+			!e.dirty &&
+			e.pending.length === 0 &&
+			e.timer === undefined &&
+			!unfinishedRecord(e.record)
+		);
+	}
+	/** Lets go of the oldest-read ended sessions beyond the cache. */
+	private trim(): void {
+		let ended = 0;
+		for (const e of this.entries.values()) if (this.evictable(e)) ended++;
+		if (ended <= CACHED_ENDED) return;
+		for (const [key, e] of this.entries) {
+			if (ended <= CACHED_ENDED) break;
+			if (!this.evictable(e)) continue;
+			this.entries.delete(key);
+			ended--;
+		}
 	}
 	private push(e: Entry, update: JsonValue, bytes: number): void {
 		e.pending.push(update);
