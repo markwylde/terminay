@@ -449,8 +449,8 @@ test('Stack: a long card per workflow with its status, title, template, project,
 	// The title opens the terminal, as the column's heading does.
 	assert.match(card, /<button type="button" class="tds-coll-card-title tds-coll-card-press" aria-label="claude · pairing, open terminal" data-workflows-home-open="claude · pairing">claude · pairing<\/button>/);
 	assert.match(card, /tds-coll-card-detail tds-cut">OpenSpec: Propose → Ship</);
-	// The time and the current step share one line.
-	assert.match(card, /tds-coll-card-detail tds-cut"><span class="workflows-home__where"><span>Alpha · 20m elapsed · <\/span><span class="workflow-strip-now"[^>]*><span><b>Step 4<\/b>/);
+	// The project, the current step and the time share one line, the time last.
+	assert.match(card, /tds-coll-card-detail tds-cut"><span class="workflows-home__where"><span class="workflows-home__where-project">Alpha · <\/span><span class="workflow-strip-now"[^>]*><span><b>Step 4<\/b><\/span><\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span>/);
 	assert.match(card, /data-status="working"><\/span><span>Working</);
 	// The strip: the count and the small map, its words on the line above.
 	assert.match(card, /<span class="workflow-strip-count">3\/7<\/span><svg class="workflow-strip-map"[\s\S]*?<\/svg><\/div>/);
@@ -462,7 +462,7 @@ test('Stack: a long card per workflow with its status, title, template, project,
 	assert.doesNotMatch(html, /tds-page-in tds-fixed/);
 	assert.match(render(), /tds-page-in tds-fixed/);
 	// The finished card says it is done and how long it took.
-	assert.match(html, /Beta · finished in 30m · <\/span><span class="workflow-strip-now"[^>]*>Finished</);
+	assert.match(html, /Beta · <\/span><span class="workflow-strip-now"[^>]*>Finished<\/span><span class="workflows-home__elapsed"> · finished in 30m<\/span>/);
 });
 
 test('Stack: expanding one card shows its full map in a sideways box, read-only, and no other card', () => {
@@ -487,7 +487,7 @@ test('Stack: grouped by project, each group is headed and its cards drop the pro
 	assert.match(html, /data-workflows-home-fold="Beta"><button type="button" class="tds-group-fold" aria-expanded="false">/);
 	assert.equal(count(html, 'data-workflows-home-card='), 2);
 	assert.doesNotMatch(html, /Alpha · /);
-	assert.match(html, /<span class="workflows-home__where"><span>20m elapsed · <\/span>/);
+	assert.match(html, /<span class="workflows-home__where"><span class="workflow-strip-now"[^>]*>[\s\S]*?<\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span>/);
 });
 
 test('List: one row per workflow under its headings, the title opening the terminal', () => {
@@ -659,4 +659,51 @@ test('the Workflows widget says the pull request after the step, and alone witho
 		overview: { workflows: { items: [item({ worktree: undefined })] } }, actions: {}, now: NOW,
 	}));
 	assert.doesNotMatch(none, /data-terminay-home-workflow-pr|PR #/);
+});
+
+test('#1094 Stack: a card says its status first and its elapsed time last, on one line', () => {
+	const html = render({ initialView: view({ view: 'stack' }) });
+	const card = html.slice(html.indexOf('data-workflows-home-card="claude · pairing"'));
+	const where = card.slice(card.indexOf('<span class="workflows-home__where">'), card.indexOf('</li>'));
+	const status = where.indexOf('class="workflow-strip-now"');
+	const time = where.indexOf('20m elapsed');
+	assert.ok(status !== -1 && time !== -1, where);
+	assert.ok(status < time, `status must come before the elapsed time: ${where}`);
+	// The project still leads, the time follows the status after a separator, in its own span.
+	assert.match(where, /^<span class="workflows-home__where"><span class="workflows-home__where-project">Alpha · <\/span><span class="workflow-strip-now"[^>]*>[\s\S]*?<\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span><\/span>/);
+	// The finished card says what it is, then how long it took.
+	assert.match(html, /<span class="workflow-strip-now"[^>]*>Finished<\/span><span class="workflows-home__elapsed"> · finished in 30m<\/span>/);
+	// Grouped by project, the line starts at the status.
+	const grouped = render({ initialView: view({ view: 'stack', group: 'project' }) });
+	assert.match(grouped, /<span class="workflows-home__where"><span class="workflow-strip-now"[^>]*>[\s\S]*?<\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span><\/span>/);
+});
+
+test('#1094 Stack: a step needing the user, and a workflow not started, keep the time last', () => {
+	const asking = attached('session-c1', 'Ship', [
+		step('1', 'done', { startedAt: NOW - 12 * MIN, endedAt: NOW - 10 * MIN }),
+		step('2', 'needs_input', { title: 'Approve rollout', startedAt: NOW - MIN }),
+	]);
+	const idle = attached('session-c2', 'Ship', [step('1', 'not_started'), step('2', 'not_started')]);
+	const html = render({
+		rows: rowsFor([['c', 'Gamma', [terminal('c1', 'asking'), terminal('c2', 'idle')]]], [asking, idle]),
+		initialView: view({ view: 'stack' }),
+	});
+	assert.match(html, /<span class="workflows-home__where-project">Gamma · <\/span><span class="workflow-strip-now"[^>]*><span><b class="workflow-strip-word--alert">Approve rollout<\/b> needs you<\/span><\/span><span class="workflows-home__elapsed"> · 12m elapsed<\/span>/);
+	assert.match(html, /<span class="workflows-home__where-project">Gamma · <\/span><span class="workflow-strip-now"[^>]*>Waiting<\/span><span class="workflows-home__elapsed"> · not started<\/span>/);
+});
+
+test('#1094 Stack: waiting between steps keeps its time last, and an unrestorable card shows only its project', () => {
+	const between = attached('session-d1', 'Ship', [
+		step('1', 'done', { startedAt: NOW - 125 * MIN, endedAt: NOW - 120 * MIN }),
+		step('2', 'not_started'),
+	]);
+	const html = render({
+		rows: rowsFor([['d', 'Delta', [terminal('d1', 'between'), terminal('d2', 'broken')]]], [between, { sessionId: 'session-d2', state: 'unrestorable' }]),
+		initialView: view({ view: 'stack' }),
+	});
+	assert.match(html, /<span class="workflow-strip-now"[^>]*>[^<]*<\/span><span class="workflows-home__elapsed"> · 2h 5m elapsed<\/span>/);
+	const start = html.indexOf('data-workflows-home-card="broken"');
+	const broken = html.slice(start, html.indexOf('</li>', start));
+	assert.match(broken, /tds-coll-card-detail tds-cut">Delta</);
+	assert.doesNotMatch(broken, /workflows-home__where|workflows-home__elapsed/);
 });
