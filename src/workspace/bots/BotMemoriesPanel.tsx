@@ -23,6 +23,7 @@ import {
 	usePageWide,
 } from '@terminay/design-system';
 import {
+	BOT_MEMORY_EXISTS,
 	BOT_MEMORY_INDEX,
 	BOT_MEMORY_INDEX_LIMITS,
 	type BotMemory,
@@ -45,16 +46,25 @@ import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
 
 /**
- * The protocol error code a refused request carries, if any, looking through
- * the causes a client wraps it in.
+ * Whether a refused create was refused because the name is in use, looking
+ * through the causes a client wraps the protocol error in.
  */
-function refusalCode(cause: unknown): string | undefined {
+function nameInUse(cause: unknown): boolean {
 	for (let at = cause, depth = 0; depth < 4; depth++) {
-		if (typeof at !== 'object' || at === null) return undefined;
-		if ('code' in at && typeof at.code === 'string') return at.code;
+		if (typeof at !== 'object' || at === null) return false;
+		if (
+			'code' in at &&
+			at.code === 'conflict' &&
+			'details' in at &&
+			typeof at.details === 'object' &&
+			at.details !== null &&
+			'reason' in at.details &&
+			at.details.reason === BOT_MEMORY_EXISTS
+		)
+			return true;
 		at = 'cause' in at ? at.cause : undefined;
 	}
-	return undefined;
+	return false;
 }
 
 export const PINNED_CONTEXT_BYTES = 16 * 1024;
@@ -116,15 +126,17 @@ export function BotMemoriesPanel({
 		[loaded, removals.held],
 	);
 	const [index, setIndex] = useState<BotMemoryIndex | null>();
-	// Names a new memory cannot take: every loaded memory, including one held
-	// by an Undo toast (its file is still there), and the index.
+	// Names a new memory cannot take that the tab knows of: every loaded
+	// memory and any held by an Undo toast, whose file is still there. A
+	// search narrows the list, so the server's exclusive create is the
+	// authority; this only answers at once and guards a server without it.
 	const taken = useMemo(
 		() =>
 			new Set([
 				...(loaded ?? []).map((memory) => memory.path),
-				...(index ? [BOT_MEMORY_INDEX] : []),
+				...removals.held,
 			]),
-		[loaded, index],
+		[loaded, removals.held],
 	);
 	const [selected, setSelected] = useState<string>();
 	const [creating, setCreating] = useState(false);
@@ -192,8 +204,7 @@ export function BotMemoriesPanel({
 					}
 				: undefined
 			: memories?.find((m) => m.path === selected);
-	const showDetail =
-		wide || (reading && (creating || current !== undefined));
+	const showDetail = wide || (reading && (creating || current !== undefined));
 	const insideTitle =
 		wide || !showDetail
 			? undefined
@@ -425,19 +436,25 @@ function MemoryEditor({
 	// A new memory's file name that is already in use; nothing was written.
 	const [nameTaken, setNameTaken] = useState<string>();
 	const saving = useRef(false);
+	const titleNow = useRef(title);
+	titleNow.current = title;
 	const titleRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const refuseName = (name: string) => {
 		setNameTaken(name);
 		titleRef.current?.focus();
 	};
 	const save = () => {
-		if (text === undefined || saving.current) return;
+		// Only a create waits for its answer: a second press would race the
+		// first for the name. A second save of a memory simply writes again.
+		if (text === undefined || (path === undefined && saving.current)) return;
 		if (path === undefined && title.trim().length === 0) {
 			setAsked(true);
 			titleRef.current?.focus();
 			return;
 		}
 		const target = path ?? memoryFileName(title);
+		setError(undefined);
+		setNameTaken(undefined);
 		if (path === undefined && taken?.has(target)) {
 			refuseName(target);
 			return;
@@ -446,8 +463,7 @@ function MemoryEditor({
 			path === undefined && title.trim().length > 0 && !text.startsWith('#')
 				? `# ${title.trim()}\n\n${text}`
 				: text;
-		setError(undefined);
-		saving.current = true;
+		if (path === undefined) saving.current = true;
 		client
 			.writeMemory(
 				bot.id,
@@ -463,9 +479,10 @@ function MemoryEditor({
 			})
 			.catch((cause: unknown) => {
 				// The server's exclusive create found the name in use.
-				if (path === undefined && refusalCode(cause) === 'conflict')
-					refuseName(target);
-				else setError(refusalText(cause));
+				if (path === undefined && nameInUse(cause)) {
+					// Only while the title still names that file.
+					if (memoryFileName(titleNow.current) === target) refuseName(target);
+				} else setError(refusalText(cause));
 			})
 			.finally(() => {
 				saving.current = false;

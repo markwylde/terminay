@@ -320,7 +320,10 @@ test('a create-only memory write answers conflict over an existing memory, valid
 	await facade.writeMemory(r.bot.id, 'deploy-notes.md', 'Fridays', { create: true });
 	await assert.rejects(
 		facade.writeMemory(r.bot.id, 'deploy-notes.md', 'Never', { create: true }),
-		(e) => e.code === 'conflict' && /deploy-notes\.md already exists/.test(e.message),
+		(e) =>
+			e.code === 'conflict' &&
+			e.details?.reason === 'memory-exists' &&
+			/deploy-notes\.md already exists/.test(e.message),
 	);
 	assert.equal(await facade.memory(r.bot.id, 'deploy-notes.md'), 'Fridays');
 	await assert.rejects(

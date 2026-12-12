@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import {
+	BOT_MEMORY_EXISTS,
 	BOT_MEMORY_INDEX,
 	BOT_MEMORY_INDEX_LIMITS,
 	type BotMemory,
@@ -330,27 +331,34 @@ export class BotMemories extends EventEmitter {
 	): Promise<void> {
 		text(contents, 1024 * 1024, 'memory', true);
 		const name = memoryPath(path);
-		const created = await this.use(botId, async (f) => {
-			if (options.create === true) {
-				// The helper's exclusive create carries only whole lines up to
-				// 64 KiB, so it claims the name empty and the atomic write fills it.
-				if (!(await f.createText(`memories/${name}`, '')))
-					throw new BotError(
-						'conflict',
-						`A memory named ${name} already exists`,
-					);
-				try {
-					await f.writeText(`memories/${name}`, contents);
-				} catch (cause) {
-					await f.remove(`memories/${name}`).catch(() => undefined);
-					throw cause;
-				}
-				return true;
-			}
-			const existed = (await f.list('memories')).some((e) => e.name === name);
-			await f.writeText(`memories/${name}`, contents);
-			return !existed;
-		});
+		const created =
+			options.create === true
+				? // Claimed and filled inside the index chain, so reconciliation
+					// never reads the claimed name while it is still empty.
+					await this.indexed(botId, async (f) => {
+						// The helper's exclusive create carries only whole lines up to
+						// 64 KiB, so it claims the name empty and the atomic write fills it.
+						if (!(await f.createText(`memories/${name}`, '')))
+							throw new BotError(
+								'conflict',
+								`A memory named ${name} already exists`,
+								BOT_MEMORY_EXISTS,
+							);
+						try {
+							await f.writeText(`memories/${name}`, contents);
+						} catch (cause) {
+							await f.remove(`memories/${name}`).catch(() => undefined);
+							throw cause;
+						}
+						return true;
+					})
+				: await this.use(botId, async (f) => {
+						const existed = (await f.list('memories')).some(
+							(e) => e.name === name,
+						);
+						await f.writeText(`memories/${name}`, contents);
+						return !existed;
+					});
 		// A memory created in the Memories tab gets its index line at once.
 		if (created && name !== BOT_MEMORY_INDEX) await this.reconcileIndex(botId);
 		this.emit('changed', { botId });

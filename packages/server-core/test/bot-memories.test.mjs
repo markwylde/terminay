@@ -451,6 +451,7 @@ test('a create-only write refuses an existing memory or index and leaves it unch
 		memories.write(bot.id, 'deploy-notes.md', '# Deploy notes\n\nNever deploy.\n', { create: true }),
 		(error) =>
 			error.code === 'conflict' &&
+			error.reason === 'memory-exists' &&
 			/A memory named deploy-notes\.md already exists/.test(error.message),
 	);
 	assert.equal(
@@ -494,4 +495,34 @@ test('a create whose text cannot be written removes the name it claimed (#1062)'
 	);
 	assert.ok(!helper.files.has('fresh.md'));
 	assert.equal(index(helper), undefined);
+});
+
+test('reconciliation never indexes a created memory before its text is written (#1062)', async (t) => {
+	const { bot, helper, memories } = setup(t);
+	const acquire = helper.acquire.bind(helper);
+	let reconciling;
+	helper.acquire = async (id) => {
+		const files = await acquire(id);
+		return {
+			...files,
+			async createText(path, text) {
+				const created = await files.createText(path, text);
+				// An execution's preparation reconciles while the claim is empty.
+				if (path === 'memories/c.md') reconciling = memories.reconcileIndex(bot.id);
+				return created;
+			},
+			async writeText(path, contents) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				return files.writeText(path, contents);
+			},
+		};
+	};
+	await memories.write(
+		bot.id,
+		'c.md',
+		'---\nname: Cee\ndescription: the third\n---\n',
+		{ create: true },
+	);
+	await reconciling;
+	assert.equal(index(helper), '- [Cee](c.md): the third\n');
 });

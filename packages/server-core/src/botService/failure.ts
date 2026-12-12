@@ -66,7 +66,7 @@ export function botFailure(error: unknown): ProtocolError | undefined {
 				? error.code
 				: 'internal') as ProtocolError['code'],
 			message: error.message.slice(0, 4096),
-			details: { reason: error.code },
+			details: { reason: error.reason ?? error.code },
 			retryable: false,
 		};
 	return undefined;

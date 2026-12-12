@@ -2274,6 +2274,24 @@ test('Memories lists, pins and edits memories', async () => {
 			'# Deploy checklist\n\nNever deploy.',
 			{ create: true },
 		]);
+		// The server's refusal of a name the tab had not listed lands on the
+		// Title field too; any other conflict stays a banner.
+		await page.locator('[data-terminay-bot-memory-new]').click();
+		await title.fill('Written meanwhile');
+		await page.locator('[data-terminay-bot-memory-text]').fill('Mine.');
+		await make.click();
+		await page
+			.getByText(
+				'written-meanwhile.md already exists and was not changed. Choose another title.',
+			)
+			.waitFor();
+		await title.fill('Engine busy');
+		await make.click();
+		await page
+			.getByRole('alert')
+			.getByText('The container engine is busy with this bot.')
+			.waitFor();
+		assert.equal(await page.getByText('already exists').count(), 0);
 	} finally {
 		await page.close();
 	}
