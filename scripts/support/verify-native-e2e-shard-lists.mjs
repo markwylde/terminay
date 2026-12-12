@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { listedTests, timingKey, sharesSetup, shardTestLists } from './e2e-shard-test-list.mjs';
+import { listedTests, timingKey, sharesSetup, shardTestLists, shardWallEstimates } from './e2e-shard-test-list.mjs';
 
 const require = createRequire(import.meta.url);
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -29,6 +29,11 @@ export function assertExactlyOnce(expected, selected) {
   assert.deepEqual(selected.flat().sort(), [...expected].sort(), 'Native shard selections must cover every identity exactly once');
 }
 
+/** The E2E shard count; .gitea/workflows/ci.yml's matrix matches it. */
+export const E2E_SHARDS = 24;
+/** No shard may be planned past this many seconds of tests (pull-request-ci). */
+export const SHARD_BUDGET_SECONDS = 120;
+
 export async function verifyNativeShardLists(directory) {
   const { configLoader, testRunner } = nativePlaywrightAPI();
   const list = async (testList, index) => {
@@ -44,14 +49,15 @@ export async function verifyNativeShardLists(directory) {
     if (!sources.has(test.file)) sources.set(test.file, sharesSetup(await readFile(join(listing.config.rootDir, test.file), 'utf8')));
   }
   const snapshot = JSON.parse(await readFile(new URL('./e2e-duration-snapshot.json', import.meta.url), 'utf8'));
-  const lists = shardTestLists(listing, file => sources.get(file), 18, snapshot.durations);
+  const lists = shardTestLists(listing, file => sources.get(file), E2E_SHARDS, snapshot.durations);
   const selected = [];
   for (let index = 0; index < lists.length; index++) {
     const path = join(directory, `shard-${index + 1}.txt`);
     await writeFile(path, lists[index].join('\n'));
     selected.push(listedTests(await list(path, index + 1)).map(timingKey));
   }
-  const result = { expected: listedTests(listing).map(timingKey), selected };
+  const estimates = shardWallEstimates(listing, file => sources.get(file), E2E_SHARDS, snapshot.durations);
+  const result = { expected: listedTests(listing).map(timingKey), selected, estimates };
   // Preserve duplicates: a union would conceal overlap in native selections.
   assertExactlyOnce(result.expected, selected);
   // An actual native overlapping selection is the negative control for the

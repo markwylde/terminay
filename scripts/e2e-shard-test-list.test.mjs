@@ -310,3 +310,14 @@ test('a snapshot is refreshed from the E2E_TIMING lines of shard logs, passed ru
 	assert.equal(snapshot.version, 1);
 	assert.throws(() => durationSnapshotFromTimingLines([{ name: 'c.log', content: line(5, 'failed') }], 'x'), /no E2E_TIMING lines/u);
 });
+
+test('the CI and flake-hunt matrices run exactly the shards the plan is checked for', async () => {
+	const { E2E_SHARDS } = await import('./support/verify-native-e2e-shard-lists.mjs');
+	const expected = `[${Array.from({ length: E2E_SHARDS }, (_, index) => index + 1).join(', ')}]`;
+	const { readFileSync } = await import('node:fs');
+	for (const workflow of ['ci.yml', 'flake-hunt.yml']) {
+		const text = readFileSync(new URL(`../.gitea/workflows/${workflow}`, import.meta.url), 'utf8');
+		assert.ok(text.includes(`shard: ${expected}`), `${workflow} runs shards ${expected}`);
+		assert.ok(text.includes(`--shard=\${{ matrix.shard }}/${E2E_SHARDS}`), `${workflow} passes /${E2E_SHARDS}`);
+	}
+});

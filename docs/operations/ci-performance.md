@@ -312,7 +312,7 @@ The allocator now reserves the native-packaging bin at capacity one and assigns
 remaining units by predicted completion time at each bin’s worker capacity.
 On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
-validated for all 718 identities. Eighteen shards remain the selected plan.
+validated for all 718 identities. Twenty-four shards are the selected plan: with the run 32091 snapshot each is planned at about 98 seconds of tests, under the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
 
 E2E runs each test once, with no retries: a pass on a second attempt hides an
 intermittent failure. CI keeps the failing attempt's trace, screenshot and error
