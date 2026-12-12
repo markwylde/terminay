@@ -319,6 +319,15 @@ echo "dpkg: error processing package libopus0:amd64 (--configure):" >&2; exit 1`
 	assert.equal(calls[0], 'dpkg --configure -a');
 	assert.match(calls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
 	assert.equal(m.sleeps.length, 0);
+
+	// Killed while unpacking: the package is half-installed.
+	const half = await machine(t, {
+		dpkg: `echo "dpkg: error processing package libthai-data (--configure):" >&2
+echo " package libthai-data is not ready for configuration" >&2
+echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
+	});
+	assert.equal(await runDesktopInstall([], half.write, half.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.match(half.fake.invocations().at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
 });
 
 test("a failure names its step and gives the package manager's reason", async (t) => {

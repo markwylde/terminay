@@ -137,10 +137,12 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     parts(JSON.parse(packageJson).scripts["test:ci"]),
     "the unit jobs must cover npm run test:ci between them",
   );
-  // The script-test jobs have a hard five-minute limit.
-  for (const name of ["script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2"]) {
-    assert.match(job(giteaCi, name), /^ {4}timeout-minutes: 5$/mu);
-    assert.match(job(giteaCi, name), /TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5/u);
+  // The script-test jobs have a hard limit: five minutes, or ten for those
+  // that first pull the E2E image, which alone has taken three minutes on a
+  // runner without it.
+  for (const [name, minutes] of [["script-tests", 5], ["script-tests-built", 5], ["script-tests-browser", 10], ["script-tests-bots-1", 10], ["script-tests-bots-2", 10]]) {
+    assert.match(job(giteaCi, name), new RegExp(`^ {4}timeout-minutes: ${minutes}$`, "mu"));
+    assert.match(job(giteaCi, name), new RegExp(`TERMINAY_CI_JOB_TIMEOUT_MINUTES: ${minutes}\\b`, "u"));
     assert.doesNotMatch(job(giteaCi, name), /continue-on-error/u);
   }
   // Each Linux install uses the daemon-owned npm download volume. Archiving

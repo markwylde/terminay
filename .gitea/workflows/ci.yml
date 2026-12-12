@@ -882,11 +882,12 @@ jobs:
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # A hard five-minute limit: scripts/ci-watchdog.mjs kills and fails the
-    # job at five, and every test file has its own two-minute timeout.
-    timeout-minutes: 5
+    # A hang bound: scripts/ci-watchdog.mjs kills and fails the job at ten
+    # minutes, and every test file has its own two-minute timeout. Pulling
+    # the E2E image onto a runner without it has taken three minutes alone.
+    timeout-minutes: 10
     env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
     permissions:
       contents: read
       packages: read
@@ -943,11 +944,12 @@ jobs:
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # A hard five-minute limit: scripts/ci-watchdog.mjs kills and fails the
-    # job at five, and every test file has its own two-minute timeout.
-    timeout-minutes: 5
+    # A hang bound: scripts/ci-watchdog.mjs kills and fails the job at ten
+    # minutes, and every test file has its own two-minute timeout. Pulling
+    # the E2E image onto a runner without it has taken three minutes alone.
+    timeout-minutes: 10
     env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
     permissions:
       contents: read
       packages: read
@@ -1004,11 +1006,12 @@ jobs:
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # A hard five-minute limit: scripts/ci-watchdog.mjs kills and fails the
-    # job at five, and every test file has its own two-minute timeout.
-    timeout-minutes: 5
+    # A hang bound: scripts/ci-watchdog.mjs kills and fails the job at ten
+    # minutes, and every test file has its own two-minute timeout. Pulling
+    # the E2E image onto a runner without it has taken three minutes alone.
+    timeout-minutes: 10
     env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
     permissions:
       contents: read
       packages: read

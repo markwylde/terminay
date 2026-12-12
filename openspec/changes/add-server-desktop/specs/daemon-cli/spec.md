@@ -23,7 +23,7 @@ The command SHALL hold an exclusive lock for its whole run, so two runs never ov
 
 #### Scenario: Interrupted install
 
-- **WHEN** a run was killed partway through installing packages, after unpacking a package but before unpacking what it depends on
+- **WHEN** a run was killed partway through installing packages, leaving a package unpacked without what it depends on, or half-installed
 - **THEN** the next run finishes that install, fetching what is missing, and succeeds
 
 #### Scenario: Two runs at once

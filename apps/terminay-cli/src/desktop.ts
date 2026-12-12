@@ -503,18 +503,19 @@ export async function runDesktopInstall(
 		// first: apt refuses to do anything else until it is.
 		await record({ step: 'preparing', fraction: FRACTIONS.preparing[0] });
 		const waitUntil = host.now() + PACKAGE_LOCK_WAIT_SECONDS * 1000;
-		// A run killed after unpacking a package but before unpacking what it
-		// depends on leaves dpkg unable to configure it alone; apt finishes that
-		// install, fetching the missing dependencies, with --fix-broken.
+		// A run killed mid-install can leave a package dpkg cannot configure by
+		// itself: unpacked before what it depends on, or half-installed. apt
+		// finishes that install with --fix-broken, fetching or reinstalling what
+		// is missing; if it cannot, its own reason is the one reported.
 		let broken = false;
 		while (true) {
 			const configured = await run(host.dpkg, ['--configure', '-a']);
 			if (configured.code === 0) break;
-			if (/dependency problems/iu.test(configured.output)) {
+			if (!/lock/iu.test(configured.output)) {
 				broken = true;
 				break;
 			}
-			if (!/lock/iu.test(configured.output) || host.now() >= waitUntil)
+			if (host.now() >= waitUntil)
 				return await finish({
 					ok: false,
 					step: 'preparing',
