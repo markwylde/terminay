@@ -20,10 +20,11 @@ function emitter<T>() {
 	};
 }
 
-function panel(id: string) {
+function panel(id: string, params?: Record<string, unknown>) {
 	const titles = emitter<{ title: string }>();
 	return {
 		id,
+		params,
 		titles,
 		api: { onDidTitleChange: titles.on },
 	};
@@ -89,4 +90,18 @@ test('disposing stops following every panel and the layout', () => {
 	assert.equal(removed.size, 0);
 	desktop.titles.fire({ title: 'Desktop · example.host' });
 	assert.deepEqual(published, []);
+});
+
+// @covers server-owned-workspace-state: Terminal output does not commit workspace state
+test('a terminal retitling itself is not followed: an agent CLI does it many times a second', () => {
+	const terminal = panel('terminal-1', { sessionId: 'session-1' });
+	const desktop = panel('desktop-1', { serverId: 'server-1' });
+	const { source, added } = dock([terminal]);
+	const changed: string[] = [];
+	followPanelTitles(source, (id) => changed.push(id));
+	for (let frame = 0; frame < 40; frame += 1) terminal.titles.fire({ title: `working ${frame}` });
+	added.fire(desktop);
+	desktop.titles.fire({ title: 'Desktop · 127.0.0.1:4000' });
+	assert.deepEqual(changed, ['desktop-1']);
+	assert.equal(terminal.titles.size, 0, 'nothing listens to the terminal');
 });
