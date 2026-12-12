@@ -127,7 +127,11 @@ test.beforeAll(async () => {
 			TERMINAY_SERVER_UI_PROOF_WINDOWS: JSON.stringify(windows),
 		},
 	});
-	await expect.poll(async () => app.windows().length).toBe(2);
+	// A cold Electron launch on a loaded runner can take longer than the
+	// poll's five-second default to open both windows.
+	await expect
+		.poll(async () => app.windows().length, { timeout: 30_000 })
+		.toBe(2);
 	await Promise.all(
 		app.windows().map((page) => page.waitForLoadState('domcontentloaded')),
 	);
