@@ -5,8 +5,8 @@
 ## 2. Fix
 
 - [x] 2.1 In `handleHello`, catch the `ProtocolException` from `negotiateVersion`; answer `incompatible` with `incompatible_version` (supported and requested ranges, error) and any other code with an `error` envelope, then `close()`; a failed send still closes without rejecting. Verified by 1.1 passing: the reply is the only frame, the client transport ends, `start()` resolves and the connection state is `closed`.
-- [x] 2.2 In `readLoop`'s `finally`, treat a connection whose `close()` has started as not disconnected. Verified by a test that a refused hello and a failed authentication each emit exactly one `closed` delivery diagnostic.
-- [x] 2.3 Extend the test: an unauthenticated client with an incompatible range gets only `unauthorized`; a query pipelined behind a refused hello is not dispatched, `onConnectionOpened` is not called, and a second connection fits under `maxConnections: 1`; a transport whose send fails during the refusal still closes and `start()` resolves. Verified: all pass.
+- [x] 2.2 In `readLoop`, stop reading once the handshake has closed the connection, and in its `finally` treat a connection whose `close()` has started as not disconnected; guard the authentication refusal's send the same way as the version refusal's. Verified by tests that a refused hello and a failed authentication each emit exactly one `closed` delivery diagnostic, and that a transport failing mid-refusal (either kind) still resolves `start()`; both fail without the fix.
+- [x] 2.3 Extend the test: an unauthenticated client with an incompatible range gets only `unauthorized`; a query pipelined behind a refused hello is not dispatched, `onConnectionOpened` is not called, and a second connection fits under `maxConnections: 1`; a transport whose send fails during the refusal still closes and `start()` resolves; a real `TerminayClient` with a future range gets `incompatible` from `connectWithCompatibility` although the server closes right after replying. Verified: all pass.
 
 ## 3. Verify
 

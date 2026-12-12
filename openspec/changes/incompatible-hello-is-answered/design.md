@@ -44,8 +44,8 @@ reported a second, `unavailable` close after the `normal` one.
   a server bug and is rethrown. Alternative considered: `incompatible_version`
   for every negotiation failure; rejected because an inverted range has no
   meaningful requested range to report.
-- **A failed send still closes, and does not reject.** The reply is written in
-  `try`/`catch`; the peer may already be gone, and `close()` runs regardless.
+- **A failed send still closes, and does not reject.** Both refusals (version
+  and authentication) are written in `try`/`catch`; the peer may already be gone, and `close()` runs regardless.
   Alternative considered: let the send error propagate; rejected because it
   reintroduces the rejected `start()` this change removes.
 - **`readLoop` treats a connection that began closing itself as not
@@ -53,6 +53,11 @@ reported a second, `unavailable` close after the `normal` one.
   transient `closing` state. Alternative considered: return early from the
   handshake without awaiting `close()`; rejected because the auth path awaits it
   and both need the same fix.
+- **`readLoop` stops reading once the handshake has closed the connection.**
+  Otherwise it pulls the next frame from a transport that may have failed while
+  the refusal was written, and that failure rejects `start()`. Alternative
+  considered: swallow inbound errors after `close()`; rejected because breaking
+  also avoids decoding frames pipelined behind a refused hello.
 - **Keep authentication before negotiation.** Alternative considered:
   negotiate first so even unauthenticated clients learn about the mismatch;
   rejected because it discloses the server's protocol range to any peer.

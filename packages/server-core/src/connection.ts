@@ -295,6 +295,9 @@ export class ServerConnection implements ServerConnectionLike {
 				this.noteInboundFrame();
 				if (this.currentState === 'handshaking') {
 					await this.process(frame);
+					// A refused hello closed the connection: read nothing behind it, and
+					// do not let a transport that failed meanwhile reject start().
+					if (this.closeTask !== undefined) break;
 					continue;
 				}
 				const task = this.process(frame).catch(() => undefined);
@@ -463,7 +466,11 @@ export class ServerConnection implements ServerConnectionLike {
 			auth = authError();
 		}
 		if ('code' in auth) {
-			await this.send({ type: 'error', error: auth });
+			try {
+				await this.send({ type: 'error', error: auth });
+			} catch {
+				/* the peer left before the refusal was written; close regardless */
+			}
 			await this.close(auth);
 			return;
 		}

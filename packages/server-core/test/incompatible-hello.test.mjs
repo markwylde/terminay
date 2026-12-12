@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { connectWithCompatibility, TerminayClient } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import { decodeFrame, encodeFrame, PROTOCOL_MAX_VERSION, PROTOCOL_MIN_VERSION } from "@terminay/protocol";
 import { createServerCore } from "../dist/index.js";
@@ -130,19 +131,75 @@ test("nothing runs behind a refused hello and its connection slot is released", 
   }
 });
 
-test("a peer that leaves while the refusal is written still ends the connection cleanly", async () => {
+for (const [label, overrides, protocolRange] of [
+  ["an incompatible hello", {}, [0, 0]],
+  ["a hello that fails authentication", { authenticate: () => { throw new Error("bad credentials"); } }, [1, 1]],
+]) {
+  test(`a peer that drops while the refusal of ${label} is written still ends the connection cleanly`, async () => {
+    const { core } = createCore(overrides);
+    const pair = createInMemoryTransportPair();
+    const diagnostics = [];
+    const connection = core.accept(pair.server, {
+      onDeliveryDiagnostic: (diagnostic) => diagnostics.push(diagnostic),
+    });
+    const task = connection.start().then(() => "resolved", (error) => error);
+    await pair.open();
+    // The transport itself fails mid-write, as a reset socket would, so its
+    // inbound side also ends with an error.
+    pair.server.send = async () => {
+      pair.server.fail({ code: "unavailable", message: "peer reset" });
+      throw new Error("peer reset");
+    };
+    try {
+      await pair.client.send(hello(...protocolRange));
+      const outcome = await within(task);
+      assert.notEqual(outcome, TIMEOUT, "the connection did not end after the peer dropped");
+      assert.equal(outcome, "resolved", `a failed refusal must not reject start(), got ${outcome}`);
+      assert.equal(connection.state, "closed");
+      assert.equal(
+        diagnostics.filter((diagnostic) => diagnostic.phase === "closed").length, 1,
+        `a refused connection is reported closed once, got ${JSON.stringify(diagnostics)}`,
+      );
+    } finally {
+      await pair.client.close().catch(() => undefined);
+      await within(task);
+    }
+  });
+}
+
+test("a real client classifies the refusal as incompatible even though the server closes right after it", async () => {
   const { core } = createCore();
   const pair = createInMemoryTransportPair();
   const connection = core.accept(pair.server);
   const task = connection.start().then(() => "resolved", (error) => error);
-  await pair.open();
-  pair.server.send = async () => { throw new Error("peer gone"); };
+  // Stand in for a client build that only speaks a future protocol by
+  // rewriting the range in the hello it sends.
+  const futureTransport = new Proxy(pair.client, {
+    get(target, property) {
+      if (property === "send") {
+        return (frame, options) => {
+          const { envelope, body } = decodeFrame(frame);
+          if (envelope.type !== "client_hello") return target.send(frame, options);
+          return target.send(encodeFrame({
+            ...envelope, protocolMin: PROTOCOL_MAX_VERSION + 1, protocolMax: PROTOCOL_MAX_VERSION + 1,
+          }, body), options);
+        };
+      }
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const client = new TerminayClient({ transport: futureTransport, clientId: "future-client" });
   try {
-    await pair.client.send(hello(0, 0));
-    assert.equal(await within(task), "resolved", "a failed refusal must not reject start()");
-    assert.equal(connection.state, "closed");
+    await pair.open();
+    const result = await within(connectWithCompatibility(client));
+    assert.notEqual(result, TIMEOUT, "the client never learned the outcome of its hello");
+    assert.equal(result.compatibility.state, "incompatible");
+    assert.equal(result.compatibility.reason, "protocol");
+    assert.deepEqual(result.compatibility.serverProtocol, { minimum: PROTOCOL_MIN_VERSION, maximum: PROTOCOL_MAX_VERSION });
+    assert.equal(await within(task), "resolved");
   } finally {
-    await pair.client.close().catch(() => undefined);
+    await client.close().catch(() => undefined);
     await within(task);
   }
 });
