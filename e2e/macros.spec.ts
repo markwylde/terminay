@@ -1029,3 +1029,64 @@ test('asks before closing Settings with pending macro edits', async ({ appHarnes
   await expect(libraryItem(reopened, 'Update OS')).toHaveCount(1)
   await expect(libraryItem(reopened, 'Unsaved Close')).toHaveCount(0)
 })
+
+test('Keep Editing on quit cancels the quit before anything shuts down (#1037)', async ({ appHarness, electronApp, mainWindow }) => {
+  const macros = await appHarness.openMacrosSettings(mainWindow)
+  // The native confirmation below answers the unload; Playwright must not.
+  macros.on('dialog', () => {})
+  await newMacro(macros, 'Kept Through Quit')
+
+  // Answer the unsaved-edits question with Keep Editing, and any
+  // running-terminals question with Quit, so only Settings can stop the quit.
+  await electronApp.evaluate(({ dialog }) => {
+    const record = globalThis as unknown as { __quitLeavePrompts?: string[] }
+    record.__quitLeavePrompts = []
+    dialog.showMessageBoxSync = ((...args: unknown[]) => {
+      const options = args.find((arg) => typeof arg === 'object' && arg !== null && 'message' in arg) as
+        | { message: string }
+        | undefined
+      record.__quitLeavePrompts?.push(options?.message ?? '')
+      return 1
+    }) as typeof dialog.showMessageBoxSync
+    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox
+  })
+  const prompts = () =>
+    electronApp.evaluate(() => (globalThis as unknown as { __quitLeavePrompts?: string[] }).__quitLeavePrompts ?? [])
+
+  await electronApp.evaluate(({ app }) => app.quit())
+  await expect.poll(prompts).toEqual(['Discard unsaved macro changes?'])
+
+  // Nothing was shut down or closed: the edits still save to the running
+  // server, and the project window stays open.
+  expect(macros.isClosed()).toBe(false)
+  await expect(macros.getByLabel('Macro name')).toHaveValue('Kept Through Quit')
+  await save(macros)
+  await reopen(macros, 'Kept Through Quit')
+  expect(mainWindow.isClosed()).toBe(false)
+
+  // The quit was forgotten: a later one asks again and, with the edits
+  // discarded, quits.
+  await macros.getByLabel('Macro name').fill('Discarded At Quit')
+  await expect(macros.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
+  await electronApp.evaluate(({ dialog }) => {
+    const record = globalThis as unknown as { __quitLeavePrompts?: string[] }
+    dialog.showMessageBoxSync = ((...args: unknown[]) => {
+      const options = args.find((arg) => typeof arg === 'object' && arg !== null && 'message' in arg) as
+        | { message: string }
+        | undefined
+      record.__quitLeavePrompts?.push(options?.message ?? '')
+      // Report the second question on stderr: the app is gone by the time it
+      // could be read back.
+      console.error(`[quit-leave-prompt] ${options?.message ?? ''}`)
+      return 0
+    }) as typeof dialog.showMessageBoxSync
+  })
+  let stderr = ''
+  electronApp.process().stderr?.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString()
+  })
+  const exited = new Promise<number | null>((resolve) => electronApp.process().once('exit', (code) => resolve(code)))
+  await electronApp.evaluate(({ app }) => app.quit())
+  expect(await exited).toBe(0)
+  expect(stderr).toContain('[quit-leave-prompt] Discard unsaved macro changes?')
+})
