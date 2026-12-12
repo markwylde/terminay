@@ -267,6 +267,11 @@ test.describe('AI tab metadata command bar actions', () => {
     // it must not rewind what was typed.
     await sendAppCommand(mainWindow, 'new-terminal')
     await expect(mainWindow.locator('.project-workspace--active .terminal-tab-title')).toHaveCount(2)
+    // The new tab is drawn as soon as the server publishes it and made active
+    // a moment later; a click on Terminal 1 before then would be undone.
+    await expect(
+      mainWindow.locator('.project-workspace--active .terminal-tab-content--active .terminal-tab-title'),
+    ).not.toHaveText('Terminal 1')
     await activateDockTab(mainWindow, 'Terminal 1')
     await expect(note).toHaveValue('Watching the deploy')
 
