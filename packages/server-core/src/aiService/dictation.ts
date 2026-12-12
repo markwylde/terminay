@@ -538,6 +538,9 @@ async function collectAudio(
 	return result;
 }
 
+/** Characters a terminal or a program in it may treat as a line break. */
+const TRANSCRIPT_LINE_BREAK_PATTERN = /[\r\v\f\u0085\u2028\u2029]/g;
+
 function normalizeTranscript(
 	value: DictationProviderResult | string,
 	maxOutputBytes: number,
@@ -554,11 +557,19 @@ function normalizeTranscript(
 			'audio_output_too_large',
 			'dictation provider returned an oversized transcript.',
 		);
-	const normalized = stripTerminalControls(raw)
+	// The transcript is typed into a terminal, where a line feed is Enter and
+	// a tab is completion. Turn every line break into a line feed first (the
+	// control stripper would otherwise delete some and glue words together),
+	// then collapse each run holding a line feed or tab to one space.
+	const normalized = stripTerminalControls(
+		raw.replace(TRANSCRIPT_LINE_BREAK_PATTERN, '\n'),
+	)
+		.trim()
 		.replace(/^```(?:text|txt|markdown|md)?\s*/i, '')
 		.replace(/```\s*$/i, '')
 		.replace(/^(?:transcript|text|answer)\s*:\s*/i, '')
-		.trim();
+		.trim()
+		.replace(/[ \t\n]+/g, (run) => (/[\t\n]/.test(run) ? ' ' : run));
 	if (normalized.length > maxChars)
 		throw new AiServiceError(
 			'audio_output_too_large',
