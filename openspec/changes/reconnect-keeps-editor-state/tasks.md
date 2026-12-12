@@ -27,4 +27,4 @@
 - [x] 5.1 Add the new test to `test:scripts:browser` in `package.json`. Verified: `scripts/script-test-reachability.test.mjs` passes and the suite runs it.
 - [x] 5.2 `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npm run check:ui`, `npm run check:boundaries`, `openspec validate --all`. Verified: all pass.
 - [x] 5.3 Affected suites: `npm run test:workspace-models`, `npm run test:bots-ui`, `npm run test:scripts:browser`. Verified: all pass.
-- [ ] 5.4 E2E in Docker through `npm run test:e2e -- e2e/automations-ui.spec.ts e2e/automations.spec.ts e2e/bots.spec.ts`, with key-state screenshots from the new reconnect case. Verified: green run, screenshots captured.
+- [x] 5.4 E2E in Docker through `npm run test:e2e -- e2e/automations-ui.spec.ts e2e/automations.spec.ts e2e/bots.spec.ts`, with key-state screenshots from the new reconnect case. Verified: green run, screenshots captured.
