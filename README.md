@@ -4,7 +4,7 @@ A desktop terminal workspace that keeps shells, files, agents, and remote access
 
 ![Terminay workspace screenshot](https://terminay.com/screenshots/terminay-hero-workspace.png)
 
-[![Specification progress](docs/spec-progress.svg?v=1797057499)](openspec/README.md)
+[![Specification progress](docs/spec-progress.svg?v=1797077622)](openspec/README.md)
 
 ## What it does
 
