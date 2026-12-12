@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -5,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
 	HOLDER_RUNTIME_EXECUTABLE,
 	PRUNE_GRACE_MS,
@@ -13,6 +15,70 @@ import {
 	prepareHolderRuntime,
 	pruneHolderRuntimes,
 } from '../electron/sessionHolderRuntime.ts';
+
+// Every call these tests make is synchronous: copies, fsyncs, digests and
+// removals. `--test-timeout` is a timer on the same thread, so it can never
+// fire while one of those calls has not returned, and the runner does not
+// bound a test file's process. One stuck call held the unit-test job for over
+// two hours (#1099). So each scenario runs in a process of its own, in its own
+// temporary directory, and is killed, failed and cleaned up once it outlives
+// its bound.
+const SCENARIO = process.env.TERMINAY_HOLDER_RUNTIME_SCENARIO;
+const SCENARIO_LIMIT_MS = 30_000;
+const EXIT_LIMIT_MS = 5_000;
+const SELF = fileURLToPath(import.meta.url);
+
+function scenario(name, body) {
+	if (SCENARIO === undefined) test(name, () => runScenario(name));
+	else if (SCENARIO === name) test(name, body);
+}
+
+/** Run one scenario in its own process group. It fails with its output when it
+ * fails, and is killed and failed when it outlives `limitMs`. Its process and
+ * temporary files never outlive this call. */
+async function runScenario(name, { limitMs = SCENARIO_LIMIT_MS, spawned } = {}) {
+	const scratch = mkdtempSync(join(tmpdir(), 'thr-run-'));
+	const env = { ...process.env, TERMINAY_HOLDER_RUNTIME_SCENARIO: name, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
+	// Run as a plain script, reporting to its own output, not to this runner.
+	delete env.NODE_TEST_CONTEXT;
+	const child = spawn(process.execPath, ['--experimental-strip-types', '--test-reporter=spec', SELF], {
+		detached: process.platform !== 'win32',
+		env,
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
+	spawned?.(child, scratch);
+	let output = '';
+	child.stdout.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+	child.stderr.setEncoding('utf8').on('data', (chunk) => { output += chunk; });
+	const exited = new Promise((resolve) => child.once('exit', (code, signal) => resolve({ code, signal })));
+	let timer;
+	try {
+		const outcome = await Promise.race([
+			exited,
+			new Promise((_, reject) => child.once('error', reject)),
+			new Promise((resolve) => { timer = setTimeout(resolve, limitMs); }),
+		]);
+		if (outcome === undefined) {
+			assert.fail(`"${name}" did not finish within ${limitMs} ms, so it was killed: a call it made never returned.\n${output}`);
+		}
+		assert.equal(outcome.code, 0, `"${name}" failed (${outcome.code ?? outcome.signal}):\n${output}`);
+		assert.match(output, /^ℹ pass 1$/mu, `"${name}" ran no test:\n${output}`);
+	} finally {
+		clearTimeout(timer);
+		if (child.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+			try {
+				process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGKILL');
+			} catch {
+				// It ended in the meantime.
+			}
+			// A process stuck in the kernel may not even die; never wait on it forever.
+			let wait;
+			await Promise.race([exited, new Promise((resolve) => { wait = setTimeout(resolve, EXIT_LIMIT_MS); })]);
+			clearTimeout(wait);
+		}
+		rmSync(scratch, { recursive: true, force: true });
+	}
+}
 
 /** Make a directory look as old as an abandoned one, past pruning's grace. */
 function age(directory) {
@@ -53,7 +119,7 @@ function installation(t) {
 	};
 }
 
-test('the holder runtime is the renamed executable, its runtime files, the holder bundle and node-pty', (t) => {
+scenario('the holder runtime is the renamed executable, its runtime files, the holder bundle and node-pty', (t) => {
 	const host = installation(t);
 	const runtime = prepareHolderRuntime({ ...host, buildId: '1.0.0:1' });
 	assert.equal(readFileSync(runtime.executablePath, 'utf8'), 'exe');
@@ -70,7 +136,7 @@ test('the holder runtime is the renamed executable, its runtime files, the holde
 	assert.equal(readFileSync(reused.executablePath, 'utf8'), 'exe');
 });
 
-test("another build's copy is removed once nothing runs from it, and an unfinished copy is never used", (t) => {
+scenario("another build's copy is removed once nothing runs from it, and an unfinished copy is never used", (t) => {
 	const host = installation(t);
 	const old = prepareHolderRuntime({ ...host, buildId: '1.0.0:1' });
 	const unfinished = join(holderRuntimeRoot(host.dataRoot), 'abc.tmp');
@@ -94,7 +160,7 @@ for (const [name, damage] of [
 	['a zero-filled manifest', (copy) => writeFileSync(join(copy, 'manifest.json'), Buffer.alloc(64))],
 	['no manifest (a copy from an older build of Terminay)', (copy) => rmSync(join(copy, 'manifest.json'))],
 ]) {
-	test(`a copy with ${name} is set aside and copied again`, (t) => {
+	scenario(`a copy with ${name} is set aside and copied again`, (t) => {
 		const host = installation(t);
 		const first = prepareHolderRuntime({ ...host, buildId: '2.0.0:1' });
 		const copy = join(first.executablePath, '..');
@@ -112,14 +178,14 @@ for (const [name, damage] of [
 	});
 }
 
-test('a copy whose manifest names another build is not trusted', (t) => {
+scenario('a copy whose manifest names another build is not trusted', (t) => {
 	const host = installation(t);
 	const runtime = prepareHolderRuntime({ ...host, buildId: '3.0.0:1' });
 	assert.equal(verifyHolderRuntime(join(runtime.executablePath, '..'), '3.0.0:2'), false);
 });
 
 
-test('the copied holder resolves its presentation dependencies after the installation is removed', t => {
+scenario('the copied holder resolves its presentation dependencies after the installation is removed', t => {
 	const host = installation(t);
 	const runtime = prepareHolderRuntime({ ...host, buildId: 'presentation' });
 	rmSync(join(host.resourcesPath, '..'), { recursive: true, force: true });
@@ -158,7 +224,8 @@ function holdRunning(t, directory, { code = 'EBUSY', onlyTheDirectory = false } 
 	return release;
 }
 
-test('a damaged copy a holder is still running from is left in place and the runtime is copied beside it', (t) => {
+// @covers server-runtime-and-protocol: A damaged holder runtime in use does not stop terminals starting
+scenario('a damaged copy a holder is still running from is left in place and the runtime is copied beside it', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '4.0.0:1' });
 	const running = dirname(first.executablePath);
@@ -194,7 +261,7 @@ test('a damaged copy a holder is still running from is left in place and the run
 	assert.deepEqual(readdirSync(holderRuntimeRoot(host.dataRoot)), [dirname(fourth.executablePath).split(sep).pop()]);
 });
 
-test('a locked rename reported as EPERM also leaves the copy in place', (t) => {
+scenario('a locked rename reported as EPERM also leaves the copy in place', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '5.0.0:1' });
 	writeFileSync(join(first.directory, 'icudtl.dat'), Buffer.alloc(3));
@@ -205,7 +272,7 @@ test('a locked rename reported as EPERM also leaves the copy in place', (t) => {
 	assert.equal(verifyHolderRuntime(again.directory, '5.0.0:1'), true);
 });
 
-test('an unfinished copy a holder still holds is left in place too', (t) => {
+scenario('an unfinished copy a holder still holds is left in place too', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '6.0.0:1' });
 	rmSync(join(first.directory, '.complete'));
@@ -217,7 +284,8 @@ test('an unfinished copy a holder still holds is left in place too', (t) => {
 	assert.equal(verifyHolderRuntime(again.directory, '6.0.0:1'), true);
 });
 
-test('a copy beside it that is unfinished or damaged is never reused, and is pruned once unused', (t) => {
+// @covers server-runtime-and-protocol: A damaged holder runtime in use does not stop terminals starting
+scenario('a copy beside it that is unfinished or damaged is never reused, and is pruned once unused', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '7.0.0:1' });
 	const root = holderRuntimeRoot(host.dataRoot);
@@ -242,7 +310,8 @@ test('a copy beside it that is unfinished or damaged is never reused, and is pru
 	assert.deepEqual(readdirSync(root).sort(), [key, again.directory.split(sep).pop()].sort());
 });
 
-test('a copy pruning cannot remove is kept and pruning does not fail', (t) => {
+// @covers server-runtime-and-protocol: Pruning holder runtime copies keeps the copies in use
+scenario('a copy pruning cannot remove is kept and pruning does not fail', (t) => {
 	const host = installation(t);
 	const old = prepareHolderRuntime({ ...host, buildId: '8.0.0:1' });
 	// Its executable is already gone, but another of its files is held open.
@@ -254,7 +323,8 @@ test('a copy pruning cannot remove is kept and pruning does not fail', (t) => {
 	assert.ok(existsSync(current.executablePath));
 });
 
-test('a copy another server of the build has just made under the usual name is used, never deleted', (t) => {
+// @covers server-runtime-and-protocol: Preparing the holder runtime never deletes another server's fresh copy
+scenario('a copy another server of the build has just made under the usual name is used, never deleted', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '9.0.0:1' });
 	const good = join(host.dataRoot, 'good-copy');
@@ -290,7 +360,7 @@ test('a copy another server of the build has just made under the usual name is u
 	assert.equal(readFileSync(join(first.directory, 'theirs'), 'utf8'), 'running', "the other server's copy is untouched");
 });
 
-test('if making the copy beside fails, a verified copy another server made beside is used', (t) => {
+scenario('if making the copy beside fails, a verified copy another server made beside is used', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '10.0.0:1' });
 	const root = holderRuntimeRoot(host.dataRoot);
@@ -317,7 +387,8 @@ test('if making the copy beside fails, a verified copy another server made besid
 	assert.ok(again.directory.endsWith('.alt-ffff'));
 });
 
-test('a copy just made beside, by any server, is spared by pruning for a while', (t) => {
+// @covers server-runtime-and-protocol: Pruning holder runtime copies keeps the copies in use
+scenario('a copy just made beside, by any server, is spared by pruning for a while', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '11.0.0:1' });
 	writeFileSync(join(first.directory, 'ffmpeg.dll'), Buffer.alloc(3));
@@ -334,7 +405,7 @@ test('a copy just made beside, by any server, is spared by pruning for a while',
 	assert.equal(existsSync(beside.directory), false);
 });
 
-test('if making the copy beside fails, an unfinished copy in use is still never used', (t) => {
+scenario('if making the copy beside fails, an unfinished copy in use is still never used', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '12.0.0:1' });
 	rmSync(join(first.directory, '.complete'));
@@ -348,7 +419,7 @@ test('if making the copy beside fails, an unfinished copy in use is still never 
 	assert.throws(() => prepareHolderRuntime({ ...host, buildId: '12.0.0:1' }), /ENOSPC/);
 });
 
-test('when the damaged copy is reclaimed, a copy beside it a holder still runs from is kept until it is free', (t) => {
+scenario('when the damaged copy is reclaimed, a copy beside it a holder still runs from is kept until it is free', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '13.0.0:1' });
 	writeFileSync(join(first.directory, 'ffmpeg.dll'), Buffer.alloc(3));
@@ -371,7 +442,7 @@ test('when the damaged copy is reclaimed, a copy beside it a holder still runs f
 	assert.deepEqual(readdirSync(root), [first.directory.split(sep).pop()]);
 });
 
-test('with several verified copies beside, every preparation picks the first by name', (t) => {
+scenario('with several verified copies beside, every preparation picks the first by name', (t) => {
 	const host = installation(t);
 	const first = prepareHolderRuntime({ ...host, buildId: '14.0.0:1' });
 	const root = holderRuntimeRoot(host.dataRoot);
@@ -385,3 +456,35 @@ test('with several verified copies beside, every preparation picks the first by 
 		assert.equal(runtime.directory, join(root, `${key}.alt-0001`));
 	}
 });
+
+// #1099: a synchronous call that never returns, here a copy, is a hang that
+// `--test-timeout` cannot end. This scenario is never run on its own: it is
+// what the bound is proved against.
+const NEVER_RETURNS = 'a copy that never returns (run only to prove the bound)';
+if (SCENARIO === NEVER_RETURNS) {
+	test(NEVER_RETURNS, (t) => {
+		const host = installation(t);
+		t.mock.method(fs, 'cpSync', () => {
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+		});
+		syncBuiltinESMExports();
+		prepareHolderRuntime({ ...host, buildId: 'never' });
+	});
+}
+
+if (SCENARIO === undefined) {
+	test('a scenario whose call never returns is killed and failed within its bound, leaving nothing behind', async () => {
+		let child;
+		let scratch;
+		const started = performance.now();
+		await assert.rejects(
+			runScenario(NEVER_RETURNS, { limitMs: 1_000, spawned: (spawned, directory) => { child = spawned; scratch = directory; } }),
+			/did not finish within 1000 ms, so it was killed/,
+		);
+		const took = performance.now() - started;
+		assert.ok(took < 1_000 + EXIT_LIMIT_MS, `the hang failed in ${Math.round(took)} ms`);
+		assert.equal(child.signalCode, 'SIGKILL', 'the stuck scenario was killed');
+		if (process.platform !== 'win32') assert.throws(() => process.kill(-child.pid, 0), { code: 'ESRCH' }, 'nothing of its process group is left');
+		assert.equal(existsSync(scratch), false, 'nor any of its files');
+	});
+}

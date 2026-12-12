@@ -335,10 +335,7 @@
 		"Non-goals",
 		"Bounded extension protocol operations",
 		"Runtime roles and execution ownership",
-		"Windows Desktop starts terminals on Windows before publication",
-		"A damaged holder runtime in use does not stop terminals starting",
-		"Pruning holder runtime copies keeps the copies in use",
-		"Preparing the holder runtime never deletes another server's fresh copy"
+		"Windows Desktop starts terminals on Windows before publication"
 	],
 	"settings-shortcuts-and-desktop-integration": [
 		"Configurable settings surface",
