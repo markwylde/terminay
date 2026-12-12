@@ -18,6 +18,7 @@ import {
 	classifyError,
 	errorMessage,
 	fingerprint,
+	isItemReference,
 	itemKey,
 	type ItemKind,
 	type NamedReference,
@@ -156,6 +157,24 @@ export function buildPlan(input: Readonly<{
 			let blockedReason = node.blockedReason;
 			for (const reference of node.source.references) {
 				const key = referenceKey(reference);
+				if (!isItemReference(reference)) {
+					// A system or discovered profile: the target's own, by name.
+					const builtIns = target.snapshot.builtInShellProfiles;
+					if (builtIns === undefined) {
+						blockedReason ??= `This server's shell profiles cannot be read, so "${reference.name}" cannot be found.`;
+						continue;
+					}
+					const matches = builtIns.filter(
+						(profile) => referenceKey({ kind: reference.kind, name: profile.name }) === key,
+					);
+					if (matches.length === 1) bindings.push({ reference, existingId: matches[0].id });
+					else
+						blockedReason ??=
+							matches.length === 0
+								? `The shell profile "${reference.name}" is not on this server.`
+								: `More than one shell profile is named "${reference.name}" on this server.`;
+					continue;
+				}
 				const bound = nodeByKey.get(key);
 				if (bound) {
 					bindings.push({ reference, nodeId: bound.id });

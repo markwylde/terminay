@@ -11,6 +11,7 @@ import {
 	type ImportExportClients,
 	PORTABLE_SETTINGS_CATEGORIES,
 	readColumn,
+	reviewWarnings,
 	settingsCategoriesToPortable,
 	settingsCategoryKeys,
 	validatePortable,
@@ -74,6 +75,8 @@ function fakeServer(
 		profiles: Profile[];
 		automations: Automation[];
 		settings: Record<string, unknown>;
+		/** System and discovered catalogue entries, which are never rows. */
+		builtInProfiles: { id: string; name: string; kind: 'system' | 'discovered'; availability?: { available: boolean; reason?: string } }[];
 	}> = {},
 ) {
 	const state = {
@@ -106,7 +109,10 @@ function fakeServer(
 	});
 	const catalogue = () => ({
 		settingsRevision: state.settingsRevision,
-		entries: state.profiles.map((profile) => ({ id: profile.id, name: profile.name, kind: 'custom' })),
+		entries: [
+			...(init.builtInProfiles ?? []),
+			...state.profiles.map((profile) => ({ id: profile.id, name: profile.name, kind: 'custom' })),
+		],
 	});
 	let profileCounter = 0;
 	let automationCounter = 0;
@@ -434,7 +440,6 @@ test('templates: step ids omitted; shell profiles: custom only, validation warni
 	assert.deepEqual(results.map((r) => r.outcome), ['added', 'added']);
 	assert.equal(vms.state.templates[0].steps.length, 2);
 	assert.equal(vms.state.profiles[0].name, 'Fish');
-	const { reviewWarnings } = await import('./kinds.ts');
 	const warnings = await reviewWarnings(vms.clients, rows.find((r) => r.kind === 'shellProfile')!.sourceItem!.portable);
 	assert.match(warnings.join(' '), /Unavailable/);
 });
@@ -521,7 +526,8 @@ test('bundle: round trip, automation-only export includes its macro, refusals', 
 		mutate(copy);
 		assert.throws(() => decodeBundle(JSON.stringify(copy)), (error: unknown) => error instanceof BundleError && pattern.test(error.message));
 	};
-	refuse((b) => { b.version = 2; }, /version 2/);
+	refuse((b) => { b.version = 3; }, /version 3/);
+	assert.equal(good.version, 1, 'a bundle without built-in references stays version 1');
 	refuse((b) => { b.format = 'x'; }, /not an Import/);
 	refuse((b) => { (b.items as Record<string, unknown>[])[0].content = { ...(b.items as Record<string, Record<string, unknown>>[])[0].content, id: 'abc' }; }, /server id/);
 	refuse((b) => { (b.items as Record<string, unknown>[]).push({ kind: 'bot', name: 'x', content: {} }); }, /unknown kind/);
@@ -536,4 +542,154 @@ test('validatePortable bounds', () => {
 	assert.throws(() => validatePortable({ kind: 'settingsCategory', name: 'remote', content: { values: {} } }), /cannot be copied|not a settings category/);
 	assert.throws(() => validatePortable({ kind: 'settingsCategory', name: 'theme', content: { values: { 'remoteAccess.exposeOnStartup': true } } }), /outside its category/);
 	assert.throws(() => validatePortable({ kind: 'macro', name: 'x', content: { description: 'a'.repeat(20_000), category: '', fields: [], steps: [] } }), /longer than/);
+});
+
+// Issue #1068: an automation that names a system or discovered shell profile.
+const automationInShell = (id: string, shellProfileId: string): Automation => ({
+	id,
+	name: 'Morning standup',
+	enabled: true,
+	trigger: { kind: 'schedule', cron: '0 9 * * 1-5' },
+	action: { kind: 'runCommand', command: 'git pull', shellProfileId },
+	settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 0 },
+});
+
+test('bundle: an automation in a discovered shell exports, imports and binds by name on the target (#1068)', async () => {
+	const local = fakeServer({
+		builtInProfiles: [{ id: 'profile:discovered:zsh', name: 'zsh', kind: 'discovered' }],
+		automations: [automationInShell('a1', 'profile:discovered:zsh')],
+	});
+	const snapshot = await readColumn(local.clients);
+	const all = snapshot.automation.state === 'ok' ? snapshot.automation.items : [];
+	assert.equal(all[0].dangling, false);
+	const text = encodeBundle(withDependencies(all, all), 'Local', new Date(0));
+	assert.ok(!/profile:discovered/.test(text), 'no profile ids');
+	const bundle = decodeBundle(text);
+	assert.equal(bundle.version, 2, 'a built-in reference makes the bundle version 2');
+	assert.deepEqual(bundle.items.map((i) => i.name), ['Morning standup']);
+
+	// The target's own discovered zsh has a different id; the copy binds to it.
+	const vms = fakeServer({ builtInProfiles: [{ id: 'profile:discovered:other', name: 'zsh', kind: 'discovered' }] });
+	const target = await readColumn(vms.clients);
+	const cols: MatrixColumn[] = [
+		{ id: 'file', label: 'file.json', readOnly: true, ready: true, snapshot: bundleSnapshot(bundle) },
+		{ id: 'vms', label: 'vms', readOnly: false, ready: true, snapshot: target },
+	];
+	const rows = buildMatrix(cols, 'file');
+	const plan = buildPlan({ sourceId: 'file', source: cols[0].snapshot!, rows, selectedKeys: new Set(['automation:morning standup']), targets: [{ id: 'vms', snapshot: target }] });
+	assert.deepEqual(plan.targets[0].nodes.map((n) => [n.kind, n.status]), [['automation', 'add']]);
+	const results = await applyPlan(plan, new Map(), new Map(), () => vms.clients);
+	assert.deepEqual(results.map((r) => r.outcome), ['added']);
+	assert.equal(vms.state.automations[0].action.shellProfileId, 'profile:discovered:other');
+
+	// A target without that shell blocks the automation in review.
+	const bare = fakeServer();
+	const bareSnapshot = await readColumn(bare.clients);
+	const blocked = buildPlan({ sourceId: 'file', source: cols[0].snapshot!, rows, selectedKeys: new Set(['automation:morning standup']), targets: [{ id: 'bare', snapshot: bareSnapshot }] });
+	assert.equal(blocked.targets[0].nodes[0].status, 'blocked');
+	assert.match(blocked.targets[0].nodes[0].blockedReason ?? '', /zsh/);
+});
+
+test('bundle: user-keyed maps may hold keys named id, revision or cursor (#1068)', async () => {
+	const local = fakeServer({
+		macros: [{ ...macro('m', 'Deploy'), fields: [{ id: 'f1', name: 'id', label: 'Id', default: '' }] }],
+		profiles: [{ id: 'profile:1', name: 'Fish', target: { kind: 'executable', executable: '/usr/bin/fish' }, args: [], startupMode: 'default', environment: { id: '1', revision: '2', cursor: 'block' } }],
+		automations: [{ ...automationRunning('a1', 'm'), action: { kind: 'runMacro', macroId: 'm', fieldValues: { id: 'prod', revision: 'v2' } } }],
+	});
+	const snapshot = await readColumn(local.clients);
+	const all = (['macro', 'shellProfile', 'automation'] as const).flatMap((kind) => {
+		const data = snapshot[kind];
+		return data.state === 'ok' ? data.items : [];
+	});
+	const bundle = decodeBundle(encodeBundle(all, 'Local', new Date(0)));
+	assert.deepEqual(bundle.items.map((i) => i.name).sort(), ['Deploy', 'Fish', 'Nightly prune']);
+	// A structural id is still refused.
+	assert.throws(() => validatePortable({ kind: 'macro', name: 'x', content: { description: '', category: '', fields: [{ id: 'f', name: 'a' }], steps: [] } }), /server id/);
+	assert.throws(() => validatePortable({ kind: 'automation', name: 'x', content: { enabled: false, trigger: { kind: 'manual' }, action: { kind: 'runCommand', command: '', shellProfileId: 'p' }, settings: {} } }), /server id/);
+	assert.throws(() => validatePortable({ kind: 'automation', name: 'x', content: { enabled: false, trigger: { kind: 'manual' }, action: { kind: 'runCommand', command: '', shellProfile: 'Fish', builtInShellProfile: 'zsh' }, settings: {} } }), /two shell profiles/);
+});
+
+test('built-in shell profiles: System default, case folding, duplicates, custom isolation, unreadable (#1068)', async () => {
+	const builtInOn = (id: string, name: string, kind: 'system' | 'discovered' = 'discovered') => ({ id, name, kind });
+	const local = fakeServer({
+		builtInProfiles: [builtInOn('profile:system', 'System default', 'system')],
+		automations: [automationInShell('a1', 'profile:system')],
+	});
+	const plan = async (target: ReturnType<typeof fakeServer>, clients = target.clients) => {
+		const cols = await columns({ local });
+		const snapshot = await readColumn(clients);
+		const rows = buildMatrix([...cols, { id: 't', label: 't', readOnly: false, ready: true, snapshot }], 'local');
+		return buildPlan({ sourceId: 'local', source: cols[0].snapshot!, rows, selectedKeys: new Set(['automation:morning standup']), targets: [{ id: 't', snapshot }] });
+	};
+
+	// System default binds to the target's own, server to server.
+	const other = fakeServer({ builtInProfiles: [builtInOn('profile:system-2', 'system DEFAULT', 'system')] });
+	let built = await plan(other);
+	assert.equal(built.targets[0].nodes[0].status, 'add');
+	await applyPlan(built, new Map(), new Map(), () => other.clients);
+	assert.equal(other.state.automations[0].action.shellProfileId, 'profile:system-2');
+	assert.equal(other.state.profiles.length, 0, 'no profile is written');
+
+	// Two built-ins with the name block.
+	built = await plan(fakeServer({ builtInProfiles: [builtInOn('x1', 'System default', 'system'), builtInOn('x2', 'System default')] }));
+	assert.match(built.targets[0].nodes[0].blockedReason ?? '', /More than one shell profile is named "System default"/);
+
+	// A custom profile of the same name never satisfies a built-in reference.
+	built = await plan(fakeServer({ profiles: [{ id: 'profile:c', name: 'System default', target: { kind: 'system' }, args: [], startupMode: 'default', environment: {} }] }));
+	assert.equal(built.targets[0].nodes[0].status, 'blocked');
+	assert.match(built.targets[0].nodes[0].blockedReason ?? '', /"System default" is not on this server/);
+
+	// An unreadable shell-profile column says so.
+	const denied = fakeServer();
+	built = await plan(denied, {
+		...denied.clients,
+		shellProfiles: { ...denied.clients.shellProfiles!, catalogue: async () => { throw Object.assign(new Error('no'), { code: 'forbidden' }); } },
+	});
+	assert.match(built.targets[0].nodes[0].blockedReason ?? '', /cannot be read/);
+
+	// A failed custom detail read leaves built-in profiles bindable.
+	const flaky = fakeServer({
+		builtInProfiles: [builtInOn('profile:system-3', 'System default', 'system')],
+		profiles: [{ id: 'profile:broken', name: 'Broken', target: { kind: 'system' }, args: [], startupMode: 'default', environment: {} }],
+	});
+	built = await plan(flaky, { ...flaky.clients, shellProfiles: { ...flaky.clients.shellProfiles!, detail: async () => { throw new Error('corrupt'); } } });
+	assert.equal(built.targets[0].nodes[0].status, 'add');
+
+	// An unavailable built-in shell binds, and review warns.
+	const unavailable = fakeServer({ builtInProfiles: [{ ...builtInOn('profile:system-4', 'System default', 'system'), availability: { available: false, reason: 'No usable system shell was found.' } }] });
+	const automation = (await readColumn(local.clients)).automation;
+	const warnings = await reviewWarnings(unavailable.clients, automation.state === 'ok' ? automation.items[0].portable : assert.fail('no automation'));
+	assert.match(warnings.join(' '), /"System default" is unavailable on this server: No usable system shell was found\.$/);
+
+	// Names fold surrounding space too, and a blocked automation writes nothing.
+	const spaced = fakeServer({ builtInProfiles: [builtInOn('profile:system-5', '  System default ', 'system')] });
+	assert.equal((await plan(spaced)).targets[0].nodes[0].status, 'add');
+	const lacking = fakeServer();
+	built = await plan(lacking);
+	const outcomes = await applyPlan(built, new Map(), new Map(), () => lacking.clients);
+	assert.deepEqual(outcomes.map((r) => r.outcome), ['blockedByDependency']);
+	assert.equal(lacking.state.writes, 0);
+
+	// When a custom profile cannot be read, an automation in a custom profile is
+	// dangling (never exported without its profile), while one in a built-in is not.
+	const source = fakeServer({
+		builtInProfiles: [builtInOn('profile:system-6', 'System default', 'system')],
+		profiles: [{ id: 'profile:fish', name: 'Fish', target: { kind: 'system' }, args: [], startupMode: 'default', environment: {} }],
+		automations: [automationInShell('a3', 'profile:fish'), { ...automationInShell('a4', 'profile:system-6'), name: 'In system' }],
+	});
+	const broken = await readColumn({ ...source.clients, shellProfiles: { ...source.clients.shellProfiles!, detail: async () => { throw new Error('corrupt'); } } });
+	const byName = new Map((broken.automation.state === 'ok' ? broken.automation.items : []).map((item) => [item.portable.name, item]));
+	assert.equal(byName.get('Morning standup')?.dangling, true);
+	assert.equal(byName.get('In system')?.dangling, false);
+
+	// A custom profile reference still has to travel in the bundle.
+	const custom = fakeServer({
+		profiles: [{ id: 'profile:fish', name: 'Fish', target: { kind: 'executable', executable: '/usr/bin/fish' }, args: [], startupMode: 'default', environment: {} }],
+		automations: [automationInShell('a2', 'profile:fish')],
+	});
+	const customSnapshot = await readColumn(custom.clients);
+	const automations = customSnapshot.automation.state === 'ok' ? customSnapshot.automation.items : [];
+	const text = encodeBundle(automations, 'Local', new Date(0));
+	assert.equal(JSON.parse(text).version, 1);
+	assert.throws(() => decodeBundle(text), /names "Fish", which is not in the bundle/);
 });
