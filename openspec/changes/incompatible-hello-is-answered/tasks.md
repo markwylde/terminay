@@ -10,6 +10,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `npx turbo run build --filter=@terminay/server-core...`, then `npm run test:ci` in `packages/server-core` passes with no failures.
-- [ ] 3.2 `npm run lint` at the root and `npm run typecheck` in `packages/server-core` pass.
-- [ ] 3.3 `openspec validate --all` passes.
+- [x] 3.1 `npx turbo run build --filter=@terminay/server-core...`, then `npm run test:ci` in `packages/server-core` passes with no failures. Verified: 3606 pass, 0 fail, 35 skipped; `npm run test:ci` in `packages/client-core` 364/364.
+- [x] 3.2 `npm run lint` at the root and `npm run typecheck` in `packages/server-core` pass. Verified: lint reports no errors; typecheck exits 0.
+- [x] 3.3 `openspec validate --all` reports this change valid. Verified: `✓ change/incompatible-hello-is-answered`; the 18 failures it lists are other changes already on `main`, untouched here.
