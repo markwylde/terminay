@@ -143,20 +143,10 @@
 		"View source from a Documentation panel"
 	],
 	"extension-platform": [
-		"Extensions execute only on the selected server",
-		"Server-wide installation scope",
-		"Extensions are trusted Node programs",
-		"Declarative UI contribution surface",
-		"Isolated extension child process",
-		"Crash containment",
-		"Shutdown sequence",
 		"Advisory signature and provenance reporting",
 		"Honest secret-retention warning",
 		"Extensions entry points",
-		"Custom installation review and confirmation",
-		"Extension actions and blocked-action reporting",
-		"Extension dependencies are declared, not imported",
-		"The host runs bot agents through native CLI drivers"
+		"Custom installation review and confirmation"
 	],
 	"file-explorer-and-folder-tabs": [
 		"Explorer pane and project root presentation",
@@ -216,23 +206,7 @@
 		"Stored credentials stay with their destination"
 	],
 	"mcp-server": [
-		"MCP is independent of agent status observation",
-		"MCP product outcomes",
-		"Versioned provider registration adapters",
-		"MCP and agent status settings independence",
-		"Token secrecy",
-		"Names are not identities",
-		"Restored terminals in listings",
-		"Two distinct output representations",
-		"Canonical stream positions",
-		"Presentation snapshots are not transcripts",
-		"Truncation boundaries",
-		"Terminal write boundary",
-		"Cross-host response conformance",
-		"MCP failure behaviour",
-		"MCP verification coverage",
-		"MCP non-goals",
-		"MCP eligibility on the server"
+		"Truncation boundaries"
 	],
 	"mdx-browser-runtime": [
 		"Authorized project resource identities",
@@ -269,33 +243,14 @@
 		"A failed refresh keeps the recordings on show"
 	],
 	"remote-access": [
-		"Ownership boundaries",
-		"Host claim requires proof of the registered host key",
-		"Uniform exposure for embedded and standalone servers",
-		"Protected host key storage",
-		"Ticket bound to its peer",
-		"Bounded handshakes",
 		"First-party session-origin enrollment",
 		"PWA add-connection flow",
-		"Returning to the manager list",
 		"Missing framed device identity",
 		"Framed session presentation and permissions",
 		"iOS PWA storage isolation",
-		"Durable reconnect registration",
 		"PWA connection manager surface",
-		"Manager profile store contents",
 		"Framed-session credential vault",
-		"Connecting-surface progress reporting",
-		"Closed host-context schema",
-		"Single connection generation per mounted workspace",
-		"Persistence boundaries",
-		"Hosted services stay data-blind",
-		"Immutable signed SDP snapshot",
-		"Desktop remote-code containment",
-		"Consistent workspace across clients",
-		"Remote access non-goals",
-		"Outbound delivery recovers from a peer zero receive window",
-		"Serialized data-channel flush"
+		"Connecting-surface progress reporting"
 	],
 	"server-owned-workspace-state": [
 		"File and folder panel scope",
@@ -325,15 +280,10 @@
 		"The workload is throttled before the host runs out of memory"
 	],
 	"server-runtime-and-protocol": [
-		"Servers bundle their own workspace UI",
 		"A server without a renderer directory says so",
 		"Session entry is distinct from the connection manager",
 		"Server data root",
-		"Client facades never manufacture server state",
-		"Local credential transmission restrictions",
-		"Operational documentation boundary",
 		"Non-goals",
-		"Bounded extension protocol operations",
 		"Runtime roles and execution ownership",
 		"Windows Desktop starts terminals on Windows before publication"
 	],
@@ -361,16 +311,6 @@
 		"The Command Bar searches messages as typing pauses"
 	],
 	"shell-profiles-and-terminal-launch": [
-		"Single launch boundary for every creation route",
-		"Profile catalogue composition",
-		"Discovered profile metadata, copying, and availability",
-		"Final working-directory validation before spawn",
-		"Canonical launch resolution snapshot",
-		"Session metadata retention and environment redaction",
-		"Resetting shell profiles",
-		"Shell profile non-goals",
-		"Server-scoped catalogues and defaults",
-		"Shell discovery",
 		"Shell profiles surface selects a server"
 	],
 	"terminal-activity-signals": [
@@ -384,16 +324,6 @@
 	],
 	"terminal-stream-congestion-and-recovery": [
 		"Uniform congestion semantics across hosts",
-		"Presentation-stream traffic ownership",
-		"Independent PTY observers",
-		"Skip ordering is monotonic while output is contiguous",
-		"Skip exactness at the transmitted boundary",
-		"Bounded checkpoint catch-up",
-		"Connection failure state machine",
-		"Protocol liveness is transport-generation liveness",
-		"Resource and security boundaries",
-		"Content-free diagnostics",
-		"Frame decoding conformance",
 		"Loading-surface convergence",
 		"Congestion and recovery non-goals"
 	],
@@ -405,17 +335,8 @@
 		"Bottom overlays stack without covering each other"
 	],
 	"terminal-workspace": [
-		"Command Bar terminal targeting",
-		"Output fan-out to integrations",
-		"Terminal creation is a server-owned workspace mutation",
-		"Renderer does not invent terminal panel identity",
-		"Hydration presentation for an inactive tab",
-		"Presentation command result envelope",
 		"Ownership fits and publishes the viewport",
 		"Coalesced resize submission",
-		"Workspace facts sync to every device",
-		"Input interruption notices reflect readiness",
-		"The chrome around a terminal uses shared parts",
 		"Tab dialogs and tool windows are cards of shared parts"
 	],
 	"terminay-bots": [
