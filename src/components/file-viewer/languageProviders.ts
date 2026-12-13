@@ -271,6 +271,10 @@ export function attachLanguageIntelligence(
     // `none` means no contributed language server selects this file, and
     // `unavailable` means its session cannot serve one. Both stay quiet.
     if (capabilities.state === 'none' || capabilities.state === 'unavailable') return
+    // Listen before opening: the first diagnostics follow the open at once.
+    if (capabilities.features.diagnostics) {
+      unsubscribeDiagnostics = gateway.subscribeDiagnostics({ path, projectId }, applyDiagnostics)
+    }
     const openedText = model.getValue()
     opened = await gateway.open(projectId, path, capabilities.languageId ?? languageId, openedText)
     if (stopped || !opened) {
@@ -381,9 +385,6 @@ export function attachLanguageIntelligence(
       )
     }
 
-    if (capabilities.features.diagnostics) {
-      unsubscribeDiagnostics = gateway.subscribeDiagnostics({ path, projectId }, applyDiagnostics)
-    }
   })()
 
   window.addEventListener(REVEAL_EVENT, revealListener)

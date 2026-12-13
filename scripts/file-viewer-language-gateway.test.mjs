@@ -269,6 +269,41 @@ test('diagnostics are filtered to the subscribed project and path', async () => 
   gateway.dispose()
 })
 
+test('a document opens only once the diagnostics stream is live, so its first diagnostics are seen', async () => {
+  const transport = createFakeTransport()
+  // The stream takes a while to open; the server publishes the moment the
+  // document is opened, and not again until it changes.
+  const streamOpen = deferred()
+  const subscribe = transport.subscribeEvents
+  transport.subscribeEvents = async (event, listener) => {
+    await streamOpen.promise
+    return subscribe(event, listener)
+  }
+  const command = transport.command
+  transport.command = async (operation, payload) => {
+    const result = await command(operation, payload)
+    if (/open/iu.test(operation))
+      transport.emitDiagnostics({
+        diagnostics: [{ message: 'first', range: { end: { character: 1, line: 0 }, start: { character: 0, line: 0 } }, severity: 'error' }],
+        isTruncated: false,
+        path: 'src/index.ts',
+        projectId: 'project-1',
+        revision: payload.revision,
+      })
+    return result
+  }
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  const seen = []
+  gateway.subscribeDiagnostics({ path: 'src/index.ts', projectId: 'project-1' }, (event) => seen.push(event))
+  const opening = gateway.open('project-1', 'src/index.ts', 'typescript', 'const a: number = "x"')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(transport.commands.length, 0, 'nothing is opened before the stream is live')
+  streamOpen.resolve()
+  assert.equal(await opening, true)
+  assert.deepEqual(seen.map((event) => event.diagnostics[0].message), ['first'])
+  gateway.dispose()
+})
+
 // @covers language-intelligence: Session failure degrades quietly
 test('a failed request leaves the editor with no error to surface', async () => {
   const transport = createFakeTransport()
