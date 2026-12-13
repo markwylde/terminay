@@ -322,12 +322,17 @@ echo "dpkg: error processing package libopus0:amd64 (--configure):" >&2; exit 1`
 
 	// Killed while unpacking: the package is half-installed.
 	const half = await machine(t, {
-		dpkg: `echo "dpkg: error processing package libthai-data (--configure):" >&2
+		dpkg: `if [ "$1" = --show ]; then printf 'libc6:amd64 ii \nlibthai-data iHR\nlibthai0:amd64 iU \n'; exit 0; fi
+echo "dpkg: error processing package libthai-data (--configure):" >&2
 echo " package libthai-data is not ready for configuration" >&2
 echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
 	});
 	assert.equal(await runDesktopInstall([], half.write, half.host), DESKTOP_INSTALL_EXIT.ok);
-	assert.match(half.fake.invocations().at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+	const halfCalls = half.fake.invocations();
+	// The half-installed package alone is unpacked again, then the install
+	// finishes everything else.
+	assert.match(halfCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
+	assert.match(halfCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
 });
 
 test("a failure names its step and gives the package manager's reason", async (t) => {
@@ -344,6 +349,33 @@ exit 100`,
 	let status = await readDesktopSetupStatus(download.statusDirectory);
 	assert.equal(status.outcome.step, 'downloading');
 	assert.match(status.outcome.reason, /^E: Failed to fetch/);
+
+	// One package's failure fails everything that depends on it: the reason
+	// is the first, with what dpkg says under it, not the cascade.
+	const cascade = await machine(t, {
+		aptGet: `if [ "$1" = update ]; then exit 0; fi
+printf 'pmstatus:x:90.0:Configuring\n' >&3
+cat >&2 <<'OUT'
+dpkg: error processing package libpango-1.0-0:amd64 (--configure):
+ package libpango-1.0-0:amd64 is not ready for configuration
+ cannot configure (current status 'half-installed')
+dpkg: dependency problems prevent configuration of libgtk-3-0:amd64:
+ libgtk-3-0:amd64 depends on libpango-1.0-0; however:
+dpkg: error processing package libgtk-3-0:amd64 (--configure):
+ dependency problems - leaving unconfigured
+Errors were encountered while processing:
+ libpango-1.0-0:amd64
+ libgtk-3-0:amd64
+E: Sub-process /usr/bin/dpkg returned an error code (1)
+OUT
+exit 100`,
+	});
+	assert.equal(await runDesktopInstall([], cascade.write, cascade.host), DESKTOP_INSTALL_EXIT.failed);
+	status = await readDesktopSetupStatus(cascade.statusDirectory);
+	assert.equal(
+		status.outcome.reason,
+		"dpkg: error processing package libpango-1.0-0:amd64 (--configure): package libpango-1.0-0:amd64 is not ready for configuration cannot configure (current status 'half-installed') E: Sub-process /usr/bin/dpkg returned an error code (1)",
+	);
 
 	const lists = await machine(t, {
 		aptGet:

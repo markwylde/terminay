@@ -339,16 +339,33 @@ function run(
 	});
 }
 
-/** The last lines of a package manager's output, as a reason. */
+/**
+ * A package manager's failure, as a reason: its first error with the lines
+ * dpkg indents under it to say why, then apt's own errors. Every package
+ * that failed only because that one did repeats the same first line, so
+ * those are left out. Otherwise, its last lines.
+ */
 function reasonFrom(output: string, fallback: string): string {
-	const lines = output
-		.split('\n')
+	const raw = output.split('\n').filter((line) => line.trim().length > 0);
+	const first = raw.findIndex((line) =>
+		/^(dpkg: error|dpkg: dependency problems|Err:)/u.test(line.trim()),
+	);
+	const cause: string[] = [];
+	if (first !== -1) {
+		cause.push((raw[first] ?? '').trim());
+		for (const line of raw.slice(first + 1)) {
+			if (!/^\s/u.test(line)) break;
+			cause.push(line.trim());
+		}
+	}
+	const apt = raw
 		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-	const errors = lines.filter((line) => /^(E:|dpkg: error|Err:)/u.test(line));
+		.filter((line) => /^E:/u.test(line));
+	const lines = [...cause, ...apt];
 	return (
-		(errors.length > 0 ? errors : lines.slice(-3)).join(' ').slice(0, 1024) ||
-		fallback
+		(lines.length > 0 ? lines : raw.slice(-3).map((line) => line.trim()))
+			.join(' ')
+			.slice(0, 1024) || fallback
 	);
 }
 
@@ -545,6 +562,51 @@ export async function runDesktopInstall(
 					'The package lists could not be read.',
 				),
 			});
+
+		// A package killed while being unpacked is half-installed: dpkg will
+		// not configure it, or anything that depends on it, until it has been
+		// unpacked again whole. Those few are reinstalled before the rest.
+		if (broken) {
+			const listed = await run(host.dpkg, [
+				'--show',
+				'--showformat=${binary:Package} ${db:Status-Abbrev}\n',
+			]);
+			const damaged = listed.output
+				.split('\n')
+				.map((line) => line.trim().split(/\s+/u))
+				.filter(
+					([name, state]) =>
+						name !== undefined &&
+						name.length > 0 &&
+						state !== undefined &&
+						(state[1] === 'H' || state[2] === 'R'),
+				)
+				.map(([name]) => name as string);
+			if (damaged.length > 0) {
+				const reinstalled = await run(host.aptGet, [
+					'install',
+					'--yes',
+					'--no-install-recommends',
+					'--reinstall',
+					...lockWait,
+					'-o',
+					'Dpkg::Options::=--force-confdef',
+					'-o',
+					'Dpkg::Options::=--force-confold',
+					'--',
+					...damaged,
+				]);
+				if (reinstalled.code !== 0)
+					return await finish({
+						ok: false,
+						step: 'preparing',
+						reason: reasonFrom(
+							reinstalled.output,
+							'The interrupted install could not be repaired.',
+						),
+					});
+			}
+		}
 
 		await record({ step: 'downloading', fraction: FRACTIONS.downloading[0] });
 		const installed = await run(
