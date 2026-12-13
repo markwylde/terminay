@@ -395,6 +395,7 @@ test.describe('terminal behavior', () => {
 		);
 	});
 
+	// @covers terminal-workspace: Core terminal interactions
 	test('docks a terminal into a right-hand pane', async ({ mainWindow }) => {
 		await sendAppCommand(mainWindow, 'new-terminal');
 		const workspace = mainWindow.locator(
@@ -753,6 +754,7 @@ test.describe('terminal behavior', () => {
 		expect(secondTerminalColor).toBe(projectColor);
 	});
 
+	// @covers terminal-workspace: Protected emulator environment
 	test('new terminals advertise the same true-color capability as the initial terminal', async ({
 		mainWindow,
 	}) => {
@@ -834,6 +836,7 @@ test.describe('terminal behavior', () => {
 			.toContain('terminay-selectable-text');
 	});
 
+	// @covers terminal-workspace: Desktop clipboard preference order
 	test('pastes a clipboard image as a Desktop temporary file path', async ({
 		electronApp,
 		mainWindow,
@@ -1084,6 +1087,8 @@ test.describe('terminal behavior', () => {
 		await expectTerminalInputFocused(mainWindow);
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Web route parity for menu and editing actions
+	// @covers terminal-workspace: Tab identity, styling, and actions
 	test('double-clicking a terminal tab opens one in-page editor for the active project tab', async ({
 		electronApp,
 		mainWindow,
@@ -1135,6 +1140,8 @@ test.describe('terminal behavior', () => {
 		await cancelEditWindow(editWindow);
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Web route parity for menu and editing actions
+	// @covers terminal-workspace: Tab identity, styling, and actions
 	test('long-pressing a terminal tab opens the in-page editor', async ({
 		mainWindow,
 	}) => {
@@ -1149,6 +1156,8 @@ test.describe('terminal behavior', () => {
 		await cancelEditWindow(mainWindow);
 	});
 
+	// @covers terminal-workspace: Core terminal interactions
+	// @covers terminal-workspace: The chrome around a terminal uses shared parts
 	test('opens terminal search and navigates between matches', async ({
 		mainWindow,
 	}) => {
@@ -1159,6 +1168,15 @@ test.describe('terminal behavior', () => {
 		);
 
 		await mainWindow.locator('.terminal-panel').first().click();
+		const grid = mainWindow
+			.locator('.terminal-panel')
+			.first()
+			.locator('.terminal-panel-root');
+		const gridSize = async () => ({
+			cols: await grid.getAttribute('data-terminal-cols'),
+			rows: await grid.getAttribute('data-terminal-rows'),
+		});
+		const sizeBeforeSearch = await gridSize();
 		await mainWindow.keyboard.press(
 			process.platform === 'darwin' ? 'Meta+F' : 'Control+F',
 		);
@@ -1170,6 +1188,12 @@ test.describe('terminal behavior', () => {
 
 		const input = search.getByLabel('Find in terminal');
 		await input.fill('terminay-search-hit');
+		// Previous and Next say so in words, beside Close.
+		await expect(search.getByLabel('Previous match')).toHaveText('Previous');
+		await expect(search.getByLabel('Next match')).toHaveText('Next');
+		await expect(search.getByLabel('Close search')).toBeVisible();
+		// The bar does not resize the terminal.
+		expect(await gridSize()).toEqual(sizeBeforeSearch);
 
 		const initialCount = await expect
 			.poll(
@@ -1196,6 +1220,7 @@ test.describe('terminal behavior', () => {
 		await expect(search).toBeHidden();
 	});
 
+	// @covers terminal-workspace: Terminal link and input safety
 	test('terminal links only open on modifier click', async ({
 		electronApp,
 		mainWindow,
@@ -1685,6 +1710,7 @@ test.describe('terminal behavior', () => {
 		await expect(mainWindow.locator('.notifications-count')).toHaveCount(0);
 	});
 
+	// @covers terminal-activity-signals: Output that follows user input is not raw-output activity
 	test('typing into a terminal does not show it as working, and a command that keeps printing does', {
 		tag: HELD_SERVER_CLOCK,
 	}, async ({ electronApp, mainWindow, userDataDir }) => {
@@ -1739,6 +1765,7 @@ test.describe('terminal behavior', () => {
 		await expect(status).toHaveAttribute('data-agent-state', 'working');
 	});
 
+	// @covers terminal-activity-signals: Activity settings
 	test('terminal tab settings can disable activity indicators for one tab', {
 		tag: HELD_SERVER_CLOCK,
 	}, async ({ electronApp, mainWindow, userDataDir }) => {
@@ -1972,6 +1999,7 @@ test.describe('terminal behavior', () => {
 			.not.toBe(before);
 	});
 
+	// @covers terminal-workspace: Touch input and software keyboard accessory
 	test('scrolling a focused terminal neither blurs it nor dismisses the accessory row', async ({
 		mainWindow,
 	}) => {

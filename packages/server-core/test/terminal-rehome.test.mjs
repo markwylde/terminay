@@ -78,6 +78,7 @@ async function fixture() {
   return { pty, service, checkpoints, presentations, inputSources, consumers, registry, events, rehome, dispatcher: createOperationDispatcher(registry.operations) };
 }
 
+// @covers terminal-workspace: Terminal identity survives moves and window adoption
 test("a re-homed terminal keeps its PTY, session id, and output position under the target project", async () => {
   const value = await fixture();
   try {
@@ -113,6 +114,8 @@ test("re-homing is a no-op for an unknown session or the project it is already i
   }
 });
 
+// @covers terminal-workspace: Terminal authorization identity
+// @covers terminal-stream-congestion-and-recovery: Skip exactness at the transmitted boundary
 test("nothing bound to the retired identity survives a re-home", async () => {
   const value = await fixture();
   try {

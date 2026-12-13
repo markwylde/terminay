@@ -78,6 +78,7 @@ async function sessionIn(
 	return { harness: 'codex', pid, cwd: '/tmp', ...fields };
 }
 
+// @covers agent-status-and-sidebar: Provider-neutral canonical agent model
 test('session status projects to the terminal indicator and Agents sidebar', async ({
 	mainWindow,
 }) => {
@@ -198,6 +199,7 @@ test("clicking a done agent's tab returns it to idle everywhere", async ({
 	).toHaveCount(0);
 });
 
+// @covers agent-status-and-sidebar: Concurrent agent terminals
 test('a completed agent resumes working while a second running agent appears', async ({
 	mainWindow,
 }) => {
@@ -249,6 +251,7 @@ test('a completed agent resumes working while a second running agent appears', a
 	).toBeVisible();
 });
 
+// @covers agent-status-and-sidebar: External sessions
 test("a detached server spawned from a terminal shows as external and leaves the tab's dot alone", async ({
 	mainWindow,
 }) => {
@@ -329,6 +332,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 	}
 });
 
+// @covers agent-status-and-sidebar: Agent status setting
 test('agent integration setting disables and restores session status', async ({
 	appHarness,
 	mainWindow,
@@ -380,6 +384,7 @@ test('agent integration setting disables and restores session status', async ({
 	);
 });
 
+// @covers agent-status-and-sidebar: Agent authority isolation between server instances
 test('two live Desktop profiles keep Agents panes isolated', async ({
 	mainWindow,
 	appHarness,

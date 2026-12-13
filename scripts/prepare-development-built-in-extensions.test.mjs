@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { prepareDevelopmentBuiltInExtensions } from './prepare-development-built-in-extensions.mjs'
 
+// @covers built-in-extensions: Development staging and admission of built-in extensions
 test('development prerequisite stages and verifies both built-ins from an absent output directory', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-dev-built-ins-'))
 	try {

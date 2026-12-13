@@ -77,6 +77,7 @@ const list = (service) => service.worktrees({ projectId: PROJECT });
 const linkedOf = (listing, path) => listing.worktrees.find((worktree) => worktree.path === path);
 const failures = (log) => log.reports.filter((report) => report.kind === "watch.failed");
 
+// @covers git-worktrees-and-quick-push: Unpushed worktree work
 test("pushing a clean branch with no upstream is announced, and the listing shows no unpushed work", async (t) => {
   const fixture = await repositoryWithLinkedWorktree(t);
   const context = await observe(t, fixture);
@@ -179,6 +180,7 @@ test("git worktree remove is announced, and the repository stays observed", asyn
   await edited;
 });
 
+// @covers git-worktrees-and-quick-push: Git status follows observed changes
 test("a deleted worktree folder is listed as prunable, then gone once pruned", async (t) => {
   const fixture = await repositoryWithLinkedWorktree(t);
   const context = await observe(t, fixture);

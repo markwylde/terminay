@@ -13,6 +13,7 @@ import {
 	selectedIceCandidatePair,
 } from '../src/remote/hostedPeerLifecycle.ts';
 
+// @covers remote-access: Metadata-only diagnostics
 test('selected ICE diagnostics contain route classes and exclude addresses and credentials', async () => {
 	const stats = new Map([
 		['transport-1', { type: 'transport', selectedCandidatePairId: 'pair-1' }],
@@ -105,6 +106,7 @@ test('empty ICE server config uses the default STUN server', () => {
 	]);
 });
 
+// @covers remote-access: ICE candidate policy
 test('host ICE addresses include LAN and VPN overlays and omit link-local', () => {
 	assert.deepEqual(
 		collectHostIceAddresses({
@@ -136,6 +138,7 @@ test('non-loopback host peer configuration advertises every usable local address
 	assert.equal('iceInterfaceAddresses' in config, false);
 });
 
+// @covers remote-access: ICE candidate policy
 test('loopback signaling still pins ICE to 127.0.0.1', () => {
 	const config = hostedPeerConfiguration('127.0.0.1', undefined, [
 		'192.168.1.20',
@@ -195,6 +198,8 @@ test('host peer configuration uses the advertised ICE servers', () => {
 	);
 });
 
+// @covers terminal-stream-congestion-and-recovery: ICE state handling outcomes
+// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
 test('ICE disconnected while the peer stays connected does not close the session', () => {
 	mock.timers.enable({ apis: ['setTimeout'] });
 	try {
@@ -217,6 +222,8 @@ test('ICE disconnected while the peer stays connected does not close the session
 	}
 });
 
+// @covers remote-access: Explicit generation liveness signals
+// @covers terminal-stream-congestion-and-recovery: ICE state handling outcomes
 test('ICE disconnected while the peer is also disconnected closes once after grace', () => {
 	mock.timers.enable({ apis: ['setTimeout'] });
 	try {
@@ -264,6 +271,8 @@ test('ICE disconnected recovers inside grace without closing the session', () =>
 	}
 });
 
+// @covers remote-access: Explicit generation liveness signals
+// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
 test('ICE failed closes the session immediately', () => {
 	const peer = { connectionState: 'connected', iceConnectionState: 'failed' };
 	const reasons = [];
@@ -337,6 +346,7 @@ test('peer and ICE disconnected starts grace', () => {
 	}
 });
 
+// @covers remote-access: One handshake at a time per room or session
 test('handshake joins run one at a time', async () => {
 	const queue = createHandshakeJoinQueue();
 	const order = [];
@@ -358,6 +368,7 @@ test('handshake joins run one at a time', async () => {
 	assert.deepEqual(order, ['first-start', 'second-start']);
 });
 
+// @covers remote-access: Administrator-supplied advertised ICE address
 test('an advertised address is added to the gathered candidates, never in place of them', () => {
 	const gathered = ['192.168.1.20', '100.101.102.103'];
 	const without = hostedPeerConfiguration(
@@ -387,6 +398,7 @@ test('an advertised address is added to the gathered candidates, never in place 
 	assert.equal(with_.iceUseIpv6, true);
 });
 
+// @covers remote-access: Administrator-supplied advertised ICE address
 test('an advertised address pins the ICE socket to its port', () => {
 	const config = hostedPeerConfiguration(
 		'example.terminay.com',

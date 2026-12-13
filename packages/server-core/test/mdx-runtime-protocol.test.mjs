@@ -81,6 +81,7 @@ function request(operation, payload, { clientId = 'client-a', claimsProjectId = 
 	};
 }
 
+// @covers mdx-browser-runtime: MDX runtime protocol operations
 test('2.1 adapter exposes compile resource and dispose with typed authorization failures', async () => {
 	const project = runtimeProject();
 	const adapter = new ServerMdxRuntimeAdapter({
@@ -131,6 +132,7 @@ test('2.2 payload projectId alone grants nothing', async () => {
 	);
 });
 
+// @covers mdx-browser-runtime: Server-side ownership and remote clients
 test('2.3 remote adapter uses supplied storage and never the host filesystem', async () => {
 	const remote = runtimeProject('project-a', reactFiles);
 	const local = runtimeProject('project-a', reactFiles, { forbidden: true });

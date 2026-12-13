@@ -51,6 +51,7 @@ test("Git status parser preserves detached, absent-upstream, and exact unmerged 
   assert.equal(bounded.bounded, true);
 });
 
+// @covers git-worktrees-and-quick-push: Git constraints are reported, not guessed
 test("GitService reports detached HEAD and an upstream whose remote ref is gone", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-state-"));
@@ -105,6 +106,7 @@ test("GitService distinguishes a missing gitfile from an ordinary non-repository
   }
 });
 
+// @covers git-worktrees-and-quick-push: Git constraints are reported, not guessed
 test("GitService normalizes command failures and unavailable Git without leaking runner errors", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-errors-"));

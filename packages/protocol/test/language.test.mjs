@@ -7,6 +7,7 @@ test("a result that fits is returned unchanged", () => {
   assert.deepEqual(truncateLanguageResult(result, "items"), result);
 });
 
+// @covers language-intelligence: Bounded core-owned language protocol surface
 test("a result over the cap drops trailing items and is marked truncated", () => {
   const items = Array.from({ length: 64 }, (_, index) => ({ label: `item-${index}`.padEnd(64, "x") }));
   const truncated = truncateLanguageResult({ items, isTruncated: false }, "items", 512);

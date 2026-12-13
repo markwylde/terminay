@@ -63,6 +63,7 @@ function workflowOf(steps) {
 
 // 1.2 normalisation and bounds
 
+// @covers terminal-workflows: Workflow templates
 test("templates assign ids to new steps, allow duplicate titles, and map unknown icons to none", () => {
   const value = validateTemplate(template({ steps: [step("Same", { icon: "rocket-ship" }), step("Same", { icon: "flask" })] }));
   assert.equal(value.steps.length, 2);
@@ -86,6 +87,7 @@ test("an empty template, an empty name, and an empty step title are refused", ()
   assert.throws(() => validateTemplate(template({ steps: [step("")] })), code("invalid_workflow"));
 });
 
+// @covers terminal-workflows: Workflow size bounds
 test("each field bound is refused, never truncated", () => {
   assert.throws(() => validateTemplate(template({ name: "n".repeat(121) })), code("invalid_workflow"));
   assert.throws(() => validateTemplate(template({ steps: [step("t".repeat(121))] })), code("invalid_workflow"));
@@ -114,6 +116,7 @@ function contentOfSize(target, unit) {
   return content;
 }
 
+// @covers terminal-workflows: Workflow size bounds
 test("the serialized bound counts JSON escaping: 56 KiB passes and 56 KiB + 1 byte is refused with the size", () => {
   const limit = WORKFLOW_LIMITS.maxSerializedBytes;
   for (const unit of ["\"\\\t\n\r", "plain prose. "]) {
@@ -139,6 +142,7 @@ test("an agent-supplied step id is never kept", () => {
 
 // 1.3 template repository
 
+// @covers terminal-workflows: Server-owned revisioned template state
 test("the template repository conflicts on a stale revision and keeps order across reload", async () => {
   const directory = root();
   const repository = new WorkflowTemplateRepository(createWorkflowTemplateFileBackend(directory));
@@ -168,6 +172,7 @@ test("an empty category persists, and a command without categories keeps the sto
   assert.deepEqual((await reloaded.load()).categories, ["Shipping", "Empty"]);
 });
 
+// @covers terminal-workflows: Template categories over MCP are set by name
 test("a template that would add a category beyond the bound is refused, never stripped of it", async () => {
   const repository = new WorkflowTemplateRepository(createMemoryWorkflowTemplateBackend());
   const full = Array.from({ length: WORKFLOW_LIMITS.maxCategories }, (_, index) => `Category ${index}`);
@@ -198,6 +203,7 @@ test("a repeated command id returns the first outcome", async () => {
 
 // 2.5 and 2.6 step rules, times, resume point
 
+// @covers terminal-workflows: Step status rules
 test("several steps may be active, and a step may not start before its dependencies are settled", () => {
   const workflow = workflowOf([["a", "running"], ["b", "not_started"], ["c", "not_started", { after: ["a"] }]]);
   const both = applyStepUpdate(workflow, "b", "running", undefined, 1);
@@ -228,6 +234,7 @@ test("a note replaces, an empty note clears, and an update without one keeps it"
   assert.throws(() => applyStepUpdate(workflow, "a", "done", "x".repeat(201), 4), code("invalid_workflow"));
 });
 
+// @covers terminal-workflows: Step times
 test("step times follow the table", () => {
   const at = (status, from, extra) => applyStepUpdate(workflowOf([["a", from, extra]]), "a", status, undefined, 100).steps[0];
   for (const active of ["running", "needs_input"]) {
@@ -256,6 +263,7 @@ test("step times follow the table", () => {
   assert.deepEqual([reset.startedAt, reset.endedAt, reset.note], [null, null, ""]);
 });
 
+// @covers terminal-workflows: The resume point
 test("the resume point is the active step, else the first step not done", () => {
   assert.equal(resumeStepId(workflowOf([["a", "done"], ["b", "failed"], ["c", "needs_input"]])), "c");
   assert.equal(resumeStepId(workflowOf([["a", "done"], ["b", "failed"], ["c", "not_started"]])), "b");
@@ -285,6 +293,7 @@ const fresh = (name = "Flow") => ({
   })),
 });
 
+// @covers terminal-workflows: Workflow records are durable canonical state
 test("a change is on disk before it is acknowledged or published", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
@@ -384,6 +393,7 @@ test("an unfinished workflow is replaced only when replaceWorkflowId names it", 
   assert.equal(store.attach("s1", fresh("W3")).workflow.name, "W3");
 });
 
+// @covers terminal-workflows: Workflow records are durable canonical state
 test("restore keeps running sessions, discards closed ones, and falls back to .previous", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
@@ -431,6 +441,7 @@ test("a session whose copies are both corrupt stays unrestorable across restarts
   assert.equal(again.attach("bad", fresh("New")).workflow.name, "New");
 });
 
+// @covers terminal-workflows: Workflow lifetime follows its session
 test("a held session keeps its file over shutdown; ending the session deletes it", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
@@ -454,6 +465,7 @@ test("a held session keeps its file over shutdown; ending the session deletes it
 
 // 3.1 launch text
 
+// @covers terminal-workflows: Launch text
 test("launch and resume text is /goal, the opening prompt, and the fixed instruction, on one line", () => {
   assert.equal(workflowLaunchText("Ship it."), `/goal Ship it. ${WORKFLOW_LAUNCH_INSTRUCTION}`);
   assert.equal(workflowLaunchText("One.\r\n\n\tTwo."), `/goal One. Two. ${WORKFLOW_LAUNCH_INSTRUCTION}`);
@@ -487,6 +499,7 @@ test("the resume point passes over a skipped step, and stays on the active step 
   assert.equal(resumeStepId(workflowOf([["a", "done"], ["b", "not_started"], ["c", "running"]])), "c");
 });
 
+// @covers terminal-workflows: Step times
 test("skipped step times follow the table", () => {
   const at = (status, from, extra) => applyStepUpdate(workflowOf([["a", from, extra]]), "a", status, undefined, 100).steps[0];
   const direct = at("skipped", "not_started");
@@ -552,6 +565,7 @@ test("launch and resume instructions name skipped and every unsettled step", () 
 
 // workflow titles
 
+// @covers terminal-workflows: A workflow's title names its task
 test("a workflow title is one line of at most 120 characters, trimmed, empty for none", () => {
   assert.equal(validateWorkflowTitle("  #35 Login lockout  "), "#35 Login lockout");
   for (const none of [undefined, "", "   "]) assert.equal(validateWorkflowTitle(none), "");

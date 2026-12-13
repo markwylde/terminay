@@ -43,6 +43,7 @@ function tick() {
 	return new Promise((resolve) => setImmediate(resolve));
 }
 
+// @covers dictation: Dictation acceptance outcomes
 test("dictation abort cancels provider work and leaves no terminal input", async () => {
 	const inserted = [];
 	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
@@ -70,6 +71,7 @@ test("dictation abort cancels provider work and leaves no terminal input", async
 	assert.equal(service.status("dictation-abort").status, "cancelled");
 });
 
+// @covers dictation: Immutable insertion target
 test("dictation revocation and target exit are checked again before insertion", async () => {
 	const exitTarget = Object.freeze({ ...target, panelId: "panel-b", sessionId: "session-b" });
 	const inserted = [];
@@ -97,6 +99,7 @@ test("dictation revocation and target exit are checked again before insertion", 
 	assert.deepEqual(inserted, []);
 });
 
+// @covers dictation: Audio limits
 test("dictation enforces duration and provider output bounds before writing", async () => {
 	const inserted = [];
 	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
@@ -152,6 +155,7 @@ test("dictation rejects invalid or character-oversized provider output without i
 	assert.deepEqual(inserted, []);
 });
 
+// @covers dictation: Disconnect handling
 test("a real framed client disconnect aborts in-flight dictation", async () => {
 	const inserted = [];
 	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
@@ -194,6 +198,7 @@ test("a real framed client disconnect aborts in-flight dictation", async () => {
 	assert.equal(service.status("dictation-disconnect").status, "cancelled");
 });
 
+// @covers dictation: Stable disclosed configuration and credential target
 test('custom dictation rejects changed capture configuration and snapshots matched settings', async () => {
 	for (const changed of [{ provider: 'openai' }, { endpointUrl: 'https://other/stt' }, { model: 'other' }, { bypassTlsVerification: true }]) {
 		const settings = { enabled: true, provider: 'openai-compatible', endpointUrl: 'https://custom/stt', model: 'profile:custom', bypassTlsVerification: false };

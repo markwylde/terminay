@@ -74,6 +74,7 @@ test('acknowledgement clears unread once and records when', () => {
 	assert.equal(store.getSnapshot().entries.e2.unread, false);
 });
 
+// @covers agent-status-and-sidebar: Acknowledgement independent of state
 test('acknowledging a done root returns it to idle', () => {
 	const store = new AgentStatusStore();
 	store.apply([
@@ -107,6 +108,7 @@ test('a done root that is already read is still returned to idle', () => {
 	assert.equal(store.getSnapshot().entries.e2.state, 'idle');
 });
 
+// @covers agent-status-and-sidebar: Acknowledgement independent of state
 test('acknowledgement keeps every other state and a done subagent', () => {
 	const store = new AgentStatusStore();
 	store.apply([

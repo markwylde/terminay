@@ -79,6 +79,7 @@ for (const code of ["EMFILE", "EIO", "EACCES"]) {
     assert.deepEqual(loadSecretStateSync(target, "paired devices"), devices, "the next read succeeds");
   });
 
+  // @covers server-runtime-and-protocol: A failed read is not corrupt state
   test(`${code} reading canonical state throws and never rolls back to the previous copy`, () => {
     takeStateRecoveryNotices();
     const directory = root();
@@ -95,6 +96,7 @@ for (const code of ["EMFILE", "EIO", "EACCES"]) {
     assertReadError(direct, code);
   });
 
+  // @covers server-runtime-and-protocol: A failed read is not corrupt state
   test(`${code} reading the previous copy of a missing canonical file throws and keeps it`, () => {
     const directory = root();
     const target = join(directory, "macros.json");

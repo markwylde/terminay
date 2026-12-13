@@ -47,6 +47,7 @@ function server(serverId, origin) {
   };
 }
 
+// @covers connections-and-client-hosts: Desktop startup and Local binding
 test("Desktop host starts on immutable Local and opens remote profiles without fallback", async () => {
   const profiles = new ConnectionProfileStore();
   const local = server("local-identity", "http://127.0.0.1:4311");
@@ -69,6 +70,7 @@ test("Desktop host starts on immutable Local and opens remote profiles without f
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Desktop startup and Local binding
 test("initial Desktop window binds immutable Local and exposes a Local header", async () => {
   const profiles = new ConnectionProfileStore();
   const host = new DesktopConnectionHost({ localServer: server("local-header", "http://127.0.0.1:4310"), profiles });
@@ -127,6 +129,7 @@ test("Desktop host restores remembered profiles before Local becomes ready", asy
   await profiles.flush();
 });
 
+// @covers connections-and-client-hosts: Native window server binding
 test("Desktop host keeps one Local and three remote windows isolated while focusing repeats", async () => {
   const profiles = new ConnectionProfileStore();
   const remoteTransportRequests = [];
@@ -188,6 +191,7 @@ test("Desktop host keeps one Local and three remote windows isolated while focus
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Desktop connection persistence
 test("Desktop pairing deep links consume fragments and persist only the exact origin", () => {
   const profiles = new ConnectionProfileStore();
   const host = new DesktopConnectionHost({ localServer: server("local-pairing", "http://127.0.0.1:4314"), profiles, transports: { connect: async (profile) => transport(profile.serverId) } });
@@ -221,6 +225,7 @@ test("failed explicit rebinding restores the previous native window binding", as
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Local server lifecycle is a host action
 test("identity mismatch is explicit and never falls back to Local", async () => {
   const profiles = new ConnectionProfileStore();
   const host = new DesktopConnectionHost({ localServer: server("local-id", "http://localhost:4422"), profiles, transports: { connect: async () => {
@@ -246,6 +251,7 @@ test("transport creation failures remain on the selected profile", async () => {
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Local server lifecycle is a host action
 test("Local crash clears the connected workspace instead of showing stale Local", async () => {
   const profiles = new ConnectionProfileStore();
   const local = server("local-crash", "http://localhost:4424");
@@ -259,6 +265,7 @@ test("Local crash clears the connected workspace instead of showing stale Local"
   await host.stop();
 });
 
+// @covers server-runtime-and-protocol: Embedded server transport and bootstrap credential
 test("Local bootstrap readiness keeps its private credential out of profiles and host state", async () => {
   let receivedContext;
   const local = {
@@ -466,6 +473,7 @@ test("Desktop host marks a changed Local identity instead of fabricating a repla
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Distinct connection management actions
 test("remote revoke is explicit and Local remains immutable", () => {
   const profiles = new ConnectionProfileStore();
   const remote = profiles.add(createRemoteProfile({ id: "remote-revoke", serverId: "srv-revoke", origin: "https://revoke.example", label: "Revoke", now: "2026-01-01T00:00:00.000Z" }));
@@ -474,6 +482,7 @@ test("remote revoke is explicit and Local remains immutable", () => {
   assert.throws(() => profiles.revoke("local:srv-revoke", true), /unknown|Local/);
 });
 
+// @covers connections-and-client-hosts: Distinct connection management actions
 test("forget requires confirmation and does not imply server revocation", () => {
   const profiles = new ConnectionProfileStore();
   const remote = profiles.add(createRemoteProfile({ id: "remote-forget", serverId: "srv-forget", origin: "https://forget.example", label: "Forget", now: "2026-01-01T00:00:00.000Z" }));
@@ -484,6 +493,7 @@ test("forget requires confirmation and does not imply server revocation", () => 
   assert.throws(() => profiles.forget("local:srv-forget", true), /unknown|Local/);
 });
 
+// @covers connections-and-client-hosts: Distinct connection management actions
 test("Desktop profile management keeps rename, archive, forget, and revoke separate", async () => {
   const profiles = new ConnectionProfileStore();
   const host = new DesktopConnectionHost({ localServer: server("local-management", "http://127.0.0.1:4430"), profiles, transports: { connect: async (profile) => transport(profile.serverId) } });
@@ -503,6 +513,7 @@ test("Desktop profile management keeps rename, archive, forget, and revoke separ
   await host.stop();
 });
 
+// @covers connections-and-client-hosts: Allowed and forbidden host-local profile data
 test("profile persistence is sanitized and malformed snapshots do not partially clear state", async () => {
   let stored = [];
   const storage = {

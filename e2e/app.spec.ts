@@ -289,6 +289,7 @@ test('persists server-owned macro edits across child-window reopen', async ({ ap
   await expect(reopenedWindow.getByLabel('Macro name')).toHaveValue(title)
 })
 
+// @covers macros: Macro composition and launch flow
 test('runs a macro from the launcher and records the completed run', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Create a pull request' }).click()
@@ -303,6 +304,7 @@ test('runs a macro from the launcher and records the completed run', async ({ ma
   await expect(macroQueue.locator('.terminal-tab-macro-run__status')).toHaveText('completed')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
 test('prioritizes direct title matches in command bar search', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
 
@@ -322,6 +324,7 @@ test('preserves macro library order in command bar search', async ({ mainWindow 
   await expect(macroButtons.nth(1)).toContainText('Say hello to person')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
 test('shows current key bindings in the command bar', async ({ mainWindow }) => {
   await openMacroLauncher(mainWindow)
 

@@ -17,6 +17,9 @@ const PING_PAYLOAD = Buffer.alloc(125, 0x61);
 // Under ws's cap of 60 pending automatic pongs, so a batch alone never trips it:
 // only pongs the server cannot write, because the peer stopped reading, do.
 const BATCH = 30;
+// A client ping frame on the wire: two header bytes, a four-byte mask, and
+// the payload.
+const PING_FRAME_BYTES = 2 + 4 + PING_PAYLOAD.length;
 
 /** Opens a client of the direct signaling relay, which upgrades before any authentication. */
 async function connectToRelay(t) {
@@ -27,9 +30,16 @@ async function connectToRelay(t) {
 	const http = createServer((_request, response) => {
 		response.writeHead(404).end();
 	});
-	http.on('upgrade', (request, socket, head) =>
-		relay.handleUpgrade(request, socket, head),
-	);
+	// Bytes each connection's server side has read, in connection order. The
+	// listener is added before the relay's, so it only observes.
+	const received = [];
+	http.on('upgrade', (request, socket, head) => {
+		const at = received.push(head.length) - 1;
+		socket.on('data', (chunk) => {
+			received[at] += chunk.length;
+		});
+		relay.handleUpgrade(request, socket, head);
+	});
 	await new Promise((resolveListen) =>
 		http.listen(0, '127.0.0.1', resolveListen),
 	);
@@ -49,11 +59,12 @@ async function connectToRelay(t) {
 		await once(socket, 'open');
 		return socket;
 	};
-	return { relay, socket: await connect(), connect };
+	return { relay, socket: await connect(), connect, received };
 }
 
+// @covers server-runtime-and-protocol: WebSocket pings cannot exhaust server memory
 test('a peer that floods pings without reading the pongs is disconnected', async (t) => {
-	const { relay, socket, connect } = await connectToRelay(t);
+	const { relay, socket, connect, received } = await connectToRelay(t);
 	const bystander = await connect();
 
 	// Stop reading: once the kernel buffers fill, every pong the server answers
@@ -69,9 +80,18 @@ test('a peer that floods pings without reading the pongs is disconnected', async
 		for (let i = 0; i < BATCH && !closed; i += 1, sent += 1) {
 			socket.ping(PING_PAYLOAD);
 		}
-		// Give the server a turn to read the batch and write its pongs, so batches
-		// never pile up into a burst past the cap.
-		await new Promise((resolveTick) => setTimeout(resolveTick, 1));
+		// Wait until the server has read the whole batch, and handled it, before
+		// the next, so batches never pile up into a burst past the cap however
+		// slow the machine is. A wall-clock tick does not ensure that.
+		const deadline = Date.now() + 10_000;
+		while (!closed && received[0] < sent * PING_FRAME_BYTES) {
+			assert.ok(
+				Date.now() < deadline,
+				`the server read ${received[0]} of ${sent * PING_FRAME_BYTES} bytes of pings in 10 s`,
+			);
+			await new Promise((resolveTurn) => setImmediate(resolveTurn));
+		}
+		await new Promise((resolveTurn) => setImmediate(resolveTurn));
 	}
 	if (!closed) {
 		await Promise.race([
@@ -98,6 +118,7 @@ test('a peer that floods pings without reading the pongs is disconnected', async
 	await once(bystander, 'pong');
 });
 
+// @covers server-runtime-and-protocol: WebSocket pings cannot exhaust server memory
 test('a peer that reads its pongs and pings in batches under the cap stays connected', async (t) => {
 	const { relay, socket } = await connectToRelay(t);
 	const closes = once(socket, 'close');

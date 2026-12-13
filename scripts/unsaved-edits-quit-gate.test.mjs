@@ -61,6 +61,7 @@ function manualTimers() {
   }
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Quitting resolves unsaved Settings edits before shutdown
 test('every auxiliary window closes, so the quit may go on', async () => {
   const gate = createUnsavedEditsQuitGate()
   const windows = [fakeWindow(gate), fakeWindow(gate)]
@@ -69,6 +70,7 @@ test('every auxiliary window closes, so the quit may go on', async () => {
   assert.ok(windows.every((w) => w.isDestroyed()))
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Keep Editing cancels the quit
 test('Keep Editing stops the quit and leaves later windows open (#1037)', async () => {
   const gate = createUnsavedEditsQuitGate()
   const settings = fakeWindow(gate, 'keep')
@@ -93,6 +95,7 @@ test('a window already closed is skipped', async () => {
   assert.equal(gone.closeCalls, 0)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: An unanswering auxiliary window cannot hold a quit
 test('a window that never answers is destroyed at the bound, so it cannot keep Terminay open', async () => {
   assert.equal(QUIT_GATE_WINDOW_TIMEOUT_MS, 5_000)
   const timers = manualTimers()
@@ -106,6 +109,7 @@ test('a window that never answers is destroyed at the bound, so it cannot keep T
   assert.equal(hung.destroyCalls, 1)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: An unanswering auxiliary window cannot hold a quit
 test('time spent answering never counts toward the bound', async () => {
   const timers = manualTimers()
   const gate = createUnsavedEditsQuitGate({ timers })
@@ -142,6 +146,7 @@ test('with no auxiliary windows the quit goes straight on', async () => {
   assert.equal(await createUnsavedEditsQuitGate().closeAll([]), true)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Keep Editing cancels the quit
 test('a second pass after Keep Editing asks the same window again and can finish', async () => {
   const gate = createUnsavedEditsQuitGate()
   let answer = false

@@ -33,6 +33,8 @@ test('5.2 agent launch names credential variables for the tool shell, never valu
 		assert.ok(!env.TERMINAY_CREDENTIAL_VARIABLES.includes('secret'));
 	}
 });
+// @covers bot-message-log: Independent communication and executions
+// @covers terminay-bots: Chatting with a bot
 test('each message starts a fresh provider execution and uses the current profile', async (t) => {
 	const r = await setup(t);
 	const first = await r.service.send(r.bot.id, 'normal');
@@ -58,6 +60,7 @@ test('each message starts a fresh provider execution and uses the current profil
 	assert.equal(r.sessions.get(again.sessionId).open, false);
 	assert.equal(r.service.messages.list(r.bot.id).total, 4);
 });
+// @covers terminay-bots: Chatting with a bot
 test('a second user message starts while older work runs; stopping ends the old process', async (t) => {
 	const r = await setup(t);
 	const first = await r.service.send(r.bot.id, 'hold');
@@ -74,6 +77,7 @@ test('a second user message starts while older work runs; stopping ends the old 
 	assert.ok(child.exitCode !== null || child.signalCode !== null);
 	assert.equal(r.sessions.get(first.sessionId).open, false);
 });
+// @covers terminay-bots: Permission requests from a bot
 test('5.3 an unanswered permission waits with no time limit until Stop rejects it', async (t) => {
 	const r = await setup(t);
 	await r.service.save({ ...r.bot, approvalMode: 'ask' });
@@ -122,6 +126,7 @@ test('5.4 a session started with another sign-in cannot continue', async (t) => 
 		/immutable diagnostics/,
 	);
 });
+// @covers terminay-bots: Stopping a turn and closing an agent
 test('5.3 cancel acknowledgement cannot leave a tool child running', async (t) => {
 	const r = await setup(t);
 	const first = await r.service.send(r.bot.id, 'hold leave-child');
@@ -137,6 +142,7 @@ test('5.3 cancel acknowledgement cannot leave a tool child running', async (t) =
 	await r.service.stop(r.bot.id, first.sessionId);
 	assert.equal(await processEnded(pid), true);
 });
+// @covers terminay-bots: Stopping a turn and closing an agent
 test('5.3 an ignored cancel is killed after the 10-second deadline', {
 	timeout: 20000,
 }, async (t) => {
@@ -305,6 +311,7 @@ const settled = (r, id) =>
 	until(r.service, 'changed', () =>
 		['completed', 'failed', 'stopped'].includes(r.sessions.get(id).state),
 	);
+// @covers bot-message-log: Message attachments reach the execution
 test('uploaded images reach only the triggering execution, in the container and as content blocks', async (t) => {
 	const execs = [];
 	const recordInput = join(mkdtempSync(join(tmpdir(), 'bot-input-')), 'in.jsonl');
@@ -413,6 +420,7 @@ test('uploads to an unknown or deleted bot are refused', async (t) => {
 	await assert.rejects(r.service.uploadUserFile('zzzzzzzzzzzz', 'a.png', pngBytes(1)));
 	assert.equal(r.service.messages.count(r.bot.id), 0);
 });
+// @covers bot-message-log: Message attachments reach the execution
 test('an execution whose snapshotted image disappeared fails explicitly and keeps the message', async (t) => {
 	const r = await setup(t);
 	const a = await r.service.uploadUserFile(r.bot.id, 'gone.png', pngBytes(3));
@@ -486,6 +494,7 @@ test('every attachment is copied into the container; only images become model in
 		],
 	);
 });
+// @covers bot-message-log: Video is not model input
 test('a video reaches the execution as a file and never as model image input', async (t) => {
 	const execs = [];
 	let nativeImages;
@@ -512,6 +521,7 @@ test('a video reaches the execution as a file and never as model image input', a
 		[['clip.mp4', 'video/mp4', `/tmp/terminay-attachments/${sent.sessionId}/1.mp4`]],
 	);
 });
+// @covers bot-message-log: Audio is not model input
 test('audio reaches the execution as a file by its offered extension and never as model input', async (t) => {
 	const execs = [];
 	let nativeImages;
@@ -583,6 +593,7 @@ const notices = (r, id) =>
 				m.executionId === id &&
 				/background work was stopped/.test(r.service.messages.get(r.bot.id, m.id).text),
 		);
+// @covers bot-failure-follow-up: Stopped background work is a failure
 test('stopped background work is failed, not completed, and posts one notice', async (t) => {
 	const r = await setup(t);
 	await r.service.save({ ...r.bot, investigateFailures: false });
@@ -599,6 +610,7 @@ test('stopped background work is failed, not completed, and posts one notice', a
 		false,
 	);
 });
+// @covers bot-failure-follow-up: The user is told when background work is stopped
 test('stopped background work wakes failure follow-up and still posts its notice', async (t) => {
 	const r = await setup(t);
 	const sent = await r.service.send(r.bot.id, 'background-stopped');
@@ -723,6 +735,7 @@ test('the notice is posted for failure and check-in origins, which start no foll
 		1,
 	);
 });
+// @covers bot-failure-follow-up: The user is told when background work is stopped
 test('a lost notice is replayed once on reconcile and never after chat is cleared', async (t) => {
 	const r = await setup(t);
 	await r.service.save({ ...r.bot, investigateFailures: false });

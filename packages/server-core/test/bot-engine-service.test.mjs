@@ -36,6 +36,7 @@ async function noEngine(t) {
 	return { service, published };
 }
 
+// @covers bot-container-engine: Engine and image status recover independently
 test('reading status checks the engine but publishes nothing, so a watcher that rereads on change settles', async (t) => {
 	const { service, published } = await noEngine(t);
 	for (let i = 0; i < 10; i++) {

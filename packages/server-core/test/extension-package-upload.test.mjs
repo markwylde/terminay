@@ -18,6 +18,7 @@ async function packedFixture() {
   return { root, bytes: await readFile(join(packs, "terminay-unpublished-fixture-1.2.3.tgz")), cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
+// @covers extension-platform: Install from an uploaded package file
 test("an npm pack archive previews as uploaded/unverified and installs through the ordinary immutable slot", async () => {
   const fixture = await packedFixture(); const dataRoot = join(fixture.root, "data"); const management = createDefaultExtensionManagement({ dataRoot, authorityLabel: "Test server" }); const installer = management.installer;
   try {
@@ -30,6 +31,7 @@ test("an npm pack archive previews as uploaded/unverified and installs through t
   } finally { await management.hosts.shutdown(); await fixture.cleanup(); }
 });
 
+// @covers extension-platform: Archive inspection fails closed
 test("uploaded package inspection rejects invalid names and malformed or oversized bytes before preview", async () => {
   const fixture = await packedFixture(); const dataRoot = join(fixture.root, "data"); const npm = new NpmRegistryClient({ workRoot: join(dataRoot, "npm") }); const installer = new ExtensionInstaller({ dataRoot, registryClient: npm, materializer: npm });
   try {

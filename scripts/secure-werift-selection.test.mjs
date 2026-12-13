@@ -9,6 +9,7 @@ import {
 } from './release-readiness.mjs';
 import { stageSelectedSecureWeriftRuntime } from './stage-selected-secure-werift-runtime.mjs';
 
+// @covers remote-access: Ordered hash-pinned runtime patch set
 test('release evidence binds the exact fail-closed Secure-Werift selection', async () => {
 	const inputs = await inspectReleaseInputs();
 	const selection = inputs.webrtcRuntimeSelection;

@@ -52,6 +52,7 @@ test("shared settings project to accelerator metadata without crossing server se
   assert.equal(Object.isFrozen(metadata), true);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Semantic secondary-route presentation
 test("Desktop renders the shared settings component as an auxiliary route when native windows are available", () => {
   const model = createDesktopWorkspaceRouteRenderModel("settings");
   assert.equal(model.presentation, "native-auxiliary");

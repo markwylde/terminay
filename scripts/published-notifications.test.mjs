@@ -89,6 +89,7 @@ test('every kind reads as the state its indicator would show', () => {
 	}
 });
 
+// @covers agent-status-and-sidebar: Notifications list
 test('attention comes before finished, newest first within each', () => {
 	const items = publishedNotificationItems(
 		snapshot(
@@ -234,6 +235,7 @@ const bots = (serverId, entries) => ({
 	bots: new Map(entries.map(([id, name]) => [id, { name, avatar: 'B', colour: '#7cc4f5' }])),
 });
 
+// @covers agent-status-and-sidebar: Bot notification rows
 test('a bot notification is listed as a bot row in the attention group, newest first among attention rows', () => {
 	const items = publishedNotificationItems(
 		snapshot(
@@ -289,6 +291,7 @@ test('the Show indicator settings never hide a bot row', () => {
 	assert.deepEqual(items.map((item) => item.notificationId), ['n-2']);
 });
 
+// @covers agent-status-and-sidebar: Notifications list
 test('the same bot id on two servers is two rows, each kept with its own server', () => {
 	const a = publishedNotificationItems(
 		snapshot(botRecord('n-1', 'bot-same')),
@@ -306,6 +309,7 @@ test('the same bot id on two servers is two rows, each kept with its own server'
 	);
 });
 
+// @covers agent-status-and-sidebar: Bot notification rows
 test('a bot row reads how many posts are waiting', () => {
 	assert.equal(botNotificationHeadline(1), 'New message');
 	assert.equal(botNotificationHeadline(3), '3 new messages');

@@ -138,6 +138,7 @@ function tar(entries) {
 	return Buffer.concat([...records, Buffer.alloc(1024)]);
 }
 
+// @covers server-runtime-and-protocol: Bundle acquisition per host
 test('Local UI session verifies once per window and never owns a listener or credential', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-local-ui-session-'));
 	try {
@@ -174,6 +175,7 @@ test('Local UI session verifies once per window and never owns a listener or cre
 	}
 });
 
+// @covers connections-and-client-hosts: Desktop persistence allowlist
 test('host-state migration discards server authority and rejects unclassified persistence', () => {
 	const migrated = migrateDesktopHostState({
 		workspaceSnapshot: { projects: ['secret'] },
@@ -246,6 +248,7 @@ test('normal packaged Desktop startup launches the verified bundle through the c
 	assert.match(endpoint, /server-ui-host:byte-endpoint/u);
 });
 
+// @covers connections-and-client-hosts: Development and packaged Desktop parity
 test('actual Local Desktop, remote Desktop, and session browser compositions launch one server identity', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-four-host-paths-'));
 	try {

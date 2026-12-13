@@ -137,6 +137,7 @@ test("a deleted untracked file is delivered", linuxOnly, async (t) => {
   await eventually(() => w.changes.includes("gone.txt"), "the deletion was not delivered");
 });
 
+// @covers git-worktrees-and-quick-push: Built-up Git watches follow the tree they observe
 test("a populated directory renamed within the tree is followed", linuxOnly, async (t) => {
   const w = await startTreeWatch(t, { layout: { "old/inner/f.txt": "f" } });
   await w.quiet();
@@ -149,6 +150,7 @@ test("a populated directory renamed within the tree is followed", linuxOnly, asy
   assert.deepEqual(w.errors, []);
 });
 
+// @covers git-worktrees-and-quick-push: Built-up Git watches follow the tree they observe
 test("a directory deleted and recreated at the same path is re-armed", linuxOnly, async (t) => {
   const w = await startTreeWatch(t, { layout: { "d/f.txt": "f" } });
   await w.quiet();
@@ -171,6 +173,7 @@ test("deleting a watched subtree closes its watches", linuxOnly, async (t) => {
   assert.deepEqual(w.errors, []);
 });
 
+// @covers git-worktrees-and-quick-push: Built-up Git watches fail rather than degrade
 test("an unexpected error on a subdirectory watch fails the whole watch once", async (t) => {
   const w = await startTreeWatch(t, { layout: { "a/b": null } });
   await w.quiet();
@@ -193,6 +196,7 @@ test("a nested repository is a boundary", async (t) => {
   assert.deepEqual(w.errors, []);
 });
 
+// @covers git-worktrees-and-quick-push: Built-up Git watches follow ignore rules as they change
 test("refilter takes up a directory that is no longer excluded, and closes one that now is", linuxOnly, async (t) => {
   let ignored = new Set(["build"]);
   const w = await startTreeWatch(t, {
@@ -219,6 +223,7 @@ test("tracking refilter re-checks only excluded directories", async (t) => {
   assert.deepEqual(w.filterCalls.flat(), ["vendor"]);
 });
 
+// @covers git-worktrees-and-quick-push: Built-up Git watches fail rather than degrade
 test("exceeding the directory ceiling fails with ETOOMANYDIRS naming the ceiling", async (t) => {
   const layout = {};
   for (let index = 0; index < 12; index++) layout[`d${index}`] = null;
@@ -263,6 +268,7 @@ test("a filter answer naming a path it was not asked about fails the watch", asy
   assert.equal(w.errors[0].code, "EFILTER");
 });
 
+// @covers git-worktrees-and-quick-push: Closing a Git watch stops its work
 test("closing during discovery stops all later work", async (t) => {
   let release;
   const gate = new Promise((resolve) => {
@@ -305,6 +311,7 @@ async function maxTimerLag(work) {
   return worst;
 }
 
+// @covers git-worktrees-and-quick-push: Git observation never blocks the server
 test("thousands of directories appearing at once never stall the event loop", { ...linuxOnly, timeout: 120_000 }, async (t) => {
   const w = await startTreeWatch(t, { filter: async (dirs) => dirs });
   await w.quiet();
@@ -319,6 +326,7 @@ test("thousands of directories appearing at once never stall the event loop", { 
   assert.deepEqual(w.errors, []);
 });
 
+// @covers git-worktrees-and-quick-push: Git observation never blocks the server
 test("one very wide directory is read across bounded steps", { ...linuxOnly, timeout: 120_000 }, async (t) => {
   const staging = await mkdtemp(join(tmpdir(), "terminay-tree-wide-"));
   t.after(() => rm(staging, { recursive: true, force: true }));

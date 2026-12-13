@@ -28,6 +28,7 @@ function pathFree(value) {
   assert.doesNotMatch(encoded, /\/var\/|\/tmp\/|\/Users\//);
 }
 
+// @covers recording: Input recording consent
 test("capture is server-owned, output is written once, and input is opt-in", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-"));
   const root = join(home, "recordings");
@@ -54,6 +55,9 @@ test("capture is server-owned, output is written once, and input is opt-in", asy
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Recording metadata contents
+// @covers recording: Replaceable recording observers
+// @covers recording: Server-owned capture independent of clients
 test("capture survives observer disconnects and view metadata changes without leaking private values", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-observers-"));
   const root = join(home, "recordings");
@@ -114,6 +118,7 @@ test("shutdown interruption is visible to the next server instance and does not 
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Recording file format
 test("large replay is bounded to complete NDJSON records and cancellation is honored", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-chunk-"));
   try {
@@ -139,6 +144,7 @@ test("large replay is bounded to complete NDJSON records and cancellation is hon
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Finalization and interruption
 test("restart recovery marks an unfinalized cast interrupted and deletion remains id-authorized", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-recovery-"));
   const root = join(home, "recordings");
@@ -158,6 +164,7 @@ test("restart recovery marks an unfinalized cast interrupted and deletion remain
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Timeline resilience to bad data
 test("orphan casts remain discoverable with reduced interrupted metadata", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-orphan-"));
   const root = join(home, "recordings", "2026-07-27");
@@ -173,6 +180,7 @@ test("orphan casts remain discoverable with reduced interrupted metadata", async
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Timeline listing and actions
 test("recording timeline supports bounded search, filters, and grouping without absolute paths", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-timeline-"));
   try {

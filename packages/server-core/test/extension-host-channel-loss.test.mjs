@@ -84,6 +84,7 @@ function diagnostics() {
   };
 }
 
+// @covers extension-platform: One child death counts once
 test("a child dying with publications in flight counts one death, not one per acknowledgement", async () => {
   const value = await fixture();
   const { records, onDiagnostic, until } = diagnostics();
@@ -131,6 +132,8 @@ test("a child dying with publications in flight counts one death, not one per ac
   await host.stop();
 });
 
+// @covers extension-platform: A closed channel is not a protocol violation
+// @covers extension-platform: Crash containment
 test("a write refused after the child has gone and repeated child errors never become uncaught", async () => {
   const value = await fixture();
   const { records, onDiagnostic, until } = diagnostics();
@@ -188,6 +191,7 @@ test("a write refused after the child has gone and repeated child errors never b
   await host.stop();
 });
 
+// @covers extension-platform: A long write queue is not a lost frame
 test("an extension child keeps running when its channel's write queue is long", async () => {
   const value = await fixture();
   // Run the real child, but make `process.send` report a long write queue the

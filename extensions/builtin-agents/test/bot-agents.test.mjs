@@ -38,6 +38,7 @@ test('Claude Code declares its native memory folder and background model; Codex 
 	assert.equal(codex.backgroundModel, undefined);
 });
 
+// @covers builtin-agents-extension: Built-in native CLI bot agents
 test('3.1 manifest validates and README records exact adapter pins', async () => {
 	const result = validateExtensionManifest(manifest);
 	assert.equal(result.ok, true, JSON.stringify(result));
@@ -103,6 +104,7 @@ test('3.1 manifest validates and README records exact adapter pins', async () =>
 });
 
 for (const agent of ['claude', 'codex']) {
+	// @covers builtin-agents-extension: Built-in native CLI bot agents
 	test(`3.2 ${agent}: model list and launch use native configuration`, async () => {
 		const runtime = createBotAgent(agent);
 		const models = await runtime.models(signal());
@@ -133,6 +135,7 @@ for (const agent of ['claude', 'codex']) {
 	});
 }
 
+// @covers builtin-agents-extension: Built-in bot agents
 test('bot agents register independently and dispose with the extension', async (t) => {
 	const harness = await createAgentExtensionHarness(
 		createBuiltInAgentsExtension(),

@@ -60,6 +60,7 @@ async function addLinkedWorktree(fixture) {
 const of = (reports, kind) => reports.filter((report) => report.kind === kind);
 const last = (reports, kind) => of(reports, kind).at(-1);
 
+// @covers git-worktrees-and-quick-push: Git observation reports its lifecycle to the server host
 test("every watch reports when it opens and when it closes", async (t) => {
   const context = await reportingService(t);
   await bindAndList(context);
@@ -89,6 +90,7 @@ test("every watch reports when it opens and when it closes", async (t) => {
   assert.deepEqual(context.watcher.openPaths(), []);
 });
 
+// @covers git-worktrees-and-quick-push: Git observation reports its lifecycle to the server host
 test("a failed watch reports the error it was given, and the next request measures and re-arms it", async (t) => {
   const context = await reportingService(t);
   await bindAndList(context);
@@ -110,6 +112,7 @@ test("a failed watch reports the error it was given, and the next request measur
   assert.equal(last(context.reports, "measurement.completed").cached, true, "measured under the re-armed watches");
 });
 
+// @covers git-worktrees-and-quick-push: Git observation reports its lifecycle to the server host
 test("an observer that throws changes no result", async (t) => {
   const quiet = await reportingService(t);
   const throwing = await reportingService(t, {
@@ -355,6 +358,7 @@ test("a measurement overtaken by a release reports that it was abandoned", async
   assert.equal(of(context.reports, "measurement.completed").length, 0);
 });
 
+// @covers git-worktrees-and-quick-push: Explicit refresh and root change are measured
 test("a fresh listing measures past a cache the watches vouched for, and reports the mismatch", async (t) => {
   const context = await reportingService(t);
   await addLinkedWorktree(context.fixture);

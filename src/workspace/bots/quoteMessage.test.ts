@@ -11,6 +11,7 @@ test('single line', () => {
 	assert.equal(quoteMessage('Ship it'), '> Ship it\n\n');
 });
 
+// @covers bot-message-log: Quote text
 test('multi-line with blank lines, CRLF and CR', () => {
 	assert.equal(
 		quoteMessage('Build passed.\r\n\r\nDeployed to staging.\n'),
@@ -39,6 +40,7 @@ test('exactly the limit is not cut', () => {
 	assert.equal(quoteMessage(text), `> ${text}\n\n`);
 });
 
+// @covers bot-message-log: Quote text
 test('a long message is cut at a line break in the second half', () => {
 	const line = 'x'.repeat(79);
 	const text = Array.from({ length: 125 }, () => line).join('\n');
@@ -98,6 +100,7 @@ test('a closed fence before the cut is not closed again', () => {
 	assert.equal(quote.split('\n').filter((l) => l === '> ```').length, 2);
 });
 
+// @covers bot-message-log: Quote into the composer
 test('appending never changes the draft', () => {
 	assert.equal(appendQuote('', '> A\n\n'), '> A\n\n');
 	assert.equal(appendQuote('About this:', '> A\n\n'), 'About this:\n\n> A\n\n');
@@ -110,6 +113,7 @@ test('appending never changes the draft', () => {
 	assert.equal(appendQuote('ends  ', '> A\n\n'), 'ends  \n\n> A\n\n');
 });
 
+// @covers bot-message-log: Quote into the composer
 test('two quotes in a row', () => {
 	assert.equal(
 		appendQuote(appendQuote('', quoteMessage('A')), quoteMessage('B')),

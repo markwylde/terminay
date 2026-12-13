@@ -115,6 +115,7 @@ async function expectChipsInline(row: Locator, afterDetail: boolean): Promise<vo
 	}
 }
 
+// @covers workspace-dashboard: Dashboard shows a panel's pull request and checks
 test('a List row keeps its pull request and checks chips on its own line', async ({
 	appHarness,
 	electronApp,

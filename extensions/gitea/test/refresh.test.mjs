@@ -195,6 +195,7 @@ function harness({
 	};
 }
 
+// @covers built-in-extensions: Gitea status refresh is bounded
 test('one refresh is an open and a closed pull request listing plus one status per worktree on a branch', async () => {
 	const gitea = fakeGitea({
 		statuses: {
@@ -331,6 +332,7 @@ test('a merged pull request whose branch was deleted matches on its head label',
 	run.controller.abort();
 });
 
+// @covers built-in-extensions: Gitea status refresh is bounded
 test('an idle project refreshes on the 45 second inactive floor and republishes only changes', async () => {
 	const run = harness();
 	await flush();
@@ -350,6 +352,7 @@ test('an idle project refreshes on the 45 second inactive floor and republishes 
 	run.controller.abort();
 });
 
+// @covers built-in-extensions: Gitea status refresh is bounded
 test('a re-issued context refreshes at once and a cancelled one stops', async () => {
 	const run = harness();
 	await flush();
@@ -395,6 +398,7 @@ test('failures back off and a success resets the interval', async () => {
 	run.controller.abort();
 });
 
+// @covers built-in-extensions: Gitea extension detects Gitea repositories
 test('a non-Gitea repository publishes nothing and requests nothing', async () => {
 	const run = harness({ isGitea: false });
 	await flush();
@@ -445,6 +449,7 @@ test('a rejected tea token falls back to the stored token', async () => {
 	run.controller.abort();
 });
 
+// @covers built-in-extensions: Gitea credentials come from tea or sign-in
 test('a revoked stored token is reported rejected and sign-in is requested again', async () => {
 	const run = harness({
 		teaToken: null,

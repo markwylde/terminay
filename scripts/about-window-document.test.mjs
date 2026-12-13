@@ -22,6 +22,7 @@ test.after(async () => {
   await rm(directory, { force: true, recursive: true })
 })
 
+// @covers settings-shortcuts-and-desktop-integration: About window
 test('the About document names the version, author, licence, and links', () => {
   const html = aboutWindowDocumentHtml({ version: '5.9.0', year: 2026 })
   assert.match(html, /Version 5\.9\.0/)
@@ -44,6 +45,7 @@ test('the About document runs no script and loads nothing', () => {
   )
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Browser About
 test('links target a new tab only when a browser host asks', () => {
   assert.doesNotMatch(aboutWindowDocumentHtml({ version: '1.0.0' }), /target=/)
   const html = aboutWindowDocumentHtml({ version: '1.0.0', links: 'new-tab' })
@@ -56,6 +58,7 @@ test('the version is escaped', () => {
   assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: About window
 test('the artwork stops moving under reduced motion', () => {
   assert.match(aboutWindowDocumentHtml({ version: '1.0.0' }), /prefers-reduced-motion:reduce\)\{\.w\{animation:none\}/)
 })

@@ -3751,7 +3751,10 @@ const ProjectWorkspace = memo(forwardRef<
 		}, [profileChooserEntries, profileChooserQuery]);
 		useEffect(() => {
 			if (profileChooserEntries === null) return;
+			// Focus search once it has rendered, unless the person has already
+			// moved within the chooser: a late frame must not take focus back.
 			const focusFrame = window.requestAnimationFrame(() => {
+				if (profileChooserRef.current?.contains(document.activeElement)) return;
 				profileChooserSearchRef.current?.focus();
 			});
 			const onKeyDown = (event: KeyboardEvent) => {

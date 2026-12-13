@@ -33,6 +33,7 @@ function deferred() {
 	return { promise, reject, resolve };
 }
 
+// @covers file-viewer: Diff refreshes keep their newest response
 test('a slower first diff response never replaces the newer diff', async () => {
 	const run = createLatestRequestRunner();
 	const first = deferred();
@@ -109,6 +110,7 @@ test('an older response arriving while the newer refresh is in flight is not sho
 	assert.deepEqual(delivered, ['newer diff']);
 });
 
+// @covers file-viewer: Diff refreshes keep their newest response
 test('a newer failure replaces an older success', async () => {
 	const run = createLatestRequestRunner();
 	const first = deferred();

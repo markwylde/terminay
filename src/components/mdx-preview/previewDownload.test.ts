@@ -7,6 +7,7 @@ import {
 	sanitizePreviewFilename,
 } from './previewDownload.ts';
 
+// @covers mdx-browser-runtime: Governed downloads
 test('4.1 and 4.2 sanitize filenames, bound size, expose cancel, and write nothing on cancel', async () => {
 	assert.equal(sanitizePreviewFilename('../../etc/passwd'), '.._.._etc_passwd');
 	assert.equal(sanitizePreviewFilename(''), 'download');
@@ -43,6 +44,7 @@ test('4.1 and 4.2 sanitize filenames, bound size, expose cancel, and write nothi
 	);
 });
 
+// @covers mdx-browser-runtime: Anonymous host download requests
 test('#1016 the host fetches a preview download anonymously', async () => {
 	const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
 	const fetcher = (async (url: string, init?: RequestInit) => {

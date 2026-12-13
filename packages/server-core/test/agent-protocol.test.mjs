@@ -33,6 +33,7 @@ async function publish(agents, identity, title = "Provider session") {
   }]);
 }
 
+// @covers agent-status-and-sidebar: Server-owned authorization and client subscription
 test("agent protocol exposes only reduced extension lifecycle state and acknowledgement", async () => {
   const identity = { serverId: "server-a", projectId: "project-a", sessionId: "session-a" };
   const activity = new TerminalActivityService({ serverId: identity.serverId, now: () => 100 }); activity.register(identity);

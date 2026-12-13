@@ -56,3 +56,9 @@ rules:
     - Name the security or architectural boundary any decision crosses.
   tasks:
     - Every task states how its completion is verified.
+    - >-
+      Each requirement the change adds or modifies gets a test that drives the
+      behaviour and asserts a scenario's outcome. Mark that test with a
+      comment line `// @covers <capability>: <Requirement title>`. `node
+      scripts/spec-coverage.mjs` fails on a requirement without one unless it
+      is listed in openspec/coverage-gaps.json, and that list only shrinks.

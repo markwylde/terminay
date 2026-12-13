@@ -98,6 +98,7 @@ function createGitClient(state) {
   }
 }
 
+// @covers git-worktrees-and-quick-push: Missing worktrees and visible action failures
 test('a Git refresh that succeeds after a transport outage clears the banner', async () => {
   // Suspend, sleep, or a dropped network fails the in-flight worktree list.
   // The reconnect resync refreshes Git again; that success is the only proof
@@ -130,6 +131,7 @@ test('a Git refresh that succeeds after a transport outage clears the banner', a
   assert.equal(banner.visible, null)
 })
 
+// @covers git-worktrees-and-quick-push: Missing worktrees and visible action failures
 test('a failed worktree delete stays visible after the refresh that follows it', async () => {
   // Deleting a worktree refreshes Git whether or not the delete worked. That
   // refresh succeeding says nothing about the delete, so it must not retire

@@ -145,6 +145,7 @@ test("the holder directory, socket, and credential file are owner-only", async (
   assert.deepEqual(record.versions, [1, 2, 3]);
 });
 
+// @covers server-runtime-and-protocol: Bounded authenticated holder presentation transfer
 test("a peer without the credential is closed and learns nothing", async (t) => {
   const { holder, pty } = await startHolder(t);
   const first = await SessionHolderClient.connect(recordOf(holder));
@@ -581,6 +582,7 @@ for (const version of [1, 2, 3]) {
  });
 }
 
+// @covers terminal-workspace: Held terminal presentation survives recovery
 test('detached mode and buffer changes survive output beyond the raw ring', async t => {
  const { holder, pty } = await startHolder(t, { maxBufferBytes: 128 });
  const record = { ...recordOf(holder), versions: [3] };
@@ -643,6 +645,7 @@ test('large truecolor output while detached still yields a bounded presentation 
  assert.deepEqual(pty.children[0].writes, []);
 });
 
+// @covers server-runtime-and-protocol: Holder presentation is bounded and observational
 test('parser exhaustion refuses presentation without ending the process or its live byte stream', async t => {
  const { holder, pty } = await startHolder(t, { maxBufferBytes: 128 });
  const record = { ...recordOf(holder), versions: [3] };

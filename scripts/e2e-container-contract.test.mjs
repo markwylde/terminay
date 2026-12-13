@@ -126,7 +126,7 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(await text("scripts/install-ci-dependencies.sh"), /npm install --global npm@12\.2\.1/u);
 
   const e2eJob = job(workflow, "e2e-test");
-  assert.match(e2eJob, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18\]/u, "Gitea E2E job must retain eighteen shards");
+  assert.match(e2eJob, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30\]/u, "Gitea E2E job must retain thirty shards");
   assert.match(e2eJob, /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.match(e2eJob, new RegExp([
     "TERMINAY_E2E_IMAGE: \\$\\{\\{ needs\\.e2e-image\\.outputs\\.image \\}\\}",
@@ -135,11 +135,11 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(e2eJob, /TERMINAY_E2E_PLATFORM: linux\/amd64/u);
   assert.match(e2eJob, /Require amd64 Docker host/u);
   assert.match(e2eJob, /x86_64\|amd64/u);
-  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/shard-\$\{\{ matrix\.shard \}\}-of-18/u);
-  assert.match(e2eJob, /run: npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/18/u);
+  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/shard-\$\{\{ matrix\.shard \}\}-of-30/u);
+  assert.match(e2eJob, /run: npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/30/u);
   assert.doesNotMatch(e2eJob, /run: xvfb-run -a npm run test:e2e:host/u);
   assert.match(e2eJob, /if: \$\{\{ always\(\) \}\}/u);
-  assert.match(e2eJob, /name: playwright-report-\$\{\{ matrix\.shard \}\}-of-18/u);
+  assert.match(e2eJob, /name: playwright-report-\$\{\{ matrix\.shard \}\}-of-30/u);
   assert.match(e2eJob, /retention-days: 7/u);
 
   const giteaImage = job(workflow, "e2e-image");
@@ -208,7 +208,9 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
   assert.match(dockerfile, /^# syntax=docker\/dockerfile:1\.7$/mu);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_token,required=false/u);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_signature_key,required=false/u);
-  assert.match(dockerfile, /npm run build:app/u);
+  assert.match(dockerfile, /npm run build:application-graph/u);
+  assert.match(dockerfile, /--alongside=build:production-bundles/u);
+  assert.match(dockerfile, /npm run build:server-postcompile/u);
 });
 
 /**
@@ -264,6 +266,7 @@ test("every CI job that builds or pulls images frees them when it ends", async (
   assert.match(lastStep(job(ci, "e2e-test")), /IMAGE_TAG: \$\{\{ needs\.e2e-image\.outputs\.image \}\}/u);
 });
 
+// @covers pull-request-ci: Runner image cleanup keeps the current base
 test("CI image cleanup keeps the newest and the named E2E image and base, and never fails the job", async () => {
   const { mkdtemp, writeFile, chmod, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -304,12 +307,13 @@ test("CI image cleanup keeps the newest and the named E2E image and base, and ne
         `image rm ${baseRepository}:old2`,
       ],
     );
-      assert.deepEqual(calls.slice(-4), [
+      assert.deepEqual(calls.filter((call) => call !== "system df").slice(-4), [
       "image prune --force",
       "builder prune --force --keep-storage 10GB",
       "volume prune --force",
       "network prune --force --filter until=1h",
     ], "build cache is capped, not wiped, and anonymous volumes and stale networks must not outlive the job");
+    assert.ok(calls.indexOf("system df") < calls.indexOf("builder prune --force --keep-storage 10GB"), "usage is read before the cache is trimmed");
   } finally {
     await rm(bin, { recursive: true, force: true });
   }
@@ -326,6 +330,7 @@ async function filesUnder(directory) {
     .sort();
 }
 
+// @covers pull-request-ci: Layered E2E test environment
 test("the base image key covers every file the base Dockerfile copies", async () => {
   const { e2eBaseImageInputs } = await import("./e2e-base-image-key.mjs");
   const dockerfile = await text("Dockerfile.e2e-base");
@@ -348,6 +353,7 @@ test("the base image key covers every file the base Dockerfile copies", async ()
   assert.match(dockerfile, /^LABEL net\.wylde\.ci\.retain=true$/mu);
 });
 
+// @covers pull-request-ci: Layered E2E test environment
 test("the base image key ignores npm scripts an install never runs", async () => {
   const { e2eBaseImageInputContent } = await import("./e2e-base-image-key.mjs");
   const manifest = (fields) => Buffer.from(JSON.stringify({ name: "x", dependencies: { a: "1.0.0" }, ...fields }));
@@ -366,15 +372,22 @@ test("the base image key ignores npm scripts an install never runs", async () =>
   assert.equal(e2eBaseImageInputContent("package-lock.json", lockfile), lockfile);
 });
 
+// @covers pull-request-ci: Warm browser-fixture dependency cache
 test("the per-commit image ships a committed browser-fixture dependency cache", async () => {
   const dockerfile = await text("Dockerfile.e2e");
-  const buildAt = dockerfile.indexOf("npm run build:app");
-  const prebundleAt = dockerfile.indexOf("node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached");
-  assert.ok(buildAt !== -1 && prebundleAt > buildAt, "the Vite dependency cache is built after the application");
+  // build:app is the application graph, the production bundles and the
+  // post-compile; the image runs the optimizer in the bundles' Turbo run.
+  const graphAt = dockerfile.indexOf("npm run build:application-graph");
+  const prebundleAt = dockerfile.indexOf("node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles");
+  const postcompileAt = dockerfile.indexOf("npm run build:server-postcompile");
+  assert.ok(graphAt !== -1 && prebundleAt > graphAt && postcompileAt > prebundleAt, "the optimizer runs beside the production bundles, after the workspaces it imports");
+  const manifest = JSON.parse(await text("package.json"));
+  assert.equal(manifest.scripts["build:app"], "npm run build:application-graph && turbo run build:production-bundles && npm run build:server-postcompile");
   const script = await text("scripts/prebundle-e2e-vite-deps.mjs");
   assert.match(script, /prebundleSharedWebShellDependencies/u);
 });
 
+// @covers pull-request-ci: Per-test timing in CI logs
 test("E2E shards split by test and report per-test timings without changing the result", async () => {
   const [config, entrypoint, sandbox] = await Promise.all([
     text("playwright.config.ts"),
@@ -390,9 +403,10 @@ test("E2E shards split by test and report per-test timings without changing the 
   assert.match(runner, /spawn\('xvfb-run', \['--auto-servernum', 'npx', 'playwright', 'test', \.\.\.args\]/u);
   assert.match(runner, /--test-list=/u);
   assert.match(runner, /e2e-duration-snapshot\.json/u);
-  const image = await text("Dockerfile.e2e");
-  const realListingCheck = image.indexOf("node --test --test-force-exit --test-timeout=120000 scripts/e2e-real-shard-list.test.mjs");
-  assert.ok(realListingCheck > image.indexOf("npm run build:app"), "actual shard selection is checked after its workspace imports are built");
+  // Actual shard selection is checked in the E2E image, whose workspace
+  // imports are built, by the browser script-test job.
+  const scripts = JSON.parse(await text("package.json")).scripts;
+  assert.match(scripts["test:scripts:browser"], /scripts\/e2e-real-shard-list\.test\.mjs/u);
   // A deal that cannot be computed falls back to Playwright's own sharding.
   assert.match(runner, /Playwright will shard it instead/u);
   assert.match(entrypoint, /node scripts\/summarize-e2e-timings\.mjs test-results\/e2e-timings\.json \|\| true/u);
@@ -400,15 +414,16 @@ test("E2E shards split by test and report per-test timings without changing the 
 });
 
 
-test("CI captures retry traces/video and preserves first-failure screenshots and logs", async () => {
+test("E2E runs once with no retries and keeps the failure's trace, screenshot and log", async () => {
   const config = await text("playwright.config.ts");
-  assert.match(config, /trace: process\.env\.CI \? 'on-first-retry' : 'retain-on-failure'/u);
-  assert.match(config, /video: process\.env\.CI \? 'on-first-retry' : 'retain-on-failure'/u);
+  assert.match(config, /^\s*retries: 0,$/mu);
+  assert.doesNotMatch(config, /on-first-retry/u);
+  assert.match(config, /trace: 'retain-on-failure'/u);
   assert.match(config, /screenshot: 'only-on-failure'/u);
-  assert.match(config, /retries: process\.env\.CI \? 2 : 0/u);
   assert.match(config, /\['list'\]/u);
 });
 
+// @covers pull-request-ci: Layered E2E test environment
 test("adding, changing or removing a dependency patch moves the base image key", async (t) => {
   const { mkdtemp, mkdir, writeFile, rm, copyFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

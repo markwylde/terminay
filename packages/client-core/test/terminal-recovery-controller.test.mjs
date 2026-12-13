@@ -108,6 +108,7 @@ test("a completed re-attach returns the controller to streaming and resets the c
  *
  * Declining an attempt must therefore re-arm recovery, never end it.
  */
+// @covers terminal-stream-congestion-and-recovery: A display can always recover
 test("declining a re-attach re-arms recovery instead of latching the terminal shut", () => {
 	const { controller, attempts, setOutcome, fire } = harness();
 	setOutcome("declined");
@@ -122,6 +123,7 @@ test("declining a re-attach re-arms recovery instead of latching the terminal sh
 	assert.deepEqual(attempts, [1, 2]);
 });
 
+// @covers terminal-stream-congestion-and-recovery: A display can always recover
 test("a re-attach that throws still leaves recovery armed", () => {
 	const { controller, fire } = harness({
 		reattach: () => {
@@ -134,6 +136,7 @@ test("a re-attach that throws still leaves recovery armed", () => {
 	assert.equal(controller.noteEvent(skip()), true);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Silent latch prohibition
 test("a failed attach re-arms recovery", () => {
 	const { controller, attempts, fire } = harness();
 	controller.noteEvent(skip());
@@ -189,6 +192,7 @@ test('a hydration gap followed by silence refreshes only after hydration complet
  h.controller.noteAttached(); h.fire(); assert.deepEqual(h.attempts, [1]); assert.equal(h.pending(), 0);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Attach-time gaps do not re-arm hydration
 test('continued output defers hydration convergence instead of creating an attach loop', () => {
  const callbacks = []; let refreshes = 0;
  const controller = new TerminalRecoveryController({ retryDelayMs: 100, schedule: (run, delay) => { const timer = { run, delay, cancelled: false }; callbacks.push(timer); return () => { timer.cancelled = true; }; }, reattach: () => { refreshes++; return 'attaching'; } });

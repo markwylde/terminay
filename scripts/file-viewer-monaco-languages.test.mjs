@@ -35,6 +35,7 @@ function registeredGrammars() {
 
 const REACT_IDS = { typescriptreact: 'typescript', javascriptreact: 'javascript' };
 
+// @covers file-viewer: The workspace bundle carries no client language workers
 test('every file-viewer language id has a tokenizer and no language service', () => {
 	const tokenizers = importedTokenizers();
 	const grammars = registeredGrammars();

@@ -55,6 +55,9 @@ async function fakeClaudeRunning(): Promise<boolean> {
 	}
 }
 
+// @covers pixel-pet: Dock ghosts while Pixel is out
+// @covers pixel-pet: Pixel presence and docking
+// @covers workspace-status-bar: Pixel dock in the status bar
 test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, asks before acting under Ask, and leaves completely when turned off', async ({
 	appHarness,
 	mainWindow,
@@ -122,6 +125,7 @@ test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, a
 	await expect.poll(() => fakeClaudeRunning(), { timeout: 15_000 }).toBe(false);
 });
 
+// @covers pixel-pet: Pixel shows the shared conversation
 test('a second window shows the same Pixel conversation and can answer its approval', async ({
 	appHarness,
 	mainWindow,
@@ -238,6 +242,7 @@ test('a terminal Pixel opens in the automation space is listed in Tabs and opens
 	await expect(mainWindow.locator('[data-terminay-automation-terminal-page]')).toBeVisible();
 });
 
+// @covers pixel-pet: Pixel dock on a compact workspace
 test('on a phone Pixel docks in the header just before the sidebar toggle', async ({
 	appHarness,
 	electronApp,

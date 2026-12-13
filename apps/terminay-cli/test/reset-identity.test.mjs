@@ -97,6 +97,7 @@ async function directRun(path) {
 	);
 }
 
+// @covers daemon-cli: Identity reset runs as the run-as account
 test('reset-identity run as root is spawned as the run-as account', async () => {
 	await withInstall(
 		async ({ context, calls, launches, exec, server, ranDirectly }) => {
@@ -173,6 +174,7 @@ for (const [label, isRoot, runAs] of [
 	});
 }
 
+// @covers daemon-cli: Identity reset runs as the run-as account
 test('reset-identity leaves the service running when the account cannot be resolved', async () => {
 	await withInstall(async ({ context, calls, launches, exec, ranDirectly }) => {
 		await assert.rejects(
@@ -270,6 +272,7 @@ test('a failed repair starts the service again and says so', async () => {
 	});
 });
 
+// @covers daemon-cli: Identity reset repairs root-owned server state
 test('only root-owned single-link state files are given back, never through a link', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-state-'));
 	const me = { uid: process.getuid(), gid: process.getgid(), home: root };
@@ -316,6 +319,7 @@ test('only root-owned single-link state files are given back, never through a li
 	}
 });
 
+// @covers daemon-cli: Identity reset repairs root-owned server state
 test('a failed rotation leaves the service stopped so no revoked device reconnects', async () => {
 	await withInstall(async ({ context, calls }) => {
 		await assert.rejects(

@@ -157,6 +157,7 @@ test('3.1 every workflow is a column naming its project and terminal', () => {
 	assert.doesNotMatch(html, />Open<\/button>/);
 });
 
+// @covers workspace-dashboard: Workflow column content
 test('3.1 a column shows progress, the brief, notes, and the running time', () => {
 	const html = render({ initialView: view({ text: 'pairing' }) });
 	assert.match(html, /3 of 7 done · 20m elapsed/);
@@ -166,6 +167,7 @@ test('3.1 a column shows progress, the brief, notes, and the running time', () =
 	assert.match(html, /<span class="workflow-step-time">14m<\/span>/);
 });
 
+// @covers workspace-dashboard: Workflow tone
 test('3.1 a failed step and a running step are both highlighted, and the column needs you', () => {
 	const html = render({ initialView: view({ text: 'release' }) });
 	assert.equal(count(html, 'workflow-step--active'), 2);
@@ -173,6 +175,7 @@ test('3.1 a failed step and a running step are both highlighted, and the column 
 	assert.match(html, /aria-label="release, needs you"/);
 });
 
+// @covers workspace-dashboard: Workflows density
 test('3.1 Current only keeps the notes of failed, running and waiting steps only', () => {
 	const html = render({ initialView: view({ text: 'release', notes: 'current' }) });
 	assert.match(html, /notarytool: Invalid/);
@@ -181,6 +184,7 @@ test('3.1 Current only keeps the notes of failed, running and waiting steps only
 	assert.match(html, /workflows-home--notes-current/);
 });
 
+// @covers workspace-dashboard: Workflow column content
 test('3.1 notes are text, never markup', () => {
 	const html = render({ initialView: view({ text: 'deps' }) });
 	assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt;/);
@@ -188,6 +192,7 @@ test('3.1 notes are text, never markup', () => {
 	assert.match(html, /1 of 1 done · finished/);
 });
 
+// @covers workspace-dashboard: Workflows status filter
 test('3.1 a status filter shows as a removable chip and on the Filter button', () => {
 	const html = render({ initialView: view({ statuses: ['alert'] }) });
 	assert.match(html, /aria-label="Remove filter: Needs you" data-workflows-home-chip="status:alert"/);
@@ -213,6 +218,7 @@ test('3.1 projects left out show as chips naming the projects kept', () => {
 	assert.match(none, /data-workflows-home-chip="project:none"/);
 });
 
+// @covers workspace-dashboard: Workflows group layout
 test('3.1 grouping by project in rows: one row per project, columns do not repeat the project', () => {
 	const html = render({ initialView: view({ group: 'project', layout: 'rows' }) });
 	assert.match(html, /data-workflows-home-layout="rows"/);
@@ -224,6 +230,7 @@ test('3.1 grouping by project in rows: one row per project, columns do not repea
 	assert.match(html, /class="tds-group-kind">Project<\/span><span class="tds-group-name tds-cut">Alpha<\/span><span class="tds-group-count">2</);
 });
 
+// @covers workspace-dashboard: Workflows grouping
 test('3.1 grouping by workflow drops the repeated name from columns, keeping their labels', () => {
 	const html = render({ initialView: view({ group: 'workflow' }) });
 	assert.match(html, /data-workflows-home-layout="side"/);
@@ -232,6 +239,7 @@ test('3.1 grouping by workflow drops the repeated name from columns, keeping the
 	assert.match(html, /class="workflow-name">claude · pairing</);
 });
 
+// @covers workspace-dashboard: Folding a group
 test('3.1 a folded group keeps its header and a dial per workflow, and says it is collapsed', () => {
 	const html = render({ initialView: view({ group: 'project', folded: ['s:a'] }) });
 	assert.match(html, /data-workflows-home-fold="Alpha"><button type="button" class="tds-group-fold" aria-expanded="false">/);
@@ -240,6 +248,7 @@ test('3.1 a folded group keeps its header and a dial per workflow, and says it i
 	assert.equal(count(html, 'data-workflows-home-column='), 1);
 });
 
+// @covers workspace-dashboard: Workflows section loading and empty states
 test('3.1 loading, empty, and no-match states', () => {
 	assert.match(render({ rows: [], loading: true }), /data-workflows-home-state="loading"/);
 	const empty = render({ rows: [] });
@@ -252,6 +261,7 @@ test('3.1 loading, empty, and no-match states', () => {
 	assert.match(none, /aria-label="Filter workflows"[^>]*value="zzz"|value="zzz"[^>]*aria-label="Filter workflows"/);
 });
 
+// @covers workspace-dashboard: Unrestorable workflow column
 test('3.1 an unrestorable workflow says so and needs you', () => {
 	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [{ sessionId: 'session-t', state: 'unrestorable' }]);
 	const html = render({ rows: broken });
@@ -273,6 +283,7 @@ test('3.2 fifty workflows render as fifty columns quickly', () => {
 	assert.ok(took < 1000, `rendered fifty columns in ${Math.round(took)}ms`);
 });
 
+// @covers workspace-dashboard: Workflows needing the user are counted on the sidebar
 test('4.1 the Home sidebar lists its sections and shows the workflows badge in its name', () => {
 	const html = renderToStaticMarkup(
 		React.createElement(
@@ -296,6 +307,7 @@ test('4.1 the Home sidebar lists its sections and shows the workflows badge in i
 	assert.match(html, /data-terminay-home-section-badge="workflows">2</);
 });
 
+// @covers workspace-dashboard: Workflows needing the user are counted on the sidebar
 test('4.1 no badge when nothing needs you', () => {
 	const html = renderToStaticMarkup(
 		React.createElement(
@@ -317,6 +329,7 @@ test('4.1 no badge when nothing needs you', () => {
 });
 
 // dag-workflows 5.6: Home's columns draw the panel's arrangement.
+// @covers workspace-dashboard: Workflow column content
 test('a column draws steps that run alongside each other as a bracket, as the panel does', () => {
 	const reviews = attached('session-a1', 'Reviews', [
 		step('propose', 'done', { title: 'Propose', after: [] }),
@@ -334,6 +347,7 @@ test('a column draws steps that run alongside each other as a bracket, as the pa
 });
 
 // workflow titles
+// @covers workspace-dashboard: A workflow's label on Home
 test('a titled column leads with its title, then its name and terminal', () => {
 	const value = { ...running, workflow: { ...running.workflow, title: '#35 <Login>' } };
 	const html = render({ rows: rowsFor([['a', 'Alpha', [terminal('a1', 'issue-35')]]], [value]) });
@@ -440,6 +454,7 @@ test('Display dims Layout, Notes and Narrow columns off Columns, saying they app
 	assert.match(narrow, /data-workflows-home-menu="notes"/);
 });
 
+// @covers workspace-dashboard: A Stack card's progress line
 test('Stack: a long card per workflow with its status, title, template, project, time and the collapsed strip', () => {
 	const html = render({ initialView: view({ view: 'stack' }) });
 	assert.match(html, /data-workflows-home-layout="stack"/);
@@ -552,6 +567,8 @@ const prRows = rowsFor(
 	[running, failing, finished],
 );
 
+// @covers workspace-dashboard: A workflow without a pull request
+// @covers workspace-dashboard: A workflow's pull request on Home
 test('a column shows its pull request link and checks after the progress line, and none without one', () => {
 	const html = render({ rows: prRows });
 	const pairing = html.slice(html.indexOf('data-workflows-home-column="claude · pairing"'));
@@ -602,6 +619,7 @@ test('an unrestorable workflow shows no pull request on a phone', async () => {
 	}
 });
 
+// @covers workspace-dashboard: Opening a workflow's pull request
 test("a Stack card shows the link in its body; a List row says it in its line", () => {
 	const stack = render({ rows: prRows, initialView: view({ view: 'stack' }) });
 	assert.match(stack, /class="tds-coll-card-body"><span class="workflow-pr" data-workflow-pull-request="285">/);
@@ -661,6 +679,7 @@ test('the Workflows widget says the pull request after the step, and alone witho
 	assert.doesNotMatch(none, /data-terminay-home-workflow-pr|PR #/);
 });
 
+// @covers workspace-dashboard: A Stack card's time follows its steps
 test('#1094 Stack: a card says its status first and its elapsed time last, on one line', () => {
 	const html = render({ initialView: view({ view: 'stack' }) });
 	const card = html.slice(html.indexOf('data-workflows-home-card="claude · pairing"'));
@@ -678,6 +697,7 @@ test('#1094 Stack: a card says its status first and its elapsed time last, on on
 	assert.match(grouped, /<span class="workflows-home__where"><span class="workflow-strip-now"[^>]*>[\s\S]*?<\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span><\/span>/);
 });
 
+// @covers workspace-dashboard: A Stack card's progress line
 test('#1094 Stack: a step needing the user, and a workflow not started, keep the time last', () => {
 	const asking = attached('session-c1', 'Ship', [
 		step('1', 'done', { startedAt: NOW - 12 * MIN, endedAt: NOW - 10 * MIN }),
@@ -692,6 +712,7 @@ test('#1094 Stack: a step needing the user, and a workflow not started, keep the
 	assert.match(html, /<span class="workflows-home__where-project">Gamma · <\/span><span class="workflow-strip-now"[^>]*>Waiting<\/span><span class="workflows-home__elapsed"> · not started<\/span>/);
 });
 
+// @covers workspace-dashboard: A Stack card's time follows its steps
 test('#1094 Stack: waiting between steps keeps its time last, and an unrestorable card shows only its project', () => {
 	const between = attached('session-d1', 'Ship', [
 		step('1', 'done', { startedAt: NOW - 125 * MIN, endedAt: NOW - 120 * MIN }),

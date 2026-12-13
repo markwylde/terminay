@@ -105,6 +105,40 @@ async function printFailureDiagnostics(
 	userDataDir: string,
 ): Promise<void> {
 	const lines: string[] = [];
+	// Whether the main process is blocked, and where: each thread's state and
+	// the kernel call it waits in. A main thread stuck in a system call leaves
+	// the window on its startup phase and the close hanging.
+	const pid = electronApp.process().pid;
+	if (pid !== undefined && process.platform === 'linux') {
+		const tasks = await readdir(`/proc/${pid}/task`).catch(() => [] as string[]);
+		for (const task of tasks.slice(0, 40)) {
+			const read = (name: string) =>
+				readFile(`/proc/${pid}/task/${task}/${name}`, 'utf8').then((text) => text.trim()).catch(() => '?');
+			const stat = await read('stat');
+			const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+			lines.push(`main thread ${task} ${await read('comm')} state=${state} wchan=${await read('wchan')}`);
+		}
+		// Every process the main process started and has not reaped, with its
+		// command line: a thread waiting on a child (wchan do_wait) names it.
+		const pending = [pid];
+		for (let seen = 0; pending.length > 0 && seen < 60; seen++) {
+			const parent = pending.shift()!;
+			const parentTasks = await readdir(`/proc/${parent}/task`).catch(() => [] as string[]);
+			for (const task of parentTasks) {
+				const children = await readFile(`/proc/${parent}/task/${task}/children`, 'utf8').catch(() => '');
+				for (const child of children.split(' ').filter(Boolean)) {
+					const command = (await readFile(`/proc/${child}/cmdline`, 'utf8').catch(() => '')).replaceAll('\0', ' ').trim();
+					const stat = await readFile(`/proc/${child}/stat`, 'utf8').catch(() => '');
+					const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+					const wchan = (await readFile(`/proc/${child}/wchan`, 'utf8').catch(() => '?')).trim();
+					// Chromium's own helpers are expected; anything else is news.
+					if (!/--type=(renderer|gpu-process|utility|zygote)/u.test(command))
+						lines.push(`child ${child} of ${parent} state=${state} wchan=${wchan}: ${command}`.slice(0, FAILURE_DIAGNOSTIC_LINE));
+					pending.push(Number(child));
+				}
+			}
+		}
+	}
 	for (const page of electronApp.windows()) {
 		if (page.isClosed()) continue;
 		const banners = await page
@@ -122,6 +156,15 @@ async function printFailureDiagnostics(
 				return diagnostics?.snapshot() ?? null;
 			}).catch(() => null);
 			if (stream !== null) lines.push(`terminal stream: ${JSON.stringify(stream)}`);
+			const input = await page.evaluate(() => {
+				const queues = (window as Window & {
+					__terminayInputQueues?: Record<string, () => unknown>;
+				}).__terminayInputQueues;
+				return queues === undefined
+					? null
+					: Object.fromEntries(Object.entries(queues).map(([id, read]) => [id, read()]));
+			}).catch(() => null);
+			if (input !== null) lines.push(`terminal input: ${JSON.stringify(input)}`);
 		}
 		// What the terminal on screen last showed: whether a typed command ran.
 		const rows = await page

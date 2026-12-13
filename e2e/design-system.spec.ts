@@ -270,6 +270,7 @@ test('the kitchen sink entries under test are all of them', async ({
 
 for (const width of [320, 390, 599, 600, 960, 1440]) {
 	for (const touch of [false, true]) {
+		// @covers design-system: One left edge at every width
 		test(`every part starts on the edge at ${width}px with ${touch ? 'touch' : 'a mouse'}`, async ({
 			page,
 		}) => {
@@ -321,6 +322,7 @@ test('a part moved by one pixel is caught', async ({ page }) => {
 	expect((await measure(page)).length).toBeGreaterThan(0);
 });
 
+// @covers design-system: One trailing edge at every width
 test('a card, card grid or header moved one pixel off the trailing edge is caught', async ({ page }) => {
 	for (const [entry, style] of [
 		['collection', '.tds-card-grid { padding-right: 9px !important; }'],
@@ -333,6 +335,7 @@ test('a card, card grid or header moved one pixel off the trailing edge is caugh
 	}
 });
 
+// @covers design-system: The pane decides layout and the pointer decides size
 test('the pane decides layout and the pointer decides size', async ({
 	page,
 }) => {
@@ -370,6 +373,7 @@ test('the pane decides layout and the pointer decides size', async ({
 		expect(box).toBeGreaterThanOrEqual(32);
 });
 
+// @covers design-system: Row backgrounds hang outside the edge
 test('a selected row keeps its text and hangs its fill and bar', async ({
 	page,
 }) => {
@@ -382,6 +386,7 @@ test('a selected row keeps its text and hangs its fill and bar', async ({
 	await expect(row).toHaveCSS('background-image', /linear-gradient/);
 });
 
+// @covers design-system: Menus and choices are one shape with their button
 test('a menu is joined to its button and works from the keyboard', async ({
 	page,
 }) => {
@@ -442,6 +447,7 @@ test('under 600px a menu is a titled sheet at the bottom', async ({ page }) => {
 	await expect(button).toBeFocused();
 });
 
+// @covers design-system: Menus and choices are one shape with their button
 test('a long choice searches, and Escape clears the search before closing', async ({
 	page,
 }) => {
@@ -486,6 +492,7 @@ test('a choice in a sentence is only its box and opens the same list', async ({
 	await expect(key).toBeFocused();
 });
 
+// @covers design-system: Text fields line up with their labels
 test('a field error is read with its field and its line has contrast', async ({
 	page,
 }) => {
@@ -504,6 +511,7 @@ test('a field error is read with its field and its line has contrast', async ({
 	);
 });
 
+// @covers design-system: Confirmation starts on the safe answer
 test('a confirmation starts on Cancel, holds focus, and follows a closed menu', async ({
 	page,
 }) => {
@@ -672,6 +680,7 @@ test('a toast offers Undo on the page that caused it', async ({ page }) => {
 	await expect(page.getByText('In this list')).toBeVisible();
 });
 
+// @covers design-system: A toast says when it left without Undo
 test('a toast says when it left without Undo, and never after Undo', async ({ page }) => {
 	await open(page, 'toast', 390, true);
 	await page.getByRole('button', { name: 'Remove' }).click();
@@ -763,6 +772,7 @@ function bentInCards(page: Page) {
 	});
 }
 
+// @covers design-system: A rounded card's corners belong to its edge parts
 test('a rounded card gives its corners to its edge parts and never to what is inside them', async ({
 	page,
 }, testInfo) => {
@@ -782,6 +792,7 @@ test('a rounded card gives its corners to its edge parts and never to what is in
 	expect(problems).toEqual([]);
 });
 
+// @covers design-system: Settings are grouped in cards
 test('a card of settings is a band to both edges on a phone and a card with controls at its end when wide', async ({
 	page,
 }) => {
@@ -824,6 +835,7 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 
+// @covers design-system: A long text area in a card is under its label
 test('a long text area in a card sits under its label at the full width of the card, with or without help', async ({
 	page,
 }) => {
@@ -847,6 +859,7 @@ test('a long text area in a card sits under its label at the full width of the c
 	}
 });
 
+// @covers design-system: A card holds more than fields
 test('a card beside a list puts each control under its label while the pane is narrow, and at its end once there is room', async ({
 	page,
 }) => {
@@ -917,6 +930,7 @@ test('a card beside a list puts each control under its label while the pane is n
 });
 
 for (const scheme of ['light', 'dark'] as const) {
+	// @covers design-system: Shared parts follow the system's light or dark setting
 	test(`text keeps its contrast in the ${scheme} palette`, async ({ page }) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await open(page, 'fields', 390, true);
@@ -969,6 +983,7 @@ for (const scheme of ['light', 'dark'] as const) {
 	});
 }
 
+// @covers design-system: A surface can be held dark
 test('a dark surface stays dark in a light system, with the menu and question it opens', async ({
 	page,
 }) => {
@@ -1028,6 +1043,7 @@ test('a dark surface stays dark in a light system, with the menu and question it
 	);
 });
 
+// @covers design-system: Places show counts and views show which is chosen
 test('a tab shows how many things its place holds, and a pressed button says it is the view shown', async ({
 	page,
 }) => {
@@ -1043,6 +1059,7 @@ test('a tab shows how many things its place holds, and a pressed button says it 
 	await expect(chat).toHaveAttribute('aria-pressed', 'false');
 });
 
+// @covers design-system: Eight status words
 test('Needs you is marked in the urgent colour, the same as Failed, and keeps its own shape', async ({
 	page,
 }) => {
@@ -1115,6 +1132,7 @@ async function cursorAt(part: Locator) {
 	}, point);
 }
 
+// @covers design-system: A switch row changes from anywhere on it
 test('a switch row turns over once whether the switch, its words, its detail or the space between are pressed', async ({
 	page,
 }) => {
@@ -1166,6 +1184,8 @@ test('a switch row turns over once whether the switch, its words, its detail or 
 	expect(await cursorAt(sync)).toEqual({ inRow: true, cursor: 'default' });
 });
 
+// @covers design-system: A row can end in a switch of its own
+// @covers design-system: The headings of a list in a card line up with its columns
 test('a switch at the end of a row turns on without opening the row, and the headings of a list in a card line up with its columns', async ({
 	page,
 }) => {
@@ -1226,6 +1246,7 @@ test('a switch at the end of a row turns on without opening the row, and the hea
 	expect(height).toBeGreaterThanOrEqual(44);
 });
 
+// @covers design-system: A banner can offer two ways out
 test('a banner with two ways out offers both as buttons after its words', async ({ page }) => {
 	await open(page, 'states', 960);
 	const banner = page
@@ -1241,6 +1262,8 @@ test('a banner with two ways out offers both as buttons after its words', async 
 
 for (const scheme of ['light', 'dark'] as const)
 	for (const width of [960, 390])
+		// @covers design-system: A choice in a dialog opens over the dialog
+		// @covers design-system: A popup opened from a dialog stacks on it
 		test(`a choice in a dialog opens over it without moving it, ${scheme} at ${width}px (#804)`, async ({
 			page,
 		}, testInfo) => {

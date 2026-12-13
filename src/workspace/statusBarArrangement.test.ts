@@ -10,6 +10,7 @@ import {
 	unusedStatusBarItems,
 } from './statusBarArrangement.ts';
 
+// @covers workspace-status-bar: The status bar is made of items
 test('nothing saved is the bar as it has always been', () => {
 	assert.deepEqual(normalizeStatusBarArrangement(undefined), DEFAULT_STATUS_BAR_ARRANGEMENT);
 	assert.deepEqual(normalizeStatusBarArrangement({ bar: 'x' }), DEFAULT_STATUS_BAR_ARRANGEMENT);
@@ -18,6 +19,7 @@ test('nothing saved is the bar as it has always been', () => {
 	assert.equal(isDefaultStatusBarArrangement(DEFAULT_STATUS_BAR_ARRANGEMENT), true);
 });
 
+// @covers workspace-status-bar: The arrangement is kept per device
 test('a stored arrangement drops unknown, repeated and misplaced items', () => {
 	assert.deepEqual(
 		normalizeStatusBarArrangement({
@@ -51,6 +53,7 @@ test('an item moves between the bar, the popup and not used', () => {
 	]);
 });
 
+// @covers workspace-status-bar: The popup opens from the end of the bar
 test('Space and Pixel never go to the popup', () => {
 	assert.equal(
 		placeStatusBarItem(DEFAULT_STATUS_BAR_ARRANGEMENT, 'pixel', 'popup'),

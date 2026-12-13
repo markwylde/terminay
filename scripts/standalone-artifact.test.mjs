@@ -135,6 +135,7 @@ test('standalone artifact manifest is deterministic and validates exact payload 
 	}
 });
 
+// @covers server-runtime-and-protocol: Deterministic artifact manifest verification
 test('standalone artifact manifest records and enforces channel, revision, and architecture', async () => {
 	const root = await createFixture();
 	try {
@@ -230,6 +231,7 @@ test('a Canary archive records the canary channel and is verified against it', a
 	}
 });
 
+// @covers server-runtime-and-protocol: Deterministic artifact manifest verification
 test('standalone artifact validation detects payload tampering', async () => {
 	const root = await createFixture();
 	try {
@@ -247,6 +249,7 @@ test('standalone artifact validation detects payload tampering', async () => {
 	}
 });
 
+// @covers server-runtime-and-protocol: Release packaging validation
 test('standalone artifact inspection rejects Electron imports and unpinned Node engines', async () => {
 	const root = await createFixture();
 	try {
@@ -301,6 +304,7 @@ test('standalone artifact inspection rejects a shipped npm program', async () =>
 	}
 });
 
+// @covers server-runtime-and-protocol: Deterministic artifact manifest verification
 test('standalone artifact inspection rejects missing, changed, and extra executable bins', async () => {
 	const root = await createFixture();
 	try {

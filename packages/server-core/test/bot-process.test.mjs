@@ -134,6 +134,7 @@ test('5.3 real engine: killing a supervised agent also removes its lingering too
 		'False',
 	);
 });
+// @covers bot-cli-runtime: Native execution termination confirms process cleanup
 test('5.3 credential lease is released exactly once and only after supervisor confirmation', async (t) => {
 	const { BotAgentProcess } = await import('../dist/botService/index.js');
 	const { agent, credential, until } = await import(
@@ -404,5 +405,70 @@ test('the supervisor hands the exec terminal to its own session instead of forci
 	assert.ok(released < source.indexOf('pid = os.fork()'));
 	assert.ok(
 		source.indexOf('os.setsid()') < source.indexOf('termios.TIOCSCTTY, force'),
+	);
+});
+
+// @covers extension-platform: The host runs bot agents through native CLI drivers
+test('a bot agent starts only inside its container, under the session supervisor, with its declared model', async (t) => {
+	const { BotAgentProcess } = await import('../dist/botService/index.js');
+	const { agent, credential } = await import('./fixtures/bot-test-runtime.mjs');
+	const streams = [];
+	const execs = [];
+	let child;
+	const driver = {
+		// Stands in for the engine's exec into the container; the fixture plays
+		// the agent at the other end of it.
+		execStream(container, command, options) {
+			streams.push({ container, command, options });
+			child = spawn(
+				process.execPath,
+				[new URL('./fixtures/bot-native.mjs', import.meta.url).pathname],
+				{ stdio: ['pipe', 'pipe', 'pipe'] },
+			);
+			return child;
+		},
+		exec: async (container, command, options) => {
+			execs.push({ container, command, options });
+		},
+	};
+	const owner = new BotAgentProcess({
+		botId: 'abc123def456',
+		sessionId: '123456789012345678901234',
+		snapshot: {
+			agentId: agent.id,
+			modelId: 'opus',
+			signIn: { kind: 'none' },
+			approvalMode: 'autonomous',
+			instructions: '',
+			context: '',
+		},
+		agent,
+		credential: credential('credential-secret', () => {}),
+		loadId: null,
+		launch: async () => ({ args: [], env: {} }),
+		onClient() {},
+		driver,
+	});
+	t.after(() => child?.kill('SIGKILL'));
+	await owner.open();
+	await owner.close('end');
+
+	assert.equal(streams.length, 1, 'the agent was started once, through the engine');
+	const [{ container, command, options }] = streams;
+	assert.equal(container, 'terminay-bot-abc123def456');
+	// The in-container session supervisor runs the CLI itself, as `bot`.
+	assert.deepEqual(command.slice(0, 4), ['terminay-run', '123456789012345678901234', '--', 'claude']);
+	for (const shell of ['sh', 'bash', '-c', '/bin/sh'])
+		assert.equal(command.includes(shell), false, `no shell: ${shell}`);
+	assert.equal(command[command.indexOf('--model') + 1], 'opus');
+	assert.equal(command.join('\n').includes('credential-secret'), false);
+	assert.equal(options.env.FAKE_KEY, 'credential-secret', 'the credential travels only in the exec request');
+	// Ending it asks the same supervisor to confirm the session's processes are gone.
+	assert.ok(
+		execs.some(
+			(exec) =>
+				exec.container === 'terminay-bot-abc123def456' &&
+				exec.command.join(' ') === 'terminay-run --kill 123456789012345678901234',
+		),
 	);
 });

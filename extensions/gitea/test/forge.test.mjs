@@ -78,6 +78,8 @@ test('the manifest declares the forge source with readable reach and its permiss
 	]);
 });
 
+// @covers built-in-extensions: Forge extensions discover every account
+// @covers forge-sources: Forge accounts
 test('two tea logins on two origins give two accounts; two on one origin give one', async () => {
 	const config = `logins:\n  - name: a\n    url: ${A}\n    token: ta\n    user: me\n  - name: a2\n    url: ${A}/\n    token: ta2\n  - name: b\n    url: ${B}\n    token: tb\n`;
 	const { fetch, calls } = fakeFetch([
@@ -112,6 +114,7 @@ test('a signed-in origin seen through a claim becomes an account', async () => {
 	assert.deepEqual(accounts.map((account) => [account.origin, account.credentialSource]), [[A, 'sign-in']]);
 });
 
+// @covers built-in-extensions: Gitea forge queries
 test('each scope and state maps to the right search request', () => {
 	const shape = (query) => searchStreams({ kind: 'pullRequest', state: 'open', ...query }).map((params) => params.toString());
 	assert.deepEqual(shape({ scope: 'reviewRequested' }), ['type=pulls&state=open&review_requested=true']);
@@ -124,6 +127,7 @@ test('each scope and state maps to the right search request', () => {
 	]);
 });
 
+// @covers built-in-extensions: Gitea forge queries
 test('Involved merges four requests, and its second page repeats nothing', async () => {
 	// Created: 1, 3; assigned: 1, 2; mentioned: 4; review requested: none.
 	const pages = {
@@ -156,6 +160,7 @@ test('Involved merges four requests, and its second page repeats nothing', async
 	assert.deepEqual(seen, [1, 2, 3, 4]);
 });
 
+// @covers built-in-extensions: Gitea forge queries
 test('merged narrows closed pull requests and may give a short page that continues', async () => {
 	const merged = issue(7, '2026-11-10T02:00:00Z', { state: 'closed', pull_request: { merged: true }, html_url: `${A}/acme/app/pulls/7` });
 	const closed = issue(8, '2026-11-10T03:00:00Z', { state: 'closed', pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/8` });

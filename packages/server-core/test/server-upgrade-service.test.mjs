@@ -917,6 +917,7 @@ test('allowOlder installs the latest release in place and is refused otherwise',
 	assert.deepEqual(blocked.handovers, []);
 });
 
+// @covers server-upgrade: A paired device may ask for a release check now
 test('a check a client asks for reads the channel now and answers with what it found', async (t) => {
 	const upgrader = fakeUpgrader([report({ available: null })]);
 	const { clock, service } = served(t, upgrader);
@@ -937,6 +938,7 @@ test('a check a client asks for reads the channel now and answers with what it f
 	assert.equal(upgrader.checks, 3);
 });
 
+// @covers server-upgrade: A paired device may ask for a release check now
 test('a check a client asks for that cannot read the channel is refused', async (t) => {
 	const upgrader = fakeUpgrader([new Error('offline')]);
 	const { service } = served(t, upgrader);

@@ -61,6 +61,7 @@ test("the shared cap is the 50,000-directory bound the standalone server shipped
   assert.equal(MAX_FOLDER_SIZE_DIRECTORIES, 50_000);
 });
 
+// @covers file-explorer-and-folder-tabs: Observation targets stay inside the observed root
 test("a target through a symlink out of the root is refused before it is read", async (t) => {
   const { resolver } = await fixture(t);
   for (const resource of ["link-out", "link-out/deep"]) {
@@ -69,6 +70,7 @@ test("a target through a symlink out of the root is refused before it is read", 
   }
 });
 
+// @covers file-explorer-and-folder-tabs: Folder-size jobs are bounded on every host
 test("the project root is sized without following or counting symlinks beneath it", async (t) => {
   const { resolver } = await fixture(t);
   assert.deepEqual(await size(resolver, ""), { bytes: 8, files: 2, directories: 2 });
@@ -86,6 +88,7 @@ test("a file target is sized as that one file", async (t) => {
   assert.deepEqual(progress, [{ bytes: 3, files: 1, directories: 0 }]);
 });
 
+// @covers file-explorer-and-folder-tabs: Folder-size jobs are bounded on every host
 test("a walk that would list more directories than the cap fails", async (t) => {
   const { resolver } = await fixture(t);
   await assert.rejects(size(resolver, "", { maxDirectories: 1 }), /directory limit/);
@@ -183,6 +186,7 @@ test("a watch target is a contained directory, or a contained file's directory a
     await assert.rejects(watchTarget(resolver, resource), { code: "path_escape" }, resource);
 });
 
+// @covers file-explorer-and-folder-tabs: Observation targets stay inside the observed root
 test("a watch target swapped for a symlink while the watch starts is refused", async (t) => {
   const { resolver } = await fixture(t);
   const asLink = async (path) => ({ ...(await storage.lstat(path)), isSymbolicLink: true, isDirectory: false });

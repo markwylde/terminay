@@ -76,6 +76,7 @@ test('metadata joins only what is present and not already said', () => {
 	assert.equal(joinMetadata([' ', undefined]), '');
 });
 
+// @covers agent-status-and-sidebar: Deterministic root label before a provider title
 test('a root falls back through title, terminal name, prompt, then provider', () => {
 	assert.equal(resolveAgentPresentation(root()).name, 'Claude Code');
 	assert.equal(

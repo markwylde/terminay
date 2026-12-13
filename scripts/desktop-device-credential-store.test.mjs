@@ -42,6 +42,7 @@ test('Desktop stores one protected device signing key for its exact origin', asy
   assert.equal(raw.includes('reconnect'), false)
 })
 
+// @covers remote-access: Host key pinning and rotation
 test('Desktop stores the verified host pin beside the device credential and requires it after restart', async () => {
   const root = join(directory, 'host-pin')
   const store = new DesktopDeviceCredentialStore({ directory: root, codec: codec() })

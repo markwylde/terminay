@@ -76,6 +76,7 @@ test("rotation refreshes the wrapped data key and restart lock prevents access",
 	await assert.rejects(service.rotate(), (error) => error instanceof VaultServiceError && error.code === "locked");
 });
 
+// @covers server-owned-workspace-state: Headless vault persistence and hygiene
 test("file storage writes a bounded 0600 envelope atomically", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "terminay-headless-vault-"));
 	try {
@@ -219,6 +220,7 @@ async function readAll(adapter, ids) {
 	return values;
 }
 
+// @covers server-owned-workspace-state: Headless vault mutations apply in order
 test("two overlapping puts both keep their secret (#1042)", async () => {
 	const storage = new HeldStorage();
 	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
@@ -263,6 +265,7 @@ test("a put overlapping rotate stays readable under the rotated key (#1042)", as
 	assert.deepEqual(await readAll(reopened, Object.keys(expected)), expected);
 });
 
+// @covers server-owned-workspace-state: Headless vault mutations apply in order
 test("a put then a replace of the same secret apply in call order", async () => {
 	const storage = new HeldStorage();
 	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
@@ -371,6 +374,7 @@ test("a lock during a rewrap's write fails the rewrap and the new secret unlocks
 	assert.deepEqual(await readAll(adapter, ["one"]), { one: "one-secret" });
 });
 
+// @covers server-owned-workspace-state: Headless vault lock wins over a mutation in progress
 test("a lock during an unlock wins", async () => {
 	const storage = new MemoryStorage();
 	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });
@@ -384,6 +388,7 @@ test("a lock during an unlock wins", async () => {
 	assert.equal(adapter.status(), "locked");
 });
 
+// @covers server-owned-workspace-state: Headless vault lock wins over a mutation in progress
 test("a save waiting when the vault locks fails as locked", async () => {
 	const storage = new HeldStorage();
 	const adapter = await HeadlessPassphraseVaultAdapter.open({ serverId: "server-a", storage });

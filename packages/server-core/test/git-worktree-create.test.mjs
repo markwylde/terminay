@@ -44,6 +44,7 @@ test("planning returns the sibling path and creates nothing", async () => {
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree creation
 test("a new branch is created from the remote default branch without tracking it", async () => {
   const { root, repo, service } = await fixture("terminay-wt-new-");
   try {
@@ -59,6 +60,7 @@ test("a new branch is created from the remote default branch without tracking it
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree creation
 test("a remote branch is tracked", async () => {
   const { root, repo, service } = await fixture("terminay-wt-track-");
   try {
@@ -104,6 +106,7 @@ test("a checked-out branch returns its worktree path", async () => {
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree creation
 test("two creations of one branch at once: one succeeds, the other is told it is checked out", async () => {
   const { root, service } = await fixture("terminay-wt-race-");
   try {

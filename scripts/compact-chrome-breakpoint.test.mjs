@@ -9,6 +9,7 @@ import {
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
+// @covers workspace-and-project-tabs: Compact bar presentation
 test('the breakpoint flips at 640px and is never guessed from zero width', () => {
 	assert.equal(PROJECT_TAB_OVERFLOW_COMPACT_MAX_WIDTH, 640);
 	assert.equal(isProjectTabBarCompact(640), true);

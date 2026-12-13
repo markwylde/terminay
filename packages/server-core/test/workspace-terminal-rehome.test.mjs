@@ -48,6 +48,8 @@ test("a terminal panel move names the moved session among its changed ids", () =
   assert.deepEqual([...events.at(-1).changedIds].sort(), [...folders, "panel-a", "project-a", "project-b", "session-a"].sort());
 });
 
+// @covers server-owned-workspace-state: A terminal panel move and its session re-home commit together
+// @covers workspace-and-project-tabs: Moving a terminal to another project is committed by the server
 test("a client panel move re-homes the terminal after the commit and before the revision is published", async () => {
   const { workspace, registry, rehomed, order } = fixture();
   await clientCommand(registry, "move", MOVE);
@@ -56,6 +58,7 @@ test("a client panel move re-homes the terminal after the commit and before the 
   assert.deepEqual(order, [`rehomed:${revision}:project-b`, `published:${revision}`]);
 });
 
+// @covers server-owned-workspace-state: A terminal panel move and its session re-home commit together
 test("a host panel move re-homes the terminal after the commit and before the revision is published", () => {
   const { workspace, registry, rehomed, order } = fixture();
   assert.equal(registry.applyHostCommand("move", MOVE).ok, true);
@@ -64,6 +67,7 @@ test("a host panel move re-homes the terminal after the commit and before the re
   assert.deepEqual(order, [`rehomed:${revision}:project-b`, `published:${revision}`]);
 });
 
+// @covers server-owned-workspace-state: A terminal panel move and its session re-home commit together
 test("a move that cannot be committed re-homes nothing", async () => {
   const { workspace, registry, rehomed } = fixture();
   await assert.rejects(clientCommand(registry, "stale-move", MOVE, workspace.state.revision - 1));

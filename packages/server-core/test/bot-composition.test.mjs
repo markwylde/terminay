@@ -602,6 +602,8 @@ test('9.4 unsigned messages and trigger firings fail before sessions, helpers or
 	assert.equal(r.calls().length, before);
 });
 
+// @covers claude-bot-sign-in: Explicit Claude credential selection and sign-out
+// @covers claude-bot-sign-in: Guided Claude subscription sign-in
 test('9.3/9.4 device terminal prints a URL/code, records success, restores config per session and signs out while stopped', {
 	timeout: 15000,
 }, async (t) => {
@@ -694,6 +696,7 @@ test('9.3/9.4 device terminal prints a URL/code, records success, restores confi
 });
 
 for (const mode of ['fail', 'wait']) {
+	// @covers claude-bot-sign-in: Guided Claude subscription sign-in
 	test(`9.4 device ${mode === 'fail' ? 'failed exit' : 'abandoned terminal'} keeps the bot unsigned`, {
 		timeout: 10000,
 	}, async (t) => {
@@ -780,6 +783,7 @@ test('9.4 a device login missing from the home sets the bot Not signed in before
 	});
 });
 
+// @covers claude-bot-sign-in: Explicit Claude credential selection and sign-out
 test('9.4 failed sign-out retains the device state', {
 	timeout: 10000,
 }, async (t) => {
@@ -823,6 +827,7 @@ test('9.3 sign-in stream rechecks connection, bot, generation and revocation', {
 	await reader.return();
 });
 
+// @covers bot-container-engine: Saved selections and recovery actions remain usable
 test('an existing saved engine pin opens the dashboard without another selection and still builds the bot image', async (t) => {
 	const r = await setup(t, { legacyPin: true }),
 		client = await r.connect();
@@ -839,6 +844,7 @@ test('an existing saved engine pin opens the dashboard without another selection
 	assert.equal((await client.engine.status()).image.state, 'current');
 });
 
+// @covers bot-container-engine: Chat messages can be revised and cleared
 test('shared message APIs persist communication, enforce authority and preserve execution diagnostics', {
 	timeout: 30000,
 }, async (t) => {
@@ -1216,6 +1222,8 @@ test('a bot post is published as a notification only to bot-authorized clients, 
 	await eventually(() => snapshot(writer), (rows) => rows.length === 0);
 });
 
+// @covers terminay-bots: Refused reorders
+// @covers terminay-bots: Reordering bots
 test('bots.reorder over the connection is stored, announced, gated and refused for restricted clients', {
 	timeout: 30000,
 }, async (t) => {
@@ -1278,6 +1286,8 @@ test('bots.reorder over the connection is stored, announced, gated and refused f
 	);
 });
 
+// @covers bot-message-log: A client searches every bot's messages in one query
+// @covers settings-shortcuts-and-desktop-integration: Each server searches its own bots' messages
 test('a connected client searches every bot through bots.messages.search, and restricted clients are refused', {
 	timeout: 30000,
 }, async (t) => {

@@ -68,6 +68,25 @@ test('standalone operations runbook documents paths, network trust, recovery, an
   assert.match(runbook, /foreground/i)
 })
 
+// @covers server-runtime-and-protocol: Operational documentation boundary
+test('the standalone runbook leads with the daemon installer and carries backup, restore, and incident redaction', async () => {
+  const runbook = await readFile(join(process.cwd(), 'docs/operations/standalone-server.md'), 'utf8')
+  const install = runbook.indexOf('## Installing and upgrading')
+  const daemon = runbook.indexOf('### The `terminay daemon` installer')
+  const byHand = runbook.indexOf('### Installing by hand')
+  assert.ok(install >= 0 && daemon > install && byHand > daemon, 'the CLI installer comes before the manual fallback')
+  assert.match(runbook.slice(install, daemon), /supported install path is the `terminay` command-line installer/u)
+  assert.match(runbook.slice(install, daemon), /fallback/u)
+  for (const heading of ['## Service-manager examples', '## Network, pairing, and revocation', '## Backup, restore, upgrades, and incidents'])
+    assert.ok(runbook.includes(heading), heading)
+  const incidents = runbook.slice(runbook.indexOf('## Backup, restore, upgrades, and incidents'))
+  assert.match(incidents, /copy the complete data root to a separate\s+backup location/u)
+  assert.match(incidents, /Restore\s+to a new data root first/u)
+  const redaction = /Remove ([^.]+) before sharing a support bundle/u.exec(incidents)?.[1] ?? ''
+  for (const secret of ['pairing URLs', 'device keys', 'vault material', 'terminal output'])
+    assert.ok(redaction.includes(secret), `incident redaction names ${secret}`)
+})
+
 test('the update policy names the archives, sidecars, signatures, and channels as the install unit', async () => {
   const policy = await readFile(join(process.cwd(), 'docs/operations/release-update-policy.md'), 'utf8')
   assert.match(policy, /install and upgrade unit/i)

@@ -104,6 +104,7 @@ const command = (operation, payload, body = new Uint8Array()) => ({
   context: context(),
 });
 
+// @covers language-intelligence: A file is served by the language server whose selector matches it
 test("capabilities report no provider for an unserved file without an error", async () => {
   const { operations } = harness();
   const result = await operations.queries[LANGUAGE_OPERATIONS.capabilities](
@@ -114,6 +115,7 @@ test("capabilities report no provider for an unserved file without an error", as
   assert.deepEqual(result.features, { completion: false, hover: false, definition: false, diagnostics: false });
 });
 
+// @covers language-intelligence: Every language path is resolved by the canonical project resolver
 test("a path that escapes the project root is rejected before any session is consulted", async () => {
   const { operations, invocations } = harness();
   await assert.rejects(
@@ -150,6 +152,7 @@ test("a path that escapes the project root is rejected before any session is con
   assert.deepEqual(invocations, []);
 });
 
+// @covers language-intelligence: Bounded core-owned language protocol surface
 test("an oversized completion result is truncated and marked", async () => {
   const documentation = "x".repeat(2_000);
   const { operations } = harness({
@@ -180,6 +183,8 @@ test("an oversized completion result is truncated and marked", async () => {
   assert.ok(JSON.stringify(result).length <= 256 * 1024);
 });
 
+// @covers language-intelligence: Diagnostics are pushed and other features are pulled
+// @covers language-intelligence: Document text comes from the editor, project state from disk
 test("document commands reach the session and diagnostics reach the journal debounced", async () => {
   const harnessed = harness();
   const opened = await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](
@@ -245,12 +250,14 @@ test("document text in the command body reaches the language session", async () 
   assert.equal(sent[1].input.text, `${text}// more\n`);
 });
 
+// @covers language-intelligence: The server validates body-carried document text
 test("document text only in the payload still reaches the language session", async () => {
   const harnessed = harness();
   await harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open({ text: "const a = 1;" }));
   assert.equal(documentInvocations(harnessed.invocations)[0].input.text, "const a = 1;");
 });
 
+// @covers language-intelligence: The server validates body-carried document text
 test("a malformed document body is a validation or resource error and never reaches the session", async () => {
   const harnessed = harness();
   const run = (payload, body) => harnessed.operations.commands[LANGUAGE_OPERATIONS.documentOpen](open(payload, body));
@@ -262,6 +269,7 @@ test("a malformed document body is a validation or resource error and never reac
   assert.deepEqual(documentInvocations(harnessed.invocations), []);
 });
 
+// @covers language-intelligence: The server validates body-carried document text
 test("a body-carried document keeps a leading byte-order mark, as inline text does", async () => {
   const harnessed = harness();
   const text = `﻿${largeText()}`;

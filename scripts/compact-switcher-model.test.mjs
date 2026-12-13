@@ -168,6 +168,7 @@ const withStates = (states, extra = []) =>
 		],
 	})[0].projects[0];
 
+// @covers terminal-activity-signals: Compact switcher activity presentation
 test('a project summary counts its terminals by the state their rows present', () => {
 	const project = withStates(['working', 'working', 'idle']);
 	assert.deepEqual(project.summary, {
@@ -184,6 +185,7 @@ test('a project summary counts its terminals by the state their rows present', (
 	assert.equal(shown.groups[0].group, 'working');
 });
 
+// @covers terminal-activity-signals: Compact switcher activity presentation
 test('waiting and blocked are one group, and it leads', () => {
 	const one = formatCompactSwitcherSummary(
 		withStates(['idle', 'working', 'waiting', 'idle', 'idle']).summary,
@@ -276,6 +278,7 @@ test('preview comes from the window buffer, and is absent without one', () => {
 	assert.equal(groups[0].projects[0].panels[1].preview, undefined);
 });
 
+// @covers terminal-activity-signals: Compact switcher preview line
 test('preview skips trailing blank lines and truncates to one line', () => {
 	assert.equal(previewLineFromOutput('one\ntwo\n\n   \n'), 'two');
 	assert.equal(previewLineFromOutput(''), undefined);
@@ -286,6 +289,7 @@ test('preview skips trailing blank lines and truncates to one line', () => {
 	assert.ok(preview.endsWith('…'));
 });
 
+// @covers terminal-activity-signals: Compact switcher preview line
 test('resolving a preview changes no activity state', () => {
 	const states = [];
 	const groups = buildCompactSwitcherGroups({
@@ -325,6 +329,7 @@ test('filtering by project name keeps the whole group', () => {
 	);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher filtering
 test('filtering by connection name keeps every project of that server', () => {
 	const groups = filterCompactSwitcherGroups(
 		buildCompactSwitcherGroups({ sources: twoServers }),
@@ -380,6 +385,7 @@ const withFolders = () =>
 		],
 	});
 
+// @covers workspace-and-project-tabs: Compact switcher panel rows
 test('each project lists its folders, each folder its panels', () => {
 	const [project, unfoldered] = withFolders()[0].projects;
 	assert.deepEqual(

@@ -5,6 +5,7 @@ import test from 'node:test'
 const root = new URL('../', import.meta.url)
 const text = (path) => readFile(new URL(path, root), 'utf8')
 
+// @covers mcp-server: Isolated provider compatibility coverage
 test('real MCP client compatibility installs latest CLIs inside an isolated image', async () => {
   const [dockerfile, runner, probe, packageJson] = await Promise.all([
     text('Dockerfile.mcp-cli-compat'),

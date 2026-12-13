@@ -54,6 +54,7 @@ const servers = [
 ];
 const connection = { profileId: 'local', label: 'Local', phase: 'ready', context: {} };
 
+// @covers connections-and-client-hosts: Connection menu contents
 test('the menu lists every remembered server with Local first and marks the window\'s own', () => {
 	assert.deepEqual(
 		serverRows(servers, 'remote:vps').map((row) => [row.label, row.isCurrent]),
@@ -122,6 +123,7 @@ test('every other server can be opened in a window of its own', () => {
 	assert.deepEqual(opened, ['remote:vps']);
 });
 
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
 test('a switch in progress is shown, holds further choices, and a failure says why', () => {
 	const rendered = ConnectionsControl({
 		connection,

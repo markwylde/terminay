@@ -18,6 +18,7 @@ function decode(document) {
 	);
 }
 
+// @covers connections-and-client-hosts: Startup paint sequence
 test('the document stays script-free and keeps its closed CSP', () => {
 	for (const html of [
 		decode(desktopStartupLoadingDocument()),
@@ -55,6 +56,7 @@ test('the mark, dots, colours, and reduced-motion rule are unchanged by a label'
 	}
 });
 
+// @covers connections-and-client-hosts: Connection window loading state and startup phase line
 test('every phase label is baked in and hidden, with none marked active', () => {
 	const html = decode(desktopStartupLoadingDocument());
 	// Labels are real text nodes, so the line is readable by assistive tech.

@@ -11,6 +11,7 @@ async function clickViewMenuItem(electronApp: ElectronApplication, label: string
   }, label)
 }
 
+// @covers documentation-sidebar-and-editor: Documentation follows desktop zoom
 test('the documentation editor follows View zoom like terminals do', async ({
   createWorkspace,
   electronApp,

@@ -25,7 +25,7 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
-  await fixture.close()
+  await fixture?.close()
 })
 
 for (const viewport of [

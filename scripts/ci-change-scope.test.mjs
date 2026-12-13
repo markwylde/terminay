@@ -37,6 +37,7 @@ function repository(t) {
 
 const green = async () => ({ state: 'success', total: 3 });
 
+// @covers pull-request-ci: CI decides whether a change touches code
 test('mixed, empty and docs-only path lists', () => {
 	assert.deepEqual(classifyChangedPaths([]).code, true);
 	assert.equal(classifyChangedPaths(['docs/a.md', 'openspec/specs/x/spec.md', 'README.md']).code, false);
@@ -130,6 +131,7 @@ test('a push compares with the commit before it, and skips only after a green co
 	assert.match(unreadable.reason, /HTTP 403/u);
 });
 
+// @covers pull-request-ci: A docs-only push to main follows a verified commit
 test('a push looks past commits CI never ran for to the last verified one', async (t) => {
 	const repo = repository(t);
 	const verified = repo.commit({ 'src/a.ts': '1' }, 'verified code');
@@ -146,6 +148,7 @@ test('a push looks past commits CI never ran for to the last verified one', asyn
 	assert.match(decision.reason, new RegExp(`green commit ${verified}`, 'u'));
 });
 
+// @covers pull-request-ci: A docs-only push to main follows a verified commit
 test('an unverified code commit behind status-less commits makes the push code', async (t) => {
 	const repo = repository(t);
 	const green0 = repo.commit({ 'src/a.ts': '0' }, 'green');
@@ -216,6 +219,7 @@ test('a new branch, a force push and an unknown event count as code', async (t) 
 	assert.equal(missing.code, true);
 });
 
+// @covers pull-request-ci: CI decides whether a change touches code
 test('an empty change counts as code', async (t) => {
 	const repo = repository(t);
 	const head = repo.commit({ 'docs/a.md': '1' }, 'one');

@@ -20,6 +20,7 @@ function frame(bytes, channel = 1) {
 	h.writeUInt32BE(bytes.length, 4);
 	return Buffer.concat([h, bytes]);
 }
+// @covers bot-container-engine: Bounded API streams and supervised execution
 test('non-TTY demultiplexing preserves arbitrary binary bytes across every header/payload split', async () => {
 	const out = Buffer.from([0, 255, 1, 128, 10]),
 		err = Buffer.from('stderr🔐');
@@ -91,6 +92,7 @@ async function transportFixture(t, handler) {
 	});
 	return new SocketTransport(socket);
 }
+// @covers bot-container-engine: Bounded API streams and supervised execution
 test('finite requests have absolute response deadlines, byte limits and safe status errors', async (t) => {
 	const transport = await transportFixture(t, (req, res) => {
 		if (req.url === '/slow') {
@@ -147,6 +149,7 @@ test('version negotiation accepts common API and refuses unsupported API floors'
 		code: 'unsupported-engine-mode',
 	});
 });
+// @covers bot-container-engine: Engine and image status recover independently
 test('Podman missing-image status is buildable and image errors do not discard engine status', async (t) => {
 	const root = await mkdtemp(path.join(tmpdir(), 'image-status-'));
 	const api = await startBotSocketServer(root, {
@@ -223,6 +226,7 @@ test('Podman missing-image status is buildable and image errors do not discard e
 	assert.equal(recovered.image.error, null);
 });
 
+// @covers bot-container-engine: Bounded API streams and supervised execution
 test('closing a transport aborts its live event stream', async (t) => {
 	const transport = await transportFixture(t, (_req, res) => {
 		res.writeHead(200);

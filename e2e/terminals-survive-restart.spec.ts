@@ -103,6 +103,7 @@ async function typeLine(page: Page, sessionId: string, line: string) {
 	await page.keyboard.press('Enter');
 }
 
+// @covers server-runtime-and-protocol: Server-owned session lifetime
 test('quitting and relaunching brings back the same terminal, its output, and its running process', async ({
 	electronApp,
 	mainWindow,
@@ -388,6 +389,7 @@ test('a terminal that ended while Terminay was closed comes back with its last o
 // process must preserve capture, rather than turn subsequent wheel gestures
 // into ordinary terminal scrollback while the TUI keeps drawing.
 for (const frames of [1, 80]) {
+	// @covers terminal-workspace: Held terminal presentation survives recovery
 	test(`TUI retains mouse capture after held-session recovery (${frames === 1 ? 'startup retained' : 'startup evicted'})`, async ({
 		electronApp,
 		mainWindow,
@@ -410,7 +412,8 @@ let pending='',wheels=0,keys=0,mode=0;
 function draw(){process.stdout.write('\\x1b[H\\x1b[2Jtui-'+ 'ready wheels='+wheels+' keys='+keys+' pid='+process.pid+' mode='+mode+'\\r\\n');}
 let frames=0;const timer=setInterval(()=>{
  process.stdout.write(('redraw-content-'.repeat(64)+'\\r\\n').repeat(32));
- if(++frames===${frames}){clearInterval(timer);draw();process.stdout.write('\\x1b[?1003$p');}
+ if(++frames===${frames}){clearInterval(timer);draw();process.stdout.write('\\x1b[?1003$p');
+  const probe=setInterval(()=>{if(mode)clearInterval(probe);else process.stdout.write('\\x1b[?1003$p');},250);}
 },10);
 process.stdin.on('data',chunk=>{
  pending+=chunk.toString();
@@ -426,6 +429,9 @@ process.stdin.on('data',chunk=>{
   pending=pending.slice(1);keys++;draw();process.stdout.write('\\x1b[?1003$p');
  }
 });`;
+		// The mode query is repeated until answered: under this much output the
+		// server may skip a congested stretch and re-present from a checkpoint,
+		// and a query inside the skipped output is never seen by the display.
 		const command = `node -e '${program.replaceAll("'", `'"'"'`)}'`;
 		try {
 			const initial = panelFor(mainWindow);

@@ -14,6 +14,7 @@ const rules = readdirSync(new URL('rules/', root))
 		),
 	);
 
+// @covers design-system: Searching lives in the Command Bar
 test('there are 64 rules, numbered in order, each with a do, a don\'t and a check', () => {
 	assert.deepEqual(
 		rules.map((rule) => rule.number),
@@ -26,6 +27,7 @@ test('there are 64 rules, numbered in order, each with a do, a don\'t and a chec
 	}
 });
 
+// @covers design-system: Rules are written once for people and agents
 test('the rules and the visual guide agree on every number and title', () => {
 	const guide = read('kitchen-sink/public/guide.html');
 	const drawn = [...guide.matchAll(/<h2><span class="num">(\d+)<\/span>(.*?)<\/h2>/g)].map(
@@ -93,6 +95,7 @@ test("rule 50 and the visual guide both allow an approval request to take a term
 	);
 });
 
+// @covers design-system: A kitchen sink shows every component
 test('every exported component has a kitchen sink entry', () => {
 	const entries = read('kitchen-sink/entries.tsx');
 	const shown = new Set([...entries.matchAll(/components: \[(.*?)\]/g)].flatMap(([, list]) => [...list.matchAll(/'(\w+)'/g)].map(([, name]) => name)));

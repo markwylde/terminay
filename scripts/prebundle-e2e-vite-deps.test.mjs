@@ -17,6 +17,7 @@ async function optimizer(root) {
   return directory;
 }
 
+// @covers pull-request-ci: Warm browser-fixture dependency cache
 test('a restored committed optimizer is validated and absolute roots separate cache identities', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-vite-cache-test-'));
   try {
@@ -33,6 +34,20 @@ test('a restored committed optimizer is validated and absolute roots separate ca
     }, warm: () => assert.fail('a cache restore must not invoke the warmer') });
     assert.equal((await verifyCommittedOptimizer(root)).configHash, 'config');
     assert.notEqual(prebundleCacheEnvironment(root).TERMINAY_E2E_VITE_ROOT, prebundleCacheEnvironment(join(root, 'saved')).TERMINAY_E2E_VITE_ROOT);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('tasks named alongside run in the same Turbo invocation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'terminay-vite-cache-alongside-'));
+  try {
+    const saved = await optimizer(join(root, 'saved'));
+    let seen;
+    await prebundle({ cached: true, alongside: ['build:production-bundles'], root, run: (command, args) => {
+      seen = args;
+      mkdirSync(join(root, 'node_modules/.vite'), { recursive: true });
+      cpSync(saved, join(root, 'node_modules/.vite/deps'), { recursive: true });
+    } });
+    assert.deepEqual(seen, ['turbo', 'run', 'prebundle:e2e-vite', 'build:production-bundles']);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -53,7 +68,10 @@ test('cache scope covers the runtime fixture configuration and Vite absolute-roo
   assert.deepEqual(task.outputs, ['node_modules/.vite/deps/**']);
   assert.ok(task.inputs.includes('e2e/support/shared-web-shell-fixture.ts'));
   assert.ok(task.inputs.includes('e2e/fixtures/**'));
-  assert.ok(task.dependsOn.includes('//#build:production-bundles'));
+  // It reads sources and workspace packages, not the production bundles, so
+  // it can run beside them.
+  assert.ok(!task.dependsOn.includes('//#build:production-bundles'));
+  assert.ok(task.dependsOn.includes('@terminay/client-core#build'));
   for (const key of ['TERMINAY_E2E_VITE_ROOT', 'TERMINAY_E2E_VITE_RUNTIME', 'NODE_ENV', 'CI']) assert.ok(task.env.includes(key));
   const dockerfile = await readFile(new URL('../Dockerfile.e2e', import.meta.url), 'utf8');
   assert.equal((dockerfile.match(/^RUN /gmu) ?? []).length, 1, 'all application output is committed once');

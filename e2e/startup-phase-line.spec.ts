@@ -57,6 +57,7 @@ test('each inserted phase rule wins over the document and its predecessors', asy
 	expect(seen[3]).toEqual(['Building menus']);
 });
 
+// @covers connections-and-client-hosts: Connection window loading state and startup phase line
 test('the whole startup sequence advances one line at a time', async ({
 	electronApp,
 }) => {

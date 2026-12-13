@@ -16,6 +16,7 @@ function snapshot(overrides: Partial<MacroRunSnapshot> = {}): MacroRunSnapshot {
 	};
 }
 
+// @covers macros: Macro run queue
 test('a step snapshot that arrives before the launch response is kept', () => {
 	const early = snapshot({ stepIndex: 3 });
 	const launch = snapshot({ stepIndex: 0 });

@@ -20,6 +20,7 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+// @covers git-worktrees-and-quick-push: Server-routed Git ownership
 test("framed TerminayGitClient exercises server-owned status, diff, worktree, default branch, and PR semantics", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-git-framed-client-"));
   let client;

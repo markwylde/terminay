@@ -76,6 +76,7 @@ async function withDirectory(run) {
 	}
 }
 
+// @covers daemon-cli: Archive verification
 test('a validly signed archive verifies', async () => {
 	await withDirectory(async (directory) => {
 		const fixture = await signedFixture(directory, randomBytes(4096));
@@ -101,6 +102,7 @@ test('a wrong hash is refused before the signature is considered', async () => {
 	});
 });
 
+// @covers daemon-cli: Archive verification
 test('a tampered archive whose sidecar was updated to match still fails the signature', async () => {
 	await withDirectory(async (directory) => {
 		const fixture = await signedFixture(directory, randomBytes(4096));

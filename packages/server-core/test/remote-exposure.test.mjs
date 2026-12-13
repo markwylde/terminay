@@ -47,6 +47,7 @@ test("exposure starts, rotates, and stops pairing material without exposing secr
   assert.throws(() => pairing.consume({ roomId: rotated.roomId, serverId: "server-a", sessionOrigin: "https://session.example.test", secret: rotated.secret }), /unavailable/);
 });
 
+// @covers remote-access: Exposure is explicit and administrator-controlled
 test("stopping exposure blocks new pairing but preserves admitted peers", () => {
   const { controller, manager } = fixture();
   const handoff = controller.start(500);

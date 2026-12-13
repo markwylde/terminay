@@ -12,6 +12,7 @@ const pathSnapshot = {
 };
 
 for (const [runtimeMode, createServer] of [["standalone", createStandaloneServer], ["embedded", createEmbeddedServer]]) {
+  // @covers server-runtime-and-protocol: Embedded local server composition and isolation
   test(`${runtimeMode} service factories receive an immutable platform-path snapshot`, () => {
     const input = { ...pathSnapshot };
     let received;

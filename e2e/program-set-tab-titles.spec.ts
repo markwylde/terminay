@@ -23,6 +23,7 @@ async function renameActiveTab(page: Page, name: string): Promise<void> {
 	await submitEditWindow(editWindow);
 }
 
+// @covers program-set-tab-titles: A named title outranks the program
 test('a program names its tab, a name someone gave it wins, and clearing that name brings the program title back', async ({
 	mainWindow,
 }) => {
@@ -62,6 +63,7 @@ test('a program names its tab, a name someone gave it wins, and clearing that na
 	await expect(title).toHaveText('Terminal 1');
 });
 
+// @covers program-set-tab-titles: Program title is a live server fact
 test('a program title survives a reload', async ({ mainWindow }) => {
 	const title = activeTabTitle(mainWindow);
 	await runShellCommand(mainWindow, setTitleCommand('build watcher'));
@@ -71,6 +73,7 @@ test('a program title survives a reload', async ({ mainWindow }) => {
 	await expect(title).toHaveText('build watcher');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Program-set tab titles setting
 test('turning the setting off drops program titles and ignores new ones', async ({
 	appHarness,
 	mainWindow,

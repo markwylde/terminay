@@ -98,6 +98,7 @@ test('state reloads, a missing file is empty and a corrupt file is set aside', a
 	assert.ok(readdirSync(root).some((name) => name.includes('corrupt')));
 });
 
+// @covers bot-failure-follow-up: A firing failure is reported once
 test('filters: setting off, failure origin, any cause and a firing with a session', async (t) => {
 	const { host, follow } = setup(t);
 	host.investigate = false;
@@ -116,6 +117,7 @@ test('filters: setting off, failure origin, any cause and a firing with a sessio
 	assert.equal(host.dispatches.length, 1);
 });
 
+// @covers bot-failure-follow-up: Failure details are redacted before they are kept
 test('reasons and trigger names are redacted at acceptance, so rotating the credential later is harmless', async (t) => {
 	const { host, follow } = setup(t);
 	host.rows.push({ id: 'a'.repeat(24), origin: { kind: 'failure' }, state: 'running', startedAt: host.t });
@@ -134,6 +136,7 @@ test('reasons and trigger names are redacted at acceptance, so rotating the cred
 });
 
 for (const step of ['after writing the reservation', 'after creating the execution'])
+	// @covers bot-failure-follow-up: Failure dispatch survives restarts and setting changes
 	test(`a crash ${step} gives exactly one execution after restart`, async (t) => {
 		const { root, host, follow } = setup(t);
 		host.dispatchFails = 'hang';
@@ -180,6 +183,7 @@ test('a rejected dispatch returns its failures to the front of pending and drain
 	assert.equal(host.rows.filter((r) => r.state === 'queued').length, 1);
 });
 
+// @covers bot-failure-follow-up: Failure executions are coalesced
 test('a burst of five gives one execution, then one more for the other four', async (t) => {
 	const { host, follow } = setup(t);
 	await Promise.all([0, 1, 2, 3, 4].map((i) => follow.accept(bot, failure(i))));
@@ -193,6 +197,7 @@ test('a burst of five gives one execution, then one more for the other four', as
 	assert.equal(host.dispatches.length, 2);
 });
 
+// @covers bot-failure-follow-up: Failure executions are coalesced
 test('thirty failures during an investigation list twenty and count ten', async (t) => {
 	const { host, follow } = setup(t);
 	host.rows.push({ id: 'a'.repeat(24), origin: { kind: 'failure' }, state: 'running', startedAt: host.t });
@@ -205,6 +210,7 @@ test('thirty failures during an investigation list twenty and count ten', async 
 	assert.match(d.prompt, /10 more failures were counted but not listed\./);
 });
 
+// @covers bot-failure-follow-up: Failure executions are rate-limited without polling
 test('the hourly limit holds with one deadline timer that fires once and never repeats', async (t) => {
 	const { host, follow } = setup(t);
 	for (let i = 0; i < FAILURE_HOURLY_LIMIT; i++)
@@ -238,6 +244,7 @@ test('reconcile re-arms the deadline and shutdown clears it', async (t) => {
 	assert.ok(restarted.armed(bot));
 });
 
+// @covers bot-failure-follow-up: Failure dispatch survives restarts and setting changes
 test('turning the setting off discards failures waiting behind the limit, now and when the hour passes', async (t) => {
 	const { host, follow } = setup(t);
 	for (let i = 0; i < FAILURE_HOURLY_LIMIT; i++)
@@ -263,6 +270,8 @@ test('deleting a bot removes its follow-up state', async (t) => {
 	assert.deepEqual(follow.state(bot).pending, []);
 });
 
+// @covers bot-failure-follow-up: Failure prompts treat diagnostics as data
+// @covers bot-failure-follow-up: What a failure execution is told
 test('the prompt is a fixed template with the refs, the overflow and the tools, and no runner output', () => {
 	const at = Date.parse('2026-11-06T12:00:00Z');
 	assert.equal(
@@ -319,6 +328,7 @@ async function quiet(r) {
 	await r.service.failureFollowUps.idle(r.bot.id);
 }
 
+// @covers bot-failure-follow-up: A bot is woken by its own failures
 test('a failed execution wakes its bot once with a failure execution that names it', async (t) => {
 	const r = await service(t);
 	const { sessionId } = await r.service.send(r.bot.id, 'eagain');
@@ -360,6 +370,7 @@ test('a clean Claude exit after approval stream closure persists failure and wak
 	assert.equal(followUp.origin.failures[0].sessionId, sessionId);
 	assert.equal(followUp.origin.failures[0].reason, record.reason);
 });
+// @covers bot-failure-follow-up: A bot is woken by its own failures
 test('Investigate failures off records the failure and starts nothing', async (t) => {
 	const r = await service(t);
 	await r.service.save({ ...r.bots.get(r.bot.id), investigateFailures: false });
@@ -371,6 +382,7 @@ test('Investigate failures off records the failure and starts nothing', async (t
 	assert.equal(failureRuns(r).length, 0);
 });
 
+// @covers bot-failure-follow-up: Failures that stop any execution do not wake the bot
 test('an execution that fails because the container is out of processes does not wake the bot', async (t) => {
 	const r = await service(t, { stats: { PIDs: 1020, PidsLimit: 1024 } });
 	const { sessionId } = await r.service.send(r.bot.id, 'eagain');
@@ -380,6 +392,7 @@ test('an execution that fails because the container is out of processes does not
 	assert.equal(failureRuns(r).length, 0);
 });
 
+// @covers bot-failure-follow-up: Failure executions do not chain
 test('a failure execution that fails does not chain', async (t) => {
 	const r = await service(t);
 	r.hooks.agents.botAgentLaunch = async () => ({ available: false });
@@ -392,6 +405,7 @@ test('a failure execution that fails does not chain', async (t) => {
 	assert.equal([...r.sessions.each(r.bot.id)].length, 2);
 });
 
+// @covers bot-failure-follow-up: Failure details are redacted before they are kept
 test('the stored origin, prompt and sessions_get show only the redacted failure', async (t) => {
 	const r = await service(t);
 	const prompts = [];
@@ -440,6 +454,7 @@ const endedRun = (i, extra = {}) => ({
 });
 const temporary = { stage: 'adapter-check', temporary: true, code: 'adapter-timeout' };
 
+// @covers bot-failure-follow-up: Temporary startup failures do not wake the bot
 test('a temporary startup failure wakes nothing; a lasting one and a later agent failure do', async (t) => {
 	const { host, follow } = setup(t);
 	await follow.execution(
@@ -490,6 +505,7 @@ test('a trigger failing every five minutes wakes the bot once per episode', asyn
 	assert.equal(host.dispatches.length, 3);
 });
 
+// @covers bot-failure-follow-up: Execution failures of one trigger are counted by episode
 test('excluded failures neither open nor close an episode', async (t) => {
 	const { host, follow } = setup(t);
 	host.investigate = false;
@@ -507,6 +523,7 @@ test('excluded failures neither open nor close an episode', async (t) => {
 	assert.deepEqual(follow.state(bot).openEpisodes, ['e'.repeat(24)]);
 });
 
+// @covers bot-failure-follow-up: Execution failures of one trigger are counted by episode
 test('opening an episode and listing its failure are one durable write', async (t) => {
 	const { root, host, follow } = setup(t);
 	// A running investigation holds the failure in pending.

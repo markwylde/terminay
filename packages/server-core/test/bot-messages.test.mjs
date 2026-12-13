@@ -14,6 +14,7 @@ test('communication persists independently with idempotent posts and revision-ch
  store.edit(bot,first.id,1,'Open Sports');const restored=new BotMessageStore(root);assert.equal(restored.get(bot,first.id).text,'Open Sports');assert.equal(restored.get(bot,first.id).revision,2);
  restored.edit(bot,first.id,2,null);assert.equal(restored.count(bot),0);assert.throws(()=>restored.get(bot,first.id),/not found/);
 });
+// @covers bot-message-log: Bounded context and paginated tools
 test('snapshot pages remain stable across concurrent posts and reject cross-scope cursors',t=>{
  const {store}=setup(t);const initial=[];for(let i=0;i<31;i++)initial.push(store.post(bot,'user',`Message ${i}`,null,`key-${i}`));
  const page=store.list(bot,{limit:10});store.post(bot,'bot','New arrival','a'.repeat(24),'reply');const read=[...page.items];let cursor=page.nextCursor;
@@ -28,12 +29,14 @@ test('UTF-8 detail slices and summary/event results obey byte budgets',t=>{
  assert.ok(Buffer.byteLength(JSON.stringify(store.list(bot)))<=8192);
  const old=store.detail(bot,message.id).nextCursor;store.edit(bot,message.id,1,'Changed');assert.throws(()=>store.detail(bot,message.id,old),/changed/);
 });
+// @covers bot-message-log: Incremental events
 test('events wait on demand, cancel, report epoch gaps and persist cursors',async t=>{
  const {root,store}=setup(t);const cursor=store.eventCursor(bot);const wait=store.waitEvents(bot,cursor,10,2000);store.post(bot,'user','Hello',null,'one');const page=await wait;assert.equal(page.items[0].type,'message.posted');
  assert.equal(new BotMessageStore(root).events(bot,cursor).items.length,1);assert.equal(store.events(bot,page.nextCursor).items.length,0);
  const abort=new AbortController();const cancelled=store.waitEvents(bot,page.nextCursor,10,2000,abort.signal);abort.abort();await assert.rejects(cancelled);
  store.clear(bot);assert.equal(store.events(bot,page.nextCursor).gap,true);
 });
+// @covers bot-message-log: Durable messages and attachments
 test('attachments survive store restart and disappear with message deletion',t=>{
  const {root,store}=setup(t);const png=Buffer.from('89504e470d0a1a0a','hex');const attachment=store.putAttachment(bot,'screen.png',png);assert.equal(store.putAttachment(bot,'screen.png',png).id,attachment.id);
  const message=store.post(bot,'bot','Screenshot','a'.repeat(24),'image',[attachment]);assert.deepEqual(new BotMessageStore(root).attachment(bot,attachment.id).bytes,png);assert.throws(()=>store.attachment(other,attachment.id),/not found/);store.edit(bot,message.id,1,null);assert.throws(()=>store.attachment(bot,attachment.id),/not found/);
@@ -63,6 +66,7 @@ test('retained event gaps require resync and snapshot edits preserve earlier pag
  assert.equal(reopened.list(bot,{cursor:page.nextCursor,limit:1}).items[0].excerpt,'oldest');
  assert.throws(()=>reopened.list(bot,{cursor:page.nextCursor+'corrupt'}),/cursor/i);
 });
+// @covers bot-message-log: Deleting a message keeps attachments still in use
 test('shared attachment references survive deletion of one message',t=>{const {store}=setup(t);const image=store.putAttachment(bot,'same.png',Buffer.from('89504e470d0a1a0a','hex'));const a=store.post(bot,'bot','one','a'.repeat(24),'one',[image]);store.post(bot,'bot','two','b'.repeat(24),'two',[image]);store.edit(bot,a.id,1,null);assert.equal(store.attachment(bot,image.id).bytes.length,8);});
 test('execution pagination retains imported records with tied sequence values',t=>{const {store}=setup(t);const records=Array.from({length:35},(_,n)=>({id:(35-n).toString(16).padStart(24,'0'),order:0,state:'completed'}));let cursor;const seen=[];do{const page=store.pageRecords(bot,'executions','all',records,cursor,10);seen.push(...page.items.map(row=>row.id));cursor=page.nextCursor;}while(cursor);assert.deepEqual(seen,records.map(row=>row.id));assert.equal(new Set(seen).size,35);});
 
@@ -107,6 +111,7 @@ test('staged blobs count toward the bot storage bound',t=>{
  for(let n=0;n<32;n++)store.stage(bot,`${n}.png`,big(n));assert.throws(()=>store.stage(bot,'over.png',big(99)),/64 MiB/);
 });
 
+// @covers bot-message-log: Durable messages and attachments
 test('opaque attachments round-trip exact bytes after restart, including files above the image limit', (t) => {
 	const { root, store } = setup(t);
 	for (const size of [1024, 3 * 1024 * 1024, 5 * 1024 * 1024]) {
@@ -243,6 +248,7 @@ test('deleting a message leaves unrelated expired staging for the next post to d
  store.post(bot,'user','text only',null,'tick');
  assert.deepEqual(readdirSync(join(root,bot,'attachments')),[],'the next post discards it');
 });
+// @covers bot-message-log: Deleting a message keeps attachments still in use
 test('one delete keeps a re-staged file and removes an unreferenced one',t=>{
  const {root,store}=clocked(t);const zip=Buffer.from('504b0304zip-bytes','latin1');
  const a=store.stage(bot,'logs.zip',zip),b=store.stage(bot,'gone.png',png(4));const m=store.post(bot,'user','',null,'m',[],[a.token,b.token]);

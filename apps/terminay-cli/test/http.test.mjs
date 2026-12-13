@@ -28,6 +28,7 @@ async function recordingFixture(handler) {
 	return { ...fixture, seen };
 }
 
+// @covers daemon-cli: The GitHub token goes only to GitHub
 test('a redirect target never receives the GitHub token', async () => {
 	await withToken(async () => {
 		const target = await recordingFixture((_req, res) => {
@@ -56,6 +57,7 @@ test('a redirect target never receives the GitHub token', async () => {
 	});
 });
 
+// @covers daemon-cli: The GitHub token goes only to GitHub
 test('a host other than github.com never receives the GitHub token', async () => {
 	await withToken(async () => {
 		// Stands in for nodejs.org, which a source build downloads from.
@@ -116,6 +118,7 @@ test('the token never goes to another host or across a redirect', async () => {
 	});
 });
 
+// @covers daemon-cli: The GitHub token goes only to GitHub
 test('no token is sent when GITHUB_TOKEN is unset or empty', () => {
 	const previous = process.env.GITHUB_TOKEN;
 	try {

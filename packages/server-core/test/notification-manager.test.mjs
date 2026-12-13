@@ -507,6 +507,7 @@ test("turning tracking back on acknowledges what happened while untracked", () =
   assert.deepEqual(kinds(manager), ["agent-waiting"]);
 });
 
+// @covers terminal-activity-signals: Untracked terminals
 test("a process may still send a notification from an untracked terminal", () => {
   const { clock, manager } = tracked(["session-a"]);
   manager.send(owner(), { body: "needs you" });

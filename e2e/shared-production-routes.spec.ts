@@ -14,7 +14,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/shared-production-routes.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 test('locally emulated touch-mobile Chromium saves and resets terminal settings', async ({
@@ -151,6 +151,11 @@ test('locally emulated touch-mobile Chromium observes restart and recovers its s
 	await expect(profile).toContainText('offline');
 	await lifecycle.getByRole('button', { name: 'Retry connection' }).tap();
 	await expect(profile).toContainText('connecting');
+	await page.evaluate(() =>
+		(
+			window as unknown as { __completeMobileReconnect: () => void }
+		).__completeMobileReconnect(),
+	);
 	await expect(profile).toContainText('connected');
 	await expect
 		.poll(() =>
@@ -306,6 +311,8 @@ test('locally emulated touch-mobile Chromium drives a terminal session lifecycle
 	await context.close();
 });
 
+// @covers git-worktrees-and-quick-push: Quick Push reviewed flow
+// @covers git-worktrees-and-quick-push: Shared Git route presentation
 test('locally emulated touch-mobile Chromium completes the browser Git workflow', async ({
 	browser,
 }) => {

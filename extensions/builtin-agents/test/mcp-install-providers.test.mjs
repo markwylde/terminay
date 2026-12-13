@@ -34,6 +34,7 @@ after(async () => {
 	await rm(testHome, { recursive: true, force: true });
 });
 
+// @covers mcp-server: Installation safety
 test('Claude Code install preserves unrelated configuration and uninstall removes only Terminay', async () => {
 	const configPath = join(testHome, '.claude.json');
 	await writeFile(
@@ -96,6 +97,7 @@ test('Claude Code install preserves unrelated configuration and uninstall remove
 	assert.equal('terminay' in afterUninstall.mcpServers, false);
 });
 
+// @covers mcp-server: Terminay-owned registration entry
 test('Codex and Claude Code registrations launch the same MCP command contract', async () => {
 	await mkdir(join(testHome, '.codex'), { recursive: true });
 	await writeFile(
@@ -162,6 +164,7 @@ test('Codex and Claude Code registrations launch the same MCP command contract',
 	assert.doesNotMatch(codexAfterUninstall, /\[mcp_servers\.terminay\]/);
 });
 
+// @covers mcp-server: Installation safety
 test('Claude Code refuses to overwrite malformed JSON', async () => {
 	const configPath = join(testHome, '.claude.json');
 	await writeFile(configPath, '{ malformed');
@@ -209,6 +212,7 @@ test('provider installs preserve config modes and identical entries are idempote
 	await rm(home, { recursive: true, force: true });
 });
 
+// @covers mcp-server: Installation safety
 test('provider installs refuse to replace user-modified Terminay entries', async () => {
 	const home = await mkdtemp(join(tmpdir(), 'terminay-mcp-install-changed-'));
 	const options = { homeDirectory: home };

@@ -63,6 +63,7 @@ test('folders are listed in order, each with every panel it holds', () => {
 	assert.equal(tree.servers.panels[0].title, 'Terminal');
 });
 
+// @covers project-folders: The Folders tree lists every panel
 test('a folder lists terminals, files and folder tabs in panel order', () => {
 	const input = workspace({
 		panels: {
@@ -122,6 +123,7 @@ test('a linked folder shows its branch, pull request and checks; General shows t
 	assert.equal(tree.servers.branch, undefined);
 });
 
+// @covers project-folders: Linked folder presentation
 test('a linked folder is labelled by its branch, by its directory when it has none, and by both when the branch is shared', () => {
 	const worktrees = [
 		{ path: '/repo', branch: 'main' },
@@ -195,6 +197,7 @@ test('a linked row carries its label and what its details say; General and a pla
 	assert.equal(unlisted.window.details.branch, 'unknown');
 });
 
+// @covers project-folders: Projects without Git
 test('a project that is not a repository shows no branch on any folder', () => {
 	const input = workspace({ input: { worktrees: undefined } });
 	input.project = { ...input.project, folderIds: ['general', 'servers'] };
@@ -230,6 +233,7 @@ test('the selected folder and active terminal are marked, and only in the select
 	assert.equal(other.general.isSelected, true);
 });
 
+// @covers project-folders: The selected folder is a device choice
 test('a device with no remembered folder, or a folder that is gone, shows General', () => {
 	const { project, folders } = workspace();
 	assert.equal(resolveSelectedFolderId(project, folders, undefined), 'general');
@@ -389,6 +393,7 @@ test('a folder sums its terminals up as the most urgent state among them, and as
 	assert.equal(folderAttentionState([row('waiting'), row('blocked'), row('working')]), 'blocked');
 });
 
+// @covers project-folders: Terminal rows take their tab's colour
 test("a terminal row carries its tab's colour, and says when it is not the project's", () => {
 	const colors = { dev: '#7C3AED', agent: '#22c55e' };
 	const rows = buildFolderTree({

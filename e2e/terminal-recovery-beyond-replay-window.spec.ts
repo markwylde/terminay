@@ -56,6 +56,7 @@ async function refusalDiagnostics(page: Page): Promise<RefusalDiagnostic[]> {
 	});
 }
 
+// @covers terminal-workspace: Replay cap is not a lifetime limit
 test('a terminal whose rendered position left the replay window recovers to a fresh presentation', async ({
 	mainWindow,
 }) => {

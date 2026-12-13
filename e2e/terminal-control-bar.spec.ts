@@ -82,6 +82,7 @@ async function measure(page: Page, sessionId: string) {
 	});
 }
 
+// @covers terminal-workspace: Control bar and takeover presentation
 test('another device having control shows one compact line, and Take control takes it back', async ({
 	electronApp,
 	mainWindow,

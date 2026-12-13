@@ -84,6 +84,7 @@ function serverHello(clientHello, capabilities, protocolVersion = 1) {
 const REQUIRED = [...CLIENT_SERVER_COMPATIBILITY.requiredCapabilities];
 const OPTIONAL = [...CLIENT_SERVER_COMPATIBILITY.optionalCapabilities];
 
+// @covers server-runtime-and-protocol: Versioned application protocol
 test("a hello carries the required and optional capabilities the bundle declares", async () => {
   const transport = createRespondingTransport((hello) =>
     serverHello(hello, [...REQUIRED, ...OPTIONAL]),
@@ -111,6 +112,7 @@ test("a server missing an optional capability is degraded but still connected", 
   await client.close();
 });
 
+// @covers server-runtime-and-protocol: Declared contract gates across components
 test("a server missing a required capability is incompatible and names the server", async () => {
   const transport = createRespondingTransport((hello) =>
     serverHello(hello, REQUIRED.filter((capability) => capability !== FEATURE_CAPABILITIES.files)),

@@ -123,6 +123,7 @@ test.describe('AI tab metadata settings', () => {
     })
   })
 
+  // @covers ai-tab-metadata: Independent title and note settings
   test('shows disabled defaults and reveals Codex model dropdowns', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow)
     const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
@@ -141,6 +142,7 @@ test.describe('AI tab metadata settings', () => {
     await expect(aiMetadataSelect(settingsWindow, 'Note model')).toHaveAttribute('data-value', 'codex-test-model')
   })
 
+	// @covers ai-tab-metadata: Settings model-list presentation
 	test('keeps provider selected when model loading fails', async ({ appHarness, mainWindow }) => {
 		await setAiMock(mainWindow, { models: [] })
     const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
@@ -154,6 +156,7 @@ test.describe('AI tab metadata settings', () => {
 test.describe('AI tab metadata command bar actions', () => {
   test.skip(isRealProviderRun, 'Mocked command coverage is skipped during focused real provider runs.')
 
+  // @covers ai-tab-metadata: AI metadata commands
   test('generates a terminal title and note from the Command bar', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow)
     await configureAiTabMetadata(appHarness, mainWindow)
@@ -169,6 +172,7 @@ test.describe('AI tab metadata command bar actions', () => {
     )
   })
 
+  // @covers ai-tab-metadata: Canonical metadata mutation
   test('keeps a generated title after the workspace reconciles with the server', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow)
     await configureAiTabMetadata(appHarness, mainWindow)
@@ -190,6 +194,7 @@ test.describe('AI tab metadata command bar actions', () => {
     await expect(tabTitles.filter({ hasText: 'Terminal 1' })).toHaveCount(0)
   })
 
+  // @covers ai-tab-metadata: Generation progress indication
   test('shows a pending indication while generating without changing the title', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow, { hold: true })
     await configureAiTabMetadata(appHarness, mainWindow)
@@ -229,6 +234,7 @@ test.describe('AI tab metadata command bar actions', () => {
     await expect(title).toHaveText('Mine')
   })
 
+  // @covers ai-tab-metadata: Canonical metadata mutation
   test('keeps a generated title and note after the window reloads', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow)
     await configureAiTabMetadata(appHarness, mainWindow)
@@ -261,6 +267,11 @@ test.describe('AI tab metadata command bar actions', () => {
     // it must not rewind what was typed.
     await sendAppCommand(mainWindow, 'new-terminal')
     await expect(mainWindow.locator('.project-workspace--active .terminal-tab-title')).toHaveCount(2)
+    // The new tab is drawn as soon as the server publishes it and made active
+    // a moment later; a click on Terminal 1 before then would be undone.
+    await expect(
+      mainWindow.locator('.project-workspace--active .terminal-tab-content--active .terminal-tab-title'),
+    ).not.toHaveText('Terminal 1')
     await activateDockTab(mainWindow, 'Terminal 1')
     await expect(note).toHaveValue('Watching the deploy')
 
@@ -269,6 +280,8 @@ test.describe('AI tab metadata command bar actions', () => {
     await expect(note).toHaveValue('Watching the deploy')
   })
 
+  // @covers ai-tab-metadata: AI metadata commands
+  // @covers ai-tab-metadata: Failure behaviour
   test('leaves metadata unchanged when disabled or when the provider fails', async ({ appHarness, mainWindow }) => {
     const title = mainWindow.locator('.project-workspace--active .terminal-tab-title').first()
     await expect(title).toHaveText('Terminal 1')

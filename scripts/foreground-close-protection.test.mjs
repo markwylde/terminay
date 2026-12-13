@@ -25,6 +25,7 @@ const session = (sessionId, projectId, foregroundBusy) => ({
 	updatedAt: 1,
 });
 
+// @covers workspace-and-project-tabs: Project close protection
 test('close protection selects only real foreground work and scopes projects', () => {
 	const snapshot = {
 		revision: 1,
@@ -41,6 +42,7 @@ test('close protection selects only real foreground work and scopes projects', (
 	]);
 });
 
+// @covers workspace-and-project-tabs: Close warnings depend only on canonical PTY state
 test('presentation working state cannot create a close warning', () => {
 	const snapshot = {
 		revision: 1,
@@ -129,6 +131,7 @@ test('a failed close preflight query is limited, never an invisible hang', async
 	assert.equal(preflight.sessions[0].foregroundBusy, true);
 });
 
+// @covers terminal-activity-signals: Destructive close protection
 test('limited observation without a known running process closes immediately', async () => {
 	let prompted = false;
 	const ask = async () => {
@@ -148,6 +151,7 @@ test('limited observation without a known running process closes immediately', a
 	assert.equal(prompted, false);
 });
 
+// @covers terminal-activity-signals: Destructive close protection
 test('a known running process still prompts when observation is limited', async () => {
 	const questions = [];
 	const ask = async (question) => {

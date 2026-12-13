@@ -5,6 +5,7 @@ import {
 	shouldRefreshDiffAfterChange,
 } from './diffAvailability.ts';
 
+// @covers file-viewer: Failed diff queries are reported as errors
 test('a failed Git query keeps Diff selectable and never says the file is untracked', () => {
 	const result = diffAvailability({ status: 'error' });
 	assert.equal(result.canDiff, true);
@@ -23,6 +24,7 @@ test('a tracked file or a query in flight can be diffed', () => {
 	assert.equal(diffAvailability({ status: 'loading' }).canDiff, true);
 });
 
+// @covers file-viewer: Failed diff queries are reported as errors
 test('only a successful answer says a file is not tracked', () => {
 	assert.deepEqual(
 		diffAvailability({ status: 'ready', isTracked: false, repoCanDiff: false }),

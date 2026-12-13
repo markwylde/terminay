@@ -37,6 +37,7 @@ function fakeSource(entries, resolutions) {
   };
 }
 
+// @covers shell-profiles-and-terminal-launch: Listing terminal launchers
 test("lists only resolved launchers, built-ins first, with no path", async () => {
   const source = fakeSource(
     [

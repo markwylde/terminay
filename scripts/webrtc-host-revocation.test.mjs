@@ -135,6 +135,9 @@ test('WebRTC host closes an authenticated session once when ICE recovery expires
   cleanup()
 })
 
+// @covers connections-and-client-hosts: Revoking a trusted browser
+// @covers remote-access: Recovery scope and revocation
+// @covers server-runtime-and-protocol: Pairing roles and device revocation
 test('WebRTC host closes the terminal data channel when the desktop revokes the connection', async () => {
   const api = createHostApi()
   const terminalChannel = new MockDataChannel('terminal')
@@ -311,6 +314,8 @@ test('WebRTC host accepts relay-admitted answer frames without a derived signali
   cleanup()
 })
 
+// @covers remote-access: Data channel chunking and fragmentation
+// @covers remote-access: Server-bundled workspace delivery
 test('WebRTC host bounds acknowledged binary archive chunks without starving API traffic', async () => {
   const api = createHostApi()
   const assetChannel = new AutoAckDataChannel('asset')

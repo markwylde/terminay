@@ -37,6 +37,7 @@ test('touch focus session is limited to a trusted touch pointer or the legacy to
 	assert.equal(interaction.shouldFocusTerminalForTouchStart(false), true);
 });
 
+// @covers terminal-workspace: Touch input and software keyboard accessory
 test('a mobile modifier taps through one-shot, locked, and off, like iOS Shift', () => {
 	const { EMPTY_TERMINAL_MOBILE_MODIFIERS: empty } = interaction;
 	const once = interaction.advanceTerminalMobileModifier(empty, 'ctrl');

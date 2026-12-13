@@ -116,6 +116,7 @@ test('the title block carries the server warning whether or not Pixel is on', ()
 	assert.doesNotMatch(row({}), /data-compact-breadcrumb-alert/);
 });
 
+// @covers workspace-and-project-tabs: Compact title block
 test('the title block names the terminal over its project and folder, without the worktree prefix', () => {
 	const markup = row({});
 	assert.match(
@@ -348,6 +349,7 @@ test('the drawer is a dialog holding a rail and a panel', () => {
 	assert.match(markup, /<nav class="compact-drawer__rail" aria-label="Places"/);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher project rail
 test('the rail runs Servers, Home, divider, projects, New project', () => {
 	const markup = switcher({});
 	const order = [
@@ -418,6 +420,7 @@ test('two connections head their groups, the window server first', () => {
 	);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher folder tree
 test('the drawer opens on the project in front, its tree in folder order', () => {
 	const markup = switcher({});
 	assert.match(
@@ -452,6 +455,7 @@ test('the drawer opens on the project in front, its tree in folder order', () =>
 	assert.equal(icons.length, heads.length);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher Home panel
 test('opening on Home presents the sections and what needs you', () => {
 	const markup = switcher({
 		isHomeSelected: true,
@@ -486,6 +490,7 @@ test('opening on Home presents the sections and what needs you', () => {
 	);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher folder header
 test('a folder header holds its count, a new-terminal control, and a ⋯ menu', () => {
 	const markup = switcher({});
 	assert.match(markup, /data-compact-switcher-folder-add="local:folder:wt"/);
@@ -555,6 +560,7 @@ test('the panel on screen is the current row', () => {
 	);
 });
 
+// @covers terminal-activity-signals: Compact switcher activity presentation
 test('row state uses the shared activity vocabulary, and working is a dot', () => {
 	const markup = switcher({});
 	assert.match(markup, /agent-status-indicator--working/);
@@ -598,6 +604,7 @@ test('the split control repeats the remembered launcher and names where it creat
 	assert.match(gone, /compact-drawer__split-label">Terminal</);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher actions on another connection
 test('another server project offers only what switches there first', () => {
 	const markup = switcher({
 		frontProjectKey: 'remote:p1',

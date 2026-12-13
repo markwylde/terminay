@@ -29,6 +29,7 @@ async function runAndSettle(page: Page, command: string, marker: string) {
 	await expect(activePanel(page)).toContainText(`${marker}-done`);
 }
 
+// @covers terminal-workspace: Program clipboard writes through OSC 52
 test('a program copies to the clipboard with OSC 52, and a reload does not copy again', async ({
 	electronApp,
 	mainWindow,
@@ -71,6 +72,7 @@ test('a clipboard query, an empty request and text with escape sequences leave t
 	await expect(activePanel(mainWindow)).not.toContainText('dW50b3VjaGVk');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Program clipboard write setting
 test('turning the setting off stops programs copying', async ({
 	appHarness,
 	electronApp,

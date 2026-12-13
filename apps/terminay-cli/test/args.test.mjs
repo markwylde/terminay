@@ -152,6 +152,7 @@ test('remaining install flags reach the options', () => {
 	assert.equal(parsed.options.projectRoot, '/srv/projects');
 });
 
+// @covers daemon-cli: Advertised ICE address flag
 test('install and upgrade accept an advertised address', () => {
 	assert.equal(
 		parse('daemon', 'install', '--advertise-address', '192.168.1.20:51000')
@@ -258,6 +259,7 @@ test('a malformed or out-of-range advertised address is refused', () => {
 	}
 });
 
+// @covers daemon-cli: Advertised ICE address flag
 test('an unspecified advertised address is refused, and the message says so', () => {
 	// An unspecified address names no peer, so a candidate carrying it can
 	// never pair. Every spelling must be caught: leading-zero IPv4 that

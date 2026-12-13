@@ -143,6 +143,8 @@ export interface DesktopInstallHost {
 	 * root runs. */
 	readonly aptGet: string;
 	readonly dpkg: string;
+	/** dpkg's query program: `dpkg` itself has no `--show`. */
+	readonly dpkgQuery: string;
 	readonly now: () => number;
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly pid: number;
@@ -171,6 +173,7 @@ export function defaultDesktopInstallHost(): DesktopInstallHost {
 		statusDirectory: DESKTOP_SETUP_STATUS_DIRECTORY,
 		aptGet: '/usr/bin/apt-get',
 		dpkg: '/usr/bin/dpkg',
+		dpkgQuery: '/usr/bin/dpkg-query',
 		now: () => Date.now(),
 		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 		pid: process.pid,
@@ -293,10 +296,15 @@ interface RunResult {
 	readonly output: string;
 }
 
+/** How much of a command's output is kept: its last part, where apt and
+ * dpkg say why they failed. */
+const RUN_OUTPUT_KEPT = 8192;
+
 function run(
 	file: string,
 	args: readonly string[],
 	onStatus?: (line: string) => void,
+	kept = RUN_OUTPUT_KEPT,
 ): Promise<RunResult> {
 	return new Promise((resolve) => {
 		const child = spawn(file, [...args], {
@@ -311,7 +319,7 @@ function run(
 		});
 		let output = '';
 		const keep = (chunk: Buffer) => {
-			output = (output + chunk.toString('utf8')).slice(-8192);
+			output = (output + chunk.toString('utf8')).slice(-kept);
 		};
 		child.stdout?.on('data', keep);
 		child.stderr?.on('data', keep);
@@ -339,16 +347,35 @@ function run(
 	});
 }
 
-/** The last lines of a package manager's output, as a reason. */
+/**
+ * A package manager's failure, as a reason: the first package that failed
+ * for a reason of its own, with the lines dpkg indents under it to say why,
+ * then apt's own errors. A package that failed only because one it depends
+ * on did says so ("dependency problems"); it names the cause only when
+ * nothing else does. Otherwise, the output's last lines.
+ */
 function reasonFrom(output: string, fallback: string): string {
-	const lines = output
-		.split('\n')
+	const raw = output.split('\n').filter((line) => line.trim().length > 0);
+	const blocks: string[][] = [];
+	let current: string[] | undefined;
+	for (const line of raw) {
+		if (/^(dpkg: error|dpkg: dependency problems|Err:)/u.test(line.trim())) {
+			current = [line.trim()];
+			blocks.push(current);
+		} else if (/^\s/u.test(line)) current?.push(line.trim());
+		else current = undefined;
+	}
+	const dependent = (block: readonly string[]): boolean =>
+		/dependency problems/u.test(block.join(' '));
+	const cause = blocks.find((block) => !dependent(block)) ?? blocks[0] ?? [];
+	const apt = raw
 		.map((line) => line.trim())
-		.filter((line) => line.length > 0);
-	const errors = lines.filter((line) => /^(E:|dpkg: error|Err:)/u.test(line));
+		.filter((line) => /^E:/u.test(line));
+	const lines = [...cause, ...apt];
 	return (
-		(errors.length > 0 ? errors : lines.slice(-3)).join(' ').slice(0, 1024) ||
-		fallback
+		(lines.length > 0 ? lines : raw.slice(-3).map((line) => line.trim()))
+			.join(' ')
+			.slice(0, 1024) || fallback
 	);
 }
 
@@ -503,10 +530,19 @@ export async function runDesktopInstall(
 		// first: apt refuses to do anything else until it is.
 		await record({ step: 'preparing', fraction: FRACTIONS.preparing[0] });
 		const waitUntil = host.now() + PACKAGE_LOCK_WAIT_SECONDS * 1000;
+		// A run killed mid-install can leave a package dpkg cannot configure by
+		// itself: unpacked before what it depends on, or half-installed. apt
+		// finishes that install with --fix-broken, fetching or reinstalling what
+		// is missing; if it cannot, its own reason is the one reported.
+		let broken = false;
 		while (true) {
 			const configured = await run(host.dpkg, ['--configure', '-a']);
 			if (configured.code === 0) break;
-			if (!/lock/iu.test(configured.output) || host.now() >= waitUntil)
+			if (!/lock/iu.test(configured.output)) {
+				broken = true;
+				break;
+			}
+			if (host.now() >= waitUntil)
 				return await finish({
 					ok: false,
 					step: 'preparing',
@@ -537,32 +573,106 @@ export async function runDesktopInstall(
 				),
 			});
 
+		// A package killed while being unpacked is half-installed: dpkg will
+		// not configure it, or anything that depends on it, until it has been
+		// unpacked again whole. Those few are reinstalled before the rest.
+		// dpkg --configure -a passes over such a package and can succeed, so
+		// every run looks.
+		{
+			// Every installed package, one line each: all of it is read, as a
+			// damaged one can be anywhere in the list.
+			const listed = await run(
+				host.dpkgQuery,
+				['--show', '--showformat=${binary:Package} ${db:Status-Abbrev}\n'],
+				undefined,
+				16 * 1024 * 1024,
+			);
+			// Not knowing what is damaged is not the same as nothing being
+			// damaged.
+			if (listed.code !== 0)
+				return await finish({
+					ok: false,
+					step: 'preparing',
+					reason: reasonFrom(
+						listed.output,
+						'The installed packages could not be listed.',
+					),
+				});
+			const damaged = listed.output
+				.split('\n')
+				.map((line) => line.trim().split(/\s+/u))
+				.filter(
+					([name, state]) =>
+						name !== undefined &&
+						name.length > 0 &&
+						state !== undefined &&
+						(state[1] === 'H' || state[2] === 'R'),
+				)
+				.map(([name]) => name as string);
+			if (damaged.length > 0) {
+				broken = true;
+				const reinstalled = await run(host.aptGet, [
+					'install',
+					'--yes',
+					'--no-install-recommends',
+					'--reinstall',
+					...lockWait,
+					'-o',
+					'Dpkg::Options::=--force-confdef',
+					'-o',
+					'Dpkg::Options::=--force-confold',
+					'--',
+					...damaged,
+				]);
+				if (reinstalled.code !== 0)
+					return await finish({
+						ok: false,
+						step: 'preparing',
+						reason: reasonFrom(
+							reinstalled.output,
+							'The interrupted install could not be repaired.',
+						),
+					});
+			}
+		}
+
 		await record({ step: 'downloading', fraction: FRACTIONS.downloading[0] });
-		const installed = await run(
-			host.aptGet,
-			[
-				'install',
-				'--yes',
-				'--no-install-recommends',
-				...lockWait,
-				'-o',
-				'APT::Status-Fd=3',
-				'-o',
-				'Dpkg::Options::=--force-confdef',
-				'-o',
-				'Dpkg::Options::=--force-confold',
-				'--',
-				...DESKTOP_PACKAGES,
-			],
-			(line) => {
-				const status = parseAptStatusLine(line);
-				if (status === undefined) return;
-				progress(
-					status.phase === 'download' ? 'downloading' : 'installing',
-					status.percent,
-				);
-			},
-		);
+		const install = () =>
+			run(
+				host.aptGet,
+				[
+					'install',
+					'--yes',
+					'--no-install-recommends',
+					...(broken ? ['--fix-broken'] : []),
+					...lockWait,
+					'-o',
+					'APT::Status-Fd=3',
+					'-o',
+					'Dpkg::Options::=--force-confdef',
+					'-o',
+					'Dpkg::Options::=--force-confold',
+					'--',
+					...DESKTOP_PACKAGES,
+				],
+				(line) => {
+					const status = parseAptStatusLine(line);
+					if (status === undefined) return;
+					progress(
+						status.phase === 'download' ? 'downloading' : 'installing',
+						status.percent,
+					);
+				},
+			);
+		let installed = await install();
+		// Finishing an interrupted install, apt can order a package's
+		// configuration before that of one it depends on, which dpkg refuses
+		// ("not configured yet"). Once everything is unpacked, dpkg configures
+		// in dependency order by itself; one more pass then completes it.
+		if (installed.code !== 0 && broken) {
+			await run(host.dpkg, ['--configure', '-a']);
+			installed = await install();
+		}
 		if (installed.code !== 0)
 			return await finish({
 				ok: false,

@@ -14,7 +14,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/settings-remote-access.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 const fixtureUrl = (query = '') =>
@@ -78,6 +78,7 @@ test('Exposure options live with exposure, not with a saved server', async ({
 	await expect(page.getByText('Exposure panel for Local')).toHaveCount(0);
 });
 
+// @covers connections-and-client-hosts: Save name always answers
 test('a saved server is renamed and forgotten from its detail', async ({
 	page,
 }) => {
@@ -272,6 +273,7 @@ test('at phone width Remote access shows one column at a time and commands wrap'
 	await context.close();
 });
 
+// @covers connections-and-client-hosts: Remote Control management surface
 test('Empty saved-server list keeps This server and says where servers appear', async ({
 	page,
 }) => {
@@ -283,6 +285,8 @@ test('Empty saved-server list keeps This server and says where servers appear', 
 	await expect(savedServerLabels(page)).toHaveCount(0);
 });
 
+// @covers connections-and-client-hosts: Saved server danger zone in Remote Access settings
+// @covers connections-and-client-hosts: Saved server status in Remote Access settings
 test('A saved server says whether this window holds it, and keeps Forget in a danger zone', async ({
 	page,
 }, testInfo) => {

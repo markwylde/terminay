@@ -65,6 +65,7 @@ function memoryCatalog(catalogOptions = {}) {
   return { catalog: new FileCatalog(resolver, storage, { maxEntries: 32, maxDepth: 8, ...catalogOptions }), storage };
 }
 
+// @covers file-explorer-and-folder-tabs: Bounded directory catalog, search, and size traversal
 test("catalog lists canonical metadata with bounded pagination and marks escaped symlinks", async () => {
   const { catalog } = memoryCatalog();
   const page = await catalog.list(".");
@@ -112,6 +113,7 @@ test("catalog mutations require canonical parents and reject root/traversal oper
   await assert.rejects(() => catalog.createFile("../escape"), (error) => error instanceof FileServiceError && error.code === "path_escape");
 });
 
+// @covers file-explorer-and-folder-tabs: Bounded directory catalog, search, and size traversal
 test("catalog operations honour cancellation before traversing", async () => {
   const { catalog } = memoryCatalog();
   const controller = new AbortController();
@@ -120,6 +122,7 @@ test("catalog operations honour cancellation before traversing", async () => {
   await assert.rejects(() => catalog.size(".", { signal: controller.signal }), /aborted/i);
 });
 
+// @covers file-explorer-and-folder-tabs: Content-free preview metadata
 test("catalog preview metadata is canonical, bounded, and content-free", async () => {
   const { catalog } = memoryCatalog();
   const markdown = await catalog.previewMetadata("README.md");
@@ -168,6 +171,7 @@ test("catalog preview metadata is canonical, bounded, and content-free", async (
   await assert.rejects(() => catalog.previewMetadata("README.md", { signal: controller.signal }), /aborted/i);
 });
 
+// @covers file-viewer: HTML preview kind
 test("catalog classifies HTML as a page preview for a client that renders one", async () => {
   const { catalog } = memoryCatalog();
   const accept = { acceptPreviewKinds: ["html"] };

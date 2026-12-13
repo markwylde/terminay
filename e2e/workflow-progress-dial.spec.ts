@@ -86,6 +86,9 @@ async function resize(page: Page, electronApp: ElectronApplication, bounds: type
 
 const TITLES = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'E2E', 'Open PR', 'CI green'];
 
+// @covers terminal-workflows: The tab's dial keeps its place
+// @covers terminal-workflows: Workflow progress in terminal lists
+// @covers terminal-workflows: Workflow progress on the terminal tab
 test('a workflow shows as a dial on its tab and rows, named in words, and hides once its completion is seen', async ({
 	electronApp,
 	mainWindow,

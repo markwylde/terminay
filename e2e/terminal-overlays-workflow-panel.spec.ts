@@ -169,6 +169,7 @@ async function useLightTerminalTheme(appHarness: AppHarness, page: Page): Promis
 }
 
 for (const scheme of ['dark', 'light'] as const) {
+	// @covers terminal-workflows: The connection-recovery banner stays operable
 	test(`the recovery banner sits beside the expanded workflow panel and Retry answers a click (${scheme})`, async ({
 		appHarness,
 		electronApp,
@@ -216,6 +217,7 @@ for (const scheme of ['dark', 'light'] as const) {
 	});
 }
 
+// @covers terminal-workflows: The connection-recovery banner stays operable
 test('the recovery banner wraps in a narrow terminal and Retry answers Enter beside the collapsed rail', async ({
 	electronApp,
 	mainWindow,
@@ -279,6 +281,7 @@ test('the recovery banner wraps in a narrow terminal and Retry answers Enter bes
 	await expectRecovered(mainWindow, sessionId, 'retried-by-enter');
 });
 
+// @covers terminal-workflows: The connection-recovery banner stays operable
 test('the recovery banner is drawn above the narrow-pane workflow overlay', async ({
 	electronApp,
 	mainWindow,
@@ -329,6 +332,7 @@ test('the recovery banner is drawn above the narrow-pane workflow overlay', asyn
 	await expectRecovered(mainWindow, sessionId, 'retried-over-overlay');
 });
 
+// @covers terminal-workflows: Terminal overlays stay clear of the workflow panel
 test('the recovery banner sits above the horizontal workflow drawer', async ({
 	electronApp,
 	mainWindow,

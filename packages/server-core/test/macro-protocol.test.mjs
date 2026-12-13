@@ -218,6 +218,7 @@ for (const kind of ["local", "remote"]) {
   });
 }
 
+// @covers macros: Launching-client disconnect policy
 test("macro disconnect policy is applied by the server connection cleanup", async () => {
   const repository = new MacroRepository(createMemoryBackend());
   const runner = new MacroRunner({ maxDelayMs: 10_000 });

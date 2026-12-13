@@ -9,6 +9,7 @@ import {
 
 const linux = { platform: 'linux', arch: 'x64', hasSystemd: true };
 
+// @covers daemon-cli: CLI package and platform scope
 test('a systemd Linux host on x64 or arm64 proceeds', () => {
 	assert.doesNotThrow(() => assertSupportedHost(linux));
 	assert.doesNotThrow(() => assertSupportedHost({ ...linux, arch: 'arm64' }));
@@ -16,6 +17,7 @@ test('a systemd Linux host on x64 or arm64 proceeds', () => {
 	assert.equal(hostArchitecture({ ...linux, arch: 'arm64' }), 'arm64');
 });
 
+// @covers daemon-cli: CLI package and platform scope
 test('other operating systems are refused and named', () => {
 	for (const platform of ['darwin', 'win32', 'freebsd']) {
 		assert.throws(

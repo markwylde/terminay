@@ -20,7 +20,7 @@ test.beforeAll(async () => {
 	fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/settings-dictation-install.html'] });
 });
 test.afterAll(async () => {
-	await fixture.close();
+	await fixture?.close();
 });
 
 type Harness = {
@@ -66,6 +66,7 @@ async function startInstallWithPollInFlight(page: Page) {
 
 const progress = (page: Page) => page.getByRole('progressbar');
 
+// @covers dictation: Parakeet installation and setup progress
 test('a status poll during setup shows its progress', async ({ page }) => {
 	await openDictation(page);
 	await startInstallWithPollInFlight(page);
@@ -94,6 +95,7 @@ test('a status poll that answers after the install finished does not replace the
 	await expect(page.getByRole('button', { name: 'Reinstall' })).toBeVisible();
 });
 
+// @covers dictation: Parakeet installation and setup progress
 test('a failed install keeps its error when a late poll answers', async ({ page }) => {
 	await openDictation(page);
 	await startInstallWithPollInFlight(page);

@@ -299,6 +299,7 @@ const sessionsUnder = async (page: Page, folder: string): Promise<string[]> =>
 		)
 	).sort();
 
+// @covers project-folders: Projects without Git
 test('a repository project shows General and a linked folder per worktree with its branch; a project with no repository shows only General', async ({
 	appHarness,
 	createWorkspace,
@@ -459,6 +460,7 @@ test('a terminal created while a linked folder is selected lands in that folder 
 	await expect(made()).toHaveCount(0);
 });
 
+// @covers project-folders: A folder holds its own panel layout
 test('a terminal in an unselected folder keeps running, and switching folders closes no terminal', async ({
 	createWorkspace,
 	mainWindow,
@@ -507,6 +509,7 @@ test('a terminal in an unselected folder keeps running, and switching folders cl
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(1);
 });
 
+// @covers project-folders: A folder with no panels shows a placeholder
 test('closing the last panel leaves the project open with a placeholder whose New terminal creates one in that folder', async ({
 	appHarness,
 	mainWindow,
@@ -544,6 +547,7 @@ test('closing the last panel leaves the project open with a placeholder whose Ne
 	await expect(terminalOutput(mainWindow)).toContainText('fresh-terminal');
 });
 
+// @covers project-folders: Moving a panel between folders
 test('a terminal dragged into a new plain folder is still there after a reload, and its tab menu moves it back', async ({
 	mainWindow,
 }) => {
@@ -601,6 +605,8 @@ test('a terminal dragged into a new plain folder is still there after a reload, 
 	expect(await activeTerminalSessionId(mainWindow)).toBe(sessionId);
 });
 
+// @covers git-worktrees-and-quick-push: Worktrees panel actions
+// @covers project-folders: Folder context menu
 test('folder context menus offer what each kind of folder can do, and Open shell in folder starts in the worktree', async ({
 	appHarness,
 	createWorkspace,
@@ -717,6 +723,7 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: Deleting a folder that still holds panels
 test('deleting a plain folder that holds terminals asks once whether to move or close them', async ({
 	appHarness,
 	mainWindow,
@@ -809,6 +816,8 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers git-worktrees-and-quick-push: Destructive removal confirmation and serialization
+// @covers project-folders: Deleting a folder that still holds panels
 test('deleting a worktree whose folder holds a terminal asks one question and nothing more', async ({
 	appHarness,
 	createWorkspace,
@@ -879,6 +888,7 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: The delete question says each thing once
 test('closing a busy terminal while deleting its worktree is said once, in the dialog', async ({
 	appHarness,
 	createWorkspace,
@@ -928,6 +938,7 @@ test('closing a busy terminal while deleting its worktree is said once, in the d
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: A linked folder being deleted shows it on its title line
 test('a worktree being deleted shows a trash icon in place of its branch icon until it is gone', async ({
 	appHarness,
 	createWorkspace,
@@ -1032,6 +1043,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: A folder being pulled shows it on its title line
 test('a folder being pulled shows a pull icon in place of its branch icon until the pull settles', async ({
 	createWorkspace,
 	mainWindow,
@@ -1164,7 +1176,17 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 				return `${row.querySelector('.folders-tree__name')?.textContent}@${box.top}+${box.height}`;
 			});
 		});
-	const before = await place();
+	// The rows animate in as the folders load; the baseline is where they
+	// come to rest, read the same twice in a row.
+	let before = await place();
+	await expect
+		.poll(async () => {
+			const now = await place();
+			const settled = JSON.stringify(now) === JSON.stringify(before);
+			before = now;
+			return settled;
+		})
+		.toBe(true);
 	const shot = async (name: string) =>
 		await foldersColumn(mainWindow).screenshot({
 			path: testInfo.outputPath('screenshots', `${name}.png`),
@@ -1237,6 +1259,7 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: A terminal that creates a worktree moves into its folder
 test('a terminal that runs git worktree add is moved into the new folder with nothing announced, stays in General once dragged back, and is offered the move when the setting is off', async ({
 	appHarness,
 	createWorkspace,
@@ -1331,6 +1354,7 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	await expect(offered.locator('.folders-tree__offer')).toHaveCount(0);
 });
 
+// @covers project-folders: Every worktree has a folder
 test('a worktree added outside the app gets an empty folder, and removing it outside moves its terminal to General still running', async ({
 	appHarness,
 	createWorkspace,
@@ -1615,6 +1639,7 @@ test('tab peek shows an inactive project and jumps to a terminal in it, and neve
 	await releaseRendererClock(mainWindow);
 });
 
+// @covers project-folders: Folders on a compact workspace
 test('at phone width there is no Folders column and the switcher lists the folders with their terminals', async ({
 	appHarness,
 	createWorkspace,
@@ -1687,6 +1712,7 @@ test('at phone width there is no Folders column and the switcher lists the folde
 	expect(await activeTerminalSessionId(mainWindow)).toBe(alphaSession);
 });
 
+// @covers project-folders: Folders on a compact workspace
 test('at phone width a folder label creates a terminal in that folder, from the project in front and from another project', async ({
 	createWorkspace,
 	electronApp,
@@ -1822,6 +1848,7 @@ test('at phone width a folder label creates a terminal in that folder, from the 
 	await expect(alphaRows.last()).toHaveAttribute('aria-current', 'true');
 });
 
+// @covers project-folders: Activating a terminal selects its folder
 test('activating a dashboard row for a terminal in an unselected folder shows its folder and focuses it', async ({
 	appHarness,
 	createWorkspace,
@@ -1878,6 +1905,7 @@ test('activating a dashboard row for a terminal in an unselected folder shows it
 	).toBeFocused();
 });
 
+// @covers project-folders: Plain folders
 test('a folder cannot be given a name the project already uses', async ({
 	mainWindow,
 }) => {
@@ -1914,6 +1942,7 @@ test('a folder cannot be given a name the project already uses', async ({
 	]);
 });
 
+// @covers project-folders: Every worktree has a folder
 test('a worktree moved from a shell keeps its folder and terminal, and one whose directory is deleted says so without an error', async ({
 	appHarness,
 	createWorkspace,
@@ -2010,6 +2039,7 @@ test('a worktree moved from a shell keeps its folder and terminal, and one whose
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: Linked folder presentation
 test("a folder card colours its branch only when its checkout is dirty, keeps its facts on one line at any width, and tints the selected folder's header", async ({
 	createWorkspace,
 	mainWindow,
@@ -2136,6 +2166,7 @@ test("a folder card colours its branch only when its checkout is dirty, keeps it
 	await expect(activeRows).toHaveCount(1);
 });
 
+// @covers project-folders: The Folders tree
 test('folders are full-width blocks whose lines start under the chevron, and hovering New terminal shows the launchers', async ({
 	createWorkspace,
 	mainWindow,
@@ -2315,6 +2346,7 @@ test('a pushed branch is not dirty and still shows the commits the default branc
 	expect(await branchColour('alpha')).toBe(ACCENT);
 });
 
+// @covers project-folders: Creating a terminal from a folder card
 test('New terminal on a folder card creates a terminal in that folder, selects the folder, and focuses the terminal', async ({
 	createWorkspace,
 	mainWindow,
@@ -2371,6 +2403,7 @@ test('New terminal on a folder card creates a terminal in that folder, selects t
 	).toHaveClass(/folders-tree__new-terminal/);
 });
 
+// @covers project-folders: Reordering folders from the tree
 test('every folder is reordered by dragging its title or with Alt and the arrow keys, General included, and the card follows the pointer up and down only', async ({
 	appHarness,
 	mainWindow,
@@ -2720,6 +2753,7 @@ test('cards slide to their new places, and take them at once where the device as
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: The Folders tree
 test("a terminal's row in the Folders tree opens the menu its tab opens, for the terminal on screen and for one in another folder", async ({
 	appHarness,
 	mainWindow,
@@ -2764,6 +2798,7 @@ test("a terminal's row in the Folders tree opens the menu its tab opens, for the
 	await expect(terminalRowOf(mainWindow, generalSession)).toHaveCount(1);
 });
 
+// @covers project-folders: Linked folder presentation
 test('a worktree is named by its branch on one line, by its directory when detached, and by both when its branch is shared; resting on it shows its branch, directory, and location', async ({
 	createWorkspace,
 	mainWindow,
@@ -2932,6 +2967,7 @@ test('a worktree is named by its branch on one line, by its directory when detac
 	await releaseRendererClock(mainWindow);
 });
 
+// @covers project-folders: Renaming a terminal from its row
 test("double-clicking a terminal's row renames it in place: Enter and leaving the input save, Escape and a blank name do not", async ({
 	appHarness,
 	mainWindow,
@@ -3028,6 +3064,7 @@ test("double-clicking a terminal's row renames it in place: Enter and leaving th
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: The Folders tree lists every panel
 test('the tree lists every tab of a folder: terminals, files and folder tabs, in panel order', async ({
 	createWorkspace,
 	mainWindow,
@@ -3130,6 +3167,7 @@ test('the tree lists every tab of a folder: terminals, files and folder tabs, in
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+// @covers project-folders: Collapsing a folder in the tree
 test('a folder collapses to its title line from its toggle or the keyboard, shows one status for its terminals, and stays collapsed across a reload', async ({
 	mainWindow,
 }) => {
@@ -3300,6 +3338,7 @@ async function stopWatchingFactsGaps(page: Page): Promise<string[]> {
 	});
 }
 
+// @covers project-folders: A folder shown for the first time keeps the tree's git facts
 test('a worktree card keeps its facts on screen while another folder is created or first selected', async ({
 	createWorkspace,
 	mainWindow,

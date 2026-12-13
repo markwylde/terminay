@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { BotStore } from '../dist/botService/index.js';
 
+// @covers terminay-bots: Bots are server-owned and workspace-wide
 test('5.1 profiles survive restart, names are unique and revisions conflict without touching an engine', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-store-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -131,6 +132,7 @@ test('Investigate failures defaults on, round-trips an explicit value and reject
 	);
 });
 
+// @covers terminay-bots: Bot profile
 test("Other bots defaults to Can't see them, round-trips each level and rejects anything else", (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-store-inspect-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -193,6 +195,7 @@ test('Terminay MCP access defaults off, round-trips an explicit value and reject
 	);
 });
 
+// @covers terminay-bots: Bot profile
 test('Avatar style defaults to critter for new and existing bots, round-trips character and rejects unknown styles', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-store-avatar-style-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -231,6 +234,7 @@ test('Avatar style defaults to critter for new and existing bots, round-trips ch
 	);
 });
 
+// @covers terminay-bots: Bot profile
 test('Remember rules defaults on, round-trips an explicit value and rejects a non-boolean', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-store-remember-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -253,6 +257,7 @@ test('Remember rules defaults on, round-trips an explicit value and rejects a no
 
 const names = (store) => store.list().map((bot) => bot.name);
 
+// @covers terminay-bots: Bot order
 test('bot order: new bots go last and edits, enabling and deleting keep places', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-order-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -275,6 +280,7 @@ test('bot order: new bots go last and edits, enabling and deleting keep places',
 	assert.equal(cal.name, 'Cal');
 });
 
+// @covers terminay-bots: Reordering bots
 test('bot order: a reorder is stored, announced and survives a restart', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-reorder-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -311,6 +317,7 @@ test('bot order: an unchanged order writes nothing and announces nothing', (t) =
 	assert.deepEqual(events, []);
 });
 
+// @covers terminay-bots: Refused reorders
 test('bot order: a reorder that is not exactly the current bots is refused', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bots-reorder-refused-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));

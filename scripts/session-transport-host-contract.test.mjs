@@ -331,6 +331,7 @@ test('browser disconnect returns to the manager list instead of closing into a r
 	assert.match(source, /if \(leaveManagerSession\(\)\) return;/u);
 });
 
+// @covers remote-access: Returning to the manager list
 test('leaveManagerSession posts shell.back when framed and assigns the manager URL otherwise', () => {
 	const posted = [];
 	const assigned = [];
@@ -396,6 +397,7 @@ test('leaveManagerSession posts shell.back when framed and assigns the manager U
 	assert.equal(posted.length, 1);
 });
 
+// @covers remote-access: Returning to the manager list
 test('canLeaveManagerSession is true only when a manager return path exists', () => {
 	assert.equal(contract.canLeaveManagerSession({}), false);
 	assert.equal(contract.canLeaveManagerSession({ managerUrl: '' }), false);

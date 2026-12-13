@@ -34,6 +34,7 @@ test('the manifest contributes one worktree insight source under worktree-observ
 	);
 });
 
+// @covers built-in-extensions: GitHub extension detects GitHub repositories
 test('github.com and Enterprise remotes resolve to an HTTPS origin and owner/repo', () => {
 	const cases = [
 		['git@github.com:owner/repo.git', 'https://github.com'],
@@ -88,6 +89,7 @@ function probeResponse(status, { headers = {}, body } = {}) {
 	};
 }
 
+// @covers built-in-extensions: GitHub extension detects GitHub repositories
 test('github.com is never probed; Enterprise is detected by header or installed_version', async () => {
 	const calls = [];
 	const answers = {
@@ -214,6 +216,7 @@ test('hosts.yml yields the active token, or a keychain-backed listing', () => {
 	assert.equal(parseGhHosts('').size, 0);
 });
 
+// @covers built-in-extensions: GitHub credentials come from the environment, gh, or sign-in
 test('environment tokens follow gh precedence per host kind', () => {
 	const env = {
 		GH_TOKEN: 'gh',
@@ -288,6 +291,7 @@ test('an environment token wins and a rejected one falls through to hosts.yml', 
 	assert.deepEqual(spawns, []);
 });
 
+// @covers built-in-extensions: GitHub credentials come from the environment, gh, or sign-in
 test('a token in hosts.yml is used without running gh, and the file is read once', async () => {
 	const { store, spawns, reads } = cliStore();
 	for (let index = 0; index < 5; index += 1)
@@ -525,6 +529,7 @@ const pull = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers built-in-extensions: GitHub pull request and checks mapping
 test('a worktree matches its own repository pull request, not a fork', () => {
 	const fork = pull({
 		number: 7,
@@ -543,6 +548,7 @@ test('a worktree matches its own repository pull request, not a fork', () => {
 	);
 });
 
+// @covers built-in-extensions: GitHub pull request and checks mapping
 test('a pull request publishes its draft state, mergeability, and head checks', () => {
 	const ref = {
 		target: {
@@ -606,6 +612,7 @@ test('a branch without a pull request publishes its own checks; a missing branch
 	assert.equal(toProperties(null, 'gone', 'owner', 'repo'), null);
 });
 
+// @covers built-in-extensions: GitHub pull request and checks mapping
 test('a merged pull request is matched when no open one is, even with its branch gone', () => {
 	const branch = {
 		target: {

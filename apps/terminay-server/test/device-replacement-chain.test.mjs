@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createDeviceReplacementChain } from '../src/remote/hostedPeerLifecycle.ts';
 
+// @covers remote-access: One live connection per device
 test('two peers for one device take over in order', async () => {
 	const chain = createDeviceReplacementChain();
 	const order = [];

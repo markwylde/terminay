@@ -108,6 +108,7 @@ test('an agent-authored view is not told about tools and cannot call them', asyn
 	assert.deepEqual(calls, []);
 });
 
+// @covers terminal-app-windows: Validated view message contract
 test('size reports reach the host only when they are sane', async () => {
 	const { calls, send } = setup();
 	await send('ui/notifications/size-changed', { width: 440, height: 262.4 });
@@ -181,6 +182,7 @@ test('only an agent-authored view may ask to be closed', async () => {
 	assert.equal(app.posted[0].error.code, -32601);
 });
 
+// @covers terminal-app-windows: Validated view message contract
 test('an unknown method gets method-not-found and nothing else happens', async () => {
 	const { posted, calls, send } = setup();
 	await send('workspace/run-command', { command: 'rm -rf /' }, 1);

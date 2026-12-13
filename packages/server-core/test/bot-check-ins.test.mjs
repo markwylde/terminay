@@ -101,6 +101,7 @@ function harness() {
 	};
 }
 
+// @covers bot-check-ins: What a check-in is told
 test('the prompt begins with the exact wording, real ID and duration', () => {
 	assert.ok(
 		checkInPrompt(ID, 30).startsWith(
@@ -109,6 +110,7 @@ test('the prompt begins with the exact wording, real ID and duration', () => {
 	);
 });
 
+// @covers bot-check-ins: A running session gets a check-in every 15 minutes
 test('a check-in starts at each 15-minute mark with the real duration', async () => {
 	const h = harness();
 	h.watch();
@@ -124,6 +126,7 @@ test('a check-in starts at each 15-minute mark with the real duration', async ()
 	}
 });
 
+// @covers bot-check-ins: The check-in schedule follows the session's hand-over time
 test('the schedule counts from hand-over, not from queueing', async () => {
 	const h = harness();
 	h.jump(20 * MINUTE);
@@ -131,6 +134,7 @@ test('the schedule counts from hand-over, not from queueing', async () => {
 	assert.equal(h.checkIns.nextMark(ID), 35 * MINUTE);
 });
 
+// @covers bot-check-ins: What a check-in is told
 test('a late timer reports real minutes and keeps the next mark', async () => {
 	const h = harness();
 	h.watch();
@@ -145,6 +149,7 @@ test('a late timer reports real minutes and keeps the next mark', async () => {
 	assert.equal(h.checkIns.nextMark(ID), 45 * MINUTE);
 });
 
+// @covers bot-check-ins: Check-ins do not multiply
 test('a check-in gets no check-ins of its own', async () => {
 	const h = harness();
 	h.watch({
@@ -159,6 +164,7 @@ test('a check-in gets no check-ins of its own', async () => {
 	assert.equal(h.dispatched.length, 0);
 });
 
+// @covers bot-check-ins: A running session gets a check-in every 15 minutes
 test('a remember execution gets no check-in', async () => {
 	const h = harness();
 	h.watch({ origin: { kind: 'remember', messageId: 'c'.repeat(24) } });
@@ -167,6 +173,7 @@ test('a remember execution gets no check-in', async () => {
 	assert.equal(h.dispatched.length, 0);
 });
 
+// @covers bot-check-ins: Check-ins do not multiply
 test('a mark is skipped while a check-in is active, and the next still fires', async () => {
 	const h = harness();
 	h.watch();
@@ -179,6 +186,7 @@ test('a mark is skipped while a check-in is active, and the next still fires', a
 	assert.equal(h.dispatched[1].origin.runningMinutes, 45);
 });
 
+// @covers bot-check-ins: Check-ins do not multiply
 test('a refused dispatch skips that mark only', async () => {
 	const h = harness();
 	h.watch();
@@ -190,6 +198,7 @@ test('a refused dispatch skips that mark only', async () => {
 	assert.equal(h.dispatched.length, 1);
 });
 
+// @covers bot-check-ins: A session waiting on the user is left to the user
 test('a session waiting on the user gets no check-in, and later marks survive', async () => {
 	const h = harness();
 	h.watch();
@@ -201,6 +210,7 @@ test('a session waiting on the user gets no check-in, and later marks survive', 
 	assert.equal(h.dispatched.length, 1);
 });
 
+// @covers bot-check-ins: Check-ins stop when the watched session ends
 test('ending the session cancels its timer and queued check-in', async () => {
 	const h = harness();
 	h.watch();
@@ -212,6 +222,7 @@ test('ending the session cancels its timer and queued check-in', async () => {
 	assert.equal(h.dispatched.length, 0);
 });
 
+// @covers bot-check-ins: The check-in schedule follows the session's hand-over time
 test('a session interrupted by a restart gets no schedule', async () => {
 	const h = harness();
 	h.checkIns.reconcile([
@@ -259,6 +270,7 @@ const checkIn = {
 	runningMinutes: 15,
 };
 
+// @covers terminay-bots: Bounded concurrent execution admission
 test('a check-in runs when every other slot is full', () => {
 	const { q, runs, add } = queue();
 	for (const id of ['w1', 'w2', 'w3', 'w4']) add(id, trigger);

@@ -15,7 +15,10 @@ export default defineConfig({
   // hung test is reported as interrupted and the reports, traces, and
   // videos reach the uploaded artifacts. A job that hit its own timeout
   // would be killed before any of them were written.
-  globalTimeout: process.env.CI ? 8 * 60_000 : 0,
+  // A repeated run (the flake hunt) gets that many times as long.
+  globalTimeout: process.env.CI
+    ? 8 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
+    : 0,
   expect: {
     timeout: 5_000,
   },
@@ -35,10 +38,10 @@ export default defineConfig({
         ['json', { outputFile: 'test-results/e2e-timings.json' }],
       ]
     : 'list',
-  // CI Electron/Xvfb shards occasionally lose a single timing-sensitive
-  // assertion. Retry only that test (not the shard) so a flake can recover
-  // without hiding a local failure.
-  retries: process.env.CI ? 2 : 0,
+  // A pass is a pass: a test that needs a second attempt has a race, and a
+  // retry would let it, or a real intermittent product bug, reach main. The
+  // scheduled flake hunt repeats the suite to find rare ones.
+  retries: 0,
 	// CI shards must finish their full assigned test set. Stopping at the first
 	// failure hides independent regressions and turns each repair loop into a
 	// one-failure-at-a-time process.
@@ -47,10 +50,10 @@ export default defineConfig({
   use: {
     actionTimeout: 5_000,
     navigationTimeout: 5_000,
-    // First-attempt screenshots and logs remain available. Record the costly
-    // continuous trace/video on a retry, including one that recovers the failure.
-    trace: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+    // There is only one attempt, so its failure keeps the trace. Video costs
+    // every CI test CPU it shares with the app, so CI keeps it off.
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    video: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
+    video: process.env.CI ? 'off' : 'retain-on-failure',
   },
 })

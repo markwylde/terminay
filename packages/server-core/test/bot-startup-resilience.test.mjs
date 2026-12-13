@@ -13,6 +13,7 @@ import {
 import { adapterCheckFailure } from '../dist/botService/runtimeBridge.js';
 import { botFailureCause } from '../dist/botService/failure.js';
 
+// @covers bot-execution-resilience: Startup failures are recorded as structured facts
 test('engine deadlines and dropped connections are temporary; refused or missing sockets are not', () => {
 	assert.equal(
 		temporaryEngineCode(new EngineCommandError('deadline', 'slow')),
@@ -63,6 +64,8 @@ test('classification never reads message text', () => {
 	assert.equal(botFailureCause(real), null);
 });
 
+// @covers bot-engine-recovery: Runtime bridge failures are diagnosable
+// @covers bot-execution-resilience: Startup failures are recorded as structured facts
 test('adapter check outcomes map to stage, code and honest advice', () => {
 	const cases = [
 		[
@@ -126,6 +129,7 @@ test('adapter check outcomes map to stage, code and honest advice', () => {
 	}
 });
 
+// @covers bot-execution-resilience: Temporary startup failures are retried within the execution
 test('a failure whose cleanup is unconfirmed is no longer retryable', () => {
 	const first = new BotStartupError(
 		'relay',
@@ -166,6 +170,7 @@ test('retry delays are about 10, 30 and 60 seconds, varied by up to a fifth', ()
 	);
 });
 
+// @covers bot-execution-resilience: Machine-wide startup budget
 test('the startup budget grants two at once, in request order, and frees a cancelled waiter', async () => {
 	const budget = new StartupBudget(2);
 	const order = [];

@@ -71,6 +71,7 @@ test("file observations are project scoped, ordered, idempotent, and cancelled w
   })), /unavailable/u);
 });
 
+// @covers file-explorer-and-folder-tabs: Server-owned watch delivery
 test("closing one connection keeps a watch its sibling connection still consumes", async () => {
   const journal = new OrderedEventJournal();
   let watcher;

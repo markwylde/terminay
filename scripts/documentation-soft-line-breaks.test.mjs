@@ -41,6 +41,7 @@ async function loadCollapse() {
 	return collapse;
 }
 
+// @covers documentation-sidebar-and-editor: Soft line break rendering
 test('a soft line break becomes the space it stands for', async () => {
 	const collapseSoftLineBreaks = await loadCollapse();
 	assert.equal(

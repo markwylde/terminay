@@ -5,6 +5,7 @@ import { DESKTOP_HOST_BRIDGE_VERSION, DesktopHostBridgeRouter, createDesktopPrel
 const context = (sourceId = "source-a", capabilities = { clipboardWrite: 1 }) => ({ schemaVersion: 1, bootstrapVersion: 1, sourceId, windowId: "window-a", serverId: "server-a", profileId: "local:one", bundleId: "bundle_12345678", applicationProtocolVersion: "1", hostKind: "desktop", hostBridgeVersion: 1, byteEndpointVersion: 1, capabilities });
 const request = (action, overrides = {}) => ({ schemaVersion: 1, bridgeVersion: 1, sourceId: "source-a", windowId: "window-a", profileId: "local:one", serverId: "server-a", userGesture: true, action, ...overrides });
 
+// @covers connections-and-client-hosts: Versioned source-bound host bridge
 test("canonical bridge validates binding, capability, and user gesture", async () => {
   const calls = []; const router = new DesktopHostBridgeRouter();
   router.register({ sourceId: "source-a", context: context(), handlers: { "clipboard.write": (action) => calls.push(action.text) } });
@@ -15,6 +16,7 @@ test("canonical bridge validates binding, capability, and user gesture", async (
   assert.throws(() => validateDesktopHostAction({ type: "clipboard.read" }), /not allowed/);
 });
 
+// @covers server-runtime-and-protocol: Presentation bridge capability declaration
 test("semantic actions require their canonical capability", async () => {
   const router = new DesktopHostBridgeRouter(); router.register({ sourceId: "source-a", context: context("source-a", {}), handlers: {} });
   await assert.rejects(router.request(request({ type: "menu.invoke", command: "new-terminal" })), /nativeMenus/);
@@ -23,6 +25,7 @@ test("semantic actions require their canonical capability", async () => {
   assert.throws(() => validateDesktopHostAction({ type: "os.open-external", url: "javascript:alert(1)" }), /invalid/);
 });
 
+// @covers connections-and-client-hosts: Bounded host bridge surface
 test("preload projects only canonical context and validated requests", async () => {
   const invocations = []; const hostContext = context();
   const bridge = createDesktopPreloadBridge({ invoke: async (channel, payload) => { invocations.push({ channel, payload }); return channel.endsWith("get-context") ? hostContext : undefined; } });

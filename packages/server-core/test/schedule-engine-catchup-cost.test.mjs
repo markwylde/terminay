@@ -89,6 +89,7 @@ async function countingIntl(operation) {
 	}
 }
 
+// @covers automations: Missed schedules are skipped and reported
 test('catching up a per-minute cron after a long outage stays bounded and does not scale with missed runs', async () => {
 	const now = at('2026-12-01T00:00:00Z');
 
@@ -131,6 +132,7 @@ test('catching up a per-minute cron after a long outage stays bounded and does n
 	);
 });
 
+// @covers automations: Missed schedules are skipped and reported
 test('the missed count is exact up to the cap and bounded above it', async () => {
 	const now = at('2026-12-01T00:00:00Z');
 	async function catchUp(minutes) {

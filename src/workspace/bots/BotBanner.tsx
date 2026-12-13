@@ -19,6 +19,7 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -276,8 +277,11 @@ function BannerFrame({
 	const frameRef = useRef<HTMLIFrameElement | null>(null);
 	const bridgeRef = useRef<BannerViewBridge | null>(null);
 	const [reported, setReported] = useState<number>();
-	const latest = useRef({ banner, onGone, onRefused });
-	latest.current = { banner, onGone, onRefused };
+	// The proxy frame announces itself once, so the bridge that hears it must
+	// last as long as the frame: what changes under it, such as the client
+	// when the connection is replaced, is read from here (bot-banner).
+	const latest = useRef({ client, banner, onGone, onRefused });
+	latest.current = { client, banner, onGone, onRefused };
 	// The page is built once for its content revision, with the data of that
 	// moment. Later data reaches it as a notification.
 	const [html] = useState(
@@ -296,7 +300,7 @@ function BannerFrame({
 		() =>
 			new BannerFitReporter({
 				send: (fit) => {
-					void client.bannerFit(latest.current.banner.botId, fit).catch(() => {
+					void latest.current.client.bannerFit(latest.current.banner.botId, fit).catch(() => {
 						// Fit is information for the bot; a lost report is not the user's problem.
 					});
 				},
@@ -304,16 +308,16 @@ function BannerFrame({
 				setTimeout: (callback, ms) => window.setTimeout(callback, ms),
 				clearTimeout: (handle) => window.clearTimeout(handle as number),
 			}),
-		[client],
+		[],
 	);
 	useEffect(() => () => reporter.stop(), [reporter]);
 
 	const act = useCallback(
 		async (actionId: string, values: BannerActionValues) => {
-			const { banner: current, onRefused: refused } = latest.current;
+			const { client: currentClient, banner: current, onRefused: refused } = latest.current;
 			refused(undefined);
 			try {
-				await client.bannerAct(current.botId, {
+				await currentClient.bannerAct(current.botId, {
 					contentRevision: current.contentRevision,
 					actionId,
 					values,
@@ -324,10 +328,14 @@ function BannerFrame({
 				throw error;
 			}
 		},
-		[client],
+		[],
 	);
 
-	useEffect(() => {
+	// A layout effect, not a passive one: the proxy says it is ready once, as
+	// soon as it loads, and the frame is inserted in this same commit. A
+	// passive effect can run after that message on a busy renderer, and the
+	// banner would then wait forever for a page it was never sent.
+	useLayoutEffect(() => {
 		const bridge = new BannerViewBridge(html, () => frameRef.current?.contentWindow, {
 			post: (message) => frameRef.current?.contentWindow?.postMessage(message, '*'),
 			context: () => {

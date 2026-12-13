@@ -88,6 +88,7 @@ function createLaunchResolver(options = {}) {
   };
 }
 
+// @covers mcp-server: Project-scoped MCP terminal control
 test("server terminal adapter wires bounded PTY operations to implicit project scope", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "sibling", "split", "opened"];
@@ -233,6 +234,7 @@ test("server terminal adapter wires bounded PTY operations to implicit project s
   assert.equal(denied.error.code, "terminal_not_found");
 });
 
+// @covers mcp-server: Raw response payload and fields
 test("server terminal adapter returns lossless Base64 raw pages and truthful retention metadata", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -279,6 +281,7 @@ test("server terminal adapter returns lossless Base64 raw pages and truthful ret
   );
 });
 
+// @covers mcp-server: Raw output range reads
 test("server terminal adapter distinguishes raw history loss from tail pagination", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -310,6 +313,7 @@ test("server terminal adapter distinguishes raw history loss from tail paginatio
   );
 });
 
+// @covers mcp-server: Current presentation snapshot reads
 test("server terminal adapter serves current emulated text and ANSI snapshots", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -344,6 +348,108 @@ test("server terminal adapter serves current emulated text and ANSI snapshots", 
   assert.equal(ansi.output_position, text.output_position);
 });
 
+function presentationTerminal(sessionIds) {
+  const pty = createPtyFactory();
+  const ids = [...sessionIds];
+  const terminal = new TerminalService({
+    serverId: "server-a",
+    ptyFactory: pty,
+    presentationCheckpoints: new TerminalPresentationCheckpointAuthority({
+      maxScrollback: 32,
+      checkpointIntervalBytes: 1_000_000,
+      checkpointIntervalMs: 1_000_000,
+    }),
+    generateSessionId: () => ids.shift(),
+  });
+  const dispatch = createTerminalControlAdapter({
+    adapter: createServerTerminalControlAdapter({ terminal, launchResolver: createLaunchResolver() }),
+  });
+  let serial = 0;
+  const request = (op, params) => {
+    const id = `${op}-${++serial}`;
+    return dispatch({ id, version: 1, op, params }, { ...context(), requestId: id });
+  };
+  return { pty, terminal, request };
+}
+
+// @covers mcp-server: Two distinct output representations
+test("a raw read is a byte range of the PTY stream, not a range of rendered rows", async () => {
+  const { pty, terminal, request } = presentationTerminal(["caller"]);
+  await terminal.createSession({ projectId: "project-a", cols: 10, rows: 3 });
+  // The second write moves the cursor up and erases the first row, so the
+  // rendered rows no longer hold what the stream carried.
+  const first = "old row\r\nkeep\r\n";
+  const second = "\x1b[2A\x1b[2Knew";
+  pty.processes[0].emitData(first);
+  pty.processes[0].emitData(second);
+
+  const raw = await request("read_terminal", { terminal: "caller", format: "raw", max_bytes: 256, after: 0 });
+  assert.equal(Buffer.from(raw.output, "base64").toString("utf8"), first + second);
+  assert.deepEqual({ from: raw.from, next: raw.next }, { from: 0, next: Buffer.byteLength(first + second) });
+  for (const key of ["rows", "lines", "dimensions", "dropped_rows", "presentation_truncated"])
+    assert.equal(key in raw, false, `raw response carries no ${key}`);
+
+  const text = await request("read_terminal", { terminal: "caller", format: "text", max_bytes: 256 });
+  assert.equal(text.output.includes("old row"), false, "the presentation shows the rewritten row");
+  assert.match(text.output, /^new\nkeep/u);
+
+  // Asking for a row count on a raw read, or a byte cursor on a presentation
+  // read, is refused rather than mixing the two.
+  assert.equal((await request("read_terminal", { terminal: "caller", format: "raw", lines: 2 })).error.code, "bad_request");
+  assert.equal((await request("read_terminal", { terminal: "caller", format: "text", after: 0 })).error.code, "bad_request");
+});
+
+// @covers mcp-server: Canonical stream positions
+test("replay_from and output_position are per-session byte positions that end with the session", async () => {
+  const { pty, terminal, request } = presentationTerminal(["caller", "sibling"]);
+  await terminal.createSession({ projectId: "project-a", cols: 10, rows: 3 });
+  await terminal.createSession({ projectId: "project-a", cols: 10, rows: 3 });
+  pty.processes[1].emitData("αβ\r\n");
+
+  const status = await request("get_terminal_status", { terminal: "sibling" });
+  assert.deepEqual({ replay: status.replay_from, output: status.output_position }, { replay: 0, output: 6 });
+  const callerStatus = await request("get_terminal_status", { terminal: "caller" });
+  assert.equal(callerStatus.output_position, 0, "each session has its own stream");
+  const listed = await request("list_terminals", {});
+  assert.equal(listed.terminals.find((row) => row.terminal === "sibling").output_position, 6);
+
+  pty.processes[1].emitData("more");
+  const page = await request("read_terminal", { terminal: "sibling", format: "raw", after: status.output_position, max_bytes: 64 });
+  assert.equal(Buffer.from(page.output, "base64").toString("utf8"), "more");
+  assert.equal(page.next, 10);
+
+  pty.processes[1].emitExit({ exitCode: 0 });
+  assert.equal(terminal.releaseSession("sibling"), true);
+  for (const [op, params] of [
+    ["read_terminal", { terminal: "sibling", format: "raw", after: page.next }],
+    ["read_terminal", { terminal: "sibling", format: "raw", after: status.replay_from }],
+    ["get_terminal_status", { terminal: "sibling" }],
+  ]) {
+    const result = await request(op, params);
+    assert.equal(result.ok, false, op);
+    assert.equal(result.error.code, "terminal_not_found", op);
+  }
+});
+
+// @covers mcp-server: Presentation snapshots are not transcripts
+test("successive presentation snapshots may repeat rows while raw ranges never do", async () => {
+  const { pty, terminal, request } = presentationTerminal(["caller"]);
+  await terminal.createSession({ projectId: "project-a", cols: 10, rows: 3 });
+  pty.processes[0].emitData("alpha\r\nbeta\r\n");
+  const firstSnapshot = await request("read_terminal", { terminal: "caller", format: "text", max_bytes: 256 });
+  const firstRaw = await request("read_terminal", { terminal: "caller", format: "raw", after: 0, max_bytes: 256 });
+  pty.processes[0].emitData("gamma\r\n");
+  const secondSnapshot = await request("read_terminal", { terminal: "caller", format: "text", max_bytes: 256 });
+  const secondRaw = await request("read_terminal", { terminal: "caller", format: "raw", after: firstRaw.next, max_bytes: 256 });
+
+  assert.equal(secondSnapshot.ok, undefined, "a repeated row is not an error");
+  assert.match(firstSnapshot.output, /alpha\nbeta/u);
+  assert.match(secondSnapshot.output, /alpha\nbeta\ngamma/u, "the second snapshot repeats earlier rows");
+  assert.equal(Buffer.from(secondRaw.output, "base64").toString("utf8"), "gamma\r\n", "the raw range continues without repeating");
+  assert.equal(secondRaw.from, firstRaw.next);
+});
+
+// @covers mcp-server: Capability reporting
 test("server terminal adapter reports adapter-global availability before optional waits", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -367,6 +473,7 @@ test("server terminal adapter reports adapter-global availability before optiona
   assert.equal(available.wait_for_attention, false);
 });
 
+// @covers mcp-server: Presentation search results
 test("server terminal adapter searches literal presentation rows with bounded ordered context", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -533,6 +640,7 @@ test("open_terminal spawn failure leaves no terminal session or durable panel", 
   assert.doesNotMatch(JSON.stringify(result), /sensitive provider failure/u);
 });
 
+// @covers mcp-server: Terminal names over MCP
 test("server terminal adapter renames through the workspace and never writes the server's split layout or active panel", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "sibling", "split"];
@@ -678,6 +786,7 @@ test("server terminal adapter renames through the workspace and never writes the
   assert.ok(closed.panels["panel-caller"]);
 });
 
+// @covers mcp-server: Wait tool semantics
 test("server terminal adapter waits on canonical activity transitions with bounded timeout", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -826,6 +935,8 @@ test("server terminal adapter waits on canonical activity transitions with bound
   });
 });
 
+// @covers mcp-server: Project-implicit tool surface
+// @covers mcp-server: run_command response contract
 test("run_command frames with bracketed paste only when the program enabled it", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "shell"];
@@ -952,6 +1063,7 @@ test("a write_terminal call cancelled between its text and Enter writes no Enter
   await terminal.stop?.();
 });
 
+// @covers mcp-server: Closing a terminal
 test("close_terminal's edge cases: no tab, out of scope, a failed end, and a tab the workspace will not remove", async () => {
   const pty = createPtyFactory();
   const ids = ["caller", "bare", "worker", "stuck", "pinned", "raced"];

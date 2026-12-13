@@ -77,6 +77,7 @@ async function stopTerminalGridMonitor(
 	}, framesAfter);
 }
 
+// @covers terminal-workspace: Checkpoint restore then fit
 test('switching a tabbed terminal never claims its detached zero-width grid', async ({
 	mainWindow,
 }) => {

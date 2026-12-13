@@ -17,6 +17,7 @@ const disclosure = {
 	confirmed: true,
 };
 
+// @covers dictation: Capture client boundary
 test('dictation binds an immutable target and disclosure to one bounded request', () => {
 	let now = 10_000;
 	const client = new DictationCaptureClient({
@@ -61,6 +62,7 @@ test('dictation binds an immutable target and disclosure to one bounded request'
 	assert.equal(client.snapshot().bytes, 0);
 });
 
+// @covers dictation: Capture client boundary
 test('dictation enforces MIME, byte, duration, and cancellation boundaries', () => {
 	let now = 0;
 	const client = new DictationCaptureClient({

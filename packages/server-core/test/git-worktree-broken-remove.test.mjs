@@ -81,6 +81,7 @@ const BREAKAGES = [
 ];
 
 for (const breakage of BREAKAGES) {
+  // @covers git-worktrees-and-quick-push: Server-owned worktree removal
   test(`GitService deletes a worktree whose working tree was lost: ${breakage.name}`, async () => {
     const { GitService, GitServiceError } = await import("../dist/gitService/index.js");
     const root = await mkdtemp(join(tmpdir(), "terminay-server-git-broken-"));

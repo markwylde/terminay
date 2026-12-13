@@ -51,10 +51,12 @@ test("every public extension operation and event obeys the wire protocol grammar
   }
 });
 
+// @covers extension-platform: One package, one immutable extension identity
 test("valid fixture conforms to the closed manifest schema", () => {
   assert.deepEqual(validateExtensionManifest(validManifestFixture), { ok: true, value: validManifestFixture });
 });
 
+// @covers extension-platform: One package, one immutable extension identity
 test("hostile manifests fail closed before import", () => {
   for (const [name, fixture] of Object.entries(hostileManifestFixtures)) {
     const result = validateExtensionManifest(fixture);
@@ -63,6 +65,7 @@ test("hostile manifests fail closed before import", () => {
   }
 });
 
+// @covers extension-platform: Agent observation permission
 test("session sources require agent-observation and install targets require mcp-registration", () => {
   for (const [fixture, message] of [
     [hostileManifestFixtures.missingAgentObservation, /agent-observation/],
@@ -74,6 +77,8 @@ test("session sources require agent-observation and install targets require mcp-
   }
 });
 
+// @covers extension-platform: Bounded API scope
+// @covers extension-platform: Contribution arrays
 test("session sources, MCP install targets, and language servers are the supported contribution arrays", () => {
   const noContributions = validateExtensionManifest({ ...validManifestFixture, contributes: {} });
   assert.equal(noContributions.ok, false);
@@ -109,6 +114,7 @@ test("the terminal-scoped provider surface is gone from the public SDK", () => {
   }
 });
 
+// @covers extension-platform: Agent session source contribution and registration
 test("session source declarations are namespaced, bounded, and declarative", () => {
   const valid = {
     id: "dev.terminay.fixture/agents",
@@ -136,6 +142,7 @@ test("session source declarations are namespaced, bounded, and declarative", () 
   }
 });
 
+// @covers extension-platform: MCP install target contribution
 test("MCP install target declarations are namespaced and closed", () => {
   const valid = { id: "dev.terminay.fixture/claude-code", displayName: "Claude Code" };
   assert.equal(validateMcpInstallTargetContribution(valid, "dev.terminay.fixture").ok, true);
@@ -197,6 +204,7 @@ test("bounded agent text never splits a surrogate pair", () => {
   assert.equal(boundedAgentText(42, 3), undefined);
 });
 
+// @covers extension-platform: Identity separation and namespacing
 test("namespacing rejects traversal and core-shaped local ids", () => {
   assert.equal(namespacedId("com.example.agent", "cli"), "com.example.agent/cli");
   assert.throws(() => namespacedId("com.example.agent", "../terminal.create"));

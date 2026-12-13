@@ -25,6 +25,8 @@ async function toggleStatusBar(page: Page): Promise<void> {
 	});
 }
 
+// @covers workspace-status-bar: Status bar visibility preference
+// @covers workspace-status-bar: Workspace status bar placement and appearance
 test('compact chrome keeps its own status bar preference, hidden by default', async ({
 	electronApp,
 	mainWindow,

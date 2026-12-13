@@ -46,6 +46,7 @@ function outputText(events) {
     .join("");
 }
 
+// @covers server-runtime-and-protocol: Window-independent PTY adapter
 test("standalone and embedded compositions create bounded server-owned real shells", async () => {
   for (const [runtimeMode, createServer] of [
     ["standalone", createStandaloneServer],

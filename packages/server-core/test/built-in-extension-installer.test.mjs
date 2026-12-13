@@ -49,6 +49,11 @@ async function fixture(metadata = manifest()) {
   return { dataRoot, builtIns, installer: new ExtensionInstaller({ dataRoot, registryClient: npm, materializer: npm, builtIns }), cleanup: () => rm(dataRoot, { recursive: true, force: true }) };
 }
 
+// @covers built-in-extensions: Built-in status is a distribution property
+// @covers built-in-extensions: Bundled slot as a rollback floor
+// @covers built-in-extensions: Default enablement and persistent user choice
+// @covers built-in-extensions: First-run materialization
+// @covers extension-platform: Official catalogue and release-bundled artifacts
 test("offline built-ins materialize once, enable by default, and preserve disablement", async () => {
   const value = await fixture();
   try {
@@ -66,6 +71,8 @@ test("offline built-ins materialize once, enable by default, and preserve disabl
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Live reconciliation
+// @covers extension-platform: Built-in reconciliation includes activation
 test("post-start reconciliation hot-activates a newly materialized enabled built-in before it is reported installed", async () => {
   const value = await fixture();
   try {
@@ -188,6 +195,8 @@ test("a withdrawn built-in the user overrode from npm stays installed", async ()
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Built-in extension acceptance outcomes
+// @covers built-in-extensions: Bundled slot as a rollback floor
 test("an external npm version overrides a bundled floor and remove restores the floor without changing enablement", async () => {
   const value = await fixture();
   try {
@@ -201,6 +210,7 @@ test("an external npm version overrides a bundled floor and remove restores the 
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Default enablement and persistent user choice
 test("a disabled override survives a newer bundled reconciliation and removal selects that newer floor", async () => {
   const value = await fixture();
   try {
@@ -223,6 +233,7 @@ test("a disabled override survives a newer bundled reconciliation and removal se
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Failed built-in isolation and presentation
 test("a malformed built-in is recorded as an isolated failure and never calls npm", async () => {
   const value = await fixture();
   try {
@@ -235,6 +246,7 @@ test("a malformed built-in is recorded as an isolated failure and never calls np
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Development staging and admission of built-in extensions
 test("a release built-in repairs a legacy failed identity conflict and preserves disablement", async () => {
   const value = await fixture();
   try {
@@ -264,6 +276,7 @@ test("a release built-in repairs a legacy failed identity conflict and preserves
   } finally { await value.cleanup(); }
 });
 
+// @covers built-in-extensions: Built-ins use the ordinary extension runtime
 test("non-conformant and version-incompatible bundled metadata fail in isolation", async () => {
   const incompatible = { ...manifest(), api: "^999.0.0", engines: { terminay: ">=999", node: ">=999" } };
   const value = await fixture(incompatible);

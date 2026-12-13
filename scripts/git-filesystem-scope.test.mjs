@@ -55,6 +55,7 @@ test('no file or Git operation changes the project root to reach a worktree', as
   assert.equal(leadUp.split('= useCallback(').length, 2)
 })
 
+// @covers git-worktrees-and-quick-push: Cross-worktree mutations switch the project root first
 test('Explorer selectors refuse sibling-worktree traversal paths', () => {
   assert.equal(
     toContainedProjectRelativePath('/workspace/repo-feature/prototypes', '/workspace/repo'),

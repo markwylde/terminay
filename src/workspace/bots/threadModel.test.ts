@@ -145,6 +145,7 @@ test('not found is read from the code or, across the bridge, the refusal text', 
 	assert.equal(isNotFound(undefined), false);
 });
 
+// @covers bot-message-log: Reply bar shows each replier
 test("reply faces show each bot that replied, not only the log's bot", () => {
 	const own = 'own000000000';
 	const faces = (authors: ('user' | 'bot')[], replyBots?: string[]) =>

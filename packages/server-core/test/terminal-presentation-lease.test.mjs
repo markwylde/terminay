@@ -9,6 +9,7 @@ const identity = { serverId: "server-a", projectId: "project-a", sessionId: "ses
 const desktop = { ...identity, clientId: "desktop", attachmentId: "attachment-desktop" };
 const browser = { ...identity, clientId: "browser", attachmentId: "attachment-browser" };
 
+// @covers terminal-workspace: Interactive presentation lease
 test("presentation ownership requires explicit acquire and exact attachment identity", () => {
   let now = 100;
   const changes = [];
@@ -47,6 +48,7 @@ test("presentation lease expires, disconnect releases it, and revocation is admi
   assert.equal(authority.change("revoke", browser, { admin: true }).holder, undefined);
 });
 
+// @covers terminal-workspace: Lease expiry and renewal after suspension
 test("a still-attached controller can renew after the host wakes from sleep", () => {
   let now = 1_000;
   const authority = new TerminalPresentationLeaseAuthority({ now: () => now, leaseMs: 15_000 });
@@ -63,6 +65,7 @@ test("a still-attached controller can renew after the host wakes from sleep", ()
   assert.equal(renewed.holder?.attachmentId, desktop.attachmentId);
 });
 
+// @covers terminal-workspace: Lease expiry and renewal after suspension
 test("a delayed renewal after sleep cannot displace a new controller", () => {
   let now = 1_000;
   const authority = new TerminalPresentationLeaseAuthority({ now: () => now, leaseMs: 15_000 });

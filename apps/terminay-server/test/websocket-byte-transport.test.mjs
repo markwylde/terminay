@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { ServerWebSocketByteTransport } from '../dist/webSocketByteTransport.js';
 
+// @covers server-runtime-and-protocol: Transport adapter lifecycle fidelity
 test('server WebSocket transport fails when the underlying socket closes before lifecycle notification', async () => {
 	const socket = new FakeSocket();
 	const transport = new ServerWebSocketByteTransport(socket, 16, 32);

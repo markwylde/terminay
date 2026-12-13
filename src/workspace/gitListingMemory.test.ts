@@ -20,12 +20,14 @@ test('a remembered listing is recalled for its project and root', () => {
 	assert.equal(memory.recall('p1', '/repo'), alpha);
 });
 
+// @covers project-folders: A held listing stays within its project and root
 test('another project recalls nothing', () => {
 	const memory = createGitListingMemory();
 	memory.remember('p1', '/repo', listing('alpha'));
 	assert.equal(memory.recall('p2', '/repo'), undefined);
 });
 
+// @covers project-folders: A held listing stays within its project and root
 test('another root of the same project recalls nothing', () => {
 	const memory = createGitListingMemory();
 	memory.remember('p1', '/repo', listing('alpha'));
@@ -43,6 +45,7 @@ test('a root left and returned to recalls nothing until it is remembered again',
 	assert.equal(memory.recall('p1', '/b'), undefined);
 });
 
+// @covers project-folders: A folder's own listing settles what it started from
 test('a later listing replaces an earlier one, an empty listing included', () => {
 	const memory = createGitListingMemory();
 	memory.remember('p1', '/repo', listing('alpha'));
@@ -51,6 +54,7 @@ test('a later listing replaces an earlier one, an empty listing included', () =>
 	assert.equal(memory.recall('p1', '/repo'), empty);
 });
 
+// @covers project-folders: A folder shown for the first time keeps the tree's git facts
 test('mounted folder readers observe newer facts before selecting an older workspace', () => {
 	const memory = createGitListingMemory();
 	memory.remember('p1', '/repo', listing('alpha-old'));

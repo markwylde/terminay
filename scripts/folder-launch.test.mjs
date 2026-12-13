@@ -22,6 +22,8 @@ const {
 } = await import(pathToFileURL(join(out, 'launch.mjs')).href);
 test.after(() => rm(out, { recursive: true, force: true }));
 
+// @covers macos-terminal-integration: Folder launch arguments
+// @covers macos-terminal-integration: Invocation ordering and rejection scope
 test('paths remain literal and ordered across mixed and repeated options', () => {
 	assert.deepEqual(
 		parseFolderLaunch(
@@ -42,6 +44,8 @@ test('paths remain literal and ordered across mixed and repeated options', () =>
 		['/tmp/a b', '/tmp/c'],
 	);
 });
+// @covers macos-terminal-integration: Folder launch arguments
+// @covers macos-terminal-integration: Invocation ordering and rejection scope
 test('syntax errors reject the invocation before submission', () => {
 	for (const args of [
 		['A', '--unknown', 'B'],
@@ -56,6 +60,8 @@ test('syntax errors reject the invocation before submission', () => {
 	])
 		assert.throws(() => parseFolderLaunch(args, '/work'));
 });
+// @covers macos-terminal-integration: Folder launch arguments
+// @covers macos-terminal-integration: Launch lifecycle invariants
 test('runtime args, executable and development entry are not folders', () => {
 	assert.deepEqual(
 		parseFolderLaunch(
@@ -101,6 +107,8 @@ test('forwarded data preserves invocation directory and rejects malformed shapes
 		undefined,
 	);
 });
+// @covers macos-terminal-integration: Invocation ordering and rejection scope
+// @covers macos-terminal-integration: Launch delivery across application lifecycle
 test('queue waits for ready, preserves repeated requests, and continues after failure', async () => {
 	const errors = [],
 		seen = [];
@@ -115,6 +123,7 @@ test('queue waits for ready, preserves repeated requests, and continues after fa
 	assert.deepEqual(seen, ['a', 'bad', 'a']);
 	assert.equal(errors.length, 1);
 });
+// @covers macos-terminal-integration: Bounded launch delivery
 test('overflow is atomic and bootstrap failure rejects pending requests', async () => {
 	const errors = [],
 		seen = [];
@@ -136,6 +145,8 @@ test('overflow is atomic and bootstrap failure rejects pending requests', async 
 	assert.equal(errors.length, 2);
 });
 
+// @covers macos-terminal-integration: Native launch entry point isolation
+// @covers macos-terminal-integration: Native macOS folder registration
 test('macOS declares only alternate folder handling and no renderer launch route', async () => {
 	const { readFile } = await import('node:fs/promises');
 	const { default: JSON5 } = await import('json5');

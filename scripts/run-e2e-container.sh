@@ -125,6 +125,7 @@ docker create \
   --tmpfs /tmp:rw,exec,size=2g,mode=1777 \
   --env TERMINAY_E2E_REAL_MCP_APP \
   --env TERMINAY_E2E_DESKTOP_PAIRING_URL \
+  --env TERMINAY_E2E_REPEAT_EACH \
   "$@" >/dev/null
 
 set +e

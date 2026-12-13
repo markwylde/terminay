@@ -126,6 +126,7 @@ for (const platform of ['darwin', 'linux']) {
 	});
 }
 
+// @covers settings-shortcuts-and-desktop-integration: About window
 test('macOS: About Terminay opens the About window', () => {
 	const { menu, about } = build('darwin');
 	byLabel(menu, 'About Terminay').click();

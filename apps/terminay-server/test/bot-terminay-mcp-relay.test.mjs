@@ -49,6 +49,7 @@ function adapter(relay, connection) {
   }
 }
 
+// @covers mcp-server: Bot execution capability delivery
 test("two adapter connections using the same request id each get their own reply", async () => {
   await withEndpoint(async (request) => ({ ok: true, result: { terminals: [], op: request.op } }), async ({ socketPath, capabilities }) => {
     const lease = capabilities.mintBot(BOT, RUN)
@@ -66,6 +67,7 @@ test("two adapter connections using the same request id each get their own reply
   })
 })
 
+// @covers mcp-server: Bot execution capability delivery
 test("a disconnect cancels only that connection's pending wait", async () => {
   const aborted = []
   let started
@@ -94,6 +96,7 @@ test("a disconnect cancels only that connection's pending wait", async () => {
   })
 })
 
+// @covers mcp-server: Bot execution capability delivery
 test("outstanding requests per connection are bounded, and duplicate ids are refused", async () => {
   await withEndpoint(async () => ({ ok: true, result: { terminals: [] } }), async ({ socketPath, capabilities }) => {
     const lease = capabilities.mintBot(BOT, RUN)

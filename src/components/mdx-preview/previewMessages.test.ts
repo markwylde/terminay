@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { isPreviewMessage } from './previewMessages.ts';
 
+// @covers mdx-browser-runtime: Narrow host message contract
 test('3.6 accepts the closed message union and ignores everything else', () => {
 	assert.equal(isPreviewMessage({ version: 1, kind: 'ready', runtimeId: 'r1' }, 'r1'), true);
 	assert.equal(isPreviewMessage({ version: 1, kind: 'resize', runtimeId: 'r1', height: 40 }, 'r1'), true);

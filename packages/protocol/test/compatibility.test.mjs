@@ -53,6 +53,8 @@ test('a server missing only an optional capability is degraded and names it', ()
 	]);
 });
 
+// @covers server-runtime-and-protocol: Contract and bootstrap failure reporting
+// @covers server-runtime-and-protocol: Declared contract gates across components
 test('a server missing a required capability is incompatible and names the server', () => {
 	const result = evaluateServerCompatibility(
 		requirements,
@@ -77,6 +79,7 @@ test('a server below the client protocol range asks for a server upgrade', () =>
 	assert.equal(result.upgrade, 'server');
 });
 
+// @covers server-runtime-and-protocol: Contract and bootstrap failure reporting
 test('a server above the client protocol range asks for a client upgrade', () => {
 	const result = evaluateServerCompatibility(
 		requirements,

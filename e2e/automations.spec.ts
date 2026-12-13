@@ -175,6 +175,7 @@ const attention = seeded((outDir) => [
 ]);
 
 attention(
+	// @covers automations: Event subject and context
 	'terminal needs attention runs a command with the subject’s context and no capability token',
 	{ tag: HELD_SERVER_CLOCK },
 	async ({ electronApp, mainWindow, outDir }) => {
@@ -280,6 +281,7 @@ const finished = seeded((outDir) => [
 ]);
 
 finished(
+	// @covers automations: Event triggers
 	'agent finished appends one line to a stats file per finish',
 	async ({ mainWindow, outDir }) => {
 		const publish = await agentIn(

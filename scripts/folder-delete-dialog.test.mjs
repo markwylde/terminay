@@ -82,6 +82,7 @@ const render = (props) =>
 		),
 	);
 
+// @covers project-folders: The delete question says each thing once
 test('a worktree with panels names it, says what is lost once, and offers to close its terminals', () => {
 	const html = render({
 		folderName: 'feature',

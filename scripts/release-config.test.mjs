@@ -167,6 +167,7 @@ test('release publication creates the tag through the step-scoped GitHub API tok
   assert.match(script, /if \(!publishedWithGitHubToken\) \{\s+await run\('git', \['push', 'origin', tag\]\)\s+\}/)
 })
 
+// @covers daemon-cli: Release publication
 test('the CLI embeds the release signing key and the check catches a mismatch', async () => {
   const source = await readFile(resolve(EMBEDDED_KEY_SOURCE), 'utf8')
 
@@ -222,6 +223,7 @@ test('the CLI inside the server archive must embed the key the npm package embed
   assert.match(archiveJob, /node scripts\/probe-standalone-server-archive\.mjs/)
 })
 
+// @covers daemon-cli: Release publication
 test('the release workflow publishes the CLI only after the key check passes', () => {
   const workflow = readFileSync(resolve('.github/workflows/trigger-release.yml'), 'utf8')
 

@@ -39,6 +39,7 @@ test('a UI bundle carrying the entry passes', async () => {
   }
 })
 
+// @covers server-runtime-and-protocol: A standalone artifact carries a servable workspace UI
 test('the Desktop renderer bundle is refused, and the message says which to stage', async () => {
   // `dist` carries remote.html and is the Desktop renderer; staging it is the
   // mistake that shipped, so the failure names both bundles.

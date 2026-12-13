@@ -73,6 +73,8 @@ const request = {
 	},
 };
 for (const answer of ['allow', 'deny'])
+	// @covers bot-cli-runtime: Approvals are enforced by the selected runtime
+	// @covers terminay-bots: Permission requests from a bot
 	test(`Claude native ${answer}, first answer wins`, async () => {
 		const f = fixture();
 		const { turn } = await start(f);
@@ -91,6 +93,7 @@ for (const answer of ['allow', 'deny'])
 		f.process.emit('close', 0);
 		await turn;
 	});
+// @covers bot-cli-runtime: Approvals are enforced by the selected runtime
 test('cancellation denies and rejects pending permissions', async () => {
 	const f = fixture();
 	const { turn } = await start(f);
@@ -111,6 +114,7 @@ const STOPPED_LINE =
 	'Background tasks still running 10m after the last turn (monitor "CI"); stopping them. Set CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 to wait indefinitely.\n';
 const success = { type: 'result', subtype: 'success', is_error: false };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+// @covers bot-failure-follow-up: Stopped background work is a failure
 test('a clean exit after Claude stops background work is not a success', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -174,6 +178,7 @@ test('a turn survives a long quiet wait after its first result', async (t) => {
 	f.process.emit('close', 0);
 	await turn;
 });
+// @covers terminay-bots: Claude bot approvals survive background work
 test('Autonomous approvals survive multiple background results through final exit', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -236,6 +241,7 @@ test('a task stopped by Claude does not reserve a wake-up', async () => {
 	f.process.emit('close', 0);
 	await turn;
 });
+// @covers terminay-bots: Claude bot approvals survive background work
 test('an interim result alone cannot complete an execution', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -257,6 +263,7 @@ test('Stop can interrupt Claude while background work is still active', async ()
 	await assert.rejects(cancelled);
 	await assert.rejects(turn);
 });
+// @covers terminay-bots: Claude bot approvals survive background work
 test('Ask me answers a wake-up request and Stop denies another pending request', async () => {
 	const f = fixture();
 	const { turn } = await start(f);
@@ -319,6 +326,7 @@ for (const fromProvider of [true, false]) {
 		else await turn;
 	});
 }
+// @covers bot-cli-runtime: Native execution termination confirms process cleanup
 test('native success waits for zero exit and valid terminal event', async () => {
 	for (const [terminal, code] of [
 		[false, 0],
@@ -361,6 +369,7 @@ test('fragmented, malformed and oversized records stay bounded', async () => {
 	await assert.rejects(t.turn);
 	large.client.dispose();
 });
+// @covers bot-cli-runtime: Approvals are enforced by the selected runtime
 test('Ask me uses native host permission channel, never a bypass flag', () => {
 	const args = nativeArguments('claude-code-cli', null, 'ask', [], false);
 	assert.ok(args.includes('--permission-prompt-tool'));
@@ -566,6 +575,7 @@ test('only a driver that can turn every tool off can remember', () => {
 		/cannot run without tools/,
 	);
 });
+// @covers bot-cli-runtime: Remember executions are launched without tools
 test('a Claude remember launch has every tool off, no MCP servers and its own model', () => {
 	const server = {
 		name: 'terminay_bot',
@@ -594,6 +604,7 @@ test('a Claude remember launch has every tool off, no MCP servers and its own mo
 	assert.ok(!work.includes('--tools'));
 	assert.ok(JSON.parse(work[work.indexOf('--mcp-config') + 1]).mcpServers.terminay_bot);
 });
+// @covers bot-cli-runtime: Remember executions are launched without tools
 test('a remember execution denies a permission request at once, with no permission record', async () => {
 	const f = fixture('ask', 'claude-code-cli', noBotCredentials(), 'remember');
 	const events = [];
@@ -616,6 +627,7 @@ test('a remember execution denies a permission request at once, with no permissi
 // Issue #827: a bot runs in its own container, so its sessions load the
 // container user's Claude Code config beside Terminay's servers. Only the
 // remember pass stays locked down (ADR-0152).
+// @covers bot-cli-runtime: Claude Code work executions load the bot's own configuration
 test('a Claude work launch loads the container config beside Terminay servers', () => {
 	const server = {
 		name: 'terminay_bot',
@@ -644,6 +656,7 @@ test('a Claude remember launch keeps the full lockdown', () => {
 		assert.equal(args.includes('--bare'), apiKey);
 	}
 });
+// @covers bot-cli-runtime: Codex work executions load the bot's own configuration
 test('a Codex launch adds Terminay servers as overrides on the container config', () => {
 	const server = { name: 'terminay_bot', command: 'terminay-bot-mcp', args: [], env: [] };
 	const args = nativeArguments('codex-cli', null, 'autonomous', [server], false);
@@ -652,6 +665,7 @@ test('a Codex launch adds Terminay servers as overrides on the container config'
 	assert.ok(args.includes('mcp_servers.terminay_bot.command="terminay-bot-mcp"'));
 });
 
+// @covers bot-cli-runtime: Terminay's launch settings take precedence over the bot's configuration
 test('a Claude work launch pins Terminay settings over the bot settings, with no secret', () => {
 	const pinned = {
 		environment: {

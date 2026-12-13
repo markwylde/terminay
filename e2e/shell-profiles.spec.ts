@@ -89,6 +89,10 @@ async function createProfile(
 }
 
 test.describe('shell profiles', () => {
+	// @covers shell-profiles-and-terminal-launch: Default selectors and discovered-profile actions
+	// @covers shell-profiles-and-terminal-launch: Profile manager and editor
+	// @covers shell-profiles-and-terminal-launch: Referenced profile deletion and unavailable selections
+	// @covers shell-profiles-and-terminal-launch: Shell settings page
 	test('manages redacted profiles, durable defaults, project references, and existing sessions', async ({
 		appHarness,
 		mainWindow,
@@ -192,6 +196,8 @@ test.describe('shell profiles', () => {
 		);
 	});
 
+	// @covers shell-profiles-and-terminal-launch: Deleting a custom profile offers Undo
+	// @covers shell-profiles-and-terminal-launch: Settings clarity, accessibility, and validation
 	test('preserves editor input on a duplicate-name conflict', async ({
 		appHarness,
 		mainWindow,
@@ -366,6 +372,7 @@ test.describe('shell profiles', () => {
 		expect(editorBox!.width).toBeLessThanOrEqual(560);
 	});
 
+	// @covers shell-profiles-and-terminal-launch: New Terminal actions and splits
 	test('opens the one-off chooser from the command bar with keyboard-safe dismissal and launches once', async ({
 		appHarness,
 		mainWindow,

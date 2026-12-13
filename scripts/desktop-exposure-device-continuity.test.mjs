@@ -138,6 +138,7 @@ async function assertCarried(desktop, persisted, expected) {
 
 const CARRIED = { 'device-revoked': 'revoked', 'device-other': 'trusted', 'device-new': 'trusted' };
 
+// @covers remote-access: Device trust carries across a replaced exposure
 test('rotating keeps a revoked device revoked and a newly paired device paired', async () => {
 	const { desktop, persisted } = createDesktop();
 	await revokeAndPair(desktop);
@@ -169,6 +170,7 @@ test('exposing again at a new origin keeps the devices as they stand now', async
 	await desktop.shutdown();
 });
 
+// @covers remote-access: Device trust carries across a replaced exposure
 test('resetting identity while exposed leaves every device revoked after the rotate', async () => {
 	const { desktop, persisted } = createDesktop();
 	await desktop.toggle();

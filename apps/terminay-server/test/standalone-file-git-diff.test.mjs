@@ -78,6 +78,7 @@ async function startServer(t, root, projectRoot) {
 	}
 }
 
+// @covers file-viewer: Server-generated diff contract
 test('the standalone server answers file Git diff, mutation revision and sparse save', {
 	timeout: 90000,
 }, async (t) => {
@@ -189,6 +190,7 @@ test('the standalone server answers file Git diff, mutation revision and sparse 
 	}
 });
 
+// @covers file-viewer: Server file surface registration
 test('the standalone server registers every operation the file viewer client calls', {
 	timeout: 90000,
 }, async (t) => {

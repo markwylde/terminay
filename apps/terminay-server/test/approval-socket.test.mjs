@@ -98,6 +98,7 @@ test('approval requests are a closed shape', () => {
 	);
 });
 
+// @covers server-runtime-and-protocol: Live pairing lookup over the data-root socket
 test('the pairing op reports one live handoff per exposure mode and can mint a fresh room', async () => {
 	const exposed = authority({ modes: ['hosted', 'direct'] });
 	const current = await handleApprovalSocketRequest({ op: 'pairing' }, exposed);
@@ -233,6 +234,7 @@ test('the status op carries a unit repair state, and only a known one', async ()
 	);
 });
 
+// @covers server-runtime-and-protocol: Live pairing lookup over the data-root socket
 test('a server nobody exposed answers the pairing op with no URL at all', async () => {
 	assert.deepEqual(
 		await handleApprovalSocketRequest({ op: 'pairing' }, authority()),

@@ -99,6 +99,7 @@ test("a window's client identity is its own, and its device travels beside it", 
   }
 });
 
+// @covers server-runtime-and-protocol: Command authorization scope
 test("project claim covers panel objects, both panel-move projects, generic project update, and session-derived commands", async () => {
   const workspace = new WorkspaceStore(createInitialWorkspace("claim-server"));
   const viewId = workspace.state.viewOrder[0];

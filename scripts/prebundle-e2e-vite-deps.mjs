@@ -34,10 +34,15 @@ export async function verifyCommittedOptimizer(root = repositoryRoot) {
   return metadata;
 }
 
-export async function prebundle({ cached = false, root = repositoryRoot, run = execFileSync, warm } = {}) {
+/**
+ * `alongside` names root tasks to run in the same Turbo invocation, so the
+ * optimizer, which reads only sources and workspace packages, runs beside the
+ * production bundles instead of after them.
+ */
+export async function prebundle({ cached = false, alongside = [], root = repositoryRoot, run = execFileSync, warm } = {}) {
   const started = Date.now();
   if (cached) {
-    run('npx', ['turbo', 'run', 'prebundle:e2e-vite'], {
+    run('npx', ['turbo', 'run', 'prebundle:e2e-vite', ...alongside], {
       cwd: root, stdio: 'inherit', timeout: 300_000,
       env: prebundleCacheEnvironment(root),
     });
@@ -51,10 +56,12 @@ export async function prebundle({ cached = false, root = repositoryRoot, run = e
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
-  if (args.some(arg => arg !== '--cached')) throw new Error('Usage: prebundle-e2e-vite-deps.mjs [--cached]');
+  const alongside = args.filter(arg => arg.startsWith('--alongside=')).map(arg => arg.slice('--alongside='.length));
+  if (args.some(arg => arg !== '--cached' && !arg.startsWith('--alongside=')) || (alongside.length && !args.includes('--cached')))
+    throw new Error('Usage: prebundle-e2e-vite-deps.mjs [--cached [--alongside=TASK...]]');
   if (!args.includes('--cached') && process.env.TURBO_HASH &&
       (process.env.TERMINAY_E2E_VITE_ROOT !== repositoryRoot ||
        process.env.TERMINAY_E2E_VITE_RUNTIME !== `${process.platform}-${process.arch}-${process.version}`))
     throw new Error('Run the optimizer through prebundle-e2e-vite-deps.mjs --cached to establish its cache identity');
-  await prebundle({ cached: args.includes('--cached') });
+  await prebundle({ cached: args.includes('--cached'), alongside });
 }

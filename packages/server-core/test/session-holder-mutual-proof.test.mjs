@@ -186,6 +186,7 @@ test("a challenge never negotiates the version that presents the credential", as
 });
 
 for (const fault of ['wrong-session', 'offset', 'oversize', 'truncated', 'invalid-body', 'valid-fragmented']) {
+ // @covers server-runtime-and-protocol: Bounded authenticated holder presentation transfer
  test(`version 3 validates presentation transfer: ${fault}`, async t => {
   const credential = 'a'.repeat(64), nonce = 'b'.repeat(64);
   const recovery = encodePresentationRecovery({ sessionId: 'terminal', formatVersion: 1, position: 100, headPosition: 100, checkpointDimensions: { cols: 80, rows: 24 }, dimensions: { cols: 80, rows: 24 }, state: new TextEncoder().encode('abc'), tail: [] });

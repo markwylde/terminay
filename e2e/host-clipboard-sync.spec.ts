@@ -3,6 +3,7 @@ import { openSettingsWindow } from './support/app';
 
 // The actual bound preload and main clipboard broker. Mac context-menu Paste
 // against real Xvnc is also an explicit manual acceptance check for this change.
+// @covers connections-and-client-hosts: Desktop clipboard sharing session
 test('Desktop shares text without a paste shortcut, fences stale sessions, and stops on reload', async ({
 	electronApp,
 	mainWindow,

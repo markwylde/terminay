@@ -14,6 +14,8 @@ function memoryStorage(seed = new Map()) {
 	};
 }
 
+// @covers connections-and-client-hosts: PWA profile store record
+// @covers remote-access: Manager profile store contents
 test('a pairing URL saves only a stable-origin bookmark before navigation', () => {
 	const storage = memoryStorage();
 	const manager = new PwaConnectionManager({ storage, now: () => 100 });
@@ -69,6 +71,8 @@ test('a preview App server bookmarks preview session origins and refuses its own
 	assert.throws(() => new PwaConnectionManager({ appServer: 'https://app-pr123.dev.terminay.com/' }), /exact origin/u);
 });
 
+// @covers connections-and-client-hosts: PWA profile store record
+// @covers remote-access: Manager profile store contents
 test('manager rejects non-pairing URLs and restores only the exact current bookmark schema', () => {
 	for (const invalid of [
 		'https://server-one.terminay.com/v1/',

@@ -42,6 +42,9 @@ async function placeOf(settings: Page, id: string): Promise<string | null> {
 	);
 }
 
+// @covers workspace-status-bar: Items are arranged in Settings
+// @covers workspace-status-bar: The popup opens from the end of the bar
+// @covers workspace-status-bar: The status bar is made of items
 test('status bar items are arranged in Settings, persist across a reload, and reset to the defaults', async ({
 	appHarness,
 	mainWindow,
@@ -123,6 +126,7 @@ test('status bar items are arranged in Settings, persist across a reload, and re
 	await again.close();
 });
 
+// @covers workspace-status-bar: Items are arranged in Settings
 test('an item is dragged from the bar to the popup', async ({ appHarness, mainWindow }) => {
 	const harness = appHarness as unknown as Harness;
 	await expect(bar(mainWindow)).toBeVisible();

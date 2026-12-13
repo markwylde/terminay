@@ -58,6 +58,7 @@ test('a directory outside any repository has no worktrees', async (t) => {
 	assert.equal(await gitWorktrees(base), undefined);
 });
 
+// @covers agent-status-and-sidebar: Project scoping by directory and repository worktrees
 test('scope covers the root, its subdirectories, and every worktree; nothing else', async (t) => {
 	const { base, root } = await repository(t);
 	const linked = join(base, 'app-feature');

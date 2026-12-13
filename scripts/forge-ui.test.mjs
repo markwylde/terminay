@@ -181,6 +181,7 @@ test('Home hides the sections it does not offer', () => {
 
 // ── The list (6.2, 6.8) ─────────────────────────────────────────────────
 
+// @covers pull-requests-and-issues: Home Pull Requests section
 test('the list groups by repository, marks the selected row, and chips worktrees with +N', () => {
 	const markup = viewHtml(
 		h(views.ForgeListPane, listProps({
@@ -204,6 +205,7 @@ test('the list groups by repository, marks the selected row, and chips worktrees
 	assert.match(markup, /data-forge-chip="scope:reviewRequested"/u);
 });
 
+// @covers pull-requests-and-issues: Home Pull Requests section
 test('All carries the owners reach note; other scopes do not', () => {
 	const note = 'GitHub: All covers repositories owned by your account and its organisations.';
 	const all = viewHtml(h(views.ForgeListPane, listProps({ preferences: { scope: 'all', state: 'open', group: 'repo', view: 'list' }, ownersReachNote: note })));
@@ -212,6 +214,7 @@ test('All carries the owners reach note; other scopes do not', () => {
 	assert.doesNotMatch(mine, /data-forge-owners-note/u);
 });
 
+// @covers pull-requests-and-issues: Empty, signed-out, and failure states
 test('empty lists say why: no accounts, no matches, or a failed source', () => {
 	const noAccounts = viewHtml(h(views.ForgeListPane, listProps({ noAccounts: true })));
 	assert.match(noAccounts, /data-forge-empty="noAccounts"/u);
@@ -225,6 +228,7 @@ test('empty lists say why: no accounts, no matches, or a failed source', () => {
 	assert.match(failed, />Retry</u);
 });
 
+// @covers pull-requests-and-issues: Empty, signed-out, and failure states
 test('a partial failure still shows the items from the others', () => {
 	const markup = viewHtml(
 		h(views.ForgeListPane, listProps({
@@ -454,6 +458,7 @@ test('choosing Grid is remembered with the other preferences of its kind', () =>
 
 // ── The detail pane (6.2, 6.3) ──────────────────────────────────────────
 
+// @covers pull-requests-and-issues: Item detail pane
 test('the detail never renders body markup and lists failed checks first', () => {
 	const checks = {
 		passed: 1, failed: 2, pending: 0, skipped: 0, total: 3,
@@ -542,6 +547,8 @@ test('the Home preview separator is a focusable vertical separator carrying its 
 	assert.match(markup, /tabindex="0"/iu);
 });
 
+// @covers pull-requests-and-issues: Pull request actions
+// @covers pull-requests-and-issues: Pull request and issue screens are built from shared parts in cards
 test('actions from a fork are disabled and say why', () => {
 	const fork = entry(9, { pullRequest: { headBranch: 'main', baseBranch: 'main', headOwner: 'forker', headName: 'app' } });
 	const markup = viewHtml(h(views.ForgeDetailPane, { entry: fork, loading: false, environment: environment(), now: NOW }));
@@ -598,6 +605,7 @@ test('a matched worktree offers Open worktree, and a choice when there are two',
 	);
 });
 
+// @covers pull-requests-and-issues: Matching items to open projects and worktrees
 test('Check out offers a project choice when the repository is open twice', () => {
 	const claim = [{ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, owner: 'acme', name: 'app', kinds: ['pullRequest'], projectTabs: true }];
 	const env = environment({ claims: new Map([['forum', claim], ['review', claim]]) });
@@ -609,6 +617,7 @@ test('Check out offers a project choice when the repository is open twice', () =
 	]);
 });
 
+// @covers pull-requests-and-issues: Start work on an issue
 test('Start work suggests the issue branch, prompt-accepting launchers, and Shell only', () => {
 	const item = issue(541, 'Home sidebar: Pull requests and Issues sections').item;
 	const markup = viewHtml(
@@ -673,6 +682,7 @@ test('the left column shows one Git tab only when claimed, after Agents, with no
 	assert.match(gone, /data-folders-column-panel="tabs" aria-hidden="false"/u);
 });
 
+// @covers pull-requests-and-issues: Project Git tab
 test('a project row goes to Home with its repository and item, or opens here when bound', () => {
 	const pr = entry(535);
 	assert.deepEqual(homeModule.projectRowActivation(pr, false), {
@@ -715,6 +725,7 @@ function withStorage(values, run) {
 	}
 }
 
+// @covers pull-requests-and-issues: Project Git tab
 test('the Git tab holds Issues then Pull requests panes per claim, with Show all on Home unless bound', () => {
 	const claim = (kinds, projectTabs = true) => ({ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, owner: 'acme', name: 'app', kinds, projectTabs });
 	const base = { client: undefined, projectId: 'forum', visible: true, bound: false, environment: environment(), openInHome() {} };

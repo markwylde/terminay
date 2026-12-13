@@ -55,6 +55,7 @@ test('graceful shutdown is held for at most 15 seconds by default (#740)', () =>
   assert.equal(GRACEFUL_QUIT_DEADLINE_MS, 15_000)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Repeated quits during graceful shutdown
 test('before-quit waits for cleanup, coalesces repeat events, then permits the final quit', async () => {
   let resolveShutdown
   const shutdown = new Promise((resolve) => { resolveShutdown = resolve })
@@ -111,6 +112,7 @@ test('before-quit logs cleanup failure but still completes the quit path', async
   assert.match(errors[0].message, /close failed/u)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Graceful shutdown on quit has a deadline
 test('before-quit quits at the deadline when a shutdown step never settles (#740)', async () => {
   const errors = []
   const quit = signal()
@@ -141,6 +143,7 @@ test('before-quit quits at the deadline when a shutdown step never settles (#740
   assert.equal(later.prevented(), 0, 'a later quit must not be cancelled')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Repeated quits during graceful shutdown
 test('a quit pressed after the deadline is not cancelled while a step still hangs (#740)', async () => {
   const handler = createGracefulQuitHandler({
     app: { quit: () => {} },
@@ -154,6 +157,7 @@ test('a quit pressed after the deadline is not cancelled while a step still hang
   assert.equal(later.prevented(), 0, 'a quit after the deadline must not be cancelled')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Repeated quits during graceful shutdown
 test('a shutdown that settles after the deadline does not quit a second time', async () => {
   let resolveShutdown
   const quit = signal()
@@ -174,6 +178,7 @@ test('a shutdown that settles after the deadline does not quit a second time', a
   assert.equal(quitCalls, 1)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Graceful shutdown on quit has a deadline
 test('a shutdown that settles before the deadline quits at once and clears the timer', async () => {
   const quit = signal()
   let quitCalls = 0
@@ -197,6 +202,7 @@ test('a shutdown that settles before the deadline quits at once and clears the t
   assert.equal(pending.size, 0, 'the deadline timer must be cleared once shutdown settles')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Saved MCP capabilities are forgotten at the shutdown deadline
 test('the deadline hook runs before the final quit, and a throwing hook still quits', async () => {
   const order = []
   const errors = []

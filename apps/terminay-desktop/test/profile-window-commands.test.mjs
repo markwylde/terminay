@@ -60,6 +60,7 @@ test("profile window facade dispatches only the validated snapshots", async () =
   }]);
 });
 
+// @covers connections-and-client-hosts: Connections route contract for a window's connections
 test("renderer action rejects a profile outside its bound connection before bridge dispatch", async () => {
   const calls = [];
   const actions = createDesktopRendererActions({

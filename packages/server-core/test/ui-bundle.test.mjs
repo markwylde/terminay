@@ -60,6 +60,7 @@ function makeCurrentManifest() {
   };
 }
 
+// @covers server-runtime-and-protocol: Bundle snapshot integrity and transfer
 test("UI bundle verification validates the exact namespace and serves an immutable snapshot", async () => {
   const { manifest, files } = makeManifest();
   const verified = await verifyUiBundle(manifest, { read: (path) => files.get(path) ?? assert.fail(`unexpected asset read: ${path}`) });
@@ -180,6 +181,7 @@ test("UI bundle verification rejects a malformed UTF-8 session entry document", 
   );
 });
 
+// @covers server-runtime-and-protocol: Server UI bundle distribution
 test("UI bundle id is deterministic over relative paths and content hashes", () => {
   const { manifest } = makeManifest();
   const shuffled = [...manifest.assets].reverse();
@@ -188,6 +190,7 @@ test("UI bundle id is deterministic over relative paths and content hashes", () 
   assert.notEqual(deriveUiBundleId(changed, manifest.bundleId), manifest.bundleId);
 });
 
+// @covers server-runtime-and-protocol: Bundle manifest declarations govern launch
 test("bundle compatibility validates the manifest and exact bootstrap before launch", () => {
   const { manifest } = makeCurrentManifest();
   const bootstrap = {

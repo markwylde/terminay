@@ -136,6 +136,7 @@ function devicePublicKey() {
 	}).publicKey;
 }
 
+// @covers remote-access: The startup pairing token is retired with its room
 test('a consumed pairing token no longer authenticates the local listener', {
 	timeout: 60_000,
 }, async (t) => {
@@ -186,6 +187,7 @@ test('a consumed pairing token no longer authenticates the local listener', {
 	assert.equal(await streamResult(origin, ticket), 'open');
 });
 
+// @covers remote-access: The startup pairing token is retired with its room
 test('a locked pairing token no longer authenticates the local listener', {
 	timeout: 60_000,
 }, async (t) => {

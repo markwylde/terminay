@@ -69,6 +69,7 @@ async function start(
 	return harness;
 }
 
+// @covers built-in-extensions: Agent extension composition with the server host
 test('registers one session source and six MCP install targets', async (t) => {
 	const harness = await createAgentExtensionHarness(
 		createBuiltInAgentsExtension(),
@@ -84,6 +85,7 @@ test('registers one session source and six MCP install targets', async (t) => {
 	);
 });
 
+// @covers built-in-extensions: Agent extension composition with the server host
 test('the manifest declares exactly the runtime harnesses, and the MCP targets match the manifest', async (t) => {
 	const declared = manifest.contributes.agentSessionSources[0].harnesses;
 	assert.deepEqual(
@@ -109,6 +111,7 @@ test('the server passes OPENCODE_DB through to the extension', () => {
 	);
 });
 
+// @covers builtin-agents-extension: Supported harnesses
 test('each harness is backed by its own library provider', () => {
 	assert.deepEqual(
 		HARNESSES.map(({ id }) => id),
@@ -184,6 +187,7 @@ function recordingTerminals({ failAttach = () => false } = {}) {
 	return { calls, createInstance };
 }
 
+// @covers builtin-agents-extension: Terminal program status reaches the library
 test('terminal program status reaches each library instance through its terminal handles', async (t) => {
 	const harnesses = quietHarnesses();
 	const { calls, createInstance } = recordingTerminals();
@@ -284,6 +288,8 @@ test('a terminal first seen without its shell pid is attached again once the pid
 	]);
 });
 
+// @covers built-in-extensions: Re-evaluation when an agent host becomes available
+// @covers builtin-agents-extension: Terminal program status reaches the library
 test('a harness switched on later receives the records terminals already reported', async (t) => {
 	const harnesses = quietHarnesses();
 	const { calls, createInstance } = recordingTerminals();
@@ -349,6 +355,7 @@ test('a library without terminal hints is not subscribed', async (t) => {
 	assert.equal(harness.terminalProgramStatusSubscriptions(SOURCE), 0);
 });
 
+// @covers builtin-agents-extension: Supported harnesses
 test('the library runs only the providers whose harness is switched on', async (t) => {
 	const started = [];
 	const recording = HARNESSES.map((harness) => ({
@@ -377,6 +384,8 @@ test('the library runs only the providers whose harness is switched on', async (
 	assert.deepEqual(started, ['antigravity']);
 });
 
+// @covers built-in-extensions: Re-evaluation when an agent host becomes available
+// @covers builtin-agents-extension: Library sessions map to bounded snapshots
 test('catch-up is published when its harness is ready, after one empty reset', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	await driver.createLiveSession({
@@ -424,6 +433,7 @@ test('catch-up is published when its harness is ready, after one empty reset', a
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Library sessions map to bounded snapshots
 test('live changes are upserts and a closed session is removed', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	const harness = await start(t, { harnesses });
@@ -461,6 +471,8 @@ test('live changes are upserts and a closed session is removed', async (t) => {
 	harness.assertConformant();
 });
 
+// @covers agent-status-and-sidebar: Machine-wide session sources
+// @covers builtin-agents-extension: Library sessions map to bounded snapshots
 test('a session without a pid or an absolute cwd is never published', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	const harness = await start(t, { harnesses });
@@ -488,6 +500,7 @@ test('a session without a pid or an absolute cwd is never published', async (t) 
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Library sessions map to bounded snapshots
 test('a background shell wait is reported as running, not as waiting on the user', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	const harness = await start(t, { harnesses });
@@ -600,6 +613,9 @@ test('subagents are reported with their status', async (t) => {
 	harness.assertConformant();
 });
 
+// @covers built-in-extensions: Built-in extension acceptance outcomes
+// @covers built-in-extensions: Disabling an agent extension is scoped to that extension
+// @covers builtin-agents-extension: Supported harnesses
 test('switching a harness off clears its sessions and switching it on reports them again', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	await driver.createLiveSession({ id: 'kept', pid: 501, cwd: '/work/app' });
@@ -616,6 +632,7 @@ test('switching a harness off clears its sessions and switching it on reports th
 	harness.assertConformant();
 });
 
+// @covers built-in-extensions: Disabling an agent extension is scoped to that extension
 test('stopping the source stops publishing', async (t) => {
 	const { driver, harnesses } = memoryHarnesses();
 	const harness = await start(t, { harnesses });
@@ -629,6 +646,7 @@ test('stopping the source stops publishing', async (t) => {
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Process-exit detection
 test('degraded process-exit detection and provider failures are typed diagnostics', async (t) => {
 	const failing = {
 		...HARNESSES[0],
@@ -1078,6 +1096,7 @@ test('a provider error while live is a diagnostic and the harness stays live', a
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Supported harnesses
 test('an OpenCode session named in a terminal is published with its TUI pid', async (t) => {
 	const { createOpenCodeFixtureDriver } = await import(
 		'@markwylde/all-your-agents/testing'

@@ -55,6 +55,8 @@ test("Desktop Local supervisor creates exactly one authority for concurrent star
   assert.equal(supervisor.state, "stopped");
 });
 
+// @covers connections-and-client-hosts: Local server lifecycle is a host action
+// @covers server-runtime-and-protocol: Embedded server supervision
 test("Desktop Local supervisor requires explicit recovery after a crash and creates no overlapping child", async () => {
   const counters = { factories: 0, starts: 0, stops: 0 };
   let current;
@@ -81,6 +83,7 @@ test("Desktop Local supervisor requires explicit recovery after a crash and crea
   assert.equal(counters.stops, 2);
 });
 
+// @covers server-runtime-and-protocol: Embedded server supervision
 test("Desktop Local survives renderer reload and window close until application quit", async () => {
   const counters = { factories: 0, starts: 0, stops: 0 };
   // This session belongs to the embedded server fixture, rather than the

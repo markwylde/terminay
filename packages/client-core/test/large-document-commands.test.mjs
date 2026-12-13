@@ -82,6 +82,7 @@ function largeDocument() {
 
 const lastCommand = (transport, operation) => transport.frames.findLast(({ envelope }) => envelope.type === "command" && envelope.operation === operation);
 
+// @covers file-viewer: A draft edit carries its text in the command body
 test("editSession sends a draft larger than the header limit as the command body", async () => {
   const { client, transport, facade } = await connected();
   const text = largeDocument();
@@ -104,6 +105,7 @@ test("editSession sends an empty draft so the file can be cleared", async () => 
   await client.close();
 });
 
+// @covers language-intelligence: Large document text travels in the command body
 test("LanguageClient open sends a document larger than the header limit as the command body", async () => {
   const { client, transport, facade } = await connected();
   const text = largeDocument();
@@ -119,6 +121,7 @@ test("LanguageClient open sends a document larger than the header limit as the c
   await client.close();
 });
 
+// @covers language-intelligence: Large document text travels in the command body
 test("LanguageClient change sends a document larger than the header limit as the command body", async () => {
   const { client, transport, facade } = await connected();
   const text = largeDocument();
@@ -131,6 +134,7 @@ test("LanguageClient change sends a document larger than the header limit as the
   await client.close();
 });
 
+// @covers language-intelligence: Large document text travels in the command body
 test("a small language document stays in the payload, which older servers read", async () => {
   const { client, transport, facade } = await connected();
   await new LanguageClient(facade).openDocument({ projectId: "default", path: "main.ts", revision: 1, languageId: "typescript", text: "const a = 1;\n" });

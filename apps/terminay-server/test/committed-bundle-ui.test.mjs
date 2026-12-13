@@ -30,6 +30,7 @@ function bundle(serverVersion, html, script) {
 	};
 }
 
+// @covers server-runtime-and-protocol: Restrictive response policy on the local UI origin
 test("Local UI launches only the committed server bundle and keeps the prior version on failed update", async () => {
 	const root = await mkdtemp(join(tmpdir(), "terminay-committed-ui-"));
 	const store = new UiBundleStore({ rootDirectory: join(root, "bundles") });

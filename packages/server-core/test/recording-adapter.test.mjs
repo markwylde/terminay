@@ -12,6 +12,7 @@ import {
 
 const auth = (scope, projectId) => ({ serverId: "server-a", scope, ...(projectId === undefined ? {} : { projectId }) });
 
+// @covers recording: Recording security and privacy
 test("recording start resolves the canonical terminal project and rejects forged session scope", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-session-scope-"));
   try {
@@ -36,6 +37,9 @@ test("recording start resolves the canonical terminal project and rejects forged
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Recording deletion
+// @covers recording: Recording security and privacy
+// @covers recording: Timeline listing and actions
 test("protocol-facing recording adapter keeps capture alive across client loss and bounds opaque replay", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-adapter-"));
   try {
@@ -68,6 +72,7 @@ test("protocol-facing recording adapter keeps capture alive across client loss a
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Terminay Server recording ownership
 test("recording operations expose bounded query/command handlers without filesystem paths", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-ops-"));
   try {
@@ -88,6 +93,7 @@ test("recording operations expose bounded query/command handlers without filesys
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
+// @covers recording: Replaceable recording observers
 test("reloaded protocol observers reuse one server capture without duplicate cast events", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-adapter-observers-"));
   try {

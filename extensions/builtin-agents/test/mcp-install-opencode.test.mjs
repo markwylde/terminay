@@ -27,6 +27,7 @@ const expectedEntry = {
 	environment: server.env,
 };
 
+// @covers mcp-server: Per-client user-wide registration contracts
 test('OpenCode creates a stable mcp.terminay entry and preserves unrelated configuration', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);
@@ -90,6 +91,7 @@ test('OpenCode omits environment when the Terminay launch contract has none', as
 	});
 });
 
+// @covers mcp-server: Ambiguous or unsupported provider configuration
 test('OpenCode selects the sole .jsonc candidate but refuses JSONC syntax it cannot safely round-trip', async () => {
 	await withHome(async (home) => {
 		const directory = join(home, '.config', 'opencode');
@@ -114,6 +116,7 @@ test('OpenCode selects the sole .jsonc candidate but refuses JSONC syntax it can
 	});
 });
 
+// @covers mcp-server: Ambiguous or unsupported provider configuration
 test('OpenCode reports two user config candidates as unavailable without mutation', async () => {
 	await withHome(async (home) => {
 		const directory = join(home, '.config', 'opencode');
@@ -189,6 +192,7 @@ test('OpenCode refuses an existing V2 mcp.servers.terminay entry rather than cre
 
 const PERSISTED_TOKEN = 'tc_persisted-terminal-capability';
 
+// @covers mcp-server: The OpenCode registration never holds a terminal's capability
 test('OpenCode reports and removes a persisted TERMINAY_CONTROL_TOKEN on install', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);
@@ -229,6 +233,7 @@ test('OpenCode reports and removes a persisted TERMINAY_CONTROL_TOKEN on install
 	});
 });
 
+// @covers mcp-server: Install and repair remove a persisted terminal capability
 test('OpenCode repair removes a persisted token and drops an emptied environment', async () => {
 	await withHome(async (home) => {
 		const bare = { command: server.command, args: server.args };
@@ -247,6 +252,7 @@ test('OpenCode repair removes a persisted token and drops an emptied environment
 	});
 });
 
+// @covers mcp-server: The OpenCode registration never holds a terminal's capability
 test('OpenCode reports a persisted capability in a mcp.servers.terminay entry, and repair removes it', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);
@@ -292,6 +298,7 @@ test('OpenCode reports a persisted capability in a mcp.servers.terminay entry, a
 	});
 });
 
+// @covers mcp-server: Install and repair remove a persisted terminal capability
 test('OpenCode removes an empty or socket-only capability and keeps other environment', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);
@@ -353,6 +360,7 @@ test('OpenCode removes a capability from a stable entry beside a mcp.servers ent
 	});
 });
 
+// @covers mcp-server: Install and repair remove a persisted terminal capability
 test('OpenCode removal takes a registration that carries a capability, and never leaves one behind', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);
@@ -392,6 +400,7 @@ test('OpenCode removal leaves a mcp.servers layout for review but takes its capa
 	});
 });
 
+// @covers mcp-server: The OpenCode registration never holds a terminal's capability
 test('OpenCode never writes a control token from the Terminay launch contract', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);

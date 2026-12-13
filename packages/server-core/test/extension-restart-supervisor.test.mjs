@@ -202,6 +202,7 @@ async function fixture(crashes) {
   };
 }
 
+// @covers extension-platform: A failed host is restarted under supervision
 test("a host that crashes once is restarted on its own and publishes again", async () => {
   const value = await fixture(1);
   try {
@@ -295,6 +296,8 @@ test("a host that crashes before its contributions are published is still restar
   }
 });
 
+// @covers extension-platform: A failed host is restarted under supervision
+// @covers extension-platform: Isolated extension child process
 test("backoff grows with consecutive failures and stops at quarantine", async () => {
   const value = await fixture(99);
   try {
@@ -320,6 +323,7 @@ test("backoff grows with consecutive failures and stops at quarantine", async ()
   }
 });
 
+// @covers extension-platform: Quarantine is recoverable without an application restart
 test("an explicit restart clears quarantine and starts the host", async () => {
   const value = await fixture(5);
   try {

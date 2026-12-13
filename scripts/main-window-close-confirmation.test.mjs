@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 const { bindMainWindowCloseConfirmation } = await importCloseConfirmation();
 
+// @covers settings-shortcuts-and-desktop-integration: Application close confirmation
 test('Keep running is the safe default and leaves the main window open', async () => {
 	const window = createWindow();
 	let quitCalls = 0;
@@ -62,6 +63,7 @@ test('Quit requests normal application shutdown after preventing the window clos
 	assert.equal(quitCalls, 1);
 });
 
+// @covers workspace-and-project-tabs: Window closing and application shutdown
 test('confirming a busy non-final window closes only that window', async () => {
 	const window = createWindow();
 	let closeCalls = 0;
@@ -145,6 +147,7 @@ test('explicit application quit bypasses close confirmation', () => {
 	assert.equal(dialogCalls, 0);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Application close confirmation
 test('an app containing only idle shells closes without a dialog', async () => {
 	const window = createWindow();
 	let dialogCalls = 0;
@@ -173,6 +176,7 @@ test('an app containing only idle shells closes without a dialog', async () => {
 	assert.equal(closeCalls, 1);
 });
 
+// @covers workspace-and-project-tabs: Window close protection
 test('a delayed busy observation still warns before closing', async () => {
 	const window = createWindow();
 	let dialogCalls = 0;

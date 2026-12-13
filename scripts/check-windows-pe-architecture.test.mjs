@@ -24,6 +24,7 @@ test('the PE machine is read from the header the DOS stub points at', () => {
 	assert.equal(peMachine(truncated), null);
 });
 
+// @covers server-runtime-and-protocol: Windows native files match the artifact architecture
 test('every image that is not x64 is named, and other files are ignored', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'pe-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -36,6 +37,7 @@ test('every image that is not x64 is named, and other files are ignored', (t) =>
 	]);
 });
 
+// @covers server-runtime-and-protocol: Windows native files match the artifact architecture
 test('only declared images that load into their own architecture are allowed', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'pe-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));

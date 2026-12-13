@@ -107,6 +107,15 @@ export async function startSharedWebShellFixture({
 		},
 	});
 	await server.listen();
+	// This process both serves the fixture and fetches from it to warm it, and
+	// compiling blocks the event loop. With Node's five-second idle timeout the
+	// server can close a kept-alive socket just as the client reuses it, and
+	// the request fails with ECONNRESET. Idle sockets stay open instead; close()
+	// destroys them.
+	if (server.httpServer !== null && 'keepAliveTimeout' in server.httpServer) {
+		server.httpServer.keepAliveTimeout = 10 * 60_000;
+		server.httpServer.headersTimeout = 10 * 60_000 + 1_000;
+	}
 	const address = server.httpServer?.address();
 	if (
 		address === undefined ||

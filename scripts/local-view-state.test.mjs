@@ -52,6 +52,7 @@ function fakeStorage(initial = {}) {
   }
 }
 
+// @covers terminal-workspace: View state stays local to each device
 test('a terminal created on another device never steals this device\'s tab', async () => {
   const { module } = await loadModule()
   try {
@@ -158,6 +159,8 @@ test('a remembered tab is a hint: a workspace that changed entirely just falls b
   }
 })
 
+// @covers server-owned-workspace-state: Client-owned device-local state
+// @covers terminal-workspace: Per-device selection memory
 test('selection is remembered per project and per device', async () => {
   const { module } = await loadModule()
   try {
@@ -176,6 +179,7 @@ test('selection is remembered per project and per device', async () => {
   }
 })
 
+// @covers terminal-workspace: Per-device selection memory
 test('unavailable, corrupt, or throwing storage degrades to no memory', async () => {
   const { module } = await loadModule()
   try {
@@ -323,6 +327,7 @@ test('the adoption controller reads the remembered session once, not per adoptio
  * the dashboard; one that cannot remember comes back to a project without
  * complaining about it.
  */
+// @covers terminal-workspace: Per-device selection memory
 test('a device that was showing Home comes back to Home', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()
@@ -707,6 +712,7 @@ function homeLayout(views, panels = {}) {
   }
 }
 
+// @covers server-owned-workspace-state: Client-owned device-local state
 test('a device remembers its Home tabs and how they were arranged', async () => {
   const { module } = await loadModule()
   const storage = fakeStorage()
@@ -840,6 +846,7 @@ test('a device with no remembered column widths uses each column default', async
   }
 })
 
+// @covers server-owned-workspace-state: Client-owned device-local state
 test('the Home detail preview remembers its width apart from the columns', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage()

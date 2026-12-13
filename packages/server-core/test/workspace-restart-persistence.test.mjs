@@ -71,6 +71,7 @@ async function startGeneration(root, sessionIds) {
 	return workspace.state;
 }
 
+// @covers server-owned-workspace-state: Restoring a non-empty repository
 test('a restarted server publishes no terminal whose process is gone', async () => {
 	await withDataRoot(async (root) => {
 		const firstSessions = new Set();
@@ -120,6 +121,7 @@ test('a restarted server publishes no terminal whose process is gone', async () 
 	});
 });
 
+// @covers server-owned-workspace-state: Server-persisted state inventory
 test('projects and non-terminal panels survive the restart', async () => {
 	await withDataRoot(async (root) => {
 		await startGeneration(root, new Set());

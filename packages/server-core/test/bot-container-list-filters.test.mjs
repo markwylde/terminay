@@ -25,6 +25,7 @@ function driver(list = containers) {
 	return { d, routes };
 }
 
+// @covers bot-container-engine: Container listing uses filters every engine accepts
 test('label exclusions never reach the engine and positive filters pass through unchanged', async () => {
 	const { d, routes } = driver();
 	await d.run([
@@ -51,6 +52,7 @@ test('label exclusions never reach the engine and positive filters pass through 
 	});
 });
 
+// @covers bot-container-engine: Container listing uses filters every engine accepts
 test('key and value exclusions follow the engine label semantics', async () => {
 	const { d } = driver();
 	const ids = (

@@ -169,6 +169,7 @@ test("production UI manifest generation can omit leftover hashed files from a wa
   }
 });
 
+// @covers connections-and-client-hosts: Bundle manifest compatibility
 test("current UI manifests require compatibility metadata and bind it into the bundle id", async () => {
   const root = await mkdtemp(
     join(tmpdir(), "terminay-generated-ui-compatibility-"),

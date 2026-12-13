@@ -320,6 +320,7 @@ test('composer accepts any file: images up to 50 MiB, others up to 5 MiB, four p
 	assert.equal(acceptChatFiles(3, [file(), image()]).accepted.length, 1);
 });
 
+// @covers bot-message-log: Large images ask before they are sent
 test('an image over 2 MiB asks; over 7 MiB its original cannot be sent', () => {
 	const MiB = 1024 * 1024;
 	assert.equal(chatImageAsks({ kind: 'image', size: 2 * MiB }), false);
@@ -410,6 +411,7 @@ test('only raster images and known video and audio render; the rest are chips', 
 	assert.equal(formatSize(3 * 1024 * 1024), '3 MB');
 });
 
+// @covers bot-engine-recovery: Individual bot views expose recovery
 test('an environment that needs the user names the bot, the tone and the action', () => {
 	const missing = recoveryNotice('Codexia', 'not-created');
 	assert.equal(missing?.kind, 'not-created');
@@ -516,6 +518,7 @@ test('queued, running and needs you are active; every other state is not', () =>
 		assert.equal(isActiveSession(session(state, state)), false, state);
 });
 
+// @covers terminay-bots: Active sessions pinned in recent sessions
 test('recent sessions pin active above inactive, each group newest first', () => {
 	const input = [
 		at('done-new', 'completed', 500),
@@ -537,6 +540,7 @@ test('recent sessions pin active above inactive, each group newest first', () =>
 	assert.deepEqual(ids(input), before, 'input is not mutated');
 });
 
+// @covers terminay-bots: Active sessions pinned in recent sessions
 test('a suspended session is not pinned', () => {
 	assert.deepEqual(
 		ids(
@@ -549,6 +553,7 @@ test('a suspended session is not pinned', () => {
 	);
 });
 
+// @covers terminay-bots: Active sessions pinned in recent sessions
 test('the cap applies after pinning, so an old active session stays', () => {
 	const ended = Array.from({ length: 8 }, (_, i) =>
 		at(`done-${i}`, 'completed', 200 + i),
@@ -840,6 +845,7 @@ test('a remember execution never appears in Needs you, even holding a permission
 	);
 });
 
+// @covers terminay-bots: Remember executions stay in the background
 test('the context rail leaves remember executions out of recent sessions', () => {
 	const input = [
 		remembering('r-run', 'running', 999),
@@ -874,6 +880,7 @@ test('an agent reports remember availability, or nothing when malformed', () => 
 	assert.equal(botAgentRemember(undefined), undefined);
 });
 
+// @covers bot-engine-recovery: Individual bot views expose recovery
 test('the engine card shows only for a known engine problem, never while loading', () => {
 	const image = (
 		state: 'missing' | 'building' | 'current' | 'outdated' | 'failed',
@@ -985,6 +992,7 @@ test('the Sign-in card saves only a saved token, and says which way is still in 
 	);
 });
 
+// @covers terminay-bots: Bot states use the shared status words
 test('a disabled bot is written as turned off, whatever it is doing', () => {
 	assert.equal(
 		botStatusLabel({ enabled: false }, 'idle'),
@@ -999,6 +1007,7 @@ test('a disabled bot is written as turned off, whatever it is doing', () => {
 	assert.equal(botStatusLabel({ enabled: true }, 'working'), 'Working');
 });
 
+// @covers terminay-bots: Bot lists follow the server's order
 test('a server that keeps an order lists its bots in it; one that does not, by name', () => {
 	const bots = [
 		{ id: 'c', name: 'Cal' },
@@ -1027,6 +1036,7 @@ test('a filter hides bots without changing the order of the rest', () => {
 	);
 });
 
+// @covers terminay-bots: Bot lists follow the server's order
 test("bots from two servers stay together, each in its server's order", () => {
 	const server = (
 		serverId: string,

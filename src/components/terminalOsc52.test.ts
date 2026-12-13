@@ -42,6 +42,7 @@ test('tabs and line breaks survive', () => {
 	});
 });
 
+// @covers terminal-workspace: Program clipboard writes are write-only, live-only and bounded
 test('a clipboard query is never answered', () => {
 	assert.deepEqual(parseTerminalOsc52('c;?'), {
 		kind: 'ignore',
@@ -80,6 +81,7 @@ test('text carrying terminal control sequences is refused', () => {
 	});
 });
 
+// @covers terminal-workspace: Program clipboard writes are write-only, live-only and bounded
 test('text over the clipboard bound is refused', () => {
 	const atLimit = 'a'.repeat(TERMINAL_OSC52_MAX_TEXT_BYTES);
 	assert.equal(parseTerminalOsc52(`c;${encode(atLimit)}`).kind, 'write');
@@ -101,12 +103,14 @@ function harness(options: { enabled?: boolean; live?: boolean } = {}) {
 	return { handler, writes };
 }
 
+// @covers terminal-workspace: Program clipboard writes through OSC 52
 test('live output writes the clipboard and the sequence is consumed', () => {
 	const { handler, writes } = harness();
 	assert.equal(handler(`c;${encode('copied')}`), true);
 	assert.deepEqual(writes, ['copied']);
 });
 
+// @covers terminal-workspace: Program clipboard writes are write-only, live-only and bounded
 test('replayed output never writes the clipboard', () => {
 	const { handler, writes } = harness({ live: false });
 	assert.equal(handler(`c;${encode('old copy')}`), true);

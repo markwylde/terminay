@@ -4,6 +4,8 @@ import path from 'node:path';
 
 import { resolveDesktopUserDataPath } from '../electron/userDataNamespace.ts';
 
+// @covers connections-and-client-hosts: Desktop user-data namespace isolation
+// @covers server-owned-workspace-state: Development data root isolation
 test('source development cannot share the installed Terminay authority by default', () => {
 	const appDataPath = path.resolve('/tmp/terminay-app-data');
 	assert.equal(
@@ -28,6 +30,7 @@ test('a locally packaged development build remains isolated from the installed r
 	);
 });
 
+// @covers connections-and-client-hosts: Desktop user-data namespace isolation
 test('an explicit isolated profile takes precedence in every composition', () => {
 	const customPath = path.resolve('/tmp/terminay-explicit-profile');
 	for (const isPackaged of [false, true]) {

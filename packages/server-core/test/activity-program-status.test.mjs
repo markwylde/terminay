@@ -27,6 +27,7 @@ const OPENCODE_TURN = [
   "state=idle:app=opencode",
 ];
 
+// @covers terminal-activity-signals: OSC 7501 program status capability reply
 test("only an exact OSC 7501 ? is the query; only a status record is a record", () => {
   assert.deepEqual(parseTerminalSignals("\x1b]7501;?\x1b\\"), [{ kind: "programStatusQuery" }]);
   assert.deepEqual(parseTerminalSignals("\x1b]7501;?\x07"), [{ kind: "programStatusQuery" }]);
@@ -119,6 +120,7 @@ test("reports leave activity alone", () => {
   assert.notEqual(snapshot.source, "structured:program-status");
 });
 
+// @covers terminal-activity-signals: OSC 7501 program status capability reply
 test("the activity service answers the query once, forwards records, and feeds neither to the reducer", () => {
   const service = new TerminalActivityService({ serverId: "server-a", now: () => 100 });
   const identity = { serverId: "server-a", projectId: "project-a", sessionId: "session-a" };
@@ -143,6 +145,7 @@ test("the activity service answers the query once, forwards records, and feeds n
   assert.doesNotThrow(() => service.ingestPtyOutput(identity, report("state=idle")));
 });
 
+// @covers terminal-activity-signals: OSC 7501 program status capability reply
 test("answering the query leaves an unread, attention-raising terminal as it was", () => {
   let now = 1_000;
   const service = new TerminalActivityService({ serverId: "server-a", now: () => now });

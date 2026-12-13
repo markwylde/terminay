@@ -268,6 +268,7 @@ test('an MCP App view gets its input and result, reaches its server, and obeys i
 	await expect(draw).toHaveAttribute('data-placement', 'window');
 });
 
+// @covers terminal-app-windows: The view runs on the client that holds control
 test('only the client that controls the terminal runs a view; control moving moves the view', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -324,6 +325,7 @@ test('a host that cannot frame the proxy reports app windows unavailable and run
 	expect(await named(page, 'content')).toHaveLength(0);
 });
 
+// @covers terminal-app-windows: A floating window is moved and resized by the user
 test('a floating window is dragged by its title bar and resized by its edges, inside its pane', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -515,6 +517,7 @@ test('on a phone a window and its tab sit above the keyboard command bar, are op
 	}
 });
 
+// @covers terminal-app-windows: Sandboxed view isolation
 test('the proxy opened on its own, outside the workspace, is an opaque origin with nothing to reach', async ({ page }) => {
 	await page.goto(`${origin}/app-view.html`);
 	expect(await page.evaluate(() => self.origin)).toBe('null');
@@ -583,6 +586,8 @@ async function twoClients(browser: Browser, observerViewport = { width: 1100, he
 	return { context, controller, join };
 }
 
+// @covers terminal-app-windows: A mirror is read-only
+// @covers terminal-app-windows: Observers see a live mirror of a view
 test('an observer sees the controlling client’s view live, read-only, and only while it watches', async ({ browser }) => {
 	const { context, controller, join } = await twoClients(browser);
 	try {
@@ -708,6 +713,7 @@ test('taking control from an observer swaps who runs the view and who mirrors it
 	}
 });
 
+// @covers terminal-app-windows: A mirror fits the observer's window
 test('a mirror is scaled to fit a phone, a large view is streamed whole, and a connection that cannot keep up says so', async ({ browser }) => {
 	const { context, controller, join } = await twoClients(browser, { width: 390, height: 740 });
 	try {
@@ -814,6 +820,7 @@ test('a view is told it is going before its frame is removed: on close, on repla
 	]);
 });
 
+// @covers terminal-app-windows: A window that cannot be loaded says so
 test('a window whose content cannot be loaded says so', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -843,6 +850,7 @@ document.getElementById('go').onclick = () =>
 	);
 </script>`;
 
+// @covers terminal-app-windows: A view acts for the user only on the user's gesture
 test('a view types into the terminal or opens a link only on a person’s gesture in it', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -883,6 +891,7 @@ addEventListener('keydown', () => {
 });
 </script>`;
 
+// @covers terminal-app-windows: A view cannot take the keyboard
 test('a view cannot take the keyboard: keys typed for the terminal stay with the terminal', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -946,6 +955,7 @@ const LINKS = `<p id="top">Top</p>
 <div style="height: 1400px"></div>
 <p id="bottom">Bottom</p>`;
 
+// @covers terminal-app-windows: Links in a view do what they are for
 test('a link in a view does what it was for, and the view stays', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -967,6 +977,7 @@ test('a link in a view does what it was for, and the view stays', async ({ page 
 	await expect(links).not.toContainText('This window stopped');
 });
 
+// @covers terminal-app-windows: A view stays the document it was given
 test('a view that leaves or replaces its document is removed, and the window says why', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -1011,6 +1022,7 @@ const READS_DATA = `<!doctype html><pre id="first">unset</pre><script>
 	document.getElementById('first').textContent = JSON.stringify({ questions: data.questions, markup: data.markup, wrote, ran: window.ran === true });
 </script>`;
 
+// @covers terminal-app-windows: Window data
 test('a document reads the data it was shown with, before its own script runs, and only as data', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -1047,6 +1059,7 @@ const checksum = (size: number): number => {
 const KIB = 1024;
 const MIB = 1024 * 1024;
 
+// @covers terminal-app-windows: A window message carries attachments
 test('a photo attached to an answer is read from the view in parts and sent with it, with no question asked', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);
@@ -1066,6 +1079,7 @@ test('a photo attached to an answer is read from the view in parts and sent with
 	await expect(window).toHaveAttribute('data-placement', 'tab');
 });
 
+// @covers terminal-app-windows: Large attachments are confirmed by the person
 test('large attachments are sent only when the person confirms in the window frame, and declining tells the view', async ({ page }) => {
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page);

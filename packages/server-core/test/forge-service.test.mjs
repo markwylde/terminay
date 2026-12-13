@@ -112,6 +112,7 @@ const project = (projectId, remotes, worktrees = []) => ({
 const unbound = { scope: "read" };
 const home = (extra = {}) => ({ kind: "pullRequest", scope: "reviewRequested", state: "open", purpose: "home", ...extra });
 
+// @covers forge-sources: Host forge service
 test("two clients asking the same question within 60 s ask each source once per account", async () => {
   const hosts = fakeHosts({ pages: { "gitea/forge": [{ items: [summary(GITEA, "acme", "app", 1, "2026-11-10T00:00:00Z")] }] } });
   const service = new ForgeService({ hosts, projects: fakeProjects() });
@@ -120,6 +121,7 @@ test("two clients asking the same question within 60 s ask each source once per 
   assert.equal(hosts.calls.filter(([kind]) => kind === "query").length, 2, "one per source");
 });
 
+// @covers forge-sources: Host forge service
 test("an explicit refresh asks every source again", async () => {
   const hosts = fakeHosts();
   const service = new ForgeService({ hosts, projects: fakeProjects() });
@@ -128,6 +130,7 @@ test("an explicit refresh asks every source again", async () => {
   assert.equal(hosts.calls.filter(([kind]) => kind === "query").length, 4);
 });
 
+// @covers forge-sources: Forge queries
 test("one source failing keeps the other's items and names the failure", async () => {
   const hosts = fakeHosts({
     pages: { "gitea/forge": [{ items: [summary(GITEA, "acme", "app", 1, "2026-11-10T00:00:00Z")] }] },
@@ -141,6 +144,7 @@ test("one source failing keeps the other's items and names the failure", async (
   assert.match(github.error, /timed out/);
 });
 
+// @covers forge-sources: Host forge service
 test("merging two sources holds an older item back until the newer source shows nothing newer remains", async () => {
   const hosts = fakeHosts({
     pages: {
@@ -162,6 +166,7 @@ test("merging two sources holds an older item back until the newer source shows 
   assert.equal(third.nextCursor, undefined);
 });
 
+// @covers forge-sources: Forge queries
 test("a short page with a cursor is followed, and source cursors never reach the client", async () => {
   const hosts = fakeHosts({
     pages: {
@@ -175,6 +180,7 @@ test("a short page with a cursor is followed, and source cursors never reach the
   assert.equal(result.nextCursor, undefined);
 });
 
+// @covers forge-sources: Forge queries
 test("Repos of open projects with none open sends no query (fail closed)", async () => {
   const hosts = fakeHosts();
   const settings = memoryForgeSettings({ gitea: { repositories: "openProjects", owners: [], pullRequestsOnHome: true, issuesOnHome: true, projectTabs: true } });
@@ -183,6 +189,7 @@ test("Repos of open projects with none open sends no query (fail closed)", async
   assert.ok(!hosts.calls.some(([kind, sourceId]) => kind === "query" && sourceId === "gitea/forge"));
 });
 
+// @covers forge-sources: Forge settings
 test("Chosen owners with none switched on sends no query", async () => {
   const hosts = fakeHosts();
   const settings = memoryForgeSettings({ gitea: { repositories: "owners", owners: [], pullRequestsOnHome: true, issuesOnHome: true, projectTabs: true } });
@@ -191,6 +198,7 @@ test("Chosen owners with none switched on sends no query", async () => {
   assert.ok(!hosts.calls.some(([kind, sourceId]) => kind === "query" && sourceId === "gitea/forge"));
 });
 
+// @covers forge-sources: Forge settings
 test("Repos of open projects narrows to claimed repositories", async () => {
   const hosts = fakeHosts();
   const settings = memoryForgeSettings({ github: { repositories: "openProjects", owners: [], pullRequestsOnHome: true, issuesOnHome: true, projectTabs: true } });
@@ -212,6 +220,7 @@ test("an intersection that leaves nothing sends nothing", async () => {
   assert.ok(!hosts.calls.some(([kind]) => kind === "query"));
 });
 
+// @covers forge-sources: Forge settings
 test("Issues on Home switched off sends no issue queries to that source", async () => {
   const hosts = fakeHosts();
   const settings = memoryForgeSettings({ gitea: { repositories: "all", owners: [], pullRequestsOnHome: true, issuesOnHome: false, projectTabs: true } });
@@ -220,6 +229,7 @@ test("Issues on Home switched off sends no issue queries to that source", async 
   assert.ok(!hosts.calls.some(([kind, sourceId]) => kind === "query" && sourceId === "gitea/forge"));
 });
 
+// @covers forge-sources: Forge authority
 test("a project-bound client is narrowed to its project and refused Home and other repositories", async () => {
   const hosts = fakeHosts();
   const projects = fakeProjects([
@@ -242,6 +252,7 @@ test("a project-bound client is narrowed to its project and refused Home and oth
   );
 });
 
+// @covers forge-sources: Forge authority
 test("a cached detail of another repository is not returned to a project-bound client", async () => {
   const hosts = fakeHosts();
   const projects = fakeProjects([project("A", [{ name: "origin", url: "git@git.example.net:acme/app.git" }])]);
@@ -252,6 +263,7 @@ test("a cached detail of another repository is not returned to a project-bound c
   assert.equal(hosts.calls.filter(([kind]) => kind === "detail").length, 1);
 });
 
+// @covers forge-sources: Host forge service
 test("disabling an extension clears its items and discards an in-flight result", async () => {
   let release;
   const hosts = fakeHosts({ pages: { "gitea/forge": [{ items: [summary(GITEA, "acme", "app", 1, "2026-11-10T00:00:00Z")] }] } });
@@ -271,6 +283,7 @@ test("disabling an extension clears its items and discards an in-flight result",
   assert.ok(after.sources.every((source) => source.sourceId !== "gitea/forge"));
 });
 
+// @covers forge-sources: On-demand freshness
 test("an invalidation hint drops cached pages for that origin and announces a change", async () => {
   const changes = [];
   const hosts = fakeHosts();
@@ -282,6 +295,7 @@ test("an invalidation hint drops cached pages for that origin and announces a ch
   assert.deepEqual(changes, [{ reason: "invalidate", origin: GITEA }]);
 });
 
+// @covers pull-requests-and-issues: Matching items to open projects and worktrees
 test("the join matches the head branch or an upstream, and never a fork", async () => {
   const pages = {
     "gitea/forge": [{
@@ -313,6 +327,7 @@ test("the join matches the head branch or an upstream, and never a fork", async 
   assert.deepEqual(byNumber[90], [{ projectId: "Forum2", worktreeId: "w3", branch: "feat" }]);
 });
 
+// @covers pull-requests-and-issues: Matching items to open projects and worktrees
 test("one pull request can match two worktrees, including the same repository open twice", async () => {
   const pages = {
     "gitea/forge": [{
@@ -355,6 +370,7 @@ test("settings need admin scope, round-trip, and default on", async () => {
   await assert.rejects(service.setSettings({ scope: "admin" }, "gitea", { repositories: "everything" }), /invalid/);
 });
 
+// @covers forge-sources: Forge accounts
 test("adding an account checks the claim first and stores the token in the vault", async () => {
   const stored = [];
   const credentials = {
@@ -515,6 +531,8 @@ function imageHosts() {
 }
 const images = (hosts) => hosts.calls.filter(([kind]) => kind === "image");
 
+// @covers forge-sources: Forge item images
+// @covers pull-requests-and-issues: Images in an item body
 test("an image the item refers to is fetched through its source", async () => {
   const hosts = imageHosts();
   const service = new ForgeService({ hosts, projects: fakeProjects() });
@@ -526,6 +544,7 @@ test("an image the item refers to is fetched through its source", async () => {
   assert.equal(hosts.calls.filter(([kind]) => kind === "detail").length, 1, "the detail cache answers the check");
 });
 
+// @covers forge-sources: Forge item images
 test("an image the item does not refer to, or on another origin, is refused before any source is asked", async () => {
   const hosts = imageHosts();
   const service = new ForgeService({ hosts, projects: fakeProjects() });
@@ -535,6 +554,7 @@ test("an image the item does not refer to, or on another origin, is refused befo
   assert.equal(images(hosts).length, 0);
 });
 
+// @covers forge-sources: Forge authority
 test("a project-bound client cannot fetch an image of another repository", async () => {
   const hosts = imageHosts();
   const projects = fakeProjects([project("A", [{ name: "origin", url: "git@git.example.net:acme/other.git" }])]);
@@ -557,6 +577,7 @@ test("the adapter answers forge.image with its bytes as the binary body", async 
   assert.deepEqual([...answer.body], [...PNG], "the bytes travel in the frame body, not the JSON header");
 });
 
+// @covers forge-sources: Forge source contribution and registration
 test("a source that serves no images answers not-found, a failing one unavailable", async () => {
   const hosts = imageHosts();
   const service = new ForgeService({ hosts, projects: fakeProjects() });
@@ -595,6 +616,7 @@ function bulkyPages(origin, owner, pageCount, perPage) {
   return pages;
 }
 
+// @covers forge-sources: Host forge service
 test("a merged page ends before its header exceeds the byte budget and paging returns every item once in order", async () => {
   const hosts = fakeHosts({
     pages: {
@@ -625,6 +647,7 @@ test("a merged page ends before its header exceeds the byte budget and paging re
     assert.ok(Date.parse(seen[i - 1].updatedAt) >= Date.parse(seen[i].updatedAt), `order breaks at ${i}`);
 });
 
+// @covers forge-sources: Host forge service
 test("an item larger than the budget comes back alone with a continuation", async () => {
   const huge = summary(GITEA, "acme", "app", 1, "2026-11-10T00:00:00Z", { title: "x".repeat(FORGE_PAGE_BUDGET_BYTES) });
   const next = summary(GITEA, "acme", "app", 2, "2026-11-09T00:00:00Z");

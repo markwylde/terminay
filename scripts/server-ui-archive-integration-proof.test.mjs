@@ -11,6 +11,7 @@ const [{ RemoteAccessService }, { runHost }] = await Promise.all([
   importWebRtcHost(),
 ])
 
+// @covers server-runtime-and-protocol: Server UI bundle distribution
 test('generic hosted-manager fixture installs the real server archive through one binary WebRTC exchange', async () => {
   const root = await mkdtemp(join(tmpdir(), 'terminay-real-archive-proof-'))
   const renderer = join(root, 'renderer')

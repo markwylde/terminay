@@ -21,6 +21,7 @@ function setup(t) {
 	return { root, clock, store: new BotMessageStore(root, clock) };
 }
 
+// @covers bot-message-log: A message search pages newest first
 test('search finds top-level messages and thread replies across every bot, newest first', (t) => {
 	const { store } = setup(t);
 	const rootA = store.post(botA, 'bot', 'Deployed the api', exec, 'a1');
@@ -56,6 +57,7 @@ test('search finds top-level messages and thread replies across every bot, newes
 	assert.equal(page.nextCursor, null);
 });
 
+// @covers bot-message-log: A message search returns posts only
 test('actions, deleted messages and cleared chats are not found', (t) => {
 	const { store } = setup(t);
 	store.recordActivity(botA, exec, {
@@ -73,6 +75,7 @@ test('actions, deleted messages and cleared chats are not found', (t) => {
 	);
 });
 
+// @covers bot-message-log: A message search result is a bounded snippet
 test('a long message gives a short snippet around the match', (t) => {
 	const { store } = setup(t);
 	const body = `${'a'.repeat(3000)} needle ${'b'.repeat(3000)}`;
@@ -100,6 +103,7 @@ test('snippets collapse whitespace and keep the match in view', () => {
 	);
 });
 
+// @covers bot-message-log: Message search cursors hold a snapshot of one search
 test('pages continue without repeats and leave out messages posted after the first page', (t) => {
 	const { store } = setup(t);
 	for (let i = 0; i < 30; i++)

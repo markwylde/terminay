@@ -89,6 +89,7 @@ test('a step moves within its track, never out of it', () => {
 	assert.deepEqual(moveBeforeInTrack(['p', { tracks: [['a'], ['b']] }, 'z'], 'z', 'a'), ['p', 'z', { tracks: [['a'], ['b']] }]);
 });
 
+// @covers terminal-workflows: The template outline sets dependencies
 test('steps are saved in outline order, a track before the next', () => {
 	assert.deepEqual(outlineKeys(['p', { tracks: [['c', 'c2'], ['s']] }, 'a']), ['p', 'c', 'c2', 's', 'a']);
 });
@@ -106,12 +107,14 @@ const partial = withSteps({ id: 't', name: 'T', description: '', category: '', o
 	step('pr', 'verify', 'e2e', 'docs'),
 ]);
 
+// @covers terminal-workflows: Dependencies the outline cannot show
 test('editing a prompt keeps a partial dependency', () => {
 	const edited = { ...partial, steps: partial.steps.map((item) => (item.key === 'e2e' ? { ...item, prompt: 'new' } : item)) };
 	const input = templateInput(edited);
 	assert.deepEqual(input.steps.find((item) => item.id === 'e2e').after, ['ui']);
 });
 
+// @covers terminal-workflows: The template outline sets dependencies
 test('changing the shape replaces it with what the outline implies', () => {
 	const outline = addAtEnd(partial.outline, 'ship');
 	const changed = {

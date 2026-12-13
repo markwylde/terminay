@@ -84,6 +84,22 @@ export class ServerTerminalInputQueue {
 		private readonly onNotice: (notice: TerminalInputNotice | null) => void = () => {},
 	) {}
 
+	/** Where input stands, without any of it: for a stalled panel's diagnostics. */
+	snapshot(): Record<string, unknown> {
+		return {
+			closed: this.closed,
+			role: this.role,
+			attached: this.attachment !== null,
+			generation: this.attachmentGeneration,
+			queuedBytes: this.queuedBytes,
+			items: this.items.length,
+			pumping: this.pumping,
+			overflowPaused: this.overflowPaused,
+			waitingForHydration: this.waitingForHydration,
+			notice: this.notice?.kind ?? null,
+		}
+	}
+
 	get isClosed(): boolean {
 		return this.closed
 	}

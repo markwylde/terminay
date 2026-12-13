@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import test from 'node:test'
+import { build } from 'esbuild'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { TerminayTerminalClient, WorkspaceClient } from '../packages/client-core/dist/index.js'
 
 function commandResult(result = {}) {
@@ -385,4 +390,65 @@ test('connected App plus paths do not synthesize project or terminal presentatio
   assert.doesNotMatch(app, /setTimeout\(\(\) => resolve\(addTerminal\(\{\}\)\)/u)
   assert.match(app, /for \(const session of Object\.values\(snapshot\.terminalSessions\)\)/u)
   assert.match(app, /workspace\.acceptServerTerminal\(\s*panel\.id,\s*session\.id,\s*panel\.title,\s*panel\.cwd,\s*session\.status,\s*\)/u)
+})
+
+// @covers terminal-workspace: Renderer does not invent terminal panel identity
+test('a created terminal whose server panel never arrives gets no local panel identity', async () => {
+  const directory = await mkdtemp(join(process.cwd(), '.terminal-creation-controller-test-'))
+  try {
+    const output = join(directory, 'controller.cjs')
+    await build({
+      entryPoints: ['src/workspace/useTerminalCreationController.ts'],
+      outfile: output,
+      bundle: true,
+      format: 'cjs',
+      platform: 'node',
+      external: ['react', 'react-dom', 'dockview-react'],
+      logLevel: 'silent',
+    })
+    const { useTerminalCreationController } = createRequire(import.meta.url)(output)
+
+    const added = []
+    const panels = []
+    const api = {
+      activePanel: undefined,
+      panels,
+      addPanel: (options) => {
+        added.push(options)
+        panels.push(options)
+      },
+    }
+    const errors = []
+    const created = []
+    let addTerminal
+    function Harness() {
+      addTerminal = useTerminalCreationController({
+        apiRef: { current: api },
+        createSession: async (request) => {
+          created.push(request)
+          return { sessionId: 'session-new' }
+        },
+        hydrateRecording() {},
+        onError: (message) => errors.push(message),
+        projectId: 'project-a',
+        recordNewTerminals: false,
+        sendInput: () => assert.fail('no input is sent'),
+        startRecording: async () => assert.fail('no recording starts'),
+        suppressInitialActivity() {},
+        // The authoritative projection never contains a panel for the session.
+        waitForCreatedTerminal: async () => false,
+      })
+      return null
+    }
+    renderToStaticMarkup(React.createElement(Harness))
+
+    const result = await addTerminal({})
+    assert.equal(result, null)
+    assert.deepEqual(created, [{ projectId: 'project-a' }])
+    assert.deepEqual(errors, ['Server did not publish a terminal panel for the created session.'])
+    assert.deepEqual(added, [], 'the renderer adds no panel of its own')
+    assert.deepEqual(panels, [])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })

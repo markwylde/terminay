@@ -124,6 +124,7 @@ async function waitUntilNativeWindowHasBusyTerminal(
 }
 
 test.describe('project tabs', () => {
+	// @covers workspace-and-project-tabs: Workspace views as native windows
 	test('dragging a project into a new window preserves its canonical project and terminal', async ({
 		electronApp,
 		mainWindow,
@@ -212,6 +213,7 @@ test.describe('project tabs', () => {
 		).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Tear-off is repeatable
 	test('a project dragged out and back in can be dragged out again', async ({
 		electronApp,
 		mainWindow,
@@ -405,6 +407,7 @@ test.describe('project tabs', () => {
 		]);
 	});
 
+	// @covers workspace-and-project-tabs: Tear-off is repeatable
 	test('a second project can be dragged out after the first', async ({
 		electronApp,
 		mainWindow,
@@ -587,6 +590,7 @@ test.describe('project tabs', () => {
 		).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Window closing and application shutdown
 	test('closing a busy torn-off project window leaves its sibling window alive', async ({
 		electronApp,
 		mainWindow,
@@ -655,6 +659,8 @@ test.describe('project tabs', () => {
 		await expectTerminalInputFocused(mainWindow);
 	});
 
+	// @covers workspace-and-project-tabs: Project tab editing surface
+	// @covers workspace-and-project-tabs: Project tab management
 	test('adds, edits, switches, and closes project tabs', async ({
 		createWorkspace,
 		electronApp,
@@ -720,6 +726,7 @@ test.describe('project tabs', () => {
 		);
 	});
 
+	// @covers workspace-and-project-tabs: Visually distinct default project colours
 	test('new project tabs do not reuse palette colours until the palette is exhausted', async ({
 		mainWindow,
 	}) => {
@@ -751,6 +758,8 @@ test.describe('project tabs', () => {
 		await expect(projectTabs).toHaveCount(21);
 	});
 
+	// @covers workspace-and-project-tabs: Project overflow switcher
+	// @covers workspace-and-project-tabs: Trailing chrome stays visible
 	test('the Local-matching project switcher keeps trailing chrome visible and activates overflowed projects', async ({
 		mainWindow,
 		electronApp,
@@ -853,6 +862,8 @@ test.describe('project tabs', () => {
 		).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Overflow layout accounts for the activity dot
+	// @covers workspace-and-project-tabs: Project switcher rows show the activity dot
 	test('project tab activity badges keep the overflow strip measured and reach the switcher rows', async ({
 		mainWindow,
 		electronApp,
@@ -991,6 +1002,7 @@ test.describe('project tabs', () => {
 		}
 	});
 
+	// @covers workspace-and-project-tabs: Reordering projects
 	test('reorders visible project tabs when one is dragged along the strip', async ({
 		mainWindow,
 	}) => {
@@ -1029,6 +1041,7 @@ test.describe('project tabs', () => {
 		).toHaveText(['Project 2', 'Project']);
 	});
 
+	// @covers workspace-and-project-tabs: Focus after creation
 	test('creating a project focuses its first start, and starting it focuses the new terminal', async ({
 		mainWindow,
 	}) => {
@@ -1049,6 +1062,7 @@ test.describe('project tabs', () => {
 		await expectTerminalInputFocused(mainWindow);
 	});
 
+	// @covers workspace-dashboard: The main window outlives its last project
 	test('closing the only project keeps the window open on Home', async ({
 		electronApp,
 		mainWindow,
@@ -1101,6 +1115,7 @@ test.describe('project tabs', () => {
 		await expectTerminalInputFocused(mainWindow);
 	});
 
+	// @covers workspace-and-project-tabs: New-project placement
 	test('the new-project control stays after the last project tab', async ({
 		mainWindow,
 	}) => {
@@ -1121,6 +1136,7 @@ test.describe('project tabs', () => {
 		expect(localBox.x - (addBox.x + addBox.width)).toBeGreaterThan(40);
 	});
 
+	// @covers workspace-and-project-tabs: Reordering projects
 	test('project switcher grips reorder projects', async ({
 		electronApp,
 		mainWindow,
@@ -1173,6 +1189,7 @@ test.describe('project tabs', () => {
 		await expect(menu).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Compact project editing survives the collapse
 	test('long-pressing a compact switcher project heading opens project editing', async ({
 		electronApp,
 		mainWindow,
@@ -1204,6 +1221,7 @@ test.describe('project tabs', () => {
 		await expect(switcher).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: Long-press editing from the switcher
 	test('long-pressing a project switcher row opens that project editor', async ({
 		electronApp,
 		mainWindow,

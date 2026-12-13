@@ -63,6 +63,7 @@ const runtime = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers extension-platform: Bot agent contribution
 test('API 3.5 accepts a bot-only manifest, with or without a device sign-in', () => {
 	assert.equal(EXTENSION_API_VERSION, '3.10.0');
 	assert.deepEqual(validateExtensionManifest(manifest), {
@@ -304,6 +305,7 @@ for (const [name, change, reason] of badDeclarations)
 		);
 	});
 
+// @covers extension-platform: Bot agent contribution
 test('manifest rejects a missing permission, namespace mismatch, duplicate id and empty contributions', () => {
 	const denied = validateExtensionManifest({ ...manifest, permissions: [] });
 	assert.ok(
@@ -379,6 +381,7 @@ test('all runtime results and model-only requests are closed and bounded', () =>
 		assert.equal(validateBotAgentLaunch(launch, contribution).ok, false);
 });
 
+// @covers extension-platform: Bot agent registration and runtime
 test('registrations enforce declarations, permission, duplicates, disposal and deactivation', async () => {
 	let context;
 	const harness = await createAgentExtensionHarness(

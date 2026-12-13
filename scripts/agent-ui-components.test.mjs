@@ -46,6 +46,7 @@ test.after(async () => {
 	await rm(testDirectory, { recursive: true, force: true });
 });
 
+// @covers agent-status-and-sidebar: Canonical agent states
 test('status indicator uses operational RAG semantics and hides idle by default', () => {
 	assert.equal(
 		renderToStaticMarkup(
@@ -114,6 +115,7 @@ test('dock tabs can distinguish fallback terminal activity from agent status', (
 	assert.match(markup, /aria-label="Terminal needs attention"/);
 });
 
+// @covers agent-status-and-sidebar: Agents pane presentation
 test('sidebar filters by project, nests subagents, and keeps unread separate from RAG color', () => {
 	const rootEntry = {
 		entryId: 'root-entry',

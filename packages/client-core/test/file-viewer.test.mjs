@@ -21,6 +21,7 @@ function capability(overrides = {}) {
   };
 }
 
+// @covers file-viewer: Published capability detection
 test("FileViewerClient consumes server-authorized capability metadata and resolves modes deterministically", async () => {
   const calls = [];
   const transport = {
@@ -194,6 +195,7 @@ test("FileViewerClient streams bounded large-text and binary ranges with resumab
   assert.deepEqual(calls.filter((call) => call.operation === "files.content-range").map((call) => call.payload.offset), [0, 3, 6, 7]);
 });
 
+// @covers file-viewer: Preview mode content types
 test("FileViewerClient exposes capped Markdown, image, and PDF preview assets as chunks", async () => {
   for (const [kind, contentType] of [["markdown", "text/markdown"], ["image", "image/png"], ["pdf", "application/pdf"]]) {
     const calls = [];

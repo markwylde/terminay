@@ -8,8 +8,9 @@ let fixture: SharedWebShellFixture
 test.describe.configure({ mode: 'default' });
 
 test.beforeAll(async () => { fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/mobile-dictation.html'] }) })
-test.afterAll(async () => { await fixture.close() })
+test.afterAll(async () => { await fixture?.close() })
 
+// @covers dictation: Recorder overlay and accessibility
 test('touch-mobile dictation renders state, provider error, cancel, and submit through named clients', async ({ browser }) => {
 	const context = await browser.newContext({
 		hasTouch: true,

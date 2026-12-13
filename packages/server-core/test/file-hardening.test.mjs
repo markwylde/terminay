@@ -73,6 +73,10 @@ function hardeningStorage() {
   };
 }
 
+// @covers file-explorer-and-folder-tabs: Server-side path scoping for filesystem operations
+// @covers file-viewer: Canonical path resolution fails closed
+// @covers file-viewer: File security boundaries
+// @covers server-runtime-and-protocol: Untrusted client input and path validation
 test("canonical resolver rejects symlink escape while accepting case aliases inside the project", async () => {
   const fixture = hardeningStorage();
   const resolver = new CanonicalProjectPathResolver("/project", fixture.storage);
@@ -80,6 +84,7 @@ test("canonical resolver rejects symlink escape while accepting case aliases ins
   await assert.rejects(() => resolver.resolve("alias", { requireFile: true }), (error) => error instanceof FileServiceError && error.code === "path_escape");
 });
 
+// @covers file-viewer: Canonical path resolution fails closed
 test("missing project roots fail closed for root and catalog operations", async () => {
   const fixture = hardeningStorage();
   const resolver = new CanonicalProjectPathResolver("/project", fixture.storage);
@@ -99,6 +104,7 @@ test("catalog ignore patterns apply to directory entries and recursive search", 
   assert.deepEqual(visible.results, []);
 });
 
+// @covers file-viewer: Atomic save on disk
 test("atomic save never mutates disk on failure and replaces once on success", async () => {
   const fixture = hardeningStorage();
   // The fixture's file.txt is the bytes it keeps outside its file map.

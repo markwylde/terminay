@@ -101,6 +101,8 @@ async function resize(
 }
 
 test.describe('Automations section', () => {
+	// @covers automations: Automations section
+	// @covers automations: Schedule trigger
 	test('creating a scheduled automation lists it in plain words with its next run', async ({
 		mainWindow,
 	}) => {
@@ -203,6 +205,7 @@ test.describe('Automations section', () => {
 		);
 	});
 
+	// @covers automations: Schedule trigger
 	test('the server’s refusal is shown beside the form', async ({
 		mainWindow,
 	}) => {
@@ -321,6 +324,8 @@ test.describe('Automations section', () => {
  * Runs need the server's executor. These start real runs of `echo`.
  */
 test.describe('Automation runs', () => {
+	// @covers automations: Automations section
+	// @covers automations: Run log
 	test('run now shows the output tail after the run terminal closes, and the overview leads back to it', async ({
 		mainWindow,
 	}) => {
@@ -367,6 +372,7 @@ test.describe('Automation runs', () => {
 		).toBeVisible();
 	});
 
+	// @covers automations: Prompt agent action
 	test('prompting an agent passes a multi-line prompt to the command untouched', async ({
 		mainWindow,
 	}) => {
@@ -399,6 +405,7 @@ test.describe('Automation runs', () => {
 		).toContainText(`[${prompt}]`);
 	});
 
+	// @covers automations: Run history controls
 	test('runs can be deleted and pruned, the prune form remembers its days, and keep history saves', async ({
 		mainWindow,
 	}) => {
@@ -483,6 +490,7 @@ test.describe('Automation runs', () => {
 		await expect(field(mainWindow, 'keep-history')).toHaveValue('7');
 	});
 
+	// @covers automations: Automation terminal space
 	test('a kept run terminal is shown in Automations and never as a project', async ({
 		mainWindow,
 	}) => {

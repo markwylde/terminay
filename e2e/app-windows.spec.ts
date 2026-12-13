@@ -136,6 +136,8 @@ async function settled(card: Locator): Promise<void> {
 		.toBe(true);
 }
 
+// @covers terminal-app-windows: Minimised windows are edge tabs in a rail
+// @covers terminal-app-windows: Window badges on terminal and project tabs
 test('an agent shows its own HTML in a window that minimises to an edge tab', async ({
 	mainWindow,
 	userDataDir,
@@ -355,6 +357,7 @@ test('a file attached to a window message is saved by the server and its path ty
 	expect(written[1]).toBe(0);
 });
 
+// @covers terminal-app-windows: A window is presented only over its own terminal
 test('a window that arrives while another project is in front stays with its own project', async ({
 	mainWindow,
 	userDataDir,
@@ -445,6 +448,7 @@ test('a window that arrives while another project is in front stays with its own
 	await expect(view(card).locator('#greeting')).toHaveText('Hello world');
 });
 
+// @covers terminal-app-windows: Sandboxed view isolation
 test('a hostile view cannot reach the workspace, navigate it, or issue host commands', async ({
 	mainWindow,
 	userDataDir,
@@ -500,6 +504,7 @@ test('a hostile view cannot reach the workspace, navigate it, or issue host comm
 	expect(mainWindow.url()).toBe(url);
 });
 
+// @covers terminal-app-windows: The rail resize follows the canonical grid rules
 test('a policy changed in Settings governs the next request, and the rail resizes the terminal once', async ({
 	mainWindow,
 	appHarness,
@@ -637,6 +642,7 @@ test('at phone width an open window is a sheet across the bottom', async ({
 	await expect.poll(async () => Math.round((await boxOf(sheet)).height)).toBe(34);
 });
 
+// @covers mcp-app-gateway: Connected MCP servers setting
 test('a connected server’s tool shows its MCP App in the calling terminal', async ({
 	mainWindow,
 	appHarness,

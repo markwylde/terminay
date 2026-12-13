@@ -22,6 +22,7 @@ test('a hidden status bar survives normalisation', () => {
 	assert.equal(normalizeTerminalSettings({ showStatusBar: false }).showStatusBar, false);
 });
 
+// @covers workspace-status-bar: Status bar visibility preference
 test('the status bar is hidden by default in compact chrome', () => {
 	assert.equal(defaultTerminalSettings.showStatusBarCompact, false);
 	assert.equal(normalizeTerminalSettings({}).showStatusBarCompact, false);
@@ -37,6 +38,7 @@ test('the status bar is hidden by default in compact chrome', () => {
 	);
 });
 
+// @covers workspace-status-bar: Status bar visibility preference
 test('status bar visibility is a device-local setting', () => {
 	const device = selectDeviceTerminalSettings({
 		...defaultTerminalSettings,
@@ -47,6 +49,7 @@ test('status bar visibility is a device-local setting', () => {
 	assert.equal(device.showStatusBarCompact, true);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Show Status Bar command
 test('Show status bar is a rebindable command with no default accelerator', () => {
 	assert.equal(defaultKeyboardShortcuts['toggle-status-bar'], '');
 	assert.ok(
@@ -91,6 +94,7 @@ test('host stats are a device-local setting shown under Appearance > Status bar'
 	assert.equal(interval?.max, 3600);
 });
 
+// @covers workspace-status-bar: The arrangement is kept per device
 test('the status bar arrangement is a device-local setting that defaults to the bar as it was', () => {
 	assert.deepEqual(defaultTerminalSettings.statusBarItems, {
 		bar: ['focused', 'host', 'pixel', 'remote'],

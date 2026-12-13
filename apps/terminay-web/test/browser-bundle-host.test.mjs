@@ -90,6 +90,7 @@ test('cache storage publishes archive metadata last and restores only the exact 
 	assert.equal(await store.current('https://other.example.test'), undefined);
 });
 
+// @covers server-runtime-and-protocol: Browser gating by declared contracts, not user agent
 test('the session bundle host never gates on browser brand or generated filenames', async () => {
 	const selected = fixture('any-output-name');
 	const host = createBrowserSessionBundleHost(new MemoryCacheStorage());
@@ -106,6 +107,7 @@ test('direct browser archives accept exact IPv4 and IPv6 loopback session origin
 	}
 });
 
+// @covers server-runtime-and-protocol: Bundle snapshot integrity and transfer
 test('tar extraction rejects traversal, links, duplicates, metadata drift, and every configured resource limit', () => {
 	const bundleId = 'archive_security_0001';
 	const metadata = JSON.stringify({ archiveFormatVersion: 1, bundleId, entryPath: 'index.html', applicationProtocolVersion: '1' });
@@ -120,6 +122,8 @@ test('tar extraction rejects traversal, links, duplicates, metadata drift, and e
 	assert.throws(() => extractTerminayArchive(tar([['terminay-bundle.json', metadata], ['a'.repeat(20), 'x'], ['index.html', 'ok']]), { maxPathBytes: 10 }), /unsafe/u);
 });
 
+// @covers connections-and-client-hosts: Bundle content stays out of the manager origin
+// @covers server-runtime-and-protocol: Bundle acquisition per host
 test('the browser installs only the primary session origin bundle and never binds it to a server', async () => {
 	const store = new MemoryBrowserBundleStore();
 	const host = new BrowserSessionBundleHost({ store });

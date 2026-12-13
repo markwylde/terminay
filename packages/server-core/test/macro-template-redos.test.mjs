@@ -83,6 +83,7 @@ test("a backslash always starts an escape pair in a condition literal", () => {
   assert.throws(() => renderMacroTemplate("<% if (x === 'a\\\\'b') { %>yes<% } %>", { x: "a\\\\'b" }), /template condition is not allowed on the server/);
 });
 
+// @covers macros: Template rendering is a data-only subset
 test("escaped quotes, backslashes and newlines in condition literals compare as before", () => {
   assert.equal(renderMacroTemplate("<% if (x === 'it\\'s') { %>yes<% } %>", { x: "it's" }), "yes");
   assert.equal(renderMacroTemplate('<% if (x === "say \\"hi\\"") { %>yes<% } %>', { x: 'say "hi"' }), "yes");
@@ -90,6 +91,7 @@ test("escaped quotes, backslashes and newlines in condition literals compare as 
   assert.equal(renderMacroTemplate("<% if (x === 'a\\\nb') { %>yes<% } else { %>no<% } %>", { x: "a\\\nb" }), "yes");
 });
 
+// @covers macros: Eta template syntax for type steps
 test("tag whitespace-control and output markers are read as before", () => {
   const values = { name: "Ada", on: true };
   assert.equal(renderMacroTemplate("[<%= name %>]", values), "[Ada]");
@@ -101,6 +103,7 @@ test("tag whitespace-control and output markers are read as before", () => {
   assert.equal(renderMacroTemplate("[<%\n  if (on === false) {\n%>y<%} else {%>n<%}%>]", values), "[n]");
 });
 
+// @covers macros: Eta template syntax for type steps
 test("placeholders and empty braces render as before", () => {
   const values = { Name: "Ada", Delay: 3 };
   assert.equal(renderMacroTemplate("{{ Name }}/{Name}/{  Delay }", values), "Ada/Ada/3");

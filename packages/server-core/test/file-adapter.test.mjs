@@ -38,6 +38,7 @@ function projectContext(projectId = "project-a") {
 
 const auth = (scope, projectId = "project-a", serverId = "server-a") => ({ serverId, projectId, scope });
 
+// @covers file-viewer: File adapter identity binding
 test("file adapter binds metadata, ranged text, edit, atomic save, reload, and keep-local to one project session", async () => {
   const project = projectContext();
   const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context }, maxRangeBytes: 8 });
@@ -78,6 +79,7 @@ test("file adapter binds metadata, ranged text, edit, atomic save, reload, and k
   assert.equal((await adapter.keepLocal({ authorization: auth("write"), sessionId: opened.sessionId })).ok, true);
 });
 
+// @covers file-viewer: Environment-scoped file identity
 test("file adapter rejects traversal, cross-project/server/session identities, and stale canonical replacements", async () => {
   const project = projectContext();
   const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context } });
@@ -91,6 +93,7 @@ test("file adapter rejects traversal, cross-project/server/session identities, a
   await assert.rejects(() => adapter.metadata({ authorization: auth("read"), sessionId: opened.sessionId }), (error) => error instanceof FileServiceError && (error.code === "revision_conflict" || error.code === "path_missing"));
 });
 
+// @covers server-runtime-and-protocol: File-sized text in a command travels in the frame body
 test("file adapter exposes bounded JSON handlers and keeps edit bytes in the protocol body", async () => {
   const project = projectContext();
   const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context }, maxRangeBytes: 5 });

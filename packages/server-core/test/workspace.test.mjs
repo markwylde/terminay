@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { assertJsonValue } from "@terminay/protocol";
 import { WORKSPACE_SCHEMA_VERSION, WorkspaceStore, canonicalizeWorkspaceState, createInitialWorkspace, defaultWorkspaceSidebarState, migrateWorkspaceState, validateWorkspace } from "../dist/index.js";
 
+// @covers server-owned-workspace-state: Canonical model ownership and client role
+// @covers server-owned-workspace-state: Snapshot, revision, and named commands
 test("workspace store creates, moves, and atomically commits canonical objects", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const view = store.state.viewOrder[0];
@@ -26,6 +28,7 @@ test("workspace store creates, moves, and atomically commits canonical objects",
   validateWorkspace(store.state);
 });
 
+// @covers server-owned-workspace-state: Idempotency, rebase, and conflicts
 test("workspace store rejects stale and cross-scope mutations, and replays duplicate ids", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const view = store.state.viewOrder[0];
@@ -81,6 +84,7 @@ test("sidebar width is the device's: a stored width is dropped and a width patch
   assert.equal(store.state.revision, before);
 });
 
+// @covers server-owned-workspace-state: Disconnect and restart lifecycle
 test("restart recovery marks running sessions interrupted without changing identity", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const snapshot = store.state;
@@ -97,6 +101,8 @@ test("restart recovery marks running sessions interrupted without changing ident
   assert.equal(interrupted.revision, 2);
 });
 
+// @covers server-owned-workspace-state: Terminal session identity is immutable and server-issued
+// @covers workspace-and-project-tabs: Session continuity across moves
 test("terminal session identity survives panel creation and project moves", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const viewId = store.state.viewOrder[0];
@@ -113,6 +119,7 @@ test("terminal session identity survives panel creation and project moves", () =
   assert.deepEqual(store.state.terminalSessions["session-a"].launch, launch);
 });
 
+// @covers server-owned-workspace-state: Disconnect and restart lifecycle
 test("PTY exit marks the canonical workspace session exited", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const viewId = store.state.viewOrder[0];
@@ -185,6 +192,7 @@ test("empty project and view selections remain valid JSON after final removals",
   assertJsonValue(store.state);
 });
 
+// @covers workspace-and-project-tabs: Absent active selection remains a valid snapshot
 test("moving the final panel omits the empty source project's active selection", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const viewId = store.state.viewOrder[0];
@@ -199,6 +207,7 @@ test("moving the final panel omits the empty source project's active selection",
   assertJsonValue(store.state);
 });
 
+// @covers server-owned-workspace-state: Idempotency, rebase, and conflicts
 test("two client command streams get one ordered commit and one explicit stale conflict", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const defaultView = store.state.viewOrder[0];
@@ -211,6 +220,7 @@ test("two client command streams get one ordered commit and one explicit stale c
   assert.equal(store.state.revision, 2);
 });
 
+// @covers server-owned-workspace-state: Recoverable path errors and migration safety
 test("v0 workspace snapshots migrate idempotently without terminal content", () => {
   const migrated = migrateWorkspaceState({ schemaVersion: 0, serverId: "server-a", projects: { "project-a": { root: "/tmp/a", name: "A", output: "must-not-copy" } } }, "fallback");
   assert.equal(migrated.schemaVersion, WORKSPACE_SCHEMA_VERSION);
@@ -240,6 +250,7 @@ test("a record carrying a removed environment field is rejected as unknown", () 
   assert.throws(() => validateWorkspace({ ...state, terminalSessions: { ...state.terminalSessions, "session-a": { ...state.terminalSessions["session-a"], projectEnvironmentId: "ssh:forged" } } }), /unknown field: projectEnvironmentId/);
 });
 
+// @covers server-owned-workspace-state: Excluded from the persistence contract
 test("canonical persistence strips transient renderer fields and terminal content", () => {
   const initial = createInitialWorkspace("server-a");
   const viewId = initial.viewOrder[0];
@@ -261,6 +272,7 @@ test("canonical persistence strips transient renderer fields and terminal conten
   validateWorkspace(canonical);
 });
 
+// @covers server-owned-workspace-state: Server-derived default project names
 test("project creation assigns unique default names and reuses freed numbers", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const view = store.state.viewOrder[0];
@@ -278,6 +290,7 @@ test("project creation assigns unique default names and reuses freed numbers", (
   assert.equal(new Set(names).size, names.length, `Expected unique names, got ${names.join(", ")}.`);
 });
 
+// @covers workspace-and-project-tabs: Unique default project names
 test("ten successive creations produce ten distinct default names", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const view = store.state.viewOrder[0];
@@ -300,6 +313,7 @@ test("the seeded default project holds the first number", () => {
   assert.equal(store.state.projects["p2"].name, "Project 3");
 });
 
+// @covers server-owned-workspace-state: Server-derived default project names
 test("supplied project names are stored as given and non-numeric names reserve nothing", () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-a"));
   const view = store.state.viewOrder[0];

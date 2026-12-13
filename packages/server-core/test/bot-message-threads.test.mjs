@@ -17,6 +17,7 @@ function setup(t) {
 const types = (store, cursor) =>
 	store.events(bot, cursor, 25).items.map((e) => [e.type, e.subjectId]);
 
+// @covers bot-message-log: Message threads
 test('a reply is stored in its root thread and stays out of the main stream', (t) => {
 	const { store } = setup(t);
 	const root = store.post(bot, 'bot', 'Deployed', exec, 'root');
@@ -46,6 +47,7 @@ test('a reply is stored in its root thread and stays out of the main stream', (t
 	assert.equal(store.get(bot, reply.id).thread, undefined);
 });
 
+// @covers bot-message-log: Message threads
 test('a reply to a reply joins the root thread; unknown, deleted and foreign roots are refused', (t) => {
 	const { store } = setup(t);
 	const root = store.post(bot, 'user', 'Root', null, 'root');
@@ -103,6 +105,7 @@ test('a retried reply whose upload tokens were consumed returns the original', (
 	);
 });
 
+// @covers bot-message-log: Thread reads and events
 test('thread lists page with scope-bound cursors and search spans replies', (t) => {
 	const { store } = setup(t);
 	const m = store.post(bot, 'user', 'M', null, 'm'),
@@ -202,6 +205,7 @@ test('deleting a reply keeps the thread; deleting a root deletes it with its att
 	assert.equal(existsSync(join(root, bot, 'attachments', image.id)), false);
 });
 
+// @covers bot-message-log: Thread notifications
 test('a bot reply raises the notification and deleting its thread removes it', (t) => {
 	const { store } = setup(t);
 	const m = store.post(bot, 'user', 'M', null, 'm');

@@ -29,6 +29,8 @@ const INHERITED_TOKEN = 'tc_inherited';
 // The standalone server composes the same Terminay MCP host as Desktop
 // (ADR-0108): its terminals get the control socket and a capability, and an
 // agent in one of them reaches the server's MCP tools through the stdio entry.
+// @covers mcp-server: Server ownership of the MCP surface
+// @covers mcp-server: MCP product outcomes
 test('a standalone server terminal reaches Terminay MCP', {
 	skip: process.platform === 'win32',
 }, async (t) => {
@@ -127,6 +129,7 @@ test('a standalone server terminal reaches Terminay MCP', {
 // The permission policy and reach are the server's, as on Desktop: Ask First
 // waits for a person, Never Allow refuses, and what is outside a project
 // terminal's reach is refused before any prompt.
+// @covers mcp-permissions: Every server enforces the permission policy
 test('a standalone server applies the Terminay MCP permission policy', {
 	skip: process.platform === 'win32',
 }, async (t) => {
@@ -187,6 +190,7 @@ test('a standalone server applies the Terminay MCP permission policy', {
 	}
 });
 
+// @covers mcp-server: Server ownership of the MCP surface
 test('a standalone server with Terminay MCP off gives its terminals no capability', {
 	skip: process.platform === 'win32',
 }, async (t) => {

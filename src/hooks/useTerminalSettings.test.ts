@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServerTerminalSettingsClient } from './useTerminalSettings.ts';
 
+// @covers settings-shortcuts-and-desktop-integration: Server settings client boundary
 test('canonical settings client reads, writes, and observes only selected-server state', async () => {
 	const listeners = new Set<(state: unknown) => void>();
 	const calls: string[] = [];

@@ -120,6 +120,7 @@ test('a change event with its record advances the projection without a query', a
 	store.close()
 })
 
+// @covers server-owned-workspace-state: Unchanged objects keep their identity in a client projection
 test('every object a change left alone is the same object afterwards', async () => {
 	const before = state(1)
 	const after = state(2, ['panel-a1', 'panel-a2'], { 'panel-a1': 'api' })
@@ -141,6 +142,7 @@ test('every object a change left alone is the same object afterwards', async () 
 	store.close()
 })
 
+// @covers server-owned-workspace-state: A client applies change records in order
 test('a record that starts from a later revision is a missed change: nothing is applied and a delta is requested', async () => {
 	const one = state(1)
 	const two = state(2, ['panel-a1', 'panel-a2'], { 'panel-a1': 'api' })
@@ -164,6 +166,7 @@ test('a record that starts from a later revision is a missed change: nothing is 
 	store.close()
 })
 
+// @covers server-owned-workspace-state: A client applies change records in order
 test('a record for a revision already reached is ignored', async () => {
 	const one = state(1)
 	const two = state(2, ['panel-a1', 'panel-a2'], { 'panel-a1': 'api' })
@@ -249,6 +252,7 @@ test('an event without a record, from a server that sends none, is answered with
 	store.close()
 })
 
+// @covers server-owned-workspace-state: Unchanged objects keep their identity in a client projection
 test('a snapshot after a resync keeps every object that did not change while away', async () => {
 	const one = state(1)
 	const later = state(9, ['panel-a1', 'panel-a2'], { 'panel-b1': 'db' })
@@ -280,6 +284,7 @@ test('a records delta whose history is gone carries a state, which is shared the
 	assert.equal(next.projects, one.projects)
 })
 
+// @covers server-owned-workspace-state: Presentation work follows the change
 test('a selection hears only changes to what it selects', async () => {
 	const one = state(1)
 	const two = state(2, ['panel-a1', 'panel-a2'], { 'panel-a1': 'api' })

@@ -64,6 +64,7 @@ function fixture(options = {}) {
   return { composition, workspace, pty, create, panelOf, host, linked, plain, general: workspace.state.projects["project-a"].folderIds[0] };
 }
 
+// @covers project-folders: A folder has a root chosen by the server
 test("a terminal created in a folder lands in that folder and starts in its root", async () => {
   const { composition, workspace, pty, create, panelOf, linked, plain, general } = fixture();
   try {

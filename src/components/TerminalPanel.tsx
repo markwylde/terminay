@@ -2209,6 +2209,20 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				} else {
 					serverInputQueue.handoff();
 				}
+				// The panel's input state, by session, for a stalled panel's
+				// diagnostics: counts and states only, never what was typed.
+				{
+					const target = window as Window & {
+						__terminayInputQueues?: Record<string, () => unknown>;
+					};
+					target.__terminayInputQueues ??= {};
+					target.__terminayInputQueues[sessionId] = () => ({
+						...serverInputQueue?.snapshot(),
+						binding: activeBinding !== null,
+						presentationRole: latestPresentation?.role ?? null,
+						presentationRevision: latestPresentation?.revision ?? null,
+					});
+				}
 				cancelTerminalPasteRef.current = () => serverInputQueue?.cancelPaste();
 				resumeTerminalInputRef.current = () => serverInputQueue?.resumeInput() ?? false;
 				const attachmentClient = client ?? currentAttachClient;

@@ -60,6 +60,7 @@ const reviews = () =>
     ],
   });
 
+// @covers terminal-workflows: Steps given without dependencies run in order
 test("steps given without after run one after another; an empty after waits on nothing", () => {
   const chain = validateWorkflowInput({ name: "Chain", steps: [step("A"), step("B"), step("C"), step("D")] });
   chain.steps.forEach((item, index) => {
@@ -71,6 +72,7 @@ test("steps given without after run one after another; an empty after waits on n
   assert.equal(readyStepIds(workflow).length, 3);
 });
 
+// @covers terminal-workflows: Step dependencies
 test("after names earlier steps by request id, and the server assigns every id", () => {
   const content = reviews();
   const [propose, codex, spec, amend] = content.steps;
@@ -80,6 +82,7 @@ test("after names earlier steps by request id, and the server assigns every id",
   assert.deepEqual(amend.after, [codex.id, spec.id]);
 });
 
+// @covers terminal-workflows: Step dependencies
 test("a later, unknown, self or repeated dependency is refused naming the step", () => {
   const refuse = (steps, at) => assert.throws(() => validateWorkflowInput({ name: "Bad", steps }), stepNamed(at));
   refuse([step("A", { id: "a", after: ["b"] }), step("B", { id: "b" })], 1);
@@ -126,6 +129,7 @@ test("long request ids count against the serialized bound", () => {
   assert.ok(serializedWorkflowSize(accepted) <= limit);
 });
 
+// @covers terminal-workflows: Step dependencies
 test("starting is blocked until dependencies settle; a step under way can always report and finish", () => {
   const workflow = instantiateWorkflow(reviews(), null, 0);
   const [p, c, s, a] = workflow.steps.map((item) => item.id);
@@ -150,6 +154,7 @@ test("starting is blocked until dependencies settle; a step under way can always
   assert.equal(current.steps[3].note, "again");
 });
 
+// @covers terminal-workflows: The resume point
 test("the resume point is the first active step, else the first ready step, else the first unsettled", () => {
   assert.equal(resumeStepId(workflowOf([["a", "failed"], ["b", "running"]])), "b");
   assert.equal(resumeStepId(workflowOf([["a", "done"], ["b", "done"], ["c", "failed"]])), "c");

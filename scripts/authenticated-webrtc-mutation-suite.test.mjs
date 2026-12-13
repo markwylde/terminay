@@ -62,6 +62,7 @@ function tweak(proof, field, value) {
 	};
 }
 
+// @covers remote-access: Server-authenticated transport transcript
 test('every independent signed-field mutation fails closed', async () => {
 	const honest = await vectorProof('pairing');
 	const mutations = [

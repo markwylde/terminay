@@ -43,6 +43,7 @@ for (const isMac of [true, false]) {
   }
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Recorded keyboard shortcuts fire on their exact keys
 test('macOS: Cmd+Ctrl+K is recorded as CmdOrCtrl+Ctrl+K and fires its command', () => {
   const event = keyEvent('k', { metaKey: true, ctrlKey: true })
   assert.equal(acceleratorFromKeyboardEvent(event, true), 'CmdOrCtrl+Ctrl+K')
@@ -52,6 +53,7 @@ test('macOS: Cmd+Ctrl+K is recorded as CmdOrCtrl+Ctrl+K and fires its command', 
   )
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Recorded keyboard shortcuts fire on their exact keys
 test('Windows/Linux: Ctrl+Meta+K is recorded as CmdOrCtrl+Meta+K and fires its command', () => {
   const event = keyEvent('k', { metaKey: true, ctrlKey: true })
   assert.equal(acceleratorFromKeyboardEvent(event, false), 'CmdOrCtrl+Meta+K')
@@ -61,6 +63,7 @@ test('Windows/Linux: Ctrl+Meta+K is recorded as CmdOrCtrl+Meta+K and fires its c
   )
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Recorded keyboard shortcuts fire on their exact keys
 test('an extra or missing modifier stops a shortcut from firing', () => {
   // macOS
   assert.equal(eventMatchesAccelerator(keyEvent('k', { metaKey: true, ctrlKey: true }), 'CmdOrCtrl+K', true), false)
@@ -122,6 +125,7 @@ test('named keys match the way the recorder writes them', () => {
   assert.equal(eventMatchesAccelerator(keyEvent('Enter', { metaKey: true }), 'CmdOrCtrl+Return', true), true)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Command+Q stays reserved on macOS
 test('Command+Q is reserved on macOS however it is written', () => {
   for (const accelerator of ['CmdOrCtrl+Q', 'Meta+Q', 'CmdOrCtrl+Meta+Q', 'cmd+q', 'Super+Q']) {
     assert.equal(isReservedSystemAccelerator(accelerator, true), true, accelerator)
@@ -154,6 +158,7 @@ function codeEvent(key: string, code: string, modifiers: Modifiers = {}) {
   return { ...keyEvent(key, modifiers), code }
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Shifted symbol shortcuts fire on their key position
 test('default split shortcuts fire when Shift turns - into _ and \\ into |', () => {
   const macHorizontal = codeEvent('_', 'Minus', { metaKey: true, shiftKey: true })
   const macVertical = codeEvent('|', 'Backslash', { metaKey: true, shiftKey: true })

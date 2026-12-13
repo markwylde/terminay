@@ -14,6 +14,7 @@ const PAGES = [
 	'/e2e/fixtures/shared-route-editor-surface.html',
 ] as const;
 
+// @covers pull-request-ci: Browser-shell fixture pages are ready before the first navigation
 test('a fresh fixture is ready before its first navigation', {
 	tag: '@heavy',
 }, async ({ page }) => {
@@ -49,7 +50,7 @@ test('a fresh fixture is ready before its first navigation', {
 				`modules compiled during the first load of ${fixturePage}`,
 			).toEqual([]);
 		} finally {
-			await fixture.close();
+			await fixture?.close();
 		}
 	}
 });

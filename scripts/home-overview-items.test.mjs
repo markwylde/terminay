@@ -135,6 +135,7 @@ const terminals = {
 	],
 };
 
+// @covers workspace-dashboard: Needs you widget
 test('Needs you lists agents, bot sessions, and workflow inputs oldest first, then failures', () => {
 	const overview = buildHomeOverview({
 		sources: [
@@ -184,6 +185,7 @@ test('Needs you lists agents, bot sessions, and workflow inputs oldest first, th
 	assert.equal(items[3].workflow.sessionId, 's4');
 });
 
+// @covers workspace-dashboard: Workflows widget
 test('workflows rank alert, running, other unfinished, then finished newest first', () => {
 	const overview = buildHomeOverview({
 		sources: [
@@ -252,6 +254,7 @@ test('an unrestorable workflow is listed as an alert', () => {
 	);
 });
 
+// @covers workspace-dashboard: Pull requests widget
 test('pull requests: one row per folder, open and draft only, failing first', () => {
 	const facts = (state, checks) => ({
 		pullRequest: { number: 7, title: `PR ${state}`, state },
@@ -365,6 +368,7 @@ test('bots lead with those that need the user and expose the soonest trigger', (
 	assert.equal(overview.bots.nextTrigger?.nextTrigger.name, 'Hourly');
 });
 
+// @covers terminay-bots: Ranked bot lists break ties by the server's order
 test("bots of equal activity keep the server's bot order", () => {
 	const overview = buildHomeOverview({
 		sources: [source()],
@@ -421,6 +425,7 @@ test('remember executions stay out of Needs you, the bot cards and bot sessions'
 	);
 });
 
+// @covers workspace-dashboard: Run history widget
 test('run success rate counts succeeded over succeeded, failed, and timed out', () => {
 	const outcomes = [
 		...Array(26).fill('success'),
@@ -457,6 +462,7 @@ test('run success rate counts succeeded over succeeded, failed, and timed out', 
 	assert.equal(Math.round((history.successRate ?? 0) * 100), 93);
 });
 
+// @covers workspace-dashboard: Run history widget
 test('no finished runs, no rate', () => {
 	const overview = buildHomeOverview({ sources: [source()] });
 	assert.equal(overview.automations.history.successRate, undefined);

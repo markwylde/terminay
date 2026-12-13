@@ -50,6 +50,7 @@ async function wide(electronApp: import('@playwright/test').ElectronApplication)
 	});
 }
 
+// @covers design-system: Menus and choices are one shape with their button
 test('the header notifications and connection menus bleed into their buttons', async ({
 	electronApp,
 	mainWindow,
@@ -113,6 +114,7 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
 });
 
+// @covers design-system: The popup is a shared part
 test('a header popover keeps Tab inside, lets chords through, and gives way to another', async ({
 	electronApp,
 	mainWindow,

@@ -21,6 +21,7 @@ const bootstrap = Object.freeze({
   pairingToken: 'token-a',
 })
 
+// @covers connections-and-client-hosts: Desktop connection persistence
 test('enrollment stores exactly one origin-bound device identity and keeps its ticket transient', async () => {
   const calls = []
   const stored = []
@@ -82,6 +83,8 @@ test('enrollment rejects a non-canonical origin before allocating a key or conta
   }
 })
 
+// @covers connections-and-client-hosts: Desktop enrollment is a closed host action
+// @covers remote-access: Host approval with a match code
 test('an authenticated lane parks enrollment, shows the match code, and completes only on approval', async () => {
   const { generateKeyPairSync } = await import('node:crypto')
   const { deriveMatchCode } = await import('../packages/protocol/dist/index.js')
@@ -139,6 +142,7 @@ test('an authenticated lane parks enrollment, shows the match code, and complete
   }), /cannot wait for pairing approval/u)
 })
 
+// @covers remote-access: Reconnect sequence
 test('reconnect signs the server challenge then exchanges it for one connection ticket', async () => {
   const calls = []
   const authenticated = await authenticateDevice({

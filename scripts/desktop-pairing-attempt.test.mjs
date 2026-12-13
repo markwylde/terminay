@@ -85,6 +85,7 @@ function deferred() {
 	return { promise, reject, resolve };
 }
 
+// @covers connections-and-client-hosts: Desktop enrollment is a closed host action
 test('a successful attempt saves the profile before reconnecting and reports each phase once', async () => {
 	const { log, run } = attempt();
 	await run;
@@ -98,6 +99,7 @@ test('a successful attempt saves the profile before reconnecting and reports eac
 	]);
 });
 
+// @covers connections-and-client-hosts: Desktop pairing presents actionable progress and failures
 test('the enrolled profile stays saved when the first reconnect fails, and the loss is reported once', async () => {
 	const { log, run } = attempt({
 		connect: async (_profile, hooks) => {
@@ -204,6 +206,7 @@ test('a connection lost after the workspace mounted is reported once and never u
 	]);
 });
 
+// @covers connections-and-client-hosts: Desktop pairing presents actionable progress and failures
 test('cancelling while waiting for approval rejects the attempt and saves nothing', async () => {
 	const { controller, log, run } = attempt({
 		enroll: (hooks) =>
@@ -380,6 +383,7 @@ function renderStatus(props) {
 	);
 }
 
+// @covers connections-and-client-hosts: Desktop pairing presents actionable progress and failures
 test('the pairing status shows one accurate step at a time', () => {
 	assert.equal(renderStatus({}), '');
 	assert.match(renderStatus({ busy: true }), /Contacting the server/u);
@@ -459,6 +463,7 @@ test('connection errors reach the user without Electron or error-class wrappers'
 	);
 });
 
+// @covers remote-access: Desktop observes transport loss after connection establishment
 test('only a required lane closing after it opened ends an established connection', () => {
 	assert.equal(requiredLaneClosed('api', 'closed', true), false);
 	assert.equal(requiredLaneClosed('asset', 'closed', true), false);

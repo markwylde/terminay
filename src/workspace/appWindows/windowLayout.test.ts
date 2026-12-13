@@ -11,6 +11,7 @@ import {
 const open = (id: string, contentHeight?: number): LayoutWindow => ({ id, state: 'open', tabWidth: 150, ...(contentHeight === undefined ? {} : { contentHeight }) });
 const tab = (id: string, extra: Partial<LayoutWindow> = {}): LayoutWindow => ({ id, state: 'minimised', tabWidth: 150, ...extra });
 
+// @covers terminal-app-windows: Open window placement
 test('short content on a desktop pane: bottom-left, 440 wide, sized to its content, no rail', () => {
 	const layout = layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [open('a', 240)] });
 	assert.equal(layout.narrow, false);
@@ -22,6 +23,7 @@ test('short content on a desktop pane: bottom-left, 440 wide, sized to its conte
 	assert.equal(placed.bodyMaxHeight, 388);
 });
 
+// @covers terminal-app-windows: Open window placement
 test('tall content is capped at 60% of the pane and scrolls inside', () => {
 	const [placed] = layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [open('a', 5000)] }).windows;
 	assert.equal(placed.rect.height, 420);
@@ -54,6 +56,7 @@ test('a narrow desktop pane never makes a window wider than the pane', () => {
 	assert.ok(tight.rect.x + tight.rect.width <= 560 - 12);
 });
 
+// @covers terminal-app-windows: Minimised windows are edge tabs in a rail
 test('minimising the only window shows a tab on the bottom edge and a rail under the terminal', () => {
 	const layout = layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [tab('a')] });
 	assert.equal(layout.railHeight, railHeightFor(false));
@@ -129,6 +132,7 @@ test('a moved window may run off the right and bottom, but its title bar stays i
 	assert.deepEqual([place(-500, -500).x, place(-500, -500).y], [0, 0]);
 });
 
+// @covers terminal-app-windows: A floating window is moved and resized by the user
 test('a moved window keeps its title bar above the rail', () => {
 	const layout = layoutAppWindows({
 		paneWidth: 1250,

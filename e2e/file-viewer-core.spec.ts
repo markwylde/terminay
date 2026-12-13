@@ -1,6 +1,8 @@
 import { expect, test } from './fixtures'
 import { activateDockTab, fileExplorerItem, openFileExplorer, selectFileView, setMonacoValue, setProjectRoot } from './support/ui'
 
+// @covers file-viewer: Opening files and folders
+// @covers workspace-status-bar: Focused file summary
 test('file viewer edits and saves text files without duplicating tabs', async ({
   appHarness,
   createWorkspace,
@@ -43,6 +45,7 @@ test('file viewer edits and saves text files without duplicating tabs', async ({
   await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(1)
 })
 
+// @covers file-viewer: Initial load failure surface
 test('file viewer replaces an out-of-scope loading failure with a retryable error', async ({
   createWorkspace,
   mainWindow,
@@ -66,6 +69,7 @@ test('file viewer replaces an out-of-scope loading failure with a retryable erro
   await expect(mainWindow.locator('.file-panel--loading')).toHaveCount(0)
 })
 
+// @covers file-viewer: HEX mode
 test('HEX edits share dirty state and survive Text mode switches', async ({
   appHarness,
   createWorkspace,
@@ -173,6 +177,7 @@ test('yaml and yml files are highlighted in preview and text modes', async ({ cr
   await expect.poll(() => getActiveMonacoLanguage(mainWindow)).toBe('yaml')
 })
 
+// @covers file-viewer: HEX mode
 test('binary files fall back to hex when preview is unavailable', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-binary',
@@ -249,6 +254,7 @@ test('a file opened for a diff it does not have opens in its default view', asyn
   await expect(mainWindow.getByRole('tab', { name: 'Diff', exact: true })).toHaveAttribute('title', /Git/)
 })
 
+// @covers file-viewer: Default view by file type
 test('custom extension defaults choose the first file viewer tab', async ({ appHarness, createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-custom-extension-default',

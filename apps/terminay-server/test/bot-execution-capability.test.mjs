@@ -23,6 +23,8 @@ const OTHER_RUN = "76543210fedcba9876543210"
 
 const tokens = () => { let n = 0; return () => `token-${++n}` }
 
+// @covers mcp-server: Bot execution capability
+// @covers mcp-server: Capability token scope and lifecycle
 test("a bot execution capability has workspace reach, no terminal, and is never saved", () => {
   const store = new ControlCapabilityStore({ tokenFactory: tokens() })
   const lease = store.mintBot(BOT, RUN)
@@ -110,6 +112,7 @@ function gated(policies) {
 
 const op = (name, params = {}) => ({ id: `${name}-1`, version: CONTROL_PROTOCOL_VERSION, op: name, params })
 
+// @covers mcp-permissions: Bot execution callers do not prompt
 test("Ask permission runs at once for a bot, with no approval, and Never allow still refuses", async () => {
   const { dispatch, approvals, calls, authorizeCalls } = gated({ terminalsManage: "ask", automationsManage: "deny" })
   assert.deepEqual(

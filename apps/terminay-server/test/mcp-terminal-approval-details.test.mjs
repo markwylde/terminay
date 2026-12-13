@@ -237,6 +237,7 @@ async function promptFor(approvals, env, op, params) {
 	};
 }
 
+// @covers mcp-permissions: Terminal write approval details
 test('write_terminal asks with the keys it would press, not only Submit', async () => {
 	await withAskingHost(async ({ approvals, env }) => {
 		const prompt = await promptFor(approvals, env, 'write_terminal', {
@@ -281,6 +282,7 @@ test('write_terminal asks with the keys it would press, not only Submit', async 
 	});
 });
 
+// @covers mcp-permissions: Malformed terminal writes and opens are refused before asking
 test('a malformed write or open is refused before anyone is asked', async () => {
 	await withAskingHost(async ({ approvals, env }) => {
 		for (const [op, params] of [
@@ -302,6 +304,7 @@ test('a malformed write or open is refused before anyone is asked', async () => 
 	});
 });
 
+// @covers mcp-permissions: Terminal open approval details
 test('open_terminal asks with the shell profile and project it would use', async () => {
 	await withAskingHost(
 		async ({ approvals, env }) => {
@@ -350,6 +353,7 @@ test('open_terminal asks with the shell profile and project it would use', async
 	);
 });
 
+// @covers mcp-permissions: Terminal open approval details
 test('open_terminal with no profile or project names the defaults it would use', async () => {
 	// Project reach opens in the caller's own project.
 	await withAskingHost(async ({ approvals, env }) => {
@@ -400,6 +404,7 @@ test('open_terminal with no profile or project names the defaults it would use',
 	);
 });
 
+// @covers mcp-permissions: Terminal write text names the keys it presses
 test('a write whose text carries line breaks or control characters says they press keys', async () => {
 	await withAskingHost(async ({ approvals, env }) => {
 		const typed = await promptFor(approvals, env, 'write_terminal', {
@@ -440,6 +445,7 @@ test('a write whose text carries line breaks or control characters says they pre
 	});
 });
 
+// @covers mcp-permissions: Malformed terminal writes and opens are refused before asking
 test('Never Allow refuses a malformed write as denied, not as a bad request', async () => {
 	await withAskingHost(
 		async ({ approvals, env }) => {

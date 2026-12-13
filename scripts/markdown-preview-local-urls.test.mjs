@@ -63,6 +63,7 @@ function openedPath(url) {
   return decodeURIComponent(new URL(htmlDecode(url)).pathname)
 }
 
+// @covers file-viewer: Markdown preview folder paths are URL data
 test('a folder name cannot add attributes to a relative image or link', () => {
   const basePath = '/repo/x" style="color:red'
   const html = render(basePath)
@@ -94,6 +95,7 @@ test('an ordinary folder resolves relative links as before', () => {
   assert.equal(attribute(tag(html, 'a'), 'href'), 'file:///home/me/project/docs/guide.md')
 })
 
+// @covers file-viewer: Markdown preview folder paths are URL data
 test('an already encoded relative link is not encoded twice', () => {
   const html = render('/home/me/my project', '[notes](my%20notes.md)\n')
   const href = attribute(tag(html, 'a'), 'href')
@@ -111,6 +113,7 @@ test('a backslash in a POSIX folder name stays part of the name', () => {
   assert.equal(openedPath(attribute(tag(html, 'a'), 'href')), '/home/me/a\\b/c.md')
 })
 
+// @covers file-viewer: Markdown preview folder paths are URL data
 test('a Windows folder keeps its drive and separators', () => {
   const html = render('C:\\Users\\me\\project')
   const src = attribute(tag(html, 'img'), 'src')

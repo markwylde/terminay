@@ -147,6 +147,17 @@ export function dealToWorkerShards(units, total) {
  * selected by exactly one shard under Playwright's own matching, so a title
  * this format cannot express fails the split rather than dropping a test.
  */
+/** Seconds of test time per shard the planner predicts, by the same model it deals with. */
+export function shardWallEstimates(report, keepsTogether, total, durations) {
+	const tests = listedTests(report, durations);
+	const shards = dealToWorkerShards(shardUnits(tests, keepsTogether), total);
+	return shards.map((units) => {
+		const weights = units.map((unit) => unit.tests.reduce((sum, test) => sum + test.weight, 0));
+		const workers = shardWorkerPolicy(units.map((unit) => unit.line)).workers;
+		return Math.max(0, ...weights, weights.reduce((sum, weight) => sum + weight, 0) / workers) / 1000;
+	});
+}
+
 export function shardTestLists(report, keepsTogether, total, durations) {
 	const tests = listedTests(report, durations);
 	const units = shardUnits(tests, keepsTogether);

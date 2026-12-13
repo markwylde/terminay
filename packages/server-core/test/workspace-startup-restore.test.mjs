@@ -159,6 +159,7 @@ function terminalPanels(workspace, projectId) {
 	);
 }
 
+// @covers server-owned-workspace-state: Restoring a non-empty repository
 test('a restart drops every stale terminal panel and seeds one per project', async () => {
 	const workspace = seededWorkspace({ secondProject: true });
 	const creator = recordingCreator(workspace);

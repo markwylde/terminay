@@ -128,6 +128,7 @@ test('the standalone server refuses a save over a file rewritten since the clien
 	}
 });
 
+// @covers file-viewer: Server watches drive open file sessions
 test('the standalone server marks an open dirty session from its own file watch', {
 	timeout: 90000,
 }, async (t) => {

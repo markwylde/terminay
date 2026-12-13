@@ -37,6 +37,9 @@ function request(exposure, handoff, overrides = {}) {
 	});
 }
 
+// @covers remote-access: Consumed pairing links stop admitting new peers
+// @covers remote-access: Host approval with a match code
+// @covers remote-access: Ticket bound to its peer
 test('approval enrolls the device, consumes the room, and mints a ticket bound to the requesting peer', () => {
 	const { exposure, handoff } = exposureWithRoom();
 	const resolutions = [];
@@ -103,6 +106,7 @@ test('one pending request per room: a racing second device is refused, and a wro
 	assert.throws(() => request(exposure, handoff, { publicKeyPem: 'nope', peerId: 'peer-e' }), /public key/u);
 });
 
+// @covers remote-access: Server identity reset
 test('reset revokes every device and closes pending approvals; reconnect proofs then fail', () => {
 	const { exposure, handoff } = exposureWithRoom();
 	const key = deviceKey();

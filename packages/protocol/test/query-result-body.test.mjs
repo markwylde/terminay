@@ -34,6 +34,7 @@ test("the frame layer binds bodyLength for body-carried results", () => {
   );
 });
 
+// @covers server-runtime-and-protocol: Body-carried query results are validated on both ends
 test("resultInBody is accepted only in its one valid shape", () => {
   const valid = { type: "query_result", queryId: "q", ok: true, resultInBody: true, bodyLength: 4 };
   assert.doesNotThrow(() => validateEnvelope(valid));

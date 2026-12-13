@@ -24,6 +24,7 @@ function signature(privateKey, signingInput) {
   }).toString('base64url');
 }
 
+// @covers server-runtime-and-protocol: Authentication and pairing authority
 test('a registered RSA-PSS device receives one short-lived ticket for a signed challenge', () => {
   let now = 1_000;
   const authority = new RemoteDeviceAuthentication({
@@ -55,6 +56,7 @@ test('a registered RSA-PSS device receives one short-lived ticket for a signed c
   }), /unavailable/);
 });
 
+// @covers server-runtime-and-protocol: Pairing roles and device revocation
 test('revocation invalidates outstanding challenges and tickets without affecting another device', () => {
   const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
   const first = keys();
@@ -76,6 +78,7 @@ test('pairing enrollment can mint a connection ticket without a challenge', () =
   assert.equal(authority.consumeTicket(ticket.ticket).deviceId, device.deviceId);
 });
 
+// @covers remote-access: Pending device challenges are bounded per device
 test('one device filling its pending-challenge budget does not lock out another device', () => {
   const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
   const first = keys();
@@ -99,6 +102,7 @@ test('one device filling its pending-challenge budget does not lock out another 
   assert.equal(challenge.challenge.deviceId, 'device-b');
 });
 
+// @covers remote-access: Pending device challenges are bounded per device
 test('a device is refused at its own pending-challenge bound', () => {
   const authority = new RemoteDeviceAuthentication({
     serverId: SERVER_ID, sessionOrigin: ORIGIN, maxChallengesPerDevice: 2,
@@ -113,6 +117,7 @@ test('a device is refused at its own pending-challenge bound', () => {
   assert.equal(authority.createChallenge('device-b').challenge.deviceId, 'device-b');
 });
 
+// @covers remote-access: A device challenge is single-use
 test('a failed verify consumes the challenge instead of leaving it pending', () => {
   const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
   const key = keys();
@@ -151,6 +156,7 @@ test('a verify that names another device does not spend the challenge', () => {
   assert.equal(ticket.deviceId, 'device-a');
 });
 
+// @covers remote-access: A device challenge is single-use
 test('a verify on another origin does not spend the challenge', () => {
   const authority = new RemoteDeviceAuthentication({ serverId: SERVER_ID, sessionOrigin: ORIGIN });
   const key = keys();

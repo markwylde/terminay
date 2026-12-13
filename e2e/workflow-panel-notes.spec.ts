@@ -136,6 +136,7 @@ const LONG_NOTE = `long: ${'proposal written and every scenario checked against 
 	.slice(0, 200)
 	.trim();
 
+// @covers terminal-workflows: Step note density in the panel
 test('the panel shows notes Full, cut to 2 lines, or for Current only, and remembers the choice apart from Home', async ({
 	electronApp,
 	mainWindow,

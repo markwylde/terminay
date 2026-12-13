@@ -96,6 +96,7 @@ async function deliver(target: Locator, type: 'paste' | 'drop', data: Record<str
   )
 }
 
+// @covers macros: Macros window library
 test('creates a prompt macro by typing and saving', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -141,6 +142,7 @@ test('shows a starter macro as text, inputs and a preview', async ({ appHarness,
   ])
 })
 
+// @covers macros: Macro script editor
 test('inserts a wait with the slash menu', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -176,6 +178,7 @@ test('inserts a wait with the slash menu', async ({ appHarness, mainWindow }) =>
   await expect(script(macros).first()).toHaveValue('npm test\nnpm run build')
 })
 
+// @covers macros: Macro script editor
 test('a slash command stays text', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -198,6 +201,8 @@ test('a slash command stays text', async ({ appHarness, mainWindow }) => {
   await expect(script(macros).first()).toHaveValue('/opsx:apply\n/w')
 })
 
+// @covers macros: Field detection from steps
+// @covers macros: Live macro preview
 test('typing a placeholder adds an input', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -229,6 +234,7 @@ test('typing a placeholder adds an input', async ({ appHarness, mainWindow }) =>
   await expect(inputRow(macros, 'who')).toHaveCount(1)
 })
 
+// @covers macros: Field detection from steps
 test('an edited input that is no longer referenced is kept as unused', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -247,6 +253,8 @@ test('an edited input that is no longer referenced is kept as unused', async ({ 
   await expect(inputRow(macros, 'env')).toHaveCount(0)
 })
 
+// @covers macros: Live macro preview
+// @covers macros: Server ownership of macro execution
 test('preview follows the script and the form', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   const terminalBefore = await mainWindow.locator('.terminal-tab-content').first().innerText()
@@ -273,6 +281,7 @@ test('preview follows the script and the form', async ({ appHarness, mainWindow 
   expect(await mainWindow.locator('.terminal-tab-content').first().innerText()).toBe(terminalBefore)
 })
 
+// @covers macros: Select option editing and validation
 test('saves choice options after raw text editing', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -297,6 +306,7 @@ test('saves choice options after raw text editing', async ({ appHarness, mainWin
   await expect(inputRow(macros, 'message').getByLabel('Default for message')).toHaveValue('one')
 })
 
+// @covers macros: Field detection from steps
 test('saves parameterized wait steps in seconds', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -311,6 +321,7 @@ test('saves parameterized wait steps in seconds', async ({ appHarness, mainWindo
   await expect(inputRow(macros, 'Delay')).toHaveCount(1)
 })
 
+// @covers macros: Window-level save
 test('saves two edited macros with one save', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -334,6 +345,7 @@ test('saves two edited macros with one save', async ({ appHarness, mainWindow })
   await expect(macros.getByLabel('Description')).toHaveValue('Edited second.')
 })
 
+// @covers macros: Window-level save
 test('discard restores macros and categories', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -353,6 +365,8 @@ test('discard restores macros and categories', async ({ appHarness, mainWindow }
   await expect(macros.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 })
 
+// @covers macros: Select option editing and validation
+// @covers macros: Window-level save
 test('a rejected save keeps the edits and says why', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -370,6 +384,7 @@ test('a rejected save keeps the edits and says why', async ({ appHarness, mainWi
   await expect(macros.getByRole('alert')).toHaveCount(0)
 })
 
+// @covers macros: Macro categories
 test('creates, renames and removes a category', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -512,6 +527,7 @@ const categorised = test.extend({
 const categoryOrder = (page: Page) =>
   page.locator('.macro-library-group').evaluateAll((groups) => groups.map((group) => group.getAttribute('data-macro-category')))
 
+// @covers macros: Macros window library
 categorised('hovering a category shows its actions without moving anything', async ({ appHarness, mainWindow }, testInfo) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   await expect(categoryHeader(macros, 'pr')).toBeVisible()
@@ -553,6 +569,7 @@ categorised('hovering a category shows its actions without moving anything', asy
   await macros.getByLabel('Category name').press('Escape')
 })
 
+// @covers macros: Macro categories
 categorised('reorders categories by dragging, and the Command bar follows that order', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   await expect(categoryHeader(macros, 'spec')).toBeVisible()
@@ -615,6 +632,7 @@ categorised('reorders categories by dragging, and the Command bar follows that o
   await expect(launcher.locator('[data-terminay-command-bar-group="spec"] .macro-launcher-item')).toHaveText([/spec:create/, /spec:apply/, /Say thing/])
 })
 
+// @covers macros: Macros window library
 test('the library filter matches names, categories and script text', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -627,6 +645,7 @@ test('the library filter matches names, categories and script text', async ({ ap
   await expect(macros.locator('.macro-nav-item')).toHaveCount(3)
 })
 
+// @covers macros: File field input methods
 test('a file field takes a typed path, a pasted file URL, and a dropped path', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
@@ -694,6 +713,7 @@ const stored = test.extend({
   },
 })
 
+// @covers macros: Unsupported steps are preserved and never run
 stored('a macro with an unsupported step is shown, cannot run, and runs once the step is removed', async ({ appHarness, mainWindow }) => {
   // The library loaded, and launching the macro is refused by name before anything is typed.
   await appHarness.openMacroLauncher(mainWindow)
@@ -716,6 +736,7 @@ stored('a macro with an unsupported step is shown, cannot run, and runs once the
   await expect(mainWindow.getByLabel(/Show macro queue \(1\)/)).toBeVisible()
 })
 
+// @covers macros: Command Bar groups macros by category
 stored('the Command bar groups macros by category', async ({ appHarness, mainWindow }) => {
   // A shared name prefix became a category when the older library was read.
   await appHarness.openMacroLauncher(mainWindow)
@@ -792,6 +813,8 @@ const parameterised = test.extend({
   },
 })
 
+// @covers macros: Macro composition and launch flow
+// @covers macros: Macro field types and modal behaviour
 parameterised('a macro with inputs asks for them in one dialog of shared fields', async ({ appHarness, mainWindow }, testInfo) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Deploy service' }).click()
@@ -859,6 +882,7 @@ parameterised('a macro with inputs asks for them in one dialog of shared fields'
   await expect(mainWindow.getByLabel(/Show macro queue \(1\)/)).toBeVisible()
 })
 
+// @covers macros: Macro run queue
 test('clears finished macro runs from the queue', async ({ appHarness, mainWindow }) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Create a pull request' }).click()
@@ -896,6 +920,7 @@ const threePrompts = test.extend({
   },
 })
 
+// @covers macros: Macro run queue
 threePrompts('the open macro queue follows a running macro from step to step', async ({ appHarness, mainWindow }) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Three prompts' }).click()
@@ -1030,6 +1055,7 @@ test('asks before closing Settings with pending macro edits', async ({ appHarnes
   await expect(libraryItem(reopened, 'Unsaved Close')).toHaveCount(0)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Keep Editing cancels the quit
 test('Keep Editing on quit cancels the quit before anything shuts down (#1037)', async ({ appHarness, electronApp, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   // The native confirmation below answers the unload; Playwright must not.
@@ -1085,8 +1111,11 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
   electronApp.process().stderr?.on('data', (chunk: Buffer) => {
     stderr += chunk.toString()
   })
-  const exited = new Promise<number | null>((resolve) => electronApp.process().once('exit', (code) => resolve(code)))
+  // The signal is kept too: an exit by signal has no code, and says why.
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+    electronApp.process().once('exit', (code, signal) => resolve({ code, signal })),
+  )
   await electronApp.evaluate(({ app }) => app.quit())
-  expect(await exited).toBe(0)
+  expect(await exited, stderr.split('\n').slice(-40).join('\n')).toEqual({ code: 0, signal: null })
   expect(stderr).toContain('[quit-leave-prompt] Discard unsaved macro changes?')
 })

@@ -13,6 +13,7 @@ const pin={version:2,kind:'podman',address:'unix:///tmp/podman.sock',identity:'o
 function directory(t){const root=mkdtempSync(join(tmpdir(),'bot-recovery-'));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;}
 async function setup(t,options={}){const root=mkdtempSync(join(tmpdir(),'bot-recovery-'));const r=await runtime(root,options);t.after(async()=>{await r.service.shutdown();await r.kill();rmSync(root,{recursive:true,force:true});});const bot=await r.service.save({name:'Recovery',agentId:'fake.agent',signIn:{kind:'token',environmentVariable:'FAKE_KEY'}});return {...r,root,bot};}
 
+// @covers bot-engine-recovery: Bot failures retain actionable causes
 test('engine and image failures have actionable messages and structured causes without daemon diagnostics',()=>{
  for(const code of ['not-running','engine-changed','permission-denied','not-installed']){
   const failure=botFailure(new EngineCommandError(code,'secret daemon details'));
@@ -23,6 +24,7 @@ test('engine and image failures have actionable messages and structured causes w
  assert.equal(botFailure(new Error('secret')),undefined);
 });
 
+// @covers bot-engine-recovery: Local deletion does not depend on engine reachability
 test('pending deletion survives restart, preserves home choice, and cannot follow a reset or a new endpoint',t=>{
  const path=join(directory(t),'deletions.json');let pending=new BotDeletions(path, 'server');
  pending.begin('abc123def456',false,pin);pending.begin('abc123def456',true,{...pin,identity:'reset'});
@@ -33,6 +35,7 @@ test('pending deletion survives restart, preserves home choice, and cannot follo
  pending.complete('abc123def456');assert.equal(new BotDeletions(path, 'server').list().length,0);
 });
 
+// @covers bot-engine-recovery: Bot failures retain actionable causes
 test('chat fails early with the real engine cause and a redacted durable runner diagnostic',async t=>{
  const r=await setup(t);let prepared=0;r.hooks.driver=async()=>{throw new EngineCommandError('engine-changed','secret');};r.environment.prepareSession=async()=>{prepared++;};
  const {sessionId}=await r.service.send(r.bot.id,'normal');await until(r.service,'changed',()=>r.sessions.get(sessionId).state==='failed');
@@ -44,6 +47,7 @@ test('missing image preparation precedes adapter readiness for chat',async t=>{
  const {sessionId}=await r.service.send(r.bot.id,'normal');await until(r.service,'changed',()=>r.sessions.get(sessionId).state==='completed');assert.ok(prepared);
 });
 
+// @covers bot-engine-recovery: Local deletion does not depend on engine reachability
 test('confirmed deletion removes local records and messages during an engine outage with an explicit warning',async t=>{
  const r=await setup(t);const first=await r.service.send(r.bot.id,'normal');await until(r.service,'changed',()=>r.sessions.get(first.sessionId).state==='completed');
  const pending=new BotDeletions(join(r.root,'deletions.json'), 'server');
@@ -75,6 +79,7 @@ test('new messages and profile writes cannot restart work while confirmed deleti
  assert.equal(r.bots.list().length,0);
 });
 
+// @covers bot-engine-recovery: Runtime bridge failures are diagnosable
 test('chat MCP permission failure is Failed with adapter stderr, never Completed', async t=>{
  const r=await setup(t);const driver=await r.hooks.driver();const exec=driver.exec;
  let launches=0;
@@ -96,6 +101,7 @@ test('chat MCP permission failure is Failed with adapter stderr, never Completed
  assert.equal(launches,0);
 });
 
+// @covers bot-engine-recovery: Runtime bridge failures are diagnosable
 test('provider completion without an MCP catalog handshake fails chat visibly', async (t) => {
 	const r = await setup(t, { env: { FAKE_MCP_DISCONNECTED: '1' } });
 	const { sessionId } = await r.service.send(r.bot.id, 'hi');

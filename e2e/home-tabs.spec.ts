@@ -71,6 +71,7 @@ async function resize(
 }
 
 test.describe('Home tabs', () => {
+	// @covers workspace-dashboard: Home tabs keep their state
 	test('an unsaved automation is still there after a visit to a project and to another tab', async ({
 		mainWindow,
 	}) => {
@@ -117,6 +118,8 @@ test.describe('Home tabs', () => {
 		await expect(field(mainWindow, 'command')).toHaveValue('echo half');
 	});
 
+	// @covers automations: Automation tabs
+	// @covers workspace-dashboard: Home tabs
 	test('several drafts are open at once, and an automation has one tab', async ({
 		mainWindow,
 	}) => {
@@ -152,6 +155,8 @@ test.describe('Home tabs', () => {
 		await expect(homeTabChip(mainWindow, 'section:automations')).toHaveCount(1);
 	});
 
+	// @covers automations: Unsaved automation edits
+	// @covers workspace-dashboard: Closing a Home tab with unsaved edits asks through the shared confirmation
 	test('closing a tab with unsaved edits asks first, and one without does not', async ({
 		appHarness,
 		mainWindow,
@@ -205,6 +210,9 @@ test.describe('Home tabs', () => {
 		await expect(mainWindow.locator('.project-workspace .terminal-panel')).toHaveCount(1);
 	});
 
+	// @covers automations: Automation tabs
+	// @covers automations: Deleting an automation offers Undo
+	// @covers automations: Unsaved automation edits
 	test('deleting an automation closes its tabs and says which edits went with it', async ({
 		appHarness,
 		mainWindow,
@@ -252,6 +260,7 @@ test.describe('Home tabs', () => {
 		await expect(homeTabChips(mainWindow)).toHaveText(['Home', 'Automations']);
 	});
 
+	// @covers automations: Deleting an automation offers Undo
 	test('Undo after deleting an automation puts it back, and the server never lost it', async ({
 		mainWindow,
 	}) => {
@@ -283,6 +292,8 @@ test.describe('Home tabs', () => {
 		).toContainText('Kept after all');
 	});
 
+	// @covers workspace-dashboard: Home tab arrangement is per-device and remembered
+	// @covers workspace-dashboard: Home tabs
 	test('Home restores its tabs side by side, and leaves out what no longer exists', async ({
 		mainWindow,
 	}) => {
@@ -364,6 +375,7 @@ test.describe('Home tabs', () => {
 		).toHaveCount(0);
 	});
 
+	// @covers workspace-dashboard: Home tabs on a compact workspace
 	test('a compact Home shows the tab in front and gives each opened tab a way back', async ({
 		electronApp,
 		mainWindow,
@@ -401,6 +413,7 @@ test.describe('Home tabs', () => {
 		).toBeVisible();
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
 	test('the Command bar finds an automation from a project, and on Home lists no project command', async ({
 		mainWindow,
 	}) => {
@@ -437,6 +450,7 @@ test.describe('Home tabs', () => {
 		expect(await frontHomeTabId(mainWindow)).toMatch(/^automation-new:/);
 	});
 
+	// @covers workspace-dashboard: Home tab strip carries no terminal-creation controls
 	test("Home's tab strip has no terminal controls, and a project's has both", async ({
 		mainWindow,
 	}, testInfo) => {

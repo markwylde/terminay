@@ -50,6 +50,7 @@ const expectPreviewHeading = (mainWindow: Page, heading: string) =>
     await expect(preview(mainWindow).locator('#heading')).toHaveText(heading, { timeout: 1_000 })
   }).toPass({ timeout: 5_000 })
 
+// @covers file-viewer: HTML preview renders in a sandboxed webview
 test('an HTML file opens as a sandboxed page that loads only project files', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-html-preview',

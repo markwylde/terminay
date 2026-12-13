@@ -12,12 +12,14 @@ test('a web link the user activated is opened', () => {
 	assert.equal(previewLinkToOpen(request('http://example.com'), { lastOpenedAt: 0 }, using), 'http://example.com/');
 });
 
+// @covers file-viewer: External links in an HTML preview
 test('a request made while nobody is using the page is refused', () => {
 	const state = { lastOpenedAt: 0 };
 	assert.equal(previewLinkToOpen(request('https://example.com'), state, { now: 10_000, userActive: false }), undefined);
 	assert.equal(state.lastOpenedAt, 0);
 });
 
+// @covers file-viewer: External links in an HTML preview
 test('only credential-free http and https links pass', () => {
 	for (const url of [
 		'https://user:secret@example.com/',

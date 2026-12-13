@@ -51,6 +51,8 @@ function textEvents(events) {
   }));
 }
 
+// @covers server-runtime-and-protocol: Server-owned session lifetime
+// @covers terminal-workspace: Transport-neutral attach and detach boundary
 test("terminal adapter resumes only from a stated cursor and keeps no watermark memory", async () => {
   const pty = fakePty();
   const service = new TerminalService({ serverId: "server-a", ptyFactory: pty, maxReplayBytes: 64 });
@@ -129,6 +131,7 @@ test("terminal adapter resumes only from a stated cursor and keeps no watermark 
   assert.equal(session.status, "running");
 });
 
+// @covers terminal-stream-congestion-and-recovery: Positioning faults are never discarded
 test("terminal adapter preserves exact identity authorization and surfaces retained replay gaps", async () => {
   const pty = fakePty();
   const service = new TerminalService({ serverId: "server-a", ptyFactory: pty, maxOutputChunkBytes: 3, maxReplayBytes: 3 });

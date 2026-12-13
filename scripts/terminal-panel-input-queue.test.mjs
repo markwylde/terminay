@@ -145,6 +145,7 @@ test('server-backed terminal input fails closed after an uncertain write failure
   assert.deepEqual(errors, ['disconnected'])
 })
 
+// @covers terminal-stream-congestion-and-recovery: Single recovery controller and input safety
 test('an outcome-unknown terminal command closes its queue and is never replayed on a replacement attachment', async () => {
   const transport = createDisconnectableTransport()
   const client = new TerminayClient({ transport, clientId: 'queue-unknown-outcome' })
@@ -201,6 +202,7 @@ test('an outcome-unknown terminal command closes its queue and is never replayed
   )
 })
 
+// @covers terminal-workspace: Rejected input after a control change
 test('presentation ownership changes discard stale queued input without failing the stream', async () => {
   const writes = []
   const errors = []
@@ -252,6 +254,7 @@ test('server-backed terminal input bounds queued data by UTF-8 bytes', async () 
   assert.deepEqual(writes, [maximumPayload])
 })
 
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
 test('large clipboard pastes are chunked in order and report their transport progress', async () => {
   const writes = []
   const progress = []
@@ -335,6 +338,7 @@ test('large clipboard paste progress yields to the renderer between delivered ch
   })
 })
 
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
 test('stopping a large clipboard paste prevents its remaining chunks from being written', async () => {
   const firstWrite = deferred()
   const writes = []
@@ -426,6 +430,7 @@ function recordingAttachment() {
 
 const failWith = (code) => Object.assign(new Error(code), { code })
 
+// @covers terminal-workspace: Input survives an attachment handoff
 test('input queued behind an in-flight write survives an attachment handoff and reaches the replacement once, in order', async () => {
   const errors = []
   const queue = new ServerTerminalInputQueue((error) => errors.push(error))
@@ -475,6 +480,7 @@ test('a write the replaced attachment refused before the PTY is sent once by the
   assert.deepEqual(errors, [])
 })
 
+// @covers terminal-workspace: Input survives an attachment handoff
 test('a write whose outcome is unknown on the replaced attachment is never sent twice', async () => {
   const errors = []
   const notices = []
@@ -547,6 +553,7 @@ test('a paste in progress resumes on the replacement attachment from its first u
   })
 })
 
+// @covers terminal-stream-congestion-and-recovery: Mouse reports share authorized ordered terminal input
 test('binary mouse reports preserve owned bytes and order with Unicode text across handoff', async () => {
   const queue = new ServerTerminalInputQueue((error) => { throw error })
   queue.handoff()
@@ -599,6 +606,7 @@ for (const code of [undefined, 'terminal_attachment_replaced', 'unknown_command_
   })
 }
 
+// @covers terminal-stream-congestion-and-recovery: Mouse reports share authorized ordered terminal input
 test('lease loss discards pending binary reports and prevents later writes on the old attachment', async () => {
   const queue = new ServerTerminalInputQueue(() => {})
   const old = heldAttachment()
@@ -614,6 +622,7 @@ test('lease loss discards pending binary reports and prevents later writes on th
 })
 
 
+// @covers terminal-workspace: Bounded and visible pending input
 test('overflow pauses only input, reports a notice, and requires explicit continuation', async () => {
   const notices = []; const errors = []; const writes = [];
   const queue = new ServerTerminalInputQueue(error => errors.push(error), undefined, notice => notices.push(notice));
@@ -700,6 +709,7 @@ for (const failure of [new Error('transport ended'), failWith('unknown_command_o
 }
 
 for (const kind of ['overflow', 'unknown_outcome']) {
+ // @covers terminal-workspace: Input interruption notices reflect readiness
  test(`${kind} notice waits through pending and read-only replacements`, async () => {
   const notices = []; const errors = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(error => errors.push(error), undefined, notice => notices.push(notice));
@@ -770,6 +780,7 @@ test('abort after admission grants a slot but before send transmits nothing', as
 });
 
 for (const kind of ['overflow', 'unknown_outcome']) {
+ // @covers terminal-workspace: Input interruption notices reflect readiness
  test(`${kind} notice clears when its queue closes`, async () => {
   const notices = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(() => {}, undefined, notice => notices.push(notice));

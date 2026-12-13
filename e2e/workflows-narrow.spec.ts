@@ -80,6 +80,7 @@ async function callFrom(
 	return (await results()).at(-1) ?? '';
 }
 
+// @covers terminal-workflows: Narrow panes keep the terminal usable
 test('in a narrow pane the expanded panel opens over the terminal and gives the keyboard back on Escape', async ({
 	electronApp,
 	mainWindow,

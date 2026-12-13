@@ -72,6 +72,7 @@ async function screenSignature(serialized) {
   return signature;
 }
 
+// @covers terminal-workspace: Attach begins at a valid presentation boundary
 test("checkpoints serialize alternate screen and terminal modes at a safe raw boundary", async () => {
   const value = authority();
   const text = "\x1b[?2004h\x1b[?1004h\x1b[?1049hALT";
@@ -91,6 +92,7 @@ test("checkpoints serialize alternate screen and terminal modes at a safe raw bo
   hydrated.terminal.dispose();
 });
 
+// @covers terminal-workspace: Attach begins at a valid presentation boundary
 test("an incomplete CSI is never serialized: safe state plus raw tail continues correctly", async () => {
   const value = authority();
   let position = await output(value, 0, "A");
@@ -113,6 +115,7 @@ test("an incomplete CSI is never serialized: safe state plus raw tail continues 
   hydrated.terminal.dispose();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Parser-boundary recovery equivalence
 test("checkpoint recovery is equivalent at every UTF-8 and VT byte boundary", async () => {
   const bytes = encoder.encode(
     "before αβγ\x1b[2;3H\x1b[1;4;31mstyle\x1b[0m" +
@@ -162,6 +165,8 @@ test("checkpoint tails preserve resize transitions in exact output order", async
   assert.deepEqual(checkpoint.tail[1].dimensions, { cols: 30, rows: 7 });
 });
 
+// @covers terminal-workspace: Checkpoint hydration authorization
+// @covers terminal-stream-congestion-and-recovery: Resource and security boundaries
 test("pins are attachment scoped, one-time, and expire without changing canonical state", async () => {
   let now = 100;
   const value = authority({ now: () => now, maxPinLifetimeMs: 10 });
@@ -281,6 +286,7 @@ async function mouseModeReply(terminal, mode) {
 
 for (const tracking of [null, 9, 1000, 1002, 1003]) {
   for (const encoding of [null, 1006, 1016]) {
+    // @covers terminal-stream-congestion-and-recovery: Parser-boundary recovery equivalence
     test(`checkpoint restores mouse tracking ${tracking} and encoding ${encoding} over stale modes`, async () => {
       const value = authority();
       let position = await output(value, 0, Array.from({ length: 300 }, (_, i) => `history-${i}\r\n`).join(''));

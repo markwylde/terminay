@@ -24,6 +24,7 @@ function memoryBackend(initial) {
   };
 }
 
+// @covers server-owned-workspace-state: First-run initialization
 test('fresh canonical workspace is committed once with a complete active projection', async () => {
   const memory = memoryBackend();
   const repository = await openCanonicalWorkspace({ backend: memory.backend, serverId: 'server-a', defaultProjectRoot: '/home/a', now: 42 });
@@ -39,6 +40,7 @@ test('fresh canonical workspace is committed once with a complete active project
   assert.equal(repository.state.terminalSessions.default.status, 'running');
 });
 
+// @covers server-owned-workspace-state: First-run initialization
 test('concurrent initial clients share one initialization transaction', async () => {
   const memory = memoryBackend();
   const repository = new WorkspaceRepository(memory.backend, 'server-a', () =>
@@ -65,6 +67,7 @@ test('authoritative command replay reconciles one revision and one durable commi
   assert.equal(Object.keys(repository.state.projects).length, 2);
 });
 
+// @covers server-owned-workspace-state: Server-persisted state inventory
 test('restart restores identities exactly once and interrupts a non-reattachable live session', async () => {
   const memory = memoryBackend();
   const first = await openCanonicalWorkspace({ backend: memory.backend, serverId: 'server-a', defaultProjectRoot: '/home/a', now: 42 });
@@ -81,6 +84,7 @@ test('restart restores identities exactly once and interrupts a non-reattachable
   assert.equal(third.state.revision, revisionAfterRecovery);
 });
 
+// @covers server-owned-workspace-state: A commit copies the state once and is durable before it is published
 test('a failed durable transaction never publishes the proposed workspace revision', async () => {
   const memory = memoryBackend();
   const repository = await openCanonicalWorkspace({ backend: memory.backend, serverId: 'server-a', defaultProjectRoot: '/home/a' });
@@ -135,6 +139,7 @@ test('unreadable, invalid, and uncommittable startup failures are bounded and ac
   }
 });
 
+// @covers server-owned-workspace-state: Authoritative recovery from bad snapshots
 test('an existing explicit empty repository is never renderer-repaired', async () => {
   const empty = createInitialWorkspace('server-a');
   const memory = memoryBackend(empty);

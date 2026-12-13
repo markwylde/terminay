@@ -170,6 +170,7 @@ test('a burst of completions debounces into one query at the current revision', 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Diagnostics are pushed and other features are pulled
 test('a superseded in-flight query is aborted and its result is not delivered', async () => {
   const transport = createFakeTransport()
   const first = deferred()
@@ -196,6 +197,7 @@ test('a superseded in-flight query is aborted and its result is not delivered', 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Document text comes from the editor, project state from disk
 test('a result computed against an older revision is dropped', async () => {
   const transport = createFakeTransport()
   const pending = deferred()
@@ -219,6 +221,7 @@ test('a result computed against an older revision is dropped', async () => {
   gateway.dispose()
 })
 
+// @covers file-viewer: Text mode consumes server language features
 test('diagnostics are filtered to the subscribed project and path', async () => {
   const transport = createFakeTransport()
   const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
@@ -266,6 +269,42 @@ test('diagnostics are filtered to the subscribed project and path', async () => 
   gateway.dispose()
 })
 
+test('a document opens only once the diagnostics stream is live, so its first diagnostics are seen', async () => {
+  const transport = createFakeTransport()
+  // The stream takes a while to open; the server publishes the moment the
+  // document is opened, and not again until it changes.
+  const streamOpen = deferred()
+  const subscribe = transport.subscribeEvents
+  transport.subscribeEvents = async (event, listener) => {
+    await streamOpen.promise
+    return subscribe(event, listener)
+  }
+  const command = transport.command
+  transport.command = async (operation, payload) => {
+    const result = await command(operation, payload)
+    if (/open/iu.test(operation))
+      transport.emitDiagnostics({
+        diagnostics: [{ message: 'first', range: { end: { character: 1, line: 0 }, start: { character: 0, line: 0 } }, severity: 'error' }],
+        isTruncated: false,
+        path: 'src/index.ts',
+        projectId: 'project-1',
+        revision: payload.revision,
+      })
+    return result
+  }
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  const seen = []
+  gateway.subscribeDiagnostics({ path: 'src/index.ts', projectId: 'project-1' }, (event) => seen.push(event))
+  const opening = gateway.open('project-1', 'src/index.ts', 'typescript', 'const a: number = "x"')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(transport.commands.length, 0, 'nothing is opened before the stream is live')
+  streamOpen.resolve()
+  assert.equal(await opening, true)
+  assert.deepEqual(seen.map((event) => event.diagnostics[0].message), ['first'])
+  gateway.dispose()
+})
+
+// @covers language-intelligence: Session failure degrades quietly
 test('a failed request leaves the editor with no error to surface', async () => {
   const transport = createFakeTransport()
   transport.setResponder(() => {
@@ -277,6 +316,7 @@ test('a failed request leaves the editor with no error to surface', async () => 
   gateway.dispose()
 })
 
+// @covers language-intelligence: Large document text travels in the command body
 test('changes made while one is in flight coalesce into one send of the newest text', async () => {
   const transport = createFakeTransport()
   const gate = deferred()
@@ -335,6 +375,7 @@ test('a change made just as the change loop finishes is still sent', async () =>
   }
 })
 
+// @covers language-intelligence: Large document text travels in the command body
 test('re-opening a document drops an older queued change', async () => {
   const transport = createFakeTransport()
   const gate = deferred()

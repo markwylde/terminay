@@ -89,6 +89,7 @@ async function withRegistry(run) {
   }
 }
 
+// @covers terminal-workspace: Browser clipboard image paste
 test("materializes a PNG into the server-owned clipboard directory", async () => {
   await withRegistry(async ({ dispatcher, identity, directory }) => {
     const result = await dispatcher.command(
@@ -107,6 +108,7 @@ test("materializes a PNG into the server-owned clipboard directory", async () =>
   });
 });
 
+// @covers terminal-workspace: Browser clipboard image paste
 test("rejects a client-supplied destination path", async () => {
   await withRegistry(async ({ dispatcher, identity }) => {
     const result = await dispatcher.command(
@@ -122,6 +124,7 @@ test("rejects a client-supplied destination path", async () => {
   });
 });
 
+// @covers terminal-workspace: Browser clipboard image paste
 test("rejects an oversized clipboard image", async () => {
   await withRegistry(async ({ dispatcher, identity }) => {
     const body = new Uint8Array(MAX_CLIPBOARD_IMAGE_BYTES + 1);

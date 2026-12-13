@@ -59,6 +59,7 @@ function corruptWorkspace(t) {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
+// @covers connections-and-client-hosts: Startup failure recovery
 test('a corrupt store with no good copy offers Start fresh and Retry, and names no path', async (t) => {
 	const { root, error } = corruptWorkspace(t);
 	const host = fakeWindow();

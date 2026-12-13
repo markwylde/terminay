@@ -80,6 +80,8 @@ function embargo() {
 	};
 }
 
+// @covers remote-access: No data before transport authentication
+// @covers remote-access: Ownership boundaries
 test('endpoint substitution fails before PIN, device key, signature, ticket, bundle, or application frame', async () => {
 	const channel = embargo();
 	const honest = await vectorProof('pairing');

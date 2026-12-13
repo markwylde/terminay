@@ -6,6 +6,7 @@ for (const { sgr, legacy } of [
 	{ sgr: false, legacy: false },
 	{ sgr: true, legacy: true },
 ]) {
+	// @covers terminal-workspace: Touch input and software keyboard accessory
 	test(`touch activates a mock TUI button once (${sgr ? 'SGR' : 'binary'}, ${legacy ? 'legacy touch' : 'pointer'})`, async ({
 		mainWindow,
 	}) => {

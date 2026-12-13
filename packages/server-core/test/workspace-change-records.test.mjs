@@ -56,6 +56,7 @@ test("an object a commit left alone is the same object before and after", () => 
   assert.equal(after.viewOrder, before.viewOrder);
 });
 
+// @covers server-owned-workspace-state: Change records
 test("a move between projects names the panel, both projects, their folders, and the session", () => {
   const store = workspace();
   const before = store.state;
@@ -85,6 +86,7 @@ test("a move between folders names the panel, both folders, and their project", 
   assert.equal(store.state.terminalSessions, before.terminalSessions);
 });
 
+// @covers server-owned-workspace-state: Change records
 test("a close names the panel as removed", () => {
   const store = workspace();
   const record = commit(store, { type: "panel.close", panelId: "panel-a2" });
@@ -113,6 +115,7 @@ test("a command that changes nothing still commits, and its record is empty", ()
   assert.equal(store.state.panels, before.panels);
 });
 
+// @covers server-owned-workspace-state: A commit copies the state once and is durable before it is published
 test("the committed state cannot be changed by a reader", () => {
   const store = workspace();
   const state = store.state;
@@ -178,6 +181,7 @@ test("retained records are bounded in bytes, oldest first", () => {
   assert.equal(store.recordAt(newest - 59), undefined);
 });
 
+// @covers server-owned-workspace-state: Remembered command outcomes are bounded in size
 test("a duplicated command id is answered from its outcome while that is remembered", () => {
   const store = workspace({ maxHistoryBytes: 4_000 });
   const command = { type: "panel.update", panelId: "panel-a1", patch: { title: "once" } };
@@ -200,6 +204,7 @@ test("a duplicated command id is answered from its outcome while that is remembe
   assert.equal(later.revision > first.revision, true);
 });
 
+// @covers server-owned-workspace-state: Remembered command outcomes are bounded in size
 test("an outcome does not hold a copy of the state", () => {
   const store = workspace();
   const applied = store.apply({ commandId: "one", command: { type: "panel.update", panelId: "panel-a1", patch: { title: "one" } } });

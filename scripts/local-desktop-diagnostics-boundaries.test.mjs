@@ -185,6 +185,7 @@ test('a close while the early loading document is visible tolerates unpublished 
 	assert.match(shutdownSequence, /remoteExposure\?\.shutdown\(\)/u);
 });
 
+// @covers local-desktop-diagnostics: Diagnostic ownership stays in Desktop main
 test('canonical preload exposes only negotiated host actions and bounded server bytes', () => {
 	assert.match(preload, /exposeInMainWorld\('terminayHost', bridge\)/u);
 	assert.match(preload, /exposeInMainWorld\('terminayBytes', bytes\)/u);

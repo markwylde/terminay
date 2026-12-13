@@ -85,6 +85,7 @@ const workflows = new Map([
 ]);
 const rows = buildWorkflowRows(sources, workflows);
 
+// @covers workspace-dashboard: Workflows section lists the window's workflows
 test('1.1 workflows join to the dashboard rows of their terminals', () => {
 	assert.deepEqual(
 		rows.map((row) => [row.key, row.projectTitle, row.terminalTitle, row.name]),
@@ -100,6 +101,7 @@ test('1.1 workflows join to the dashboard rows of their terminals', () => {
 	assert.equal(rows[0].fraction, 0.5);
 });
 
+// @covers workspace-dashboard: Workflows section lists the window's workflows
 test('1.1 a workflow whose terminal the dashboard does not list is dropped', () => {
 	assert.equal(rows.some((row) => row.sessionId === 'session-elsewhere'), false);
 });
@@ -121,6 +123,7 @@ test('1.1 the same session id on two servers stays two rows', () => {
 	);
 });
 
+// @covers workspace-dashboard: Workflow tone
 test('1.1 tones, including failed beside running and unrestorable', () => {
 	assert.equal(workflowTone(attached('s', 'n', [step('1', 'failed'), step('2', 'running')])), 'alert');
 	assert.equal(workflowTone(attached('s', 'n', [step('1', 'needs_input')])), 'alert');
@@ -134,6 +137,7 @@ test('1.1 tones, including failed beside running and unrestorable', () => {
 	);
 });
 
+// @covers workspace-dashboard: Unrestorable workflow column
 test('1.1 an unrestorable workflow is named and needs the user', () => {
 	const [row] = buildWorkflowRows(
 		[source('s', [['p', 'Proj', [terminal('t', 'build')]]])],
@@ -146,6 +150,7 @@ test('1.1 an unrestorable workflow is named and needs the user', () => {
 	assert.equal(applyWorkflowsHomeView([row], view({ text: 'proj' })).shown.length, 1);
 });
 
+// @covers workspace-dashboard: Workflows text filter
 test('1.2 the text filter matches name, terminal title, and project, ignoring case', () => {
 	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'PAIRING' })).shown.map((r) => r.key), ['s1:session-a1']);
 	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'release' })).shown.map((r) => r.key), ['s1:session-a2']);
@@ -153,6 +158,7 @@ test('1.2 the text filter matches name, terminal title, and project, ignoring ca
 	assert.equal(applyWorkflowsHomeView(rows, view({ text: 'beta' })).total, 3);
 });
 
+// @covers workspace-dashboard: Workflows status filter
 test('1.2 status filters combine, and none means every status', () => {
 	assert.equal(applyWorkflowsHomeView(rows, view()).shown.length, 3);
 	assert.deepEqual(
@@ -162,6 +168,7 @@ test('1.2 status filters combine, and none means every status', () => {
 	assert.deepEqual(applyWorkflowsHomeView(rows, view({ statuses: ['done'] })).shown.map((r) => r.tone), ['done']);
 });
 
+// @covers workspace-dashboard: Workflows project filter
 test('1.2 leaving a project out hides it and narrows the counts', () => {
 	const model = applyWorkflowsHomeView(rows, view({ excludedProjects: ['s1:a'] }));
 	assert.deepEqual(model.shown.map((r) => r.projectTitle), ['Beta']);
@@ -175,11 +182,13 @@ test('1.2 leaving a project out hides it and narrows the counts', () => {
 	);
 });
 
+// @covers workspace-dashboard: Workflows project filter
 test('1.2 a project the device has not seen is included', () => {
 	const model = applyWorkflowsHomeView(rows, view({ excludedProjects: ['s1:gone'] }));
 	assert.equal(model.shown.length, 3);
 });
 
+// @covers workspace-dashboard: Show finished toggle
 test('1.2 show finished off hides done workflows', () => {
 	const model = applyWorkflowsHomeView(rows, view({ showFinished: false }));
 	assert.equal(model.shown.some((r) => r.tone === 'done'), false);
@@ -190,6 +199,7 @@ test('1.2 the needs-you count ignores the filters', () => {
 	assert.equal(needsYouCount(rows), 1);
 });
 
+// @covers workspace-dashboard: Workflows sort
 test('1.3 sorts', () => {
 	const keys = (sort) => applyWorkflowsHomeView(rows, view({ sort })).shown.map((r) => r.sessionId);
 	assert.deepEqual(keys('attention'), ['session-a2', 'session-a1', 'session-b1']);
@@ -199,6 +209,7 @@ test('1.3 sorts', () => {
 	assert.deepEqual(keys('name'), ['session-a2', 'session-b1', 'session-a1']);
 });
 
+// @covers workspace-dashboard: Workflows sort
 test('1.3 a workflow with no step times sorts last by recency', () => {
 	const fresh = buildWorkflowRows(
 		[source('s', [['p', 'P', [terminal('n'), terminal('o')]]])],
@@ -218,6 +229,7 @@ test('1.3 a workflow with no step times sorts last by recency', () => {
 	);
 });
 
+// @covers workspace-dashboard: Workflows grouping
 test('1.3 grouping by project and by workflow, ordered by first member, with counts', () => {
 	const byProject = applyWorkflowsHomeView(rows, view({ group: 'project', folded: ['s1:b'] }));
 	assert.deepEqual(
@@ -247,6 +259,7 @@ function memoryStorage(initial) {
 	};
 }
 
+// @covers workspace-dashboard: Workflows view is per-device and remembered
 test('2.1 a view round-trips through storage', () => {
 	const storage = memoryStorage();
 	const chosen = view({ view: 'list', group: 'project', layout: 'rows', statuses: ['alert'], excludedProjects: ['s:p'], folded: ['s:p'], notes: 'current', narrow: true, showFinished: false, sort: 'name', text: 'x' });
@@ -254,6 +267,7 @@ test('2.1 a view round-trips through storage', () => {
 	assert.deepEqual(readWorkflowsHomeView(storage), chosen);
 });
 
+// @covers workspace-dashboard: Workflows view is per-device and remembered
 test('2.1 corrupt and partial records fall back field by field', () => {
 	assert.deepEqual(readWorkflowsHomeView(memoryStorage('{not json')), DEFAULT_WORKFLOWS_HOME_VIEW);
 	assert.deepEqual(readWorkflowsHomeView(memoryStorage(undefined)), DEFAULT_WORKFLOWS_HOME_VIEW);
@@ -266,6 +280,7 @@ test('2.1 corrupt and partial records fall back field by field', () => {
 	assert.deepEqual(parseWorkflowsHomeView([]), DEFAULT_WORKFLOWS_HOME_VIEW);
 });
 
+// @covers workspace-dashboard: Workflows view is per-device and remembered
 test('2.1 throwing storage yields the defaults and no error', () => {
 	const throwing = {
 		getItem() {
@@ -280,6 +295,7 @@ test('2.1 throwing storage yields the defaults and no error', () => {
 	assert.deepEqual(readWorkflowsHomeView(undefined), DEFAULT_WORKFLOWS_HOME_VIEW);
 });
 
+// @covers workspace-dashboard: Reset view
 test('2.1 reset is the default view', () => {
 	assert.equal(isDefaultWorkflowsHomeView(DEFAULT_WORKFLOWS_HOME_VIEW), true);
 	assert.equal(isDefaultWorkflowsHomeView(view({ group: 'project' })), false);
@@ -312,6 +328,7 @@ test('2.2 the view is stack by default, kept when known, and unknown falls back'
 	assert.equal(readWorkflowsHomeView(storage).view, 'columns');
 });
 
+// @covers workspace-dashboard: Reset view
 test('2.2 a view other than Stack is a change, and reset returns to Stack', () => {
 	assert.equal(isDefaultWorkflowsHomeView(view({ view: 'columns' })), false);
 	assert.equal(isDefaultWorkflowsHomeView(view({ view: 'list' })), false);
@@ -361,6 +378,7 @@ const titledRows = (...entries) =>
 		new Map([['s', server(...entries.map(([panel, , name, title]) => titled(`session-${panel}`, name, title)))]]),
 	);
 
+// @covers workspace-dashboard: A workflow's label on Home
 test('a label is the title, else the terminal title, and nothing is said twice', () => {
 	assert.equal(homeWorkflowLabel({ title: '', terminalTitle: 'issue-35' }), 'issue-35');
 	const [withTitle, without, sameAsName, sameAsTerminal] = titledRows(
@@ -380,6 +398,7 @@ test('a label is the title, else the terminal title, and nothing is said twice',
 	assert.deepEqual(workflowRowContext(named, 'workflow'), { terminalTitle: 'Flow' });
 });
 
+// @covers workspace-dashboard: Workflows text filter
 test('the text filter matches titles, the name sort follows labels, and grouping stays by name', () => {
 	const list = titledRows(
 		['t1', 'a', 'Flow', 'Zebra'],
@@ -394,6 +413,7 @@ test('the text filter matches titles, the name sort follows labels, and grouping
 	);
 });
 
+// @covers workspace-dashboard: A workflow's pull request on Home
 test("rows carry the folder's pull request through the dashboard's panel row (#1093)", () => {
 	const facts = {
 		pullRequest: { number: 285, title: 'Lockout', url: 'https://forge.test/a/b/pulls/285', state: 'open' },

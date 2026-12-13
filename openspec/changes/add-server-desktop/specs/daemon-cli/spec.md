@@ -21,6 +21,11 @@ The command SHALL hold an exclusive lock for its whole run, so two runs never ov
 - **WHEN** the command runs on a host that has the desktop session's programs and lacks a browser
 - **THEN** the named packages are installed, the browser is present afterwards, and the command exits zero
 
+#### Scenario: Interrupted install
+
+- **WHEN** a run was killed partway through installing packages, leaving a package unpacked without what it depends on, or half-installed
+- **THEN** the next run finishes that install, fetching what is missing, and succeeds
+
 #### Scenario: Two runs at once
 
 - **WHEN** a second run starts while the first is installing

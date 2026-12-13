@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { WorkspaceStore, createInitialWorkspace, reportWorkspaceRecovery } from "../dist/index.js";
 
+// @covers server-owned-workspace-state: Recoverable path errors and migration safety
 test("workspace recovery reports missing roots and interrupted sessions without replacing canonical state", async () => {
   const store = new WorkspaceStore(createInitialWorkspace("server-recovery"));
   const viewId = store.state.viewOrder[0];

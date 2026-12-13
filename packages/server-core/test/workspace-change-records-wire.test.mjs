@@ -160,6 +160,7 @@ test("a delta is the ordered records since a revision, and carries only what cha
   });
 });
 
+// @covers server-owned-workspace-state: Workspace delta envelope
 test("a delta from before the retained records is a snapshot", async () => {
   await served(async ({ connect, commit, store }) => {
     const peer = await connect("capable");
@@ -173,6 +174,7 @@ test("a delta from before the retained records is a snapshot", async () => {
   }, { storeOptions: { maxHistory: 2 } });
 });
 
+// @covers server-owned-workspace-state: Change records
 test("a project-scoped connection's record names nothing outside its project", async () => {
   await served(async ({ connect, commit }) => {
     const peer = await connect("scoped");

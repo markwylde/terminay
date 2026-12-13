@@ -59,6 +59,8 @@ function createContents() {
 	return contents;
 }
 
+// @covers local-desktop-diagnostics: Opt-in performance logging control
+// @covers local-desktop-diagnostics: Performance logging content
 test('performance logging stays off until enabled and then records samples and stacks', async () => {
 	const directory = await mkdtemp(
 		join(tmpdir(), 'terminay-diagnostics-performance-'),

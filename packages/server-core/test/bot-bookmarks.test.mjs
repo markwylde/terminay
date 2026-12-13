@@ -37,6 +37,7 @@ function setup(t) {
 	return { root, store, fired, now: () => clock };
 }
 
+// @covers bot-bookmarks: Bookmark names
 test('a message can be bookmarked, renamed, unnamed and removed', (t) => {
 	const { store, fired } = setup(t);
 	const post = store.post(bot, 'bot', 'Build failed on arm64', exec, 'p1');
@@ -62,6 +63,7 @@ test('a message can be bookmarked, renamed, unnamed and removed', (t) => {
 	store.removeBookmark(bot, post.id);
 });
 
+// @covers bot-bookmarks: Bookmarks stay behind bot authority
 test('a bookmark change records no runtime event and bumps no sequence', (t) => {
 	const { store } = setup(t);
 	const post = store.post(bot, 'user', 'Hello', null, 'p1');
@@ -76,6 +78,8 @@ test('a bookmark change records no runtime event and bumps no sequence', (t) => 
 	assert.equal(changed, 0);
 });
 
+// @covers bot-bookmarks: Bookmarks are kept by the server
+// @covers bot-bookmarks: What can be bookmarked
 test('bookmarks refuse action entries, missing messages, long names and a 501st', (t) => {
 	const { store } = setup(t);
 	assert.throws(
@@ -110,6 +114,7 @@ test('bookmarks refuse action entries, missing messages, long names and a 501st'
 	assert.equal(store.setBookmark(bot, post.id, 'Renamed').name, 'Renamed');
 });
 
+// @covers bot-bookmarks: Bookmarks are kept by the server
 test('bookmarks survive a restart', (t) => {
 	const { root, store } = setup(t);
 	const post = store.post(bot, 'user', 'Keep me', null, 'p1');
@@ -121,6 +126,7 @@ test('bookmarks survive a restart', (t) => {
 	);
 });
 
+// @covers bot-bookmarks: What removes a bookmark
 test('deleting a message, a thread root, clearing and removing the bot remove bookmarks', (t) => {
 	const { root, store, fired } = setup(t);
 	const a = store.post(bot, 'user', 'A', null, 'a');
@@ -155,6 +161,7 @@ test('deleting a message, a thread root, clearing and removing the bot remove bo
 	assert.deepEqual(new BotMessageStore(root).bookmarks(bot), []);
 });
 
+// @covers bot-bookmarks: Thread bookmarks
 test('a list shows edits and thread changes live, and unrelated posts announce nothing', (t) => {
 	const { store, fired } = setup(t);
 	const root = store.post(bot, 'user', 'Root', null, 'root');
@@ -188,6 +195,7 @@ test('a list shows edits and thread changes live, and unrelated posts announce n
 	assert.equal(fired.length, count + 1);
 });
 
+// @covers bot-bookmarks: Bookmark excerpts and titles
 test('excerpts are one line, cut at 140 code points, and name attachments', (t) => {
 	const { store } = setup(t);
 	const long = store.post(bot, 'user', `${'x'.repeat(300)}\n\nmore`, null, 'l');
@@ -205,6 +213,7 @@ test('excerpts are one line, cut at 140 code points, and name attachments', (t) 
 	);
 });
 
+// @covers bot-bookmarks: What can be bookmarked
 test('a guest bot post names its author', (t) => {
 	const { store } = setup(t);
 	const guest = 'owl000000001';
@@ -275,6 +284,7 @@ async function service(t) {
 	return { ...r, bot: saved };
 }
 
+// @covers bot-bookmarks: Bookmarks stay behind bot authority
 test('bookmark operations are held to bot authority', async (t) => {
 	const r = await service(t);
 	const post = r.service.messages.post(r.bot.id, 'user', 'Hi', null, 'k');
@@ -335,6 +345,7 @@ function compose(bots) {
 	});
 }
 
+// @covers bot-bookmarks: Bookmarks are kept by the server
 test('a remote client lists, sets and removes bookmarks and hears each change', async (t) => {
 	const r = await service(t);
 	// The test runtime registers no extra bot operations; add these as the

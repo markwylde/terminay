@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 
 const { forwardTerminalDataAfterSignals } = await importForwarder();
 
+// @covers terminal-activity-signals: PTY stream integrity and ordering
 test('semantic signal delivery precedes raw terminal output for the same chunk', () => {
 	const delivered = [];
 	const writer = {

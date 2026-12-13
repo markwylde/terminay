@@ -232,6 +232,7 @@ test('a unit that stops on an out-of-memory kill, or keeps its group, lacks isol
 	assert.equal(unitLacksIsolation('OOMPolicy=stop\n'), false);
 });
 
+// @covers server-resource-isolation: A server whose unit lacks isolation asks for it to be repaired
 test('a system unit without isolation asks the helper, even with the host /tmp', async (t) => {
 	const h = await harness(t, {
 		mountinfoFile: 'shared-tmp.txt',
@@ -247,6 +248,7 @@ test('a system unit without isolation asks the helper, even with the host /tmp',
 	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'needed');
 });
 
+// @covers server-resource-isolation: A server whose unit lacks isolation asks for it to be repaired
 test('a system unit with isolation, or a server outside it, does nothing', async (t) => {
 	const isolated = await harness(t, {
 		mountinfoFile: 'shared-tmp.txt',

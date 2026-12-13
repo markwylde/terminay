@@ -18,9 +18,9 @@ RUN --mount=type=secret,id=turbo_token,required=false,uid=1000,gid=1000,mode=040
       export TURBO_REMOTE_CACHE_SIGNATURE_KEY="$(cat /run/secrets/turbo_signature_key)"; \
       export TURBO_TEAM; \
     fi; \
-    npm run build:app \
-    && timeout 130s node --test --test-force-exit --test-timeout=120000 scripts/e2e-real-shard-list.test.mjs \
-    && node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached \
+    npm run build:application-graph \
+    && node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles \
+    && npm run build:server-postcompile \
     && printf '%s\n' "PS1='\\u@\\h:\\w\\\$ '" >> /home/node/.bashrc \
     && printf '%s\n' "PS1='%n@%m:%~%# '" > /home/node/.zshrc
 

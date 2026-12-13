@@ -68,6 +68,7 @@ test('Convert LF to CRLF is off by default', () => {
 	assert.equal(field.input, 'boolean');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Terminal line-feed semantics
 test('a bare LF keeps the column by default', async () => {
 	const screen = await render('abc\ndef');
 	assert.equal(screen[0], 'abc');
@@ -91,6 +92,7 @@ test('cooked-mode CR LF output starts every line at column 0', async () => {
 	assert.deepEqual(screen.slice(0, 2), ['one', 'two']);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Terminal line-feed semantics
 test('an explicit opt-in returns to column 0 on every bare LF', async () => {
 	assert.deepEqual((await render('abc\ndef', optedIn)).slice(0, 2), [
 		'abc',

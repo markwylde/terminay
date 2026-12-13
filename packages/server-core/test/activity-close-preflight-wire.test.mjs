@@ -72,6 +72,7 @@ test("every activity operation name can be encoded on the wire, and both sides a
   }
 });
 
+// @covers terminal-activity-signals: Activity protocol surface
 test("a close preflight sent by a real client reaches the server and takes a fresh observation", async (t) => {
   const pty = createObservedPty();
   const { activity, client } = await connected(t, pty);

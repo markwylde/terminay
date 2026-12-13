@@ -62,6 +62,7 @@ async function addWorktree(fixture, name) {
   return path;
 }
 
+// @covers git-worktrees-and-quick-push: Git status follows observed changes
 test("an idle observed repository runs no Git", async (t) => {
   const context = await observedService(t);
   const first = await bindAndList(context);
@@ -76,6 +77,7 @@ test("an idle observed repository runs no Git", async (t) => {
   assert.deepEqual(again.worktrees, first.worktrees);
 });
 
+// @covers git-worktrees-and-quick-push: Git status follows observed changes
 test("an edit in one worktree refreshes only that worktree, and the follow-up listing is cached", async (t) => {
   const context = await observedService(t);
   const second = await addWorktree(context.fixture, "second");
@@ -174,6 +176,7 @@ test("a mutation invalidates the cache and the watch set follows the worktree re
   await context.watcher.opened(third);
 });
 
+// @covers git-worktrees-and-quick-push: Closed projects run no Git
 test("projects sharing a repository share its watches until the last one is released", async (t) => {
   const context = await observedService(t);
   await bindAndList(context, "project-a");
@@ -190,6 +193,7 @@ test("projects sharing a repository share its watches until the last one is rele
   assert.deepEqual(context.timers.pending(), [], "nothing is left armed");
 });
 
+// @covers git-worktrees-and-quick-push: Unavailable Git watches do not fall back to polling
 test("a failed watch leaves the repository measured on demand, never on a timer", async (t) => {
   const context = await observedService(t);
   await bindAndList(context);
@@ -218,6 +222,7 @@ test("a failed watch leaves the repository measured on demand, never on a timer"
   assert.deepEqual(context.timers.pending(), [], "a failed re-arm arms nothing either");
 });
 
+// @covers git-worktrees-and-quick-push: Unavailable Git watches do not fall back to polling
 test("a request re-arms a lost observation once the host can watch again", async (t) => {
   const context = await observedService(t);
   await bindAndList(context);
@@ -243,6 +248,7 @@ test("a request re-arms a lost observation once the host can watch again", async
   assert.ok(context.events.length > before, "the edit published a status change");
 });
 
+// @covers git-worktrees-and-quick-push: Closed projects run no Git
 test("a listing in flight when its project is released publishes and keeps nothing", async (t) => {
   const context = await observedService(t);
   await context.service.bindProject("project-a", context.fixture.main);

@@ -7,6 +7,8 @@ import { FileDataRootLease, parseServerCliOptions, resolveStandaloneServerIdenti
 
 const rootOptions = (dataRoot, extra = []) => parseServerCliOptions(["--data-root", dataRoot, ...extra], {});
 
+// @covers server-runtime-and-protocol: Data-root-scoped server authority identity
+// @covers server-runtime-and-protocol: Stable server identity
 test("separate standalone data roots receive stable distinct implicit authorities", async () => {
   const firstRoot = await mkdtemp(join(tmpdir(), "terminay-instance-one-"));
   const secondRoot = await mkdtemp(join(tmpdir(), "terminay-instance-two-"));
@@ -30,6 +32,7 @@ test("separate standalone data roots receive stable distinct implicit authoritie
   }
 });
 
+// @covers server-runtime-and-protocol: Data-root-scoped server authority identity
 test("a legacy workspace retains its canonical identity and rejects an inconsistent explicit override", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-legacy-instance-"));
   const lease = new FileDataRootLease();
@@ -47,6 +50,7 @@ test("a legacy workspace retains its canonical identity and rejects an inconsist
   }
 });
 
+// @covers server-runtime-and-protocol: Data-root-scoped server authority identity
 test("conflicting legacy workspace and identity records fail closed", async () => {
   const root = await mkdtemp(join(tmpdir(), "terminay-conflicting-instance-"));
   const lease = new FileDataRootLease();

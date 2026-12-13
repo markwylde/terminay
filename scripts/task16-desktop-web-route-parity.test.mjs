@@ -13,6 +13,7 @@ const ROUTES = Object.freeze([
   "git",
 ]);
 
+// @covers connections-and-client-hosts: Shared route registry
 test("Desktop-wide and browser hosts consume the same complete shared route component contracts", () => {
   for (const route of ROUTES) {
     const desktop = createDesktopWorkspaceRouteRenderModel(route);
@@ -29,6 +30,7 @@ test("Desktop-wide and browser hosts consume the same complete shared route comp
   }
 });
 
+// @covers connections-and-client-hosts: Parity of Desktop and web workspace surfaces
 test("terminal, file, Git, agent, and settings regions cannot drift between Desktop and mobile-browser route models", () => {
   const desktopWorkspace = createDesktopWorkspaceRouteRenderModel("workspace");
   const browserWorkspace = createWebWorkspaceRouteRenderModel("workspace");

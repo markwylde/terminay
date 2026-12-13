@@ -102,7 +102,8 @@ export function createLanguageGateway(options: Readonly<{
   const documents = new Map<string, DocumentState>()
   const diagnosticsListeners = new Set<DiagnosticsRegistration>()
   let diagnosticsStop: (() => void) | undefined
-  let diagnosticsSubscribing = false
+  // The stream being opened, until it is live or has failed.
+  let diagnosticsSubscribing: Promise<void> | undefined
   let disposed = false
 
   const documentState = (projectId: string, path: string): DocumentState => {
@@ -165,9 +166,8 @@ export function createLanguageGateway(options: Readonly<{
   }
 
   const ensureDiagnosticsSubscription = (): void => {
-    if (disposed || diagnosticsStop !== undefined || diagnosticsSubscribing) return
-    diagnosticsSubscribing = true
-    void client
+    if (disposed || diagnosticsStop !== undefined || diagnosticsSubscribing !== undefined) return
+    diagnosticsSubscribing = client
       .subscribeDiagnostics(dispatchDiagnostics)
       .then((stop) => {
         if (disposed || diagnosticsListeners.size === 0) {
@@ -180,7 +180,7 @@ export function createLanguageGateway(options: Readonly<{
       // leaves the editor highlighting-only with no error surfaced.
       .catch(() => undefined)
       .finally(() => {
-        diagnosticsSubscribing = false
+        diagnosticsSubscribing = undefined
       })
   }
 
@@ -269,6 +269,11 @@ export function createLanguageGateway(options: Readonly<{
       state.revision += 1
       // The open carries the whole text; an older queued change must not follow it.
       state.queuedChange = undefined
+      // A server publishes a file's first diagnostics as soon as it is opened
+      // and not again until it changes: the stream must already be live, or
+      // they are seen by no one.
+      await diagnosticsSubscribing
+      if (disposed) return false
       try {
         await client.openDocument({ languageId, path, projectId, revision: state.revision, text })
         state.isOpen = true

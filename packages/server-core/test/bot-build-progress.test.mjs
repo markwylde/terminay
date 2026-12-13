@@ -12,6 +12,7 @@ import test from 'node:test';
 import { parseBotBuildProgress } from '@terminay/protocol';
 import { BotBuildTracker } from '../dist/botService/buildProgress.js';
 
+// @covers bot-image-build-progress: Progress reflects authoritative engine events
 test('classic Docker and Podman records survive chunk splitting and cache', () => {
 	for (const prefix of ['Step', 'STEP']) {
 		const p = new BotBuildTracker();
@@ -38,6 +39,8 @@ test('classic Docker and Podman records survive chunk splitting and cache', () =
 		);
 	}
 });
+// @covers bot-image-build-progress: Build details show an accessible step timeline
+// @covers bot-image-build-progress: Progress reflects authoritative engine events
 test('BuildKit parallel vertices, cached outcomes and publication failure remain truthful', () => {
 	const p = new BotBuildTracker();
 	p.start('e', 'f', false);
@@ -73,6 +76,7 @@ test('unrecognized output is readable and progress/logs stay bounded', () => {
 	assert.equal(p.snapshot.truncated, true);
 	assert.ok(p.snapshot.steps.every((s) => s.log.length <= 4096));
 });
+// @covers bot-image-build-progress: Build details survive navigation and connection loss
 test('restart marks an unfinished build interrupted and retry creates a distinct build', (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'build-progress-'));
 	t.after(() => rmSync(root, { force: true, recursive: true }));
@@ -93,6 +97,7 @@ test('restart marks an unfinished build interrupted and retry creates a distinct
 	assert.equal(new BotBuildTracker(path).snapshot.state, 'completed');
 	assert.ok(readFileSync(path, 'utf8'));
 });
+// @covers bot-image-build-progress: Progress reflects authoritative engine events
 test('wire validation rejects malformed, oversized and duplicate steps', () => {
 	const p = new BotBuildTracker();
 	p.start('e', 'f', false);

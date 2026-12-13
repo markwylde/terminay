@@ -28,6 +28,7 @@ test('an advertised address changes nothing else about the parsed configuration'
 	assert.deepEqual({ ...advertiseAddress }, { host: '127.0.0.1', port: 51000 });
 });
 
+// @covers remote-access: An advertised ICE address grants no authority
 test('an advertised address does not touch the session or remote origin', () => {
 	const without = parseServerCliOptions(BASE, {});
 	const with_ = parseServerCliOptions(

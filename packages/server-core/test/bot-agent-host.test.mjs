@@ -146,6 +146,7 @@ test('real child registration exposes validated models, status and model-only la
 	assert.equal((await host.invoke({ method: 'inspect' })).modelCalls, 1);
 });
 
+// @covers extension-platform: Agent bots permission
 test('undeclared ids, duplicate ids and missing permission fail activation', async (t) => {
 	for (const options of [
 		{

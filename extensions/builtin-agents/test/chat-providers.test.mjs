@@ -61,6 +61,7 @@ test('both chat providers are registered and report availability', async (t) => 
 	assert.deepEqual(await harness.chatAvailability(CODEX), { available: true });
 });
 
+// @covers builtin-agents-extension: Locating the agent CLIs
 test('a missing CLI is not_installed', async (t) => {
 	const { harness } = await setup(t, {
 		TERMINAY_CLAUDE_CODE_COMMAND: '/nonexistent/claude',
@@ -76,6 +77,9 @@ test('a missing CLI is not_installed', async (t) => {
 	);
 });
 
+// @covers agent-chat: Chat agents act only through Terminay MCP
+// @covers builtin-agents-extension: Built-in chat providers
+// @covers extension-platform: Chat providers confine their agents
 test('Claude Code is started confined, in the host directory, and streams a turn', async (t) => {
 	const { harness, root, log } = await setup(t);
 	const chat = await harness.openChatSession(CLAUDE, {
@@ -146,6 +150,7 @@ test('Claude Code is started confined, in the host directory, and streams a turn
 	assert.equal(chat.events().at(-1).type, 'exit');
 });
 
+// @covers agent-chat: Chat agents act only through Terminay MCP
 test('a Claude Code chat without MCP reach loads no MCP server and allows no tool', async (t) => {
 	const { harness, root, log } = await setup(t);
 	const chat = await harness.openChatSession(CLAUDE, {
@@ -173,6 +178,7 @@ test('Claude Code sign-in errors are not_signed_in and name claude', async (t) =
 	assert.match(failure.detail, /`claude`/);
 });
 
+// @covers builtin-agents-extension: Built-in chat providers
 test('cancel interrupts a Claude Code turn and the session keeps working', async (t) => {
 	const { harness, root, log } = await setup(t);
 	const chat = await harness.openChatSession(CLAUDE, {
@@ -204,6 +210,9 @@ test('a Claude Code process that dies mid-turn reports a crash and an exit', asy
 	assert.equal(chat.events().at(-1).exit.code, 3);
 });
 
+// @covers agent-chat: Chat agents act only through Terminay MCP
+// @covers builtin-agents-extension: Built-in chat providers
+// @covers extension-platform: Chat providers confine their agents
 test('Codex starts an ephemeral read-only thread with only the host MCP server', async (t) => {
 	const { harness, root, log } = await setup(t);
 	const chat = await harness.openChatSession(CODEX, { workingDirectory: root });

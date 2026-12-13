@@ -27,6 +27,7 @@ test("workspace facade rejects unbounded panel activation identities before tran
   assert.deepEqual(calls, []);
 });
 
+// @covers workspace-and-project-tabs: Panel order is canonical
 test("workspace facade commits a bounded terminal tab order through canonical state", async () => {
   const calls = [];
   const workspace = new WorkspaceClient({
@@ -102,6 +103,7 @@ test("workspace delta accepts only the canonical revision cursor and snapshot sh
   assert.deepEqual(calls, [["workspace.delta", { revision: 3, cursor: "3" }]]);
 });
 
+// @covers server-owned-workspace-state: Workspace delta envelope
 test("workspace facade preserves and validates the versioned delta envelope", async () => {
   const workspace = new WorkspaceClient({
     async query() { return { result: deltaEnvelope(4, 6, [

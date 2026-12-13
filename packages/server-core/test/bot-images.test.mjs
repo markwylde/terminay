@@ -7,6 +7,7 @@ import test from 'node:test';
 import {botImagePath,botImageMime,readBotImage,BOT_IMAGE_BYTES} from '../dist/botService/images.js';
 const id='abc123def456';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD0kAAAAASUVORK5CYII=','base64');
+// @covers bot-container-engine: Container image previews in chat
 test('container image reads enforce ownership, bounds, signatures and no-follow traversal',async t=>{
  const root=realpathSync(mkdtempSync(join(tmpdir(),'bot-images-')));t.after(()=>rmSync(root,{recursive:true,force:true}));
  writeFileSync(join(root,'screen.png'),png);writeFileSync(join(root,'text.png'),'secret');writeFileSync(join(root,'huge.png'),Buffer.alloc(BOT_IMAGE_BYTES+1));

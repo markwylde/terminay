@@ -51,6 +51,7 @@ test('an isolated request after a quiet period runs without waiting', () => {
 	assert.equal(runs(), 1);
 });
 
+// @covers git-worktrees-and-quick-push: Bounded Git refresh cadence
 test('a steady event stream is bounded by the minimum interval', () => {
 	const { schedule, advance, runs } = harness(1000);
 	// 10 seconds of events arriving every 120ms -- the cadence that produced

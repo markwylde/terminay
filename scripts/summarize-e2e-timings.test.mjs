@@ -45,6 +45,7 @@ test("collects one row per test with summed attempt durations", () => {
 	assert.equal(scrolls.status, "passed");
 });
 
+// @covers pull-request-ci: Per-test timing in CI logs
 test("formats the slowest tests first with totals", () => {
 	const text = formatSlowestTests(collectTestTimings(report), 2);
 	const lines = text.split("\n");
@@ -64,4 +65,39 @@ test("the CLI prints a summary from a report file", async () => {
 	await writeFile(file, JSON.stringify(report));
 	const { stdout } = await run(process.execPath, ["scripts/summarize-e2e-timings.mjs", file]);
 	assert.match(stdout, /^Slowest 3 of 3 tests/u);
+});
+
+test("lists each test that failed in any repetition once, with its failed count", async () => {
+	const { formatFailedTests } = await import("./summarize-e2e-timings.mjs");
+	const row = (status) => ({ title: "Bots › picks", file: "bots.spec.ts", line: 9, duration: 1, attempts: 1, status });
+	const other = { title: "Home › opens", file: "home.spec.ts", line: 3, duration: 1, attempts: 1, status: "passed" };
+	assert.equal(
+		formatFailedTests([row("passed"), row("failed"), row("timedOut"), other]),
+		"Failed tests (1):\n  2 of 3 runs failed  bots.spec.ts:9 › Bots › picks",
+	);
+	assert.equal(formatFailedTests([other, row("skipped")]), "");
+});
+
+test("prints one timing line per single-attempt test, keyed as the shard planner keys it", async () => {
+	const { collectTestTimings, formatTimingLines } = await import("./summarize-e2e-timings.mjs");
+	const report = {
+		suites: [
+			{
+				title: "bots.spec.ts",
+				specs: [],
+				suites: [
+					{
+						title: "Home: Bots",
+						specs: [{ title: "picks", file: "bots.spec.ts", line: 9, tests: [{ results: [{ duration: 1234.4, status: "passed" }] }] }],
+					},
+				],
+			},
+		],
+	};
+	const rows = collectTestTimings(report);
+	assert.equal(rows[0].key, JSON.stringify(["bots.spec.ts", "Home: Bots", "picks"]));
+	assert.equal(
+		formatTimingLines(rows),
+		`E2E_TIMING ${JSON.stringify({ key: rows[0].key, ms: 1234, status: "passed" })}`,
+	);
 });

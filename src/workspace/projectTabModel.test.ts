@@ -23,6 +23,7 @@ import {
 	withProjectSidebarVisibility,
 } from './projectTabModel.ts';
 
+// @covers project-sidebar-layout: Device-scoped visibility and group preferences
 test('sidebar visibility is device-local per server and project', () => {
 	const desktop = withProjectSidebarVisibility(
 		defaultTerminalSettings.sidebar,
@@ -63,6 +64,7 @@ test('sidebar visibility is device-local per server and project', () => {
 	);
 });
 
+// @covers project-sidebar-layout: Folders tree visibility
 test('the Folders tree is open by default and device-local per server and project', () => {
 	const fresh = defaultTerminalSettings.sidebar;
 	assert.equal(isProjectFoldersTreeOpenOnDevice(fresh, 'server-a', 'project-a'), true);

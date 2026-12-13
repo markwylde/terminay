@@ -121,6 +121,7 @@ test('an agent builds a 2x2 grid with split_terminal, each call opening one term
 	expect(columnsOf((after.result as unknown as Layout).root)).toEqual(columnsOf(layout.root));
 });
 
+// @covers mcp-workspace-view: View tools
 test('arrange, move, resize, open, and focus change this window and report exactly what it shows', async ({
 	mainWindow,
 	userDataDir,

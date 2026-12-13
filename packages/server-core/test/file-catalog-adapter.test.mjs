@@ -143,6 +143,7 @@ test("catalog adapter task label compaction does not stop sibling directory scan
   assert.equal(tasks.scannedFiles, 2);
 });
 
+// @covers file-viewer: Adapter bounds and authorization claims
 test("catalog adapter operation handlers keep project authorization in authenticated claims", async () => {
   const projectA = project();
   const adapter = new ServerFileCatalogAdapter({ serverId: "server-a", projects: { "project-a": projectA.context } });
@@ -168,6 +169,7 @@ test("catalog adapter operation handlers keep project authorization in authentic
   );
 });
 
+// @covers file-explorer-and-folder-tabs: Bounded typed Explorer failure reporting
 test("files.list reports typed failures, records bounded diagnostics, and recovers on the next refresh", async () => {
   const projectA = project();
   const originalReadDirectory = projectA.storage.readDirectory.bind(projectA.storage);
@@ -205,6 +207,7 @@ test("files.list reports typed failures, records bounded diagnostics, and recove
   assert.deepEqual(recovered.envelope.result.entries.map((entry) => entry.relativePath), ["src", "README.md"]);
 });
 
+// @covers file-explorer-and-folder-tabs: Server-side path scoping for filesystem operations
 test("files.list project-scope rejection is actionable instead of a generic query failure", async () => {
   const adapter = new ServerFileCatalogAdapter({ serverId: "server-a", projects: {} });
   const dispatcher = createOperationDispatcher(adapter.operations());

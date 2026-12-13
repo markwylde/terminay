@@ -120,6 +120,7 @@ async function runAndEnd(t, end, mode = 'hang') {
 // Issue #786: a standalone test that timed out and was ended by
 // --test-force-exit left its server, and the server's desktop, running for
 // good. Every later run on the machine then failed for want of inotify.
+// @covers pull-request-ci: Standalone-server tests leave nothing running
 test('a standalone test ended by --test-force-exit leaves no server or desktop behind', {
 	skip: !onLinux && 'reads /proc',
 	timeout: 110_000,

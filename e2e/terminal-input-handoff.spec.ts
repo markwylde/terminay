@@ -49,6 +49,7 @@ function server(electronApp: ElectronApplication) {
 	};
 }
 
+// @covers terminal-workspace: Input survives an attachment handoff
 test('keys typed while a terminal hands its attachment over all reach the shell, once and in order', async ({
 	electronApp,
 	mainWindow,
@@ -89,6 +90,7 @@ test('keys typed while a terminal hands its attachment over all reach the shell,
 	await expect(panel.locator('.xterm-rows')).toContainText('handed-over-ok');
 });
 
+// @covers terminal-workspace: Bounded and visible pending input
 test('input overflow is visible and pauses typing without replacing the output stream', async ({ electronApp, mainWindow }) => {
 	const handoff = server(electronApp);
 	const sessionId = await activeTerminalSessionId(mainWindow);

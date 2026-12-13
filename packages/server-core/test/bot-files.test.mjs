@@ -36,6 +36,7 @@ async function fixture(t, options = {}) {
 	t.after(() => service.close());
 	return { service, driver, calls, clock };
 }
+// @covers bot-environment: Files
 test('4.9 shared helper references, limits, volume before first start, no image pulls and protected paths', async (t) => {
 	const f = await fixture(t);
 	const [a, b] = await Promise.all([

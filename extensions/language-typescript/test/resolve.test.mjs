@@ -63,6 +63,7 @@ test("activation registers exactly the contributed language server", async () =>
   await harness.dispose();
 });
 
+// @covers built-in-extensions: TypeScript language extension serves the bundled TypeScript by default
 test("a project with its own TypeScript is served by the bundled TypeScript unless opted in", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -80,6 +81,7 @@ test("a project with its own TypeScript is served by the bundled TypeScript unle
   }
 });
 
+// @covers built-in-extensions: An opted-in project's TypeScript is valid and inside the project
 test("an opted-in project with its own TypeScript is served by that TypeScript", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -99,6 +101,7 @@ test("an opted-in project with its own TypeScript is served by that TypeScript",
   assert.equal(launch.description, "project typescript 4.9.9");
 });
 
+// @covers built-in-extensions: An opted-in project's TypeScript is valid and inside the project
 test("an opted-in project's TypeScript must stay inside the project root", async (t) => {
   const outside = await projectWithTypeScript("4.9.9");
   t.after(() => rm(outside, { recursive: true, force: true }));
@@ -175,6 +178,7 @@ test("an opted-in project's TypeScript must stay inside the project root", async
   }
 });
 
+// @covers built-in-extensions: A project is opted in to its own TypeScript only from outside it
 test("only a well-formed opt-in outside the project opts a project in", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -262,6 +266,7 @@ test("activation reads the opt-in from the extension's own configuration directo
   assert.equal(notOptedIn.description, bundledTypeScript().description);
 });
 
+// @covers built-in-extensions: The TypeScript language server never looks for a TypeScript itself
 test("a project that contains the extension's install starts no language server", async (t) => {
   // tsserver resolves tsconfig plugins from beside the bundled TypeScript and
   // walks up through every ancestor's node_modules, so such a project could
@@ -279,6 +284,7 @@ test("a project that contains the extension's install starts no language server"
   await typescriptLanguageServer.launch({ languageServerId: "typescript", projectRoot: elsewhere }, new AbortController().signal);
 });
 
+// @covers built-in-extensions: A project is opted in to its own TypeScript only from outside it
 test("the opt-in file is read again at every launch, so a revocation applies to the next session", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -294,6 +300,7 @@ test("the opt-in file is read again at every launch, so a revocation applies to 
   assert.equal((await launch()).description, bundledTypeScript().description);
 });
 
+// @covers built-in-extensions: The TypeScript language server never looks for a TypeScript itself
 test("every launch turns automatic type acquisition off", async (t) => {
   const root = await projectWithTypeScript("4.9.9");
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -304,6 +311,7 @@ test("every launch turns automatic type acquisition off", async (t) => {
     assert.equal(launch.initializationOptions.disableAutomaticTypingAcquisition, true);
 });
 
+// @covers built-in-extensions: The TypeScript language server never looks for a TypeScript itself
 test("a broken bundled TypeScript fails the launch instead of letting the server search the project", async (t) => {
   // A copy of this package whose bundled TypeScript has no version.
   const packageRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -338,6 +346,7 @@ test("a broken bundled TypeScript fails the launch instead of letting the server
     );
 });
 
+// @covers built-in-extensions: TypeScript language extension serves the bundled TypeScript by default
 test("a project without TypeScript is served by the bundled TypeScript", async (t) => {
   const root = await projectWithTypeScript(null);
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -380,6 +389,7 @@ test("an aborted launch starts nothing", async (t) => {
   );
 });
 
+// @covers built-in-extensions: Public API boundary for built-in extensions
 test("the extension imports only the public SDK and Node built-ins", async () => {
   for (const file of ["index.ts", "resolve.ts"]) {
     const source = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");

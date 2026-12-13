@@ -25,6 +25,7 @@ function contentProject() {
 
 const authorization = (scope = "read", projectId = "project-a", serverId = "server-a") => ({ scope, projectId, serverId });
 
+// @covers file-viewer: Bounded capability snapshot
 test("content adapter exposes bounded JSON-safe capabilities, ranges, HEX, and previews", async () => {
   const adapter = new ServerFileContentAdapter({ serverId: "server-a", projects: { "project-a": contentProject() } });
   const capabilities = await adapter.capabilities({ authorization: authorization(), path: "README.md" });
@@ -44,6 +45,7 @@ test("content adapter exposes bounded JSON-safe capabilities, ranges, HEX, and p
   assert.deepEqual({ path: metadata.path, indexed: metadata.indexedByteLength, lines: metadata.lineCount, complete: metadata.isComplete }, { path: "README.md", indexed: 8, lines: 2, complete: true });
 });
 
+// @covers file-viewer: Adapter bounds and authorization claims
 test("content adapter binds operations to authenticated project claims and propagates cancellation", async () => {
   const project = contentProject();
   const adapter = new ServerFileContentAdapter({ serverId: "server-a", projects: { "project-a": project } });

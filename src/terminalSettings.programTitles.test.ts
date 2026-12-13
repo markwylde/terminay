@@ -12,6 +12,7 @@ const field = terminalSettingsSections
 	.flatMap((section) => section.fields)
 	.find((candidate) => candidate.key === 'programSetTabTitles');
 
+// @covers settings-shortcuts-and-desktop-integration: Program-set tab titles setting
 test('letting programs set tab titles is a toggle that is on by default', () => {
 	assert.ok(field, 'the setting has no control');
 	assert.equal(field.input, 'boolean');

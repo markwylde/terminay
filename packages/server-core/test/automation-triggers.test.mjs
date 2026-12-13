@@ -95,6 +95,7 @@ function activity(sessionId, patch) {
   };
 }
 
+// @covers automations: Event triggers
 test("an agent fires only on the transition into the named state, never on a repeated report", async () => {
   const { agents, requests } = await setup([event("needs", "agent.needsInput"), event("done", "agent.finished")]);
   agents.emit(agentSnapshot(agentEntry("s-project", "working")));
@@ -143,6 +144,7 @@ test("command finished carries the exit code, and idle fires on working to idle"
   assert.deepEqual(requests[0].context, { exitCode: 2 });
 });
 
+// @covers automations: Event triggers
 test("run terminals never raise events; automation-space terminals opened through MCP do", async () => {
   const { agents, activity: activitySource, requests, triggers } = await setup([
     event("finished", "terminal.commandFinished"),

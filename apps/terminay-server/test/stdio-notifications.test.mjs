@@ -71,6 +71,7 @@ test('the notification tools tell the agent when a notification is and is not sh
 	);
 });
 
+// @covers mcp-server: Notification tools
 test('send_notification and dismiss_notification are forwarded as given and return the handle', async () => {
 	await withAdapter(
 		(request) => {

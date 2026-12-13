@@ -14,6 +14,7 @@ function authority(controller = new AbortController()) {
 		assertCurrent: () => {},
 	};
 }
+// @covers bot-environment: Shell
 test('4.10 socket TTY resize, supervision, activity and revocation', async () => {
 	const { SocketProcess } = await import('../dist/botService/index.js');
 	const child = new SocketProcess(),
@@ -184,6 +185,7 @@ test('sign-in reserves activity before start and releases it when start fails', 
 	assert.deepEqual(activity, [1, -1]);
 });
 
+// @covers bot-environment: Shell
 test('a shell on a stopped machine is refused without starting it or reserving activity', async () => {
 	const activity = [];
 	let starts = 0;
@@ -212,6 +214,7 @@ test('a shell on a stopped machine is refused without starting it or reserving a
 	assert.deepEqual(activity, []);
 });
 
+// @covers bot-environment: Shell
 test('a shell rechecks machine state and authority after acquiring the engine', async () => {
 	for (const reason of ['stopped', 'revoked']) {
 		const controller = new AbortController();

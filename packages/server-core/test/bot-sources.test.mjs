@@ -138,6 +138,7 @@ test('changed values establish a baseline, JSON pointers are data and failures d
 	assert.equal(selectPointer({ 'a/b': { '~': 7 } }, '/a~1b/~0'), 7);
 	assert.throws(() => selectPointer({}, '/__proto__'), /Missing/);
 });
+// @covers bot-triggers: Explicit repeat firing
 test('matching supports transitions, repeat, explicit nonzero exit conditions and bounded payloads', () => {
 	const source = {
 		kind: 'command',
@@ -464,6 +465,7 @@ async function runEnding(script, source = commandSource, options = {}, extra) {
 	assert.fail('run should fail');
 }
 
+// @covers bot-triggers: Source runs that end without a result are classified
 test('a worker that cannot be executed (exit 127) is reported as not executable', async () => {
 	const error = await runEnding((child) => {
 		child.stderr.write(
@@ -487,6 +489,7 @@ test('exit 126 is also not executable', async () => {
 	assert.equal(error.outcome, 'not-executable');
 });
 
+// @covers bot-triggers: Source runs that end without a result are classified
 test('a run that ends without output for another reason is interrupted, keeps exit and redacted stderr, and never says recreate', async () => {
 	const error = await runEnding((child) => {
 		child.stderr.write('connection reset; token header-secret\n');
@@ -526,6 +529,7 @@ test('a run past its own time limit names the limit and is not interrupted', asy
 	assert.match(error.message, /exceeded its 0 s limit/);
 });
 
+// @covers bot-triggers: Source runs that end without a result are classified
 test('a trigger test longer than the test window names the 10 s limit', async () => {
 	const error = await runEnding(() => {}, commandSource, { test: true });
 	assert.equal(error.outcome, 'deadline');
@@ -546,6 +550,7 @@ test('failed cleanup keeps the run error and marks it not cleaned', async () => 
 	assert.equal(error.cleaned, false);
 });
 
+// @covers bot-triggers: Source run reasons include bounded redacted diagnostics
 test('stderr is bounded while read and a partial first line is dropped', async () => {
 	const error = await runEnding((child) => {
 		// About 3 MiB of multibyte stderr.

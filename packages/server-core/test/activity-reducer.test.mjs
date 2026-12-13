@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createTerminalActivityReducer } from "../dist/activity/index.js";
 
+// @covers terminal-activity-signals: OSC 9;4 progress signal
 test("structured signals reduce to ordered revisions and progress expires", () => {
   const reducer = createTerminalActivityReducer({ progressStaleMs: 10, now: () => 0 });
   const working = reducer.applySignal("session-a", { kind: "progress", state: 3 }, { projectId: "project-a", now: 0 });
@@ -29,6 +30,10 @@ test("an isolated OSC progress completion claims canonical idle against raw fall
   assert.equal(reducer.snapshot().sessions["session-a"].status, "idle");
 });
 
+// @covers terminal-activity-signals: Agent lifecycle service separation
+// @covers terminal-activity-signals: Authority and fallback order
+// @covers terminal-activity-signals: Two distinct activity systems
+// @covers terminal-activity-signals: foregroundBusy in the activity snapshot
 test("provider activity has precedence over structured and raw fallback", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   const provider = reducer.applyProviderActivity("session-a", {
@@ -109,6 +114,7 @@ test("terminal exit removes only its session and fences stale updates", () => {
   assert.deepEqual(replay.events.map((event) => event.revision), [1, 2, 3]);
 });
 
+// @covers terminal-activity-signals: Reducer fencing and stale events
 test("activity events are monotonic and cannot cross the immutable project binding", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   const first = reducer.applySignal("session-a", { kind: "command", phase: "executing" }, {
@@ -176,6 +182,7 @@ test("bounded replay returns a complete snapshot when the delta is too old", () 
   assert.deepEqual(Object.keys(replay.snapshot.sessions), ["a", "b", "c"]);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Activity revisions are current state
 test("raw PTY throughput refreshes expiry without publishing timestamp-only transitions", () => {
   const reducer = createTerminalActivityReducer({ rawActivityMs: 10, now: () => 0 });
   const first = reducer.applyRawOutput("session-a", { projectId: "project-a", now: 1 });
@@ -194,6 +201,7 @@ test("raw PTY throughput refreshes expiry without publishing timestamp-only tran
   assert.equal(idle[0].snapshot.updatedAt, 2_010);
 });
 
+// @covers terminal-activity-signals: Sessions settle before fallback finished activity
 test("shell start-up noise never reads as finished before the session settles", () => {
   const reducer = createTerminalActivityReducer({ rawActivityMs: 10, now: () => 0 });
   reducer.register("session-a", "project-a", 0);
@@ -231,6 +239,7 @@ test("typing settles a session so later output stops as finished", () => {
   assert.equal(finished.acknowledged, false);
 });
 
+// @covers terminal-activity-signals: Sessions settle before fallback finished activity
 test("a structured executing marker settles a session without typing", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   reducer.applySignal("session-a", { kind: "command", phase: "executing" }, { now: 1 });
@@ -251,6 +260,7 @@ test("a structured executing marker settles a session without typing", () => {
   assert.equal(shell.snapshot.acknowledged, false);
 });
 
+// @covers terminal-activity-signals: Output that follows user input is not raw-output activity
 test("echo of typing at a prompt is not raw-output activity", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   reducer.applySignal("session-a", { kind: "userInput" }, { now: 1_000 });
@@ -297,6 +307,7 @@ test("an echo that lands as the working period lapses publishes the idle transit
   assert.equal(lapsed.snapshot.status, "idle");
 });
 
+// @covers terminal-activity-signals: Output that follows user input is not raw-output activity
 test("output still arriving a second after the last keystroke is working again", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   reducer.applyRawOutput("session-a", { now: 0 });
@@ -330,6 +341,7 @@ test("a typed command that finishes inside the input window is never working", (
   );
 });
 
+// @covers terminal-activity-signals: Output that follows user input is not raw-output activity
 test("a command-executing marker is working however recently the user typed", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   reducer.applySignal("session-a", { kind: "userInput" }, { now: 1_000 });
@@ -348,6 +360,7 @@ function settledIdle() {
   return reducer;
 }
 
+// @covers terminal-activity-signals: Output that follows a resize is not raw-output activity
 test("a prompt redrawn for a resize is not raw-output activity", () => {
   const reducer = settledIdle();
   const before = reducer.snapshot();
@@ -358,6 +371,7 @@ test("a prompt redrawn for a resize is not raw-output activity", () => {
   assert.deepEqual(reducer.snapshot(), before);
 });
 
+// @covers terminal-activity-signals: Output that follows a resize is not raw-output activity
 test("output still arriving a second after a resize is working", () => {
   const reducer = settledIdle();
   reducer.applySignal("session-a", { kind: "resize" }, { now: 10_000 });
@@ -367,6 +381,7 @@ test("output still arriving a second after a resize is working", () => {
   assert.equal(working.snapshot.source, "raw:output");
 });
 
+// @covers terminal-activity-signals: Output that follows a resize is not raw-output activity
 test("a resize is not input: it neither settles nor acknowledges", () => {
   const unsettled = createTerminalActivityReducer({ now: () => 0 });
   unsettled.applySignal("session-a", { kind: "resize" }, { now: 1 });

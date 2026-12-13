@@ -62,6 +62,7 @@ test("a bound root drives terminal activity; unbinding returns the terminal to i
   await agents.stop();
 });
 
+// @covers agent-status-and-sidebar: Immutable scope fencing for agent operations
 test("acknowledgement is scoped to the entry's own terminal", async () => {
   const { agents } = await fixture();
   agents.applyEntries([entry({ state: "done", unread: true })]);
@@ -97,6 +98,7 @@ test("disabling agent status clears entries, notifies observers, and refuses wri
   await agents.stop();
 });
 
+// @covers agent-status-and-sidebar: Process-scoped live projection
 test("agent snapshots are stamped with the constructing process instance id", async () => {
   const activity = new TerminalActivityService({ serverId: identity.serverId });
   activity.register(identity);

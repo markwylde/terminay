@@ -16,6 +16,7 @@ test('acknowledged done and attention glyphs are hidden; working stays', () => {
 	assert.equal(visibleTerminalTabAgentState('working', true), 'working');
 });
 
+// @covers agent-status-and-sidebar: Terminal tab and header status surfaces
 test('an untracked tab presents no agent state', () => {
 	for (const agentState of ['working', 'waiting', 'blocked', 'done']) {
 		assert.equal(
@@ -30,12 +31,14 @@ test('an untracked tab presents no agent state', () => {
 	assert.equal(trackedTerminalTabAgentState(undefined), undefined);
 });
 
+// @covers agent-status-and-sidebar: Terminal tab and header status surfaces
 test('unacknowledged done and attention glyphs remain', () => {
 	assert.equal(visibleTerminalTabAgentState('done', true), 'done');
 	assert.equal(visibleTerminalTabAgentState('waiting', true), 'waiting');
 	assert.equal(visibleTerminalTabAgentState('blocked', true), 'blocked');
 });
 
+// @covers terminal-activity-signals: Activity settings
 test('agent glyphs follow the tab indicator settings', () => {
 	const active = { showActiveTabActivityIndicator: true };
 	// Active-tab indicators are opt-in, for an agent as for a shell.

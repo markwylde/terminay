@@ -56,7 +56,7 @@ async function setup(
 			client.prompt = (text, images) => {
 				prompts.push({ sessionId: o.sessionId, text });
 				if (o.purpose === 'remember' && failing.afterRememberPrompt > 0) {
-					failing.acquires = failing.afterRememberPrompt;
+					failing.rememberIndex = failing.afterRememberPrompt;
 					failing.afterRememberPrompt = 0;
 				}
 				return prompt(text, images);
@@ -65,7 +65,27 @@ async function setup(
 		};
 		return process;
 	};
-	const failing = { appends: 0, acquires: 0, afterRememberPrompt: 0 };
+	const failing = {
+		appends: 0,
+		acquires: 0,
+		afterRememberPrompt: 0,
+		rememberIndex: 0,
+	};
+	// The index is unavailable to the remember pass's own steps only. The
+	// ordinary turn the same message starts reads the index too, in an order
+	// against the pass that the scheduler decides, so a failure counted on
+	// every index access would sometimes be spent on that turn instead.
+	const withIndex = r.memories.withIndex.bind(r.memories);
+	r.memories.withIndex = (botId, fn) => {
+		if (
+			failing.rememberIndex > 0 &&
+			/[\\/]botService[\\/]remember\.[cm]?[jt]s:/u.test(new Error().stack ?? '')
+		) {
+			failing.rememberIndex--;
+			return Promise.reject(new Error('Files helper unavailable'));
+		}
+		return withIndex(botId, fn);
+	};
 	const acquire = r.helper.acquire.bind(r.helper);
 	r.helper.acquire = async (botId) => {
 		if (failing.acquires > 0) {
@@ -170,6 +190,7 @@ function crashedAt(r, marker) {
 
 // 4.4 Dispatch
 
+// @covers terminay-bots: Remembering rules
 test('a standing rule is remembered beside the reply: one append and one Remembered entry', async (t) => {
 	const r = await setup(t);
 	const posted = await post(
@@ -280,6 +301,7 @@ test('a remember pass prepares after the reply beside it, so the reply alone dec
 	assert.deepEqual(r.activity.at(-1).slice(1), [0, 0, 0]);
 });
 
+// @covers terminay-bots: Remembering rules
 test('nothing is remembered from a trigger, a retry, an edit, a bot post or an action entry', async (t) => {
 	const r = await setup(t);
 	const s = service(r);
@@ -335,6 +357,7 @@ test('nothing is remembered from a trigger, a retry, an edit, a bot post or an a
 	assert.equal(rememberSessions(r).length, passes);
 });
 
+// @covers bot-cli-runtime: Remember executions are launched without tools
 test('a Codex bot queues no remember execution and reports why', async (t) => {
 	const r = await setup(t, { driver: 'codex-cli' });
 	await post(r, `remember: ${RULE}`);
@@ -344,6 +367,7 @@ test('a Codex bot queues no remember execution and reports why', async (t) => {
 	assert.match(info.remember.reason, /cannot run without tools/);
 });
 
+// @covers terminay-bots: Remember executions stay in the background
 test('a remember execution is never registered with the runtime and never briefed', async (t) => {
 	const r = await setup(t);
 	const s = service(r);
@@ -477,6 +501,7 @@ test('a 2-minute bound that fires while the background model is checked stops th
 
 // 4.5 Launch
 
+// @covers terminay-bots: Remember executions stay in the background
 test('a remember launch has no MCP servers, no runtime capability and every tool off', async (t) => {
 	const r = await setup(t);
 	const s = service(r);
@@ -669,6 +694,7 @@ test('a line the index already holds appends nothing and records no entry, now o
 	assert.equal(remembered(r).length, 0);
 });
 
+// @covers terminay-bots: Recording a remembered rule completes once
 test('a crash after step 1 appends once and records one entry at the next startup', async (t) => {
 	const r = await setup(t);
 	r.helper.files.set('MEMORY.md', { text: '', at: 1 });
@@ -683,6 +709,7 @@ test('a crash after step 1 appends once and records one entry at the next startu
 	assert.equal(remembered(r).length, 1);
 });
 
+// @covers terminay-bots: Recording a remembered rule completes once
 test('a crash after the append appends nothing more and records one entry at the next startup', async (t) => {
 	const r = await setup(t);
 	r.helper.files.set('MEMORY.md', { text: `${RULE}\n`, at: 1 });
@@ -780,6 +807,7 @@ test('a line the index already held, unread at step 1, is settled as already hel
 	assert.equal(remembered(r).length, 0);
 });
 
+// @covers terminay-bots: Recording a remembered rule completes once
 test('three failed appends drop the line with a logged reason', async (t) => {
 	const r = await setup(t);
 	r.failing.appends = 100;

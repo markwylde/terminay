@@ -112,6 +112,7 @@ function codec() {
 	};
 }
 
+// @covers remote-access: First-pairing transport authentication
 test('Desktop verifies the shared pairing vectors before setRemoteDescription and pins the host key', async () => {
 	const remoteDescriptions = [];
 	const gate = createDesktopAuthenticatedOfferGate({
@@ -129,6 +130,7 @@ test('Desktop verifies the shared pairing vectors before setRemoteDescription an
 	assert.deepEqual(remoteDescriptions, [VECTOR_SDP]);
 });
 
+// @covers remote-access: Reconnect transport authentication
 test('Desktop reconnect accepts only the pinned host key from shared vectors', async () => {
 	const gate = createDesktopAuthenticatedOfferGate({
 		clientNonce: VECTOR_NONCE,
@@ -205,6 +207,7 @@ test('Desktop signaling installs SDP only after the reconnect transcript verifie
 	await transport.close();
 });
 
+// @covers remote-access: Host key pinning and rotation
 test('Desktop persists the verified host pin atomically and requires it after restart', async () => {
 	const root = join(directory, 'pin-records');
 	const first = new DesktopDeviceCredentialStore({ directory: root, codec: codec() });
@@ -226,6 +229,7 @@ test('Desktop persists the verified host pin atomically and requires it after re
 	assert.deepEqual(await restarted.loadPinnedHostKey(VECTOR_ORIGIN), pin);
 });
 
+// @covers remote-access: Reconnect transport authentication
 test('Desktop nonce is a fresh 32-byte token for each connection attempt', () => {
 	const first = createDesktopClientNonce();
 	const second = createDesktopClientNonce();

@@ -80,6 +80,7 @@ test("a launch an extension returns is bounded before anything is spawned", () =
   assert.equal(validateLanguageServerLaunch({ command: "node", args: [], cwd: "/" }).ok, false);
 });
 
+// @covers extension-platform: Language server contribution and registration
 test("registration refuses an undeclared id and a second registration of one id", async () => {
   const runtime = { async launch() { return { command: "node", args: [] }; } };
   const register = (ids) => createLanguageServerExtensionHarness(

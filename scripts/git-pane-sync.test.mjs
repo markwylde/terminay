@@ -60,6 +60,7 @@ function harness({ fail = false, current = true, changed = true } = {}) {
   return { state, requests, lines, refresh, records }
 }
 
+// @covers git-worktrees-and-quick-push: Explicit refresh and root change are measured
 test('only a root change and an explicit refresh ask the server to measure', async () => {
   const { requests, refresh } = harness()
   const triggers = ['event', 'resync', 'directory', 'action', 'mount', 'root', 'refresh']
@@ -78,6 +79,7 @@ test('only a root change and an explicit refresh ask the server to measure', asy
   }
 })
 
+// @covers local-desktop-diagnostics: Git pane synchronisation is recorded
 test('an applied synchronisation is recorded with its trigger, scope, and size', async () => {
   const { lines, refresh, records } = harness()
   await refresh('event', 'worktree-a')
@@ -108,6 +110,7 @@ test('synchronisations that change nothing are silent, and counted onto the next
   assert.equal(records()[1].unchangedSince, 0)
 })
 
+// @covers local-desktop-diagnostics: Git pane synchronisation is recorded
 test('superseded and failed synchronisations are recorded as such', async () => {
   const { state, refresh, records } = harness({ current: false })
   await refresh('event')
@@ -126,6 +129,7 @@ test('superseded and failed synchronisations are recorded as such', async () => 
   )
 })
 
+// @covers local-desktop-diagnostics: Git pane synchronisation is recorded
 test('a record carries no project id, path, branch, or worktree id', async () => {
   const { lines, refresh } = harness()
   await refresh('event', 'worktree-a')

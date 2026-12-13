@@ -84,6 +84,7 @@ function harnessRows(markup) {
 		.map((row) => row.split('</div></div>')[0]);
 }
 
+// @covers extension-platform: Harness switches for session sources
 test('a session source extension card shows one switch per declared harness, on by default', () => {
 	const markup = render({ onHarnessSwitchChange: () => {} });
 	for (const harness of [
@@ -106,6 +107,7 @@ test('a session source extension card shows one switch per declared harness, on 
 	assert.equal(markup.match(/>Report [^<]+ sessions\.</g)?.length, 6);
 });
 
+// @covers built-in-extensions: Disabling an agent extension is scoped to that extension
 test('a switched-off harness renders off and the others stay on', () => {
 	const markup = render({
 		harnessSwitches: { [`${SOURCE}/grok`]: false },
@@ -224,4 +226,37 @@ test('a live source names only the harnesses that are not live', () => {
 	const lost = render({ extensions: [withSource({ status: 'reconnecting' })] });
 	assert.match(lost, /Working, reconnecting/u);
 	assert.doesNotMatch(lost, /Starting…|Could not start/u);
+});
+
+// @covers extension-platform: Extension actions and blocked-action reporting
+test('an extension other extensions depend on lists them and cannot be uninstalled', () => {
+	const offer = (dependants) =>
+		renderToStaticMarkup(
+			React.createElement(ExtensionManager, {
+				extensions: [{ ...agentsExtension, dependants }],
+				serverName: 'This Mac',
+				revision: 1,
+				onPreview: async () => ({}),
+				onPreviewPackageFile: async () => ({}),
+				onInstall: async () => {},
+				onUpdate: async () => {},
+				onAction: async () => {},
+			}),
+		);
+	const uninstallButton = (markup) => markup.match(/<button[^>]*>[^<]*Uninstall…[^<]*<\/button>/u)?.[0];
+
+	const blocked = offer(['Workflow Pack', 'Gitea Forge']);
+	assert.match(blocked, /Used by Workflow Pack, Gitea Forge\. Uninstall them first\./u);
+	assert.match(uninstallButton(blocked) ?? '', /aria-disabled="true"/u);
+	// The other actions stay offered.
+	for (const action of ['Update', 'Restart', 'Roll back'])
+		assert.match(blocked, new RegExp(`>${action}<`, 'u'), action);
+
+	const one = offer(['Workflow Pack']);
+	assert.match(one, /Used by Workflow Pack\. Uninstall it first\./u);
+
+	const free = offer([]);
+	assert.doesNotMatch(free, /Used by/u);
+	assert.ok(uninstallButton(free), 'Uninstall is offered');
+	assert.doesNotMatch(uninstallButton(free), /aria-disabled="true"/u);
 });

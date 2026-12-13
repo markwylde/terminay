@@ -77,6 +77,7 @@ test("defaults keep terminal tools frictionless and ask before managing automati
   );
 });
 
+// @covers mcp-permissions: Never Allow refusal
 test("allow runs at once and Never allow refuses without a prompt", async () => {
   const events = journal();
   const service = new McpApprovalService({ eventJournal: events, policies: { ...DEFAULT_MCP_PERMISSIONS, automationsRead: "deny" } });
@@ -89,6 +90,7 @@ test("allow runs at once and Never allow refuses without a prompt", async () => 
   assert.equal(events.events.length, 0);
 });
 
+// @covers mcp-permissions: Approval decisions
 test("ask waits for a decision with no time limit, and the first decision wins", async () => {
   const events = journal();
   const service = new McpApprovalService({ eventJournal: events });
@@ -115,6 +117,7 @@ test("ask waits for a decision with no time limit, and the first decision wins",
   assert.equal(service.list().length, 1);
 });
 
+// @covers mcp-permissions: Approval decisions
 test("decline refuses with permission_declined", async () => {
   const service = new McpApprovalService();
   const pending = service.authorize(request());
@@ -125,6 +128,7 @@ test("decline refuses with permission_declined", async () => {
   assert.equal(outcome.error.code, "permission_declined");
 });
 
+// @covers mcp-permissions: Session grants
 test("Allow this session covers only the requesting terminal and never Never allow", async () => {
   const service = new McpApprovalService();
   const first = service.authorize(request());
@@ -157,6 +161,7 @@ test("a session grant releases the terminal's other pending approvals in that gr
   assert.equal(service.list().length, 0);
 });
 
+// @covers mcp-permissions: Pending approval lifecycle
 test("cancellation, revocation, and shutdown end approvals without running them", async () => {
   const service = new McpApprovalService();
   const controller = new AbortController();
@@ -192,6 +197,7 @@ test("a revoked terminal loses its pending approvals and session grants", async 
   assert.equal(service.effectivePolicy("automationsManage", "session-1"), "ask");
 });
 
+// @covers mcp-permissions: Pending approval lifecycle
 test("changing a group's policy re-decides its pending approvals", async () => {
   const service = new McpApprovalService({ policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: "ask" } });
   const toDeny = service.authorize(request());
@@ -205,6 +211,7 @@ test("changing a group's policy re-decides its pending approvals", async () => {
   assert.deepEqual(await otherGroup, { ok: true });
 });
 
+// @covers mcp-permissions: Pending approval lifecycle
 test("each terminal holds a bounded queue of pending approvals", async () => {
   const service = new McpApprovalService({ maxPendingPerTerminal: 2 });
   service.authorize(request());
@@ -261,6 +268,7 @@ async function composed(settingsValue) {
   };
 }
 
+// @covers mcp-permissions: Approval decisions
 test("clients with terminal-create authority read and decide approvals; others are refused", async () => {
   const server = await composed({ terminayMcp: { enabled: true } });
   try {

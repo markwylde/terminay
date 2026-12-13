@@ -52,6 +52,7 @@ function embeddedVault() {
   });
 }
 
+// @covers extension-platform: Scoped secret brokerage
 test("broker resolves only the exact extension/profile/field and clears callback bytes", async () => {
   const vault = await headlessVault();
   const authorizations = [];
@@ -68,6 +69,7 @@ test("broker resolves only the exact extension/profile/field and clears callback
   assert.deepEqual(authorizations, [[binding.extensionId, binding.profileId, binding.fieldId]]);
 });
 
+// @covers extension-platform: Scoped secret brokerage
 test("broker denies absent permission, cross-extension, cross-profile, and authorizer rejection", async () => {
   const vault = await headlessVault();
   const broker = new ExtensionSecretBroker(vault, [binding], { authorize: (_actor, owned) => owned.fieldId !== "denied" });

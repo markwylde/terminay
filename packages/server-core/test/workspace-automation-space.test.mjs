@@ -64,6 +64,7 @@ function delta(registry, capabilities, revision) {
   });
 }
 
+// @covers automations: Automation terminal space
 test("the automation space is created lazily, once, outside every view's project order", () => {
   const { store, viewId } = storeWithProject();
   assert.equal(findAutomationSpace(store.state), undefined);

@@ -126,6 +126,7 @@ const entry = (overrides = {}) => ({
   ...overrides,
 });
 
+// @covers terminal-activity-signals: Canonical terminal inactivity wait
 test("a held inactivity wait stays open through a quiet period and release restarts the full period", async () => {
   const hold = createHold();
   const { timer, handle, service } = await fixture(hold);
@@ -275,6 +276,7 @@ test("the agent hold reports a terminal only when its working answer changes", a
   await agents.stop();
 });
 
+// @covers terminal-activity-signals: Canonical terminal inactivity wait
 test("composition holds a quiet terminal's wait while its agent works and releases it when the turn ends", async () => {
   const pty = createPtyFactory();
   const timer = createInactivityTimer();

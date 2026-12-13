@@ -73,6 +73,7 @@ with tempfile.TemporaryDirectory() as d:
 `);
 });
 
+// @covers bot-desktop: Desktop services retain Terminay access boundaries
 test('4.4 bootstrap fails closed at deadline and creates a private FIFO/password; desktop is loopback-only', () => {
 	python(`
 with tempfile.TemporaryDirectory() as d:
@@ -118,6 +119,7 @@ with tempfile.TemporaryDirectory() as d:
 `);
 });
 
+// @covers bot-desktop: Bots provide a complete shared desktop
 test('the desktop owns an unprivileged sandboxed Chromium on the VNC display', () => {
 	python(`
 calls=[]
@@ -289,6 +291,8 @@ test('4.4 shipped init has no polling sleeps or published desktop port', async (
 	);
 });
 
+// @covers bot-container-engine: Browser lifecycle follows explicit user intent
+// @covers bot-desktop: Browser profile and downloads are persistent and shared
 test('browser opens once, remains closed, and launches only on validated URL requests', () => {
 	python(`
 import pathlib, subprocess, select, signal, socket
@@ -341,6 +345,7 @@ with tempfile.TemporaryDirectory() as d:
 });
 
 // Runs without server build output, alongside init/browser helper tests.
+// @covers bot-container-engine: Desktop applications belong to the bot desktop
 test('desktop application launcher validates requests and owns app lifetimes', () => {
 	const result = spawnSync(
 		'python3',
@@ -540,6 +545,7 @@ assert open(d+'/memories/MEMORY-1.md').read()=='MEMORY-1.md'
 `);
 });
 
+// @covers bot-environment: Native memory location
 test('memory link: other entries, a file, a foreign link and a linked parent are left alone', () => {
 	python(`${memoryLinkSetup}
 d=home()

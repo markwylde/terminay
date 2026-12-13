@@ -33,6 +33,7 @@ test("scripted transport can deterministically drop and delay sends", async () =
   await pair.client.close();
 });
 
+// @covers server-runtime-and-protocol: Transport neutrality and conformance
 test("the same framed transport supports client handshake and correlated query", async () => {
   const pair = createInMemoryTransportPair();
   await pair.open();

@@ -146,6 +146,7 @@ function delegated(t, options = {}, rootFiles = {}) {
 
 const read = (fake, path) => readFileSync(join(fake.mount, path), "utf8").trim();
 
+// @covers server-resource-isolation: Without a delegated control group the server runs unchanged
 test("detection: active only for a delegated server leaf on Linux with cgroup v2 and a shell", (t) => {
   const ok = delegated(t);
   assert.deepEqual(detectServiceCgroup(ok.host), {
@@ -179,6 +180,7 @@ test("detection: active only for a delegated server leaf on Linux with cgroup v2
   assert.match(detectServiceCgroup({ ...noShell.host, sh: join(noShell.base, "missing") }).reason, /is missing/);
 });
 
+// @covers server-resource-isolation: The workload throttle is configurable
 test("memory.high: default 80%, percentages, sizes, max, and invalid values", () => {
   assert.equal(parseSessionsMemoryHigh(undefined, 10 * GiB), 8 * GiB);
   assert.equal(parseSessionsMemoryHigh("", 10 * GiB), 8 * GiB);
@@ -203,6 +205,9 @@ test("effective memory.max is the tightest limit from the group up", (t) => {
   assert.equal(effectiveMemoryMax(host, join(mount, "/system.slice")), undefined);
 });
 
+// @covers server-resource-isolation: The server and holders get CPU ahead of the workload
+// @covers server-resource-isolation: The server keeps its work in its own control groups
+// @covers server-resource-isolation: The server writes only inside its own subtree
 test("prepare adopts strays, enables each controller, and builds the layout", (t) => {
   const fake = delegated(t, { memTotalKb: 10 * 1024 * 1024 }, { "cgroup.procs": "4242\n4343\n", "memory.max": String(5 * GiB) });
   const detection = detectServiceCgroup(fake.host);
@@ -250,6 +255,7 @@ test("prepare adopts strays, enables each controller, and builds the layout", (t
   assert.equal(read(fake, `${SERVICE}/workload/memory.high`), "max");
 });
 
+// @covers server-resource-isolation: The server and holders get CPU ahead of the workload
 test("prepare enables only offered controllers and carries on past what it cannot do", (t) => {
   const fake = delegated(t, {}, { "cgroup.procs": "999\n" });
   writeFileSync(join(fake.mount, SERVICE, "cgroup.controllers"), "memory pids\n");
@@ -279,6 +285,8 @@ test("prepare enables only offered controllers and carries on past what it canno
   assert.ok(fake.writes.some(([path]) => path.endsWith("workload/memory.high")));
 });
 
+// @covers server-resource-isolation: The workload throttle is configurable
+// @covers server-resource-isolation: Without a delegated control group the server runs unchanged
 test("prepare keeps going past a failed write and rejects an invalid throttle before writing", (t) => {
   const fake = delegated(t);
   const detection = detectServiceCgroup(fake.host);
@@ -293,6 +301,7 @@ test("prepare keeps going past a failed write and rejects an invalid throttle be
   assert.deepEqual(fake.writes, []);
 });
 
+// @covers server-resource-isolation: Session groups are removed once empty
 test("prepare sweeps session groups left from before, but not new ones", (t) => {
   const fake = delegated(t);
   const detection = detectServiceCgroup(fake.host);
@@ -307,6 +316,8 @@ test("prepare sweeps session groups left from before, but not new ones", (t) => 
   assert.ok(existsSync(join(sessions, "new")));
 });
 
+// @covers server-resource-isolation: A terminal's process tree is born in its own group
+// @covers server-resource-isolation: Session groups are removed once empty
 test("session placement: wrapper argv, pass-through cases, release only when empty, sweep", (t) => {
   const fake = fakeHost(t);
   const sessions = fake.group("/svc/sessions");
@@ -369,6 +380,7 @@ test("session placement without a group still drops the protection", (t) => {
   placement.sweep(new Set());
 });
 
+// @covers server-resource-isolation: Only the server and session holders are protected from the out-of-memory killer
 test("the wrapper joins the group, resets its score, and becomes the program with its arguments intact", (t) => {
   if (process.platform !== "linux") return t.skip("Linux only");
   const dir = mkdtempSync(join(tmpdir(), "terminay-wrapper-"));
@@ -428,6 +440,7 @@ test("a protected holder without a layout still starts shells unprotected", (t) 
   assert.deepEqual(placement.spawnCommand("s-1", fake.shell, []).args.slice(3, 5), ["", fake.shell]);
 });
 
+// @covers server-resource-isolation: The server keeps its work in its own control groups
 test("extension hosts and the desktop join their workload group", (t) => {
   const fake = delegated(t);
   assert.equal(joinWorkloadGroup("extensions", fake.host), false, "nothing before the layout");
@@ -442,6 +455,7 @@ test("extension hosts and the desktop join their workload group", (t) => {
   assert.equal(joinWorkloadGroup("desktop", { ...fake.host, platform: "darwin" }), false);
 });
 
+// @covers server-resource-isolation: Only holders in place take new terminals
 test("holder placement: only a holder in holders/ is in place under a delegated server", (t) => {
   const fake = delegated(t);
   const at = (pid, path) => {
@@ -560,12 +574,14 @@ async function scoreOfStartedChild(t, entry) {
   return score;
 }
 
+// @covers server-resource-isolation: Only the server and session holders are protected from the out-of-memory killer
 test("the extension child gives up the server's protection before loading anything", async (t) => {
   if (process.platform !== "linux") return t.skip("Linux only");
   if (raisedFloor()) return t.skip("this runner's score cannot be lowered to 0");
   assert.equal(await scoreOfStartedChild(t, new URL("../dist/extensions/child.js", import.meta.url)), "0");
 });
 
+// @covers server-resource-isolation: Only the server and session holders are protected from the out-of-memory killer
 test("the server-desktop holder gives up the server's protection before starting a desktop", async (t) => {
   if (process.platform !== "linux") return t.skip("Linux only");
   if (raisedFloor()) return t.skip("this runner's score cannot be lowered to 0");

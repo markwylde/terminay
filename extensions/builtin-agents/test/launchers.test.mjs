@@ -39,6 +39,8 @@ async function harnessWith(t, env, homeDirectory) {
 	return harness;
 }
 
+// @covers built-in-extensions: Agent launchers declare initial prompts
+// @covers builtin-agents-extension: Built-in terminal launchers
 test('the manifest declares both launchers, Claude Code first, under agent-launch', () => {
 	assert.equal(validateExtensionManifest(manifest).ok, true);
 	assert.ok(manifest.permissions.includes('agent-launch'));
@@ -62,6 +64,7 @@ test('the manifest declares both launchers, Claude Code first, under agent-launc
 	);
 });
 
+// @covers builtin-agents-extension: Built-in terminal launchers
 test('an installed agent resolves to its absolute path', async (t) => {
 	const home = await root(t);
 	const claude = await executable(join(home, '.local', 'bin', 'claude'));
@@ -76,6 +79,7 @@ test('an installed agent resolves to its absolute path', async (t) => {
 	});
 });
 
+// @covers builtin-agents-extension: Built-in terminal launchers
 test('an agent that is not installed is reported not installed', async (t) => {
 	const home = await root(t);
 	const harness = await harnessWith(t, { PATH: '/nonexistent' }, home);

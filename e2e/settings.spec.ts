@@ -33,6 +33,11 @@ function listItem(page: Page, label: string) {
   return page.locator('.settings-list-column .settings-list-item').filter({ has: page.locator('.settings-list-item-label', { hasText: label }) })
 }
 
+// @covers extension-platform: Extensions as a Settings section
+// @covers extension-platform: Extensions section content
+// @covers extension-platform: Install from an uploaded package file
+// @covers extension-platform: Uploaded package labelling
+// @covers settings-shortcuts-and-desktop-integration: Settings and Extensions surfaces select a server
 test('shows selected-server extensions and installs an uploaded extension', async ({ appHarness, mainWindow }) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
 
@@ -166,6 +171,7 @@ test('Narrow window and widening again: one column at a time, selection kept', a
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Settings is a sidebar page
 test('A phone opens Settings on its categories, searches there, and opens a collection from them', async ({ appHarness, mainWindow }, testInfo) => {
   const settings = await appHarness.openSettingsWindow({ page: mainWindow })
   const shell = settings.locator('.settings-shell')
@@ -321,6 +327,7 @@ test('Remote exposure shows App server and Session server with production defaul
   await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Settings behaviour and validation
 test('normalizes custom file viewer extension defaults', () => {
   expect(normalizeTerminalSettings({}).fileViewer).toEqual(defaultTerminalSettings.fileViewer)
 
@@ -449,6 +456,7 @@ test('keeps the active terminal visible after changing settings and closing sett
   await expect(mainWindow.locator('.xterm-rows')).toContainText(sentinel)
 })
 
+// @covers settings-shortcuts-and-desktop-integration: Settings behaviour and validation
 test('resets settings back to defaults', async ({ appHarness, mainWindow }) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'typography' })
   const dialogs = await appHarness.dialogs(settingsWindow)
@@ -467,6 +475,7 @@ test('resets settings back to defaults', async ({ appHarness, mainWindow }) => {
 })
 
 
+// @covers dictation: Provider-appropriate settings surface
 test('custom dictation settings persist endpoint, model and scoped TLS choice', async ({ appHarness, mainWindow }, testInfo) => {
   const settings = await appHarness.openSettingsAt('Local', 'dictation')
   await settings.setViewportSize({ width: 1280, height: 1000 })

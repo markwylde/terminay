@@ -57,6 +57,7 @@ const digest = {
   action: { kind: "runCommand", command: "mail-digest --since yesterday" },
 };
 
+// @covers mcp-server: Automation management tools
 test("an agent creates, lists, reads, and updates an automation with revisions", async () => {
   const { operations, audit } = setup();
   const created = await operations.create(digest, actor);
@@ -80,6 +81,7 @@ test("an agent creates, lists, reads, and updates an automation with revisions",
   assert.deepEqual(audit[0].actor, { clientId: "mcp", connectionId: "mcp:session-1" });
 });
 
+// @covers mcp-server: Automation management tools
 test("a stale revision conflicts and changes nothing", async () => {
   const { operations } = setup();
   const created = await operations.create(digest, actor);

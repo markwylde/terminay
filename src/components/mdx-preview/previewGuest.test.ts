@@ -15,6 +15,8 @@ test('3.7 project assets stay opaque while http(s) stay ordinary URLs', () => {
 	assert.equal(classifyPreviewNavigation('docs/logo.png').kind, 'blocked');
 });
 
+// @covers documentation-sidebar-and-editor: Preview navigation containment
+// @covers mdx-browser-runtime: Navigation, link, form, and popup governance
 test('3.8 intercepts navigation and native forms while keeping fragments', () => {
 	assert.deepEqual(classifyPreviewNavigation('#intro'), { kind: 'fragment', hash: '#intro' });
 	assert.equal(classifyPreviewNavigation('javascript:alert(1)').kind, 'blocked');
@@ -24,6 +26,8 @@ test('3.8 intercepts navigation and native forms while keeping fragments', () =>
 	assert.match(html, /href.startsWith\('#'\)/u);
 });
 
+// @covers documentation-sidebar-and-editor: Preview navigation containment
+// @covers mdx-browser-runtime: Navigation, link, form, and popup governance
 test('3.9 blocks popups and routes documents versus external links', () => {
 	const html = previewGuestDocument('runtime-1', 'console.log(1);', { entries: {}, cookie: '' });
 	assert.match(html, /window.open=function\(\)\{return null\}/u);

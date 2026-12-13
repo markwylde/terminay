@@ -118,6 +118,7 @@ async function statusHost(
 	return { host, relay, diagnostics, subscriptions, until };
 }
 
+// @covers extension-platform: Terminal program status for session sources
 test('each subscription receives replay, then live records and the close notice, in order', async (t) => {
 	const { host, relay, diagnostics, subscriptions, until } =
 		await statusHost(t);

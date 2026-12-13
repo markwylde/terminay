@@ -248,6 +248,7 @@ for (const [name, answer] of [
   });
 }
 
+// @covers git-worktrees-and-quick-push: Closing a Git watch stops its work
 test("releasing the only project while its watch is still being established stops all Git and watch work", async (t) => {
   const layout = {};
   for (let index = 0; index < 40; index++) layout[`d${index}/e`] = null;

@@ -109,6 +109,7 @@ function fixture(options = {}) {
   return { composition, workspace, pty, eventJournal, source, launchers, create, list, panelOf };
 }
 
+// @covers shell-profiles-and-terminal-launch: Listing terminal launchers
 test("the server lists its launchers without a path and says it offers them", async () => {
   const { composition, list } = fixture();
   try {
@@ -119,6 +120,8 @@ test("the server lists its launchers without a path and says it offers them", as
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: Create protocol accepts only a profile id
+// @covers shell-profiles-and-terminal-launch: Launching an agent in a new terminal
 test("a launched terminal starts with the default profile and types the agent's path, alone", async () => {
   const { composition, pty, create, panelOf } = fixture();
   try {
@@ -149,6 +152,7 @@ test("a terminal without a launcher types nothing and keeps its usual title", as
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: Launching an agent in a new terminal
 test("an unknown or unavailable launcher is refused before anything is spawned", async () => {
   const { composition, pty, create, workspace } = fixture({ installed: false });
   try {
@@ -162,6 +166,7 @@ test("an unknown or unavailable launcher is refused before anything is spawned",
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: Listing terminal launchers
 test("clients hear when the launchers change", async () => {
   const { composition, eventJournal, source, launchers } = fixture();
   try {

@@ -25,6 +25,7 @@ test("a stored secret step loads as unsupported and carries no secretId", () => 
   assert.deepEqual(normalizeMacro(macro).steps[0], macro.steps[0]);
 });
 
+// @covers macros: Unsupported steps are preserved and never run
 test("an unknown step type does not fail the library", () => {
   const state = normalizeMacroState({
     schemaVersion: 2,
@@ -40,6 +41,9 @@ test("an unknown step type does not fail the library", () => {
   assert.equal(state.macros[1].steps[0].type, "type");
 });
 
+// @covers macros: Server-owned revisioned macro persistence
+// @covers macros: Template rendering is a data-only subset
+// @covers macros: Wait step durations in seconds
 test("macro normalization migrates template-only definitions", () => {
 
   const migrated = normalizeMacroState({ macros: [{ id: "legacy", template: "echo {{Name}}" }] });
@@ -74,6 +78,7 @@ test("macro normalization collapses duplicate persisted fields before enforcing 
   );
 });
 
+// @covers macros: Server-owned revisioned macro persistence
 test("macro repository persists revisioned updates, rejects stale clients, and resets explicitly", async () => {
   let persisted;
   const repository = new MacroRepository({
@@ -94,6 +99,7 @@ test("macro repository persists revisioned updates, rejects stale clients, and r
   assert.equal(repository.state.macros.length, 0);
 });
 
+// @covers macros: Unsupported steps are preserved and never run
 test("a macro with an unsupported step is rejected before any PTY write", async () => {
   const macro = normalizeMacro({
     id: "deploy",
@@ -124,6 +130,8 @@ test("a macro with an unsupported step is rejected before any PTY write", async 
   assert.equal(resolved, false);
 });
 
+// @covers macros: Bounded macro run execution
+// @covers server-owned-workspace-state: Secret exposure limits
 test("a macro run reads no vault entry", async () => {
   const macro = normalizeMacro({
     id: "everything",
@@ -148,6 +156,7 @@ test("a macro run reads no vault entry", async () => {
   assert.equal(result.status, "completed");
 });
 
+// @covers macros: Server ownership of macro execution
 test("macro runner types rendered text and requires exact target authorization", async () => {
   const macro = normalizeMacro({
     id: "deploy",
@@ -194,6 +203,7 @@ test("macro runner reports each step as it begins", async () => {
   assert.deepEqual(reported, [[0, "running"], [1, "running"], [2, "running"]]);
 });
 
+// @covers macros: Bounded macro run execution
 test("macro runner bounds waits and cancellation without retaining completed runs", async () => {
   const macro = normalizeMacro({ id: "wait", steps: [{ type: "wait_time", durationSeconds: "5" }] });
   const runner = new MacroRunner({ maxDelayMs: 10_000 });
@@ -210,6 +220,8 @@ test("macro runner bounds waits and cancellation without retaining completed run
   assert.equal(failed.errorCode, "limit");
 });
 
+// @covers macros: Bounded macro run execution
+// @covers macros: Wait step durations in seconds
 test("macro runner uses the server inactivity wait and bounds output and concurrency", async () => {
   const inactivity = normalizeMacro({ id: "inactivity", steps: [{ type: "wait_inactivity", durationSeconds: "2" }] });
   const waits = [];
@@ -237,6 +249,7 @@ test("macro runner uses the server inactivity wait and bounds output and concurr
   await handle.promise;
 });
 
+// @covers macros: Launching-client disconnect policy
 test("macro runner applies cancel or continue policy when the launching connection disconnects", async () => {
   const wait = normalizeMacro({ id: "disconnect", steps: [{ type: "wait_time", durationSeconds: "5" }] });
   const runner = new MacroRunner({ maxDelayMs: 10_000 });
@@ -281,6 +294,7 @@ test("a macro in an unknown category has none", () => {
   assert.equal(state.macros[1].category, "");
 });
 
+// @covers macros: Macro categories
 test("an empty category persists across a commit", async () => {
   let persisted;
   const repository = new MacroRepository({

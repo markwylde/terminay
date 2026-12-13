@@ -85,6 +85,7 @@ test('host revision prevents a stale remote echo overwriting a newer local copy'
 	assert.deepEqual(writes, []);
 	service.stop(owner);
 });
+// @covers connections-and-client-hosts: Desktop clipboard sharing session
 test('one owner across windows; stale owners, tokens, and stop calls cannot change its successor', async () => {
 	const { service, timers, writes } = setup();
 	const old = {},

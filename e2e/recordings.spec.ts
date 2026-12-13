@@ -266,6 +266,7 @@ async function expectListedRecording(page: Page): Promise<void> {
 }
 
 test.describe('recordings in Home', () => {
+  // @covers recording: Recordings timeline entry point
   test('the Recordings command selects Home and brings the timeline to the front', async ({
     appHarness,
     mainWindow,
@@ -313,6 +314,7 @@ test.describe('recordings in Home', () => {
     await expect(timelineItems(mainWindow).first()).toBeVisible()
   })
 
+  // @covers recording: Read-only replay
   test('a replay opens as its own Home tab, once, and closing it deletes nothing', async ({
     appHarness,
     mainWindow,
@@ -385,6 +387,8 @@ test.describe('recordings in Home', () => {
     await expect(timelineItems(mainWindow).first()).toBeVisible()
   })
 
+  // @covers recording: Deleting a recording offers Undo
+  // @covers recording: Timeline shows the server's current recordings
   test('deleting a recording from its replay removes it from the timeline', async ({
     appHarness,
     mainWindow,

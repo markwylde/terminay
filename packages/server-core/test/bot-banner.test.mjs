@@ -797,6 +797,8 @@ test('a banner action that names another bot hands nothing over to it', async (t
 	assert.equal(s.messages.get(b.id, messageId).mentions, undefined);
 });
 
+// @covers bot-banner: Banner writes are redacted
+// @covers bot-banner: Redacted banner writes keep their idempotency
 test('banner_set and banner_data redact injected token values before storing the banner (#1018)', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -887,6 +889,7 @@ test('a stopped execution queued behind a banner write takes no lease', async (t
 	assert.equal(r.leases.acquired, 0);
 });
 
+// @covers bot-banner: Banner writes are redacted
 test('a banner action whose id is an injected token is refused without storing it', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -907,6 +910,7 @@ test('a banner action whose id is an injected token is refused without storing i
 	assert.equal(r.leases.released, 1, 'a refused write releases its lease');
 });
 
+// @covers bot-banner: Banner writes are redacted
 test('a secret bound to the execution is redacted from the banner', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -924,6 +928,7 @@ test('a secret bound to the execution is redacted from the banner', async (t) =>
 	assert.equal(stored.content, '<p>[redacted]</p>');
 });
 
+// @covers bot-banner: A banner write that cannot be redacted is refused
 test('banner writes are refused when the sign-in cannot be read to redact', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -947,6 +952,7 @@ test('banner writes are refused when the sign-in cannot be read to redact', asyn
 	assert.equal(banner.summary, 's');
 });
 
+// @covers bot-banner: A banner write that cannot be redacted is refused
 test('an execution stopped while its banner write waits for redaction writes nothing', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();

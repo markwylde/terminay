@@ -79,6 +79,7 @@ function recorder() {
   };
 }
 
+// @covers extension-platform: Chat provider sessions in the extension host
 test("a chat provider reports availability and streams a turn's validated events", async (t) => {
   const host = new ExtensionHost("example.chat", { broker: { async request() {} } });
   t.after(() => host.stop());
@@ -112,6 +113,7 @@ test("cancel ends a waiting turn without a deadline firing", async (t) => {
   assert.equal(events.filter((event) => event.type === "text").length, 1);
 });
 
+// @covers extension-platform: Chat provider sessions in the extension host
 test("a child that dies mid-turn ends its sessions with an exit", async (t) => {
   const host = new ExtensionHost("example.chat", { broker: { async request() {} }, limits: { initialBackoffMs: 60_000 } });
   t.after(() => host.stop());
@@ -123,11 +125,13 @@ test("a child that dies mid-turn ends its sessions with an exit", async (t) => {
   await assert.rejects(host.promptChat("s-1", "again"), /not open|unavailable/);
 });
 
+// @covers extension-platform: Agent chat permission
 test("a chat provider registered without agent-chat is refused", async () => {
   const host = new ExtensionHost("example.chat", { broker: { async request() {} } });
   await assert.rejects(host.start(await fixture(EXTENSION, [])), /invalid chat provider registrations/);
 });
 
+// @covers extension-platform: Chat provider contribution and registration
 test("an undeclared chat provider registration fails activation", async () => {
   const host = new ExtensionHost("example.chat", { broker: { async request() {} } });
   await assert.rejects(

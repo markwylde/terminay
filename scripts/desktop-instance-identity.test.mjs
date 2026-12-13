@@ -59,6 +59,7 @@ const recordingService = await import(
 );
 test.after(async () => rm(directory, { force: true, recursive: true }));
 
+// @covers connections-and-client-hosts: Desktop user-data identity
 test('two Electron user-data roots keep identical workspace object ids in isolated authorities, routes, partitions, and stores', async () => {
 	const [rootA, rootB] = await Promise.all([
 		mkdtemp(join(directory, 'profile-a-')),

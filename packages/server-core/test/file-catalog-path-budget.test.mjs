@@ -63,6 +63,7 @@ test("listing a directory costs a bounded number of path lookups per entry", asy
   );
 });
 
+// @covers file-explorer-and-folder-tabs: Per-operation canonical project root
 test("each listing re-canonicalizes the project root exactly once", async () => {
   const entryCount = 4;
   const { catalog, counts } = countingProject(entryCount);

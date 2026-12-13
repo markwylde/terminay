@@ -60,6 +60,7 @@ async function rewriteExternally(filePath, text) {
   await rename(temporary, filePath);
 }
 
+// @covers file-viewer: Save checks the disk it replaces
 test("a save refuses to overwrite a file rewritten on disk since the session read it", async () => {
   const { adapter, filePath, projectRoot } = await project("original\n");
   try {
@@ -82,6 +83,7 @@ test("a save refuses to overwrite a file rewritten on disk since the session rea
   }
 });
 
+// @covers file-viewer: Save checks the disk it replaces
 test("a save refuses an external rewrite that keeps the file's size", async () => {
   const { adapter, filePath, projectRoot } = await project("aaaa\n");
   try {
@@ -101,6 +103,7 @@ test("a save refuses an external rewrite that keeps the file's size", async () =
   }
 });
 
+// @covers file-viewer: File sessions record their disk state
 test("saving twice in a row succeeds: a session's own save is not an external change", async () => {
   const { adapter, filePath, projectRoot } = await project("one\n");
   try {
@@ -161,6 +164,7 @@ test("files.save carries the declared base through the protocol and writes when 
   }
 });
 
+// @covers file-viewer: Conflict resolution actions
 test("keep local edits lets the next save write, and a second rewrite refuses it again", async () => {
   const { adapter, filePath, projectRoot } = await project("one\n");
   try {
@@ -250,6 +254,7 @@ test("a save whose disk check fails writes nothing, keeps the draft and invents 
   assert.equal(new TextDecoder().decode(disk.bytes), "two");
 });
 
+// @covers file-viewer: Edits made while a save is in flight are kept
 test("a draft applied while a save is writing stays dirty after it", async () => {
   const disk = controlledStorage("one");
   const session = await FileSession.open("/project/file.txt", disk.storage);
@@ -314,6 +319,7 @@ test("a watch event during a save is rechecked after it, so the save's own write
   assert.equal(session.conflict, false);
 });
 
+// @covers file-viewer: Server watches drive open file sessions
 test("server watch events reach only sessions of the same server, project, folder and path", async () => {
   const { adapter, filePath, projectRoot } = await project("one\n");
   try {
@@ -467,6 +473,7 @@ test("a session that lost its disk state refuses a save that declares no base", 
   assert.equal(new TextDecoder().decode(disk.bytes), "mine");
 });
 
+// @covers file-viewer: Save checks the disk it replaces
 test("a declared base cannot save over a replacement with the same size and mtime", async () => {
   const disk = controlledStorage("one");
   const session = await FileSession.open("/project/file.txt", disk.storage);

@@ -28,6 +28,7 @@ test('no document tells an operator to advertise a loopback address', async () =
 	}
 });
 
+// @covers daemon-cli: Documented local-container flow
 test('both documents say why the address has to be routable', async () => {
 	for (const document of DOCUMENTS) {
 		const text = await readFile(document, 'utf8');

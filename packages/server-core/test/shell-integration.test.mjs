@@ -492,6 +492,7 @@ const OPENCODE_EXPECTED = [
 	'OC:[--standalone][--SERVER=http://x]',
 ];
 
+// @covers shell-profiles-and-terminal-launch: Integrated shells honour command default exceptions
 test('bash: a default leaves its flags out before an exception (ADR-0183)', {
 	skip: bash === undefined,
 }, async (t) => {
@@ -507,6 +508,7 @@ test('bash: a default leaves its flags out before an exception (ADR-0183)', {
 	);
 });
 
+// @covers shell-profiles-and-terminal-launch: Integrated shells honour command default exceptions
 test('zsh: a default leaves its flags out before an exception (ADR-0183)', {
 	skip: zsh === undefined,
 }, async (t) => {

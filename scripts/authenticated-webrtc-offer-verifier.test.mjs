@@ -40,6 +40,7 @@ async function proof(scope, offerId = Buffer.alloc(32, scope === 'pairing' ? 0x3
 	};
 }
 
+// @covers remote-access: First-pairing transport authentication
 test('pairing authenticates and returns the exact host pin before reconnect accepts it', async () => {
 	const verifier = new AuthenticatedWebRtcOfferVerifier();
 	const pin = await verifier.verifyPairing({ proof: await proof('pairing'), pairingSecret: secret, scopeId: 'room-12345678', sessionOrigin: 'https://server123.terminay.com', serverId: 'server-a', clientNonce: Buffer.alloc(32, 0x55).toString('base64url'), sdp, now: 2_000 });
@@ -47,6 +48,7 @@ test('pairing authenticates and returns the exact host pin before reconnect acce
 	await verifier.verifyReconnect({ proof: await proof('reconnect'), pinnedHostKey: pin, scopeId: 'server123', sessionOrigin: 'https://server123.terminay.com', serverId: 'server-a', clientNonce: Buffer.alloc(32, 0x55).toString('base64url'), sdp, now: 2_000 });
 });
 
+// @covers remote-access: Server-authenticated transport transcript
 test('host substitution, SDP mutation, missing pairing authentication, and replay fail closed', async () => {
 	const pairingProof = await proof('pairing');
 	await assert.rejects(() => new AuthenticatedWebRtcOfferVerifier().verifyPairing({ proof: pairingProof, pairingSecret: secret, scopeId: 'room-12345678', sessionOrigin: 'https://server123.terminay.com', serverId: 'server-a', clientNonce: Buffer.alloc(32, 0x55).toString('base64url'), sdp: `${sdp} `, now: 2_000 }), /offer/);

@@ -87,6 +87,7 @@ test.describe('workspace shell', () => {
 		await expect(closeButtons).toHaveCount(1);
 	});
 
+	// @covers workspace-and-project-tabs: Terminal removal and reconciliation
 	test('closes several terminal panels sequentially while a file panel remains', async ({
 		appHarness,
 		createWorkspace,
@@ -140,6 +141,7 @@ test.describe('workspace shell', () => {
 		).toHaveCount(0);
 	});
 
+	// @covers workspace-and-project-tabs: Terminal close protection
 	test('warns only when closing a terminal with a foreground process', async ({
 		appHarness,
 		electronApp,
@@ -246,6 +248,7 @@ test.describe('workspace shell', () => {
 		]);
 	});
 
+	// @covers workspace-and-project-tabs: Terminal close protection
 	test('closes an idle terminal promptly while a sibling emits output every 50ms', async ({
 		appHarness,
 		mainWindow,
@@ -329,6 +332,7 @@ test.describe('workspace shell', () => {
 		]);
 	});
 
+	// @covers workspace-and-project-tabs: Closing the final panel
 	test('keeps the app open when closing the first project while another project exists', async ({
 		appHarness,
 		electronApp,
@@ -371,6 +375,7 @@ test.describe('workspace shell', () => {
 		).toHaveCount(1);
 	});
 
+	// @covers workspace-and-project-tabs: Panel creation, splitting, and movement
 	test('splits the active terminal vertically', async ({
 		appHarness,
 		mainWindow,
@@ -386,6 +391,7 @@ test.describe('workspace shell', () => {
 		]);
 	});
 
+	// @covers workspace-and-project-tabs: Panel creation, splitting, and movement
 	test('splits the active terminal horizontally', async ({
 		appHarness,
 		mainWindow,
@@ -416,6 +422,7 @@ test.describe('workspace shell', () => {
 		await expect(popoutWindow.getByLabel('Close terminal')).toHaveCount(1);
 	});
 
+	// @covers workspace-and-project-tabs: Project root selection sources
 	test('sets the project root from the active terminal working directory with the CmdOrCtrl+R menu command', async ({
 		appHarness,
 		createWorkspace,

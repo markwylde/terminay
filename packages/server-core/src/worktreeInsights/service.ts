@@ -150,6 +150,10 @@ export class WorktreeInsightService implements ExtensionWorktreeBroker {
 			if (listing.state !== 'ready') this.closeProject(listing.projectId);
 			return;
 		}
+		// Before the first await, so the listing that reports the switch, read
+		// by the caller in this same turn, already leaves the old branch's
+		// properties out.
+		this.dropSwitchedBranches(listing);
 		const config = await (
 			this.options.readGitConfig ?? readRepositoryGitConfig
 		)(listing.repositoryRoot);
@@ -572,6 +576,30 @@ export class WorktreeInsightService implements ExtensionWorktreeBroker {
 				this.options.onProjectChanged?.(projectId, worktreeId);
 			}
 		if (byWorktree.size === 0) this.properties.delete(projectId);
+	}
+
+	/**
+	 * A source's properties for a worktree describe the branch in the context it
+	 * was issued: a pull request is found by its branch. Once a listing shows the
+	 * worktree on another branch, they describe nothing checked out there, so
+	 * they go now. Otherwise they would stay on screen until the source answered
+	 * the re-issued context and a client listed again, and that second listing
+	 * waits out the refresh ramp, which reaches 20 s.
+	 */
+	private dropSwitchedBranches(listing: GitWorktreeListResult): void {
+		const byWorktree = this.properties.get(listing.projectId);
+		const issued = this.contexts.get(listing.projectId)?.context;
+		if (byWorktree === undefined || issued === undefined) return;
+		for (const worktree of listing.worktrees) {
+			if (!byWorktree.has(worktree.id)) continue;
+			const before = issued.worktrees.find(
+				(candidate) => candidate.id === worktree.id,
+			);
+			if (before === undefined || before.branch === worktree.branch) continue;
+			byWorktree.delete(worktree.id);
+			this.options.onProjectChanged?.(listing.projectId, worktree.id);
+		}
+		if (byWorktree.size === 0) this.properties.delete(listing.projectId);
 	}
 
 	private async admitPrompt(

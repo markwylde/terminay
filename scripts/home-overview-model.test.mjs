@@ -67,6 +67,7 @@ function source(overrides = {}) {
 	};
 }
 
+// @covers workspace-dashboard: Home overview section
 test('counts reflect the workspace: projects, tabs, terminals, and agents', () => {
 	const overview = buildHomeOverview({
 		sources: [
@@ -146,6 +147,7 @@ test('agents are counted by canonical state group, roots only, never external', 
 	assert.equal(overview.agents.total, 3);
 });
 
+// @covers workspace-dashboard: Home overview section
 test('an empty workspace: one empty project, no tabs, no agents, no automations', () => {
 	const overview = buildHomeOverview({
 		sources: [source({ projects: [project('p-a')] })],
@@ -176,6 +178,7 @@ test('an empty workspace: one empty project, no tabs, no agents, no automations'
 	assert.equal(supplied.automations.isEmpty, true);
 });
 
+// @covers workspace-dashboard: Home overview section
 test('an offline connection is marked unavailable rather than counted as zero', () => {
 	const overview = buildHomeOverview({
 		sources: [
@@ -414,6 +417,7 @@ function mark(botId, messageId, createdAt, overrides = {}) {
 	};
 }
 
+// @covers workspace-dashboard: Bookmarks widget
 test('bookmarks: the eight most recent across bots and servers, naming servers when several are attached', () => {
 	const many = Array.from({ length: 6 }, (_, index) => mark('b1', `a${index}`, 100 + index));
 	const overview = buildHomeOverview({
@@ -447,6 +451,7 @@ test('bookmarks: the eight most recent across bots and servers, naming servers w
 	assert.deepEqual(overview.bookmarks.unavailable, []);
 });
 
+// @covers workspace-dashboard: Bookmarks widget
 test('bookmarks: an unreadable or offline server is named, one that keeps none is left out', () => {
 	const overview = buildHomeOverview({
 		sources: [source()],

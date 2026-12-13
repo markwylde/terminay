@@ -102,6 +102,7 @@ async function startStandaloneServer(root: string): Promise<StandaloneServer> {
 	}
 }
 
+// @covers connections-and-client-hosts: Desktop add-connection parity
 test('Add server pairs Desktop with a standalone server over loopback HTTP', async ({
 	appHarness,
 	mainWindow,
@@ -698,6 +699,7 @@ test('Desktop reopens straight onto the server its window last showed', async ({
 	}
 });
 
+// @covers terminal-workspace: File drop behaviour
 test('a file dropped on a terminal of another server is copied there, not given its Desktop path', async ({
 	appHarness,
 	mainWindow,

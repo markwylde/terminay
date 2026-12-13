@@ -8,12 +8,13 @@ let fixture: SharedWebShellFixture
 test.describe.configure({ mode: 'default' });
 
 test.beforeAll(async () => { fixture = await startSharedWebShellFixture({ pages: ['/e2e/fixtures/shared-auxiliary-routes.html'] }) })
-test.afterAll(async () => { await fixture.close() })
+test.afterAll(async () => { await fixture?.close() })
 
 for (const viewport of [
   { name: 'wide', width: 1280, height: 900 },
   { name: 'narrow', width: 390, height: 844 },
 ]) {
+  // @covers connections-and-client-hosts: Shared management routes across hosts
   test(`all shared auxiliary route bodies render at ${viewport.name} width`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await page.goto(`${fixture.origin}/e2e/fixtures/shared-auxiliary-routes.html`)

@@ -14,6 +14,8 @@ async function writeToSession(page: Page, sessionId: string, data: string): Prom
 	await submitTerminalCommand(page, data, panel);
 }
 
+// @covers terminal-stream-congestion-and-recovery: Burst and sustained-output outcomes
+// @covers terminal-workspace: Congestion is not a connection failure
 test('a high-volume terminal burst cannot kill the shared local application connection', async ({
 	mainWindow,
 }) => {
@@ -78,6 +80,7 @@ test('a high-volume terminal burst cannot kill the shared local application conn
 	await expect(mainWindow.getByText('Server did not publish a terminal panel')).toHaveCount(0);
 });
 
+// @covers terminal-stream-congestion-and-recovery: Recovery never waits for PTY silence
 test('sustained terminal output keeps checkpoint recovery moving without waiting for silence', { tag: '@heavy' }, async ({ mainWindow }) => {
 	// The workload deliberately includes twenty seconds of sleeps plus 1,000
 	// short-lived producer processes. Keep its completion observation separate

@@ -20,6 +20,7 @@ function hosts(targets, handler) {
 	};
 }
 
+// @covers mcp-server: Registration management surface
 test('status lists every target in declaration order, keyed by target id', async () => {
 	const calls = [];
 	const router = new McpInstallRouter({
@@ -62,6 +63,7 @@ test('status lists every target in declaration order, keyed by target id', async
 	);
 });
 
+// @covers extension-platform: MCP install target contribution
 test("install and uninstall route to the named target with the host's command", async () => {
 	const calls = [];
 	const router = new McpInstallRouter({
@@ -100,6 +102,7 @@ test('an unknown target is refused without calling any extension', async () => {
 	assert.equal(called, false);
 });
 
+// @covers mcp-server: Registration management surface
 test('no registered targets (extension disabled) reports an empty no-targets state', async () => {
 	const router = new McpInstallRouter({
 		hosts: () => hosts([], () => ({})),

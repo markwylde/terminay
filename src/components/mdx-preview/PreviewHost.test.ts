@@ -33,6 +33,7 @@ function assertHostCapabilities(host: {
 	);
 }
 
+// @covers mdx-browser-runtime: Host-neutral preview implementations
 test('3.1 Desktop and web hosts pass the same capability suite', () => {
 	const frame = { src: 'about:blank' };
 	assertHostCapabilities(new DesktopPreviewHost(frame));
@@ -41,6 +42,7 @@ test('3.1 Desktop and web hosts pass the same capability suite', () => {
 	assert.equal(new SandboxedWebPreviewHost(frame).kind, 'web');
 });
 
+// @covers mdx-browser-runtime: Preview origin prerequisite
 test('3.5 a host without a dedicated origin never combines scripts and same-origin on Terminay', () => {
 	const opaque = previewCapabilityForOrigin(null);
 	assert.equal(opaque.dedicatedOrigin, false);

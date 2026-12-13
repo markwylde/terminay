@@ -52,6 +52,7 @@ async function expectWidthNear(column: Locator, width: number) {
 		.toBeLessThan(3);
 }
 
+// @covers project-sidebar-layout: Sidebar placement
 test('resizing the Folders tree or the sidebar in one project resizes it in every project, and both survive a reload', async ({
 	mainWindow,
 }) => {

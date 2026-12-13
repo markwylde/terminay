@@ -26,6 +26,7 @@ function createWindow(name) {
 }
 
 for (const platform of ['win32', 'linux']) {
+	// @covers settings-shortcuts-and-desktop-integration: Native menu bar only on project windows
 	test(`${platform}: only project-host windows keep the menu`, () => {
 		const main = createWindow('main');
 		const settings = createWindow('settings');
@@ -35,6 +36,7 @@ for (const platform of ['win32', 'linux']) {
 		assert.equal(settings.menu, null);
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Native menu bar only on project windows
 	test(`${platform}: a menu rebuild leaves secondary windows menu-less`, () => {
 		const main = createWindow('main');
 		const settings = createWindow('settings');

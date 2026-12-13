@@ -21,6 +21,7 @@ test('Explorer group keeps Files then Git from a mixed panel order', () => {
 	assert.equal(sidebarGroupForPanel('documentation'), 'documentation');
 });
 
+// @covers project-sidebar-layout: Reorder confined to the active group
 test('reordering Git above Files stays inside the Explorer group', () => {
 	assert.deepEqual(
 		applySidebarGroupReorder(

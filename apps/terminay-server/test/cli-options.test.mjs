@@ -76,6 +76,7 @@ test("hosted endpoints are configured as an App server and a Session server", ()
   assert.equal(loopback.sessionServer, "http://<session>.localhost:8443");
 });
 
+// @covers server-runtime-and-protocol: Standalone configuration and diagnostics
 test("invalid hosted endpoints fail before any listener opens and name the option", () => {
   assert.throws(() => parse(["--app-server", "https://app.terminay.com/relay"]), /^Error: --app-server: .*no path/u);
   assert.throws(() => parse(["--session-server", "https://dev.<session>.terminay.com"]), /^Error: --session-server: .*leftmost label/u);
@@ -99,6 +100,7 @@ test("a direct origin must be an exact HTTPS origin", () => {
   assert.throws(() => parse(["--direct-origin", "not a url"]), /must be an HTTPS URL/u);
 });
 
+// @covers server-runtime-and-protocol: Standalone configuration and diagnostics
 test("direct exposure without an origin fails before any listener opens", () => {
   assert.throws(
     () => parse(["--expose", "direct"]),
@@ -110,6 +112,7 @@ test("direct exposure without an origin fails before any listener opens", () => 
   );
 });
 
+// @covers server-runtime-and-protocol: Standalone configuration and diagnostics
 test("command-line exposure configuration takes precedence over the environment", () => {
   const environment = {
     TERMINAY_APP_SERVER: "https://app.env.example.test",

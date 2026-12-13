@@ -140,6 +140,7 @@ async function automationNames(userDataDir: string): Promise<string[]> {
 	}
 }
 
+// @covers mcp-permissions: Inline approval prompt
 test('managing automations over MCP asks inline in the calling terminal', async ({
 	mainWindow,
 	electronApp,
@@ -234,6 +235,8 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 		.toEqual(['Digest', 'Granted', 'Phone', 'Session']);
 });
 
+// @covers mcp-permissions: Inline approval prompt
+// @covers terminal-workspace: The chrome around a terminal uses shared parts
 test('the approval prompt sits at the bottom of the calling terminal pane, below its output', async ({
 	mainWindow,
 	electronApp,

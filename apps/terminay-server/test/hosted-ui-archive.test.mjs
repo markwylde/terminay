@@ -38,6 +38,7 @@ test("hosted UI archive packs renderer files as gzip ustar with bundle metadata"
 	}
 });
 
+// @covers remote-access: Server-bundled workspace delivery
 test("hosted UI archive requires the declared workspace entry", async () => {
 	const root = await mkdtemp(join(tmpdir(), "terminay-hosted-ui-archive-missing-"));
 	try {

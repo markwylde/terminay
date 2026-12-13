@@ -65,6 +65,7 @@ test('the store subscribes, then loads every title', async () => {
 	store.close()
 })
 
+// @covers terminal-workspace: A terminal's tab shows the live title fact
 test('a title change is heard by that terminal\'s listeners and no other\'s', async () => {
 	const client = fakeClient([{ 'panel-a': entry('panel-a', 'Terminal 1'), 'panel-b': entry('panel-b', 'Terminal 2') }])
 	const store = new TerminalTitleStore({ client, enabled: true })

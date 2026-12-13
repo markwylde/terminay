@@ -27,6 +27,7 @@ function steps(overrides: Partial<Parameters<typeof openInWorktree>[0]> = {}) {
 	};
 }
 
+// @covers pull-requests-and-issues: Pull request actions
 test('Check out creates a tracking worktree and selects its folder', async () => {
 	const { log, steps: s } = steps();
 	const result = await openInWorktree(
@@ -38,6 +39,7 @@ test('Check out creates a tracking worktree and selects its folder', async () =>
 	assert.deepEqual(log, ['create change/13 track', 'folder p /repo-change/13', 'select p folder:/repo-change/13']);
 });
 
+// @covers pull-requests-and-issues: Pull request actions
 test('Review with agent in a matched worktree creates nothing', async () => {
 	const { log, steps: s } = steps();
 	await openInWorktree(
@@ -48,6 +50,7 @@ test('Review with agent in a matched worktree creates nothing', async () => {
 	assert.deepEqual(log, ['folder p /wt', 'terminal p folder:/wt codex:Review #88']);
 });
 
+// @covers pull-requests-and-issues: Start work on an issue
 test('Start work opens a shell, or a launcher with its prompt', async () => {
 	const { log, steps: s } = steps();
 	const create = { projectId: 'p', repository: REPOSITORY, branch: 'issue-541-x', base: 'default' as const };
@@ -57,6 +60,7 @@ test('Start work opens a shell, or a launcher with its prompt', async () => {
 	assert.equal(log.at(-1), 'terminal p folder:/repo-issue-541-x claude:Work on issue #541');
 });
 
+// @covers pull-requests-and-issues: Start work on an issue
 test('a retry after the terminal failed opens it in the worktree already made', async () => {
 	let worktrees = 0;
 	let terminalWorks = false;

@@ -182,6 +182,8 @@ async function pickView(page: Page, view: 'columns' | 'stack' | 'list'): Promise
 	await expect(display).toHaveAttribute('aria-expanded', 'false');
 }
 
+// @covers workspace-dashboard: A workflow's pull request on Home
+// @covers workspace-dashboard: Opening a workflow's pull request
 test("Home shows a workflow's pull request and checks, links to it, and follows it live", async ({
 	appHarness,
 	createWorkspace,

@@ -83,6 +83,7 @@ async function fixture(pty) {
   return { service, identity: identityOf(created.snapshot()) };
 }
 
+// @covers terminal-workspace: Same-size resize suppression compares against the latest requested size
 test("a resize back to the original size is not dropped while a larger resize is in flight", async () => {
   const pty = asyncResizePty();
   const { service, identity } = await fixture(pty);
@@ -115,6 +116,7 @@ test("a resize back to the original size is not dropped while a larger resize is
   }
 });
 
+// @covers terminal-workspace: The canonical dimensions follow the size the PTY applied
 test("a resize that succeeds but is overtaken by a failing one leaves the applied size canonical", async () => {
   const pty = asyncResizePty();
   const { service, identity } = await fixture(pty);
@@ -147,6 +149,7 @@ test("a resize that succeeds but is overtaken by a failing one leaves the applie
   }
 });
 
+// @covers terminal-workspace: The canonical dimensions follow the size the PTY applied
 test("a rejected resize leaves the same size deliverable again", async () => {
   const pty = asyncResizePty();
   const { service, identity } = await fixture(pty);
@@ -170,6 +173,8 @@ test("a rejected resize leaves the same size deliverable again", async () => {
   }
 });
 
+// @covers terminal-activity-signals: Focus and same-size resizes are not activity
+// @covers terminal-workspace: Same-size resize suppression compares against the latest requested size
 test("a resize equal to the requested size is suppressed, applied or in flight", async () => {
   const applied = asyncResizePty({ auto: true });
   const first = await fixture(applied);

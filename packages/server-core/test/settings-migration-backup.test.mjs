@@ -61,6 +61,7 @@ test("a backup is named by the source's schema version and revision", () => {
     );
 });
 
+// @covers server-owned-workspace-state: Every settings migration keeps its own backup
 test("each migration keeps its own backup and an earlier one is never changed", async (t) => {
   const root = await dataRoot(t);
   const file = join(root, "nested", "settings.v1.json");
@@ -86,6 +87,7 @@ test("each migration keeps its own backup and an earlier one is never changed", 
   ]);
 });
 
+// @covers server-owned-workspace-state: Every settings migration keeps its own backup
 test("a retried migration finds its own backup and writes no duplicate", async (t) => {
   const root = await dataRoot(t);
   const file = join(root, "settings.v1.json");

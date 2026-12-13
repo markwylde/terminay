@@ -116,6 +116,7 @@ async function serve(client, name, asked) {
   await ready();
 }
 
+// @covers mcp-workspace-view: The agent's client
 test("a terminal's view requests reach only the window holding its presentation, and its answer comes back", async () => {
   const server = await composed();
   try {
@@ -187,6 +188,7 @@ test("a window bound to another project is never asked about this one", async ()
   }
 });
 
+// @covers mcp-workspace-view: The agent's client
 test("a bot with no window that messaged it acts on the most recently attached window", async () => {
   const server = await composed();
   try {

@@ -246,6 +246,7 @@ test('MCP stdio adapter registers every tool and round-trips operations through 
   }
 })
 
+// @covers mcp-server: Stdio adapter lifecycle
 test('MCP stdio adapter rejects operation without an inherited terminal capability', async () => {
   const testDir = await mkdtemp(join(tmpdir(), 'terminay-mcp-stdio-no-token-'))
   const entryPath = join(testDir, 'mcp-entry.mjs')

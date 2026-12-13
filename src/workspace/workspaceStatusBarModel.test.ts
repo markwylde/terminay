@@ -65,6 +65,7 @@ test('long breadcrumbs collapse the middle and keep the last three', () => {
 	assert.equal(crumbs[4].path, '/Users/mark/Documents/Projects/terminay/terminay/apps/web');
 });
 
+// @covers workspace-status-bar: Status bar follows focus
 test('only the segments after the shared prefix change', () => {
 	assert.equal(firstChangedSegmentIndex(['~', 'a', 'b'], ['~', 'a', 'b', 'c', 'd']), 3);
 	assert.equal(firstChangedSegmentIndex(['~', 'a', 'b'], ['~', 'x']), 1);
@@ -85,6 +86,7 @@ test('the containing worktree is the longest matching prefix', () => {
 	assert.equal(findContainingWorktree('/p/other', worktrees), null);
 });
 
+// @covers workspace-status-bar: Focused terminal summary
 test('branch chip counts', () => {
 	assert.deepEqual(
 		statusBarBranch({ path: '/p', branch: 'feat/x', aheadOfMainCount: 2, entries: [1, 2, 3] }),
@@ -98,6 +100,7 @@ test('branch chip counts', () => {
 	assert.equal(statusBarBranch(null), null);
 });
 
+// @covers workspace-status-bar: Focused terminal summary
 test('layout cells are normalised to the union of groups', () => {
 	const cells = statusBarLayoutCells([
 		{ left: 100, top: 50, width: 200, height: 400, isFocused: false },
@@ -118,6 +121,7 @@ test('device kinds from device names', () => {
 	assert.equal(remoteDeviceKind('MacBook Pro'), 'computer');
 });
 
+// @covers workspace-status-bar: Remote access indicator
 test('Desktop Local not exposed is red with no devices', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: false, connections: [] });
 	assert.equal(state.tone, 'offline');
@@ -126,6 +130,7 @@ test('Desktop Local not exposed is red with no devices', () => {
 	assert.match(state.accessibleLabel, /not exposed/u);
 });
 
+// @covers workspace-status-bar: Remote access indicator
 test('exposed with no connections is grey', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: true, connections: [] });
 	assert.equal(state.tone, 'idle');
@@ -138,6 +143,7 @@ test('a remote server is never red', () => {
 	assert.equal(state.tone, 'idle');
 });
 
+// @covers workspace-status-bar: Remote access indicator
 test('connected devices are blue with icons and a count', () => {
 	const state = remoteIndicatorState({
 		isDesktopLocal: true,

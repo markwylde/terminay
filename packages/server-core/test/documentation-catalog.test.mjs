@@ -88,6 +88,7 @@ function fixture() {
 	});
 }
 
+// @covers documentation-sidebar-and-editor: Document tree contents and ordering
 test('DocumentationCatalog recursively discovers MD/MDX, prunes empty and ignored folders, and uses frontmatter titles', async () => {
 	const result = await fixture().catalog.catalog();
 	assert.deepEqual(
@@ -114,6 +115,7 @@ test('DocumentationCatalog recursively discovers MD/MDX, prunes empty and ignore
 	assert.equal(result.observationCapability, 'unavailable');
 });
 
+// @covers documentation-sidebar-and-editor: Ignore rules and symlink containment
 test('DocumentationCatalog never follows a symlink out of the project', async () => {
 	const project = memoryProject({
 		files: [
@@ -144,6 +146,7 @@ test('DocumentationCatalog never follows a symlink out of the project', async ()
 	);
 });
 
+// @covers documentation-sidebar-and-editor: Filename title fallback
 test('titleCase splits separators and common camel-case without renaming paths', () => {
 	assert.equal(titleCase('AGENTS'), 'Agents');
 	assert.equal(titleCase('API_reference-guide'), 'Api Reference Guide');
@@ -151,6 +154,7 @@ test('titleCase splits separators and common camel-case without renaming paths',
 	assert.equal(titleCase('XMLParser'), 'Xml Parser');
 });
 
+// @covers documentation-sidebar-and-editor: Frontmatter title metadata
 test('frontmatter titles accept only a non-empty string and never rewrite source', () => {
 	assert.deepEqual(frontmatterTitle('---\ntitle: Hello World\n---\n# Body', false), {
 		title: 'Hello World',
@@ -175,6 +179,7 @@ test('hostile YAML aliases and merge keys cannot create unbounded work', () => {
 	assert.equal(frontmatterTitle(merge, false).title, undefined);
 });
 
+// @covers documentation-sidebar-and-editor: Document tree contents and ordering
 test('folders sort before documents by display title with a relative-path tie-break', async () => {
 	const result = await memoryProject({
 		files: [
@@ -204,6 +209,7 @@ test('folders sort before documents by display title with a relative-path tie-br
 	);
 });
 
+// @covers documentation-sidebar-and-editor: Bounded discovery
 test('entry, file, depth, result, duration, and cancellation bounds mark partial results', async () => {
 	const files = {
 		files: [
@@ -268,6 +274,7 @@ test('entry, file, depth, result, duration, and cancellation bounds mark partial
 	assert.equal(cancelled.partialReason, 'cancelled');
 });
 
+// @covers documentation-sidebar-and-editor: Document catalog query
 test('a catalog cursor resumes after the last returned document', async () => {
 	const catalog = memoryProject({
 		files: [

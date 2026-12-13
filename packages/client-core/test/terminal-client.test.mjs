@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TerminayTerminalClient, TerminayTerminalPanelClient } from '../dist/index.js';
+import {
+	TerminayTerminalClient,
+	TerminayTerminalPanelClient,
+	resetTerminalStreamDiagnostics,
+	terminalStreamDiagnosticConsole,
+	terminalStreamDiagnosticSnapshot,
+} from '../dist/index.js';
 
 const identity = {
 	serverId: 'server-a',
@@ -211,6 +217,7 @@ test('a remounted blank emulator forces position-zero recovery despite a reconne
 	await fresh.detach();
 });
 
+// @covers terminal-workspace: Subscription established before attach
 test('subscription is live before attach so output emitted during the command handoff is retained', async () => {
 	const listeners = new Set();
 	const transport = {
@@ -260,6 +267,7 @@ test('subscription is live before attach so output emitted during the command ha
 	await attachment.detach();
 });
 
+// @covers terminal-workspace: Client terminal command surface
 test('TerminayTerminalClient creates a server-owned terminal session', async () => {
 	const transport = fakeTransport();
 	transport.command = async (operation, payload) => {
@@ -388,6 +396,7 @@ test('TerminayTerminalClient reads live cwd without mutating spawn metadata', as
 	]);
 });
 
+// @covers terminal-workspace: Client terminal command surface
 test('TerminayTerminalClient ignores live terminal events that cross the identity boundary', async () => {
 	const transport = fakeTransport();
 	const client = new TerminayTerminalClient(transport);
@@ -708,4 +717,75 @@ test('a panel attachment carries the path quoting of the attachment it wraps', a
 	const panel = await new TerminayTerminalPanelClient(new TerminayTerminalClient(transport)).attach({ ...identity, clientId: 'client-a' });
 	assert.equal(panel.pathQuoting, 'powershell');
 	await panel.detach();
+});
+
+function skip(fromPosition, toPosition, reason) {
+	return { ...identity, type: 'skip', fromPosition, toPosition, reason };
+}
+
+function streamGapRecords() {
+	return terminalStreamDiagnosticSnapshot().history.filter((record) => record.event === 'stream_gap');
+}
+
+// @covers terminal-stream-congestion-and-recovery: Skip ordering is monotonic while output is contiguous
+test('an attachment-closed skip that overtakes output advances monotonically without a fault', async () => {
+	resetTerminalStreamDiagnostics();
+	terminalStreamDiagnosticConsole().echo(false);
+	const transport = fakeTransport();
+	const client = new TerminayTerminalClient(transport);
+	const attachment = await client.attach({ ...identity, clientId: 'client-a' });
+	const events = [];
+	attachment.onEvent((event) => events.push(event));
+	transport.emit(output(3, 'def'));
+	assert.equal(attachment.position, 6);
+
+	// The skip travels the state lane and reaches the client ahead of the
+	// terminal-lane output it describes.
+	transport.emit(skip(6, 12, 'attachment_closed'));
+	assert.equal(attachment.position, 12);
+	transport.emit(output(6, 'ghijkl'));
+	// A skip naming a range already passed advances nothing.
+	transport.emit(skip(2, 5, 'attachment_closed'));
+	assert.equal(attachment.position, 12);
+
+	assert.deepEqual(
+		events.map((event) => event.type === 'output' ? new TextDecoder().decode(event.bytes) : `${event.type}:${event.fromPosition}-${event.toPosition}`),
+		['def', 'skip:6-12', 'skip:2-5'],
+	);
+	assert.deepEqual(streamGapRecords(), [], 'monotonic skips are not reported as a fault');
+	await attachment.detach();
+	resetTerminalStreamDiagnostics();
+});
+
+// @covers terminal-stream-congestion-and-recovery: Skip ordering is monotonic while output is contiguous
+test('output that does not continue from the client position ends the stream observably', async () => {
+	resetTerminalStreamDiagnostics();
+	terminalStreamDiagnosticConsole().echo(false);
+	const warn = console.warn;
+	console.warn = () => {};
+	try {
+		const transport = fakeTransport();
+		const client = new TerminayTerminalClient(transport);
+		const attachment = await client.attach({ ...identity, clientId: 'client-a' });
+		const events = [];
+		attachment.onEvent((event) => events.push(event));
+		transport.emit(output(3, 'def'));
+		// Bytes 6..9 never arrived: delivered output is discontiguous.
+		transport.emit(output(9, 'xyz'));
+
+		assert.deepEqual(
+			events.map((event) => event.type === 'output' ? new TextDecoder().decode(event.bytes) : `${event.type}:${event.reason}:${event.fromPosition}-${event.toPosition}`),
+			['def', 'skip:attachment_closed:6-12'],
+			'discontiguous bytes are never rendered; the attachment is closed in band',
+		);
+		assert.deepEqual(
+			streamGapRecords().map((record) => ({ expected: record.detail.expected, received: record.detail.received })),
+			[{ expected: 6, received: 9 }],
+			'the failure is observable',
+		);
+		await attachment.detach();
+	} finally {
+		console.warn = warn;
+		resetTerminalStreamDiagnostics();
+	}
 });

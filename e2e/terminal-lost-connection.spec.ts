@@ -46,6 +46,8 @@ async function failConnection(page: Page): Promise<void> {
 	});
 }
 
+// @covers terminal-stream-congestion-and-recovery: A lost connection is said in a strip over the last line
+// @covers terminal-stream-congestion-and-recovery: Renderer behaviour while the client is unusable
 test('a dropped connection is said in a strip over the last line, and the strip goes when it is back', async ({
 	mainWindow,
 }) => {

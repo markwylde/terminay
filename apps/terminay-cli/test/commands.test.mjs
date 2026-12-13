@@ -271,6 +271,7 @@ test('an archive signed by another key is refused and nothing is installed', asy
 	);
 });
 
+// @covers daemon-cli: Service unit and configuration
 test('a reinstall keeps the server id devices are paired with', async () => {
 	await withMachine(
 		{
@@ -341,6 +342,7 @@ test('direct exposure with no derivable origin fails rather than advertising a w
 	);
 });
 
+// @covers daemon-cli: Upgrade and rollback
 test('upgrade follows the tag channel, stages beside, switches, and retains one previous', async () => {
 	await withMachine(
 		{
@@ -395,6 +397,7 @@ test('upgrade follows the tag channel, stages beside, switches, and retains one 
 	);
 });
 
+// @covers daemon-cli: Upgrade and rollback
 test('upgrade refuses a downgrade unless it is asked for', async () => {
 	await withMachine(
 		{
@@ -496,6 +499,7 @@ test('an upgrade already on the newest version does nothing', async () => {
 	);
 });
 
+// @covers daemon-cli: Upgrade and rollback
 test('an upgrade that never becomes ready rolls back to the version that worked', async () => {
 	await withMachine(
 		{
@@ -600,6 +604,7 @@ test('a source install has no channel to follow and says so', async () => {
 	);
 });
 
+// @covers daemon-cli: Lifecycle commands
 test('start waits for readiness and stop stops the unit', async () => {
 	await withMachine(
 		{
@@ -639,6 +644,7 @@ test('start waits for readiness and stop stops the unit', async () => {
 	);
 });
 
+// @covers daemon-cli: Lifecycle commands
 test('status reports the unit, version, channel, readiness, and exposure — and nothing else', async () => {
 	await withMachine(
 		{
@@ -696,6 +702,7 @@ test('status reports the unit, version, channel, readiness, and exposure — and
 	);
 });
 
+// @covers daemon-cli: Uninstall
 test('uninstall removes the service and versions but keeps the data root', async () => {
 	await withMachine(
 		{
@@ -987,6 +994,7 @@ test('upgrade leaves a unit that already names a kill mode alone', async () => {
 	);
 });
 
+// @covers daemon-cli: Uninstall
 test('--purge without a terminal needs --yes, and removes the data root with it', async () => {
 	await withMachine(
 		{
@@ -1036,6 +1044,7 @@ test('--purge without a terminal needs --yes, and removes the data root with it'
 	);
 });
 
+// @covers daemon-cli: Identity reset
 test('reset-identity refuses to unpair every device without confirmation', async () => {
 	await withMachine(
 		{
@@ -1172,6 +1181,7 @@ test('an install without the flag mentions no advertised address', async () => {
 	);
 });
 
+// @covers daemon-cli: Advertised ICE address flag
 test('upgrade keeps the advertised address, and can change or clear it', async () => {
 	await withMachine(
 		{
@@ -1338,6 +1348,7 @@ test('editing the advertised address leaves the rest of the environment file alo
 	);
 });
 
+// @covers daemon-cli: Status reports the advertised address
 test('status reports the advertised address and still names nothing private', async () => {
 	await withMachine(
 		{
@@ -1381,6 +1392,7 @@ test('status reports the advertised address and still names nothing private', as
 	);
 });
 
+// @covers daemon-cli: The service environment names the renderer directory the server reads
 test('upgrade repairs an install whose environment predates the renderer directory', async () => {
 	await withMachine(
 		{
@@ -3094,6 +3106,7 @@ async function withoutIsolation(layout) {
 	return isolated;
 }
 
+// @covers daemon-cli: Upgrade adds missing isolation directives and keeps an operator's own
 test('an install already current gains the isolation directives, restarts once, and says so', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },

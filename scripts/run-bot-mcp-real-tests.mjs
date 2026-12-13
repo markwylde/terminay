@@ -17,8 +17,8 @@ const context = await mkdtemp(path.join(tmpdir(), 'terminay-bot-mcp-ci-'));
 const suffix = randomBytes(6).toString('hex');
 const image = `terminay-bot-mcp-test:${suffix}`;
 const harness = `terminay-bot-mcp-harness:${suffix}`;
-const runDocker = (args, { capture = false } = {}) =>
-	execFileSync('docker', args, { stdio: capture ? 'pipe' : 'inherit', encoding: capture ? 'utf8' : undefined, cwd: root, timeout: ['build'].includes(args[0]) ? 1200000 : ['pull', 'push', 'run'].includes(args[0]) ? 240000 : 30000 });
+const runDocker = (args, { capture = false, timeout } = {}) =>
+	execFileSync('docker', args, { stdio: capture ? 'pipe' : 'inherit', encoding: capture ? 'utf8' : undefined, cwd: root, timeout: timeout ?? (['build'].includes(args[0]) ? 1200000 : ['pull', 'push', 'run'].includes(args[0]) ? 240000 : 30000) });
 const docker = (...args) => runDocker(args);
 const mirrorHoldsBases = (dockerfile, mirror) => {
 	for (const [, base] of dockerfile.matchAll(/^FROM (\S+)/gmu)) {
@@ -196,7 +196,11 @@ try {
 		process.env.TERMINAY_BOT_MCP_DAEMON_SOCKET ?? '/var/run/docker.sock';
 	if (!path.isAbsolute(socket))
 		throw new Error('an absolute daemon-side socket is required');
-	docker(
+	// The whole real-container suite runs in this one container, about ten
+	// tests in series, each bounded at two minutes by node --test. Together
+	// they took over 200 s of the 240 s other runs get on a loaded host (run
+	// 32164), so this run's bound covers the suite, not one test.
+	runDocker([
 		'run',
 		'--rm',
 		'--security-opt',
@@ -212,7 +216,7 @@ try {
 		'--env',
 		`TERMINAY_BOT_MCP_SMOKE_IMAGE=${image}`,
 		harness,
-	);
+	], { timeout: 600_000 });
 	if (cache) {
 		publishBotCiImageCache(cache, image, runDocker);
 	}

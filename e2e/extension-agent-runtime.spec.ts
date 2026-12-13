@@ -163,6 +163,7 @@ function claudeProjectDirectory(home: string, cwd: string): string {
 	return path.join(home, 'projects', cwd.replace(/[^A-Za-z0-9]/gu, '-'));
 }
 
+// @covers agent-provider-conformance: Running end-to-end proof of the Agents pane
 test('the built-in agents extension scopes live Claude Code sessions to the project and its worktrees', async ({
 	mainWindow,
 	tempDir,
@@ -322,6 +323,7 @@ test('the built-in agents extension scopes live Claude Code sessions to the proj
 	}
 });
 
+// @covers agent-provider-conformance: Running end-to-end proof of the Agents pane
 test('the built-in agents extension scopes live Antigravity sessions to the project and its worktrees', async ({
 	mainWindow,
 	tempDir,
@@ -498,6 +500,7 @@ test('the built-in agents extension scopes live Antigravity sessions to the proj
 	}
 });
 
+// @covers agent-provider-conformance: Running end-to-end proof of the Agents pane
 test('the built-in agents extension binds OpenCode sessions through the records its TUI writes to the terminal', async ({
 	mainWindow,
 	tempDir,

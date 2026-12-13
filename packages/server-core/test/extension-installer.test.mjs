@@ -50,6 +50,7 @@ async function harness(options = {}) {
   return { dataRoot, npm, audits, installer, cleanup: () => rm(dataRoot, { recursive: true, force: true }) };
 }
 
+// @covers extension-platform: Install from npm
 test("custom npm preview binds exact metadata and commits an immutable validated slot", async () => {
   const fixture = await harness();
   try {
@@ -115,6 +116,8 @@ test("a dependency that needs a native build, or an install script with no prebu
   }
 });
 
+// @covers extension-platform: Installation failure, cleanup, and receipts
+// @covers extension-platform: Materialization and activation failure leaves the prior state
 test("failed update and interrupted staging preserve the exact active pointer", async () => {
   const fixture = await harness();
   try {
@@ -130,6 +133,8 @@ test("failed update and interrupted staging preserve the exact active pointer", 
   } finally { await fixture.cleanup(); }
 });
 
+// @covers extension-platform: Rollback slots
+// @covers extension-platform: Side-by-side updates
 test("updates install side-by-side, defer activation while used, and rollback an exact retained slot", async () => {
   let activeUses = 0;
   const fixture = await harness({ references: async () => ({ activeUses }) });
@@ -144,6 +149,7 @@ test("updates install side-by-side, defer activation while used, and rollback an
   } finally { await fixture.cleanup(); }
 });
 
+// @covers extension-platform: Disable, uninstall, and retention
 test("disable/remove is reference-aware and never cascades namespaced data", async () => {
   let references = {};
   const fixture = await harness({ references: async () => references });
@@ -159,6 +165,7 @@ test("disable/remove is reference-aware and never cascades namespaced data", asy
   } finally { await fixture.cleanup(); }
 });
 
+// @covers extension-platform: Transactional installation pipeline
 test("hostile npm specifications, missing integrity, install scripts, and public-registry escapes fail closed", async () => {
   for (const spec of ["npm:other@1", "git+https://example.test/x", "https://example.test/x.tgz", "file:../x", "alias@npm:other@1"]) assert.throws(() => parsePublicNpmSpec(spec), /public npm|invalid public/u);
   const fixture = await harness();
@@ -168,6 +175,7 @@ test("hostile npm specifications, missing integrity, install scripts, and public
   } finally { await fixture.cleanup(); }
 });
 
+// @covers extension-platform: Official catalogue and release-bundled artifacts
 test("official catalogue is hardcoded metadata without a privileged install path", () => {
   assert.deepEqual(OFFICIAL_EXTENSION_CATALOGUE.map((item) => item.packageName), ["terminay-builtin-agents", "terminay-language-typescript", "terminay-gitea", "terminay-github"]);
   assert.ok(OFFICIAL_EXTENSION_CATALOGUE.every((item) => item.official));

@@ -16,6 +16,7 @@ const relay = fileURLToPath(
 const adapter = fileURLToPath(
 	new URL('../../../docker/terminay-bot/bin/terminay-bot-mcp', import.meta.url),
 );
+// @covers bot-message-log: Scoped runtime MCP
 test('private MCP relay serves only scoped tools, preserves framing, redacts token and cleans up', {
 	timeout: 15000,
 }, async (t) => {
@@ -200,22 +201,15 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 		rmSync(appSocket, { force: true });
 		rmSync(appLog, { recursive: true, force: true });
 	});
-	// Wait for the socket create event, bounded by a single deadline.
-	const { watch } = await import('node:fs');
-	if (!(await import('node:fs').then((fs) => fs.existsSync(appSocket))))
-		await new Promise((resolve, reject) => {
-			const watcher = watch('/tmp', (_event, name) => {
-				if (name === appSocket.split('/').at(-1)) {
-					clearTimeout(timer);
-					watcher.close();
-					resolve();
-				}
-			});
-			const timer = setTimeout(() => {
-				watcher.close();
-				reject(Error('app service readiness'));
-			}, 5000);
-		});
+	// Wait for the socket, bounded by one deadline. Checking for it and then
+	// watching for it misses a socket made between the two, so poll instead.
+	const { existsSync } = await import('node:fs');
+	const ready = Date.now() + 10_000;
+	while (!existsSync(appSocket)) {
+		if (Date.now() > ready) throw Error('app service readiness');
+		if (appServer.exitCode !== null) throw Error(`app service exited ${appServer.exitCode}`);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
 	const appClient = '/tmp/terminay-app-client-' + sid + '.py';
 	writeFileSync(appClient, load + "m.request('true',[])");
 	t.after(() => rmSync(appClient, { force: true }));

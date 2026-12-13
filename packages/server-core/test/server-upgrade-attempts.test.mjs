@@ -354,6 +354,7 @@ test('an ending read without its start record still binds by when its run began'
 	assert.equal(service.status.upgrade.reason, 'nothing was changed: offline');
 });
 
+// @covers server-upgrade: Upgrade status names real build versions
 test('an upgrade that restarts the server is finished by the server it started', async (t) => {
 	const machine = host();
 	const first = machine.serve(t);
@@ -494,6 +495,7 @@ test('a run already under way on the host refuses a start', async (t) => {
 	assert.equal(machine.handovers.length, 1);
 });
 
+// @covers server-upgrade: Upgrade status names real build versions
 test('builds are compared by revision', async (t) => {
 	const machine = host();
 	// The install record names another build: just restarted by an upgrade.

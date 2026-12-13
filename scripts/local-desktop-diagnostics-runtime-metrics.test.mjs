@@ -87,6 +87,7 @@ function createMetrics(overrides = {}) {
 	return { clock, metrics };
 }
 
+// @covers local-desktop-diagnostics: Lightweight always-on runtime metrics
 test('nothing is sampled until a window subscribes', () => {
 	const { clock, metrics } = createMetrics();
 	assert.equal(metrics.isRunning(), false);
@@ -100,6 +101,7 @@ test('nothing is sampled until a window subscribes', () => {
 	release();
 });
 
+// @covers local-desktop-diagnostics: Lightweight always-on runtime metrics
 test('sampling stops when the last subscriber releases', () => {
 	const { clock, metrics } = createMetrics();
 	const first = metrics.subscribe();
@@ -135,6 +137,7 @@ test('the ring overwrites at capacity and keeps the newest samples', () => {
 	release();
 });
 
+// @covers local-desktop-diagnostics: Lightweight always-on runtime metrics
 test('a sample carries only the permitted fields', () => {
 	const { metrics } = createMetrics();
 	const release = metrics.subscribe();

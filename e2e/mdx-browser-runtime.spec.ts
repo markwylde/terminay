@@ -28,6 +28,9 @@ function mount(node, parent) {
 }
 export function createRoot(root) { return { render(node) { root.replaceChildren(); mount(node, root); } }; }`;
 
+// @covers documentation-sidebar-and-editor: Live preview presentation
+// @covers documentation-sidebar-and-editor: Preview isolation
+// @covers mdx-browser-runtime: Uniform isolated execution policy
 test('File explorer opens MDX and the isolated preview renders its content', async ({
 	createWorkspace,
 	mainWindow,

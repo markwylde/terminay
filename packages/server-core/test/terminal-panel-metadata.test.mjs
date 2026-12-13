@@ -69,6 +69,7 @@ test('a note survives canonicalization and an empty note is still a note', () =>
   assert.equal(canonicalizeWorkspaceState(store.state).panels['panel-a'].note, '')
 })
 
+// @covers terminal-workspace: Server-owned terminal note
 test('a client patch cannot set the metadata revision or an invalid note', () => {
   const store = createStore()
   const before = store.state.revision
@@ -88,6 +89,7 @@ test('stored state with an oversized note fails validation', () => {
   assert.throws(() => validateWorkspace(state), /note is invalid/)
 })
 
+// @covers terminal-workspace: Server-owned terminal note
 test('the workspace protocol bounds a note the same way', async () => {
   const store = createStore()
   const registry = createWorkspaceOperationRegistry(store)
@@ -175,6 +177,7 @@ function deferred() {
 
 const generation = { clientId: 'client-a', target, provider: 'codex', model: 'test-model' }
 
+// @covers ai-tab-metadata: Canonical metadata mutation
 test('generation commits the title and note to the canonical panel', async () => {
   const store = createStore()
   const service = createService(store, (request) => (request.target === 'title' ? 'Build Warnings' : 'Reviewing warnings'))
@@ -186,6 +189,7 @@ test('generation commits the title and note to the canonical panel', async () =>
   assert.equal(store.state.panels['panel-a'].note, 'Reviewing warnings')
 })
 
+// @covers ai-tab-metadata: Revision-checked application
 test('a manual rename during generation wins and the result is a conflict', async () => {
   const store = createStore()
   const held = deferred()
@@ -228,6 +232,7 @@ test('a client generating over the protocol changes canonical workspace state', 
   assert.equal(store.state.panels['panel-a'].title, 'Build Warnings')
 })
 
+// @covers ai-tab-metadata: Revision-checked application
 test('an unrelated change during generation does not conflict', async () => {
   const store = createStore()
   const held = deferred()

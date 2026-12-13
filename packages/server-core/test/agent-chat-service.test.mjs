@@ -119,6 +119,7 @@ function settled(chats, chatId) {
 const textOf = (view) =>
   view.entries.filter((entry) => entry.kind === "assistant").flatMap((entry) => entry.parts).filter((part) => part.type === "text").map((part) => part.text).join("");
 
+// @covers agent-chat: Server-owned chats
 test("creating and opening by key", async () => {
   const { chats, changes } = await service();
   const created = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "none" }, key: "helper" });
@@ -134,12 +135,14 @@ test("the reserved pixel key needs the Pixel feature", async () => {
   assert.doesNotThrow(() => chats.create({ providerId: "ext/echo", title: "Pixel", reach: { kind: "workspace" }, key: "pixel", allowReservedKey: true }));
 });
 
+// @covers agent-chat: Server-owned chats
 test("the open-chat limit is enforced", async () => {
   const { chats } = await service();
   for (let i = 0; i < AGENT_CHAT_LIMITS.chats; i += 1) chats.create({ providerId: "ext/echo", title: `c${i}`, reach: { kind: "none" } });
   assert.throws(() => chats.create({ providerId: "ext/echo", title: "one more", reach: { kind: "none" } }), (error) => error.code === "chat_limit_reached");
 });
 
+// @covers agent-chat: Turns, streaming and stop
 test("a turn opens a session in an empty private directory with the MCP entry and streams the reply", async () => {
   const { chats, providers, mcp, workRoot } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "workspace" }, instruction: "Be brief." });
@@ -163,6 +166,7 @@ test("a turn opens a session in an empty private directory with the MCP entry an
   assert.equal(providers.log.length, 1);
 });
 
+// @covers agent-chat: Chat MCP reach
 test("a chat with no reach gets no MCP entry and no capability", async () => {
   const { chats, providers, mcp } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Talk", reach: { kind: "none" } });
@@ -172,6 +176,7 @@ test("a chat with no reach gets no MCP entry and no capability", async () => {
   assert.deepEqual(mcp.calls.filter(([kind]) => kind === "mint"), []);
 });
 
+// @covers agent-chat: Shared ephemeral conversations
 test("a message while busy is refused and stop ends the turn", async () => {
   const { chats, providers, mcp } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "workspace" } });
@@ -185,6 +190,7 @@ test("a message while busy is refused and stop ends the turn", async () => {
   assert.equal(textOf(chats.get(chat.id)), "you said ");
 });
 
+// @covers agent-chat: Conversation model
 test("clear ends the session, revokes, and empties; the next message opens a new session", async () => {
   const { chats, providers, mcp } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "workspace" } });
@@ -201,6 +207,7 @@ test("clear ends the session, revokes, and empties; the next message opens a new
   assert.equal(chats.get(chat.id).entries.some((entry) => entry.kind === "notice"), false);
 });
 
+// @covers agent-chat: Provider availability and failures
 test("a provider failure becomes a notice naming the fix", async () => {
   const { chats, diagnostics } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "none" } });
@@ -212,6 +219,7 @@ test("a provider failure becomes a notice naming the fix", async () => {
   assert.ok(diagnostics.some((d) => d.event === "turn-failed" && d.reason === "not_signed_in"));
 });
 
+// @covers agent-chat: Provider availability and failures
 test("an unavailable provider stops the turn before any session opens", async () => {
   const providers = fakeProviders({ availability: { available: false, reason: "not_installed", detail: "Install it with `npm i -g echo`." } });
   const { chats } = await service({ providers });
@@ -223,6 +231,7 @@ test("an unavailable provider stops the turn before any session opens", async ()
   assert.deepEqual(notices.map((n) => n.text), ["Echo is not installed on this server. Install it with `npm i -g echo`."]);
 });
 
+// @covers agent-chat: Provider availability and failures
 test("an agent that exits mid-turn is reported, and the next session says it has no memory", async () => {
   const { chats, providers, mcp, diagnostics } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "workspace" } });
@@ -239,6 +248,7 @@ test("an agent that exits mid-turn is reported, and the next session says it has
   assert.equal(providers.log.length, 2);
 });
 
+// @covers agent-chat: Turns, streaming and stop
 test("a silent turn fails after the inactivity limit", async () => {
   const { chats } = await service({ inactivityMs: 30 });
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "none" } });
@@ -261,6 +271,7 @@ test("reads after a revision return only what changed", async () => {
   assert.ok(delta.entries.every((entry) => entry.revision > first.revision));
 });
 
+// @covers agent-chat: Conversation model
 test("old entries are dropped beyond the bound", async () => {
   const { chats } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "none" } });
@@ -271,6 +282,7 @@ test("old entries are dropped beyond the bound", async () => {
   assert.equal(chats.get(chat.id).order.length, AGENT_CHAT_LIMITS.entries);
 });
 
+// @covers agent-chat: Approvals in the chat
 test("a chat's approvals appear in it, decide through the approval service, and record the outcome", async () => {
   const { chats } = await service();
   const approvals = new McpApprovalService({ policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: "ask" } });
@@ -312,6 +324,7 @@ function request(payload, context = { authScope: "write" }) {
   return { envelope: { payload }, context: { clientId: "c", connectionId: "k", ...context } };
 }
 
+// @covers agent-chat: Chat operations and authority
 test("chat operations need terminal-create authority", async () => {
   const { chats } = await service();
   const ops = createAgentChatOperationHandlers({ service: chats });
@@ -337,6 +350,7 @@ test("clients cannot set an instruction or use the reserved key", async () => {
   );
 });
 
+// @covers agent-chat: Chat MCP reach
 test("a project-reach chat must name a project on this server", async () => {
   const { chats } = await service();
   const ops = createAgentChatOperationHandlers({ service: chats, projectExists: (id) => id === "api" });
@@ -348,6 +362,7 @@ test("a project-reach chat must name a project on this server", async () => {
   assert.deepEqual(created.reach, { kind: "project", projectId: "api" });
 });
 
+// @covers agent-chat: Chat operations and authority
 test("send, busy, and resync through the protocol", async () => {
   const { chats } = await service();
   const ops = createAgentChatOperationHandlers({ service: chats });
@@ -376,6 +391,7 @@ test("a decision is accepted only for an approval the chat shows", async () => {
   assert.deepEqual(decided, [["apr_1", "decline"]]);
 });
 
+// @covers agent-chat: Shared ephemeral conversations
 test("nothing of a conversation is left on disk once a chat closes", async () => {
   const { chats, workRoot } = await service();
   const chat = chats.create({ providerId: "ext/echo", title: "Helper", reach: { kind: "workspace" } });
@@ -385,6 +401,7 @@ test("nothing of a conversation is left on disk once a chat closes", async () =>
   assert.deepEqual(await readdir(workRoot), []);
 });
 
+// @covers agent-chat: Tool activity in the conversation
 test("activity notes for Terminay calls use titles and the agent's own input", async () => {
   const { describeChatMcpCall } = await import("../dist/index.js");
   const titles = (reference) => (reference === "t_build" ? "build" : undefined);

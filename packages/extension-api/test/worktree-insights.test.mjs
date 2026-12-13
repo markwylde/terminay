@@ -44,6 +44,7 @@ test("a worktree-insight-only package passes contribution validation", () => {
   assert.equal(validateExtensionManifest(insightManifest).ok, true);
 });
 
+// @covers extension-platform: Worktree observation permission
 test("worktree insight sources require worktree-observation", () => {
   const result = validateExtensionManifest({ ...insightManifest, permissions: ["network"] });
   assert.equal(result.ok, false);
@@ -68,6 +69,7 @@ test("valid worktree properties are accepted and copied", () => {
   assert.notEqual(result.value, properties);
 });
 
+// @covers worktree-properties: Provider-neutral worktree property model
 test("worktree properties reject URLs with credentials or non-HTTPS schemes", () => {
   for (const url of [
     "http://git.example.net/owner/repo/pulls/1",
@@ -80,6 +82,7 @@ test("worktree properties reject URLs with credentials or non-HTTPS schemes", ()
   }
 });
 
+// @covers worktree-properties: Provider-neutral worktree property model
 test("worktree checks must sum to their total", () => {
   const result = validateWorktreeProperties({ checks: { ...properties.checks, total: 17 } });
   assert.equal(result.ok, false);

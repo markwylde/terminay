@@ -15,6 +15,7 @@ async function activeSessionId(page: Page): Promise<string> {
 	return await settledTerminalSessionId(page.locator('.terminal-panel:visible'));
 }
 
+// @covers terminal-stream-congestion-and-recovery: Transport failure recovery outcomes
 test('a Local application transport loss recovers without replacing the terminal session', async ({
 	mainWindow,
 }) => {

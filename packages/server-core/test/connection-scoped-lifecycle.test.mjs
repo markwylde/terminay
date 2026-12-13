@@ -137,6 +137,7 @@ test("a superseded connection's teardown leaves the replacement connection strea
   unsubscribe();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Connection-scoped attachment lifetime
 test("a superseded connection's teardown keeps the replacement's presentation lease", async () => {
   const harness = createHarness(["session-lease", "session-lease-other"]);
   const { service, presentations, registry, dispatcher } = harness;
@@ -174,6 +175,7 @@ test("a superseded connection's teardown keeps the replacement's presentation le
   assert.equal(resized.ok, true, "input authority survives the superseded generation's teardown");
 });
 
+// @covers terminal-stream-congestion-and-recovery: In-band discontinuity
 test("an attachment taken over by another connection is told its stream ended", async () => {
   const harness = createHarness(["session-takeover"]);
   const { service, journal, dispatcher } = harness;
@@ -238,6 +240,7 @@ test("a client's own detach does not raise a spurious recovery event", async () 
   unsubscribe();
 });
 
+// @covers terminal-stream-congestion-and-recovery: Connection-scoped attachment lifetime
 test("closing a connection releases exactly the attachments it created", async () => {
   const harness = createHarness(["session-own"]);
   const { service, registry, dispatcher } = harness;
@@ -365,6 +368,8 @@ function heartbeatCore(serverId, heartbeatTimeoutMs, clock, reaped) {
   });
 }
 
+// @covers remote-access: Heartbeat liveness
+// @covers terminal-stream-congestion-and-recovery: Liveness detection by heartbeat
 test("a heartbeat client that goes silent is reaped; a client that never promised one is not", async () => {
   const reaped = [];
   const clock = createManualClock();

@@ -149,6 +149,7 @@ test('the drawer enters once and stays the same element while it is used', async
 	).toBe(true);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher folder menu
 test("a linked folder's ⋯ menu leads with new terminals, carries its context menu, and Escape closes only the menu", async ({
 	createWorkspace,
 	electronApp,
@@ -286,6 +287,7 @@ test('an empty plain folder removed in edit mode goes without a question', async
 	await expect(folderSection(again, 'scratch')).toHaveCount(0);
 });
 
+// @covers workspace-and-project-tabs: Reordering in the compact switcher
 test('edit-mode reorders of folders and projects are held by the server across a reload', async ({
 	createWorkspace,
 	electronApp,
@@ -380,6 +382,7 @@ test('a drag cancelled with Escape commits nothing and leaves the drawer open', 
 	expect(await titles()).toEqual(before);
 });
 
+// @covers workspace-and-project-tabs: Compact switcher closing
 test('closing a busy terminal from its row menu still asks first', async ({
 	appHarness,
 	electronApp,

@@ -15,6 +15,8 @@ import { randomUUID } from 'node:crypto';
 import { WorkspaceStore, createInitialWorkspace } from '../dist/index.js';
 import { openLocalFolder } from '../dist/localFolderLaunch.js';
 
+// @covers macos-terminal-integration: Launch persistence and presentation failures
+// @covers macos-terminal-integration: Local project and terminal authority
 test('native folders canonicalize, reuse exact roots, and create a new terminal for each launch', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-local-launch-'));
 	try {

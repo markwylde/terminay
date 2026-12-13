@@ -288,8 +288,12 @@ test("tree watch: ready once, only after every directory is armed", async (t) =>
   const watch = await treeWatch(t, { layout });
   await eventually(() => watch.readyAt.length > 0, "the watch became ready");
   assert.deepEqual(watch.readyAt, [layout.length + 1], "every directory and the root were armed first");
-  await mkdir(join(watch.root, "f"));
-  await eventually(() => watch.armed.length === layout.length + 2, "a new directory is armed");
+  // The product builds this watch only on Linux. Elsewhere fs.watch rides on
+  // FSEvents, which can drop a change made just after the watch opened.
+  if (process.platform === "linux") {
+    await mkdir(join(watch.root, "f"));
+    await eventually(() => watch.armed.length === layout.length + 2, "a new directory is armed");
+  }
   assert.equal(watch.readyAt.length, 1, "readiness is reported once");
   assert.deepEqual(watch.errors, []);
 });
@@ -353,6 +357,7 @@ async function addLinked(fixture, name = "linked") {
 
 const measuredReports = (log) => log.reports.filter((report) => report.kind === "measurement.completed");
 
+// @covers git-worktrees-and-quick-push: Status-change events follow every listed value
 test("the listed-summary fingerprint changes with every field and only then", async () => {
   const { listedSummaryFingerprint } = await import("../dist/gitService/index.js");
   const base = {
@@ -404,6 +409,7 @@ test("the listed-summary fingerprint changes with every field and only then", as
     assert.notEqual(listedSummaryFingerprint({ ...base, [field]: value }), fingerprint, `${field} is compared`);
 });
 
+// @covers git-worktrees-and-quick-push: Status-change events follow every listed value
 test("re-measuring an unchanged worktree publishes nothing, however status and listings interleave", async (t) => {
   const context = await observedService(t);
   await addLinked(context.fixture);
@@ -444,6 +450,7 @@ test("a working tree whose root is gone when its watch arms leaves the repositor
   assert.equal(report.cached, true, "the observation is still trusted");
 });
 
+// @covers git-worktrees-and-quick-push: Listings are cached only under ready watches
 test("a listing waits for its watches to be ready, and is measured once and cached", async (t) => {
   const context = await observedService(t, { holdReady: true });
   await context.service.bindProject("project-a", context.fixture.main);
@@ -470,6 +477,7 @@ test("a listing waits for its watches to be ready, and is measured once and cach
   assert.equal(measured[0].cached, true);
 });
 
+// @covers git-worktrees-and-quick-push: Listings are cached only under ready watches
 test("a watch that fails after it was ready drops the cache, and the next listing is measured", async (t) => {
   const context = await observedService(t);
   await context.service.bindProject("project-a", context.fixture.main);

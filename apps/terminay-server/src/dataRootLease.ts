@@ -7,6 +7,21 @@ const LOCK_FILE = '.terminay-server.lock.sqlite';
 const OWNER_FILE = '.terminay-server.lock';
 const FILE_MODE = 0o600;
 const SQLITE_BUSY = 5;
+/** How long one attempt waits out another starter's transient lock. */
+const DEFAULT_CONTENTION_WAIT_MS = 1_000;
+const MAX_CONTENTION_WAIT_MS = 2 ** 31 - 1;
+
+export interface FileDataRootLeaseOptions {
+	/** `BEGIN EXCLUSIVE` climbs through SQLite's shared, reserved and pending
+	 * locks. Servers racing for a free data root each hold one of those for a
+	 * moment, and one that gives up on the first busy answer can be refused by
+	 * another that is itself about to give up, so every server is refused.
+	 * Each acquire therefore lets SQLite's busy handler wait up to this long;
+	 * the server that reaches the pending lock then takes the root. A root a
+	 * running server holds is refused once it expires. Defaults to 1000 ms;
+	 * non-finite values fall back to it. */
+	readonly contentionWaitMs?: number;
+}
 
 interface HeldLease {
 	readonly ownerPath: string;
@@ -27,6 +42,23 @@ interface HeldLease {
  */
 export class FileDataRootLease implements DataRootLease {
 	private readonly held = new Map<string, HeldLease>();
+	private readonly contentionWaitMs: number;
+
+	constructor(options: FileDataRootLeaseOptions = {}) {
+		const wait = options.contentionWaitMs;
+		// SQLite takes a whole number of milliseconds up to a 32-bit limit.
+		this.contentionWaitMs = Math.min(
+			MAX_CONTENTION_WAIT_MS,
+			Math.max(
+				0,
+				Math.ceil(
+					typeof wait === 'number' && Number.isFinite(wait)
+						? wait
+						: DEFAULT_CONTENTION_WAIT_MS,
+				),
+			),
+		);
+	}
 
 	async acquire(dataRoot: string): Promise<void> {
 		const root = normalizeRoot(dataRoot);
@@ -44,7 +76,9 @@ export class FileDataRootLease implements DataRootLease {
 				.catch((error: NodeJS.ErrnoException) => {
 					if (error.code !== 'EEXIST') throw error;
 				});
-			database = new DatabaseSync(lockPath);
+			database = new DatabaseSync(lockPath, {
+				timeout: this.contentionWaitMs,
+			});
 			database.exec('BEGIN EXCLUSIVE');
 		} catch (error) {
 			database?.close();

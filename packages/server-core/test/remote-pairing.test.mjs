@@ -15,6 +15,7 @@ function fixture(overrides = {}) {
   return { store, advance: (value) => { now = value; } };
 }
 
+// @covers remote-access: Pairing URLs are single-use
 test("pairing rooms expose the one-time secret only at creation and consume once", () => {
   const { store } = fixture();
   const room = store.create(300);
@@ -28,6 +29,7 @@ test("pairing rooms expose the one-time secret only at creation and consume once
   assert.throws(() => store.consume({ roomId: room.roomId, serverId: "srv", sessionOrigin: "https://session.example.test", secret: room.secret }), /unavailable/);
 });
 
+// @covers remote-access: Bounded pairing admission attempts
 test("pairing attempts are origin-bound and wrong secrets lock after bounded failures", () => {
   const { store } = fixture({ maxFailedAttempts: 2 });
   const room = store.create(300);
@@ -38,6 +40,7 @@ test("pairing attempts are origin-bound and wrong secrets lock after bounded fai
   assert.throws(() => store.consume({ ...second, sessionOrigin: "https://other.example.test" }), /unavailable/);
 });
 
+// @covers remote-access: Bounded pairing admission attempts
 test("the availability check counts wrong secrets and locks the room after bounded failures", () => {
   const { store } = fixture({ maxFailedAttempts: 2 });
   const room = store.create(300);
@@ -69,6 +72,7 @@ test("a malformed secret is refused without counting a failed attempt", () => {
   assert.equal(metadata.state, "active");
 });
 
+// @covers remote-access: Pairing room lifecycle and QR rotation
 test("rotation invalidates active rooms without changing server or session origin", () => {
   const { store } = fixture();
   const oldRoom = store.create(300);

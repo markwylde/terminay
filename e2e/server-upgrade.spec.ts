@@ -657,6 +657,7 @@ test('a server that cannot upgrade itself shows why and a command to copy, and L
 	}
 });
 
+// @covers connections-and-client-hosts: Upgrade modal survives connection loss
 test('a server that restarts and rolls back says why and keeps its warning', async ({
 	appHarness,
 	mainWindow,
@@ -805,6 +806,8 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 	}
 });
 
+// @covers connections-and-client-hosts: Server upgrade card header
+// @covers connections-and-client-hosts: Server upgrade confirmation title
 test('a long server name and long versions keep the card and the confirmation tidy', async ({
 	appHarness,
 	electronApp,

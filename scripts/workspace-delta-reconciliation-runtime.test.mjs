@@ -101,6 +101,7 @@ test('converges live create, activate, move, and close tab projections without p
 	store.close()
 })
 
+// @covers server-owned-workspace-state: Validation failure and bounded recovery
 test('retains the confirmed projection and performs one bounded snapshot recovery after a stale delta', async () => {
 	const stale = { ...delta(1, 2, ['panel-a', 'panel-b']), fromRevision: 0, fromCursor: '0' }
 	const client = fakeClient({ snapshots: [state(1), state(2, ['panel-a', 'panel-b'])], deltas: [stale] })
@@ -117,6 +118,7 @@ test('retains the confirmed projection and performs one bounded snapshot recover
 	store.close()
 })
 
+// @covers server-owned-workspace-state: Validation failure and bounded recovery
 test('reports failed recovery without replacing the last confirmed projection', async () => {
 	const client = fakeClient({ snapshots: [state(1), Promise.reject(new Error('snapshot unavailable'))], deltas: [{ broken: true }] })
 	const store = new WorkspaceSnapshotStore({ client, serverId: 'server-a' })
@@ -127,6 +129,7 @@ test('reports failed recovery without replacing the last confirmed projection', 
 	store.close()
 })
 
+// @covers server-owned-workspace-state: Presentation reconciliation follows the newest projection
 test('coalesces changes arriving during refresh and cannot publish a regressing revision', async () => {
 	let releaseFirst
 	const first = new Promise((resolve) => { releaseFirst = () => resolve(delta(1, 2, ['panel-a', 'panel-b'])) })
@@ -146,6 +149,7 @@ test('coalesces changes arriving during refresh and cannot publish a regressing 
 	store.close()
 })
 
+// @covers terminal-workspace: Terminal creation is a server-owned workspace mutation
 test('command convergence refreshes authority when the workspace change notification is lost', async (t) => {
 	// The wait's own give-up timer is held, so only convergence can settle it.
 	t.mock.timers.enable({ apis: ['setTimeout'] })

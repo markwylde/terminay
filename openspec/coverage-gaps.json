@@ -1,0 +1,391 @@
+{
+	"agent-chat": [
+		"Chat secrecy and diagnostics"
+	],
+	"agent-provider-conformance": [
+		"Provider capability matrix"
+	],
+	"agent-status-and-sidebar": [
+		"Provider journal privacy boundary",
+		"Zero-configuration discovery outcomes",
+		"Independence from the Terminay MCP server",
+		"Subagents require stable native identity",
+		"Session identity comes only from provider evidence",
+		"Disabled agent integration performs no observation",
+		"Topology sampling backs off while nothing changes",
+		"The Agents pane says a state in the shared status words"
+	],
+	"ai-tab-metadata": [
+		"Model discovery bounds",
+		"Client isolation from provider internals",
+		"Generated title output rules",
+		"Generated note output rules",
+		"Privacy and disclosure",
+		"AI tab metadata non-goals",
+		"AI tab metadata acceptance outcomes",
+		"AI provider execution happens on the server machine",
+		"Identical generation behaviour on every server",
+		"A generated title is a named title"
+	],
+	"automations": [
+		"Automations screens are built from shared parts in cards",
+		"The editor's Save always answers",
+		"A failed refresh keeps the automations on show"
+	],
+	"bot-check-ins": [
+		"How a check-in is guided"
+	],
+	"bot-cli-runtime": [
+		"Native CLI executions are host-owned and bot-scoped",
+		"Communication and coordination remain independent of CLI output",
+		"Credentials stay with their owning bot",
+		"The approval mode is set by Terminay"
+	],
+	"bot-container-engine": [
+		"Browser work is verified on the shared desktop",
+		"Browser fills the desktop",
+		"Supervised commands never auto-launch a session bus"
+	],
+	"bot-desktop": [
+		"Creative applications are installed and usable",
+		"Desktop tools are scoped to an execution and shared-work ownership"
+	],
+	"bot-engine-proxy": [
+		"Every bot has a shared-engine proxy",
+		"Engine UI describes attribution"
+	],
+	"bot-execution-resilience": [
+		"Retries end before the deadline"
+	],
+	"bot-failure-follow-up": [
+		"Condition failures are counted by episode"
+	],
+	"bot-message-log": [
+		"Action link targets",
+		"Accepted posts keep the composer's sign-in notice"
+	],
+	"bot-triggers": [
+		"Event triggers",
+		"Trigger source picker and quick start",
+		"Trigger validation waits for the user"
+	],
+	"built-in-extensions": [
+		"Agent extension package documentation",
+		"Agent packages as reference implementations",
+		"Supported-architecture release verification"
+	],
+	"claude-bot-sign-in": [
+		"Claude owns its persistent login and refresh"
+	],
+	"connections-and-client-hosts": [
+		"Header server control presentation",
+		"Accessible connection menu semantics",
+		"File menu grouping",
+		"Pair Device dialog",
+		"Connection status is separate from activity",
+		"Native window reload preserves binding",
+		"Unrelated profile changes do not disturb the current window",
+		"Canonical auxiliary route presentation",
+		"Web host offline and reachability behaviour",
+		"Web host storage split",
+		"One responsive workspace implementation",
+		"Mobile viewport and keyboard behaviour",
+		"Renderer context contents",
+		"Pending approval surface",
+		"Browser connection journeys",
+		"Exposing a server from a client host",
+		"Shared tab editing command",
+		"Application menu per host",
+		"Framed session liveness",
+		"Connections and client hosts non-goals",
+		"One workspace bundle per window",
+		"Desktop runs its packaged bundle for every connection",
+		"Focusing a control never scales the workspace",
+		"Compact switcher overlays rather than compresses",
+		"Server upgrade card follows the appearance"
+	],
+	"design-system": [
+		"One package owns shared UI",
+		"The design root wraps the workspace window",
+		"Product screens word sizes and times one way",
+		"Product confirmations use the shared dialog"
+	],
+	"dictation": [
+		"Microphone permission across hosts",
+		"Client capture responsibilities",
+		"Execution-location disclosure",
+		"Transcript normalization and insertion rules",
+		"Settings scope and vault storage",
+		"Dictation non-goals",
+		"Server binding for transcript insertion",
+		"Dictation resolves its server from the target terminal"
+	],
+	"documentation-sidebar-and-editor": [
+		"Documentation pane placement and persistence",
+		"Documentation pane defaults and stored-state normalization",
+		"Tree row behaviour",
+		"Server-side discovery",
+		"Incremental catalog updates",
+		"Canonical Documentation panel identity",
+		"Documentation panel presentation and title",
+		"Link handling",
+		"Rich editing capabilities",
+		"Documentation status bar",
+		"Lossless source handling",
+		"Markdown and MDX format boundary",
+		"External change handling",
+		"Editor state preserved across saves",
+		"Preview error containment",
+		"Server-owned Documentation state",
+		"Panel moves and disconnect behaviour",
+		"Failure isolation",
+		"Documentation non-goals",
+		"View source from a Documentation panel"
+	],
+	"extension-platform": [
+		"Advisory signature and provenance reporting",
+		"Honest secret-retention warning",
+		"Extensions entry points",
+		"Custom installation review and confirmation"
+	],
+	"file-explorer-and-folder-tabs": [
+		"Explorer pane and project root presentation",
+		"Reveal in OS requires an opaque reveal token",
+		"Server-owned filesystem ownership"
+	],
+	"file-viewer": [
+		"Panel workspace operations",
+		"Shared file viewer client facade",
+		"Bounded session metadata response",
+		"Save dispatch and semantics",
+		"File watches",
+		"Panel close releases resources",
+		"File viewer non-goals",
+		"TypeScript and JavaScript React files highlight as their base language",
+		"Switching a Markdown file panel into Documentation",
+		"File panel chrome",
+		"HTML preview follows the draft",
+		"The file viewer's notices and states are shared parts",
+		"View options are shared menus and filters"
+	],
+	"git-worktrees-and-quick-push": [
+		"Explorer pane arrangement for Files and Git",
+		"Push target grouping and history safety",
+		"Git and Quick Push acceptance outcomes",
+		"Git pane menu",
+		"Worktree rows show worktree properties"
+	],
+	"in-page-windows": [
+		"A window title fits its title bar"
+	],
+	"language-intelligence": [
+		"The client computes no language intelligence"
+	],
+	"local-desktop-diagnostics": [
+		"Embedded and remote server diagnostic boundaries",
+		"Always-on coverage of user-visible operation failures",
+		"Always-on coverage of protocol, pairing, and WebRTC lifecycle",
+		"Always-on coverage of terminal congestion and recovery",
+		"Agent observation lifecycle is recorded",
+		"Always-on collector remains low volume",
+		"Performance Log snapshots stay a bounded main-owned projection",
+		"No visual blank-page detection or screenshots",
+		"No self-diagnosis of a main-process deadlock",
+		"Release gate evidence",
+		"Test exception reporting",
+		"Git observation records identify by diagnostic id and class only",
+		"Git observation records stay bounded under sustained change"
+	],
+	"macros": [
+		"Just-in-time rendering of type steps",
+		"Clipboard paste step is rejected",
+		"Macro writes follow the terminal's server",
+		"Macros surface selects a server"
+	],
+	"mcp-app-gateway": [
+		"Stored credentials stay with their destination"
+	],
+	"mcp-server": [
+		"Truncation boundaries"
+	],
+	"mdx-browser-runtime": [
+		"Authorized project resource identities",
+		"Watch-driven invalidation",
+		"Ordinary browser capabilities",
+		"Withheld application authority",
+		"Security and privacy expectations",
+		"MDX runtime non-goals"
+	],
+	"project-sidebar-layout": [
+		"Hidden group state retention",
+		"Selected group is a device preference",
+		"Navigation drawer focus and assistive-technology behaviour",
+		"Resize separator presentation",
+		"Layout controller boundaries",
+		"Left column selected tab is a device preference"
+	],
+	"pull-requests-and-issues": [
+		"Checks use the shared status words",
+		"The forms always answer"
+	],
+	"recording": [
+		"Optional per-terminal recording",
+		"Capture at the routed terminal-stream boundary",
+		"Recording defaults and controls",
+		"Accessible recording indicator",
+		"Writer integrity",
+		"Recording surfaces require the canonical client",
+		"Replay executes nothing",
+		"Recording non-goals",
+		"Recordings surface selects a server",
+		"Recordings screens are built from shared parts in cards",
+		"A recording's row carries its state and its actions",
+		"A failed refresh keeps the recordings on show"
+	],
+	"remote-access": [
+		"First-party session-origin enrollment",
+		"PWA add-connection flow",
+		"Missing framed device identity",
+		"Framed session presentation and permissions",
+		"iOS PWA storage isolation",
+		"PWA connection manager surface",
+		"Framed-session credential vault",
+		"Connecting-surface progress reporting"
+	],
+	"server-owned-workspace-state": [
+		"File and folder panel scope",
+		"Workspace views are not window ids",
+		"Desktop persistence allowlist",
+		"Browser connection-host persistence",
+		"Optimistic UI limits",
+		"Command-first terminal panel close",
+		"Consistency scope",
+		"Logical layout without host handles",
+		"Responsive rendering of one model",
+		"Popout and view adoption",
+		"Native project-host window binding",
+		"Privileged services owned by the server",
+		"Client-host native-only operations",
+		"Window mapping is presentation metadata",
+		"Dictation split of responsibility",
+		"Settings classification and revisioned broadcast",
+		"Workspace state non-goals",
+		"Canonical workspace objects",
+		"Server-side path resolution",
+		"Typed sidebar feature query scope",
+		"Reconnecting to a live server",
+		"Ids are namespaced by server"
+	],
+	"server-resource-isolation": [
+		"The workload is throttled before the host runs out of memory"
+	],
+	"server-runtime-and-protocol": [
+		"A server without a renderer directory says so",
+		"Session entry is distinct from the connection manager",
+		"Server data root",
+		"Non-goals",
+		"Runtime roles and execution ownership",
+		"Windows Desktop starts terminals on Windows before publication"
+	],
+	"settings-shortcuts-and-desktop-integration": [
+		"Configurable settings surface",
+		"Application menu presentation",
+		"Management surface commands",
+		"Settings classification by authority",
+		"Desktop host ownership",
+		"Setting propagation and accelerator validation",
+		"Extensions presentation in Settings",
+		"Embedded Desktop AI bridge error fidelity",
+		"Server ownership of AI and dictation capabilities",
+		"Editing commands",
+		"In-page menu commands do not depend on a binding",
+		"Change-driven desktop settings reads",
+		"Server-authoritative file and macro definitions",
+		"Auxiliary windows reserve the macOS traffic-light band only while it is shown",
+		"One scrollbar style",
+		"Windows secondary windows have a native frame",
+		"Settings controls and save status",
+		"Every Settings category is built from shared parts in cards",
+		"Destructive actions in Settings ask first",
+		"Desktop runs a shortcut once per press",
+		"The Command Bar searches messages as typing pauses"
+	],
+	"shell-profiles-and-terminal-launch": [
+		"Shell profiles surface selects a server"
+	],
+	"terminal-activity-signals": [
+		"Session-scoped authority",
+		"Provider process retirement window",
+		"Fallback interpreter profiles",
+		"Terminal activity non-goals"
+	],
+	"terminal-app-windows": [
+		"Windows survive terminal and project switches"
+	],
+	"terminal-stream-congestion-and-recovery": [
+		"Uniform congestion semantics across hosts",
+		"Loading-surface convergence",
+		"Congestion and recovery non-goals"
+	],
+	"terminal-workflows": [
+		"Template ordering in Settings",
+		"A workflow belongs to one terminal session",
+		"Workflow panel in the terminal pane",
+		"Workflow progress on compact surfaces",
+		"Bottom overlays stack without covering each other"
+	],
+	"terminal-workspace": [
+		"Ownership fits and publishes the viewport",
+		"Coalesced resize submission",
+		"Tab dialogs and tool windows are cards of shared parts"
+	],
+	"terminay-bots": [
+		"Bots screens are built from shared parts in cards",
+		"A failed refresh keeps the bots on show",
+		"Bot settings tab",
+		"Bot settings places on a narrow tab",
+		"Unread threads band"
+	],
+	"workspace-and-project-tabs": [
+		"Project composition",
+		"Joined chrome band",
+		"Pending project tab during creation",
+		"New project roots",
+		"Atomic colour and icon commit",
+		"Torn-off window activation",
+		"File and folder panels",
+		"Canonical workspace state and presentation-local selection",
+		"Commands operate on the active target",
+		"Renderer detachment is not a panel close",
+		"Project split button",
+		"One workspace view per attached server per window",
+		"Compact connection control presentation",
+		"Dropping a terminal tab on a project tab",
+		"Dismissible project error banner",
+		"Home in the compact switcher rail",
+		"Compact switcher layered dismissal",
+		"Launcher dropup dismissal and memory",
+		"Compact switcher server menu",
+		"Compact Home toggle"
+	],
+	"workspace-dashboard": [
+		"Command target while Home is selected",
+		"Recordings widget freshness",
+		"Home overview grid order",
+		"Home overview layout storage",
+		"A workflow's checks are shown only with a pull request",
+		"Stacked workflows on a narrow width",
+		"Touch-sized controls on a narrow width",
+		"Status colours on compact section pages match the wide workspace",
+		"Home screens are built from shared parts in cards",
+		"Home's grids stay grids and keep their marks",
+		"Bot reordering in the Home sidebar stays within a server"
+	],
+	"workspace-status-bar": [
+		"Other requirements describe the default arrangement",
+		"Nothing is measured while it is out of view"
+	],
+	"worktree-properties": [
+		"Provider sign-in prompt"
+	]
+}

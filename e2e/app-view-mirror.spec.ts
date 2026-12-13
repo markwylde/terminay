@@ -174,6 +174,7 @@ async function open(page: Page): Promise<{ view: FrameLocator; replica: FrameLoc
 	return { view, replica };
 }
 
+// @covers terminal-app-windows: Observers see a live mirror of a view
 test('a view recorded in the sandbox is redrawn live in a second sandbox', async ({ page }) => {
 	const { view, replica } = await open(page);
 	// The first batch is a whole snapshot, and the replica is as opaque as a view.
@@ -223,6 +224,7 @@ test('a view recorded in the sandbox is redrawn live in a second sandbox', async
 	});
 });
 
+// @covers terminal-app-windows: Excluded content is masked or left out
 test('nothing a recording carries can run in a mirror, and a password never leaves the view', async ({ page }) => {
 	const { view, replica } = await open(page);
 	const ran = (frame: FrameLocator) =>
@@ -267,6 +269,8 @@ test('nothing a recording carries can run in a mirror, and a password never leav
 	await expect(replica.locator('#secret')).toHaveValue('*******');
 });
 
+// @covers terminal-app-windows: A mirror recovers by a fresh snapshot
+// @covers terminal-app-windows: A view of any size is mirrored
 test('the recorder waits for acknowledgement, restarts from a snapshot on request, and streams a view of any size', async ({ page }) => {
 	test.setTimeout(120_000);
 	const { view, replica } = await open(page);
@@ -354,6 +358,7 @@ test('the recorder waits for acknowledgement, restarts from a snapshot on reques
 	await expect(replica.locator('#list li')).toHaveCount(9);
 });
 
+// @covers terminal-app-windows: A view stays the document it was given
 test('neither a view nor a mirror can leave the document it was given', async ({ page }) => {
 	const { view, replica } = await open(page);
 	// An address the proxy's own header would let a frame load, so that only

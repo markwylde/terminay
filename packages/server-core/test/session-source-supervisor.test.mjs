@@ -76,6 +76,7 @@ test('a registered source starts with only the harnesses switched on', async () 
 	assert.equal(bridge.hasSource(sourceId), true);
 });
 
+// @covers extension-platform: Harness switches for session sources
 test('switching a harness re-scopes the running source without restarting it', async () => {
 	const { supervisor, hosts } = await fixture();
 	hosts.publish([{ extensionId: 'com.terminay.builtin-agents', contribution }]);
@@ -88,6 +89,7 @@ test('switching a harness re-scopes the running source without restarting it', a
 	]);
 });
 
+// @covers agent-status-and-sidebar: Agent status setting
 test('agent status off stops every source; on starts them again', async () => {
 	const { supervisor, hosts, agents, bridge } = await fixture();
 	hosts.publish([{ extensionId: 'com.terminay.builtin-agents', contribution }]);

@@ -46,6 +46,7 @@ function fixtureHost(options) {
   };
 }
 
+// @covers shell-profiles-and-terminal-launch: POSIX discovery and fallback order
 test("POSIX discovery prefers the account shell and canonicalizes and deduplicates candidates", async () => {
   const fixture = fixtureHost({
     platform: "darwin",
@@ -85,6 +86,7 @@ test("Node host bounds /etc/shells before allocating or returning hostile file c
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: POSIX discovery and fallback order
 test("Linux ignores a relative inherited SHELL and follows its documented fallback order", async () => {
   const fixture = fixtureHost({
     platform: "linux",
@@ -110,6 +112,7 @@ test("an unavailable POSIX host reports System default unavailable without inven
   assert.match(result.systemProfile.availability.reason, /No usable system shell/);
 });
 
+// @covers shell-profiles-and-terminal-launch: Windows discovery and system default order
 test("Windows discovers native shells, Git Bash, and structured WSL profiles without making PowerShell 7 the system default", async () => {
   const fixture = fixtureHost({
     platform: "win32",
@@ -151,6 +154,7 @@ test("Windows discovers native shells, Git Bash, and structured WSL profiles wit
   });
 });
 
+// @covers shell-profiles-and-terminal-launch: Profiles contain no secrets or executable script
 test("profile validation preserves argv and null environment values while rejecting protected and secret fields", () => {
   const fixture = fixtureHost({ platform: "darwin", executables: [["/bin/zsh", "/bin/zsh"]] });
   const service = new ShellProfileDiscoveryService(fixture.host);
@@ -172,6 +176,9 @@ test("profile validation preserves argv and null environment values while reject
   assert.equal(JSON.stringify(invalid).includes("must-not-appear"), false);
 });
 
+// @covers shell-profiles-and-terminal-launch: Launch targets
+// @covers shell-profiles-and-terminal-launch: Profile bounds
+// @covers shell-profiles-and-terminal-launch: WSL profile constraints
 test("validation rejects malformed WSL targets, unsupported startup modes, review-required profiles, duplicates, and collection limits", () => {
   const service = new ShellProfileDiscoveryService(fixtureHost({ platform: "linux", executables: [] }).host);
   const invalidWsl = service.validate(profile({

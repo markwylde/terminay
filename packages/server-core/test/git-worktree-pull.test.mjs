@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree pull
 test("GitService pulls a clean attached worktree from its reviewed upstream", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-git-pull-"));
@@ -47,6 +48,7 @@ test("GitService pulls a clean attached worktree from its reviewed upstream", as
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree pull
 test("GitService pulls a branch that tracks no upstream but matches a remote branch", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-git-pull-no-upstream-"));
@@ -83,6 +85,7 @@ test("GitService pulls a branch that tracks no upstream but matches a remote bra
   }
 });
 
+// @covers git-worktrees-and-quick-push: Server-owned worktree pull
 test("GitService reports a branch with no matching remote branch as unpullable", async () => {
   const { GitService } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-git-pull-unmatched-"));

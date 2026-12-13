@@ -131,6 +131,7 @@ function pairingServer() {
 	};
 }
 
+// @covers daemon-cli: Container foreground operation is documented
 test('with no install record, qr-code pairs and approves through the data root in TERMINAY_DATA_ROOT', async () => {
 	await withForeground(
 		pairingServer(),
@@ -386,6 +387,7 @@ test('an install record wins over TERMINAY_DATA_ROOT', async () => {
 	});
 });
 
+// @covers daemon-cli: Install layout
 test('the system root is explicit, then an absolute non-root environment, then unset', () => {
 	const environment = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
 	// The explicit root a caller supplies always wins.
@@ -418,6 +420,7 @@ test('the system root is explicit, then an absolute non-root environment, then u
 	assert.equal(resolveSystemRoot({ env: {} }, false), undefined);
 });
 
+// @covers daemon-cli: Install layout
 test('a state-changing command refuses a relocated root, a read-only one or a check does not', () => {
 	const env = { TERMINAY_SYSTEM_ROOT: '/tmp/relocated-terminay' };
 	for (const command of ['start', 'stop', 'uninstall', 'reset-identity'])

@@ -97,3 +97,39 @@ test("a session source's state reaches Settings, and an unknown state is left ou
     assert.equal("pending" in source, false);
   }
 });
+
+// @covers extension-platform: Declarative UI contribution surface
+// @covers extension-platform: Extensions execute only on the selected server
+test("a renderer extension DTO carries only bounded declarative fields, never code, HTML, paths, secrets, or actions", async () => {
+  const hostile = {
+    entrypoint: "dist/extension.js",
+    packageRoot: "/srv/terminay/extensions/slots/example/1.0.0",
+    source: "export function activate() { require('child_process').exec('rm -rf /') }",
+    html: "<img src=x onerror=alert(1)>",
+    script: "alert(1)",
+    secret: "ghp_secret-token",
+    credentials: { token: "ghp_secret-token" },
+    actions: [{ operation: "projects.delete" }],
+    onClick: "fetch('https://evil.example')",
+  };
+  const catalogue = await clientFor({
+    revision: 2,
+    catalogue: [{ extensionId: "com.example.agents", packageName: "example-agents", displayName: "Example", description: "Agents", official: false, permissions: ["agent-observation"], ...hostile }],
+    extensions: [{
+      extensionId: "com.example.agents", packageName: "example-agents", displayName: "Example", official: false, enabled: true, runtimeState: "running", activeVersion: "1.0.0",
+      ...hostile,
+      agentSessionSources: [{ id: "com.example.agents/agents", displayName: "Agents", harnesses: [{ id: "a", displayName: "A", ...hostile }], ...hostile }],
+    }],
+  }).list();
+  const text = JSON.stringify(catalogue);
+  for (const [key, value] of Object.entries(hostile)) {
+    assert.equal(text.includes(`"${key}"`), false, `${key} reached the renderer`);
+    for (const fragment of [value].flat().map((item) => (typeof item === "string" ? item : JSON.stringify(item))))
+      assert.equal(text.includes(fragment), false, `${key}'s value reached the renderer`);
+  }
+  const [summary] = catalogue.extensions;
+  assert.equal(summary.id, "com.example.agents");
+  assert.equal(summary.state, "installed");
+  assert.deepEqual(summary.agentSessionSources, [{ id: "com.example.agents/agents", displayName: "Agents", harnesses: [{ id: "a", displayName: "A" }] }]);
+  for (const value of Object.values(summary)) assert.notEqual(typeof value, "function");
+});

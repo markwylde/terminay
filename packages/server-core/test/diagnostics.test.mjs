@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createSupportBundle } from "../dist/diagnostics.js";
 
+// @covers server-runtime-and-protocol: Data confinement and redaction
 test("support bundles are opt-in, bounded, and redact credentials", () => {
   const input = {
     serverId: "server-a",

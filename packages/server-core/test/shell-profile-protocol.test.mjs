@@ -35,6 +35,7 @@ async function command(dispatcher, operation, payload, commandId, expectedRevisi
   return dispatcher.command({ envelope: { type: "command", commandId, correlationId: `${commandId}:c`, operation, payload, expectedRevision }, body: new Uint8Array(), context: writeContext });
 }
 
+// @covers shell-profiles-and-terminal-launch: Catalogue responses redact environment values
 test("catalogue is read-authorized and redacts environment while detail requires write authority", async () => {
   const { dispatcher } = await fixture();
   const created = await command(dispatcher, "shell-profiles.create", { profile }, "create");
@@ -51,6 +52,7 @@ test("catalogue is read-authorized and redacts environment while detail requires
   assert.deepEqual(detail.envelope.result.environment, { EDITOR: "vim" });
 });
 
+// @covers shell-profiles-and-terminal-launch: Profile identity and fields
 test("create assigns an id from command identity and duplicate delivery is idempotent", async () => {
   const { dispatcher, settings } = await fixture();
   const first = await command(dispatcher, "shell-profiles.create", { profile: { ...profile, id: "client-controlled" } }, "same-command");
@@ -65,6 +67,7 @@ test("create assigns an id from command identity and duplicate delivery is idemp
   assert.equal(settings.revision, 1);
 });
 
+// @covers shell-profiles-and-terminal-launch: Profile identity and fields
 test("duplicate profile names are actionable during validation and enforced during mutation", async () => {
   const { dispatcher } = await fixture();
   const created = await command(dispatcher, "shell-profiles.create", { profile }, "first-profile");
@@ -86,6 +89,7 @@ test("duplicate profile names are actionable during validation and enforced duri
   assert.equal(rejected.error.code, "validation");
 });
 
+// @covers shell-profiles-and-terminal-launch: Durable defaults reference durable profiles
 test("discovered profiles cannot become durable defaults and referenced custom profiles cannot be deleted", async () => {
   let referencedId;
   const { dispatcher } = await fixture((id) => id === referencedId ? ["project"] : []);
@@ -116,6 +120,7 @@ test("generic settings and workspace operations cannot bypass profile boundaries
   assert.equal(bypass.error.code, "validation");
 });
 
+// @covers shell-profiles-and-terminal-launch: Catalogue responses redact environment values
 test("broad settings snapshots omit profile environment values", async () => {
   const { dispatcher, settings } = await fixture();
   await command(dispatcher, "shell-profiles.create", { profile }, "create");

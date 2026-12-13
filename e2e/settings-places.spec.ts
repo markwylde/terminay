@@ -15,6 +15,7 @@ const serverTile = (settings: Page, name: string) =>
 const scopeLine = (settings: Page) => settings.locator('.settings-scope-line');
 const navItem = settingsCategory;
 
+// @covers settings-shortcuts-and-desktop-integration: Settings and Extensions surfaces select a server
 test('the rail lists this device, then each attached server, then Connect a server', async ({
 	appHarness,
 	mainWindow,
@@ -30,6 +31,7 @@ test('the rail lists this device, then each attached server, then Connect a serv
 	await expect(deviceTile(settings)).toHaveAttribute('aria-pressed', 'true');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Settings and Extensions surfaces select a server
 test('each place shows only what it stores, with its scope line', async ({
 	appHarness,
 	mainWindow,
@@ -53,6 +55,7 @@ test('each place shows only what it stores, with its scope line', async ({
 	await expect(settings.getByText('Show indicator for active tabs')).toHaveCount(1);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Settings behaviour and validation
 test('search looks only in the selected place and keeps its query across places', async ({
 	appHarness,
 	mainWindow,

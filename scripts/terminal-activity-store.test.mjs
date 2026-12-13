@@ -82,6 +82,7 @@ test('working while focused stays recent', () => {
   assert.equal(result.state, 'recent')
 })
 
+// @covers terminal-activity-signals: Interpreter claim disables the raw-output timer
 test('raw output never moves a claimed session (the tips-bar repaint case)', () => {
   const store = new TerminalActivityStore()
 
@@ -105,6 +106,7 @@ test('unclaimed sessions still use the raw-output timer', () => {
   assert.equal(store.evaluate(SESSION, 2000).state, 'unviewed')
 })
 
+// @covers terminal-activity-signals: Foreground-process evidence
 test('unclaimed host "working" (foreground) promotes an otherwise-quiet tab', () => {
   const store = new TerminalActivityStore()
 
@@ -112,6 +114,7 @@ test('unclaimed host "working" (foreground) promotes an otherwise-quiet tab', ()
   assert.equal(store.recordActivitySignal(SESSION, working(false), 0).state, 'recent')
 })
 
+// @covers terminal-activity-signals: Activity settings
 test('signal detection can be disabled, reverting to pure output behaviour', () => {
   const store = new TerminalActivityStore()
   store.configure({}, { signalDetectionEnabled: false })

@@ -31,6 +31,8 @@ test('EAGAIN classifier recognises process and thread creation failures', () => 
 		assert.equal(showsProcessCreationFailure(text), false, text);
 });
 
+// @covers bot-container-engine: EAGAIN without engine evidence is reported neutrally
+// @covers bot-container-engine: Process exhaustion is reported as its own cause
 test('process exhaustion is claimed only with engine evidence near the limit', async () => {
 	const text = 'Error: spawn codex EAGAIN';
 	assert.deepEqual(
@@ -133,6 +135,7 @@ for (const [label, stats, reason, cause] of [
 	['below the limit', { PIDs: 40, PidsLimit: 1024 }, 'The agent could not start a process (EAGAIN).', null],
 	['without stats', new Error('stats unavailable'), 'The agent could not start a process (EAGAIN).', null],
 ])
+	// @covers bot-container-engine: Process exhaustion is reported as its own cause
 	test(`an agent that cannot spawn ${label} records the classified reason and cause`, async (t) => {
 		const r = await setup(t, { stats });
 		const { sessionId } = await r.service.send(r.bot.id, 'eagain');

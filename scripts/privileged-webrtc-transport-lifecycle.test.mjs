@@ -77,6 +77,8 @@ test('privileged WebRTC backpressure wait observes abort', async () => {
 	await transport.close();
 });
 
+// @covers remote-access: Live stream integrity after hydration
+// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
 test('privileged peer closes when its application protocol reader resolves', async () => {
 	const events = [];
 	await superviseApplicationConnection({
@@ -148,6 +150,30 @@ test('stale application protocol completion cannot close its replacement', async
 	assert.deepEqual(events, []);
 });
 
+for (const [kind, data] of [
+	['a Blob', () => new Blob([new Uint8Array([1, 2, 3])])],
+	['a string', () => 'not bytes'],
+]) {
+	// @covers terminal-stream-congestion-and-recovery: Frame decoding conformance
+	// @covers terminal-stream-congestion-and-recovery: Protocol liveness is transport-generation liveness
+	test(`an application frame delivered as ${kind} fails the generation instead of being skipped`, async () => {
+		const channel = new FakeRtcDataChannel();
+		const transport = createRtcDataChannelTransport(channel);
+		const reasons = [];
+		transport.onStateChange((state, reason) => reasons.push([state, reason?.code]));
+		const reader = transport.incoming[Symbol.asyncIterator]();
+		const read = reader.next();
+
+		channel.emit('message', { data: data() });
+
+		await assert.rejects(read, /must be binary/u);
+		assert.equal(transport.state, 'failed');
+		assert.deepEqual(reasons, [['failed', 'protocol_error']]);
+		assert.equal(channel.closeCount, 1, 'the failed generation releases its channel');
+		await assert.rejects(transport.send(new Uint8Array([1])), /closed/u);
+	});
+}
+
 class FakeRtcDataChannel {
 	binaryType = 'blob';
 	readyState = 'open';
@@ -165,6 +191,10 @@ class FakeRtcDataChannel {
 	send() {
 		if (this.sendError !== undefined) throw this.sendError;
 		if (this.readyState !== 'open') throw new Error('channel is not open');
+	}
+
+	emit(type, event) {
+		for (const listener of [...(this.#listeners.get(type) ?? [])]) listener(event);
 	}
 
 	close() {

@@ -20,12 +20,14 @@ function transport() {
   };
 }
 
+// @covers forge-sources: Forge protocol availability
 test("the forge UI is hidden when the server does not advertise forge.v1", () => {
   assert.equal(new TerminayForgeClient(transport(), { serverCapabilities: ["git.v1"] }).available, false);
   assert.equal(new TerminayForgeClient(transport()).available, false);
   assert.equal(new TerminayForgeClient(transport(), { serverCapabilities: ["forge.v1"] }).available, true);
 });
 
+// @covers forge-sources: On-demand freshness
 test("a late response to a replaced scope is ignored", async () => {
   const fake = transport();
   const client = new TerminayForgeClient(fake, { serverCapabilities: ["forge.v1"] });

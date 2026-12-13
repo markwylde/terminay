@@ -47,6 +47,9 @@ async function fixture(t, options = {}, platform = 'linux') {
 	};
 }
 
+// @covers bot-container-engine: One local socket transport
+// @covers bot-container-engine: Stable engine pin and owned resources
+// @covers bot-environment: Supported engines, and pinning
 test('Docker and Podman sockets work with no host CLI; server kind and stable pin survive random info IDs and restarts', async (t) => {
 	for (const kind of ['docker', 'podman'])
 		await t.test(kind, async (t) => {
@@ -78,6 +81,8 @@ test('Docker and Podman sockets work with no host CLI; server kind and stable pi
 			);
 		});
 });
+// @covers bot-container-engine: Stable engine pin and owned resources
+// @covers bot-environment: Supported engines, and pinning
 test('changed or removed marker blocks all bot operations until explicit reselection', async (t) => {
 	const f = await fixture(t, { kind: 'podman' });
 	await f.engine.check('podman');
@@ -102,6 +107,7 @@ test('changed or removed marker blocks all bot operations until explicit reselec
 		'never silently recreates a pinned marker',
 	);
 });
+// @covers bot-container-engine: Socket sharing uses the daemon-side path
 test('rootless capabilities and daemon-side socket URI normalization', async (t) => {
 	const f = await fixture(
 		t,
@@ -119,6 +125,8 @@ test('rootless capabilities and daemon-side socket URI normalization', async (t)
 		reason: 'unsupported-engine-mode',
 	});
 });
+// @covers bot-container-engine: Local endpoint discovery and selection
+// @covers bot-environment: Supported engines, and pinning
 test('refuses remote endpoints and unsupported platforms without contacting them', async (t) => {
 	const f = await fixture(t);
 	f.env.DOCKER_HOST = 'tcp://build-host:2375';
@@ -129,6 +137,7 @@ test('refuses remote endpoints and unsupported platforms without contacting them
 	const windows = new BotEngine(f.store, new EngineProcess(f.env), 'win32');
 	assert.equal((await windows.check('docker')).reason, 'unsupported-platform');
 });
+// @covers bot-container-engine: Local endpoint discovery and selection
 test('Unix socket aliases are deduplicated and selected Docker context metadata is respected', async (t) => {
 	const f = await fixture(t);
 	delete f.env.DOCKER_HOST;
@@ -187,6 +196,7 @@ test('ownership requires server, bot and managed labels; bot uid never root', ()
 	assert.equal(botId(undefined), 1000);
 });
 
+// @covers bot-container-engine: Local endpoint discovery and selection
 test('explicit local Podman machine connections are verified from metadata and never sent over SSH', async (t) => {
 	const f = await fixture(t, { kind: 'podman', rootless: true });
 	delete f.env.DOCKER_HOST;
@@ -222,6 +232,7 @@ test('explicit local Podman machine connections are verified from metadata and n
 	});
 });
 
+// @covers bot-container-engine: Saved selections and recovery actions remain usable
 test('an existing native Podman machine pin upgrades only after its local connection and old identity match', async (t) => {
 	const f = await fixture(t, { kind: 'podman' });
 	const runner = new EngineProcess(f.env);

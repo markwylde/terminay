@@ -14,6 +14,7 @@ import {
 	sanitizeHomeLayout,
 } from './homeTabs.ts';
 
+// @covers workspace-dashboard: Home sidebar sections
 test("Home lists its sections in order, What's new second, Pull requests and Issues after Recordings", () => {
 	assert.deepEqual(HOME_SECTIONS, [
 		'home',

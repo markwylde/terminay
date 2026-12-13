@@ -43,6 +43,7 @@ function authorization(clientId, scope = "write") {
   return { ...identity, clientId, scope };
 }
 
+// @covers terminal-workspace: Server-side input write boundary
 test("input sources serialize keyboard, paste, macro, dictation, MCP, and remote writes", async () => {
   const pty = fakePty();
   const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty });
@@ -102,6 +103,7 @@ test("one recording boundary applies input consent to every accepted input sourc
   }
 });
 
+// @covers terminal-workspace: Server-side input write boundary
 test("input source queue applies bounded backpressure while preserving write order", async () => {
   const pty = fakePty({ slow: true });
   const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty });
@@ -122,6 +124,7 @@ test("input source queue applies bounded backpressure while preserving write ord
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Viewport dimension lease
 test("resize ownership is explicit, leases expire stale clients, and mobile viewers can claim", async () => {
   const pty = fakePty();
   const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty });

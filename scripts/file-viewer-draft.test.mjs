@@ -66,6 +66,7 @@ test('preserves the original revision while converting text drafts to byte edits
   assert.equal(draft.isDirty(), false)
 })
 
+// @covers file-viewer: Edits made while a save is in flight are kept
 test('a save marks only what it wrote as saved and keeps text typed since', () => {
   const draft = createFileDraftBuffer({ text: 'original\n' })
   draft.setText('saved line\n')

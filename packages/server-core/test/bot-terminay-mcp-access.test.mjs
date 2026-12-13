@@ -59,6 +59,7 @@ async function setup(t, access) {
 const state = (r, id, ...states) =>
 	until(r.service, 'changed', () => states.includes(r.sessions.get(id).state));
 
+// @covers mcp-server: Bot execution capability
 test('a bot without access opens no Terminay MCP and gets no terminay server', async (t) => {
 	const r = await setup(t);
 	assert.equal(r.bot.terminayMcpAccess, false);
@@ -78,6 +79,8 @@ test('a bot with access opens one capability per execution, closed when it ends'
 	assert.deepEqual(r.fake.closed, [run.sessionId]);
 });
 
+// @covers mcp-server: Bot execution capability revocation
+// @covers terminay-bots: Bot authority
 test('turning access off revokes running executions before the save returns, and on again restores nothing', async (t) => {
 	const r = await setup(t, true);
 	const run = await r.service.send(r.bot.id, 'hold');
@@ -93,6 +96,7 @@ test('turning access off revokes running executions before the save returns, and
 	await r.service.stop(r.bot.id, run.sessionId).catch(() => r.service.stopBot(r.bot.id));
 });
 
+// @covers mcp-server: Bot execution capability
 test('turning access on applies to the next execution only', async (t) => {
 	const r = await setup(t, false);
 	const first = await r.service.send(r.bot.id, 'normal');
@@ -112,6 +116,7 @@ test('a save that leaves access on, or a refused save, revokes nothing', async (
 	assert.deepEqual(r.fake.revoked, []);
 });
 
+// @covers terminay-bots: Bot authority
 test('no MCP caller, including a bot execution, can reach a bot operation', async () => {
 	const { assertBotAuthority } = await import('../dist/botService/authority.js');
 	assert.throws(() => assertBotAuthority({ clientId: 'system:mcp', authScope: 'write' }), /terminal-create authority/);
@@ -138,6 +143,7 @@ test('deleting a bot revokes every concurrent execution first', async (t) => {
 	assert.equal(r.fake.closed.length, 2, 'both executions gave up their relays');
 });
 
+// @covers mcp-server: Bot execution capability revocation
 test('stopping an execution closes its Terminay MCP', async (t) => {
 	const r = await setup(t, true);
 	const run = await r.service.send(r.bot.id, 'hold');
@@ -147,6 +153,7 @@ test('stopping an execution closes its Terminay MCP', async (t) => {
 	assert.deepEqual(r.fake.closed, [run.sessionId]);
 });
 
+// @covers mcp-server: Bot execution capability revocation
 test('a toggle-off that lands while an execution is starting leaves it without Terminay MCP', async (t) => {
 	const r = await setup(t, true);
 	// The host checks isAllowed when it mints; the record has changed by then.

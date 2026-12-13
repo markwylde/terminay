@@ -110,6 +110,7 @@ const render = (folders, props = {}) =>
 		}),
 	);
 
+// @covers worktree-properties: Worktree properties are rendered by Terminay
 test('the checks tone is failed, then pending, then passed', () => {
 	assert.equal(presentation.checksTone(checks), 'failed');
 	assert.equal(presentation.checksTone({ ...checks, failed: 0 }), 'pending');
@@ -119,6 +120,7 @@ test('the checks tone is failed, then pending, then passed', () => {
 	);
 });
 
+// @covers worktree-properties: Worktree property interactions
 test('the pull request and the checks have accessible names with the number and the counts', () => {
 	assert.equal(
 		presentation.checksAccessibleName(checks),
@@ -409,6 +411,7 @@ test('every card ends with New terminal where one can be made, and an empty fold
 	assert.equal(render([general()]).includes('New terminal'), false);
 });
 
+// @covers project-folders: Carrying a folder by its title
 test('every title is a drag handle where folders can be reordered, General included, and a peek has none', () => {
 	const folders = [
 		general(),
@@ -434,6 +437,7 @@ test('every title is a drag handle where folders can be reordered, General inclu
 	assert.equal(render(folders).includes('data-folder-drag-handle'), false);
 });
 
+// @covers project-folders: Collapsing a folder in the tree
 test('a folder has a toggle where it can be collapsed, and collapsed it is its title line and one status', () => {
 	const working = terminalRow({
 		panelId: 'a',
@@ -490,6 +494,7 @@ test('a folder has a toggle where it can be collapsed, and collapsed it is its t
 	assert.equal(render(folders).includes('folders-tree__toggle'), false);
 });
 
+// @covers project-folders: Reordering folders from the tree
 test('any folder moves to any place, General included, and a place past either end is that end', () => {
 	const ids = ['general', 'alpha', 'beta', 'gamma'];
 	assert.deepEqual(folderOrderAfterMove(ids, 'gamma', 1), [
@@ -539,6 +544,7 @@ test('any folder moves to any place, General included, and a place past either e
 	assert.deepEqual(folderOrderAfterMove(ids, 'missing', 2), ids);
 });
 
+// @covers project-folders: Renaming a terminal from its row
 test("a rename typed into a terminal's row saves the trimmed name, and nothing for a blank or unchanged one", () => {
 	assert.equal(terminalRenameTitle('Terminal 1', 'api server'), 'api server');
 	assert.equal(terminalRenameTitle('Terminal 1', '  logs  '), 'logs');
@@ -619,6 +625,7 @@ test("a folder's title line ends with a count of all its tabs, then its menu", (
 	assert.equal(titles.includes('New terminal'), false);
 });
 
+// @covers project-folders: Creating a terminal from a folder card
 test('the New terminal row offers the shell first, then each launcher in order, and a peek has no row', () => {
 	const launchers = [
 		{
@@ -680,6 +687,7 @@ test('the New terminal row offers the shell first, then each launcher in order, 
 	);
 });
 
+// @covers project-folders: The Folders tree
 test('folders are full-width square blocks with a gutter, and titles are drawn as pane titles', () => {
 	const css = treeCss();
 	const block = css.match(/\.folders-tree__folder \{([^}]*)\}/)[1];
@@ -847,6 +855,7 @@ test('a shared branch is followed by the worktree directory, and the names of th
 	assert.match(markup, /aria-label="New terminal in main \(hotfix-copy\)"/);
 });
 
+// @covers project-folders: Linked folder details tooltip
 test('the details say the branch, the worktree, and the location on three labelled lines, and describe the card', () => {
 	const details = {
 		branch: 'feat/reorder-rows',
@@ -896,6 +905,7 @@ test('the details say the branch, the worktree, and the location on three labell
 	assert.equal(others.includes('aria-description'), false);
 });
 
+// @covers project-folders: Linked folder details tooltip
 test('the details open after a full second of rest and not before, and whatever ends the rest closes or cancels them', () => {
 	assert.equal(FOLDER_DETAILS_DELAY_MS, 1_000);
 	let now = 0;
@@ -967,6 +977,7 @@ const busyFacts = {
 	pullRequest: { number: 352, state: 'open', title: 'Banner' },
 };
 
+// @covers project-folders: A linked folder being deleted shows it on its title line
 test('a worktree being deleted shows a trash icon in place of its branch icon, keeps its facts, and is dimmed', () => {
 	const markup = render([linked({ ...busyFacts, isDeleting: true })]);
 	const title = titleLine(markup);
@@ -1032,6 +1043,7 @@ test('a worktree being pulled shows a pull icon in place of its branch icon, kee
 	assert.match(titleLine(idle), /lucide-git-branch/);
 });
 
+// @covers project-folders: A folder being pulled shows it on its title line
 test('General being pulled shows the pull icon in place of its folder icon and gains no line', () => {
 	const markup = render([general({ isPulling: true })]);
 	const title = titleLine(markup);

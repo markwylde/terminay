@@ -20,6 +20,7 @@ const LOOPBACK = parseHostedEndpoints({
   sessionServer: 'http://<session>.localhost:18080',
 })
 
+// @covers connections-and-client-hosts: Pairing link presentation during exposure
 test('WebRtcPairingManager creates compact v1 manager-origin QR payloads with one-time rooms', () => {
   const payload = new WebRtcPairingManager().create({
     hostName: 'Studio-Mac.local',

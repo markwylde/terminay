@@ -396,6 +396,7 @@ test('a typed path completes from its parent folder and the start of its last na
 	assert.equal(splitTypedFolderPath(''), null);
 });
 
+// @covers project-start-chooser: The chooser collapses recent folders to five
 test('the chooser shows five recent folders, and Show more reveals the rest', () => {
 	const rows = recentFolderRows({
 		revision: 1,
@@ -420,6 +421,7 @@ test('the chooser shows five recent folders, and Show more reveals the rest', ()
 	assert.equal(recentFoldersSearchable([]), false);
 });
 
+// @covers project-start-chooser: The chooser searches every recent folder
 test('a search matches every term in the name or path, ignoring case, in recency order', () => {
 	const rows = recentFolderRows({
 		revision: 1,

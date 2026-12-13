@@ -227,3 +227,32 @@ test('one generation-scoped protocol failure retires once and Retry acquires a f
   assert.ok(acquired[1] > acquired[0])
   assert.equal(controller.current.id, `generation-${acquired[1]}`)
 })
+
+// @covers terminal-stream-congestion-and-recovery: Connection failure state machine
+test('a transport failure traverses reconnecting, authenticating, resubscribing and hydrating before connected', async () => {
+  const controller = new RendererConnectionController({ clock: heldClock() })
+  const mounted = controller.begin('server-a')
+  await controller.activate(mounted, { id: 'generation-1', dispose: () => undefined })
+  const work = []
+  controller.setRecoveryPipeline('server-a', {
+    acquire: async (attempt) => { work.push('acquire'); return { id: `generation-${attempt.generation}`, dispose: () => undefined } },
+    authenticate: async () => work.push('authenticate'),
+    resubscribe: async () => work.push('resubscribe'),
+    hydrate: async () => work.push('hydrate'),
+    verify: async () => work.push('verify'),
+  })
+  const phases = []
+  controller.subscribe((state) => { if (phases.at(-1) !== state.phase) phases.push(state.phase) })
+  const connected = new Promise((resolve) => {
+    const unsubscribe = controller.subscribe((state) => {
+      if (state.phase === 'connected' && controller.current?.id !== 'generation-1') { resolve(); queueMicrotask(() => unsubscribe()) }
+    })
+  })
+  // The mounted generation's transport fails.
+  controller.recover('server-a')
+  await connected
+  // `connecting` is the reconnecting phase of a generation that replaces a
+  // failed one.
+  assert.deepEqual(phases, ['connected', 'connecting', 'authenticating', 'resubscribing', 'hydrating', 'connected'])
+  assert.deepEqual(work, ['acquire', 'authenticate', 'resubscribe', 'hydrate', 'verify'])
+})

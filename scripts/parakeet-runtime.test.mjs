@@ -25,6 +25,7 @@ test('Parakeet is exposed only on Apple Silicon macOS', async () => {
   assert.equal((await supported.getStatus()).state, 'not-installed')
 })
 
+// @covers dictation: Transcription providers and models
 test('existing dictation settings migrate to OpenAI and Parakeet pins its model', () => {
   const existing = settingsModule.normalizeTerminalSettings({
     dictation: { enabled: true, model: 'gpt-4o-mini-transcribe' },
@@ -43,6 +44,7 @@ test('existing dictation settings migrate to OpenAI and Parakeet pins its model'
   assert.equal(parakeet.dictation.model, 'mlx-community/parakeet-tdt-0.6b-v3')
 })
 
+// @covers dictation: Parakeet pinning and safe status disclosure
 test('Parakeet supply chain and required audio form are exact and diagnosable', async () => {
   assert.equal(runtimeModule.PARAKEET_MLX_VERSION, '0.5.2')
   assert.equal(runtimeModule.PARAKEET_MLX_LICENSE, 'Apache-2.0')

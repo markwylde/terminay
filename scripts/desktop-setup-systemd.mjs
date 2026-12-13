@@ -26,6 +26,8 @@ import { buildSystemdImage, DEFAULT_IMAGE, stageCli } from './standalone-systemd
  * (`npm run build --workspace terminay`).
  */
 
+const APT_ARCHIVE_VOLUME = 'terminay-desktop-setup-apt-archives';
+
 function run(command, args, options = {}) {
 	const result = spawnSync(command, args, { stdio: 'inherit', timeout: 120000, ...options });
 	if (result.status !== 0)
@@ -42,7 +44,11 @@ try {
 	const runtimeImage = buildSystemdImage({ image });
 	stageCli(repositoryRoot, join(stage, 'cli'));
 	cpSync(resolve(repositoryRoot, 'scripts/desktop-setup-systemd'), join(stage, 'driver'), { recursive: true });
-	run('docker', ['run', '--detach', '--name', container, '--privileged', '--tmpfs', '/run', '--tmpfs', '/run/lock', runtimeImage, '/lib/systemd/systemd']);
+	// The desktop's packages are downloaded once per Docker daemon, not once
+	// per run: a named volume keeps the archives between runs. It is copied
+	// in before the driver and back after, so concurrent runs never share
+	// apt's archive lock, and the setup under test still runs apt itself.
+	run('docker', ['run', '--detach', '--name', container, '--privileged', '--tmpfs', '/run', '--tmpfs', '/run/lock', '--mount', `type=volume,source=${APT_ARCHIVE_VOLUME},target=/apt-seed`, runtimeImage, '/lib/systemd/systemd']);
 	for (const part of ['cli', 'driver']) run('docker', ['cp', join(stage, part), `${container}:/${part}`]);
 	let booted = false;
 	const bootDeadline = Date.now() + 240000;
@@ -52,7 +58,16 @@ try {
 		if (!booted) spawnSync('sleep', ['2']);
 	}
 	if (!booted) throw new Error('systemd did not come up in the container');
-	run('timeout', ['1500', 'docker', 'exec', container, 'node', '/driver/driver.mjs'], { timeout: 1505000 });
+	// dpkg flushes each file it unpacks to disk, which on a busy CI host is
+	// most of an install's time. The throwaway container skips that, as
+	// Debian's own images do; a killed process loses nothing it wrote, so
+	// the interrupted install this proves is unchanged.
+	run('docker', ['exec', container, 'sh', '-c', 'rm -f /etc/apt/apt.conf.d/docker-clean && echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/terminay-ci-unsafe-io && cp -a /apt-seed/. /var/cache/apt/archives/ 2>/dev/null; true']);
+	try {
+		run('timeout', ['1500', 'docker', 'exec', container, 'node', '/driver/driver.mjs'], { timeout: 1505000 });
+	} finally {
+		spawnSync('docker', ['exec', container, 'sh', '-c', 'cp -n /var/cache/apt/archives/*.deb /apt-seed/ 2>/dev/null; true'], { stdio: 'ignore', timeout: 120000 });
+	}
 } finally {
 	rmSync(stage, { recursive: true, force: true });
 	if (process.env.TERMINAY_SYSTEMD_KEEP !== '1') spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore', timeout: 30000 });

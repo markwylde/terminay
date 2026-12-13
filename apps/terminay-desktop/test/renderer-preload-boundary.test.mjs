@@ -19,6 +19,7 @@ async function rendererSources(directory = rendererRoot) {
   return sources;
 }
 
+// @covers server-runtime-and-protocol: Protocol types and client interface boundary
 test("Desktop renderer is limited to TerminayClient and the narrow host facade", async () => {
   const sources = await rendererSources();
   assert.ok(sources.length > 0, "renderer sources must be present");

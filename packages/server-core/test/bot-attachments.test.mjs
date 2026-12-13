@@ -115,6 +115,7 @@ function workspace(t) {
 const read = (driver, path, name = path) =>
 	readBotAttachment(driver, 'server', bot, `/tmp/${path}`, name);
 
+// @covers bot-message-log: Video types come from a bounded content check
 test('video types come from a bounded content check', () => {
 	for (const brand of [
 		'isom',
@@ -174,6 +175,7 @@ test('video types come from a bounded content check', () => {
 	assert.equal(isBotVideoMime('video/x-matroska'), false);
 });
 
+// @covers bot-message-log: Audio types come from a bounded content check
 test('audio types come from a bounded content check', () => {
 	const opaque = 'application/octet-stream';
 	const cases = [
@@ -278,6 +280,7 @@ test('a bot can read any regular file under the upload limits', async (t) => {
 	assert.equal((await read(driver, 'screen.png')).mime, 'image/png');
 });
 
+// @covers bot-message-log: Bot attachment refusals state the limit
 test('size refusals state the file, size, type and limit', async (t) => {
 	const root = workspace(t);
 	const driver = containerDriver(root);
@@ -302,6 +305,7 @@ test('size refusals state the file, size, type and limit', async (t) => {
 	);
 });
 
+// @covers bot-message-log: Bot attachment reads stay inside the container
 test('reads refuse unsafe paths and report only the cause', async (t) => {
 	const root = workspace(t);
 	const driver = containerDriver(root);
@@ -451,6 +455,7 @@ function runtimeSetup(t, driver) {
 	return { root, messages, sessions, runtime, create, botPosts };
 }
 
+// @covers bot-message-log: Bots attach files to their posts
 test('chat_post captures an MP4 and returns metadata only', async (t) => {
 	const dir = workspace(t);
 	writeFileSync(join(dir, 'clip.mp4'), sized(mp4, 833 * 1024));
@@ -471,6 +476,7 @@ test('chat_post captures an MP4 and returns metadata only', async (t) => {
 	);
 });
 
+// @covers bot-message-log: Bots attach files to their posts
 test('one refused attachment refuses the whole post', async (t) => {
 	const dir = workspace(t);
 	writeFileSync(join(dir, 'screen.png'), png);

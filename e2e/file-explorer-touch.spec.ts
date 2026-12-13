@@ -51,6 +51,7 @@ function manyFiles(): Record<string, string> {
   return files
 }
 
+// @covers file-explorer-and-folder-tabs: Explorer entry actions and project root selection
 test('a touch that moves within a second scrolls the explorer instead of dragging', async ({
   createWorkspace,
   mainWindow,
@@ -73,6 +74,7 @@ test('a touch that moves within a second scrolls the explorer instead of draggin
   await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(0)
 })
 
+// @covers file-explorer-and-folder-tabs: Explorer entry actions and project root selection
 test('a touch held still for a second drags the entry to the tab bar', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'explorer-touch-drag',

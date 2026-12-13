@@ -98,6 +98,7 @@ function settled(registry, predicate) {
 	})
 }
 
+// @covers connections-and-client-hosts: Connection vocabulary
 test('every connection declares what this bundle needs and names only mechanics itself', async () => {
 	const { registry, clients } = registryFor([hello('server-a')])
 	registry.startPrimary('local')
@@ -120,6 +121,7 @@ test('every connection declares what this bundle needs and names only mechanics 
 	await registry.dispose()
 })
 
+// @covers connections-and-client-hosts: Connection vocabulary
 test('a window runs one primary connection and attaches more', async () => {
 	const { registry, opened } = registryFor([hello('server-a'), hello('server-b')])
 	registry.startPrimary('local')
@@ -180,6 +182,8 @@ test('two servers reporting the same project ids keep distinct connections', asy
 	await registry.dispose()
 })
 
+// @covers connections-and-client-hosts: Connection failure behaviour
+// @covers connections-and-client-hosts: Server compatibility is negotiated by the bundle's client
 test('a server missing a required capability is attached and inert', async () => {
 	const { registry } = registryFor([
 		hello('server-a'),
@@ -204,6 +208,7 @@ test('a server missing a required capability is attached and inert', async () =>
 	await registry.dispose()
 })
 
+// @covers connections-and-client-hosts: Server compatibility is negotiated by the bundle's client
 test('a workspace from another release is incompatible, not retried', async () => {
 	let contexts = 0
 	// The retry delay is the test's: any attempt the registry schedules is
@@ -240,6 +245,7 @@ test('a workspace from another release is incompatible, not retried', async () =
 	await registry.dispose()
 })
 
+// @covers connections-and-client-hosts: Bundle manifest compatibility
 test('a server missing an optional capability is degraded, not refused', async () => {
 	const { registry } = registryFor([
 		hello('server-a', [

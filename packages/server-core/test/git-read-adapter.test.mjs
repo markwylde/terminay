@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+// @covers git-worktrees-and-quick-push: Identity-bound read-only Git queries
 test("Git protocol adapter exposes status and diff as project-scoped read queries", async () => {
   const { ServerGitAdapter, GIT_OPERATIONS } = await import("../dist/gitService/index.js");
   const calls = [];

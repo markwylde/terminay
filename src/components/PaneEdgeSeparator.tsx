@@ -7,7 +7,7 @@
  * drag, a lost window, or unmounting commits nothing.
  */
 
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import './paneEdgeSeparator.css';
 
 export type PaneEdgeSeparatorProps = Readonly<{
@@ -76,8 +76,10 @@ export function PaneEdgeSeparator({
 	const endRef = useRef(end);
 	endRef.current = end;
 
-	// Unmounting mid-drag, say because the pane closed, commits nothing.
-	useEffect(() => () => endRef.current(false), []);
+	// Unmounting mid-drag, say because the pane closed, commits nothing. A
+	// layout effect ends the drag in the commit that removes the handle: a
+	// passive one runs a task later, and a pointerup can land in between.
+	useLayoutEffect(() => () => endRef.current(false), []);
 
 	return (
 		<hr

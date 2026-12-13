@@ -249,6 +249,7 @@ function gated() {
 	return { approvals, ran, dispatch };
 }
 
+// @covers mcp-app-control: Reach decides app-level authority
 test('under Ask, every workspace-only operation fails out_of_scope for project reach and asks nothing', async () => {
 	for (const caller of [context(), projectChat()]) {
 		const { approvals, ran, dispatch } = gated();
@@ -304,6 +305,7 @@ test('project reach may rename, re-icon and recolour, which asks under Ask like 
 	assert.equal((await workspace).error.code, 'permission_declined');
 });
 
+// @covers mcp-server: Capability reporting
 test('capability reporting marks workspace-only tools unavailable to project reach', async () => {
 	const dispatch = createTerminalControlAdapter({
 		adapter: {
@@ -566,6 +568,7 @@ async function rejectsWith(promise, code) {
 	});
 }
 
+// @covers mcp-app-control: Listing projects
 test('list_projects: project reach sees only its own project; workspace reach sees all and the automation space', async () => {
 	const f = await fixture();
 	try {
@@ -604,6 +607,7 @@ test('list_projects: project reach sees only its own project; workspace reach se
 	}
 });
 
+// @covers mcp-app-control: Creating a project
 test("create_project with ~ starts it with no root folder in the home directory and leaves the agent's client view alone", async () => {
 	const f = await fixture();
 	try {
@@ -678,6 +682,7 @@ test('create_project with ~/… or an absolute folder makes it the root and name
 	}
 });
 
+// @covers mcp-app-control: Creating a project
 test('create_project refuses a missing folder, a file, and a relative path, and creates nothing or lists nothing', async () => {
 	const { parseCreateProject } = await import('../dist/index.js');
 	const f = await fixture();
@@ -729,6 +734,7 @@ test("create_project with no agent's client still creates it, in the first windo
 	}
 });
 
+// @covers mcp-app-control: Creating a project
 test('create_project keeps a project whose first terminal fails, reports terminal_reason, and changes no view', async () => {
 	const f = await fixture();
 	try {
@@ -755,6 +761,7 @@ test('create_project keeps a project whose first terminal fails, reports termina
 	}
 });
 
+// @covers mcp-app-control: Reach decides app-level authority
 test('update_project: project reach renames only its own project; workspace reach changes the root through validation', async () => {
 	const f = await fixture();
 	try {
@@ -820,6 +827,7 @@ test('update_project: project reach renames only its own project; workspace reac
 	}
 });
 
+// @covers mcp-app-control: Changing, moving and closing projects
 test('close_project refuses busy terminals unless forced, and closes through the server command', async () => {
 	const f = await fixture();
 	try {
@@ -858,6 +866,7 @@ test('close_project refuses busy terminals unless forced, and closes through the
 	}
 });
 
+// @covers mcp-app-control: Changing, moving and closing projects
 test('the automation space is never renamed, moved or closed', async () => {
 	const f = await fixture();
 	try {
@@ -898,6 +907,7 @@ test('the automation space is never renamed, moved or closed', async () => {
 	}
 });
 
+// @covers mcp-app-control: Changing, moving and closing projects
 test('move_project carries a project to another window with its terminals, which keep running', async () => {
 	const f = await fixture();
 	try {
@@ -933,6 +943,7 @@ test('move_project carries a project to another window with its terminals, which
 	}
 });
 
+// @covers mcp-app-control: Workspace window tools
 test("open_workspace_window creates a window holding projects and asks the agent's client to present it", async () => {
 	const f = await fixture();
 	try {
@@ -998,6 +1009,7 @@ test("open_workspace_window with no agent's client still creates the window and 
 	}
 });
 
+// @covers mcp-app-control: Workspace window tools
 test('close_workspace_window refuses a window holding a project and the last window', async () => {
 	const f = await fixture();
 	try {
@@ -1060,6 +1072,7 @@ test('close_workspace_window refuses a window holding a project and the last win
 	}
 });
 
+// @covers mcp-server: One MCP socket per server and no cross-server addressing
 test('a window handle from another server resolves to nothing', async () => {
 	const f = await fixture();
 	try {
@@ -1079,6 +1092,7 @@ test('a window handle from another server resolves to nothing', async () => {
 	}
 });
 
+// @covers mcp-app-control: Listing recent project folders
 test('list_recent_folders: workspace reach reads the folders projects started in, newest first; project reach cannot', async () => {
 	const f = await fixture();
 	try {

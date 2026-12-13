@@ -125,6 +125,7 @@ test("a language session starts, opens a document, and answers requests", async 
   await host.stop();
 });
 
+// @covers extension-platform: Language session lifecycle in the extension host
 test("a language server that dies fails its session and counts once, then quarantines", async () => {
   const projectRoot = await projectFixture();
   const descriptor = await extensionFixture({ crashOnHover: true });
@@ -169,6 +170,7 @@ test("a language server that dies fails its session and counts once, then quaran
   await host.stop();
 });
 
+// @covers extension-platform: Language server contribution and registration
 test("a child cannot register a language server its manifest did not contribute", async () => {
   const descriptor = await extensionFixture({ registerId: "undeclared" });
   const host = new ExtensionHost(descriptor.extensionId, { broker });
@@ -176,6 +178,7 @@ test("a child cannot register a language server its manifest did not contribute"
   await host.stop();
 });
 
+// @covers language-intelligence: A file is served by the language server whose selector matches it
 test("the manager indexes contributed language servers by extension and language id", async () => {
   const projectRoot = await projectFixture();
   const descriptor = await extensionFixture();

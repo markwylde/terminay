@@ -9,6 +9,12 @@ import {
 } from './support/renderer-clock';
 import { openDocumentationSidebar, setProjectRoot } from './support/ui';
 
+// @covers documentation-sidebar-and-editor: Autosave status reporting
+// @covers documentation-sidebar-and-editor: Documentation capability scope
+// @covers documentation-sidebar-and-editor: Fenced code block editing
+// @covers documentation-sidebar-and-editor: Reading canvas typography and rhythm
+// @covers documentation-sidebar-and-editor: Table presentation
+// @covers documentation-sidebar-and-editor: Toolbar behaviour
 test('Documentation groups Markdown by folder and opens the rich document surface', async ({
 	createWorkspace,
 	mainWindow,
@@ -203,6 +209,7 @@ test('Documentation groups Markdown by folder and opens the rich document surfac
 	await expect(editor.getByRole('alert')).toHaveCount(0);
 });
 
+// @covers documentation-sidebar-and-editor: Self-write event reconciliation
 test('Documentation autosave does not report its own root-file write as an external conflict', async ({
 	createWorkspace,
 	mainWindow,
@@ -240,6 +247,7 @@ test('Documentation autosave does not report its own root-file write as an exter
 	await expect(editor.locator('.documentation-editor__status')).toHaveCount(0);
 });
 
+// @covers documentation-sidebar-and-editor: Self-write event reconciliation
 test('repeated AGENTS.md autosaves do not conflict with their own filesystem events', { tag: '@heavy' }, async ({
 	createWorkspace,
 	mainWindow,
@@ -337,6 +345,7 @@ test('a task checkbox autosave does not conflict with the next document edit', a
 	await expect(editor.locator('.documentation-editor__status')).toHaveCount(0);
 });
 
+// @covers documentation-sidebar-and-editor: Documentation panel height allocation
 test('a Documentation panel without a preview fills the panel at a phone viewport', async ({
 	createWorkspace,
 	mainWindow,
@@ -382,6 +391,7 @@ test('a Documentation panel without a preview fills the panel at a phone viewpor
 	await expect(surface).toHaveCSS('border-bottom-width', '0px');
 });
 
+// @covers documentation-sidebar-and-editor: Project images and assets
 test('Documentation renders an HTML image with a relative source', async ({
 	createWorkspace,
 	mainWindow,
@@ -455,6 +465,7 @@ function visualLines(
 	});
 }
 
+// @covers documentation-sidebar-and-editor: Soft line break rendering
 test('Documentation renders a Markdown soft line break as a space', async ({
 	createWorkspace,
 	mainWindow,
@@ -511,6 +522,7 @@ test('Documentation renders a Markdown soft line break as a space', async ({
 	).toBe(1);
 });
 
+// @covers documentation-sidebar-and-editor: Reading a document never rewrites it
 test('Documentation does not rewrite a document that was only read', async ({
 	createWorkspace,
 	mainWindow,
@@ -546,6 +558,7 @@ test('Documentation does not rewrite a document that was only read', async ({
 	expect(await workspace.readText('README.md')).toBe(handWrappedDocument);
 });
 
+// @covers documentation-sidebar-and-editor: Changing views is not an edit and never swallows one
 test('Documentation does not rewrite a document whose views were only changed', async ({
 	createWorkspace,
 	mainWindow,
@@ -586,6 +599,7 @@ test('Documentation does not rewrite a document whose views were only changed', 
 	expect(await workspace.readText('README.md')).toBe(document);
 });
 
+// @covers documentation-sidebar-and-editor: Saving writes the document as the rich text surface holds it
 test('Documentation keeps typed whitespace and the wrapping of untouched prose', async ({
 	createWorkspace,
 	mainWindow,

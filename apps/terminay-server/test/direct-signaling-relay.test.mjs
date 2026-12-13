@@ -97,6 +97,7 @@ async function startRelay(overrides = {}) {
 	};
 }
 
+// @covers remote-access: Direct self-hosted signaling exposure
 test('the relay routes the hosted frame vocabulary between one host and its joining client', async (t) => {
 	const harness = await startRelay();
 	t.after(() => harness.close());
@@ -231,6 +232,7 @@ test('a join with no registered host is refused', async (t) => {
 	assert.equal((await client.closes).reason, 'no-registered-host');
 });
 
+// @covers remote-access: Direct self-hosted signaling exposure
 test('oversized and unroutable frames never reach a peer', async (t) => {
 	const harness = await startRelay({ maxFrameBytes: 1_024 });
 	t.after(() => harness.close());
@@ -291,6 +293,7 @@ function firstAnswer(peer) {
 // #756: the endpoint is reachable from the LAN, and the real host reopens its
 // socket on every pairing refresh. A peer that is not this server must never
 // be able to claim either host slot in that window.
+// @covers remote-access: Only the server's own host registers on the direct signaling endpoint
 test('a peer that is not on loopback cannot take either host slot', async (t) => {
 	const harness = await startRelay();
 	t.after(() => harness.close());
@@ -338,6 +341,7 @@ test('a peer that is not on loopback cannot take either host slot', async (t) =>
 	assert.equal(host.frames[2].type, 'client-join');
 });
 
+// @covers remote-access: Only the server's own host registers on the direct signaling endpoint
 test('only kernel-reported loopback addresses count as the server itself', () => {
 	for (const address of [
 		'127.0.0.1',

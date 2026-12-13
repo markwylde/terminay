@@ -79,6 +79,7 @@ test("normalization does not mutate input", () => {
   assert.equal("value" in result.secretReferences.key, false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Server authority and device overrides
 test("device overrides win only in an effective read and never mutate shared server settings", () => {
   const server = {
     dictation: { enabled: true, microphoneDeviceId: "server-mic" },
@@ -139,6 +140,7 @@ test("per-harness agent switches keep boolean entries keyed by namespaced harnes
   assert.deepEqual(DEFAULT_SERVER_SETTINGS.agentIntegration, { enabled: true, harnesses: {} });
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Terminal line-feed semantics
 test("convertEol defaults off", () => {
   assert.equal(DEFAULT_SERVER_SETTINGS.convertEol, false);
   assert.equal(SETTINGS_SCHEMA_VERSION, 3);

@@ -66,6 +66,7 @@ function fakeTransport() {
   };
 }
 
+// @covers recording: Canonical recordings client facade
 test("recordings client uses canonical operations, caches lists, and strips path fields", async () => {
   const transport = fakeTransport();
   const client = new RecordingsClient(transport);
@@ -87,6 +88,7 @@ test("recordings client uses canonical operations, caches lists, and strips path
   assert.equal(transport.calls.filter(([kind, operation]) => kind === "query" && operation === "recordings.list").length, 2);
 });
 
+// @covers recording: Canonical recordings client facade
 test("recordings client bounds replay and mutation payloads and validates state", async () => {
   const transport = fakeTransport();
   const client = new RecordingsClient(transport);
@@ -142,6 +144,7 @@ test("recording state and timeline run through the framed TerminayClient contrac
   }
 });
 
+// @covers recording: Replay chunks transfer at any recorded size
 test("a full replay chunk of escape-heavy output fits the framed contract", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recordings-client-escape-"));
   const pair = createInMemoryTransportPair();

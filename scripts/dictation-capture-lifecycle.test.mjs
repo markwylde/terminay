@@ -187,7 +187,7 @@ function installMicrophone(t, { deny = false } = {}) {
 	};
 }
 
-function renderController(errors) {
+function renderController(errors, overrides = {}) {
 	let controller;
 	function Harness() {
 		controller = useDictationController({
@@ -218,6 +218,7 @@ function renderController(errors) {
 			setErrorText: (value) => {
 				errors.push(value);
 			},
+			...overrides,
 		});
 		return null;
 	}
@@ -252,6 +253,7 @@ test('a second start while the microphone is opening does not leak a stream', as
 	);
 });
 
+// @covers dictation: Error handling
 test('a start after microphone permission is denied asks for the microphone again', async (t) => {
 	const microphone = installMicrophone(t, { deny: true });
 	const errors = [];
@@ -286,4 +288,22 @@ test('Retry while a start is opening the microphone is refused', async (t) => {
 	await first;
 	controller.cancel();
 	assert.ok(microphone.tracks.every((track) => track.stopped));
+});
+
+// @covers terminal-workspace: Command Bar terminal targeting
+test('Start dictation with no terminal target reports inline and targets no other panel', async (t) => {
+	const microphone = installMicrophone(t);
+	const errors = [];
+	const focused = [];
+	const controller = renderController(errors, {
+		getActiveSessionId: () => null,
+		focusTargetSession: (sessionId) => focused.push(sessionId),
+		getTargetIdentity: () =>
+			assert.fail('no terminal identity is resolved without a target'),
+	});
+	await controller.start();
+	assert.equal(errors.at(-1), 'Open a terminal before starting dictation.');
+	assert.equal(microphone.tracks.length, 0, 'no microphone opens');
+	assert.deepEqual(focused, [], 'no other panel is focused');
+	assert.equal(controller.mediaRecorderRef.current, null);
 });

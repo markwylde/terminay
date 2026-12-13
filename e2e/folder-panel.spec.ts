@@ -22,6 +22,8 @@ async function ignoreMissing<T>(operation: () => Promise<T>): Promise<T | undefi
   }
 }
 
+// @covers file-explorer-and-folder-tabs: A folder tab has a page header and fits a phone
+// @covers file-explorer-and-folder-tabs: Folder tab presentations
 test('folder panel supports view modes navigation and refresh', async ({ createWorkspace, electronApp, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'folder-panel',
@@ -155,6 +157,7 @@ test('folder panel supports view modes navigation and refresh', async ({ createW
   await expect(mainWindow.locator('.file-preview-text')).toContainText('after refresh')
 })
 
+// @covers file-explorer-and-folder-tabs: Markdown task surfaces
 test('folder panel aggregates markdown tasks recursively', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'folder-panel-tasks',

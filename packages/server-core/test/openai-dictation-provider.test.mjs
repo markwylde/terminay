@@ -52,6 +52,7 @@ async function serve(t, handler, tls) {
 	return `${tls ? 'https' : 'http'}://127.0.0.1:${server.address().port}/sherpaonnx/v1/audio/transcriptions`;
 }
 
+// @covers dictation: OpenAI-compatible transcription transport
 test('custom multipart transcription preserves endpoint/model and optional Bearer authentication', async (t) => {
 	const received = [];
 	const endpointUrl = await serve(t, async (req, res) => {
@@ -74,6 +75,7 @@ test('custom multipart transcription preserves endpoint/model and optional Beare
 	assert.equal(received[1].model, 'mlx-community/parakeet-tdt-0.6b-v3');
 });
 
+// @covers dictation: Custom-provider TLS verification
 test('self-signed TLS is rejected by default and bypass stays request-local', async (t) => {
 	const cert = await selfsigned.generate([{ name: 'commonName', value: 'localhost' }], { keySize: 2048 });
 	const endpointUrl = await serve(t, (_req, res) => res.end('{"text":"TLS transcript"}'), { key: cert.private, cert: cert.cert });
@@ -85,6 +87,7 @@ test('self-signed TLS is rejected by default and bypass stays request-local', as
 	assert.equal(process.env.NODE_TLS_REJECT_UNAUTHORIZED, before);
 });
 
+// @covers dictation: OpenAI-compatible transcription transport
 test('custom transport rejects unsafe URLs, redirects, malformed and oversized responses', async (t) => {
 	const provider = new OpenAiCompatibleDictationProvider();
 	for (const endpointUrl of ['', 'file:///etc/passwd', 'https://key:secret@host/stt', 'https://host/stt?api_key=secret', 'https://host/stt#fragment']) {
@@ -121,6 +124,7 @@ test('custom transport cancellation terminates stalled upload and response work'
 	}
 });
 
+// @covers dictation: Provider credential isolation
 test('custom credentials remain isolated, optional only when absent, and explicitly targeted', async () => {
 	const entries = new Map([['dictation-openai-api-key', new TextEncoder().encode('openai-secret')]]);
 	let fail = false;

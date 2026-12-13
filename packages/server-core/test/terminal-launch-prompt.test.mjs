@@ -110,6 +110,7 @@ test("the launcher list says which launchers take a prompt", async () => {
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: Launching an agent in a new terminal
 test("a prompt goes to the launcher as one quoted argument and is not stored", async () => {
   const { composition, pty, create, workspace } = fixture();
   try {
@@ -121,6 +122,7 @@ test("a prompt goes to the launcher as one quoted argument and is not stored", a
   }
 });
 
+// @covers shell-profiles-and-terminal-launch: Create protocol accepts only a profile id
 test("prompts are refused without a launcher, for a launcher that takes none, and when malformed", async () => {
   const { composition, pty, create } = fixture();
   try {

@@ -38,6 +38,8 @@ const sessionId = 'abc12345def67890abc12345def67890';
 const fragment = randomBytes(32).toString('base64url');
 const hostedUrl = `https://app.terminay.com/?s=${sessionId}&hostName=Studio-Mac#${fragment}`;
 
+// @covers connections-and-client-hosts: Desktop add-connection parity
+// @covers remote-access: Desktop pairing journey
 test('a hosted link resolves to the session origin and is classified for the authenticated channel', () => {
 	const target = resolveDesktopPairingTarget(hostedUrl);
 	assert.equal(target.kind, 'hosted');
@@ -107,6 +109,7 @@ test('a standalone server link resolves to its literal origin and pairs on the c
 	}
 });
 
+// @covers remote-access: Desktop pairing journey
 test('Desktop never sends pairing material to a hosted origin over HTTP', async () => {
 	let fetches = 0;
 	await assert.rejects(

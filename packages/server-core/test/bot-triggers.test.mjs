@@ -291,6 +291,7 @@ async function finish(r, id) {
 	await flush();
 }
 
+// @covers bot-message-log: Scoped trigger management
 test('runtime trigger CRUD shares UI persistence, validation and events', async (t) => {
 	const r = await setup(t);
 	const { sessionId } = await r.service.send(r.bot.id, 'Manage my triggers');
@@ -539,6 +540,7 @@ test('runtime trigger preview, Run now and scheduled firing use the shared sched
 	);
 });
 
+// @covers bot-message-log: Scoped trigger management
 test('runtime trigger mutation guards reject invalid drafts, forged scope, limits and stale writes', async (t) => {
 	const r = await setup(t);
 	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
@@ -1084,6 +1086,7 @@ test('no runtime tool or briefing speaks of a server revision', async (t) => {
 	);
 });
 
+// @covers bot-triggers: Bot trigger definition
 test('6.1 idle trigger starts a new session through send; disabled trigger never fires; once stays queued after automatic disable', async (t) => {
 	const r = await setup(t);
 	const original = r.service.send.bind(r.service),
@@ -1115,6 +1118,7 @@ test('6.1 idle trigger starts a new session through send; disabled trigger never
 	assert.equal(r.time.timers.size, 0);
 });
 
+// @covers bot-triggers: Bot trigger definition
 test('6.1 validation rejects empty/oversize prompts, short intervals, malformed/never-matching cron, caps 50 per bot and confines ownership', async (t) => {
 	const r = await setup(t);
 	for (const [d, reason] of [
@@ -1145,6 +1149,7 @@ test('6.1 validation rejects empty/oversize prompts, short intervals, malformed/
 	);
 });
 
+// @covers bot-triggers: Busy, overlapping, and missed firings
 test('distinct firings from one busy trigger wait instead of being skipped and retain prompt snapshots', async (t) => {
 	const r = await setup(t);
 	const active = [];
@@ -1202,6 +1207,7 @@ test('6.1 trigger and subsequent user messages use fresh executions', async (t) 
 	assert.equal(r.turns.at(-1).loadId, null);
 });
 
+// @covers bot-triggers: Busy, overlapping, and missed firings
 test('6.1 disabling/deleting removes pending work; a queued once firing survives its automatic disable', async (t) => {
 	const r = await setup(t);
 	await r.service.send(r.bot.id, 'hold');
@@ -1227,6 +1233,7 @@ test('6.1 disabling/deleting removes pending work; a queued once firing survives
 	assert.equal(r.service.queue.list(r.bot.id).length, 1);
 });
 
+// @covers bot-triggers: Triggers tab
 test('6.1 Run now starts disabled triggers with run-now origin and leaves them disabled', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(
@@ -1262,6 +1269,7 @@ for (const [failure, reason] of [
 		assert.equal(firing.reason, reason);
 	});
 
+// @covers bot-triggers: Busy, overlapping, and missed firings
 test('6.1 engine unavailable during startup produces a durable failed firing without a session', async (t) => {
 	const r = await setup(t);
 	r.failures.engine = true;
@@ -1277,6 +1285,7 @@ test('6.1 engine unavailable during startup produces a durable failed firing wit
 	);
 });
 
+// @covers bot-triggers: Schedule triggers
 test('6.1 cron preview uses automation parser/zone, upcoming merges seven days and paginates equal timestamps', async (t) => {
 	const r = await setup(t, { zone: 'Europe/London' });
 	const cron = r.triggers.create(
@@ -1322,6 +1331,7 @@ for (const [label, at] of [
 	['spring forward', '2026-03-29T00:30:00Z'],
 	['fall back', '2026-10-25T00:30:00Z'],
 ])
+	// @covers bot-triggers: Schedule semantics
 	test(`6.1 every is elapsed through ${label}; save and enable reset anchor`, async (t) => {
 		const r = await setup(t, {
 			at: Date.parse(at),
@@ -1355,6 +1365,7 @@ for (const [label, at] of [
 		assert.equal(r.engine.armedFor, anchor + 4 * HOUR);
 	});
 
+// @covers bot-triggers: Schedule semantics
 test('6.1 restart keeps interval anchor, records missed firings until dismissed, disables missed once, never catches up', async (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-restart-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1395,6 +1406,7 @@ test('6.1 restart keeps interval anchor, records missed firings until dismissed,
 
 // Recovery defaults to "skip", so this measures the count path only; a
 // trigger set to replay its window still replays it one firing at a time.
+// @covers bot-triggers: Missed firings are counted within a bound
 test('6.1 recovering a per-minute cron after a long outage does not walk every missed firing', async (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-cron-cost-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1485,6 +1497,7 @@ function backend() {
 		backup: async () => {},
 	};
 }
+// @covers bot-triggers: Automations keep their behaviour on the shared scheduler
 test('6.1 bot and automation share one deadline and each fire once with unchanged automation log', async (t) => {
 	const r = await setup(t, { autoComplete: true });
 	const repository = new AutomationRepository(backend(), {
@@ -1901,6 +1914,7 @@ for (const [label, stats, error, cause] of [
 		null,
 	],
 ])
+	// @covers bot-container-engine: EAGAIN without engine evidence is reported neutrally
 	test(`a condition command that cannot spawn ${label} records the classified health error and cause`, async (t) => {
 		const sources = {
 			protect: async (_b, _t, s) => s,
@@ -1970,6 +1984,7 @@ async function settle(r) {
 		await flush();
 	}
 }
+// @covers bot-triggers: A firing's reason is bounded
 test('a startup failure reason over 1 KiB fails the firing instead of wedging the bot (#1049)', async (t) => {
 	const r = await setup(t);
 	// The adapter check appends up to 1 KiB of stderr after its own prefix.
@@ -2009,6 +2024,7 @@ test('a startup failure reason over 1 KiB fails the firing instead of wedging th
 	assert.ok(r.turns.some((turn) => turn.sessionId === next.sessionId));
 });
 
+// @covers bot-triggers: A firing's reason is bounded
 test('every firing write bounds its reason; a stored oversized reason is still refused (#1049)', async (t) => {
 	const r = await setup(t, { keepRoot: true });
 	t.after(() => rmSync(r.root, { recursive: true, force: true }));
@@ -2084,6 +2100,7 @@ test('a running execution with a long reason rewrites its firing once (#1049)', 
 	assert.equal(firing.reason, 'w'.repeat(1024));
 });
 
+// @covers bot-triggers: Firing bookkeeping does not fail its execution
 test('a firing update that fails is logged and does not fail its execution (#1049)', async (t) => {
 	const r = await setup(t);
 	const first = r.triggers.create(r.bot.id, draft());
@@ -2567,6 +2584,8 @@ const waitFor = async (fn) => {
 		await new Promise((resolve) => setTimeout(resolve, 5));
 };
 
+// @covers bot-failure-follow-up: A recovered interruption does not wake the bot
+// @covers bot-triggers: An interrupted polled check is retried once
 test('an interrupted command check that recovers on retry is healthy and wakes nobody', async (t) => {
 	const { r, p } = await retrySetup(t, [interrupted('vm frozen')]);
 	const trigger = r.triggers.create(r.bot.id, commandDraft());
@@ -2599,6 +2618,8 @@ test('an interrupted HTTP check is retried once too', async (t) => {
 	assert.equal(investigations(r).length, 0);
 });
 
+// @covers bot-failure-follow-up: A recovered interruption does not wake the bot
+// @covers bot-triggers: An interrupted polled check is retried once
 test('a check interrupted twice fails with the second reason and wakes the bot once', async (t) => {
 	const { r, p } = await retrySetup(t, [
 		interrupted('first'),
@@ -2662,6 +2683,7 @@ for (const [label, act] of [
 		(r, id) => r.triggers.update(r.bot.id, id, commandDraft()),
 	],
 ])
+	// @covers bot-triggers: A pending retry is cancelled with its trigger
 	test(`a pending retry is cancelled when ${label}`, async (t) => {
 		const { r, p } = await retrySetup(t, [interrupted()], 60_000);
 		const trigger = r.triggers.create(r.bot.id, commandDraft());
@@ -2676,6 +2698,7 @@ for (const [label, act] of [
 		assert.equal(investigations(r).length, 0);
 	});
 
+// @covers bot-triggers: A pending retry is cancelled with its trigger
 test('a scheduled check due during the retry never overlaps it', async (t) => {
 	let release;
 	const gate = new Promise((resolve) => {
@@ -2694,6 +2717,7 @@ test('a scheduled check due during the retry never overlaps it', async (t) => {
 	assert.equal(p.state.maxActive, 1);
 });
 
+// @covers bot-triggers: Source run reasons include bounded redacted diagnostics
 test('stderr in a failed check reason is redacted with the bot secrets before it is stored', async (t) => {
 	const { r } = await retrySetup(t, [
 		interrupted('token s3cret leaked'),
@@ -2746,6 +2770,7 @@ test('an interruption with process-limit evidence keeps the processes cause and 
 	assert.equal(investigations(r).length, 0);
 });
 
+// @covers bot-failure-follow-up: A recovered interruption does not wake the bot
 test('during an open failure episode, a recovered interruption ends the episode without a new wake', async (t) => {
 	const { r, p } = await retrySetup(t, [
 		new Error('poll.sh exited 1'),
@@ -2770,6 +2795,7 @@ test('during an open failure episode, a recovered interruption ends the episode 
 	assert.equal(investigations(r).length, 2);
 });
 
+// @covers bot-triggers: Trigger health agrees with whether the trigger can fire
 test('an enabled trigger never reports disabled health, before or after it is toggled', async (t) => {
 	const r = await setup(t, { sources: switchable().sources });
 	const interval = r.triggers.create(r.bot.id, draft());
@@ -2794,6 +2820,7 @@ test('an enabled trigger never reports disabled health, before or after it is to
 	assert.notEqual(healthOf(r, interval).state, 'disabled');
 });
 
+// @covers bot-triggers: Trigger health agrees with whether the trigger can fire
 test('disabled health follows the trigger and bot switches, and specific states survive', async (t) => {
 	const s = switchable();
 	const r = await setup(t, { sources: s.sources });
@@ -2837,6 +2864,7 @@ test('disabled health follows the trigger and bot switches, and specific states 
 	assert.notEqual(healthOf(r, failing).state, 'disabled');
 });
 
+// @covers bot-triggers: Trigger health agrees with whether the trigger can fire
 test('a once trigger reports disabled health after it fires', async (t) => {
 	const r = await setup(t);
 	const once = r.triggers.create(
@@ -2879,6 +2907,7 @@ const handedOver = async (r, id) => {
 const fast = { startupRetryDelays: [1, 1, 1], random: () => 0.5 };
 const BLOCKER_SESSION = 'f'.repeat(24);
 
+// @covers bot-triggers: Trigger failure settings
 test('failure settings default to 3 retries and pause, and refuse values out of range', async (t) => {
 	const r = await setup(t);
 	const plain = r.triggers.create(r.bot.id, draft());
@@ -2922,6 +2951,7 @@ test('the next due time is the schedule, and null for sources without one', asyn
 	assert.equal(r.triggers.nextDue('z'.repeat(24)), null);
 });
 
+// @covers bot-triggers: A trigger can wait for the user
 test('a paused trigger skips due firings, posts once, and resumes without catching up', async (t) => {
 	const r = await setup(t, { autoComplete: true });
 	const trigger = r.triggers.create(r.bot.id, draft());
@@ -2984,6 +3014,7 @@ test('a paused trigger skips due firings, posts once, and resumes without catchi
 	assert.equal(posts().length, 1);
 });
 
+// @covers bot-triggers: A trigger can wait for the user
 test('a firing queued when the blocker is recorded is skipped and never starts', async (t) => {
 	const r = await setup(t);
 	for (let n = 0; n < 4; n++) await r.service.send(r.bot.id, 'hold');
@@ -3003,6 +3034,7 @@ test('a firing queued when the blocker is recorded is skipped and never starts',
 	assert.equal(firing.reason, 'waiting for you');
 });
 
+// @covers bot-triggers: A trigger can wait for the user
 test('Keep running fires while waiting, read live; Disable keeps the blocker', async (t) => {
 	const r = await setup(t, { autoComplete: true });
 	const trigger = r.triggers.create(r.bot.id, draft());
@@ -3026,6 +3058,8 @@ test('Keep running fires while waiting, read live; Disable keeps the blocker', a
 	assert.ok(r.triggers.list(r.bot.id).triggers[0].blocker);
 });
 
+// @covers bot-execution-resilience: Needing a human is reported once per block
+// @covers bot-triggers: A trigger can wait for the user
 test('a blocker survives restart and a notice pending at a crash is posted exactly once', async (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -3057,6 +3091,8 @@ test('a blocker survives restart and a notice pending at a crash is posted exact
 	}
 });
 
+// @covers bot-execution-resilience: Attempt history is separate from the final failure
+// @covers bot-execution-resilience: Temporary startup failures are retried within the execution
 test('a temporary adapter-check failure is retried and the second attempt starts work', async (t) => {
 	const r = await setup(t, { hooks: fast });
 	const adapter = slowAdapter(r, 1);
@@ -3075,6 +3111,8 @@ test('a temporary adapter-check failure is retried and the second attempt starts
 	assert.equal((await settled(r, sessionId)).state, 'completed');
 });
 
+// @covers bot-execution-resilience: Retry limit
+// @covers bot-execution-resilience: Task hand-over is recorded before the agent receives it
 test('retries are exhausted after four attempts and the failure stays temporary, with no cause', async (t) => {
 	const r = await setup(t, { hooks: fast });
 	const adapter = slowAdapter(r);
@@ -3094,6 +3132,7 @@ test('retries are exhausted after four attempts and the failure stays temporary,
 	assert.doesNotMatch(s.reason, /[Rr]ebuild/);
 });
 
+// @covers bot-execution-resilience: Retry limit
 test('a trigger with Startup retries 0 fails on its first temporary failure, snapshotted at creation', async (t) => {
 	const r = await setup(t, { hooks: fast });
 	const adapter = slowAdapter(r);
@@ -3114,6 +3153,7 @@ test('a trigger with Startup retries 0 fails on its first temporary failure, sna
 	assert.equal(adapter.checks, 1);
 });
 
+// @covers bot-execution-resilience: Temporary startup failures are retried within the execution
 test('stopping an execution that waits for a retry ends it as stopped with no further attempt', async (t) => {
 	const r = await setup(t, {
 		hooks: { startupRetryDelays: [60_000], random: () => 0.5 },
@@ -3129,6 +3169,8 @@ test('stopping an execution that waits for a retry ends it as stopped with no fu
 	assert.equal(adapter.checks, 1);
 });
 
+// @covers bot-execution-resilience: The next firing replaces an execution that has not started work
+// @covers bot-triggers: Busy, overlapping, and missed firings
 test('the next firing replaces an execution waiting for a retry', async (t) => {
 	const r = await setup(t, {
 		hooks: { startupRetryDelays: [60_000], random: () => 0.5 },
@@ -3151,6 +3193,7 @@ test('the next firing replaces an execution waiting for a retry', async (t) => {
 	assert.equal(adapter.checks, 2);
 });
 
+// @covers bot-execution-resilience: Machine-wide startup budget
 test('a startup slot is held until hand-over, and a waiting execution says so', async (t) => {
 	const r = await setup(t, { hooks: { ...fast, startupPermits: 1 } });
 	const exec = r.driver.exec.bind(r.driver);

@@ -104,6 +104,7 @@ test('an API-key launch loads the index natively, like any other sign-in (ADR-01
 	assert.match(index(r), /- \[Deploy\]\(deploy\.md\)\n$/);
 });
 
+// @covers terminay-bots: What a session is told about its memories
 test('an agent that declares no native memory (Codex) gets the index, at most 25 KB', async (t) => {
 	const r = await setup(t);
 	r.helper.files.set('MEMORY.md', {

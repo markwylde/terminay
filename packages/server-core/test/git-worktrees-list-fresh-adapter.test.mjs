@@ -45,6 +45,7 @@ test("a listing without fresh is answered from the cached listing", async (t) =>
   assert.deepEqual(runner.calls, []);
 });
 
+// @covers git-worktrees-and-quick-push: Explicit refresh and root change are measured
 test("a fresh listing is measured", async (t) => {
   const { list, runner, fixture } = await adapterOverObservedRepository(t);
   const listed = await list({ fresh: true });

@@ -62,6 +62,7 @@ function recordingOps() {
   };
 }
 
+// @covers server-runtime-and-protocol: Canonical state durability
 test("a durable write flushes the new bytes before the rename and the directory after it", () => {
   const directory = root();
   const target = join(directory, "state.json");
@@ -227,6 +228,7 @@ test("isBlank and the unreadable error carry no path", () => {
   assert.equal(isStateUnreadableError({ code: "state_unreadable", store: "macros" }), true);
 });
 
+// @covers server-runtime-and-protocol: Corrupt state preservation
 test("canonical loads: restore queues one notice; corrupt throws until the user starts fresh", () => {
   takeStateRecoveryNotices();
   const directory = root();

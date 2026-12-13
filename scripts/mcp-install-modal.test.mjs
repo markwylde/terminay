@@ -48,6 +48,7 @@ function render(status, overrides = {}) {
 	);
 }
 
+// @covers mcp-server: Registration management surface
 test('rows are keyed by extension target id in declaration order and show every state', () => {
 	const markup = render({
 		agents: [

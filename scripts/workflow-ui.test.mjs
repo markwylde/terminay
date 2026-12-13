@@ -106,6 +106,7 @@ const render = (props) =>
 
 // 5.1
 
+// @covers terminal-workflows: Step icons come from a fixed set
 test('every icon the server accepts has a client icon, and the client and server agree on the set', () => {
 	assert.deepEqual([...clientCore.WORKFLOW_ICON_NAMES], [...serverCore.WORKFLOW_ICON_NAMES]);
 	assert.deepEqual(Object.keys(icons.WORKFLOW_ICON_PATHS).sort(), [...serverCore.WORKFLOW_ICON_NAMES].sort());
@@ -114,6 +115,7 @@ test('every icon the server accepts has a client icon, and the client and server
 
 // 5.2
 
+// @covers terminal-workflows: Collapsed workflow rail
 test('the rail shows each status in its colour, fill, and glyph, in step order, with title and status names', () => {
 	const markup = render({
 		view: attached([
@@ -141,6 +143,7 @@ test('the rail shows each status in its colour, fill, and glyph, in step order, 
 	assert.equal(model.markerStyle('not_started').glyph, 'none');
 });
 
+// @covers terminal-workflows: Collapsed workflow rail
 test('the rail shows the workflow name at its foot, as text', () => {
 	const markup = render({ view: attached([step('a', 'done')]) });
 	assert.match(markup, /<\/ol><span class="workflow-rail-name" title="Standard flow">Standard flow<\/span>/);
@@ -155,6 +158,7 @@ test('a step with an icon shows it, and a done step without one shows a check', 
 	assert.ok(without.includes('M3.5 8.5 6.5 11.5 12.5 4.5'));
 });
 
+// @covers terminal-workflows: Expanded workflow panel
 test('the expanded panel shows name, progress, brief, times and notes, and highlights the active step', () => {
 	const full = render({
 		mode: 'expanded',
@@ -183,6 +187,7 @@ test('the expanded panel shows name, progress, brief, times and notes, and highl
 	assert.match(full, /Keep workflows per terminal\?/);
 });
 
+// @covers terminal-workflows: Workflow text is shown as text
 test('workflow text is rendered literally, never as markup', () => {
 	const hostile = '<img src=x onerror=alert(1)>';
 	const markup = render({
@@ -198,6 +203,7 @@ test('workflow text is rendered literally, never as markup', () => {
 
 // 5.3
 
+// @covers terminal-workflows: Panel collapse is a device-local setting
 test('the collapse setting is one device-local choice every panel follows', () => {
 	const seen = [];
 	const stop = setting.subscribeWorkflowPanelSetting(() => seen.push(setting.workflowPanelSetting()));
@@ -238,6 +244,7 @@ test('the collapse setting is one device-local choice every panel follows', () =
 
 // workflow-panel-note-density 1.1
 
+// @covers terminal-workflows: Panel note density is a device-local setting
 test('the note density is device-local, separate from Home, and an unusable stored value reads as Full', () => {
 	const stored = new Map();
 	const listeners = new Set();
@@ -316,6 +323,7 @@ test('a step’s note shows at each density by its status, and Home uses the sam
 
 // workflow-panel-note-density 2.1, 2.2
 
+// @covers terminal-workflows: Step note density in the panel
 test('the expanded header offers Full, 2 lines and Current only, and the panel shows notes at that density', () => {
 	const steps = [
 		step('a', 'done', { note: 'note a' }),
@@ -383,6 +391,7 @@ test('a workflow that could not be restored says so and offers its options menu,
 
 // 5.4
 
+// @covers terminal-workflows: Narrow panes keep the terminal usable
 test('below 60 columns beside the expanded panel the panel stays a rail, and the setting is unchanged', () => {
 	const cell = 8;
 	const mode = (setting, columns, c) => model.panelLayout(setting, model.WORKFLOW_PANEL_WIDTH, columns, c).mode;
@@ -408,6 +417,7 @@ test('below 60 columns beside the expanded panel the panel stays a rail, and the
 
 // resizable-workflow-panel 1.1
 
+// @covers terminal-workflows: Workflow panel width
 test('the panel is drawn at the chosen width, narrowed to keep 60 columns, and collapsed only below its minimum', () => {
 	const cell = 8;
 	// Without geometry the chosen width is drawn, up to the maximum.
@@ -436,6 +446,7 @@ test('the panel is drawn at the chosen width, narrowed to keep 60 columns, and c
 
 // resizable-workflow-panel 1.2
 
+// @covers terminal-workflows: Panel width is a device-local setting
 test('the chosen width is device-local, clamped when set, and an unusable stored width reads as the default', () => {
 	const stored = new Map();
 	const listeners = new Set();
@@ -508,6 +519,7 @@ test('only the expanded panel has a resize separator, keyboard-reachable and bou
 
 const MIN = 60_000;
 
+// @covers terminal-workflows: Workflow progress on the terminal tab
 test('the dial is amber and filled to done over total while a step runs, with no count as text', () => {
 	const steps = [
 		step('a', 'done'), step('b', 'done'), step('c', 'done'),
@@ -527,6 +539,7 @@ test('the dial is amber and filled to done over total while a step runs, with no
 	assert.ok(!markup.includes('3/8'), 'no count drawn as text');
 });
 
+// @covers terminal-workflows: The dial is named in words
 test('needing the user or a failed step makes the dial red, and the name says so', () => {
 	const needs = model.tabSummary(
 		attached([step('a', 'done'), step('b', 'done'), { ...step('c', 'needs_input', { startedAt: 0 }), title: 'Review' }, step('d', 'not_started'), step('e', 'not_started')]),
@@ -545,6 +558,7 @@ test('needing the user or a failed step makes the dial red, and the name says so
 	assert.equal(failedOnly.label, 'Build failed · 1 of 3');
 });
 
+// @covers terminal-workflows: The dial is named in words
 test('between steps the dial is grey and names the next step; finished is full green', () => {
 	const idle = model.tabSummary(attached([step('a', 'done'), { ...step('b', 'not_started'), title: 'Verify' }]));
 	assert.equal(idle.tone, 'idle');
@@ -572,6 +586,7 @@ test('an unrestorable workflow is a full red ring named as such; no workflow, no
 	assert.ok(!empty.includes('workflow-dial__arc'), 'an empty dial draws only its track');
 });
 
+// @covers terminal-workflows: A finished workflow's dial hides once seen
 test('a reopened workflow that finishes again is a new completion', () => {
 	const first = model.completionKey({ id: 'wf-1', steps: [step('a', 'done', { endedAt: 10 })] });
 	const again = model.completionKey({ id: 'wf-1', steps: [step('a', 'done', { endedAt: 99 })] });
@@ -580,6 +595,7 @@ test('a reopened workflow that finishes again is a new completion', () => {
 	assert.equal(model.completionKey({ id: 'wf-1', steps: [] }), undefined);
 });
 
+// @covers terminal-workflows: A finished workflow's dial hides once seen
 test('a completion is seen once its terminal was active and stops being, or goes away', () => {
 	const committed = [];
 	const tracker = new seenStore.WorkflowSeenTracker((key) => committed.push(key));
@@ -607,6 +623,7 @@ test('a completion is seen once its terminal was active and stops being, or goes
 	assert.deepEqual(gone, ['wf-2:5'], 'going away while showing it counts as seen');
 });
 
+// @covers terminal-workflows: Seen completions are remembered on the device
 test('seen completions are kept on the device, shared across windows, and capped', () => {
 	const stored = new Map();
 	const listeners = new Set();
@@ -675,6 +692,7 @@ const savedTemplate = (id, extra = {}) => ({
 	...extra,
 });
 
+// @covers terminal-workflows: Workflows library in Settings
 test('the library groups by category, shows step counts, and the filter reaches step prompts', () => {
 	const draft = library.draftFrom(
 		templateState(
@@ -775,6 +793,7 @@ test('a save is refused with a message for an empty template and for an oversize
 	assert.deepEqual(library.templateProblems(library.emptyTemplate(2, '')), []);
 });
 
+// @covers terminal-workflows: Template editor
 test('the editor shows the size against 56 KiB and the exact launch text', () => {
 	const template = { ...library.emptyTemplate(1, ''), openingPrompt: 'Ship <b>it</b>.' };
 	const markup = renderToStaticMarkup(
@@ -896,6 +915,7 @@ const grouped = (items, query = '') =>
 const macroEntry = { id: 'm', group: 'Macros', groupKey: 'Macros', groupOrder: 0, title: 'Say hi', description: '', searchText: 'say hi', icon: null, onSelect() {} };
 const placeEntry = { id: 'p', group: 'Projects', title: 'Terminay', description: '', searchText: 'terminay', icon: null, onSelect() {} };
 
+// @covers terminal-workflows: Launching a workflow from the Command Bar
 test('templates are grouped by category in category order, then Workflows, after macros and before places', () => {
 	const items = commands.workflowCommandItems({ templates: commandTemplates, view: undefined, onLaunch() {}, onResume() {} });
 	assert.deepEqual(grouped([placeEntry, ...items, macroEntry]), [
@@ -911,6 +931,7 @@ test('templates are grouped by category in category order, then Workflows, after
 	assert.deepEqual(grouped(items, 'hotf'), [['Release', ['Hotfix']]]);
 });
 
+// @covers terminal-workflows: Resuming a workflow
 test('Resume is listed above every template only while the workflow is unfinished', () => {
 	const resumed = [];
 	const items = commands.workflowCommandItems({ templates: commandTemplates, view: unfinishedView(), onLaunch() {}, onResume: () => resumed.push(true) });
@@ -972,6 +993,7 @@ test('no workflow entries without an active terminal, or before the Command bar 
 
 const launchTarget = { serverId: 'server-b', projectId: 'project-b', sessionId: 'session-a' };
 
+// @covers terminal-workflows: Replacing an unfinished workflow is confirmed for that workflow
 test('cancelling the replace confirmation sends nothing', async () => {
 	const server = fakeServer('server-b', commandTemplates);
 	const asked = [];
@@ -984,6 +1006,7 @@ test('cancelling the replace confirmation sends nothing', async () => {
 	assert.deepEqual(server.calls, []);
 });
 
+// @covers terminal-workflows: Replacing an unfinished workflow is confirmed for that workflow
 test('a confirmed replace names the workflow it replaces, and a stale one asks again about the new one', async () => {
 	const calls = [];
 	let attached = unfinishedView('W1', 'wf-1');
@@ -1088,6 +1111,7 @@ test('done and skipped steps finish a workflow, and the dial and label say so', 
 	assert.equal(model.elapsed({ steps: [step('a', 'done', { startedAt: 0, endedAt: 60_000 }), step('b', 'skipped', { startedAt: 120_000, endedAt: 120_000 })] }, 10 * MIN), '2m');
 });
 
+// @covers terminal-workflows: Skipping a step from the panel
 test('Skip is offered on not started and failed steps, Restore on skipped ones, and nothing else', () => {
 	assert.deepEqual(
 		['not_started', 'running', 'done', 'failed', 'needs_input', 'skipped'].map((status) => [status, model.canSkip(status), model.canRestore(status)]),
@@ -1118,6 +1142,7 @@ test('Skip is offered on not started and failed steps, Restore on skipped ones, 
 	assert.equal(model.PANEL_SKIP_NOTE, 'Skipped from the panel');
 });
 
+// @covers terminal-workflows: Panel step actions use the server's step update
 test('the client sends a step update with its note and expected status to update-step', async () => {
 	const sent = [];
 	const real = new clientCore.WorkflowClient({ command: async (operation, payload) => sent.push([operation, payload]) });
@@ -1157,6 +1182,7 @@ const reviews = (statuses = {}) =>
 		step('amend', statuses.amend ?? 'not_started', { title: 'Amend', after: ['codex', 'specs'] }),
 	]);
 
+// @covers terminal-workflows: Workflow layout
 test('the layout and the drawer collapse are device-local, with vertical and collapsed as fallbacks', () => {
 	const stored = new Map([
 		[setting.WORKFLOW_LAYOUT_STORAGE_KEY, 'diagonal'],
@@ -1197,6 +1223,7 @@ test('the layout and the drawer collapse are device-local, with vertical and col
 	}
 });
 
+// @covers terminal-workflows: Expanded workflow drawer
 test('the drawer is header plus map, at most 240px, and keeps the strip unless the terminal keeps ten rows', () => {
 	assert.equal(model.drawerHeight(1), 36 + 16 + 56);
 	assert.equal(model.drawerHeight(2), 36 + 16 + 112);
@@ -1215,6 +1242,7 @@ test('the drawer is header plus map, at most 240px, and keeps the strip unless t
 	assert.equal(model.reservedWidth({ mode: 'collapsed', width: 264, maxWidth: 640 }, 44), 44);
 });
 
+// @covers terminal-workflows: Collapsed workflow strip
 test('the progress line counts running and needs-you steps, and the strip names every active step in order', () => {
 	const steps = [
 		step('a', 'done', { title: 'Plan' }),
@@ -1232,6 +1260,7 @@ test('the progress line counts running and needs-you steps, and the strip names 
 	assert.equal(model.stripWords([step('a', 'done'), step('b', 'not_started')]), 'Waiting');
 });
 
+// @covers terminal-workflows: The vertical panel arranges steps from their dependencies
 test('two reviews of one proposal show as a bracket of two tracks with no after text, and both are highlighted', () => {
 	const markup = render({ mode: 'expanded', view: reviews() });
 	assert.equal(markup.match(/class="workflow-group /g).length, 1);
@@ -1295,6 +1324,7 @@ test('the options menu offers Show as Vertical and Horizontal, the current one c
 	assert.doesNotMatch(markup, /role="menu"/);
 });
 
+// @covers terminal-workflows: Expanded workflow drawer
 test('the strip shows the count, the small map and every active step; the expanded drawer shows the metro map', () => {
 	const strip = renderDrawer({ view: reviews({ specs: 'needs_input' }) });
 	assert.match(strip, /data-workflow-layout="horizontal"/);
@@ -1333,6 +1363,7 @@ const titledView = (title) => {
 	return { ...value, workflow: { ...value.workflow, title, steps: attached([step('a', 'done'), step('b', 'running')]).workflow.steps } };
 };
 
+// @covers terminal-workflows: The title leads wherever a terminal's workflow is named
 test('the panel, rail and drawer lead with the title, and the name follows only when it differs', () => {
 	const expanded = render({ mode: 'expanded', view: titledView('#35 <Login>') });
 	assert.match(expanded, /class="workflow-name">#35 &lt;Login&gt;<\/span><span class="workflow-subname">Standard flow</);
@@ -1348,6 +1379,7 @@ test('the panel, rail and drawer lead with the title, and the name follows only 
 	}
 });
 
+// @covers terminal-workflows: The title leads wherever a terminal's workflow is named
 test('Resume and the replace confirmation use the title, and Resume is found by either', async () => {
 	const items = commands.workflowCommandItems({ templates: commandTemplates, view: titledView('Lockout'), onLaunch() {}, onResume() {} });
 	assert.equal(items[0].description, 'Lockout');

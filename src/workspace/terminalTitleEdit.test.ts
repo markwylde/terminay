@@ -6,6 +6,7 @@ import {
 	terminalTitleSubmission,
 } from './terminalTitleEdit.ts';
 
+// @covers program-set-tab-titles: A named title outranks the program
 test('a tab showing its program title has an empty name field with that title as placeholder', () => {
 	assert.deepEqual(
 		terminalTitleDraft({ defaultTitle: 'Terminal 1' }, 'claude'),

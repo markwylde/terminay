@@ -94,6 +94,7 @@ async function launch(
 	return await launchDesktopApp({ ...directories, testInfo });
 }
 
+// @covers mcp-server: Control endpoint socket placement
 test('a data directory too deep for a socket still opens, with the control socket in an owner-only runtime directory that is the same after a relaunch', async () => {
 	const testInfo = test.info();
 	test.setTimeout(180_000);
@@ -137,6 +138,7 @@ test('a data directory too deep for a socket still opens, with the control socke
 	}
 });
 
+// @covers mcp-server: Reporting a control endpoint that cannot be placed
 test('a runtime directory open to other users is refused: Desktop says which directory and why, and leaves it as it was', async () => {
 	const testInfo = test.info();
 	test.setTimeout(120_000);
