@@ -136,6 +136,15 @@ async function printFailureDiagnostics(
 				return diagnostics?.snapshot() ?? null;
 			}).catch(() => null);
 			if (stream !== null) lines.push(`terminal stream: ${JSON.stringify(stream)}`);
+			const input = await page.evaluate(() => {
+				const queues = (window as Window & {
+					__terminayInputQueues?: Record<string, () => unknown>;
+				}).__terminayInputQueues;
+				return queues === undefined
+					? null
+					: Object.fromEntries(Object.entries(queues).map(([id, read]) => [id, read()]));
+			}).catch(() => null);
+			if (input !== null) lines.push(`terminal input: ${JSON.stringify(input)}`);
 		}
 		// What the terminal on screen last showed: whether a typed command ran.
 		const rows = await page
