@@ -74,6 +74,8 @@ async function save(files, path, text) {
 
 const modeOf = async (path) => ((await stat(path)).mode & 0o7777).toString(8);
 const posix = process.platform !== 'win32';
+// An explicit umask, inherited by the server, so 0664 is a mode it would clear.
+process.umask(0o022);
 
 /** A project in a temporary root, with a standalone server serving it. */
 async function withServer(t, prefix, prepare, body) {
@@ -143,12 +145,7 @@ test('the standalone server saves and creates a file with a 240-byte name', {
 			const created = `${'b'.repeat(236)}.txt`;
 			await files.createFile(created, new TextEncoder().encode('fresh\n'), 'default');
 			assert.equal(await readFile(join(projectRoot, created), 'utf8'), 'fresh\n');
-			// The server is a child process; its umask is inherited from this one.
-			if (posix)
-				assert.equal(
-					await modeOf(join(projectRoot, created)),
-					(0o666 & ~process.umask()).toString(8),
-				);
+			if (posix) assert.equal(await modeOf(join(projectRoot, created)), '644');
 			assert.deepEqual(
 				(await readdir(projectRoot)).sort(),
 				[LONG_NAME, created].sort(),

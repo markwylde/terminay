@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { open, rename, rm, stat } from 'node:fs/promises';
+import { chmod, open, rename, rm, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 /** Permission bits a replacement keeps: read, write and execute for owner,
@@ -51,6 +51,7 @@ export async function writeFileAtomically(
 	const fixedMode =
 		options.mode === undefined ? undefined : options.mode & PERMISSION_BITS;
 	const keepsMode = fixedMode !== undefined || existing !== undefined;
+	signal?.throwIfAborted();
 	const temporary = atomicTemporaryPath(destination);
 	// A new file with no fixed mode is created as any new file is: its
 	// temporary file already has its final, umask-filtered permissions.
@@ -77,6 +78,8 @@ export async function writeFileAtomically(
 	} catch (error) {
 		// Close before removing: Windows cannot remove an open file.
 		await pending?.close().catch(() => undefined);
+		// A read-only temporary file cannot be removed on Windows.
+		await chmod(temporary, TEMPORARY_FILE_MODE).catch(() => undefined);
 		await rm(temporary, { force: true }).catch(() => undefined);
 		throw error;
 	}

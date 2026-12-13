@@ -29,7 +29,9 @@ const {
 const LONG_NAME = `${'a'.repeat(236)}.txt`;
 const posix = { skip: process.platform === 'win32' ? 'POSIX file modes' : false };
 const modeOf = async (path) => ((await stat(path)).mode & 0o7777).toString(8);
-const defaultMode = () => (0o666 & ~process.umask()).toString(8);
+// An explicit umask, so 0664 is a mode the umask would clear.
+process.umask(0o022);
+const defaultMode = () => '644';
 
 async function project(t) {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'terminay-save-mode-')));

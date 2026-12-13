@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -78,7 +79,7 @@ test("the temporary file of an existing target is owner-only while it is written
     },
   };
   await writeFileAtomically(target, encode("new"), { signal });
-  assert.deepEqual(seen, [[], [0o600], [0o664]]);
+  assert.deepEqual(seen, [[], [], [0o600], [0o664]]);
   assert.equal((await modeOf(target)).toString(8), "664");
 });
 
@@ -90,7 +91,7 @@ test("failures leave the target and no temporary file", async (t) => {
   // Aborted before the rename.
   const controller = new AbortController();
   let calls = 0;
-  const signal = { get aborted() { return controller.signal.aborted; }, throwIfAborted() { calls += 1; if (calls === 3) controller.abort(); controller.signal.throwIfAborted(); } };
+  const signal = { get aborted() { return controller.signal.aborted; }, throwIfAborted() { calls += 1; if (calls === 4) controller.abort(); controller.signal.throwIfAborted(); } };
   await assert.rejects(writeFileAtomically(target, encode("lost"), { signal }));
   assert.equal(await readFile(target, "utf8"), "kept");
   assert.deepEqual(await readdir(root), ["file.txt"]);
@@ -99,6 +100,13 @@ test("failures leave the target and no temporary file", async (t) => {
   await mkdir(path.join(root, "folder"));
   await assert.rejects(writeFileAtomically(path.join(root, "folder"), encode("x")), { code: "EISDIR" });
   assert.deepEqual((await readdir(root)).sort(), ["file.txt", "folder"]);
+
+  // A target that is not a regular file (a FIFO here) fails before anything is written.
+  if (process.platform !== "win32") {
+    execFileSync("mkfifo", [path.join(root, "pipe")]);
+    await assert.rejects(writeFileAtomically(path.join(root, "pipe"), encode("x")), { code: "EINVAL" });
+    await rm(path.join(root, "pipe"));
+  }
 
   // A stat failure other than a missing file fails before anything is written.
   await assert.rejects(writeFileAtomically(path.join(root, "file.txt", "child"), encode("x")), { code: "ENOTDIR" });
@@ -123,6 +131,19 @@ test("a sparse save keeps a group-writable file's mode past the umask", posix, a
   assert.equal(await readFile(target, "utf8"), "one TWO three\n");
   assert.equal((await modeOf(target)).toString(8), "664");
   assert.deepEqual(await readdir(root), ["notes.txt"]);
+
+  // setuid, setgid and sticky bits are not carried by a sparse save either.
+  await chmod(target, 0o7755);
+  const again = await stat(target);
+  await saveSparseFile({
+    edits: [{ start: 0, end: 3, dataBase64: Buffer.from("ONE").toString("base64") }],
+    expectedIno: again.ino,
+    expectedMtimeMs: again.mtimeMs,
+    expectedSize: again.size,
+    path: target,
+    projectRoot: root,
+  });
+  assert.equal((await modeOf(target)).toString(8), "755");
 });
 
 // @covers file-viewer: A save never widens who can read the file
