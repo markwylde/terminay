@@ -222,6 +222,7 @@ declare module 'node:fs/promises' {
 			position: number,
 		): Promise<{ readonly bytesWritten: number }>;
 		writeFile(data: Uint8Array | string): Promise<void>;
+		chmod(mode: number): Promise<void>;
 		sync(): Promise<void>;
 		close(): Promise<void>;
 	}
