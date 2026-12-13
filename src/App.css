@@ -1302,7 +1302,7 @@
 .project-switcher-menu__swatch {
   width: 8px;
   height: 8px;
-  border-radius: 50%;
+  border-radius: var(--tds-radius-mark);
   flex-shrink: 0;
   background: var(--project-color);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--project-color) 22%, transparent);
@@ -4500,14 +4500,6 @@ button.macro-launcher-close:focus-visible {
     var(--project-color, #4db5ff) 55%,
     var(--tab-bg-active)
   );
-}
-
-.compact-breadcrumb__swatch {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--project-color, var(--accent, #4db5ff));
 }
 
 /* The project name yields before the folder: the folder says which worktree

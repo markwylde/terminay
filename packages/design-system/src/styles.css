@@ -39,6 +39,8 @@
 	--tds-size-title: 1rem;
 	--tds-size-head: 1.25rem;
 	--tds-radius: 6px;
+	/* A project's colour mark: square, so it never reads as a round status dot. */
+	--tds-radius-mark: 2px;
 	--tds-radius-overlay: 10px;
 	/* Layers, bottom to top: a sticky header, a phone's edge drawer, in-page
 	   windows, then menus, sheets and dialogs. Product CSS uses these only. */
