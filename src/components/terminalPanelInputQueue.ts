@@ -1,8 +1,24 @@
 import type { TerminalPanelAttachment } from '@terminay/client-core'
 
 export const MAX_PANEL_INPUT_QUEUE_BYTES = 64 * 1024
+/**
+ * The largest single attachment write. `attachment.write` base64-encodes its
+ * bytes into one `terminal.input` command header, capped at 64 KiB by the
+ * default protocol limits, so one write carries at most about 48.9 KiB.
+ * 16 KiB (about 22 KiB encoded) leaves ample room for the envelope.
+ */
 export const MAX_PANEL_PASTE_CHUNK_BYTES = 16 * 1024
 export const MAX_PANEL_PENDING_PASTE_BYTES = 16 * 1024 * 1024
+
+const chunkEncoder = new TextEncoder()
+
+/** Whether text needs more than one attachment write, by its UTF-8 size. */
+export function isLargerThanOnePasteChunk(data: string): boolean {
+	// UTF-8 needs at least one byte and at most three per UTF-16 code unit.
+	if (data.length > MAX_PANEL_PASTE_CHUNK_BYTES) return true
+	if (data.length * 3 <= MAX_PANEL_PASTE_CHUNK_BYTES) return false
+	return chunkEncoder.encode(data).byteLength > MAX_PANEL_PASTE_CHUNK_BYTES
+}
 
 export interface TerminalInputNotice {
 	readonly kind: 'overflow' | 'unknown_outcome'
@@ -16,6 +32,12 @@ interface QueuedServerTerminalInput {
 }
 
 interface QueuedServerTerminalPaste {
+	/**
+	 * `paste` is clipboard text: it reports progress, yields a render frame
+	 * between chunks and is what Stop cancels. `input` is any other single
+	 * text input too large for one write: chunked the same way, but silent.
+	 */
+	readonly kind: 'input' | 'paste'
 	readonly data: string
 	readonly totalBytes: number
 	readonly onProgress: (progress: TerminalPasteProgress) => void
@@ -110,19 +132,76 @@ export class ServerTerminalInputQueue {
 			return false
 		}
 
-		const byteLength = typeof data === 'string'
-			? this.encoder.encode(data).byteLength
-			: data.byteLength
+		if (typeof data === 'string') {
+			// Text larger than one write is chunked rather than written whole:
+			// one write must fit the encoded command header. It is retained like
+			// a paste, so it is bounded by the clipboard capacity, not the
+			// keyboard bound. UTF-8 uses at least as many bytes as UTF-16 code
+			// units, so refuse an oversized string before encoding it.
+			if (
+				data.length > MAX_PANEL_PASTE_CHUNK_BYTES &&
+				data.length > MAX_PANEL_PENDING_PASTE_BYTES - this.retainedPasteBytes
+			) {
+				this.interruptOverflow()
+				return false
+			}
+			const byteLength = this.encoder.encode(data).byteLength
+			if (byteLength > MAX_PANEL_PASTE_CHUNK_BYTES) {
+				return this.admitChunked('input', data, byteLength, () => {})
+			}
+			return this.admitInput([{ data, byteLength }], byteLength)
+		}
+
+		// Binary input has no character boundaries to respect. Admit it whole
+		// or not at all, then split it so no write exceeds one chunk.
+		const items: QueuedServerTerminalInput[] = []
+		for (let offset = 0; offset < data.byteLength; offset += MAX_PANEL_PASTE_CHUNK_BYTES) {
+			const slice = data.slice(offset, offset + MAX_PANEL_PASTE_CHUNK_BYTES)
+			items.push({ data: slice, byteLength: slice.byteLength })
+		}
+		return this.admitInput(items, data.byteLength)
+	}
+
+	private admitInput(
+		items: readonly QueuedServerTerminalInput[],
+		byteLength: number,
+	): boolean {
 		if (this.queuedBytes + byteLength > MAX_PANEL_INPUT_QUEUE_BYTES) {
 			this.interruptOverflow()
 			return false
 		}
-
-		this.items.push({
-			data: typeof data === 'string' ? data : new Uint8Array(data),
-			byteLength,
-		})
+		this.items.push(...items)
 		this.queuedBytes += byteLength
+		void this.pump()
+		return true
+	}
+
+	private admitChunked(
+		kind: QueuedServerTerminalPaste['kind'],
+		data: string,
+		totalBytes: number,
+		onProgress: (progress: TerminalPasteProgress) => void,
+	): boolean {
+		if (this.retainedPasteBytes + totalBytes > MAX_PANEL_PENDING_PASTE_BYTES) {
+			this.interruptOverflow()
+			return false
+		}
+		this.retainedPasteBytes += totalBytes
+		this.items.push({
+			kind,
+			data,
+			offset: 0,
+			onProgress,
+			sentBytes: 0,
+			totalBytes,
+			cancelled: false,
+			released: false,
+		})
+		onProgress({
+			completedBytes: 0,
+			status: 'in_progress',
+			totalBytes,
+		})
 		void this.pump()
 		return true
 	}
@@ -145,31 +224,13 @@ export class ServerTerminalInputQueue {
 		}
 
 		const totalBytes = this.encoder.encode(data).byteLength
-		if (totalBytes <= MAX_PANEL_INPUT_QUEUE_BYTES) {
+		// Anything larger than one write is chunked, never sent whole: the
+		// encoded command for one write must fit the protocol's header limit.
+		if (totalBytes <= MAX_PANEL_PASTE_CHUNK_BYTES) {
 			this.enqueue(data)
 			return
 		}
-		if (this.retainedPasteBytes + totalBytes > MAX_PANEL_PENDING_PASTE_BYTES) {
-			this.interruptOverflow()
-			return
-		}
-		const item: QueuedServerTerminalPaste = {
-			data,
-			offset: 0,
-			onProgress,
-			sentBytes: 0,
-			totalBytes,
-			cancelled: false,
-			released: false,
-		}
-		this.retainedPasteBytes += totalBytes
-		this.items.push(item)
-		onProgress({
-			completedBytes: 0,
-			status: 'in_progress',
-			totalBytes,
-		})
-		void this.pump()
+		this.admitChunked('paste', data, totalBytes, onProgress)
 	}
 
 	attach(attachment: TerminalPanelAttachment): void {
@@ -249,7 +310,9 @@ export class ServerTerminalInputQueue {
 	 */
 	cancelPaste(): void {
 		if (this.closed) return
-		const index = this.items.findIndex(isQueuedPaste)
+		const index = this.items.findIndex(
+			(item) => isQueuedPaste(item) && item.kind === 'paste',
+		)
 		if (index === -1) return
 		const [item] = this.items.splice(index, 1)
 		if (!item || !isQueuedPaste(item)) return
@@ -342,7 +405,7 @@ export class ServerTerminalInputQueue {
 					if (complete) {
 						this.items.shift()
 						this.releasePaste(item)
-					} else {
+					} else if (item.kind === 'paste') {
 						// Yield after each delivered frame so the renderer can paint the
 						// newly reported percentage before more input is buffered. Without
 						// this, a local PTY can accept an entire paste in one task and make

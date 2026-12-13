@@ -21,6 +21,7 @@ const {
   MAX_PANEL_PASTE_CHUNK_BYTES,
   MAX_PANEL_PENDING_PASTE_BYTES,
   ServerTerminalInputQueue,
+  isLargerThanOnePasteChunk,
 } = await import(
   pathToFileURL(join(outputDirectory, 'terminalPanelInputQueue.js')).href,
 )
@@ -84,6 +85,14 @@ function createDisconnectableTransport() {
       }
     },
   }
+}
+
+// One input never exceeds a chunk, so the keyboard bound fills from several.
+function fillKeyboardQueue(queue, extraBytes = 0) {
+  for (let filled = 0; filled < MAX_PANEL_INPUT_QUEUE_BYTES; filled += MAX_PANEL_PASTE_CHUNK_BYTES) {
+    queue.enqueue('x'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES))
+  }
+  if (extraBytes > 0) queue.enqueue('x'.repeat(extraBytes))
 }
 
 test.after(async () => {
@@ -244,14 +253,18 @@ test('server-backed terminal input bounds queued data by UTF-8 bytes', async () 
     async detach() {},
   }
   const queue = new ServerTerminalInputQueue(() => {})
-  const maximumPayload = 'é'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES / 2)
+  // Four two-byte-character inputs of one chunk each fill the bound exactly.
+  const chunkPayload = 'é'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2)
+  const chunks = MAX_PANEL_INPUT_QUEUE_BYTES / MAX_PANEL_PASTE_CHUNK_BYTES
 
+  for (let index = 0; index < chunks; index += 1) {
+    assert.equal(queue.enqueue(chunkPayload), true)
+  }
+  assert.equal(queue.enqueue('x'), false)
   queue.attach(attachment)
-  queue.enqueue(maximumPayload)
-  queue.enqueue('one-byte-overflow')
   await tick()
 
-  assert.deepEqual(writes, [maximumPayload])
+  assert.deepEqual(writes, [])
 })
 
 // @covers terminal-workspace: Chunked clipboard paste with visible progress
@@ -626,7 +639,7 @@ test('lease loss discards pending binary reports and prevents later writes on th
 test('overflow pauses only input, reports a notice, and requires explicit continuation', async () => {
   const notices = []; const errors = []; const writes = [];
   const queue = new ServerTerminalInputQueue(error => errors.push(error), undefined, notice => notices.push(notice));
-  queue.enqueue('x'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES));
+  fillKeyboardQueue(queue);
   assert.equal(queue.enqueue('overflow'), false);
   assert.equal(notices[0].kind, 'overflow');
   assert.equal(queue.isClosed, false);
@@ -687,7 +700,7 @@ test('overflow followed by an uncertain handoff does not leave input silently pa
   const notices = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(() => {}, undefined, notice => notices.push(notice));
   queue.attach(old.attachment); queue.enqueue('a');
-  queue.enqueue('x'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES));
+  fillKeyboardQueue(queue);
   assert.equal(notices.at(-1).kind, 'overflow');
   queue.handoff(); const replacement = recordingAttachment();
   queue.attach(replacement.attachment); queue.setPresentationRole('controller');
@@ -702,7 +715,7 @@ for (const failure of [new Error('transport ended'), failWith('unknown_command_o
     const errors = []; const old = heldAttachment();
     const queue = new ServerTerminalInputQueue(error => errors.push(error));
     queue.attach(old.attachment); queue.enqueue('a');
-    queue.enqueue('x'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES));
+    fillKeyboardQueue(queue);
     old.settleNext(failure); await tick();
     assert.equal(queue.isClosed, true); assert.deepEqual(errors, [failure]);
   });
@@ -715,7 +728,7 @@ for (const kind of ['overflow', 'unknown_outcome']) {
   const queue = new ServerTerminalInputQueue(error => errors.push(error), undefined, notice => notices.push(notice));
   queue.attach(old.attachment);
   queue.enqueue('old');
-  if (kind === 'overflow') queue.enqueue('x'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES + 1));
+  if (kind === 'overflow') fillKeyboardQueue(queue, 1);
   queue.handoff();
   if (kind === 'unknown_outcome') old.settleNext(failWith('unknown_command_outcome'));
   else old.settleNext();
@@ -785,7 +798,7 @@ for (const kind of ['overflow', 'unknown_outcome']) {
   const notices = []; const old = heldAttachment();
   const queue = new ServerTerminalInputQueue(() => {}, undefined, notice => notices.push(notice));
   queue.attach(old.attachment); queue.enqueue('old');
-  if (kind === 'overflow') { queue.enqueue('x'.repeat(MAX_PANEL_INPUT_QUEUE_BYTES + 1)); old.settleNext(); }
+  if (kind === 'overflow') { fillKeyboardQueue(queue, 1); old.settleNext(); }
   else { queue.handoff(); old.settleNext(failWith('unknown_command_outcome')); }
   await tick(); assert.equal(notices.at(-1).kind, kind);
   queue.close(); assert.equal(notices.at(-1), null); assert.equal(queue.resumeInput(), false);
@@ -805,3 +818,200 @@ test('an unknown write settling after a read-only replacement keeps its warning 
  assert.equal(queue.resumeInput(), true); queue.enqueue('fresh'); await tick();
  assert.deepEqual(replacement.writes, ['fresh']); queue.close();
 });
+
+// A panel attachment as client-core builds it: `attachment.write` sends one
+// `terminal.input` command whose base64 payload rides in the frame header, so
+// one write must fit the protocol's header limit once encoded.
+async function connectAcknowledgingClient(clientId) {
+  const transport = createDisconnectableTransport()
+  const send = transport.send
+  transport.send = async function (frame) {
+    await send.call(this, frame)
+    const { envelope } = this.frames.at(-1)
+    if (envelope.type !== 'command') return
+    queueMicrotask(() => this.push({
+      type: 'command_result',
+      commandId: envelope.commandId,
+      correlationId: envelope.correlationId,
+      ok: true,
+      result: null,
+    }))
+  }
+  const client = new TerminayClient({ transport, clientId })
+  const connecting = client.connect()
+  transport.push({
+    type: 'server_hello',
+    protocolVersion: 1,
+    serverId: 'server-1',
+    serverVersion: 'test',
+    clientId,
+    capabilities: [],
+    limits: DEFAULT_PROTOCOL_LIMITS,
+    authScope: 'write',
+  })
+  await connecting
+  const attachment = {
+    write(data) {
+      const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data
+      return client.command('terminal.input', {
+        attachmentId: 'attachment-1',
+        dataBase64: Buffer.from(bytes).toString('base64'),
+      })
+    },
+    async detach() {},
+  }
+  const delivered = () => transport.frames
+    .filter(({ envelope }) => envelope.type === 'command' && envelope.operation === 'terminal.input')
+    .map(({ envelope }) => Buffer.from(envelope.payload.dataBase64, 'base64').toString('utf8'))
+  return { attachment, delivered }
+}
+
+async function settle(rounds = 40) {
+  for (let round = 0; round < rounds; round += 1) await tick()
+}
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('a paste between the encoded frame limit and the queue bound is chunked instead of detaching the panel', async () => {
+  const { attachment, delivered } = await connectAcknowledgingClient('queue-mid-size-paste')
+  const errors = []
+  const progress = []
+  const queue = new ServerTerminalInputQueue((error) => errors.push(error))
+  const payload = 'p'.repeat(55 * 1000)
+
+  queue.attach(attachment)
+  queue.enqueuePaste(payload, (update) => progress.push(update))
+  await settle()
+
+  assert.deepEqual(errors.map((error) => error.message), [])
+  assert.equal(queue.isClosed, false)
+  assert.equal(delivered().join(''), payload)
+  assert.ok(delivered().every((chunk) => Buffer.byteLength(chunk) <= MAX_PANEL_PASTE_CHUNK_BYTES))
+  assert.equal(progress.at(-1)?.status, 'complete')
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('one terminal input larger than a paste chunk is delivered in bounded chunks instead of detaching the panel', async () => {
+  const { attachment, delivered } = await connectAcknowledgingClient('queue-mid-size-input')
+  const errors = []
+  const queue = new ServerTerminalInputQueue((error) => errors.push(error))
+  const payload = 'i'.repeat(55 * 1000)
+
+  queue.attach(attachment)
+  assert.equal(queue.enqueue(payload), true)
+  queue.enqueue('\r')
+  await settle()
+
+  assert.deepEqual(errors.map((error) => error.message), [])
+  assert.equal(queue.isClosed, false)
+  assert.equal(delivered().join(''), `${payload}\r`)
+  assert.ok(delivered().every((chunk) => Buffer.byteLength(chunk) <= MAX_PANEL_PASTE_CHUNK_BYTES))
+})
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('a 70 KB native browser paste that reaches onData without the paste flag is delivered, not discarded', async () => {
+  const { attachment, delivered } = await connectAcknowledgingClient('queue-native-paste')
+  const errors = []
+  const notices = []
+  const queue = new ServerTerminalInputQueue((error) => errors.push(error), async () => {}, (notice) => notices.push(notice))
+  const payload = 'n'.repeat(70 * 1000)
+
+  queue.attach(attachment)
+  // xterm's own paste handler hands the whole clipboard string to onData,
+  // which the panel forwards as ordinary input.
+  assert.equal(queue.enqueue(payload), true)
+  await settle()
+
+  assert.deepEqual(notices.filter(Boolean).map((notice) => notice.kind), [])
+  assert.deepEqual(errors.map((error) => error.message), [])
+  assert.equal(delivered().join(''), payload)
+  assert.ok(delivered().every((chunk) => Buffer.byteLength(chunk) <= MAX_PANEL_PASTE_CHUNK_BYTES))
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('an oversized text input splits on character boundaries, never inside a surrogate pair', async () => {
+  const writes = []
+  const queue = new ServerTerminalInputQueue(() => {})
+  // One ASCII byte shifts every four-byte emoji across the chunk boundary.
+  const payload = `a${'😀'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2)}`
+
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  assert.equal(queue.enqueue(payload), true)
+  await settle()
+
+  assert.equal(writes.join(''), payload)
+  assert.ok(writes.length > 1)
+  for (const chunk of writes) {
+    assert.ok(Buffer.byteLength(chunk) <= MAX_PANEL_PASTE_CHUNK_BYTES)
+    assert.equal(Buffer.from(chunk, 'utf8').toString('utf8'), chunk)
+    assert.doesNotMatch(chunk, /[\ud800-\udbff]$|^[\udc00-\udfff]/u)
+  }
+  assert.equal(queue.retainedPasteBytes, 0)
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('a paste Stop cancels the clipboard paste, not an oversized input queued ahead of it', async () => {
+  const held = deferred()
+  const writes = []
+  const progress = []
+  const queue = new ServerTerminalInputQueue(() => {})
+  const input = 'i'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 2)
+  const paste = 'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 2)
+
+  queue.attach({
+    async write(data) {
+      writes.push(data)
+      if (writes.length === 1) await held.promise
+    },
+    async detach() {},
+  })
+  queue.enqueue(input)
+  queue.enqueuePaste(paste, (update) => progress.push(update))
+  queue.cancelPaste()
+  held.resolve()
+  await settle()
+
+  assert.equal(writes.join(''), input)
+  assert.equal(progress.at(-1)?.status, 'cancelled')
+  assert.equal(queue.retainedPasteBytes, 0)
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('an oversized binary input is split into chunk-sized writes', async () => {
+  const writes = []
+  const queue = new ServerTerminalInputQueue(() => {})
+  const payload = Uint8Array.from({ length: MAX_PANEL_PASTE_CHUNK_BYTES * 2 + 7 }, (_, index) => index % 256)
+
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  assert.equal(queue.enqueue(payload), true)
+  await settle()
+
+  assert.deepEqual(writes.map((chunk) => chunk.byteLength), [
+    MAX_PANEL_PASTE_CHUNK_BYTES,
+    MAX_PANEL_PASTE_CHUNK_BYTES,
+    7,
+  ])
+  assert.deepEqual(Buffer.concat(writes), Buffer.from(payload))
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('a binary input larger than the keyboard bound is refused whole, with no part sent', async () => {
+  const writes = []
+  const notices = []
+  const queue = new ServerTerminalInputQueue(() => {}, undefined, (notice) => notices.push(notice))
+
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  assert.equal(queue.enqueue(new Uint8Array(MAX_PANEL_INPUT_QUEUE_BYTES + 1)), false)
+  await settle()
+
+  assert.deepEqual(writes, [])
+  assert.equal(notices.at(-1)?.kind, 'overflow')
+})
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('the panel treats text as a paste once it needs more than one write, by UTF-8 size', () => {
+  assert.equal(isLargerThanOnePasteChunk('x'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES)), false)
+  assert.equal(isLargerThanOnePasteChunk('x'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES + 1)), true)
+  assert.equal(isLargerThanOnePasteChunk('é'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2)), false)
+  assert.equal(isLargerThanOnePasteChunk('é'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2 + 1)), true)
+  assert.equal(isLargerThanOnePasteChunk('\r'), false)
+})

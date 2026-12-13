@@ -18,6 +18,7 @@ await build({
 })
 
 const {
+  browserPasteText,
   createTerminalPasteActivation,
   describeClipboardFailure,
   pasteDesktopClipboardForUpload,
@@ -505,4 +506,36 @@ test('a Desktop paste into a remote terminal pastes text as text', async () => {
     onFailure: (reason) => assert.fail(reason),
   })
   assert.deepEqual(pasted, ['hello'])
+})
+
+function pasteEvent({ text = '', files = [] } = {}) {
+  return {
+    clipboardData: {
+      files,
+      items: files.map((file) => ({ kind: 'file', type: file.type, getAsFile: () => file })),
+      getData(type) {
+        return type === 'text/plain' ? text : ''
+      },
+    },
+  }
+}
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('a browser native paste with text is claimed for the paste path, whatever its size', () => {
+  const large = 'x'.repeat(70 * 1000)
+  assert.equal(browserPasteText(pasteEvent({ text: large }), false), large)
+  assert.equal(browserPasteText(pasteEvent({ text: 'ls\n' }), false), 'ls\n')
+})
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('a browser native paste with an image and no text keeps the image path', () => {
+  const event = pasteEvent({ files: [new File([PNG], 'screenshot.png', { type: 'image/png' })] })
+  assert.equal(browserPasteText(event, false), undefined)
+  assert.equal(shouldClaimBrowserImagePaste(event, false), true)
+})
+
+test('an empty native paste, or one in Desktop, is not claimed as browser text', () => {
+  assert.equal(browserPasteText(pasteEvent(), false), undefined)
+  assert.equal(browserPasteText({ clipboardData: null }, false), undefined)
+  assert.equal(browserPasteText(pasteEvent({ text: 'ls' }), true), undefined)
 })
