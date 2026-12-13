@@ -1659,15 +1659,9 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 							<span className="compact-drawer__name">Home</span>
 						) : (
 							<>
-								<span
-									className="compact-drawer__name"
-									style={
-										{ '--compact-project': presented.color } as CSSProperties
-									}
-								>
-									<span className="compact-drawer__swatch" aria-hidden="true" />
-									{presented.title}
-								</span>
+								{/* The selected rail tile beside it already shows the
+								    project's colour, so the name carries no mark. */}
+								<span className="compact-drawer__name">{presented.title}</span>
 								<ProjectSummary project={presented} />
 							</>
 						)}

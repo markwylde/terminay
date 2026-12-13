@@ -144,7 +144,6 @@ export function CompactChromeRow({
 			);
 		secondary = (
 			<>
-				<span className="compact-breadcrumb__swatch" aria-hidden="true" />
 				<span
 					className="compact-breadcrumb__project"
 					data-compact-breadcrumb-segment="project"

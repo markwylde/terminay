@@ -1189,8 +1189,8 @@ test.describe('project tabs', () => {
 		await expect(menu).toBeVisible();
 	});
 
-	// @covers workspace-and-project-tabs: A project's colour mark is never a dot
-	test("a project's colour mark at phone width is a rounded square, not a dot", async ({
+	// @covers workspace-and-project-tabs: A project's colour is never drawn as a dot
+	test("a project's colour is never drawn as a dot at phone width", async ({
 		electronApp,
 		mainWindow,
 	}) => {
@@ -1198,41 +1198,50 @@ test.describe('project tabs', () => {
 		await nativeWindow.evaluate((window) => {
 			window.setBounds({ x: 40, y: 40, width: 390, height: 740 });
 		});
+		const chrome = mainWindow.locator('[data-compact-chrome="true"]');
+		await expect(chrome).toBeVisible();
+		// The band already carries the project's colour: no mark on the name.
 		await expect(
-			mainWindow.locator('[data-compact-chrome="true"]'),
+			chrome.locator('[data-compact-breadcrumb-segment="project"]'),
 		).toBeVisible();
-		// A circle's corner radius is half its side; a mark keeps a small fixed
-		// corner, so its edges stay straight.
-		const expectSquareMark = async (mark: Locator) => {
-			await expect(mark).toBeVisible();
-			const shape = await mark.evaluate((element) => {
-				const style = getComputedStyle(element);
-				return {
-					radius: Number.parseFloat(style.borderTopLeftRadius),
-					side: element.getBoundingClientRect().width,
-					background: style.backgroundColor,
-				};
-			});
-			expect(shape.background).not.toBe('rgba(0, 0, 0, 0)');
-			expect(shape.side).toBeGreaterThan(0);
-			expect(shape.radius).toBeGreaterThan(0);
-			expect(shape.radius).toBeLessThan(shape.side / 3);
-		};
-
-		await expectSquareMark(
-			mainWindow.locator(
-				'[data-compact-chrome="true"] .compact-breadcrumb__swatch',
-			),
-		);
+		await expect(chrome.locator('[class*="swatch"]')).toHaveCount(0);
 
 		await mainWindow.locator('[data-compact-breadcrumb="true"]').click();
 		const switcher = mainWindow.getByRole('dialog', {
 			name: 'Switch terminal',
 		});
 		await expect(switcher).toBeVisible();
-		await expectSquareMark(
-			switcher.locator('.compact-drawer__name .compact-drawer__swatch'),
-		);
+		// The selected rail tile carries it beside the header.
+		await expect(switcher.locator('.compact-drawer__name')).toBeVisible();
+		await expect(
+			switcher.locator('.compact-drawer__title [class*="swatch"]'),
+		).toHaveCount(0);
+
+		// Search results still need a mark, and it is a rounded square: a
+		// circle's corner radius is half its side.
+		await switcher
+			.getByRole('button', { name: 'Search terminals and projects' })
+			.click();
+		await switcher
+			.getByRole('searchbox', { name: 'Search terminals and projects' })
+			.or(switcher.getByLabel('Search terminals and projects'))
+			.first()
+			.fill('Terminal');
+		const mark = switcher
+			.locator('.compact-drawer__result-heading .compact-drawer__swatch')
+			.first();
+		await expect(mark).toBeVisible();
+		const shape = await mark.evaluate((element) => {
+			const style = getComputedStyle(element);
+			return {
+				radius: Number.parseFloat(style.borderTopLeftRadius),
+				side: element.getBoundingClientRect().width,
+				background: style.backgroundColor,
+			};
+		});
+		expect(shape.background).not.toBe('rgba(0, 0, 0, 0)');
+		expect(shape.radius).toBeGreaterThan(0);
+		expect(shape.radius).toBeLessThan(shape.side / 3);
 	});
 
 	// @covers workspace-and-project-tabs: Compact project editing survives the collapse

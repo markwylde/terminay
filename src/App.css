@@ -4502,14 +4502,6 @@ button.macro-launcher-close:focus-visible {
   );
 }
 
-.compact-breadcrumb__swatch {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--tds-radius-mark);
-  background: var(--project-color, var(--accent, #4db5ff));
-}
-
 /* The project name yields before the folder: the folder says which worktree
    the keystrokes land in, the project only which repository. */
 .compact-breadcrumb__project {
