@@ -841,3 +841,44 @@ test('a carried notification does not discount one the last model call got', asy
 	f.process.emit('close', 0);
 	await turn;
 });
+
+// @covers bot-container-engine: Bots browse the web in the desktop browser
+test('work launches leave built-in web search and fetch enabled; only a remember launch turns tools off', () => {
+	const webTools = /WebSearch|WebFetch|web_search|web_fetch/i;
+	for (const args of [
+		nativeArguments('claude-code-cli', null, 'ask', [], false),
+		nativeArguments('claude-code-cli', null, 'ask', [], true),
+		nativeArguments('claude-code-cli', null, 'autonomous', [], false),
+		nativeArguments('claude-code-cli', 'opus', 'autonomous', [], true, [], 'work', {
+			nativeMemory: 'memories',
+			environment: { A: '1' },
+		}),
+		nativeArguments('codex-cli', null, 'autonomous', [], false),
+		nativeArguments('codex-cli', null, 'autonomous', [], true),
+	]) {
+		assert.equal(
+			args.some((a) => /^--(?:tools|(?:dis)?allowed-?tools)(?:=|$)/i.test(a)),
+			false,
+		);
+		assert.equal(
+			args.some((a) => webTools.test(a)),
+			false,
+		);
+	}
+	const remember = nativeArguments(
+		'claude-code-cli',
+		null,
+		'ask',
+		[],
+		false,
+		[],
+		'remember',
+	);
+	assert.deepEqual(
+		remember.slice(
+			remember.indexOf('--tools'),
+			remember.indexOf('--tools') + 2,
+		),
+		['--tools', ''],
+	);
+});

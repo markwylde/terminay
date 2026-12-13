@@ -919,6 +919,39 @@ test.describe('terminal behavior', () => {
 		await mainWindow.keyboard.press('Control+C');
 	});
 
+	// @covers terminal-workspace: Chunked clipboard paste with visible progress
+	test('pastes clipboard text between the encoded frame limit and the input queue bound', async ({
+		electronApp,
+		mainWindow,
+	}) => {
+		// One write carries about 48.9 KiB once base64-encoded into its command
+		// header, and the keyboard bound is 64 KiB: a paste in between must
+		// still be chunked, not sent whole and detach the terminal.
+		const pastedBytes = 55 * 1000;
+		const command = `printf %s '${'m'.repeat(pastedBytes)}' | wc -c`;
+
+		await electronApp.evaluate(({ clipboard }, value) => {
+			clipboard.writeText(value);
+		}, command);
+
+		await mainWindow.locator('.terminal-panel').first().click();
+		await expectTerminalInputFocused(mainWindow);
+		await pressAsTheSystem(electronApp, 'V', ['control', 'shift']);
+		// The Desktop paste reads the clipboard asynchronously: submit only once
+		// the whole command has reached the shell's line.
+		const rows = mainWindow.locator('.project-workspace--active .xterm-rows');
+		await expect(rows).toContainText("' | wc -c", { timeout: 20_000 });
+		await mainWindow.keyboard.press('Enter');
+
+		await expect(rows).toContainText(String(pastedBytes), { timeout: 20_000 });
+		await expect(mainWindow.getByText('header exceeds limit')).toHaveCount(0);
+		await expect(
+			mainWindow.locator('.terminal-paste-progress'),
+		).toBeHidden({ timeout: 5_000 });
+		await writeToTerminal(mainWindow, "printf 'still-attached-%s\\n' 1025\r");
+		await expect(rows).toContainText('still-attached-1025');
+	});
+
 	test('pastes clipboard text with macOS Cmd+V', async ({
 		electronApp,
 		mainWindow,

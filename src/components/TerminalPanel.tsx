@@ -175,6 +175,7 @@ import {
 	TerminalPanelBindingFence,
 } from './terminalPanelBindingFence';
 import {
+	isLargerThanOnePasteChunk,
 	isTerminalPresentationOwnershipError,
 	ServerTerminalInputQueue,
 	type TerminalInputNotice,
@@ -182,6 +183,7 @@ import {
 } from './terminalPanelInputQueue';
 import type { TerminalClipboardContents } from './terminalPasteInteraction';
 import {
+	browserPasteText,
 	createTerminalPasteActivation,
 	pasteDesktopClipboardForUpload,
 	pasteOrMaterializeTerminalClipboard,
@@ -2800,7 +2802,14 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				writePanelInput(applyTerminalMobileModifiers(data, modifiers));
 				return;
 			}
-			writePanelInput(data, pastingClipboardText);
+			// xterm can hand over a whole paste through onData by routes the panel
+			// does not flag (a middle-click or selection paste). Text that large
+			// from xterm is a paste: give it the chunked path, with progress and
+			// Stop. Other sources (macros, dictation) keep the queue's silent path.
+			writePanelInput(
+				data,
+				pastingClipboardText || isLargerThanOnePasteChunk(data),
+			);
 		});
 
 		const binaryDisposer = terminal.onBinary((data) => {
@@ -3248,6 +3257,19 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				event.preventDefault();
 				event.stopPropagation();
 				pasteFromDesktopClipboardRef.current(announceTerminalUserInput);
+				return;
+			}
+
+			const text = browserPasteText(event, false);
+			if (text !== undefined) {
+				// Left to xterm, the text would reach onData whole and without the
+				// paste flag: one write too large to encode, or more than the
+				// keyboard bound. Claim it for the chunked paste path. xterm's own
+				// listener ignores defaultPrevented, so stop the event as well.
+				event.preventDefault();
+				event.stopPropagation();
+				announceTerminalUserInput();
+				pasteTerminalText(text);
 				return;
 			}
 
