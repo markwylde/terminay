@@ -46,9 +46,21 @@ export function botTabView(target: BotTabTarget): BotTabView {
 		: 'chat';
 }
 
+/** A message attachment to preview in a tab of its own (ADR-0201). */
+export type BotAttachmentTabTarget = Readonly<{
+	serverId: string;
+	botId: string;
+	attachmentId: string;
+	name: string;
+	size: number;
+}>;
+
 export type BotTabHost = Readonly<{
 	/** Open a bot's tab, or bring it forward. */
 	openBot: (target: BotTabTarget) => void;
+	/** Open an attachment's preview tab, or bring it forward. Left out where
+	 * no tab can be opened, and attachments are then only saved. */
+	openAttachment?: (target: BotAttachmentTabTarget) => void;
 	/** Rename this tab, as a bot's rename retitles it. */
 	setTitle: (title: string) => void;
 	/** Close this tab, saying why when it was not the user's choice. */

@@ -7,16 +7,55 @@
  *
  * One registry belongs to one server UI document; dispose() ends every save
  * when that document reloads, switches server, or closes.
+ *
+ * A save the renderer asks to keep is answered on commit with a saved-file
+ * token (ADR-0202): the only handle by which it may later reveal, open or
+ * release that one file. The registry holds at most HOST_FILE_SAVE_KEPT_MAX
+ * and forgets them all on dispose().
  */
 
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FileHandle } from 'node:fs/promises';
-import { open as openFile, rename as renameFile, rm } from 'node:fs/promises';
+import {
+	lstat,
+	open as openFile,
+	rename as renameFile,
+	rm,
+} from 'node:fs/promises';
 import path from 'node:path';
 
 export const HOST_FILE_SAVE_CHUNK_MAX_BYTES = 1024 * 1024;
 export const HOST_FILE_SAVE_MAX_OPEN = 4;
 export const HOST_FILE_SAVE_IDLE_MS = 5 * 60_000;
+export const HOST_FILE_SAVE_KEPT_MAX = 20;
+
+/** Saved files open only as documents or images, never as anything that can
+ * run (ADR-0202). Decided by the destination's own name. */
+const OPENABLE_EXTENSIONS = new Set([
+	'.html',
+	'.htm',
+	'.xhtml',
+	'.pdf',
+	'.png',
+	'.jpg',
+	'.jpeg',
+	'.gif',
+	'.webp',
+	'.svg',
+	'.md',
+	'.markdown',
+]);
+
+export function isOpenableSavedFile(destination: string): boolean {
+	return OPENABLE_EXTENSIONS.has(path.extname(destination).toLowerCase());
+}
+
+/** The OS side of reveal and open. `openPath` resolves to an error message,
+ * empty on success, as Electron's `shell.openPath` does. */
+export type HostSavedFileShell = Readonly<{
+	reveal(path: string): void;
+	openPath(path: string): Promise<string>;
+}>;
 
 export const HOST_FILE_SAVE_FAILED = 'The file could not be saved.';
 export const HOST_FILE_SAVE_ENDED = 'This save has ended.';
@@ -35,6 +74,9 @@ export type HostFileSaveFs = Readonly<{
 export type HostFileSavesOptions = Readonly<{
 	showSaveDialog: HostFileSaveDialog;
 	fs?: HostFileSaveFs;
+	shell?: HostSavedFileShell;
+	isRegularFile?: (path: string) => Promise<boolean>;
+	keptMax?: number;
 	idleMs?: number;
 	maxOpen?: number;
 	setTimer?: (callback: () => void, ms: number) => unknown;
@@ -63,12 +105,28 @@ export class HostFileSaves {
 	readonly #setTimer: (callback: () => void, ms: number) => unknown;
 	readonly #clearTimer: (timer: unknown) => void;
 	readonly #saves = new Map<string, Save>();
+	/** Kept destinations, oldest first. */
+	readonly #kept = new Map<string, string>();
+	readonly #shell: HostSavedFileShell | undefined;
+	readonly #isRegularFile: (path: string) => Promise<boolean>;
+	readonly #keptMax: number;
 	#choosing = 0;
 	#disposed = false;
 
 	constructor(options: HostFileSavesOptions) {
 		this.#dialog = options.showSaveDialog;
 		this.#fs = options.fs ?? nodeFs;
+		this.#shell = options.shell;
+		this.#isRegularFile =
+			options.isRegularFile ??
+			(async (target) => {
+				try {
+					return (await lstat(target)).isFile();
+				} catch {
+					return false;
+				}
+			});
+		this.#keptMax = options.keptMax ?? HOST_FILE_SAVE_KEPT_MAX;
 		this.#idleMs = options.idleMs ?? HOST_FILE_SAVE_IDLE_MS;
 		this.#maxOpen = options.maxOpen ?? HOST_FILE_SAVE_MAX_OPEN;
 		this.#setTimer =
@@ -157,7 +215,11 @@ export class HostFileSaves {
 	}
 
 	/** Commit moves the file into place; otherwise the save is abandoned. */
-	async close(token: string, commit: boolean): Promise<{ saved: boolean }> {
+	async close(
+		token: string,
+		commit: boolean,
+		keep = false,
+	): Promise<{ saved: false } | { saved: true; token?: string }> {
 		const save = this.#take(token);
 		if (!commit) {
 			await this.#end(token, save);
@@ -174,12 +236,77 @@ export class HostFileSaves {
 		}
 		save.state = 'ended';
 		this.#saves.delete(token);
-		return { saved: true };
+		if (!keep || this.#disposed) return { saved: true };
+		return { saved: true, token: this.#keep(save.destination) };
+	}
+
+	#keep(destination: string): string {
+		const token = randomBytes(24).toString('base64url');
+		this.#kept.set(token, destination);
+		while (this.#kept.size > this.#keptMax) {
+			const oldest = this.#kept.keys().next().value;
+			if (oldest === undefined) break;
+			this.#kept.delete(oldest);
+		}
+		return token;
+	}
+
+	/** The kept destination for a token, if it is still a regular file. */
+	async #keptFile(token: string): Promise<string | undefined> {
+		const destination = this.#kept.get(token);
+		if (destination === undefined) return undefined;
+		const regular = await this.#isRegularFile(destination);
+		// Released or disposed while the file was checked: nothing is reached.
+		if (this.#disposed || this.#kept.get(token) !== destination) return undefined;
+		return regular ? destination : undefined;
+	}
+
+	/** Shows a kept file in the OS file manager. */
+	async revealKept(token: string): Promise<{ ok: boolean }> {
+		const destination = await this.#keptFile(token);
+		if (destination === undefined || this.#shell === undefined)
+			return { ok: false };
+		try {
+			this.#shell.reveal(destination);
+			return { ok: true };
+		} catch {
+			return { ok: false };
+		}
+	}
+
+	/** Opens a kept document or image with the OS default application. */
+	async openKept(token: string): Promise<{ ok: boolean }> {
+		const kept = this.#kept.get(token);
+		if (kept === undefined || !isOpenableSavedFile(kept)) return { ok: false };
+		const destination = await this.#keptFile(token);
+		if (
+			destination === undefined ||
+			this.#shell === undefined ||
+			!isOpenableSavedFile(destination)
+		)
+			return { ok: false };
+		try {
+			return { ok: (await this.#shell.openPath(destination)) === '' };
+		} catch {
+			return { ok: false };
+		}
+	}
+
+	/** Forgets a kept file; an unknown token is ignored. */
+	releaseKept(token: string): { ok: true } {
+		this.#kept.delete(token);
+		return { ok: true };
+	}
+
+	/** Kept tokens held now. */
+	get keptCount(): number {
+		return this.#kept.size;
 	}
 
 	/** Ends every save and refuses later ones; dialogs still showing are discarded. */
 	async dispose(): Promise<void> {
 		this.#disposed = true;
+		this.#kept.clear();
 		await Promise.all(
 			[...this.#saves].map(([token, save]) => this.#end(token, save)),
 		);

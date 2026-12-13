@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -8,8 +16,9 @@ import {
 	HOST_FILE_SAVE_CHUNK_MAX_BYTES,
 	HOST_FILE_SAVE_ENDED,
 	HOST_FILE_SAVE_FAILED,
-	HostFileSaves,
 	type HostFileSaveFs,
+	HostFileSaves,
+	isOpenableSavedFile,
 } from './hostFileSaves.ts';
 
 async function tempDir(t: test.TestContext): Promise<string> {
@@ -297,4 +306,138 @@ test('a long multibyte destination name still saves', async (t) => {
 	await saves.write(opened.token, bytes('x'));
 	await saves.close(opened.token, true);
 	assert.deepEqual(await readdir(dir), [name]);
+});
+
+async function keptSave(
+	saves: HostFileSaves,
+	name = 'page.html',
+): Promise<string> {
+	const opened = await saves.open(name);
+	if (opened.canceled) throw new Error('cancelled');
+	await saves.write(opened.token, bytes('<p>x</p>'));
+	const closed = await saves.close(opened.token, true, true);
+	if (!closed.saved || closed.token === undefined) throw new Error('not kept');
+	return closed.token;
+}
+
+function fakeShell() {
+	const calls: string[][] = [];
+	return {
+		calls,
+		shell: {
+			reveal: (target: string) => void calls.push(['reveal', target]),
+			openPath: async (target: string) => {
+				calls.push(['open', target]);
+				return '';
+			},
+		},
+	};
+}
+
+// @covers connections-and-client-hosts: Saved-file tokens
+test('only a kept save is issued a token, which names its file and nothing else', async (t) => {
+	const dir = await tempDir(t);
+	const destination = path.join(dir, 'page.html');
+	const { calls, shell } = fakeShell();
+	const saves = new HostFileSaves({ showSaveDialog: pick(destination), shell });
+	const opened = await saves.open('page.html');
+	if (opened.canceled) return;
+	await saves.write(opened.token, bytes('a'));
+	assert.deepEqual(await saves.close(opened.token, true), { saved: true });
+	assert.equal(saves.keptCount, 0, 'an unkept save issues nothing');
+
+	const token = await keptSave(saves);
+	assert.match(token, /^[A-Za-z0-9_-]{32}$/u);
+	assert.equal(token.includes(dir), false);
+	assert.deepEqual(await saves.revealKept(token), { ok: true });
+	assert.deepEqual(await saves.openKept(token), { ok: true });
+	assert.deepEqual(calls, [
+		['reveal', destination],
+		['open', destination],
+	]);
+	assert.deepEqual(await saves.revealKept('B'.repeat(32)), { ok: false });
+
+	const other = new HostFileSaves({ showSaveDialog: pick(destination), shell });
+	assert.deepEqual(
+		await other.revealKept(token),
+		{ ok: false },
+		"another document's token",
+	);
+
+	saves.releaseKept(token);
+	assert.deepEqual(
+		await saves.revealKept(token),
+		{ ok: false },
+		'a released token',
+	);
+	assert.equal(calls.length, 2);
+});
+
+test('kept tokens are bounded, oldest dropped, and forgotten on dispose', async (t) => {
+	const dir = await tempDir(t);
+	let n = 0;
+	const { shell } = fakeShell();
+	const saves = new HostFileSaves({
+		showSaveDialog: async () => ({
+			canceled: false,
+			filePath: path.join(dir, `f${n++}.html`),
+		}),
+		shell,
+		keptMax: 3,
+	});
+	const tokens = [];
+	for (let i = 0; i < 4; i++) tokens.push(await keptSave(saves));
+	assert.equal(saves.keptCount, 3);
+	assert.deepEqual(await saves.revealKept(tokens[0] ?? ''), { ok: false });
+	assert.deepEqual(await saves.revealKept(tokens[3] ?? ''), { ok: true });
+	await saves.dispose();
+	assert.equal(saves.keptCount, 0);
+	assert.deepEqual(await saves.revealKept(tokens[3] ?? ''), { ok: false });
+});
+
+// @covers connections-and-client-hosts: Saved-file reveal and open
+test('reveal and open refuse a moved file, an unsafe type and a failed launch', async (t) => {
+	const dir = await tempDir(t);
+	const destination = path.join(dir, 'page.html');
+	const { calls, shell } = fakeShell();
+	const saves = new HostFileSaves({ showSaveDialog: pick(destination), shell });
+	const token = await keptSave(saves);
+	await rm(destination);
+	assert.deepEqual(await saves.revealKept(token), { ok: false });
+	assert.deepEqual(await saves.openKept(token), { ok: false });
+
+	// Renamed in the dialog to something that can run: never launched.
+	const script = path.join(dir, 'page.command');
+	const renamed = new HostFileSaves({ showSaveDialog: pick(script), shell });
+	const scriptToken = await keptSave(renamed);
+	assert.deepEqual(await renamed.openKept(scriptToken), { ok: false });
+	assert.deepEqual(await renamed.revealKept(scriptToken), { ok: true });
+	assert.deepEqual(calls, [['reveal', script]]);
+
+	const failing = new HostFileSaves({
+		showSaveDialog: pick(path.join(dir, 'doc.PDF')),
+		shell: { reveal: () => undefined, openPath: async () => 'No application' },
+	});
+	assert.deepEqual(await failing.openKept(await keptSave(failing)), {
+		ok: false,
+	});
+	assert.equal(isOpenableSavedFile('/x/Y.SVG'), true);
+	assert.equal(isOpenableSavedFile('/x/run.sh'), false);
+	assert.equal(isOpenableSavedFile('/x/.html'), false);
+
+	// Replaced by a link or a folder after the save: nothing is reached.
+	const linked = path.join(dir, 'linked.html');
+	const linkSaves = new HostFileSaves({ showSaveDialog: pick(linked), shell });
+	const linkToken = await keptSave(linkSaves);
+	await rm(linked);
+	await symlink(script, linked);
+	assert.deepEqual(await linkSaves.revealKept(linkToken), { ok: false });
+	assert.deepEqual(await linkSaves.openKept(linkToken), { ok: false });
+	const folder = path.join(dir, 'folder.html');
+	const folderSaves = new HostFileSaves({ showSaveDialog: pick(folder), shell });
+	const folderToken = await keptSave(folderSaves);
+	await rm(folder);
+	await mkdir(folder);
+	assert.deepEqual(await folderSaves.openKept(folderToken), { ok: false });
+	assert.deepEqual(calls, [['reveal', script]]);
 });

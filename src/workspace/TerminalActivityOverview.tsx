@@ -8,13 +8,14 @@ import {
 	type TerminalActivityOverviewState,
 	terminalOverviewStateToAgentState,
 } from './activityStates';
-import { HeaderPopup } from './HeaderPopup';
 import { BotAvatar } from './bots/BotAvatar';
+import { HeaderPopup } from './HeaderPopup';
 import {
 	formatNotificationAge,
 	notificationHeadline,
 } from './notificationText';
 import { botNotificationHeadline } from './publishedNotifications';
+import { SavedFileNotificationRow } from './SavedFileNotificationRow';
 import { SERVER_UPGRADE_NOTIFICATION_SOURCE } from './serverUpgradeNotifications';
 import './bots/bots.css';
 
@@ -80,6 +81,16 @@ function ActivityRows({
 				const state = terminalOverviewStateToAgentState(item.state);
 				if (state === 'working') return null;
 				const age = formatNotificationAge(item.since, now);
+				if (item.savedFile !== undefined)
+					return (
+						<SavedFileNotificationRow
+							key={`saved-file:${item.savedFile.id}`}
+							item={item}
+							notice={item.savedFile}
+							age={age}
+							onDismiss={onDismiss}
+						/>
+					);
 				const upgrade = item.serverUpgrade;
 				if (upgrade !== undefined)
 					return (

@@ -20,7 +20,11 @@ import { BotComposer } from './BotComposer';
 import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotOutgoing } from './BotOutgoing';
 import { BotStartFailures } from './BotStartFailures';
-import { BotTranscript, type MessageMenuRequest } from './BotTranscript';
+import {
+	BotTranscript,
+	type MessageMenuRequest,
+	type OpenAttachment,
+} from './BotTranscript';
 import type { OutboxEntry } from './outboxModel';
 import {
 	bannerOrigins,
@@ -44,6 +48,7 @@ export function BotThreadPanel({
 	client,
 	bot,
 	transport,
+	onOpenAttachment,
 	rootId,
 	initialRoot,
 	draft,
@@ -81,6 +86,8 @@ export function BotThreadPanel({
 	/** The server's bots, to name guest authors; undefined until listed. */
 	bots?: readonly BotProfile[];
 	transport: BotIoTransport | undefined;
+	/** Open an attachment's preview tab (ADR-0201). */
+	onOpenAttachment?: OpenAttachment;
 	rootId: string;
 	/** The root as the main stream last showed it, until the panel reads it. */
 	initialRoot: BotMessage | undefined;
@@ -505,6 +512,7 @@ export function BotThreadPanel({
 							bots={bots}
 							bot={bot}
 							transport={transport}
+							{...(onOpenAttachment ? { onOpenAttachment } : {})}
 							onMessageMenu={(request) => onMessageMenu(request, root)}
 							menuOpenKey={menuOpenKey}
 						/>
@@ -536,6 +544,7 @@ export function BotThreadPanel({
 					bots={bots}
 					bot={bot}
 					transport={transport}
+					{...(onOpenAttachment ? { onOpenAttachment } : {})}
 					onMessageMenu={(request) => {
 						const message = replies.get(request.key);
 						if (message) onMessageMenu(request, message);

@@ -7,6 +7,7 @@
 import type { BotAvatarStyle } from '@terminay/protocol';
 import type { TerminalActivityState } from '../components/TerminalTab';
 import type { AgentState } from '../types/agentStatus';
+import type { SavedFileNotice } from './savedFileNotifications';
 import type { ServerUpgradeNotice } from './serverUpgradeModel';
 
 export type TerminalPresentationActivityState = Extract<
@@ -57,6 +58,11 @@ export type TerminalActivityOverviewItem = {
 	 * server anything.
 	 */
 	serverUpgrade?: ServerUpgradeNotice;
+	/**
+	 * Present on a file this window saved from a message attachment
+	 * (ADR-0203). It belongs to no terminal and lives in this window only.
+	 */
+	savedFile?: SavedFileNotice;
 	/** When the terminal entered `state`, in epoch milliseconds, when known. */
 	since?: number;
 	state: TerminalActivityOverviewState;

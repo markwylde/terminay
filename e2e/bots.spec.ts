@@ -1,5 +1,12 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+	mkdir,
+	readdir,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
@@ -42,6 +49,29 @@ const escapeRegExp = (text: string) =>
 	text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const fakeRoot = (tempDir: string) => path.join(tempDir, 'fake-bots');
+
+/** A one-page PDF drawn as a green box, with a correct cross-reference table. */
+function minimalPdf(): Buffer {
+	const stream = '0.2 0.7 0.4 rg 0 0 200 100 re f';
+	const objects = [
+		'<< /Type /Catalog /Pages 2 0 R >>',
+		'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+		'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents 4 0 R >>',
+		`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+	];
+	let out = '%PDF-1.4\n';
+	const offsets: number[] = [];
+	objects.forEach((object, index) => {
+		offsets.push(out.length);
+		out += `${index + 1} 0 obj\n${object}\nendobj\n`;
+	});
+	const xref = out.length;
+	out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+	for (const offset of offsets)
+		out += `${String(offset).padStart(10, '0')} 00000 n \n`;
+	out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+	return Buffer.from(out, 'latin1');
+}
 
 async function setEngineDown(tempDir: string, down: boolean): Promise<void> {
 	await mkdir(fakeRoot(tempDir), { recursive: true });
@@ -6479,6 +6509,460 @@ test.describe('Home: Bots', () => {
 			)
 			.toBe(zip.length);
 		expect((await readFile(target)).equals(zip)).toBe(true);
+	});
+
+	// @covers bot-message-log: Communication UI
+	// @covers bot-message-log: Attachment preview tabs
+	// @covers bot-message-log: Attachment previews open no other file
+	// @covers workspace-dashboard: Home tab arrangement is per-device and remembered
+	test('a previewable attachment opens a sandboxed preview tab, its download control still saves, and the tab is not restored', async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+		userDataDir,
+	}, testInfo) => {
+		test.setTimeout(240_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		await chat(await createBot(mainWindow, 'Magpie'));
+		const chatId = await frontHomeTabId(mainWindow);
+		const tab = mainWindow.locator(
+			`[data-terminay-home-tab-panel="${chatId}"]`,
+		);
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const shots = path.join(testInfo.outputDir, 'preview-message-attachments');
+		const shot = async (name: string) =>
+			mainWindow.screenshot({ path: path.join(shots, `${name}.png`) });
+		const backToChat = async () => {
+			await homeTabChip(mainWindow, 'bot:').click();
+			await expect(tab).toHaveAttribute(
+				'data-terminay-home-tab-visible',
+				'true',
+			);
+		};
+		const preview = frontHomeTab(mainWindow);
+		const previewPage = () =>
+			preview
+				.frameLocator('.file-preview-html__frame:not([hidden])')
+				.frameLocator('iframe');
+		const files = path.join(fakeRoot(tempDir), 'attachments');
+		await mkdir(files, { recursive: true });
+		const html = `<!doctype html><html><body>
+<h1 id="heading">Rack 3D</h1>
+<p id="script">script did not run</p>
+<p id="fetch">pending</p>
+<script>
+document.getElementById('script').textContent = 'script ran';
+fetch('https://terminay-external.invalid/data').then(
+	() => { document.getElementById('fetch').textContent = 'reached'; },
+	() => { document.getElementById('fetch').textContent = 'blocked'; },
+);
+</script>
+</body></html>`;
+		await writeFile(path.join(files, 'rack.html'), html);
+		await writeFile(
+			path.join(files, 'thread.html'),
+			'<h1 id="heading">Thread page</h1>',
+		);
+		const zip = Buffer.concat([
+			Buffer.from('504b0304', 'hex'),
+			Buffer.from('terminay zip payload '.repeat(200)),
+		]);
+		await writeFile(path.join(files, 'logs.zip'), zip);
+		await writeFile(path.join(files, 'fake.pdf'), zip);
+		await writeFile(path.join(files, 'report.pdf'), minimalPdf());
+		await writeFile(
+			path.join(files, 'chart.svg'),
+			'<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#3fb37f"/><script>parent.document.title = "svg ran"</script></svg>',
+		);
+		await writeFile(
+			path.join(files, 'notes.md'),
+			'# Notes\n\nSee [the other notes](other.md) and ![a picture](pic.png).\n',
+		);
+		await writeFile(
+			path.join(files, 'dot.png'),
+			Buffer.from(
+				await mainWindow.evaluate(() => {
+					const canvas = document.createElement('canvas');
+					canvas.width = 80;
+					canvas.height = 40;
+					const g = canvas.getContext('2d')!;
+					g.fillStyle = '#e8b931';
+					g.fillRect(0, 0, 80, 40);
+					return canvas.toDataURL('image/png').split(',')[1]!;
+				}),
+				'base64',
+			),
+		);
+
+		// An HTML file is a chip whose name opens a preview and whose arrow
+		// downloads; its page runs in the sandbox with no network.
+		await send(tab, 'post-file:rack.html');
+		const chip = transcript.locator(
+			'[data-terminay-bot-file-chip="rack.html"]',
+		);
+		await expect(chip).toBeVisible({ timeout: 30_000 });
+		await expect(
+			chip.locator('[data-terminay-bot-file-open="rack.html"]'),
+		).toHaveAccessibleName('Preview rack.html');
+		await expect(
+			chip.locator('[data-terminay-bot-file-download="rack.html"]'),
+		).toHaveAccessibleName('Download rack.html');
+		await chip.scrollIntoViewIfNeeded();
+		await shot('chip');
+		await chip.locator('[data-terminay-bot-file-open]').click();
+		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toHaveCount(1);
+		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toContainText(
+			'rack.html',
+		);
+		await expect(
+			preview.locator('[data-terminay-bot-attachment-preview="rack.html"]'),
+		).toBeVisible();
+		await expect(previewPage().locator('#heading')).toHaveText('Rack 3D', {
+			timeout: 30_000,
+		});
+		await expect(previewPage().locator('#script')).toHaveText('script ran');
+		await expect(previewPage().locator('#fetch')).toHaveText('blocked');
+		await shot('html-preview-tab');
+
+		// Activating it again brings the same tab forward.
+		await backToChat();
+		await chip.locator('[data-terminay-bot-file-open]').click();
+		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toHaveCount(1);
+		await expect(
+			preview.locator('[data-terminay-bot-attachment-preview="rack.html"]'),
+		).toBeVisible();
+
+		// The download control saves the exact bytes.
+		await backToChat();
+		const savedHtml = path.join(tempDir, 'saved-rack.html');
+		await electronApp.evaluate(({ dialog }, filePath) => {
+			dialog.showSaveDialog = (async () => ({
+				canceled: false,
+				filePath,
+			})) as typeof dialog.showSaveDialog;
+		}, savedHtml);
+		await chip.locator('[data-terminay-bot-file-download]').click();
+		await expect
+			.poll(async () =>
+				existsSync(savedHtml) ? await readFile(savedHtml, 'utf8') : '',
+			)
+			.toBe(html);
+		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toHaveCount(1);
+
+		// A zip has no preview: the whole chip saves.
+		await send(tab, 'post-file:logs.zip');
+		const zipChip = transcript.locator(
+			'[data-terminay-bot-file-chip="logs.zip"]',
+		);
+		await expect(zipChip).toBeVisible({ timeout: 30_000 });
+		await expect(zipChip).toHaveAccessibleName('Download logs.zip');
+		await expect(zipChip.locator('[data-terminay-bot-file-open]')).toHaveCount(
+			0,
+		);
+
+		// A bot's inline image opens an image preview.
+		await send(tab, 'post-file:dot.png');
+		const dot = transcript.locator('img[alt="dot.png"]');
+		await expect(dot).toBeVisible({ timeout: 30_000 });
+		await expect(dot).toHaveAttribute('role', 'button');
+		await dot.click();
+		await expect(
+			preview.locator('[data-terminay-bot-attachment-preview="dot.png"]'),
+		).toBeVisible();
+		await expect
+			.poll(() =>
+				preview
+					.locator('.file-preview-image__asset')
+					.evaluate((img: HTMLImageElement) => img.naturalWidth),
+			)
+			.toBe(80);
+
+		// An SVG is an image: it is drawn, and its script never runs.
+		await backToChat();
+		const title = await mainWindow.title();
+		await send(tab, 'post-file:chart.svg');
+		await transcript
+			.locator('[data-terminay-bot-file-open="chart.svg"]')
+			.click({ timeout: 30_000 });
+		await expect
+			.poll(() =>
+				preview
+					.locator('.file-preview-image__asset')
+					.evaluate((img: HTMLImageElement) => img.naturalWidth),
+			)
+			.toBe(120);
+		expect(await mainWindow.title()).toBe(title);
+
+		// Markdown renders, and a relative link or image reaches nothing.
+		await backToChat();
+		await send(tab, 'post-file:notes.md');
+		await transcript
+			.locator('[data-terminay-bot-file-open="notes.md"]')
+			.click({ timeout: 30_000 });
+		const markdown = preview.locator('.file-preview-markdown');
+		await expect(markdown.locator('h1')).toHaveText('Notes');
+		const tabsBefore = await mainWindow
+			.locator('[data-terminay-home-tab]')
+			.count();
+		await markdown.getByText('the other notes').click();
+		await expect(mainWindow.locator('[data-terminay-home-tab]')).toHaveCount(
+			tabsBefore,
+		);
+		await expect(frontHomeTab(mainWindow)).toHaveAttribute(
+			'data-terminay-home-tab-panel',
+			/^bot-attachment:/,
+		);
+
+		// A PDF renders its first page.
+		await backToChat();
+		await send(tab, 'post-file:report.pdf');
+		await transcript
+			.locator('[data-terminay-bot-file-open="report.pdf"]')
+			.click({ timeout: 30_000 });
+		await expect
+			.poll(
+				() =>
+					preview.locator('.file-preview-pdf canvas').evaluate((canvas) => {
+						const c = canvas as HTMLCanvasElement;
+						const g = c.getContext('2d');
+						if (!g || c.width === 0) return false;
+						const [r, gr, b] = g.getImageData(
+							Math.floor(c.width / 2),
+							Math.floor(c.height / 2),
+							1,
+							1,
+						).data;
+						return gr! > r! && gr! > b!;
+					}),
+				{ timeout: 30_000 },
+			)
+			.toBe(true);
+
+		// A file named .pdf that is not one says so, and still downloads.
+		await backToChat();
+		await send(tab, 'post-file:fake.pdf');
+		await transcript
+			.locator('[data-terminay-bot-file-open="fake.pdf"]')
+			.click({ timeout: 30_000 });
+		await expect(preview).toContainText("This file can't be previewed.");
+		const savedFake = path.join(tempDir, 'saved-fake.pdf');
+		await electronApp.evaluate(({ dialog }, filePath) => {
+			dialog.showSaveDialog = (async () => ({
+				canceled: false,
+				filePath,
+			})) as typeof dialog.showSaveDialog;
+		}, savedFake);
+		await preview.locator('[data-terminay-bot-attachment-download]').click();
+		await expect
+			.poll(async () =>
+				existsSync(savedFake) ? (await readFile(savedFake)).length : 0,
+			)
+			.toBe(zip.length);
+		expect((await readFile(savedFake)).equals(zip)).toBe(true);
+
+		// A reply's chip in a thread opens a preview too.
+		await backToChat();
+		const root = transcript
+			.locator(':scope > .bots-msg')
+			.filter({
+				has: mainWindow.locator('[data-terminay-bot-file-chip="rack.html"]'),
+			})
+			.first();
+		await root.hover();
+		await root.locator('[data-terminay-bot-reply-in-thread]').click();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		await expect(panel).toBeVisible();
+		const panelComposer = panel.locator('[data-terminay-bot-composer]');
+		await panelComposer.fill('post-file:thread.html');
+		await panelComposer.press('Enter');
+		const before = await homeTabChip(mainWindow, 'bot-attachment:').count();
+		await panel
+			.locator('[data-terminay-bot-file-open="thread.html"]')
+			.click({ timeout: 30_000 });
+		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toHaveCount(
+			before + 1,
+		);
+		await expect(previewPage().locator('#heading')).toHaveText('Thread page', {
+			timeout: 30_000,
+		});
+
+		// Preview tabs are passing looks: a relaunch does not bring them back.
+		await electronApp.close();
+		const relaunched = await launchDesktopApp({
+			tempDir,
+			userDataDir,
+			testInfo,
+		});
+		try {
+			const window = await prepareWindow(
+				await relaunched.electronApp.firstWindow(),
+			);
+			await expect(homeTabChip(window, 'bot:')).toHaveCount(1, {
+				timeout: 30_000,
+			});
+			await expect(homeTabChip(window, 'bot-attachment:')).toHaveCount(0);
+		} finally {
+			await relaunched.close().catch(() => undefined);
+		}
+	});
+
+	// @covers bot-message-log: Saved attachments can be revealed or opened
+	// @covers agent-status-and-sidebar: Saved file notification rows
+	// @covers agent-status-and-sidebar: Dismissing notifications
+	// @covers workspace-dashboard: Home overview section
+	test('a saved attachment is a notification that shows the file in its folder or opens it', async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		await chat(await createBot(mainWindow, 'Rook'));
+		const chatId = await frontHomeTabId(mainWindow);
+		const tab = mainWindow.locator(
+			`[data-terminay-home-tab-panel="${chatId}"]`,
+		);
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		const shots = path.join(testInfo.outputDir, 'preview-message-attachments');
+		const files = path.join(fakeRoot(tempDir), 'attachments');
+		await mkdir(files, { recursive: true });
+		await writeFile(path.join(files, 'rack.html'), '<h1>Rack</h1>');
+		await writeFile(
+			path.join(files, 'logs.zip'),
+			Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.alloc(64, 1)]),
+		);
+		await electronApp.evaluate(({ shell }) => {
+			const calls: string[][] = [];
+			(globalThis as { shellCalls?: string[][] }).shellCalls = calls;
+			shell.showItemInFolder = (target: string) => {
+				calls.push(['reveal', target]);
+			};
+			shell.openPath = async (target: string) => {
+				calls.push(['open', target]);
+				return '';
+			};
+		});
+		const shellCalls = () =>
+			electronApp.evaluate(
+				() => (globalThis as { shellCalls?: string[][] }).shellCalls ?? [],
+			);
+		const saveTo = (filePath: string | undefined) =>
+			electronApp.evaluate(({ dialog }, target) => {
+				dialog.showSaveDialog = (async () =>
+					target === undefined
+						? { canceled: true, filePath: '' }
+						: {
+								canceled: false,
+								filePath: target,
+							}) as typeof dialog.showSaveDialog;
+			}, filePath);
+		const bell = mainWindow.getByRole('button', { name: /^Notifications/ });
+		const menu = mainWindow.getByRole('menu', { name: 'Notifications' });
+		const count = mainWindow.locator('.notifications-count');
+		const savedRow = (name: string) =>
+			menu.locator(`[data-terminay-saved-file-notification="${name}"]`);
+
+		await send(tab, 'post-file:rack.html');
+		await send(tab, 'post-file:logs.zip');
+		const htmlChip = transcript.locator(
+			'[data-terminay-bot-file-chip="rack.html"]',
+		);
+		const zipChip = transcript.locator(
+			'[data-terminay-bot-file-chip="logs.zip"]',
+		);
+		await expect(htmlChip).toBeVisible({ timeout: 30_000 });
+		await expect(zipChip).toBeVisible({ timeout: 30_000 });
+		// Start from an empty list, so the count is the saved rows alone.
+		await bell.click();
+		const clearAll = menu.getByRole('button', { name: 'Clear all' });
+		if (await clearAll.count()) await clearAll.click();
+		await expect(count).toHaveCount(0);
+		await mainWindow.keyboard.press('Escape');
+		const countBefore = 0;
+
+		// Cancelling the save adds nothing.
+		await saveTo(undefined);
+		await htmlChip.locator('[data-terminay-bot-file-download]').click();
+		await expect(
+			htmlChip.locator('[data-terminay-bot-file-download]'),
+		).toBeEnabled();
+		await bell.click();
+		await expect(savedRow('rack.html')).toHaveCount(0);
+		await mainWindow.keyboard.press('Escape');
+
+		// A saved HTML file is a row counted in the header.
+		const savedHtml = path.join(tempDir, 'Downloads', 'rack.html');
+		await mkdir(path.dirname(savedHtml), { recursive: true });
+		await saveTo(savedHtml);
+		await htmlChip.locator('[data-terminay-bot-file-download]').click();
+		await expect(count).toHaveText(String(countBefore + 1));
+		await bell.click();
+		const row = savedRow('rack.html');
+		await expect(row).toContainText('File saved');
+		await expect(row).toContainText('rack.html');
+		await expect(row).toContainText('now');
+		await expect(row.locator('[data-terminay-saved-file-reveal]')).toHaveText(
+			/^Show in (Finder|Explorer|Files)$/,
+		);
+		await expect(row.locator('[data-terminay-saved-file-open]')).toHaveText(
+			'Open in browser',
+		);
+		await mkdir(shots, { recursive: true });
+		await mainWindow.screenshot({
+			path: path.join(shots, 'saved-file-notification.png'),
+		});
+
+		// Its actions reach the saved file through the host, never the page.
+		await row.locator('[data-terminay-saved-file-reveal]').click();
+		await expect.poll(shellCalls).toEqual([['reveal', savedHtml]]);
+		await row.locator('[data-terminay-saved-file-open]').click();
+		await expect.poll(shellCalls).toEqual([
+			['reveal', savedHtml],
+			['open', savedHtml],
+		]);
+
+		// A file moved away says so instead of opening something else.
+		await rename(savedHtml, `${savedHtml}.moved`);
+		await row.locator('[data-terminay-saved-file-reveal]').click();
+		await expect(row).toContainText('Moved or deleted');
+		expect(await shellCalls()).toHaveLength(2);
+		await mainWindow.keyboard.press('Escape');
+
+		// A zip can be shown in its folder but not opened.
+		await saveTo(path.join(tempDir, 'Downloads', 'logs.zip'));
+		await zipChip.click();
+		await expect(count).toHaveText(String(countBefore + 2));
+		await bell.click();
+		await expect(
+			savedRow('logs.zip').locator('[data-terminay-saved-file-reveal]'),
+		).toBeVisible();
+		await expect(
+			savedRow('logs.zip').locator('[data-terminay-saved-file-open]'),
+		).toHaveCount(0);
+
+		// Dismissing a row drops the count.
+		await savedRow('logs.zip')
+			.getByRole('button', { name: 'Dismiss logs.zip' })
+			.click();
+		await expect(savedRow('logs.zip')).toHaveCount(0);
+		await expect(count).toHaveText(String(countBefore + 1));
+		await mainWindow.keyboard.press('Escape');
+
+		// Home's Notifications widget shows the row and its actions.
+		await mainWindow.locator('[data-terminay-home-section-tab="home"]').click();
+		const widgetRow = frontHomeTab(mainWindow).locator(
+			'[data-terminay-home-saved-file="rack.html"]',
+		);
+		await expect(widgetRow).toBeVisible();
+		await expect(widgetRow).toContainText('File saved');
+
+		// Clear all takes saved rows with it.
+		await bell.click();
+		await menu.getByRole('button', { name: 'Clear all' }).click();
+		await expect(savedRow('rack.html')).toHaveCount(0);
+		await expect(widgetRow).toHaveCount(0);
 	});
 
 	// @covers bot-message-log: Inline video attachments

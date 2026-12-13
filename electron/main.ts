@@ -4714,8 +4714,6 @@ function createWindow(options?: {
 							launch.context,
 						);
 						return;
-					case 'os.reveal':
-						throw new Error('OS reveal requires a host-issued path token.');
 					case 'workspace.drag.start':
 						beginCanonicalProjectDrag(
 							window.webContents.id,

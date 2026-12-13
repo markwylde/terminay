@@ -173,3 +173,44 @@ test('a malformed pull request or issue tab id names nothing', () => {
 	assert.equal(parseHomeTabId(id.replace(/:7$/, ':7.5')), undefined);
 	assert.equal(parseHomeTabId(id.replace(/:7$/, '')), undefined);
 });
+
+// @covers workspace-dashboard: Home tab arrangement is per-device and remembered
+test("an attachment's preview tab belongs to Bots, is one tab per attachment, and is never restored", () => {
+	const descriptor = {
+		kind: 'bot-attachment',
+		serverId: 'local',
+		botId: 'abcdef123456',
+		attachmentId: '0123456789abcdef01234567',
+		name: 'xclio-rack-3d.html',
+		size: 522_000,
+	} as const;
+	const id = homeTabId(descriptor);
+	assert.equal(homeTabSection(descriptor), 'bots');
+	assert.equal(defaultHomeTabTitle(descriptor), 'xclio-rack-3d.html');
+	assert.equal(homeTabServerId(descriptor), 'local');
+	assert.equal(id.includes('xclio'), false, 'the name stays out of the id');
+	assert.deepEqual(parseHomeTabId(id), { ...descriptor, name: '', size: 0 });
+	assert.equal(homeTabId({ ...descriptor, name: 'other.html' }), id);
+
+	const bot = homeTabId({
+		kind: 'bot',
+		serverId: 'local',
+		botId: 'abcdef123456',
+	});
+	const restored = sanitizeHomeLayout({
+		grid: {
+			root: {
+				type: 'branch',
+				data: [{ type: 'leaf', data: { views: [id, bot], activeView: id } }],
+			},
+			height: 1,
+			width: 1,
+			orientation: 'HORIZONTAL',
+		},
+		panels: { [id]: { title: 'xclio-rack-3d.html' }, [bot]: { title: 'Bird' } },
+	});
+	assert.deepEqual(
+		Object.keys((restored?.panels as object | undefined) ?? {}),
+		[bot],
+	);
+});

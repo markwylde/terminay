@@ -83,6 +83,22 @@ test("rule 35 and the visual guide both allow a bot's cog menu and composer pape
 	assert.match(read('src/buttons.tsx'), /attach: \{ glyph: Paperclip/);
 });
 
+test("rule 35 and the visual guide both allow a message file chip's download arrow as a bare icon", () => {
+	const rule = rules.find((each) => each.number === 35);
+	assert.match(
+		rule.body,
+		/the download arrow at the end of a message's file chip, whose name opens the file's preview/,
+	);
+	const guide = read('kitchen-sink/public/guide.html');
+	const table = guide.slice(
+		guide.indexOf('Allow these exceptions and no others'),
+	);
+	assert.match(
+		table,
+		/A download arrow as a bare icon for Download<\/b><\/td><td[^>]*>The end of a message&#39;s file chip, rule 35</,
+	);
+});
+
 test("rule 50 and the visual guide both allow an approval request to take a terminal's bottom rows", () => {
 	const rule = rules.find((each) => each.number === 50);
 	assert.match(rule.body, /One thing may take rows: an agent asking permission in its own terminal/);

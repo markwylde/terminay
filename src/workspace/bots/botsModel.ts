@@ -779,6 +779,62 @@ export function attachmentView(
 	return isBotAudioMime(mime) ? 'audio' : 'file';
 }
 
+/** The file viewer's Preview kinds an attachment can open in a tab. */
+export type AttachmentPreviewKind = 'markdown' | 'image' | 'pdf' | 'html';
+
+const PREVIEW_EXTENSIONS: ReadonlyMap<string, AttachmentPreviewKind> = new Map([
+	['md', 'markdown'],
+	['markdown', 'markdown'],
+	['mdx', 'markdown'],
+	['svg', 'image'],
+	['pdf', 'pdf'],
+	['html', 'html'],
+	['htm', 'html'],
+	['xhtml', 'html'],
+]);
+
+/** An attachment's preview kind (ADR-0201): a sniffed raster image is an
+ * image whatever its name; any other attachment takes the kind its name's
+ * extension names, case ignored, from a closed list. The bytes are checked
+ * against it when the preview opens (`attachmentContentFits`). */
+export function attachmentPreviewKind(
+	name: string,
+	mime: string,
+): AttachmentPreviewKind | undefined {
+	if (isBotImageMime(mime)) return 'image';
+	if (isBotVideoMime(mime) || isBotAudioMime(mime)) return undefined;
+	// A leading dot names a hidden file, not an extension, as the host reads it.
+	const dot = name.lastIndexOf('.');
+	if (dot <= 0) return undefined;
+	return PREVIEW_EXTENSIONS.get(name.slice(dot + 1).toLowerCase());
+}
+
+/** Whether an attachment's bytes fit its preview kind: a PDF starts `%PDF-`,
+ * and Markdown, SVG and HTML are valid UTF-8. A sniffed raster image always
+ * fits. */
+export function attachmentContentFits(
+	kind: AttachmentPreviewKind,
+	mime: string,
+	bytes: Uint8Array,
+): boolean {
+	if (kind === 'image' && isBotImageMime(mime)) return true;
+	if (kind === 'pdf')
+		return (
+			bytes.length >= 5 &&
+			bytes[0] === 0x25 &&
+			bytes[1] === 0x50 &&
+			bytes[2] === 0x44 &&
+			bytes[3] === 0x46 &&
+			bytes[4] === 0x2d
+		);
+	try {
+		new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** "0:07", "3:04", "1:02:03": a player's time; "--:--" while unknown. */
 export function formatPlaybackTime(seconds: number | undefined): string {
 	if (seconds === undefined || !Number.isFinite(seconds) || seconds < 0)

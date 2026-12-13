@@ -58,6 +58,7 @@ import {
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { notificationHeadline } from './notificationText';
+import { SavedFileWidgetRow } from './SavedFileNotificationRow';
 import { workflowPullRequest } from './workflows/workflowPullRequestModel';
 import { homeWorkflowLabel } from './workflows/workflowsHomeModel';
 
@@ -893,6 +894,20 @@ export function NotificationsWidget({
 		<div className="home-widget__stack">
 			<ul className="home-widget__list">
 				{items.slice(0, 5).map((item) => {
+					if (item.savedFile !== undefined)
+						return (
+							<li
+								key={`saved-file:${item.savedFile.id}`}
+								className="home-notification"
+							>
+								<SavedFileWidgetRow
+									item={item}
+									notice={item.savedFile}
+									now={now}
+									onDismiss={actions.onDismissNotification}
+								/>
+							</li>
+						);
 					const state = terminalOverviewStateToAgentState(item.state);
 					const status: StatusName =
 						state === 'blocked' || state === 'waiting'

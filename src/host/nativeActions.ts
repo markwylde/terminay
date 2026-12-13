@@ -1,8 +1,8 @@
 import type {
 	TerminalPathQuoting,
-	TerminayHostClipboardSnapshot,
 	TerminayHostAction,
 	TerminayHostActionRequest,
+	TerminayHostClipboardSnapshot,
 	TerminayHostContext,
 	TerminayHostMenuAccelerator,
 } from '@terminay/protocol';
@@ -275,6 +275,23 @@ export async function saveDownload(input: {
 	readonly filename: string;
 	readonly chunks: () => AsyncIterable<Uint8Array>;
 }): Promise<boolean> {
+	return (await saveKeptDownload({ ...input, keep: false })).saved;
+}
+
+export type KeptDownload = Readonly<
+	{ saved: false } | { saved: true; token?: string }
+>;
+
+/**
+ * `saveDownload` that, with `keep`, asks the Desktop host for a saved-file
+ * token on commit (ADR-0202): the only handle by which the renderer may later
+ * reveal, open or release the file. A browser download never has one.
+ */
+export async function saveKeptDownload(input: {
+	readonly filename: string;
+	readonly chunks: () => AsyncIterable<Uint8Array>;
+	readonly keep: boolean;
+}): Promise<KeptDownload> {
 	const filename = safeSaveFilename(input.filename);
 	const host = bridge();
 	if (host === undefined) {
@@ -289,14 +306,14 @@ export async function saveDownload(input: {
 		anchor.click();
 		anchor.remove();
 		window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-		return true;
+		return { saved: true };
 	}
 	const response = await request({ type: 'file.save.open', filename });
 	const opened = response.handled
 		? (response.result as { canceled?: boolean; token?: string } | undefined)
 		: undefined;
 	if (opened?.canceled !== false || typeof opened.token !== 'string')
-		return false;
+		return { saved: false };
 	const token = opened.token;
 	const iterator = input.chunks()[Symbol.asyncIterator]();
 	try {
@@ -310,8 +327,17 @@ export async function saveDownload(input: {
 					bytesBase64: base64(next.value.subarray(at, at + SAVE_CHUNK_BYTES)),
 				});
 		}
-		await request({ type: 'file.save.close', token, commit: true });
-		return true;
+		const closed = await request(
+			input.keep
+				? { type: 'file.save.close', token, commit: true, keep: true }
+				: { type: 'file.save.close', token, commit: true },
+		);
+		const kept = closed.handled
+			? (closed.result as { token?: unknown } | undefined)?.token
+			: undefined;
+		return typeof kept === 'string'
+			? { saved: true, token: kept }
+			: { saved: true };
 	} catch (error) {
 		await Promise.resolve(iterator.return?.()).catch(() => undefined);
 		await request({ type: 'file.save.close', token, commit: false }).catch(
@@ -626,3 +652,27 @@ export function desktopClipboardSharing(): DesktopClipboardSharing | undefined {
 		},
 	};
 }
+
+/** Saved-file actions (ADR-0202). Each resolves whether the host acted; a
+ * refusal never says why, so the caller cannot learn anything about a path. */
+async function savedFileAction(
+	type: 'os.reveal' | 'os.open-saved' | 'os.release-saved',
+	token: string,
+): Promise<boolean> {
+	try {
+		const response = await request({ type, token });
+		return (
+			response.handled &&
+			(response.result as { ok?: unknown } | undefined)?.ok === true
+		);
+	} catch {
+		return false;
+	}
+}
+
+export const revealSavedFile = (token: string): Promise<boolean> =>
+	savedFileAction('os.reveal', token);
+export const openSavedFile = (token: string): Promise<boolean> =>
+	savedFileAction('os.open-saved', token);
+export const releaseSavedFile = (token: string): Promise<boolean> =>
+	savedFileAction('os.release-saved', token);
