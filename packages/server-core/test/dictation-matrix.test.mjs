@@ -282,6 +282,7 @@ test('custom dictation cancelled during final authorization never inserts text',
 	assert.deepEqual(inserted, []);
 });
 
+// @covers dictation: Transcript is inserted as one line
 test("dictation collapses provider line breaks and tabs so it never presses Enter mid-transcript", async () => {
 	const inserted = [];
 	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
@@ -303,6 +304,7 @@ test("dictation collapses provider line breaks and tabs so it never presses Ente
 	for (const value of inserted) assert.doesNotMatch(value.replace(/\n$/, ""), /[\r\n\t]/);
 });
 
+// @covers dictation: Transcript is inserted as one line
 test("dictation transcripts stay on one line for every line break, tab and wrapper", async (t) => {
 	const inserted = [];
 	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
