@@ -105,7 +105,12 @@ test('input overflow is visible and pauses typing without replacing the output s
 	try {
 		await input.press('a');
 		await expect.poll(() => handoff.heldInputs(sessionId)).toBe(1);
-		await mainWindow.keyboard.insertText('x'.repeat(64 * 1024));
+		// One input larger than a chunk is delivered as a paste, not refused, so
+		// fill the 64 KiB keyboard bound with several chunk-sized inputs behind
+		// the held one.
+		for (let filled = 0; filled < 64 * 1024; filled += 16 * 1024) {
+			await mainWindow.keyboard.insertText('x'.repeat(16 * 1024));
+		}
 		await expect(panel.locator('.terminal-input-notice')).toContainText('Input paused');
 		await expect(panel.locator('.terminal-panel-connection-error')).toHaveCount(0);
 		await handoff.releaseInput(sessionId);
