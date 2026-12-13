@@ -12,6 +12,7 @@ import {
 	encodeFrame,
 	type JsonValue,
 	negotiateVersion,
+	ProtocolException,
 	protocolError,
 	QUERY_RESULT_BODY_CAPABILITY,
 	type QueryEnvelope,
@@ -294,6 +295,9 @@ export class ServerConnection implements ServerConnectionLike {
 				this.noteInboundFrame();
 				if (this.currentState === 'handshaking') {
 					await this.process(frame);
+					// A refused hello closed the connection: read nothing behind it, and
+					// do not let a transport that failed meanwhile reject start().
+					if (this.closeTask !== undefined) break;
 					continue;
 				}
 				const task = this.process(frame).catch(() => undefined);
@@ -312,7 +316,9 @@ export class ServerConnection implements ServerConnectionLike {
 				}
 			}
 		} finally {
-			const disconnected = this.currentState !== 'closing';
+			// A connection that began closing itself (a refused hello, a failed
+			// authentication) has already reported its close; it did not disconnect.
+			const disconnected = this.closeTask === undefined;
 			if (disconnected) {
 				const reason = {
 					code: 'unavailable' as const,
@@ -323,7 +329,7 @@ export class ServerConnection implements ServerConnectionLike {
 			}
 			this.clearPendingFeatures();
 			await Promise.all([...inFlight]);
-			if (disconnected && this.currentState !== 'closing') {
+			if (disconnected && this.closeTask === undefined) {
 				this.cleanupConnection();
 				this.currentState = 'closed';
 				this.reportDeliveryDiagnostic({
@@ -460,12 +466,22 @@ export class ServerConnection implements ServerConnectionLike {
 			auth = authError();
 		}
 		if ('code' in auth) {
-			await this.send({ type: 'error', error: auth });
+			try {
+				await this.send({ type: 'error', error: auth });
+			} catch {
+				/* the peer left before the refusal was written; close regardless */
+			}
 			await this.close(auth);
 			return;
 		}
 		validateIdentity(auth.clientId, auth.authScope);
-		const version = negotiateVersion(hello.protocolMin, hello.protocolMax);
+		let version: number;
+		try {
+			version = negotiateVersion(hello.protocolMin, hello.protocolMax);
+		} catch (cause) {
+			await this.refuseHello(hello, cause);
+			return;
+		}
 		this.clientCapabilities.clear();
 		for (const capability of hello.capabilities)
 			this.clientCapabilities.add(capability);
@@ -503,6 +519,44 @@ export class ServerConnection implements ServerConnectionLike {
 		// Capabilities are only known once the hello is processed, so the silence
 		// deadline for a heartbeat client starts here rather than on its own frame.
 		this.noteInboundFrame();
+	}
+
+	/**
+	 * Answer a hello whose protocol range cannot be negotiated, then close.
+	 *
+	 * A client that hears nothing cannot tell an incompatible server from an
+	 * unreachable one, and an open socket per retry leaks. A range that does not
+	 * overlap gets `incompatible_version` so the client can say which side to
+	 * upgrade; an inverted range is answered like any other invalid frame. The
+	 * peer may already be gone, so a failed reply still closes the connection.
+	 */
+	private async refuseHello(hello: ClientHello, cause: unknown): Promise<void> {
+		if (!(cause instanceof ProtocolException)) throw cause;
+		const { supportedMin, supportedMax } = cause;
+		const incompatible =
+			cause.code === 'incompatible' &&
+			supportedMin !== undefined &&
+			supportedMax !== undefined;
+		const error = incompatible
+			? protocolError('incompatible', cause.message, { supportedMin, supportedMax })
+			: protocolError(cause.code, cause.message);
+		try {
+			await this.send(
+				incompatible
+					? {
+							type: 'incompatible_version',
+							supportedMin,
+							supportedMax,
+							requestedMin: hello.protocolMin,
+							requestedMax: hello.protocolMax,
+							error,
+						}
+					: { type: 'error', error },
+			);
+		} catch {
+			/* the peer left before the refusal was written; close regardless */
+		}
+		await this.close(error);
 	}
 
 	/**
