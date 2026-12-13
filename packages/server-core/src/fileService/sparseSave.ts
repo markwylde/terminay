@@ -3,6 +3,7 @@ import { lstat, open, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
 	applyPermissionBits,
+	keptPermissionBits,
 	TEMPORARY_FILE_MODE,
 } from './atomicFileWrite.js';
 import { FileServiceError } from './types.js';
@@ -38,6 +39,7 @@ export interface SparseFileSaveResult {
 
 interface FileStats {
 	readonly dev: number;
+	readonly gid: number;
 	readonly ino: number;
 	readonly mode: number;
 	readonly mtimeMs: number;
@@ -196,7 +198,14 @@ export async function saveSparseFile(
 			}
 		}
 		await copyRange(scoped.stats.size);
-		await applyPermissionBits(target, scoped.stats.mode);
+		await applyPermissionBits(
+			target,
+			keptPermissionBits(
+				scoped.stats.mode,
+				scoped.stats.gid,
+				(await target.stat()).gid,
+			),
+		);
 		await target.sync();
 		await target.close();
 		destination = null;

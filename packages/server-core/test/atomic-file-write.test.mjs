@@ -5,6 +5,7 @@ import { readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atomicTemporaryPath, saveSparseFile, writeFileAtomically } from "../dist/index.js";
+import { applyPermissionBits, keptPermissionBits } from "../dist/fileService/atomicFileWrite.js";
 
 // Issue #1029 / ADR-0204. Modes are POSIX; Windows has only a read-only bit.
 const posix = { skip: process.platform === "win32" ? "POSIX file modes" : false };
@@ -61,7 +62,7 @@ test("a 255-byte name is created and replaced; the temporary name never depends 
   assert.match(path.basename(temporary), /^\.terminay-[0-9a-f]{24}\.tmp$/);
 });
 
-// @covers file-viewer: Saving keeps the file's mode
+// @covers file-viewer: A save never widens who can read the file
 test("the temporary file of an existing target is owner-only while it is written", posix, async (t) => {
   const root = await folder(t);
   const target = path.join(root, "shared.txt");
@@ -122,4 +123,21 @@ test("a sparse save keeps a group-writable file's mode past the umask", posix, a
   assert.equal(await readFile(target, "utf8"), "one TWO three\n");
   assert.equal((await modeOf(target)).toString(8), "664");
   assert.deepEqual(await readdir(root), ["notes.txt"]);
+});
+
+// @covers file-viewer: A save never widens who can read the file
+test("a replacement in another group gives that group no more than the old file gave others", () => {
+  assert.equal(keptPermissionBits(0o100755, 20, 20).toString(8), "755");
+  assert.equal(keptPermissionBits(0o4755, 20, 20).toString(8), "755");
+  // alice:finance 0640 saved by bob:staff: staff could not read it before.
+  assert.equal(keptPermissionBits(0o640, 20, 50).toString(8), "600");
+  assert.equal(keptPermissionBits(0o664, 20, 50).toString(8), "644");
+  assert.equal(keptPermissionBits(0o775, 20, 50).toString(8), "755");
+  assert.equal(keptPermissionBits(0o604, 20, 50).toString(8), "604");
+});
+
+test("a filesystem that refuses the mode keeps its own; other chmod errors fail", async () => {
+  const refusing = (code) => ({ chmod: async () => { throw Object.assign(new Error(code), { code }); } });
+  for (const code of ["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS"]) await applyPermissionBits(refusing(code), 0o600);
+  await assert.rejects(applyPermissionBits(refusing("EIO"), 0o600), { code: "EIO" });
 });

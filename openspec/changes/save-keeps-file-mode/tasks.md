@@ -22,3 +22,9 @@
 - [x] 4.2 Add `scripts/file-save-keeps-mode.test.mjs` to `test:scripts:built` in `package.json`. Verified by `scripts/script-test-reachability.test.mjs`.
 - [x] 4.3 Tag tests with `// @covers file-viewer: Saving keeps the file's mode` and `// @covers file-explorer-and-folder-tabs: Creating a file works for every name and gets the default mode`. Verified by `node scripts/spec-coverage.mjs`.
 - [ ] 4.4 Build workspace dependencies, then run lint, typecheck, the server-core and standalone server suites, `scripts/file-save-keeps-mode.test.mjs`, `scripts/task16-embedded-file-mutations.test.mjs`, `scripts/security-privilege-boundary.test.mjs`, `scripts/file-viewer-performant.test.mjs`, and `openspec validate save-keeps-file-mode --strict`. Verified by all passing.
+
+## 5. Review follow-ups
+
+- [x] 5.1 Cap group bits at the old other bits when the replacement's group differs (`keptPermissionBits`), in the helper and the sparse save. Verified by `atomic-file-write.test.mjs`.
+- [x] 5.2 Treat `EPERM` from `fchmod` of a just-created temporary file as a filesystem that cannot hold the mode (FAT/exFAT), so those saves keep working. Verified by `atomic-file-write.test.mjs`.
+- [x] 5.3 State in ADR-0204 that Desktop's streamed host save is outside the decision. Verified by `openspec validate save-keeps-file-mode --strict`.

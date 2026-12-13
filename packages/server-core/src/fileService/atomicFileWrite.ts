@@ -9,8 +9,10 @@ const PERMISSION_BITS = 0o777;
 const NEW_FILE_MODE = 0o666;
 /** An unfinished replacement is readable and writable by its owner only. */
 export const TEMPORARY_FILE_MODE = 0o600;
-/** `chmod` errors from a filesystem that cannot hold POSIX modes at all. */
-const MODE_UNSUPPORTED = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS']);
+/** `chmod` errors from a filesystem that cannot hold the mode asked for. On a
+ * file this process has just created, EPERM means exactly that: FAT and exFAT
+ * refuse any mode their mount options do not allow. */
+const MODE_UNSUPPORTED = new Set(['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EPERM']);
 
 export interface AtomicFileWriteOptions {
 	readonly signal?: AbortSignal | undefined;
@@ -45,22 +47,28 @@ export async function writeFileAtomically(
 ): Promise<void> {
 	const { signal } = options;
 	signal?.throwIfAborted();
-	const existingMode = await permissionBitsOf(destination);
-	const finalMode =
-		options.mode === undefined ? existingMode : options.mode & PERMISSION_BITS;
+	const existing = await existingFileOf(destination);
+	const fixedMode =
+		options.mode === undefined ? undefined : options.mode & PERMISSION_BITS;
+	const keepsMode = fixedMode !== undefined || existing !== undefined;
 	const temporary = atomicTemporaryPath(destination);
 	// A new file with no fixed mode is created as any new file is: its
 	// temporary file already has its final, umask-filtered permissions.
 	const handle = await open(
 		temporary,
 		'wx',
-		finalMode === undefined ? NEW_FILE_MODE : TEMPORARY_FILE_MODE,
+		keepsMode ? TEMPORARY_FILE_MODE : NEW_FILE_MODE,
 	);
 	let pending: typeof handle | undefined = handle;
 	try {
 		signal?.throwIfAborted();
 		await handle.writeFile(bytes);
-		if (finalMode !== undefined) await applyPermissionBits(handle, finalMode);
+		if (fixedMode !== undefined) await applyPermissionBits(handle, fixedMode);
+		else if (existing !== undefined)
+			await applyPermissionBits(
+				handle,
+				keptPermissionBits(existing.mode, existing.gid, (await handle.stat()).gid),
+			);
 		await handle.sync();
 		pending = undefined;
 		await handle.close();
@@ -74,10 +82,12 @@ export async function writeFileAtomically(
 	}
 }
 
-/** The destination's permission bits, or undefined when it does not exist.
+/** The destination's mode and group, or undefined when it does not exist.
  * Any other stat failure, and a destination that is not a regular file, fail
  * before anything is written. */
-async function permissionBitsOf(path: string): Promise<number | undefined> {
+async function existingFileOf(
+	path: string,
+): Promise<{ readonly mode: number; readonly gid: number } | undefined> {
 	let stats: Awaited<ReturnType<typeof stat>>;
 	try {
 		stats = await stat(path);
@@ -93,7 +103,25 @@ async function permissionBitsOf(path: string): Promise<number | undefined> {
 			{ code: stats.isDirectory() ? 'EISDIR' : 'EINVAL', path },
 		);
 	}
-	return Number(stats.mode) & PERMISSION_BITS;
+	return { mode: Number(stats.mode), gid: Number(stats.gid) };
+}
+
+/**
+ * The permission bits a replacement of a file with `mode` and group `gid` gets
+ * when the replacement's group is `newGid`. The replacement is a new file
+ * owned by this process's user and group. When that group differs, its
+ * members are people the old file gave only the "other" bits, so the group
+ * bits are capped at those; no one gains access by the save (ADR-0204).
+ */
+export function keptPermissionBits(
+	mode: number,
+	gid: number,
+	newGid: number,
+): number {
+	const bits = mode & PERMISSION_BITS;
+	if (gid === newGid) return bits;
+	const other = bits & 0o007;
+	return (bits & 0o707) | (bits & (other << 3));
 }
 
 /** Give an open file exactly `mode`'s permission bits, past the umask. A

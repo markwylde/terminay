@@ -200,6 +200,7 @@ declare module 'node:fs/promises' {
 		readonly nlink: number;
 		readonly size: number;
 		readonly uid: number;
+		readonly gid: number;
 		readonly mode: number;
 		readonly mtimeMs: number;
 		readonly birthtimeMs: number;
@@ -223,6 +224,7 @@ declare module 'node:fs/promises' {
 		): Promise<{ readonly bytesWritten: number }>;
 		writeFile(data: Uint8Array | string): Promise<void>;
 		chmod(mode: number): Promise<void>;
+		stat(): Promise<Stats>;
 		sync(): Promise<void>;
 		close(): Promise<void>;
 	}

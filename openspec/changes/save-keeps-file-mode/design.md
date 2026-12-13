@@ -35,7 +35,8 @@ All of this runs in privileged server or Electron main code; the renderer never 
    - Existing target: `stat` it first. The temporary file is created `wx` with mode 0600, written, then given `target.mode & 0o777` with `FileHandle.chmod` before it is closed and renamed. The content is owner-only while incomplete, and the final bits are exact because `fchmod` ignores the umask. setuid, setgid and sticky bits are dropped: the kernel clears setuid/setgid when an unprivileged process writes a file, and an in-place edit would lose them the same way.
    - Missing target: created `wx` with 0666, which the umask filters, like any new file. A new file's final permissions are the same as its temporary file's, so nothing is exposed.
    - A caller may pass `mode` to fix the final permissions whatever the target had. The bundle export passes 0600, keeping the protection it has today for plain-text item content (server-import-export, "Secrets and literal content").
-   - `chmod` errors other than `ENOTSUP`, `EOPNOTSUPP` and `ENOSYS` fail the save. `EPERM` is not ignored: on a file this process just created it means a policy denial, and ADR-0150 classifies it as a permission failure.
+   - The replacement is a new inode owned by the server's user and group. When its group differs from the target's, the group bits are capped at the target's other bits (`keptPermissionBits`): members of the new group were "other" to the old file, so a save never lets them read what they could not. Owner bits go to the server's user, who could already write the file.
+   - `fchmod` errors `EPERM`, `ENOTSUP`, `EOPNOTSUPP` and `ENOSYS` leave the filesystem's own mode; any other error fails the save. On a file this process has just created, `EPERM` comes from a filesystem that cannot hold that mode: FAT and exFAT mounts refuse any chmod their `fmask` does not allow, and before this change such saves succeeded because a create mode is silently ignored there.
    Alternatives: create the temporary file with the target's mode (exposes partial content to the group, and the umask filters it); `chmod` after the rename (the visible file has the wrong mode for a moment). Rejected.
 
 4. **Failures.** A `stat` error other than `ENOENT` fails the write before anything is created. A target that is not a regular file fails before writing (`EISDIR` for a directory). The temporary file is removed only if this call created it, after its handle is closed (Windows cannot remove an open file), so an `EEXIST` never removes someone else's file. The signal is checked before the write and before the rename, never after the rename: once the file is replaced, the write has happened and reports success.
@@ -44,9 +45,9 @@ All of this runs in privileged server or Electron main code; the renderer never 
 
 6. **Links.** The helper `stat`s, so it follows links. Session saves and creates pass the canonical target (the resolver resolves links before the write, per "Saving through a symbolic link keeps the link"), so there is no link to follow. A Desktop dialog destination that is a link is replaced by a regular file, as before, now with the link target's mode.
 
-7. **Desktop single-payload saves use the helper.** `savePreviewDownload` and `saveImportExportBundle` lose their name-derived temporary names; the bundle passes `mode: 0o600`.
+7. **Desktop single-payload saves use the helper.** `savePreviewDownload` and `saveImportExportBundle` lose their name-derived temporary names; the bundle passes `mode: 0o600`. A new preview download gets new-file permissions (0644 under umask 022) instead of 0600, as a browser download and the streamed host save already do; a download that replaces a file keeps that file's mode.
 
-8. **Sparse save** keeps its own streaming loop and temporary name, creates the temporary file 0600 and applies `scoped.stats.mode & 0o777` with `FileHandle.chmod` before its `sync`. Nothing else in it changes, to stay clear of issue #1030.
+8. **Sparse save** keeps its own streaming loop and temporary name, creates the temporary file 0600 and applies the same kept bits (`keptPermissionBits`) with `FileHandle.chmod` before its `sync`. Nothing else in it changes, to stay clear of issue #1030.
 
 ## Risks / Trade-offs
 

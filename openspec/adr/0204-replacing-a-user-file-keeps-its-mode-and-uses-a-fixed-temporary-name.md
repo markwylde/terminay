@@ -9,9 +9,10 @@ Every write that replaces or creates a file the user owns — an editor save, a 
 
 ## Decision
 
-1. **One helper for whole-file writes.** A write that atomically replaces or creates a user's file from bytes in memory goes through `writeFileAtomically` in `@terminay/server-core`. Hosts do not write their own temporary-then-rename. A writer that streams into its own handle (the sparse save, the streamed host save of ADR-0130) follows points 2 and 3 itself.
+1. **One helper for whole-file writes.** A write that atomically replaces or creates a user's file from bytes in memory goes through `writeFileAtomically` in `@terminay/server-core`. Hosts do not write their own temporary-then-rename. The sparse save streams into its own handle and follows points 2 and 3 itself.
 2. **Fixed-length temporary name** in the target's directory, never derived from the target's name.
-3. **The replacement keeps the target's permission bits** (`mode & 0o777`). The temporary file of an existing target is written owner-only and given those bits with `fchmod` before the rename, so the umask cannot clear them and partial content is never readable by more people than the finished file. setuid, setgid and sticky bits are not carried. A new file gets the default permissions for the server's user (0666 filtered by the umask). A caller may fix the mode instead, for a file that must stay private.
+3. **The replacement keeps the target's permission bits** (`mode & 0o777`). The temporary file of an existing target is written owner-only and given those bits with `fchmod` before the rename, so the umask cannot clear them and partial content is never readable by more people than the finished file. setuid, setgid and sticky bits are not carried. The replacement is a new file owned by the writing process's user and group; when that group differs from the target's, the group bits are capped at the target's other bits, so a save never opens the content to a group that could not read it. A filesystem that refuses the mode (EPERM, ENOTSUP, EOPNOTSUPP or ENOSYS from `fchmod`, as FAT and exFAT do) keeps its own. A new file gets the default permissions for the server's user (0666 filtered by the umask). A caller may fix the mode instead, for a file that must stay private.
+4. **Desktop's streamed host save (ADR-0130) is outside this decision.** It writes a download the user placed through a save dialog; like a browser download, the result has new-file permissions even when it replaces a file. It already has a fixed-length temporary name.
 
 ## Alternatives rejected
 
