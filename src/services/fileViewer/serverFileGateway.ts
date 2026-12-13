@@ -127,12 +127,18 @@ export function createServerFileGateway(options: Readonly<{
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
       const session = await options.client.openFile(relative(path), options.projectId)
       throwIfRefused(await options.client.editSession(session.sessionId, withByteOrderMark(payload.text, payload.byteOrderMark)))
-      const saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
-      if (isRefused(saved)) {
-        // The panel keeps the draft and sends it whole with the next save, so the
-        // shared server session drops it rather than holding a refused draft.
-        await options.client.reloadSession(session.sessionId).catch(() => undefined)
+      // The panel keeps the draft and sends it whole with the next save, so the
+      // shared server session drops a draft it could not save, refused or
+      // failed: a draft left there could never be evicted (ADR-0205).
+      const dropDraft = () => options.client.reloadSession(session.sessionId).catch(() => undefined)
+      let saved: Awaited<ReturnType<typeof options.client.saveSession>>
+      try {
+        saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
+      } catch (error) {
+        await dropDraft()
+        throw error
       }
+      if (isRefused(saved)) await dropDraft()
       throwIfRefused(saved)
       return this.getFileInfo(path)
     },

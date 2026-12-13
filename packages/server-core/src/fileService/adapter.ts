@@ -183,6 +183,9 @@ export class ServerFileAdapter {
 	private readonly options: FileAdapterOptions;
 	private readonly sessions = new Map<string, SessionRecord>();
 	private readonly sessionsByPath = new Map<string, string>();
+	/** Releases per project, so an open that resolved across a release of
+	 * its project registers nothing (ADR-0205). */
+	private readonly projectReleases = new Map<string, number>();
 	private readonly maxSessions: number;
 	private readonly maxDraftBytes: number | undefined;
 	private readonly maxRangeBytes: number | undefined;
@@ -223,6 +226,7 @@ export class ServerFileAdapter {
 			'read',
 		);
 		const relativePath = normalizeRelative(request.path);
+		const releases = this.projectReleases.get(projectId) ?? 0;
 		// The project is authorized above. A folder only chooses which of the
 		// project's roots the file is opened in; the server resolves it.
 		const context =
@@ -245,16 +249,11 @@ export class ServerFileAdapter {
 					existing.folderId === request.folderId ? context : undefined,
 				);
 				existing.openedAs.add(openedAsKey(request.folderId, relativePath));
+				this.touch(existing);
 				return this.openResult(existing);
 			}
 			this.sessionsByPath.delete(pathKey);
 		}
-		if (this.sessions.size >= this.maxSessions)
-			throw new FileServiceError(
-				'draft_too_large',
-				'file session limit reached',
-				{ max: this.maxSessions },
-			);
 		const metadata =
 			context.storage.stat === undefined
 				? undefined
@@ -268,6 +267,19 @@ export class ServerFileAdapter {
 				? {}
 				: { maxRangeBytes: this.maxRangeBytes }),
 		};
+		// The project was released while this open resolved: its context is gone.
+		if ((this.projectReleases.get(projectId) ?? 0) !== releases)
+			throw new FileServiceError('path_missing', 'file project was released');
+		// Another open of the same file finished first: share its session.
+		const concurrent = this.sessions.get(this.sessionsByPath.get(pathKey) ?? '');
+		if (concurrent !== undefined) {
+			concurrent.openedAs.add(openedAsKey(request.folderId, relativePath));
+			this.touch(concurrent);
+			return this.openResult(concurrent);
+		}
+		// The slot is taken only after the last await, so concurrent opens never
+		// overshoot the limit.
+		if (this.sessions.size >= this.maxSessions) this.evictIdleSession();
 		const session = new FileSession(
 			canonicalPath,
 			context.storage,
@@ -415,6 +427,23 @@ export class ServerFileAdapter {
 		});
 	}
 
+	/**
+	 * End every file session of a released project, folder sessions and unsaved
+	 * drafts included (ADR-0205). A disposed session refuses every operation,
+	 * so a save already in flight cannot write through the released project.
+	 */
+	releaseProject(projectId: string): void {
+		this.projectReleases.set(
+			projectId,
+			(this.projectReleases.get(projectId) ?? 0) + 1,
+		);
+		for (const record of [...this.sessions.values()]) {
+			if (record.projectId !== projectId) continue;
+			record.session.dispose();
+			this.remove(record);
+		}
+	}
+
 	/** Client disconnects do not discard server-owned dirty drafts. */
 	disconnect(): readonly FileOpenResult[] {
 		return [...this.sessions.values()].map((record) => this.openResult(record));
@@ -550,6 +579,7 @@ export class ServerFileAdapter {
 			});
 		this.requireProject(request.authorization, record.projectId, required);
 		this.requireSession(request.authorization, record, request.sessionId);
+		this.touch(record);
 		return record;
 	}
 
@@ -624,11 +654,37 @@ export class ServerFileAdapter {
 		return generated;
 	}
 
+	/** Keep the session map in use order: the oldest entry is the least
+	 * recently used session. */
+	private touch(record: SessionRecord): void {
+		this.sessions.delete(record.sessionId);
+		this.sessions.set(record.sessionId, record);
+	}
+
+	/**
+	 * Free one slot by ending the least recently used session without an
+	 * unsaved draft (ADR-0205). Only when every session holds a draft is the
+	 * open refused. A save in flight keeps its session dirty until it lands.
+	 */
+	private evictIdleSession(): void {
+		for (const record of this.sessions.values()) {
+			if (record.session.dirty) continue;
+			if (!record.session.close().ok) continue;
+			this.remove(record);
+			return;
+		}
+		throw new FileServiceError(
+			'draft_too_large',
+			'file session limit reached',
+			{ max: this.maxSessions },
+		);
+	}
+
 	private remove(record: SessionRecord): void {
 		this.sessions.delete(record.sessionId);
-		this.sessionsByPath.delete(
-			`${record.projectId}\u0000${record.canonicalPath}`,
-		);
+		const pathKey = `${record.projectId}\u0000${record.canonicalPath}`;
+		if (this.sessionsByPath.get(pathKey) === record.sessionId)
+			this.sessionsByPath.delete(pathKey);
 	}
 
 	private openRequest(request: QueryRequest): FileOpenRequest {

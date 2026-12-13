@@ -436,6 +436,9 @@ export class FileSession {
 		let metadata: FileMetadata | undefined;
 		if (this.storage.stat !== undefined)
 			metadata = await this.storage.stat(this.canonicalPath);
+		// Closed or disposed while the stat was pending: stay closed (ADR-0205).
+		const stillOpen = this.ensureOpen();
+		if (!stillOpen.ok) return stillOpen;
 		this.diskBytes = undefined;
 		this.draftBytes = undefined;
 		this.sizeValue = undefined;
@@ -633,8 +636,14 @@ export class FileSession {
 				}),
 			};
 		}
+		// Disposed with its project while the bytes were written: the session
+		// stays closed and touches its storage no more (ADR-0205).
+		const stillOpen = this.ensureOpen();
+		if (!stillOpen.ok) return stillOpen;
 		this.diskRevisionValue += 1;
-		this.diskBytes = bytes;
+		// A clean session keeps no file content (ADR-0205): the next read that
+		// needs the whole file reads the disk.
+		this.diskBytes = undefined;
 		this.sizeValue = bytes.byteLength;
 		this.clearHostMetadata();
 		// Record what this save left on disk, so neither the next save nor this
@@ -642,7 +651,10 @@ export class FileSession {
 		// landed: a failed restat keeps the size and drops the rest.
 		if (this.storage.stat !== undefined) {
 			try {
-				this.setDiskMetadata(await this.storage.stat(this.canonicalPath));
+				const written = await this.storage.stat(this.canonicalPath);
+				const reopened = this.ensureOpen();
+				if (!reopened.ok) return reopened;
+				this.setDiskMetadata(written);
 			} catch {
 				// Only the size is known, so the next save that declares no base
 				// fails closed instead of trusting a same-size rewrite.
@@ -749,6 +761,19 @@ export class FileSession {
 		this.diskBytes = undefined;
 		this.draftBytes = undefined;
 		return { ok: true, value: this.snapshot() };
+	}
+
+	/**
+	 * End the session even with an unsaved draft, which is discarded. Its
+	 * project was released (ADR-0205); an operation in flight sees the session
+	 * closed and writes nothing.
+	 */
+	dispose(): void {
+		this.watchStateValue = 'closed';
+		this.dirtyValue = false;
+		this.conflictValue = false;
+		this.diskBytes = undefined;
+		this.draftBytes = undefined;
 	}
 
 	private ensureOpen(): FileMutationResult<FileSessionState> {

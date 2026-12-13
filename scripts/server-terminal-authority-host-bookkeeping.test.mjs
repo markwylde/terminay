@@ -1152,6 +1152,7 @@ test('desktop folder size refuses a path through an escaping symlink and sizes c
 	}
 });
 
+// @covers server-owned-workspace-state: Closing a project releases its server-held resources
 test('closing a project releases every per-project map, binding, and watch the host holds', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-close-project-release-'));
 	await writeFile(join(root, 'README.md'), '# Release\n');
@@ -1191,8 +1192,14 @@ test('closing a project releases every per-project map, binding, and watch the h
 		await workspace.createProject({ projectId, viewId, root });
 		await files.listFolder('.', projectId);
 		assert.notEqual(authority.git.getBinding(projectId), undefined);
+		await writeFile(join(root, 'notes.txt'), 'kept\n');
+		const fileSession = await files.openFile('notes.txt', projectId);
+		await files.readSessionRange(fileSession.sessionId, 0, 4);
 
 		await workspace.closeProject(projectId);
+		// The closed project's file session ended with it (ADR-0205).
+		await assert.rejects(files.readSessionRange(fileSession.sessionId, 0, 4));
+		assert.equal(authority.fileSessionAdapter.size, 0, 'no file session outlives its project');
 
 		for (const map of [
 			'fileCatalogProjects',

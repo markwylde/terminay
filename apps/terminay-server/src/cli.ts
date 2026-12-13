@@ -1912,6 +1912,8 @@ function createDefaultProjectFileServices(
 		observations,
 		releaseProject: (projectId) => {
 			mdxRuntime.disposeProject(projectId);
+			// Its file sessions end with it (ADR-0205), before its context goes.
+			session.releaseProject(projectId);
 			sessionProjects.delete(projectId);
 			contentProjects.delete(projectId);
 			catalogProjects.delete(projectId);

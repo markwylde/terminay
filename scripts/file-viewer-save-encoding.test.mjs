@@ -395,3 +395,23 @@ test('a file with no server capabilities and no known mtime is still shown as HE
 	assert.equal(shown.viewerCapabilities.previewKind, 'hex');
 	assert.equal(presentFileInfo(bare, undecodableTextRecord(bare)).isBinary, false);
 });
+
+// @covers file-viewer: Idle file sessions do not limit saves
+test('a Text save that fails with an error leaves no draft in the server session', async () => {
+	const file = `${PROJECT_ROOT}/notes.txt`;
+	const server = inMemoryServer(ascii('before\n'));
+	const reloaded = [];
+	server.client.reloadSession = async (sessionId) => {
+		reloaded.push(sessionId);
+		return { ok: true, value: {} };
+	};
+	server.client.saveSession = async () => {
+		throw new Error('EACCES: permission denied');
+	};
+	await assert.rejects(
+		server.gateway.saveFile(file, { kind: 'text', text: 'after\n', byteOrderMark: false }),
+		/EACCES/,
+	);
+	assert.deepEqual(reloaded, ['session:notes.txt'], 'the failed draft was dropped from the server session');
+	assert.equal(hex(server.disk), hex(ascii('before\n')));
+});
