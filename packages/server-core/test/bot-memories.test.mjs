@@ -534,3 +534,54 @@ test('reconciliation never indexes a created memory before its text is written (
 	await reconciling;
 	assert.equal(index(helper), '- [Cee](c.md): the third\n');
 });
+
+// @covers bot-container-engine: Bots browse the web in the desktop browser
+test('every work session is told to browse the web in the desktop browser, keeping built-in web tools for edge cases', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bots-browse-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const store = new BotStore(join(root, 'bots.json'));
+	const bot = store.save({
+		name: 'Browser',
+		agentId: 'fake.agent',
+		instructions: 'instructions',
+	});
+	const context = await new BotMemories(memoryHelper(), store).context(
+		store.get(bot.id),
+	);
+	for (const text of [BOT_ENVIRONMENT_NOTE, context]) {
+		// The desktop browser is the main way to use the web, for every kind of browsing.
+		assert.match(
+			text,
+			/Use the desktop's Chromium as your main way to use the web: search \(open a search engine in it\), read pages, sign in and fill forms there\./,
+		);
+		// It names the tools that drive that visible browser.
+		assert.match(text, /`terminay-browser open <url>`/);
+		assert.match(text, /`terminay_browser` tools/);
+		assert.match(text, /`terminay_desktop` tools/);
+		// The reason: the user can watch, sign in and take over.
+		assert.match(
+			text,
+			/the user watches this desktop live, can sign in for you, and can pick up where you left off/,
+		);
+		// A sign-in or human check goes to the user, not to a fallback tool.
+		assert.match(text, /ask the user in chat to do it on the desktop/);
+		// Built-in web search and fetch stay available, but only for edge cases.
+		assert.match(
+			text,
+			/Prefer the desktop browser over your built-in web search and web fetch tools; use those only for edge cases/,
+		);
+		// Another execution on the desktop leaves quick lookups to built-in tools.
+		assert.match(
+			text,
+			/while another execution is using it, your built-in web tools are fine for a quick lookup/,
+		);
+		// A page read through the browser tools confirms navigation; a screenshot is not required.
+		assert.match(
+			text,
+			/AFTER the navigation request, confirm the page: read it with the `terminay_browser` tools, or capture/,
+		);
+		// Browsing is the default, and the browser tools are real.
+		assert.doesNotMatch(text, /another explicit website request/);
+		assert.doesNotMatch(text, /do not invent browser MCP capabilities/);
+	}
+});
