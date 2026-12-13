@@ -1189,6 +1189,52 @@ test.describe('project tabs', () => {
 		await expect(menu).toBeVisible();
 	});
 
+	// @covers workspace-and-project-tabs: A project's colour mark is never a dot
+	test("a project's colour mark at phone width is a rounded square, not a dot", async ({
+		electronApp,
+		mainWindow,
+	}) => {
+		const nativeWindow = await electronApp.browserWindow(mainWindow);
+		await nativeWindow.evaluate((window) => {
+			window.setBounds({ x: 40, y: 40, width: 390, height: 740 });
+		});
+		await expect(
+			mainWindow.locator('[data-compact-chrome="true"]'),
+		).toBeVisible();
+		// A circle's corner radius is half its side; a mark keeps a small fixed
+		// corner, so its edges stay straight.
+		const expectSquareMark = async (mark: Locator) => {
+			await expect(mark).toBeVisible();
+			const shape = await mark.evaluate((element) => {
+				const style = getComputedStyle(element);
+				return {
+					radius: Number.parseFloat(style.borderTopLeftRadius),
+					side: element.getBoundingClientRect().width,
+					background: style.backgroundColor,
+				};
+			});
+			expect(shape.background).not.toBe('rgba(0, 0, 0, 0)');
+			expect(shape.side).toBeGreaterThan(0);
+			expect(shape.radius).toBeGreaterThan(0);
+			expect(shape.radius).toBeLessThan(shape.side / 3);
+		};
+
+		await expectSquareMark(
+			mainWindow.locator(
+				'[data-compact-chrome="true"] .compact-breadcrumb__swatch',
+			),
+		);
+
+		await mainWindow.locator('[data-compact-breadcrumb="true"]').click();
+		const switcher = mainWindow.getByRole('dialog', {
+			name: 'Switch terminal',
+		});
+		await expect(switcher).toBeVisible();
+		await expectSquareMark(
+			switcher.locator('.compact-drawer__name .compact-drawer__swatch'),
+		);
+	});
+
 	// @covers workspace-and-project-tabs: Compact project editing survives the collapse
 	test('long-pressing a compact switcher project heading opens project editing', async ({
 		electronApp,

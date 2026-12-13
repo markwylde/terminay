@@ -350,7 +350,7 @@
 	flex: none;
 	width: 9px;
 	height: 9px;
-	border-radius: 50%;
+	border-radius: var(--tds-radius-mark);
 	background: var(--compact-project, var(--tds-accent));
 }
 
