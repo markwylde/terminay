@@ -147,6 +147,20 @@ A user SHALL be able to right-click a user or assistant message to edit or delet
 - **WHEN** a reader, another bot's session, a changed target, or a running turn is targeted
 - **THEN** the mutation is refused and the transcript is preserved
 
+### Requirement: Bots browse the web in the desktop browser
+
+Every work session's environment instructions SHALL make the shared desktop's Chromium the bot's main way to use the web, name the tools that drive it, and say why: the user watches that desktop, can sign in for the bot and can pick up where it left off. They SHALL keep the agent's built-in web search and fetch tools for edge cases only. Terminay SHALL NOT disable those tools for work sessions.
+
+#### Scenario: Work session context
+
+- **WHEN** a work session's context is built
+- **THEN** it tells the bot to search, read pages, sign in and fill forms in the desktop browser with `terminay-browser open`, `terminay_browser` and `terminay_desktop`, explains that the user can watch, sign in and take over, and limits built-in web search and fetch to edge cases
+
+#### Scenario: Built-in web tools stay enabled
+
+- **WHEN** Claude Code or Codex is launched for a work session
+- **THEN** its launch arguments do not disable its built-in web search or fetch tools
+
 ### Requirement: Browser lifecycle follows explicit user intent
 The container SHALL launch Chromium once at desktop startup. Closing Chromium SHALL leave it closed. An explicit URL command SHALL use Chromium single-instance dispatch to navigate an existing browser or launch one when closed, outside the agent's session. It SHALL accept only bounded HTTP(S) URLs and SHALL acknowledge launch requests without claiming page-load success. No browser monitoring or automatic restart SHALL occur.
 
