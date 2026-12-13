@@ -143,6 +143,8 @@ export interface DesktopInstallHost {
 	 * root runs. */
 	readonly aptGet: string;
 	readonly dpkg: string;
+	/** dpkg's query program: `dpkg` itself has no `--show`. */
+	readonly dpkgQuery: string;
 	readonly now: () => number;
 	readonly sleep: (ms: number) => Promise<void>;
 	readonly pid: number;
@@ -171,6 +173,7 @@ export function defaultDesktopInstallHost(): DesktopInstallHost {
 		statusDirectory: DESKTOP_SETUP_STATUS_DIRECTORY,
 		aptGet: '/usr/bin/apt-get',
 		dpkg: '/usr/bin/dpkg',
+		dpkgQuery: '/usr/bin/dpkg-query',
 		now: () => Date.now(),
 		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 		pid: process.pid,
@@ -579,11 +582,22 @@ export async function runDesktopInstall(
 			// Every installed package, one line each: all of it is read, as a
 			// damaged one can be anywhere in the list.
 			const listed = await run(
-				host.dpkg,
+				host.dpkgQuery,
 				['--show', '--showformat=${binary:Package} ${db:Status-Abbrev}\n'],
 				undefined,
 				16 * 1024 * 1024,
 			);
+			// Not knowing what is damaged is not the same as nothing being
+			// damaged.
+			if (listed.code !== 0)
+				return await finish({
+					ok: false,
+					step: 'preparing',
+					reason: reasonFrom(
+						listed.output,
+						'The installed packages could not be listed.',
+					),
+				});
 			const damaged = listed.output
 				.split('\n')
 				.map((line) => line.trim().split(/\s+/u))

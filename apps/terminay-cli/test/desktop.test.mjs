@@ -61,9 +61,13 @@ async function machine(t, options = {}) {
 	const statusDirectory = join(root, 'run');
 	if (options.installed) writeFileSync(marker, '');
 	const dpkg = fake.install('dpkg', options.dpkg ?? '');
+	// Real dpkg rejects --show; only dpkg-query lists packages.
+	const dpkgQuery = fake.install('dpkg-query', options.dpkgQuery ?? '');
 	const aptGet = fake.install(
 		'apt-get',
-		(typeof options.aptGet === 'function' ? options.aptGet({ marker }) : options.aptGet) ??
+		(typeof options.aptGet === 'function'
+			? options.aptGet({ marker })
+			: options.aptGet) ??
 			`env > ${JSON.stringify(join(root, 'env'))}
 if [ "$1" = update ]; then exit 0; fi
 snap() { sleep 0.15; cp ${JSON.stringify(join(statusDirectory, 'status.json'))} ${JSON.stringify(snapshots)}/$1 2>/dev/null; }
@@ -93,6 +97,7 @@ exit 0`,
 		statusDirectory,
 		aptGet,
 		dpkg,
+		dpkgQuery,
 		now: () => clock,
 		sleep: async (ms) => {
 			sleeps.push(ms);
@@ -205,7 +210,7 @@ test('it finishes interrupted configuration, then installs the fixed list with n
 	assert.equal(calls[0], 'dpkg --configure -a');
 	assert.match(calls[1], /^apt-get update -o DPkg::Lock::Timeout=120 /);
 	// It looks for packages a killed run left half-unpacked; there are none.
-	assert.match(calls[2], /^dpkg --show /);
+	assert.match(calls[2], /^dpkg-query --show /);
 	assert.equal(
 		calls[3],
 		`apt-get install --yes --no-install-recommends -o DPkg::Lock::Timeout=120 -o APT::Status-Fd=3 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -- ${DESKTOP_PACKAGES.join(' ')}`,
@@ -316,44 +321,67 @@ test('an install killed before a dependency was unpacked is finished by apt', as
 		dpkg: `echo "dpkg: dependency problems prevent configuration of libopus0:amd64:" >&2
 echo "dpkg: error processing package libopus0:amd64 (--configure):" >&2; exit 1`,
 	});
-	assert.equal(await runDesktopInstall([], m.write, m.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.equal(
+		await runDesktopInstall([], m.write, m.host),
+		DESKTOP_INSTALL_EXIT.ok,
+	);
 	const calls = m.fake.invocations();
 	assert.equal(calls[0], 'dpkg --configure -a');
-	assert.match(calls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+	assert.match(
+		calls.at(-1),
+		/^apt-get install --yes --no-install-recommends --fix-broken /u,
+	);
 	assert.equal(m.sleeps.length, 0);
 
 	// Killed while unpacking: the package is half-installed.
 	const half = await machine(t, {
 		// The damaged package comes first in a list far longer than the part
 		// of a command's output kept for its reason.
-		dpkg: `if [ "$1" = --show ]; then printf 'libthai-data iUR\nlibthai0:amd64 iU \n'; i=0; while [ $i -lt 2000 ]; do printf 'package-number-%s:amd64 ii \n' $i; i=$((i+1)); done; exit 0; fi
-echo "dpkg: error processing package libthai-data (--configure):" >&2
+		dpkgQuery: `printf 'libthai-data iUR\nlibthai0:amd64 iU \n'; i=0; while [ $i -lt 2000 ]; do printf 'package-number-%s:amd64 ii \n' $i; i=$((i+1)); done`,
+		dpkg: `echo "dpkg: error processing package libthai-data (--configure):" >&2
 echo " package libthai-data is not ready for configuration" >&2
 echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
 	});
-	assert.equal(await runDesktopInstall([], half.write, half.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.equal(
+		await runDesktopInstall([], half.write, half.host),
+		DESKTOP_INSTALL_EXIT.ok,
+	);
 	const halfCalls = half.fake.invocations();
 	// The half-installed package alone is unpacked again, then the install
 	// finishes everything else.
-	assert.match(halfCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
-	assert.match(halfCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+	assert.match(
+		halfCalls.at(-2),
+		/^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u,
+	);
+	assert.match(
+		halfCalls.at(-1),
+		/^apt-get install --yes --no-install-recommends --fix-broken /u,
+	);
 
 	// Killed mid-unpack with nothing else unpacked: dpkg --configure -a has
 	// nothing it can configure and succeeds, and the package is still
 	// reinstalled before the install.
 	const quiet = await machine(t, {
-		dpkg: `if [ "$1" = --show ]; then printf 'libc6:amd64 ii \nlibthai-data iHR\n'; fi; exit 0`,
+		dpkgQuery: `printf 'libc6:amd64 ii \nlibthai-data iHR\n'`,
 	});
-	assert.equal(await runDesktopInstall([], quiet.write, quiet.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.equal(
+		await runDesktopInstall([], quiet.write, quiet.host),
+		DESKTOP_INSTALL_EXIT.ok,
+	);
 	const quietCalls = quiet.fake.invocations();
-	assert.match(quietCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
-	assert.match(quietCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+	assert.match(
+		quietCalls.at(-2),
+		/^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u,
+	);
+	assert.match(
+		quietCalls.at(-1),
+		/^apt-get install --yes --no-install-recommends --fix-broken /u,
+	);
 
 	// apt configured a package before one it depends on: dpkg configures the
 	// rest in order, and the install then completes.
 	const order = await machine(t, {
-		dpkg: `if [ "$1" = --show ]; then exit 0; fi
-echo "dpkg: dependency problems prevent configuration of xfce4-panel:" >&2; exit 1`,
+		dpkg: `echo "dpkg: dependency problems prevent configuration of xfce4-panel:" >&2; exit 1`,
 		aptGet: ({ marker }) => `if [ "$1" = update ]; then exit 0; fi
 if [ -f ${JSON.stringify(`${marker}.once`)} ]; then : > ${JSON.stringify(marker)}; exit 0; fi
 : > ${JSON.stringify(`${marker}.once`)}
@@ -362,9 +390,15 @@ echo " xfce4-panel depends on libpango-1.0-0 (>= 1.14.0); however:" >&2
 echo "  Package libpango-1.0-0:amd64 is not configured yet." >&2
 exit 100`,
 	});
-	assert.equal(await runDesktopInstall([], order.write, order.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.equal(
+		await runDesktopInstall([], order.write, order.host),
+		DESKTOP_INSTALL_EXIT.ok,
+	);
 	assert.deepEqual(
-		order.fake.invocations().slice(-3).map((call) => call.split(' ').slice(0, 2).join(' ')),
+		order.fake
+			.invocations()
+			.slice(-3)
+			.map((call) => call.split(' ').slice(0, 2).join(' ')),
 		['apt-get install', 'dpkg --configure', 'apt-get install'],
 	);
 });
@@ -410,7 +444,10 @@ E: Sub-process /usr/bin/dpkg returned an error code (1)
 OUT
 exit 100`,
 	});
-	assert.equal(await runDesktopInstall([], cascade.write, cascade.host), DESKTOP_INSTALL_EXIT.failed);
+	assert.equal(
+		await runDesktopInstall([], cascade.write, cascade.host),
+		DESKTOP_INSTALL_EXIT.failed,
+	);
 	status = await readDesktopSetupStatus(cascade.statusDirectory);
 	assert.equal(
 		status.outcome.reason,
@@ -598,7 +635,10 @@ test('setup installs the browsers, and a desktop set up without them gets them f
 		await runDesktopInstall([], m.write, m.host),
 		DESKTOP_INSTALL_EXIT.ok,
 	);
-	assert.match(m.fake.invocations().at(-1), /^apt-get install .* chromium firefox-esr$/u);
+	assert.match(
+		m.fake.invocations().at(-1),
+		/^apt-get install .* chromium firefox-esr$/u,
+	);
 
 	// apt says it worked, yet a browser is not there.
 	const hollow = await machine(t, { aptGet: 'exit 0' });
@@ -620,9 +660,10 @@ test('the server names the same packages setup installs', async () => {
 		),
 		'utf8',
 	);
-	const list = /SERVER_DESKTOP_PACKAGES[^=]*= Object\.freeze\(\[([^\]]*)\]\)/u.exec(
-		source,
-	);
+	const list =
+		/SERVER_DESKTOP_PACKAGES[^=]*= Object\.freeze\(\[([^\]]*)\]\)/u.exec(
+			source,
+		);
 	assert.ok(list, 'the server package list was not found');
 	assert.deepEqual(
 		[...list[1].matchAll(/'([^']+)'/gu)].map((match) => match[1]),
@@ -694,8 +735,12 @@ test('retrying watch activation repairs a disabled or inactive path without touc
 	const layout = installLayout('system', root, root);
 	const helper = layout.upgradeHelper;
 	const systemd = createSystemd({ scope: 'system', env: fake.env() });
-	const install = () => installDesktopSetupHelper({ layout, runAs: 'ada', systemd });
-	await assert.rejects(install, /enable --now terminay-desktop-setup\.path failed/);
+	const install = () =>
+		installDesktopSetupHelper({ layout, runAs: 'ada', systemd });
+	await assert.rejects(
+		install,
+		/enable --now terminay-desktop-setup\.path failed/,
+	);
 	assert.equal(existsSync(helper.desktopPathUnitPath), true);
 	assert.equal(existsSync(helper.desktopServiceUnitPath), true);
 	const stamp = () => {
@@ -712,9 +757,14 @@ test('retrying watch activation repairs a disabled or inactive path without touc
 		assert.equal(await install(), true);
 		assert.deepEqual(stamp(), before);
 		assert.deepEqual(
-			fake.invocations().slice(offset).filter((call) => call.startsWith('systemctl ')),
+			fake
+				.invocations()
+				.slice(offset)
+				.filter((call) => call.startsWith('systemctl ')),
 			[
-				...checks.map((check) => `systemctl ${check} terminay-desktop-setup.path`),
+				...checks.map(
+					(check) => `systemctl ${check} terminay-desktop-setup.path`,
+				),
 				'systemctl enable --now terminay-desktop-setup.path',
 			],
 		);
@@ -746,10 +796,13 @@ test('installing the helper arms the watch once; reinstalling leaves the trigger
 	assert.equal(statSync(helper.desktopRequestFile).mode & 0o777, 0o600);
 	assert.equal(statSync(helper.desktopServiceUnitPath).mode & 0o777, 0o644);
 	assert.equal(readFileSync(helper.desktopRequestFile, 'utf8'), '');
-	assert.deepEqual(fake.invocations().filter((call) => call.startsWith('systemctl')), [
-		'systemctl daemon-reload',
-		'systemctl enable --now terminay-desktop-setup.path',
-	]);
+	assert.deepEqual(
+		fake.invocations().filter((call) => call.startsWith('systemctl')),
+		[
+			'systemctl daemon-reload',
+			'systemctl enable --now terminay-desktop-setup.path',
+		],
+	);
 	// Again: nothing rewritten, the watch not stopped, the trigger not touched.
 	const before = statSync(helper.desktopRequestFile).mtimeMs;
 	assert.equal(
@@ -757,10 +810,16 @@ test('installing the helper arms the watch once; reinstalling leaves the trigger
 		false,
 	);
 	assert.equal(statSync(helper.desktopRequestFile).mtimeMs, before);
-	assert.deepEqual(fake.invocations().filter((call) => call.startsWith('systemctl')).slice(2), [
-		'systemctl is-enabled terminay-desktop-setup.path',
-		'systemctl is-active terminay-desktop-setup.path',
-	]);
+	assert.deepEqual(
+		fake
+			.invocations()
+			.filter((call) => call.startsWith('systemctl'))
+			.slice(2),
+		[
+			'systemctl is-enabled terminay-desktop-setup.path',
+			'systemctl is-active terminay-desktop-setup.path',
+		],
+	);
 	// A user-scope install gets none.
 	assert.equal(
 		await installDesktopSetupHelper({
@@ -775,12 +834,18 @@ test('installing the helper arms the watch once; reinstalling leaves the trigger
 	assert.equal(existsSync(helper.desktopPathUnitPath), false);
 	assert.equal(existsSync(helper.desktopServiceUnitPath), false);
 	assert.equal(existsSync(helper.desktopRequestFile), false);
-	assert.deepEqual(fake.invocations().filter((call) => call.startsWith('systemctl')).slice(4), [
-		'systemctl disable --now terminay-desktop-setup.path',
-		'systemctl stop terminay-desktop-setup.service',
-		'systemctl reset-failed terminay-desktop-setup.path',
-		'systemctl reset-failed terminay-desktop-setup.service',
-	]);
+	assert.deepEqual(
+		fake
+			.invocations()
+			.filter((call) => call.startsWith('systemctl'))
+			.slice(4),
+		[
+			'systemctl disable --now terminay-desktop-setup.path',
+			'systemctl stop terminay-desktop-setup.service',
+			'systemctl reset-failed terminay-desktop-setup.path',
+			'systemctl reset-failed terminay-desktop-setup.service',
+		],
+	);
 });
 
 test('desktop trigger migration and repair leave targets of account-selected links untouched', async (t) => {
@@ -809,7 +874,10 @@ test('desktop trigger migration and repair leave targets of account-selected lin
 	await mkdir(join(root, 'etc/systemd/system'), { recursive: true });
 	await writeFile(
 		helper.desktopPathUnitPath,
-		renderDesktopSetupPathUnit(layout).replace(helper.desktopRequestFile, legacy),
+		renderDesktopSetupPathUnit(layout).replace(
+			helper.desktopRequestFile,
+			legacy,
+		),
 	);
 	const original = await lstat(target);
 
@@ -837,8 +905,14 @@ test('desktop trigger migration and repair leave targets of account-selected lin
 		expose: 'hosted',
 		installedAt: '2026-01-01T00:00:00Z',
 	});
-	assert.equal(await installDesktopSetupHelperFromRecord(layout, systemd), true);
-	assert.equal(await installDesktopSetupHelperFromRecord(layout, systemd), false);
+	assert.equal(
+		await installDesktopSetupHelperFromRecord(layout, systemd),
+		true,
+	);
+	assert.equal(
+		await installDesktopSetupHelperFromRecord(layout, systemd),
+		false,
+	);
 	assert.equal((await lstat(legacy)).ino, original.ino);
 	assert.equal((await lstat(target)).ctimeMs, original.ctimeMs);
 	assert.match(
