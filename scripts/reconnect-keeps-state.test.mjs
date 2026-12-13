@@ -70,6 +70,7 @@ const harness = (page, method, ...args) =>
 /** Lets the projections and tabs settle on what has been answered so far. */
 const settle = (page) => page.waitForTimeout(400);
 
+// @covers automations: A reconnect keeps automation tabs as they were
 test('an unsaved new automation survives a reconnect', async () => {
 	const page = await open();
 	await nameField(page).fill('Nightly backup');
@@ -89,6 +90,7 @@ test('an unsaved new automation survives a reconnect', async () => {
 	await page.close();
 });
 
+// @covers automations: A reconnect keeps automation tabs as they were
 test('an unsaved new automation survives the link dropping and coming back', async () => {
 	const page = await open();
 	await nameField(page).fill('Nightly backup');
@@ -101,6 +103,7 @@ test('an unsaved new automation survives the link dropping and coming back', asy
 	await page.close();
 });
 
+// @covers automations: Runs are unknown until read
 test('a Run tab stays open when definitions load before runs after a reconnect', async () => {
 	const page = await open();
 	await runPage(page).waitFor();
@@ -120,6 +123,7 @@ test('a Run tab stays open when definitions load before runs after a reconnect',
 	await page.close();
 });
 
+// @covers terminay-bots: A reconnect keeps bot tabs as they were
 test('a bot tab keeps its bot while a reconnect re-reads the list', async () => {
 	const page = await open();
 	const bots = async () =>
@@ -149,6 +153,7 @@ test('a bot tab keeps its bot while a reconnect re-reads the list', async () => 
 	await page.close();
 });
 
+// @covers automations: Runs are unknown until read
 test('a run removed while reconnecting still closes its Run tab', async () => {
 	const page = await open();
 	await runPage(page).waitFor();
@@ -162,6 +167,7 @@ test('a run removed while reconnecting still closes its Run tab', async () => {
 	await page.close();
 });
 
+// @covers terminay-bots: A reconnect keeps bot tabs as they were
 test('a bot deleted while reconnecting leaves the projection once the new list answers', async () => {
 	const page = await open();
 	await page.waitForFunction(() =>
@@ -182,6 +188,7 @@ test('a bot deleted while reconnecting leaves the projection once the new list a
 	await page.close();
 });
 
+// @covers automations: Runs are unknown until read
 test('a Run tab whose runs cannot be read says so and offers Try again', async () => {
 	const page = await browser.newPage();
 	page.setDefaultTimeout(10_000);
@@ -203,6 +210,7 @@ test('a Run tab whose runs cannot be read says so and offers Try again', async (
 	await page.close();
 });
 
+// @covers automations: A reconnect keeps automation tabs as they were
 test('the automations list and the missed-runs notice stay on show while the link is down', async () => {
 	const page = await open();
 	const list = page.locator('[data-harness-tab="list"]');

@@ -771,6 +771,8 @@ test.describe('Automations across a reconnect', () => {
 	// (handshake plus workspace subscriptions), which permits 15 seconds.
 	const RECOVERY_TIMEOUT_MS = 20_000;
 
+	// @covers automations: A reconnect keeps automation tabs as they were
+	// @covers automations: Runs are unknown until read
 	test('a reconnect keeps an unsaved new automation and an open Run tab', async ({
 		mainWindow,
 	}, testInfo) => {
