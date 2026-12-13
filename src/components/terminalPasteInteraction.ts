@@ -181,6 +181,23 @@ export async function readPasteEventClipboard(
 	return preferTerminalClipboardContents(text, image);
 }
 
+/**
+ * The clipboard text a browser's native paste event carries for a terminal,
+ * or undefined when the panel should leave the event alone: in Desktop (its
+ * own clipboard route handles pastes) or when there is no text. The panel
+ * claims the text so it takes the chunked paste path; left to xterm, it
+ * would reach the input queue whole, as unflagged keyboard input.
+ * Read it while the event is dispatching: its clipboard data is gone after.
+ */
+export function browserPasteText(
+	event: Pick<ClipboardEvent, 'clipboardData'>,
+	canUseDesktopClipboard: boolean,
+): string | undefined {
+	if (canUseDesktopClipboard) return undefined;
+	const text = event.clipboardData?.getData('text/plain') ?? '';
+	return text.length > 0 ? text : undefined;
+}
+
 export function shouldClaimBrowserImagePaste(
 	event: Pick<ClipboardEvent, 'clipboardData'>,
 	canUseDesktopClipboard: boolean,
