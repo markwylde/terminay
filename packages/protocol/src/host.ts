@@ -370,9 +370,18 @@ export type TerminayHostAction =
 	 */
 	| Readonly<{ type: 'file.save.open'; filename: string }>
 	| Readonly<{ type: 'file.save.write'; token: string; bytesBase64: string }>
-	| Readonly<{ type: 'file.save.close'; token: string; commit: boolean }>
+	| Readonly<{
+			type: 'file.save.close';
+			token: string;
+			commit: boolean;
+			/** Ask for a saved-file token on commit (ADR-0202). */
+			keep?: true;
+	  }>
 	| Readonly<{ type: 'os.open-external'; url: string }>
+	/** Each names only a host-issued saved-file token (ADR-0202). */
 	| Readonly<{ type: 'os.reveal'; token: string }>
+	| Readonly<{ type: 'os.open-saved'; token: string }>
+	| Readonly<{ type: 'os.release-saved'; token: string }>
 	| Readonly<{
 			type: 'workspace.drag.start';
 			viewId: string;
@@ -1365,13 +1374,22 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 				bytesBase64: fileSaveChunk(action.bytesBase64),
 			});
 		case 'file.save.close':
-			exactKeys(action, ['type', 'token', 'commit'], 'file save close action');
+			exactKeys(
+				action,
+				action.keep === undefined
+					? ['type', 'token', 'commit']
+					: ['type', 'token', 'commit', 'keep'],
+				'file save close action',
+			);
 			if (typeof action.commit !== 'boolean')
 				throw new TypeError('file save commit flag is invalid');
+			if (action.keep !== undefined && action.keep !== true)
+				throw new TypeError('file save keep flag is invalid');
 			return Object.freeze({
 				type: 'file.save.close',
 				token: fileSaveToken(action.token),
 				commit: action.commit,
+				...(action.keep === true ? { keep: true as const } : {}),
 			});
 		case 'os.open-external':
 			exactKeys(action, ['type', 'url'], 'external URL action');
@@ -1380,10 +1398,12 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 				url: safeExternalUrl(action.url),
 			});
 		case 'os.reveal':
-			exactKeys(action, ['type', 'token'], 'reveal action');
+		case 'os.open-saved':
+		case 'os.release-saved':
+			exactKeys(action, ['type', 'token'], 'saved file action');
 			return Object.freeze({
-				type: 'os.reveal',
-				token: identifier(action.token, 'server-owned reveal token', ID),
+				type: action.type as 'os.reveal' | 'os.open-saved' | 'os.release-saved',
+				token: fileSaveToken(action.token),
 			});
 		case 'workspace.drag.start': {
 			exactKeys(
@@ -1588,6 +1608,8 @@ export function requiredTerminayHostCapability(
 			return 'osIntegration';
 		case 'os.open-external':
 		case 'os.reveal':
+		case 'os.open-saved':
+		case 'os.release-saved':
 			return 'osIntegration';
 		case 'workspace.drag.start':
 		case 'workspace.drag.end':

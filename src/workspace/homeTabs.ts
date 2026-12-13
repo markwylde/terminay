@@ -42,6 +42,7 @@ export type HomeTabDescriptor =
 	| Readonly<{ kind: 'recording'; serverId: string; recordingId: string }>
 	| Readonly<{ kind: 'bot'; serverId: string; botId: string }>
 	| Readonly<{ kind: 'bot-settings'; serverId: string; botId: string }>
+	| HomeBotAttachmentTarget
 	| Readonly<{ kind: 'server-desktop'; serverId: string; tabId: string }>
 	| Readonly<{
 			kind: 'forge-item';
@@ -53,6 +54,20 @@ export type HomeTabDescriptor =
 			name: string;
 			number: number;
 	  }>;
+
+/**
+ * A message attachment's preview (ADR-0201). Its id names the server, bot and
+ * attachment; the name and size it is titled with travel only with the live
+ * tab, which is never remembered.
+ */
+export type HomeBotAttachmentTarget = Readonly<{
+	kind: 'bot-attachment';
+	serverId: string;
+	botId: string;
+	attachmentId: string;
+	name: string;
+	size: number;
+}>;
 
 /** A pull request or issue Home shows as a tab of its own. */
 export type HomeForgeItemTarget = Extract<
@@ -102,6 +117,8 @@ export function homeTabId(descriptor: HomeTabDescriptor): string {
 			return `bot:${encode(descriptor.serverId)}:${encode(descriptor.botId)}`;
 		case 'bot-settings':
 			return `bot-settings:${encode(descriptor.serverId)}:${encode(descriptor.botId)}`;
+		case 'bot-attachment':
+			return `bot-attachment:${encode(descriptor.serverId)}:${encode(descriptor.botId)}:${encode(descriptor.attachmentId)}`;
 		case 'server-desktop':
 			return `server-desktop:${encode(descriptor.serverId)}:${encode(descriptor.tabId)}`;
 		case 'forge-item':
@@ -180,6 +197,21 @@ export function parseHomeTabId(id: unknown): HomeTabDescriptor | undefined {
 			return parts.length === 2 && first !== undefined && second !== undefined
 				? { kind: 'bot-settings', serverId: first, botId: second }
 				: undefined;
+		case 'bot-attachment':
+			// The id carries no name: only the live tab knows it.
+			return parts.length === 3 &&
+				first !== undefined &&
+				second !== undefined &&
+				third !== undefined
+				? {
+						kind: 'bot-attachment',
+						serverId: first,
+						botId: second,
+						attachmentId: third,
+						name: '',
+						size: 0,
+					}
+				: undefined;
 		case 'server-desktop':
 			return parts.length === 2 && first !== undefined && second !== undefined
 				? { kind: 'server-desktop', serverId: first, tabId: second }
@@ -207,6 +239,7 @@ export function homeTabSection(descriptor: HomeTabDescriptor): HomeSection {
 			return 'recordings';
 		case 'bot':
 		case 'bot-settings':
+		case 'bot-attachment':
 			return 'bots';
 		case 'server-desktop':
 			return DEFAULT_HOME_SECTION;
@@ -238,6 +271,8 @@ export function defaultHomeTabTitle(descriptor: HomeTabDescriptor): string {
 			return 'Bot';
 		case 'bot-settings':
 			return 'Bot settings';
+		case 'bot-attachment':
+			return descriptor.name || 'Attachment';
 		case 'server-desktop':
 			return 'Desktop';
 		case 'forge-item':
@@ -266,11 +301,16 @@ const isObject = (value: unknown): value is Json =>
 
 /**
  * Whether a remembered tab is restored. Unsaved edits are never remembered,
- * so a new automation — which is nothing but unsaved edits — is not.
+ * so a new automation — which is nothing but unsaved edits — is not; nor is
+ * an attachment's preview, a passing look at one file.
  */
 function isRestorable(id: unknown): id is string {
 	const descriptor = parseHomeTabId(id);
-	return descriptor !== undefined && descriptor.kind !== 'automation-new';
+	return (
+		descriptor !== undefined &&
+		descriptor.kind !== 'automation-new' &&
+		descriptor.kind !== 'bot-attachment'
+	);
 }
 
 function sanitizeNode(node: unknown, kept: Set<string>): Json | undefined {

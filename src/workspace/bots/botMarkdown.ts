@@ -47,16 +47,39 @@ markdown.renderer.rules.image = (tokens, index, _options, env) => {
 	if (!localImagePath(path)) return `<span>${alt}</span>`;
 	const images = env?.images as ReadonlyMap<string, string | null> | undefined;
 	const url = images?.get(path);
-	if (url?.startsWith('blob:'))
-		return `<img src="${markdown.utils.escapeHtml(url)}" alt="${alt}" class="bots-inline-image" />`;
+	if (url?.startsWith('blob:')) {
+		// A message's own image opens its preview tab (ADR-0201) where Chat
+		// can open one: a button, named for what it opens.
+		const attachment = /^bot-attachment:([a-f0-9]{24})$/.exec(path)?.[1];
+		const opens =
+			attachment !== undefined && env?.openAttachments === true
+				? ` data-terminay-bot-attachment="${attachment}" role="button" tabindex="0" aria-label="Preview ${alt}"`
+				: '';
+		return `<img src="${markdown.utils.escapeHtml(url)}" alt="${alt}" class="bots-inline-image"${opens} />`;
+	}
 	return `<span class="bots-faint">${images?.has(path) ? 'Image unavailable' : 'Loading image'}: ${alt}</span>`;
 };
 
 export function renderBotMarkdown(
 	text: string,
 	images?: ReadonlyMap<string, string | null>,
+	options: Readonly<{ openAttachments?: boolean }> = {},
 ): string {
-	return markdown.render(text, { images });
+	return markdown.render(text, {
+		images,
+		openAttachments: options.openAttachments === true,
+	});
+}
+
+/** The attachment an activated inline image names, with the name it shows. */
+export function botMarkdownAttachmentTarget(
+	target: EventTarget | null,
+): Readonly<{ id: string; name: string }> | undefined {
+	if (!(target instanceof Element)) return undefined;
+	const image = target.closest('img[data-terminay-bot-attachment]');
+	const id = image?.getAttribute('data-terminay-bot-attachment');
+	if (!image || !id) return undefined;
+	return { id, name: image.getAttribute('alt') || 'Image' };
 }
 
 export function handleBotMarkdownClick(event: MouseEvent<HTMLElement>): void {

@@ -336,7 +336,7 @@ The Home section SHALL present a set of overview widgets derived from the same w
 
 With more than one connection attached, each count SHALL cover every attached connection, and every automation and bot widget SHALL name the server that owns each item it lists. The Workflows and Pull requests widgets and the workflow part of Needs you SHALL cover only the server whose panels the window holds, and SHALL name each other attached server as not counted. A connection that is unavailable SHALL be shown as unavailable rather than counted as zero. Every widget except Recordings SHALL update live while shown. A status colour SHALL always be accompanied by a label or an accessible name. An item SHALL be identified by its server together with its own id, so that equal ids on two servers are never confused.
 
-Activating a widget item SHALL take the user to the place that holds its detail: the project and agent widgets SHALL open the Tabs section; an agent, workflow, notification, or pull request SHALL activate its panel in its project; a bot or bot session SHALL open that bot's tab; a bookmark SHALL open that bookmark as Opening a bookmark sets out (bot-bookmarks); an automation SHALL open that automation's tab; a run SHALL open that run's tab; a recording SHALL open its replay tab; and the offer to create an automation SHALL open a new automation tab. Each SHALL bring an already open tab to the front rather than opening a second. A target SHALL be resolved when it is activated, so activating an item whose target has gone does nothing. Dismissing a notification SHALL do exactly what dismissing it from the Notifications control does.
+Activating a widget item SHALL take the user to the place that holds its detail: the project and agent widgets SHALL open the Tabs section; an agent, workflow, terminal or bot notification, or pull request SHALL activate its panel in its project; a saved-file notification SHALL do nothing, and its own actions SHALL behave as in the Notifications control; a bot or bot session SHALL open that bot's tab; a bookmark SHALL open that bookmark as Opening a bookmark sets out (bot-bookmarks); an automation SHALL open that automation's tab; a run SHALL open that run's tab; a recording SHALL open its replay tab; and the offer to create an automation SHALL open a new automation tab. Each SHALL bring an already open tab to the front rather than opening a second. A target SHALL be resolved when it is activated, so activating an item whose target has gone does nothing. Dismissing a notification SHALL do exactly what dismissing it from the Notifications control does.
 
 #### Scenario: Counts reflect the workspace
 
@@ -562,7 +562,7 @@ A Home tab SHALL keep everything a user has put into it — text typed into fiel
 
 ### Requirement: Home tab arrangement is per-device and remembered
 
-The Home tabs open on a device, their order, their arrangement, and which is in front SHALL be per-device presentation state and SHALL NEVER be written to server-owned workspace state. A device SHALL remember them and SHALL restore them when the workspace is next opened. That memory SHALL be a hint: a remembered tab whose automation, run, terminal, or connection no longer exists SHALL be left out; unsaved edits SHALL NOT be remembered, so a remembered new automation tab is left out and a remembered editor reopens showing the saved automation; and when the memory cannot be read, or device storage is unavailable, Home SHALL open with the Home section's tab alone and SHALL report no error. A device with nothing remembered SHALL open Home with the Home section's tab alone.
+The Home tabs open on a device, their order, their arrangement, and which is in front SHALL be per-device presentation state and SHALL NEVER be written to server-owned workspace state. A device SHALL remember them and SHALL restore them when the workspace is next opened. That memory SHALL be a hint: a remembered tab whose automation, run, terminal, or connection no longer exists SHALL be left out; an attachment preview tab SHALL NOT be remembered; unsaved edits SHALL NOT be remembered, so a remembered new automation tab is left out and a remembered editor reopens showing the saved automation; and when the memory cannot be read, or device storage is unavailable, Home SHALL open with the Home section's tab alone and SHALL report no error. A device with nothing remembered SHALL open Home with the Home section's tab alone.
 
 #### Scenario: Restored on relaunch
 
@@ -583,6 +583,11 @@ The Home tabs open on a device, their order, their arrangement, and which is in 
 
 - **WHEN** device storage is unavailable, full, or disabled
 - **THEN** Home opens with the Home section's tab alone and no error is reported
+
+#### Scenario: Attachment previews are not restored
+
+- **WHEN** a device restarts with an attachment preview tab and a bot tab open
+- **THEN** Home restores the bot tab and not the attachment preview tab
 
 ### Requirement: Home with no tabs open
 

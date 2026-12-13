@@ -456,8 +456,13 @@ import {
 import { usePublishedNotifications } from './workspace/usePublishedNotifications';
 import { ServerUpgradeDialog } from './workspace/ServerUpgradeDialog';
 import { ServerUpgradeMenuRows } from './workspace/ServerUpgradeMenuRows';
+import { withSavedFileNotifications } from './workspace/savedFileNotifications';
 import { withServerUpgradeNotifications } from './workspace/serverUpgradeNotifications';
 import { useServerUpgrades } from './workspace/useServerUpgrades';
+import {
+	savedFileNotifications,
+	useSavedFileNotifications,
+} from './workspace/useSavedFileNotifications';
 import {
 	desktopTabs,
 	desktopTabsIn,
@@ -566,6 +571,7 @@ import {
 	useServerAutomations,
 } from './workspace/automations/useServerAutomations';
 import type { BotActionReveal } from './workspace/bots/botActions';
+import { BotAttachmentPreview } from './workspace/bots/BotAttachmentPreview';
 import { BotTab } from './workspace/bots/BotTab';
 import { BotsSection } from './workspace/bots/BotsSection';
 import { BotTabIcon, BotsSidebarList } from './workspace/bots/BotsSidebarList';
@@ -9252,6 +9258,7 @@ function App({
 		[notificationBots, publishedNotifications],
 	);
 	const botUnreadTotal = botUnread?.total ?? 0;
+	const savedFiles = useSavedFileNotifications();
 	const terminalActivityItems = useMemo(() => {
 		const entries = projects.flatMap(
 			(project) => inventoryByProject[project.id] ?? [],
@@ -9262,24 +9269,31 @@ function App({
 				entries,
 				notificationBots,
 			);
-			return withServerUpgradeNotifications(
-				{
-					items: notifications,
-					notifications,
-					notificationCount: notifications.length,
-				},
-				serverUpgrades.notices,
+			return withSavedFileNotifications(
+				withServerUpgradeNotifications(
+					{
+						items: notifications,
+						notifications,
+						notificationCount: notifications.length,
+					},
+					serverUpgrades.notices,
+				),
+				savedFiles,
 			);
 		}
-		return withServerUpgradeNotifications(
-			buildTerminalActivityOverview(selectNotableEntries(entries)),
-			serverUpgrades.notices,
+		return withSavedFileNotifications(
+			withServerUpgradeNotifications(
+				buildTerminalActivityOverview(selectNotableEntries(entries)),
+				serverUpgrades.notices,
+			),
+			savedFiles,
 		);
 	}, [
 		inventoryByProject,
 		notificationBots,
 		projects,
 		publishedNotifications,
+		savedFiles,
 		serverUpgrades.notices,
 	]);
 
@@ -11012,7 +11026,9 @@ function App({
 	const activateTerminalFromOverview = useCallback(
 		(item: TerminalActivityOverviewItem) => {
 			// An upgrade outcome is its own news; there is nothing to go to.
-			if (item.serverUpgrade !== undefined) return;
+			// A saved file is reached only through its own actions.
+			if (item.serverUpgrade !== undefined || item.savedFile !== undefined)
+				return;
 			setIsActivityMenuOpen(false);
 			if (item.bot !== undefined) {
 				// The bot's tab, in Chat, on the server that published the row.
@@ -11037,6 +11053,11 @@ function App({
 		(item: TerminalActivityOverviewItem) => {
 			if (item.serverUpgrade !== undefined) {
 				serverUpgrades.dismissNotice(item.serverUpgrade.id);
+				return;
+			}
+			// A saved file lives in this window only (ADR-0203): no server is told.
+			if (item.savedFile !== undefined) {
+				savedFileNotifications.dismiss(item.savedFile.id);
 				return;
 			}
 			if (item.notificationId !== undefined && notificationClient !== undefined) {
@@ -12752,6 +12773,15 @@ function App({
 								onOpenSettings={(categoryId) =>
 									void auxiliaryRouteController.openSettings(categoryId)
 								}
+							/>
+						)}
+						renderBotAttachment={(target, host) => (
+							<BotAttachmentPreview
+								target={target}
+								transport={
+									serverBots.get(target.serverId)?.transport
+								}
+								host={host}
 							/>
 						)}
 						renderBot={(target, host) => (

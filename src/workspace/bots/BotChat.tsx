@@ -35,6 +35,7 @@ import { BotThreadPanel } from './BotThreadPanel';
 import {
 	BotTranscript,
 	type MessageMenuRequest,
+	type OpenAttachment,
 	type TranscriptThread,
 } from './BotTranscript';
 import {
@@ -100,7 +101,11 @@ export function BotChat({
 	interaction,
 	onRevealAction,
 	onActions,
+	onOpenAttachment,
 }: Readonly<{
+	/** Open a message attachment's preview tab (ADR-0201). Without it,
+	 * attachments only save. */
+	onOpenAttachment?: OpenAttachment;
 	/** Reveal what a recorded Terminay action touched (ADR-0134); a trigger is
 	 * handled here. Without it, action rows offer no other link. */
 	onRevealAction?: (target: BotActionTarget) => Promise<BotActionReveal>;
@@ -1407,6 +1412,7 @@ export function BotChat({
 						unread={unread ? { ...unread, ref: divider } : undefined}
 						bot={bot}
 						transport={server.transport}
+						{...(onOpenAttachment ? { onOpenAttachment } : {})}
 						threads={threads}
 						onRevealAction={revealAction}
 						onOpenThread={openThread}
@@ -1469,6 +1475,7 @@ export function BotChat({
 					client={client}
 					bot={bot}
 					transport={server.transport}
+					{...(onOpenAttachment ? { onOpenAttachment } : {})}
 					rootId={thread}
 					bots={otherBots}
 					initialRoot={messages.get(thread)}

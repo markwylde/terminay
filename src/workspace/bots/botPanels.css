@@ -1361,6 +1361,56 @@
 	cursor: default;
 	opacity: 0.7;
 }
+/* A previewable file: the chip opens its preview tab and its download
+   control, one shape with it, saves (ADR-0201). */
+.bots-file-chip.bots-file-chip--split {
+	align-items: stretch;
+	gap: 0;
+	padding: 0;
+	cursor: default;
+}
+.bots-file-chip.bots-file-chip--split:hover {
+	background: var(--bots-card2);
+	color: var(--bots-muted);
+}
+.bots-file-chip__open,
+.bots-file-chip__download {
+	display: flex;
+	align-items: center;
+	min-height: var(--tds-hit);
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.bots-file-chip__open {
+	flex: 1 1 auto;
+	gap: 8px;
+	min-width: 0;
+	padding: 8px 4px 8px 10px;
+	border-radius: 8px 0 0 8px;
+}
+.bots-file-chip__download {
+	flex: none;
+	justify-content: center;
+	min-width: var(--tds-hit);
+	padding: 0 10px;
+	border-left: 1px solid var(--bots-line2);
+	border-radius: 0 8px 8px 0;
+}
+.bots-file-chip__open:hover,
+.bots-file-chip__download:hover:not(:disabled) {
+	background: var(--bots-hover);
+	color: var(--bots-fg);
+}
+.bots-file-chip__download:disabled {
+	cursor: default;
+	opacity: 0.7;
+}
+.bots-md img[data-terminay-bot-attachment] {
+	cursor: zoom-in;
+}
 .bots-file-chip__error {
 	display: block;
 	margin-top: 4px;
@@ -2938,4 +2988,13 @@
 .bots-bookmark-dialog .tds-field > .tds-input {
 	width: 100%;
 	margin-inline: 0;
+}
+/* An attachment's preview fills its tab under the header; a long document
+   scrolls inside it, and an HTML page's frame takes the whole body. */
+.bot-attachment-preview__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	overflow: auto;
 }

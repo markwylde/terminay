@@ -87,7 +87,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0058](./0058-a-fact-taken-from-terminal-output-is-live-server-state-and-never-a-workspace-commit.md) | A fact taken from terminal output is live server state, and never a workspace commit | accepted, supersedes 0056 | 2026-10-10 |
 | [0059](./0059-a-workspace-change-reaches-every-layer-as-the-change.md) | A workspace change reaches every layer as the change, and each layer's work is proportional to it | accepted | 2026-10-10 |
 | [0060](./0060-a-push-is-sealed-per-pairing-and-attributed-by-the-device.md) | A push is sealed per pairing and attributed by the device; the hosted push service reads nothing and identifies no one | accepted | 2026-10-11 |
-| [0061](./0061-a-notification-is-a-server-owned-record-published-after-a-settle-period.md) | A notification is a server-owned record that its terminal adds and removes, published after a settle period | accepted | 2026-10-11 |
+| [0061](./0061-a-notification-is-a-server-owned-record-published-after-a-settle-period.md) | A notification is a server-owned record that its terminal adds and removes, published after a settle period | accepted (superseded by 0203 in part) | 2026-10-11 |
 | [0062](./0062-a-server-upgrades-itself-to-its-own-channels-newest-signed-release.md) | A server upgrades itself to its own channel's newest signed release, and a client only asks | accepted (superseded by 0117 in part) | 2026-10-11 |
 | [0063](./0063-a-forge-extension-may-ask-the-forge-cli-for-a-token-once-never-per-refresh.md) | A forge extension may ask the forge's CLI for a token once, and never per refresh | accepted | 2026-10-16 |
 | [0065](./0065-an-untracked-terminal-is-silenced-where-activity-is-read-never-where-it-is-detected.md) | An untracked terminal is silenced where activity is read, never where it is detected | accepted | 2026-10-16 |
@@ -121,7 +121,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0096](./0096-bots-use-terminay-owned-native-cli-drivers.md) | Bots use Terminay-owned native CLI drivers adapted from Atlas | accepted, supersedes ACP and adapter installation choices in part | 2026-11-04 |
 | [0098](./0098-project-reach-may-curate-workflow-templates-behind-an-asking-group.md) | Project reach may curate the server's workflow templates, behind a group that asks | accepted, supersedes ADR-0072 in part | 2026-11-04 |
 | [0099](./0099-a-bot-is-woken-by-its-own-failures-never-by-a-failures-failure.md) | A bot is woken by its own failures, never by a failure's failure | accepted (partly superseded by 0109) | 2026-11-06 |
-| [0100](./0100-a-notification-belongs-to-one-terminal-or-one-bot.md) | A notification belongs to one terminal or one bot | accepted, supersedes 0061 in part | 2026-11-06 |
+| [0100](./0100-a-notification-belongs-to-one-terminal-or-one-bot.md) | A notification belongs to one terminal or one bot | accepted, supersedes 0061 in part (superseded by 0203 in part) | 2026-11-06 |
 | [0101](./0101-the-home-overview-layout-is-a-server-setting.md) | The Home overview layout is a server setting | accepted | 2026-11-06 |
 | [0104](./0104-a-notification-is-acknowledged-only-by-what-the-user-does.md) | A notification is acknowledged only by what the user does | accepted | 2026-11-11 |
 | [0105](./0105-a-launcher-may-start-an-agent-with-a-user-confirmed-initial-prompt.md) | A launcher may start an agent with a user-confirmed initial prompt, as an owner-approved exception to observing agents | accepted, supersedes 0081 (superseded by 0124) | 2026-11-11 |
@@ -208,3 +208,6 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0198](./0198-a-projects-own-typescript-runs-only-after-an-opt-in.md) | A project's own TypeScript runs only after an opt-in outside the project | accepted, supersedes ADR-0019 in part | 2026-12-11 |
 | [0199](./0199-the-file-viewer-edits-only-strict-utf-8-and-keeps-a-bom-out-of-band.md) | The file viewer edits only strict UTF-8 and keeps a BOM out of band | accepted | 2026-12-11 |
 | [0200](./0200-bot-sessions-are-listed-through-a-derived-sqlite-index.md) | Bot sessions are listed and searched through a derived SQLite index | accepted | 2026-12-12 |
+| [0201](./0201-message-attachments-preview-through-the-file-viewers-sandboxed-preview.md) | Message attachments preview through the file viewer's sandboxed Preview, from in-memory bytes | accepted | 2026-12-13 |
+| [0202](./0202-a-committed-host-save-yields-a-window-bound-reveal-and-open-token.md) | A kept host save yields a document-bound token for revealing or opening that file | accepted | 2026-12-13 |
+| [0203](./0203-a-window-may-hold-client-local-saved-file-notifications.md) | A window may list client-local saved-file notifications beside the published ones | accepted, supersedes 0100 (notifications) and 0061 in part | 2026-12-13 |

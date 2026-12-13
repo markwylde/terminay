@@ -34,6 +34,7 @@ import {
 	type CSSProperties,
 	type FocusEvent,
 	Fragment,
+	type KeyboardEvent,
 	type MouseEvent,
 	memo,
 	type PointerEvent,
@@ -44,9 +45,12 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { saveDownload } from '../../host/nativeActions';
 import { BotAvatar } from './BotAvatar';
-import { attachmentView, formatPlaybackTime } from './botsModel';
+import {
+	attachmentPreviewKind,
+	attachmentView,
+	formatPlaybackTime,
+} from './botsModel';
 import { mentionPieces, sentMentionSpans } from './mentionPicker';
 import {
 	botNames,
@@ -58,6 +62,7 @@ import {
 	waitingLabel,
 } from './threadModel';
 import { placeToolbar } from './transcriptChrome';
+import { useSaveAttachment } from './useSaveAttachment';
 
 /** A root's thread, as the reply bar under it shows it. */
 export type TranscriptThread = Readonly<{
@@ -331,66 +336,92 @@ function ThreadPin({
 	);
 }
 
-/** Saves an attachment's bytes through the host save (ADR-0130), tracking the
- * in-flight save and its error. */
-function useSaveAttachment(
-	name: string,
-	download: (() => Promise<{ bytes: Uint8Array }>) | undefined,
-) {
-	const [busy, setBusy] = useState(false),
-		[error, setError] = useState<string>();
-	const save = () => {
-		if (!download || busy) return;
-		setBusy(true);
-		setError(undefined);
-		void saveDownload({
-			filename: name,
-			chunks: async function* () {
-				yield (await download()).bytes;
-			},
-		})
-			.catch((cause: unknown) =>
-				setError(cause instanceof Error ? cause.message : 'Download failed'),
-			)
-			.finally(() => setBusy(false));
-	};
-	return { busy, error, save };
-}
+/** An attachment a preview tab can open, with what titles that tab. */
+export type OpenAttachment = (
+	attachment: Pick<BotMessageAttachment, 'id' | 'name' | 'size'>,
+) => void;
 
-/** A sent non-image attachment. It is never rendered: activating it saves
- * its bytes through the host save (ADR-0130). */
+/** A sent non-image attachment. A previewable one opens its preview tab when
+ * activated (ADR-0201), and its download control saves its bytes through the
+ * host save (ADR-0130); any other only saves. */
 function FileChip({
 	attachment,
 	download,
+	onOpen,
 }: Readonly<{
-	attachment: Pick<BotMessageAttachment, 'name' | 'size'>;
+	attachment: Pick<BotMessageAttachment, 'id' | 'name' | 'size' | 'mime'>;
 	download: (() => Promise<{ bytes: Uint8Array }>) | undefined;
+	onOpen?: OpenAttachment;
 }>) {
 	const { busy, error, save } = useSaveAttachment(attachment.name, download);
+	const previewable =
+		onOpen !== undefined &&
+		attachmentPreviewKind(attachment.name, attachment.mime) !== undefined;
+	const text = (
+		<>
+			<FileText size={18} aria-hidden="true" />
+			<span className="bots-file-chip__text">
+				<span className="bots-file-chip__name">{attachment.name}</span>
+				<span className="bots-file-chip__size">
+					{formatSize(attachment.size)}
+				</span>
+			</span>
+		</>
+	);
+	const saving = busy ? (
+		<LoaderCircle size={14} className="bots-spin" aria-hidden="true" />
+	) : (
+		<Download size={14} aria-hidden="true" />
+	);
 	return (
 		<>
-			<button
-				type="button"
-				className="bots-file-chip"
-				disabled={!download || busy}
-				title={`Download ${attachment.name}`}
-				aria-label={`Download ${attachment.name}`}
-				data-terminay-bot-file-chip={attachment.name}
-				onClick={save}
-			>
-				<FileText size={18} aria-hidden="true" />
-				<span className="bots-file-chip__text">
-					<span className="bots-file-chip__name">{attachment.name}</span>
-					<span className="bots-file-chip__size">
-						{formatSize(attachment.size)}
-					</span>
+			{previewable ? (
+				<span
+					className="bots-file-chip bots-file-chip--split"
+					data-terminay-bot-file-chip={attachment.name}
+				>
+					<button
+						type="button"
+						className="bots-file-chip__open"
+						title={`Preview ${attachment.name}`}
+						aria-label={`Preview ${attachment.name}`}
+						data-terminay-bot-file-open={attachment.name}
+						onClick={() =>
+							onOpen({
+								id: attachment.id,
+								name: attachment.name,
+								size: attachment.size,
+							})
+						}
+					>
+						{text}
+					</button>
+					<button
+						type="button"
+						className="bots-file-chip__download"
+						disabled={!download || busy}
+						title={`Download ${attachment.name}`}
+						aria-label={`Download ${attachment.name}`}
+						data-terminay-bot-file-download={attachment.name}
+						onClick={save}
+					>
+						{saving}
+					</button>
 				</span>
-				{busy ? (
-					<LoaderCircle size={14} className="bots-spin" aria-hidden="true" />
-				) : (
-					<Download size={14} aria-hidden="true" />
-				)}
-			</button>
+			) : (
+				<button
+					type="button"
+					className="bots-file-chip"
+					disabled={!download || busy}
+					title={`Download ${attachment.name}`}
+					aria-label={`Download ${attachment.name}`}
+					data-terminay-bot-file-chip={attachment.name}
+					onClick={save}
+				>
+					{text}
+					{saving}
+				</button>
+			)}
 			{error ? (
 				<span className="bots-file-chip__error" role="status">
 					{error}
@@ -570,7 +601,7 @@ function AudioPlayer({
 	attachment,
 	load,
 }: Readonly<{
-	attachment: Pick<BotMessageAttachment, 'id' | 'name' | 'size'>;
+	attachment: Pick<BotMessageAttachment, 'id' | 'name' | 'size' | 'mime'>;
 	load: AttachmentLoader;
 }>) {
 	const audio = useRef<HTMLAudioElement>(null);
@@ -723,9 +754,11 @@ function AudioPlayer({
 function MessageFiles({
 	attachments,
 	load,
+	onOpen,
 }: Readonly<{
 	attachments: readonly BotMessageAttachment[] | undefined;
 	load: AttachmentLoader | undefined;
+	onOpen?: OpenAttachment | undefined;
 }>) {
 	const files = attachments?.filter((a) => attachmentView(a.mime) !== 'image');
 	if (!files?.length) return null;
@@ -754,6 +787,7 @@ function MessageFiles({
 								<FileChip
 									attachment={a}
 									download={load ? () => load(a.id) : undefined}
+									{...(onOpen ? { onOpen } : {})}
 								/>
 							</>
 						)}
@@ -767,6 +801,7 @@ function MessageFiles({
 import { BotActionGroup, type RevealAction } from './BotActionRow';
 import type { BotActionItem } from './botActions';
 import {
+	botMarkdownAttachmentTarget,
 	botMarkdownImagePaths,
 	handleBotMarkdownClick,
 	renderBotMarkdown,
@@ -869,7 +904,11 @@ export const BotTranscript = memo(function BotTranscript({
 	threadOpenKey,
 	onOpenPin,
 	bookmarks,
+	onOpenAttachment,
 }: Readonly<{
+	/** Chat and the thread panel: open an attachment's preview tab. Without
+	 * it, attachments only save (as in a session's transcript). */
+	onOpenAttachment?: OpenAttachment;
 	/** Chat and the thread panel: each bookmarked message's mark label, by
 	 * message key (bot-bookmarks). */
 	bookmarks?: ReadonlyMap<string, string>;
@@ -936,6 +975,38 @@ export const BotTranscript = memo(function BotTranscript({
 				signal,
 			);
 	}, [transport, bot.id]);
+	// An inline image knows only its id and name; its size comes with the read.
+	// An inline image is named and sized by the attachment it shows, never by
+	// the Markdown that drew it. One a message's own list does not carry keeps
+	// its alt text and learns its size when the preview reads it.
+	const attachmentsById = useMemo(() => {
+		const byId = new Map<
+			string,
+			Pick<BotMessageAttachment, 'id' | 'name' | 'size'>
+		>();
+		for (const item of items) {
+			const attachments = (
+				item as { attachments?: readonly BotMessageAttachment[] }
+			).attachments;
+			for (const attachment of attachments ?? [])
+				byId.set(attachment.id, attachment);
+		}
+		return byId;
+	}, [items]);
+	const openInlineImage = useMemo(
+		() =>
+			onOpenAttachment === undefined
+				? undefined
+				: (image: Readonly<{ id: string; name: string }>) => {
+						const known = attachmentsById.get(image.id);
+						onOpenAttachment(
+							known === undefined
+								? { ...image, size: 0 }
+								: { id: known.id, name: known.name, size: known.size },
+						);
+					},
+		[attachmentsById, onOpenAttachment],
+	);
 	const separate = messageTimes !== undefined;
 	const blocks = useMemo(() => turnBlocks(items, separate), [items, separate]);
 	const activeBlock = [...blocks]
@@ -1105,11 +1176,13 @@ export const BotTranscript = memo(function BotTranscript({
 									)
 									.join('\n\n')}
 								imageLoader={imageLoader}
+								onOpenAttachment={openInlineImage}
 							/>
 						) : null}
 						<MessageFiles
 							attachments={block.item.attachments}
 							load={attachmentLoader}
+							onOpen={onOpenAttachment}
 						/>
 						<MentionNotes
 							waiting={waitingLabel(
@@ -1224,6 +1297,7 @@ export const BotTranscript = memo(function BotTranscript({
 											messageKey={part.key}
 											imageLoader={imageLoader}
 											onMessageMenu={onMessageMenu}
+											onOpenAttachment={openInlineImage}
 										/>
 									) : null}
 									{part.attachments?.length ? (
@@ -1238,6 +1312,7 @@ export const BotTranscript = memo(function BotTranscript({
 											<MessageFiles
 												attachments={part.attachments}
 												load={attachmentLoader}
+												onOpen={onOpenAttachment}
 											/>
 										</div>
 									) : null}
@@ -1432,9 +1507,14 @@ function AgentText({
 	imageLoader,
 	messageKey,
 	onMessageMenu,
+	onOpenAttachment,
 }: Readonly<{
 	text: string;
 	messageKey?: string;
+	/** Open a message's own image in its preview tab (ADR-0201). */
+	onOpenAttachment?:
+		| ((image: Readonly<{ id: string; name: string }>) => void)
+		| undefined;
 	imageLoader?: (
 		path: string,
 		signal: AbortSignal,
@@ -1482,12 +1562,24 @@ function AgentText({
 			for (const url of urls) URL.revokeObjectURL(url);
 		};
 	}, [pathKey, imageLoader]);
-	const html = useMemo(() => renderBotMarkdown(text, images), [text, images]);
+	const opens = onOpenAttachment !== undefined;
+	const html = useMemo(
+		() => renderBotMarkdown(text, images, { openAttachments: opens }),
+		[text, images, opens],
+	);
+	const openImage = (
+		event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
+	) => {
+		const image = botMarkdownAttachmentTarget(event.target);
+		if (image === undefined || onOpenAttachment === undefined) return false;
+		event.preventDefault();
+		onOpenAttachment(image);
+		return true;
+	};
 	const menuHandlers = messageKey
 		? messageMenuHandlers(messageKey, (element) => element, onMessageMenu)
 		: {};
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: delegated link clicks; links stay keyboard-focusable
 		<div
 			className="bots-msg__body bots-md"
 			onErrorCapture={(event) => {
@@ -1505,8 +1597,12 @@ function AgentText({
 			tabIndex={onMessageMenu && messageKey ? 0 : undefined}
 			onMouseDown={menuHandlers.onMouseDown}
 			onContextMenu={menuHandlers.onContextMenu}
-			onClick={handleBotMarkdownClick}
-			// biome-ignore lint/security/noDangerouslySetInnerHtml: markdown-it with html disabled escapes raw HTML
+			onClick={(event) => {
+				if (!openImage(event)) handleBotMarkdownClick(event);
+			}}
+			onKeyDown={(event) => {
+				if (event.key === 'Enter' || event.key === ' ') openImage(event);
+			}}
 			dangerouslySetInnerHTML={{ __html: html }}
 		/>
 	);

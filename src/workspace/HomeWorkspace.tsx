@@ -35,6 +35,7 @@ import {
 import {
 	Bot,
 	CircleDot,
+	FileText,
 	Film,
 	GitPullRequest,
 	Monitor,
@@ -68,6 +69,7 @@ import {
 import type { AutomationForm } from './automations/automationsModel';
 import { requestBotFocus } from './bots/botFocus';
 import {
+	type BotAttachmentTabTarget,
 	type BotTabHost,
 	type BotTabTarget,
 	type BotTabView,
@@ -95,6 +97,7 @@ import {
 	defaultHomeTabTitle,
 	HOME_TAB_COMPONENT,
 	HOME_TAB_TAB_COMPONENT,
+	type HomeBotAttachmentTarget,
 	type HomeForgeItemTarget,
 	type HomeTabDescriptor,
 	homeTabId,
@@ -122,6 +125,12 @@ type HomeTabParams = Readonly<{
 /** What a pull request or issue tab may do to its tab. */
 export type HomeForgeItemHost = Readonly<{
 	setTitle: (title: string) => void;
+}>;
+
+/** What a message attachment's preview tab can ask of Home. */
+export type HomeBotAttachmentHost = Readonly<{
+	close: () => void;
+	compact: boolean;
 }>;
 
 /** A server desktop tab in Home. */
@@ -176,6 +185,11 @@ type HomeTabsContextValue = Readonly<{
 		target: HomeServerDesktopTarget,
 		host: HomeServerDesktopHost,
 	) => ReactNode;
+	openAttachment: (target: BotAttachmentTabTarget, from?: string) => void;
+	renderBotAttachment?: (
+		target: HomeBotAttachmentTarget,
+		host: HomeBotAttachmentHost,
+	) => ReactNode;
 	requestClose: (id: string) => void;
 	setDirty: (id: string, dirty: boolean) => void;
 }>;
@@ -199,6 +213,8 @@ function descriptorIcon(descriptor: HomeTabDescriptor): ReactNode {
 		case 'bot':
 		case 'bot-settings':
 			return <Bot size={15} aria-hidden="true" />;
+		case 'bot-attachment':
+			return <FileText size={15} aria-hidden="true" />;
 		case 'server-desktop':
 			return <Monitor size={15} aria-hidden="true" />;
 		case 'forge-item':
@@ -249,7 +265,7 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 		[forceClose, host.setTitle, id, openRecording, openSection],
 	);
 	const data = home.automations;
-	const { openBot } = home;
+	const { openAttachment, openBot } = home;
 	const [isVisible, setIsVisible] = useState(api.isVisible);
 	useEffect(() => {
 		setIsVisible(api.isVisible);
@@ -264,12 +280,21 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 	const botHost = useMemo<BotTabHost>(
 		() => ({
 			openBot: (target) => openBot(target, id),
+			openAttachment: (target) => openAttachment(target, id),
 			setTitle: host.setTitle,
 			close: (why) => forceClose(id, why),
 			isVisible: onScreen,
 			compact: isCompact,
 		}),
-		[forceClose, host.setTitle, id, isCompact, onScreen, openBot],
+		[
+			forceClose,
+			host.setTitle,
+			id,
+			isCompact,
+			onScreen,
+			openAttachment,
+			openBot,
+		],
 	);
 
 	let content: ReactNode;
@@ -359,6 +384,13 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 					runId={descriptor.runId}
 				/>
 			);
+			break;
+		case 'bot-attachment':
+			content =
+				home.renderBotAttachment?.(descriptor, {
+					close: () => forceClose(id),
+					compact: isCompact,
+				}) ?? null;
 			break;
 		case 'forge-item':
 			content =
@@ -534,7 +566,8 @@ export type HomeWorkspaceHandle = Readonly<{
 			| (BotTabTarget & Readonly<{ kind: 'bot' }>)
 			| Readonly<{ kind: 'recording'; serverId: string; recordingId: string }>
 			| HomeForgeItemTarget
-			| HomeServerDesktopTarget,
+			| HomeServerDesktopTarget
+			| HomeBotAttachmentTarget,
 	) => void;
 	/**
 	 * Close the tab in front as a person would. Returns whether there was one.
@@ -595,6 +628,11 @@ export type HomeWorkspaceProps = Readonly<{
 		target: HomeServerDesktopTarget,
 		host: HomeServerDesktopHost,
 	) => ReactNode;
+	/** A message attachment's preview tab, which the window composes. */
+	renderBotAttachment?: (
+		target: HomeBotAttachmentTarget,
+		host: HomeBotAttachmentHost,
+	) => ReactNode;
 	/** The sidebar's bot roster, given the bot tab in front and how to open one. */
 	renderSidebarBots?: (args: {
 		activeBot: Readonly<{ serverId: string; botId: string }> | undefined;
@@ -628,6 +666,7 @@ export const HomeWorkspace = forwardRef<
 		renderBotIcon,
 		renderForgeItem,
 		renderServerDesktop,
+		renderBotAttachment,
 		sectionBadges,
 	},
 	ref,
@@ -794,6 +833,15 @@ export const HomeWorkspace = forwardRef<
 		[openDescriptor],
 	);
 
+	const openAttachment = useCallback(
+		(target: BotAttachmentTabTarget, from?: string) =>
+			openDescriptor(
+				{ kind: 'bot-attachment', ...target },
+				from === undefined ? {} : { from },
+			),
+		[openDescriptor],
+	);
+
 	const setDirty = useCallback((id: string, dirty: boolean) => {
 		setDirtyIds((current) => {
 			if (current.has(id) === dirty) return current;
@@ -837,7 +885,8 @@ export const HomeWorkspace = forwardRef<
 					target.kind === 'section' ||
 					target.kind === 'recording' ||
 					target.kind === 'forge-item' ||
-					target.kind === 'server-desktop'
+					target.kind === 'server-desktop' ||
+					target.kind === 'bot-attachment'
 				)
 					openDescriptor(target);
 				else if (target.kind === 'bot') openBot(target);
@@ -975,6 +1024,8 @@ export const HomeWorkspace = forwardRef<
 			setDirty,
 			...(renderForgeItem === undefined ? {} : { renderForgeItem }),
 			...(renderServerDesktop === undefined ? {} : { renderServerDesktop }),
+			...(renderBotAttachment === undefined ? {} : { renderBotAttachment }),
+			openAttachment,
 			...(hiddenSections === undefined ? {} : { hiddenSections }),
 			...(commandBarShortcutLabel === undefined
 				? {}
@@ -997,6 +1048,8 @@ export const HomeWorkspace = forwardRef<
 			renderBots,
 			renderForgeItem,
 			renderServerDesktop,
+			renderBotAttachment,
+			openAttachment,
 			renderSection,
 			hiddenSections,
 			requestClose,

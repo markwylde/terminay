@@ -489,6 +489,22 @@ export function BotTab({
 											open({ configTab: 'sessions', sessionId: id })
 										}
 										onActions={setChatActions}
+										{...(host.openAttachment
+											? {
+													onOpenAttachment: (attachment: {
+														id: string;
+														name: string;
+														size: number;
+													}) =>
+														host.openAttachment?.({
+															serverId: server.serverId,
+															botId: bot.id,
+															attachmentId: attachment.id,
+															name: attachment.name,
+															size: attachment.size,
+														}),
+												}
+											: {})}
 										draft={draft}
 										onDraftChange={setDraft}
 										outbox={outbox}

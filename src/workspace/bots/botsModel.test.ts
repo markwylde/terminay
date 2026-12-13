@@ -10,6 +10,8 @@ import type {
 import {
 	acceptChatFiles,
 	activeFirst,
+	attachmentContentFits,
+	attachmentPreviewKind,
 	attachmentView,
 	type BotEntry,
 	backgroundWaitView,
@@ -1080,5 +1082,103 @@ test("bots from two servers stay together, each in its server's order", () => {
 	assert.deepEqual(
 		botEntries(servers).map((e) => `${e.serverId}:${e.bot.name}`),
 		['one:Cal', 'one:Ada', 'two:Bea', 'two:Zed'],
+	);
+});
+
+// @covers bot-message-log: Attachment preview kind
+test('an attachment previews by sniffed image or by its name, case ignored', () => {
+	assert.equal(attachmentPreviewKind('chart.pdf', 'image/png'), 'image');
+	assert.equal(
+		attachmentPreviewKind('REPORT.PDF', 'application/octet-stream'),
+		'pdf',
+	);
+	assert.equal(
+		attachmentPreviewKind('Index.HTML', 'application/octet-stream'),
+		'html',
+	);
+	assert.equal(
+		attachmentPreviewKind('page.htm', 'application/octet-stream'),
+		'html',
+	);
+	assert.equal(
+		attachmentPreviewKind('page.xhtml', 'application/octet-stream'),
+		'html',
+	);
+	assert.equal(
+		attachmentPreviewKind('diagram.svg', 'application/octet-stream'),
+		'image',
+	);
+	for (const name of ['notes.md', 'notes.markdown', 'doc.mdx'])
+		assert.equal(
+			attachmentPreviewKind(name, 'application/octet-stream'),
+			'markdown',
+		);
+	for (const [name, mime] of [
+		['clip.mp4', 'video/mp4'],
+		['take.wav', 'audio/wav'],
+		['data.json', 'application/octet-stream'],
+		['fake.png', 'application/octet-stream'],
+		['scan.bmp', 'application/octet-stream'],
+		['README', 'application/octet-stream'],
+		['song.html', 'audio/mpeg'],
+		// Active content is only downloaded.
+		['build.js', 'application/octet-stream'],
+		['feed.xml', 'application/octet-stream'],
+		// A name that is a hidden file, not an extension.
+		['.html', 'application/octet-stream'],
+		['.pdf', 'application/octet-stream'],
+		// Names that are properties of every object name no kind.
+		['notes.toString', 'application/octet-stream'],
+		['x.constructor', 'application/octet-stream'],
+		['x.__proto__', 'application/octet-stream'],
+	])
+		assert.equal(attachmentPreviewKind(name, mime), undefined, name);
+});
+
+test('an attachment preview checks its bytes fit the kind', () => {
+	const text = new TextEncoder();
+	assert.equal(
+		attachmentContentFits(
+			'pdf',
+			'application/octet-stream',
+			text.encode('%PDF-1.7\n'),
+		),
+		true,
+	);
+	assert.equal(
+		attachmentContentFits(
+			'pdf',
+			'application/octet-stream',
+			new Uint8Array([0x50, 0x4b, 3, 4, 0]),
+		),
+		false,
+	);
+	assert.equal(
+		attachmentContentFits(
+			'html',
+			'application/octet-stream',
+			text.encode('<p>hé</p>'),
+		),
+		true,
+	);
+	assert.equal(
+		attachmentContentFits(
+			'html',
+			'application/octet-stream',
+			new Uint8Array([0x3c, 0xff, 0xfe]),
+		),
+		false,
+	);
+	assert.equal(
+		attachmentContentFits(
+			'image',
+			'application/octet-stream',
+			text.encode('<svg/>'),
+		),
+		true,
+	);
+	assert.equal(
+		attachmentContentFits('image', 'image/png', new Uint8Array([1])),
+		true,
 	);
 });

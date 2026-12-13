@@ -135,9 +135,9 @@ test("OS integration actions are capability-gated and remain presentation-only",
   });
   const requestBase = { schemaVersion: 1, bridgeVersion: 1, sourceId: "source-presentation", windowId: "window-presentation", profileId: "remote:one", serverId: "server-presentation", userGesture: true };
   await router.request({ ...requestBase, action: { type: "os.open-external", url: "https://docs.example/help" } });
-  await router.request({ ...requestBase, action: { type: "os.reveal", token: "file-token" } });
+  await router.request({ ...requestBase, action: { type: "os.reveal", token: "F".repeat(32) } });
   await router.request({ ...requestBase, action: { type: "updater.check" } });
-  assert.deepEqual(calls, [["open", "https://docs.example/help"], ["reveal", "file-token"], ["update", "check"]]);
+  assert.deepEqual(calls, [["open", "https://docs.example/help"], ["reveal", "F".repeat(32)], ["update", "check"]]);
 
   const noOs = new DesktopHostBridgeRouter();
   noOs.register({ sourceId: "source-no-os", context: context({ sourceId: "source-no-os", capabilities: { updater: 1 } }), handlers: {} });

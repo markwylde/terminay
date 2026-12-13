@@ -440,6 +440,25 @@
   font-size: 11px;
 }
 
+/* A file this window saved: its icon on the headline's line, its refusal in
+   the error colour, and its two actions on a line of their own. */
+.saved-file-notification__icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--tds-second);
+}
+
+.saved-file-notification__problem {
+	color: var(--tds-error-text);
+	font-size: var(--tds-size-small);
+}
+
+.saved-file-notification__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--tds-g) / 2);
+}
+
 .remote-access-status {
   display: flex;
   align-items: stretch;

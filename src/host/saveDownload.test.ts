@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
-import { saveDownload } from './nativeActions.ts';
+import {
+	openSavedFile,
+	releaseSavedFile,
+	revealSavedFile,
+	saveDownload,
+	saveKeptDownload,
+} from './nativeActions.ts';
 
 type Action = { type: string; [key: string]: unknown };
 const TOKEN = 'T'.repeat(32);
@@ -161,4 +167,77 @@ test('a name the host would refuse is suggested in a form it accepts', async () 
 		);
 		assert.ok(suggested !== '.' && suggested !== '..' && suggested.length > 0);
 	}
+});
+
+// @covers connections-and-client-hosts: Host-mediated file saves
+test('a kept save returns the host token; an unkept one never asks for one', async () => {
+	const KEPT = 'K'.repeat(32);
+	const actions = installHost((action) =>
+		action.type === 'file.save.close' && action.keep === true
+			? { saved: true, token: KEPT }
+			: action.type === 'file.save.close'
+				? { saved: true }
+				: opened(action),
+	);
+	assert.deepEqual(
+		await saveKeptDownload({
+			filename: 'a.html',
+			chunks: source([new Uint8Array([1])]).factory,
+			keep: true,
+		}),
+		{ saved: true, token: KEPT },
+	);
+	assert.deepEqual(actions.at(-1), {
+		type: 'file.save.close',
+		token: TOKEN,
+		commit: true,
+		keep: true,
+	});
+	assert.equal(
+		await saveDownload({ filename: 'a.html', chunks: source([]).factory }),
+		true,
+	);
+	assert.deepEqual(actions.at(-1), {
+		type: 'file.save.close',
+		token: TOKEN,
+		commit: true,
+	});
+});
+
+test('a browser save keeps no token', async () => {
+	const anchor = { click() {}, remove() {}, href: '', download: '', rel: '' };
+	(globalThis as Record<string, unknown>).window = { setTimeout: () => 0 };
+	(globalThis as Record<string, unknown>).document = {
+		createElement: () => anchor,
+		body: { append() {} },
+	};
+	const created = URL.createObjectURL;
+	URL.createObjectURL = () => 'blob:x';
+	try {
+		assert.deepEqual(
+			await saveKeptDownload({
+				filename: 'a.html',
+				chunks: source([new Uint8Array([1])]).factory,
+				keep: true,
+			}),
+			{ saved: true },
+		);
+	} finally {
+		URL.createObjectURL = created;
+		delete (globalThis as Record<string, unknown>).document;
+	}
+});
+
+test('saved-file actions resolve only whether the host acted', async () => {
+	const actions = installHost((action) => ({
+		ok: action.type !== 'os.open-saved',
+	}));
+	assert.equal(await revealSavedFile(TOKEN), true);
+	assert.equal(await openSavedFile(TOKEN), false);
+	assert.equal(await releaseSavedFile(TOKEN), true);
+	assert.deepEqual(actions, [
+		{ type: 'os.reveal', token: TOKEN },
+		{ type: 'os.open-saved', token: TOKEN },
+		{ type: 'os.release-saved', token: TOKEN },
+	]);
 });

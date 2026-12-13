@@ -49,3 +49,42 @@ test('streamed file saves refuse paths, bad tokens and oversized chunks', () => 
 	])
 		assert.throws(() => parseTerminayHostAction(action), pattern);
 });
+
+// @covers connections-and-client-hosts: Saved-file reveal and open
+test('a kept save and the saved-file actions carry only a save token', () => {
+	assert.deepEqual(
+		parseTerminayHostAction({
+			type: 'file.save.close',
+			token,
+			commit: true,
+			keep: true,
+		}),
+		{ type: 'file.save.close', token, commit: true, keep: true },
+	);
+	assert.throws(
+		() =>
+			parseTerminayHostAction({
+				type: 'file.save.close',
+				token,
+				commit: true,
+				keep: false,
+			}),
+		/file save keep flag is invalid/u,
+	);
+	// A base64url token may begin with "-" or "_".
+	for (const minted of ['-'.repeat(32), `_${'b'.repeat(31)}`, token])
+		for (const type of ['os.reveal', 'os.open-saved', 'os.release-saved']) {
+			assert.deepEqual(parseTerminayHostAction({ type, token: minted }), {
+				type,
+				token: minted,
+			});
+			assert.equal(requiredTerminayHostCapability({ type }), 'osIntegration');
+		}
+	for (const action of [
+		{ type: 'os.reveal', token: '/Users/me/Downloads/a.html' },
+		{ type: 'os.open-saved', token: 'short' },
+		{ type: 'os.open-saved', token, path: '/tmp/a' },
+		{ type: 'os.release-saved' },
+	])
+		assert.throws(() => parseTerminayHostAction(action));
+});

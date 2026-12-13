@@ -1,4 +1,3 @@
-import type { DesktopClipboardSync } from './desktopClipboardSync';
 import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +20,7 @@ import {
 	type IpcMainEvent,
 	type IpcMainInvokeEvent,
 	ipcMain,
+	shell,
 	type WebContents,
 	type WebContentsWillFrameNavigateEventParams,
 	type WebContentsWillNavigateEventParams,
@@ -32,10 +32,11 @@ import {
 	type DesktopDocumentReleaseReason,
 } from '../apps/terminay-desktop/src/main/documentLifecycle';
 import { ClipboardReadGate } from './clipboardReadGesture';
-import { secureSessionPermissions } from './sessionSecurity';
+import type { DesktopClipboardSync } from './desktopClipboardSync';
 import { HostFileSaves } from './hostFileSaves';
-import { isAllowedWhatsNewSubframe } from './whatsNewFrame';
+import { secureSessionPermissions } from './sessionSecurity';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
+import { isAllowedWhatsNewSubframe } from './whatsNewFrame';
 
 const SERVER_UI_GET_CONTEXT_CHANNEL = 'server-ui-host:get-context';
 const SERVER_UI_REQUEST_ACTION_CHANNEL = 'server-ui-host:request-action';
@@ -250,7 +251,19 @@ function installIpcHandlers(): void {
 						Buffer.from(hostAction.bytesBase64, 'base64'),
 					);
 				case 'file.save.close':
-					return binding.fileSaves.close(hostAction.token, hostAction.commit);
+					return binding.fileSaves.close(
+						hostAction.token,
+						hostAction.commit,
+						hostAction.keep === true,
+					);
+				// ADR-0202: a saved file is named only by the token its own
+				// document's registry issued.
+				case 'os.reveal':
+					return binding.fileSaves.revealKept(hostAction.token);
+				case 'os.open-saved':
+					return binding.fileSaves.openKept(hostAction.token);
+				case 'os.release-saved':
+					return binding.fileSaves.releaseKept(hostAction.token);
 			}
 			return binding.onHostAction?.(action, binding.context);
 		},
@@ -355,6 +368,10 @@ function createFileSaves(window: BrowserWindow): HostFileSaves {
 				),
 				properties: ['showOverwriteConfirmation', 'createDirectory'],
 			}),
+		shell: {
+			reveal: (target) => shell.showItemInFolder(target),
+			openPath: (target) => shell.openPath(target),
+		},
 	});
 }
 
