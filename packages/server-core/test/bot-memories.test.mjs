@@ -570,6 +570,16 @@ test('every work session is told to browse the web in the desktop browser, keepi
 			text,
 			/Prefer the desktop browser over your built-in web search and web fetch tools; use those only for edge cases/,
 		);
+		// Another execution on the desktop leaves quick lookups to built-in tools.
+		assert.match(
+			text,
+			/while another execution is using it, your built-in web tools are fine for a quick lookup/,
+		);
+		// A page read through the browser tools confirms navigation; a screenshot is not required.
+		assert.match(
+			text,
+			/AFTER the navigation request, confirm the page: read it with the `terminay_browser` tools, or capture/,
+		);
 		// Browsing is the default, and the browser tools are real.
 		assert.doesNotMatch(text, /another explicit website request/);
 		assert.doesNotMatch(text, /do not invent browser MCP capabilities/);

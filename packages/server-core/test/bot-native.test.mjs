@@ -847,13 +847,17 @@ test('work launches leave built-in web search and fetch enabled; only a remember
 	const webTools = /WebSearch|WebFetch|web_search|web_fetch/i;
 	for (const args of [
 		nativeArguments('claude-code-cli', null, 'ask', [], false),
-		nativeArguments('claude-code-cli', null, 'autonomous', [], true),
+		nativeArguments('claude-code-cli', null, 'ask', [], true),
+		nativeArguments('claude-code-cli', null, 'autonomous', [], false),
+		nativeArguments('claude-code-cli', 'opus', 'autonomous', [], true, [], 'work', {
+			nativeMemory: 'memories',
+			environment: { A: '1' },
+		}),
 		nativeArguments('codex-cli', null, 'autonomous', [], false),
 		nativeArguments('codex-cli', null, 'autonomous', [], true),
 	]) {
-		assert.equal(args.includes('--tools'), false);
 		assert.equal(
-			args.some((a) => /^--(dis)?allowed-?tools$/i.test(a)),
+			args.some((a) => /^--(?:tools|(?:dis)?allowed-?tools)(?:=|$)/i.test(a)),
 			false,
 		);
 		assert.equal(

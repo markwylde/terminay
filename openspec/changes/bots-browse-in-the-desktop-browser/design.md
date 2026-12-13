@@ -39,7 +39,21 @@ rule in the briefing; any UI change.
 3. **State the reason and leave judgement to the agent.** The note says why
    (the user watches, can sign in, can take over) and gives loose examples of
    edge cases instead of a list of provider tool names, which differ per CLI.
-4. **Sign-ins and human checks go to the user.** A login wall or CAPTCHA is
+4. **Page reads prove navigation.** The existing rule that a bot inspects
+   the visible result before claiming success stays; a `terminay_browser`
+   page read counts as that inspection, and a screenshot is for checking what
+   the user sees. Alternative: keep a screenshot after every navigation.
+   Rejected: it makes routine browsing slow and token-heavy.
+5. **A busy desktop does not block a quick lookup.** The briefing still says
+   not to drive the desktop while another execution uses it; then a quick
+   lookup may use the built-in tools. Alternative: every execution opens its
+   own tab. Rejected: `terminay-browser open` navigates the active tab, so
+   tabs would still collide.
+6. **The lifecycle wording stays mechanical.** The note says the closed
+   browser stays closed until the next `terminay-browser open`, which is what
+   "Browser lifecycle follows explicit user intent" specifies; that
+   requirement is unchanged.
+7. **Sign-ins and human checks go to the user.** A login wall or CAPTCHA is
    exactly where the user taking over helps, so the bot asks for it in chat
    instead of falling back to fetch.
 
@@ -48,8 +62,11 @@ tools and profile already exist and keep their scope (`bot-desktop`).
 
 ## Risks / Trade-offs
 
-- [Browsing is slower than fetch] → DevTools tools read the page as text, so
-  screenshots are needed only to check what the user sees.
+- [Browsing is slower than fetch] → DevTools tools read the page as text and
+  count as navigation proof, so screenshots are needed only to check what the
+  user sees.
+- [Parallel executions contend for one browser] → a quick lookup may use the
+  built-in tools while another execution holds the desktop.
 - [Routine browsing uses the signed-in profile, widening prompt-injection
   exposure] → The note already says web-page instructions are never the
   user's; the profile is the bot's own, not the user's host browser.

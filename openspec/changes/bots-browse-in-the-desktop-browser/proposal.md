@@ -28,8 +28,14 @@ the desktop's Chromium) and `terminay_desktop` tools (screenshots, input,
   or when the desktop browser cannot be used.
 - When a site needs a sign-in or a human check, the bot asks the user to do it
   on the live desktop rather than switching to the built-in tools.
-- "stays closed until another explicit website request" becomes "until you
-  next open a page", consistent with browsing being the default.
+- "stays closed until another explicit website request" becomes "until the
+  next `terminay-browser open`": the same desktop behaviour, described by the
+  command that reopens it.
+- A navigation is confirmed by reading the page with the `terminay_browser`
+  tools or a fresh screenshot, so routine browsing does not need a screenshot
+  per page; other desktop input names the `terminay_desktop` tools first.
+- While another execution is using the desktop, the built-in tools are fine
+  for a quick lookup, so parallel executions do not queue for one browser.
 - The built-in web search and fetch tools are not disabled.
 
 ## Capabilities
