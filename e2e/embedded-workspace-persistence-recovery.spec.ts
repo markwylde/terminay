@@ -46,9 +46,14 @@ for (const fault of ['unreadable', 'invalid', 'uncommittable'] as const) {
 				electronApp.evaluate(async ({ BrowserWindow }) => {
 					const window = BrowserWindow.getAllWindows()[0];
 					if (window === undefined || window.isDestroyed()) return false;
-					return window.webContents.executeJavaScript(
-						"document.querySelector('[role=alert]')?.textContent?.includes('Terminay could not open this workspace') === true",
-					);
+					// Retry reloads the window: a read that lands on the frame
+					// being replaced is not an answer yet. expect.poll does not
+					// retry a callback that throws, so the reload is caught here.
+					return window.webContents
+						.executeJavaScript(
+							"document.querySelector('[role=alert]')?.textContent?.includes('Terminay could not open this workspace') === true",
+						)
+						.catch(() => false);
 				}),
 			)
 			.toBe(true);
