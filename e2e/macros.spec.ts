@@ -1111,8 +1111,11 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
   electronApp.process().stderr?.on('data', (chunk: Buffer) => {
     stderr += chunk.toString()
   })
-  const exited = new Promise<number | null>((resolve) => electronApp.process().once('exit', (code) => resolve(code)))
+  // The signal is kept too: an exit by signal has no code, and says why.
+  const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
+    electronApp.process().once('exit', (code, signal) => resolve({ code, signal })),
+  )
   await electronApp.evaluate(({ app }) => app.quit())
-  expect(await exited).toBe(0)
+  expect(await exited, stderr.split('\n').slice(-40).join('\n')).toEqual({ code: 0, signal: null })
   expect(stderr).toContain('[quit-leave-prompt] Discard unsaved macro changes?')
 })
