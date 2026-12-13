@@ -1176,7 +1176,17 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 				return `${row.querySelector('.folders-tree__name')?.textContent}@${box.top}+${box.height}`;
 			});
 		});
-	const before = await place();
+	// The rows animate in as the folders load; the baseline is where they
+	// come to rest, read the same twice in a row.
+	let before = await place();
+	await expect
+		.poll(async () => {
+			const now = await place();
+			const settled = JSON.stringify(now) === JSON.stringify(before);
+			before = now;
+			return settled;
+		})
+		.toBe(true);
 	const shot = async (name: string) =>
 		await foldersColumn(mainWindow).screenshot({
 			path: testInfo.outputPath('screenshots', `${name}.png`),
