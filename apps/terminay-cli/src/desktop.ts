@@ -293,10 +293,15 @@ interface RunResult {
 	readonly output: string;
 }
 
+/** How much of a command's output is kept: its last part, where apt and
+ * dpkg say why they failed. */
+const RUN_OUTPUT_KEPT = 8192;
+
 function run(
 	file: string,
 	args: readonly string[],
 	onStatus?: (line: string) => void,
+	kept = RUN_OUTPUT_KEPT,
 ): Promise<RunResult> {
 	return new Promise((resolve) => {
 		const child = spawn(file, [...args], {
@@ -311,7 +316,7 @@ function run(
 		});
 		let output = '';
 		const keep = (chunk: Buffer) => {
-			output = (output + chunk.toString('utf8')).slice(-8192);
+			output = (output + chunk.toString('utf8')).slice(-kept);
 		};
 		child.stdout?.on('data', keep);
 		child.stderr?.on('data', keep);
@@ -569,10 +574,14 @@ export async function runDesktopInstall(
 		// not configure it, or anything that depends on it, until it has been
 		// unpacked again whole. Those few are reinstalled before the rest.
 		if (broken) {
-			const listed = await run(host.dpkg, [
-				'--show',
-				'--showformat=${binary:Package} ${db:Status-Abbrev}\n',
-			]);
+			// Every installed package, one line each: all of it is read, as a
+			// damaged one can be anywhere in the list.
+			const listed = await run(
+				host.dpkg,
+				['--show', '--showformat=${binary:Package} ${db:Status-Abbrev}\n'],
+				undefined,
+				16 * 1024 * 1024,
+			);
 			const damaged = listed.output
 				.split('\n')
 				.map((line) => line.trim().split(/\s+/u))

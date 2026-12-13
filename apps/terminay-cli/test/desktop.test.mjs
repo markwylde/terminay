@@ -322,7 +322,9 @@ echo "dpkg: error processing package libopus0:amd64 (--configure):" >&2; exit 1`
 
 	// Killed while unpacking: the package is half-installed.
 	const half = await machine(t, {
-		dpkg: `if [ "$1" = --show ]; then printf 'libc6:amd64 ii \nlibthai-data iHR\nlibthai0:amd64 iU \n'; exit 0; fi
+		// The damaged package comes first in a list far longer than the part
+		// of a command's output kept for its reason.
+		dpkg: `if [ "$1" = --show ]; then printf 'libthai-data iUR\nlibthai0:amd64 iU \n'; i=0; while [ $i -lt 2000 ]; do printf 'package-number-%s:amd64 ii \n' $i; i=$((i+1)); done; exit 0; fi
 echo "dpkg: error processing package libthai-data (--configure):" >&2
 echo " package libthai-data is not ready for configuration" >&2
 echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
