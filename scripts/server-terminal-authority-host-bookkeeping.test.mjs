@@ -1198,7 +1198,7 @@ test('closing a project releases every per-project map, binding, and watch the h
 
 		await workspace.closeProject(projectId);
 		// The closed project's file session ended with it (ADR-0205).
-		await assert.rejects(files.readSessionRange(fileSession.sessionId, 0, 4));
+		await assert.rejects(files.readSessionRange(fileSession.sessionId, 0, 4), (error) => error.code === 'not_found' || error.cause?.code === 'not_found');
 		assert.equal(authority.fileSessionAdapter.size, 0, 'no file session outlives its project');
 
 		for (const map of [

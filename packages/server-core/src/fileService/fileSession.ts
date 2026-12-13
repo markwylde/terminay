@@ -327,6 +327,9 @@ export class FileSession {
 							offset + length,
 						);
 			if (bytes.byteLength > length) bytes = bytes.slice(0, length);
+			// Ended while the read was pending (ADR-0205): return nothing it read.
+			const stillOpen = this.ensureOpen();
+			if (!stillOpen.ok) throw stillOpen.error;
 			if (totalSize === undefined && this.storage.stat !== undefined) {
 				totalSize = (await this.storage.stat(this.canonicalPath, signal)).size;
 			}
@@ -636,10 +639,6 @@ export class FileSession {
 				}),
 			};
 		}
-		// Disposed with its project while the bytes were written: the session
-		// stays closed and touches its storage no more (ADR-0205).
-		const stillOpen = this.ensureOpen();
-		if (!stillOpen.ok) return stillOpen;
 		this.diskRevisionValue += 1;
 		// A clean session keeps no file content (ADR-0205): the next read that
 		// needs the whole file reads the disk.
@@ -649,11 +648,14 @@ export class FileSession {
 		// Record what this save left on disk, so neither the next save nor this
 		// save's own watch event counts it as an external change. The bytes have
 		// landed: a failed restat keeps the size and drops the rest.
+		// The bytes have landed, so the save succeeded. A session disposed with
+		// its project meanwhile (ADR-0205) stays closed and reads its storage no
+		// more.
+		if (this.isClosed()) return { ok: true, value: this.snapshot() };
 		if (this.storage.stat !== undefined) {
 			try {
 				const written = await this.storage.stat(this.canonicalPath);
-				const reopened = this.ensureOpen();
-				if (!reopened.ok) return reopened;
+				if (this.isClosed()) return { ok: true, value: this.snapshot() };
 				this.setDiskMetadata(written);
 			} catch {
 				// Only the size is known, so the next save that declares no base
@@ -661,6 +663,7 @@ export class FileSession {
 				this.sizeValue = bytes.byteLength;
 				this.diskStateLost = true;
 			}
+			if (this.isClosed()) return { ok: true, value: this.snapshot() };
 		}
 		this.conflictValue = false;
 		this.baseDraftRevisionValue = savedDraftRevision;
@@ -765,8 +768,9 @@ export class FileSession {
 
 	/**
 	 * End the session even with an unsaved draft, which is discarded. Its
-	 * project was released (ADR-0205); an operation in flight sees the session
-	 * closed and writes nothing.
+	 * project was released (ADR-0205): an operation in flight sees the session
+	 * closed and starts no further storage access. A write already handed to
+	 * storage completes and is reported as saved.
 	 */
 	dispose(): void {
 		this.watchStateValue = 'closed';

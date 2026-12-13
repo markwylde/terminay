@@ -13,10 +13,10 @@
 ## 3. Clients
 
 - [x] 3.1 In `serverFileGateway.saveFile`, reload the session when `saveSession` throws as well as when it refuses, and rethrow. Verify: a case in `scripts/file-viewer-save-encoding.test.mjs` (which already drives the gateway over an in-memory server) makes `saveSession` throw and asserts that the session was reloaded and the error surfaced.
-- [x] 3.2 Add `src/components/file-viewer/fileSessionGone.ts` (`isFileSessionGone`). In `FilePanel`, make the Documentation save and autosave edits reopen a gone session once, refusing when the reopened session is dirty, and make the banner's Keep local edits and Reload from disk tolerate a gone session. Verify: `src/components/file-viewer/fileSessionGone.test.ts` (wired into `test:documentation`) covers the predicate, and a source-shape case checks that each reopen refuses a dirty session. `npx tsc --noEmit` is clean.
+- [x] 3.2 Add `src/services/fileViewer/fileSessionGone.ts` (`isFileSessionGone`). In `FilePanel`, make the Documentation save and autosave edits reopen a gone session once, refusing when the reopened session is dirty, and make the banner's Keep local edits and Reload from disk tolerate a gone session. Verify: `src/services/fileViewer/fileSessionGone.test.ts` (wired into `test:documentation`) covers the predicate, and a source-shape case checks that each reopen refuses a dirty session. `npx tsc --noEmit` is clean.
 
 ## 4. Checks
 
 - [x] 4.1 Sync the deltas into `openspec/specs/file-viewer/spec.md` and `openspec/specs/server-owned-workspace-state/spec.md`. Verify: `node scripts/spec-coverage.mjs` passes, with every new requirement named by an `@covers` tag.
-- [ ] 4.2 Build server-core and run `npm run lint`, `npx tsc --noEmit`, the server-core suite, the touched script tests and the standalone tests, all with bounded `node --test --test-force-exit --test-timeout=120000`. Verify: all pass.
-- [ ] 4.3 `openspec validate idle-file-sessions-do-not-block-saves` and `openspec validate --all`. Verify: the change is valid, and `--all` reports no failure this change introduced. Its existing failures come from other in-flight changes.
+- [x] 4.2 Build server-core and run `npm run lint`, `npx tsc --noEmit`, the server-core suite, the touched script tests and the standalone tests, all with bounded `node --test --test-force-exit --test-timeout=120000`. Verify: all pass.
+- [x] 4.3 `openspec validate idle-file-sessions-do-not-block-saves` and `openspec validate --all`. Verify: the change is valid, and `--all` reports no failure this change introduced. Its existing failures come from other in-flight changes.

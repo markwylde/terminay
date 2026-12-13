@@ -30,7 +30,7 @@ None.
 - `packages/server-core/src/fileService/adapter.ts`: LRU ordering, eviction of clean sessions at the limit, and `releaseProject(projectId)`.
 - `packages/server-core/src/fileService/fileSession.ts`: `write()` drops `diskBytes`, and `dispose()` ends a session even when it is dirty.
 - `apps/terminay-server/src/cli.ts` and `electron/serverTerminalAuthority.ts`: project release calls `ServerFileAdapter.releaseProject`.
-- `src/components/file-viewer/FilePanel.tsx` and a new `src/components/file-viewer/fileSessionGone.ts`: the Documentation autosave reopens a session the server no longer has.
+- `src/components/file-viewer/FilePanel.tsx` and a new `src/services/fileViewer/fileSessionGone.ts`: the Documentation autosave reopens a session the server no longer has.
 - `src/services/fileViewer/serverFileGateway.ts`: reloads the session when a save throws.
 - `openspec/specs/server-owned-workspace-state/spec.md`: project close names file sessions.
 - New `packages/server-core/test/file-session-lifecycle.test.mjs` and `apps/terminay-server/test/standalone-file-session-limit.test.mjs`, a unit test for the client helper, and extended host release tests.

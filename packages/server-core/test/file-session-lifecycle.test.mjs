@@ -111,8 +111,49 @@ test("two concurrent opens of one file share a session that eviction of neither 
   ]);
   assert.equal(first.sessionId, second.sessionId);
   assert.equal(adapter.size, 1);
+  // Fill the table so file-0 is evicted, then open it again: one fresh session.
+  await adapter.open({ authorization: auth("read"), path: "file-1.txt" });
+  await adapter.open({ authorization: auth("read"), path: "file-2.txt" });
+  await assert.rejects(adapter.metadata({ authorization: auth("read"), sessionId: first.sessionId }), sessionMissing);
   const reopened = await adapter.open({ authorization: auth("read"), path: "file-0.txt" });
-  assert.equal(reopened.sessionId, first.sessionId);
+  assert.equal((await adapter.open({ authorization: auth("read"), path: "file-0.txt" })).sessionId, reopened.sessionId);
+  assert.equal(adapter.size, 2);
+});
+
+// @covers file-viewer: Idle file sessions do not limit saves
+test("a reused session evicted while its open checks the path is never put back", async () => {
+  const project = projectWithFiles(3);
+  const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context }, maxSessions: 2 });
+  const first = await adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  await adapter.open({ authorization: auth("read"), path: "file-1.txt" });
+  // Hold the canonical check of the reuse of file-0, and evict file-0 meanwhile.
+  const held = holdOn(project.context.storage, "realpath", "file-0.txt");
+  const reusing = adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  await held.reached;
+  await adapter.open({ authorization: auth("read"), path: "file-2.txt" });
+  held.release();
+  const reused = await reusing;
+  assert.notEqual(reused.sessionId, first.sessionId, "a fresh session, not the evicted one");
+  assert.equal(adapter.size, 2);
+  await assert.rejects(adapter.metadata({ authorization: auth("read"), sessionId: first.sessionId }), sessionMissing);
+});
+
+// @covers file-viewer: Idle file sessions do not limit saves
+test("an edit in flight when its session is evicted is answered as an unknown session", async () => {
+  const project = projectWithFiles(3);
+  const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context }, maxSessions: 2 });
+  const target = await adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  await adapter.open({ authorization: auth("read"), path: "file-1.txt" });
+  await adapter.metadata({ authorization: auth("read"), sessionId: (await adapter.open({ authorization: auth("read"), path: "file-1.txt" })).sessionId });
+  const held = holdOn(project.context.storage, "realpath", "file-0.txt");
+  const editing = adapter.edit({ authorization: auth("write"), sessionId: target.sessionId, bytes: encode("late") });
+  await held.reached;
+  // The edit touched file-0 last, so file-1 is the idle one: use file-1 and
+  // open file-2 to make file-0 the least recently used.
+  await adapter.metadata({ authorization: auth("read"), sessionId: (await adapter.open({ authorization: auth("read"), path: "file-1.txt" })).sessionId });
+  await adapter.open({ authorization: auth("read"), path: "file-2.txt" });
+  held.release();
+  await assert.rejects(editing, sessionMissing);
 });
 
 // @covers file-viewer: A saved file session keeps no file content
@@ -168,8 +209,7 @@ test("a save checking the disk when its project is released writes nothing", asy
   await held.reached;
   adapter.releaseProject("project-a");
   held.release();
-  const result = await saving;
-  assert.equal(result.ok, false);
+  await assert.rejects(saving, sessionMissing);
   assert.equal(text(project.files.get("/project/project-a/file-0.txt")), "file 0");
 });
 
@@ -187,27 +227,68 @@ test("an open resolving when its project is released creates no session", async 
 });
 
 // @covers file-viewer: Releasing a project ends its file sessions
-test("a session disposed while its reload or save restat is pending stays closed", async () => {
-  const project = projectWithFiles(2);
-  const storage = project.context.storage;
-  const reloading = new FileSession("/project/project-a/file-0.txt", storage);
-  const heldReload = holdOn(storage, "stat", "file-0.txt");
-  const reload = reloading.reload({ confirm: true });
-  await heldReload.reached;
-  reloading.dispose();
-  heldReload.release();
+test("a session disposed while its reload is pending stays closed", async () => {
+  const project = projectWithFiles(1);
+  const session = new FileSession("/project/project-a/file-0.txt", project.context.storage);
+  const held = holdOn(project.context.storage, "stat", "file-0.txt");
+  const reload = session.reload({ confirm: true });
+  await held.reached;
+  session.dispose();
+  held.release();
   assert.equal((await reload).ok, false);
-  assert.throws(() => reloading.metadata(), (error) => error.code === "session_closed");
+  assert.throws(() => session.metadata(), (error) => error.code === "session_closed");
+});
 
-  const saving = new FileSession("/project/project-a/file-1.txt", storage);
-  assert.equal(saving.applyDraft(encode("written")).ok, true);
-  const write = storage.atomicWrite;
-  let releaseWrite;
-  const writing = new Promise((resolve) => { storage.atomicWrite = (path, bytes) => new Promise((done) => { releaseWrite = () => done(write(path, bytes)); resolve(); }); });
-  const save = saving.save();
-  await writing;
-  saving.dispose();
-  releaseWrite();
-  assert.equal((await save).ok, false);
-  assert.throws(() => saving.metadata(), (error) => error.code === "session_closed");
+// @covers file-viewer: Releasing a project ends its file sessions
+test("a write already with storage when its session is disposed completes and the session stays closed", async () => {
+  for (const restat of ["resolves", "rejects"]) {
+    const project = projectWithFiles(1);
+    const storage = project.context.storage;
+    const session = new FileSession("/project/project-a/file-0.txt", storage);
+    assert.equal(session.applyDraft(encode("written")).ok, true);
+    const stat = storage.stat;
+    let releaseStat;
+    let stats = 0;
+    // The first stat is the check before the write; hold the restat after it.
+    const reached = new Promise((resolve) => {
+      storage.stat = (path) => (++stats === 1 ? stat(path) : new Promise((done, fail) => {
+        releaseStat = () => (restat === "resolves" ? done(stat(path)) : fail(new Error("EIO")));
+        resolve();
+      }));
+    });
+    const save = session.save();
+    await reached;
+    session.dispose();
+    releaseStat();
+    assert.equal((await save).ok, true, `the landed write is reported as saved (restat ${restat})`);
+    assert.equal(text(project.files.get("/project/project-a/file-0.txt")), "written");
+    assert.throws(() => session.metadata(), (error) => error.code === "session_closed");
+  }
+});
+
+// @covers file-viewer: Releasing a project ends its file sessions
+test("a read pending when its project is released returns nothing", async () => {
+  const project = projectWithFiles(1);
+  const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context } });
+  const opened = await adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  const held = holdOn(project.context.storage, "readRange", "file-0.txt");
+  const reading = adapter.readRange({ authorization: auth("read"), sessionId: opened.sessionId, offset: 0, length: 4 });
+  await held.reached;
+  adapter.releaseProject("project-a");
+  held.release();
+  await assert.rejects(reading, (error) => error.code === "session_closed");
+});
+
+// @covers file-viewer: Releasing a project ends its file sessions
+test("reopening an open file while its project is released creates no session", async () => {
+  const project = projectWithFiles(1);
+  const adapter = new ServerFileAdapter({ serverId: "server-a", projects: { "project-a": project.context } });
+  await adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  const held = holdOn(project.context.storage, "realpath", "file-0.txt");
+  const reopening = adapter.open({ authorization: auth("read"), path: "file-0.txt" });
+  await held.reached;
+  adapter.releaseProject("project-a");
+  held.release();
+  await assert.rejects(reopening, sessionMissing);
+  assert.equal(adapter.size, 0);
 });

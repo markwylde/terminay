@@ -1415,7 +1415,7 @@ After a successful save a file session SHALL NOT retain the bytes it wrote. It S
 
 ### Requirement: Releasing a project ends its file sessions
 
-When a project is released on a server, the server SHALL end every file session of that project, including sessions opened in its folders and sessions with unsaved drafts. Afterwards no operation SHALL read or write through those sessions, whether it was already in flight or arrives later. An open of a file in that project that is still resolving when the project is released SHALL NOT create a session. Sessions of other projects SHALL be unaffected.
+When a project is released on a server, the server SHALL end every file session of that project, folder and dirty sessions included. An operation that arrives later SHALL be answered `not_found`, and an operation in flight SHALL start no further read or write through them. A save whose bytes were already handed to storage completes. An open of a file in that project that is still resolving when the project is released SHALL NOT create a session.
 
 #### Scenario: Project released with open sessions
 
