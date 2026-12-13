@@ -81,6 +81,10 @@ export class BrowserWindow extends EventEmitter {
 
 export const app = { getPath: () => '/tmp' };
 export const dialog = { showSaveDialog: async () => ({ canceled: true }) };
+export const shell = {
+	showItemInFolder: () => {},
+	openPath: async () => '',
+};
 export const ipcMain = {
 	handle() {},
 	on() {},
