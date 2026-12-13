@@ -58,7 +58,11 @@ try {
 		if (!booted) spawnSync('sleep', ['2']);
 	}
 	if (!booted) throw new Error('systemd did not come up in the container');
-	run('docker', ['exec', container, 'sh', '-c', 'rm -f /etc/apt/apt.conf.d/docker-clean && cp -a /apt-seed/. /var/cache/apt/archives/ 2>/dev/null; true']);
+	// dpkg flushes each file it unpacks to disk, which on a busy CI host is
+	// most of an install's time. The throwaway container skips that, as
+	// Debian's own images do; a killed process loses nothing it wrote, so
+	// the interrupted install this proves is unchanged.
+	run('docker', ['exec', container, 'sh', '-c', 'rm -f /etc/apt/apt.conf.d/docker-clean && echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/terminay-ci-unsafe-io && cp -a /apt-seed/. /var/cache/apt/archives/ 2>/dev/null; true']);
 	try {
 		run('timeout', ['1500', 'docker', 'exec', container, 'node', '/driver/driver.mjs'], { timeout: 1505000 });
 	} finally {
