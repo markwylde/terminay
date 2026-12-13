@@ -68,6 +68,7 @@ async function expectOnlyReplyThenClose({ pair, connection, task, iterator, diag
   }
 }
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 for (const [label, protocolMin, protocolMax] of [
   ["a client that only speaks an older protocol", 0, 0],
   ["a client that only speaks a future protocol", PROTOCOL_MAX_VERSION + 1, PROTOCOL_MAX_VERSION + 5],
@@ -87,6 +88,7 @@ for (const [label, protocolMin, protocolMax] of [
   });
 }
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 test("an inverted hello protocol range is answered with a validation error and the connection is closed", async () => {
   const { core } = createCore();
   const started = await startConnection(core);
@@ -97,6 +99,7 @@ test("an inverted hello protocol range is answered with a validation error and t
   });
 });
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 test("an unauthenticated client with an incompatible range learns only that it is unauthorized", async () => {
   const { core } = createCore({ authenticate: () => { throw new Error("bad credentials"); } });
   const started = await startConnection(core);
@@ -109,6 +112,7 @@ test("an unauthenticated client with an incompatible range learns only that it i
   });
 });
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 test("nothing runs behind a refused hello and its connection slot is released", async () => {
   const { core, seen } = createCore({ maxConnections: 1 });
   const started = await startConnection(core);
@@ -131,6 +135,7 @@ test("nothing runs behind a refused hello and its connection slot is released", 
   }
 });
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 for (const [label, overrides, protocolRange] of [
   ["an incompatible hello", {}, [0, 0]],
   ["a hello that fails authentication", { authenticate: () => { throw new Error("bad credentials"); } }, [1, 1]],
@@ -167,6 +172,7 @@ for (const [label, overrides, protocolRange] of [
   });
 }
 
+// @covers server-runtime-and-protocol: Refused client hellos are answered and closed
 test("a real client classifies the refusal as incompatible even though the server closes right after it", async () => {
   const { core } = createCore();
   const pair = createInMemoryTransportPair();
