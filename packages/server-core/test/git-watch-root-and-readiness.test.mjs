@@ -288,8 +288,12 @@ test("tree watch: ready once, only after every directory is armed", async (t) =>
   const watch = await treeWatch(t, { layout });
   await eventually(() => watch.readyAt.length > 0, "the watch became ready");
   assert.deepEqual(watch.readyAt, [layout.length + 1], "every directory and the root were armed first");
-  await mkdir(join(watch.root, "f"));
-  await eventually(() => watch.armed.length === layout.length + 2, "a new directory is armed");
+  // The product builds this watch only on Linux. Elsewhere fs.watch rides on
+  // FSEvents, which can drop a change made just after the watch opened.
+  if (process.platform === "linux") {
+    await mkdir(join(watch.root, "f"));
+    await eventually(() => watch.armed.length === layout.length + 2, "a new directory is armed");
+  }
   assert.equal(watch.readyAt.length, 1, "readiness is reported once");
   assert.deepEqual(watch.errors, []);
 });
