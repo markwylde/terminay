@@ -573,7 +573,9 @@ export async function runDesktopInstall(
 		// A package killed while being unpacked is half-installed: dpkg will
 		// not configure it, or anything that depends on it, until it has been
 		// unpacked again whole. Those few are reinstalled before the rest.
-		if (broken) {
+		// dpkg --configure -a passes over such a package and can succeed, so
+		// every run looks.
+		{
 			// Every installed package, one line each: all of it is read, as a
 			// damaged one can be anywhere in the list.
 			const listed = await run(
@@ -594,6 +596,7 @@ export async function runDesktopInstall(
 				)
 				.map(([name]) => name as string);
 			if (damaged.length > 0) {
+				broken = true;
 				const reinstalled = await run(host.aptGet, [
 					'install',
 					'--yes',

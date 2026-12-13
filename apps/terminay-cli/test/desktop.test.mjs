@@ -201,11 +201,13 @@ test('it finishes interrupted configuration, then installs the fixed list with n
 		DESKTOP_INSTALL_EXIT.ok,
 	);
 	const calls = m.fake.invocations();
-	assert.equal(calls.length, 3);
+	assert.equal(calls.length, 4);
 	assert.equal(calls[0], 'dpkg --configure -a');
 	assert.match(calls[1], /^apt-get update -o DPkg::Lock::Timeout=120 /);
+	// It looks for packages a killed run left half-unpacked; there are none.
+	assert.match(calls[2], /^dpkg --show /);
 	assert.equal(
-		calls[2],
+		calls[3],
 		`apt-get install --yes --no-install-recommends -o DPkg::Lock::Timeout=120 -o APT::Status-Fd=3 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -- ${DESKTOP_PACKAGES.join(' ')}`,
 	);
 	const env = readFileSync(join(m.root, 'env'), 'utf8');
@@ -335,6 +337,17 @@ echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
 	// finishes everything else.
 	assert.match(halfCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
 	assert.match(halfCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+
+	// Killed mid-unpack with nothing else unpacked: dpkg --configure -a has
+	// nothing it can configure and succeeds, and the package is still
+	// reinstalled before the install.
+	const quiet = await machine(t, {
+		dpkg: `if [ "$1" = --show ]; then printf 'libc6:amd64 ii \nlibthai-data iHR\n'; fi; exit 0`,
+	});
+	assert.equal(await runDesktopInstall([], quiet.write, quiet.host), DESKTOP_INSTALL_EXIT.ok);
+	const quietCalls = quiet.fake.invocations();
+	assert.match(quietCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
+	assert.match(quietCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
 
 	// apt configured a package before one it depends on: dpkg configures the
 	// rest in order, and the install then completes.
