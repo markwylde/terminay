@@ -257,6 +257,30 @@ export function reportFilesFor(files, pid) {
 }
 
 
+/** Each thread's name, state and wait channel, then the main thread's kernel stack. */
+function threadWaits(pid) {
+	const lines = [];
+	try {
+		for (const task of readdirSync(`/proc/${pid}/task`).slice(0, 64)) {
+			const read = (name) => {
+				try {
+					return readFileSync(`/proc/${pid}/task/${task}/${name}`, 'utf8').trim();
+				} catch {
+					return '?';
+				}
+			};
+			const stat = read('stat');
+			const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+			lines.push(`thread ${task} ${read('comm')} state=${state} wchan=${read('wchan') || '-'}`);
+		}
+		const stack = readFileSync(`/proc/${pid}/stack`, 'utf8').trim();
+		if (stack !== '') lines.push(...stack.split('\n').map((frame) => `kernel stack: ${frame}`));
+	} catch {
+		// The process is gone, or its stack is not readable here.
+	}
+	return lines;
+}
+
 /** The main thread's scheduler state and kernel wait channel, from /proc. */
 function mainThreadWait(pid) {
 	try {
@@ -516,6 +540,10 @@ export async function dumpDiagnostics({
 				// state and wait channel name the call (fsync, a pipe, a child).
 				const kernel = mainThreadWait(row.pid);
 				if (kernel !== undefined) say(`  main thread: ${kernel}`);
+				// What the main thread waits for is usually another thread: each
+				// thread's name, state and wait channel, and the main thread's
+				// kernel stack where /proc allows it.
+				for (const line of threadWaits(row.pid)) say(`  ${line}`);
 				continue;
 			}
 			for (const line of summarizeReport(report)) say(line);
