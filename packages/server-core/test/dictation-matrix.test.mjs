@@ -281,3 +281,76 @@ test('custom dictation cancelled during final authorization never inserts text',
 	await assert.rejects(pending, (error) => error.code === 'provider_cancelled');
 	assert.deepEqual(inserted, []);
 });
+
+test("dictation collapses provider line breaks and tabs so it never presses Enter mid-transcript", async () => {
+	const inserted = [];
+	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
+	let reply = "";
+	const service = new DictationService({
+		serverId: "server-a",
+		authority,
+		provider: { transcribe: () => ({ text: reply }) },
+	});
+
+	reply = "echo one\nrm -rf build\r\n\r\n and\t\tthen";
+	const result = await service.transcribe({ ...request("dictation-newlines"), appendNewline: false });
+	assert.equal(result.text, "echo one rm -rf build and then");
+	assert.deepEqual(inserted, ["echo one rm -rf build and then"]);
+
+	reply = "\n first\rsecond \n";
+	await service.transcribe({ ...request("dictation-newlines-append"), appendNewline: true });
+	assert.deepEqual(inserted.at(-1), "first second\n");
+	for (const value of inserted) assert.doesNotMatch(value.replace(/\n$/, ""), /[\r\n\t]/);
+});
+
+test("dictation transcripts stay on one line for every line break, tab and wrapper", async (t) => {
+	const inserted = [];
+	const authority = createAuthority(target, { writeInput: (value) => inserted.push(value) });
+	let reply = "";
+	const service = new DictationService({
+		serverId: "server-a",
+		authority,
+		provider: { transcribe: () => ({ text: reply }) },
+	});
+	let counter = 0;
+	const dictate = (text, appendNewline = false) => {
+		reply = text;
+		counter += 1;
+		return service.transcribe({ ...request(`dictation-one-line-${counter}`), appendNewline });
+	};
+	const cases = [
+		["returned transcript has no appended newline", "\n first\rsecond \n", true, "first second", "first second\n"],
+		["leading and trailing breaks", "\t\nhello\r\n", false, "hello", "hello"],
+		["standalone tab and spaces around a break", "foo\tbar  \n  baz", false, "foo bar baz", "foo bar baz"],
+		["vertical tab, form feed and Unicode line breaks", "a\vb\fc\u0085d\u2028e\u2029f", false, "a b c d e f", "a b c d e f"],
+		["fenced reply starting with a line break", "\n```text\necho one\necho two\n```\n", false, "echo one echo two", "echo one echo two"],
+		["label after a line break", "\r\nTranscript: one\r\ntwo", false, "one two", "one two"],
+		["terminal controls between breaks", "one\n\u001b[31m\ntwo", false, "one two", "one two"],
+		["plain spaces kept", "two  spaces", false, "two  spaces", "two  spaces"],
+	];
+	for (const [name, text, appendNewline, returned, written] of cases) {
+		await t.test(name, async () => {
+			const result = await dictate(text, appendNewline);
+			assert.equal(result.text, returned);
+			assert.equal(inserted.at(-1), written);
+		});
+	}
+	await t.test("only line breaks, tabs or an empty wrapper are an empty transcript", async () => {
+		const before = inserted.length;
+		for (const text of ["\r\n\t \n\u2028\v", "\u0085\f\u2029 \u0085", "\n```text\n\n```\n", "\nTranscript:\n"]) {
+			for (const appendNewline of [false, true]) {
+				await assert.rejects(
+					dictate(text, appendNewline),
+					(error) => error instanceof AiServiceError && error.code === "empty_output",
+				);
+			}
+		}
+		assert.equal(inserted.length, before);
+	});
+	await t.test("a long run of plain spaces is normalized in linear time", async () => {
+		const started = performance.now();
+		const result = await dictate(`a${" ".repeat(8_000)}b\n`);
+		assert.equal(result.text, `a${" ".repeat(8_000)}b`);
+		assert.ok(performance.now() - started < 1_000);
+	});
+});
