@@ -5469,6 +5469,7 @@ test('a refused post shows its message as not sent and leaves the composer empty
 	}
 });
 
+// @covers terminay-bots: A reconnect keeps bot tabs as they were
 test('a reconnect keeps the chat, its open thread, an unsent message and a new memory', async () => {
 	const page = await open(
 		TAB({
