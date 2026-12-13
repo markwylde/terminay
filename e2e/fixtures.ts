@@ -118,6 +118,26 @@ async function printFailureDiagnostics(
 			const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
 			lines.push(`main thread ${task} ${await read('comm')} state=${state} wchan=${await read('wchan')}`);
 		}
+		// Every process the main process started and has not reaped, with its
+		// command line: a thread waiting on a child (wchan do_wait) names it.
+		const pending = [pid];
+		for (let seen = 0; pending.length > 0 && seen < 60; seen++) {
+			const parent = pending.shift()!;
+			const parentTasks = await readdir(`/proc/${parent}/task`).catch(() => [] as string[]);
+			for (const task of parentTasks) {
+				const children = await readFile(`/proc/${parent}/task/${task}/children`, 'utf8').catch(() => '');
+				for (const child of children.split(' ').filter(Boolean)) {
+					const command = (await readFile(`/proc/${child}/cmdline`, 'utf8').catch(() => '')).replaceAll('\0', ' ').trim();
+					const stat = await readFile(`/proc/${child}/stat`, 'utf8').catch(() => '');
+					const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+					const wchan = (await readFile(`/proc/${child}/wchan`, 'utf8').catch(() => '?')).trim();
+					// Chromium's own helpers are expected; anything else is news.
+					if (!/--type=(renderer|gpu-process|utility|zygote)/u.test(command))
+						lines.push(`child ${child} of ${parent} state=${state} wchan=${wchan}: ${command}`.slice(0, FAILURE_DIAGNOSTIC_LINE));
+					pending.push(Number(child));
+				}
+			}
+		}
 	}
 	for (const page of electronApp.windows()) {
 		if (page.isClosed()) continue;

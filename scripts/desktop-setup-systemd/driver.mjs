@@ -218,6 +218,13 @@ assert.equal(asAccount(`: > ${trigger}`), true);
 const second = await until('a new run', () => (status()?.run !== killed.run ? status() : undefined));
 assert.notEqual(second.run, killed.run);
 const done = await until('the install to finish', () => (status()?.outcome ? status() : undefined), 1_200_000, 1000);
+if (done.outcome?.ok !== true) {
+	// Which packages dpkg holds in a broken state, and the package manager's
+	// own account of the failing run.
+	write(sh('dpkg', ['--audit'], { allowFailure: true }));
+	write(sh('dpkg-query', ['-W', '-f=${binary:Package} ${db:Status-Abbrev}\n'], { allowFailure: true }).split('\n').filter((line) => !/ ii\s*$/u.test(line)).join('\n'));
+	write(sh('tail', ['-n', '120', '/var/log/apt/term.log'], { allowFailure: true }));
+}
 assert.deepEqual(done.outcome, { ok: true }, JSON.stringify(done));
 assert.equal(done.fraction, 1);
 assert.deepEqual(await missingDesktopInstall(defaultDesktopInstallHost()), []);

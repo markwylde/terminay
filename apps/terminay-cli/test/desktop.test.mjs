@@ -63,7 +63,7 @@ async function machine(t, options = {}) {
 	const dpkg = fake.install('dpkg', options.dpkg ?? '');
 	const aptGet = fake.install(
 		'apt-get',
-		options.aptGet ??
+		(typeof options.aptGet === 'function' ? options.aptGet({ marker }) : options.aptGet) ??
 			`env > ${JSON.stringify(join(root, 'env'))}
 if [ "$1" = update ]; then exit 0; fi
 snap() { sleep 0.15; cp ${JSON.stringify(join(statusDirectory, 'status.json'))} ${JSON.stringify(snapshots)}/$1 2>/dev/null; }
@@ -333,6 +333,25 @@ echo " cannot configure (current status 'half-installed')" >&2; exit 1`,
 	// finishes everything else.
 	assert.match(halfCalls.at(-2), /^apt-get install --yes --no-install-recommends --reinstall .* -- libthai-data$/u);
 	assert.match(halfCalls.at(-1), /^apt-get install --yes --no-install-recommends --fix-broken /u);
+
+	// apt configured a package before one it depends on: dpkg configures the
+	// rest in order, and the install then completes.
+	const order = await machine(t, {
+		dpkg: `if [ "$1" = --show ]; then exit 0; fi
+echo "dpkg: dependency problems prevent configuration of xfce4-panel:" >&2; exit 1`,
+		aptGet: ({ marker }) => `if [ "$1" = update ]; then exit 0; fi
+if [ -f ${JSON.stringify(`${marker}.once`)} ]; then : > ${JSON.stringify(marker)}; exit 0; fi
+: > ${JSON.stringify(`${marker}.once`)}
+echo "dpkg: dependency problems prevent configuration of xfce4-panel:" >&2
+echo " xfce4-panel depends on libpango-1.0-0 (>= 1.14.0); however:" >&2
+echo "  Package libpango-1.0-0:amd64 is not configured yet." >&2
+exit 100`,
+	});
+	assert.equal(await runDesktopInstall([], order.write, order.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.deepEqual(
+		order.fake.invocations().slice(-3).map((call) => call.split(' ').slice(0, 2).join(' ')),
+		['apt-get install', 'dpkg --configure', 'apt-get install'],
+	);
 });
 
 test("a failure names its step and gives the package manager's reason", async (t) => {
@@ -351,11 +370,17 @@ exit 100`,
 	assert.match(status.outcome.reason, /^E: Failed to fetch/);
 
 	// One package's failure fails everything that depends on it: the reason
-	// is the first, with what dpkg says under it, not the cascade.
+	// is the package that failed for itself, with what dpkg says under it,
+	// not the dependants listed before and after it.
 	const cascade = await machine(t, {
 		aptGet: `if [ "$1" = update ]; then exit 0; fi
 printf 'pmstatus:x:90.0:Configuring\n' >&3
 cat >&2 <<'OUT'
+dpkg: dependency problems prevent configuration of xfce4-panel:
+ xfce4-panel depends on libpango-1.0-0 (>= 1.14.0); however:
+  Package libpango-1.0-0:amd64 is not configured yet.
+dpkg: error processing package xfce4-panel (--configure):
+ dependency problems - leaving unconfigured
 dpkg: error processing package libpango-1.0-0:amd64 (--configure):
  package libpango-1.0-0:amd64 is not ready for configuration
  cannot configure (current status 'half-installed')

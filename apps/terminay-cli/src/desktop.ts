@@ -340,24 +340,26 @@ function run(
 }
 
 /**
- * A package manager's failure, as a reason: its first error with the lines
- * dpkg indents under it to say why, then apt's own errors. Every package
- * that failed only because that one did repeats the same first line, so
- * those are left out. Otherwise, its last lines.
+ * A package manager's failure, as a reason: the first package that failed
+ * for a reason of its own, with the lines dpkg indents under it to say why,
+ * then apt's own errors. A package that failed only because one it depends
+ * on did says so ("dependency problems"); it names the cause only when
+ * nothing else does. Otherwise, the output's last lines.
  */
 function reasonFrom(output: string, fallback: string): string {
 	const raw = output.split('\n').filter((line) => line.trim().length > 0);
-	const first = raw.findIndex((line) =>
-		/^(dpkg: error|dpkg: dependency problems|Err:)/u.test(line.trim()),
-	);
-	const cause: string[] = [];
-	if (first !== -1) {
-		cause.push((raw[first] ?? '').trim());
-		for (const line of raw.slice(first + 1)) {
-			if (!/^\s/u.test(line)) break;
-			cause.push(line.trim());
-		}
+	const blocks: string[][] = [];
+	let current: string[] | undefined;
+	for (const line of raw) {
+		if (/^(dpkg: error|dpkg: dependency problems|Err:)/u.test(line.trim())) {
+			current = [line.trim()];
+			blocks.push(current);
+		} else if (/^\s/u.test(line)) current?.push(line.trim());
+		else current = undefined;
 	}
+	const dependent = (block: readonly string[]): boolean =>
+		/dependency problems/u.test(block.join(' '));
+	const cause = blocks.find((block) => !dependent(block)) ?? blocks[0] ?? [];
 	const apt = raw
 		.map((line) => line.trim())
 		.filter((line) => /^E:/u.test(line));
@@ -609,32 +611,42 @@ export async function runDesktopInstall(
 		}
 
 		await record({ step: 'downloading', fraction: FRACTIONS.downloading[0] });
-		const installed = await run(
-			host.aptGet,
-			[
-				'install',
-				'--yes',
-				'--no-install-recommends',
-				...(broken ? ['--fix-broken'] : []),
-				...lockWait,
-				'-o',
-				'APT::Status-Fd=3',
-				'-o',
-				'Dpkg::Options::=--force-confdef',
-				'-o',
-				'Dpkg::Options::=--force-confold',
-				'--',
-				...DESKTOP_PACKAGES,
-			],
-			(line) => {
-				const status = parseAptStatusLine(line);
-				if (status === undefined) return;
-				progress(
-					status.phase === 'download' ? 'downloading' : 'installing',
-					status.percent,
-				);
-			},
-		);
+		const install = () =>
+			run(
+				host.aptGet,
+				[
+					'install',
+					'--yes',
+					'--no-install-recommends',
+					...(broken ? ['--fix-broken'] : []),
+					...lockWait,
+					'-o',
+					'APT::Status-Fd=3',
+					'-o',
+					'Dpkg::Options::=--force-confdef',
+					'-o',
+					'Dpkg::Options::=--force-confold',
+					'--',
+					...DESKTOP_PACKAGES,
+				],
+				(line) => {
+					const status = parseAptStatusLine(line);
+					if (status === undefined) return;
+					progress(
+						status.phase === 'download' ? 'downloading' : 'installing',
+						status.percent,
+					);
+				},
+			);
+		let installed = await install();
+		// Finishing an interrupted install, apt can order a package's
+		// configuration before that of one it depends on, which dpkg refuses
+		// ("not configured yet"). Once everything is unpacked, dpkg configures
+		// in dependency order by itself; one more pass then completes it.
+		if (installed.code !== 0 && broken) {
+			await run(host.dpkg, ['--configure', '-a']);
+			installed = await install();
+		}
 		if (installed.code !== 0)
 			return await finish({
 				ok: false,

@@ -256,6 +256,25 @@ export function reportFilesFor(files, pid) {
 	return files.filter((file) => Number(REPORT_FILE.exec(file)?.[1]) === pid).sort();
 }
 
+
+/** The main thread's scheduler state and kernel wait channel, from /proc. */
+function mainThreadWait(pid) {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+		const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+		const wchan = readFileSync(`/proc/${pid}/wchan`, 'utf8').trim() || '-';
+		let syscall = '';
+		try {
+			syscall = readFileSync(`/proc/${pid}/syscall`, 'utf8').trim().split(' ')[0];
+		} catch {
+			// Readable only by the process's owner with ptrace access.
+		}
+		return `state=${state} wchan=${wchan}${syscall === '' ? '' : ` syscall=${syscall}`}`;
+	} catch {
+		return undefined;
+	}
+}
+
 function formatEndpoint(endpoint) {
 	if (!endpoint) return '-';
 	const host = endpoint.ip4 ?? endpoint.ip6 ?? endpoint.host ?? '?';
@@ -493,6 +512,10 @@ export async function dumpDiagnostics({
 				say(
 					`pid ${row.pid}: no report within ${REPORT_WAIT_MS / 1000}s; its JavaScript thread is busy and never returned to the event loop (cpu ${row.cpuPercent}%): ${truncate(row.args)}`,
 				);
+				// At no CPU the thread is waiting in the kernel: the main thread's
+				// state and wait channel name the call (fsync, a pipe, a child).
+				const kernel = mainThreadWait(row.pid);
+				if (kernel !== undefined) say(`  main thread: ${kernel}`);
 				continue;
 			}
 			for (const line of summarizeReport(report)) say(line);
