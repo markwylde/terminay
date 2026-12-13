@@ -907,7 +907,7 @@ test('one terminal input larger than a paste chunk is delivered in bounded chunk
   assert.ok(delivered().every((chunk) => Buffer.byteLength(chunk) <= MAX_PANEL_PASTE_CHUNK_BYTES))
 })
 
-// @covers terminal-workspace: Chunked clipboard paste with visible progress
+// @covers terminal-workspace: Bounded and visible pending input
 test('a 70 KB native browser paste that reaches onData without the paste flag is delivered, not discarded', async () => {
   const { attachment, delivered } = await connectAcknowledgingClient('queue-native-paste')
   const errors = []
@@ -1014,4 +1014,84 @@ test('the panel treats text as a paste once it needs more than one write, by UTF
   assert.equal(isLargerThanOnePasteChunk('é'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2)), false)
   assert.equal(isLargerThanOnePasteChunk('é'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES / 2 + 1)), true)
   assert.equal(isLargerThanOnePasteChunk('\r'), false)
+})
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('stopping a bracketed paste part-way closes the bracket before later input', async () => {
+  const held = deferred()
+  const writes = []
+  const queue = new ServerTerminalInputQueue(() => {})
+  const paste = `\x1b[200~${'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 3)}\x1b[201~`
+
+  queue.attach({
+    async write(data) {
+      writes.push(data)
+      if (writes.length === 1) await held.promise
+    },
+    async detach() {},
+  })
+  queue.enqueuePaste(paste, () => {})
+  queue.enqueue('\r')
+  queue.cancelPaste()
+  held.resolve()
+  await settle()
+
+  assert.equal(writes.length, 3)
+  assert.ok(writes[0].startsWith('\x1b[200~'))
+  assert.deepEqual(writes.slice(1), ['\x1b[201~', '\r'])
+})
+
+test('stopping a bracketed paste before any of it was sent sends nothing', async () => {
+  const writes = []
+  const queue = new ServerTerminalInputQueue(() => {})
+  queue.enqueuePaste(`\x1b[200~${'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 2)}\x1b[201~`, () => {})
+  queue.cancelPaste()
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  await settle()
+  assert.deepEqual(writes, [])
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('an oversized text input is not held back by the paste render-frame yield', async () => {
+  const writes = []
+  let scheduled = 0
+  const queue = new ServerTerminalInputQueue(() => {}, () => {
+    scheduled += 1
+    return new Promise(() => {})
+  })
+  const payload = 'i'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 3)
+
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  queue.enqueue(payload)
+  await settle()
+
+  assert.equal(scheduled, 0)
+  assert.equal(writes.join(''), payload)
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('an oversized text input beyond the retained clipboard capacity is refused visibly', () => {
+  const notices = []
+  const queue = new ServerTerminalInputQueue(() => {}, undefined, (notice) => notices.push(notice))
+  assert.equal(queue.enqueue('x'.repeat(MAX_PANEL_PENDING_PASTE_BYTES / 2 + 1)), true)
+  assert.equal(queue.enqueue('y'.repeat(MAX_PANEL_PENDING_PASTE_BYTES / 2)), false)
+  assert.equal(notices.at(-1)?.kind, 'overflow')
+  assert.equal(queue.retainedPasteBytes, 0)
+  queue.close()
+})
+
+// @covers terminal-workspace: Bounded and visible pending input
+test('an oversized binary input that does not fit a partly filled keyboard queue queues no part of it', async () => {
+  const writes = []
+  const notices = []
+  const queue = new ServerTerminalInputQueue(() => {}, undefined, (notice) => notices.push(notice))
+  queue.enqueue('a'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES))
+  queue.enqueue('b'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES))
+  queue.enqueue('c')
+  assert.equal(queue.enqueue(new Uint8Array(MAX_PANEL_PASTE_CHUNK_BYTES * 2)), false)
+  assert.equal(notices.at(-1)?.kind, 'overflow')
+  queue.attach({ async write(data) { writes.push(data) }, async detach() {} })
+  queue.resumeInput()
+  await settle()
+  assert.deepEqual(writes, [])
 })

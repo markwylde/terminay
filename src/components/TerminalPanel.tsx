@@ -1767,10 +1767,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			// presentation, is read-only, or is still being established or
 			// replaced. Input typed in that last state is held, not dropped.
 			if (!useServerTerminal || serverAttachmentFailed) return;
-			// xterm can hand over a whole paste through onData by routes the panel
-			// does not flag (a middle-click or selection paste). Text that large
-			// is a paste: give it the chunked path, with progress and Stop.
-			if (!isPaste && !isLargerThanOnePasteChunk(data)) {
+			if (!isPaste) {
 				serverInputQueue?.enqueue(data);
 				return;
 			}
@@ -2805,7 +2802,14 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				writePanelInput(applyTerminalMobileModifiers(data, modifiers));
 				return;
 			}
-			writePanelInput(data, pastingClipboardText);
+			// xterm can hand over a whole paste through onData by routes the panel
+			// does not flag (a middle-click or selection paste). Text that large
+			// from xterm is a paste: give it the chunked path, with progress and
+			// Stop. Other sources (macros, dictation) keep the queue's silent path.
+			writePanelInput(
+				data,
+				pastingClipboardText || isLargerThanOnePasteChunk(data),
+			);
 		});
 
 		const binaryDisposer = terminal.onBinary((data) => {

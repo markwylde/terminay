@@ -12,7 +12,9 @@
 ## 3. Panel
 
 - [x] 3.1 Add `browserPasteText(event, canUseDesktopClipboard)` to `src/components/terminalPasteInteraction.ts` with unit tests (text, image-only, empty, Desktop) in `scripts/terminal-paste-interaction.test.mjs`; verified by `npm run test:terminal-paste`
-- [x] 3.2 In `TerminalPanel.handleNativeTerminalPaste`, claim browser text pastes (`preventDefault`, `stopPropagation`, announce input) and send them through `pasteTerminalText`; send unflagged text above one chunk in `writePanelInput` through `enqueuePaste`; verified by `npx tsc --noEmit -p tsconfig.json` (no error in touched files), `scripts/terminal-drop-interaction.test.mjs` and the E2E test in 4.1
+- [x] 3.2 In `TerminalPanel.handleNativeTerminalPaste`, claim browser text pastes (`preventDefault`, `stopPropagation`, announce input) and send them through `pasteTerminalText`; flag text above one chunk from xterm's `onData` as a paste (other panel sources keep the queue's silent path); verified by `npx tsc --noEmit -p tsconfig.json` (no error in touched files), `scripts/terminal-drop-interaction.test.mjs` and the E2E test in 4.1
+
+- [x] 3.3 Close a bracketed paste that Stop interrupts after it started sending; verified by the bracketed-paste Stop tests in `scripts/terminal-panel-input-queue.test.mjs`
 
 ## 4. Verification
 

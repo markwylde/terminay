@@ -534,6 +534,14 @@ test('a browser native paste with an image and no text keeps the image path', ()
   assert.equal(shouldClaimBrowserImagePaste(event, false), true)
 })
 
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
+test('a browser native paste with text and an image uses the text', () => {
+  const event = pasteEvent({ text: 'echo hi', files: [new File([PNG], 'screenshot.png', { type: 'image/png' })] })
+  assert.equal(browserPasteText(event, false), 'echo hi')
+  assert.equal(shouldClaimBrowserImagePaste(event, false), false)
+})
+
+// @covers terminal-workspace: Chunked clipboard paste with visible progress
 test('an empty native paste, or one in Desktop, is not claimed as browser text', () => {
   assert.equal(browserPasteText(pasteEvent(), false), undefined)
   assert.equal(browserPasteText({ clipboardData: null }, false), undefined)

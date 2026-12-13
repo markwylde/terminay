@@ -32,6 +32,7 @@ Clipboard text larger than one bounded chunk SHALL be sent in ordered, bounded c
 - **WHEN** the user activates the paste indicator's Stop control
 - **THEN** unsent clipboard chunks do not reach the PTY
 - **AND** bytes already accepted by the transport are left untouched
+- **AND** a bracketed paste that had started is closed before any later input, so later keys are not read as pasted text
 
 ### Requirement: Bounded and visible pending input
 

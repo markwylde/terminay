@@ -11,6 +11,8 @@ export const MAX_PANEL_PASTE_CHUNK_BYTES = 16 * 1024
 export const MAX_PANEL_PENDING_PASTE_BYTES = 16 * 1024 * 1024
 
 const chunkEncoder = new TextEncoder()
+const BRACKETED_PASTE_START = '\x1b[200~'
+const BRACKETED_PASTE_END = '\x1b[201~'
 
 /** Whether text needs more than one attachment write, by its UTF-8 size. */
 export function isLargerThanOnePasteChunk(data: string): boolean {
@@ -154,6 +156,10 @@ export class ServerTerminalInputQueue {
 
 		// Binary input has no character boundaries to respect. Admit it whole
 		// or not at all, then split it so no write exceeds one chunk.
+		if (this.queuedBytes + data.byteLength > MAX_PANEL_INPUT_QUEUE_BYTES) {
+			this.interruptOverflow()
+			return false
+		}
 		const items: QueuedServerTerminalInput[] = []
 		for (let offset = 0; offset < data.byteLength; offset += MAX_PANEL_PASTE_CHUNK_BYTES) {
 			const slice = data.slice(offset, offset + MAX_PANEL_PASTE_CHUNK_BYTES)
@@ -227,7 +233,7 @@ export class ServerTerminalInputQueue {
 		// Anything larger than one write is chunked, never sent whole: the
 		// encoded command for one write must fit the protocol's header limit.
 		if (totalBytes <= MAX_PANEL_PASTE_CHUNK_BYTES) {
-			this.enqueue(data)
+			this.admitInput([{ data, byteLength: totalBytes }], totalBytes)
 			return
 		}
 		this.admitChunked('paste', data, totalBytes, onProgress)
@@ -316,6 +322,16 @@ export class ServerTerminalInputQueue {
 		if (index === -1) return
 		const [item] = this.items.splice(index, 1)
 		if (!item || !isQueuedPaste(item)) return
+		// A bracketed paste stopped part-way has sent its opening marker but not
+		// its closing one, which would leave the shell treating every later key,
+		// Enter included, as pasted text. Close it in the paste's place.
+		const started = item.sentBytes > 0 || this.activeItem === item
+		if (started && item.data.startsWith(BRACKETED_PASTE_START)) {
+			const byteLength = BRACKETED_PASTE_END.length
+			this.items.splice(index, 0, { data: BRACKETED_PASTE_END, byteLength })
+			this.queuedBytes += byteLength
+			void this.pump()
+		}
 		item.cancelled = true
 		this.releasePaste(item)
 		item.onProgress({
