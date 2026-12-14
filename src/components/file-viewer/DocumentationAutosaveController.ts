@@ -89,12 +89,14 @@ export class DocumentationAutosaveController {
 	}
 
 	/**
-	 * The conflict banner resolved the conflict. `resolved` says whether the
-	 * server accepted the choice; only an accepted Reload drops the pending
-	 * text. The session already holds whatever revisions the choice left.
+	 * The user chose Reload from disk or Keep local edits. `resolved` says
+	 * whether the server accepted the choice; one it refused leaves the
+	 * conflict, and Retry save, in place. The session already holds whatever
+	 * revisions the choice left.
 	 */
 	resolveConflict(kind: 'reload' | 'keep-local', resolved: boolean): void {
-		if (kind === 'reload' && resolved) {
+		if (!resolved) return;
+		if (kind === 'reload') {
 			this.pendingText = undefined;
 			this.newestText = undefined;
 		}

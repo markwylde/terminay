@@ -24,3 +24,7 @@ current revisions, and a successful retry SHALL resume automatic saving.
 #### Scenario: Retry after a failed autosave
 - **WHEN** an autosave fails and the user chooses Retry save once the cause is gone
 - **THEN** the pending edit saves at the session's current revision and later edits autosave again without another retry
+
+#### Scenario: A draft the panel did not record
+- **WHEN** an autosave finds the server file session holding an unsaved draft this panel did not write
+- **THEN** the autosave does not write over it, the panel offers Reload from disk or Keep local edits, and either choice lets autosave continue

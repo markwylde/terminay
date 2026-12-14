@@ -373,31 +373,54 @@ test('a revision moved outside the autosave is the one its next edit uses', asyn
 });
 
 // @covers documentation-sidebar-and-editor: Autosave follows the file session's revision
-test('a successful Retry save resumes automatic saving', async () => {
+test('Retry saves at the revision another writer moved the session to, then autosave resumes', async () => {
 	const timers = new FakeTimers();
 	const server = new ServerSession();
 	const states: DocumentationAutosaveState[] = [];
-	let fail = true;
-	const adapter: DocumentationAutosaveSession = {
-		async edit(text) {
-			if (fail) throw new Error('write failed');
-			await server.adapter.edit(text);
-		},
-		save: server.adapter.save,
-	};
-	const controller = new DocumentationAutosaveController(adapter, (state) => states.push(state), timers);
+	const controller = new DocumentationAutosaveController(server.adapter, (state) => states.push(state), timers);
 	controller.changed('one');
 	timers.tick(1000);
 	await settle();
-	assert.equal(states.at(-1), 'failed');
-	fail = false;
-	// Retry save.
-	assert.equal(await controller.flush(), true);
-	assert.equal(states.at(-1), 'saved');
+	// Another writer moves the server session without this panel learning it.
+	server.draftRevision = 4;
+	server.diskRevision = 3;
 	controller.changed('two');
 	timers.tick(1000);
 	await settle();
+	assert.equal(states.at(-1), 'conflict');
+	// The panel then learns the session's revisions (a fresh open), and the
+	// user chooses Retry save.
+	server.known = { draftRevision: 4, diskRevision: 3 };
+	assert.equal(await controller.flush(), true);
 	assert.equal(states.at(-1), 'saved');
-	assert.deepEqual(server.calls.filter((call) => call.startsWith('edit')), ['edit:one:0', 'edit:two:1']);
+	controller.changed('three');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'saved');
+	assert.deepEqual(server.calls.filter((call) => call.startsWith('edit')), ['edit:one:0', 'edit:two:1', 'edit:two:4', 'edit:three:5']);
+	controller.dispose();
+});
+
+test('a conflict choice the server refused leaves the conflict and Retry in place', async () => {
+	const timers = new FakeTimers();
+	let calls = 0;
+	const states: DocumentationAutosaveState[] = [];
+	const controller = new DocumentationAutosaveController(
+		session(async () => {
+			calls += 1;
+			throw new Error('draft revision is stale');
+		}),
+		(state) => states.push(state),
+		timers,
+	);
+	controller.changed('mine');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'conflict');
+	controller.resolveConflict('reload', false);
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'conflict');
+	assert.equal(calls, 1);
 	controller.dispose();
 });

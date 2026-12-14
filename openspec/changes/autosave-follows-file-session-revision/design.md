@@ -70,11 +70,10 @@ same class of fault, removed by the same decision.
 2. **`resolveConflict(kind, resolved: boolean)`.** The conflict banner
    already writes the Reload/Keep local answer into the panel's session; the
    controller only needs to know whether the server accepted it (`resolved`,
-   required). Reload drops the pending text only when resolved; either kind
-   resumes automatic saving, as today. The banner calls it even when the panel
-   holds no session (nothing to keep or drop: `resolved = true`), so the
-   controller never stays in conflict after the banner closes. The
-   `DocumentationAutosaveRevision` type stays as the adapter's return type.
+   required). An accepted choice resumes automatic saving, and an accepted
+   Reload drops the pending text. A refused choice leaves the controller in
+   conflict with Retry save. The `DocumentationAutosaveRevision` type is
+   removed: the adapter's `edit`/`save` return nothing the controller reads.
 3. **No session is opened at mount; the panel holds one only while in Document
    view.** The mount-time `files.open` effect is removed. The first write opens
    the session through `openDocumentationSession`, which refuses a session
@@ -91,6 +90,27 @@ same class of fault, removed by the same decision.
 4. **A successful save turns automatic saving back on.** After Retry save (or a
    flush on blur) succeeds, the controller resumes arming its debounce for
    later edits.
+5. **A refused write forgets the record; a stale edit reopens once.** When an
+   edit is refused as `revision_conflict`, another writer of the shared session
+   (another panel's Text save, another client) moved it. The adapter forgets
+   its record and reopens through `openDocumentationSession`, then edits once
+   more. That reopen refuses a draft still unsaved elsewhere, and the save
+   still checks the disk it replaces (ADR-0195), so nothing is overwritten
+   silently. Any other refused edit or save (except a disk change, which the
+   conflict banner handles on the same session) also forgets the record, so
+   Retry starts from a fresh open.
+6. **A save goes to the session its edit went to.** The adapter keeps the
+   session the last edit used, so a record forgotten between edit and save (a
+   reconnect, a file change) does not strand the edit. Opens record their
+   answer only if the panel has not forgotten its session since the open
+   started (an epoch counter).
+7. **An unrecorded draft offers the conflict choice.** When the open refuses a
+   session holding a draft this panel did not record (another window's, or one
+   this panel's earlier failed save left), the panel raises its existing
+   conflict banner. In Document view, Reload and Keep local act on the server
+   session even when the panel has no record of it: they open it directly
+   (the one bare open left) and reload or keep its draft. Keep local then
+   writes over that draft by the user's explicit choice.
 
 No security or architectural boundary is crossed: revisions are an ordering
 check inside the existing client/server file-session contract; the server
@@ -104,9 +124,10 @@ still refuses a stale edit.
   reads `documentationSessionRef.current` at each call, so the new session's
   revisions are used.
 - [The ref is cleared between an autosave's edit and its save, e.g. a reconnect]
-  → that save fails visibly with Retry; the retry opens a fresh session. Leaving
-  Document view flushes autosave before the view changes, so a mode change does
-  not hit this.
+  → the save goes to the session the edit used (Decision 6).
+- [A stale edit is reopened and retried automatically] → only through the
+  dirty-draft check and the save's disk check, so another writer's unsaved
+  draft or saved change is never overwritten without the conflict choice.
 - [The first autosave now also pays for `files.open`] → one extra round trip on
   the first edit of a visit to Document view; the mount effect already paid it.
 

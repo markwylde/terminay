@@ -346,6 +346,9 @@ function CanonicalFilePanel(
 	// the first write (through the check that refuses another window's draft)
 	// and forgotten whenever the panel stops writing through it.
 	const documentationSessionRef = useRef<{ sessionId: string; diskRevision: number; draftRevision: number } | undefined>(undefined);
+	// Advances each time the panel forgets its session, so an open that answers
+	// afterwards is not recorded.
+	const documentationSessionEpochRef = useRef(0);
 	// Whether the panel's content has been read from disk. Until it has, the
 	// draft buffer is empty rather than the file, so nothing may be saved.
 	const [contentLoaded, setContentLoaded] = useState(false);
@@ -630,6 +633,7 @@ function CanonicalFilePanel(
 			// file write the server session without this record; the next
 			// Document write opens it afresh at the server's revisions.
 			documentationSessionRef.current = undefined;
+			documentationSessionEpochRef.current += 1;
 		},
 		[filePath, fileViewerClient, mode, projectRoot, terminalClientContext.projectId],
 	);
@@ -881,6 +885,39 @@ function CanonicalFilePanel(
 		return true;
 	}, [fileGateway, refreshDiff, saveSparseDraft]);
 
+	// A session holding a draft this panel did not record is never edited over
+	// (ADR-0205). The panel offers the conflict choice instead: Reload drops
+	// that draft and Keep local edits writes over it.
+	const offerChoiceOverUnrecordedDraft = useCallback((error: unknown): never => {
+		if (error instanceof Error && error.message === REOPENED_SESSION_HAS_DRAFT) {
+			conflictRef.current = true;
+			setConflict(true);
+			sessionStoreRef.current?.setConflict({
+				diskMtimeMs: fileInfoRef.current?.mtimeMs ?? 0,
+				kind: 'external-change',
+			});
+		}
+		throw error;
+	}, []);
+
+	// The session the conflict choice acts on. In Document view that is the
+	// server's session even when this panel has not recorded it: a draft the
+	// panel refused to edit over is exactly what Reload drops or Keep local
+	// keeps. The open is bare because the draft is the point.
+	const documentConflictSession = useCallback(async () => {
+		const recorded = documentationSessionRef.current;
+		if (recorded !== undefined || modeRef.current !== 'document') return recorded;
+		const currentInfo = fileInfoRef.current;
+		if (!currentInfo) return undefined;
+		const epoch = documentationSessionEpochRef.current;
+		const opened = await fileViewerClient.openFile(toProjectRelativePath(projectRoot, currentInfo.path), terminalClientContext.projectId)
+			.catch(() => undefined);
+		if (opened === undefined) return undefined;
+		const session = { sessionId: opened.sessionId, diskRevision: opened.metadata.diskRevision, draftRevision: opened.metadata.draftRevision };
+		if (documentationSessionEpochRef.current === epoch) documentationSessionRef.current = session;
+		return session;
+	}, [fileViewerClient, projectRoot, terminalClientContext.projectId]);
+
 	const saveDocumentationDraft = useCallback(async (): Promise<boolean> => {
 		const currentInfo = fileInfoRef.current;
 		if (!currentInfo) throw new Error('The document is no longer available.');
@@ -893,8 +930,9 @@ function CanonicalFilePanel(
 		const relativePath = toProjectRelativePath(projectRoot, currentInfo.path);
 		try {
 			const openSession = async () => {
-				const opened = await openDocumentationSession(fileViewerClient, relativePath, terminalClientContext.projectId);
-				documentationSessionRef.current = opened;
+				const epoch = documentationSessionEpochRef.current;
+				const opened = await openDocumentationSession(fileViewerClient, relativePath, terminalClientContext.projectId).catch(offerChoiceOverUnrecordedDraft);
+				if (documentationSessionEpochRef.current === epoch) documentationSessionRef.current = opened;
 				return opened;
 			};
 			let session = documentationSessionRef.current ?? (await openSession());
@@ -976,9 +1014,18 @@ function CanonicalFilePanel(
 			}
 			throw error;
 		}
-	}, [fileGateway, fileViewerClient, projectRoot, terminalClientContext.projectId]);
-	const documentationAutosaveSession = useMemo<DocumentationAutosaveSession>(
-		() => ({
+	}, [fileGateway, fileViewerClient, offerChoiceOverUnrecordedDraft, projectRoot, terminalClientContext.projectId]);
+	const documentationAutosaveSession = useMemo<DocumentationAutosaveSession>(() => {
+		// The session the last edit went into: its save goes to the same one,
+		// even if the panel forgot it in between.
+		let editedSession: { sessionId: string; diskRevision: number; draftRevision: number } | undefined;
+		const forget = (session: { sessionId: string } | undefined) => {
+			if (session !== undefined && documentationSessionRef.current === session) {
+				documentationSessionRef.current = undefined;
+				documentationSessionEpochRef.current += 1;
+			}
+		};
+		return {
 			async edit(text) {
 				if (!contentLoadedRef.current)
 					throw new Error('The document has not finished loading.');
@@ -992,14 +1039,17 @@ function CanonicalFilePanel(
 				draftBufferRef.current.setText(text);
 				documentationSentTextRef.current = text;
 				const openSession = async () => {
+					const epoch = documentationSessionEpochRef.current;
 					const opened = await openDocumentationSession(
 						fileViewerClient,
 						relativePath,
 						terminalClientContext.projectId,
-					);
-					documentationSessionRef.current = opened;
+					).catch(offerChoiceOverUnrecordedDraft);
+					if (documentationSessionEpochRef.current === epoch)
+						documentationSessionRef.current = opened;
 					return opened;
 				};
+				editedSession = undefined;
 				let session = documentationSessionRef.current ?? (await openSession());
 				let edited: ReturnType<typeof mutationState>;
 				try {
@@ -1023,13 +1073,32 @@ function CanonicalFilePanel(
 						),
 					);
 				}
-				if (!edited.ok) throw new Error(edited.message);
+				if (!edited.ok && edited.staleRevision) {
+					// Another writer of the shared session (another panel's Text
+					// save, another client) moved it past this record. Open it
+					// again: the open refuses a draft still unsaved there, and the
+					// save checks the disk it replaces.
+					forget(session);
+					session = await openSession();
+					edited = mutationState(
+						await fileViewerClient.editSession(
+							session.sessionId,
+							withByteOrderMark(text, textByteOrderMarkRef.current),
+							session.draftRevision,
+						),
+					);
+				}
+				if (!edited.ok) {
+					// A retry starts from a fresh open rather than this record.
+					forget(session);
+					throw new Error(edited.message);
+				}
 				session.draftRevision = edited.draftRevision;
 				session.diskRevision = edited.diskRevision;
-				return edited;
+				editedSession = session;
 			},
 			async save() {
-				const session = documentationSessionRef.current;
+				const session = editedSession ?? documentationSessionRef.current;
 				if (session === undefined)
 					throw new Error('The document is no longer available.');
 				const baseInfo = fileInfoRef.current;
@@ -1051,9 +1120,15 @@ function CanonicalFilePanel(
 							diskMtimeMs: baseInfo?.mtimeMs ?? 0,
 							kind: 'external-change',
 						});
+					} else {
+						// The conflict choice acts on this session; any other refusal
+						// is retried from a fresh open.
+						forget(session);
 					}
+					editedSession = undefined;
 					throw new Error(saved.message);
 				}
+				editedSession = undefined;
 				session.draftRevision = saved.draftRevision;
 				session.diskRevision = saved.diskRevision;
 				const sentText = documentationSentTextRef.current;
@@ -1087,11 +1162,9 @@ function CanonicalFilePanel(
 				conflictRef.current = false;
 				setConflict(false);
 				sessionStoreRef.current?.setConflict({ kind: 'none' });
-				return saved;
 			},
-		}),
-		[fileGateway, fileViewerClient, projectRoot, terminalClientContext.projectId],
-	);
+		};
+	}, [fileGateway, fileViewerClient, offerChoiceOverUnrecordedDraft, projectRoot, terminalClientContext.projectId]);
 
 
 	// A grant tab is never dirty, so its save has nothing to do.
@@ -1750,7 +1823,7 @@ function CanonicalFilePanel(
 							.catch(() => undefined);
 						if (current === undefined) return;
 						keptLocalBaseRef.current = fileSaveBase(current) ?? null;
-						const documentSession = documentationSessionRef.current;
+						const documentSession = await documentConflictSession();
 						if (documentSession !== undefined) {
 							// A session the server ended holds no draft: nothing to keep.
 							const kept = await fileViewerClient
@@ -1766,7 +1839,7 @@ function CanonicalFilePanel(
 							}
 							documentResolveConflictRef.current?.('keep-local', kept.ok);
 						} else {
-							// No session holds a draft to keep.
+							// No server session holds a draft to keep.
 							documentResolveConflictRef.current?.('keep-local', true);
 						}
 						conflictRef.current = false;
@@ -1775,7 +1848,7 @@ function CanonicalFilePanel(
 					}}
 					onReload={async () => {
 						keptLocalBaseRef.current = null;
-						const documentSession = documentationSessionRef.current;
+						const documentSession = await documentConflictSession();
 						if (documentSession !== undefined) {
 							// A session the server ended holds no draft: nothing to drop.
 							const reloaded = await fileViewerClient
@@ -1791,7 +1864,7 @@ function CanonicalFilePanel(
 							}
 							documentResolveConflictRef.current?.('reload', reloaded.ok);
 						} else {
-							// No session holds a draft to drop.
+							// No server session holds a draft to drop.
 							documentResolveConflictRef.current?.('reload', true);
 						}
 						const nextInfo = await fileGateway.getFileInfo(fileInfo.path);
@@ -2136,7 +2209,7 @@ async function openDocumentationSession(
 	return { sessionId: opened.sessionId, diskRevision: opened.metadata.diskRevision, draftRevision: opened.metadata.draftRevision };
 }
 
-function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string; readonly changedOnDisk: boolean } {
+function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string; readonly changedOnDisk: boolean; readonly staleRevision: boolean } {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('The file session returned an invalid save result.');
 	const result = value as Record<string, unknown>;
 	if (result.ok === false) {
@@ -2147,6 +2220,8 @@ function mutationState(value: unknown): { readonly ok: true; readonly diskRevisi
 			// A refused precondition is the disk moving under the draft, unless the
 			// server could not check the disk at all.
 			changedOnDisk: error.code === 'save_precondition' && error.details?.reason !== 'disk_unchecked',
+			// Another writer moved the session past the revision this panel sent.
+			staleRevision: error.code === 'revision_conflict',
 		};
 	}
 	const state = result.value;

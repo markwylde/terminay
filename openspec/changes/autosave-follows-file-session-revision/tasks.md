@@ -9,6 +9,11 @@
 - [x] 2.2 `DocumentationEditor`: remove `draftRevision`/`diskRevision` props and pass-through; update the `resolveConflictRef` type. Verify: root `npx tsc --noEmit`.
 - [x] 2.3 `FilePanel`: the autosave adapter edits/saves at `documentationSessionRef.current` revisions; remove the mount-time `files.open` effect; forget the session when leaving Document view or when file, client or project change; conflict banner calls `resolveConflict(kind, ok)` even without a session; stop passing revisions to the editor. Verify: `npx tsc --noEmit`, and `src/services/fileViewer/fileSessionGone.test.ts` updated to the new shape and passing under `npm run test:documentation`.
 
+## 2b. Review fixes
+
+- [x] 2.4 Adapter: a `revision_conflict` edit forgets the record and reopens once through the dirty-draft check; other refused writes forget the record; save goes to the session its edit used; opens record only if the panel has not forgotten its session since (epoch). Verify: `npx tsc --noEmit`, `npm run test:documentation`, E2E in 3.1.
+- [x] 2.5 A refused open (unrecorded draft) raises the conflict banner; Reload/Keep local open the server session when the panel has no record; `resolveConflict(kind, false)` keeps the conflict. Verify: `fileSessionGone.test.ts` source assertions and the controller test for a refused choice.
+
 ## 3. Verify
 
 - [x] 3.1 Run `npm run test:e2e -- e2e/documentation-autosave-revision.spec.ts e2e/documentation-sidebar-editor.spec.ts e2e/documentation-open-does-not-save.spec.ts e2e/file-viewer-save-typing.spec.ts` on the fix and record before/after output. Verify: all pass.
