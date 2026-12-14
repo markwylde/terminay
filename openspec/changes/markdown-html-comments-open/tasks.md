@@ -14,9 +14,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npm run check:ui`, `npm run test:documentation`, `node --test --test-force-exit --test-timeout=120000 scripts/markdown-preview-local-urls.test.mjs` and `npm run build:server-ui`. Verify: all pass and the bundle resolves `micromark-core-commonmark`.
-- [ ] 3.2 Run `openspec validate markdown-html-comments-open` and `openspec validate --all`. Verify: no error in this change.
-- [ ] 3.3 Run `npm run test:e2e -- e2e/markdown-opens-documentation.spec.ts`: the comment document opens in Document with no parser error and a placeholder, after an edit the file on disk still holds every comment, and Preview hides the comments. Verify: the spec passes; the "after" screenshots are kept.
+- [x] 3.1 Run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npm run check:ui`, `npm run test:documentation`, `node --test --test-force-exit --test-timeout=120000 scripts/markdown-preview-local-urls.test.mjs` and `npm run build:server-ui`. Verify: all pass and the bundle resolves `micromark-core-commonmark`.
+- [x] 3.2 Run `openspec validate markdown-html-comments-open` and `openspec validate --all`. Verify: no error in this change.
+- [x] 3.3 Run `npm run test:e2e -- e2e/markdown-opens-documentation.spec.ts`: the comment document opens in Document with no parser error and a placeholder, after an edit the file on disk still holds every comment, and Preview hides the comments. Verify: the spec passes; the "after" screenshots are kept.
 - [ ] 3.4 After the pull request merges, archive the change in its own pull request on `issue-1186-archive-markdown-html-comments-open` with `openspec archive markdown-html-comments-open --skip-specs` (the specs are already synced). Verify: `openspec validate --all --archived` passes; the pull request is left for the maintainer to merge.
 
 ## 4. Pull request
