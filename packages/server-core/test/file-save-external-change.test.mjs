@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, realpath, rename, rm, stat, lstat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { CanonicalProjectPathResolver, FILE_OPERATIONS, FileSession, ServerFileAdapter } from "../dist/index.js";
+import { CanonicalProjectPathResolver, FILE_OPERATIONS, FileSession, ServerFileAdapter, writeFileAtomically } from "../dist/index.js";
 import { storageFailure } from "../dist/storageFailure.js";
 
 const encode = (text) => new TextEncoder().encode(text);
@@ -27,15 +26,8 @@ const diskStorage = {
   lstat: async (target) => toPathStat(await lstat(target)),
   readRange: async (target, offset, length) => (await readFile(target)).subarray(offset, offset + length),
   readFile: async (target) => new Uint8Array(await readFile(target)),
-  atomicWrite: async (target, bytes) => {
-    const temporary = `${target}.terminay-${randomBytes(12).toString("hex")}`;
-    try {
-      await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
-      await rename(temporary, target);
-    } finally {
-      await rm(temporary, { force: true });
-    }
-  },
+  // The hosts' own write (ADR-0204).
+  atomicWrite: (target, bytes, signal) => writeFileAtomically(target, bytes, { signal }),
 };
 
 async function project(initial) {

@@ -15,7 +15,6 @@ import {
 	rename,
 	rm,
 	stat,
-	writeFile,
 } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -88,6 +87,7 @@ import {
 	type SparseFileSaveRequest,
 	createTerminalPathGrantScopes,
 } from '../packages/server-core/src/fileService/index';
+import { writeFileAtomically } from '../packages/server-core/src/fileService/atomicFileWrite';
 import { opaqueFileIdentity } from '../packages/server-core/src/fileService/fileSession';
 import { TerminalPathGrantRegistry } from '../packages/server-core/src/terminalService/pathGrants';
 import {
@@ -2708,17 +2708,9 @@ const nodeFileCatalogStorage: FileCatalogStorage & FileSessionStorage = {
 		await rm(path, { recursive: options?.recursive === true });
 		signal?.throwIfAborted();
 	},
+	// Keeps the file's mode and fits any name (ADR-0204).
 	atomicWrite: async (path, bytes, signal) => {
-		signal?.throwIfAborted();
-		const temporary = `${path}.terminay-${randomBytes(12).toString('hex')}`;
-		try {
-			await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
-			signal?.throwIfAborted();
-			await rename(temporary, path);
-		} finally {
-			await rm(temporary, { force: true }).catch(() => undefined);
-		}
-		signal?.throwIfAborted();
+		await writeFileAtomically(path, bytes, { signal });
 	},
 };
 

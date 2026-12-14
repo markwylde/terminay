@@ -76,6 +76,56 @@ function highlightCode(code: string, language: string): string {
   return `<pre><code class="hljs">${escapeHtml(code)}</code></pre>`
 }
 
+const HTML_COMMENT = /^<!--(?:-?>|[\s\S]*?-->)/
+const HTML_COMMENTS = /<!--(?:-?>|[\s\S]*?-->)/g
+
+/**
+ * A browser, and GitHub, render an HTML comment as nothing. With `html: false`
+ * markdown-it would print it as text, so comments are consumed here and emit
+ * nothing; every other piece of raw HTML keeps the escaped rendering.
+ */
+function htmlCommentPlugin(md: MarkdownItInstance) {
+  md.block.ruler.before(
+    'html_block',
+    'html_comment',
+    (state, startLine, endLine, silent) => {
+      if (state.sCount[startLine] - state.blkIndent >= 4) return false
+      const start = state.bMarks[startLine] + state.tShift[startLine]
+      const comment = HTML_COMMENT.exec(state.src.slice(start))
+      if (!comment) return false
+      const end = start + comment[0].length
+      let line = startLine
+      while (line < endLine - 1 && state.eMarks[line] < end) line += 1
+      if (state.eMarks[line] < end) return false
+      const rest = state.src.slice(end, state.eMarks[line])
+      const onlyComments = rest.replace(HTML_COMMENTS, '').trim() === ''
+      // Text after a one-line comment is a paragraph, where the inline rule
+      // hides the comment and keeps the text.
+      if (!onlyComments && line === startLine) return false
+      if (silent) return true
+      if (onlyComments) {
+        state.line = line + 1
+        return true
+      }
+      // Text after a multi-line comment starts its closing line again from
+      // there, so it renders.
+      state.bMarks[line] = end
+      state.tShift[line] = rest.length - rest.trimStart().length
+      state.sCount[line] = state.blkIndent
+      state.line = line
+      return true
+    },
+    { alt: ['paragraph', 'reference', 'blockquote'] },
+  )
+  md.inline.ruler.before('html_inline', 'html_comment', (state) => {
+    if (!state.src.startsWith('<!--', state.pos)) return false
+    const comment = HTML_COMMENT.exec(state.src.slice(state.pos, state.posMax))
+    if (!comment) return false
+    state.pos += comment[0].length
+    return true
+  })
+}
+
 const markdown = new MarkdownIt({
   html: false,
   linkify: true,
@@ -84,6 +134,7 @@ const markdown = new MarkdownIt({
 })
   .use(taskListPlugin)
   .use(tableWrapPlugin)
+  .use(htmlCommentPlugin)
 
 type MarkdownPreviewProps = {
   basePath: string

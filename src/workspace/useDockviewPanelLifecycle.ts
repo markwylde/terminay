@@ -7,6 +7,7 @@ import {
 	useEffect,
 	useRef,
 } from 'react';
+import { folderFronts } from './folderWorkspaces';
 import { followPanelTitles } from './followPanelTitles';
 import { rememberActiveSession } from './localViewState';
 
@@ -22,6 +23,12 @@ type LifecycleOptions = {
 	folderPathPanelMapRef: MutableRefObject<Map<string, string>>;
 	markTerminalActivityViewed: (sessionId: string) => void;
 	movingTerminalSessionIdsRef: MutableRefObject<Set<string>>;
+	/**
+	 * Set while this layout lets go of a panel the server has placed in another
+	 * folder or project. Dockview brings a neighbour to the front when the panel
+	 * in front leaves; the one letting go records that itself.
+	 */
+	handingOverPanelRef?: MutableRefObject<boolean>;
 	panelSessionMapRef: MutableRefObject<Map<string, string>>;
 	/** Where this device remembers the tab in front: one layout, one memory. */
 	activeSessionMemoryKey: string;
@@ -115,6 +122,13 @@ export function useDockviewPanelLifecycle(options: LifecycleOptions) {
 			// terminal, so nothing else republishes which panel is in front.
 			latest.publishWorkspaceInventory();
 			const sessionId = event.api.activePanel?.params?.sessionId;
+			if (latest.handingOverPanelRef?.current !== true)
+				folderFronts.shown(
+					latest.activeSessionMemoryKey,
+					typeof sessionId === 'string' && sessionId.length > 0
+						? sessionId
+						: null,
+				);
 			if (typeof sessionId === 'string' && sessionId.length > 0) {
 				latest.focusedSessionIdRef.current = sessionId;
 				latest.setFocusedSessionId(sessionId);

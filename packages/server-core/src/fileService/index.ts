@@ -19,3 +19,4 @@ export * from './folderScopeCache.js';
 export * from './grantScope.js';
 export * from './gitAdapter.js';
 export * from './sparseSave.js';
+export * from './atomicFileWrite.js';

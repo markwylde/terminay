@@ -4,13 +4,16 @@ import {
 	activeSessionMemoryKey,
 	commandFolderId,
 	FolderWorkspaceRegistry,
+	FolderFrontRecord,
 	folderIdOfInventoryPanel,
+	HANDED_OVER_FRONT_MS,
 	folderOfSession,
 	foldersToMount,
 	folderWorkspaceKey,
 	mergeFolderInventories,
 	mergeProjectInventories,
 	projectHoldsNoPanels,
+	terminalToFollowOutOfDeletedFolder,
 	UNPROJECTED_FOLDER_ID,
 	withFolderInventory,
 } from '../src/workspace/folderWorkspaces.ts';
@@ -313,4 +316,104 @@ test('a project holds no panels only when no folder holds one, here or in the pr
 	assert.equal(projectHoldsNoPanels(shape, empty, local, 'project-a'), false);
 	const elsewhere = { 'project-b': { quiet: [{ panelId: 'file-1' }] } };
 	assert.equal(projectHoldsNoPanels(shape, empty, elsewhere, 'project-a'), true);
+});
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('the terminal in front of a deleted folder is followed into the folder it moved to', () => {
+	const terminal = (id, sessionId, folderId, projectId = 'project-a') => ({
+		id,
+		projectId,
+		folderId,
+		type: 'terminal',
+		sessionId,
+	});
+	const panels = {
+		'p-dev': terminal('p-dev', 's-dev', 'general'),
+		'p-front': terminal('p-front', 's-front', 'general'),
+		'p-behind': terminal('p-behind', 's-behind', 'general'),
+		'p-elsewhere': terminal('p-elsewhere', 's-elsewhere', 'general', 'project-b'),
+	};
+	const afterDelete = { folderIds: ['general'] };
+	const remaining = {
+		general: folder('general', 'general', ['p-dev', 'p-front', 'p-behind']),
+	};
+	const memory = new Map([['project-a/gone', 's-front']]);
+	const follow = (overrides = {}) =>
+		terminalToFollowOutOfDeletedFolder({
+			projectId: 'project-a',
+			project: afterDelete,
+			folders: remaining,
+			panels,
+			rememberedFolderId: 'gone',
+			frontOf: (key) => memory.get(key),
+			...overrides,
+		});
+
+	assert.deepEqual(follow(), {
+		panelId: 'p-front',
+		sessionId: 's-front',
+		folderId: 'general',
+	});
+	// The folder on screen still exists: nothing moves this device's view.
+	assert.equal(
+		follow({ project, folders, rememberedFolderId: 'busy' }),
+		undefined,
+	);
+	// General on screen, or nothing remembered at all.
+	assert.equal(follow({ rememberedFolderId: 'general' }), undefined);
+	assert.equal(follow({ rememberedFolderId: undefined }), undefined);
+	// Nothing known in front of the gone folder, or a file tab was.
+	assert.equal(follow({ frontOf: () => undefined }), undefined);
+	assert.equal(follow({ frontOf: () => null }), undefined);
+	// The terminal in front was closed rather than moved.
+	assert.equal(follow({ frontOf: () => 's-closed' }), undefined);
+	// The terminal in front went to another project.
+	assert.equal(follow({ frontOf: () => 's-elsewhere' }), undefined);
+	// Its panel names a folder the project no longer lists.
+	assert.equal(
+		follow({
+			panels: { ...panels, 'p-front': terminal('p-front', 's-front', 'gone') },
+		}),
+		undefined,
+	);
+	// No projection yet.
+	assert.equal(follow({ project: undefined }), undefined);
+});
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('a terminal that leaves the front stays the front for a while, then its neighbour does', () => {
+	let now = 1_000;
+	const fronts = new FolderFrontRecord(() => now);
+	assert.equal(fronts.front('p/alpha'), undefined);
+	fronts.shown('p/alpha', 's-one');
+	assert.equal(fronts.front('p/alpha'), 's-one');
+
+	// The terminal in front is handed over; Dockview brings s-two forward.
+	fronts.handedOver('p/alpha', 's-one', 's-two');
+	assert.equal(fronts.front('p/alpha'), 's-one');
+	now += HANDED_OVER_FRONT_MS;
+	assert.equal(fronts.front('p/alpha'), 's-one');
+	// Long after, the user has been working in the neighbour: a later
+	// deletion follows it, not the terminal that left.
+	now += 1;
+	assert.equal(fronts.front('p/alpha'), 's-two');
+
+	// A folder emptied panel by panel: the second terminal leaving does not
+	// replace the one the user was in.
+	fronts.shown('p/gamma', 's-front');
+	fronts.handedOver('p/gamma', 's-front', 's-behind');
+	fronts.handedOver('p/gamma', 's-behind', null);
+	assert.equal(fronts.front('p/gamma'), 's-front');
+	now += HANDED_OVER_FRONT_MS + 1;
+	assert.equal(fronts.front('p/gamma'), null);
+
+	// The last panel leaving leaves nothing in front once the window passes.
+	fronts.handedOver('p/beta', 's-three', null);
+	now += HANDED_OVER_FRONT_MS + 1;
+	assert.equal(fronts.front('p/beta'), null);
+
+	// Choosing a tab replaces the record; a file tab in front is null.
+	fronts.handedOver('p/alpha', 's-two', 's-four');
+	fronts.shown('p/alpha', null);
+	assert.equal(fronts.front('p/alpha'), null);
 });

@@ -211,3 +211,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0201](./0201-message-attachments-preview-through-the-file-viewers-sandboxed-preview.md) | Message attachments preview through the file viewer's sandboxed Preview, from in-memory bytes | accepted | 2026-12-13 |
 | [0202](./0202-a-committed-host-save-yields-a-window-bound-reveal-and-open-token.md) | A kept host save yields a document-bound token for revealing or opening that file | accepted | 2026-12-13 |
 | [0203](./0203-a-window-may-hold-client-local-saved-file-notifications.md) | A window may list client-local saved-file notifications beside the published ones | accepted, supersedes 0100 (notifications) and 0061 in part | 2026-12-13 |
+| [0204](./0204-replacing-a-user-file-keeps-its-mode-and-uses-a-fixed-temporary-name.md) | Replacing a user's file keeps its mode and uses a fixed-length temporary name | accepted | 2026-12-13 |
