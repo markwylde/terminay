@@ -206,6 +206,7 @@ import {
 	createTerminalWebglAddonOptions,
 } from './terminalWebglRenderer';
 import { resolveTerminalZoomedFontSize } from './terminalZoomInteraction';
+import { isTerminalFocusHeld } from '../workspace/terminalFocusHold';
 
 /**
  * Connection-scoped terminal authority supplied by a host shell. The client
@@ -2836,7 +2837,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 			activeFocusFrame = window.requestAnimationFrame(() => {
 				activeFocusFrame = null;
-				if (upgradeCardHasFocus()) return;
+				if (upgradeCardHasFocus() || isTerminalFocusHeld(sessionId)) return;
 				terminal.focus();
 				announceTerminalFocus();
 			});
@@ -3074,7 +3075,12 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			) {
 				return;
 			}
-			if (isEditTabAwaitingInput() || upgradeCardHasFocus()) return;
+			if (
+				isEditTabAwaitingInput() ||
+				upgradeCardHasFocus() ||
+				isTerminalFocusHeld(sessionId)
+			)
+				return;
 
 			terminal.focus();
 			announceTerminalFocus();

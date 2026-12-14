@@ -23,6 +23,6 @@ The cause is in the renderer. General's workspace adopts the moved terminal as o
 
 ## Impact
 
-- Renderer only: `src/App.tsx` (the projection reconcile pass that hands terminals between folder workspaces), `src/workspace/folderWorkspaces.ts` (the decision helper and an in-memory record of each folder's tab in front), and `src/workspace/useDockviewPanelLifecycle.ts`.
+- Renderer only: `src/App.tsx` (the projection reconcile pass that hands terminals between folder workspaces), `src/workspace/folderWorkspaces.ts` (the decision helper and an in-memory record of each folder's tab in front), and `src/workspace/useDockviewPanelLifecycle.ts`, `src/workspace/terminalFocusHold.ts`, and the two auto-focus paths in `src/components/TerminalPanel.tsx`.
 - No protocol, server, or Electron changes. The selected folder and the tab in front stay device-local.
 - Tests: unit tests for the helper and the record, and E2E coverage in `e2e/linked-folders.spec.ts`.

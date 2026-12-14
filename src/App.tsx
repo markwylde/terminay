@@ -384,6 +384,10 @@ import {
 	withFolderInventory,
 } from './workspace/folderWorkspaces';
 import {
+	holdTerminalFocus,
+	keysAreFree,
+} from './workspace/terminalFocusHold';
+import {
 	activePanelIdFromInventory,
 	buildProjectFolderTree,
 	folderNameFromStatus,
@@ -629,7 +633,6 @@ import { buildHomeOverview } from './workspace/homeOverviewModel';
 import {
 	COMPACT_SHELL_LAUNCHER,
 	recallCompactLauncher,
-	recallActiveSession,
 	recallHomeSidebarVisible,
 	recallSelectedFolder,
 	rememberCompactLauncher,
@@ -883,7 +886,15 @@ type ProjectWorkspaceHandle = {
 	/** Acknowledge a terminal exactly as selecting its tab does, without selecting it. */
 	acknowledgeTerminal: (sessionId: string) => void;
 	executeCommand: (command: AppCommand) => Promise<void>;
-	exportTerminalForMove: (panelId: string) => MovedTerminalTab | null;
+	/**
+	 * `handOver` marks a move this device did not ask for: the server placed
+	 * the terminal elsewhere. Its departure from the front is then not this
+	 * user's choice of the tab that replaces it.
+	 */
+	exportTerminalForMove: (
+		panelId: string,
+		options?: { handOver?: boolean },
+	) => MovedTerminalTab | null;
 	/**
 	 * Export every terminal in this project for a cross-window move, flagging
 	 * their sessions as "moving" so the later workspace unmount does not kill the
@@ -2166,13 +2177,14 @@ const ProjectWorkspace = memo(forwardRef<
 					if (
 						before !== undefined &&
 						after?.id !== before.id &&
-						typeof departed === 'string'
+						typeof departed === 'string' &&
+						departed.length > 0
 					) {
 						const next = after?.params?.sessionId;
 						folderFronts.handedOver(
 							frontMemoryKey,
 							departed,
-							typeof next === 'string' ? next : null,
+							typeof next === 'string' && next.length > 0 ? next : null,
 						);
 					}
 				}
@@ -4407,8 +4419,11 @@ const ProjectWorkspace = memo(forwardRef<
 		});
 
 		const exportTerminalForMove = useCallback(
-			(panelId: string): MovedTerminalTab | null =>
-				handOverPanel(() =>
+			(
+				panelId: string,
+				options: { handOver?: boolean } = {},
+			): MovedTerminalTab | null => {
+				const exportIt = () =>
 					exportTerminalPresentationForMove({
 						api: dockviewApiRef.current,
 						context: {
@@ -4417,8 +4432,9 @@ const ProjectWorkspace = memo(forwardRef<
 						},
 						movingSessionIds: movingTerminalSessionIdsRef.current,
 						panelId,
-					}),
-				),
+					});
+				return options.handOver === true ? handOverPanel(exportIt) : exportIt();
+			},
 			[
 				handOverPanel,
 				runningMacroRunsBySession,
@@ -4439,7 +4455,7 @@ const ProjectWorkspace = memo(forwardRef<
 			[runningMacroRunsBySession, terminalPanelClientContext?.projectId],
 		);
 
-		const folderSessionMemoryKey = activeSessionMemoryKey(project.id, folder);
+		const folderSessionMemoryKey = frontMemoryKey;
 		const { acceptMovedTerminal, acceptServerTerminal } =
 			useTerminalAdoptionController({
 				activeSessionMemoryKey: folderSessionMemoryKey,
@@ -5696,6 +5712,9 @@ const ProjectWorkspace = memo(forwardRef<
 
 				interactedSessionIdRef.current = sessionId;
 				markTerminalActivityViewed(sessionId);
+				// Working in a terminal is choosing it, even when it came to the
+				// front on its own because the one before it left.
+				folderFronts.shown(folderSessionMemoryKey, sessionId);
 			};
 
 			window.addEventListener(
@@ -5708,7 +5727,7 @@ const ProjectWorkspace = memo(forwardRef<
 					onTerminalUserInput,
 				);
 			};
-		}, [getPanelForSession, markTerminalActivityViewed]);
+		}, [folderSessionMemoryKey, getPanelForSession, markTerminalActivityViewed]);
 
 		useEffect(() => {
 			return () => {
@@ -8448,12 +8467,10 @@ function App({
 					folders: snapshot.folders,
 					panels: snapshot.panels,
 					rememberedFolderId: rememberedFolderId(projectId),
-					// This window's own record first; storage for a folder this
-					// window has not shown, as after a reload.
-					frontOf: (key) => {
-						const front = folderFronts.front(key);
-						return front === undefined ? recallActiveSession(key) : front;
-					},
+					// Only what this window saw: storage remembers what Dockview
+					// last showed, which after a reload may long predate the
+					// deletion, and a file tab in front is not in it at all.
+					frontOf: (key) => folderFronts.front(key),
 				});
 				if (follow !== undefined) followed.set(follow.sessionId, follow.folderId);
 			}
@@ -8470,18 +8487,23 @@ function App({
 				if (followed.get(sessionId) !== panel.folderId) return;
 				followed.delete(sessionId);
 				selectFolder(projectId, panel.folderId);
-				const focused = document.activeElement;
-				const keysAreFree =
-					focused === null ||
-					focused === document.body ||
-					focused.closest('.terminal-panel') !== null;
 				if (
 					!isHomeSelectedRef.current &&
 					activeProjectIdRef.current === projectId &&
-					keysAreFree
-				)
+					keysAreFree(
+						document.activeElement === document.body
+							? null
+							: document.activeElement,
+					)
+				) {
 					workspace.activateTerminal(panel.id, sessionId, { keepError: true });
-				else workspace.activatePanel(panel.id);
+					return;
+				}
+				// A terminal brought to the front focuses itself a frame later, and
+				// again when its folder's workspace comes on screen. Here it must
+				// not: the keys stay where they are.
+				holdTerminalFocus(sessionId);
+				workspace.activatePanel(panel.id);
 			};
 			const panelBySessionId = new Map(
 				Object.values(snapshot.panels).flatMap((panel) =>
@@ -8532,7 +8554,9 @@ function App({
 						session.id,
 					);
 					if (presentedPanelId === undefined) continue;
-					relocated = presenter.exportTerminalForMove(presentedPanelId);
+					relocated = presenter.exportTerminalForMove(presentedPanelId, {
+						handOver: !requestedHere,
+					});
 					break;
 				}
 				// Only the device that asked for the move follows the terminal: to

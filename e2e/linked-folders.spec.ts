@@ -1041,6 +1041,45 @@ test('deleting the plain folder on screen keeps its terminal in front and focuse
 	).not.toHaveClass(/folders-tree__row--active/);
 });
 
+// @covers project-folders: The terminal in front follows its deleted folder
+test('a worktree removed while General is on screen leaves General\'s tab in front', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}) => {
+	const repo = await repository(createWorkspace, 'lf-general-keeps-front', [
+		'gamma',
+	]);
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(folderRow(mainWindow, 'gamma')).toBeVisible({ timeout: 10_000 });
+	const generalSession = await activeTerminalSessionId(mainWindow);
+	await selectFolder(mainWindow, 'gamma');
+	const moved = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'gamma',
+	);
+	await run(mainWindow, 'cd /');
+	await selectFolder(mainWindow, 'General');
+	await expect
+		.poll(() => activeTerminalSessionId(mainWindow))
+		.toBe(generalSession);
+
+	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('gamma'));
+
+	await expect(folderRow(mainWindow, 'gamma')).toHaveCount(0, {
+		timeout: 15_000,
+	});
+	await expect(terminalRowIn(mainWindow, 'General', moved)).toHaveCount(1);
+	await expect(folderRow(mainWindow, 'General')).toHaveClass(
+		/folders-tree__row--selected/,
+	);
+	expect(await activeTerminalSessionId(mainWindow)).toBe(generalSession);
+	await expect(terminalRowIn(mainWindow, 'General', moved)).not.toHaveClass(
+		/folders-tree__row--active/,
+	);
+});
+
 // @covers project-folders: The delete question says each thing once
 test('closing a busy terminal while deleting its worktree is said once, in the dialog', async ({
 	appHarness,

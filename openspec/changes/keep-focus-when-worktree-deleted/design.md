@@ -37,16 +37,19 @@ When the old workspace lets go of its panel in front, Dockview activates a neigh
    - *Alternative considered:* registering a pending move in the delete flow, as the tab menu does. That works only for deletions made through Terminay on this device, not for `git worktree remove` from a shell, so it was rejected.
    - *Alternative considered:* having the server mark the moved panel active. The tab in front is device-local, and the server already makes the last moved panel the project's active panel, so that would be neither per-device nor the right panel.
 2. **An in-memory record of each folder's tab in front, beside storage.** `FolderFrontRecord` in `folderWorkspaces.ts` is a module-level, renderer-only record keyed like the storage memory.
-   - Every active-panel change the user causes records the session in front, or `null` when a file or folder tab is in front.
-   - When a workspace lets go of its panel in front because the server placed it elsewhere, the record keeps the departing terminal as the front for 60 seconds. It also notes the neighbour Dockview brought forward, which becomes the front once that window has passed. A folder being emptied hands over each panel in turn, so a further handover within the window, with no choice by the user in between, keeps the first terminal that left and only updates the neighbour.
+   - Every active-panel change not caused by a handover records the session in front, or `null` when a file or folder tab is in front.
+   - Typing in a terminal also records it, since a neighbour Dockview brought forward never fires another change when the user starts working in it.
+   - When a workspace lets go of its panel in front because the server placed it elsewhere, and this device did not ask for the move, the record keeps the departing terminal as the front for 60 seconds. A move this device asked for is an ordinary choice: the tab that replaces it is recorded as usual. It also notes the neighbour Dockview brought forward, which becomes the front once that window has passed. A folder being emptied hands over each panel in turn, so a further handover within the window, with no choice by the user in between, keeps the first terminal that left and only updates the neighbour.
    - Storage keeps recording what Dockview shows, unchanged, so a reload restores the neighbour.
-   - The decision reads the record first, and storage only when the record knows nothing about the folder.
+   - The decision reads only the record. A folder this window never showed has nothing to follow. Storage can predate the deletion by a reload, and it never records a file tab in front.
    - *Alternative considered:* skipping the storage write during a handover. That leaves storage naming a terminal that has left the folder after any ordinary move, until the user picks another tab. A reload, and a later deletion, would then act on it.
    - *Alternative considered:* storage alone. It records the neighbour, and it is best-effort and capped at 64 entries.
 3. **Select, then activate, once the terminal is presented.** The terminal is followed once the destination workspace presents it: either adopted in an earlier pass, or adopted in this one.
    - Then the folder is selected and the terminal activated.
    - When the project is on screen (not Home, not another project) and the focused element is the document body or inside a terminal panel, the pass uses `activateTerminal`, keeping any error on screen. That is the same path as choosing the tab, so it focuses xterm and marks the terminal seen.
-   - Otherwise the pass uses `activatePanel`, which only brings the tab forward.
+   - "Focus is in another input" means an input, textarea, select, or editable element that is not xterm's own input. Buttons and the body leave the keys free.
+   - Otherwise the pass first holds the terminal's focus for one second (`terminalFocusHold.ts`), then uses `activatePanel` to bring the tab forward. A terminal panel focuses itself a frame after it becomes active, and again when its workspace comes on screen. `TerminalPanel` checks the hold on both paths and stands down, so the keys never leave the input that has them, not even for a frame.
+   - *Alternative considered:* putting focus back two frames later. That blurs the input for a frame, which commits or closes inline editors, and it races the workspace's own focus effect, so it was rejected.
    - Until the terminal is presented, the pass retries as it already does.
    - *Alternative considered:* always calling `activateTerminal`. That would mark a background terminal's activity seen, clear its project's error, and take focus from a dialog or a rename field.
 

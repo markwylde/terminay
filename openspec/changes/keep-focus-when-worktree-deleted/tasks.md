@@ -26,12 +26,12 @@
 - [x] 3.1 In `src/workspace/useDockviewPanelLifecycle.ts`, record every user-caused active-panel change in the front record, a non-terminal tab as `null`, and keep writing storage as before.
   In `src/App.tsx`, wrap each removal of a panel the server placed elsewhere (`reconcileServerPanels`, `exportTerminalForMove`). When the removal took the panel in front, record `handedOver` and skip `shown`.
   Verify: the two-terminal E2E keeps the first terminal in front.
-- [x] 3.2 In the projection reconcile pass in `src/App.tsx`, compute the helper per project at the start of the pass, reading the front record and then storage. Once the destination workspace presents the terminal, call `selectFolder` and then either:
-  - `activateTerminal` (keeping the error on screen), when the project is on screen, Home is not, and focus is on the body or inside a terminal panel;
-  - `activatePanel`, otherwise.
+- [x] 3.2 In the projection reconcile pass in `src/App.tsx`, compute the helper per project at the start of the pass, reading only this window's front record. Once the destination workspace presents the terminal, call `selectFolder` and then either:
+  - `activateTerminal` (keeping the error on screen), when the project is on screen, Home is not, and `keysAreFree` holds;
+  - `holdTerminalFocus` then `activatePanel`, otherwise. `TerminalPanel`'s two auto-focus paths check the hold.
 
-  Verify: all three E2E tests pass, and every other linked-folders E2E test still passes.
-- [x] 3.3 Add the E2E "deleting the plain folder on screen keeps its terminal in front and focused in General". Verify: it passes with the fix.
+  A move this device requested is exported without the handover mark, and typing in a terminal records it as its folder's front. Verify: `scripts/terminal-focus-hold.test.mjs` (added to `test:linked-folders`), and every linked-folders E2E test passes.
+- [x] 3.3 Add the E2E tests "deleting the plain folder on screen keeps its terminal in front and focused in General" and "a worktree removed while General is on screen leaves General's tab in front". Verify: both pass with the fix.
 
 ## 4. Checks
 
