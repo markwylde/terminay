@@ -96,6 +96,11 @@ A terminal's shell SHALL join its session's group before it executes, so every p
 - **WHEN** the shell runs a `#!/bin/sh` script in the foreground
 - **THEN** the terminal reports the script running, not an idle shell
 
+#### Scenario: A session id in the server's format
+
+- **WHEN** the server opens a terminal whose session id is `fierce-maple:session:12`
+- **THEN** its shell and everything it starts name `workload/sessions/fierce-maple:session:12` in `/proc/<pid>/cgroup`, not `holders`
+
 ### Requirement: Session groups are removed once empty
 
 A session's group SHALL be removed after its terminal has ended and no process is left in it. A group that still holds a process SHALL be kept. Empty groups of sessions that no longer exist SHALL be removed when a holder or the server starts, unless they were created in the last minute. `adopted/` SHALL be removed at startup once it is empty.

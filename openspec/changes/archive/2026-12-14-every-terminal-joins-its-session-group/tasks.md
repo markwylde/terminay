@@ -10,4 +10,4 @@
 ## 3. Checks
 
 - [x] 3.1 `openspec validate every-terminal-joins-its-session-group`, `node scripts/spec-coverage.mjs` and Biome on the changed files pass. Verified by their output.
-- [ ] 3.2 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.
+- [x] 3.2 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.
