@@ -56,6 +56,7 @@ export * from './remote/secureWeriftRuntime.js';
 export * from './remote/serverExposure.js';
 export * from './remote/signalingHostBoundary.js';
 export * from './standaloneIdentity.js';
+export * from './standaloneStateFiles.js';
 
 export const serverApplicationBoundary = '@terminay/server';
 export interface StandaloneServerOptions

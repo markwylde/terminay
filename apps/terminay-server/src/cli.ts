@@ -1,18 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import {
-	mkdirSync,
-	readFileSync,
-	renameSync,
-	statSync,
-	watch as watchFileSystem,
-	writeFileSync,
-} from 'node:fs';
+import { readFileSync, statSync, watch as watchFileSystem } from 'node:fs';
 import {
 	lstat,
 	mkdir,
 	open,
 	readdir,
-	readFile,
 	realpath,
 	rename,
 	rm,
@@ -77,7 +69,6 @@ import {
 	installedBotAgentCatalog,
 	sessionHolderEnabled as isSessionHolderEnabled,
 	launchDetachedSessionHolder,
-	MacroRepository,
 	McpInstallRouter,
 	resolveWatchTarget,
 	MdxRuntime,
@@ -108,8 +99,6 @@ import {
 	ServerParakeetDictationProvider,
 	ServerRecordingAdapter,
 	type ServerRuntimeServices,
-	ServerSettingsRepository,
-	writeSettingsMigrationBackup,
 	ServerUpgradeService,
 	createFileServerUpgradeAttemptStore,
 	type SessionHolderObservationReport,
@@ -118,6 +107,7 @@ import {
 	ShellProfileCatalogueService,
 	ShellProfileDiscoveryService,
 	serverVaultWorktreeCredentials,
+	takeStateRecoveryNotices,
 	TerminalActivityService,
 	TerminalReplayRegistry,
 	WORKFLOW_RECORDS_DIRECTORY,
@@ -218,6 +208,13 @@ import {
 import { probeShell } from './remote/terminalProbe.js';
 import { stableInstallPath } from './stableInstallPath.js';
 import {
+	createRemoteDevicePersistence,
+	createStandaloneMacroRepository,
+	createStandaloneSettingsRepository,
+	type RemoteDevicePersistence,
+} from './standaloneStateFiles.js';
+import {
+	describeStateRecoveryNotice,
 	describeUnreadableState,
 	unreadableStateStore,
 } from './stateUnreadable.js';
@@ -359,17 +356,32 @@ else if (options.command === 'mcp') {
 	const pairingUrlFormat =
 		options.exposeModes.length > 0
 			? 'hosted-compact'
-			: pairingUrlFormatForOrigin(options.remoteOrigin, options.hostedEndpoints);
+			: pairingUrlFormatForOrigin(
+					options.remoteOrigin,
+					options.hostedEndpoints,
+				);
 	// Whether this server has a hosted session origin, so hosted exposure (at
 	// startup or from a client) and push delivery can use it.
 	const hostedCapable =
 		!directOnly(options) &&
 		pairingUrlFormatForOrigin(sessionOrigin, options.hostedEndpoints) ===
 			'hosted-compact';
+	const storedDeviceList = devicePersistence.load();
+	// A list that was unreadable reads as no devices; a device that is no
+	// longer trusted is sent nothing (ADR-0060).
+	const trustedDeviceIds = new Set(
+		storedDeviceList
+			.filter((device) => device.revokedAt === null)
+			.map((device) => device.deviceId),
+	);
+	for (const deviceId of pushEnrolments.deviceIds())
+		if (!trustedDeviceIds.has(deviceId)) pushEnrolments.remove(deviceId);
+	// Every command reads the list, so every command says when it was reset.
+	reportStateRecoveries();
 	const remote = createRemoteExposure(
 		options.serverId,
 		sessionOrigin,
-		devicePersistence.load(),
+		storedDeviceList,
 		pairingUrlFormat,
 		options.hostedEndpoints,
 	);
@@ -423,6 +435,7 @@ else if (options.command === 'mcp') {
 				() => remoteAccess,
 			);
 			const composition = serverComposition.core;
+			reportStateRecoveries();
 			let runtime: StandaloneRuntime | undefined;
 			let approvalSocket: { close(): Promise<void> } | undefined;
 			// One controller owns every exposure mode, whether `--expose` started
@@ -725,6 +738,8 @@ else if (options.command === 'mcp') {
 					// before readiness reports a pairing URL.
 					if (options.exposeModes.length > 0) await remoteAccess!.expose();
 					protocolReady = true;
+					// Stores read while starting (automations, extensions, keys).
+					reportStateRecoveries();
 					process.stdout.write(
 						`${JSON.stringify({
 							ready: health.ready && protocolReady,
@@ -807,12 +822,20 @@ else if (options.command === 'mcp') {
 	}
 }
 
+/** Stores recovered on their own are named once, on stderr (ADR-0088). */
+function reportStateRecoveries(): void {
+	for (const notice of takeStateRecoveryNotices())
+		process.stderr.write(describeStateRecoveryNotice(notice));
+}
+
 /** A corrupt canonical store with no good copy stops a standalone server with
  * the store's name and a non-zero exit, never a stack trace (ADR-0088). */
 function exitOnUnreadableState(error: unknown): void {
 	const store = unreadableStateStore(error);
 	if (store === undefined) return;
 	process.stderr.write(describeUnreadableState(store));
+	// Stores already recovered before this one failed are still named.
+	reportStateRecoveries();
 	process.exit(1);
 }
 
@@ -1056,6 +1079,9 @@ async function createServerComposition(
 				.map((project) => project.id),
 	});
 	const macros = createStandaloneMacroRepository(options.dataRoot);
+	// Read now, so a corrupt macros file stops startup naming the store rather
+	// than failing a client later (ADR-0088).
+	await macros.load();
 	// Automations: automations.v1.json + automation-runs.v1.json in the data root.
 	const automationBackends = createAutomationFileBackends(options.dataRoot);
 	const automations = new AutomationRepository(automationBackends.definitions, {
@@ -1210,9 +1236,7 @@ async function createServerComposition(
 			? {}
 			: {
 					upgrader,
-					attemptStore: createFileServerUpgradeAttemptStore(
-						options.dataRoot,
-					),
+					attemptStore: createFileServerUpgradeAttemptStore(options.dataRoot),
 				}),
 		// Clients are never shown a failed check; the operator's log is.
 		onDiagnostic: (diagnostic) => {
@@ -1621,7 +1645,6 @@ function mcpInstallTarget(payload: unknown): string {
 	return agent;
 }
 
-
 function selectAiProviders(
 	enabled: readonly ('codex' | 'claude-code')[],
 	available: ReturnType<typeof createServerAiProviderAdapters>,
@@ -1657,59 +1680,6 @@ function safeAiProviderEnvironment(
 			return value === undefined ? [] : [[key, value]];
 		}),
 	);
-}
-
-function createStandaloneSettingsRepository(
-	dataRoot: string,
-): ServerSettingsRepository {
-	const path = join(dataRoot, 'settings.v1.json');
-	return new ServerSettingsRepository({
-		load: async () => {
-			try {
-				return JSON.parse(await readFile(path, 'utf8')) as unknown;
-			} catch (error) {
-				if ((error as { code?: string }).code === 'ENOENT') return undefined;
-				throw error;
-			}
-		},
-		backup: async (source) => {
-			await writeSettingsMigrationBackup(path, source);
-		},
-		commit: async (state) => {
-			await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-			const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-			await writeFile(temporary, JSON.stringify(state), {
-				encoding: 'utf8',
-				mode: 0o600,
-				flag: 'wx',
-			});
-			await rename(temporary, path);
-		},
-	});
-}
-
-function createStandaloneMacroRepository(dataRoot: string): MacroRepository {
-	const path = join(dataRoot, 'macros.v1.json');
-	return new MacroRepository({
-		load: async () => {
-			try {
-				return JSON.parse(await readFile(path, 'utf8')) as unknown;
-			} catch (error) {
-				if ((error as { code?: string }).code === 'ENOENT') return undefined;
-				throw error;
-			}
-		},
-		commit: async (state) => {
-			await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-			const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
-			await writeFile(temporary, JSON.stringify(state), {
-				encoding: 'utf8',
-				mode: 0o600,
-				flag: 'wx',
-			});
-			await rename(temporary, path);
-		},
-	});
 }
 
 function macroKeyBytes(key: string): Uint8Array {
@@ -2224,49 +2194,6 @@ function createProtocolCredentials(
 		},
 		clientId: (ticket) => accepted.get(ticket),
 	};
-}
-
-interface RemoteDevicePersistence {
-	readonly load: () => readonly RemoteRegisteredDevice[];
-	readonly save: (records: readonly RemoteRegisteredDevice[]) => void;
-}
-
-/** Device public keys and non-secret metadata are the complete durable remote
- * credential record. Pairing fragments, signatures, and tickets are never
- * serialized. Unknown schemas start clean; this is intentionally a cutover. */
-function createRemoteDevicePersistence(
-	dataRoot: string,
-): RemoteDevicePersistence {
-	const file = join(dataRoot, 'remote-devices.v1.json');
-	return {
-		load: () => {
-			try {
-				const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-				if (!Array.isArray(parsed)) return [];
-				return parsed as readonly RemoteRegisteredDevice[];
-			} catch (error) {
-				if (isMissingFile(error)) return [];
-				throw error;
-			}
-		},
-		save: (records) => {
-			mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-			const temporary = `${file}.tmp`;
-			writeFileSync(temporary, JSON.stringify(records), {
-				encoding: 'utf8',
-				mode: 0o600,
-			});
-			renameSync(temporary, file);
-		},
-	};
-}
-
-function isMissingFile(error: unknown): boolean {
-	return (
-		typeof error === 'object' &&
-		error !== null &&
-		(error as { code?: unknown }).code === 'ENOENT'
-	);
 }
 
 function validPairingExpiry(value: string): boolean {
