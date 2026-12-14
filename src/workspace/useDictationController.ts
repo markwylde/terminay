@@ -33,6 +33,15 @@ export type DictationSessionState = DictationOverlayState & {
 	sessionId: string;
 };
 
+// One recording's cancellation state. `cancel()` marks the token and the
+// recording's `onstop` handler checks it before every side effect, so a
+// cancelled recording never uploads, reports a failure, or writes a transcript.
+type ActiveDictationRecording = {
+	cancelled: boolean;
+	requestId: string | null;
+	abort: AbortController;
+};
+
 type DictationControllerOptions = {
 	aiClient?: TerminayAiClient;
 	closeLauncher: () => void;
@@ -91,6 +100,7 @@ export function useDictationController({
 	// Set while a start is opening the microphone or setting up capture, so a
 	// second press cannot open a second stream before the recorder exists.
 	const startingRef = useRef(false);
+	const activeRecordingRef = useRef<ActiveDictationRecording | null>(null);
 
 	const cleanup = useCallback(() => {
 		if (waveformFrameRef.current !== null) {
@@ -127,12 +137,30 @@ export function useDictationController({
 	}, []);
 
 	const cancel = useCallback(() => {
+		const recording = activeRecordingRef.current;
+		if (recording) {
+			recording.cancelled = true;
+			recording.abort.abort();
+			if (recording.requestId !== null) {
+				void aiClient?.cancel(recording.requestId).catch(() => {});
+			}
+			activeRecordingRef.current = null;
+		}
+		chunksRef.current = [];
 		serverCaptureRef.current?.cancel();
 		serverCaptureRef.current = null;
 		serverDisclosureRef.current = null;
+		const recorder = mediaRecorderRef.current;
+		if (recorder && recorder.state !== 'inactive') {
+			try {
+				recorder.stop();
+			} catch {
+				// Hardware cleanup below is still required when a recorder is already closing.
+			}
+		}
 		cleanup();
 		setSession(null);
-	}, [cleanup]);
+	}, [aiClient, cleanup]);
 
 	const insertTranscript = useCallback(
 		async (sessionId: string, transcript: string) => {
@@ -165,8 +193,14 @@ export function useDictationController({
 		}
 
 		const currentSettings = getSettings();
-		if (currentSettings.provider === 'openai-compatible' && (!currentSettings.endpointUrl.trim() || !currentSettings.customModel.trim())) {
-			setErrorText('Configure a transcription URL and model ID in Settings before recording.');
+		if (
+			currentSettings.provider === 'openai-compatible' &&
+			(!currentSettings.endpointUrl.trim() ||
+				!currentSettings.customModel.trim())
+		) {
+			setErrorText(
+				'Configure a transcription URL and model ID in Settings before recording.',
+			);
 			void openSettings('dictation');
 			return;
 		}
@@ -271,6 +305,12 @@ export function useDictationController({
 			monitorGain.connect(audioContext.destination);
 
 			const startedAt = Date.now();
+			const recording: ActiveDictationRecording = {
+				cancelled: false,
+				requestId: null,
+				abort: new AbortController(),
+			};
+			activeRecordingRef.current = recording;
 
 			chunksRef.current = [];
 			pcmChunksRef.current = [];
@@ -381,6 +421,10 @@ export function useDictationController({
 
 			recorder.onstop = () => {
 				void (async () => {
+					if (recording.cancelled) {
+						chunksRef.current = [];
+						return;
+					}
 					const chunks = chunksRef.current;
 					const pcmChunks = pcmChunksRef.current;
 					const pcmLength = pcmLengthRef.current;
@@ -442,6 +486,7 @@ export function useDictationController({
 						peakRms < DICTATION_MIN_SPEECH_RMS
 							? await measureDictationBlobAudio(audioBlob)
 							: null;
+					if (recording.cancelled) return;
 					const effectivePeakRms = Math.max(
 						peakRms,
 						recordedLevels?.peakRms ?? 0,
@@ -486,6 +531,7 @@ export function useDictationController({
 
 					try {
 						const config = dictationSettings;
+						if (recording.cancelled) return;
 						if (serverCaptureRef.current === null) {
 							throw new Error(
 								'The selected-server dictation request is unavailable.',
@@ -499,19 +545,32 @@ export function useDictationController({
 								durationMs: Math.max(1, durationMs),
 								mimeType: uploadMimeType,
 							});
-							return aiClient.transcribe({
-								requestId: upload.requestId,
-								target: upload.target,
-								audio: upload.audio,
-								durationMs: upload.durationMs,
-								language: config.language.trim() || defaultLanguage,
-								mimeType: upload.mimeType,
-								model: config.provider === 'openai-compatible' ? config.customModel : config.model,
-								...(upload.disclosure.expectedConfiguration === undefined ? {} : { expectedConfiguration: upload.disclosure.expectedConfiguration }),
-								peakLevel: effectivePeakRms,
-								prompt: config.prompt,
-							});
+							recording.requestId = upload.requestId;
+							return aiClient.transcribe(
+								{
+									requestId: upload.requestId,
+									target: upload.target,
+									audio: upload.audio,
+									durationMs: upload.durationMs,
+									language: config.language.trim() || defaultLanguage,
+									mimeType: upload.mimeType,
+									model:
+										config.provider === 'openai-compatible'
+											? config.customModel
+											: config.model,
+									...(upload.disclosure.expectedConfiguration === undefined
+										? {}
+										: {
+												expectedConfiguration:
+													upload.disclosure.expectedConfiguration,
+											}),
+									peakLevel: effectivePeakRms,
+									prompt: config.prompt,
+								},
+								{ signal: recording.abort.signal },
+							);
 						})();
+						if (recording.cancelled) return;
 						const transcript =
 							typeof result === 'object' &&
 							result !== null &&
@@ -546,6 +605,7 @@ export function useDictationController({
 							);
 						}, 1400);
 					} catch (error) {
+						if (recording.cancelled) return;
 						const message =
 							error instanceof Error ? error.message : String(error);
 						setErrorText(`Dictation failed: ${message}`);
@@ -554,6 +614,13 @@ export function useDictationController({
 								? { ...current, status: 'failed', error: message }
 								: current,
 						);
+					} finally {
+						// The recording has settled; a later Cancel must not send a
+						// cancel for a request that already finished.
+						recording.requestId = null;
+						if (activeRecordingRef.current === recording) {
+							activeRecordingRef.current = null;
+						}
 					}
 				})();
 			};
@@ -564,7 +631,8 @@ export function useDictationController({
 					? `Audio stays on ${serverDisclosureRef.current.serverLabel}.`
 					: serverDisclosureRef.current?.audioDestination === 'openai'
 						? `Audio is sent from ${serverDisclosureRef.current.serverLabel} to OpenAI.`
-						: serverDisclosureRef.current?.audioDestination === 'custom-provider'
+						: serverDisclosureRef.current?.audioDestination ===
+								'custom-provider'
 							? `Audio is sent from ${serverDisclosureRef.current.serverLabel} to ${serverDisclosureRef.current.endpointUrl}.`
 							: undefined;
 			setSession({
