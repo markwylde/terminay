@@ -96,3 +96,15 @@ export async function releaseHeldServerCommands(
 		for (const send of gate.held.splice(0)) send();
 	});
 }
+
+/** Stop holding requests not yet made, and send every held one on. */
+export async function stopHoldingServerCommands(
+	app: ElectronApplication,
+): Promise<void> {
+	await app.evaluate(() => {
+		const gate = (globalThis as GateGlobal).__terminayHeldCommandGate;
+		if (gate === undefined) return;
+		gate.operations.splice(0);
+		for (const send of gate.held.splice(0)) send();
+	});
+}
