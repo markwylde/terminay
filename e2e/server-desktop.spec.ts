@@ -24,6 +24,12 @@ import {
  * events, and the window — is the real thing.
  */
 
+// Every test's stand-in helper watches the one trigger file the E2E image
+// provisions (/var/lib/terminay-desktop-setup/desktop-setup). Run in parallel
+// workers, one test's setup changed it under another that asserts it did not
+// change (main e4579673, E2E 26/30). Keep the file in one worker, in order.
+test.describe.configure({ mode: 'default' });
+
 type StandaloneServer = Readonly<{
 	pairingUrl: string;
 	stop: () => Promise<void>;
