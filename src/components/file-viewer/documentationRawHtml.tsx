@@ -79,9 +79,12 @@ const markupStart: Construct = {
  * so they run under names of our own.
  */
 const enabledHtmlFlow: Construct = { ...htmlFlow, name: 'terminayHtmlFlow' };
-const enabledHtmlText: Construct = { ...htmlText, name: 'terminayHtmlText' };
+export const enabledHtmlText: Construct = {
+	...htmlText,
+	name: 'terminayHtmlText',
+};
 
-const isLineEnding = (code: Code): boolean => code !== null && code < -2;
+export const isLineEnding = (code: Code): boolean => code !== null && code < -2;
 const isAsciiAlpha = (code: Code): boolean =>
 	code !== null && ((code >= 65 && code <= 90) || (code >= 97 && code <= 122));
 
@@ -340,7 +343,7 @@ export function $isRawHtmlNode(
 }
 
 /** Phrasing parents hold inline markup; anything else holds a block. */
-const phrasingParents = new Set([
+export const phrasingParents = new Set([
 	'paragraph',
 	'heading',
 	'emphasis',
@@ -419,8 +422,8 @@ const formatContainers: ReadonlyArray<{
  * format goes inside the open container, so `*a <!-- c --> b*` is saved as it
  * was read instead of as `*a* <!-- c --> *b*`.
  */
-function formattedParent(
-	node: RawHtmlNode,
+export function formattedParent(
+	node: LexicalNode,
 	mdastParent: Mdast.Parent,
 ): Mdast.Parent {
 	const before = node.getPreviousSibling();

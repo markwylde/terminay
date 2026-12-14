@@ -3,11 +3,60 @@ import test from 'node:test';
 import { prepareMarkdownForMdx } from './documentationMarkdownCompat.ts';
 
 test('self-closes HTML void elements so MDX parsing accepts them', () => {
-	assert.equal(
-		prepareMarkdownForMdx('<img src="a.svg" alt="A" width="720">'),
-		'<img src="a.svg" alt="A" width="720" />',
-	);
 	assert.equal(prepareMarkdownForMdx('a<br>b<BR >c'), 'a<br />b<BR />c');
+	assert.equal(prepareMarkdownForMdx('<hr>'), '<hr />');
+});
+
+// @covers documentation-sidebar-and-editor: HTML images in Markdown open as images
+test('leaves an img tag as written, except in a line MDX reads as JSX', () => {
+	for (const markdown of [
+		'<img src="a.svg" alt="A" width="720">',
+		'Made with <img src="a.svg"> by us <br />',
+		"<img src='a.svg' width=40> <IMG SRC=b.png>",
+		'<a href="x">link</a> and <img src="a.svg">',
+	])
+		assert.equal(prepareMarkdownForMdx(markdown), markdown);
+	assert.equal(
+		prepareMarkdownForMdx('<p align="center"><img src="a.svg"></p>'),
+		'<p align="center"><img src="a.svg" /></p>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('  <a href="x"><img src="a.svg" width=4></a>'),
+		'  <a href="x"><img src="a.svg" width="4" /></a>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<a href="x"><img src=a.svg width=4/></a>'),
+		'<a href="x"><img src="a.svg" width="4"/></a>',
+	);
+	// List and quote markers, a `>` in a value, and a CRLF line ending still
+	// make a line of tags.
+	for (const [line, closed] of [
+		['- <a href="x"><img src="b.svg"></a>', '- <a href="x"><img src="b.svg" /></a>'],
+		['1. <a href="x"><img src="b.svg"></a>', '1. <a href="x"><img src="b.svg" /></a>'],
+		['> <p><img src="b.svg"></p>', '> <p><img src="b.svg" /></p>'],
+		['<a href="x"><img src="b.svg" alt="a > b"></a>', '<a href="x"><img src="b.svg" alt="a > b" /></a>'],
+		['<p><img src="b.svg"></p>\r', '<p><img src="b.svg" /></p>\r'],
+	])
+		assert.equal(prepareMarkdownForMdx(line), closed);
+	// A tag the editor cannot read as HTML is left for MDX, closed.
+	const long = `<img src="data:image/png;base64,${'A'.repeat(5000)}">`;
+	assert.equal(prepareMarkdownForMdx(`Logo: ${long}`), `Logo: ${long.slice(0, -1)} />`);
+	assert.equal(prepareMarkdownForMdx('See <img src={logo}>.'), 'See <img src={logo} />.');
+});
+
+test('quotes only unquoted values, never text inside a quoted one', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<p align="center"><img src="a.png" alt="use width=40 here" /></p>'),
+		'<p align="center"><img src="a.png" alt="use width=40 here" /></p>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<br title="foo bar=baz qux">'),
+		'<br title="foo bar=baz qux" />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx("<p><img src=a.png alt='x=y' width=4></p>"),
+		"<p><img src=\"a.png\" alt='x=y' width=\"4\" /></p>",
+	);
 });
 
 test('leaves closed tags, lookalike names, and code untouched', () => {
@@ -94,8 +143,8 @@ test('an unclosed opener inside a paragraph does not hide later lines', () => {
 		'Text <!-- never closed\n\nLater <br />',
 	);
 	assert.equal(
-		prepareMarkdownForMdx('the <? operator <br>\n\n<img src="a.png">'),
-		'the <? operator <br />\n\n<img src="a.png" />',
+		prepareMarkdownForMdx('the <? operator <br>\n\n<hr>'),
+		'the <? operator <br />\n\n<hr />',
 	);
 	assert.equal(
 		prepareMarkdownForMdx('> ```php\n> <?php echo 1;\n> ```\n\nLater <br>'),

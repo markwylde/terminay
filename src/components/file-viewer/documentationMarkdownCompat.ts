@@ -1,10 +1,12 @@
+import { MAX_TAG_LENGTH, ONE_IMG_TAG } from './htmlImageTag.ts';
+
 const VOID_ELEMENTS =
 	'area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr';
 
-// `[^>]*?` also matches quoted attribute values; a `>` inside quotes is rare
-// enough in documentation that the simple form is the right trade-off.
+// Quoted values are read whole, so a `>` inside one does not end the tag.
+const ATTRIBUTE_TEXT = `(?:[^<>"']|"[^"]*"|'[^']*')`;
 const OPEN_VOID_TAG = new RegExp(
-	`<(${VOID_ELEMENTS})(\\s[^>]*?)?\\s*(?<!/)>`,
+	`<(${VOID_ELEMENTS})(\\s${ATTRIBUTE_TEXT}*?)?\\s*(?<!/)>`,
 	'giu',
 );
 const HAS_VOID_TAG = new RegExp(`<(?:${VOID_ELEMENTS})\\b`, 'iu');
@@ -21,12 +23,39 @@ const escapeLinkText = (text: string) => text.replace(/[\\[\]*_`]/gu, '\\$&');
 const toInlineLink = (text: string, url: string) =>
 	`[${escapeLinkText(text)}](<${url}>)`;
 
-function rewriteProse(part: string): string {
-	return part
-		.replace(
-			OPEN_VOID_TAG,
-			(_, name: string, attributes = '') =>
-				`<${name}${attributes.trimEnd()} />`,
+// A line made only of tags, at least one of them not `<img>`, is one MDX reads
+// as a run of JSX elements, where an open `<img>` is an unclosed tag. Anywhere
+// else the editor reads `<img>` as raw HTML and keeps it exactly as written.
+// List and quote markers before the tags do not change how MDX reads them.
+const TAGS_ONLY_LINE = new RegExp(
+	`^[ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+|>[ \\t]?)*(?:</?[A-Za-z]${ATTRIBUTE_TEXT}*>[ \\t]*)+\\r?$`,
+	'u',
+);
+const OTHER_TAG = /<\/?(?!img[\s/>])[A-Za-z]/iu;
+
+// JSX accepts only quoted attribute values; HTML also allows `width=40`.
+// Quoted values and expressions are matched whole and left as they are.
+const ATTRIBUTE_VALUE =
+	/(\s[A-Za-z_:][\w.:-]*\s*=\s*)("[^"]*"|'[^']*'|\{[^{}]*\}|[^\s"'=<>`{}]+?(?=\s|\/?>|$))/gu;
+const CLOSED_IMG_TAG = new RegExp(`<img\\b${ATTRIBUTE_TEXT}*/>`, 'giu');
+const quoteUnquotedValues = (attributes: string) =>
+	attributes.replace(ATTRIBUTE_VALUE, (written, before: string, value: string) =>
+		/^["'{]/u.test(value) ? written : `${before}"${value}"`,
+	);
+
+// The editor reads an `<img>` tag as raw HTML only when it is one it can read
+// whole; any other is left for MDX, which needs it closed.
+const readsAsHtml = (tag: string) =>
+	tag.length <= MAX_TAG_LENGTH && ONE_IMG_TAG.test(tag);
+
+function rewriteProse(part: string, keepImg: boolean): string {
+	return (
+		keepImg ? part : part.replace(CLOSED_IMG_TAG, quoteUnquotedValues)
+	)
+		.replace(OPEN_VOID_TAG, (tag: string, name: string, attributes = '') =>
+			keepImg && name.toLowerCase() === 'img' && readsAsHtml(tag)
+				? tag
+				: `<${name}${quoteUnquotedValues(attributes.trimEnd())} />`,
 		)
 		.replace(URI_AUTOLINK, (_, url: string) => toInlineLink(url, url))
 		.replace(EMAIL_AUTOLINK, (_, email: string) =>
@@ -61,8 +90,9 @@ function openMarkup(part: string): MarkupOpen | undefined {
  * invalid JSX and fails the whole document. Outside code and raw markup such
  * as `<!-- comments -->`, whose text is kept exactly as written:
  *
- * - an HTML void element such as `<img src="a.svg">` is an unclosed JSX tag,
- *   so self-close it;
+ * - an HTML void element such as `<br>` is an unclosed JSX tag, so self-close
+ *   it. `<img>` is self-closed only in a line of other tags, which MDX reads as
+ *   JSX; elsewhere the editor reads it as raw HTML, as it was written;
  * - an autolink such as `<http://localhost:8080>` or `<me@example.com>` is an
  *   invalid JSX tag name, so rewrite it as the equivalent inline link. The
  *   serializer writes a link whose text is its URL back as an autolink.
@@ -77,6 +107,8 @@ export function prepareMarkdownForMdx(markdown: string): string {
 	// Anywhere else CommonMark reads it as text, so only the opener itself is
 	// left alone and the rest of the line is rewritten as usual.
 	const rewriteLine = (line: string, lineStart: boolean): string => {
+		const keepImg = !(TAGS_ONLY_LINE.test(line) && OTHER_TAG.test(line));
+		const rewrite = (part: string) => rewriteProse(part, keepImg);
 		let output = '';
 		let last = 0;
 		OPAQUE.lastIndex = 0;
@@ -92,11 +124,11 @@ export function prepareMarkdownForMdx(markdown: string): string {
 					markup = open;
 				else opaque = open;
 			}
-			output += rewriteProse(line.slice(last, match.index)) + opaque;
+			output += rewrite(line.slice(last, match.index)) + opaque;
 			last = match.index + opaque.length;
 			OPAQUE.lastIndex = last;
 		}
-		return output + rewriteProse(line.slice(last));
+		return output + rewrite(line.slice(last));
 	};
 	return markdown
 		.split('\n')

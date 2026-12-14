@@ -21,6 +21,7 @@ test('MDXEditor plugins are configured once with the required first-party set', 
 		'directivesPlugin',
 		'jsxPlugin',
 		'rawHtmlPlugin',
+		'htmlImagePlugin',
 		'markdownShortcutPlugin',
 		'diffSourcePlugin',
 		'toolbarPlugin',
@@ -31,6 +32,8 @@ test('MDXEditor plugins are configured once with the required first-party set', 
 	assert.match(source, /AdmonitionDirectiveDescriptor/);
 	assert.match(source, /InsertAdmonition/);
 	assert.doesNotMatch(source, /sandpackPlugin/);
+	const list = source.slice(source.indexOf('createDocumentationEditorPlugins ='));
+	assert.ok(list.indexOf('jsxPlugin()') < list.indexOf('htmlImagePlugin()'));
 	const editor = await readFile(new URL('./DocumentationEditor.tsx', import.meta.url), 'utf8');
 	assert.match(editor, /documentationEditorPlugins/);
 	assert.match(editor, /trim=\{false\}/);

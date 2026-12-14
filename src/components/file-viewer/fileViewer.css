@@ -229,7 +229,18 @@
 .documentation-editor__content img {
 	display: block;
 	max-width: 100%;
+}
+
+/* A height alone is kept; with a width too, a narrow pane scales both.
+   MDXEditor writes an unset size as "inherit", which counts as no size. */
+.documentation-editor__content img:not([height]),
+.documentation-editor__content img[height="inherit"],
+.documentation-editor__content img[width]:not([width="inherit"]) {
 	height: auto;
+}
+
+.documentation-editor__content img[height]:not([height="inherit"]) {
+	object-fit: contain;
 }
 
 .documentation-editor__content h1,
@@ -943,6 +954,16 @@
 
 .file-preview-markdown img {
 	max-width: 100%;
+}
+
+/* A height alone is kept; with a width too, a narrow pane scales both. */
+.file-preview-markdown img:not([height]),
+.file-preview-markdown img[width] {
+	height: auto;
+}
+
+.file-preview-markdown img[height] {
+	object-fit: contain;
 }
 
 .file-preview-markdown a {
