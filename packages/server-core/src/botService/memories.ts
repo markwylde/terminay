@@ -91,6 +91,10 @@ export const BOT_MEMORY_INDEX_READ_BYTES = 1024 * 1024;
 export const BOT_MEMORY_INDEX_LINE_BYTES = 500;
 /** How much of a memory reconciliation reads for its title and description. */
 const MEMORY_HEAD_BYTES = 64 * 1024;
+/** How much of a memory a search reads: the most the Memories tab opens. */
+const MEMORY_SEARCH_BYTES = 1024 * 1024;
+/** The pinned memories' share of the context block, in UTF-8 bytes. */
+const PINNED_CONTEXT_BYTES = 16 * 1024;
 /** One helper append; larger reconciliations are split on line boundaries. */
 const APPEND_BATCH_BYTES = 60 * 1024;
 const fileTitle = (path: string) =>
@@ -274,6 +278,7 @@ export class BotMemories extends EventEmitter {
 				throw new BotError('validation', 'too many memories');
 			const memories: BotMemory[] = [];
 			let index: BotMemoryIndex | null = null;
+			const searching = search.trim() !== '';
 			for (const entry of entries) {
 				if (entry.type !== 'file' || !entry.name.endsWith('.md')) continue;
 				let path: string;
@@ -283,15 +288,39 @@ export class BotMemories extends EventEmitter {
 					continue;
 				}
 				if (path === BOT_MEMORY_INDEX) {
-					// Never read whole: an index can grow without bound.
-					index = indexFacts(
-						await files.readHead(INDEX_PATH, BOT_MEMORY_INDEX_READ_BYTES),
-						entry.size,
-						entry.modifiedAt,
-					);
+					// Never read whole: an index can grow without bound. One that
+					// cannot be read is left out, never hiding the memories.
+					try {
+						index = indexFacts(
+							await files.readHead(INDEX_PATH, BOT_MEMORY_INDEX_READ_BYTES),
+							entry.size,
+							entry.modifiedAt,
+						);
+					} catch (error) {
+						console.error(
+							`[terminay] bot memory index not read for the listing: bot=${botId}:`,
+							error instanceof Error ? error.message : error,
+						);
+					}
 					continue;
 				}
-				const contents = await files.readText(`memories/${path}`, 1024 * 1024);
+				// Only a head is read: the title needs little, a search at most
+				// what the tab opens. A memory that cannot be read is listed
+				// under its file name, so one file never hides the others.
+				let contents = '';
+				try {
+					contents = (
+						await files.readHead(
+							`memories/${path}`,
+							searching ? MEMORY_SEARCH_BYTES : MEMORY_HEAD_BYTES,
+						)
+					).text;
+				} catch (error) {
+					console.error(
+						`[terminay] bot memory not read for the listing: bot=${botId} memory=${path}:`,
+						error instanceof Error ? error.message : error,
+					);
+				}
 				const title = /^#\s+(.+)$/m.exec(contents)?.[1] ?? fileTitle(path);
 				if (
 					!search ||
@@ -389,17 +418,46 @@ export class BotMemories extends EventEmitter {
 			(bot.terminayMcpAccess === true ? BOT_TERMINAY_MCP_NOTE : '');
 		if (!bot.pinnedMemories.length)
 			return `${bot.instructions}\n\n${environment}`;
-		const listing = (await this.list(bot.id)).memories;
-		const pinned = listing.filter((m) => bot.pinnedMemories.includes(m.path));
-		let block = '';
-		// This limit is for pinned memories; instructions retain their own 32 KiB bound.
-		for (const memory of pinned) {
-			const remaining = 16 * 1024 - Buffer.byteLength(block);
-			if (remaining <= 0) break;
-			const heading = `\n## ${memory.path}\n`;
-			const contents = await this.read(bot.id, memory.path);
-			block += truncate(`${heading + contents}\n`, remaining);
-		}
+		// Only the pinned memories are read, each no further than the budget
+		// left, so no other memory, whatever its size, can stop an execution.
+		const block = await this.use(bot.id, async (files) => {
+			const pinned: { path: string; modifiedAt: number }[] = [];
+			for (const entry of await files.list('memories')) {
+				if (entry.type !== 'file' || entry.name === BOT_MEMORY_INDEX) continue;
+				let path: string;
+				try {
+					path = memoryPath(entry.name);
+				} catch {
+					continue;
+				}
+				if (bot.pinnedMemories.includes(path))
+					pinned.push({ path, modifiedAt: entry.modifiedAt });
+			}
+			pinned.sort(
+				(a, b) => b.modifiedAt - a.modifiedAt || a.path.localeCompare(b.path),
+			);
+			let text = '';
+			// This limit is for pinned memories; instructions retain their own 32 KiB bound.
+			for (const { path } of pinned) {
+				const remaining = PINNED_CONTEXT_BYTES - Buffer.byteLength(text);
+				const heading = `\n## ${path}\n`;
+				// What is left for the memory's text after its heading and line break.
+				const room = remaining - Buffer.byteLength(heading) - 1;
+				if (room < 1) break;
+				let contents: string;
+				try {
+					contents = (await files.readHead(`memories/${path}`, room)).text;
+				} catch (error) {
+					console.error(
+						`[terminay] pinned bot memory not read for the context: bot=${bot.id} memory=${path}:`,
+						error instanceof Error ? error.message : error,
+					);
+					continue;
+				}
+				text += truncate(`${heading + contents}\n`, remaining);
+			}
+			return text;
+		});
 		return `${bot.instructions}\n\n${environment}${block}`;
 	}
 	/**
