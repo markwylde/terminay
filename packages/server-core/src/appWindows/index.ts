@@ -138,6 +138,9 @@ interface MutableWindow {
 	pendingContext?: string;
 	/** A message from this window is being delivered (it may be waiting on a permission prompt). */
 	sending?: boolean;
+	/** Aborted when the terminal moves project: what the window began under the
+	 * old project ends with it (ADR-0043). Made on first use. */
+	scope?: AbortController;
 	/** A message with attachments whose files are still arriving. */
 	upload?: PendingUpload;
 	/** Responses too large for a command result, held until the view fetches them. */
@@ -457,6 +460,27 @@ export class AppWindowService {
 		this.publish();
 	}
 
+	/** The terminal moved to another project (ADR-0043): its windows move with
+	 * it, and nothing they began under the old project completes under the new
+	 * one. The mirror stops relaying to watchers the new boundary does not admit,
+	 * whether or not the session has a window now. */
+	rehomeSession(terminalSessionId: string, projectId: string): void {
+		this.mirror?.rehomeSession(terminalSessionId, projectId);
+		const moved = this.forSession(terminalSessionId).filter(
+			(window) => window.projectId !== projectId,
+		);
+		if (moved.length === 0) return;
+		for (const window of moved) {
+			window.projectId = projectId;
+			void this.abandonUpload(window);
+			window.scope?.abort();
+			delete window.scope;
+			delete window.responses;
+			delete window.pendingContext;
+		}
+		this.publish();
+	}
+
 	/** The terminal session ended: its windows end with it. */
 	endSession(terminalSessionId: string): void {
 		this.mirror?.endSession(terminalSessionId);
@@ -691,11 +715,12 @@ export class AppWindowService {
 						await this.options.deliverMessage(
 							view(window),
 							text,
-							request.context.signal,
+							AbortSignal.any([request.context.signal, this.scope(window).signal]),
 						);
 					} finally {
 						window.sending = false;
 					}
+
 					// The terminal is where the reply appears, so get out of its way.
 					// (Its state may have changed while the message waited for approval.)
 					if (this.windows.has(window.id) && (window.state as AppWindowState) !== 'minimised') {
@@ -721,11 +746,20 @@ export class AppWindowService {
 					if (window.sending === true)
 						throw protocolError('resource', 'this window is already sending a message');
 					window.sending = true;
+					const scope = this.scope(window);
 					try {
 						// Asked once, for the whole message, before any byte is accepted.
-						await attachments.authorize(view(window), text, files, request.context.signal);
+						await attachments.authorize(
+							view(window),
+							text,
+							files,
+							AbortSignal.any([request.context.signal, scope.signal]),
+						);
 						if (!this.windows.has(window.id))
 							throw protocolError('not_found', 'window no longer exists');
+						// An approval given for the project the terminal has left is spent.
+						if (scope.signal.aborted)
+							throw protocolError('forbidden', 'the message was not sent');
 						// Control may have moved while the question was open.
 						this.fromHolder(request);
 					} catch (error) {
@@ -770,7 +804,7 @@ export class AppWindowService {
 					} catch (error) {
 						// A part that does not fit, or a disk that will not take it: the
 						// message cannot be delivered whole, so it is not delivered.
-						await this.abandonUpload(window);
+						await this.abandonUpload(window, upload);
 						throw error instanceof RangeError
 							? protocolError('validation', error.message)
 							: protocolError('resource', 'the attachment could not be written');
@@ -783,7 +817,10 @@ export class AppWindowService {
 					try {
 						paths = await upload.writer.finish();
 					} catch (error) {
-						await this.abandonUpload(window);
+						// Ended while its last file closed, as when the terminal moved.
+						if (window.upload !== upload)
+							throw protocolError('not_found', 'that upload is no longer in progress');
+						await this.abandonUpload(window, upload);
 						throw error instanceof RangeError
 							? protocolError('validation', error.message)
 							: protocolError('resource', 'the attachment could not be written');
@@ -791,6 +828,9 @@ export class AppWindowService {
 					try {
 						if (attachments === undefined || !this.windows.has(window.id))
 							throw protocolError('not_found', 'window no longer exists');
+						// Ended while its last file closed, as when the terminal moved.
+						if (window.upload !== upload)
+							throw protocolError('not_found', 'that upload is no longer in progress');
 						// The view never learns where its files went: the paths go to
 						// the terminal, and only there.
 						await attachments.type(
@@ -799,11 +839,13 @@ export class AppWindowService {
 							request.context.signal,
 						);
 					} catch (error) {
-						await this.abandonUpload(window);
+						await this.abandonUpload(window, upload);
 						throw error;
 					}
-					delete window.upload;
-					window.sending = false;
+					if (window.upload === upload) {
+						delete window.upload;
+						window.sending = false;
+					}
 					if (this.windows.has(window.id) && window.state !== 'minimised') {
 						window.state = 'minimised';
 						this.publish();
@@ -859,12 +901,16 @@ export class AppWindowService {
 							'forbidden',
 							'this window has no server to call',
 						);
+					const scope = this.scope(window);
 					const response = await viewRequest(
 						view(window),
 						method,
 						params,
-						request.context.signal,
+						AbortSignal.any([request.context.signal, scope.signal]),
 					);
+					// Asked for the project the terminal has left: its answer is not given.
+					if (scope.signal.aborted)
+						throw protocolError('forbidden', 'the terminal moved to another project');
 					const bytes = encoder.encode(JSON.stringify(response ?? null));
 					if (bytes.byteLength > MAX_APP_WINDOW_VIEW_RESPONSE_BYTES)
 						throw protocolError('validation', 'the server’s response is too large for a view');
@@ -965,15 +1011,26 @@ export class AppWindowService {
 
 	/** Stop a message whose files were arriving, and remove what arrived.
 	 * Settles once they are removed. */
-	private abandonUpload(window: MutableWindow): Promise<void> {
+	private abandonUpload(
+		window: MutableWindow,
+		only?: PendingUpload,
+	): Promise<void> {
 		const upload = window.upload;
-		if (upload === undefined) return Promise.resolve();
+		// An upload that already ended leaves whatever replaced it alone.
+		if (upload === undefined || (only !== undefined && upload !== only))
+			return Promise.resolve();
 		delete window.upload;
 		window.sending = false;
 		const removal = upload.writer.abort();
 		this.removals.add(removal);
 		void removal.then(() => this.removals.delete(removal));
 		return removal;
+	}
+
+	/** What the window has under way for its terminal's current project. */
+	private scope(window: MutableWindow): AbortController {
+		window.scope ??= new AbortController();
+		return window.scope;
 	}
 
 	private owned(terminalSessionId: string, windowId: string): MutableWindow {

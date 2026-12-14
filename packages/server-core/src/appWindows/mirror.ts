@@ -67,9 +67,15 @@ export interface AppWindowMirrorRelayOptions {
 	readonly presentationHolder: (window: AppWindowMirrorTarget) => string | undefined;
 }
 
+interface Watcher {
+	readonly clientId: string;
+	/** The authenticated boundary the connection watched under, re-checked when the terminal moves. */
+	readonly claims: RequestContext['claims'];
+}
+
 interface Session {
-	/** connection id → client id of each watching connection. */
-	readonly watchers: Map<string, string>;
+	/** Each watching connection, by connection id. */
+	readonly watchers: Map<string, Watcher>;
 	/** The holder that has been asked for a snapshot and has not sent one yet. */
 	snapshotAskedOf?: string;
 	/** Connections that have asked for the snapshot now outstanding. */
@@ -85,7 +91,7 @@ export class AppWindowMirrorRelay {
 	/** The connections watching a session, other than those of `holder`, each with its client. */
 	private audience(terminalSessionId: string, holder: string | undefined): Map<string, string> {
 		const watching = new Map<string, string>();
-		for (const [connectionId, clientId] of this.sessions.get(terminalSessionId)?.watchers ?? [])
+		for (const [connectionId, { clientId }] of this.sessions.get(terminalSessionId)?.watchers ?? [])
 			if (clientId !== holder) watching.set(connectionId, clientId);
 		return watching;
 	}
@@ -107,6 +113,23 @@ export class AppWindowMirrorRelay {
 
 	endSession(terminalSessionId: string): void {
 		this.sessions.delete(terminalSessionId);
+	}
+
+	/** The terminal moved to another project: stop relaying to every watcher
+	 * its new boundary does not admit (ADR-0043). The holder's lease ended with
+	 * the old identity, so it is not told; it asks again as it starts the view. */
+	rehomeSession(terminalSessionId: string, projectId: string): void {
+		const session = this.sessions.get(terminalSessionId);
+		if (session === undefined) return;
+		const target = { projectId, terminalSessionId };
+		for (const [connectionId, watcher] of session.watchers) {
+			if (withinClientBoundary({ claims: watcher.claims }, target)) continue;
+			session.watchers.delete(connectionId);
+		}
+		// A snapshot asked of the retired identity's holder is not owed under the new one.
+		delete session.snapshotAskedOf;
+		session.askedBy.clear();
+		if (session.watchers.size === 0) this.sessions.delete(terminalSessionId);
 	}
 
 	/** Every window has ended: nobody is watching anything. */
@@ -143,7 +166,10 @@ export class AppWindowMirrorRelay {
 						throw protocolError('not_found', 'this terminal has no windows');
 					const session = this.session(terminalSessionId);
 					const before = this.wanted(terminalSessionId);
-					session.watchers.set(request.context.connectionId, request.context.clientId);
+					session.watchers.set(request.context.connectionId, {
+						clientId: request.context.clientId,
+						claims: request.context.claims,
+					});
 					session.askedBy.add(request.context.connectionId);
 					// Someone new is watching: they need a snapshot whether or not
 					// recording was already running.
@@ -178,7 +204,9 @@ export class AppWindowMirrorRelay {
 						typeof windowId === 'string' && windowId.length <= 128
 							? this.options.window(windowId)
 							: undefined;
-					if (window === undefined) throw protocolError('not_found', 'window no longer exists');
+					// A window outside the caller's boundary does not exist for it.
+					if (window === undefined || !withinClientBoundary(request.context, window))
+						throw protocolError('not_found', 'window no longer exists');
 					if (!this.options.isPresentationHolder(window, request.context))
 						throw protocolError(
 							'forbidden',

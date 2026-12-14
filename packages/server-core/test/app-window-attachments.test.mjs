@@ -280,3 +280,55 @@ test("the scratch directory must be a real directory: a link someone left in its
   await assert.rejects(writer.write(0, 0, bytes(1)));
   assert.deepEqual(await listed(elsewhere), []);
 });
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a move abandons an upload under way, removes its partial file, and lets the window send again", async () => {
+  const context = await setup();
+  const { uploadId } = await context.begin({ text: "hi", attachments: [{ name: "a.bin", size: 4 }] });
+  await context.part(uploadId, 0, 0, bytes(2));
+  assert.equal((await listed(context.directory)).length, 1);
+  context.windows.rehomeSession("session-1", "project-2");
+  await context.windows.uploadsRemoved();
+  assert.deepEqual(await listed(context.directory), []);
+  await rejectsWith(context.part(uploadId, 0, 2, bytes(2)), "not_found");
+  assert.deepEqual(context.typed, []);
+  const next = await context.begin({ text: "again", attachments: [{ name: "b.bin", size: 1 }] });
+  await context.part(next.uploadId, 0, 0, bytes(1));
+  await context.finish(next.uploadId);
+  assert.equal(context.typed.length, 1);
+});
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("an attachment approval still open when the terminal moves is spent: nothing is uploaded", async () => {
+  let asked;
+  const context = await setup({
+    authorize: (_window, _text, _attachments, signal) => new Promise((resolve, reject) => {
+      asked = resolve;
+      signal.addEventListener("abort", () => reject(Object.assign(new Error("ended"), { code: "forbidden" })), { once: true });
+    }),
+  });
+  const beginning = context.begin({ text: "hi", attachments: [{ name: "a.bin", size: 4 }] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(typeof asked, "function");
+  context.windows.rehomeSession("session-1", "project-2");
+  await rejectsWith(beginning, "forbidden");
+  assert.deepEqual(await listed(context.directory), []);
+  assert.deepEqual(context.typed, []);
+});
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a message whose last file is closing when the terminal moves is not typed, and a new upload is left alone", async () => {
+  const context = await setup();
+  const { uploadId } = await context.begin({ text: "hi", attachments: [{ name: "a.bin", size: 2 }] });
+  await context.part(uploadId, 0, 0, bytes(2));
+  const finishing = context.finish(uploadId);
+  context.windows.rehomeSession("session-1", "project-2");
+  const next = await context.begin({ text: "again", attachments: [{ name: "b.bin", size: 1 }] });
+  await rejectsWith(finishing, "not_found");
+  await context.windows.uploadsRemoved();
+  assert.deepEqual(context.typed, []);
+  await context.part(next.uploadId, 0, 0, bytes(1));
+  await context.finish(next.uploadId);
+  assert.equal(context.typed.length, 1);
+  assert.match(context.typed[0].text, /again/);
+});
