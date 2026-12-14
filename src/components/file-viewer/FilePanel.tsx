@@ -337,12 +337,14 @@ function CanonicalFilePanel(
 	// The Document view's autosave flush, set while the editor is mounted.
 	const documentFlushRef = useRef<(() => Promise<boolean>) | undefined>(undefined);
 	const documentResolveConflictRef = useRef<
-		| ((
-				kind: 'reload' | 'keep-local',
-				next?: { readonly draftRevision: number; readonly diskRevision: number },
-		  ) => void)
-		| undefined
+		((kind: 'reload' | 'keep-local', resolved: boolean) => void) | undefined
 	>(undefined);
+	// The server file session the Document view writes through, and the
+	// revisions this panel last learned from the server. It is the only record
+	// of those revisions: every write here edits and saves at them and records
+	// the answer, so nothing holds a copy that can fall behind. It is opened by
+	// the first write (through the check that refuses another window's draft)
+	// and forgotten whenever the panel stops writing through it.
 	const documentationSessionRef = useRef<{ sessionId: string; diskRevision: number; draftRevision: number } | undefined>(undefined);
 	// Whether the panel's content has been read from disk. Until it has, the
 	// draft buffer is empty rather than the file, so nothing may be saved.
@@ -622,14 +624,15 @@ function CanonicalFilePanel(
 			window.removeEventListener('terminay-file-mode-request', onModeRequest);
 		};
 	}, [filePath]);
-	useEffect(() => {
-		if (readOnly || mode !== 'document' || !isDocumentPath(filePath)) return;
-		let cancelled = false;
-		void fileViewerClient.openFile(toProjectRelativePath(projectRoot, filePath), terminalClientContext.projectId).then((session) => {
-			if (!cancelled) documentationSessionRef.current = { sessionId: session.sessionId, diskRevision: session.metadata.diskRevision, draftRevision: session.metadata.draftRevision };
-		}).catch(() => { if (!cancelled) documentationSessionRef.current = undefined; });
-		return () => { cancelled = true; };
-	}, [filePath, fileViewerClient, mode, projectRoot, readOnly, terminalClientContext.projectId]);
+	useEffect(
+		() => () => {
+			// Text and HEX views, another client after a reconnect, or another
+			// file write the server session without this record; the next
+			// Document write opens it afresh at the server's revisions.
+			documentationSessionRef.current = undefined;
+		},
+		[filePath, fileViewerClient, mode, projectRoot, terminalClientContext.projectId],
+	);
 
 	const runLatestDiffRequestRef = useRef<ReturnType<
 		typeof createLatestRequestRunner
@@ -976,7 +979,7 @@ function CanonicalFilePanel(
 	}, [fileGateway, fileViewerClient, projectRoot, terminalClientContext.projectId]);
 	const documentationAutosaveSession = useMemo<DocumentationAutosaveSession>(
 		() => ({
-			async edit(text, expectedDraftRevision) {
+			async edit(text) {
 				if (!contentLoadedRef.current)
 					throw new Error('The document has not finished loading.');
 				if (conflictRef.current)
@@ -997,22 +1000,14 @@ function CanonicalFilePanel(
 					documentationSessionRef.current = opened;
 					return opened;
 				};
-				let session = documentationSessionRef.current;
-				// The controller's revision belongs to the session it last used. A
-				// session opened here has no newer draft to protect, so the edit
-				// goes in at that session's own revision.
-				let revision = expectedDraftRevision;
-				if (session === undefined) {
-					session = await openSession();
-					revision = session.draftRevision;
-				}
+				let session = documentationSessionRef.current ?? (await openSession());
 				let edited: ReturnType<typeof mutationState>;
 				try {
 					edited = mutationState(
 						await fileViewerClient.editSession(
 							session.sessionId,
 							withByteOrderMark(text, textByteOrderMarkRef.current),
-							revision,
+							session.draftRevision,
 						),
 					);
 				} catch (error) {
@@ -1033,7 +1028,7 @@ function CanonicalFilePanel(
 				session.diskRevision = edited.diskRevision;
 				return edited;
 			},
-			async save(expectedDraftRevision, expectedDiskRevision) {
+			async save() {
 				const session = documentationSessionRef.current;
 				if (session === undefined)
 					throw new Error('The document is no longer available.');
@@ -1041,8 +1036,8 @@ function CanonicalFilePanel(
 				const saved = mutationState(
 					await fileViewerClient.saveSession(
 						session.sessionId,
-						expectedDiskRevision,
-						expectedDraftRevision,
+						session.diskRevision,
+						session.draftRevision,
 						keptLocalBaseRef.current ??
 							(baseInfo === null ? undefined : fileSaveBase(baseInfo)),
 					),
@@ -1769,10 +1764,10 @@ function CanonicalFilePanel(
 								documentSession.diskRevision = kept.diskRevision;
 								documentSession.draftRevision = kept.draftRevision;
 							}
-							documentResolveConflictRef.current?.(
-								'keep-local',
-								kept.ok ? kept : undefined,
-							);
+							documentResolveConflictRef.current?.('keep-local', kept.ok);
+						} else {
+							// No session holds a draft to keep.
+							documentResolveConflictRef.current?.('keep-local', true);
 						}
 						conflictRef.current = false;
 						setConflict(false);
@@ -1794,10 +1789,10 @@ function CanonicalFilePanel(
 								documentSession.diskRevision = reloaded.diskRevision;
 								documentSession.draftRevision = reloaded.draftRevision;
 							}
-							documentResolveConflictRef.current?.(
-								'reload',
-								reloaded.ok ? reloaded : undefined,
-							);
+							documentResolveConflictRef.current?.('reload', reloaded.ok);
+						} else {
+							// No session holds a draft to drop.
+							documentResolveConflictRef.current?.('reload', true);
 						}
 						const nextInfo = await fileGateway.getFileInfo(fileInfo.path);
 						sparseEditsRef.current = new Map();
@@ -1900,7 +1895,6 @@ function CanonicalFilePanel(
 					draftText,
 					handleDocumentationChange,
 					documentationAutosaveSession,
-					documentationSessionRef.current,
 					projectRoot,
 					terminalClientContext,
 					rootServices.mdxPreview,
@@ -2062,18 +2056,13 @@ function renderDocumentationSurface(
 	draftText: string,
 	onChange: (value: string) => void,
 	autosaveSession: DocumentationAutosaveSession,
-	session: { readonly draftRevision: number; readonly diskRevision: number } | undefined,
 	projectRoot: string,
 	terminalClientContext: TerminalPanelClientContextValue,
 	mdxRuntimeAllowed: boolean,
 	fileGateway: FileViewerGateway,
 	flushRef: MutableRefObject<(() => Promise<boolean>) | undefined>,
 	resolveConflictRef: MutableRefObject<
-		| ((
-				kind: 'reload' | 'keep-local',
-				next?: { readonly draftRevision: number; readonly diskRevision: number },
-		  ) => void)
-		| undefined
+		((kind: 'reload' | 'keep-local', resolved: boolean) => void) | undefined
 	>,
 ) {
 	const reason = documentationDocumentReason({
@@ -2098,8 +2087,6 @@ function renderDocumentationSurface(
 			markdown={draftText}
 			onChange={onChange}
 			autosaveSession={autosaveSession}
-			draftRevision={session?.draftRevision}
-			diskRevision={session?.diskRevision}
 			path={toProjectRelativePath(projectRoot, fileInfo.path)}
 			projectId={terminalClientContext.projectId}
 			serverId={terminalClientContext.serverId}
@@ -2126,10 +2113,10 @@ function renderDocumentationSurface(
 
 
 /** A conflict action on a session the server ended (ADR-0205) succeeds: it
- * has no server draft to keep or drop. The next save opens a fresh session
- * and edits at that session's own revision, so these revisions are only
- * what the autosave controller adopts, and Reload still drops its pending
- * text. */
+ * has no server draft to keep or drop. The panel has already forgotten that
+ * session, so these revisions are recorded nowhere; the next save opens a
+ * fresh session at its own revisions, and Reload still drops the autosave's
+ * pending text. */
 const ENDED_SESSION_STATE = { ok: true, diskRevision: 0, draftRevision: 0 } as const;
 const REOPENED_SESSION_HAS_DRAFT =
 	'This document has unsaved changes from another window. Reload it before saving here.';

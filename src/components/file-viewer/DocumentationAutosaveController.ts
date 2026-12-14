@@ -6,20 +6,15 @@ export type DocumentationAutosaveState =
 	| 'conflict'
 	| 'failed';
 
-export interface DocumentationAutosaveRevision {
-	readonly draftRevision: number;
-	readonly diskRevision: number;
-}
-
+/**
+ * The file session an autosave writes through. It owns the session's draft
+ * and disk revisions: each call edits or saves at the revisions it last
+ * learned from the server, whoever moved them, so the controller never holds
+ * a copy that can fall behind.
+ */
 export interface DocumentationAutosaveSession {
-	edit(
-		text: string,
-		expectedDraftRevision: number,
-	): Promise<DocumentationAutosaveRevision>;
-	save(
-		expectedDraftRevision: number,
-		expectedDiskRevision: number,
-	): Promise<DocumentationAutosaveRevision>;
+	edit(text: string): Promise<unknown>;
+	save(): Promise<unknown>;
 }
 
 export interface DocumentationAutosaveOptions {
@@ -32,8 +27,6 @@ export interface DocumentationAutosaveOptions {
 export class DocumentationAutosaveController {
 	private newestText: string | undefined;
 	private pendingText: string | undefined;
-	private draftRevision: number;
-	private diskRevision: number;
 	private generation = 0;
 	private pipeline: Promise<boolean> | undefined;
 	private timer: number | undefined;
@@ -52,14 +45,10 @@ export class DocumentationAutosaveController {
 	constructor(
 		session: DocumentationAutosaveSession,
 		onState: (state: DocumentationAutosaveState, error?: unknown) => void,
-		draftRevision = 0,
-		diskRevision = 0,
 		options: DocumentationAutosaveOptions = {},
 	) {
 		this.session = session;
 		this.onState = onState;
-		this.draftRevision = draftRevision;
-		this.diskRevision = diskRevision;
 		this.delayMs = options.delayMs ?? 1_000;
 		this.setTimeoutFn =
 			options.setTimeoutFn ??
@@ -99,14 +88,13 @@ export class DocumentationAutosaveController {
 		}
 	}
 
-	resolveConflict(kind: 'reload' | 'keep-local', next?: DocumentationAutosaveRevision): void {
-		// The server's revisions moved with the change on disk; adopt them so the
-		// next save is not refused as stale.
-		if (next) {
-			this.draftRevision = next.draftRevision;
-			this.diskRevision = next.diskRevision;
-		}
-		if (kind === 'reload' && next) {
+	/**
+	 * The conflict banner resolved the conflict. `resolved` says whether the
+	 * server accepted the choice; only an accepted Reload drops the pending
+	 * text. The session already holds whatever revisions the choice left.
+	 */
+	resolveConflict(kind: 'reload' | 'keep-local', resolved: boolean): void {
+		if (kind === 'reload' && resolved) {
 			this.pendingText = undefined;
 			this.newestText = undefined;
 		}
@@ -172,12 +160,11 @@ export class DocumentationAutosaveController {
 
 	private async saveText(text: string): Promise<boolean> {
 		try {
-			const edited = await this.session.edit(text, this.draftRevision);
-			this.draftRevision = edited.draftRevision;
-			this.diskRevision = edited.diskRevision;
-			const saved = await this.session.save(edited.draftRevision, this.diskRevision);
-			this.draftRevision = saved.draftRevision;
-			this.diskRevision = saved.diskRevision;
+			await this.session.edit(text);
+			await this.session.save();
+			// A save that succeeds, a user's Retry included, resumes saving
+			// automatically.
+			this.automatic = true;
 			return true;
 		} catch (error) {
 			if (this.disposed) return false;

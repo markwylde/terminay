@@ -20,7 +20,6 @@ import { fetchPreviewDownload } from '../mdx-preview/previewDownload';
 import { MdxPreview } from '../mdx-preview/MdxPreview';
 import {
 	DocumentationAutosaveController,
-	type DocumentationAutosaveRevision,
 	type DocumentationAutosaveSession,
 } from './DocumentationAutosaveController';
 import {
@@ -44,9 +43,8 @@ import '@mdxeditor/editor/style.css';
 type DocumentationEditorProps = Readonly<{
 	markdown: string;
 	onChange: (value: string) => void;
+	/** The panel's file session, which owns the revisions autosave writes at. */
 	autosaveSession: DocumentationAutosaveSession;
-	draftRevision?: number;
-	diskRevision?: number;
 	path: string;
 	projectId: string;
 	serverId: string;
@@ -58,11 +56,7 @@ type DocumentationEditorProps = Readonly<{
 	/** Receives how the panel's conflict banner resolves this editor's autosave
 	 * conflict while it is mounted. */
 	resolveConflictRef?: MutableRefObject<
-		| ((
-				kind: 'reload' | 'keep-local',
-				next?: DocumentationAutosaveRevision,
-		  ) => void)
-		| undefined
+		((kind: 'reload' | 'keep-local', resolved: boolean) => void) | undefined
 	>;
 }>;
 
@@ -110,8 +104,6 @@ function DocumentationEditorSurface({
 	markdown,
 	onChange,
 	autosaveSession,
-	draftRevision = 0,
-	diskRevision = 0,
 	path,
 	projectId,
 	serverId,
@@ -178,8 +170,6 @@ function DocumentationEditorSurface({
 					setMessage(error instanceof Error ? error.message : String(error));
 				else if (next === 'saved' || next === 'idle') setMessage(undefined);
 			},
-			draftRevision,
-			diskRevision,
 		);
 	const handleChange = useCallback(
 		(next: string) => {
@@ -254,10 +244,8 @@ function DocumentationEditorSurface({
 	}, [flushRef]);
 	useEffect(() => {
 		if (resolveConflictRef === undefined) return;
-		const resolve = (
-			kind: 'reload' | 'keep-local',
-			next?: DocumentationAutosaveRevision,
-		) => autosaveRef.current?.resolveConflict(kind, next);
+		const resolve = (kind: 'reload' | 'keep-local', resolved: boolean) =>
+			autosaveRef.current?.resolveConflict(kind, resolved);
 		resolveConflictRef.current = resolve;
 		return () => {
 			if (resolveConflictRef.current === resolve)

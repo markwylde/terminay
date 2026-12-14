@@ -38,13 +38,56 @@ async function settle(): Promise<void> {
 
 function session(
 	edit: DocumentationAutosaveSession['edit'],
-	save: DocumentationAutosaveSession['save'] = async (draft, disk) => ({
-		draftRevision: draft,
-		diskRevision: disk + 1,
-	}),
+	save: DocumentationAutosaveSession['save'] = async () => {},
 ): DocumentationAutosaveSession {
 	return { edit, save };
 }
+
+/**
+ * A server file session as the panel sees it: it refuses an edit or save at
+ * a revision that is not its current one, and the adapter around it edits and
+ * saves at the revisions it last learned, as the panel's adapter does.
+ */
+class ServerSession {
+	draftRevision = 0;
+	diskRevision = 0;
+	known = { draftRevision: 0, diskRevision: 0 };
+	readonly calls: string[] = [];
+
+	/** Another writer of the panel (its explicit save, Reload, a reopened
+	 * panel's open) moved the revisions and told the panel's session. */
+	moveOutside(draft: number, disk: number): void {
+		this.draftRevision = draft;
+		this.diskRevision = disk;
+		this.known = { draftRevision: draft, diskRevision: disk };
+	}
+
+	readonly adapter: DocumentationAutosaveSession = {
+		edit: async (text) => {
+			this.calls.push(`edit:${text}:${this.known.draftRevision}`);
+			if (this.known.draftRevision !== this.draftRevision)
+				throw new Error('draft revision is stale');
+			this.draftRevision += 1;
+			this.known = { draftRevision: this.draftRevision, diskRevision: this.diskRevision };
+		},
+		save: async () => {
+			this.calls.push(`save:${this.known.draftRevision}:${this.known.diskRevision}`);
+			if (this.known.diskRevision !== this.diskRevision)
+				throw new Error('disk revision is stale');
+			this.diskRevision += 1;
+			this.known = { draftRevision: this.draftRevision, diskRevision: this.diskRevision };
+		},
+	};
+}
+
+const immediate = {
+	delayMs: 0,
+	setTimeoutFn: (callback: () => void) => {
+		callback();
+		return 1;
+	},
+	clearTimeoutFn() {},
+};
 
 // @covers documentation-sidebar-and-editor: Documentation autosave debounce
 test('autosave stores the newest text, ignores initial normalization, and debounce-resets', async () => {
@@ -52,13 +95,10 @@ test('autosave stores the newest text, ignores initial normalization, and deboun
 	const edits: string[] = [];
 	const states: DocumentationAutosaveState[] = [];
 	const controller = new DocumentationAutosaveController(
-		session(async (text, draft) => {
+		session(async (text) => {
 			edits.push(text);
-			return { draftRevision: draft + 1, diskRevision: 1 };
 		}),
 		(state) => states.push(state),
-		0,
-		1,
 		timers,
 	);
 	controller.changed('# Hello', true);
@@ -74,28 +114,13 @@ test('autosave stores the newest text, ignores initial normalization, and deboun
 });
 
 // @covers documentation-sidebar-and-editor: Documentation autosave debounce
-test('autosave calls edit then save with the returned draft and current disk revision', async () => {
-	const calls: string[] = [];
-	const controller = new DocumentationAutosaveController(
-		{
-			async edit(text, expectedDraftRevision) {
-				calls.push(`edit:${text}:${expectedDraftRevision}`);
-				return { draftRevision: expectedDraftRevision + 1, diskRevision: 4 };
-			},
-			async save(expectedDraftRevision, expectedDiskRevision) {
-				calls.push(`save:${expectedDraftRevision}:${expectedDiskRevision}`);
-				return { draftRevision: expectedDraftRevision, diskRevision: expectedDiskRevision + 1 };
-			},
-		},
-		() => {},
-		2,
-		4,
-		{ delayMs: 0, setTimeoutFn: (callback) => { callback(); return 1; }, clearTimeoutFn() {} },
-	);
+test('autosave edits then saves through the session at its current revisions', async () => {
+	const server = new ServerSession();
+	server.moveOutside(2, 4);
+	const controller = new DocumentationAutosaveController(server.adapter, () => {}, immediate);
 	controller.changed('next');
-	await Promise.resolve();
-	await Promise.resolve();
-	assert.deepEqual(calls, ['edit:next:2', 'save:3:4']);
+	await settle();
+	assert.deepEqual(server.calls, ['edit:next:2', 'save:3:4']);
 	controller.dispose();
 });
 
@@ -106,14 +131,11 @@ test('one pipeline runs at a time and a newer pending text saves immediately aft
 	const edits: string[] = [];
 	const states: DocumentationAutosaveState[] = [];
 	const controller = new DocumentationAutosaveController(
-		session(async (text, draft) => {
+		session(async (text) => {
 			edits.push(text);
 			if (edits.length === 1) await new Promise<void>((resolve) => { release = resolve; });
-			return { draftRevision: draft + 1, diskRevision: 1 };
 		}),
 		(state) => states.push(state),
-		0,
-		1,
 		timers,
 	);
 	controller.changed('one');
@@ -131,30 +153,22 @@ test('one pipeline runs at a time and a newer pending text saves immediately aft
 // @covers documentation-sidebar-and-editor: Save serialization
 test('an older completion never marks a newer draft saved', async () => {
 	const states: DocumentationAutosaveState[] = [];
-	let finishFirst!: (value: { draftRevision: number; diskRevision: number }) => void;
+	let finishFirst!: () => void;
 	const controller = new DocumentationAutosaveController(
-		{
-			async edit(_text, draft) {
-				if (finishFirst === undefined) {
-					return new Promise((resolve) => {
-						finishFirst = resolve;
-					});
-				}
-				return { draftRevision: draft + 1, diskRevision: 1 };
-			},
-			async save(draft, disk) {
-				return { draftRevision: draft, diskRevision: disk + 1 };
-			},
-		},
+		session(async () => {
+			if (finishFirst === undefined) {
+				await new Promise<void>((resolve) => {
+					finishFirst = resolve;
+				});
+			}
+		}),
 		(state) => states.push(state),
-		0,
-		1,
-		{ delayMs: 0, setTimeoutFn: (callback) => { callback(); return 1; }, clearTimeoutFn() {} },
+		immediate,
 	);
 	controller.changed('old');
 	await Promise.resolve();
 	controller.changed('new');
-	finishFirst({ draftRevision: 1, diskRevision: 1 });
+	finishFirst();
 	await Promise.resolve();
 	await Promise.resolve();
 	assert.equal(states.at(-1) === 'saved', false);
@@ -171,8 +185,6 @@ test('conflict stops automatic saving until the user resolves it', async () => {
 			throw new Error('disk revision is stale');
 		}),
 		(state) => states.push(state),
-		0,
-		1,
 		timers,
 	);
 	controller.changed('dirty');
@@ -184,7 +196,7 @@ test('conflict stops automatic saving until the user resolves it', async () => {
 	timers.tick(1000);
 	await Promise.resolve();
 	assert.equal(calls, 1);
-	controller.resolveConflict('keep-local');
+	controller.resolveConflict('keep-local', true);
 	timers.tick(1000);
 	await Promise.resolve();
 	await Promise.resolve();
@@ -196,13 +208,10 @@ test('unmount cancels timers without closing the shared file session', async () 
 	const timers = new FakeTimers();
 	let saved = false;
 	const controller = new DocumentationAutosaveController(
-		session(async (_text, draft) => {
+		session(async () => {
 			saved = true;
-			return { draftRevision: draft + 1, diskRevision: 1 };
 		}),
 		() => {},
-		0,
-		1,
 		timers,
 	);
 	controller.changed('pending');
@@ -226,26 +235,26 @@ test('autosave uses the real file-session edit and save operations', async () =>
 			return { isFile: true, size: files.get('/project/README.md')?.byteLength ?? 0 };
 		},
 	}, { loadInitialBytes: true });
+	// The panel's record of the session, advanced by every answer it gets.
+	const known = { draftRevision: fileSession.draftRevision, diskRevision: fileSession.diskRevision };
 	const controller = new DocumentationAutosaveController(
 		{
-			async edit(text, expectedDraftRevision) {
-				const result = fileSession.edit(new TextEncoder().encode(text), expectedDraftRevision);
+			async edit(text) {
+				const result = fileSession.edit(new TextEncoder().encode(text), known.draftRevision);
 				if (!result.ok) throw result.error;
-				return { draftRevision: result.value.draftRevision, diskRevision: result.value.diskRevision };
+				Object.assign(known, { draftRevision: result.value.draftRevision, diskRevision: result.value.diskRevision });
 			},
-			async save(expectedDraftRevision, expectedDiskRevision) {
+			async save() {
 				const result = await fileSession.save({
-					expectedDraftRevision,
-					expectedDiskRevision,
+					expectedDraftRevision: known.draftRevision,
+					expectedDiskRevision: known.diskRevision,
 				});
 				if (!result.ok) throw result.error;
-				return { draftRevision: result.value.draftRevision, diskRevision: result.value.diskRevision };
+				Object.assign(known, { draftRevision: result.value.draftRevision, diskRevision: result.value.diskRevision });
 			},
 		},
 		() => {},
-		fileSession.draftRevision,
-		fileSession.diskRevision,
-		{ delayMs: 0, setTimeoutFn: (callback) => { callback(); return 1; }, clearTimeoutFn() {} },
+		immediate,
 	);
 	controller.changed('# Hello world');
 	assert.equal(await controller.flush(), true);
@@ -260,14 +269,11 @@ test('flush waits for an edit made while an earlier save was in flight', async (
 	const events: string[] = [];
 	const gates: (() => void)[] = [];
 	const controller = new DocumentationAutosaveController(
-		session(async (text, draft) => {
+		session(async (text) => {
 			await new Promise<void>((resolve) => gates.push(resolve));
 			events.push(`saved:${text}`);
-			return { draftRevision: draft + 1, diskRevision: 1 };
 		}),
 		() => {},
-		0,
-		1,
 		timers,
 	);
 	controller.changed('# One');
@@ -291,15 +297,12 @@ test('flush reports failure when the edit queued behind an in-flight save fails'
 	const gates: (() => void)[] = [];
 	let calls = 0;
 	const controller = new DocumentationAutosaveController(
-		session(async (text, draft) => {
+		session(async (text) => {
 			calls += 1;
 			await new Promise<void>((resolve) => gates.push(resolve));
 			if (calls === 2) throw new Error(`write failed: ${text}`);
-			return { draftRevision: draft + 1, diskRevision: 1 };
 		}),
 		() => {},
-		0,
-		1,
 		timers,
 	);
 	controller.changed('# One');
@@ -315,40 +318,86 @@ test('flush reports failure when the edit queued behind an in-flight save fails'
 	controller.dispose();
 });
 
-test('keeping local edits resumes autosave from the server revisions', async () => {
+// @covers documentation-sidebar-and-editor: Autosave follows the file session's revision
+test('keeping local edits resumes autosave at the revisions the banner left', async () => {
 	const timers = new FakeTimers();
-	const edits: Array<number | undefined> = [];
-	let refuse = true;
+	const server = new ServerSession();
 	const states: DocumentationAutosaveState[] = [];
-	const controller = new DocumentationAutosaveController(
-		session(
-			async (_text, draft) => {
-				edits.push(draft);
-				return { draftRevision: (draft ?? 0) + 1, diskRevision: 1 };
-			},
-			async (draft, disk) => {
-				if (refuse) {
-					refuse = false;
-					throw new Error('the file changed on disk since it was read; reload from disk or keep local edits');
-				}
-				return { draftRevision: draft, diskRevision: disk + 1 };
-			},
-		),
-		(state) => states.push(state),
-		0,
-		1,
-		timers,
-	);
+	let refuse = true;
+	const adapter: DocumentationAutosaveSession = {
+		edit: server.adapter.edit,
+		async save() {
+			if (refuse) {
+				refuse = false;
+				throw new Error('the file changed on disk since it was read; reload from disk or keep local edits');
+			}
+			await server.adapter.save();
+		},
+	};
+	const controller = new DocumentationAutosaveController(adapter, (state) => states.push(state), timers);
 	controller.changed('mine');
 	timers.tick(1000);
-	for (let index = 0; index < 4; index += 1) await Promise.resolve();
+	await settle();
 	assert.equal(states.at(-1), 'conflict');
 	controller.changed('more');
-	// The server session holds draft revision 5 once the banner resolves it.
-	controller.resolveConflict('keep-local', { draftRevision: 5, diskRevision: 2 });
+	// Keep local edits moved the server session to draft 5, disk 2, and the
+	// banner recorded that in the panel's session.
+	server.moveOutside(5, 2);
+	controller.resolveConflict('keep-local', true);
 	timers.tick(1000);
-	for (let index = 0; index < 6; index += 1) await Promise.resolve();
-	assert.equal(edits.at(-1), 5);
+	await settle();
+	assert.equal(server.calls.at(-2), 'edit:more:5');
 	assert.equal(states.at(-1), 'saved');
+	controller.dispose();
+});
+
+// @covers documentation-sidebar-and-editor: Autosave follows the file session's revision
+test('a revision moved outside the autosave is the one its next edit uses', async () => {
+	const timers = new FakeTimers();
+	const server = new ServerSession();
+	const states: DocumentationAutosaveState[] = [];
+	const controller = new DocumentationAutosaveController(server.adapter, (state) => states.push(state), timers);
+	controller.changed('one');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'saved');
+	// The panel's explicit save, or the editor opening again on a session the
+	// server kept, moved the session on without this controller.
+	server.moveOutside(server.draftRevision + 2, server.diskRevision + 1);
+	controller.changed('two');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'saved');
+	assert.deepEqual(server.calls.slice(-2), ['edit:two:3', 'save:4:2']);
+	controller.dispose();
+});
+
+// @covers documentation-sidebar-and-editor: Autosave follows the file session's revision
+test('a successful Retry save resumes automatic saving', async () => {
+	const timers = new FakeTimers();
+	const server = new ServerSession();
+	const states: DocumentationAutosaveState[] = [];
+	let fail = true;
+	const adapter: DocumentationAutosaveSession = {
+		async edit(text) {
+			if (fail) throw new Error('write failed');
+			await server.adapter.edit(text);
+		},
+		save: server.adapter.save,
+	};
+	const controller = new DocumentationAutosaveController(adapter, (state) => states.push(state), timers);
+	controller.changed('one');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'failed');
+	fail = false;
+	// Retry save.
+	assert.equal(await controller.flush(), true);
+	assert.equal(states.at(-1), 'saved');
+	controller.changed('two');
+	timers.tick(1000);
+	await settle();
+	assert.equal(states.at(-1), 'saved');
+	assert.deepEqual(server.calls.filter((call) => call.startsWith('edit')), ['edit:one:0', 'edit:two:1']);
 	controller.dispose();
 });
