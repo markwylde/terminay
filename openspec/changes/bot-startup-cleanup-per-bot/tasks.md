@@ -14,5 +14,5 @@ Build before every test run: `npx turbo run build --filter=@terminay/server-core
 
 - [x] 3.1 In `bot-restart-per-bot.test.mjs`, tagged `// @covers terminay-bots: Startup cleanup is confirmed per bot`, add tests for: engine unavailable at startup; helper removal failing with A confirmed and a retry during an engine outage (A not swept again); B's container stopped before the retry (confirmed without exec) and paused (still refused); two concurrent messages to B sharing one retry; a trigger firing on B refused with the unconfirmed-cleanup reason while A's runs; follow-ups resuming for A at startup and for B on recovery; deleting B while unconfirmed. Verify: the file passes.
 - [x] 3.2 Sync the delta requirement into `openspec/specs/terminay-bots/spec.md`. Verify: `node scripts/spec-coverage.mjs` passes.
-- [ ] 3.3 Run `npx biome lint` on the changed files, `npm run typecheck` in `packages/server-core`, and `test/bot-*.test.mjs` bounded. Verify: all pass.
-- [ ] 3.4 `openspec validate bot-startup-cleanup-per-bot --type change` and `openspec validate --specs`. Verify: no errors (`--all` also reports unrelated pre-existing failures).
+- [x] 3.3 Run `npx biome lint` on the changed files, `npm run typecheck` in `packages/server-core`, and `test/bot-*.test.mjs` bounded. Verify: all pass.
+- [x] 3.4 `openspec validate bot-startup-cleanup-per-bot --type change` and `openspec validate --specs`. Verify: no errors (`--all` also reports unrelated pre-existing failures).
