@@ -227,3 +227,24 @@ test('watching again stops when it fails, and a watch opened after stop is close
 		'a watch that opens after stop is closed',
 	);
 });
+
+// @covers bot-environment: A Files watch survives bursts of changes
+test('a burst of memory writes leaves the Memories watch delivering changes', async (t) => {
+	const { view, helper } = await fixture(t);
+	let changes = 0;
+	const stop = keepBotWatch(
+		(change, ended) => view.watch(['memories'], change, undefined, ended),
+		() => changes++,
+	);
+	t.after(stop);
+	await settle();
+	const [watch] = helper.watches();
+	helper.send(...Array.from({ length: 40 }, () => event(watch)));
+	await settle();
+	assert.ok(changes >= 1 && changes <= 2, `burst gave ${changes} changes`);
+	const before = changes;
+	helper.send(event(watch));
+	await settle();
+	assert.equal(changes, before + 1, 'a memory written afterwards is reported');
+	assert.equal(helper.watches().length, 1, 'the watch never ended');
+});
