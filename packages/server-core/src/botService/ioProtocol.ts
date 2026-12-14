@@ -297,31 +297,46 @@ export class BotIoProtocol {
 						!p.paths.every((s) => typeof s === 'string')
 					)
 						throw new TypeError('invalid watch paths');
-					const source = new PassThrough({ highWaterMark: 1 });
+					// A watch the helper ends finishes the stream, so the client reads
+					// done and watches again. Keep EOF readable until then.
+					const source = new PassThrough({
+						highWaterMark: 1,
+						autoDestroy: false,
+					});
 					source.on('error', () => undefined);
+					const open = () => !source.destroyed && !source.writableEnded;
 					let queued = false;
 					const stop = await view.watch(
 						p.paths as string[],
 						() => {
-							if (!source.destroyed && !queued) {
+							if (open() && !queued) {
 								queued = !source.write(Buffer.from([1]));
 							}
 						},
 						r.authority.signal,
+						() => {
+							if (open()) source.end();
+						},
 					);
 					source.on('drain', () => {
 						queued = false;
 					});
 					const reader = source[Symbol.asyncIterator]();
-					return {
-						result: this.add(
-							request,
-							r.botId,
-							r.generation,
-							{ reader, duplex: source, parentId: r.id },
-							async () => stop(),
-						),
-					};
+					try {
+						return {
+							result: this.add(
+								request,
+								r.botId,
+								r.generation,
+								{ reader, duplex: source, parentId: r.id },
+								async () => stop(),
+							),
+						};
+					} catch (error) {
+						stop();
+						source.destroy();
+						throw error;
+					}
 				},
 				[op.desktopOpen]: async (request) => {
 					const p = this.payload(request),

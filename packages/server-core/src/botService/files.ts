@@ -38,10 +38,16 @@ export interface BotFilesView {
 	mkdir(path: string, signal?: AbortSignal): Promise<void>;
 	rename(from: string, to: string, signal?: AbortSignal): Promise<void>;
 	delete(path: string, signal?: AbortSignal): Promise<void>;
+	/**
+	 * Watches folders. `ended` is called once if the helper ends the watch
+	 * while it keeps running; never after `stop`, an abort, `close()`, or
+	 * the helper itself stopping.
+	 */
 	watch(
 		paths: readonly string[],
 		changed: () => void,
 		signal?: AbortSignal,
+		ended?: () => void,
 	): Promise<() => void>;
 	close(): void;
 }
@@ -64,7 +70,9 @@ interface Mailbox {
 	next(deadline?: boolean): Promise<Message>;
 	close(): void;
 }
-function mailbox(): Mailbox {
+/** A watch mailbox joins an event to one already waiting: an event only says
+ * that something changed, so a burst can never exceed the flow credit. */
+function mailbox(coalesce = false): Mailbox {
 	const queue: Message[] = [];
 	let failure: Error | undefined;
 	let waiter:
@@ -77,7 +85,14 @@ function mailbox(): Mailbox {
 				const pending = waiter;
 				waiter = undefined;
 				pending.resolve(message);
-			} else if (queue.length >= 5)
+			} else if (
+				coalesce &&
+				message.event &&
+				!message.error &&
+				queue.some((m) => m.event)
+			)
+				return;
+			else if (queue.length >= 5)
 				this.fail(new Error('helper exceeded flow credit'));
 			else queue.push(message);
 		},
@@ -188,11 +203,11 @@ export class BotFilesConnection {
 			);
 		});
 	}
-	private open(signal?: AbortSignal) {
+	private open(signal?: AbortSignal, coalesce = false) {
 		signal?.throwIfAborted();
 		if (this.pending.size >= 64) throw new Error('too many helper requests');
 		const id = ++this.nextId;
-		const box = mailbox();
+		const box = mailbox(coalesce);
 		this.pending.set(id, box);
 		const cancel = () => {
 			box.fail(new Error('bot files request cancelled'));
@@ -303,8 +318,9 @@ export class BotFilesConnection {
 		paths: readonly string[],
 		changed: () => void,
 		signal?: AbortSignal,
+		ended?: () => void,
 	): Promise<() => void> {
-		const r = this.open(signal);
+		const r = this.open(signal, true);
 		await this.send({ id: r.id, op: 'watch', paths });
 		try {
 			if ((await r.next()).ok !== true) throw new Error('helper watch refused');
@@ -324,10 +340,24 @@ export class BotFilesConnection {
 			try {
 				while (!stopped) {
 					const m = await r.next(false);
-					if (m.event) changed();
+					if (m.event)
+						try {
+							changed();
+						} catch {
+							/* a listener's failure never ends the watch */
+						}
 				}
 			} catch {
+				// Only the helper ending the watch while it keeps running is an
+				// end the caller can recover from by watching again.
+				const report = !stopped && !this.closed && !signal?.aborted;
 				stop();
+				if (report)
+					try {
+						ended?.();
+					} catch {
+						/* the caller's recovery is its own */
+					}
 			}
 		})();
 		return stop;
@@ -515,21 +545,30 @@ export class BotFilesService {
 			delete: async (p, signal) => {
 				await request('delete', { path: path(p) }, signal);
 			},
-			watch: async (ps, changed, signal) => {
+			watch: async (ps, changed, signal, ended) => {
 				if (!ps.length || ps.length > 16)
 					throw new RangeError('invalid watch paths');
-				const stop = await helper.connection.watch(
+				let gone = false;
+				let entry: (() => void) | undefined;
+				const inner = await helper.connection.watch(
 					ps.map(path),
 					() => {
 						if (!closed) changed();
 					},
 					bound(signal),
+					() => {
+						gone = true;
+						if (entry) stops.delete(entry);
+						if (!closed) ended?.();
+					},
 				);
-				stops.add(stop);
-				return () => {
-					stop();
+				const stop = () => {
+					inner();
 					stops.delete(stop);
 				};
+				entry = stop;
+				if (!gone) stops.add(stop);
+				return stop;
 			},
 			close: () => {
 				if (closed) return;
