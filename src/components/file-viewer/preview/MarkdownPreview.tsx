@@ -5,8 +5,8 @@ import MarkdownIt, {
   type StateCore,
   type Token,
 } from 'markdown-it'
-import { type MouseEvent, useMemo } from 'react'
-import { openExternalUrl } from '../../../host/nativeActions'
+import { useMemo } from 'react'
+import { handleContentLinkClick } from '../linkNavigation'
 import {
   IMAGE_DIMENSION,
   IMG_TAG_AT_START,
@@ -348,46 +348,6 @@ function normalizeTaskListMarkers(text: string): string {
   })
 }
 
-function handlePreviewClick(event: MouseEvent<HTMLElement>, localLinks: boolean) {
-  // A primary or middle click only: a secondary (right) click must not open a
-  // link, and must leave the context menu alone.
-  if (event.button !== 0 && event.button !== 1) {
-    return
-  }
-
-  if (!(event.target instanceof Element)) {
-    return
-  }
-
-  const anchor = event.target.closest('a')
-  const href = anchor?.getAttribute('href')
-
-  if (!href || href.startsWith('#')) {
-    return
-  }
-
-  // A preview must never navigate the workspace: intercept every other link and
-  // hand it to the app, or ignore it (issue #778). The fragment link above is
-  // the only one the document itself should follow.
-  event.preventDefault()
-
-  if (/^https?:/i.test(href)) {
-    void openExternalUrl(href)
-    return
-  }
-
-  if (!localLinks || !href.startsWith('file://')) {
-    return
-  }
-
-  try {
-    const filePath = decodeURIComponent(new URL(href).pathname)
-    window.dispatchEvent(new CustomEvent('terminay-open-file', { detail: { path: filePath } }))
-  } catch {
-    // Ignore malformed file URLs.
-  }
-}
-
 export function MarkdownPreview({
   basePath,
   localLinks = true,
@@ -402,8 +362,8 @@ export function MarkdownPreview({
   return (
     <article
       className="file-preview-markdown"
-      onClick={(event) => handlePreviewClick(event, localLinks)}
-      onAuxClick={(event) => handlePreviewClick(event, localLinks)}
+      onClick={(event) => handleContentLinkClick(event, { localLinks })}
+      onAuxClick={(event) => handleContentLinkClick(event, { localLinks })}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

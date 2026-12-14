@@ -1,7 +1,8 @@
 import { FilterStrip, Search } from '@terminay/design-system'
 import MarkdownIt from 'markdown-it'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { FileViewerMode } from '../../../types/fileViewer'
+import { handleContentLinkClick } from '../linkNavigation'
 import { ViewOptionMenu } from '../ViewOptionMenu'
 import { type TaskItem, type TaskSection, type TaskStats, computeStats } from './parseTasks'
 
@@ -293,6 +294,14 @@ export function StatsBadge({ stats }: { stats: TaskStats }) {
   )
 }
 
+/** A link in a task label never navigates the workspace: the label is
+ * repository content, and any fragment or empty link would change the app's
+ * location (issue #1035). A label resolves no local file either, so every link
+ * that is not a credential-free external URL opens nothing. */
+function handleTaskRowClick(event: MouseEvent<HTMLElement>): void {
+  handleContentLinkClick(event, { allowFragments: false, localLinks: false })
+}
+
 export function TaskRow({
   task,
   documentPath,
@@ -307,6 +316,8 @@ export function TaskRow({
     <li
       className={`file-tasks__item${task.checked ? ' file-tasks__item--checked' : ''}${task.completedInDiff ? ' file-tasks__item--in-diff' : ''}`}
       style={task.depth > 0 ? { marginLeft: `${task.depth * 18}px` } : undefined}
+      onClick={handleTaskRowClick}
+      onAuxClick={handleTaskRowClick}
     >
       <input className="file-tasks__checkbox" type="checkbox" checked={task.checked} disabled readOnly />
       {onOpenFile && documentPath ? (

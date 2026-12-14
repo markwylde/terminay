@@ -39,8 +39,12 @@ test('a grant preview never falls back to a client file URL or opens neighbourin
 	assert.match(preview, /resources=\{readOnly \? undefined : htmlResources\}/);
 	const markdown = await read('./preview/MarkdownPreview.tsx');
 	assert.match(markdown, /return normalizePreviewUrls\(rendered, basePath, projectRoot, localLinks\)/);
-	assert.match(markdown, /event\.preventDefault\(\)/);
-	assert.match(markdown, /if \(!localLinks \|\| !href\.startsWith\('file:\/\/'\)\) \{\s*return\s*\}/);
+	assert.match(markdown, /handleContentLinkClick\(event, \{ localLinks \}\)/);
+	// The click handling the preview shares with a task label lives in this
+	// module, so a grant tab still opens no neighbouring file.
+	const links = await read('./linkNavigation.ts');
+	assert.match(links, /event\.preventDefault\(\)/);
+	assert.match(links, /if \(!localLinks \|\| !href\.startsWith\('file:\/\/'\)\) \{\s*return\s*\}/);
 });
 
 test('a grant tab path loses its start so the file name stays', async () => {
