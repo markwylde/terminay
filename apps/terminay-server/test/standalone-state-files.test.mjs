@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -174,10 +174,71 @@ test("a paired-device list that cannot be read fails the load and is left in pla
   assert.deepEqual(await entries(root), ["remote-devices.v1.json"]);
 });
 
+// @covers server-runtime-and-protocol: Standalone settings, macros and paired devices survive power loss
+test("well-formed settings that are not an object fall back to a good .previous", async (t) => {
+  const root = await dataRoot(t);
+  const good = await savedSettingsTwice(root);
+  await writeFile(join(root, "settings.v1.json"), "[]");
+  const settings = createStandaloneSettingsRepository(root);
+  await settings.load();
+  assert.equal(settings.settings.activityIndicators.greenDelaySeconds, 5);
+  assert.equal(await readFile(join(root, "settings.v1.json"), "utf8"), good);
+});
+
+// @covers server-runtime-and-protocol: Standalone settings, macros and paired devices survive power loss
+test("macros the repository would refuse fall back to a good .previous", async (t) => {
+  const root = await dataRoot(t);
+  const first = createStandaloneMacroRepository(root);
+  await first.load();
+  await first.upsert(macro("one", "One"));
+  await first.upsert(macro("two", "Two"));
+  await writeFile(
+    join(root, "macros.v1.json"),
+    JSON.stringify({ schemaVersion: 1, revision: 9, macros: [macro("x", "X"), macro("x", "Y")], categories: [] }),
+  );
+  const macros = await createStandaloneMacroRepository(root).load();
+  assert.deepEqual(macros.macros.map((entry) => entry.title), ["One"]);
+  assert.equal((await corruptCopies(root, "macros.v1.json")).length, 1);
+});
+
+// @covers server-runtime-and-protocol: Standalone settings, macros and paired devices survive power loss
+test("a corrupt paired-device list never rolls back to an older copy beside it", async (t) => {
+  const root = await dataRoot(t);
+  const older = JSON.stringify([device("revoked-later")]);
+  await writeFile(join(root, "remote-devices.v1.json.previous"), older);
+  await writeFile(join(root, "remote-devices.v1.json"), ZEROS);
+  assert.deepEqual(createRemoteDevicePersistence(root).load(), []);
+  assert.equal(await readFile(join(root, "remote-devices.v1.json.previous"), "utf8"), older);
+  assert.equal((await readdir(root)).includes("remote-devices.v1.json"), false);
+});
+
+const enrolment = () => ({
+  routingId: randomBytes(16).toString("base64url"),
+  key: randomBytes(32).toString("base64url"),
+  token: randomBytes(32).toString("base64url"),
+  silent: false,
+});
+
+// @covers server-runtime-and-protocol: Standalone settings, macros and paired devices survive power loss
+test("any command that finds the paired-device list corrupt says so and stops push to those devices", async (t) => {
+  const root = await dataRoot(t);
+  await writeFile(join(root, "remote-devices.v1.json"), ZEROS);
+  await writeFile(
+    join(root, "push-enrolments.v1.json"),
+    JSON.stringify({ version: 1, enrolments: { a: enrolment() } }),
+  );
+  const result = runServer(root, ["--status"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /saved remote-devices state was unreadable and was reset.*Every device must pair again/);
+  assert.equal(result.stderr.includes(root), false);
+  const push = JSON.parse(await readFile(join(root, "push-enrolments.v1.json"), "utf8"));
+  assert.deepEqual(push.enrolments, {});
+});
+
 /** A server run that is expected to stop by itself. Its home is the data
  * root, so nothing of this host's own Terminay is read. */
-function runServer(root) {
-  return spawnSync(process.execPath, [cli, ...serverArgs(root)], {
+function runServer(root, command = []) {
+  return spawnSync(process.execPath, [cli, ...command, ...serverArgs(root)], {
     encoding: "utf8",
     timeout: 60_000,
     env: { PATH: process.env.PATH, HOME: root, TERMINAY_SERVER_VERSION: "test", TERMINAY_SESSION_HOLDER: "0" },
@@ -210,6 +271,7 @@ test("a corrupt macros file with no good copy stops startup naming macros", asyn
     /^Terminay server did not start: its saved macros state is unreadable and has no good earlier copy\./,
   );
   assert.doesNotMatch(result.stderr, /\n {4}at /);
+  assert.equal(result.stderr.includes(root), false);
   assert.deepEqual(await readFile(join(root, "macros.v1.json")), ZEROS);
 });
 
@@ -231,6 +293,8 @@ test("a server whose settings, macros and paired-devices files came back empty s
   assert.equal(await readFile(join(root, "settings.v1.json"), "utf8"), good);
   for (const name of ["settings.v1.json", "macros.v1.json", "remote-devices.v1.json"])
     assert.equal((await corruptCopies(root, name)).length, 1, name);
+  assert.equal(await readFile(join(root, "macros.v1.json"), "utf8"), await readFile(join(root, "macros.v1.json.previous"), "utf8"));
+  assert.equal((await readdir(root)).includes("remote-devices.v1.json.previous"), false);
   const stderr = server.stderr();
   assert.match(stderr, /saved server-settings state was unreadable and was restored from its last good copy/);
   assert.match(stderr, /saved macros state was unreadable and was restored from its last good copy/);

@@ -5,6 +5,7 @@ import {
 	loadCanonicalState,
 	loadSecretStateSync,
 	MacroRepository,
+	normalizeMacroState,
 	type RemoteRegisteredDevice,
 	ServerSettingsRepository,
 	writeFileDurably,
@@ -59,10 +60,15 @@ export function createStandaloneMacroRepository(
 	const path = join(dataRoot, 'macros.v1.json');
 	return new MacroRepository({
 		// Macro state is an object; a bare array is the pre-revision list form.
+		// Content the repository would refuse (duplicate ids, too many macros)
+		// is corrupt too, so it falls back to `.previous` like blank bytes do.
 		load: () =>
 			loadCanonicalState(path, 'macros', {
-				validate: (value) =>
-					isPlainObject(value) || Array.isArray(value) ? value : undefined,
+				validate: (value) => {
+					if (!isPlainObject(value) && !Array.isArray(value)) return undefined;
+					normalizeMacroState(value);
+					return value;
+				},
 				mode: 0o600,
 			}),
 		commit: (state) => writeCanonical(path, state),

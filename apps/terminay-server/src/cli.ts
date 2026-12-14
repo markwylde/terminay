@@ -365,10 +365,22 @@ else if (options.command === 'mcp') {
 		!directOnly(options) &&
 		pairingUrlFormatForOrigin(sessionOrigin, options.hostedEndpoints) ===
 			'hosted-compact';
+	const storedDeviceList = devicePersistence.load();
+	// A list that was unreadable reads as no devices; a device that is no
+	// longer trusted is sent nothing (ADR-0060).
+	const trustedDeviceIds = new Set(
+		storedDeviceList
+			.filter((device) => device.revokedAt === null)
+			.map((device) => device.deviceId),
+	);
+	for (const deviceId of pushEnrolments.deviceIds())
+		if (!trustedDeviceIds.has(deviceId)) pushEnrolments.remove(deviceId);
+	// Every command reads the list, so every command says when it was reset.
+	reportStateRecoveries();
 	const remote = createRemoteExposure(
 		options.serverId,
 		sessionOrigin,
-		devicePersistence.load(),
+		storedDeviceList,
 		pairingUrlFormat,
 		options.hostedEndpoints,
 	);
@@ -422,9 +434,7 @@ else if (options.command === 'mcp') {
 				() => remoteAccess,
 			);
 			const composition = serverComposition.core;
-			// Stores startup recovered on its own are named once (ADR-0088).
-			for (const notice of takeStateRecoveryNotices())
-				process.stderr.write(describeStateRecoveryNotice(notice));
+			reportStateRecoveries();
 			let runtime: StandaloneRuntime | undefined;
 			let approvalSocket: { close(): Promise<void> } | undefined;
 			// One controller owns every exposure mode, whether `--expose` started
@@ -727,6 +737,8 @@ else if (options.command === 'mcp') {
 					// before readiness reports a pairing URL.
 					if (options.exposeModes.length > 0) await remoteAccess!.expose();
 					protocolReady = true;
+					// Stores read while starting (automations, extensions, keys).
+					reportStateRecoveries();
 					process.stdout.write(
 						`${JSON.stringify({
 							ready: health.ready && protocolReady,
@@ -809,12 +821,20 @@ else if (options.command === 'mcp') {
 	}
 }
 
+/** Stores recovered on their own are named once, on stderr (ADR-0088). */
+function reportStateRecoveries(): void {
+	for (const notice of takeStateRecoveryNotices())
+		process.stderr.write(describeStateRecoveryNotice(notice));
+}
+
 /** A corrupt canonical store with no good copy stops a standalone server with
  * the store's name and a non-zero exit, never a stack trace (ADR-0088). */
 function exitOnUnreadableState(error: unknown): void {
 	const store = unreadableStateStore(error);
 	if (store === undefined) return;
 	process.stderr.write(describeUnreadableState(store));
+	// Stores already recovered before this one failed are still named.
+	reportStateRecoveries();
 	process.exit(1);
 }
 

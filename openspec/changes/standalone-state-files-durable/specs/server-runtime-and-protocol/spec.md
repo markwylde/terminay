@@ -26,7 +26,7 @@ A standalone server SHALL flush each save of its settings, macros and paired dev
 
 #### Scenario: Invalid content is corrupt
 
-- **WHEN** `settings.v1.json` holds well-formed JSON that is not an object, or `macros.v1.json` holds JSON that is neither an object nor a list
+- **WHEN** `settings.v1.json` holds well-formed JSON that is not an object, or `macros.v1.json` holds JSON that is neither an object nor a list or that the macro repository would refuse
 - **THEN** it is treated as corrupt, exactly as an empty file is
 
 #### Scenario: No good earlier copy
@@ -37,7 +37,7 @@ A standalone server SHALL flush each save of its settings, macros and paired dev
 #### Scenario: Paired devices come back corrupt
 
 - **WHEN** the server starts and `remote-devices.v1.json` is empty or zero-filled
-- **THEN** the file is kept as `remote-devices.v1.json.corrupt-<timestamp>`, the server starts with no paired devices, no older list is loaded, and its stderr says the paired devices were reset
+- **THEN** the file is kept as `remote-devices.v1.json.corrupt-<timestamp>`, the server starts with no paired devices, no older list is loaded, push to the devices it no longer trusts stops, and stderr says the paired devices were reset, whichever command read the list
 
 #### Scenario: A device list the registry would refuse
 
