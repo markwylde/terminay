@@ -341,6 +341,16 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 - **WHEN** a turn is recorded as stopped or timed out and ending its agent's process group then fails
 - **THEN** the turn stays stopped or timed out, and the cleanup failure is counted and recorded
 
+#### Scenario: A failed turn's cleanup failure counts toward the limit
+
+- **WHEN** a bot has no unconfirmed cleanup, a turn's agent exits with an error mid-turn, ending its agent's process group then fails once, and another message waits behind that turn
+- **THEN** the turn stays failed with the reason its agent's failure produced, its capability is revoked, its stored runner output records the redacted cleanup failure, the failure is logged, the bot is not blocked, and the waiting message runs
+
+#### Scenario: Failed turns reach the cleanup-failure limit
+
+- **WHEN** three consecutive turns of one bot fail mid-turn and ending each agent's process group fails
+- **THEN** the first two turns stay failed with their own reasons and the bot keeps admitting work, the third is marked failed with cause `engine` and a reason saying the bot is blocked after repeated cleanup failures, and the next message retries the three unconfirmed cleanups, records the confirmation in each turn's runner output, and runs
+
 #### Scenario: Relay cleanup failure
 
 - **WHEN** a turn completes, its agent's process group is confirmed ended, and ending one of its runtime relays fails
