@@ -11,6 +11,7 @@
 - [x] 2.5 Run `npx biome lint` on the changed files and fix anything it reports. Verify: the files are clean.
 - [x] 2.6 Update `src/components/file-viewer/grantTab.test.ts`, whose source-text assertion reads the preview's click interception, to read `src/components/file-viewer/linkNavigation.ts` and to assert the preview passes `{ localLinks }`. Verify: `npm run test:documentation` passes.
 - [x] 2.7 Extend `scripts/markdown-preview-link-navigation.test.mjs` with an empty `href` and a credentialed URL, the two links the shared handler now refuses for the preview. Verify: the suite passes and both cases assert the click is intercepted and nothing opens.
+- [x] 2.8 Guard the folder task label's open-file gesture so a link activation opens the link only and not the document: return early from the open-file button's double-click when `(event.target as Element).closest('a')` is a link in the label, and cover it in `scripts/folder-task-label-links.test.mjs` (a link activation opens no document; the open gesture on plain label text still opens the document). Verify: the new cases pass and fail without the guard.
 
 ## 3. Verification
 

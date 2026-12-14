@@ -121,9 +121,10 @@ reach, and it is recorded under Risks.
   follow and the button has no default navigation, so the workspace is safe even
   though the external link may not open in that browser. Restructuring the row's
   markup is a separate interaction change and is a non-goal here.
-- [A double click on a link label] → it is two activations of the link, and the
-  row's own double-click gesture also opens the document. Both are the user's
-  existing gestures; no new navigation is possible.
+- [A double click on a link label] → the row's open-file gesture (a
+  double-click, as the folder file header uses) returns early when the
+  activation landed on a link, so the document does not also open; the link
+  opens, and no new navigation is possible.
 - [The folder-task bundle grows] → the shared module imports only
   `openExternalUrl`; the preview's heavy imports are not pulled in.
 - [The preview's own behaviour changes] → only for an empty `href` and a

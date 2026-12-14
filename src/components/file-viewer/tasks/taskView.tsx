@@ -302,6 +302,13 @@ function handleTaskRowClick(event: MouseEvent<HTMLElement>): void {
   handleContentLinkClick(event, { allowFragments: false, localLinks: false })
 }
 
+/** True when an activation landed on a link inside the label. A link is content
+ * the row displays, so opening it must not also run the row's own open-file
+ * gesture (review of issue #1035). */
+function isLabelLinkActivation(event: MouseEvent<HTMLElement>): boolean {
+  return event.target instanceof Element && event.target.closest('a') !== null
+}
+
 export function TaskRow({
   task,
   documentPath,
@@ -324,7 +331,12 @@ export function TaskRow({
         <button
           type="button"
           className="folder-tasks__task-link"
-          onDoubleClick={() => onOpenFile(documentPath, 'tasks')}
+          onDoubleClick={(event) => {
+            // A link activation is the link's own action (handled by the row):
+            // it must not also open the document.
+            if (isLabelLinkActivation(event)) return
+            onOpenFile(documentPath, 'tasks')
+          }}
           title={`Open ${documentPath}`}
         >
           {label}

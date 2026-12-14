@@ -142,6 +142,23 @@ function reset() {
   opened.length = 0
 }
 
+// An activation event whose target reports a link (`href`) or plain text
+// (`href === null`), so the button's open-file guard can be exercised.
+function activationEvent({ href = null, button = 0, ...modifiers } = {}) {
+  const element = new FakeElement()
+  element.closest = (selector) =>
+    selector === 'a' && href !== null ? { getAttribute: () => href } : null
+  return {
+    button,
+    defaultPrevented: false,
+    preventDefault() {
+      this.defaultPrevented = true
+    },
+    target: element,
+    ...modifiers,
+  }
+}
+
 // @covers file-explorer-and-folder-tabs: Markdown task surfaces
 test('a link in a task label never navigates the workspace and opens externally', () => {
   reset()
@@ -227,4 +244,49 @@ test('a right-click on a task label link opens no link and leaves the menu alone
   const event = activate(row.props.onAuxClick, firstHref(row), { button: 2 })
   assert.equal(event.defaultPrevented, false)
   assert.deepEqual(opened, [])
+})
+
+// A folder task label sits inside the button whose open-file gesture is a
+// double-click (as with the folder file header). A link activation is the
+// link's action and must never also open the document.
+function folderRow(label) {
+  const openedDocuments = []
+  const row = rowFor(label, {
+    documentPath: '/repo/notes/TASKS.md',
+    onOpenFile: (path) => openedDocuments.push(path),
+  })
+  return { row, openedDocuments }
+}
+
+function openGesture(row) {
+  const button = row.props.children[1]
+  assert.equal(button.type, 'button', 'a folder task label is inside the open-file button')
+  return button.props.onDoubleClick
+}
+
+test('a link in a folder task opens the link and does not open the document', () => {
+  reset()
+  const { row, openedDocuments } = folderRow('see https://example.com/x')
+  const event = activate(row.props.onClick, firstHref(row))
+  assert.equal(event.defaultPrevented, true)
+  assert.deepEqual(opened, ['https://example.com/x'])
+  assert.deepEqual(openedDocuments, [])
+})
+
+test('the open gesture on a link in a folder task does not open the document', () => {
+  reset()
+  const { row, openedDocuments } = folderRow('see https://example.com/x')
+  const handler = openGesture(row)
+  assert.equal(typeof handler, 'function')
+  handler(activationEvent({ href: firstHref(row) }))
+  assert.deepEqual(openedDocuments, [])
+})
+
+test('the open gesture on plain folder task label text still opens the document', () => {
+  reset()
+  const { row, openedDocuments } = folderRow('a plain label')
+  const handler = openGesture(row)
+  assert.equal(typeof handler, 'function')
+  handler(activationEvent())
+  assert.deepEqual(openedDocuments, ['/repo/notes/TASKS.md'])
 })
