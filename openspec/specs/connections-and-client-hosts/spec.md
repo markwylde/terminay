@@ -229,6 +229,35 @@ Reloading a native window SHALL preserve its exact primary binding and its attac
 - **THEN** the window keeps its channel and its session stays connected
 - **AND** switching away and back, reloading, or relaunching Desktop reconnects to a working session
 
+### Requirement: Attached connections recover after loss
+
+Desktop SHALL answer an accepted attach request with a channel it delivers to the requesting document. It SHALL share an attached connection only while that connection is still opening, and SHALL otherwise close the old channel before opening a fresh one under a new connection identity. When a window's main frame loads a new document or its render process is lost, Desktop SHALL close every attached connection the previous document held, and SHALL keep the window able to attach again.
+
+#### Scenario: Retrying a lost attached connection opens a fresh channel
+
+- **WHEN** an attached connection's channel drops and the window attaches that profile again
+- **THEN** Desktop opens a new channel under a new connection identity, and a late loss report from the old channel does not mark the new one offline
+
+#### Scenario: Replacing a channel closes the old one first and leaves siblings alone
+
+- **WHEN** the window attaches a profile whose channel was already delivered
+- **THEN** the old channel is closed before the new one opens, and other attached connections in the window are unaffected
+
+#### Scenario: Reload releases the previous document's attached connections
+
+- **WHEN** a window with attached connections is reloaded or its render process is lost
+- **THEN** every attached connection of the previous document is closed, an open still in progress for it delivers no channel, and the new document's attach opens a fresh channel once those are closed
+
+#### Scenario: A load inside the document keeps attached connections
+
+- **WHEN** a frame loads inside the window's document or the document navigates within itself
+- **THEN** every attached connection stays open
+
+#### Scenario: A concurrent attach while opening shares its outcome
+
+- **WHEN** the same profile is attached twice while its channel is still opening
+- **THEN** one channel is opened and both requests get its connection identity, or both fail if the open fails, and a later attach opens again
+
 ### Requirement: Connection window loading state and startup phase line
 
 A newly opened Desktop connection window SHALL remain in the normal loading state until its own local or remote server connection is ready. The loading state SHALL centre the Terminay mark in the window above a looping five-dot loading indicator, with five fixed, contrasting colours from the tab hue palette entering in sequence. Desktop packaging and browser metadata SHALL use the same square mark geometry: a pure-black background with even horizontal and vertical padding around the white glyph. The loading state SHALL draw the white glyph alone, with no background tile, at every stage from the native loading document through the server UI's initial document to the renderer, so no dark tile appears against the loading background. Beneath the indicator the loading state SHALL show a single short line: for local embedded-server startup it names the startup phase currently running, and for remote connections it carries that connection's short status message. The line SHALL be a bounded, product-authored string with no path, identifier, host, credential, or error detail, and it SHALL be visually subordinate to the mark and indicator. Native window controls SHALL never overlap the loading state.
