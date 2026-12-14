@@ -20,7 +20,7 @@
 
 - [x] 4.1 Sync both delta specs into `openspec/specs/`, add `scripts/documentation-html-images.test.mjs` to `npm run test:documentation`, and tag every test with `// @covers`. Verify: `node scripts/spec-coverage.mjs`, `node --test --test-force-exit --test-timeout=120000 scripts/script-test-reachability.test.mjs`, `openspec validate markdown-html-images` and `openspec validate --specs` pass.
 - [x] 4.2 Run `npm run lint`, `npx tsc --noEmit -p tsconfig.json` (after building workspace dependencies), `npm run check:ui`, `npm run test:documentation`, `node --test --test-force-exit --test-timeout=120000 scripts/markdown-preview-local-urls.test.mjs` and `npm run build:server-ui`. Verify: all pass, and the bundle builds.
-- [ ] 4.3 Run `npm run test:e2e -- e2e/documentation-html-images.spec.ts e2e/markdown-opens-documentation.spec.ts e2e/documentation-open-does-not-save.spec.ts`. The image spec checks a remote image by its `alt` in Document (MDXEditor swaps an unreachable `src`) and by its `src` in Preview. Verify: all pass, and the light and dark Document and Preview screenshots are kept for the pull request.
+- [x] 4.3 Run `npm run test:e2e -- e2e/documentation-html-images.spec.ts e2e/markdown-opens-documentation.spec.ts e2e/documentation-open-does-not-save.spec.ts`. The image spec checks a remote image by its `alt` in Document (MDXEditor swaps an unreachable `src`) and by its `src` in Preview. Verify: all pass, and the light and dark Document and Preview screenshots are kept for the pull request.
 
 ## 5. Pull request
 
