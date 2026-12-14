@@ -647,10 +647,9 @@ export class FileSession {
 		this.clearHostMetadata();
 		// Record what this save left on disk, so neither the next save nor this
 		// save's own watch event counts it as an external change. The bytes have
-		// landed: a failed restat keeps the size and drops the rest.
-		// The bytes have landed, so the save succeeded. A session disposed with
-		// its project meanwhile (ADR-0205) stays closed and reads its storage no
-		// more.
+		// landed, so the save succeeded: a failed restat keeps the size and drops
+		// the rest, and a session disposed with its project meanwhile (ADR-0205)
+		// stays closed and reads its storage no more.
 		if (this.isClosed()) return { ok: true, value: this.snapshot() };
 		if (this.storage.stat !== undefined) {
 			try {
