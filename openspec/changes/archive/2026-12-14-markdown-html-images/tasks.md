@@ -24,6 +24,6 @@
 
 ## 5. Pull request
 
-- [ ] 5.1 Merge `origin/main`, push to `origin` and open the pull request with `tea`. The body has `Closes #1187`, a Reproduction section with before and after output, and inline screenshots. Verify: the pull request lists on Gitea and its description renders the screenshots.
-- [ ] 5.2 Wait for the Gitea commit statuses and fix failures until every status is `success` or `skipped`. Do not merge. Verify: the final status list, read back from Gitea, is non-empty and green.
-- [ ] 5.3 After the maintainer merges, archive the change in its own pull request (`openspec archive markdown-html-images --skip-specs`, since the specs are already synced). Verify: `openspec validate --all --archived` reports no error in this change.
+- [x] 5.1 Merge `origin/main`, push to `origin` and open the pull request with `tea`. The body has `Closes #1187`, a Reproduction section with before and after output, and inline screenshots. Verify: the pull request lists on Gitea and its description renders the screenshots.
+- [x] 5.2 Wait for the Gitea commit statuses and fix failures until every status is `success` or `skipped`. Do not merge. Verify: the final status list, read back from Gitea, is non-empty and green.
+- [x] 5.3 After the maintainer merges, archive the change in its own pull request (`openspec archive markdown-html-images --skip-specs`, since the specs are already synced). Verify: `openspec validate --all --archived` reports no error in this change.
