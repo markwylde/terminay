@@ -180,15 +180,21 @@ export class AutomationRunLog {
 			const index = entries.findIndex(
 				(candidate) => candidate.runId === normalized.runId,
 			);
-			// Opened terminals only accumulate: a replacement written from an
-			// older copy of the entry never forgets one recorded meanwhile.
+			// Opened terminals and the suppression count only accumulate: a
+			// replacement written from an older copy of the entry never
+			// forgets one recorded meanwhile.
+			const earlier =
+				index === -1 ? undefined : (entries[index] as AutomationRunEntry);
 			const merged =
-				index === -1
+				earlier === undefined
 					? normalized
-					: mergeOpenedSessions(
-							normalized,
-							(entries[index] as AutomationRunEntry).openedSessions,
-						);
+					: {
+							...mergeOpenedSessions(normalized, earlier.openedSessions),
+							suppressedEvents: Math.max(
+								normalized.suppressedEvents,
+								earlier.suppressedEvents,
+							),
+						};
 			if (index === -1) entries.push(merged);
 			else entries[index] = merged;
 			while (entries.length > this.limit) entries.shift();

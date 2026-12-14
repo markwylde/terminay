@@ -491,6 +491,133 @@ test("the loop guard holds for two events for one subject that arrive together",
   assert.equal(h.runLog.get(first.runId).suppressedEvents, 1);
 });
 
+// @covers automations: Loop guard
+test("the loop guard applies to run-terminal automations for their subject terminal", { skip: !posix }, async (t) => {
+  let now = 1_000_000;
+  const h = await harness(t, { now: () => now });
+  const subject = await subjectTerminal(h, "agent-cmd");
+  const other = await subjectTerminal(h, "agent-cmd-other");
+  const runTerminal = (id, cooldownSeconds) => definition({
+    id,
+    trigger: { kind: "event", event: "agent.needsInput" },
+    action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 },
+    settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds },
+  });
+  const request = { automation: runTerminal("auto-cmd", 60), startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject };
+  const first = await h.executor.start(request);
+  assert.equal(first.status, "running");
+
+  // A second event for the same terminal inside the cooldown is suppressed,
+  // counted on the latest run, and starts no second run.
+  now += 5_000;
+  const suppressed = await h.executor.start({ ...request, firedAt: now });
+  assert.equal(suppressed.runId, first.runId);
+  assert.equal(h.runLog.get(first.runId).suppressedEvents, 1);
+  assert.equal(h.executor.runningCount, 1, "only one run is in progress");
+
+  // A different terminal is not suppressed.
+  const different = await h.executor.start({ ...request, subject: other, firedAt: now });
+  assert.equal(different.status, "running");
+
+  // After the cooldown elapses the same terminal fires again.
+  now += 60_000;
+  const later = await h.executor.start({ ...request, firedAt: now });
+  assert.equal(later.status, "running");
+
+  // A prompt-agent automation is guarded the same way.
+  const promptAutomation = definition({
+    id: "auto-prompt",
+    trigger: { kind: "event", event: "agent.needsInput" },
+    action: { kind: "promptAgent", command: "cat", prompt: "go", maxDurationSeconds: 600 },
+    settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 30 },
+  });
+  const promptRequest = { automation: promptAutomation, startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject };
+  const promptFirst = await h.executor.start(promptRequest);
+  assert.equal(promptFirst.status, "running");
+  now += 1_000;
+  const promptRepeat = await h.executor.start({ ...promptRequest, firedAt: now });
+  assert.equal(promptRepeat.runId, promptFirst.runId, "the prompt-agent repeat is suppressed and counted");
+  assert.equal(h.runLog.get(promptFirst.runId).suppressedEvents, 1);
+
+  // A cooldown of zero disables the guard.
+  const zero = { automation: runTerminal("auto-zero", 0), startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject };
+  const zeroFirst = await h.executor.start(zero);
+  assert.equal(zeroFirst.status, "running");
+  const zeroSecond = await h.executor.start({ ...zero, firedAt: now + 1 });
+  assert.equal(zeroSecond.status, "running", "a zero cooldown fires on every event");
+
+  for (const entry of [first, different, later, promptFirst, zeroFirst, zeroSecond]) {
+    await h.executor.stop(entry.runId);
+    await finished(h.runLog, entry.runId);
+  }
+});
+
+// @covers automations: Loop guard
+test("run-terminal guards arm before the run is recorded and on manual runs", { skip: !posix }, async (t) => {
+  let now = 2_000_000;
+  const h = await harness(t, { now: () => now });
+  const subject = await subjectTerminal(h, "agent-race");
+  const automation = definition({
+    id: "auto-race",
+    trigger: { kind: "event", event: "agent.needsInput" },
+    action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 },
+    settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 60 },
+  });
+  const request = { automation, startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject };
+  // Neither event waits for the other: both pass the suppression check before
+  // either has finished arming, so only one may start.
+  const [first, second] = await Promise.all([h.executor.fire(request), h.executor.fire({ ...request, firedAt: now + 1 })]);
+  assert.equal(first?.status, "running");
+  assert.equal(second, undefined, "the second event is suppressed");
+  assert.equal(h.executor.runningCount, 1);
+  assert.equal(h.runLog.get(first.runId).suppressedEvents, 1);
+
+  // A manual run for a terminal arms the cooldown for triggers that follow,
+  // though the manual run itself is never suppressed.
+  const manualAutomation = definition({
+    id: "auto-manual",
+    trigger: { kind: "event", event: "agent.needsInput" },
+    action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 },
+    settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 60 },
+  });
+  const manual = await h.executor.start({ automation: manualAutomation, startedBy: "user", firedAt: now, event: "agent.needsInput", subject });
+  assert.equal(manual.status, "running");
+  now += 1_000;
+  assert.equal(await h.executor.fire({ automation: manualAutomation, startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject }), undefined, "the manual run armed the cooldown");
+
+  await h.executor.stop(first.runId);
+  await finished(h.runLog, first.runId);
+  await h.executor.stop(manual.runId);
+  await finished(h.runLog, manual.runId);
+});
+
+// @covers automations: Loop guard
+test("a start skipped by a gate arms no loop-guard cooldown", { skip: !posix }, async (t) => {
+  let now = 3_000_000;
+  const h = await harness(t, { now: () => now, maxConcurrentRuns: 1 });
+  const subject = await subjectTerminal(h, "agent-skip");
+  const automation = definition({
+    id: "auto-skip",
+    trigger: { kind: "event", event: "agent.needsInput" },
+    action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 },
+    settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 60 },
+  });
+  const request = { automation, startedBy: "trigger", firedAt: now, event: "agent.needsInput", subject };
+  const busy = await h.executor.start({ automation: definition({ id: "busy" }), startedBy: "trigger", firedAt: now });
+  assert.equal(busy.status, "running");
+  const skipped = await h.executor.start(request);
+  assert.equal(skipped.skipReason, "concurrencyLimit");
+  await h.executor.stop(busy.runId);
+  await finished(h.runLog, busy.runId);
+
+  // The skipped start armed nothing: the same terminal fires immediately.
+  const started = await h.executor.start({ ...request, firedAt: now + 1 });
+  assert.equal(started.status, "running");
+  await h.executor.stop(started.runId);
+  await finished(h.runLog, started.runId);
+});
+
+
 // @covers automations: Subject terminal actions
 test("subject actions skip with subjectGone for a closed or replaced subject and write nothing anywhere", { skip: !posix }, async (t) => {
   const h = await harness(t);
