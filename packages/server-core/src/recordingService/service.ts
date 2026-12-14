@@ -11,6 +11,7 @@ import {
 	type RecordingFilter,
 	type RecordingGroup,
 	type RecordingGroupBy,
+	type RecordingInputSettings,
 	type RecordingLifecycle,
 	type RecordingListItem,
 	type RecordingListOptions,
@@ -105,6 +106,7 @@ export class RecordingService {
 	private dimensionResolver:
 		| ((sessionId: string) => { cols: number; rows: number } | undefined)
 		| undefined;
+	private inputSettings: RecordingInputSettings | undefined;
 	private readonly stateListeners = new Set<RecordingStateListener>();
 	private readonly options: {
 		readonly serverId: string;
@@ -460,10 +462,11 @@ export class RecordingService {
 		const active = this.active.get(sessionId);
 		if (active === undefined || active.metadata.recordingState !== 'recording')
 			return;
-		if (typeof this.options.captureInput === 'function')
-			active.captureInput = this.options.captureInput();
+		const captureSetting = this.inputSettingResolver();
+		if (captureSetting !== undefined)
+			active.captureInput = captureSetting() === true;
 		if (!active.captureInput) return;
-		if (typeof this.options.sensitiveInputPolicy === 'function')
+		if (this.hasLiveSensitivePolicy())
 			active.metadata = {
 				...active.metadata,
 				sensitiveInputPolicy: this.resolveSensitivePolicy(),
@@ -485,6 +488,13 @@ export class RecordingService {
 		if (active === undefined) return this.getState(sessionId);
 		active.captureInput = enabled;
 		return this.toState(active);
+	}
+
+	/** Supply the server's input recording settings, read at each input event.
+	 * They apply only where the constructor was given no explicit value, and
+	 * they override a recording's own capture choice from then on. */
+	setInputSettings(settings: RecordingInputSettings): void {
+		this.inputSettings = settings;
 	}
 
 	/** Supply the live PTY size so a recording's header matches what the
@@ -1090,17 +1100,34 @@ export class RecordingService {
 			errorMessage: active.metadata.errorMessage,
 		};
 	}
+	/** The capture setting, read at each event: an explicit constructor value,
+	 * else the source given to setInputSettings. */
+	private inputSettingResolver(): (() => boolean) | undefined {
+		const value = this.options.captureInput;
+		if (typeof value === 'function') return value;
+		if (value === undefined) return this.inputSettings?.captureInput;
+		return undefined;
+	}
 	private resolveInputSetting(): boolean {
 		const value = this.options.captureInput;
-		return typeof value === 'function' ? value() : value === true;
+		if (typeof value === 'boolean') return value;
+		return this.inputSettingResolver()?.() === true;
 	}
 	private resolveSensitivePolicy(): SensitiveInputPolicy {
+		const value =
+			this.options.sensitiveInputPolicy ??
+			this.inputSettings?.sensitiveInputPolicy;
+		// Anything but an explicit `mask` keeps the safer `drop`.
+		return (typeof value === 'function' ? value() : value) === 'mask'
+			? 'mask'
+			: 'drop';
+	}
+	private hasLiveSensitivePolicy(): boolean {
 		const value = this.options.sensitiveInputPolicy;
-		return typeof value === 'function'
-			? value()
-			: value === 'mask'
-				? 'mask'
-				: 'drop';
+		return (
+			typeof value === 'function' ||
+			(value === undefined && this.inputSettings !== undefined)
+		);
 	}
 	private resolveDefaultRecording(): boolean {
 		const value = this.options.defaultRecordNewTerminals;

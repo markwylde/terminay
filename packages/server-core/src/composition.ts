@@ -163,11 +163,16 @@ import type {
 } from './macroService/types.js';
 import type { RecordingAdapter } from './recordingService/adapter.js';
 import { recordingLifecycleForExitReason } from './recordingService/lifecycle.js';
+import type {
+	RecordingInputSettings,
+	SensitiveInputPolicy,
+} from './recordingService/types.js';
 import {
 	createSettingsOperationRegistry,
 	type SettingsOperationRegistry,
 } from './settings/protocol.js';
 import type { ServerSettingsRepository } from './settings/repository.js';
+import type { SettingsObject } from './settings/types.js';
 import {
 	createShellProfileOperationRegistry,
 	type ShellProfileCatalogueService,
@@ -1984,11 +1989,30 @@ export function createServerCoreComposition(
 		options.forge?.operations() ?? {},
 	);
 	const recordingOperations = options.recordings?.operations();
+	let unsubscribeRecordingInputSettings: (() => void) | undefined;
 	if (options.recordings !== undefined) {
 		const recordingService = options.recordings.service;
 		recordingService.setDimensionResolver?.(
 			(sessionId) => terminal.getSession(sessionId)?.dimensions,
 		);
+		if (options.settings !== undefined) {
+			const settings = recordingInputSettingsFrom(options.settings);
+			unsubscribeRecordingInputSettings = settings.unsubscribe;
+			recordingService.setInputSettings?.(settings);
+		}
+		// Every write the server accepts into a PTY, from any input source, ends
+		// here; replies the server writes itself are not input (ADR-0182).
+		const inputDecoder = new TextDecoder();
+		terminal.onInput((identity, bytes) => {
+			try {
+				recordingService.appendInput?.(
+					identity.sessionId,
+					inputDecoder.decode(bytes),
+				);
+			} catch {
+				// Recording is optional and cannot affect accepted input.
+			}
+		});
 		// Reported before the PTY redraws, so the cast places each size change
 		// ahead of the output drawn for it.
 		terminal.onResize((identity, dimensions) => {
@@ -2538,6 +2562,7 @@ export function createServerCoreComposition(
 			await attempt(() => unbindClosedTerminalRelease());
 			await attempt(() => unsubscribeBackgroundLimit?.());
 			await attempt(() => unsubscribeTerminalTitleSetting?.());
+			await attempt(() => unsubscribeRecordingInputSettings?.());
 			await attempt(() => unbindTerminalTitles?.());
 			await attempt(() => unbindTerminalProgramStatus?.());
 			await attempt(() => terminalProgramStatus?.clear());
@@ -3271,4 +3296,51 @@ function formatByteSize(bytes: number): string {
 	if (bytes < 1024 * 1024 * 1024)
 		return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MiB`;
 	return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GiB`;
+}
+
+/**
+ * The server's input recording settings, kept current from the settings
+ * repository so an input event never clones the settings tree. Until settings
+ * have loaded, input is not captured and sensitive input is dropped.
+ */
+function recordingInputSettings(value: SettingsObject | undefined): {
+	captureInput: boolean;
+	sensitiveInputPolicy: SensitiveInputPolicy;
+} {
+	const recording = value?.recording;
+	const section =
+		recording !== null &&
+		typeof recording === 'object' &&
+		!Array.isArray(recording)
+			? recording
+			: {};
+	return {
+		captureInput: section.captureInput === true,
+		sensitiveInputPolicy:
+			section.sensitiveInputPolicy === 'mask' ? 'mask' : 'drop',
+	};
+}
+
+function recordingInputSettingsFrom(
+	settings: ServerSettingsRepository,
+): RecordingInputSettings & { readonly unsubscribe: () => void } {
+	let current: ReturnType<typeof recordingInputSettings> | undefined;
+	const read = () => {
+		if (current !== undefined) return current;
+		try {
+			current = recordingInputSettings(settings.settings);
+			return current;
+		} catch {
+			// Not loaded yet: fail closed without remembering it.
+			return recordingInputSettings(undefined);
+		}
+	};
+	const unsubscribe = settings.onChange((state) => {
+		current = recordingInputSettings(state.settings);
+	});
+	return {
+		captureInput: () => read().captureInput,
+		sensitiveInputPolicy: () => read().sensitiveInputPolicy,
+		unsubscribe,
+	};
 }

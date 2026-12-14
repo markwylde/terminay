@@ -197,3 +197,60 @@ test("recording timeline supports bounded search, filters, and grouping without 
     assert.deepEqual(grouped.map((group) => group.key).sort(), ["project-a", "project-b"]);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+async function inputEventsWith(serviceOptions, inputSettings, steps) {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-input-settings-"));
+  try {
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a", ...serviceOptions });
+    if (inputSettings !== undefined) service.setInputSettings(inputSettings);
+    const started = service.start("session-a", { projectId: "project-a" });
+    for (const [code, data] of steps) {
+      if (code === "o") service.appendOutput("session-a", data);
+      else service.appendInput("session-a", data);
+    }
+    service.stop("session-a");
+    const chunk = service.readRecordingChunk({ recordingId: started.recordingId, maxBytes: 64 * 1024 });
+    return chunk.content.split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line)).filter((event) => event[1] === "i").map((event) => event[2]);
+  } finally { await rm(home, { recursive: true, force: true }); }
+}
+
+// @covers recording: Input recording consent
+test("server input settings decide capture where the constructor gave no value", async () => {
+  let capture = true;
+  const settings = { captureInput: () => capture, sensitiveInputPolicy: () => "drop" };
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-input-toggle-"));
+  try {
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a" });
+    service.setInputSettings(settings);
+    // A recording's own choice is overridden by the server setting at each event.
+    const started = service.start("session-a", { projectId: "project-a", captureInput: false });
+    service.appendInput("session-a", "one\r");
+    capture = false;
+    service.appendInput("session-a", "two\r");
+    capture = true;
+    service.appendInput("session-a", "three\r");
+    service.stop("session-a");
+    const content = service.readRecordingChunk({ recordingId: started.recordingId, maxBytes: 64 * 1024 }).content;
+    const inputs = content.split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line)).filter((event) => event[1] === "i").map((event) => event[2]);
+    assert.deepEqual(inputs, ["one\r", "three\r"]);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+// @covers recording: Input recording consent
+test("explicit constructor input options take precedence over server input settings", async () => {
+  const on = { captureInput: () => true, sensitiveInputPolicy: () => "mask" };
+  const off = { captureInput: () => false, sensitiveInputPolicy: () => "drop" };
+  assert.deepEqual(await inputEventsWith({ captureInput: false }, on, [["i", "typed\r"]]), []);
+  assert.deepEqual(await inputEventsWith({ captureInput: true }, off, [["i", "typed\r"]]), ["typed\r"]);
+  assert.deepEqual(await inputEventsWith({}, off, [["i", "typed\r"]]), []);
+  // Sensitive input after a password prompt: the constructor's drop beats the setting's mask.
+  assert.deepEqual(await inputEventsWith({ sensitiveInputPolicy: "drop" }, on, [["o", "Password: "], ["i", "hunter2\r"]]), ["\r"]);
+  assert.deepEqual(await inputEventsWith({}, on, [["o", "Password: "], ["i", "hunter2\r"]]), ["*******\r"]);
+});
+
+// @covers recording: Input recording consent
+test("a sensitive input policy other than mask records as drop", async () => {
+  const unknown = { captureInput: () => true, sensitiveInputPolicy: () => "show-everything" };
+  assert.deepEqual(await inputEventsWith({}, unknown, [["o", "Password: "], ["i", "hunter2\r"]]), ["\r"]);
+  assert.deepEqual(await inputEventsWith({ captureInput: true, sensitiveInputPolicy: () => "show-everything" }, undefined, [["o", "Password: "], ["i", "hunter2\r"]]), ["\r"]);
+});

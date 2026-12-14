@@ -189,6 +189,12 @@ export interface RecordingReplayRange {
 	readonly eof: boolean;
 }
 
+/** A server's input recording settings, read at each input event. */
+export interface RecordingInputSettings {
+	readonly captureInput: () => boolean;
+	readonly sensitiveInputPolicy: () => SensitiveInputPolicy;
+}
+
 export interface RecordingServiceOptions {
 	/** Current recording root.  `~/...` expands against homeDirectory. */
 	readonly recordingRoot?: string;
