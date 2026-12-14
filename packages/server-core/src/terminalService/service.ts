@@ -354,6 +354,9 @@ export class TerminalService {
 	private readonly inputListeners = new Set<
 		(identity: TerminalIdentity, bytes: Uint8Array) => void
 	>();
+	private readonly inputWriteListeners = new Set<
+		(identity: TerminalIdentity, bytes: Uint8Array) => void
+	>();
 	private readonly releaseListeners = new Set<
 		(identity: TerminalIdentity) => void
 	>();
@@ -471,6 +474,18 @@ export class TerminalService {
 			throw new TypeError('terminal input listener must be a function');
 		this.inputListeners.add(listener);
 		return () => this.inputListeners.delete(listener);
+	}
+
+	/** Observe authorized input just before it is written to the PTY, so an
+	 * observer sees it ahead of any output the write provokes. Unlike onInput,
+	 * a write that then fails has still been reported. */
+	onInputWrite(
+		listener: (identity: TerminalIdentity, bytes: Uint8Array) => void,
+	): Unsubscribe {
+		if (typeof listener !== 'function')
+			throw new TypeError('terminal input listener must be a function');
+		this.inputWriteListeners.add(listener);
+		return () => this.inputWriteListeners.delete(listener);
 	}
 
 	/** Observe each changed size this service applies to a PTY. A same-size
@@ -1480,6 +1495,14 @@ export class TerminalService {
 				'session_exited',
 				'terminal process is unavailable',
 			);
+		if (bytes.byteLength > 0)
+			for (const listener of this.inputWriteListeners) {
+				try {
+					listener({ ...mutable.identity }, copyBytes(bytes));
+				} catch {
+					// Observers cannot reject input the service has authorized.
+				}
+			}
 		await mutable.process.write(copyBytes(bytes));
 		if (bytes.byteLength > 0) {
 			for (const listener of this.inputListeners) {
