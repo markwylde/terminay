@@ -124,8 +124,10 @@ test("single braces typed into a type step stay literal and inserted values are 
     renderMacroTemplate("run <%= cmd %> now", { cmd: shellText }),
     `run ${shellText} now`,
   );
-  // A value shaped like a placeholder or an Eta tag is inserted verbatim.
+  // A value shaped like a placeholder or an Eta tag is inserted verbatim,
+  // through an Eta interpolation and through a double-brace placeholder.
   assert.equal(renderMacroTemplate("<%= value %>", { value: "{{Name}} <%= x %>" }), "{{Name}} <%= x %>");
+  assert.equal(renderMacroTemplate("before {{v}} after", { v: "echo ${HOME} | awk '{print $1}'" }), "before echo ${HOME} | awk '{print $1}' after");
   // Neither an Eta conditional's braces nor shell single braces become inputs.
   assert.deepEqual(
     normalizeMacro({

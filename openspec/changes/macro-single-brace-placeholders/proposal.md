@@ -18,8 +18,9 @@ text.
   macros spec already reserves for wait durations.
 - Detecting inputs from a `type` step no longer invents an input from a
   single-brace run in the text.
-- A value inserted by a placeholder or an Eta interpolation is inserted once and
-  verbatim: it is never scanned again for placeholders or Eta tags.
+- In a `type` step, a value inserted by a placeholder or an Eta interpolation
+  is inserted once and verbatim: it is never scanned again for placeholders or
+  Eta tags.
 - The server and the Macros window preview apply the same rule, so the preview
   matches what is typed.
 - A macro that already used `{Name}` in a `type` step keeps its explicit input,

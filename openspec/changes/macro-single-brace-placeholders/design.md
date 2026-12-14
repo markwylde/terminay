@@ -31,8 +31,8 @@ target terminal, so a wrong rendering types wrong bytes into a real session
 - Only `{{Field}}` marks a placeholder in a `type` step; a single-brace `{...}`
   in typed text is literal.
 - A wait duration keeps its single-brace field, such as `{Delay}`.
-- Every value inserted by a placeholder or an Eta interpolation is inserted once,
-  verbatim, and is never scanned again.
+- In a `type` step, every value inserted by a placeholder or an Eta
+  interpolation is inserted once, verbatim, and is never scanned again.
 - The server and the Macros window preview apply the same rule.
 
 **Non-Goals:**
@@ -71,7 +71,10 @@ target terminal, so a wrong rendering types wrong bytes into a real session
   the window's `renderMacroDurationMs`. The single-brace pass skips a match that
   touches another brace, exactly as the window's `isSingleBracePlaceholderMatch`
   does, so a duration like `{{a}` reads the same in both copies. A duration can
-  therefore be `3`, `{Delay}`, `{{Delay}}` or `<%= delay %>`.
+  therefore be `3`, `{Delay}`, `{{Delay}}` or `<%= delay %>`. The single-brace
+  pass reads the already-rendered output, exactly as the window's does; a
+  duration settles to a number, so the verbatim rule, which the spec scopes to
+  `type` steps, is not needed here.
 - **Step input detection mirrors rendering.** A `type` step contributes inputs
   from `{{...}}` only; a wait step contributes inputs from `{{...}}` and `{...}`.
   Rationale: the window's `extractStepPlaceholders` already does exactly this,

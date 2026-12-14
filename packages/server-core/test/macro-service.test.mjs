@@ -220,6 +220,20 @@ test("macro runner bounds waits and cancellation without retaining completed run
   assert.equal(failed.errorCode, "limit");
 });
 
+// @covers macros: Wait step durations in seconds
+test("a wait step renders its duration from a field through the runner", async () => {
+  const macro = normalizeMacro({ id: "field-wait", steps: [{ type: "wait_inactivity", durationSeconds: "{Delay}" }] });
+  const waits = [];
+  const runner = new MacroRunner();
+  const result = await runner.run(macro, {
+    target,
+    write() {},
+    waitForInactivity(_target, milliseconds) { waits.push(milliseconds); },
+  }, { authorization: { target, scope: "write" }, values: { Delay: 2.5 } });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(waits, [2500]);
+});
+
 // @covers macros: Bounded macro run execution
 // @covers macros: Wait step durations in seconds
 test("macro runner uses the server inactivity wait and bounds output and concurrency", async () => {
