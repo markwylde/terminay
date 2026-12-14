@@ -85,7 +85,12 @@ function mailbox(coalesce = false): Mailbox {
 				const pending = waiter;
 				waiter = undefined;
 				pending.resolve(message);
-			} else if (coalesce && message.event && queue.some((m) => m.event))
+			} else if (
+				coalesce &&
+				message.event &&
+				!message.error &&
+				queue.some((m) => m.event)
+			)
 				return;
 			else if (queue.length >= 5)
 				this.fail(new Error('helper exceeded flow credit'));

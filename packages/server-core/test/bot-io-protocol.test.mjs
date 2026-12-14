@@ -14,15 +14,15 @@ async function fixture(t, image, stream) {
 	driver.stream =
 		stream ??
 		(() =>
-		spawn(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL('./fixtures/bot-files-helper.mjs', import.meta.url),
-				),
-			],
-			{ stdio: ['pipe', 'pipe', 'pipe'] },
-		));
+			spawn(
+				process.execPath,
+				[
+					fileURLToPath(
+						new URL('./fixtures/bot-files-helper.mjs', import.meta.url),
+					),
+				],
+				{ stdio: ['pipe', 'pipe', 'pipe'] },
+			));
 	const files = new BotFilesService('server', {
 		engine: async () => driver,
 		protectedPaths: () => ['.codex/auth.json'],
@@ -231,4 +231,17 @@ test('a Files view stops watching again when the folder is gone', async (t) => {
 	assert.equal(helper.watches().length, 2, 'one attempt to watch again');
 	assert.equal(changes, 0, 'nothing is read again');
 	await view.close();
+});
+
+// @covers bot-environment: A Files watch stops being watched again when it cannot stay up
+test('a Files watch whose stream fails is not watched again', async (t) => {
+	const { view, helper, controller } = await fakeHelperFixture(t);
+	let changes = 0;
+	await view.watch(['.'], () => changes++);
+	await settle();
+	// Revoked authority tears the view down: the stream errors, not ends.
+	controller.abort();
+	await settle();
+	assert.equal(helper.watches().length, 1);
+	assert.equal(changes, 0);
 });

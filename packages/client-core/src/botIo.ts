@@ -177,7 +177,11 @@ export class BotFilesClient {
 				try {
 					for await (const _chunk of stream.read(options)) {
 						if (stopped) return;
-						change();
+						try {
+							change();
+						} catch {
+							/* a listener's failure never ends the watch */
+						}
 					}
 					if (!stopped) ended();
 				} catch {

@@ -62,30 +62,43 @@ export function keepBotWatch(
 	let closed = false;
 	let stop: (() => void) | undefined;
 	let emptyEnds = 0;
+	const notify = (listener: () => void) => {
+		try {
+			listener();
+		} catch {
+			/* a listener's failure never ends the watch */
+		}
+	};
 	const start = async (again: boolean): Promise<void> => {
+		// One attempt: an end or change from a superseded attempt is ignored,
+		// and an end may arrive before `open` resolves.
+		let active = true;
 		let current: () => void;
 		try {
 			current = await open(
 				() => {
+					if (!active) return;
 					emptyEnds = 0;
-					if (!closed) changed();
+					if (!closed) notify(changed);
 				},
 				() => {
+					if (!active) return;
+					active = false;
 					stop = undefined;
 					if (closed || ++emptyEnds >= BOT_WATCH_EMPTY_ENDS) return;
 					void start(true);
 				},
 			);
 		} catch (error) {
-			if (!again && !closed) failed?.(error);
+			if (!again && !closed) notify(() => failed?.(error));
 			return;
 		}
-		if (closed) {
+		if (closed || !active) {
 			current();
 			return;
 		}
 		stop = current;
-		if (again) changed();
+		if (again) notify(changed);
 	};
 	void start(false);
 	return () => {
