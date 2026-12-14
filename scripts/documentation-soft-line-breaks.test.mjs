@@ -104,7 +104,7 @@ test('reading a document is not editing it', async () => {
 		editor.indexOf('const handleChange'),
 		editor.indexOf('const flush'),
 	);
-	assert.match(handler, /changes\.reported\(next, initial\)/u);
+	assert.match(handler, /changes\.reported\(next\)/u);
 	assert.match(handler, /if \(edit === undefined\) return;/u);
 	assert.ok(
 		handler.indexOf('if (edit === undefined) return;') <
