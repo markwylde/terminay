@@ -2378,6 +2378,8 @@ export class BotService extends EventEmitter {
 		this.runtime.changed(record.id, 'execution.running');
 		let failureReason = 'agent not ready';
 		let cleanupFailure: BotCleanupError | undefined;
+		/** How the `finally` closes a live agent: a failed turn keeps its outcome. */
+		let closeReason: 'end' | 'failure' = 'end';
 		/** A machine-wide startup permit, held until hand-over (ADR-0109). */
 		let startupPermit: (() => void) | undefined;
 		/** Where startup is, for an honest final failure before hand-over. */
@@ -2834,7 +2836,9 @@ export class BotService extends EventEmitter {
 				});
 				if (error instanceof BotBackgroundStoppedError && !remember)
 					this.postBackgroundStoppedNotice(record);
-				if (live) await this.closeLive(record.id, 'failure');
+				// The finally closes the agent, so a cleanup failure is counted
+				// like any other execution's rather than blocking the bot.
+				closeReason = 'failure';
 			}
 		} finally {
 			if (rememberTimer !== undefined)
@@ -2854,7 +2858,7 @@ export class BotService extends EventEmitter {
 			if (live) live.turn = false;
 			try {
 				if (live?.closing) await live.stop;
-				else if (live) await this.closeLive(record.id, 'end');
+				else if (live) await this.closeLive(record.id, closeReason);
 			} catch (error) {
 				// Only an unconfirmed agent process group counts; anything else
 				// still escapes and blocks the bot at once.
