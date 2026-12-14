@@ -24,6 +24,11 @@ import {
  * events, and the window — is the real thing.
  */
 
+// Every test here watches the one desktop trigger the image provisions, and
+// one of them sets it off. Run in parallel, a test sees another's setup as its
+// own, so the file is one group, in declaration order, in one worker.
+test.describe.configure({ mode: 'default' });
+
 type StandaloneServer = Readonly<{
 	pairingUrl: string;
 	stop: () => Promise<void>;
