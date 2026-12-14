@@ -9,6 +9,7 @@ import type {
 	BotDesktopMode,
 	BotSessionSnapshot,
 } from '@terminay/protocol';
+import { keepBotWatch } from '@terminay/protocol';
 import {
 	loadCanonicalStateSync,
 	writeFileDurablySync,
@@ -648,23 +649,13 @@ function memoryHelper(files: BotFilesService): BotMemoryHelper {
 				},
 				appendText: (path, text) => view.append(path, Buffer.from(text)),
 				remove: (path) => view.delete(path),
-				watch: (_path, changed) => {
-					let closed = false;
-					let stop: (() => void) | undefined;
-					void view
-						.watch(['memories'], changed)
-						.then((s) => {
-							if (closed) s();
-							else stop = s;
-						})
-						.catch(() => {
-							if (!closed) changed();
-						});
-					return () => {
-						closed = true;
-						stop?.();
-					};
-				},
+				watch: (_path, changed) =>
+					keepBotWatch(
+						(change, ended) =>
+							view.watch(['memories'], change, undefined, ended),
+						changed,
+						() => changed(),
+					),
 				release: () => view.close(),
 			};
 		},

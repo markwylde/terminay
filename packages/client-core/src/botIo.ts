@@ -6,6 +6,7 @@ import {
 	botEnvironmentId,
 	botStreamGeneration,
 	type JsonValue,
+	keepBotWatch,
 	BOT_IO_OPERATIONS as op,
 } from '@terminay/protocol';
 import {
@@ -156,25 +157,38 @@ export class BotFilesClient {
 		changed: () => void,
 		options: CommandOptions = {},
 	): Promise<() => void> {
-		const stream = await this.open(
+		// The first watch must open, so the caller learns of a refusal.
+		const first = await this.open(
 			op.filesWatch,
 			{ paths: [...paths] },
 			options,
 		);
-		let closed = false;
-		void (async () => {
-			try {
-				for await (const _chunk of stream.read(options)) {
-					if (!closed) changed();
+		let initial: BotByteStreamClient | undefined = first;
+		// A watch the helper ends finishes its stream: watch again, then
+		// refresh. An errored stream belongs to the transport or authority
+		// owner, which closes the view, so it is not watched again.
+		return keepBotWatch(async (change, ended) => {
+			const stream =
+				initial ??
+				(await this.open(op.filesWatch, { paths: [...paths] }, options));
+			initial = undefined;
+			let stopped = false;
+			void (async () => {
+				try {
+					for await (const _chunk of stream.read(options)) {
+						if (stopped) return;
+						change();
+					}
+					if (!stopped) ended();
+				} catch {
+					/* transport resync/authority owner closes the view */
 				}
-			} catch {
-				/* transport resync/authority owner closes the view */
-			}
-		})();
-		return () => {
-			closed = true;
-			void stream.close();
-		};
+			})();
+			return () => {
+				stopped = true;
+				void stream.close();
+			};
+		}, changed);
 	}
 	async close(): Promise<void> {
 		await this.transport
