@@ -18,13 +18,14 @@ The runtime cleanup-failure block (`queue.blocked`, `retryCleanup`) is already p
 - Changing what startup reconciliation does to session records, messages or trigger firings, or how often `remember.resume` and `handOvers.reconcile` run.
 - Trigger gate commands and source runners, which run in a bot's container outside agent executions; they are not gated by startup cleanup today and stay so.
 - A failed inspect of one container inside `environment.reconcileAll()` still reads as an unavailable engine. Narrowing it would need the environment to report per-bot failures; recorded as a follow-up, not done here.
+- Sessions started in an *unconfirmed* bot's container after startup (a Shell, a sign-in, a trigger source runner) are ended by that bot's own `--kill-all` retry, as every retry did before this change. Sparing them needs `terminay-run` to tell startup leftovers from newer records, an image change left for a follow-up. A confirmed bot's container is never swept, so this cannot reach a healthy bot.
 - A mention hand-over to a refused bot posts the existing "could not be reached" notice with the refusal reason; that is already per bot.
 
 ## Decisions
 
 **Track unconfirmed startup cleanup as a set of bot ids.** `BotService` keeps `startupUncleaned: Set<string>`. A full reconciliation adds every bot, then removes each bot whose cleanup succeeds. Bot removal drops its id. Alternative: a set of *confirmed* bots. Rejected: a bot created after startup has nothing to clean, and with an "unconfirmed" set it is admitted without a special case.
 
-**Only a full reconciliation adds bots to the set.** The public `reconcile()` (startup) marks every bot unconfirmed. A server-wide retry never adds a bot, even if it finds the engine unavailable, so a confirmed bot stays confirmed until the next start. Alternative: re-add every bot whenever no driver is available. Rejected: it would sweep a healthy container again after a transient outage, which is the harm #1052 reports.
+**Only a full reconciliation adds bots to the set.** The public `reconcile()` (startup) marks every bot unconfirmed. Until a full run has marked them, a retry also runs in full, so a dispatch that arrives before the startup reconciliation still sweeps every container. A server-wide retry never adds a bot, even if it finds the engine unavailable, so a confirmed bot stays confirmed until the next start. Alternative: re-add every bot whenever no driver is available. Rejected: it would sweep a healthy container again after a transient outage, which is the harm #1052 reports.
 
 **The server-wide retry is private and never downgrades a full run.** `dispatchExecution` calls a private `retryReconcile()`, which runs the pass with confirmed bots skipped. `reconcile()` keeps its public signature. A full `reconcile()` that arrives while a retry is in flight waits for it and then runs in full; two full calls still coalesce. Alternative: a boolean on `reconcile()`. Rejected: it leaks retry semantics into the public API, and coalescing would let a full call silently become a partial one.
 
@@ -45,7 +46,7 @@ Boundary: this stays inside the server's bot service and the engine driver it al
 ## Risks / Trade-offs
 
 - [Two dispatches race the retry] → one in-flight promise per bot serializes them.
-- [A bot is deleted while its retry runs] → removal drops the id; the retry skips follow-ups for a bot that no longer exists.
+- [A bot is deleted while its retry runs] → removal drops the id; after its exec the retry writes no activity, queue or follow-up state for a bot that no longer exists.
 - [Concurrent startup execs load the engine] → bounded by the number of bots; each has its own deadline.
 
 ## Migration Plan

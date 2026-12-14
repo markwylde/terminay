@@ -220,3 +220,48 @@ test('deleting a bot whose startup cleanup is unconfirmed drops it', async (t) =
 	const sent = await r.service.send(r.a.id, 'normal');
 	await completed(r, sent.sessionId);
 });
+
+// @covers terminay-bots: Startup cleanup is confirmed per bot
+test('a message dispatched before startup reconciliation has run sweeps every container', async (t) => {
+	const r = await setup(t);
+	// As at a server start, before the startup reconciliation runs.
+	r.service.initialized = false;
+	r.service.startupMarked = false;
+	r.execs.length = 0;
+	const sent = await r.service.send(r.a.id, 'normal');
+	assert.equal(r.killAlls(r.a), 1);
+	assert.equal(r.killAlls(r.b), 1);
+	await completed(r, sent.sessionId);
+});
+
+// @covers terminay-bots: Startup cleanup is confirmed per bot
+test('a bot deleted while its cleanup retry runs keeps no state', async (t) => {
+	const r = await setup(t);
+	r.failing.add(r.name(r.b));
+	await r.service.reconcile();
+	r.failing.clear();
+	const driver = await r.hooks.driver();
+	const exec = driver.exec;
+	let release;
+	const held = new Promise((resolve) => {
+		release = resolve;
+	});
+	driver.exec = async (container, args, options) => {
+		if (container === r.name(r.b) && args[1] === '--kill-all') await held;
+		return exec.call(driver, container, args, options);
+	};
+	t.after(() => {
+		driver.exec = exec;
+	});
+	const refused = r.service.send(r.b.id, 'normal').catch((error) => error);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	await r.service.remove(r.b.id, false, true);
+	const before = r.activity.length;
+	release();
+	await refused;
+	assert.equal(
+		r.activity.slice(before).some(([id]) => id === r.b.id),
+		false,
+	);
+	assert.equal(r.service.startupUncleaned.has(r.b.id), false);
+});

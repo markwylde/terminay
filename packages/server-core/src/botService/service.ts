@@ -343,6 +343,8 @@ export class BotService extends EventEmitter {
 	private reconciling?: { work: Promise<void>; full: boolean };
 	/** Bots whose leftover session processes startup has not confirmed ended. */
 	private readonly startupUncleaned = new Set<string>();
+	/** A full reconciliation has marked every bot's startup cleanup. */
+	private startupMarked = false;
 	private readonly startupRetries = new Map<string, Promise<void>>();
 	private readonly cancelledStarts = new Set<string>();
 	/** Executions the next firing of their trigger replaces or finishes. */
@@ -3206,7 +3208,9 @@ export class BotService extends EventEmitter {
 	}
 	/** The server-wide gate's retry: sweeps only bots not yet confirmed. */
 	private retryReconcile(): Promise<void> {
-		return this.reconciling?.work ?? this.runReconcile(false);
+		// Until a full run has marked every bot, a retry is a full run: nothing
+		// has confirmed any bot's cleanup yet.
+		return this.reconciling?.work ?? this.runReconcile(!this.startupMarked);
 	}
 	private async runReconcile(full: boolean): Promise<void> {
 		const work = this.reconcileNow(full);
@@ -3243,6 +3247,8 @@ export class BotService extends EventEmitter {
 			);
 			throw error;
 		}
+		// A bot deleted while its exec ran keeps no state.
+		if (!this.bots.list().some((b) => b.id === bot.id)) return;
 		this.hooks.activity(bot.id, 0, 0, 0);
 		this.queue.unblock(bot.id, true);
 		if (bot.enabled === false) this.queue.pause(bot.id);
@@ -3343,6 +3349,7 @@ export class BotService extends EventEmitter {
 				this.postServerStoppedNotice(session);
 			this.sessions.retain(bot.id);
 		}
+		if (full) this.startupMarked = true;
 		if (driver) {
 			const engine = driver;
 			// Concurrently, so one container's slow exec delays no other bot. A
