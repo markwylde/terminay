@@ -1,6 +1,7 @@
 import type {
 	FileObservationClient,
 	FileViewerClient,
+	FileWatchHandle,
 	GitSignInChoice,
 	GitWorktreeReference,
 	TerminayGitClient,
@@ -1147,23 +1148,33 @@ export function useFileExplorerController({
 		const cleanups: Array<() => void> = [];
 		void Promise.all(
 			expandedWatchPaths.map(async (path) => {
+				let handle: FileWatchHandle | undefined;
 				try {
-					const handle = await fileObservationClient.startWatch(
+					handle = await fileObservationClient.startWatch(
 						project.id,
 						getWatchResourcePath(path, project.rootFolder),
 					);
 					if (disposed) {
-						await fileObservationClient.stopWatch(handle.subscriptionId);
+						void fileObservationClient.stopWatch(handle.subscriptionId);
 						return;
 					}
+					const startedHandle = handle;
 					const unsubscribe = await fileObservationClient.subscribeWatch(
-						handle,
+						startedHandle,
 						() => scheduleDirectoryRefresh(path),
 						() => scheduleDirectoryRefresh(path),
 					);
+					// The expanded set changed while this watch was still being
+					// subscribed, so the cleanup that would stop it will never run:
+					// release it now or it stays alive until the client disconnects.
+					if (disposed) {
+						unsubscribe();
+						void fileObservationClient.stopWatch(startedHandle.subscriptionId);
+						return;
+					}
 					cleanups.push(() => {
 						unsubscribe();
-						void fileObservationClient.stopWatch(handle.subscriptionId);
+						void fileObservationClient.stopWatch(startedHandle.subscriptionId);
 					});
 					// The directory was listed while this watch was still being
 					// started, and whatever changed in between reached nobody. Read
@@ -1178,6 +1189,10 @@ export function useFileExplorerController({
 						unavailableWatchFallbacksRef.current.add(path);
 						scheduleDirectoryRefresh(path);
 					}
+					// A watch that was started but never subscribed is still running
+					// on the server; stop it.
+					if (handle !== undefined)
+						void fileObservationClient.stopWatch(handle.subscriptionId);
 				}
 			}),
 		);
