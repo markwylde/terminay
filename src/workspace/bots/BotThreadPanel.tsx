@@ -5,7 +5,7 @@
  * survive live updates.
  */
 import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
-import { IconButton } from '@terminay/design-system';
+import { IconButton, PageHeader } from '@terminay/design-system';
 import type { BotMessage, BotProfile } from '@terminay/protocol';
 import {
 	type ReactNode,
@@ -476,15 +476,22 @@ export function BotThreadPanel({
 			}}
 		>
 			<header className="bots-thread__head">
-				<div className="bots-thread__title">
-					<b>Thread</b>
-					<span className="bots-faint">{bot.name}</span>
-				</div>
-				<IconButton
-					icon="close"
-					label="Close thread"
-					data-terminay-bot-thread-close="true"
-					onClick={onClose}
+				{/* One header row on the rulers, its Close under the bot menu (rules 3, 15). */}
+				<PageHeader
+					title={
+						<>
+							Thread
+							<span className="bots-thread__name">{bot.name}</span>
+						</>
+					}
+					actions={
+						<IconButton
+							icon="close"
+							label="Close thread"
+							data-terminay-bot-thread-close="true"
+							onClick={onClose}
+						/>
+					}
 				/>
 			</header>
 			<div

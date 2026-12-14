@@ -1968,7 +1968,7 @@
 	--bots-row-inset: var(--tds-g, 24px);
 }
 .bots-thread__body {
-	--bots-row-inset: 18px;
+	--bots-row-inset: var(--tds-g, 24px);
 }
 .bots-tx--chat > .bots-msg {
 	/* Opaque, because the toolbar's tab overlaps the message above. */
@@ -2561,28 +2561,15 @@
 		transform: translateX(12px);
 	}
 }
+/* The row itself is the design system's page header. */
 .bots-thread__head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	padding: 12px 12px 12px 18px;
-	border-bottom: 1px solid var(--bots-line);
+	flex: none;
 }
-.bots-thread__title {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	min-width: 0;
-}
-.bots-thread__title b {
-	color: var(--bots-strong);
-	font-size: 14px;
-}
-.bots-thread__title span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.bots-thread__name {
+	margin-left: 8px;
+	color: var(--tds-second);
+	font-size: var(--tds-size-body);
+	font-weight: 400;
 }
 .bots-thread__body {
 	/* Inline images size against this box; see .bots-inline-image. */
@@ -2592,7 +2579,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	padding: 14px 18px;
+	padding: 14px var(--tds-g, 24px);
 	line-height: 1.55;
 }
 .bots-thread__divider {
