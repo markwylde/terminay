@@ -220,6 +220,7 @@ import {
 	type DesktopConnectionLane,
 	type DesktopConnectionProfileRecord,
 	DesktopWindowConnections,
+	releaseOnDocumentLoss,
 } from './desktopWindowConnections';
 import { forgetRememberedConnection } from './forgetRememberedConnection';
 import {
@@ -1609,9 +1610,13 @@ async function openDesktopConnectionLane(
 	profile: DesktopConnectionProfileRecord,
 	connectionId: string,
 	onLost: () => void,
+	signal: AbortSignal,
 ): Promise<DesktopConnectionLane> {
 	const deliver = (serverId: string, port: Electron.MessagePortMain) => {
 		if (target.isDestroyed()) throw new Error('Desktop window is closed.');
+		// An attachment released with its document, detached, or replaced
+		// while it opened must not post a stale endpoint to the next document.
+		signal.throwIfAborted();
 		target.webContents.postMessage(
 			'server-ui-host:connection-endpoint',
 			{ connectionId, serverId },
@@ -1621,6 +1626,7 @@ async function openDesktopConnectionLane(
 	if (profile.isLocal) {
 		if (serverTerminalAuthority === null)
 			throw new Error('The Local server is unavailable.');
+		signal.throwIfAborted();
 		const channel = new MessageChannelMain();
 		// One window holds several Local lanes at once — its primary document
 		// endpoint and every attached connection — and the authority evicts an
@@ -1649,12 +1655,15 @@ async function openDesktopConnectionLane(
 	const lanes = await openDesktopRemoteLanes(
 		remote,
 		desktopWindowIds.for(ownerId),
+		undefined,
+		undefined,
+		signal,
 	);
 	try {
 		const serverId =
 			lanes.serverId ??
 			remote.serverId ??
-			(await readRemoteServerIdentity(remote.origin));
+			(await readRemoteServerIdentity(remote.origin, signal));
 		const channel = new MessageChannelMain();
 		let closed = false;
 		const close = async () => {
@@ -1675,7 +1684,14 @@ async function openDesktopConnectionLane(
 			}
 		});
 		channel.port1.start();
-		await lanes.transport.open();
+		try {
+			await lanes.transport.open(signal);
+		} catch (error) {
+			closed = true;
+			channel.port1.close();
+			channel.port2.close();
+			throw error;
+		}
 		void (async () => {
 			for await (const frame of lanes.transport.incoming) {
 				if (closed) return;
@@ -4318,6 +4334,15 @@ function createWindow(options?: {
 	window.webContents.on('render-process-gone', () => {
 		appBadge.clear(windowWebContentsId);
 	});
+	// The previous document's attached endpoints die with it: release their
+	// lanes so the next document's attach opens fresh ones and no stale lane
+	// keeps a server window slot.
+	releaseOnDocumentLoss(window.webContents, () => {
+		void windowConnectionsByWebContents
+			.get(windowWebContentsId)
+			?.releaseDocument()
+			.catch(() => undefined);
+	});
 
 	window.on('closed', () => {
 		appBadge.clear(windowWebContentsId);
@@ -4517,13 +4542,14 @@ function createWindow(options?: {
 			primaryProfileId: launch.context.profileId,
 			primaryServerId: launch.context.serverId,
 			listProfiles: desktopConnectionProfileRecords,
-			openLane: (profile, connectionId, onLost) =>
+			openLane: (profile, connectionId, onLost, signal) =>
 				openDesktopConnectionLane(
 					window,
 					windowWebContentsId,
 					profile,
 					connectionId,
 					onLost,
+					signal,
 				),
 			onChanged: (profiles) => {
 				if (window.isDestroyed()) return;
