@@ -8,7 +8,7 @@ The cause is in `runNow`: its failure path closes the agent with `await this.clo
 
 - A cleanup failure while closing the agent of a failed turn is recorded as that execution's cleanup failure, exactly like one after a completed, stopped or timed-out turn: it counts toward the consecutive-failure limit, keeps the turn failed with its own reason, and leaves waiting work queued.
 - The agent of a failed turn is closed once, in the same place as every other turn's, with the failed outcome kept; any other error from that close still blocks the bot at once, as the spec requires.
-- The `Stopping a turn and closing an agent` requirement gains a scenario for a failed turn; its text already requires this.
+- The `Stopping a turn and closing an agent` requirement gains two scenarios: a failed turn's single cleanup failure, and failed turns reaching the limit; its text already requires this.
 
 ## Capabilities
 
@@ -18,7 +18,7 @@ None.
 
 ### Modified Capabilities
 
-- `terminay-bots`: `Stopping a turn and closing an agent` adds a scenario that a failed turn's single cleanup failure counts toward the limit and keeps the failure reason.
+- `terminay-bots`: `Stopping a turn and closing an agent` adds scenarios that a failed turn's single cleanup failure counts toward the limit and keeps the failure reason, and that failed turns block the bot only at the limit.
 
 ## Impact
 

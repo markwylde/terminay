@@ -9,7 +9,8 @@ import { runtime, until } from './fixtures/bot-test-runtime.mjs';
 // A failed turn whose agent kill is unconfirmed once counts toward the
 // cleanup-failure limit like any other execution (issue #1050).
 async function setup(t, failing) {
-	t.mock.method(console, 'error', () => {});
+	const logged = [];
+	t.mock.method(console, 'error', (...args) => logged.push(args.join(' ')));
 	const root = mkdtempSync(join(tmpdir(), 'bots-failed-turn-cleanup-'));
 	const r = await runtime(root, {
 		execFailure: (args) => {
@@ -33,7 +34,7 @@ async function setup(t, failing) {
 		// turns under test.
 		investigateFailures: false,
 	});
-	return { ...r, bot };
+	return { ...r, bot, logged };
 }
 const reported = (r, id) =>
 	until(r.service, 'changed', () =>
@@ -69,6 +70,16 @@ test('a failed turn whose cleanup fails once keeps its reason, counts toward the
 	assert.equal(record.reason, 'The agent could not start a process (EAGAIN).');
 	assert.doesNotMatch(record.reason, /cleanup/);
 	assert.match(record.runnerOutput, /Cleanup failed: .*deadline exceeded/);
+	assert.ok(
+		r.logged.some(
+			(l) => l.includes('bot cleanup failed') && l.includes(failed.sessionId),
+		),
+		'the cleanup failure is logged',
+	);
+	assert.throws(
+		() => r.service.runtime.assert(failed.sessionId),
+		/no longer active/,
+	);
 	assert.equal(
 		r.sessions.get(waiting.sessionId).state,
 		'completed',
