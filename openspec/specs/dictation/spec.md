@@ -151,6 +151,12 @@ Dictation SHALL follow an ordered flow: the user starts dictation while a live t
 - **WHEN** the user cancels the recording
 - **THEN** local audio is discarded, no transcription runs, and nothing is written to the terminal
 
+#### Scenario: Cancel while transcribing
+
+- **WHEN** the user cancels dictation after capture has stopped and a transcription request is in flight but before its result is inserted
+- **THEN** the transcription request is cancelled and its result is discarded
+- **AND** no transcript is written to the terminal
+
 #### Scenario: Second dictation while one is active
 
 - **WHEN** the user starts another dictation request while one is active
