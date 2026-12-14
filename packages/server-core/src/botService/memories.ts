@@ -278,7 +278,8 @@ export class BotMemories extends EventEmitter {
 				throw new BotError('validation', 'too many memories');
 			const memories: BotMemory[] = [];
 			let index: BotMemoryIndex | null = null;
-			const searching = search.trim() !== '';
+			// A blank search is no search.
+			const query = search.trim().toLocaleLowerCase();
 			for (const entry of entries) {
 				if (entry.type !== 'file' || !entry.name.endsWith('.md')) continue;
 				let path: string;
@@ -312,7 +313,7 @@ export class BotMemories extends EventEmitter {
 					contents = (
 						await files.readHead(
 							`memories/${path}`,
-							searching ? MEMORY_SEARCH_BYTES : MEMORY_HEAD_BYTES,
+							query ? MEMORY_SEARCH_BYTES : MEMORY_HEAD_BYTES,
 						)
 					).text;
 				} catch (error) {
@@ -323,10 +324,8 @@ export class BotMemories extends EventEmitter {
 				}
 				const title = /^#\s+(.+)$/m.exec(contents)?.[1] ?? fileTitle(path);
 				if (
-					!search ||
-					`${title}\n${contents}`
-						.toLocaleLowerCase()
-						.includes(search.toLocaleLowerCase())
+					!query ||
+					`${title}\n${contents}`.toLocaleLowerCase().includes(query)
 				)
 					memories.push({
 						path,

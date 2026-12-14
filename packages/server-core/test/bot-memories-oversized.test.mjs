@@ -89,8 +89,11 @@ test('a search reads at most 1 MiB of each memory and still finds the others (#1
 	assert.ok(reads.every(([kind, , max]) => kind === 'head' && max === MiB));
 	// A blank search is no search: heads stay small.
 	reads.length = 0;
-	await memories.list(bot.id, '   ');
+	assert.deepEqual(await found('   '), ['log.md', 'deploy.md']);
+	assert.equal(reads.length, 2);
 	assert.ok(reads.every(([, , max]) => max === 64 * 1024));
+	// The query is trimmed before it is matched.
+	assert.deepEqual(await found('  how we deploy '), ['deploy.md']);
 });
 
 // @covers terminay-bots: One memory never hides the others
