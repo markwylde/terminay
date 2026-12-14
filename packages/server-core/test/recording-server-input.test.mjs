@@ -25,7 +25,7 @@ import {
 const SERVER = "recording-input-server";
 const encoder = new TextEncoder();
 
-function createPtyFactory() {
+function createPtyFactory({ respond } = {}) {
   const ptys = [];
   return {
     ptys,
@@ -34,7 +34,12 @@ function createPtyFactory() {
         pid: 45_000 + ptys.length,
         writes: [],
         dataListeners: new Set(),
-        write(data) { pty.writes.push(data); },
+        write(data) {
+          pty.writes.push(data);
+          // A program can answer before the write resolves, as `sudo` does.
+          const reply = respond?.(new TextDecoder().decode(data));
+          if (reply !== undefined) pty.emit(reply);
+        },
         resize() {},
         kill() {},
         onData(listener) { pty.dataListeners.add(listener); return () => pty.dataListeners.delete(listener); },
@@ -65,13 +70,13 @@ async function serverSettings(captureInput, { load = true } = {}) {
  * typed over the terminal protocol and echoed back by the PTY, a function is
  * called with the settings repository. Returns the recorded events.
  */
-async function recordInput({ captureInput, settings, steps = ["echo hi\r"] }) {
+async function recordInput({ captureInput, settings, steps = ["echo hi\r"], respond, echo = true, startOptions = {} }) {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-input-"));
   const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
   const viewId = workspace.state.viewOrder[0];
   assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId: "project-a", viewId, root: "/repo/project-a", name: "project-a" } }).ok, true);
   const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: SERVER, ...(captureInput === undefined ? {} : { captureInput }) });
-  const ptyFactory = createPtyFactory();
+  const ptyFactory = createPtyFactory({ respond });
   const composition = createServerCoreComposition({
     allowUnresolvedTestSessions: true,
     serverId: SERVER,
@@ -94,16 +99,19 @@ async function recordInput({ captureInput, settings, steps = ["echo hi\r"] }) {
     const identity = { serverId: SERVER, projectId: "project-a", sessionId };
     const attached = await client.command("terminal.attach", { identity, clientId: "typist", fromPosition: 0 }, { commandId: "attach" });
 
-    const state = service.start(sessionId, { projectId: "project-a" });
+    const state = service.start(sessionId, { projectId: "project-a", ...startOptions });
     const typed = [];
     for (const [index, step] of steps.entries()) {
-      if (typeof step === "function") { await step(settings); continue; }
+      if (typeof step === "function") { await step(settings, { composition, identity }); continue; }
       await client.command("terminal.input", { identity, attachmentId: attached.result.attachmentId, clientId: "typist", dataBase64: Buffer.from(step).toString("base64") }, { commandId: `type-${index}` });
       typed.push(step);
-      ptyFactory.ptys[0].emit(`ok${index}\r\n`);
+      if (echo) ptyFactory.ptys[0].emit(`ok${index}\r\n`);
     }
-    // The PTY received every input, so each passed the server input boundary.
-    assert.deepEqual(ptyFactory.ptys[0].writes.map((bytes) => new TextDecoder().decode(bytes)), typed);
+    // The PTY received every typed input, so each passed the server input
+    // boundary. Anything else written is the server's own (a query reply).
+    const written = ptyFactory.ptys[0].writes.map((bytes) => new TextDecoder().decode(bytes));
+    assert.deepEqual(written.filter((text) => typed.includes(text)), typed);
+    if (typed.length === 0) assert.ok(written.length > 0, "the server wrote to the PTY");
     service.stop(sessionId);
 
     const chunk = service.readRecordingChunk({ recordingId: state.recordingId, maxBytes: 64 * 1024 });
@@ -147,4 +155,57 @@ test("turning recording.captureInput off mid-recording omits later input and kee
 // @covers recording: Input recording consent
 test("input is not recorded while the server's settings have not loaded", async () => {
   assert.deepEqual(await recordInput({ settings: await serverSettings(undefined, { load: false }) }), [["o", "ok0\r\n"]]);
+});
+
+// @covers recording: Input recording consent
+test("a password typed at a prompt the command itself raised is not recorded", async () => {
+  const events = await recordInput({
+    captureInput: true,
+    echo: false,
+    respond: (typed) => (typed === "sudo ls\r" ? "[sudo] password for me: " : undefined),
+    steps: ["sudo ls\r", "hunter2\r"],
+  });
+  assert.deepEqual(events, [["i", "sudo ls\r"], ["o", "[sudo] password for me: "], ["i", "\r"]]);
+});
+
+// @covers recording: Input recording consent
+test("a recording cannot ask for more input capture than the server setting allows", async () => {
+  assert.deepEqual(await recordInput({ settings: await serverSettings(false), startOptions: { captureInput: true } }), [["o", "ok0\r\n"]]);
+  assert.deepEqual(await recordInput({ settings: await serverSettings(true), startOptions: { captureInput: false } }), [["o", "ok0\r\n"]]);
+});
+
+// @covers recording: Input recording consent
+test("turning recording.captureInput on mid-recording, or settings loading, records only later input", async () => {
+  const toggled = await recordInput({
+    settings: await serverSettings(false),
+    steps: ["first\r", (settings) => settings.set("recording.captureInput", true), "second\r"],
+  });
+  assert.deepEqual(toggled, [["o", "ok0\r\n"], ["i", "second\r"], ["o", "ok2\r\n"]]);
+  const loaded = await recordInput({
+    settings: await serverSettings(undefined, { load: false }),
+    steps: ["first\r", async (settings) => { await settings.load(); await settings.set("recording.captureInput", true); }, "second\r"],
+  });
+  assert.deepEqual(loaded, [["o", "ok0\r\n"], ["i", "second\r"], ["o", "ok2\r\n"]]);
+});
+
+// @covers recording: Input recording consent
+test("the server's recording.sensitiveInputPolicy decides how a password is recorded", async () => {
+  const sudo = (typed) => (typed === "sudo ls\r" ? "[sudo] password for me: " : undefined);
+  const withPolicy = async (policy) => {
+    const settings = await serverSettings(true);
+    await settings.set("recording.sensitiveInputPolicy", policy);
+    return recordInput({ settings, echo: false, respond: sudo, steps: ["sudo ls\r", "hunter2\r"] });
+  };
+  assert.deepEqual(await withPolicy("mask"), [["i", "sudo ls\r"], ["o", "[sudo] password for me: "], ["i", "*******\r"]]);
+  assert.deepEqual(await withPolicy("drop"), [["i", "sudo ls\r"], ["o", "[sudo] password for me: "], ["i", "\r"]]);
+  assert.deepEqual(await withPolicy("anything-else"), [["i", "sudo ls\r"], ["o", "[sudo] password for me: "], ["i", "\r"]]);
+});
+
+// @covers recording: Capture lifecycle boundaries
+test("a terminal query reply the server writes is not recorded as input", async () => {
+  const events = await recordInput({
+    captureInput: true,
+    steps: [async (_settings, { composition, identity }) => composition.terminal.answerTerminalQuery(identity, new TextEncoder().encode("\x1b]7501;ok\x1b\\"))],
+  });
+  assert.deepEqual(events, []);
 });

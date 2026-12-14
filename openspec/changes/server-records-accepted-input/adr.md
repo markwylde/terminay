@@ -20,4 +20,4 @@
 
 ## Notes
 
-The change connects an existing boundary (`TerminalService.onInput`) to an existing service method (`appendInput`) and reads an existing setting; it introduces no new pattern.
+The change connects the server's terminal input boundary (a new pre-write `TerminalService.onInputWrite` hook beside the existing `onInput`) to an existing service method (`appendInput`) and reads an existing setting. It introduces no new architectural pattern: recording stays a server-side observer of authorized input, as the recording spec already requires.

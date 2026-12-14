@@ -2000,10 +2000,12 @@ export function createServerCoreComposition(
 			unsubscribeRecordingInputSettings = settings.unsubscribe;
 			recordingService.setInputSettings?.(settings);
 		}
-		// Every write the server accepts into a PTY, from any input source, ends
-		// here; replies the server writes itself are not input (ADR-0182).
+		// Every write the server authorizes into a PTY, from any input source,
+		// passes here; replies the server writes itself are not input
+		// (ADR-0182). It is reported before the write so a prompt the input
+		// provokes, such as sudo's, cannot reach the cast ahead of it.
 		const inputDecoder = new TextDecoder();
-		terminal.onInput((identity, bytes) => {
+		terminal.onInputWrite((identity, bytes) => {
 			try {
 				recordingService.appendInput?.(
 					identity.sessionId,

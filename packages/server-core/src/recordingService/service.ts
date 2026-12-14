@@ -39,6 +39,10 @@ interface ActiveRecording {
 	roundingCarryMs: number;
 	sensitiveInputUntilMs: number;
 	captureInput: boolean;
+	/** The recording itself declined input capture or asked to drop sensitive
+	 * input; a server setting can narrow these, never widen them. */
+	declinedInput: boolean;
+	requestedDrop: boolean;
 }
 
 const SENSITIVE_OUTPUT_PATTERN =
@@ -247,8 +251,21 @@ export class RecordingService {
 		const current = this.active.get(sessionId);
 		if (current !== undefined) {
 			this.updateSessionMetadata(sessionId, options);
-			if (options.captureInput !== undefined)
+			if (options.captureInput !== undefined) {
 				current.captureInput = options.captureInput;
+				current.declinedInput = !options.captureInput;
+			}
+			if (options.sensitiveInputPolicy !== undefined) {
+				current.requestedDrop = options.sensitiveInputPolicy !== 'mask';
+				current.metadata = {
+					...current.metadata,
+					sensitiveInputPolicy: this.effectiveSensitivePolicy(
+						current.requestedDrop,
+						options.sensitiveInputPolicy,
+					),
+				};
+				this.persistMetadata(current);
+			}
 			return this.toState(current);
 		}
 		const priorFailure = this.failed.get(sessionId);
@@ -271,9 +288,19 @@ export class RecordingService {
 		const live = this.liveDimensions(sessionId);
 		const cols = numberDimension(live?.cols ?? merged.cols, 80, 2);
 		const rows = numberDimension(live?.rows ?? merged.rows, 24, 1);
-		const captureInput = options.captureInput ?? this.resolveInputSetting();
-		const sensitivePolicy =
-			options.sensitiveInputPolicy ?? this.resolveSensitivePolicy();
+		// A live server setting bounds what a recording may ask for.
+		const captureSetting = this.inputSettingResolver();
+		const captureInput =
+			captureSetting === undefined
+				? (options.captureInput ?? this.resolveInputSetting())
+				: captureSetting() === true && options.captureInput !== false;
+		const requestedDrop =
+			options.sensitiveInputPolicy !== undefined &&
+			options.sensitiveInputPolicy !== 'mask';
+		const sensitivePolicy = this.effectiveSensitivePolicy(
+			requestedDrop,
+			options.sensitiveInputPolicy,
+		);
 		const date = now.toISOString().slice(0, 10);
 		const metadata: RecordingMetadata = {
 			version: 3,
@@ -370,6 +397,8 @@ export class RecordingService {
 			roundingCarryMs: 0,
 			sensitiveInputUntilMs: 0,
 			captureInput,
+			declinedInput: options.captureInput === false,
+			requestedDrop,
 		};
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
@@ -464,12 +493,19 @@ export class RecordingService {
 			return;
 		const captureSetting = this.inputSettingResolver();
 		if (captureSetting !== undefined)
-			active.captureInput = captureSetting() === true;
-		if (!active.captureInput) return;
+			active.captureInput = captureSetting() === true && !active.declinedInput;
+		if (!active.captureInput) {
+			// A prompt answered while capture was off does not outlive its answer.
+			if (data.includes('\r') || data.includes('\n'))
+				active.sensitiveInputUntilMs = 0;
+			return;
+		}
 		if (this.hasLiveSensitivePolicy())
 			active.metadata = {
 				...active.metadata,
-				sensitiveInputPolicy: this.resolveSensitivePolicy(),
+				sensitiveInputPolicy: this.effectiveSensitivePolicy(
+					active.requestedDrop,
+				),
 			};
 		active.metadata = {
 			...active.metadata,
@@ -487,12 +523,14 @@ export class RecordingService {
 		const active = this.active.get(sessionId);
 		if (active === undefined) return this.getState(sessionId);
 		active.captureInput = enabled;
+		active.declinedInput = !enabled;
 		return this.toState(active);
 	}
 
 	/** Supply the server's input recording settings, read at each input event.
-	 * They apply only where the constructor was given no explicit value, and
-	 * they override a recording's own capture choice from then on. */
+	 * They apply only where the constructor was given no explicit value. A
+	 * recording captures input only while both the setting and its own choice
+	 * allow it, and drops sensitive input if either asks to. */
 	setInputSettings(settings: RecordingInputSettings): void {
 		this.inputSettings = settings;
 	}
@@ -881,13 +919,13 @@ export class RecordingService {
 	private filterInput(active: ActiveRecording, data: string): string {
 		if (this.options.now().getTime() > active.sensitiveInputUntilMs)
 			return data;
-		if (active.metadata.sensitiveInputPolicy === 'drop')
+		if (active.metadata.sensitiveInputPolicy !== 'mask')
 			return data.includes('\r') || data.includes('\n')
 				? data.replace(/[^\r\n]/g, '')
 				: '';
-		return data.replace(/[ -~]/g, (character) =>
-			character === '\r' || character === '\n' ? character : '*',
-		);
+		// Every character but a line ending, so no part of a non-ASCII secret
+		// survives.
+		return data.replace(/[^\r\n]/gu, '*');
 	}
 
 	private persistMetadata(active: ActiveRecording): void {
@@ -1121,6 +1159,16 @@ export class RecordingService {
 		return (typeof value === 'function' ? value() : value) === 'mask'
 			? 'mask'
 			: 'drop';
+	}
+	/** Drop wins: a recording that asked for drop keeps it, a live server
+	 * policy decides otherwise, and only an explicit `mask` masks. */
+	private effectiveSensitivePolicy(
+		requestedDrop: boolean,
+		requested?: unknown,
+	): SensitiveInputPolicy {
+		if (requestedDrop) return 'drop';
+		if (requested === 'mask' && !this.hasLiveSensitivePolicy()) return 'mask';
+		return this.resolveSensitivePolicy();
 	}
 	private hasLiveSensitivePolicy(): boolean {
 		const value = this.options.sensitiveInputPolicy;

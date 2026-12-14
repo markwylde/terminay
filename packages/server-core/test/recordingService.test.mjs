@@ -222,8 +222,7 @@ test("server input settings decide capture where the constructor gave no value",
   try {
     const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a" });
     service.setInputSettings(settings);
-    // A recording's own choice is overridden by the server setting at each event.
-    const started = service.start("session-a", { projectId: "project-a", captureInput: false });
+    const started = service.start("session-a", { projectId: "project-a" });
     service.appendInput("session-a", "one\r");
     capture = false;
     service.appendInput("session-a", "two\r");
@@ -253,4 +252,42 @@ test("a sensitive input policy other than mask records as drop", async () => {
   const unknown = { captureInput: () => true, sensitiveInputPolicy: () => "show-everything" };
   assert.deepEqual(await inputEventsWith({}, unknown, [["o", "Password: "], ["i", "hunter2\r"]]), ["\r"]);
   assert.deepEqual(await inputEventsWith({ captureInput: true, sensitiveInputPolicy: () => "show-everything" }, undefined, [["o", "Password: "], ["i", "hunter2\r"]]), ["\r"]);
+});
+
+// @covers recording: Input recording consent
+test("a recording that declines input capture stays without input whatever the server setting", async () => {
+  const on = { captureInput: () => true, sensitiveInputPolicy: () => "mask" };
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-input-declined-"));
+  try {
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a" });
+    service.setInputSettings(on);
+    const declined = service.start("session-a", { projectId: "project-a", captureInput: false });
+    service.appendInput("session-a", "token\r");
+    service.setInputCapture("session-a", true);
+    service.appendInput("session-a", "after\r");
+    service.setInputCapture("session-a", false);
+    service.appendInput("session-a", "again\r");
+    service.stop("session-a");
+    const content = service.readRecordingChunk({ recordingId: declined.recordingId, maxBytes: 64 * 1024 }).content;
+    const inputs = content.split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line)).filter((event) => event[1] === "i").map((event) => event[2]);
+    assert.deepEqual(inputs, ["after\r"]);
+  } finally { await rm(home, { recursive: true, force: true }); }
+  // A recording that asks to drop sensitive input keeps drop under a mask setting.
+  const home2 = await mkdtemp(join(tmpdir(), "terminay-recording-input-drop-"));
+  try {
+    const service = new RecordingService({ homeDirectory: home2, recordingRoot: join(home2, "recordings"), serverId: "server-a" });
+    service.setInputSettings(on);
+    const started = service.start("session-a", { projectId: "project-a", sensitiveInputPolicy: "drop" });
+    service.appendOutput("session-a", "Password: ");
+    service.appendInput("session-a", "hunter2\r");
+    service.stop("session-a");
+    const content = service.readRecordingChunk({ recordingId: started.recordingId, maxBytes: 64 * 1024 }).content;
+    assert.deepEqual(content.split("\n").filter(Boolean).slice(1).map((line) => JSON.parse(line)).filter((event) => event[1] === "i").map((event) => event[2]), ["\r"]);
+  } finally { await rm(home2, { recursive: true, force: true }); }
+});
+
+// @covers recording: Input recording consent
+test("masked sensitive input hides every character, not only ASCII", async () => {
+  const mask = { captureInput: () => true, sensitiveInputPolicy: () => "mask" };
+  assert.deepEqual(await inputEventsWith({}, mask, [["o", "Password: "], ["i", "pässwörd密\r"]]), ["*********\r"]);
 });
