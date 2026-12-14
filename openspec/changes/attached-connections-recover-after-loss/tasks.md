@@ -12,4 +12,4 @@
 ## 3. Prove it
 
 - [x] 3.1 Sync the ADDED requirement into `openspec/specs/connections-and-client-hosts/spec.md` and tag the tests `// @covers connections-and-client-hosts: Attached connections recover after loss`. Verify `node scripts/spec-coverage.mjs` passes.
-- [ ] 3.2 Run the test file bounded (as in 1.1), `npm run lint`, the Desktop typecheck, `openspec validate attached-connections-recover-after-loss --strict`, and `openspec validate --all` (no failures beyond those on `main`). Record before/after results.
+- [x] 3.2 Run the test file bounded (as in 1.1), `npm run lint`, the Desktop typecheck, `openspec validate attached-connections-recover-after-loss --strict`, and `openspec validate --all` (no failures beyond those on `main`). Record before/after results.
