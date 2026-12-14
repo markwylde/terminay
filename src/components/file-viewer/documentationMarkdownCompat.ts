@@ -21,12 +21,27 @@ const escapeLinkText = (text: string) => text.replace(/[\\[\]*_`]/gu, '\\$&');
 const toInlineLink = (text: string, url: string) =>
 	`[${escapeLinkText(text)}](<${url}>)`;
 
-function rewriteProse(part: string): string {
-	return part
-		.replace(
-			OPEN_VOID_TAG,
-			(_, name: string, attributes = '') =>
-				`<${name}${attributes.trimEnd()} />`,
+// A line made only of tags, at least one of them not `<img>`, is one MDX reads
+// as a run of JSX elements, where an open `<img>` is an unclosed tag. Anywhere
+// else the editor reads `<img>` as raw HTML and keeps it exactly as written.
+const TAGS_ONLY_LINE = /^[ \t]*(?:<\/?[A-Za-z][^<>]*>[ \t]*)+$/u;
+const OTHER_TAG = /<\/?(?!img[\s/>])[A-Za-z]/iu;
+
+// JSX accepts only quoted attribute values; HTML also allows `width=40`.
+const UNQUOTED_VALUE =
+	/(\s[A-Za-z_:][\w.:-]*\s*=\s*)([^\s"'=<>`{}]+?)(?=\s|\/?>|$)/gu;
+const CLOSED_IMG_TAG = /<img\b[^<>]*\/>/giu;
+const quoteUnquotedValues = (attributes: string) =>
+	attributes.replace(UNQUOTED_VALUE, '$1"$2"');
+
+function rewriteProse(part: string, keepImg: boolean): string {
+	return (
+		keepImg ? part : part.replace(CLOSED_IMG_TAG, quoteUnquotedValues)
+	)
+		.replace(OPEN_VOID_TAG, (tag: string, name: string, attributes = '') =>
+			keepImg && name.toLowerCase() === 'img'
+				? tag
+				: `<${name}${quoteUnquotedValues(attributes.trimEnd())} />`,
 		)
 		.replace(URI_AUTOLINK, (_, url: string) => toInlineLink(url, url))
 		.replace(EMAIL_AUTOLINK, (_, email: string) =>
@@ -61,8 +76,9 @@ function openMarkup(part: string): MarkupOpen | undefined {
  * invalid JSX and fails the whole document. Outside code and raw markup such
  * as `<!-- comments -->`, whose text is kept exactly as written:
  *
- * - an HTML void element such as `<img src="a.svg">` is an unclosed JSX tag,
- *   so self-close it;
+ * - an HTML void element such as `<br>` is an unclosed JSX tag, so self-close
+ *   it. `<img>` is self-closed only in a line of other tags, which MDX reads as
+ *   JSX; elsewhere the editor reads it as raw HTML, as it was written;
  * - an autolink such as `<http://localhost:8080>` or `<me@example.com>` is an
  *   invalid JSX tag name, so rewrite it as the equivalent inline link. The
  *   serializer writes a link whose text is its URL back as an autolink.
@@ -77,6 +93,8 @@ export function prepareMarkdownForMdx(markdown: string): string {
 	// Anywhere else CommonMark reads it as text, so only the opener itself is
 	// left alone and the rest of the line is rewritten as usual.
 	const rewriteLine = (line: string, lineStart: boolean): string => {
+		const keepImg = !(TAGS_ONLY_LINE.test(line) && OTHER_TAG.test(line));
+		const rewrite = (part: string) => rewriteProse(part, keepImg);
 		let output = '';
 		let last = 0;
 		OPAQUE.lastIndex = 0;
@@ -92,11 +110,11 @@ export function prepareMarkdownForMdx(markdown: string): string {
 					markup = open;
 				else opaque = open;
 			}
-			output += rewriteProse(line.slice(last, match.index)) + opaque;
+			output += rewrite(line.slice(last, match.index)) + opaque;
 			last = match.index + opaque.length;
 			OPAQUE.lastIndex = last;
 		}
-		return output + rewriteProse(line.slice(last));
+		return output + rewrite(line.slice(last));
 	};
 	return markdown
 		.split('\n')

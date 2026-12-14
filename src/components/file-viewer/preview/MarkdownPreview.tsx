@@ -7,6 +7,11 @@ import MarkdownIt, {
 } from 'markdown-it'
 import { type MouseEvent, useMemo } from 'react'
 import { openExternalUrl } from '../../../host/nativeActions'
+import {
+  IMAGE_DIMENSION,
+  IMG_TAG_AT_START,
+  readImgAttributes,
+} from '../htmlImageTag'
 
 const { escapeHtml } = new MarkdownIt().utils
 
@@ -126,6 +131,54 @@ function htmlCommentPlugin(md: MarkdownItInstance) {
   })
 }
 
+const HTML_IMAGE_ATTRIBUTES = ['src', 'alt', 'title', 'width', 'height'] as const
+
+/**
+ * READMEs size and place images with raw `<img>` tags. With `html: false`
+ * every other piece of raw HTML stays escaped, so this rule reads only an
+ * `<img>` tag, keeps only its `src`, `alt`, `title`, `width` and `height`,
+ * and renders it escaped. Its `src` passes the same link check as a Markdown
+ * image's, and then the same local-path resolution in `normalizePreviewUrls`.
+ * A custom token, because markdown-it's `image` takes `alt` from children.
+ */
+function htmlImagePlugin(md: MarkdownItInstance) {
+  md.inline.ruler.before('html_inline', 'html_img', (state, silent) => {
+    if (state.src.charCodeAt(state.pos) !== 0x3c /* < */) return false
+    const tag = IMG_TAG_AT_START.exec(state.src.slice(state.pos, state.posMax))
+    if (!tag) return false
+    if (!silent) {
+      const attributes = new Map<string, string>()
+      for (const { name, value } of readImgAttributes(tag[0])) {
+        if (attributes.has(name)) continue
+        if (!(HTML_IMAGE_ATTRIBUTES as readonly string[]).includes(name)) continue
+        if ((name === 'width' || name === 'height') && !IMAGE_DIMENSION.test(value)) continue
+        if (name === 'src') {
+          const url = md.normalizeLink(value.trim())
+          if (!value.trim() || !md.validateLink(url)) continue
+          attributes.set(name, url)
+          continue
+        }
+        attributes.set(name, value)
+      }
+      // A tag with no usable source shows nothing, not a broken image.
+      if (!attributes.has('src')) {
+        state.pos += tag[0].length
+        return true
+      }
+      const token = state.push('html_img', 'img', 0)
+      token.attrs = HTML_IMAGE_ATTRIBUTES.flatMap((name) =>
+        attributes.has(name) ? [[name, attributes.get(name) ?? '']] : [],
+      )
+    }
+    state.pos += tag[0].length
+    return true
+  })
+  md.renderer.rules.html_img = (tokens, index) =>
+    `<img${(tokens[index].attrs ?? [])
+      .map(([name, value]) => ` ${name}="${escapeHtml(String(value))}"`)
+      .join('')}>`
+}
+
 const markdown = new MarkdownIt({
   html: false,
   linkify: true,
@@ -135,6 +188,7 @@ const markdown = new MarkdownIt({
   .use(taskListPlugin)
   .use(tableWrapPlugin)
   .use(htmlCommentPlugin)
+  .use(htmlImagePlugin)
 
 type MarkdownPreviewProps = {
   basePath: string

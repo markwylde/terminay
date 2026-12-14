@@ -11,6 +11,8 @@ import { $getRoot, createEditor } from 'lexical';
 import { createDocumentationEditorPlugins } from '../../src/components/file-viewer/documentationEditorPlugins';
 import { prepareMarkdownForMdx } from '../../src/components/file-viewer/documentationMarkdownCompat';
 
+export { rewriteImgTag } from '../../src/components/file-viewer/documentationHtmlImages';
+
 // MDXEditor's own default, which the Documentation editor does not override.
 const toMarkdownOptions = { listItemIndent: 'one' } as const;
 
@@ -18,6 +20,22 @@ const toMarkdownOptions = { listItemIndent: 'one' } as const;
 const editorInternals = mdxEditor as any;
 
 export function roundTrip(markdown: string): string {
+	return open(markdown).exported();
+}
+
+/** The Lexical tree the Document view builds for `markdown`, as JSON. */
+export function imported(markdown: string): SerializedRoot {
+	return open(markdown).tree;
+}
+
+type SerializedRoot = ReturnType<
+	ReturnType<ReturnType<typeof createEditor>['getEditorState']>['toJSON']
+>['root'];
+
+function open(markdown: string): {
+	exported: () => string;
+	tree: SerializedRoot;
+} {
 	const realm = new Realm();
 	const plugins = [
 		editorInternals.corePlugin({
@@ -69,16 +87,20 @@ export function roundTrip(markdown: string): string {
 		},
 		{ discrete: true },
 	);
-	let exported = '';
-	editor.getEditorState().read(() => {
-		exported = editorInternals.exportMarkdownFromLexical({
-			root: $getRoot(),
-			visitors: value(editorInternals.exportVisitors$),
-			jsxComponentDescriptors: value(editorInternals.jsxComponentDescriptors$),
-			toMarkdownExtensions: value(editorInternals.toMarkdownExtensions$),
-			toMarkdownOptions,
-			jsxIsAvailable: true,
+	const tree = editor.getEditorState().toJSON().root;
+	const exported = (): string => {
+		let markdownOut = '';
+		editor.getEditorState().read(() => {
+			markdownOut = editorInternals.exportMarkdownFromLexical({
+				root: $getRoot(),
+				visitors: value(editorInternals.exportVisitors$),
+				jsxComponentDescriptors: value(editorInternals.jsxComponentDescriptors$),
+				toMarkdownExtensions: value(editorInternals.toMarkdownExtensions$),
+				toMarkdownOptions,
+				jsxIsAvailable: true,
+			});
 		});
-	});
-	return exported;
+		return markdownOut;
+	};
+	return { exported, tree };
 }

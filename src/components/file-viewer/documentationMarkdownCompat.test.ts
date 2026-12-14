@@ -3,11 +3,31 @@ import test from 'node:test';
 import { prepareMarkdownForMdx } from './documentationMarkdownCompat.ts';
 
 test('self-closes HTML void elements so MDX parsing accepts them', () => {
-	assert.equal(
-		prepareMarkdownForMdx('<img src="a.svg" alt="A" width="720">'),
-		'<img src="a.svg" alt="A" width="720" />',
-	);
 	assert.equal(prepareMarkdownForMdx('a<br>b<BR >c'), 'a<br />b<BR />c');
+	assert.equal(prepareMarkdownForMdx('<hr>'), '<hr />');
+});
+
+// @covers documentation-sidebar-and-editor: HTML images in Markdown open as images
+test('leaves an img tag as written, except in a line MDX reads as JSX', () => {
+	for (const markdown of [
+		'<img src="a.svg" alt="A" width="720">',
+		'Made with <img src="a.svg"> by us <br />',
+		"<img src='a.svg' width=40> <IMG SRC=b.png>",
+		'<a href="x">link</a> and <img src="a.svg">',
+	])
+		assert.equal(prepareMarkdownForMdx(markdown), markdown);
+	assert.equal(
+		prepareMarkdownForMdx('<p align="center"><img src="a.svg"></p>'),
+		'<p align="center"><img src="a.svg" /></p>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('  <a href="x"><img src="a.svg" width=4></a>'),
+		'  <a href="x"><img src="a.svg" width="4" /></a>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<a href="x"><img src=a.svg width=4/></a>'),
+		'<a href="x"><img src="a.svg" width="4"/></a>',
+	);
 });
 
 test('leaves closed tags, lookalike names, and code untouched', () => {
@@ -94,8 +114,8 @@ test('an unclosed opener inside a paragraph does not hide later lines', () => {
 		'Text <!-- never closed\n\nLater <br />',
 	);
 	assert.equal(
-		prepareMarkdownForMdx('the <? operator <br>\n\n<img src="a.png">'),
-		'the <? operator <br />\n\n<img src="a.png" />',
+		prepareMarkdownForMdx('the <? operator <br>\n\n<hr>'),
+		'the <? operator <br />\n\n<hr />',
 	);
 	assert.equal(
 		prepareMarkdownForMdx('> ```php\n> <?php echo 1;\n> ```\n\nLater <br>'),

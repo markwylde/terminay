@@ -199,3 +199,107 @@ test('a multi-line comment followed by text, and two comments on a line, hide cl
   assert.match(html, /<p>After\.<\/p>/)
   assert.doesNotMatch(html, /<p>\s*<\/p>/)
 })
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image tag renders as an image resolved against the file folder', () => {
+  const basePath = '/repo/docs/guide'
+  for (const text of [
+    '<img src="shot.png" width="400" />\n',
+    '<img src="shot.png" width="400">\n',
+    'Built with <img src="shot.png" width="400"> by us.\n',
+  ]) {
+    const html = render(basePath, text, '/repo')
+    assert.doesNotMatch(html, /&lt;img/, text)
+    const img = tag(html, 'img')
+    assert.equal(openedPath(attribute(img, 'src')), `${basePath}/shot.png`, text)
+    assert.equal(attribute(img, 'width'), '400', text)
+  }
+})
+
+// @covers file-viewer: Markdown preview HTML image attributes
+test('an HTML image keeps alt, title, width and height, and a web source as written', () => {
+  const html = render(
+    '/repo',
+    '<img src="https://example.com/a.png?x=1&amp;y=2" alt="A &quot;b&quot;" title="T" width="40" height=\'20\'>\n',
+    '/repo',
+  )
+  const img = tag(html, 'img')
+  assert.deepEqual(attributeNames(img), ['alt', 'height', 'src', 'title', 'width'], img)
+  assert.equal(htmlDecode(attribute(img, 'src')), 'https://example.com/a.png?x=1&y=2')
+  assert.equal(htmlDecode(attribute(img, 'alt')), 'A "b"')
+  assert.equal(attribute(img, 'title'), 'T')
+  assert.equal(attribute(img, 'height'), '20')
+})
+
+// @covers file-viewer: Markdown preview HTML image attributes
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image cannot add script, style or unsafe sources to the preview', () => {
+  const html = render(
+    '/repo',
+    '<img src="a.png" onerror="alert(1)" style="position:fixed" width="40px;x" />\n\n<img src="javascript:alert(1)" alt="x">\n\n<img src="../../etc/passwd.png">\n',
+    '/repo',
+  )
+  assert.doesNotMatch(html, /onerror|style=|javascript:|passwd/)
+  const img = tag(html, 'img')
+  assert.deepEqual(attributeNames(img), ['src'], img)
+})
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image tag in code stays code, and other tags stay escaped', () => {
+  const html = render('/repo', '`<img src="a.png">`\n\n<b>bold</b> <img src="b.png">\n', '/repo')
+  assert.match(html, /<code>&lt;img src=&quot;a.png&quot;&gt;<\/code>/)
+  assert.match(html, /&lt;b&gt;bold&lt;\/b&gt;/)
+  assert.equal(html.match(/<img\s/g)?.length, 1, html)
+})
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image with no usable source renders nothing', () => {
+  for (const text of [
+    '<img alt="none">\n',
+    '<img src="&#106;avascript:alert(1)" alt="x">\n',
+    '<img src="  " alt="x">\n',
+  ]) {
+    const html = render('/repo', text, '/repo')
+    assert.doesNotMatch(html, /<img|&lt;img|javascript/i, text)
+  }
+})
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image resolves from the project root and never leaves the project', () => {
+  const html = render('/repo/docs', '<img src="/img/logo.png" alt="root">\n\n<img src="../../outside.png" alt="out">\n', '/repo')
+  const root = html.match(/<img[^>]*alt="root"[^>]*>/)?.[0] ?? ''
+  assert.equal(openedPath(attribute(root, 'src')), '/repo/img/logo.png')
+  const out = html.match(/<img[^>]*alt="out"[^>]*>/)?.[0] ?? ''
+  assert.ok(out, html)
+  assert.equal(attribute(out, 'src'), undefined, out)
+})
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('a grant tab preview loads no local HTML image', () => {
+  const html = renderToStaticMarkup(
+    createElement(MarkdownPreview, {
+      basePath: '/repo',
+      text: '<img src="shot.png" alt="local">\n\n<img src="https://example.com/a.png" alt="web">\n',
+      projectRoot: '/repo',
+      localLinks: false,
+    }),
+  )
+  assert.doesNotMatch(html, /shot\.png/)
+  assert.match(html, /src="https:\/\/example\.com\/a\.png"/)
+})
+
+// @covers file-viewer: Markdown preview HTML image attributes
+test('an HTML image keeps a percentage width, unquoted values and an uppercase name', () => {
+  const html = render('/repo', '<IMG SRC=shot.png WIDTH=50% alt=Shot>\n', '/repo')
+  const img = tag(html, 'img')
+  assert.equal(attribute(img, 'width'), '50%')
+  assert.equal(attribute(img, 'alt'), 'Shot')
+  assert.equal(openedPath(attribute(img, 'src')), '/repo/shot.png')
+})
+
+// @covers file-viewer: Markdown preview renders HTML images
+test('an HTML image tag in a fenced code block stays code, next to a hidden comment', () => {
+  const html = render('/repo', '<!-- hidden -->\n\n```html\n<img src="a.png">\n```\n', '/repo')
+  assert.doesNotMatch(html, /<img\s|hidden/)
+  assert.match(html, /<code[^>]*>.*hljs-name">img</s)
+})

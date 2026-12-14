@@ -229,7 +229,15 @@
 .documentation-editor__content img {
 	display: block;
 	max-width: 100%;
+}
+
+/* A height the document sets is kept; capping the width then never stretches. */
+.documentation-editor__content img:not([height]) {
 	height: auto;
+}
+
+.documentation-editor__content img[height] {
+	object-fit: contain;
 }
 
 .documentation-editor__content h1,
@@ -943,6 +951,14 @@
 
 .file-preview-markdown img {
 	max-width: 100%;
+}
+
+.file-preview-markdown img:not([height]) {
+	height: auto;
+}
+
+.file-preview-markdown img[height] {
+	object-fit: contain;
 }
 
 .file-preview-markdown a {

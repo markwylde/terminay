@@ -79,9 +79,12 @@ const markupStart: Construct = {
  * so they run under names of our own.
  */
 const enabledHtmlFlow: Construct = { ...htmlFlow, name: 'terminayHtmlFlow' };
-const enabledHtmlText: Construct = { ...htmlText, name: 'terminayHtmlText' };
+export const enabledHtmlText: Construct = {
+	...htmlText,
+	name: 'terminayHtmlText',
+};
 
-const isLineEnding = (code: Code): boolean => code !== null && code < -2;
+export const isLineEnding = (code: Code): boolean => code !== null && code < -2;
 const isAsciiAlpha = (code: Code): boolean =>
 	code !== null && ((code >= 65 && code <= 90) || (code >= 97 && code <= 122));
 
@@ -103,7 +106,7 @@ const blankLineAfter: Construct = {
  * line, or with `untilBlankLine` to the next blank line or the end of the
  * document.
  */
-function rawLines(
+export function rawLines(
 	effects: Effects,
 	ok: State,
 	untilBlankLine: boolean,
@@ -419,8 +422,8 @@ const formatContainers: ReadonlyArray<{
  * format goes inside the open container, so `*a <!-- c --> b*` is saved as it
  * was read instead of as `*a* <!-- c --> *b*`.
  */
-function formattedParent(
-	node: RawHtmlNode,
+export function formattedParent(
+	node: LexicalNode,
 	mdastParent: Mdast.Parent,
 ): Mdast.Parent {
 	const before = node.getPreviousSibling();
