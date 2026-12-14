@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join } from 'node:path';
+import { isHolderSessionId } from '../sessionHolder/paths.js';
 
 /**
  * Keeping the server apart from the work it hosts (ADR-0194).
@@ -41,7 +42,6 @@ export const DEFAULT_WORKLOAD_MEMORY_HIGH_PERCENT = 80;
 const CONTROLLERS = ['cpu', 'memory', 'pids'] as const;
 const ADOPTION_PASSES = 5;
 const SWEEP_MIN_AGE_MS = 60_000;
-const SESSION_CGROUP_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 /** Names the kernel uses for control files: never a session's group. */
 const CONTROL_FILE_NAME =
 	/^(?:cgroup|cpu|cpuset|io|memory|pids|hugetlb|rdma|misc)\./u;
@@ -638,7 +638,9 @@ export function sessionPlacement(
 	const { sessionsGroup, resetScore } = options;
 	const groupOf = (sessionId: string) =>
 		sessionsGroup !== undefined &&
-		SESSION_CGROUP_NAME.test(sessionId) &&
+		// Every id a holder accepts, `<server id>:session:<n>` included: the
+		// grammar has no `/` and no leading dot, and the kernel takes `:`.
+		isHolderSessionId(sessionId) &&
 		!CONTROL_FILE_NAME.test(sessionId)
 			? join(sessionsGroup, sessionId)
 			: undefined;
@@ -683,7 +685,7 @@ export function sessionPlacement(
 				return;
 			}
 			for (const name of names) {
-				if (live.has(name) || !SESSION_CGROUP_NAME.test(name)) continue;
+				if (live.has(name) || !isHolderSessionId(name)) continue;
 				const group = join(sessionsGroup, name);
 				// Only child groups: control files are not directories.
 				if (!host.fs.exists(join(group, 'cgroup.procs'))) continue;

@@ -22,6 +22,7 @@ import {
   resetOwnOomScore,
   sessionPlacement,
 } from "../dist/serviceCgroup/index.js";
+import { isHolderSessionId } from "../dist/sessionHolder/paths.js";
 
 const GiB = 1024 ** 3;
 const SERVICE = "/system.slice/terminay-server.service";
@@ -378,6 +379,23 @@ test("session placement without a group still drops the protection", (t) => {
   });
   placement.release("s-1");
   placement.sweep(new Set());
+});
+
+// @covers server-resource-isolation: A terminal's process tree is born in its own group
+test("every session id the server issues gets its own group", (t) => {
+  const fake = fakeHost(t);
+  const sessions = fake.group("/svc/sessions");
+  const placement = sessionPlacement({ sessionsGroup: sessions, resetScore: true }, fake.host);
+  // The terminal service names sessions `<server id>:session:<n>` (#1225).
+  for (const id of ["fierce-maple:session:12", "srv_1.a:session:1", "a:b"]) {
+    assert.ok(isHolderSessionId(id), id);
+    assert.equal(placement.spawnCommand(id, fake.shell, []).args[3], join(sessions, id), id);
+    assert.ok(existsSync(join(sessions, id)), id);
+  }
+  placement.release("fierce-maple:session:12");
+  assert.ok(!existsSync(join(sessions, "fierce-maple:session:12")));
+  placement.sweep(new Set(), Date.now() + 61_000);
+  assert.deepEqual(readdirSync(sessions).filter((name) => name.includes(":")), []);
 });
 
 // @covers server-resource-isolation: Only the server and session holders are protected from the out-of-memory killer
