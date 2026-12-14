@@ -20,6 +20,18 @@ The Document view SHALL open a Markdown document containing HTML comments, decla
 - **WHEN** a paragraph contains, after other text, `<!--` or `<!` with no valid end
 - **THEN** the document opens without a parser error and the characters are kept as text
 
+#### Scenario: A comment straight after a tag
+- **WHEN** a line starts with an HTML tag and has a comment straight after a tag, such as `<p align="center"><!-- logo -->Hello</p>`
+- **THEN** the document opens without a parser error and that HTML is kept as one raw placeholder, through its closing tag
+
+#### Scenario: Markup CommonMark rejects at the start of a line
+- **WHEN** a line starts with `<!` or `<?` that is not a valid comment, declaration, CDATA section or instruction, such as `<!- note ->`
+- **THEN** the document opens without a parser error and the line is kept as a raw placeholder
+
+#### Scenario: A comment inside formatting
+- **WHEN** a comment sits inside emphasis, strong text, strikethrough or an inline tag
+- **THEN** saving keeps the formatting around it as it was read
+
 #### Scenario: Markup is inert
 - **WHEN** a comment contains HTML such as `<script>`
 - **THEN** the placeholder shows it as text and nothing in it is rendered or run

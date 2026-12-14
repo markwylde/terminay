@@ -190,3 +190,12 @@ test('a comment in code stays code, and other raw HTML stays escaped', () => {
   assert.match(html, /&lt;b&gt;bold&lt;\/b&gt;/)
   assert.match(html, /&lt;!-- unclosed/)
 })
+
+// @covers file-viewer: Markdown preview hides HTML comments
+test('a multi-line comment followed by text, and two comments on a line, hide cleanly', () => {
+  const html = render('/repo', '<!--\npara1\n\npara2\n--> visible\n\n<!-- a --> <!-- b -->\n\nAfter.\n', '/repo')
+  assert.doesNotMatch(html, /para1|para2|&lt;!|–/)
+  assert.match(html, /<p>visible<\/p>/)
+  assert.match(html, /<p>After\.<\/p>/)
+  assert.doesNotMatch(html, /<p>\s*<\/p>/)
+})

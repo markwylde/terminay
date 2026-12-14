@@ -132,3 +132,69 @@ test('HTML tags MDX accepts keep their rich JSX editing', async () => {
 	);
 	assert.equal(run('a <kbd>Ctrl</kbd> b\n').trimEnd(), 'a <kbd>Ctrl</kbd> b');
 });
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('a comment straight after a tag keeps its block as raw markup', async () => {
+	const run = await load();
+	for (const markdown of [
+		'<p align="center"><!-- logo -->Hello</p>\n\nAfter.\n',
+		'<div align="center"><!-- badge --></div>\n',
+		'<a id="top"></a><!-- anchor -->\n',
+		'<img src="a.png" /><!-- comment -->\n',
+		'<p align="center">\n  <img src="a.png" /> <!-- logo -->\n</p>\n\n# Next\n',
+		'<p align="center"><!-- logo -->\n  <img src="a.png" />\n</p>\n\n# Next\n',
+	]) {
+		let saved;
+		assert.doesNotThrow(() => {
+			saved = run(markdown);
+		}, markdown);
+		assert.equal(saved.trimEnd(), markdown.trimEnd());
+	}
+	// A tag block without such markup stays rich JSX.
+	assert.equal(
+		run('<div align="center">\n\n**bold**\n\n</div>\n').trimEnd(),
+		'<div align="center">\n  **bold**\n</div>',
+	);
+});
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('a line starting with markup CommonMark rejects is kept as raw markup', async () => {
+	const run = await load();
+	for (const markdown of [
+		'<!- generated ->\n\nText.\n',
+		'<![if !IE]>\n\nText.\n',
+		'<! x\n\nText.\n',
+	]) {
+		let saved;
+		assert.doesNotThrow(() => {
+			saved = run(markdown);
+		}, markdown);
+		assert.equal(saved.trimEnd(), markdown.trimEnd());
+	}
+});
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('a comment inside formatting keeps the formatting around it', async () => {
+	const run = await load();
+	for (const markdown of [
+		'*a <!-- c --> b*\n',
+		'**bold <!-- c --> text**\n',
+		'~~gone <!-- c --> too~~\n',
+		'A <u>under <!-- c --> lined</u> B.\n',
+		'A <span>x<!-- c -->y</span> B.\n',
+	]) {
+		assert.equal(run(markdown).trimEnd(), markdown.trimEnd(), markdown);
+	}
+});
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('an unclosed opener in a paragraph does not stop later lines opening', async () => {
+	const run = await load();
+	for (const markdown of [
+		'Text <!-- never closed\n\nLater <br>\n',
+		'Text <!--> <br>\n',
+		'> ```php\n> <?php echo 1;\n> ```\n\nLater <br>\n',
+	]) {
+		assert.doesNotThrow(() => run(markdown), markdown);
+	}
+});

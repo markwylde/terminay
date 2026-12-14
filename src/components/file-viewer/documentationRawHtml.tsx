@@ -1,4 +1,11 @@
 import {
+	IS_BOLD,
+	IS_HIGHLIGHT,
+	IS_ITALIC,
+	IS_STRIKETHROUGH,
+	IS_SUBSCRIPT,
+	IS_SUPERSCRIPT,
+	IS_UNDERLINE,
 	addExportVisitor$,
 	addImportVisitor$,
 	addLexicalNode$,
@@ -8,6 +15,7 @@ import {
 	realmPlugin,
 } from '@mdxeditor/editor';
 import {
+	$isTextNode,
 	DecoratorNode,
 	type LexicalNode,
 	type NodeKey,
@@ -15,14 +23,13 @@ import {
 	type Spread,
 } from 'lexical';
 import type * as Mdast from 'mdast';
-import { htmlFlow, htmlText } from 'micromark-core-commonmark';
+import { blankLine, htmlFlow, htmlText } from 'micromark-core-commonmark';
 import type {
 	Code,
 	Construct,
+	Effects,
 	Extension,
 	State,
-	TokenizeContext,
-	Tokenizer,
 } from 'micromark-util-types';
 import type { ReactNode } from 'react';
 
@@ -65,30 +72,160 @@ const markupStart: Construct = {
 };
 
 /**
- * micromark skips a construct whose name `mdxMd()` disables, even when it is
- * attempted directly, so CommonMark's tokenizers run under names of our own.
- *
  * CommonMark's own HTML tokenizers already handle comments, declarations, CDATA
  * and processing instructions, multi-line blocks and the "rest of the closing
- * line" rule, and their tokens map to mdast `html` nodes. They are wrapped
- * rather than reused as they are because `mdxMd()` disables them by name.
+ * line" rule, and their tokens map to mdast `html` nodes. micromark skips a
+ * construct whose name `mdxMd()` disables, even when it is attempted directly,
+ * so they run under names of our own.
  */
-function onlyMarkup(inner: Construct): Tokenizer {
-	return function tokenize(this: TokenizeContext, effects, ok, nok) {
+const enabledHtmlFlow: Construct = { ...htmlFlow, name: 'terminayHtmlFlow' };
+const enabledHtmlText: Construct = { ...htmlText, name: 'terminayHtmlText' };
+
+const isLineEnding = (code: Code): boolean => code !== null && code < -2;
+const isAsciiAlpha = (code: Code): boolean =>
+	code !== null && ((code >= 65 && code <= 90) || (code >= 97 && code <= 122));
+
+/** A line ending followed by a blank line or the end of the document. */
+const blankLineAfter: Construct = {
+	partial: true,
+	tokenize(effects, ok, nok) {
+		return (code) => {
+			effects.enter('lineEnding');
+			effects.consume(code);
+			effects.exit('lineEnding');
+			return effects.attempt(blankLine, ok, nok);
+		};
+	},
+};
+
+/**
+ * Reads raw lines as one `html` node, exactly as written: to the end of the
+ * line, or with `untilBlankLine` to the next blank line or the end of the
+ * document.
+ */
+function rawLines(
+	effects: Effects,
+	ok: State,
+	untilBlankLine: boolean,
+): State {
+	return start;
+	function start(code: Code): State | undefined {
+		effects.enter('htmlFlow');
+		effects.enter('htmlFlowData');
+		return inside(code);
+	}
+	function inside(code: Code): State | undefined {
+		if (code === null || isLineEnding(code)) {
+			effects.exit('htmlFlowData');
+			if (code === null || !untilBlankLine) return end(code);
+			return effects.check(blankLineAfter, end, nextLine)(code);
+		}
+		effects.consume(code);
+		return inside;
+	}
+	function nextLine(code: Code): State | undefined {
+		effects.enter('lineEnding');
+		effects.consume(code);
+		effects.exit('lineEnding');
+		effects.enter('htmlFlowData');
+		return inside;
+	}
+	function end(code: Code): State | undefined {
+		effects.exit('htmlFlow');
+		return ok(code);
+	}
+}
+
+/**
+ * At the start of a line: `<!`/`<?` markup is read by CommonMark's HTML block
+ * tokenizer. When that rejects it (`<!- note ->`, `<![if !IE]>`), the line is
+ * kept as raw markup instead, because the JSX parser after this one would throw
+ * on it and fail the whole document.
+ */
+const rawHtmlFlow: Construct = {
+	name: 'terminayRawHtmlFlow',
+	concrete: true,
+	tokenize(effects, ok, nok) {
 		return (code) =>
 			effects.check(
 				markupStart,
-				(next) => inner.tokenize.call(this, effects, ok, nok)(next),
+				(next) =>
+					effects.attempt(
+						enabledHtmlFlow,
+						ok,
+						rawLines(effects, ok, false),
+					)(next),
 				nok,
 			)(code);
-	};
+	},
+};
+
+const VOID_ELEMENTS = new Set(
+	'area base br col embed hr img input link meta source track wbr'.split(' '),
+);
+
+/**
+ * How a line that starts with a tag reads to MDX: `undefined` when no `<!` or
+ * `<?` follows straight after a tag (MDX's JSX handles it), otherwise whether
+ * the line leaves an element open, in which case its block runs to the next
+ * blank line where its closing tag is.
+ */
+export function tagLineWithMarkup(line: string): { opens: boolean } | undefined {
+	if (!/>[ \t]*<[!?]/u.test(line)) return undefined;
+	let depth = 0;
+	const tags = line.replace(/<!--[\s\S]*?-->|<[!?][^>]*>/gu, '');
+	for (const [, closing, name, selfClosing] of tags.matchAll(
+		/<(\/?)([A-Za-z][\w.:-]*)(?:\s[^<>]*?)?(\/?)>/gu,
+	)) {
+		if (closing) depth -= 1;
+		else if (!selfClosing && !VOID_ELEMENTS.has(name.toLowerCase())) depth += 1;
+	}
+	return { opens: depth > 0 };
 }
 
-const rawHtmlFlow: Construct = {
-	name: 'terminayRawHtmlFlow',
-	tokenize: onlyMarkup(htmlFlow),
-	resolveTo: htmlFlow.resolveTo,
+/**
+ * MDX's JSX block parser reads tags that follow each other on a line without
+ * handing back to micromark, so a comment straight after a tag, such as
+ * `<p align="center"><!-- logo -->`, reaches its tag parser and throws. That
+ * line is kept as raw markup, and when it leaves an element open (a centred
+ * README badge block), so is the rest of its block up to the next blank line.
+ * Other HTML stays rich JSX.
+ */
+const rawHtmlTagBlock: Construct = {
+	name: 'terminayRawHtmlTagBlock',
 	concrete: true,
+	tokenize(effects, ok, nok) {
+		let line = '';
+		let read: { opens: boolean } | undefined;
+		const probe: Construct = {
+			partial: true,
+			tokenize(probeEffects, probeOk, probeNok) {
+				return start;
+				function start(code: Code): State | undefined {
+					probeEffects.enter('htmlFlowData');
+					return scan(code);
+				}
+				function scan(code: Code): State | undefined {
+					if (code === null || isLineEnding(code)) {
+						probeEffects.exit('htmlFlowData');
+						read = isAsciiAlpha(line.codePointAt(1) ?? null)
+							? tagLineWithMarkup(line)
+							: undefined;
+						return read === undefined ? probeNok(code) : probeOk(code);
+					}
+					line += code === -2 ? '\t' : String.fromCodePoint(code < 0 ? 32 : code);
+					probeEffects.consume(code);
+					return scan;
+				}
+			},
+		};
+		return (code) =>
+			effects.check(
+				probe,
+				(next) => rawLines(effects, ok, read?.opens === true)(next),
+				nok,
+			)(code);
+	},
 };
 
 /**
@@ -96,8 +233,6 @@ const rawHtmlFlow: Construct = {
  * `<!--`, `a <! b`) is plain text in CommonMark. Left alone it would reach the
  * JSX parser and fail the document, so the `<` is kept as text here instead.
  */
-const enabledHtmlText: Construct = { ...htmlText, name: 'terminayHtmlText' };
-
 const rawHtmlText: Construct = {
 	name: 'terminayRawHtmlText',
 	tokenize(effects, ok, nok) {
@@ -121,13 +256,9 @@ const rawHtmlText: Construct = {
  * earlier one's, so registered after `jsxPlugin` these run ahead of MDX's JSX.
  */
 export const rawHtmlSyntax: Extension = {
-	flow: { [lessThan]: [rawHtmlFlow] },
+	flow: { [lessThan]: [rawHtmlFlow, rawHtmlTagBlock] },
 	text: { [lessThan]: [rawHtmlText] },
 };
-
-/** `htmlFlow` keeps up to three columns of indentation in the node's value. */
-export const isRawHtmlMarkup = (value: string): boolean =>
-	/^[ \t]*<[!?]/u.test(value);
 
 type SerializedRawHtmlNode = Spread<
 	{ markup: string; inline: boolean },
@@ -218,10 +349,15 @@ const phrasingParents = new Set([
 	'link',
 	'linkReference',
 	'tableCell',
+	'highlight',
+	'mdxJsxTextElement',
+	'textDirective',
 ]);
 
 const rawHtmlImportVisitor: MdastImportVisitor<Mdast.Html> = {
-	testNode: (node) => node.type === 'html' && isRawHtmlMarkup(node.value),
+	// MDX disables CommonMark's HTML, so every `html` node is one this plugin's
+	// constructs produced.
+	testNode: 'html',
 	visitNode({ mdastNode, mdastParent, actions }) {
 		actions.addAndStepInto(
 			$createRawHtmlNode(
@@ -236,12 +372,79 @@ const rawHtmlImportVisitor: MdastImportVisitor<Mdast.Html> = {
 const rawHtmlExportVisitor: LexicalExportVisitor<RawHtmlNode, Mdast.Html> = {
 	testLexicalNode: $isRawHtmlNode,
 	visitLexicalNode({ lexicalNode, mdastParent, actions }) {
-		actions.appendToParent(mdastParent, {
+		actions.appendToParent(formattedParent(lexicalNode, mdastParent), {
 			type: 'html',
 			value: lexicalNode.getMarkup(),
 		});
 	},
 };
+
+type Phrasing = Mdast.Parent & { name?: string; attributes?: unknown[] };
+
+/** The format containers MDXEditor's text export opens, in its order. */
+const formatContainers: ReadonlyArray<{
+	format: number;
+	matches: (node: Phrasing) => boolean;
+}> = [
+	...(
+		[
+			[IS_UNDERLINE, 'u'],
+			[IS_SUPERSCRIPT, 'sup'],
+			[IS_SUBSCRIPT, 'sub'],
+		] as const
+	).map(([format, name]) => ({
+		format,
+		matches: (node: Phrasing) =>
+			node.type === 'mdxJsxTextElement' &&
+			node.name === name &&
+			node.attributes?.length === 0,
+	})),
+	...(
+		[
+			[IS_ITALIC, 'emphasis'],
+			[IS_BOLD, 'strong'],
+			[IS_STRIKETHROUGH, 'delete'],
+			[IS_HIGHLIGHT, 'highlight'],
+		] as const
+	).map(([format, type]) => ({
+		format,
+		matches: (node: Phrasing) => node.type === type,
+	})),
+];
+
+/**
+ * Lexical keeps bold, italic and the like as flags on text nodes, and
+ * MDXEditor's text export continues a format only while the parent's last
+ * child is that format's container. Markup between two runs that share a
+ * format goes inside the open container, so `*a <!-- c --> b*` is saved as it
+ * was read instead of as `*a* <!-- c --> *b*`.
+ */
+function formattedParent(
+	node: RawHtmlNode,
+	mdastParent: Mdast.Parent,
+): Mdast.Parent {
+	const before = node.getPreviousSibling();
+	const after = node.getNextSibling();
+	if (!$isTextNode(before) || !$isTextNode(after)) return mdastParent;
+	if (before.getStyle() !== '' || after.getStyle() !== '') return mdastParent;
+	const shared = before.getFormat() & after.getFormat();
+	let parent = mdastParent;
+	let continued = 0;
+	for (;;) {
+		const last = parent.children.at(-1) as Phrasing | undefined;
+		const container =
+			last &&
+			formatContainers.find(
+				(candidate) =>
+					shared & candidate.format &&
+					!(continued & candidate.format) &&
+					candidate.matches(last),
+			);
+		if (!last || !container) return parent;
+		continued |= container.format;
+		parent = last;
+	}
+}
 
 export const rawHtmlPlugin = realmPlugin({
 	init(realm) {

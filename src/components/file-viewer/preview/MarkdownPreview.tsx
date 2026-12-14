@@ -77,6 +77,7 @@ function highlightCode(code: string, language: string): string {
 }
 
 const HTML_COMMENT = /^<!--(?:-?>|[\s\S]*?-->)/
+const HTML_COMMENTS = /<!--(?:-?>|[\s\S]*?-->)/g
 
 /**
  * A browser, and GitHub, render an HTML comment as nothing. With `html: false`
@@ -96,17 +97,29 @@ function htmlCommentPlugin(md: MarkdownItInstance) {
       let line = startLine
       while (line < endLine - 1 && state.eMarks[line] < end) line += 1
       if (state.eMarks[line] < end) return false
-      // Text after the close on its line belongs to a paragraph, where the
-      // inline rule hides the comment and keeps the text.
-      if (state.src.slice(end, state.eMarks[line]).trim() !== '') return false
-      if (!silent) state.line = line + 1
+      const rest = state.src.slice(end, state.eMarks[line])
+      const onlyComments = rest.replace(HTML_COMMENTS, '').trim() === ''
+      // Text after a one-line comment is a paragraph, where the inline rule
+      // hides the comment and keeps the text.
+      if (!onlyComments && line === startLine) return false
+      if (silent) return true
+      if (onlyComments) {
+        state.line = line + 1
+        return true
+      }
+      // Text after a multi-line comment starts its closing line again from
+      // there, so it renders.
+      state.bMarks[line] = end
+      state.tShift[line] = rest.length - rest.trimStart().length
+      state.sCount[line] = state.blkIndent
+      state.line = line
       return true
     },
     { alt: ['paragraph', 'reference', 'blockquote'] },
   )
   md.inline.ruler.before('html_inline', 'html_comment', (state) => {
-    if (state.src.charCodeAt(state.pos) !== 0x3c) return false
-    const comment = HTML_COMMENT.exec(state.src.slice(state.pos))
+    if (!state.src.startsWith('<!--', state.pos)) return false
+    const comment = HTML_COMMENT.exec(state.src.slice(state.pos, state.posMax))
     if (!comment) return false
     state.pos += comment[0].length
     return true

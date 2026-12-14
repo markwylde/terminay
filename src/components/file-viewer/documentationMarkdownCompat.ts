@@ -44,10 +44,10 @@ const MARKUP_CLOSE = {
 type MarkupOpen = keyof typeof MARKUP_CLOSE;
 // One left-to-right pass, so whichever of a code span or markup starts first
 // wins, as it does for the CommonMark parser: `` `<!--` `` is code, and a
-// backtick inside a comment is comment text. An unclosed opener runs to the
-// end of the line and is carried to the next.
+// backtick inside a comment is comment text. `<!-->` and `<!--->` are whole
+// comments, as CommonMark reads them.
 const OPAQUE =
-	/(`+)[^`]*?\1|<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<![A-Za-z][^>]*>/gu;
+	/(`+)[^`]*?\1|<!--(?:-?>|[\s\S]*?(?:-->|$))|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<![A-Za-z][^>]*>/gu;
 
 function openMarkup(part: string): MarkupOpen | undefined {
 	for (const open of Object.keys(MARKUP_CLOSE) as MarkupOpen[])
@@ -72,13 +72,29 @@ export function prepareMarkdownForMdx(markdown: string): string {
 		return markdown;
 	let fence: string | undefined;
 	let markup: MarkupOpen | undefined;
-	const rewriteLine = (line: string): string => {
+	// An unclosed opener that starts a line (after at most three spaces) opens
+	// an HTML block that runs to its closer, so it is carried to later lines.
+	// Anywhere else CommonMark reads it as text, so only the opener itself is
+	// left alone and the rest of the line is rewritten as usual.
+	const rewriteLine = (line: string, lineStart: boolean): string => {
 		let output = '';
 		let last = 0;
-		for (const match of line.matchAll(OPAQUE)) {
-			output += rewriteProse(line.slice(last, match.index)) + match[0];
-			last = match.index + match[0].length;
-			markup = openMarkup(match[0]);
+		OPAQUE.lastIndex = 0;
+		for (
+			let match = OPAQUE.exec(line);
+			match !== null;
+			match = OPAQUE.exec(line)
+		) {
+			let opaque = match[0];
+			const open = openMarkup(opaque);
+			if (open !== undefined) {
+				if (lineStart && /^ {0,3}$/u.test(line.slice(0, match.index)))
+					markup = open;
+				else opaque = open;
+			}
+			output += rewriteProse(line.slice(last, match.index)) + opaque;
+			last = match.index + opaque.length;
+			OPAQUE.lastIndex = last;
 		}
 		return output + rewriteProse(line.slice(last));
 	};
@@ -91,7 +107,7 @@ export function prepareMarkdownForMdx(markdown: string): string {
 				if (close === -1) return line;
 				markup = undefined;
 				const end = close + closer.length;
-				return line.slice(0, end) + rewriteLine(line.slice(end));
+				return line.slice(0, end) + rewriteLine(line.slice(end), false);
 			}
 			const marker = FENCE.exec(line)?.[1];
 			if (fence !== undefined) {
@@ -108,7 +124,7 @@ export function prepareMarkdownForMdx(markdown: string): string {
 				fence = marker;
 				return line;
 			}
-			return rewriteLine(line);
+			return rewriteLine(line, true);
 		})
 		.join('\n');
 }

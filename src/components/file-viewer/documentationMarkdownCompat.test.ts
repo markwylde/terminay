@@ -87,3 +87,30 @@ test('a comment opener inside code does not hide what follows', () => {
 		'Use `<!--` here.\n<br />',
 	);
 });
+
+test('an unclosed opener inside a paragraph does not hide later lines', () => {
+	assert.equal(
+		prepareMarkdownForMdx('Text <!-- never closed\n\nLater <br>'),
+		'Text <!-- never closed\n\nLater <br />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('the <? operator <br>\n\n<img src="a.png">'),
+		'the <? operator <br />\n\n<img src="a.png" />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('> ```php\n> <?php echo 1;\n> ```\n\nLater <br>'),
+		'> ```php\n> <?php echo 1;\n> ```\n\nLater <br />',
+	);
+});
+
+test('an unclosed opener that starts a line runs to its closer', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<!--\n<br>\n\n<br>\n-->\n<br>'),
+		'<!--\n<br>\n\n<br>\n-->\n<br />',
+	);
+});
+
+test('empty comments close where CommonMark closes them', () => {
+	assert.equal(prepareMarkdownForMdx('Text <!--> <br>'), 'Text <!--> <br />');
+	assert.equal(prepareMarkdownForMdx('<!---> <br>'), '<!---> <br />');
+});
