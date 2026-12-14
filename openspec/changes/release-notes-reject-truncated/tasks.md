@@ -1,7 +1,7 @@
 ## 1. Reproduce the truncation
 
 - [x] 1.1 Add a `release notes reject a truncated reply instead of publishing it` test to `scripts/release-notes-openrouter.test.mjs` whose mock reply has `finish_reason: 'length'` and still contains `##`/`###` headings. Verified by running `node --test --test-force-exit --test-timeout=120000 scripts/release-notes-openrouter.test.mjs` on the unchanged generator and seeing it fail with `Missing expected rejection`.
-- [ ] 1.2 Record the failing command and output for the pull request's "Reproduction" section. Verified by that command, output and result appearing in the pull-request description.
+- [x] 1.2 Record the failing command and output for the pull request's "Reproduction" section. Verified by that command, output and result appearing in the pull-request description.
 
 ## 2. Reject unfinished replies
 
@@ -20,6 +20,6 @@
 
 - [x] 4.1 Run `npm run test:release-config`, `node scripts/spec-coverage.mjs` and `openspec validate --all`. Verified by all three exiting clean.
 - [ ] 4.2 Open the pull request and read back the Gitea Actions statuses on the head SHA, fixing any failure until every status is `success` or `skipped`. Verified by the reported final status list.
-- [ ] 4.3 Note in the pull request that the published v6.15.0 GitHub release body still needs a manual repair. Verified by the pull-request description containing that note.
+- [x] 4.3 Note in the pull request that the published v6.15.0 GitHub release body still needs a manual repair. Verified by the pull-request description containing that note.
 
 Archiving the change into `openspec/changes/archive/` is a separate post-merge pull request, as the repository's workflow requires; it is not a task here.
