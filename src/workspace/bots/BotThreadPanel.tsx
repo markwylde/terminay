@@ -479,10 +479,10 @@ export function BotThreadPanel({
 				{/* One header row on the rulers, its Close under the bot menu (rules 3, 15). */}
 				<PageHeader
 					title={
-						<>
-							Thread
-							<span className="bots-thread__name">{bot.name}</span>
-						</>
+						<span className="bots-thread__title">
+							<span>Thread</span>{' '}
+							<span className="bots-thread__name tds-cut">{bot.name}</span>
+						</span>
 					}
 					actions={
 						<IconButton

@@ -2565,8 +2565,17 @@
 .bots-thread__head {
 	flex: none;
 }
+/* The name, not "Thread", gives way, and its ellipsis is in its own quiet style. */
+.bots-thread__title {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+}
+.bots-thread__title > :first-child {
+	flex: none;
+}
 .bots-thread__name {
-	margin-left: 8px;
 	color: var(--tds-second);
 	font-size: var(--tds-size-body);
 	font-weight: 400;

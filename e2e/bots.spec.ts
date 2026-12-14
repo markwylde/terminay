@@ -2584,15 +2584,15 @@ test.describe('Home: Bots', () => {
 		expect.soft(x.glyph, report).toBeCloseTo(cog.glyph, 0);
 		expect.soft(x.hit, report).toBeCloseTo(cog.hit, 0);
 		// The header is one 48px row (rule 15), the X centred in it.
-		expect.soft(row.height, report).toBeLessThanOrEqual(48.5);
+		expect.soft(row.height, report).toBeCloseTo(48, 0);
 		expect
 			.soft(Math.abs(x.centreY - (row.top + row.height / 2 - 0.5)), report)
 			.toBeLessThanOrEqual(1);
 
 		// It says Thread and the bot's name, and Close is its only action.
-		await expect(head.locator('.tds-hd-title')).toHaveText(
-			/^Thread\s*Plover$/,
-		);
+		await expect(
+			head.getByRole('heading', { name: 'Thread Plover', exact: true }),
+		).toBeVisible();
 		await expect(head.locator('.tds-hd-actions > *')).toHaveCount(1);
 
 		// Title and messages start on the panel's left ruler, inside its divider.
@@ -2601,13 +2601,16 @@ test.describe('Home: Bots', () => {
 				const box = element.getBoundingClientRect();
 				const inner =
 					box.left + parseFloat(getComputedStyle(element).borderLeftWidth);
-				const title = element.querySelector('.tds-hd-title') as HTMLElement;
-				const titleBox = title.getBoundingClientRect();
+				const heading = element.querySelector('.tds-hd-title') as HTMLElement;
+				const titleBox = heading.getBoundingClientRect();
+				const name = element.querySelector('.bots-thread__name') as HTMLElement;
 				const avatar = element.querySelector(
 					'.bots-thread__root .bots-msg > :first-child',
 				);
 				const words = document.createRange();
-				words.selectNodeContents(title.firstChild as Node);
+				words.selectNodeContents(
+					element.querySelector('.bots-thread__title > :first-child') as Node,
+				);
 				const close = element.querySelector(
 					'[data-terminay-bot-thread-close]',
 				) as HTMLElement;
@@ -2623,7 +2626,9 @@ test.describe('Home: Bots', () => {
 					avatar: avatar ? avatar.getBoundingClientRect().left - inner : null,
 					right: box.right - (glyph.right - end),
 					threadWhole: words.getBoundingClientRect().right <= titleBox.right + 0.5,
-					cut: title.scrollWidth > title.clientWidth,
+					cut:
+						name.scrollWidth > name.clientWidth &&
+						getComputedStyle(name).textOverflow === 'ellipsis',
 					closeShown:
 						closeBox.right <= box.right + 0.5 &&
 						closeBox.left >= titleBox.right - 0.5,
@@ -2671,7 +2676,8 @@ test.describe('Home: Bots', () => {
 			})
 			.toEqual([true, true, true, true]);
 		const slim = await rulers(longThread);
-		expect.soft(slim.height, JSON.stringify(slim)).toBeLessThanOrEqual(48.5);
+		expect.soft(slim.height, JSON.stringify(slim)).toBeCloseTo(48, 0);
+		expect.soft(slim.right, JSON.stringify(slim)).toBeCloseTo(24, 0);
 		await long.screenshot({
 			path: testInfo.outputPath('bot-thread-header-long-name.png'),
 			animations: 'disabled',
@@ -2686,14 +2692,24 @@ test.describe('Home: Bots', () => {
 		await expect
 			.poll(async () => {
 				const now = await rulers(longThread);
+				const covers = await long.evaluate((tab) => {
+					const panel = tab.querySelector(
+						'[data-terminay-bot-thread]',
+					) as HTMLElement;
+					const a = tab.getBoundingClientRect();
+					const b = panel.getBoundingClientRect();
+					return Math.abs(a.left - b.left) < 1 && Math.abs(a.right - b.right) < 1;
+				});
 				return [
 					Math.round(now.title),
+					Math.round(now.avatar ?? 0),
 					Math.round(now.right),
 					now.oneRow,
 					now.closeShown,
+					covers,
 				];
 			})
-			.toEqual([16, 16, true, true]);
+			.toEqual([16, 16, 16, true, true, true]);
 		await long.screenshot({
 			path: testInfo.outputPath('bot-thread-header-390.png'),
 			animations: 'disabled',
