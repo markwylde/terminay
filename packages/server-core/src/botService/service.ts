@@ -3225,34 +3225,35 @@ export class BotService extends EventEmitter {
 	/**
 	 * Confirm one bot's startup cleanup: end the session process groups left
 	 * in its container and clear its earlier cleanup block. `running` says
-	 * whether its managed container is running. Throws, after logging, when
-	 * the engine cannot confirm it; the bot then stays unconfirmed.
+	 * whether its managed container is running. Throws when the engine cannot
+	 * confirm it; the bot then stays unconfirmed.
 	 */
 	private async cleanStartup(
 		driver: EngineDriver,
-		bot: BotProfile,
+		botId: string,
 		running: boolean,
 	): Promise<void> {
-		try {
-			if (running)
-				await driver.exec(
-					`terminay-bot-${bot.id}`,
-					['terminay-run', '--kill-all'],
-					{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
-				);
-		} catch (error) {
-			console.error(
-				`[terminay] bot startup cleanup failed: bot=${bot.id}:`,
-				error instanceof Error ? error.message : error,
+		if (running)
+			await driver.exec(
+				`terminay-bot-${botId}`,
+				['terminay-run', '--kill-all'],
+				{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
 			);
-			throw error;
-		}
-		// A bot deleted while its exec ran keeps no state.
-		if (!this.bots.list().some((b) => b.id === bot.id)) return;
-		this.hooks.activity(bot.id, 0, 0, 0);
-		this.queue.unblock(bot.id, true);
-		if (bot.enabled === false) this.queue.pause(bot.id);
-		this.startupUncleaned.delete(bot.id);
+		// Read after the exec: the bot may have been disabled or deleted while
+		// it ran. A deleted bot keeps no state.
+		const bot = this.bots.list().find((b) => b.id === botId);
+		if (!bot) return;
+		this.hooks.activity(botId, 0, 0, 0);
+		this.queue.unblock(botId, true);
+		if (bot.enabled === false) this.queue.pause(botId);
+		this.startupUncleaned.delete(botId);
+	}
+	/** Startup cleanup is logged once, by whoever attempted it. */
+	private logStartupCleanup(botId: string, error: unknown): void {
+		console.error(
+			`[terminay] bot startup cleanup failed: bot=${botId}:`,
+			error instanceof Error ? error.message : error,
+		);
 	}
 	/**
 	 * Retry one bot's unconfirmed startup cleanup, reading its container live
@@ -3264,15 +3265,16 @@ export class BotService extends EventEmitter {
 		const work = (async () => {
 			try {
 				const { driver, running } = await this.cleanupTarget(botId);
-				await this.cleanStartup(driver, this.bots.get(botId), running);
+				await this.cleanStartup(driver, botId, running);
 			} catch (error) {
-				console.error(
-					`[terminay] bot startup cleanup retry failed: bot=${botId}:`,
-					error instanceof Error ? error.message : error,
-				);
+				this.logStartupCleanup(botId, error);
 				return;
 			}
-			if (!this.shuttingDown && this.bots.list().some((b) => b.id === botId))
+			if (
+				this.initialized &&
+				!this.shuttingDown &&
+				this.bots.list().some((b) => b.id === botId)
+			)
 				void this.failureFollowUps.reconcile([botId]);
 		})().finally(() => this.startupRetries.delete(botId));
 		this.startupRetries.set(botId, work);
@@ -3285,6 +3287,9 @@ export class BotService extends EventEmitter {
 	 * never un-confirms one.
 	 */
 	private async reconcileNow(full: boolean): Promise<void> {
+		// A per-bot retry finishing mid-pass must not confirm a bot this full
+		// pass has just marked, nor overlap its sweep.
+		if (full) await Promise.allSettled([...this.startupRetries.values()]);
 		for (const bot of this.bots.list()) this.register(bot);
 		this.initialized = false;
 		let driver: EngineDriver | undefined;
@@ -3354,18 +3359,26 @@ export class BotService extends EventEmitter {
 			const engine = driver;
 			// Concurrently, so one container's slow exec delays no other bot. A
 			// failure refuses only that bot; its own next message or firing
-			// retries it (retryStartupCleanup).
+			// retries it (retryStartupCleanup). At startup the environment has
+			// just read each container; a later retry reads it live and fails
+			// closed, as a per-bot retry does.
 			await Promise.allSettled(
 				this.bots
 					.list()
 					.filter((bot) => this.startupUncleaned.has(bot.id))
-					.map((bot) =>
-						this.cleanStartup(
-							engine,
-							bot,
-							this.hooks.environment.state(bot.id) === 'running',
-						),
-					),
+					.map(async (bot) => {
+						try {
+							const target = full
+								? {
+										driver: engine,
+										running: this.hooks.environment.state(bot.id) === 'running',
+									}
+								: await this.cleanupTarget(bot.id);
+							await this.cleanStartup(target.driver, bot.id, target.running);
+						} catch (error) {
+							this.logStartupCleanup(bot.id, error);
+						}
+					}),
 			);
 			try {
 				await this.hooks.removeHelpers();
