@@ -5,7 +5,10 @@ import {
 	Component,
 	type ErrorInfo,
 	type MutableRefObject,
+	type KeyboardEvent as ReactKeyboardEvent,
+	type PointerEvent as ReactPointerEvent,
 	type ReactNode,
+	type SyntheticEvent as ReactSyntheticEvent,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -20,7 +23,13 @@ import {
 	type DocumentationAutosaveRevision,
 	type DocumentationAutosaveSession,
 } from './DocumentationAutosaveController';
-import { createDocumentationEditorChanges } from './documentationEditorChanges';
+import {
+	createDocumentationEditorChanges,
+	type GestureTarget,
+	isEditingKey,
+	isEditingPointerTarget,
+	isInEditingRegion,
+} from './documentationEditorChanges';
 import {
 	createDocumentationEditorPlugins,
 	documentationLexicalTheme,
@@ -173,15 +182,18 @@ function DocumentationEditorSurface({
 			diskRevision,
 		);
 	const handleChange = useCallback(
-		(next: string, initial: boolean) => {
+		(next: string) => {
 			// Opening a document is not editing it. The editor reports the
 			// normalized form of what it just parsed — soft line breaks collapsed
 			// to the spaces they stand for, and whatever else its serializer spells
-			// differently — and taking that as an edit would mark a file dirty and
-			// rewrite it on disk for having been read. A change of views can
-			// respell the document the same way. Neither is saved; every edit is,
-			// however soon after a change of views it is made.
-			const edit = changes.reported(next, initial);
+			// differently — and keeps respelling it on its own afterwards, linking
+			// URLs and writing code blocks back. Taking any of that as an edit
+			// would mark a file dirty and rewrite it on disk for having been read,
+			// so nothing is saved until the user makes an editing gesture. A change
+			// of views can respell the document the same way; that is not saved
+			// either, and every edit is, however soon after a change of views it
+			// is made.
+			const edit = changes.reported(next);
 			if (edit === undefined) return;
 			onChange(edit);
 			autosaveRef.current?.changed(edit, false);
@@ -191,6 +203,41 @@ function DocumentationEditorSurface({
 	const flush = useCallback(() => {
 		void autosaveRef.current?.flush();
 	}, []);
+	// Editing gestures are read in the capture phase, before the editor acts on
+	// them. React delivers these through portals, and MDXEditor renders its
+	// menus and dialogs into a container on document.body, outside this root.
+	const onEditingKey = useCallback(
+		(event: ReactKeyboardEvent) => {
+			if (isEditingKey(event, gestureTarget(event.target))) changes.edited();
+		},
+		[changes],
+	);
+	const onEditingPointer = useCallback(
+		(event: ReactPointerEvent) => {
+			if (isEditingPointerTarget(gestureTarget(event.target)))
+				changes.edited();
+		},
+		[changes],
+	);
+	const onEditingInput = useCallback(
+		(event: ReactSyntheticEvent) => {
+			if (isInEditingRegion(gestureTarget(event.target))) changes.edited();
+		},
+		[changes],
+	);
+	useEffect(() => {
+		// React's onBeforeInput is not the native event; text changed without
+		// a key (spell-check, the context menu's Delete, dictation) is only seen
+		// natively. It happens in the editor surfaces under this root.
+		const root = rootRef.current;
+		if (!root) return;
+		const listener = (event: Event) => {
+			if (isInEditingRegion(gestureTarget(event.target))) changes.edited();
+		};
+		root.addEventListener('beforeinput', listener, { capture: true });
+		return () =>
+			root.removeEventListener('beforeinput', listener, { capture: true });
+	}, [changes]);
 	useEffect(() => {
 		if (markdown === changes.current()) return;
 		changes.loaded(markdown);
@@ -418,6 +465,11 @@ function DocumentationEditorSurface({
 				if (isViewToggle(event.target)) changes.viewChangeStarted();
 			}}
 			onClick={changes.viewChangeEnded}
+			onKeyDownCapture={onEditingKey}
+			onPointerDownCapture={onEditingPointer}
+			onPasteCapture={onEditingInput}
+			onCutCapture={onEditingInput}
+			onDropCapture={onEditingInput}
 		>
 			{status || message ? (
 				<div className="documentation-editor__status" aria-live="polite">
@@ -480,6 +532,10 @@ function DocumentationEditorSurface({
 			) : null}
 		</div>
 	);
+}
+
+function gestureTarget(target: EventTarget | null): GestureTarget | null {
+	return target instanceof Element ? (target as Element & GestureTarget) : null;
 }
 
 const viewToggleLabels = new Set(['Rich text', 'Source mode', 'Diff mode']);
