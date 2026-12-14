@@ -395,3 +395,43 @@ test('a file with no server capabilities and no known mtime is still shown as HE
 	assert.equal(shown.viewerCapabilities.previewKind, 'hex');
 	assert.equal(presentFileInfo(bare, undecodableTextRecord(bare)).isBinary, false);
 });
+
+// @covers file-viewer: Idle file sessions do not limit saves
+test('a Text save that fails with an error leaves no draft in the server session', async () => {
+	const file = `${PROJECT_ROOT}/notes.txt`;
+	const server = inMemoryServer(ascii('before\n'));
+	const reloaded = [];
+	server.client.reloadSession = async (sessionId) => {
+		reloaded.push(sessionId);
+		return { ok: true, value: {} };
+	};
+	server.client.saveSession = async () => {
+		throw new Error('EACCES: permission denied');
+	};
+	await assert.rejects(
+		server.gateway.saveFile(file, { kind: 'text', text: 'after\n', byteOrderMark: false }),
+		/EACCES/,
+	);
+	assert.deepEqual(reloaded, ['session:notes.txt'], 'the failed draft was dropped from the server session');
+	assert.equal(hex(server.disk), hex(ascii('before\n')));
+});
+
+// @covers file-viewer: Idle file sessions do not limit saves
+test('a Text save whose session is evicted before its edit opens the file once more', async () => {
+	const file = `${PROJECT_ROOT}/notes.txt`;
+	const server = inMemoryServer(ascii('before\n'));
+	const editSession = server.client.editSession;
+	let opens = 0;
+	const openFile = server.client.openFile;
+	server.client.openFile = async (relativePath) => {
+		opens += 1;
+		return { ...(await openFile(relativePath)), sessionId: `session-${opens}` };
+	};
+	server.client.editSession = async (sessionId, text) => {
+		if (sessionId === 'session-1') throw Object.assign(new Error('requested file resource is unavailable'), { code: 'not_found' });
+		return editSession(sessionId, text);
+	};
+	await server.gateway.saveFile(file, { kind: 'text', text: 'after\n', byteOrderMark: false });
+	assert.equal(opens, 2);
+	assert.equal(hex(server.disk), hex(ascii('after\n')));
+});

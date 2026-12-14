@@ -507,6 +507,8 @@ export class ServerTerminalAuthority {
 		FileContentProjectContext
 	>();
 	private readonly fileSessionProjects = new Map<string, FileProjectContext>();
+	/** Server-owned file sessions; a released project's sessions end with it. */
+	private readonly fileSessionAdapter: ServerFileAdapter;
 	private readonly fileProjectRoots = new Map<string, string>();
 	/** Folder roots, folder-scoped file services, and the worktree reconciler. */
 	private readonly folders: ServerFolders;
@@ -777,6 +779,7 @@ export class ServerTerminalAuthority {
 			projects: this.fileSessionProjects,
 			folderScope: folders.session.resolve,
 		});
+		this.fileSessionAdapter = fileSessionAdapter;
 		const fileGitAdapter = new ServerFileGitAdapter({
 			projects: this.fileSessionProjects,
 			folderScope: folders.session.resolve,
@@ -1680,6 +1683,8 @@ export class ServerTerminalAuthority {
 		this.fileCatalogProjects.delete(projectId);
 		this.documentationProjects.delete(projectId);
 		this.fileContentProjects.delete(projectId);
+		// Its file sessions end with it (ADR-0205), before its context goes.
+		this.fileSessionAdapter.releaseProject(projectId);
 		this.fileSessionProjects.delete(projectId);
 		this.fileProjectRoots.delete(projectId);
 		this.folders.projectReleased(projectId);

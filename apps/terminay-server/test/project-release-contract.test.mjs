@@ -19,3 +19,9 @@ test("the standalone server releases its per-project records when a project clos
   for (const map of ["sessionProjects", "contentProjects", "catalogProjects", "documentationProjects", "mdxRuntimeProjects"])
     assert.match(release, new RegExp(`${map}\\.delete\\(projectId\\)`, "u"), `${map} is not released`);
 });
+
+// @covers server-owned-workspace-state: Closing a project releases its server-held resources
+test("the standalone server ends a closed project's file sessions before dropping its context", () => {
+  const release = source.match(/releaseProject: \(projectId\) => \{\n\t\t\tmdxRuntime\.disposeProject[\s\S]*?\n\t\t\},/u)?.[0] ?? "";
+  assert.match(release, /session\.releaseProject\(projectId\);[\s\S]*sessionProjects\.delete\(projectId\)/u);
+});

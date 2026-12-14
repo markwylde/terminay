@@ -1,6 +1,6 @@
 import type { IDockviewPanelProps } from 'dockview-react';
 import { Banner, Dark, EmptyState, Page, Placeholder } from '@terminay/design-system';
-import { LANGUAGE_CAPABILITY, TerminayClientFacade } from '@terminay/client-core';
+import { type FileViewerClient, LANGUAGE_CAPABILITY, TerminayClientFacade } from '@terminay/client-core';
 import {
 	type CSSProperties,
 	type MutableRefObject,
@@ -83,6 +83,7 @@ import { FileModeSwitcher } from './FileModeSwitcher';
 import { useFilePanelSaveRegistration } from './FilePanelSaveRegistry';
 import { normalizeFilePanelParams } from './filePanelParams';
 import { isDocumentPath, leaveDocumentView } from './openFilePresentation';
+import { isFileSessionGone } from '../../services/fileViewer/fileSessionGone';
 import {
 	projectRootFileServices,
 } from './projectRootFileServices';
@@ -888,14 +889,23 @@ function CanonicalFilePanel(
 		documentationSaveInFlightRef.current = true;
 		const relativePath = toProjectRelativePath(projectRoot, currentInfo.path);
 		try {
-			let session = documentationSessionRef.current;
-			if (session === undefined) {
-				const opened = await fileViewerClient.openFile(relativePath, terminalClientContext.projectId);
-				session = { sessionId: opened.sessionId, diskRevision: opened.metadata.diskRevision, draftRevision: opened.metadata.draftRevision };
-				documentationSessionRef.current = session;
-			}
+			const openSession = async () => {
+				const opened = await openDocumentationSession(fileViewerClient, relativePath, terminalClientContext.projectId);
+				documentationSessionRef.current = opened;
+				return opened;
+			};
+			let session = documentationSessionRef.current ?? (await openSession());
 			const text = draftBufferRef.current.getText();
-			const edited = mutationState(await fileViewerClient.editSession(session.sessionId, withByteOrderMark(text, textByteOrderMarkRef.current), session.draftRevision));
+			let edited: ReturnType<typeof mutationState>;
+			try {
+				edited = mutationState(await fileViewerClient.editSession(session.sessionId, withByteOrderMark(text, textByteOrderMarkRef.current), session.draftRevision));
+			} catch (error) {
+				// The server ended an idle session (ADR-0205): continue in a new one.
+				if (!isFileSessionGone(error)) throw error;
+				documentationSessionRef.current = undefined;
+				session = await openSession();
+				edited = mutationState(await fileViewerClient.editSession(session.sessionId, withByteOrderMark(text, textByteOrderMarkRef.current), session.draftRevision));
+			}
 			if (!edited.ok) throw new Error(edited.message);
 			session.draftRevision = edited.draftRevision;
 			session.diskRevision = edited.diskRevision;
@@ -978,26 +988,46 @@ function CanonicalFilePanel(
 				// is newer than `text` and must not be overwritten by it.
 				draftBufferRef.current.setText(text);
 				documentationSentTextRef.current = text;
-				let session = documentationSessionRef.current;
-				if (session === undefined) {
-					const opened = await fileViewerClient.openFile(
+				const openSession = async () => {
+					const opened = await openDocumentationSession(
+						fileViewerClient,
 						relativePath,
 						terminalClientContext.projectId,
 					);
-					session = {
-						sessionId: opened.sessionId,
-						diskRevision: opened.metadata.diskRevision,
-						draftRevision: opened.metadata.draftRevision,
-					};
-					documentationSessionRef.current = session;
+					documentationSessionRef.current = opened;
+					return opened;
+				};
+				let session = documentationSessionRef.current;
+				// The controller's revision belongs to the session it last used. A
+				// session opened here has no newer draft to protect, so the edit
+				// goes in at that session's own revision.
+				let revision = expectedDraftRevision;
+				if (session === undefined) {
+					session = await openSession();
+					revision = session.draftRevision;
 				}
-				const edited = mutationState(
-					await fileViewerClient.editSession(
-						session.sessionId,
-						withByteOrderMark(text, textByteOrderMarkRef.current),
-						expectedDraftRevision,
-					),
-				);
+				let edited: ReturnType<typeof mutationState>;
+				try {
+					edited = mutationState(
+						await fileViewerClient.editSession(
+							session.sessionId,
+							withByteOrderMark(text, textByteOrderMarkRef.current),
+							revision,
+						),
+					);
+				} catch (error) {
+					// The server ended an idle session (ADR-0205): continue in a new one.
+					if (!isFileSessionGone(error)) throw error;
+					documentationSessionRef.current = undefined;
+					session = await openSession();
+					edited = mutationState(
+						await fileViewerClient.editSession(
+							session.sessionId,
+							withByteOrderMark(text, textByteOrderMarkRef.current),
+							session.draftRevision,
+						),
+					);
+				}
 				if (!edited.ok) throw new Error(edited.message);
 				session.draftRevision = edited.draftRevision;
 				session.diskRevision = edited.diskRevision;
@@ -1727,9 +1757,14 @@ function CanonicalFilePanel(
 						keptLocalBaseRef.current = fileSaveBase(current) ?? null;
 						const documentSession = documentationSessionRef.current;
 						if (documentSession !== undefined) {
-							const kept = mutationState(
-								await fileViewerClient.keepLocalSession(documentSession.sessionId),
-							);
+							// A session the server ended holds no draft: nothing to keep.
+							const kept = await fileViewerClient
+								.keepLocalSession(documentSession.sessionId)
+								.then(mutationState, (error: unknown) => {
+									if (!isFileSessionGone(error)) throw error;
+									documentationSessionRef.current = undefined;
+									return ENDED_SESSION_STATE;
+								});
 							if (kept.ok) {
 								documentSession.diskRevision = kept.diskRevision;
 								documentSession.draftRevision = kept.draftRevision;
@@ -1747,9 +1782,14 @@ function CanonicalFilePanel(
 						keptLocalBaseRef.current = null;
 						const documentSession = documentationSessionRef.current;
 						if (documentSession !== undefined) {
-							const reloaded = mutationState(
-								await fileViewerClient.reloadSession(documentSession.sessionId),
-							);
+							// A session the server ended holds no draft: nothing to drop.
+							const reloaded = await fileViewerClient
+								.reloadSession(documentSession.sessionId)
+								.then(mutationState, (error: unknown) => {
+									if (!isFileSessionGone(error)) throw error;
+									documentationSessionRef.current = undefined;
+									return ENDED_SESSION_STATE;
+								});
 							if (reloaded.ok) {
 								documentSession.diskRevision = reloaded.diskRevision;
 								documentSession.draftRevision = reloaded.draftRevision;
@@ -2084,6 +2124,30 @@ function renderDocumentationSurface(
 	);
 }
 
+
+/** A conflict action on a session the server ended (ADR-0205) succeeds: it
+ * has no server draft to keep or drop. The next save opens a fresh session
+ * and edits at that session's own revision, so these revisions are only
+ * what the autosave controller adopts, and Reload still drops its pending
+ * text. */
+const ENDED_SESSION_STATE = { ok: true, diskRevision: 0, draftRevision: 0 } as const;
+const REOPENED_SESSION_HAS_DRAFT =
+	'This document has unsaved changes from another window. Reload it before saving here.';
+
+/**
+ * Open the file session a Documentation panel saves through. A session that
+ * already holds an unsaved draft belongs to another window's edits, and this
+ * panel never edits over them (ADR-0205).
+ */
+async function openDocumentationSession(
+	client: Pick<FileViewerClient, 'openFile'>,
+	relativePath: string,
+	projectId: string | undefined,
+): Promise<{ sessionId: string; diskRevision: number; draftRevision: number }> {
+	const opened = await client.openFile(relativePath, projectId);
+	if (opened.metadata.dirty) throw new Error(REOPENED_SESSION_HAS_DRAFT);
+	return { sessionId: opened.sessionId, diskRevision: opened.metadata.diskRevision, draftRevision: opened.metadata.draftRevision };
+}
 
 function mutationState(value: unknown): { readonly ok: true; readonly diskRevision: number; readonly draftRevision: number } | { readonly ok: false; readonly message: string; readonly changedOnDisk: boolean } {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('The file session returned an invalid save result.');

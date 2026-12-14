@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { readFileSync, statSync, watch as watchFileSystem } from 'node:fs';
 import {
 	lstat,
@@ -9,7 +8,6 @@ import {
 	rename,
 	rm,
 	stat,
-	writeFile,
 } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -1912,6 +1910,8 @@ function createDefaultProjectFileServices(
 		observations,
 		releaseProject: (projectId) => {
 			mdxRuntime.disposeProject(projectId);
+			// Its file sessions end with it (ADR-0205), before its context goes.
+			session.releaseProject(projectId);
 			sessionProjects.delete(projectId);
 			contentProjects.delete(projectId);
 			catalogProjects.delete(projectId);

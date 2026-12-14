@@ -183,6 +183,9 @@ export class ServerFileAdapter {
 	private readonly options: FileAdapterOptions;
 	private readonly sessions = new Map<string, SessionRecord>();
 	private readonly sessionsByPath = new Map<string, string>();
+	/** Releases per project, so an open that resolved across a release of
+	 * its project registers nothing (ADR-0205). */
+	private readonly projectReleases = new Map<string, number>();
 	private readonly maxSessions: number;
 	private readonly maxDraftBytes: number | undefined;
 	private readonly maxRangeBytes: number | undefined;
@@ -223,6 +226,7 @@ export class ServerFileAdapter {
 			'read',
 		);
 		const relativePath = normalizeRelative(request.path);
+		const releases = this.projectReleases.get(projectId) ?? 0;
 		// The project is authorized above. A folder only chooses which of the
 		// project's roots the file is opened in; the server resolves it.
 		const context =
@@ -232,6 +236,7 @@ export class ServerFileAdapter {
 		const canonicalPath = await context.resolver.resolve(relativePath, {
 			requireFile: true,
 		});
+		this.refuseReleased(projectId, releases);
 		const pathKey = `${projectId}\u0000${canonicalPath}`;
 		const existingId = this.sessionsByPath.get(pathKey);
 		if (existingId !== undefined) {
@@ -244,17 +249,17 @@ export class ServerFileAdapter {
 					existing,
 					existing.folderId === request.folderId ? context : undefined,
 				);
-				existing.openedAs.add(openedAsKey(request.folderId, relativePath));
-				return this.openResult(existing);
-			}
-			this.sessionsByPath.delete(pathKey);
+				this.refuseReleased(projectId, releases);
+				// Evicted while that check ran: never put an ended session back;
+				// open afresh below.
+				if (this.sessions.get(existing.sessionId) === existing) {
+					existing.openedAs.add(openedAsKey(request.folderId, relativePath));
+					this.touch(existing);
+					return this.openResult(existing);
+				}
+			} else if (this.sessionsByPath.get(pathKey) === existingId)
+				this.sessionsByPath.delete(pathKey);
 		}
-		if (this.sessions.size >= this.maxSessions)
-			throw new FileServiceError(
-				'draft_too_large',
-				'file session limit reached',
-				{ max: this.maxSessions },
-			);
 		const metadata =
 			context.storage.stat === undefined
 				? undefined
@@ -268,6 +273,18 @@ export class ServerFileAdapter {
 				? {}
 				: { maxRangeBytes: this.maxRangeBytes }),
 		};
+		this.refuseReleased(projectId, releases);
+		// Another open of the same file finished first: share its session.
+		const concurrent = this.sessions.get(this.sessionsByPath.get(pathKey) ?? '');
+		if (concurrent !== undefined) {
+			this.requireSession(authorization, concurrent, concurrent.sessionId);
+			concurrent.openedAs.add(openedAsKey(request.folderId, relativePath));
+			this.touch(concurrent);
+			return this.openResult(concurrent);
+		}
+		// The slot is taken only after the last await, so concurrent opens never
+		// overshoot the limit.
+		if (this.sessions.size >= this.maxSessions) this.evictIdleSession();
 		const session = new FileSession(
 			canonicalPath,
 			context.storage,
@@ -321,23 +338,25 @@ export class ServerFileAdapter {
 	): Promise<FileMutationResult<FileSessionState>> {
 		const record = this.authorizedSession(request, 'write');
 		await this.assertCanonical(record);
-		return record.session.applyDraft(request.bytes, {
-			expectedDraftRevision: request.expectedDraftRevision,
-		});
+		return endedAsMissing(
+			record.session.applyDraft(request.bytes, {
+				expectedDraftRevision: request.expectedDraftRevision,
+			}),
+		);
 	}
 
 	save(
 		request: FileSaveRequest,
 	): Promise<FileMutationResult<FileSessionState>> {
 		const record = this.authorizedSession(request, 'write');
-		return this.assertCanonical(record).then(() =>
-			record.session.save({
+		return this.assertCanonical(record).then(async () =>
+			endedAsMissing(await record.session.save({
 				expectedDiskRevision: request.expectedDiskRevision,
 				expectedDraftRevision: request.expectedDraftRevision,
 				...(request.expectedDiskState === undefined
 					? {}
 					: { expectedDiskState: request.expectedDiskState }),
-			}),
+			})),
 		);
 	}
 
@@ -350,8 +369,8 @@ export class ServerFileAdapter {
 			expectedDiskRevision: request.expectedDiskRevision,
 			expectedDraftRevision: request.expectedDraftRevision,
 		};
-		return this.assertCanonical(record).then(() =>
-			record.session.reload(options),
+		return this.assertCanonical(record).then(async () =>
+			endedAsMissing(await record.session.reload(options)),
 		);
 	}
 
@@ -360,7 +379,7 @@ export class ServerFileAdapter {
 	): Promise<FileMutationResult<FileSessionState>> {
 		const record = this.authorizedSession(request, 'write');
 		await this.assertCanonical(record);
-		return record.session.keepLocal();
+		return endedAsMissing(record.session.keepLocal());
 	}
 
 	async close(
@@ -413,6 +432,24 @@ export class ServerFileAdapter {
 				void record.session.refreshFromDisk().catch(() => undefined);
 			}
 		});
+	}
+
+	/**
+	 * End every file session of a released project, folder sessions and unsaved
+	 * drafts included (ADR-0205). A disposed session refuses every operation,
+	 * so a save still checking the disk writes nothing; one whose write is
+	 * already with storage completes.
+	 */
+	releaseProject(projectId: string): void {
+		this.projectReleases.set(
+			projectId,
+			(this.projectReleases.get(projectId) ?? 0) + 1,
+		);
+		for (const record of [...this.sessions.values()]) {
+			if (record.projectId !== projectId) continue;
+			record.session.dispose();
+			this.remove(record);
+		}
 	}
 
 	/** Client disconnects do not discard server-owned dirty drafts. */
@@ -550,6 +587,7 @@ export class ServerFileAdapter {
 			});
 		this.requireProject(request.authorization, record.projectId, required);
 		this.requireSession(request.authorization, record, request.sessionId);
+		this.touch(record);
 		return record;
 	}
 
@@ -624,11 +662,44 @@ export class ServerFileAdapter {
 		return generated;
 	}
 
+	/** The project was released while an open of it resolved: its context is
+	 * gone, so the open reads no further and registers nothing (ADR-0205). */
+	private refuseReleased(projectId: string, releasesAtStart: number): void {
+		if ((this.projectReleases.get(projectId) ?? 0) !== releasesAtStart)
+			throw new FileServiceError('path_missing', 'file project was released');
+	}
+
+	/** Keep the session map in use order: the oldest entry is the least
+	 * recently used session. */
+	private touch(record: SessionRecord): void {
+		this.sessions.delete(record.sessionId);
+		this.sessions.set(record.sessionId, record);
+	}
+
+	/**
+	 * Free one slot by ending the least recently used session without an
+	 * unsaved draft (ADR-0205). Only when every session holds a draft is the
+	 * open refused. A save in flight keeps its session dirty until it lands.
+	 */
+	private evictIdleSession(): void {
+		for (const record of this.sessions.values()) {
+			if (record.session.dirty) continue;
+			if (!record.session.close().ok) continue;
+			this.remove(record);
+			return;
+		}
+		throw new FileServiceError(
+			'draft_too_large',
+			'file session limit reached',
+			{ max: this.maxSessions },
+		);
+	}
+
 	private remove(record: SessionRecord): void {
 		this.sessions.delete(record.sessionId);
-		this.sessionsByPath.delete(
-			`${record.projectId}\u0000${record.canonicalPath}`,
-		);
+		const pathKey = `${record.projectId}\u0000${record.canonicalPath}`;
+		if (this.sessionsByPath.get(pathKey) === record.sessionId)
+			this.sessionsByPath.delete(pathKey);
 	}
 
 	private openRequest(request: QueryRequest): FileOpenRequest {
@@ -879,6 +950,19 @@ function serializeSave<T>(result: FileMutationResult<T>): JsonValue {
 	if (!result.ok && storageFailure(result.error)) throw result.error;
 	return serializeMutation(result);
 }
+/**
+ * A session the server ended while an operation on it was in flight (evicted
+ * or released, ADR-0205) is answered as an unknown session, so a client can
+ * tell it apart from a refused mutation and open the file again.
+ */
+function endedAsMissing(
+	result: FileMutationResult<FileSessionState>,
+): FileMutationResult<FileSessionState> {
+	if (!result.ok && result.error.code === 'session_closed')
+		throw new FileServiceError('path_missing', 'file session not found');
+	return result;
+}
+
 function invalidRequest(message: string): FileServiceError {
 	return new FileServiceError('invalid_path', message);
 }

@@ -9,6 +9,7 @@ import type {
   FileViewerGateway,
 } from '../../types/fileViewer'
 import { FileSaveConflictError, toGitFileDiff } from '../../types/fileViewer'
+import { isFileSessionGone } from './fileSessionGone'
 import { decodeFileText, type FileTextContent, withByteOrderMark } from './textEncoding'
 
 const MAX_READ_BYTES = 128 * 1024 * 1024
@@ -125,14 +126,31 @@ export function createServerFileGateway(options: Readonly<{
     },
     async saveFile(path: string, payload: FileSavePayload, base?: FileSaveBase): Promise<FileInfo> {
       if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
-      const session = await options.client.openFile(relative(path), options.projectId)
-      throwIfRefused(await options.client.editSession(session.sessionId, withByteOrderMark(payload.text, payload.byteOrderMark)))
-      const saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
-      if (isRefused(saved)) {
-        // The panel keeps the draft and sends it whole with the next save, so the
-        // shared server session drops it rather than holding a refused draft.
-        await options.client.reloadSession(session.sessionId).catch(() => undefined)
+      const draft = withByteOrderMark(payload.text, payload.byteOrderMark)
+      let session = await options.client.openFile(relative(path), options.projectId)
+      let edited: Awaited<ReturnType<typeof options.client.editSession>>
+      try {
+        edited = await options.client.editSession(session.sessionId, draft)
+      } catch (error) {
+        // A clean session can be evicted between its open and this edit
+        // (ADR-0205): open the file once more.
+        if (!isFileSessionGone(error)) throw error
+        session = await options.client.openFile(relative(path), options.projectId)
+        edited = await options.client.editSession(session.sessionId, draft)
       }
+      throwIfRefused(edited)
+      // The panel keeps the draft and sends it whole with the next save, so the
+      // shared server session drops a draft it could not save, refused or
+      // failed: a draft left there could never be evicted (ADR-0205).
+      const dropDraft = () => options.client.reloadSession(session.sessionId).catch(() => undefined)
+      let saved: Awaited<ReturnType<typeof options.client.saveSession>>
+      try {
+        saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
+      } catch (error) {
+        await dropDraft()
+        throw error
+      }
+      if (isRefused(saved)) await dropDraft()
       throwIfRefused(saved)
       return this.getFileInfo(path)
     },

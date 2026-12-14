@@ -327,6 +327,9 @@ export class FileSession {
 							offset + length,
 						);
 			if (bytes.byteLength > length) bytes = bytes.slice(0, length);
+			// Ended while the read was pending (ADR-0205): return nothing it read.
+			const stillOpen = this.ensureOpen();
+			if (!stillOpen.ok) throw stillOpen.error;
 			if (totalSize === undefined && this.storage.stat !== undefined) {
 				totalSize = (await this.storage.stat(this.canonicalPath, signal)).size;
 			}
@@ -436,6 +439,9 @@ export class FileSession {
 		let metadata: FileMetadata | undefined;
 		if (this.storage.stat !== undefined)
 			metadata = await this.storage.stat(this.canonicalPath);
+		// Closed or disposed while the stat was pending: stay closed (ADR-0205).
+		const stillOpen = this.ensureOpen();
+		if (!stillOpen.ok) return stillOpen;
 		this.diskBytes = undefined;
 		this.draftBytes = undefined;
 		this.sizeValue = undefined;
@@ -634,21 +640,29 @@ export class FileSession {
 			};
 		}
 		this.diskRevisionValue += 1;
-		this.diskBytes = bytes;
+		// A clean session keeps no file content (ADR-0205): the next read that
+		// needs the whole file reads the disk.
+		this.diskBytes = undefined;
 		this.sizeValue = bytes.byteLength;
 		this.clearHostMetadata();
 		// Record what this save left on disk, so neither the next save nor this
 		// save's own watch event counts it as an external change. The bytes have
-		// landed: a failed restat keeps the size and drops the rest.
+		// landed, so the save succeeded: a failed restat keeps the size and drops
+		// the rest, and a session disposed with its project meanwhile (ADR-0205)
+		// stays closed and reads its storage no more.
+		if (this.isClosed()) return { ok: true, value: this.snapshot() };
 		if (this.storage.stat !== undefined) {
 			try {
-				this.setDiskMetadata(await this.storage.stat(this.canonicalPath));
+				const written = await this.storage.stat(this.canonicalPath);
+				if (this.isClosed()) return { ok: true, value: this.snapshot() };
+				this.setDiskMetadata(written);
 			} catch {
 				// Only the size is known, so the next save that declares no base
 				// fails closed instead of trusting a same-size rewrite.
 				this.sizeValue = bytes.byteLength;
 				this.diskStateLost = true;
 			}
+			if (this.isClosed()) return { ok: true, value: this.snapshot() };
 		}
 		this.conflictValue = false;
 		this.baseDraftRevisionValue = savedDraftRevision;
@@ -749,6 +763,20 @@ export class FileSession {
 		this.diskBytes = undefined;
 		this.draftBytes = undefined;
 		return { ok: true, value: this.snapshot() };
+	}
+
+	/**
+	 * End the session even with an unsaved draft, which is discarded. Its
+	 * project was released (ADR-0205): an operation in flight sees the session
+	 * closed and starts no further storage access. A write already handed to
+	 * storage completes and is reported as saved.
+	 */
+	dispose(): void {
+		this.watchStateValue = 'closed';
+		this.dirtyValue = false;
+		this.conflictValue = false;
+		this.diskBytes = undefined;
+		this.draftBytes = undefined;
 	}
 
 	private ensureOpen(): FileMutationResult<FileSessionState> {
