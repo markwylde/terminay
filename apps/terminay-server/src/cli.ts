@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { readFileSync, statSync, watch as watchFileSystem } from 'node:fs';
 import {
 	lstat,
@@ -9,7 +8,6 @@ import {
 	rename,
 	rm,
 	stat,
-	writeFile,
 } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -22,13 +20,6 @@ import {
 	sessionIdFromOrigin,
 } from '@terminay/protocol';
 import {
-	detectServiceCgroup,
-	ownOomScore,
-	parseSessionsMemoryHigh,
-	prepareServiceCgroups,
-	SESSIONS_MEMORY_HIGH_ENV,
-	type SessionPlacement,
-	sessionPlacement,
 	AgentStatusService,
 	AiService,
 	APP_WINDOW_STORE_DIRECTORY_NAME,
@@ -40,23 +31,25 @@ import {
 	backgroundTerminalLimitMs,
 	CanonicalProjectPathResolver,
 	CONNECTION_METRICS_FILE,
+	calculateFolderSize,
 	createAutomationFileBackends,
 	createBotServerService,
+	createDictationCredentials,
 	createFilePushEnrolmentPersistence,
+	createFileServerUpgradeAttemptStore,
 	createJsonFileBackend,
-	calculateFolderSize,
 	createNodePtyFactory,
 	createNodeShellDiscoveryHost,
 	createProductionExtensionManagement,
 	createServerAiProviderAdapters,
 	createServerCoreComposition,
-	createTerminalPathGrantScopes,
-	TerminalPathGrantRegistry,
 	createSessionHolderPtyFactory,
+	createTerminalPathGrantScopes,
 	createWorkflowTemplateFileBackend,
 	createWorkspaceAiTargetAuthority,
 	createWorktreeCaptureHost,
 	DocumentationCatalog,
+	detectServiceCgroup,
 	FileCatalog,
 	FileContentStreamService,
 	type FileObservationHost,
@@ -70,23 +63,26 @@ import {
 	sessionHolderEnabled as isSessionHolderEnabled,
 	launchDetachedSessionHolder,
 	McpInstallRouter,
-	resolveWatchTarget,
 	MdxRuntime,
 	type NodePtyModuleLike,
-	ServerDictationProvider,
-	serverDictationSettings,
-	createDictationCredentials,
 	OrderedEventJournal,
+	opaqueFileIdentity,
 	openCanonicalWorkspace,
+	ownOomScore,
 	ParakeetRuntime,
 	ProjectAgentScope,
 	PushEnrolmentStore,
+	parseSessionsMemoryHigh,
+	prepareServiceCgroups,
 	pushOriginForSessionOrigin,
 	RecordingService,
 	type RemoteRegisteredDevice,
 	readHolderRecords,
+	resolveWatchTarget,
+	SESSIONS_MEMORY_HIGH_ENV,
 	type ServerCoreComposition,
 	type ServerCoreCompositionOptions,
+	ServerDictationProvider,
 	ServerDocumentationCatalogAdapter,
 	ServerFileAdapter,
 	ServerFileCatalogAdapter,
@@ -100,21 +96,23 @@ import {
 	ServerRecordingAdapter,
 	type ServerRuntimeServices,
 	ServerUpgradeService,
-	createFileServerUpgradeAttemptStore,
 	type SessionHolderObservationReport,
+	type SessionPlacement,
 	SessionSourceBridge,
 	SessionSourceSupervisor,
 	ShellProfileCatalogueService,
 	ShellProfileDiscoveryService,
+	serverDictationSettings,
 	serverVaultWorktreeCredentials,
-	takeStateRecoveryNotices,
+	sessionPlacement,
 	TerminalActivityService,
+	TerminalPathGrantRegistry,
 	TerminalReplayRegistry,
+	takeStateRecoveryNotices,
 	WORKFLOW_RECORDS_DIRECTORY,
 	WorkflowTemplateRepository,
 	WorktreeInsightService,
 	withdrawnAgentExtensionSwitches,
-	opaqueFileIdentity,
 	writeFileAtomically,
 } from '@terminay/server-core';
 import * as nodePty from 'node-pty';
@@ -148,14 +146,6 @@ import {
 	type ServerRemoteExposure,
 } from './index.js';
 import { placeControlSocket } from './mcp/controlSocketPlacement.js';
-import {
-	createStandaloneServerDesktop,
-	endStandaloneServerDesktop,
-} from './serverDesktop.js';
-import {
-	createServerDesktopSetup,
-	defaultDesktopSetupHost,
-} from './serverDesktopSetup.js';
 import {
 	createMcpHost,
 	type McpHost,
@@ -206,6 +196,14 @@ import {
 	type StandaloneRemoteAccessOptions,
 } from './remote/standaloneRemoteAccess.js';
 import { probeShell } from './remote/terminalProbe.js';
+import {
+	createStandaloneServerDesktop,
+	endStandaloneServerDesktop,
+} from './serverDesktop.js';
+import {
+	createServerDesktopSetup,
+	defaultDesktopSetupHost,
+} from './serverDesktopSetup.js';
 import { stableInstallPath } from './stableInstallPath.js';
 import {
 	createRemoteDevicePersistence,
