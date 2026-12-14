@@ -24,6 +24,11 @@ import {
  * events, and the window — is the real thing.
  */
 
+// Every test here shares the image's one desktop trigger file and counts its
+// changes, so they run in order on one worker: a setup started by one test
+// must never be counted by another running beside it.
+test.describe.configure({ mode: 'default' });
+
 type StandaloneServer = Readonly<{
 	pairingUrl: string;
 	stop: () => Promise<void>;
