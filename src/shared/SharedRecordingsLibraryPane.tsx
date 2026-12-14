@@ -22,6 +22,9 @@ import { CompactToastPage } from '../workspace/compact/CompactToastPage'
 import { RecordingsCompactPage, type RecordingsCompactTab } from './RecordingsCompactPage'
 import { Play, RefreshCw, Trash2 } from 'lucide-react'
 import type { TerminalRecordingListItem } from '../types/terminay'
+import { LoadMoreRecordings, type RecordingsPaging } from './LoadMoreRecordings'
+
+export type { RecordingsPaging } from './LoadMoreRecordings'
 
 export type RecordingGroup = readonly [string, readonly TerminalRecordingListItem[]]
 
@@ -70,6 +73,7 @@ export function SharedRecordingsLibraryPane({
   onQueryChange,
   onRefresh,
   onDelete,
+  paging,
   inPage,
   updatedLabel,
   onSelect,
@@ -90,6 +94,8 @@ export function SharedRecordingsLibraryPane({
   onRefresh: () => void
   /** Offered on each row of the `page` layout. */
   onDelete?: (recordingId: string) => void
+  /** The server's total and Load more; without it, what is given is all there is. */
+  paging?: RecordingsPaging
   /** Drawn inside the `page` layout's page, wide or on a phone: the Undo toast's host. */
   inPage?: ReactNode
   /** "Updated 3m", shown beside refresh on the `page` layout. */
@@ -121,6 +127,7 @@ export function SharedRecordingsLibraryPane({
           onQueryChange={onQueryChange}
           onRefresh={onRefresh}
           {...(onDelete === undefined ? {} : { onDelete })}
+          {...(paging === undefined ? {} : { paging })}
           onSelect={onSelect}
           {...(updatedLabel === undefined ? {} : { updatedLabel })}
           {...(server === undefined ? {} : { server })}
@@ -167,7 +174,7 @@ export function SharedRecordingsLibraryPane({
       />
     )
   const search = (
-    <Search label="Search recordings" value={query} onChange={onQueryChange} count={shown} />
+    <Search label="Search recordings" value={query} onChange={onQueryChange} count={paging === undefined ? shown : paging.total} />
   )
   const serverChoice =
     server === undefined ? null : (
@@ -184,6 +191,12 @@ export function SharedRecordingsLibraryPane({
     recordings.length === 0 ? (
       isLoading ? (
         <Placeholder rows={4} two mark={layout === 'page'} waitingFor="Loading recordings" />
+      ) : error !== undefined ? null : searching && paging !== undefined ? (
+        // The server searched every recording, and none matched.
+        <EmptyState
+          text="No recordings match."
+          action={{ label: 'Clear search', kind: 'outlined', onPress: () => onQueryChange('') }}
+        />
       ) : error === undefined ? (
         <EmptyState text={NO_RECORDINGS} />
       ) : null // The banner says the read failed; "none yet" would be untrue.
@@ -195,7 +208,9 @@ export function SharedRecordingsLibraryPane({
     ) : null
 
   if (layout === 'page') {
-    const count = recordings.length === 1 ? '1 recording' : `${recordings.length} recordings`
+    const everything = paging === undefined ? recordings.length : searching ? (paging.allTotal ?? paging.total) : paging.total
+    const found = paging === undefined ? shown : paging.total
+    const count = everything === 1 ? '1 recording' : `${everything} recordings`
     return (
       <section className="recordings-page" data-shared-route-body="recordings-library">
         <Page
@@ -207,7 +222,7 @@ export function SharedRecordingsLibraryPane({
                 <>
                   <span className="recordings-page__meta">
                     <span className="recordings-page__count" data-terminay-recordings-count>
-                      {searching ? `${shown} of ${count}` : count}
+                      {searching ? `${found} of ${count}` : count}
                     </span>
                     {updatedLabel === undefined ? null : <span aria-live="polite">{updatedLabel}</span>}
                   </span>
@@ -273,6 +288,7 @@ export function SharedRecordingsLibraryPane({
               </Form>
             </Section>
           ))}
+          <LoadMoreRecordings paging={paging} />
           {inPage}
         </Page>
       </section>
@@ -307,6 +323,7 @@ export function SharedRecordingsLibraryPane({
           })}
         </Section>
       ))}
+      <LoadMoreRecordings paging={paging} />
     </aside>
   )
 }

@@ -928,10 +928,12 @@ export class RecordingService {
 			const metadata = entry.metadata;
 			const search = options.search?.trim().toLocaleLowerCase();
 			if (search !== undefined && search.length > 0) {
+				// The working folder matches by the name clients are shown, never
+				// by its full path: search must not reveal the host's paths.
 				const haystack = [
 					metadata.title,
 					metadata.projectName,
-					metadata.cwd,
+					baseName(metadata.cwd),
 					metadata.note,
 					metadata.startedAt,
 				]
@@ -940,6 +942,17 @@ export class RecordingService {
 					.toLocaleLowerCase();
 				if (!haystack.includes(search)) return false;
 			}
+			if (
+				options.recordingId !== undefined &&
+				metadata.recordingId !== options.recordingId
+			)
+				return false;
+			if (
+				options.visibleServerId !== undefined &&
+				metadata.serverId !== null &&
+				metadata.serverId !== options.visibleServerId
+			)
+				return false;
 			if (
 				options.projectId !== undefined &&
 				metadata.projectId !== options.projectId
@@ -969,10 +982,13 @@ export class RecordingService {
 				return false;
 			return true;
 		});
+		// Newest first, and one order for recordings that started in the same
+		// millisecond, so reading the pages in turn reaches each once.
 		return [...entries].sort(
 			(left, right) =>
 				Date.parse(right.metadata.startedAt) -
-				Date.parse(left.metadata.startedAt),
+					Date.parse(left.metadata.startedAt) ||
+				compareIds(left.metadata.recordingId, right.metadata.recordingId),
 		);
 	}
 
@@ -1159,4 +1175,8 @@ function safeEnvironment(
 }
 function baseName(value: string | null): string | null {
 	return value === null || value.length === 0 ? null : path.basename(value);
+}
+
+function compareIds(left: string, right: string): number {
+	return left < right ? -1 : left > right ? 1 : 0;
 }

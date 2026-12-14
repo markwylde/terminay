@@ -22,6 +22,7 @@ import type {
 	RecordingGroup,
 	RecordingsServerChoice,
 } from './SharedRecordingsLibraryPane';
+import { LoadMoreRecordings, type RecordingsPaging } from './LoadMoreRecordings';
 
 export type RecordingsCompactTab = 'all' | 'today' | 'week' | 'problems';
 
@@ -77,6 +78,7 @@ export function RecordingsCompactPage({
 	onQueryChange,
 	onRefresh,
 	onDelete,
+	paging,
 	onSelect,
 	updatedLabel,
 	server,
@@ -97,6 +99,8 @@ export function RecordingsCompactPage({
 	onQueryChange: (query: string) => void;
 	onRefresh: () => void;
 	onDelete?: (recordingId: string) => void;
+	/** The server's total and Load more. */
+	paging?: RecordingsPaging;
 	onSelect: (recordingId: string) => void;
 	updatedLabel?: string;
 	server?: RecordingsServerChoice;
@@ -136,6 +140,17 @@ export function RecordingsCompactPage({
 	} else if (recordings.length === 0 && banner !== undefined) {
 		// The banner says the read failed; "none yet" would be untrue.
 		body = null;
+	} else if (recordings.length === 0 && term !== '' && paging !== undefined) {
+		// The server searched every recording, and none matched.
+		body = (
+			<CompactEmpty
+				title="No recordings match."
+				action={{
+					label: 'Clear search',
+					onActivate: () => onQueryChange(''),
+				}}
+			/>
+		);
 	} else if (recordings.length === 0) {
 		body = (
 			<CompactEmpty title="No recordings yet">
@@ -247,7 +262,7 @@ export function RecordingsCompactPage({
 			title="Recordings"
 			{...(recordings.length === 0
 				? {}
-				: { summary: String(recordings.length) })}
+				: { summary: String(paging?.total ?? recordings.length) })}
 			search={{
 				value: query,
 				onChange: onQueryChange,
@@ -289,6 +304,12 @@ export function RecordingsCompactPage({
 			}}
 		>
 			{body}
+			{/* Whatever the tab shows, older recordings may still be on the server. */}
+			{paging?.hasMore && recordings.length > 0 ? (
+				<div className="crecordings__more">
+					<LoadMoreRecordings paging={paging} bare />
+				</div>
+			) : null}
 		</CompactSectionPage>
 	);
 }

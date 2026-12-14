@@ -187,3 +187,57 @@ test("a full replay chunk of escape-heavy output fits the framed contract", asyn
     await rm(home, { recursive: true, force: true });
   }
 });
+
+// @covers recording: Recording list pages through every recording
+test("recordings client finds one recording by id through the list operation", async () => {
+  const transport = fakeTransport();
+  const client = new RecordingsClient(transport);
+  const found = await client.get("recording-a");
+  assert.equal(found?.recordingId, "recording-a");
+  assert.deepEqual(transport.calls.at(-1), ["query", "recordings.list", { recordingId: "recording-a", limit: 1 }]);
+  assert.equal(await client.get("recording-b"), undefined);
+  await assert.rejects(() => client.get("../escape"), TypeError);
+
+  // An older server ignores the filter and answers with its newest recording:
+  // the client reads pages until it finds the one asked for.
+  const older = Array.from({ length: 450 }, (_, index) => ({ ...item, recordingId: `recording-${index}` }));
+  const olderCalls = [];
+  const olderClient = new RecordingsClient({
+    async query(operation, payload) {
+      olderCalls.push(payload);
+      const offset = payload.offset ?? 0;
+      const limit = payload.limit ?? 200;
+      // As the older adapter answered: its total was the length of the page.
+      const items = older.slice(offset, offset + limit);
+      return { items, total: items.length, offset, limit };
+    },
+    async command() { return null; },
+  });
+  assert.equal((await olderClient.get("recording-321"))?.recordingId, "recording-321");
+  assert.deepEqual(olderCalls.map((call) => call.offset ?? 0), [0, 0, 200]);
+  assert.equal(await olderClient.get("recording-999"), undefined);
+
+  // Its newest recording is another server's, so the filtered page is empty.
+  const emptyFirst = new RecordingsClient({
+    async query(_operation, payload) {
+      if (payload.recordingId !== undefined) return { items: [], total: 0, offset: 0, limit: 1 };
+      const offset = payload.offset ?? 0;
+      const items = older.slice(offset, offset + payload.limit);
+      return { items, total: items.length, offset, limit: payload.limit };
+    },
+    async command() { return null; },
+  });
+  assert.equal((await emptyFirst.get("recording-5"))?.recordingId, "recording-5");
+});
+
+test("recordings client keeps at most 32 list results", async () => {
+  const transport = fakeTransport();
+  const client = new RecordingsClient(transport);
+  const reads = () => transport.calls.filter(([kind, operation]) => kind === "query" && operation === "recordings.list").length;
+  for (let offset = 0; offset < 33; offset += 1) await client.list({ offset });
+  assert.equal(reads(), 33);
+  await client.list({ offset: 32 });
+  assert.equal(reads(), 33, "the newest result is still cached");
+  await client.list({ offset: 0 });
+  assert.equal(reads(), 34, "the oldest result was dropped");
+});

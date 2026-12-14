@@ -126,6 +126,13 @@ export interface RecordingFilter {
 	readonly inputPresent?: boolean;
 	readonly startedAfter?: string | Date;
 	readonly startedBefore?: string | Date;
+	/** One recording, wherever it sits in the timeline. */
+	readonly recordingId?: string;
+	/**
+	 * Keep only recordings made by this server or by none. Set by the server's
+	 * own adapter, never read from a client's request.
+	 */
+	readonly visibleServerId?: string;
 }
 
 export interface RecordingListOptions extends RecordingFilter {

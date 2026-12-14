@@ -17,6 +17,8 @@ export type RecordingStatus = "idle" | "recording" | "failed";
 export type SensitiveInputPolicy = "drop" | "mask";
 
 export interface RecordingListOptions {
+  /** One recording, wherever it sits in the timeline. */
+  readonly recordingId?: string;
   readonly search?: string;
   readonly projectId?: string;
   readonly state?: RecordingLifecycle;
@@ -97,6 +99,10 @@ export interface RecordingStartInput {
 export interface RecordingStopInput { readonly projectId?: string; }
 export interface RecordingDeleteInput { readonly stopFirst?: boolean; }
 
+/** The most the server lists at once. */
+const LIST_PAGE_LIMIT = 200;
+const LIST_CACHE_LIMIT = 32;
+
 /** Shared recording client. It owns a bounded list cache, validates server
  * DTOs, and never exposes filesystem paths to renderer code. */
 export class RecordingsClient {
@@ -111,8 +117,28 @@ export class RecordingsClient {
     if (cached !== undefined) return cached;
     const result = await this.transport.query<JsonValue>(RECORDINGS_OPERATIONS.list, normalized as unknown as JsonValue, queryOptions);
     const validated = validateListResult(result);
+    // Bounded: a long session of searches and pages drops its oldest reads.
+    if (!this.listCache.has(key) && this.listCache.size >= LIST_CACHE_LIMIT) this.listCache.delete(this.listCache.keys().next().value as string);
     this.listCache.set(key, validated);
     return validated;
+  }
+
+  /** One recording by id, however far down the timeline it sits. */
+  async get(recordingId: string, queryOptions: QueryOptions = {}): Promise<RecordingListItem | undefined> {
+    const id = boundedId(recordingId, "recordingId");
+    const result = await this.list({ recordingId: id, limit: 1 }, queryOptions);
+    const [first] = result.items;
+    if (first?.recordingId === id) return first;
+    // An older server ignores the filter: it answers with its newest
+    // recording, or with nothing when that one is another server's, and its
+    // total counts only that page. Read its pages until the id turns up or a
+    // page comes back short.
+    for (let offset = 0; ; offset += LIST_PAGE_LIMIT) {
+      const page = await this.list({ limit: LIST_PAGE_LIMIT, offset }, queryOptions);
+      const found = page.items.find((item) => item.recordingId === id);
+      if (found !== undefined) return found;
+      if (page.items.length < LIST_PAGE_LIMIT) return undefined;
+    }
   }
 
   async replay(recordingId: string, options: { readonly start?: number; readonly maxBytes?: number } = {}, queryOptions: QueryOptions = {}): Promise<RecordingChunk> {
@@ -191,6 +217,7 @@ export class RecordingsClient {
 
 function normalizeListOptions(options: RecordingListOptions): RecordingListOptions {
   return {
+    ...(options.recordingId === undefined ? {} : { recordingId: boundedId(options.recordingId, "recordingId") }),
     ...(options.search === undefined ? {} : { search: boundedDisplay(options.search, "search") }),
     ...(options.projectId === undefined ? {} : { projectId: boundedId(options.projectId, "projectId") }),
     ...(options.state === undefined ? {} : { state: boundedLifecycle(options.state) }),
