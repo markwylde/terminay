@@ -1080,6 +1080,97 @@ test('a worktree removed while General is on screen leaves General\'s tab in fro
 	);
 });
 
+// @covers project-folders: The terminal in front follows its deleted folder
+test('a worktree on screen with a file tab in front lets no moved terminal take the front', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}) => {
+	const repo = await repository(createWorkspace, 'lf-file-in-front', ['delta']);
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(folderRow(mainWindow, 'delta')).toBeVisible({ timeout: 10_000 });
+	await selectFolder(mainWindow, 'delta');
+	const moved = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'delta',
+	);
+	await openFileExplorer(mainWindow);
+	await fileItem(mainWindow, 'README.md').dblclick();
+	await expect(terminalRowIn(mainWindow, 'delta', moved)).not.toHaveClass(
+		/folders-tree__row--active/,
+	);
+
+	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('delta'));
+
+	await expect(folderRow(mainWindow, 'delta')).toHaveCount(0, {
+		timeout: 15_000,
+	});
+	await expect(terminalRowIn(mainWindow, 'General', moved)).toHaveCount(1);
+	await expect(folderRow(mainWindow, 'General')).toHaveClass(
+		/folders-tree__row--selected/,
+	);
+	expect(await activeTerminalSessionId(mainWindow)).not.toBe(moved);
+	await expect(terminalRowIn(mainWindow, 'General', moved)).not.toHaveClass(
+		/folders-tree__row--active/,
+	);
+});
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('a worktree removed in a project behind follows its terminal there without taking the screen or the keys', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}) => {
+	const repo = await repository(createWorkspace, 'lf-project-behind', [
+		'epsilon',
+	]);
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(folderRow(mainWindow, 'epsilon')).toBeVisible({
+		timeout: 10_000,
+	});
+	await selectFolder(mainWindow, 'epsilon');
+	const moved = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'epsilon',
+	);
+
+	await appHarness.sendAppCommand('new-project');
+	await chooseProjectStart(mainWindow);
+	await expect(mainWindow.locator('.project-tab--active')).toContainText(
+		'Project 2',
+	);
+	const onScreen = await activeTerminalSessionId(mainWindow);
+	expect(onScreen).not.toBe(moved);
+	await expect(
+		mainWindow.locator('.project-workspace--active .xterm-helper-textarea'),
+	).toBeFocused();
+
+	await git(
+		repo.root,
+		'worktree',
+		'remove',
+		'--force',
+		repo.worktree('epsilon'),
+	);
+	// The project behind has no tree on screen to watch; give the removal
+	// time to arrive and be followed there before looking at what moved.
+	await mainWindow.waitForTimeout(5_000);
+
+	await expect(mainWindow.locator('.project-tab--active')).toContainText(
+		'Project 2',
+	);
+	expect(await activeTerminalSessionId(mainWindow)).toBe(onScreen);
+	await expect(
+		mainWindow.locator('.project-workspace--active .xterm-helper-textarea'),
+	).toBeFocused();
+
+	await mainWindow.locator('.project-tab:not(.project-tab--active)').click();
+	await expect(folderRow(mainWindow, 'epsilon')).toHaveCount(0);
+	await expectInFrontWithFocus(mainWindow, 'General', moved);
+});
+
 // @covers project-folders: The delete question says each thing once
 test('closing a busy terminal while deleting its worktree is said once, in the dialog', async ({
 	appHarness,

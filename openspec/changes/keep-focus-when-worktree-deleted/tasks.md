@@ -31,7 +31,7 @@
   - `holdTerminalFocus` then `activatePanel`, otherwise. `TerminalPanel`'s two auto-focus paths check the hold.
 
   A move this device requested is exported without the handover mark, and typing in a terminal records it as its folder's front. Verify: `scripts/terminal-focus-hold.test.mjs` (added to `test:linked-folders`), and every linked-folders E2E test passes.
-- [x] 3.3 Add the E2E tests "deleting the plain folder on screen keeps its terminal in front and focused in General" and "a worktree removed while General is on screen leaves General's tab in front". Verify: both pass with the fix.
+- [x] 3.3 Add the E2E tests "deleting the plain folder on screen keeps its terminal in front and focused in General" "a worktree removed while General is on screen leaves General's tab in front", "a worktree on screen with a file tab in front lets no moved terminal take the front", and "a worktree removed in a project behind follows its terminal there without taking the screen or the keys". Verify: all pass with the fix.
 
 ## 4. Checks
 
