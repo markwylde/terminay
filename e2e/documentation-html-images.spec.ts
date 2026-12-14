@@ -30,6 +30,8 @@ const tags = {
 	remote: '<img src="https://example.invalid/badge.svg" alt="Remote badge" />',
 	multiLine: '<img\n  src="images/shot.svg"\n  alt="Multi line"\n  width=60\n/>',
 	bold: '**Bold <img src="../logo.svg" alt="Bold logo" height="16"> text**',
+	rootRelative: '<img src="/logo.svg" alt="Root logo" height="24">',
+	wide: '<img src="images/shot.svg" alt="Wide" width="1600" height="800">',
 };
 const README = [
 	'# HTML images',
@@ -50,11 +52,37 @@ const README = [
 	'',
 	tags.bold,
 	'',
+	tags.rootRelative,
+	'',
 	'Edit here.',
+	'',
+	tags.wide,
 	'',
 ].join('\n');
 
-const local = ['Self closing', 'Open tag', 'Inline logo', 'Centred', 'Multi line', 'Bold logo'];
+const local = [
+	'Self closing',
+	'Open tag',
+	'Inline logo',
+	'Centred',
+	'Multi line',
+	'Bold logo',
+	'Root logo',
+	'Wide',
+];
+
+/** A wide image fits its pane and keeps its 2:1 shape. */
+async function expectScaledToFit(image: Locator, pane: Locator): Promise<void> {
+	await expect
+		.poll(async () => {
+			const box = await image.boundingBox();
+			const paneBox = await pane.boundingBox();
+			if (!box || !paneBox) return 'not laid out';
+			if (box.width > paneBox.width + 1) return `wider than pane: ${box.width}`;
+			return Math.abs(box.height - box.width / 2) <= 2 ? 'fits' : `${box.width}x${box.height}`;
+		})
+		.toBe('fits');
+}
 
 async function expectLoaded(image: Locator): Promise<void> {
 	await expect(image).toBeVisible();
@@ -116,6 +144,7 @@ test('HTML image tags render in Document and Preview, and save unchanged', async
 	// MDXEditor swaps an unreachable source for its broken-image picture.
 	await expect(content.locator('img[alt="Remote badge"]')).toHaveCount(1);
 	await expect.poll(() => renderedHeight(content.locator('img[alt="Inline logo"]'))).toBe(20);
+	await expectScaledToFit(content.locator('img[alt="Wide"]'), content);
 	await expect(content).not.toContainText('<img');
 	for (const scheme of ['light', 'dark'] as const) {
 		await mainWindow.emulateMedia({ colorScheme: scheme });
@@ -146,6 +175,7 @@ test('HTML image tags render in Document and Preview, and save unchanged', async
 	await expect(preview.locator('img[alt="Self closing"]')).toHaveAttribute('width', '160');
 	await expect(preview.locator('img[alt="Inline logo"]')).toHaveAttribute('height', '20');
 	await expect.poll(() => renderedHeight(preview.locator('img[alt="Inline logo"]'))).toBe(20);
+	await expectScaledToFit(preview.locator('img[alt="Wide"]'), preview);
 	await expect(preview.locator('img[alt="Remote badge"]')).toHaveAttribute(
 		'src',
 		'https://example.invalid/badge.svg',

@@ -74,6 +74,10 @@ const documents = {
 	'a tag inside a link': '[<img src="badge.svg" alt="Badge">](https://example.com)\n',
 	'an indented tag': '  <img src="a.png">\n',
 	'a tag between paragraphs': 'Before.\n\n<img src="a.png" alt="A">\n\nAfter.\n',
+	'a tag starting a line of text': '<img src="a.png" width=40> and text after it\n',
+	'a tag starting a line of other tags': '<img src="a.png" width=40><b>bold</b>\n',
+	'a tag closed by / after an unquoted value': '<img src="a.png" width=40/>\n',
+	'a tag longer than any real one': `Logo: <img src="data:image/png;base64,${'A'.repeat(5000)}" />\n`,
 };
 
 // @covers documentation-sidebar-and-editor: HTML images in Markdown open as images
@@ -111,15 +115,28 @@ test('an HTML image tag is saved exactly as it was written', async () => {
 	}
 });
 
+/** The block types at the root of a serialized tree, in order. */
+const blocks = (tree) => tree.children.map((node) => node.type);
+
 // @covers documentation-sidebar-and-editor: HTML images in Markdown save as written
-test('a tag on the line after text opens and keeps its text', async () => {
+test('a tag on the line after text stays in that paragraph', async () => {
 	const { imported, roundTrip } = await load();
 	const tag = '<img src="a.png" width=40>';
-	const markdown = `Intro line\n${tag}\n`;
-	assert.equal(images(imported(markdown)).length, 1);
-	const saved = roundTrip(markdown);
-	assert.ok(saved.includes(tag), saved);
-	assert.ok(saved.includes('Intro line'), saved);
+	// The editor joins a paragraph's lines, as it does for any soft line break;
+	// the tag stays in the paragraph instead of becoming a block of its own.
+	for (const [markdown, saved] of [
+		[`Intro line\n${tag}\n`, `Intro line ${tag}`],
+		[`${tag}\nmore text\n`, `${tag} more text`],
+		[`Intro\n${tag} and text\n`, `Intro ${tag} and text`],
+		['<img src="a.png">\n<img src="b.png">\n', '<img src="a.png"> <img src="b.png">'],
+	]) {
+		assert.deepEqual(blocks(imported(markdown)), ['paragraph'], markdown);
+		assert.equal(roundTrip(markdown).trimEnd(), saved);
+	}
+	const quoted = imported('> quote\n<img src=a.png>\n');
+	assert.equal(quoted.children[0].type, 'quote');
+	assert.equal(images(quoted.children[0]).length, 1);
+	assert.match(roundTrip('> quote\n<img src=a.png>\n'), /^> quote <img src=a\.png>\n/u);
 });
 
 // @covers documentation-sidebar-and-editor: HTML images in Markdown save as written
@@ -137,6 +154,12 @@ test('an HTML image tag in a line of other tags opens as an image and keeps its 
 		'<p align="center"><img src="logo.png" alt="Logo"></p>\n',
 		'<a href="https://example.com"><img src=badge.svg alt=Badge></a>\n',
 		'<a href="https://example.com"><img src="a.png" width=40 /></a>\n',
+		'<p align="center"><IMG SRC=a.png WIDTH=40></p>\n',
+		'<a href="x"><img src="a.png" alt="a > b"></a>\n',
+		'<p align="center"><img src="a.png" alt="use width=40 here" /></p>\n',
+		'- <a href="https://x"><img src="badge.svg"></a>\n',
+		'> <p align="center"><img src="logo.png"></p>\n',
+		'<p align="center"><img src="logo.png"></p>\r\n',
 	]) {
 		assert.equal(images(imported(markdown)).length, 1, markdown);
 		assert.doesNotThrow(() => roundTrip(markdown), markdown);
@@ -149,15 +172,31 @@ test('an HTML image tag in a line of other tags opens as an image and keeps its 
 });
 
 // @covers documentation-sidebar-and-editor: HTML images in Markdown open as images
-test('an MDX expression in an img tag stays JSX', async () => {
+test('an MDX expression in an img tag is kept as written', async () => {
+	const { imported, roundTrip } = await load();
+	for (const markdown of [
+		'<img src={logo} width={400} />\n',
+		'x <img src={logo} alt="Logo" /> y\n',
+		'<img {...props} />\n',
+	]) {
+		assert.deepEqual(images(imported(markdown)), [], markdown);
+		assert.equal(roundTrip(markdown).trimEnd(), markdown.trimEnd());
+	}
+	// MDX reads an open `<img>` with an expression as JSX, so it is closed.
+	assert.equal(roundTrip('See <img src={logo}> here.\n').trimEnd(), 'See <img src={logo} /> here.');
+});
+
+// @covers documentation-sidebar-and-editor: HTML images in Markdown open as images
+test('attributes the editor does not edit stay out of the image', async () => {
 	const { imported } = await load();
-	const tree = imported('<img src={logo} width={400} />\n');
-	const html = [];
+	const tree = imported('<img src="a.png" class="hero" style="x" align="right" onerror="alert(1)">\n');
+	const found = [];
 	(function walk(node) {
-		if (node.type === 'terminay-html-image') html.push(node);
+		if (node.type === 'terminay-html-image') found.push(node);
 		for (const child of node.children ?? []) walk(child);
 	})(tree);
-	assert.deepEqual(html, []);
+	assert.equal(found.length, 1);
+	assert.deepEqual(found[0].rest ?? [], []);
 });
 
 // @covers documentation-sidebar-and-editor: HTML images in Markdown save as written
@@ -176,6 +215,34 @@ test('a resized or edited image rewrites only what changed in its tag', async ()
 	);
 	// The image dialog saves an absent title as an empty one.
 	assert.equal(rewriteImgTag('<img src="a.png">', read, { ...read, title: '' }), '<img src="a.png">');
+	// Added attributes go in order, each with its space, before `/>`.
+	assert.equal(
+		rewriteImgTag('<img src="a.png" width=40/>', read, { ...read, width: 80, height: 30 }),
+		'<img src="a.png" width="80" height="30"/>',
+	);
+	const bare = { ...read, width: undefined };
+	assert.equal(
+		rewriteImgTag('<img src="a.png">', bare, { ...bare, width: 80, height: 30 }),
+		'<img src="a.png" width="80" height="30">',
+	);
+});
+
+// @covers documentation-sidebar-and-editor: HTML images in Markdown save as written
+test('resizing an image writes whole pixels, also after undo or copy', async () => {
+	const { editedImages, imported } = await load();
+	const markdown = "<img src='a.png' width=40 class=hero>\n";
+	for (const reload of [false, true]) {
+		const saved = editedImages(markdown, (image) => image.setWidthAndHeight(80.4, 30.6), reload);
+		assert.equal(saved.trimEnd(), "<img src='a.png' width=\"80\" class=hero height=\"31\">");
+		assert.deepEqual(images(imported(saved)), [
+			{ src: 'a.png', altText: '', width: 80, height: 31 },
+		]);
+	}
+	assert.equal(
+		editedImages(markdown, () => {}, true).trimEnd(),
+		markdown.trimEnd(),
+		'an unedited image read back from JSON saves as written',
+	);
 });
 
 // @covers documentation-sidebar-and-editor: HTML images in Markdown save as written

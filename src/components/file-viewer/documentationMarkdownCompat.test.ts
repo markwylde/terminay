@@ -28,6 +28,35 @@ test('leaves an img tag as written, except in a line MDX reads as JSX', () => {
 		prepareMarkdownForMdx('<a href="x"><img src=a.svg width=4/></a>'),
 		'<a href="x"><img src="a.svg" width="4"/></a>',
 	);
+	// List and quote markers, a `>` in a value, and a CRLF line ending still
+	// make a line of tags.
+	for (const [line, closed] of [
+		['- <a href="x"><img src="b.svg"></a>', '- <a href="x"><img src="b.svg" /></a>'],
+		['1. <a href="x"><img src="b.svg"></a>', '1. <a href="x"><img src="b.svg" /></a>'],
+		['> <p><img src="b.svg"></p>', '> <p><img src="b.svg" /></p>'],
+		['<a href="x"><img src="b.svg" alt="a > b"></a>', '<a href="x"><img src="b.svg" alt="a > b" /></a>'],
+		['<p><img src="b.svg"></p>\r', '<p><img src="b.svg" /></p>\r'],
+	])
+		assert.equal(prepareMarkdownForMdx(line), closed);
+	// A tag the editor cannot read as HTML is left for MDX, closed.
+	const long = `<img src="data:image/png;base64,${'A'.repeat(5000)}">`;
+	assert.equal(prepareMarkdownForMdx(`Logo: ${long}`), `Logo: ${long.slice(0, -1)} />`);
+	assert.equal(prepareMarkdownForMdx('See <img src={logo}>.'), 'See <img src={logo} />.');
+});
+
+test('quotes only unquoted values, never text inside a quoted one', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<p align="center"><img src="a.png" alt="use width=40 here" /></p>'),
+		'<p align="center"><img src="a.png" alt="use width=40 here" /></p>',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<br title="foo bar=baz qux">'),
+		'<br title="foo bar=baz qux" />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx("<p><img src=a.png alt='x=y' width=4></p>"),
+		"<p><img src=\"a.png\" alt='x=y' width=\"4\" /></p>",
+	);
 });
 
 test('leaves closed tags, lookalike names, and code untouched', () => {

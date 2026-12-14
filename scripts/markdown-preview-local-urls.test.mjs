@@ -261,7 +261,24 @@ test('an HTML image with no usable source renders nothing', () => {
   ]) {
     const html = render('/repo', text, '/repo')
     assert.doesNotMatch(html, /<img|&lt;img|javascript/i, text)
+    assert.doesNotMatch(html, /<p>\s*<\/p>/, `${text} leaves no empty paragraph`)
   }
+  assert.match(render('/repo', 'Before <img alt="none"> after.\n', '/repo'), /<p>Before\s+after\.<\/p>/)
+})
+
+// @covers file-viewer: Markdown preview HTML image attributes
+test('the first of a repeated HTML image attribute wins, even when unusable', () => {
+  const unsafe = render('/repo', '<img src="javascript:alert(1)" src="safe.png" alt="x">\n', '/repo')
+  assert.doesNotMatch(unsafe, /<img|safe\.png/)
+  const img = tag(render('/repo', '<img src="a.png" width="40px" width="80" alt="x">\n', '/repo'), 'img')
+  assert.equal(attribute(img, 'width'), undefined)
+})
+
+// @covers file-viewer: Markdown preview HTML image attributes
+test('an HTML image closed by / after an unquoted value keeps its source and size', () => {
+  const img = tag(render('/repo', '<img src=a.png width=40/>\n', '/repo'), 'img')
+  assert.equal(openedPath(attribute(img, 'src')), '/repo/a.png')
+  assert.equal(attribute(img, 'width'), '40')
 })
 
 // @covers file-viewer: Markdown preview renders HTML images

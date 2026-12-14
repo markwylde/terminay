@@ -24,6 +24,8 @@ Markdown has two renderers in the File Viewer.
 - Percentage sizes in the Document view. MDXEditor's image takes pixels only, so such an image shows at its natural size there. The tag is still saved as written.
 - Image layout in the Document view beyond size. An HTML image is laid out the way MDXEditor lays out `![]()` images.
 - Changing how either view treats a `src` that does not resolve. It is handled exactly as a Markdown image's is.
+- Keeping a paragraph's line breaks in the Document view. The editor joins a paragraph's lines with spaces on save, as it does for every soft line break, and a line of images that continues a paragraph is joined the same way.
+- Opening an `<img>` with an MDX expression (`src={logo}`) as an image. It has no value the editor can show, so it opens as raw markup and saves as written.
 
 ## Decisions
 
@@ -62,3 +64,12 @@ An inline rule placed before `html_inline` matches one `<img>` tag. It emits a c
 ## Open Questions
 
 None. In-force ADRs 0011 (trust boundaries), 0064 (Document is a view over the panel's own session), 0160 (single-file grants) and 0206 (only edits save) are honoured. Nothing needs superseding.
+
+### Review follow-ups
+
+- A line that starts with an `<img>` tag and goes on with text is read as a paragraph (micromark's `content`), as CommonMark reads it. Otherwise MDX's JSX reads the tag first and fails on an unquoted value.
+- MDX's JSX ends a paragraph above a line of images and fails while deciding to, so such a line ends it too. An mdast transform (`continueParagraphs`) then joins a paragraph or a line of images that starts on the line after a paragraph, or after a line of images, back into it, through quotes and lists. Saving then adds no blank line.
+- `prepareMarkdownForMdx` leaves an `<img>` open only when the editor can read it as HTML: at most 4096 characters, in the shared grammar. Any other is still self-closed for MDX. A line of tags may start with list or quote markers or end in `\r`. Quoted values, including a `>` or `x=y` inside them, are read whole.
+- An unquoted value stops before a `/>` that closes the tag. Resized sizes are rounded to whole pixels before they are compared or written. Attributes added to a tag go in the order the editor lists them.
+- Preview counts only the first of a repeated attribute, and drops a paragraph left empty by a tag that rendered nothing.
+- CSS: an image with a `width` scales with its pane (`height: auto`). An image with only a `height` keeps that height.

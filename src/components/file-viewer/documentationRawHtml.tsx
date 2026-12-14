@@ -106,7 +106,7 @@ const blankLineAfter: Construct = {
  * line, or with `untilBlankLine` to the next blank line or the end of the
  * document.
  */
-export function rawLines(
+function rawLines(
 	effects: Effects,
 	ok: State,
 	untilBlankLine: boolean,
@@ -343,7 +343,7 @@ export function $isRawHtmlNode(
 }
 
 /** Phrasing parents hold inline markup; anything else holds a block. */
-const phrasingParents = new Set([
+export const phrasingParents = new Set([
 	'paragraph',
 	'heading',
 	'emphasis',

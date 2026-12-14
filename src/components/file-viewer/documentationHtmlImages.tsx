@@ -2,6 +2,7 @@ import {
 	addExportVisitor$,
 	addImportVisitor$,
 	addLexicalNode$,
+	addMdastExtension$,
 	addSyntaxExtension$,
 	ImageNode,
 	type LexicalExportVisitor,
@@ -18,6 +19,8 @@ import {
 	type Spread,
 } from 'lexical';
 import type * as Mdast from 'mdast';
+import type { Extension as MdastExtension } from 'mdast-util-from-markdown';
+import { content } from 'micromark-core-commonmark';
 import type {
 	Code,
 	Construct,
@@ -26,11 +29,14 @@ import type {
 	State,
 } from 'micromark-util-types';
 import {
+	$createRawHtmlNode,
 	enabledHtmlText,
 	formattedParent,
 	isLineEnding,
+	phrasingParents,
 } from './documentationRawHtml';
 import {
+	MAX_TAG_LENGTH,
 	ONE_IMG_TAG,
 	ONLY_IMG_TAGS,
 	readImgAttributes,
@@ -56,8 +62,8 @@ const lessThan = 60;
 const greaterThan = 62;
 const doubleQuote = 34;
 const singleQuote = 39;
-/** Longer than any real tag; a scan never runs away on a stray `<img`. */
-const MAX_TAG_LENGTH = 4096;
+/** Longer than any real line of badges. */
+const MAX_LINE_LENGTH = 65536;
 
 const characterOf = (code: number): string =>
 	isLineEnding(code)
@@ -143,19 +149,27 @@ function rawLineCount(effects: Effects, ok: State, lines: number): State {
 
 /**
  * Lines that hold only `<img>` tags, a tag continuing onto later lines, would
- * otherwise be a JSX block, which also ends a paragraph above them. They are
- * kept as raw lines instead, and opened as a paragraph of images.
+ * otherwise be a JSX block. They are kept as raw lines instead, and opened as
+ * a paragraph of images. A line that starts with an `<img>` tag and goes on
+ * with other text is a paragraph, as CommonMark reads it; MDX's JSX would
+ * read the tag first and fail on an unquoted value.
+ *
+ * MDX's JSX also ends a paragraph above such a line, and fails on the same
+ * values while deciding to, so these lines end it too. `continueParagraphs`
+ * then joins them back to the paragraph they continue.
  */
 const imgTagLines: Construct = {
 	name: 'terminayImgTagLines',
 	concrete: true,
 	tokenize(effects, ok, nok) {
+		const interrupt = this.interrupt;
 		let lines = 1;
 		const probe: Construct = {
 			partial: true,
 			tokenize(probeEffects, probeOk, probeNok) {
 				let text = '';
 				let inTag = false;
+				let tagLength = 0;
 				let quote: number | undefined;
 				return start;
 				function start(code: Code): State | undefined {
@@ -168,14 +182,18 @@ const imgTagLines: Construct = {
 						probeEffects.exit('htmlFlowData');
 						return ONLY_IMG_TAGS.test(text) ? probeOk(code) : probeNok(code);
 					}
-					if (text.length > MAX_TAG_LENGTH) return probeNok(code);
+					if (text.length > MAX_LINE_LENGTH) return probeNok(code);
+					if (inTag && ++tagLength > MAX_TAG_LENGTH) return probeNok(code);
 					if (ending) lines += 1;
 					text += characterOf(code);
 					if (quote !== undefined) {
 						if (code === quote) quote = undefined;
 					} else if (inTag && (code === doubleQuote || code === singleQuote))
 						quote = code;
-					else if (code === lessThan) inTag = true;
+					else if (code === lessThan) {
+						inTag = true;
+						tagLength = 0;
+					}
 					else if (code === greaterThan) inTag = false;
 					probeEffects.consume(code);
 					return scan;
@@ -188,8 +206,10 @@ const imgTagLines: Construct = {
 				(next) =>
 					effects.check(
 						probe,
-						(rest) => rawLineCount(effects, ok, lines)(rest),
-						nok,
+						(rest) =>
+							interrupt ? ok(rest) : rawLineCount(effects, ok, lines)(rest),
+						(rest) =>
+							interrupt ? ok(rest) : effects.attempt(content, ok, nok)(rest),
 					)(next),
 				nok,
 			)(code);
@@ -203,6 +223,74 @@ const imgTagLines: Construct = {
 export const htmlImageSyntax: Extension = {
 	flow: { [lessThan]: [imgTagLines] },
 	text: { [lessThan]: [imgTagText] },
+};
+
+const isImgLine = (node: Mdast.Node | undefined): node is Mdast.Html =>
+	node?.type === 'html' && ONLY_IMG_TAGS.test((node as Mdast.Html).value);
+
+/** The paragraph a block ends with, through quotes and lists. */
+function endingParagraph(node: Mdast.Node): Mdast.Paragraph | undefined {
+	let current: Mdast.Node | undefined = node;
+	while (
+		current &&
+		(current.type === 'blockquote' ||
+			current.type === 'list' ||
+			current.type === 'listItem')
+	)
+		current = (current as Mdast.Parent).children.at(-1);
+	return current?.type === 'paragraph' ? (current as Mdast.Paragraph) : undefined;
+}
+
+/**
+ * A paragraph or a line of images on the line right after a paragraph, or
+ * after a line of images, only stands apart because a line of images ended
+ * the paragraph (see `imgTagLines`). CommonMark reads both lines as one
+ * paragraph, so they are joined here, and saving keeps the single line break.
+ */
+function continueParagraphs(parent: Mdast.Parent): void {
+	const children = parent.children as Mdast.Node[];
+	for (let index = 1; index < children.length; ) {
+		const previous = children[index - 1];
+		const node = children[index];
+		const end = node.position?.end;
+		const joinable =
+			end !== undefined &&
+			previous.position !== undefined &&
+			node.position?.start.line === previous.position.end.line + 1 &&
+			(node.type === 'paragraph' || isImgLine(node));
+		let target = joinable ? endingParagraph(previous) : undefined;
+		if (joinable && !target && isImgLine(previous)) {
+			target = {
+				type: 'paragraph',
+				children: [previous],
+				position: previous.position,
+			};
+			children[index - 1] = target;
+		}
+		if (!target || end === undefined) {
+			index += 1;
+			continue;
+		}
+		target.children.push(
+			{ type: 'text', value: '\n' },
+			...(node.type === 'paragraph'
+				? (node as Mdast.Paragraph).children
+				: [node as Mdast.Html]),
+		);
+		for (const ended of [children[index - 1], target])
+			if (ended.position) ended.position = { ...ended.position, end };
+		children.splice(index, 1);
+	}
+	for (const child of children)
+		if ('children' in child) continueParagraphs(child as Mdast.Parent);
+}
+
+export const htmlImageMdast: MdastExtension = {
+	transforms: [
+		(tree) => {
+			continueParagraphs(tree);
+		},
+	],
 };
 
 /** The values the editor shows and edits for an image. */
@@ -258,13 +346,15 @@ export function rewriteImgTag(
 	if (changes.length === 0) return tag;
 	const attributes = readImgAttributes(tag);
 	const edits: Array<{ start: number; end: number; text: string }> = [];
+	// Added attributes go in before the tag's end, in the order above.
+	let added = '';
 	const end = tag.length - (tag.endsWith('/>') ? 2 : 1);
 	const close = tag.slice(0, end).trimEnd().length;
 	for (const [name, value] of changes) {
 		const written = value === undefined ? '' : ` ${name}="${escapeAttribute(value)}"`;
 		const existing = attributes.filter((attribute) => attribute.name === name);
 		if (existing.length === 0) {
-			if (written) edits.push({ start: close, end: close, text: written });
+			added += written;
 			continue;
 		}
 		for (const [index, attribute] of existing.entries())
@@ -274,6 +364,7 @@ export function rewriteImgTag(
 				text: index === 0 ? written : '',
 			});
 	}
+	if (added) edits.push({ start: close, end: close, text: added });
 	edits.sort((a, b) => b.start - a.start);
 	let output = tag;
 	for (const edit of edits)
@@ -376,15 +467,17 @@ export class HtmlImageNode extends ImageNode {
 	}
 }
 
+// Resizing hands the image fractional sizes; a tag holds whole pixels.
+const wholePixels = (size: number | 'inherit'): number | undefined =>
+	typeof size === 'number' && Number.isFinite(size) ? Math.round(size) : undefined;
+
 function valuesOf(node: ImageNode): HtmlImageValues {
-	const width = node.getWidth();
-	const height = node.getHeight();
 	return {
 		src: node.getSrc(),
 		altText: node.getAltText(),
 		title: node.getTitle(),
-		width: typeof width === 'number' ? width : undefined,
-		height: typeof height === 'number' ? height : undefined,
+		width: wholePixels(node.getWidth()),
+		height: wholePixels(node.getHeight()),
 	};
 }
 
@@ -437,38 +530,61 @@ const htmlImageImportVisitor: MdastImportVisitor<Mdast.Html> = {
 	priority: 200,
 };
 
-type JsxAttribute = { type: string; name?: string; value?: unknown };
-type JsxImage = Mdast.Node & { name?: string | null; attributes: JsxAttribute[] };
+type JsxAttribute = {
+	type: string;
+	name?: string;
+	value?: unknown;
+};
+type JsxImage = Mdast.Node & {
+	name?: string | null;
+	attributes: JsxAttribute[];
+};
+
+const expressionText = (value: unknown): string =>
+	String((value as { value?: unknown } | null)?.value ?? '');
+
+/** The tag MDX read, spelt from its attributes in their order. */
+function jsxImgTag(element: JsxImage): string {
+	const attributes = element.attributes
+		.map(({ type, name, value }) => {
+			if (type === 'mdxJsxExpressionAttribute') return ` {${String(value ?? '')}}`;
+			if (value === null || value === undefined) return ` ${name}`;
+			if (typeof value === 'string') return ` ${name}="${escapeAttribute(value)}"`;
+			return ` ${name}={${expressionText(value)}}`;
+		})
+		.join('');
+	return `<${element.name}${attributes} />`;
+}
+
+const hasOnlyValues = (element: JsxImage) =>
+	element.attributes.every(
+		(attribute) =>
+			attribute.type === 'mdxJsxAttribute' &&
+			(attribute.value === null ||
+				attribute.value === undefined ||
+				typeof attribute.value === 'string'),
+	);
 
 /**
  * An `<img>` that MDX reads as JSX, in a line of other tags, still opens as
  * this image and saves its attributes in their order and values, instead of
- * MDXEditor's respelling. One with an expression (`src={logo}`) stays JSX.
+ * MDXEditor's respelling. One with an expression (`src={logo}`) is not an
+ * image the editor can show, so it is kept as written, expressions and all.
  */
 const jsxImageImportVisitor: MdastImportVisitor<Mdast.Nodes> = {
-	testNode: (node) => {
-		const element = node as JsxImage;
-		return (
-			(node.type === 'mdxJsxTextElement' || node.type === 'mdxJsxFlowElement') &&
-			element.name === 'img' &&
-			element.attributes.every(
-				(attribute) =>
-					attribute.type === 'mdxJsxAttribute' &&
-					(attribute.value === null ||
-						attribute.value === undefined ||
-						typeof attribute.value === 'string'),
-			)
+	testNode: (node) =>
+		(node.type === 'mdxJsxTextElement' || node.type === 'mdxJsxFlowElement') &&
+		(node as JsxImage).name?.toLowerCase() === 'img',
+	visitNode({ mdastNode, mdastParent, lexicalParent }) {
+		const element = mdastNode as unknown as JsxImage;
+		const tag = jsxImgTag(element);
+		if (hasOnlyValues(element)) {
+			appendImages(lexicalParent, [$createHtmlImageNode(tag)]);
+			return;
+		}
+		(lexicalParent as ElementNode).append(
+			$createRawHtmlNode(tag, phrasingParents.has(mdastParent?.type ?? '')),
 		);
-	},
-	visitNode({ mdastNode, lexicalParent }) {
-		const attributes = (mdastNode as unknown as JsxImage).attributes
-			.map(({ name, value }) =>
-				typeof value === 'string'
-					? ` ${name}="${escapeAttribute(value)}"`
-					: ` ${name}`,
-			)
-			.join('');
-		appendImages(lexicalParent, [$createHtmlImageNode(`<img${attributes} />`)]);
 	},
 	// Ahead of MDXEditor's JSX image visitor.
 	priority: 200,
@@ -490,6 +606,7 @@ export const htmlImagePlugin = realmPlugin({
 	init(realm) {
 		realm.pubIn({
 			[addSyntaxExtension$]: htmlImageSyntax,
+			[addMdastExtension$]: htmlImageMdast,
 			[addLexicalNode$]: HtmlImageNode,
 			[addImportVisitor$]: [htmlImageImportVisitor, jsxImageImportVisitor],
 			[addExportVisitor$]: htmlImageExportVisitor,

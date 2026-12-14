@@ -231,8 +231,9 @@
 	max-width: 100%;
 }
 
-/* A height the document sets is kept; capping the width then never stretches. */
-.documentation-editor__content img:not([height]) {
+/* A height alone is kept; with a width too, a narrow pane scales both. */
+.documentation-editor__content img:not([height]),
+.documentation-editor__content img[width] {
 	height: auto;
 }
 
@@ -953,7 +954,9 @@
 	max-width: 100%;
 }
 
-.file-preview-markdown img:not([height]) {
+/* A height alone is kept; with a width too, a narrow pane scales both. */
+.file-preview-markdown img:not([height]),
+.file-preview-markdown img[width] {
 	height: auto;
 }
 

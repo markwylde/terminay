@@ -1,10 +1,12 @@
+import { MAX_TAG_LENGTH, ONE_IMG_TAG } from './htmlImageTag.ts';
+
 const VOID_ELEMENTS =
 	'area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr';
 
-// `[^>]*?` also matches quoted attribute values; a `>` inside quotes is rare
-// enough in documentation that the simple form is the right trade-off.
+// Quoted values are read whole, so a `>` inside one does not end the tag.
+const ATTRIBUTE_TEXT = `(?:[^<>"']|"[^"]*"|'[^']*')`;
 const OPEN_VOID_TAG = new RegExp(
-	`<(${VOID_ELEMENTS})(\\s[^>]*?)?\\s*(?<!/)>`,
+	`<(${VOID_ELEMENTS})(\\s${ATTRIBUTE_TEXT}*?)?\\s*(?<!/)>`,
 	'giu',
 );
 const HAS_VOID_TAG = new RegExp(`<(?:${VOID_ELEMENTS})\\b`, 'iu');
@@ -24,22 +26,34 @@ const toInlineLink = (text: string, url: string) =>
 // A line made only of tags, at least one of them not `<img>`, is one MDX reads
 // as a run of JSX elements, where an open `<img>` is an unclosed tag. Anywhere
 // else the editor reads `<img>` as raw HTML and keeps it exactly as written.
-const TAGS_ONLY_LINE = /^[ \t]*(?:<\/?[A-Za-z][^<>]*>[ \t]*)+$/u;
+// List and quote markers before the tags do not change how MDX reads them.
+const TAGS_ONLY_LINE = new RegExp(
+	`^[ \\t]*(?:(?:[-*+]|\\d{1,9}[.)])[ \\t]+|>[ \\t]?)*(?:</?[A-Za-z]${ATTRIBUTE_TEXT}*>[ \\t]*)+\\r?$`,
+	'u',
+);
 const OTHER_TAG = /<\/?(?!img[\s/>])[A-Za-z]/iu;
 
 // JSX accepts only quoted attribute values; HTML also allows `width=40`.
-const UNQUOTED_VALUE =
-	/(\s[A-Za-z_:][\w.:-]*\s*=\s*)([^\s"'=<>`{}]+?)(?=\s|\/?>|$)/gu;
-const CLOSED_IMG_TAG = /<img\b[^<>]*\/>/giu;
+// Quoted values and expressions are matched whole and left as they are.
+const ATTRIBUTE_VALUE =
+	/(\s[A-Za-z_:][\w.:-]*\s*=\s*)("[^"]*"|'[^']*'|\{[^{}]*\}|[^\s"'=<>`{}]+?(?=\s|\/?>|$))/gu;
+const CLOSED_IMG_TAG = new RegExp(`<img\\b${ATTRIBUTE_TEXT}*/>`, 'giu');
 const quoteUnquotedValues = (attributes: string) =>
-	attributes.replace(UNQUOTED_VALUE, '$1"$2"');
+	attributes.replace(ATTRIBUTE_VALUE, (written, before: string, value: string) =>
+		/^["'{]/u.test(value) ? written : `${before}"${value}"`,
+	);
+
+// The editor reads an `<img>` tag as raw HTML only when it is one it can read
+// whole; any other is left for MDX, which needs it closed.
+const readsAsHtml = (tag: string) =>
+	tag.length <= MAX_TAG_LENGTH && ONE_IMG_TAG.test(tag);
 
 function rewriteProse(part: string, keepImg: boolean): string {
 	return (
 		keepImg ? part : part.replace(CLOSED_IMG_TAG, quoteUnquotedValues)
 	)
 		.replace(OPEN_VOID_TAG, (tag: string, name: string, attributes = '') =>
-			keepImg && name.toLowerCase() === 'img'
+			keepImg && name.toLowerCase() === 'img' && readsAsHtml(tag)
 				? tag
 				: `<${name}${quoteUnquotedValues(attributes.trimEnd())} />`,
 		)

@@ -7,8 +7,9 @@
 
 const ATTRIBUTE_NAME = '[A-Za-z_:][A-Za-z0-9_.:-]*';
 // An unquoted value never holds `{` or `}`, so an MDX expression such as
-// `src={logo}` is never read as HTML.
-const ATTRIBUTE_VALUE = `(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`{}]+)`;
+// `src={logo}` is never read as HTML. A `/` that ends the tag (`width=40/>`)
+// closes it rather than ending the value.
+const ATTRIBUTE_VALUE = `(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`{}]+?(?=\\s|/?>))`;
 const ATTRIBUTE = `\\s+${ATTRIBUTE_NAME}(?:\\s*=\\s*${ATTRIBUTE_VALUE})?`;
 const TAG = `<img(?:${ATTRIBUTE})*\\s*/?>`;
 
@@ -97,6 +98,9 @@ export function splitImgTags(
 	if (last < text.length) pieces.push({ space: text.slice(last) });
 	return pieces;
 }
+
+/** Longer than any real tag; a scan never runs away on a stray `<img`. */
+export const MAX_TAG_LENGTH = 4096;
 
 /** A width or height an image may keep: whole pixels or a percentage. */
 export const IMAGE_DIMENSION = /^\d{1,6}%?$/u;

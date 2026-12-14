@@ -1548,7 +1548,11 @@ A rendered Markdown preview SHALL render an HTML `<img>` tag as an image, self-c
 
 #### Scenario: Unsafe or missing sources
 - **WHEN** an `<img>` tag has `src="javascript:alert(1)"`, an entity-encoded `src="&#106;avascript:alert(1)"`, or no `src`
-- **THEN** that tag renders nothing
+- **THEN** that tag renders nothing, and a line holding only that tag leaves no empty paragraph
+
+#### Scenario: A repeated attribute
+- **WHEN** an `<img>` tag has `src="javascript:alert(1)"` followed by `src="safe.png"`
+- **THEN** the tag renders nothing
 
 #### Scenario: Other HTML stays escaped
 - **WHEN** previewed Markdown contains `<b>bold</b>` next to an `<img>` tag, or `<img>` inside inline code or a fenced code block
@@ -1556,7 +1560,7 @@ A rendered Markdown preview SHALL render an HTML `<img>` tag as an image, self-c
 
 ### Requirement: Markdown preview HTML image attributes
 
-A previewed HTML image SHALL keep only the tag's `src`, `alt`, `title`, `width` and `height`. It SHALL keep `width` and `height` only when they are whole pixels or a percentage, and it SHALL never be stretched out of its aspect ratio when the preview is narrower than its width.
+A previewed HTML image SHALL keep only the tag's `src`, `alt`, `title`, `width` and `height`. When an attribute is repeated, only its first occurrence SHALL count, even when that one is refused. It SHALL keep `width` and `height` only when they are whole pixels or a percentage, and it SHALL never be stretched out of its aspect ratio when the preview is narrower than its width.
 
 #### Scenario: Attributes are sanitized
 - **WHEN** an `<img>` tag carries `onerror`, `style`, or a `width` that is not a number

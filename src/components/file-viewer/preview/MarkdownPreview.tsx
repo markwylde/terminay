@@ -148,8 +148,12 @@ function htmlImagePlugin(md: MarkdownItInstance) {
     if (!tag) return false
     if (!silent) {
       const attributes = new Map<string, string>()
+      // The first of a repeated attribute is the one a browser uses, even
+      // when it is unusable and a later one is not.
+      const seen = new Set<string>()
       for (const { name, value } of readImgAttributes(tag[0])) {
-        if (attributes.has(name)) continue
+        if (seen.has(name)) continue
+        seen.add(name)
         if (!(HTML_IMAGE_ATTRIBUTES as readonly string[]).includes(name)) continue
         if ((name === 'width' || name === 'height') && !IMAGE_DIMENSION.test(value)) continue
         if (name === 'src') {
@@ -172,6 +176,17 @@ function htmlImagePlugin(md: MarkdownItInstance) {
     }
     state.pos += tag[0].length
     return true
+  })
+  // A paragraph left empty by a tag that showed nothing is not drawn.
+  md.core.ruler.after('inline', 'html_img_empty', (state) => {
+    state.tokens = state.tokens.filter((token, index, tokens) => {
+      const empty = (inline: (typeof tokens)[number] | undefined) =>
+        inline?.type === 'inline' && inline.content !== '' && inline.children?.length === 0
+      if (token.type === 'paragraph_open') return !empty(tokens[index + 1])
+      if (token.type === 'inline') return !empty(token) || tokens[index - 1]?.type !== 'paragraph_open'
+      if (token.type === 'paragraph_close') return !empty(tokens[index - 1])
+      return true
+    })
   })
   md.renderer.rules.html_img = (tokens, index) =>
     `<img${(tokens[index].attrs ?? [])
