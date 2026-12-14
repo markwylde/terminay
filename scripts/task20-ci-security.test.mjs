@@ -171,9 +171,22 @@ test("spec-progress push uses a step-scoped token instead of checkout credential
   assert.ok(workflow, ".gitea/workflows/spec-progress.yml must exist");
   assert.match(workflow, /persist-credentials:\s*false/u);
   assert.match(workflow, /GITHUB_TOKEN:\s*\$\{\{\s*github\.token\s*\}\}/u);
-  assert.match(workflow, /http\.extraHeader=AUTHORIZATION: basic \$\{AUTH\}/u);
-  assert.match(workflow, /git -c "http\.extraHeader=AUTHORIZATION: basic \$\{AUTH\}" push origin HEAD:main/u);
-  assert.doesNotMatch(workflow, /^\s+git push origin HEAD:main$/mu);
+  assert.doesNotMatch(workflow, /persist-credentials:\s*true/u);
+
+  // Every git call that talks to the remote goes through authed_git, which
+  // carries the step-scoped header; none falls back to checkout credentials.
+  assert.match(workflow,
+    /^\s+authed_git\(\) \{\n\s+GIT_TERMINAL_PROMPT=0 git -c "http\.extraHeader=AUTHORIZATION: basic \$\{AUTH\}" "\$@"\n\s+\}$/mu);
+  const scriptLines = workflow.split("\n").map((line) => line.trim()).filter((line) => !line.startsWith("#"));
+  const remoteCalls = scriptLines.filter((line) => /git\b.*\b(?:push|fetch|pull|ls-remote|clone)\b/u.test(line));
+  assert.deepEqual(remoteCalls, [
+    "if authed_git push origin HEAD:main; then",
+    "authed_git fetch origin main",
+  ], "every push and fetch must use authed_git and nothing else may reach the remote");
+
+  // A rejected push refetches main, rebuilds the widget on it, and retries a bounded number of times.
+  assert.match(workflow,
+    /for attempt in 1 2 3 4 5; do\n[\s\S]*?if authed_git push origin HEAD:main; then\n\s+exit 0\n\s+fi\n[\s\S]*?authed_git fetch origin main\n\s+git reset --hard FETCH_HEAD\n\s+node scripts\/generate-spec-progress\.mjs --update-readme\n\s+done\n[\s\S]*?exit 1/u);
 });
 
 // Every write scope a pull-request CI job may hold, by job. Anything else
