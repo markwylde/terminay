@@ -169,27 +169,35 @@ function gatedHarness() {
 }
 
 // @covers connections-and-client-hosts: Attached connections recover after loss
-test('a concurrent attach while the lane is still opening shares it', async () => {
+test('a newer attach supersedes one still opening, which is stopped and closed first', async () => {
 	const { DesktopWindowConnections } = await loadModule(
 		'electron/desktopWindowConnections.ts',
 		'desktopWindowConnections.mjs',
 	);
-	const { options, opens } = gatedHarness();
+	const { options, opens, opened } = gatedHarness();
 	const connections = new DesktopWindowConnections(options);
 	const first = connections.attach('remote:build');
+	await new Promise((resolve) => setImmediate(resolve));
 	const second = connections.attach('remote:build');
 	await new Promise((resolve) => setImmediate(resolve));
-	assert.equal(opens.length, 1);
+	// Each attach gets its own channel; sharing one would let the stale
+	// attempt close the port the newer one uses.
+	assert.equal(opens[0].signal.aborted, true);
+	assert.equal(opens.length, 1, 'the new open waits for the old one');
 	opens[0].gate.resolve();
-	const [a, b] = await Promise.all([first, second]);
-	assert.equal(a.connectionId, b.connectionId);
-	// The second caller waits for the open, so it learns the server identity
-	// and never waits on an endpoint before one exists.
-	assert.equal(b.serverId, 'server-build');
+	await assert.rejects(first, /detached while it opened/u);
+	assert.equal(opened[0].lane.closed, true);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(opens.length, 2);
+	opens[1].gate.resolve();
+	const attached = await second;
+	assert.equal(attached.connectionId, opens[1].connectionId);
+	assert.notEqual(attached.connectionId, opens[0].connectionId);
+	assert.equal(opened[1].lane.closed, false);
 });
 
 // @covers connections-and-client-hosts: Attached connections recover after loss
-test('a concurrent attach sees a failed open fail too, and a retry opens again', async () => {
+test('a failed open leaves nothing attached and a retry opens again', async () => {
 	const { DesktopWindowConnections } = await loadModule(
 		'electron/desktopWindowConnections.ts',
 		'desktopWindowConnections.mjs',
@@ -197,11 +205,9 @@ test('a concurrent attach sees a failed open fail too, and a retry opens again',
 	const { options, opens } = gatedHarness();
 	const connections = new DesktopWindowConnections(options);
 	const first = connections.attach('remote:build');
-	const second = connections.attach('remote:build');
 	await new Promise((resolve) => setImmediate(resolve));
 	opens[0].gate.reject(new Error('unreachable'));
 	await assert.rejects(first, /unreachable/u);
-	await assert.rejects(second, /unreachable/u);
 	assert.equal(
 		connections.list().find((profile) => profile.id === 'remote:build')
 			.attached,
@@ -221,7 +227,7 @@ test('a lane lost while it opens is not reported connected', async () => {
 		'desktopWindowConnections.mjs',
 	);
 	const { options, opened } = harness({
-		openLane: async (profile, connectionId, onLost) => {
+		openLane: async (_profile, _connectionId, onLost) => {
 			const lane = {
 				serverId: 'server-build',
 				closed: false,
@@ -324,31 +330,45 @@ test('the replaced lane is closed before its replacement starts to open', async 
 	});
 	await connections.attach('remote:build');
 	const again = connections.attach('remote:build');
-	// A second request while the old lane is still closing shares the open.
-	const alsoAgain = connections.attach('remote:build');
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(steps, ['open:1']);
 	closeOld();
-	const [a, b] = await Promise.all([again, alsoAgain]);
-	assert.equal(a.connectionId, b.connectionId);
+	await again;
 	assert.deepEqual(steps, ['open:1', 'closed:1', 'open:2']);
 });
 
-for (const cause of ['main-frame navigation', 'render-process-gone']) {
+for (const [cause, emit] of [
+	[
+		'a committed main-frame load',
+		(contents) => contents.emit('did-navigate', {}, 'https://x/', 200, 'OK'),
+	],
+	[
+		'render-process-gone',
+		(contents) =>
+			contents.emit('render-process-gone', {}, { reason: 'crashed' }),
+	],
+]) {
 	// @covers connections-and-client-hosts: Attached connections recover after loss
 	test(`after ${cause} the attached set is released and a re-attach opens a fresh lane`, async () => {
-		const { DesktopWindowConnections } = await loadModule(
-			'electron/desktopWindowConnections.ts',
-			'desktopWindowConnections.mjs',
-		);
+		const { DesktopWindowConnections, releaseOnDocumentLoss } =
+			await loadModule(
+				'electron/desktopWindowConnections.ts',
+				'desktopWindowConnections.mjs',
+			);
 		const { options, opened } = harness();
 		const connections = new DesktopWindowConnections(options);
 		const build = await connections.attach('remote:build');
 		await connections.attach('remote:vps');
 
-		// main.ts calls this from did-start-navigation (main frame, not in
-		// place) and render-process-gone: the old document's endpoints are gone.
-		await connections.releaseDocument?.();
+		// Wired as main.ts wires it: the old document's endpoints are gone.
+		const { EventEmitter } = await import('node:events');
+		const contents = new EventEmitter();
+		let released;
+		releaseOnDocumentLoss(contents, () => {
+			released = connections.releaseDocument();
+		});
+		emit(contents);
+		await released;
 		const again = await connections.attach('remote:build');
 		assert.notEqual(again.connectionId, build.connectionId);
 		assert.equal(opened.length, 3);
@@ -383,17 +403,22 @@ test('an attach still opening when its document is released never lands', async 
 	const connections = new DesktopWindowConnections(options);
 	const stale = connections.attach('remote:build');
 	await new Promise((resolve) => setImmediate(resolve));
-	await connections.releaseDocument();
+	const released = connections.releaseDocument();
 	// main.ts stops the open on this signal and posts no endpoint.
 	assert.equal(opens[0].signal.aborted, true);
+	// The next document's attach waits for the aborted open to finish, since
+	// a handshake still in flight can hold a server window slot.
+	const next = connections.attach('remote:build');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(opens.length, 1);
 	opens[0].gate.resolve();
 	await assert.rejects(stale, /detached while it opened/u);
+	await released;
 	assert.equal(opened[0].lane.closed, true);
-	assert.equal(
-		connections.list().find((profile) => profile.id === 'remote:build')
-			.attached,
-		false,
-	);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(opens.length, 2);
+	opens[1].gate.resolve();
+	assert.equal((await next).connectionId, opens[1].connectionId);
 });
 
 // @covers connections-and-client-hosts: Attached connections recover after loss
@@ -431,7 +456,7 @@ test('the next document opens only after the released lanes are closed', async (
 });
 
 // @covers connections-and-client-hosts: Attached connections recover after loss
-test('only a main-frame document load or a gone renderer releases the attached set', async () => {
+test('only a committed main-frame load or a gone renderer releases the attached set', async () => {
 	const { releaseOnDocumentLoss } = await loadModule(
 		'electron/desktopWindowConnections.ts',
 		'desktopWindowConnections.mjs',
@@ -442,13 +467,15 @@ test('only a main-frame document load or a gone renderer releases the attached s
 	releaseOnDocumentLoss(contents, () => {
 		released += 1;
 	});
-	// An app window's view loading inside the document.
-	contents.emit('did-start-navigation', {}, 'https://x/view', false, false);
-	// A same-document (hash or history) navigation.
-	contents.emit('did-start-navigation', {}, 'https://x/#a', true, true);
-	assert.equal(released, 0);
-	// Reload or Force reload.
+	// A navigation that starts but is then blocked or becomes a download.
 	contents.emit('did-start-navigation', {}, 'https://x/', false, true);
+	// An app window's view loading inside the document.
+	contents.emit('did-frame-navigate', {}, 'https://x/view', 200, 'OK', false);
+	// A same-document (hash or history) navigation.
+	contents.emit('did-navigate-in-page', {}, 'https://x/#a', true);
+	assert.equal(released, 0);
+	// Reload or Force reload, once the new document commits.
+	contents.emit('did-navigate', {}, 'https://x/', 200, 'OK');
 	assert.equal(released, 1);
 	contents.emit('render-process-gone', {}, { reason: 'crashed' });
 	assert.equal(released, 2);
@@ -458,6 +485,111 @@ test('only a main-frame document load or a gone renderer releases the attached s
 		main,
 		/releaseOnDocumentLoss\(window\.webContents, \(\) => \{[\s\S]{0,200}\?\.releaseDocument\(\)/u,
 	);
+});
+
+// @covers connections-and-client-hosts: Attached connections recover after loss
+test('detach or window close while an attach opens stops it and waits for it', async () => {
+	const { DesktopWindowConnections } = await loadModule(
+		'electron/desktopWindowConnections.ts',
+		'desktopWindowConnections.mjs',
+	);
+	for (const end of ['detach', 'dispose']) {
+		const { options, opens, opened } = gatedHarness();
+		const connections = new DesktopWindowConnections(options);
+		const pending = connections.attach('remote:build');
+		await new Promise((resolve) => setImmediate(resolve));
+		let ended = false;
+		const ending = (
+			end === 'detach'
+				? connections.detach('remote:build')
+				: connections.dispose()
+		).then(() => {
+			ended = true;
+		});
+		assert.equal(opens[0].signal.aborted, true, end);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(ended, false, `${end} waits for the open to finish`);
+		opens[0].gate.resolve();
+		await assert.rejects(pending, /detached while it opened/u);
+		await ending;
+		assert.equal(opened[0].lane.closed, true, end);
+	}
+});
+
+// @covers connections-and-client-hosts: Attached connections recover after loss
+test('a retry waits for a lost lane that is still closing', async () => {
+	const { DesktopWindowConnections } = await loadModule(
+		'electron/desktopWindowConnections.ts',
+		'desktopWindowConnections.mjs',
+	);
+	const steps = [];
+	let onLost;
+	let finishClose;
+	let n = 0;
+	const connections = new DesktopWindowConnections({
+		...harness().options,
+		openLane: async (profile, _connectionId, lost) => {
+			n += 1;
+			const lane = n;
+			steps.push(`open:${lane}`);
+			onLost = lost;
+			return {
+				serverId: profile.serverId,
+				close: () =>
+					new Promise((resolve) => {
+						finishClose = () => {
+							steps.push(`closed:${lane}`);
+							resolve();
+						};
+					}),
+			};
+		},
+	});
+	await connections.attach('remote:build');
+	onLost();
+	const retry = connections.attach('remote:build');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(steps, ['open:1']);
+	finishClose();
+	await retry;
+	assert.deepEqual(steps, ['open:1', 'closed:1', 'open:2']);
+});
+
+// @covers connections-and-client-hosts: Attached connections recover after loss
+test('re-attaching a profile that is no longer remembered releases its lane', async () => {
+	const { DesktopWindowConnections } = await loadModule(
+		'electron/desktopWindowConnections.ts',
+		'desktopWindowConnections.mjs',
+	);
+	let profiles = PROFILES;
+	const { options, opened } = harness({ listProfiles: () => profiles });
+	const connections = new DesktopWindowConnections(options);
+	await connections.attach('remote:build');
+	profiles = PROFILES.filter((profile) => profile.id !== 'remote:build');
+	await assert.rejects(
+		() => connections.attach('remote:build'),
+		/no longer available/u,
+	);
+	assert.equal(opened.length, 1);
+	assert.equal(opened[0].lane.closed, true);
+	assert.equal(opened[0].signal.aborted, true);
+});
+
+test('Desktop stops an aborted attached open before it posts an endpoint', async () => {
+	const main = await readFile('electron/main.ts', 'utf8');
+	const lane = main.slice(
+		main.indexOf('async function openDesktopConnectionLane('),
+		main.indexOf('function sanitizedDesktopConnectionProfiles('),
+	);
+	// Checked right before posting, so a stale open never reaches the next
+	// document, and forwarded to every abortable step of a remote open.
+	assert.match(
+		lane,
+		/signal\.throwIfAborted\(\);\s*target\.webContents\.postMessage/u,
+	);
+	assert.match(lane, /openDesktopRemoteLanes\([\s\S]{0,200}?\bsignal,?\s*\);/u);
+	assert.match(lane, /readRemoteServerIdentity\(remote\.origin, signal\)/u);
+	assert.match(lane, /lanes\.transport\.open\(signal\)/u);
 });
 
 // @covers connections-and-client-hosts: Connection failure behaviour

@@ -4,10 +4,10 @@
 
 ## 2. Fix
 
-- [x] 2.1 In `DesktopWindowConnections.attach`, share a record only while it is opening and let a concurrent caller await that open; otherwise install a new record, close the old lane, then open under a new id. Verify with the lost, connected-replacement, close-before-open, and concurrent success/failure tests.
-- [x] 2.2 Give each record an `AbortController`, abort it on detach, replacement, release, and dispose, pass the signal through `openLane`, and treat a loss during the open as a failed attach. Verify with the in-flight-release and lost-while-opening tests.
+- [x] 2.1 In `DesktopWindowConnections.attach`, supersede any record held for the profile: install a new record under a new id, abort the old one, and open only after its open settled and its lane closed. Verify with the lost, connected-replacement, close-before-open, supersede-while-opening, and failed-open tests.
+- [x] 2.2 Give each record an `AbortController`, abort it on detach, replacement, release, and dispose, pass the signal through `openLane`, and treat a loss during the open as a failed attach. Verify with the in-flight-release, lost-while-opening, detach/dispose-while-opening, and retry-while-lost-lane-closing tests.
 - [x] 2.3 Add `releaseDocument()` (closes and clears the set, keeps the registry usable, later opens await the close) and `releaseOnDocumentLoss()`. Verify with the navigation, render-process-gone, ordering, and fake-emitter tests.
-- [x] 2.4 In `electron/main.ts`, wire `releaseOnDocumentLoss` for every server-UI window, pass the signal to `openDesktopRemoteLanes`, and check it before posting an endpoint. Verify with the fake-emitter test's wiring assertion and the Desktop typecheck (`npx tsc --noEmit -p tsconfig.json` shows no new errors against `main`).
+- [x] 2.4 In `electron/main.ts`, wire `releaseOnDocumentLoss` (`did-navigate` and `render-process-gone`) for every server-UI window, pass the signal to `openDesktopRemoteLanes`, and forward it to `readRemoteServerIdentity` and `transport.open`, close the channel if the open fails, and check it before posting an endpoint. Verify with the fake-emitter wiring assertion, the abort-plumbing source test, and the Desktop typecheck (`npx tsc --noEmit -p tsconfig.json` shows no new errors against `main`).
 
 ## 3. Prove it
 

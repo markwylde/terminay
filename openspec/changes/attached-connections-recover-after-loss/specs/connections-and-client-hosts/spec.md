@@ -2,7 +2,7 @@
 
 ### Requirement: Attached connections recover after loss
 
-Desktop SHALL answer an accepted attach request with a channel it delivers to the requesting document. It SHALL share an attached connection only while that connection is still opening, and SHALL otherwise close the old channel before opening a fresh one under a new connection identity. When a window's main frame loads a new document or its render process is lost, Desktop SHALL close every attached connection the previous document held, and SHALL keep the window able to attach again.
+Desktop SHALL answer each accepted attach request with its own channel, delivered to the requesting document. Before opening it, Desktop SHALL stop and close any channel it already holds for that profile in the window, including one still opening, and SHALL use a new connection identity. When a window's main frame commits a new document or its render process is lost, Desktop SHALL close every attached connection the previous document held, and SHALL keep the window able to attach again.
 
 #### Scenario: Retrying a lost attached connection opens a fresh channel
 
@@ -16,15 +16,15 @@ Desktop SHALL answer an accepted attach request with a channel it delivers to th
 
 #### Scenario: Reload releases the previous document's attached connections
 
-- **WHEN** a window with attached connections is reloaded or its render process is lost
+- **WHEN** a window with attached connections is reloaded and the new document commits, or its render process is lost
 - **THEN** every attached connection of the previous document is closed, an open still in progress for it delivers no channel, and the new document's attach opens a fresh channel once those are closed
 
 #### Scenario: A load inside the document keeps attached connections
 
-- **WHEN** a frame loads inside the window's document or the document navigates within itself
+- **WHEN** a frame loads inside the window's document, the document navigates within itself, or a main-frame navigation is blocked before it commits
 - **THEN** every attached connection stays open
 
-#### Scenario: A concurrent attach while opening shares its outcome
+#### Scenario: A newer attach supersedes one still opening
 
-- **WHEN** the same profile is attached twice while its channel is still opening
-- **THEN** one channel is opened and both requests get its connection identity, or both fail if the open fails, and a later attach opens again
+- **WHEN** the same profile is attached again while its channel is still opening
+- **THEN** the earlier open is stopped and its request fails, its channel is closed before the new one opens, and the new request gets its own connection identity

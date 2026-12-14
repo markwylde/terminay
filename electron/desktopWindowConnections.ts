@@ -55,8 +55,10 @@ type AttachedRecord = {
 	status: TerminayHostConnectionStatus;
 	lane?: DesktopConnectionLane;
 	abort: AbortController;
-	/** Set while the lane is opening; every attach in that time shares it. */
-	opening?: Promise<TerminayHostConnectionAttachment>;
+	/** Settles once this record's open has finished, however it ended. */
+	settled: Promise<void>;
+	/** A lost lane's close, still running after the lane was let go. */
+	closing?: Promise<void>;
 };
 
 let attachSequence = 0;
@@ -104,31 +106,30 @@ export class DesktopWindowConnections {
 	/**
 	 * Open an attached connection and post its endpoint to the document.
 	 *
-	 * An endpoint is posted once, when its lane opens. So a record is shared
-	 * only while it is still opening; a document that asks again for a lost or
-	 * already-delivered connection has no live channel for it, and gets a fresh
-	 * lane under a new connection id. The old lane is closed first, so it never
-	 * holds a server window slot the new one needs.
+	 * Every attach gets its own lane and connection id. An endpoint is posted
+	 * once, when its lane opens, and the document asks again only when it has
+	 * no live channel for the profile (a lost lane, a Retry, a new document).
+	 * So any record already there is superseded: its open is aborted and its
+	 * lane closed before the new lane opens, so the old one never holds a
+	 * server window slot the new one needs.
 	 */
 	async attach(profileId: string): Promise<TerminayHostConnectionAttachment> {
 		if (this.disposed) throw new Error('This window is closed.');
 		if (profileId === this.options.primaryProfileId)
 			throw new Error('The primary connection is already attached.');
 		const existing = this.attached.get(profileId);
-		if (existing?.opening !== undefined) return existing.opening;
+		existing?.abort.abort();
 		const profile = this.options
 			.listProfiles()
 			.find((candidate) => candidate.id === profileId);
 		if (profile === undefined) {
 			if (existing !== undefined) {
 				this.attached.delete(profileId);
-				existing.abort.abort();
 				this.publish();
-				await closeQuietly(existing.lane);
+				await release(existing);
 			}
 			throw new Error('That connection profile is no longer available.');
 		}
-		existing?.abort.abort();
 		attachSequence += 1;
 		const connectionId = `connection:${attachSequence.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 		const record: AttachedRecord = {
@@ -136,27 +137,25 @@ export class DesktopWindowConnections {
 			profileId,
 			status: 'connecting',
 			abort: new AbortController(),
+			settled: Promise.resolve(),
 			...(profile.serverId === undefined ? {} : { serverId: profile.serverId }),
 		};
 		this.attached.set(profileId, record);
 		this.publish();
-		const opening = this.open(record, profile, existing?.lane);
-		record.opening = opening;
-		const settled = () => {
-			record.opening = undefined;
-		};
-		opening.then(settled, settled);
+		const opening = this.open(record, profile, existing);
+		const settled = () => undefined;
+		record.settled = opening.then(settled, settled);
 		return opening;
 	}
 
 	private async open(
 		record: AttachedRecord,
 		profile: DesktopConnectionProfileRecord,
-		replaced: DesktopConnectionLane | undefined,
+		replaced: AttachedRecord | undefined,
 	): Promise<TerminayHostConnectionAttachment> {
 		const { connectionId, profileId } = record;
 		try {
-			await closeQuietly(replaced);
+			if (replaced !== undefined) await release(replaced);
 			await this.released;
 			if (this.disposed || this.attached.get(profileId) !== record)
 				throw new Error('That connection was detached while it opened.');
@@ -200,7 +199,7 @@ export class DesktopWindowConnections {
 		if (record === undefined) return;
 		this.attached.delete(profileId);
 		record.abort.abort();
-		await closeQuietly(record.lane);
+		await release(record);
 		this.publish();
 	}
 
@@ -213,8 +212,8 @@ export class DesktopWindowConnections {
 
 	/**
 	 * Release every attached connection the current document holds, because
-	 * that document is being replaced (a main-frame load) or its render process
-	 * is gone. Unlike `dispose`, the window stays usable: its next document
+	 * that document was replaced (a committed main-frame load) or its render
+	 * process is gone. Unlike `dispose`, the window stays usable: its next document
 	 * attaches again, and those opens wait until these lanes are closed.
 	 */
 	releaseDocument(): Promise<void> {
@@ -226,7 +225,7 @@ export class DesktopWindowConnections {
 		const previous = this.released;
 		this.released = (async () => {
 			await previous;
-			await Promise.all(records.map((record) => closeQuietly(record.lane)));
+			await Promise.all(records.map(release));
 		})();
 		return this.released;
 	}
@@ -238,7 +237,7 @@ export class DesktopWindowConnections {
 		const records = [...this.attached.values()];
 		this.attached.clear();
 		for (const record of records) record.abort.abort();
-		for (const record of records) await closeQuietly(record.lane);
+		await Promise.all([this.released, ...records.map(release)]);
 	}
 
 	private markLost(profileId: string, connectionId: string): void {
@@ -248,7 +247,7 @@ export class DesktopWindowConnections {
 		const lane = record.lane;
 		record.status = 'offline';
 		record.lane = undefined;
-		void closeQuietly(lane);
+		record.closing = closeQuietly(lane);
 		this.publish();
 	}
 
@@ -284,6 +283,14 @@ export class DesktopWindowConnections {
 	}
 }
 
+/** Wait for a superseded record's open to finish, then close its lane. An
+ * aborted open may still be finishing a handshake that holds a slot. */
+async function release(record: AttachedRecord): Promise<void> {
+	await record.settled;
+	await record.closing;
+	await closeQuietly(record.lane);
+}
+
 async function closeQuietly(lane: DesktopConnectionLane | undefined) {
 	if (lane === undefined) return;
 	try {
@@ -295,30 +302,24 @@ async function closeQuietly(lane: DesktopConnectionLane | undefined) {
 
 /** The navigation and crash events of a window's webContents this needs. */
 export type DocumentLossSource = {
-	on(
-		event: 'did-start-navigation',
-		listener: (
-			event: unknown,
-			url: string,
-			isInPlace: boolean,
-			isMainFrame: boolean,
-		) => void,
-	): unknown;
+	on(event: 'did-navigate', listener: () => void): unknown;
 	on(event: 'render-process-gone', listener: () => void): unknown;
 };
 
 /**
  * Call `release` whenever the window's document is replaced or lost: a
- * cross-document load of the main frame (reload, Force reload) or a gone
- * render process. A frame loading inside the document, or a same-document
- * navigation, keeps every channel the document holds.
+ * committed cross-document load of the main frame (reload, Force reload) or a
+ * gone render process. `did-navigate` fires only for the main frame and only
+ * once the new document commits, so a navigation that is blocked or becomes a
+ * download keeps the current document's channels, a frame loading inside the
+ * document or a same-document navigation never fires it, and an attach the
+ * old document made while the new one loaded is released too. The commit is
+ * handled before any request from the new document, so its attaches survive.
  */
 export function releaseOnDocumentLoss(
 	source: DocumentLossSource,
 	release: () => void,
 ): void {
-	source.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
-		if (isMainFrame && !isInPlace) release();
-	});
+	source.on('did-navigate', () => release());
 	source.on('render-process-gone', () => release());
 }

@@ -1642,6 +1642,7 @@ async function openDesktopConnectionLane(
 	if (profile.isLocal) {
 		if (serverTerminalAuthority === null)
 			throw new Error('The Local server is unavailable.');
+		signal.throwIfAborted();
 		const channel = new MessageChannelMain();
 		// One window holds several Local lanes at once — its primary document
 		// endpoint and every attached connection — and the authority evicts an
@@ -1678,7 +1679,7 @@ async function openDesktopConnectionLane(
 		const serverId =
 			lanes.serverId ??
 			remote.serverId ??
-			(await readRemoteServerIdentity(remote.origin));
+			(await readRemoteServerIdentity(remote.origin, signal));
 		const channel = new MessageChannelMain();
 		let closed = false;
 		const close = async () => {
@@ -1699,7 +1700,14 @@ async function openDesktopConnectionLane(
 			}
 		});
 		channel.port1.start();
-		await lanes.transport.open();
+		try {
+			await lanes.transport.open(signal);
+		} catch (error) {
+			closed = true;
+			channel.port1.close();
+			channel.port2.close();
+			throw error;
+		}
 		void (async () => {
 			for await (const frame of lanes.transport.incoming) {
 				if (closed) return;

@@ -17,18 +17,19 @@ and *Connection failure behaviour* in `connections-and-client-hosts`
 
 ## What Changes
 
-- `attach()` shares an existing record only while its lane is still opening,
-  and a concurrent caller awaits that open (success or failure) instead of
-  getting an id with no endpoint behind it.
-- For a lost or already-delivered connection, `attach()` closes the old lane
-  first, then opens a fresh one under a new connection id.
+- Every `attach()` gets its own lane under a new connection id. Any record
+  already held for the profile — lost, delivered, or still opening — is
+  superseded: its open is aborted, and the new lane opens only after the old
+  open has finished and its lane is closed. (The issue suggested sharing a
+  record while it is still opening; review showed that two callers would then
+  share one preload endpoint, and the stale one closes it under the newer.)
 - Each attachment carries an `AbortSignal`; detaching, replacing, or releasing
   it aborts an open in progress, which then posts no endpoint.
 - A lane lost while it is still opening is reported as a failed attach, not
   as connected.
-- Desktop releases a window's attached set when its main frame starts a
-  cross-document load (reload, Force reload) and when its render process is
-  gone. The window stays usable, and its next attaches wait until the
+- Desktop releases a window's attached set when its main frame commits a
+  new document (`did-navigate`: reload, Force reload) and when its render
+  process is gone. The window stays usable, and its next attaches wait until the
   released lanes are closed.
 - Spec: a new requirement, *Attached connections recover after loss*, beside
   the existing reload and failure requirements.
