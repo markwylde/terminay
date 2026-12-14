@@ -323,7 +323,7 @@ export function createAutomationMcpOperations(
 				time_zone: timeZone,
 				automations: state.automations.map((automation) => {
 					const next = nextRunAt(automation, at, timeZone);
-					const last = runLog.list(automation.id).at(-1);
+					const last = runLog.list(automation.id).at(0);
 					return {
 						id: automation.id,
 						name: automation.name,
@@ -359,8 +359,7 @@ export function createAutomationMcpOperations(
 			return {
 				runs: runLog
 					.list(id)
-					.slice(-page)
-					.reverse()
+					.slice(0, page)
 					.map((entry) => runView(entry, canSeeSubject)),
 			};
 		},

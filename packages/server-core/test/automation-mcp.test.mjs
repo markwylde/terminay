@@ -177,3 +177,46 @@ test("delete keeps runs in progress and clears the missed notice", async () => {
   await repository.load();
   assert.equal(repository.find(created.automation.id), undefined);
 });
+
+// @covers mcp-server: Automation management tools
+test("run listings are newest first and last run is the most recent", async () => {
+  const { operations, runLog } = setup();
+  const created = await operations.create(digest, actor);
+  const id = created.automation.id;
+  const base = Date.UTC(2026, 8, 27, 12, 0, 0);
+  // Recorded out of time order, so a regression to reading the run log's
+  // stored order (oldest first by insertion) is caught, not just reading the
+  // wrong end of the newest-first list.
+  for (const i of [1, 3, 5, 2, 4]) {
+    await runLog.record({
+      runId: `run-${i}`,
+      automationId: id,
+      triggerKind: "schedule",
+      firedAt: base + i * 60_000,
+      startedBy: "trigger",
+      status: "finished",
+      outcome: i === 1 ? "failed" : "succeeded",
+      startedAt: base + i * 60_000,
+      finishedAt: base + i * 60_000 + 1_000,
+      durationMs: 1_000,
+      suppressedEvents: 0,
+    });
+  }
+
+  const listed = await operations.list();
+  const page = await operations.runs(id, 2, () => true);
+  assert.deepEqual(
+    {
+      lastStatus: listed.automations[0].last_run.status,
+      lastOutcome: listed.automations[0].last_run.outcome,
+      lastStartedAt: listed.automations[0].last_run.started_at,
+      runIds: page.runs.map((run) => run.run_id),
+    },
+    {
+      lastStatus: "finished",
+      lastOutcome: "succeeded",
+      lastStartedAt: new Date(base + 5 * 60_000).toISOString(),
+      runIds: ["run-5", "run-4"],
+    },
+  );
+});

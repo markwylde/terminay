@@ -946,9 +946,9 @@ A workspace scope SHALL NEVER grant anything the MCP security boundaries exclude
 
 Terminay SHALL expose these automation tools:
 
-- `list_automations` lists the owning server's automations, each with its id, name, enabled state, trigger, action kind, next scheduled run where there is one, and last run outcome.
+- `list_automations` lists the owning server's automations, each with its id, name, enabled state, trigger, action kind, next scheduled run where there is one, and the most recent run's status, outcome and start time.
 - `get_automation` returns one automation's full definition.
-- `list_automation_runs` returns a bounded page of one automation's run log.
+- `list_automation_runs` returns a bounded page of one automation's most recent runs, newest first.
 - `create_automation` creates an automation.
 - `update_automation` replaces one automation's name, trigger, action, or settings, and requires the revision the caller last read.
 - `delete_automation` deletes one automation without stopping runs already in progress.
@@ -985,6 +985,11 @@ Automations are server-wide, so these tools SHALL address every automation on th
 
 - **WHEN** an agent calls `prune_automation_runs` with zero days while one run is in progress
 - **THEN** every finished run is removed and the run in progress remains
+
+#### Scenario: The newest run is the last run and the newest page
+
+- **WHEN** an automation has five runs, its first run failed and its fifth run succeeded, and an agent lists its automations and calls `list_automation_runs` with a limit of 2
+- **THEN** `list_automations` reports the fifth run's status, outcome and start time as `last_run`, and `list_automation_runs` returns the fifth and fourth runs, newest first
 
 ### Requirement: App window tools
 
