@@ -173,6 +173,22 @@ test('a fragment link stays inside the preview document', () => {
   assert.equal(event.defaultPrevented, false)
 })
 
+test('an empty Markdown link is intercepted so the workspace cannot reload', () => {
+  reset()
+  const html = render({ basePath: '/repo', projectRoot: '/repo', text: '[x]()\n' })
+  const event = click(firstHref(html))
+  assert.equal(event.defaultPrevented, true, 'an empty href resolves to the document URL')
+  assert.deepEqual(opened, [])
+})
+
+test('a credentialed Markdown link opens nothing and never navigates the workspace', () => {
+  reset()
+  const html = render({ basePath: '/repo', projectRoot: '/repo', text: '[x](https://user:secret@example.com/a)\n' })
+  const event = click(firstHref(html))
+  assert.equal(event.defaultPrevented, true)
+  assert.deepEqual(opened, [])
+})
+
 test('a grant tab (localLinks off) intercepts a link without opening a sibling file', () => {
   reset()
   const event = click('/repo/docs/x.md', false)

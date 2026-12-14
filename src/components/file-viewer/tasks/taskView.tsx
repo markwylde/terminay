@@ -1,7 +1,8 @@
 import { FilterStrip, Search } from '@terminay/design-system'
 import MarkdownIt from 'markdown-it'
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import type { FileViewerMode } from '../../../types/fileViewer'
+import { handleContentLinkClick } from '../linkNavigation'
 import { ViewOptionMenu } from '../ViewOptionMenu'
 import { type TaskItem, type TaskSection, type TaskStats, computeStats } from './parseTasks'
 
@@ -293,6 +294,21 @@ export function StatsBadge({ stats }: { stats: TaskStats }) {
   )
 }
 
+/** A link in a task label never navigates the workspace: the label is
+ * repository content, and any fragment or empty link would change the app's
+ * location (issue #1035). A label resolves no local file either, so every link
+ * that is not a credential-free external URL opens nothing. */
+function handleTaskRowClick(event: MouseEvent<HTMLElement>): void {
+  handleContentLinkClick(event, { allowFragments: false, localLinks: false })
+}
+
+/** True when an activation landed on a link inside the label. A link is content
+ * the row displays, so opening it must not also run the row's own open-file
+ * gesture (review of issue #1035). */
+function isLabelLinkActivation(event: MouseEvent<HTMLElement>): boolean {
+  return event.target instanceof Element && event.target.closest('a') !== null
+}
+
 export function TaskRow({
   task,
   documentPath,
@@ -307,13 +323,20 @@ export function TaskRow({
     <li
       className={`file-tasks__item${task.checked ? ' file-tasks__item--checked' : ''}${task.completedInDiff ? ' file-tasks__item--in-diff' : ''}`}
       style={task.depth > 0 ? { marginLeft: `${task.depth * 18}px` } : undefined}
+      onClick={handleTaskRowClick}
+      onAuxClick={handleTaskRowClick}
     >
       <input className="file-tasks__checkbox" type="checkbox" checked={task.checked} disabled readOnly />
       {onOpenFile && documentPath ? (
         <button
           type="button"
           className="folder-tasks__task-link"
-          onDoubleClick={() => onOpenFile(documentPath, 'tasks')}
+          onDoubleClick={(event) => {
+            // A link activation is the link's own action (handled by the row):
+            // it must not also open the document.
+            if (isLabelLinkActivation(event)) return
+            onOpenFile(documentPath, 'tasks')
+          }}
           title={`Open ${documentPath}`}
         >
           {label}
