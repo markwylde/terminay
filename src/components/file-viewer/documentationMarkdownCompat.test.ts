@@ -55,3 +55,35 @@ test('leaves autolink lookalikes in code and JSX tags untouched', () => {
 		assert.equal(prepareMarkdownForMdx(markdown), markdown);
 	}
 });
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('leaves the inside of comments and other raw markup untouched', () => {
+	for (const markdown of [
+		'Line <!-- <br> --> here.',
+		'<!-- see <https://example.com> -->',
+		'<!--\n<img src="a.png">\n<me@example.com>\n-->',
+		'<![CDATA[ <br> ]]>',
+		'<?pi <br> ?>',
+		'<!DOCTYPE html>',
+		"<!-- don't `break` <br> -->",
+	])
+		assert.equal(prepareMarkdownForMdx(markdown), markdown);
+});
+
+test('rewrites again after raw markup closes', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<!-- <br> --> <br>'),
+		'<!-- <br> --> <br />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<!--\n<br>\n--> <br>\n<br>'),
+		'<!--\n<br>\n--> <br />\n<br />',
+	);
+});
+
+test('a comment opener inside code does not hide what follows', () => {
+	assert.equal(
+		prepareMarkdownForMdx('Use `<!--` here.\n<br>'),
+		'Use `<!--` here.\n<br />',
+	);
+});

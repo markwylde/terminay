@@ -2335,3 +2335,24 @@ button.file-kanban__card:hover {
 .file-diff-side--empty {
 	background: color-mix(in srgb, var(--tds-line) 25%, transparent);
 }
+
+/*
+ * Raw markup MDX has no node for — an HTML comment, `<!DOCTYPE>`, CDATA or a
+ * processing instruction — kept exactly as written. It is shown as quiet text
+ * so a reader knows it is there; source mode edits it. Sized in em so it
+ * follows the canvas zoom, and it wraps rather than scrolling sideways.
+ */
+.documentation-raw-html {
+	color: var(--tds-second);
+	font-family: var(--tds-mono);
+	font-size: 0.85em;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: none;
+}
+
+.documentation-raw-html--block {
+	margin: 0.6em 0;
+	padding-left: 0.75em;
+	border-left: 2px solid var(--tds-line);
+}

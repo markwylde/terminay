@@ -76,6 +76,43 @@ function highlightCode(code: string, language: string): string {
   return `<pre><code class="hljs">${escapeHtml(code)}</code></pre>`
 }
 
+const HTML_COMMENT = /^<!--(?:-?>|[\s\S]*?-->)/
+
+/**
+ * A browser, and GitHub, render an HTML comment as nothing. With `html: false`
+ * markdown-it would print it as text, so comments are consumed here and emit
+ * nothing; every other piece of raw HTML keeps the escaped rendering.
+ */
+function htmlCommentPlugin(md: MarkdownItInstance) {
+  md.block.ruler.before(
+    'html_block',
+    'html_comment',
+    (state, startLine, endLine, silent) => {
+      if (state.sCount[startLine] - state.blkIndent >= 4) return false
+      const start = state.bMarks[startLine] + state.tShift[startLine]
+      const comment = HTML_COMMENT.exec(state.src.slice(start))
+      if (!comment) return false
+      const end = start + comment[0].length
+      let line = startLine
+      while (line < endLine - 1 && state.eMarks[line] < end) line += 1
+      if (state.eMarks[line] < end) return false
+      // Text after the close on its line belongs to a paragraph, where the
+      // inline rule hides the comment and keeps the text.
+      if (state.src.slice(end, state.eMarks[line]).trim() !== '') return false
+      if (!silent) state.line = line + 1
+      return true
+    },
+    { alt: ['paragraph', 'reference', 'blockquote'] },
+  )
+  md.inline.ruler.before('html_inline', 'html_comment', (state) => {
+    if (state.src.charCodeAt(state.pos) !== 0x3c) return false
+    const comment = HTML_COMMENT.exec(state.src.slice(state.pos))
+    if (!comment) return false
+    state.pos += comment[0].length
+    return true
+  })
+}
+
 const markdown = new MarkdownIt({
   html: false,
   linkify: true,
@@ -84,6 +121,7 @@ const markdown = new MarkdownIt({
 })
   .use(taskListPlugin)
   .use(tableWrapPlugin)
+  .use(htmlCommentPlugin)
 
 type MarkdownPreviewProps = {
   basePath: string

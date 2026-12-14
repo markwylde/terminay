@@ -34,9 +34,32 @@ function rewriteProse(part: string): string {
 		);
 }
 
+// Raw markup whose inside is not Markdown: a comment, CDATA section,
+// processing instruction or declaration. The first three may span lines.
+const MARKUP_CLOSE = {
+	'<!--': '-->',
+	'<![CDATA[': ']]>',
+	'<?': '?>',
+} as const;
+type MarkupOpen = keyof typeof MARKUP_CLOSE;
+// One left-to-right pass, so whichever of a code span or markup starts first
+// wins, as it does for the CommonMark parser: `` `<!--` `` is code, and a
+// backtick inside a comment is comment text. An unclosed opener runs to the
+// end of the line and is carried to the next.
+const OPAQUE =
+	/(`+)[^`]*?\1|<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<![A-Za-z][^>]*>/gu;
+
+function openMarkup(part: string): MarkupOpen | undefined {
+	for (const open of Object.keys(MARKUP_CLOSE) as MarkupOpen[])
+		if (part.startsWith(open) && !part.endsWith(MARKUP_CLOSE[open]))
+			return open;
+	return undefined;
+}
+
 /**
  * The editor parses Markdown as MDX, where some plain GitHub-style Markdown is
- * invalid JSX and fails the whole document. Outside code:
+ * invalid JSX and fails the whole document. Outside code and raw markup such
+ * as `<!-- comments -->`, whose text is kept exactly as written:
  *
  * - an HTML void element such as `<img src="a.svg">` is an unclosed JSX tag,
  *   so self-close it;
@@ -48,9 +71,28 @@ export function prepareMarkdownForMdx(markdown: string): string {
 	if (!HAS_VOID_TAG.test(markdown) && !HAS_AUTOLINK.test(markdown))
 		return markdown;
 	let fence: string | undefined;
+	let markup: MarkupOpen | undefined;
+	const rewriteLine = (line: string): string => {
+		let output = '';
+		let last = 0;
+		for (const match of line.matchAll(OPAQUE)) {
+			output += rewriteProse(line.slice(last, match.index)) + match[0];
+			last = match.index + match[0].length;
+			markup = openMarkup(match[0]);
+		}
+		return output + rewriteProse(line.slice(last));
+	};
 	return markdown
 		.split('\n')
 		.map((line) => {
+			if (markup !== undefined) {
+				const closer = MARKUP_CLOSE[markup];
+				const close = line.indexOf(closer);
+				if (close === -1) return line;
+				markup = undefined;
+				const end = close + closer.length;
+				return line.slice(0, end) + rewriteLine(line.slice(end));
+			}
 			const marker = FENCE.exec(line)?.[1];
 			if (fence !== undefined) {
 				if (
@@ -66,10 +108,7 @@ export function prepareMarkdownForMdx(markdown: string): string {
 				fence = marker;
 				return line;
 			}
-			return line
-				.split(/(`+[^`]*`+)/u)
-				.map((part, index) => (index % 2 === 1 ? part : rewriteProse(part)))
-				.join('');
+			return rewriteLine(line);
 		})
 		.join('\n');
 }
