@@ -315,3 +315,20 @@ test("an attachment approval still open when the terminal moves is spent: nothin
   assert.deepEqual(await listed(context.directory), []);
   assert.deepEqual(context.typed, []);
 });
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a message whose last file is closing when the terminal moves is not typed, and a new upload is left alone", async () => {
+  const context = await setup();
+  const { uploadId } = await context.begin({ text: "hi", attachments: [{ name: "a.bin", size: 2 }] });
+  await context.part(uploadId, 0, 0, bytes(2));
+  const finishing = context.finish(uploadId);
+  context.windows.rehomeSession("session-1", "project-2");
+  const next = await context.begin({ text: "again", attachments: [{ name: "b.bin", size: 1 }] });
+  await rejectsWith(finishing, "not_found");
+  await context.windows.uploadsRemoved();
+  assert.deepEqual(context.typed, []);
+  await context.part(next.uploadId, 0, 0, bytes(1));
+  await context.finish(next.uploadId);
+  assert.equal(context.typed.length, 1);
+  assert.match(context.typed[0].text, /again/);
+});

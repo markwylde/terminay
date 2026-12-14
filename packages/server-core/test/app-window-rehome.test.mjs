@@ -244,3 +244,48 @@ test("a window message still waiting for approval when the terminal moves is nev
     await server.close();
   }
 });
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a terminal's Allow for this terminal grant for window messages does not survive a move", async () => {
+  const server = await composed({ permissions: { windowMessages: "ask" } });
+  try {
+    const desktop = await server.connect("desktop");
+    await desktop.command("terminal.attach", { clientId: "desktop", identity: SOURCE, fromPosition: 0 });
+    const window = openWindow(server);
+    const approvals = server.composition.mcpApprovals;
+    const first = desktop.command(APP_WINDOW_OPERATIONS.message, { windowId: window.id, text: "one" });
+    await when((listener) => approvals.subscribe(listener), () => approvals.list().length > 0);
+    approvals.decide(approvals.list()[0].id, "session");
+    await first;
+
+    await desktop.command("workspace.command", { command: MOVE });
+    await desktop.command("terminal.attach", { clientId: "desktop", identity: TARGET, fromPosition: 0 });
+    await desktop.command(APP_WINDOW_OPERATIONS.setState, { windowId: window.id, state: "open" });
+
+    // Asked again under the new project.
+    const second = desktop.command(APP_WINDOW_OPERATIONS.message, { windowId: window.id, text: "two" });
+    await when((listener) => approvals.subscribe(listener), () => approvals.list().length > 0);
+    assert.equal(approvals.list()[0].projectId, "project-b");
+    approvals.decide(approvals.list()[0].id, "once");
+    await second;
+    assert.deepEqual(server.pty.processes[0].writes, ["one", "\r", "two", "\r"]);
+  } finally {
+    await server.close();
+  }
+});
+
+// @covers terminal-app-windows: A moved window leaves the old project's boundary
+test("a client bound to the old project is told a moved window does not exist when it publishes", async () => {
+  const server = await composed();
+  try {
+    const desktop = await server.connect("desktop");
+    await desktop.command("terminal.attach", { clientId: "desktop", identity: SOURCE, fromPosition: 0 });
+    const window = openWindow(server);
+    const boundA = await server.connect("bound-a-desktop");
+    await rejectsWith(publish(boundA, window), "forbidden");
+    await desktop.command("workspace.command", { command: MOVE });
+    await rejectsWith(publish(boundA, window), "not_found");
+  } finally {
+    await server.close();
+  }
+});

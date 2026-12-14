@@ -1014,6 +1014,9 @@ export function createServerCoreComposition(
 							},
 							() =>
 								appWindows.rehomeSession(move.sessionId, move.targetProjectId),
+							// Approvals and session grants made under the old project end
+							// with it, whether or not the terminal holds an MCP capability.
+							() => mcpApprovals.revokeTerminal(move.sessionId),
 							() => options.workspaceOperations?.rehomeTerminalSession?.(move),
 						]) {
 							try {

@@ -26,8 +26,9 @@ attach to.
   server as it runs for the new project.
 - Work bound to the old identity ends with it (ADR-0043): an attachment upload
   under way is abandoned and its partial files removed, a message waiting for
-  approval is not typed, held view responses and unsent model context are
-  dropped.
+  approval is not typed, a running view request gets no answer, held view
+  responses and unsent model context are dropped, and the terminal's
+  "Allow for this terminal" grants end.
 - A client bound to the old project no longer sees or watches the moved
   terminal's windows. Every mirror watcher the new boundary does not admit is
   dropped, even when the terminal has no window at the time of the move. A

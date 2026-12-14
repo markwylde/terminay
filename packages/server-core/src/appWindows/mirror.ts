@@ -125,8 +125,10 @@ export class AppWindowMirrorRelay {
 		for (const [connectionId, watcher] of session.watchers) {
 			if (withinClientBoundary({ claims: watcher.claims }, target)) continue;
 			session.watchers.delete(connectionId);
-			session.askedBy.delete(connectionId);
 		}
+		// A snapshot asked of the retired identity's holder is not owed under the new one.
+		delete session.snapshotAskedOf;
+		session.askedBy.clear();
 		if (session.watchers.size === 0) this.sessions.delete(terminalSessionId);
 	}
 
@@ -202,7 +204,9 @@ export class AppWindowMirrorRelay {
 						typeof windowId === 'string' && windowId.length <= 128
 							? this.options.window(windowId)
 							: undefined;
-					if (window === undefined) throw protocolError('not_found', 'window no longer exists');
+					// A window outside the caller's boundary does not exist for it.
+					if (window === undefined || !withinClientBoundary(request.context, window))
+						throw protocolError('not_found', 'window no longer exists');
 					if (!this.options.isPresentationHolder(window, request.context))
 						throw protocolError(
 							'forbidden',

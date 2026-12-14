@@ -43,22 +43,34 @@ running view's in-page state across the move; any client or UI change.
    boundary, ADR-0011/0039). The relay keeps each watcher's authenticated claims.
    On a move, `AppWindowMirrorRelay.rehomeSession(sessionId, targetProjectId)`
    removes every watching connection whose claims do not admit the target
-   project and session, and its outstanding snapshot request. It runs whether or
+   project and session, and forgets the outstanding snapshot request, which was
+   asked of the retired identity's holder. It runs whether or
    not the session has a window at that moment, so a watch left from a closed
    window cannot outlive the move. Watchers the new boundary admits keep
-   watching. The holder is not told to stop: retiring the identity has already
+   watching. `app-windows.mirror.publish` answers a window outside the caller's
+   boundary as `not_found`, as every other window operation does. The holder is
+   not told to stop: retiring the identity has already
    ended its lease, and the reattaching controller asks for the mirror status
    as it starts the view. Alternative, dropping every watcher: an unbound
    observer would lose a mirror it is still entitled to and has no signal to
    re-watch.
 4. **A move ends what was under way under the old identity** (ADR-0043 decision
-   2, attachment contract ADR-0046). A pending attachment upload is abandoned and
-   its partial files removed, which also clears the window's sending flag. A
-   plain message still waiting for Window Messages approval is aborted through a
-   per-window abort signal, so it is never typed. Held large view responses and
-   unsent model context are dropped. Alternative, letting the new controller
-   continue them: a connection bound to the old project could no longer reach
-   the window to finish or cancel, leaving it wedged as sending.
+   2, attachment contract ADR-0046). Each window carries an abort controller for
+   its current project; a move aborts and replaces it. A plain message or an
+   attachment message still waiting for Window Messages approval, and a running
+   MCP App view request, are passed that signal and give no result once it is
+   aborted; message delivery checks it again between approval and typing. A
+   pending attachment upload is abandoned and its partial files removed, and a
+   finish already closing its last file sees the upload has ended and types
+   nothing, leaving any upload begun after the move alone. Held large view
+   responses and unsent model context are dropped. The composition also revokes
+   the terminal's MCP approvals and session grants
+   (`mcpApprovals.revokeTerminal`), so an "Allow for this terminal" grant made
+   under the old project does not apply in the new one even when the terminal
+   holds no MCP capability whose revocation would have ended it. Alternative,
+   letting the new controller continue them: a connection bound to the old
+   project could no longer reach the window to finish or cancel, leaving it
+   wedged as sending.
 5. **An MCP App view's requests follow the window's project.** The gateway
    forwards them to the connected server as it runs for the window's project,
    so after a move they reach the server for the new project. That is the

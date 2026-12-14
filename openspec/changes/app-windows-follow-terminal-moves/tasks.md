@@ -9,6 +9,8 @@
 - [x] 2.3 Call `appWindows.rehomeSession` from the composition's `rehomeTerminalSession` follower list. Verify: the reproduction test (1.1) passes, including model context.
 - [x] 2.4 Restart after a move. Verify: a test with a store directory shows the record on disk names project B after the move, and a new service restoring from it with the terminal running in project B restores the window under project B.
 
+- [x] 2.5 Code review fixes: a per-window project scope aborts running view requests and approvals on a move; a finish racing the move types nothing and leaves a newer upload alone; the mirror forgets snapshot requests on a move and `publish` checks the client boundary; the composition revokes the terminal's approvals and grants. Verify: tests for each in `app-windows.test.mjs`, `app-window-attachments.test.mjs` and `app-window-rehome.test.mjs`.
+
 ## 3. Specs and checks
 
 - [x] 3.1 Sync the delta into `openspec/specs/terminal-app-windows/spec.md` and mark the tests `// @covers terminal-app-windows: <Requirement title>`. Verify: `node scripts/spec-coverage.mjs` passes.

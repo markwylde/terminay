@@ -448,3 +448,29 @@ test("a move drops unsent model context and held view responses, and a message w
   await again;
   assert.deepEqual(delivered, ["again"]);
 });
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a view request still running when the terminal moves is ended and its answer is not held", async () => {
+  const large = { content: [{ type: "text", text: "v".repeat(100 * 1024) }] };
+  const seen = [];
+  let answer;
+  const { windows } = service({
+    viewRequest: async (window, _method, _params, signal) => {
+      seen.push({ projectId: window.projectId, signal });
+      if (seen.length > 1) return { ok: true };
+      return new Promise((resolve) => { answer = resolve; });
+    },
+  });
+  const app = windows.open(agentWindow({ title: "Draw", source: { kind: "mcp-app", server: "diagrams", tool: "draw", resourceUri: "ui://d" } }));
+  const { commands } = windows.operations();
+  const call = () => commands[APP_WINDOW_OPERATIONS.viewRequest](command({ windowId: app.id, method: "tools/call" }, undefined, { name: "poll" }));
+  const running = call();
+  await new Promise((resolve) => setImmediate(resolve));
+  windows.rehomeSession("session-1", "project-2");
+  assert.equal(seen[0].signal.aborted, true);
+  answer(large);
+  await rejectsWith(running, "forbidden");
+  // The next request goes to the server as it runs for the new project.
+  assert.deepEqual((await call()).response, { ok: true });
+  assert.deepEqual(seen.map((each) => each.projectId), ["project-1", "project-2"]);
+});

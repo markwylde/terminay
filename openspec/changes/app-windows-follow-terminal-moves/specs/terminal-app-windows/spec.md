@@ -16,7 +16,7 @@ When a terminal moves to another project, each of its windows SHALL move with it
 
 ### Requirement: A move ends work a window began for the old project
 
-When a terminal moves to another project, nothing a window began under the old project SHALL complete under the new one: an attachment upload under way SHALL be abandoned and leave no partial file, a message still waiting for approval SHALL NOT be typed, and held view responses and unsent model context SHALL be dropped.
+When a terminal moves to another project, nothing a window began under the old project SHALL complete under the new one: an attachment upload under way SHALL be abandoned and leave no partial file, a message waiting for approval SHALL NOT be typed, a running view request SHALL get no answer, held view responses and unsent model context SHALL be dropped, and a Window Messages grant for the terminal SHALL end.
 
 #### Scenario: An upload under way is abandoned
 
@@ -27,6 +27,11 @@ When a terminal moves to another project, nothing a window began under the old p
 
 - **WHEN** a window message is waiting for Window Messages approval and the terminal moves to another project
 - **THEN** the message fails and nothing is typed into the terminal
+
+#### Scenario: A terminal's grant does not follow it
+
+- **WHEN** the person allowed a window's messages for the terminal and the terminal then moves to another project
+- **THEN** the next message from the window asks again, under the new project
 
 ### Requirement: A moved window leaves the old project's boundary
 
