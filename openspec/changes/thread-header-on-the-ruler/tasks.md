@@ -13,4 +13,4 @@
 
 - [x] 3.1 Sync the delta into `openspec/specs/terminay-bots/spec.md` (`openspec-sync-specs`). Verify: `node scripts/spec-coverage.mjs` passes.
 - [x] 3.2 Verify: `openspec validate --specs` and `openspec validate thread-header-on-the-ruler --type change` pass; `npm run check:ui` passes.
-- [ ] 3.3 Capture before/after screenshots of the thread header under a dark and a light system setting from the test's output. Verify: four PNGs render inline in the PR description.
+- [x] 3.3 Capture before/after screenshots of the thread header under a dark and a light system setting from the test's output. Verify: four PNGs render inline in the PR description.
