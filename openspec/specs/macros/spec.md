@@ -36,7 +36,7 @@ Macro definitions, categories, normalization, execution scheduling, and inactivi
 
 ### Requirement: Eta template syntax for type steps
 
-Type steps SHALL support Eta templates configured for plain terminal text. Eta tags such as `<% if (message === 'one') { %>...<% } %>` SHALL control output and interpolations such as `<%= message %>` SHALL insert values. Field names SHALL be available as top-level identifiers so a user writes `message` rather than `it.message`. XML escaping SHALL be disabled because macro output is terminal input. `{{Field Name}}` placeholders SHALL also render.
+Type steps SHALL support Eta templates configured for plain terminal text. Eta tags such as `<% if (message === 'one') { %>...<% } %>` SHALL control output and interpolations such as `<%= message %>` SHALL insert values. Field names SHALL be available as top-level identifiers so a user writes `message` rather than `it.message`. XML escaping SHALL be disabled because macro output is terminal input. `{{Field Name}}` placeholders SHALL also render. A single-brace `{...}` in a type step SHALL be literal text, rendered as written, because single braces are reserved for wait durations. A value inserted by a placeholder or an Eta interpolation SHALL be inserted verbatim and SHALL NOT be scanned again for a placeholder or an Eta tag.
 
 #### Scenario: Interpolating a field
 
@@ -47,6 +47,21 @@ Type steps SHALL support Eta templates configured for plain terminal text. Eta t
 
 - **WHEN** a type step contains a `{{Field Name}}` placeholder
 - **THEN** the placeholder renders from the matching field value
+
+#### Scenario: Single braces are literal text
+
+- **WHEN** a type step contains `echo ${HOME} | awk '{print $1}'`
+- **THEN** the rendered step is that text unchanged, with no brace treated as a placeholder
+
+#### Scenario: An inserted value holds braces
+
+- **WHEN** a field value contains a single brace or a `{{...}}` placeholder
+- **THEN** the rendered step contains that value verbatim and does not render it again
+
+#### Scenario: An inserted value holds an Eta tag
+
+- **WHEN** a field value contains text shaped like an Eta tag
+- **THEN** the rendered step contains that value verbatim and does not evaluate the tag
 
 ### Requirement: Template rendering is a data-only subset
 
@@ -73,7 +88,7 @@ Terminay Server SHALL render each `type` step immediately before writing it to t
 
 ### Requirement: Wait step durations in seconds
 
-Wait steps SHALL store user-facing durations in seconds through `durationSeconds`. Runtime execution SHALL render the duration and convert it to milliseconds only when scheduling the delay or inactivity timer. Saved `durationMs` values SHALL be normalized to seconds.
+Wait steps SHALL store user-facing durations in seconds through `durationSeconds`. Runtime execution SHALL render the duration and convert it to milliseconds only when scheduling the delay or inactivity timer. A duration SHALL render a fixed number of seconds, a single-brace field such as `{Delay}`, a `{{Delay}}` placeholder, or an Eta interpolation. Saved `durationMs` values SHALL be normalized to seconds.
 
 #### Scenario: Scheduling a wait
 
@@ -84,6 +99,11 @@ Wait steps SHALL store user-facing durations in seconds through `durationSeconds
 
 - **WHEN** a stored macro carries a `durationMs` wait value
 - **THEN** normalization converts it to a `durationSeconds` value
+
+#### Scenario: Field-driven duration
+
+- **WHEN** a wait step's `durationSeconds` is `{Delay}` and the `Delay` field is 2.5
+- **THEN** the scheduled delay is 2500 ms
 
 ### Requirement: Macro field types and modal behaviour
 
@@ -101,7 +121,7 @@ Macro fields SHALL be stored on the macro definition and keyed by `field.name`. 
 
 ### Requirement: Field detection from steps
 
-The Macros window SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
+The Macros window SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A macro definition SHALL be normalized under the same brace rule, so a single-brace run in a type step never becomes an input. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
 
 #### Scenario: Syncing fields from steps
 
@@ -112,6 +132,11 @@ The Macros window SHALL detect inputs from the script as it is edited: `{{Field}
 
 - **WHEN** a wait token's duration is set to a single-brace field such as `{Delay}`
 - **THEN** an input for that duration appears
+
+#### Scenario: Single braces in typed text are not inputs
+
+- **WHEN** a type step holds shell text such as `echo ${HOME} | awk '{print $1}'`
+- **THEN** no input is created for `HOME` or `print $1`
 
 #### Scenario: Untouched input no longer referenced
 
