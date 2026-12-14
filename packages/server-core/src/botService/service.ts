@@ -336,9 +336,16 @@ export class BotService extends EventEmitter {
 	private readonly mutations = new Map<string, Promise<unknown>>();
 	readonly now: () => number;
 	private revision = 0;
+	/** Startup reconciliation's server-wide part: the engine was reachable
+	 * and leftover helpers were removed. One bot's cleanup never clears it. */
 	private initialized = false;
 	private shuttingDown = false;
-	private reconciling?: Promise<void>;
+	private reconciling?: { work: Promise<void>; full: boolean };
+	/** Bots whose leftover session processes startup has not confirmed ended. */
+	private readonly startupUncleaned = new Set<string>();
+	/** A full reconciliation has marked every bot's startup cleanup. */
+	private startupMarked = false;
+	private readonly startupRetries = new Map<string, Promise<void>>();
 	private readonly cancelledStarts = new Set<string>();
 	/** Executions the next firing of their trigger replaces or finishes. */
 	private readonly replacedStarts = new Set<string>();
@@ -1053,6 +1060,7 @@ export class BotService extends EventEmitter {
 		this.triggers.removeBot(botId);
 		this.failureFollowUps.removeBot(botId);
 		this.handOvers.removeBot(botId);
+		this.startupUncleaned.delete(botId);
 		await this.hooks.removeTriggers?.(botId);
 		this.sessions.removeBot(botId);
 		this.banners.removeBot(botId);
@@ -1739,7 +1747,8 @@ export class BotService extends EventEmitter {
 		if (botId !== undefined) {
 			this.bots.get(botId);
 			// Reading never creates a message log for a bot without one.
-			if (!this.messages.hasState(botId)) return { items: [], truncated: false };
+			if (!this.messages.hasState(botId))
+				return { items: [], truncated: false };
 			return { items: this.messages.bookmarks(botId), truncated: false };
 		}
 		return this.messages.allBookmarks(this.bots.list().map((b) => b.id));
@@ -1818,12 +1827,18 @@ export class BotService extends EventEmitter {
 		accept: () => boolean | string = () => true,
 		reservedId?: string,
 	): Promise<{ sessionId: string; queueId: string }> {
-		if (!this.initialized) await this.reconcile();
+		// A retry sweeps only containers whose startup cleanup is unconfirmed.
+		if (!this.initialized) await this.retryReconcile();
 		if (!this.initialized)
 			throw new BotBlockedError(
 				'engine',
 				'bot restart reconciliation is not complete',
 			);
+		if (this.startupUncleaned.has(botId)) {
+			await this.retryStartupCleanup(botId);
+			if (this.startupUncleaned.has(botId))
+				throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
+		}
 		this.assertEnabled(botId);
 		// An image-only chat message has empty text; its images are the content.
 		text(
@@ -2086,6 +2101,52 @@ export class BotService extends EventEmitter {
 		if (failures.length) throw failures[0];
 	}
 	/**
+	 * Where a cleanup retry may end a bot's leftover session processes, read
+	 * live from the engine. `running: false`: the bot container is gone, or
+	 * this server manages it and it has stopped, and no running container
+	 * carries the bot's labels under another name, so no session process is
+	 * left. `running: true`: its running managed container. Throws for any
+	 * other state, failing closed: a container that cannot be read, is paused,
+	 * or is not this bot's.
+	 */
+	private async cleanupTarget(
+		botId: string,
+	): Promise<{ driver: EngineDriver; running: boolean }> {
+		const name = `terminay-bot-${botId}`;
+		const serverId = this.hooks.serverId ?? 'server';
+		const driver = await this.hooks.driver();
+		const container = await driver.inspect('container', name);
+		// The bot can reach the engine, so it could rename its container
+		// away from its name: look for a running one by its labels too.
+		const labelled = (
+			await driver.run([
+				'container',
+				'ls',
+				'-q',
+				'--filter',
+				`label=terminay.server=${serverId}`,
+				'--filter',
+				`label=terminay.bot=${botId}`,
+				'--filter',
+				'label=terminay.managed=1',
+				'--filter',
+				'label!=terminay.workload=1',
+				'--filter',
+				'label!=terminay.helper',
+				'--filter',
+				'label!=terminay.role=helper',
+			])
+		).trim();
+		const managed = !!container && ownedResource(container, serverId, botId);
+		if (!labelled && (!container || (managed && containerStopped(container))))
+			return { driver, running: false };
+		if (!container || !managed || !containerRunning(container))
+			throw new Error(
+				`bot container ${name} is not in a state cleanup can confirm`,
+			);
+		return { driver, running: true };
+	}
+	/**
 	 * A bot blocked by unconfirmed process cleanup retries ending only those
 	 * sessions' process groups before new work, so it recovers without a
 	 * server restart. Other running executions are never ended. A bot
@@ -2100,39 +2161,10 @@ export class BotService extends EventEmitter {
 		if (!this.queue.blocked(botId)) return;
 		if (!this.queue.uncleaned(botId).length) return;
 		const name = `terminay-bot-${botId}`;
-		const serverId = this.hooks.serverId ?? 'server';
-		let driver: EngineDriver;
-		let container: EngineResource | undefined;
-		let running: string;
-		try {
-			driver = await this.hooks.driver();
-			container = await driver.inspect('container', name);
-			// The bot can reach the engine, so it could rename its container
-			// away from its name: look for a running one by its labels too.
-			running = (
-				await driver.run([
-					'container',
-					'ls',
-					'-q',
-					'--filter',
-					`label=terminay.server=${serverId}`,
-					'--filter',
-					`label=terminay.bot=${botId}`,
-					'--filter',
-					'label=terminay.managed=1',
-					'--filter',
-					'label!=terminay.workload=1',
-					'--filter',
-					'label!=terminay.helper',
-					'--filter',
-					'label!=terminay.role=helper',
-				])
-			).trim();
-		} catch {
+		const { driver, running } = await this.cleanupTarget(botId).catch(() => {
 			throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
-		}
-		const managed = !!container && ownedResource(container, serverId, botId);
-		if (!running && (!container || (managed && containerStopped(container)))) {
+		});
+		if (!running) {
 			// Read after the inspect: an execution that failed cleanup meanwhile
 			// left no process behind in a stopped container either.
 			for (const sessionId of this.queue.uncleaned(botId)) {
@@ -2142,9 +2174,7 @@ export class BotService extends EventEmitter {
 					'Session cleanup confirmed on retry: the bot container was not running.\n',
 				);
 			}
-		} else if (!container || !managed || !containerRunning(container))
-			throw new BotBlockedError('engine', BOT_CLEANUP_UNCONFIRMED);
-		else
+		} else
 			for (const sessionId of this.queue.uncleaned(botId)) {
 				try {
 					await driver.exec(name, ['terminay-run', '--kill', sessionId], {
@@ -3168,16 +3198,98 @@ export class BotService extends EventEmitter {
 	}
 	/** Startup never adopts an ACP stream or a permission from the previous server. */
 	async reconcile(): Promise<void> {
-		if (this.reconciling) return this.reconciling;
-		const work = this.reconcileNow();
-		this.reconciling = work;
+		for (;;) {
+			const current = this.reconciling;
+			if (!current) return this.runReconcile(true);
+			// A full reconciliation never settles for a retry's partial sweep.
+			if (current.full) return current.work;
+			await current.work.catch(() => undefined);
+		}
+	}
+	/** The server-wide gate's retry: sweeps only bots not yet confirmed. */
+	private retryReconcile(): Promise<void> {
+		// Until a full run has marked every bot, a retry is a full run: nothing
+		// has confirmed any bot's cleanup yet.
+		return this.reconciling?.work ?? this.runReconcile(!this.startupMarked);
+	}
+	private async runReconcile(full: boolean): Promise<void> {
+		const work = this.reconcileNow(full);
+		const entry = { work, full };
+		this.reconciling = entry;
 		try {
 			await work;
 		} finally {
-			this.reconciling = undefined;
+			if (this.reconciling === entry) this.reconciling = undefined;
 		}
 	}
-	private async reconcileNow(): Promise<void> {
+	/**
+	 * Confirm one bot's startup cleanup: end the session process groups left
+	 * in its container and clear its earlier cleanup block. `running` says
+	 * whether its managed container is running. Throws when the engine cannot
+	 * confirm it; the bot then stays unconfirmed.
+	 */
+	private async cleanStartup(
+		driver: EngineDriver,
+		botId: string,
+		running: boolean,
+	): Promise<void> {
+		if (running)
+			await driver.exec(
+				`terminay-bot-${botId}`,
+				['terminay-run', '--kill-all'],
+				{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
+			);
+		// Read after the exec: the bot may have been disabled or deleted while
+		// it ran. A deleted bot keeps no state.
+		const bot = this.bots.list().find((b) => b.id === botId);
+		if (!bot) return;
+		this.hooks.activity(botId, 0, 0, 0);
+		this.queue.unblock(botId, true);
+		if (bot.enabled === false) this.queue.pause(botId);
+		this.startupUncleaned.delete(botId);
+	}
+	/** Startup cleanup is logged once, by whoever attempted it. */
+	private logStartupCleanup(botId: string, error: unknown): void {
+		console.error(
+			`[terminay] bot startup cleanup failed: bot=${botId}:`,
+			error instanceof Error ? error.message : error,
+		);
+	}
+	/**
+	 * Retry one bot's unconfirmed startup cleanup, reading its container live
+	 * and failing closed as `retryCleanup` does. Concurrent callers share it.
+	 */
+	private retryStartupCleanup(botId: string): Promise<void> {
+		const pending = this.startupRetries.get(botId);
+		if (pending) return pending;
+		const work = (async () => {
+			try {
+				const { driver, running } = await this.cleanupTarget(botId);
+				await this.cleanStartup(driver, botId, running);
+			} catch (error) {
+				this.logStartupCleanup(botId, error);
+				return;
+			}
+			if (
+				this.initialized &&
+				!this.shuttingDown &&
+				this.bots.list().some((b) => b.id === botId)
+			)
+				void this.failureFollowUps.reconcile([botId]);
+		})().finally(() => this.startupRetries.delete(botId));
+		this.startupRetries.set(botId, work);
+		return work;
+	}
+	/**
+	 * `full`: the server's start, which marks every bot's startup cleanup
+	 * unconfirmed and sweeps every running container. Otherwise a retry of
+	 * the server-wide gate, which sweeps only bots not yet confirmed and
+	 * never un-confirms one.
+	 */
+	private async reconcileNow(full: boolean): Promise<void> {
+		// A per-bot retry finishing mid-pass must not confirm a bot this full
+		// pass has just marked, nor overlap its sweep.
+		if (full) await Promise.allSettled([...this.startupRetries.values()]);
 		for (const bot of this.bots.list()) this.register(bot);
 		this.initialized = false;
 		let driver: EngineDriver | undefined;
@@ -3193,6 +3305,7 @@ export class BotService extends EventEmitter {
 		}
 		let cleaned = !!driver;
 		for (const bot of this.bots.list()) {
+			if (full) this.startupUncleaned.add(bot.id);
 			// Only unfinished sessions have anything to recover.
 			for (const r of this.sessions.unfinished(bot.id)) {
 				if (
@@ -3233,21 +3346,6 @@ export class BotService extends EventEmitter {
 						: {}),
 				});
 			}
-			if (driver) {
-				try {
-					if (this.hooks.environment.state(bot.id) === 'running')
-						await driver.exec(
-							`terminay-bot-${bot.id}`,
-							['terminay-run', '--kill-all'],
-							{ user: 'root', deadlineMs: BOT_KILL_DEADLINE_MS },
-						);
-					this.hooks.activity(bot.id, 0, 0, 0);
-					this.queue.unblock(bot.id, true);
-					if (bot.enabled === false) this.queue.pause(bot.id);
-				} catch {
-					cleaned = false;
-				}
-			}
 			// Before retention, which may remove an old execution's record.
 			for (const session of this.sessions.each(bot.id, {
 				notice: 'server-stopped',
@@ -3256,7 +3354,32 @@ export class BotService extends EventEmitter {
 				this.postServerStoppedNotice(session);
 			this.sessions.retain(bot.id);
 		}
+		if (full) this.startupMarked = true;
 		if (driver) {
+			const engine = driver;
+			// Concurrently, so one container's slow exec delays no other bot. A
+			// failure refuses only that bot; its own next message or firing
+			// retries it (retryStartupCleanup). At startup the environment has
+			// just read each container; a later retry reads it live and fails
+			// closed, as a per-bot retry does.
+			await Promise.allSettled(
+				this.bots
+					.list()
+					.filter((bot) => this.startupUncleaned.has(bot.id))
+					.map(async (bot) => {
+						try {
+							const target = full
+								? {
+										driver: engine,
+										running: this.hooks.environment.state(bot.id) === 'running',
+									}
+								: await this.cleanupTarget(bot.id);
+							await this.cleanStartup(target.driver, bot.id, target.running);
+						} catch (error) {
+							this.logStartupCleanup(bot.id, error);
+						}
+					}),
+			);
 			try {
 				await this.hooks.removeHelpers();
 			} catch {
@@ -3310,7 +3433,12 @@ export class BotService extends EventEmitter {
 			this.bots.list().flatMap((bot) => this.sessions.active(bot.id)),
 		);
 		if (cleaned)
-			void this.failureFollowUps.reconcile(this.bots.list().map((b) => b.id));
+			void this.failureFollowUps.reconcile(
+				this.bots
+					.list()
+					.map((b) => b.id)
+					.filter((id) => !this.startupUncleaned.has(id)),
+			);
 		// Recordings a stopped server left unfinished complete exactly once.
 		void this.remember.resume(this.bots.list().map((b) => b.id));
 		void this.handOvers.reconcile();

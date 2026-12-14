@@ -280,7 +280,7 @@ export async function runtime(root, options = {}) {
 				await kill(args[1] === '--kill' ? args[2] : undefined);
 				// The engine ran the kill but the request still failed, as when
 				// a slow engine exceeds the exec deadline.
-				const failure = options.execFailure?.(args);
+				const failure = options.execFailure?.(args, container);
 				if (failure) throw failure;
 			}
 			const failure = options.copyFailure?.(args);
