@@ -8,6 +8,7 @@ import {
 	parseFolderLaunch,
 } from './folderLaunch';
 import { presentLocalFolderLaunch } from './nativeFolderPresentation';
+import { writeFileAtomically } from '../packages/server-core/src/fileService/atomicFileWrite';
 import { openLocalFolder } from '../packages/server-core/src/localFolderLaunch';
 import {
 	removeLegacyDesktopClipboardImages,
@@ -27,7 +28,6 @@ import {
 	statSync,
 	watch as watchFileSystemPath,
 } from 'node:fs';
-import { rename, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -1201,17 +1201,9 @@ async function savePreviewDownload(
 	const bytes = Buffer.from(action.bytesBase64, 'base64');
 	if (bytes.byteLength === 0 || bytes.byteLength > 16 * 1024 * 1024)
 		throw new Error('Preview download payload is invalid.');
-	const temporary = path.join(
-		path.dirname(result.filePath),
-		`.${path.basename(result.filePath)}.${randomUUID()}.download`,
-	);
-	try {
-		await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
-		await rename(temporary, result.filePath);
-		return { canceled: false };
-	} finally {
-		await rm(temporary, { force: true }).catch(() => undefined);
-	}
+	// Keeps a replaced file's mode and fits any name (ADR-0204).
+	await writeFileAtomically(result.filePath, bytes);
+	return { canceled: false };
 }
 
 /** An Import & Export bundle: bounded bytes and a plain .json name, never a
@@ -1233,17 +1225,9 @@ async function saveImportExportBundle(
 	});
 	if (result.canceled || result.filePath === undefined)
 		return { canceled: true };
-	const temporary = path.join(
-		path.dirname(result.filePath),
-		`.${path.basename(result.filePath)}.${randomUUID()}.download`,
-	);
-	try {
-		await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
-		await rename(temporary, result.filePath);
-		return { canceled: false };
-	} finally {
-		await rm(temporary, { force: true }).catch(() => undefined);
-	}
+	// A bundle holds item content as plain text: it stays owner-only.
+	await writeFileAtomically(result.filePath, bytes, { mode: 0o600 });
+	return { canceled: false };
 }
 
 function selectedSafeStorageBackend(): string | undefined {

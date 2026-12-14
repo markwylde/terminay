@@ -125,6 +125,7 @@ import {
 	WorktreeInsightService,
 	withdrawnAgentExtensionSwitches,
 	opaqueFileIdentity,
+	writeFileAtomically,
 } from '@terminay/server-core';
 import * as nodePty from 'node-pty';
 import {
@@ -1827,16 +1828,8 @@ function createDefaultProjectFileServices(
 			bytes: Uint8Array,
 			signal?: AbortSignal,
 		): Promise<void> => {
-			throwIfAborted(signal);
-			const temporary = `${path}.terminay-${randomBytes(12).toString('hex')}`;
-			try {
-				await writeFile(temporary, bytes, { flag: 'wx', mode: 0o600 });
-				throwIfAborted(signal);
-				await rename(temporary, path);
-			} finally {
-				await rm(temporary, { force: true }).catch(() => undefined);
-			}
-			throwIfAborted(signal);
+			// Keeps the file's mode and fits any name (ADR-0204).
+			await writeFileAtomically(path, bytes, { signal });
 		},
 	};
 	const resolver = new CanonicalProjectPathResolver(projectRoot, storage);

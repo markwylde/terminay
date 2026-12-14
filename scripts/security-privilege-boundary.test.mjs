@@ -259,6 +259,22 @@ test("Import & export bundles reach disk only through the Desktop save dialog", 
   assert.match(main, /case 'import-export\.bundle\.save':\n\s*return saveImportExportBundle\(window, action\);/);
 });
 
+// @covers file-viewer: Saving keeps the file's mode
+test("Desktop's single-payload saves write through the shared atomic helper", async () => {
+  const main = await readFile(new URL("../electron/main.ts", import.meta.url), "utf8");
+  const body = (name) => {
+    const start = main.indexOf(`async function ${name}(`);
+    assert.ok(start >= 0, `${name} exists`);
+    return main.slice(start, main.indexOf("\n}\n", start));
+  };
+  // ADR-0204: a fixed-length temporary name and the replaced file's mode.
+  assert.match(body("savePreviewDownload"), /await writeFileAtomically\(result\.filePath, bytes\);/);
+  // A bundle holds item content as plain text and stays owner-only.
+  assert.match(body("saveImportExportBundle"), /await writeFileAtomically\(result\.filePath, bytes, \{ mode: 0o600 \}\);/);
+  // No temporary name in Desktop's main process embeds a destination's name.
+  assert.doesNotMatch(main, /`\.\$\{path\.basename\([^`]*\.(download|tmp)`/);
+});
+
 test("server UI host honours only a known path quoting from the renderer, and Desktop quotes clipboard paths with it", async () => {
   const host = await readFile(new URL("../electron/serverUiHost.ts", import.meta.url), "utf8");
   // ADR-0190: renderer input to the clipboard read is narrowed to the known
