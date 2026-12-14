@@ -10,5 +10,5 @@
 ## 3. Checks
 
 - [x] 3.1 Tag both tests `// @covers terminay-bots: Stopping a turn and closing an agent`. Verified by `node scripts/spec-coverage.mjs` passing.
-- [ ] 3.2 Run `npx turbo run build --filter=@terminay/server-core...`, `npm run lint`, `npm run typecheck`, and every `packages/server-core/test/bot-*.test.mjs` under `timeout 1500 node --test --test-force-exit --test-timeout=120000 --test-concurrency=6`. Verified by all passing.
-- [ ] 3.3 Run `openspec validate failed-turn-cleanup-counts-toward-limit --strict` and `openspec validate --specs`. Verified by both passing; `openspec validate --all` reports no failure in this change.
+- [x] 3.2 Run `npx turbo run build --filter=@terminay/server-core...`, `npm run lint`, `npm run typecheck`, and every `packages/server-core/test/bot-*.test.mjs` under `timeout 1500 node --test --test-force-exit --test-timeout=120000 --test-concurrency=6`. Verified by all passing.
+- [x] 3.3 Run `openspec validate failed-turn-cleanup-counts-toward-limit --strict` and `openspec validate --specs`. Verified by both passing; `openspec validate --all` reports no failure in this change.
