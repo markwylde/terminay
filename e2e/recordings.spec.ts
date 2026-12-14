@@ -434,10 +434,6 @@ test.describe('recordings in Home', () => {
   })
 })
 
-/**
- * Many finished recordings in the timeline's root, as "record new terminals"
- * leaves them: the oldest named `ancient N`, the rest `seeded N`.
- */
 /** The embedded server's own recording root, once it holds a recording. */
 async function findServerRecordingRoot(userDataDir: string): Promise<string> {
   const deadline = Date.now() + 10_000
@@ -461,6 +457,10 @@ async function findServerRecordingRoot(userDataDir: string): Promise<string> {
   throw new Error('The embedded server recording root was not found')
 }
 
+/**
+ * Many finished recordings in the timeline's root, as "record new terminals"
+ * leaves them: the oldest named `ancient N`, the rest `seeded N`.
+ */
 function seedRecordings(home: string, root: string, ancient: number, seeded: number): void {
   const service = new RecordingService({ homeDirectory: home, recordingRoot: root })
   const record = (sessionId: string, title: string) => {
@@ -501,6 +501,23 @@ test.describe('a timeline longer than one page', () => {
     await loadMore.scrollIntoViewIfNeeded()
     await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-load-more.png') })
 
+    // Searching asks the server: the oldest recordings match though only the
+    // newest page has been read.
+    const searchBox = timeline.getByPlaceholder('Search recordings')
+    await searchBox.fill('ancient')
+    await expect(timelineItems(mainWindow)).toHaveCount(5)
+    await expect(count).toHaveText('5 of 246 recordings')
+    await expect(loadMore).toHaveCount(0)
+    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-search-oldest.png') })
+
+    // A search that matches nothing, cleared, shows the newest page again.
+    await searchBox.fill('no-such-recording')
+    await expect(timeline.getByText('No recordings match.')).toBeVisible()
+    await searchBox.fill('')
+    await expect(timelineItems(mainWindow)).toHaveCount(200)
+    await expect(timeline.getByText(/^No recordings yet/u)).toHaveCount(0)
+    await expect(count).toHaveText('246 recordings')
+
     // Load more adds the rest below, and goes once all are shown.
     await loadMore.click()
     await expect(timelineItems(mainWindow)).toHaveCount(246)
@@ -526,21 +543,8 @@ test.describe('a timeline longer than one page', () => {
     await expect(timelineItems(mainWindow)).toHaveCount(245)
     await expect(count).toHaveText('245 recordings')
 
-    // Searching asks the server: the oldest recordings match even when only
-    // the newest page has been read.
-    await timeline.getByPlaceholder('Search recordings').fill('ancient')
-    await expect(timelineItems(mainWindow)).toHaveCount(4)
-    await expect(count).toHaveText('4 of 245 recordings')
-    await expect(loadMore).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-search-oldest.png') })
-
-    // Clearing the search shows the newest page again, never "no recordings".
-    await timeline.getByPlaceholder('Search recordings').fill('')
-    await expect(timelineItems(mainWindow)).toHaveCount(200)
-    await expect(loadMore).toBeVisible()
-
     // A recording from beyond the first page replays.
-    await timeline.getByPlaceholder('Search recordings').fill('ancient 1')
+    await searchBox.fill('ancient 1')
     await expect(timelineItems(mainWindow)).toHaveCount(1)
     await timeline.getByText('ancient 1', { exact: true }).click()
     const replay = frontHomeTab(mainWindow)

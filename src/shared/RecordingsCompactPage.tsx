@@ -307,7 +307,7 @@ export function RecordingsCompactPage({
 			{/* Whatever the tab shows, older recordings may still be on the server. */}
 			{paging?.hasMore && recordings.length > 0 ? (
 				<div className="crecordings__more">
-					<LoadMoreRecordings paging={paging} />
+					<LoadMoreRecordings paging={paging} bare />
 				</div>
 			) : null}
 		</CompactSectionPage>

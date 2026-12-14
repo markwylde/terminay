@@ -550,12 +550,17 @@ function recordingRemoval(
 function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
   const confirm = useConfirm()
   const [loadedRecordings, setRecordings] = useState<TerminalRecordingListItem[]>([])
+  // The rows as last rendered, for handlers that must not wait for a render.
+  const loadedRef = useRef(loadedRecordings)
+  loadedRef.current = loadedRecordings
   // Recordings that match on the server, shown or not; and every recording,
   // as last read without a search.
   const [total, setTotal] = useState(0)
   const [allTotal, setAllTotal] = useState<number>()
   // A page came back short: the server has nothing older to give.
   const [exhausted, setExhausted] = useState(false)
+  // The search the rows on show were read for.
+  const [loadedSearch, setLoadedSearch] = useState<string>()
   // A deleted recording leaves the timeline at once; the server is told when
   // its Undo toast has gone (rule 32).
   const removals = useHeldRemovals(undoScope)
@@ -569,10 +574,12 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
     () =>
       undoableRemovals.onRemoved((scope, recordingId) => {
         if (scope !== undoScope) return
-        setRecordings((current) => current.filter((recording) => recording.recordingId !== recordingId))
-        // The server holds one fewer, whether or not it was loaded here.
-        setTotal((current) => Math.max(0, current - 1))
+        // The server holds one fewer. It counted in the shown total only if
+        // it was loaded here: a search may not have matched it.
+        if (loadedRef.current.some((recording) => recording.recordingId === recordingId))
+          setTotal((current) => Math.max(0, current - 1))
         setAllTotal((current) => (current === undefined ? current : Math.max(0, current - 1)))
+        setRecordings((current) => current.filter((recording) => recording.recordingId !== recordingId))
       }),
     [undoScope],
   )
@@ -591,8 +598,8 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
   const readRef = useRef(0)
 
   const readPage = useCallback(
-    async (page: number) =>
-      client.list({ ...(search === '' ? {} : { search }), limit: RECORDINGS_PAGE_SIZE, offset: page * RECORDINGS_PAGE_SIZE }),
+    async (offset: number) =>
+      client.list({ ...(search === '' ? {} : { search }), limit: RECORDINGS_PAGE_SIZE, offset }),
     [client, search],
   )
 
@@ -615,8 +622,12 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
       const seen = new Set<string>()
       let nextTotal = 0
       let lastPageShort = false
+      let pagesRead = 0
       for (let page = 0; page < pagesRef.current; page += 1) {
-        const result = await readPage(page)
+        const result = await readPage(page * RECORDINGS_PAGE_SIZE)
+        // A newer read (another search) has taken over: stop asking.
+        if (read !== readRef.current) return []
+        pagesRead = page + 1
         nextTotal = result.total
         for (const item of result.items) {
           if (seen.has(item.recordingId)) continue
@@ -632,6 +643,9 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
       if (read !== readRef.current) return []
       const nextRecordings = items.map(toRecordingMetadata)
       setRecordings(nextRecordings)
+      setLoadedSearch(search)
+      // Fewer pages may hold what is shown now: Load more follows on from them.
+      pagesRef.current = Math.max(1, pagesRead)
       setExhausted(lastPageShort)
       showTotal(nextTotal)
       loadedAtRef.current = Date.now()
@@ -641,6 +655,8 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
       return nextRecordings
     } catch (error) {
       if (read !== readRef.current) return []
+      // The read for this search is over, though it failed: the banner says so.
+      setLoadedSearch(search)
       const reason = error instanceof Error ? error.message : String(error)
       // Rule 44: what was read before stays on show, and says how old it is.
       setListError(
@@ -652,11 +668,12 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
     } finally {
       if (read === readRef.current) setIsLoading(false)
     }
-  }, [client, readPage, showTotal])
+  }, [client, readPage, search, showTotal])
 
   useEffect(() => {
     // A new search starts again from its newest page.
     pagesRef.current = 1
+    setLoadingMore(false)
     void loadRecordings()
   }, [loadRecordings])
 
@@ -667,7 +684,9 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
     setLoadingMore(true)
     try {
       client.invalidate()
-      const result = await readPage(page)
+      // From what is loaded rather than from whole pages: a deletion that has
+      // reached the server moved every older recording up one place.
+      const result = await readPage(loadedRef.current.length)
       if (read !== readRef.current) return
       pagesRef.current = page + 1
       showTotal(result.total)
@@ -676,6 +695,7 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
         const seen = new Set(current.map((recording) => recording.recordingId))
         return [...current, ...result.items.filter((item) => !seen.has(item.recordingId)).map(toRecordingMetadata)]
       })
+      setListError(undefined)
     } catch (error) {
       if (read !== readRef.current) return
       setListError({
@@ -683,7 +703,7 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
         detail: error instanceof Error ? error.message : String(error),
       })
     } finally {
-      setLoadingMore(false)
+      if (read === readRef.current) setLoadingMore(false)
     }
   }, [client, readPage, showTotal])
 
@@ -730,7 +750,12 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
   }, [client, loadRecordings, readPage, showTotal])
 
   // Rows held for Undo are off the timeline, and out of its count.
-  const shownTotal = Math.max(recordings.length, total - (loadedRecordings.length - recordings.length))
+  const held = loadedRecordings.length - recordings.length
+  const shownTotal = Math.max(recordings.length, total - held)
+  const shownAllTotal = allTotal === undefined ? undefined : Math.max(0, allTotal - held)
+  // While a search is typed and not yet read, or cleared and not yet re-read,
+  // the rows belong to the search before: say so rather than count them.
+  const settled = loadedSearch === query.trim()
   const hasMore = !exhausted && loadedRecordings.length < total
 
   const groupedRecordings = useMemo(() => {
@@ -767,7 +792,7 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
   )
 
   return {
-    allTotal,
+    ...(shownAllTotal === undefined ? {} : { allTotal: shownAllTotal }),
     deleteFailure: removals.failure,
     clearDeleteFailure: removals.clearFailure,
     deleteRecording,
@@ -775,7 +800,7 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
     hasMore,
     // A search typed but not yet sent is still loading: what is shown is
     // for the search before it.
-    isLoading: isLoading || query.trim() !== search,
+    isLoading: isLoading || !settled,
     listError,
     loadMore,
     loadRecordings,
@@ -785,7 +810,8 @@ function useRecordingsLibrary(client: RecordingsClient, undoScope?: string) {
     query,
     recordings,
     setQuery,
-    total: shownTotal,
+    // A cleared search counts every recording, as last read, until re-read.
+    total: settled || query.trim() !== '' ? shownTotal : (shownAllTotal ?? shownTotal),
   }
 }
 

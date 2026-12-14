@@ -555,4 +555,4 @@ The timeline SHALL read one page of recordings at a time and SHALL offer Load mo
 
 #### Scenario: Load more on a phone and in the Recordings window
 - **WHEN** the timeline holds more than it shows on a phone or in the Recordings window
-- **THEN** Load more is offered below the last recording there too, and the count is the server's total
+- **THEN** Load more is offered below the last recording there too, and any count shown is the server's total

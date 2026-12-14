@@ -15,13 +15,15 @@ export type RecordingsPaging = Readonly<{
 }>
 
 /** Below the last day, while the server holds more than is shown. */
-export function LoadMoreRecordings({ paging }: Readonly<{ paging: RecordingsPaging | undefined }>) {
+export function LoadMoreRecordings({
+  paging,
+  bare = false,
+}: Readonly<{ paging: RecordingsPaging | undefined; /** Without the actions row, in a host that spaces it. */ bare?: boolean }>) {
   if (paging === undefined || !paging.hasMore) return null
-  return (
-    <Actions>
-      <Button busy={paging.loadingMore} onClick={paging.onLoadMore} data-terminay-recordings-load-more="true">
-        Load more
-      </Button>
-    </Actions>
+  const button = (
+    <Button busy={paging.loadingMore} onClick={paging.onLoadMore} data-terminay-recordings-load-more="true">
+      Load more
+    </Button>
   )
+  return bare ? button : <Actions>{button}</Actions>
 }

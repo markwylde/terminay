@@ -118,7 +118,7 @@ export class RecordingsClient {
     const result = await this.transport.query<JsonValue>(RECORDINGS_OPERATIONS.list, normalized as unknown as JsonValue, queryOptions);
     const validated = validateListResult(result);
     // Bounded: a long session of searches and pages drops its oldest reads.
-    if (this.listCache.size >= LIST_CACHE_LIMIT) this.listCache.delete(this.listCache.keys().next().value as string);
+    if (!this.listCache.has(key) && this.listCache.size >= LIST_CACHE_LIMIT) this.listCache.delete(this.listCache.keys().next().value as string);
     this.listCache.set(key, validated);
     return validated;
   }
@@ -128,16 +128,17 @@ export class RecordingsClient {
     const id = boundedId(recordingId, "recordingId");
     const result = await this.list({ recordingId: id, limit: 1 }, queryOptions);
     const [first] = result.items;
-    if (first === undefined || first.recordingId === id) return first;
-    // An older server ignores the filter and answers with its newest
-    // recording: read its pages until the id turns up or they run out.
-    for (let offset = 0; offset < result.total; offset += LIST_PAGE_LIMIT) {
+    if (first?.recordingId === id) return first;
+    // An older server ignores the filter: it answers with its newest
+    // recording, or with nothing when that one is another server's, and its
+    // total counts only that page. Read its pages until the id turns up or a
+    // page comes back short.
+    for (let offset = 0; ; offset += LIST_PAGE_LIMIT) {
       const page = await this.list({ limit: LIST_PAGE_LIMIT, offset }, queryOptions);
       const found = page.items.find((item) => item.recordingId === id);
       if (found !== undefined) return found;
-      if (page.items.length < LIST_PAGE_LIMIT) break;
+      if (page.items.length < LIST_PAGE_LIMIT) return undefined;
     }
-    return undefined;
   }
 
   async replay(recordingId: string, options: { readonly start?: number; readonly maxBytes?: number } = {}, queryOptions: QueryOptions = {}): Promise<RecordingChunk> {
