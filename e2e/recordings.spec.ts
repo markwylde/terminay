@@ -434,6 +434,19 @@ test.describe('recordings in Home', () => {
   })
 })
 
+/** The server id stamped on the first recording found under a root. */
+async function recordingServerId(root: string): Promise<string> {
+  for (const day of await readdir(root, { withFileTypes: true })) {
+    if (!day.isDirectory()) continue
+    for (const file of await readdir(path.join(root, day.name))) {
+      if (!file.endsWith('.json')) continue
+      const metadata = JSON.parse(await readFile(path.join(root, day.name, file), 'utf8')) as { serverId?: unknown }
+      if (typeof metadata.serverId === 'string' && metadata.serverId !== '') return metadata.serverId
+    }
+  }
+  throw new Error('No recording under the server root names its server')
+}
+
 /** The embedded server's own recording root, once it holds a recording. */
 async function findServerRecordingRoot(userDataDir: string): Promise<string> {
   const deadline = Date.now() + 10_000
@@ -461,8 +474,10 @@ async function findServerRecordingRoot(userDataDir: string): Promise<string> {
  * Many finished recordings in the timeline's root, as "record new terminals"
  * leaves them: the oldest named `ancient N`, the rest `seeded N`.
  */
-function seedRecordings(home: string, root: string, ancient: number, seeded: number): void {
-  const service = new RecordingService({ homeDirectory: home, recordingRoot: root })
+async function seedRecordings(home: string, root: string, ancient: number, seeded: number): Promise<void> {
+  // Made by the same server as the recording already there, so it lists them.
+  const serverId = await recordingServerId(root)
+  const service = new RecordingService({ homeDirectory: home, recordingRoot: root, serverId })
   const record = (sessionId: string, title: string) => {
     service.start(sessionId, { title })
     service.appendOutput(sessionId, `${title} output\r\n`)
@@ -484,7 +499,7 @@ test.describe('a timeline longer than one page', () => {
     await recordTerminalOutput(appHarness, mainWindow, path.join(tempDir, 'many-recordings'), 'many-visible-output')
     // Recordings the server finds where it keeps its own, as many as "record
     // new terminals" leaves behind.
-    seedRecordings(tempDir, await findServerRecordingRoot(userDataDir), 5, 240)
+    await seedRecordings(tempDir, await findServerRecordingRoot(userDataDir), 5, 240)
     await sendAppCommand(mainWindow, 'open-recordings')
     await expectHomeSection(mainWindow, 'recordings')
     const timeline = recordingsTab(mainWindow)

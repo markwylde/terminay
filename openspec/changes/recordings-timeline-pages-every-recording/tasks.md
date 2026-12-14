@@ -19,5 +19,5 @@
 
 ## 5. Verification
 
-- [ ] 5.1 E2E in `e2e/recordings.spec.ts` (`// @covers recording: Timeline pages through every recording`): seed 245 recordings in the embedded server's own root, see the count and Load more, load the rest, refresh, search an old one, delete one and see the count fall, replay an old one; capture screenshots. Run via `npm run test:e2e`.
+- [x] 5.1 E2E in `e2e/recordings.spec.ts` (`// @covers recording: Timeline pages through every recording`): seed 245 recordings in the embedded server's own root, see the count and Load more, load the rest, refresh, search an old one, delete one and see the count fall, replay an old one; capture screenshots. Run via `npm run test:e2e`.
 - [x] 5.2 Build workspace dependencies (`npx turbo run build --filter=@terminay/server-core...`), then lint, typecheck, bounded server-core tests (`node --test --test-force-exit --test-timeout=120000`), `node scripts/spec-coverage.mjs`, `openspec validate recordings-timeline-pages-every-recording` (`--all` already fails on unrelated changes on main).
