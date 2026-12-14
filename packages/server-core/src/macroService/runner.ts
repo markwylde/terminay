@@ -1,5 +1,5 @@
 import { MacroServiceError } from './errors.js';
-import { normalizeLimits, renderMacroTemplate } from './normalize.js';
+import { normalizeLimits, renderMacroDuration, renderMacroTemplate } from './normalize.js';
 import type {
 	MacroDefinition,
 	MacroDisconnectPolicy,
@@ -296,7 +296,7 @@ function parseDelay(
 	values: Readonly<Record<string, MacroFieldValue>>,
 	maxDelayMs: number,
 ): number {
-	const rendered = renderMacroTemplate(template, values, 256).trim();
+	const rendered = renderMacroDuration(template, values, 256).trim();
 	const seconds = Number(rendered);
 	if (!Number.isFinite(seconds) || seconds < 0)
 		throw new MacroServiceError(

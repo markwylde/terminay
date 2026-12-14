@@ -452,6 +452,27 @@ test("write text renders the Eta subset over event context, submits, and the loo
   assert.equal((await h.executor.start({ ...request, firedAt: now })).outcome, "succeeded", "fires again after the cooldown");
 });
 
+// @covers automations: Subject terminal actions
+test("write text keeps single braces in typed text and inserts a value verbatim", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const subject = await subjectTerminal(h, "agent-braces");
+  const shellText = "echo ${HOME} | awk '{print $1}'";
+  const direct = await h.executor.start({
+    automation: definition({ id: "auto-direct", trigger: { kind: "event", event: "agent.needsInput" }, action: { kind: "writeText", text: shellText, submit: false } }),
+    startedBy: "trigger", firedAt: 1, event: "agent.needsInput", subject,
+  });
+  assert.equal(direct.outcome, "succeeded");
+  const interpolated = await h.executor.start({
+    automation: definition({ id: "auto-verbatim", trigger: { kind: "event", event: "agent.needsInput" }, action: { kind: "writeText", text: "run <%= agentState %> now", submit: false } }),
+    startedBy: "trigger", firedAt: 2, event: "agent.needsInput", subject, context: { agentState: shellText },
+  });
+  assert.equal(interpolated.outcome, "succeeded");
+  assert.deepEqual(h.inputs, [
+    { sessionId: "agent-braces", text: shellText },
+    { sessionId: "agent-braces", text: `run ${shellText} now` },
+  ]);
+});
+
 // @covers automations: Loop guard
 test("the loop guard holds for two events for one subject that arrive together", { skip: !posix }, async (t) => {
   const h = await harness(t);
