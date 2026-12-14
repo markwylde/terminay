@@ -888,6 +888,159 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
+/**
+ * The terminal in front of the folder on screen, with keyboard focus: the
+ * presented panel is this session's and its xterm input is the active element.
+ */
+async function expectInFrontWithFocus(
+	page: Page,
+	folder: string,
+	sessionId: string,
+): Promise<void> {
+	await expect(folderRow(page, folder)).toHaveClass(
+		/folders-tree__row--selected/,
+	);
+	await expect.poll(() => activeTerminalSessionId(page)).toBe(sessionId);
+	await expect(terminalRowIn(page, folder, sessionId)).toHaveClass(
+		/folders-tree__row--active/,
+	);
+	await expect(
+		terminalPanelForSession(page, sessionId).locator('.xterm-helper-textarea'),
+	).toBeFocused();
+}
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('deleting the worktree on screen moves its terminals to General and keeps the one in front focused', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}, testInfo) => {
+	const repo = await repository(createWorkspace, 'lf-delete-keeps-focus', [
+		'alpha',
+	]);
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
+	const generalSession = await activeTerminalSessionId(mainWindow);
+	await selectFolder(mainWindow, 'alpha');
+	const focused = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'alpha',
+	);
+	await run(mainWindow, `cd "${repo.root}"`);
+	const behind = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'alpha',
+	);
+	await run(mainWindow, `cd "${repo.root}"`);
+	// The first terminal goes back in front; the second is behind it.
+	await terminalRowOf(mainWindow, focused).click();
+	await expect.poll(() => activeTerminalSessionId(mainWindow)).toBe(focused);
+	await terminalPanelForSession(mainWindow, focused)
+		.locator('.xterm-helper-textarea')
+		.focus();
+
+	await openFolderMenu(mainWindow, 'alpha');
+	await contextMenuItem(mainWindow, 'Delete worktree…').click();
+	await confirmDelete(mainWindow);
+	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
+		timeout: 15_000,
+	});
+	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
+	await expect(terminalRowIn(mainWindow, 'General', behind)).toHaveCount(1);
+	await expect(
+		terminalRowIn(mainWindow, 'General', generalSession),
+	).toHaveCount(1);
+
+	// The terminal that was in front still is, and still takes the keys; the
+	// one behind it and General's own terminal took nothing.
+	await expectInFrontWithFocus(mainWindow, 'General', focused);
+	await expect(terminalRowIn(mainWindow, 'General', behind)).not.toHaveClass(
+		/folders-tree__row--active/,
+	);
+	await expect(
+		terminalRowIn(mainWindow, 'General', generalSession),
+	).not.toHaveClass(/folders-tree__row--active/);
+	const shot = await mainWindow.screenshot({
+		path: testInfo.outputPath('screenshots', 'worktree-deleted-focus-kept.png'),
+	});
+	await testInfo.attach('worktree-deleted-focus-kept.png', {
+		body: shot,
+		contentType: 'image/png',
+	});
+	await mainWindow.keyboard.type("printf 'still-%s\\n' focused\n");
+	await expect(
+		terminalPanelForSession(mainWindow, focused).locator('.xterm-rows'),
+	).toContainText('still-focused');
+	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
+});
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('a worktree on screen removed outside Terminay keeps its terminal in front and focused in General', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}) => {
+	const repo = await repository(createWorkspace, 'lf-outside-keeps-focus', [
+		'beta',
+	]);
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 10_000 });
+	const generalSession = await activeTerminalSessionId(mainWindow);
+	await selectFolder(mainWindow, 'beta');
+	const focused = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'beta',
+	);
+	await run(mainWindow, 'cd /');
+	await terminalPanelForSession(mainWindow, focused)
+		.locator('.xterm-helper-textarea')
+		.focus();
+
+	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('beta'));
+
+	await expect(folderRow(mainWindow, 'beta')).toHaveCount(0, {
+		timeout: 15_000,
+	});
+	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
+	await expectInFrontWithFocus(mainWindow, 'General', focused);
+	await expect(
+		terminalRowIn(mainWindow, 'General', generalSession),
+	).not.toHaveClass(/folders-tree__row--active/);
+});
+
+// @covers project-folders: The terminal in front follows its deleted folder
+test('deleting the plain folder on screen keeps its terminal in front and focused in General', async ({
+	appHarness,
+	mainWindow,
+}) => {
+	const generalSession = await activeTerminalSessionId(mainWindow);
+	await createPlainFolder(mainWindow, 'Desk');
+	await selectFolder(mainWindow, 'Desk');
+	const focused = await newTerminalHere(
+		mainWindow,
+		appHarness.sendAppCommand,
+		'Desk',
+	);
+	await terminalPanelForSession(mainWindow, focused)
+		.locator('.xterm-helper-textarea')
+		.focus();
+
+	await openFolderMenu(mainWindow, 'Desk');
+	await contextMenuItem(mainWindow, 'Delete folder…').click();
+	await confirmDelete(mainWindow);
+	await expect(folderRow(mainWindow, 'Desk')).toHaveCount(0, {
+		timeout: 10_000,
+	});
+	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
+	await expectInFrontWithFocus(mainWindow, 'General', focused);
+	await expect(
+		terminalRowIn(mainWindow, 'General', generalSession),
+	).not.toHaveClass(/folders-tree__row--active/);
+});
+
 // @covers project-folders: The delete question says each thing once
 test('closing a busy terminal while deleting its worktree is said once, in the dialog', async ({
 	appHarness,

@@ -372,6 +372,7 @@ import {
 	activeSessionMemoryKey,
 	commandFolderId,
 	type FolderInventories,
+	folderFronts,
 	FolderWorkspaceRegistry,
 	folderIdOfInventoryPanel,
 	folderOfSession,
@@ -379,6 +380,7 @@ import {
 	folderWorkspaceKey,
 	mergeProjectInventories,
 	projectHoldsNoPanels,
+	terminalToFollowOutOfDeletedFolder,
 	withFolderInventory,
 } from './workspace/folderWorkspaces';
 import {
@@ -627,6 +629,7 @@ import { buildHomeOverview } from './workspace/homeOverviewModel';
 import {
 	COMPACT_SHELL_LAUNCHER,
 	recallCompactLauncher,
+	recallActiveSession,
 	recallHomeSidebarVisible,
 	recallSelectedFolder,
 	rememberCompactLauncher,
@@ -872,7 +875,11 @@ type ProjectWorkspaceHandle = {
 		canHandOver?: (panel: ServerWorkspacePanel) => boolean,
 	) => void;
 	activatePanel: (panelId: string) => void;
-	activateTerminal: (panelId: string, sessionId: string) => void;
+	activateTerminal: (
+		panelId: string,
+		sessionId: string,
+		options?: { keepError?: boolean },
+	) => void;
 	/** Acknowledge a terminal exactly as selecting its tab does, without selecting it. */
 	acknowledgeTerminal: (sessionId: string) => void;
 	executeCommand: (command: AppCommand) => Promise<void>;
@@ -2138,6 +2145,40 @@ const ProjectWorkspace = memo(forwardRef<
 			};
 		}, [terminalNoteSync]);
 		const movingTerminalSessionIdsRef = useRef<Set<string>>(new Set());
+		const handingOverPanelRef = useRef(false);
+		const frontMemoryKey = activeSessionMemoryKey(project.id, folder);
+		/**
+		 * Let go of a panel the server placed elsewhere. When it was the
+		 * terminal in front, the panel Dockview brings forward in its place is
+		 * not yet this user's choice: the record keeps the one that left.
+		 */
+		const handOverPanel = useCallback(
+			<T,>(letGo: () => T): T => {
+				const api = dockviewApiRef.current;
+				const before = api?.activePanel;
+				handingOverPanelRef.current = true;
+				try {
+					return letGo();
+				} finally {
+					handingOverPanelRef.current = false;
+					const after = api?.activePanel;
+					const departed = before?.params?.sessionId;
+					if (
+						before !== undefined &&
+						after?.id !== before.id &&
+						typeof departed === 'string'
+					) {
+						const next = after?.params?.sessionId;
+						folderFronts.handedOver(
+							frontMemoryKey,
+							departed,
+							typeof next === 'string' ? next : null,
+						);
+					}
+				}
+			},
+			[frontMemoryKey],
+		);
 		const [isMcpInstallModalOpen, setIsMcpInstallModalOpen] = useState(false);
 		const terminalActivityStoreRef = useRef(new TerminalActivityStore());
 		const terminalActivityTimersRef = useRef<Map<string, number>>(new Map());
@@ -4367,16 +4408,22 @@ const ProjectWorkspace = memo(forwardRef<
 
 		const exportTerminalForMove = useCallback(
 			(panelId: string): MovedTerminalTab | null =>
-				exportTerminalPresentationForMove({
-					api: dockviewApiRef.current,
-					context: {
-						defaultServerProjectId: terminalPanelClientContext?.projectId,
-						runningMacroRunsBySession,
-					},
-					movingSessionIds: movingTerminalSessionIdsRef.current,
-					panelId,
-				}),
-			[runningMacroRunsBySession, terminalPanelClientContext?.projectId],
+				handOverPanel(() =>
+					exportTerminalPresentationForMove({
+						api: dockviewApiRef.current,
+						context: {
+							defaultServerProjectId: terminalPanelClientContext?.projectId,
+							runningMacroRunsBySession,
+						},
+						movingSessionIds: movingTerminalSessionIdsRef.current,
+						panelId,
+					}),
+				),
+			[
+				handOverPanel,
+				runningMacroRunsBySession,
+				terminalPanelClientContext?.projectId,
+			],
 		);
 
 		const exportProjectForMove = useCallback(
@@ -4453,7 +4500,7 @@ const ProjectWorkspace = memo(forwardRef<
 					// and its session stay live under the project that owns them.
 					if (canonical.projectId !== project.id) {
 						movingTerminalSessionIdsRef.current.add(sessionId);
-						api.removePanel(panel);
+						handOverPanel(() => api.removePanel(panel));
 						continue;
 					}
 					// Likewise for another folder of this project, which changes
@@ -4466,7 +4513,7 @@ const ProjectWorkspace = memo(forwardRef<
 					) {
 						if (canHandOver?.(canonical) === false) continue;
 						movingTerminalSessionIdsRef.current.add(sessionId);
-						api.removePanel(panel);
+						handOverPanel(() => api.removePanel(panel));
 						continue;
 					}
 					// What the tab displays is the title the server published for
@@ -4498,6 +4545,7 @@ const ProjectWorkspace = memo(forwardRef<
 				}
 			},
 			[
+				handOverPanel,
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
@@ -5453,6 +5501,7 @@ const ProjectWorkspace = memo(forwardRef<
 			folderPathPanelMapRef,
 			markTerminalActivityViewed,
 			movingTerminalSessionIdsRef,
+			handingOverPanelRef,
 			panelSessionMapRef,
 			activeSessionMemoryKey: folderSessionMemoryKey,
 			publishWorkspaceInventory,
@@ -8388,6 +8437,52 @@ function App({
 			const snapshot = store.snapshot;
 			if (snapshot === null) return;
 			let pendingPresentations = 0;
+			// The terminal this device had in front of a folder that is now gone,
+			// by session. It is read before anything below lets go of a panel.
+			const followed = new Map<string, string>();
+			for (const projectId of Object.keys(snapshot.projects)) {
+				if (isReservedWorkspaceProject(snapshot.projects[projectId])) continue;
+				const follow = terminalToFollowOutOfDeletedFolder({
+					projectId,
+					project: snapshot.projects[projectId],
+					folders: snapshot.folders,
+					panels: snapshot.panels,
+					rememberedFolderId: rememberedFolderId(projectId),
+					// This window's own record first; storage for a folder this
+					// window has not shown, as after a reload.
+					frontOf: (key) => {
+						const front = folderFronts.front(key);
+						return front === undefined ? recallActiveSession(key) : front;
+					},
+				});
+				if (follow !== undefined) followed.set(follow.sessionId, follow.folderId);
+			}
+			// Once the terminal is shown where it was moved to, its folder is the
+			// one this device shows and the terminal is in front. It takes the
+			// keys only from the project on screen, and only when no other input
+			// has them; in a project behind, it is only brought forward.
+			const followInto = (
+				workspace: ProjectWorkspaceHandle,
+				projectId: string,
+				panel: ServerWorkspacePanel,
+				sessionId: string,
+			) => {
+				if (followed.get(sessionId) !== panel.folderId) return;
+				followed.delete(sessionId);
+				selectFolder(projectId, panel.folderId);
+				const focused = document.activeElement;
+				const keysAreFree =
+					focused === null ||
+					focused === document.body ||
+					focused.closest('.terminal-panel') !== null;
+				if (
+					!isHomeSelectedRef.current &&
+					activeProjectIdRef.current === projectId &&
+					keysAreFree
+				)
+					workspace.activateTerminal(panel.id, sessionId, { keepError: true });
+				else workspace.activatePanel(panel.id);
+			};
 			const panelBySessionId = new Map(
 				Object.values(snapshot.panels).flatMap((panel) =>
 					panel.type === 'terminal' && panel.sessionId !== undefined
@@ -8417,6 +8512,7 @@ function App({
 					continue;
 				}
 				if (workspace.ownsControlSession(session.id)) {
+					followInto(workspace, session.projectId, panel, session.id);
 					continue;
 				}
 				// Another project, or another folder of this one, still presents a
@@ -8466,6 +8562,8 @@ function App({
 							);
 				if (!accepted) {
 					pendingPresentations += 1;
+				} else {
+					followInto(workspace, session.projectId, panel, session.id);
 				}
 			}
 			const canonicalTerminalPanels = Object.values(snapshot.panels).filter(
@@ -8521,7 +8619,11 @@ function App({
 			unsubscribe();
 			cancelPendingPass();
 		};
-	}, [selectFolder, terminalClientContext?.workspaceSnapshotStore]);
+	}, [
+		rememberedFolderId,
+		selectFolder,
+		terminalClientContext?.workspaceSnapshotStore,
+	]);
 
 	useEffect(() => {
 		const store = terminalClientContext?.workspaceSnapshotStore;
