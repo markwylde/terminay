@@ -190,6 +190,11 @@ const viewToggle = element(['button', '[aria-label="Source mode"]']);
 const searchField = element(['textarea'], ['.cm-search']);
 const statusButton = element(['button'], ['.documentation-editor__status']);
 const previewButton = element(['button'], ['.documentation-editor__preview']);
+const field = element(['input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])']);
+const replaceField = element(['textarea', '[name="replace"]'], ['.cm-search']);
+const replaceButton = element(['button', 'button[name="replace"]'], ['.cm-search']);
+const replaceAll = element(['button', 'button[name="replaceAll"]'], ['.cm-search']);
+const findNext = element(['button', 'button[name="next"]'], ['.cm-search']);
 const key = (key: string, mod = false) => ({ key, ctrlKey: mod, metaKey: false });
 
 // @covers documentation-sidebar-and-editor: Reading a document never rewrites it
@@ -200,6 +205,39 @@ test('keys that edit where they are pressed are editing gestures', () => {
 	for (const each of ['b', 'i', 'u', 'z', 'Z', 'y', 'x', 'v', 'k'])
 		assert.equal(isEditingKey(key(each, true), text), true, `Mod+${each}`);
 	assert.equal(isEditingKey({ key: 'v', ctrlKey: false, metaKey: true }, text), true);
+	// Deleting a word or a line, and the code editor's line commands.
+	assert.equal(isEditingKey(key('Backspace', true), text), true);
+	assert.equal(isEditingKey({ key: 'Backspace', ctrlKey: false, metaKey: true }, text), true);
+	assert.equal(isEditingKey(key('Delete', true), text), true);
+	assert.equal(isEditingKey(key('h', true), text), true);
+	for (const each of ['[', ']', '/', 'Enter', 'd', 'K'])
+		assert.equal(isEditingKey(key(each, true), text), true, `Mod+${each}`);
+	for (const each of ['ArrowUp', 'ArrowDown'])
+		assert.equal(
+			isEditingKey({ key: each, ctrlKey: false, metaKey: false, altKey: true }, text),
+			true,
+			`Alt+${each}`,
+		);
+	// A shortcut on a non-Latin layout is matched by its physical key.
+	assert.equal(
+		isEditingKey({ key: 'и', code: 'KeyB', ctrlKey: true, metaKey: false }, text),
+		true,
+	);
+	// Replacing from the code editor's search panel.
+	assert.equal(isEditingKey(key('Enter'), replaceField), true);
+	assert.equal(isEditingKey(key(' '), replaceButton), true);
+	assert.equal(isEditingKey(key('Enter'), replaceButton), true);
+	// Typing in a dialog's text field.
+	assert.equal(isEditingKey(key('x'), field), true);
+	// Mod+Alt+digit sets a heading, also where Option+digit is not ASCII.
+	assert.equal(
+		isEditingKey({ key: '2', ctrlKey: true, metaKey: false, altKey: true }, text),
+		true,
+	);
+	assert.equal(
+		isEditingKey({ key: '™', code: 'Digit2', ctrlKey: false, metaKey: true, altKey: true }, text),
+		true,
+	);
 	// Space or Enter activates the control it is pressed on.
 	assert.equal(isEditingKey(key(' '), toolbarButton), true);
 	assert.equal(isEditingKey(key('Enter'), option), true);
@@ -221,6 +259,21 @@ test('keys that move, copy, search, save, close, zoom, or leave are not editing 
 	assert.equal(isEditingKey(key('Enter'), statusButton), false);
 	assert.equal(isEditingKey(key('Enter'), previewButton), false);
 	assert.equal(isEditingKey(key('a'), null), false);
+	// Selecting, and moving by word or line.
+	assert.equal(isEditingKey({ key: 'ArrowRight', ctrlKey: false, metaKey: false, altKey: true }, text), false);
+	assert.equal(isEditingKey({ key: 'ArrowLeft', ctrlKey: false, metaKey: true }, text), false);
+	assert.equal(isEditingKey(key('ArrowDown', true), text), false);
+	// Copying on a non-Latin layout.
+	assert.equal(
+		isEditingKey({ key: 'с', code: 'KeyC', ctrlKey: true, metaKey: false }, text),
+		false,
+	);
+	// Typing a replacement is not replacing, nor is finding the next match.
+	assert.equal(isEditingKey(key('a'), replaceField), false);
+	assert.equal(isEditingKey(key('Enter'), findNext), false);
+	// System and media keys.
+	for (const each of ['PrintScreen', 'Pause', 'Insert', 'AudioVolumeUp', 'MediaPlayPause', 'BrowserBack', 'Copy'])
+		assert.equal(isEditingKey(key(each), text), false, each);
 });
 
 // @covers documentation-sidebar-and-editor: Reading a document never rewrites it
@@ -229,6 +282,7 @@ test('pressing an editing control or a task marker is an editing gesture', () =>
 	assert.equal(isEditingPointerTarget(option), true);
 	assert.equal(isEditingPointerTarget(resizeHandle), true);
 	assert.equal(isEditingPointerTarget(taskItem), true);
+	assert.equal(isEditingPointerTarget(replaceAll), true);
 });
 
 // @covers documentation-sidebar-and-editor: Reading a document never rewrites it
@@ -238,6 +292,7 @@ test('pressing text, a task item\'s text, or a non-editing region is not an edit
 	assert.equal(isEditingPointerTarget(viewToggle), false);
 	assert.equal(isEditingPointerTarget(statusButton), false);
 	assert.equal(isEditingPointerTarget(previewButton), false);
+	assert.equal(isEditingPointerTarget(findNext), false);
 	assert.equal(isEditingPointerTarget(null), false);
 });
 
@@ -245,6 +300,7 @@ test('input events count everywhere but the regions that never edit', () => {
 	assert.equal(isInEditingRegion(text), true);
 	assert.equal(isInEditingRegion(input), true);
 	assert.equal(isInEditingRegion(searchField), false);
+	assert.equal(isInEditingRegion(replaceField), false);
 	assert.equal(isInEditingRegion(previewButton), false);
 	assert.equal(isInEditingRegion(null), false);
 });

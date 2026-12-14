@@ -84,6 +84,26 @@ async function settleAutosave(page: Page): Promise<void> {
 	await releaseRendererClock(page);
 }
 
+/** Text each document shows once it has opened, so a test waits for it. */
+const shown: Readonly<Record<string, string>> = {
+	'wrapped.md': 'Wrapped notes',
+	'links.md': 'Remotes',
+	'table.md': 'Closing paragraph.',
+	'code-last.md': 'Intro text that wraps.',
+};
+
+async function expectOpened(page: Page, name: string): Promise<void> {
+	const editor = page.locator('.documentation-editor:visible');
+	await expect(
+		editor
+			.locator('.documentation-editor__content')
+			.getByText(shown[name] ?? '', { exact: true }),
+	).toBeVisible();
+	// The code block's editor loads its language after it mounts.
+	if (name === 'code-last.md')
+		await expect(editor.locator('.cm-editor').first()).toBeVisible();
+}
+
 async function expectClean(page: Page): Promise<void> {
 	expect(
 		await page.locator('.file-panel:visible').getAttribute('data-dirty'),
@@ -105,7 +125,7 @@ test('opening Markdown from Explorer writes nothing until it is edited', async (
 	const editor = mainWindow.locator('.documentation-editor:visible');
 	for (const name of Object.keys(documents)) {
 		await fileExplorerItem(mainWindow, name).dblclick();
-		await expect(editor.locator('.documentation-editor__content')).toBeVisible();
+		await expectOpened(mainWindow, name);
 		await settleAutosave(mainWindow);
 		await expectClean(mainWindow);
 		expect(await workspace.readText(name), name).toBe(documents[name]);
@@ -134,11 +154,16 @@ test('opening Markdown from Documentation writes nothing until it is edited', as
 	await openDocumentationSidebar(mainWindow);
 	await installRendererClock(mainWindow);
 	const editor = mainWindow.locator('.documentation-editor:visible');
-	for (const title of ['Wrapped', 'Links', 'Table', 'Code last']) {
+	for (const [title, name] of [
+		['Wrapped', 'wrapped.md'],
+		['Links', 'links.md'],
+		['Table', 'table.md'],
+		['Code last', 'code-last.md'],
+	]) {
 		await mainWindow
 			.getByRole('treeitem', { name: new RegExp(`^${title}\\b`, 'i') })
 			.click();
-		await expect(editor.locator('.documentation-editor__content')).toBeVisible();
+		await expectOpened(mainWindow, name);
 		await settleAutosave(mainWindow);
 		await expectClean(mainWindow);
 	}

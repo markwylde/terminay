@@ -6,7 +6,7 @@
 ## 2. Report filter
 
 - [x] 2.1 Add `edited()` to `createDocumentationEditorChanges`: before it, `reported` updates `current` and returns undefined; after it, a changed report is an edit whatever its `initial` flag (view-change rule kept); `loaded` resets it. Update the existing unit tests that report without a gesture. Verified by unit tests: reports before a gesture are quiet, the first report after one is the whole held document (also when flagged initial), a load resets.
-- [x] 2.2 Add pure `isEditingKey`, `isEditingPointerTarget`, and `isOutsideEditing` classifiers per design. Verified by unit tests: navigation, copy, save, close, zoom, find, and Tab outside an editable are not edits; typing in an editable, editing shortcuts, Space/Enter on a control are; buttons, options, resize handles, and a task item hit on its marker are; text, a task item's text, view toggles, search panel, status bar, and preview are not.
+- [x] 2.2 Add pure `isEditingKey`, `isEditingPointerTarget`, and `isInEditingRegion` classifiers per design (keys: everything but a non-editing deny-list where text is edited, layout-independent shortcuts; pointer: editing controls, task markers, search-panel replace buttons). Verified by unit tests: navigation, selection, copy, save, close, zoom, find, system keys, and Tab between controls are not edits; typing, deleting words or lines, editing and heading shortcuts (also on non-Latin layouts), CodeMirror line commands, and Space/Enter on a control are; buttons, options, resize handles, replace buttons, and a task item hit on its marker are; text, a task item's text, view toggles, the search panel's find controls, status bar, and preview are not.
 
 ## 3. Editor wiring
 

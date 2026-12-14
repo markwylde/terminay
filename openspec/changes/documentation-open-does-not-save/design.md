@@ -82,20 +82,26 @@ decide from the event and its target:
   text change in the contenteditable, CodeMirror, and inputs, including
   context-menu and spell-check changes that have no key.
 - **Keys** (`keydown`):
-  - with Ctrl/Cmd, only editing shortcuts: B, I, U, Z, Y, X, V, K. Save,
-    close, zoom, find, copy, select-all, tab switching are not edits;
-  - without Ctrl/Cmd, a printable key, Enter, Backspace, Delete, or Tab, only
-    when the target is editable (contenteditable, text input, textarea), or
-    Space/Enter on an editing control;
-  - never from the view toggles, CodeMirror's search panel, the panel's status
-    bar, or the preview.
+  - where text is edited (contenteditable, text input, textarea), every key
+    except a modifier or lock key, Escape, a function key, a navigation key
+    (Alt+Up/Down excepted: it moves a line in CodeMirror), and the Ctrl/Cmd
+    shortcuts that only copy, select all, find, save, close, print, zoom, or
+    switch tabs. Listing what does not edit, rather than what does, keeps
+    Lexical's and CodeMirror's own keymaps (delete word or line, move line,
+    toggle comment) counted. A shortcut is matched by its physical key
+    (`event.code`) when the layout's character is not ASCII, as both editors
+    do;
+  - on an editing control, Space or Enter;
+  - never from the view toggles, the panel's status bar, or the preview. In
+    CodeMirror's search panel only Enter in the replace field edits.
 - **Pointer** (`pointerdown`, which precedes Radix Select's pointer-up choice
   and Lexical's checklist click): on an editing control — `button`,
   `[role=button]`, `[role=menuitem*]`, `[role=option]`, `[role=switch]`,
   checkbox/radio/select inputs, an image resize handle — or on a task list item
   itself (`li[role=checkbox]` as the event target: Lexical toggles only when
-  the item, not its text, is hit). Not on text, view toggles, CodeMirror's
-  search panel, the status bar, or the preview.
+  the item, not its text, is hit), or on the search panel's replace and
+  replace-all buttons. Not on text, view toggles, the search panel's other
+  controls, the status bar, or the preview.
 
 MDXEditor renders its popups (block type menu, link/image/frontmatter dialogs,
 table menus) into a container on `document.body`, outside the editor root.
