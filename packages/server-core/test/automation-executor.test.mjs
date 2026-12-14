@@ -541,6 +541,63 @@ test("run macro uses MacroRunner with the exact target and the automation princi
   assert.deepEqual(h.inputs, [{ sessionId: "agent-4", text: "hi Ada" }]);
 });
 
+// @covers automations: Schedule trigger
+test("a scheduled occurrence never overlaps a run of the same automation in progress", { skip: !posix }, async (t) => {
+  const h = await harness(t);
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 } });
+
+  const first = await h.executor.start({ automation, startedBy: "trigger", firedAt: 1 });
+  assert.equal(first.status, "running");
+  assert.equal(h.executor.isRunning("auto-1"), true);
+
+  const overlap = await h.executor.start({ automation, startedBy: "trigger", firedAt: 2 });
+  assert.equal(overlap.outcome, "skipped");
+  assert.equal(overlap.skipReason, "previousRunStillRunning");
+  assert.equal(h.executor.runningCount, 1, "no second run started");
+
+  await h.executor.stop(first.runId);
+  await finished(h.runLog, first.runId);
+  assert.equal(h.executor.isRunning("auto-1"), false);
+});
+
+// @covers automations: Schedule trigger
+test("a failed finishing write does not leave a run counted in progress, so the next scheduled run starts", { skip: !posix }, async (t) => {
+  // The finish write fails once, as on a full disk. The run log advances in
+  // memory before its commit, so the run reads finished with no change event.
+  let failNextCommit = false;
+  let persisted;
+  const backend = {
+    async load() { return persisted; },
+    async commit(state) {
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error("ENOSPC: no space left on device");
+      }
+      persisted = structuredClone(state);
+    },
+  };
+  const runLog = new AutomationRunLog(backend);
+  await runLog.load();
+  const h = await harness(t, { runLog });
+  const settled = async (check) => {
+    for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setImmediate(resolve));
+    return check();
+  };
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 } });
+
+  const first = await h.executor.start({ automation, startedBy: "trigger", firedAt: 1 });
+  assert.equal(first.status, "running");
+  failNextCommit = true;
+  await h.executor.stop(first.runId);
+  assert.equal(await settled(() => runLog.get(first.runId)?.status === "finished"), true, "the run reads finished in memory");
+  assert.equal(h.executor.isRunning("auto-1"), false, "the run ended before its failing write committed");
+
+  const next = await h.executor.start({ automation, startedBy: "trigger", firedAt: 2 });
+  assert.equal(next.status, "running", "the next scheduled run is admitted");
+  await h.executor.stop(next.runId);
+  await finished(runLog, next.runId);
+});
+
 test("the server-wide limit of 8 runs skips over-limit runs; scheduled runs never overlap", { skip: !posix }, async (t) => {
   const h = await harness(t);
   const started = [];
