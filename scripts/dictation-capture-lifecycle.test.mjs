@@ -199,6 +199,8 @@ function renderController(errors, overrides = {}) {
 				provider: 'parakeet',
 				endpointUrl: '',
 				customModel: '',
+				language: 'en',
+				prompt: '',
 				microphoneDeviceId: '',
 				maxDurationSeconds: 30,
 			}),
@@ -306,4 +308,253 @@ test('Start dictation with no terminal target reports inline and targets no othe
 	assert.equal(microphone.tracks.length, 0, 'no microphone opens');
 	assert.deepEqual(focused, [], 'no other panel is focused');
 	assert.equal(controller.mediaRecorderRef.current, null);
+});
+
+function installStoppableRecorder(t, { decode = 'immediate' } = {}) {
+	let recorder;
+	let resolveDecode;
+	let markDecodeStarted;
+	const decodeStarted = new Promise((resolve) => {
+		markDecodeStarted = resolve;
+	});
+	const track = {
+		stopped: false,
+		stop() {
+			this.stopped = true;
+			// A real MediaRecorder fires `stop` when its last track ends.
+			if (recorder && recorder.state === 'recording') {
+				recorder.state = 'inactive';
+				queueMicrotask(() => recorder.onstop?.());
+			}
+		},
+	};
+	globalValue(t, 'navigator', {
+		mediaDevices: {
+			getUserMedia: async () => ({
+				getTracks: () => [track],
+				getAudioTracks: () => [track],
+			}),
+		},
+	});
+	globalValue(
+		t,
+		'MediaRecorder',
+		class {
+			static isTypeSupported() {
+				return true;
+			}
+			mimeType = 'audio/webm';
+			state = 'inactive';
+			stopCalls = 0;
+			ondataavailable = null;
+			onstop = null;
+			onerror = null;
+			constructor() {
+				recorder = this;
+			}
+			start() {
+				this.state = 'recording';
+			}
+			stop() {
+				this.stopCalls += 1;
+				if (this.state !== 'recording') return;
+				this.state = 'inactive';
+				// MediaRecorder fires `stop` asynchronously, after the current task.
+				queueMicrotask(() => this.onstop?.());
+			}
+		},
+	);
+	const node = () => ({ connect() {}, disconnect() {}, gain: {} });
+	globalValue(
+		t,
+		'AudioContext',
+		class {
+			sampleRate = 48000;
+			destination = {};
+			async resume() {}
+			async close() {}
+			async decodeAudioData() {
+				if (decode === 'deferred') {
+					markDecodeStarted();
+					await new Promise((resolve) => {
+						resolveDecode = resolve;
+					});
+				}
+				return {
+					numberOfChannels: 1,
+					length: 0,
+					sampleRate: 48000,
+					getChannelData: () => new Float32Array(0),
+				};
+			}
+			createMediaStreamSource = node;
+			createAnalyser = node;
+			createScriptProcessor = () => node();
+			createGain = node;
+		},
+	);
+	return {
+		track,
+		decodeStarted,
+		answerDecode: () => resolveDecode?.(),
+		get recorder() {
+			return recorder;
+		},
+	};
+}
+
+// @covers dictation: Recording flow
+test('cancelling while transcribing cancels the request and discards the transcript', async (t) => {
+	installStoppableRecorder(t);
+	const errors = [];
+	const inserted = [];
+	const cancelledRequests = [];
+	let transcribeRequest;
+	let transcribeOptions;
+	let resolveTranscribe;
+	let markTranscribeStarted;
+	const transcribeStarted = new Promise((resolve) => {
+		markTranscribeStarted = resolve;
+	});
+	const controller = renderController(errors, {
+		aiClient: {
+			cancel: (requestId) => {
+				cancelledRequests.push(requestId);
+				return Promise.resolve();
+			},
+			transcribe: (request, options) => {
+				transcribeRequest = request;
+				transcribeOptions = options;
+				return new Promise((resolve) => {
+					resolveTranscribe = resolve;
+					markTranscribeStarted();
+				});
+			},
+		},
+		hasTargetSession: () => true,
+		sendTerminalInput: (sessionId, input) =>
+			inserted.push({ sessionId, input }),
+	});
+
+	await controller.start();
+	assert.equal(
+		controller.mediaRecorderRef.current?.state,
+		'recording',
+		'dictation starts recording',
+	);
+
+	// Speech was captured, so stopping reaches transcription.
+	controller.pcmChunksRef.current = [Float32Array.from([0.5, 0.5])];
+	controller.pcmLengthRef.current = 2;
+	controller.pcmSampleRateRef.current = 48000;
+	controller.peakRmsRef.current = 0.5;
+
+	// Stop, then wait until the transcription request is in flight.
+	controller.stop();
+	await transcribeStarted;
+
+	// The overlay still offers Cancel while transcribing; the user presses it.
+	controller.cancel();
+
+	// The provider answers after the cancel.
+	resolveTranscribe({ text: 'rm -rf build' });
+	await new Promise((resolve) => setTimeout(resolve, 0));
+
+	assert.deepEqual(
+		inserted,
+		[],
+		'a transcript cancelled during transcription must not be typed',
+	);
+	assert.equal(
+		cancelledRequests.length,
+		1,
+		'the in-flight request is cancelled',
+	);
+	assert.equal(
+		cancelledRequests[0],
+		transcribeRequest.requestId,
+		'the exact in-flight request is cancelled',
+	);
+	assert.ok(
+		transcribeOptions?.signal instanceof AbortSignal,
+		'the transcription carries an abort signal',
+	);
+	assert.ok(
+		transcribeOptions.signal.aborted,
+		'cancelling aborts the transcription signal',
+	);
+	assert.deepEqual(errors.filter(Boolean), [], 'cancelling reports no failure');
+});
+
+// @covers dictation: Recording flow
+test('cancelling while still capturing uploads nothing and reports no failure', async (t) => {
+	const microphone = installStoppableRecorder(t);
+	const errors = [];
+	let uploaded = false;
+	const controller = renderController(errors, {
+		aiClient: {
+			cancel: () => Promise.resolve(),
+			transcribe: () => {
+				uploaded = true;
+				return Promise.resolve({ text: 'should not be used' });
+			},
+		},
+		hasTargetSession: () => true,
+		sendTerminalInput: () => assert.fail('nothing is typed'),
+	});
+
+	await controller.start();
+	assert.equal(controller.mediaRecorderRef.current?.state, 'recording');
+
+	// MediaRecorder delivered a chunk before the cancel. Cleanup does not clear
+	// the MediaRecorder chunks, so an uncancelled recording would upload it.
+	controller.chunksRef.current = [new Blob([new Uint8Array([1, 2, 3, 4])])];
+
+	// Cancel while still recording stops the recorder, which fires `onstop`.
+	controller.cancel();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+
+	assert.equal(microphone.recorder.stopCalls, 1, 'cancel stops the recorder');
+	assert.equal(uploaded, false, 'a cancelled recording is not uploaded');
+	assert.ok(microphone.track.stopped, 'the microphone track is released');
+	assert.deepEqual(errors.filter(Boolean), [], 'cancelling reports no failure');
+});
+
+// @covers dictation: Recording flow
+test('cancelling while the captured audio is being measured discards the recording', async (t) => {
+	const microphone = installStoppableRecorder(t, { decode: 'deferred' });
+	const errors = [];
+	const inserted = [];
+	let uploaded = false;
+	const controller = renderController(errors, {
+		aiClient: {
+			cancel: () => Promise.resolve(),
+			transcribe: () => {
+				uploaded = true;
+				return Promise.resolve({ text: 'should not be used' });
+			},
+		},
+		hasTargetSession: () => true,
+		sendTerminalInput: (sessionId, input) =>
+			inserted.push({ sessionId, input }),
+	});
+
+	await controller.start();
+
+	// Quiet, captured audio makes the stop path measure the blob before uploading.
+	controller.pcmChunksRef.current = [Float32Array.from([0.001])];
+	controller.pcmLengthRef.current = 1;
+	controller.pcmSampleRateRef.current = 48000;
+	controller.peakRmsRef.current = 0;
+	controller.stop();
+	await microphone.decodeStarted;
+
+	// The user cancels while the blob is still being measured.
+	controller.cancel();
+	microphone.answerDecode();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+
+	assert.equal(uploaded, false, 'nothing is uploaded');
+	assert.deepEqual(inserted, [], 'nothing is typed');
+	assert.deepEqual(errors.filter(Boolean), [], 'cancelling reports no failure');
 });
