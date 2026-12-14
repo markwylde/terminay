@@ -42,18 +42,37 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- docs/spec-progress.svg README.md; then
-            echo "Specification progress is already current."
-            exit 0
-          fi
-
           test -n "${GITHUB_TOKEN}"
           git config user.name "Terminay Actions"
           git config user.email "actions@terminay.com"
-          git add docs/spec-progress.svg README.md
-          git commit -m "docs(specs): update progress widget"
 
           # Checkout strips its token (persist-credentials: false). Re-apply it
-          # only for this push, using the same extraheader checkout itself uses.
+          # only for these git calls, using the same extraheader checkout itself uses.
           AUTH="$(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 | tr -d '\n')"
-          GIT_TERMINAL_PROMPT=0 git -c "http.extraHeader=AUTHORIZATION: basic ${AUTH}" push origin HEAD:main
+          authed_git() {
+            GIT_TERMINAL_PROMPT=0 git -c "http.extraHeader=AUTHORIZATION: basic ${AUTH}" "$@"
+          }
+
+          # Merges that land close together race for main. When the push is
+          # rejected, rebuild the widget on the new main and try again.
+          for attempt in 1 2 3 4 5; do
+            if git diff --quiet -- docs/spec-progress.svg README.md; then
+              echo "Specification progress is already current."
+              exit 0
+            fi
+
+            git add docs/spec-progress.svg README.md
+            git commit -m "docs(specs): update progress widget"
+            if authed_git push origin HEAD:main; then
+              exit 0
+            fi
+
+            echo "Push rejected (attempt ${attempt}); regenerating on latest main."
+            sleep $((attempt * 5))
+            authed_git fetch origin main
+            git reset --hard FETCH_HEAD
+            node scripts/generate-spec-progress.mjs --update-readme
+          done
+
+          echo "Could not push the specification progress widget after 5 attempts." >&2
+          exit 1
