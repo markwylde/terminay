@@ -1096,7 +1096,8 @@
 	white-space: normal;
 }
 
-.cforge__more {
+.cforge__more,
+.crecordings__more {
 	display: flex;
 	justify-content: center;
 	padding: 16px;

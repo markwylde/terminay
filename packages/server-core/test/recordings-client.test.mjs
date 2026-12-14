@@ -187,3 +187,31 @@ test("a full replay chunk of escape-heavy output fits the framed contract", asyn
     await rm(home, { recursive: true, force: true });
   }
 });
+
+// @covers recording: Recording list pages through every recording
+test("recordings client finds one recording by id through the list operation", async () => {
+  const transport = fakeTransport();
+  const client = new RecordingsClient(transport);
+  const found = await client.get("recording-a");
+  assert.equal(found?.recordingId, "recording-a");
+  assert.deepEqual(transport.calls.at(-1), ["query", "recordings.list", { recordingId: "recording-a", limit: 1 }]);
+  assert.equal(await client.get("recording-b"), undefined);
+  await assert.rejects(() => client.get("../escape"), TypeError);
+
+  // An older server ignores the filter and answers with its newest recording:
+  // the client reads pages until it finds the one asked for.
+  const older = Array.from({ length: 450 }, (_, index) => ({ ...item, recordingId: `recording-${index}` }));
+  const olderCalls = [];
+  const olderClient = new RecordingsClient({
+    async query(operation, payload) {
+      olderCalls.push(payload);
+      const offset = payload.offset ?? 0;
+      const limit = payload.limit ?? 200;
+      return { items: older.slice(offset, offset + limit), total: older.length, offset, limit };
+    },
+    async command() { return null; },
+  });
+  assert.equal((await olderClient.get("recording-321"))?.recordingId, "recording-321");
+  assert.deepEqual(olderCalls.map((call) => call.offset ?? 0), [0, 0, 200]);
+  assert.equal(await olderClient.get("recording-999"), undefined);
+});

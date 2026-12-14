@@ -138,3 +138,74 @@ test("concurrent stop commands are idempotent and finalize one cast", async () =
     assert.equal(item.eventCount, 1);
   } finally { await rm(home, { recursive: true, force: true }); }
 });
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// @covers recording: Recording list pages through every recording
+test("timeline list reports the real total and pages and searches past the newest 200 recordings", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-adapter-paging-"));
+  const root = join(home, "recordings");
+  try {
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: root, serverId: "server-a" });
+    const adapter = new ServerRecordingAdapter(service, { serverId: "server-a" });
+    const record = (owner, sessionId, title) => {
+      owner.start(sessionId, { title, serverId: owner === service ? "server-a" : "server-b" });
+      owner.appendOutput(sessionId, `${title}\n`);
+      owner.finalize(sessionId);
+    };
+    // 30 old recordings whose title matches the search, then 220 newer ones of
+    // this server and 210 newer still from another server in the same library.
+    for (let index = 0; index < 30; index += 1) record(service, `needle-${index}`, `needle ${index}`);
+    await pause(5);
+    for (let index = 0; index < 220; index += 1) record(service, `own-${index}`, `own ${index}`);
+    await pause(5);
+    const foreign = new RecordingService({ homeDirectory: home, recordingRoot: root, serverId: "server-b" });
+    for (let index = 0; index < 210; index += 1) record(foreign, `foreign-${index}`, `foreign ${index}`);
+
+    const read = (options) => adapter.list({ authorization: auth("read"), options });
+    const first = read({});
+    assert.equal(first.total, 250, "total counts every recording this server may show");
+    assert.equal(first.items.length, 200, "the first page is full");
+    assert.ok(first.items.every((item) => item.serverId === "server-a"));
+
+    const seen = new Set(first.items.map((item) => item.recordingId));
+    const second = read({ offset: 200, limit: 200 });
+    assert.equal(second.total, 250);
+    assert.equal(second.items.length, 50);
+    for (const item of second.items) seen.add(item.recordingId);
+    assert.equal(seen.size, 250, "paging reaches every recording exactly once");
+
+    const needles = read({ search: "needle" });
+    assert.equal(needles.total, 30);
+    assert.equal(needles.items.length, 30);
+    assert.ok(needles.items.every((item) => item.title.startsWith("needle ")));
+
+    const oldest = second.items.at(-1);
+    assert.match(oldest.title, /^needle /);
+    const found = read({ recordingId: oldest.recordingId, limit: 1 });
+    assert.deepEqual(found.items.map((item) => item.recordingId), [oldest.recordingId]);
+    assert.equal(found.total, 1);
+    const forged = adapter.list({ authorization: auth("read"), options: { visibleServerId: "server-b", limit: 200 } });
+    assert.equal(forged.total, 250, "a client cannot choose whose recordings it sees");
+    const foreignId = foreign.list({ limit: 1 }).items[0].recordingId;
+    assert.equal(read({ recordingId: foreignId }).total, 0, "another server's recording is not found by id");
+    assert.ok(adapter.replay({ authorization: auth("read"), recordingId: oldest.recordingId, maxBytes: 4096 }).content.includes(oldest.title));
+    adapter.delete({ authorization: auth("write"), recordingId: oldest.recordingId });
+    assert.equal(read({ offset: 200 }).total, 249);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});
+
+// @covers recording: Recording list pages through every recording
+test("search matches a recording's working folder by its name, never by the host path", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-adapter-search-path-"));
+  try {
+    const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a" });
+    const adapter = new ServerRecordingAdapter(service, { serverId: "server-a" });
+    service.start("cwd-session", { title: "Shell", cwd: "/home/alice/secret-client/api", serverId: "server-a" });
+    service.finalize("cwd-session");
+    const search = (text) => adapter.list({ authorization: auth("read"), options: { search: text } }).total;
+    assert.equal(search("api"), 1);
+    assert.equal(search("secret-client"), 0);
+    assert.equal(search("/home/alice"), 0);
+  } finally { await rm(home, { recursive: true, force: true }); }
+});

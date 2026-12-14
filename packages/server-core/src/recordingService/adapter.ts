@@ -70,17 +70,14 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 		const options = normalizeListOptions(request.options);
 		const projectId = options.projectId ?? request.authorization.projectId;
 		this.requireProject(request.authorization, projectId ?? null);
-		const result = this.service.list({
-			...options,
-			...(projectId === undefined ? {} : { projectId }),
-		});
 		// A server may host recordings created by multiple authorities in an
 		// imported library. Never allow a client to observe another server's IDs.
-		const items = result.items.filter(
-			(item) =>
-				item.serverId === null || item.serverId === this.options.serverId,
-		);
-		return { ...result, items, total: items.length };
+		// The service drops them before it pages, so the total is the real one.
+		return this.service.list({
+			...options,
+			...(projectId === undefined ? {} : { projectId }),
+			visibleServerId: this.options.serverId,
+		});
 	}
 
 	replay(request: RecordingReplayRequest): RecordingChunk {
@@ -421,7 +418,9 @@ function asListOptions(value: unknown): RecordingListOptions {
 	const projectId = optionalString(payload.projectId);
 	const limit = optionalUInt(payload.limit, 'limit');
 	const offset = optionalUInt(payload.offset, 'offset');
+	const recordingId = optionalString(payload.recordingId);
 	return {
+		...(recordingId === undefined ? {} : { recordingId }),
 		...(search === undefined ? {} : { search }),
 		...(projectId === undefined ? {} : { projectId }),
 		...(state === undefined ? {} : { state }),

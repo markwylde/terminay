@@ -13,6 +13,7 @@ import {
 } from './support/home-tabs'
 import { contextMenuItem } from './support/ui'
 import { TerminalRecordingService } from '../electron/recording/service'
+import { RecordingService } from '../packages/server-core/src/recordingService/service.ts'
 import {
   defaultTerminalSettings,
   normalizeTerminalSettings,
@@ -430,5 +431,125 @@ test.describe('recordings in Home', () => {
     await expect(toast).toHaveCount(0)
     await recordingsTab(mainWindow).getByRole('button', { name: 'Refresh recordings' }).click()
     await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
+  })
+})
+
+/**
+ * Many finished recordings in the timeline's root, as "record new terminals"
+ * leaves them: the oldest named `ancient N`, the rest `seeded N`.
+ */
+/** The embedded server's own recording root, once it holds a recording. */
+async function findServerRecordingRoot(userDataDir: string): Promise<string> {
+  const deadline = Date.now() + 10_000
+  const search = async (directory: string): Promise<string | undefined> => {
+    const entries = await readdir(directory, { withFileTypes: true }).catch(() => undefined)
+    if (entries === undefined) return undefined
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const child = path.join(directory, entry.name)
+      if (entry.name === 'server-recordings') return child
+      const found = await search(child)
+      if (found !== undefined) return found
+    }
+    return undefined
+  }
+  while (Date.now() < deadline) {
+    const found = await search(userDataDir)
+    if (found !== undefined) return found
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  throw new Error('The embedded server recording root was not found')
+}
+
+function seedRecordings(home: string, root: string, ancient: number, seeded: number): void {
+  const service = new RecordingService({ homeDirectory: home, recordingRoot: root })
+  const record = (sessionId: string, title: string) => {
+    service.start(sessionId, { title })
+    service.appendOutput(sessionId, `${title} output\r\n`)
+    service.finalize(sessionId)
+  }
+  for (let index = 0; index < ancient; index += 1) record(`ancient-${index}`, `ancient ${index}`)
+  for (let index = 0; index < seeded; index += 1) record(`seeded-${index}`, `seeded ${index}`)
+  service.shutdown()
+}
+
+test.describe('a timeline longer than one page', () => {
+  // @covers recording: Timeline pages through every recording
+  test('Load more reaches every recording, and search and replay reach the oldest', async ({
+    appHarness,
+    mainWindow,
+    tempDir,
+    userDataDir,
+  }, testInfo) => {
+    await recordTerminalOutput(appHarness, mainWindow, path.join(tempDir, 'many-recordings'), 'many-visible-output')
+    // Recordings the server finds where it keeps its own, as many as "record
+    // new terminals" leaves behind.
+    seedRecordings(tempDir, await findServerRecordingRoot(userDataDir), 5, 240)
+    await sendAppCommand(mainWindow, 'open-recordings')
+    await expectHomeSection(mainWindow, 'recordings')
+    const timeline = recordingsTab(mainWindow)
+    const count = timeline.locator('[data-terminay-recordings-count]')
+    const loadMore = timeline.getByRole('button', { name: 'Load more' })
+
+    // One page of 200 is shown, and the count is every recording on the server.
+    await expect(async () => {
+      await timeline.getByRole('button', { name: 'Refresh recordings' }).click()
+      await expect(count).toHaveText('246 recordings', { timeout: 1_000 })
+    }).toPass({ timeout: 15_000 })
+    await expect(timelineItems(mainWindow)).toHaveCount(200)
+    await expect(timeline.getByText('ancient 0', { exact: true })).toHaveCount(0)
+    await loadMore.scrollIntoViewIfNeeded()
+    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-load-more.png') })
+
+    // Load more adds the rest below, and goes once all are shown.
+    await loadMore.click()
+    await expect(timelineItems(mainWindow)).toHaveCount(246)
+    await expect(loadMore).toHaveCount(0)
+    await expect(timeline.getByText('ancient 0', { exact: true })).toBeVisible()
+    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-all-loaded.png') })
+
+    // A refresh reads as many again as are shown.
+    await timeline.getByRole('button', { name: 'Refresh recordings' }).click()
+    await expect(timelineItems(mainWindow)).toHaveCount(246)
+
+    // Deleting a recording from beyond the first page: it goes, and the count
+    // falls by one while Undo is offered and after.
+    await timeline.getByRole('button', { name: 'More for ancient 0' }).click()
+    await mainWindow.getByRole('menuitem', { name: 'Delete', exact: true }).click()
+    await expect(timeline.getByText('ancient 0', { exact: true })).toHaveCount(0)
+    await expect(count).toHaveText('245 recordings')
+    const toast = timeline.locator('.tds-toast')
+    await toast.getByRole('button', { name: 'Close' }).click()
+    await expect(toast).toHaveCount(0)
+    await expect(count).toHaveText('245 recordings')
+    await timeline.getByRole('button', { name: 'Refresh recordings' }).click()
+    await expect(timelineItems(mainWindow)).toHaveCount(245)
+    await expect(count).toHaveText('245 recordings')
+
+    // Searching asks the server: the oldest recordings match even when only
+    // the newest page has been read.
+    await timeline.getByPlaceholder('Search recordings').fill('ancient')
+    await expect(timelineItems(mainWindow)).toHaveCount(4)
+    await expect(count).toHaveText('4 of 245 recordings')
+    await expect(loadMore).toHaveCount(0)
+    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-search-oldest.png') })
+
+    // Clearing the search shows the newest page again, never "no recordings".
+    await timeline.getByPlaceholder('Search recordings').fill('')
+    await expect(timelineItems(mainWindow)).toHaveCount(200)
+    await expect(loadMore).toBeVisible()
+
+    // A recording from beyond the first page replays.
+    await timeline.getByPlaceholder('Search recordings').fill('ancient 1')
+    await expect(timelineItems(mainWindow)).toHaveCount(1)
+    await timeline.getByText('ancient 1', { exact: true }).click()
+    const replay = frontHomeTab(mainWindow)
+    await expect(replay).toHaveAttribute('data-terminay-home-tab-panel', /^recording:/)
+    await expect(replay.getByText('This recording is no longer on the server')).toHaveCount(0)
+    await expect(replay.getByRole('button', { name: 'Play replay' })).toBeEnabled()
+    await replay.getByRole('button', { name: 'Play replay' }).click()
+    await expect(replay.locator('.recordings-terminal .xterm-rows')).toContainText('ancient 1 output', {
+      timeout: 15_000,
+    })
   })
 })
