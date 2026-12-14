@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Worker } from "node:worker_threads";
-import { normalizeMacro, renderMacroTemplate } from "../dist/macroService/index.js";
+import { normalizeMacro, renderMacroDuration, renderMacroTemplate } from "../dist/macroService/index.js";
 
 // A backtracking regex blocks the thread it runs on, so an in-thread timing
 // check would hang with it. Each adversarial template is handled in a worker
@@ -104,13 +104,64 @@ test("tag whitespace-control and output markers are read as before", () => {
 });
 
 // @covers macros: Eta template syntax for type steps
-test("placeholders and empty braces render as before", () => {
+test("double-brace placeholders render and single braces stay literal", () => {
   const values = { Name: "Ada", Delay: 3 };
-  assert.equal(renderMacroTemplate("{{ Name }}/{Name}/{  Delay }", values), "Ada/Ada/3");
-  assert.equal(renderMacroTemplate("{}/{{}}/{ }/{{ }}", values), "{}/{{}}//");
-  assert.equal(renderMacroTemplate("{{ Name }", values), "{Ada");
+  assert.equal(renderMacroTemplate("{{ Name }}/{Name}/{  Delay }", values), "Ada/{Name}/{  Delay }");
+  assert.equal(renderMacroTemplate("{}/{{}}/{ }/{{ }}", values), "{}/{{}}/{ }/");
+  assert.equal(renderMacroTemplate("{{ Name }", values), "{{ Name }");
   assert.deepEqual(
     normalizeMacro({ id: "m", name: "m", steps: [{ id: "s", type: "type", content: "{{ Name }} {Delay} {} { }" }] }).fields.map((field) => field.name),
-    ["Name", "Delay"],
+    ["Name"],
   );
+});
+
+// @covers macros: Eta template syntax for type steps
+// @covers macros: Field detection from steps
+test("single braces typed into a type step stay literal and inserted values are not re-rendered", () => {
+  const shellText = "echo ${HOME} | awk '{print $1}'";
+  assert.equal(renderMacroTemplate(shellText, {}), shellText);
+  assert.equal(
+    renderMacroTemplate("run <%= cmd %> now", { cmd: shellText }),
+    `run ${shellText} now`,
+  );
+  // A value shaped like a placeholder or an Eta tag is inserted verbatim,
+  // through an Eta interpolation and through a double-brace placeholder.
+  assert.equal(renderMacroTemplate("<%= value %>", { value: "{{Name}} <%= x %>" }), "{{Name}} <%= x %>");
+  assert.equal(renderMacroTemplate("before {{v}} after", { v: "echo ${HOME} | awk '{print $1}'" }), "before echo ${HOME} | awk '{print $1}' after");
+  // Neither an Eta conditional's braces nor shell single braces become inputs.
+  assert.deepEqual(
+    normalizeMacro({
+      id: "m",
+      name: "m",
+      steps: [
+        { id: "s", type: "type", content: shellText },
+        { id: "t", type: "type", content: "<% if (Flag === true) { %>y<% } %>" },
+      ],
+    }).fields.map((field) => field.name),
+    [],
+  );
+});
+
+// @covers macros: Field detection from steps
+// @covers macros: Wait step durations in seconds
+test("a wait step keeps its single-brace input while a type step does not", () => {
+  const macro = normalizeMacro({
+    id: "m",
+    name: "m",
+    steps: [
+      { id: "w", type: "wait_time", durationSeconds: "{Delay}" },
+      { id: "s", type: "type", content: "{Delay}" },
+    ],
+  });
+  assert.deepEqual(macro.fields.map((field) => field.name), ["Delay"]);
+});
+
+// @covers macros: Wait step durations in seconds
+test("a wait duration renders a single brace, a double brace and an Eta field", () => {
+  assert.equal(renderMacroDuration("{Delay}", { Delay: 2.5 }), "2.5");
+  assert.equal(renderMacroDuration("{{Delay}}", { Delay: 2.5 }), "2.5");
+  assert.equal(renderMacroDuration("<%= delay %>", { delay: 2.5 }), "2.5");
+  assert.equal(renderMacroDuration("3", {}), "3");
+  // A single brace touched by another brace is not a placeholder.
+  assert.equal(renderMacroDuration("{{a}", { a: 9 }), "{{a}");
 });

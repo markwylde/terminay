@@ -376,9 +376,14 @@ export function extractAllMacroPlaceholders(macro: MacroDefinition): string[] {
 }
 
 export function renderMacroTemplate(template: string, values: Record<string, MacroFieldValue>): string {
-  const rendered = renderSafeEtaTemplate(template, values)
+  // Placeholders are resolved on the literal text between Eta tags, so a value
+  // inserted by a placeholder or a tag is appended verbatim and never scanned
+  // again. Kept in step with server-core's renderMacroTemplate.
+  return renderSafeEtaTemplate(template, values, (literal) => renderDoubleBraceMacroTemplate(literal, values))
+}
 
-  return rendered.replace(placeholderPattern, (match: string, token: string) => {
+function renderDoubleBraceMacroTemplate(template: string, values: Record<string, MacroFieldValue>): string {
+  return template.replace(placeholderPattern, (match: string, token: string) => {
     if (token.length === 0) {
       return match
     }
@@ -402,9 +407,11 @@ export function renderMacroTemplate(template: string, values: Record<string, Mac
  * Render only the data-only Eta subset shared with server-core. Macro
  * definitions are server-owned input, so a preview must never evaluate
  * arbitrary JavaScript in the renderer. Unsupported tags fail closed and are
- * presented by tryRenderMacroTemplate as a safe preview error.
+ * presented by tryRenderMacroTemplate as a safe preview error. `renderLiteral`
+ * rewrites the literal text between tags; a value a tag itself produces is never
+ * passed back through it.
  */
-function renderSafeEtaTemplate(template: string, values: Record<string, MacroFieldValue>): string {
+function renderSafeEtaTemplate(template: string, values: Record<string, MacroFieldValue>, renderLiteral: (text: string) => string = (text) => text): string {
   const stack: Array<{ parentActive: boolean; condition: boolean }> = []
   let active = true
   let cursor = 0
@@ -413,7 +420,7 @@ function renderSafeEtaTemplate(template: string, values: Record<string, MacroFie
   for (const match of template.matchAll(etaTagPattern)) {
     const index = match.index ?? 0
     if (active) {
-      output += template.slice(cursor, index)
+      output += renderLiteral(template.slice(cursor, index))
     }
 
     const { marker, code } = parseEtaTag(match[1] ?? '')
@@ -444,7 +451,7 @@ function renderSafeEtaTemplate(template: string, values: Record<string, MacroFie
   }
 
   if (active) {
-    output += template.slice(cursor)
+    output += renderLiteral(template.slice(cursor))
   }
   if (stack.length > 0) {
     throw new Error('template has an unterminated branch')

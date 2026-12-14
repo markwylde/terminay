@@ -30,8 +30,10 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 // Every template pattern gives each character exactly one way to match, so
 // matching is linear in the template's length. Whitespace is trimmed in code:
 // optional whitespace on both sides of a lazy capture lets a regex backtrack
-// cubically on an unclosed brace or tag.
-const PLACEHOLDER_PATTERN = /{{([^{}]*)}}|{([^{}]*)}/g;
+// cubically on an unclosed brace or tag. A type step marks a field with a
+// double brace only; a single brace is a placeholder only in a wait duration.
+const DOUBLE_BRACE_PLACEHOLDER_PATTERN = /{{([^{}]*)}}/g;
+const SINGLE_BRACE_PLACEHOLDER_PATTERN = /{([^{}]*)}/g;
 const ETA_TAG_PATTERN = /<%([\s\S]*?)%>/g;
 
 export function normalizeLimits(
@@ -292,22 +294,76 @@ export function renderMacroTemplate(
 	values: Readonly<Record<string, MacroFieldValue>>,
 	maxBytes = DEFAULT_MACRO_LIMITS.maxStringBytes,
 ): string {
-	const etaRendered = renderSafeEtaTemplate(template, values);
+	// Placeholders are resolved on the literal text between Eta tags, so a value
+	// inserted by a placeholder or a tag is appended verbatim and never scanned
+	// again.
+	const rendered = renderSafeEtaTemplate(template, values, (literal) =>
+		renderDoubleBracePlaceholders(literal, values),
+	);
+	return assertRenderedWithinLimit(rendered, maxBytes);
+}
+
+/**
+ * Render a wait duration. A duration keeps the single-brace field the macros
+ * spec reserves for wait steps, on top of the double-brace placeholders and Eta
+ * tags a `type` step supports. Kept in step with the Macros window's
+ * `renderMacroDurationMs`.
+ */
+export function renderMacroDuration(
+	template: string,
+	values: Readonly<Record<string, MacroFieldValue>>,
+	maxBytes = DEFAULT_MACRO_LIMITS.maxStringBytes,
+): string {
+	const etaRendered = renderSafeEtaTemplate(template, values, (literal) =>
+		renderDoubleBracePlaceholders(literal, values),
+	);
 	const rendered = etaRendered.replace(
-		PLACEHOLDER_PATTERN,
-		(
-			match: string,
-			doubleName: string | undefined,
-			singleName: string | undefined,
-		) => {
-			const token = doubleName ?? singleName ?? '';
-			if (token.length === 0) return match;
-			const key = token.trim();
-			const value = values[key];
-			if (value === undefined) return '';
-			return typeof value === 'string' ? value : String(value);
+		SINGLE_BRACE_PLACEHOLDER_PATTERN,
+		(match: string, token: string | undefined, index: number) => {
+			if (
+				token === undefined ||
+				token.length === 0 ||
+				!isSingleBracePlaceholderMatch(etaRendered, match, index)
+			)
+				return match;
+			return substitutePlaceholder(values, token.trim());
 		},
 	);
+	return assertRenderedWithinLimit(rendered, maxBytes);
+}
+
+function renderDoubleBracePlaceholders(
+	text: string,
+	values: Readonly<Record<string, MacroFieldValue>>,
+): string {
+	return text.replace(
+		DOUBLE_BRACE_PLACEHOLDER_PATTERN,
+		(match: string, token: string) => {
+			if (token.length === 0) return match;
+			return substitutePlaceholder(values, token.trim());
+		},
+	);
+}
+
+function substitutePlaceholder(
+	values: Readonly<Record<string, MacroFieldValue>>,
+	key: string,
+): string {
+	const value = values[key];
+	if (value === undefined) return '';
+	return typeof value === 'string' ? value : String(value);
+}
+
+/** A single brace touched by another brace is not a placeholder, as in the window. */
+function isSingleBracePlaceholderMatch(
+	template: string,
+	match: string,
+	index: number,
+): boolean {
+	return template[index - 1] !== '{' && template[index + match.length] !== '}';
+}
+
+function assertRenderedWithinLimit(rendered: string, maxBytes: number): string {
 	if (new TextEncoder().encode(rendered).byteLength > maxBytes)
 		throw new MacroServiceError(
 			'limit',
@@ -321,10 +377,13 @@ export function renderMacroTemplate(
  * JavaScript in a server-side template would be an arbitrary-code execution
  * boundary, so expressions are limited to field reads and literal equality
  * conditions.  Unsupported tags fail closed instead of being evaluated.
+ * `renderLiteral` rewrites the literal text between tags; a value a tag itself
+ * produces is never passed back through it.
  */
 function renderSafeEtaTemplate(
 	template: string,
 	values: Readonly<Record<string, MacroFieldValue>>,
+	renderLiteral: (text: string) => string = (text) => text,
 ): string {
 	const stack: Array<{
 		readonly parentActive: boolean;
@@ -335,7 +394,7 @@ function renderSafeEtaTemplate(
 	let output = '';
 	for (const match of template.matchAll(ETA_TAG_PATTERN)) {
 		const index = match.index ?? 0;
-		if (active) output += template.slice(cursor, index);
+		if (active) output += renderLiteral(template.slice(cursor, index));
 		const { marker, code } = parseEtaTag(match[1] ?? '');
 		if (marker === '=' || marker === '~') {
 			if (active) output += renderSafeEtaExpression(code, values);
@@ -367,7 +426,7 @@ function renderSafeEtaTemplate(
 		}
 		cursor = index + match[0].length;
 	}
-	if (active) output += template.slice(cursor);
+	if (active) output += renderLiteral(template.slice(cursor));
 	if (stack.length > 0)
 		throw new MacroServiceError(
 			'invalid_macro',
@@ -459,13 +518,29 @@ export function extractPlaceholders(step: MacroStep): readonly string[] {
 	const source = step.type === 'type' ? step.content : step.durationSeconds;
 	const names: string[] = [];
 	const seen = new Set<string>();
-	for (const match of source.matchAll(PLACEHOLDER_PATTERN)) {
-		const name = (match[1] ?? match[2] ?? '').trim();
-		if (name && !seen.has(name)) {
-			names.push(name);
-			seen.add(name);
+	const collect = (pattern: RegExp, skipBraceTouching: boolean): void => {
+		for (const match of source.matchAll(pattern)) {
+			if (
+				skipBraceTouching &&
+				!isSingleBracePlaceholderMatch(
+					source,
+					match[0],
+					match.index ?? 0,
+				)
+			)
+				continue;
+			const name = (match[1] ?? '').trim();
+			if (name && !seen.has(name)) {
+				names.push(name);
+				seen.add(name);
+			}
 		}
-	}
+	};
+	// A type step marks a field with a double brace only. A single brace is an
+	// input only in a wait duration, where the macros spec reserves it.
+	collect(DOUBLE_BRACE_PLACEHOLDER_PATTERN, false);
+	if (step.type !== 'type')
+		collect(SINGLE_BRACE_PLACEHOLDER_PATTERN, true);
 	return names;
 }
 

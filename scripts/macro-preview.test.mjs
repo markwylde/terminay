@@ -156,6 +156,8 @@ test('macro preview reads condition literals, tag markers and braces as the serv
   assert.equal(macroSettings.renderMacroTemplate('[<%-= name -%>][<%_ =name _%>][<%=name%>][<%~ it.name %>]', values), '[Ada][Ada][Ada][Ada]')
   assert.equal(macroSettings.renderMacroTemplate('[<%- if (on === true) { -%>y<%_ } else { _%>n<% } %>]', values), '[y]')
   assert.equal(macroSettings.renderMacroTemplate('{{ name }}/{{}}/{{ }}/{{ name }', values), 'Ada/{{}}//{{ name }')
+  assert.equal(macroSettings.renderMacroTemplate("echo ${HOME} | awk '{print $1}'", {}), "echo ${HOME} | awk '{print $1}'")
+  assert.equal(macroSettings.renderMacroTemplate('{{ v }}', { v: '{{Name}} <%= x %>' }), '{{Name}} <%= x %>')
   assert.equal(macroSettings.renderMacroDurationMs('{ Delay }', { Delay: 2 }), 2000)
   assert.deepEqual(
     macroSettings.extractAllMacroPlaceholders({ steps: [{ id: 's', type: 'type', content: '{{ Name }} {{}} <%= it.Other -%> <%- if (Flag === true) { %><% } %>' }] }),
