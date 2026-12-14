@@ -138,6 +138,8 @@ interface MutableWindow {
 	pendingContext?: string;
 	/** A message from this window is being delivered (it may be waiting on a permission prompt). */
 	sending?: boolean;
+	/** Ends a plain message that is still being delivered, as when its terminal moves project. */
+	delivery?: AbortController;
 	/** A message with attachments whose files are still arriving. */
 	upload?: PendingUpload;
 	/** Responses too large for a command result, held until the view fetches them. */
@@ -457,6 +459,27 @@ export class AppWindowService {
 		this.publish();
 	}
 
+	/** The terminal moved to another project (ADR-0043): its windows move with
+	 * it, and nothing they began under the old project completes under the new
+	 * one. The mirror stops relaying to watchers the new boundary does not admit,
+	 * whether or not the session has a window now. */
+	rehomeSession(terminalSessionId: string, projectId: string): void {
+		this.mirror?.rehomeSession(terminalSessionId, projectId);
+		const moved = this.forSession(terminalSessionId).filter(
+			(window) => window.projectId !== projectId,
+		);
+		if (moved.length === 0) return;
+		for (const window of moved) {
+			window.projectId = projectId;
+			void this.abandonUpload(window);
+			window.delivery?.abort();
+			delete window.delivery;
+			delete window.responses;
+			delete window.pendingContext;
+		}
+		this.publish();
+	}
+
 	/** The terminal session ended: its windows end with it. */
 	endSession(terminalSessionId: string): void {
 		this.mirror?.endSession(terminalSessionId);
@@ -687,15 +710,19 @@ export class AppWindowService {
 					if (this.options.deliverMessage === undefined)
 						throw protocolError('unavailable', 'window messages are unavailable');
 					window.sending = true;
+					const delivery = new AbortController();
+					window.delivery = delivery;
 					try {
 						await this.options.deliverMessage(
 							view(window),
 							text,
-							request.context.signal,
+							AbortSignal.any([request.context.signal, delivery.signal]),
 						);
 					} finally {
 						window.sending = false;
+						if (window.delivery === delivery) delete window.delivery;
 					}
+
 					// The terminal is where the reply appears, so get out of its way.
 					// (Its state may have changed while the message waited for approval.)
 					if (this.windows.has(window.id) && (window.state as AppWindowState) !== 'minimised') {
@@ -721,16 +748,28 @@ export class AppWindowService {
 					if (window.sending === true)
 						throw protocolError('resource', 'this window is already sending a message');
 					window.sending = true;
+					const delivery = new AbortController();
+					window.delivery = delivery;
 					try {
 						// Asked once, for the whole message, before any byte is accepted.
-						await attachments.authorize(view(window), text, files, request.context.signal);
+						await attachments.authorize(
+							view(window),
+							text,
+							files,
+							AbortSignal.any([request.context.signal, delivery.signal]),
+						);
 						if (!this.windows.has(window.id))
 							throw protocolError('not_found', 'window no longer exists');
+						// An approval given for the project the terminal has left is spent.
+						if (delivery.signal.aborted)
+							throw protocolError('forbidden', 'the message was not sent');
 						// Control may have moved while the question was open.
 						this.fromHolder(request);
 					} catch (error) {
 						window.sending = false;
 						throw error;
+					} finally {
+						if (window.delivery === delivery) delete window.delivery;
 					}
 					this.nextUploadId += 1;
 					window.upload = {

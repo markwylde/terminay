@@ -244,3 +244,16 @@ test("a written record that carries more than a view starts from, or breaks a li
   assert.deepEqual(await liveFiles(directory), [`${window.id}.json`]);
   assert.deepEqual(await preservedIds(directory), Object.keys(variants).sort());
 });
+
+// @covers terminal-app-windows: A window follows its terminal to another project
+test("a moved window's record names its new project and it is restored there", async () => {
+  const directory = await temporaryDirectory();
+  const { windows } = service(directory);
+  const window = windows.open(agentWindow());
+  windows.rehomeSession("session-1", "project-2");
+  await windows.flush();
+  assert.equal((await readRecord(directory, window.id)).projectId, "project-2");
+  const { windows: restarted } = service(directory);
+  await restarted.restore({ runningProject: (sessionId) => (sessionId === "session-1" ? "project-2" : undefined) });
+  assert.deepEqual(restarted.list().map((each) => [each.id, each.projectId]), [[window.id, "project-2"]]);
+});

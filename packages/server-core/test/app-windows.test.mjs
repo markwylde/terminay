@@ -386,3 +386,65 @@ test("context a view leaves for the model is text too, and is budgeted as it wil
   assert.equal(windows.takeModelContext("session-1", budget).length, 1);
   assert.deepEqual(windows.takeModelContext("session-1", budget), []);
 });
+
+// @covers terminal-app-windows: A window follows its terminal to another project
+test("a re-homed session's windows take the new project and clients are told; a same-project re-home does nothing", () => {
+  const { windows, events } = service();
+  const first = windows.open(agentWindow());
+  const second = windows.open(agentWindow({ title: "Second" }));
+  const other = windows.open(agentWindow({ terminalSessionId: "session-2", title: "Other" }));
+  const before = events.events.length;
+  windows.rehomeSession("session-1", "project-1");
+  assert.equal(events.events.length, before);
+  windows.rehomeSession("session-1", "project-2");
+  assert.equal(events.events.length, before + 1);
+  assert.equal(events.events.at(-1).event, APP_WINDOW_EVENTS.changed);
+  const byId = Object.fromEntries(windows.list().map((window) => [window.id, window]));
+  assert.equal(byId[first.id].projectId, "project-2");
+  assert.equal(byId[second.id].projectId, "project-2");
+  assert.equal(byId[other.id].projectId, "project-1");
+  // Open and minimised windows move together, unchanged otherwise.
+  assert.deepEqual([byId[first.id].state, byId[second.id].state], ["minimised", "open"]);
+  windows.rehomeSession("session-missing", "project-2");
+  assert.equal(events.events.length, before + 1);
+});
+
+// @covers terminal-app-windows: A move ends work a window began for the old project
+test("a move drops unsent model context and held view responses, and a message waiting on approval is ended", async () => {
+  const large = { content: [{ type: "text", text: "v".repeat(100 * 1024) }] };
+  let release;
+  const signals = [];
+  const { windows, delivered } = service({
+    viewRequest: async () => large,
+    deliverMessage: async (_window, text, signal) => {
+      signals.push(signal);
+      await new Promise((resolve, reject) => {
+        release = resolve;
+        signal.addEventListener("abort", () => reject(Object.assign(new Error("ended"), { code: "forbidden" })), { once: true });
+      });
+      delivered.push(text);
+    },
+  });
+  const app = windows.open(agentWindow({ title: "Draw", source: { kind: "mcp-app", server: "diagrams", tool: "draw", resourceUri: "ui://d" } }));
+  const { commands, queries } = windows.operations();
+  await commands[APP_WINDOW_OPERATIONS.context](command({ windowId: app.id, text: "picked blue" }));
+  const { responseId } = await commands[APP_WINDOW_OPERATIONS.viewRequest](command({ windowId: app.id, method: "tools/call" }, undefined, { name: "poll" }));
+  const sending = commands[APP_WINDOW_OPERATIONS.message](command({ windowId: app.id, text: "go" }));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(signals.length, 1);
+
+  windows.rehomeSession("session-1", "project-2");
+
+  await rejectsWith(sending, "forbidden");
+  assert.equal(signals[0].aborted, true);
+  assert.deepEqual(delivered, []);
+  assert.deepEqual(windows.takeModelContext("session-1"), []);
+  await rejectsWith(queries[APP_WINDOW_OPERATIONS.viewResponse](command({ windowId: app.id, responseId })), "not_found");
+  // The window is free to send again.
+  windows.operations().commands[APP_WINDOW_OPERATIONS.setState](command({ windowId: app.id, state: "open" }));
+  const again = commands[APP_WINDOW_OPERATIONS.message](command({ windowId: app.id, text: "again" }));
+  await new Promise((resolve) => setImmediate(resolve));
+  release();
+  await again;
+  assert.deepEqual(delivered, ["again"]);
+});

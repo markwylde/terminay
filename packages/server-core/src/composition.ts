@@ -1012,6 +1012,8 @@ export function createServerCoreComposition(
 										projectId: move.targetProjectId,
 									});
 							},
+							() =>
+								appWindows.rehomeSession(move.sessionId, move.targetProjectId),
 							() => options.workspaceOperations?.rehomeTerminalSession?.(move),
 						]) {
 							try {
@@ -1428,6 +1430,10 @@ export function createServerCoreComposition(
 			})?.clientId,
 		deliverMessage: async (window, text, signal) => {
 			await authorizeWindowMessage(window, text, [], signal);
+			// Approval may settle as the terminal moves project: a message the
+			// move ended is not typed (ADR-0043).
+			if (signal.aborted)
+				throw protocolError('forbidden', 'the message was not sent');
 			await typeWindowMessage(window, text);
 		},
 		...(appWindowOptions.storeDirectory === undefined
