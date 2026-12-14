@@ -1,4 +1,7 @@
-import { isStateUnreadableError } from '@terminay/server-core';
+import {
+	isStateUnreadableError,
+	type StateRecoveryNotice,
+} from '@terminay/server-core';
 
 /** The canonical store a startup failure could not read, when that is why it
  * failed: a StateUnreadableError, or a repository error caused by one. */
@@ -24,4 +27,23 @@ export function describeUnreadableState(store: string): string {
 		'See "Starting a corrupt store fresh" in docs/operations/standalone-server.md.',
 		'',
 	].join('\n');
+}
+
+/**
+ * What a standalone server tells its operator, once, after startup recovered
+ * a store on its own (ADR-0088): a canonical store loaded from its good
+ * `.previous` copy, or a credential store that failed closed as empty. Names
+ * the store only, never a path or its bytes.
+ */
+export function describeStateRecoveryNotice(
+	notice: StateRecoveryNotice,
+): string {
+	switch (notice.kind) {
+		case 'restored':
+			return `Terminay server: its saved ${notice.store} state was unreadable and was restored from its last good copy; the unreadable file was kept beside it.\n`;
+		case 'started-fresh':
+			return `Terminay server: its saved ${notice.store} state was unreadable and started fresh; the unreadable file was kept beside it.\n`;
+		case 'secret-reset':
+			return `Terminay server: its saved ${notice.store} state was unreadable and was reset; the unreadable file was kept beside it.${notice.store === 'remote-devices' ? ' Every device must pair again.' : ''}\n`;
+	}
 }

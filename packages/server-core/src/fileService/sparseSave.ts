@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, open, realpath, rename, rm, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import {
+	applyPermissionBits,
+	keptPermissionBits,
+	TEMPORARY_FILE_MODE,
+} from './atomicFileWrite.js';
 import { FileServiceError } from './types.js';
 
 const COPY_CHUNK_BYTES = 64 * 1024;
@@ -34,6 +39,7 @@ export interface SparseFileSaveResult {
 
 interface FileStats {
 	readonly dev: number;
+	readonly gid: number;
 	readonly ino: number;
 	readonly mode: number;
 	readonly mtimeMs: number;
@@ -136,7 +142,9 @@ export async function saveSparseFile(
 	let destination: Awaited<ReturnType<typeof open>> | null = null;
 
 	try {
-		destination = await open(tempPath, 'wx', scoped.stats.mode);
+		// Owner-only while unfinished; the file's own permission bits are set
+		// before the rename, past the umask (ADR-0204).
+		destination = await open(tempPath, 'wx', TEMPORARY_FILE_MODE);
 		const target = destination;
 		let sourceOffset = 0;
 		let destinationOffset = 0;
@@ -190,6 +198,14 @@ export async function saveSparseFile(
 			}
 		}
 		await copyRange(scoped.stats.size);
+		await applyPermissionBits(
+			target,
+			keptPermissionBits(
+				scoped.stats.mode,
+				scoped.stats.gid,
+				(await target.stat()).gid,
+			),
+		);
 		await target.sync();
 		await target.close();
 		destination = null;

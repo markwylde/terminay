@@ -1407,11 +1407,16 @@ State files are replaced durably, and a crash or power loss should leave the
 old file or the new one (ADR-0088). If a file is still unreadable:
 
 - `<file>.previous` is the last good copy of a canonical file (workspace,
-  automations, extension registry). The server loads it on its own and keeps
-  the bad file as `<file>.corrupt-<timestamp>`.
+  settings, macros, automations, extension registry). The server loads it on
+  its own, keeps the bad file as `<file>.corrupt-<timestamp>`, and says so on
+  stderr, for example `its saved server-settings state was unreadable and was
+  restored from its last good copy`.
 - Credentials and caches have no `.previous`. A corrupt one is kept as
   `<file>.corrupt-<timestamp>` and starts empty: re-pair devices and enter
-  vault secrets again. Push re-enrols on its own.
+  vault secrets again. Push re-enrols on its own. The paired-device list
+  (`remote-devices.v1.json`) is one of these: it is never rolled back to an
+  older list, which could let a revoked device back in, and stderr says every
+  device must pair again.
 - A canonical file with no good `.previous` stops startup. The log names the
   store, for example `its saved workspace state is unreadable`, and the
   server exits with status 1 and changes nothing on disk.

@@ -123,6 +123,133 @@ export function folderOfSession(
 	return undefined;
 }
 
+/** A terminal this device follows out of the folder it was showing. */
+export type FollowedTerminal = Readonly<{
+	panelId: string;
+	sessionId: string;
+	folderId: string;
+}>;
+
+/**
+ * The terminal this device had in front of the folder it was showing, once
+ * that folder is gone and the terminal has been moved to another folder of
+ * the same project.
+ *
+ * A deleted folder's panels are moved before the folder goes, one revision at
+ * a time, and each arrives in its new folder behind whatever is in front
+ * there, since it was not moved by this device. Once the folder itself is
+ * gone the device has nothing left to show of it; the one terminal it was
+ * working in is the one to put in front. Nothing else follows: a folder that
+ * still exists, a terminal that was behind, or a front that was a file tab
+ * leaves this device's view as it is.
+ */
+export function terminalToFollowOutOfDeletedFolder(input: {
+	projectId: string;
+	project: Pick<ServerWorkspaceProject, 'folderIds'> | undefined;
+	folders: FolderMap;
+	panels: Readonly<Record<string, ServerWorkspacePanel>>;
+	/** The folder this device remembers showing for the project. */
+	rememberedFolderId: string | undefined;
+	/**
+	 * What this device had in front of a folder's layout, by its
+	 * `activeSessionMemoryKey`: a terminal's session, `null` for another kind
+	 * of tab, `undefined` when it does not know.
+	 */
+	frontOf: (memoryKey: string) => string | null | undefined;
+}): FollowedTerminal | undefined {
+	const { project, folders, rememberedFolderId } = input;
+	if (project === undefined || rememberedFolderId === undefined) return;
+	if (
+		project.folderIds.includes(rememberedFolderId) &&
+		folders[rememberedFolderId] !== undefined
+	)
+		return;
+	// General is never deleted, so a gone folder was remembered apart from
+	// the project, under its own key.
+	const sessionId = input.frontOf(
+		folderWorkspaceKey(input.projectId, rememberedFolderId),
+	);
+	if (sessionId === undefined || sessionId === null) return;
+	const panel = folderOfSession(input.panels, sessionId);
+	if (
+		panel === undefined ||
+		panel.projectId !== input.projectId ||
+		!project.folderIds.includes(panel.folderId) ||
+		folders[panel.folderId] === undefined
+	)
+		return;
+	return { panelId: panel.id, sessionId, folderId: panel.folderId };
+}
+
+/** How long a terminal that left a folder's front still counts as its front. */
+export const HANDED_OVER_FRONT_MS = 60_000;
+
+type FrontEntry =
+	| { readonly front: string | null }
+	| {
+			readonly departed: string;
+			readonly next: string | null;
+			readonly at: number;
+	  };
+
+/**
+ * What this window had in front of each folder's layout, in memory.
+ *
+ * Local storage records what Dockview shows, which is right for restoring a
+ * reload. When the panel in front leaves for another folder, Dockview brings a
+ * neighbour forward and storage records it. When the folder is deleted, its
+ * panels leave one at a time, and storage ends up naming a neighbour the user
+ * never chose. This record keeps the departing terminal as the front for a
+ * short while, long enough for the folder's own deletion to follow its
+ * panels out, and then lets the neighbour take over.
+ */
+export class FolderFrontRecord {
+	private readonly entries = new Map<string, FrontEntry>();
+	private readonly now: () => number;
+
+	constructor(now: () => number = Date.now) {
+		this.now = now;
+	}
+
+	/** The user, or this device, put this tab in front: a terminal's session,
+	 * or `null` for another kind of tab, or for none. */
+	shown(memoryKey: string, sessionId: string | null): void {
+		this.entries.set(memoryKey, { front: sessionId });
+	}
+
+	/** The terminal in front left the layout because the server placed it
+	 * elsewhere, and Dockview brought `next` forward in its place. A folder
+	 * being emptied hands over each panel in turn: until the user chooses
+	 * something, the first terminal that left is still the one they were in. */
+	handedOver(memoryKey: string, departed: string, next: string | null): void {
+		const previous = this.entries.get(memoryKey);
+		const now = this.now();
+		if (
+			previous !== undefined &&
+			'departed' in previous &&
+			now - previous.at <= HANDED_OVER_FRONT_MS
+		) {
+			this.entries.set(memoryKey, { ...previous, next });
+			return;
+		}
+		this.entries.set(memoryKey, { departed, next, at: now });
+	}
+
+	/** What is in front: a session, `null` for another kind of tab, or
+	 * `undefined` when this window has not seen the layout. */
+	front(memoryKey: string): string | null | undefined {
+		const entry = this.entries.get(memoryKey);
+		if (entry === undefined) return undefined;
+		if ('front' in entry) return entry.front;
+		return this.now() - entry.at <= HANDED_OVER_FRONT_MS
+			? entry.departed
+			: entry.next;
+	}
+}
+
+/** This window's record. */
+export const folderFronts = new FolderFrontRecord();
+
 /**
  * The key under which a device remembers its active tab.
  *

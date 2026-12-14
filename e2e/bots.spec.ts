@@ -2493,6 +2493,229 @@ test.describe('Home: Bots', () => {
 		}
 	});
 
+	// @covers terminay-bots: Thread panel header
+	// @covers terminay-bots: Thread panel on the rulers
+	test('the thread panel header is one 48px row whose Close lines up with the bot menu above it (#1180)', async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const nativeWindow = await electronApp.browserWindow(mainWindow);
+		const original = await nativeWindow.evaluate((window) =>
+			window.getBounds(),
+		);
+		await nativeWindow.evaluate((window, next) => window.setBounds(next), {
+			...original,
+			width: 1280,
+			height: 860,
+		});
+		const tab = await chat(await createBot(mainWindow, 'Plover'));
+		await send(tab, 'Plan the release');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		const message = transcript.locator(':scope > .bots-msg').first();
+		await message.hover();
+		await message.locator('[data-terminay-bot-reply-in-thread]').click();
+		const thread = tab.locator('[data-terminay-bot-thread]');
+		await expect(thread).toBeVisible();
+
+		// Each icon's visible edge is its glyph's ink (rule 3), measured as the
+		// design system's ruler check measures a header's last icon.
+		const ink = (button: Locator) =>
+			button.evaluate((element) => {
+				const glyph = element.querySelector('svg') as SVGElement;
+				const box = glyph.getBoundingClientRect();
+				const end =
+					parseFloat(
+						getComputedStyle(element).getPropertyValue('--tds-ink-end'),
+					) || 3;
+				const own = element.getBoundingClientRect();
+				return {
+					right: box.right - end,
+					centreY: box.top + box.height / 2,
+					glyph: box.width,
+					hit: own.width,
+				};
+			});
+		const close = thread.locator('[data-terminay-bot-thread-close]');
+		const menu = tab.locator('[data-terminay-bot-menu]');
+		const head = thread.locator('.bots-thread__head');
+		const measure = async () => {
+			const [x, cog, row] = await Promise.all([
+				ink(close),
+				ink(menu),
+				head.evaluate((element) => {
+					const box = element.getBoundingClientRect();
+					return { top: box.top, height: box.height };
+				}),
+			]);
+			return { x, cog, row };
+		};
+		// Screenshots first, so a failing run still shows the header.
+		await expect(close).toBeVisible();
+		for (const scheme of ['dark', 'light'] as const) {
+			await mainWindow.emulateMedia({ colorScheme: scheme });
+			await tab.screenshot({
+				path: testInfo.outputPath(`bot-thread-header-${scheme}.png`),
+				animations: 'disabled',
+			});
+		}
+		await mainWindow.emulateMedia({ colorScheme: 'dark' });
+		// The panel slides in: measure once two readings in a row agree.
+		let last = '';
+		await expect
+			.poll(async () => {
+				const now = JSON.stringify(await measure());
+				const settled = now === last;
+				last = now;
+				return settled;
+			})
+			.toBe(true);
+		const { x, cog, row } = JSON.parse(last) as Awaited<
+			ReturnType<typeof measure>
+		>;
+		const report = JSON.stringify({ x, cog, row });
+		testInfo.annotations.push({ type: 'thread header', description: report });
+		// The X ends on the same right ruler as the cog above it, at the same size.
+		expect.soft(Math.abs(x.right - cog.right), report).toBeLessThanOrEqual(0.6);
+		expect.soft(x.glyph, report).toBeCloseTo(cog.glyph, 0);
+		expect.soft(x.hit, report).toBeCloseTo(cog.hit, 0);
+		// The header is one 48px row (rule 15), the X centred in it.
+		expect.soft(row.height, report).toBeCloseTo(48, 0);
+		expect
+			.soft(Math.abs(x.centreY - (row.top + row.height / 2 - 0.5)), report)
+			.toBeLessThanOrEqual(1);
+
+		// It says Thread and the bot's name, and Close is its only action.
+		await expect(
+			head.getByRole('heading', { name: 'Thread Plover', exact: true }),
+		).toBeVisible();
+		await expect(head.locator('.tds-hd-actions > *')).toHaveCount(1);
+
+		// Title and messages start on the panel's left ruler, inside its divider.
+		const rulers = (panel: Locator) =>
+			panel.evaluate((element) => {
+				const box = element.getBoundingClientRect();
+				const inner =
+					box.left + parseFloat(getComputedStyle(element).borderLeftWidth);
+				const heading = element.querySelector('.tds-hd-title') as HTMLElement;
+				const titleBox = heading.getBoundingClientRect();
+				const name = element.querySelector('.bots-thread__name') as HTMLElement;
+				const avatar = element.querySelector(
+					'.bots-thread__root .bots-msg > :first-child',
+				);
+				const words = document.createRange();
+				words.selectNodeContents(
+					element.querySelector('.bots-thread__title > :first-child') as Node,
+				);
+				const close = element.querySelector(
+					'[data-terminay-bot-thread-close]',
+				) as HTMLElement;
+				const closeBox = close.getBoundingClientRect();
+				const glyph = (close.querySelector('svg') as SVGElement)
+					.getBoundingClientRect();
+				const end = parseFloat(
+					getComputedStyle(close).getPropertyValue('--tds-ink-end'),
+				);
+				const head = element.querySelector('.tds-hd') as HTMLElement;
+				return {
+					title: titleBox.left - inner,
+					avatar: avatar ? avatar.getBoundingClientRect().left - inner : null,
+					right: box.right - (glyph.right - end),
+					threadWhole: words.getBoundingClientRect().right <= titleBox.right + 0.5,
+					cut:
+						name.scrollWidth > name.clientWidth &&
+						getComputedStyle(name).textOverflow === 'ellipsis',
+					closeShown:
+						closeBox.right <= box.right + 0.5 &&
+						closeBox.left >= titleBox.right - 0.5,
+					height: head.getBoundingClientRect().height,
+					oneRow:
+						Math.abs(
+							glyph.top +
+								glyph.height / 2 -
+								(titleBox.top + titleBox.height / 2),
+						) < 4,
+				};
+			});
+		const wide = await rulers(thread);
+		expect.soft(wide.title, JSON.stringify(wide)).toBeCloseTo(24, 0);
+		expect.soft(wide.avatar, JSON.stringify(wide)).toBeCloseTo(24, 0);
+		expect.soft(wide.right, JSON.stringify(wide)).toBeCloseTo(24, 0);
+
+		// A 40-character name in a 300px panel ends in an ellipsis; Thread and
+		// Close stay whole on one 48px row.
+		const long = await chat(
+			await createBot(mainWindow, `Sandpiper ${'x'.repeat(30)}`),
+		);
+		await send(long, 'Plan the release');
+		const longTranscript = long
+			.locator('[data-terminay-bot-transcript]')
+			.first();
+		await expect(longTranscript).toContainText('secret', { timeout: 30_000 });
+		const longMessage = longTranscript.locator(':scope > .bots-msg').first();
+		await longMessage.hover();
+		await longMessage.locator('[data-terminay-bot-reply-in-thread]').click();
+		const longThread = long.locator('[data-terminay-bot-thread]');
+		await expect(longThread).toBeVisible();
+		await longThread.locator('.bots-thread__separator').focus();
+		for (let press = 0; press < 10; press += 1)
+			await mainWindow.keyboard.press('ArrowRight');
+		await expect
+			.poll(async () =>
+				Math.round((await longThread.boundingBox())?.width ?? 0),
+			)
+			.toBe(300);
+		await expect
+			.poll(async () => {
+				const now = await rulers(longThread);
+				return [now.cut, now.threadWhole, now.closeShown, now.oneRow];
+			})
+			.toEqual([true, true, true, true]);
+		const slim = await rulers(longThread);
+		expect.soft(slim.height, JSON.stringify(slim)).toBeCloseTo(48, 0);
+		expect.soft(slim.right, JSON.stringify(slim)).toBeCloseTo(24, 0);
+		await long.screenshot({
+			path: testInfo.outputPath('bot-thread-header-long-name.png'),
+			animations: 'disabled',
+		});
+
+		// In a 390px tab the thread covers the chat, on the phone's 16px rulers.
+		await nativeWindow.evaluate((window, next) => window.setBounds(next), {
+			...original,
+			width: 390,
+			height: 860,
+		});
+		await expect
+			.poll(async () => {
+				const now = await rulers(longThread);
+				const covers = await long.evaluate((tab) => {
+					const panel = tab.querySelector(
+						'[data-terminay-bot-thread]',
+					) as HTMLElement;
+					const a = tab.getBoundingClientRect();
+					const b = panel.getBoundingClientRect();
+					return Math.abs(a.left - b.left) < 1 && Math.abs(a.right - b.right) < 1;
+				});
+				return [
+					Math.round(now.title),
+					Math.round(now.avatar ?? 0),
+					Math.round(now.right),
+					now.oneRow,
+					now.closeShown,
+					covers,
+				];
+			})
+			.toEqual([16, 16, 16, true, true, true]);
+		await long.screenshot({
+			path: testInfo.outputPath('bot-thread-header-390.png'),
+			animations: 'disabled',
+		});
+	});
+
 	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', async ({
 		electronApp,
 		mainWindow,

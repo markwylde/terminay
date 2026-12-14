@@ -157,3 +157,45 @@ test('a protocol-relative link, a fragment and a web link are left alone', () =>
   assert.ok(html.includes('href="#top"'))
   assert.ok(html.includes('href="//example.com/b"'))
 })
+
+// @covers file-viewer: Markdown preview hides HTML comments
+test('HTML comments render as nothing, in block or inline position', () => {
+  const html = render(
+    '/repo',
+    '<!-- lint pragma -->\n# Title\n\n<!--\nmulti\n\nline\n-->\n\nBefore <!-- inline --> after.\n\n- item <!-- note -->\n',
+    '/repo',
+  )
+  assert.doesNotMatch(html, /lint pragma|multi|inline|note|&lt;!--/)
+  assert.match(html, /<h1>Title<\/h1>/)
+  assert.match(html, /Before\s+after\./)
+  assert.match(html, /<li>item\s*<\/li>/)
+})
+
+// @covers file-viewer: Markdown preview hides HTML comments
+test('text after a comment on its line is shown', () => {
+  const html = render('/repo', '<!-- note --> visible\n', '/repo')
+  assert.doesNotMatch(html, /note/)
+  assert.match(html, /<p>\s*visible<\/p>/)
+})
+
+// @covers file-viewer: Markdown preview hides HTML comments
+test('a comment in code stays code, and other raw HTML stays escaped', () => {
+  const html = render(
+    '/repo',
+    '```html\n<!-- fenced -->\n```\n\nUse `<!-- span -->`.\n\n<b>bold</b> <!-- unclosed\n',
+    '/repo',
+  )
+  assert.match(html, /&lt;!-- fenced --&gt;/)
+  assert.match(html, /<code>&lt;!-- span --&gt;<\/code>/)
+  assert.match(html, /&lt;b&gt;bold&lt;\/b&gt;/)
+  assert.match(html, /&lt;!-- unclosed/)
+})
+
+// @covers file-viewer: Markdown preview hides HTML comments
+test('a multi-line comment followed by text, and two comments on a line, hide cleanly', () => {
+  const html = render('/repo', '<!--\npara1\n\npara2\n--> visible\n\n<!-- a --> <!-- b -->\n\nAfter.\n', '/repo')
+  assert.doesNotMatch(html, /para1|para2|&lt;!|–/)
+  assert.match(html, /<p>visible<\/p>/)
+  assert.match(html, /<p>After\.<\/p>/)
+  assert.doesNotMatch(html, /<p>\s*<\/p>/)
+})

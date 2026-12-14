@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -9,7 +8,6 @@ import {
   readdir,
   readlink,
   realpath,
-  rename,
   rm,
   stat,
   symlink,
@@ -21,6 +19,7 @@ import {
   CanonicalProjectPathResolver,
   FileServiceError,
   ServerFileAdapter,
+  writeFileAtomically,
 } from "../dist/index.js";
 
 const encode = (text) => new TextEncoder().encode(text);
@@ -42,15 +41,8 @@ const diskStorage = {
   },
   readRange: async (target, offset, length) => (await readFile(target)).subarray(offset, offset + length),
   readFile: (target) => readFile(target),
-  atomicWrite: async (target, bytes) => {
-    const temporary = `${target}.terminay-${randomBytes(12).toString("hex")}`;
-    try {
-      await writeFile(temporary, bytes, { flag: "wx", mode: 0o600 });
-      await rename(temporary, target);
-    } finally {
-      await rm(temporary, { force: true }).catch(() => undefined);
-    }
-  },
+  // The hosts' own write (ADR-0204).
+  atomicWrite: (target, bytes, signal) => writeFileAtomically(target, bytes, { signal }),
 };
 
 // A stow-style project: home/.zshrc is a relative link into dotfiles/zsh/.zshrc.

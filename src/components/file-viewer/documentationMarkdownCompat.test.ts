@@ -55,3 +55,62 @@ test('leaves autolink lookalikes in code and JSX tags untouched', () => {
 		assert.equal(prepareMarkdownForMdx(markdown), markdown);
 	}
 });
+
+// @covers documentation-sidebar-and-editor: Raw HTML markup in Markdown opens and round-trips
+test('leaves the inside of comments and other raw markup untouched', () => {
+	for (const markdown of [
+		'Line <!-- <br> --> here.',
+		'<!-- see <https://example.com> -->',
+		'<!--\n<img src="a.png">\n<me@example.com>\n-->',
+		'<![CDATA[ <br> ]]>',
+		'<?pi <br> ?>',
+		'<!DOCTYPE html>',
+		"<!-- don't `break` <br> -->",
+	])
+		assert.equal(prepareMarkdownForMdx(markdown), markdown);
+});
+
+test('rewrites again after raw markup closes', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<!-- <br> --> <br>'),
+		'<!-- <br> --> <br />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('<!--\n<br>\n--> <br>\n<br>'),
+		'<!--\n<br>\n--> <br />\n<br />',
+	);
+});
+
+test('a comment opener inside code does not hide what follows', () => {
+	assert.equal(
+		prepareMarkdownForMdx('Use `<!--` here.\n<br>'),
+		'Use `<!--` here.\n<br />',
+	);
+});
+
+test('an unclosed opener inside a paragraph does not hide later lines', () => {
+	assert.equal(
+		prepareMarkdownForMdx('Text <!-- never closed\n\nLater <br>'),
+		'Text <!-- never closed\n\nLater <br />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('the <? operator <br>\n\n<img src="a.png">'),
+		'the <? operator <br />\n\n<img src="a.png" />',
+	);
+	assert.equal(
+		prepareMarkdownForMdx('> ```php\n> <?php echo 1;\n> ```\n\nLater <br>'),
+		'> ```php\n> <?php echo 1;\n> ```\n\nLater <br />',
+	);
+});
+
+test('an unclosed opener that starts a line runs to its closer', () => {
+	assert.equal(
+		prepareMarkdownForMdx('<!--\n<br>\n\n<br>\n-->\n<br>'),
+		'<!--\n<br>\n\n<br>\n-->\n<br />',
+	);
+});
+
+test('empty comments close where CommonMark closes them', () => {
+	assert.equal(prepareMarkdownForMdx('Text <!--> <br>'), 'Text <!--> <br />');
+	assert.equal(prepareMarkdownForMdx('<!---> <br>'), '<!---> <br />');
+});

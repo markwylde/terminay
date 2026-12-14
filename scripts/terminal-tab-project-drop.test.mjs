@@ -119,7 +119,7 @@ test('a panel that has changed folder is let go, never closed', () => {
 	const reconcile = between(app, 'const reconcileServerPanels = useCallback(', 'const filteredMacros')
 	const folderBranch = between(reconcile, 'canonical.folderId !== projectedFolderId', 'const displayed =')
 	// The moving flag is what keeps the removal from closing the terminal.
-	assert.match(folderBranch, /movingTerminalSessionIdsRef\.current\.add\(sessionId\);\s*api\.removePanel\(panel\);/)
+	assert.match(folderBranch, /movingTerminalSessionIdsRef\.current\.add\(sessionId\);\s*handOverPanel\(\(\) => api\.removePanel\(panel\)\);/)
 	// It is kept until the folder it now belongs to can show it.
 	assert.match(folderBranch, /if \(canHandOver\?\.\(canonical\) === false\) continue;/)
 	// And a removal by any other route closes nothing that is another folder's.

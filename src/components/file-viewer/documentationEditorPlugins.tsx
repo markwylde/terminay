@@ -42,6 +42,7 @@ import type * as Mdast from 'mdast';
 import type { Options as FromMarkdownOptions } from 'mdast-util-from-markdown';
 import { sameMarkdownDocument } from './documentationEditorChanges';
 import { collapseSoftLineBreaks } from './documentationMarkdownCompat';
+import { rawHtmlPlugin } from './documentationRawHtml';
 
 /** Answers whether two Markdown texts are the same document to this editor. */
 export type SameDocument = (left: string, right: string) => boolean;
@@ -59,6 +60,7 @@ export const documentationEditorPluginNames = Object.freeze([
 	'frontmatterPlugin',
 	'directivesPlugin',
 	'jsxPlugin',
+	'rawHtmlPlugin',
 	'markdownShortcutPlugin',
 	'diffSourcePlugin',
 	'toolbarPlugin',
@@ -188,6 +190,8 @@ export const createDocumentationEditorPlugins = (
 		directiveDescriptors: [AdmonitionDirectiveDescriptor],
 	}),
 	jsxPlugin(),
+	// After jsxPlugin, so its `<!`/`<?` constructs run before MDX's JSX.
+	rawHtmlPlugin(),
 	markdownShortcutPlugin(),
 	diffSourcePlugin({ viewMode: 'rich-text' }),
 	toolbarPlugin({

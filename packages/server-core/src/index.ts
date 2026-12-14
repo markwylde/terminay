@@ -115,6 +115,7 @@ export type {
 	SparseFileEdit,
 	SparseFileSaveRequest,
 	SparseFileSaveResult,
+	AtomicFileWriteOptions,
 } from './fileService/index.js';
 export {
 	aggregateMarkdownTasks,
@@ -158,6 +159,8 @@ export {
 	ServerFileGitAdapter,
 	ServerFileObservationAdapter,
 	saveSparseFile,
+	atomicTemporaryPath,
+	writeFileAtomically,
 	shouldSkipDocumentationDirectory,
 	titleCase,
 	validIgnorePattern,
