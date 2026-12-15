@@ -29,7 +29,7 @@ const GITHUB_TOKEN_HOSTS: ReadonlySet<string> = new Set([
 ]);
 
 /** The only caller-supplied headers a request carries. */
-const FORWARDED_HEADERS: ReadonlySet<string> = new Set(['range']);
+const FORWARDED_HEADERS: ReadonlySet<string> = new Set(['range', 'if-range']);
 
 /**
  * The authorization value for a request, or undefined when it must go without.
@@ -58,7 +58,8 @@ function headers(
 	extraHeaders: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
 	const value: Record<string, string> = { 'user-agent': USER_AGENT, accept };
-	// A caller may ask for a byte range and nothing else, so no credential of
+	// A caller may ask for a byte range, conditional on the entity tag it
+	// recorded, and nothing else, so no credential of
 	// its own (authorization, cookie, …) can follow a redirect: the only
 	// authorization this client sends is the one `githubTokenFor` allows.
 	for (const [name, header] of Object.entries(extraHeaders ?? {}))
