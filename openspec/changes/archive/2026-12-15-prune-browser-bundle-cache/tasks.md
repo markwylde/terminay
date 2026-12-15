@@ -15,8 +15,8 @@
 - [x] 3.1 Sync the delta into `openspec/specs/connections-and-client-hosts/spec.md` and add ADR-0209 to `openspec/adr/README.md`. Verify: `openspec validate connections-and-client-hosts --type spec` passes.
 - [x] 3.2 Tag the new tests `// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned`. Verify: `node scripts/spec-coverage.mjs` passes.
 - [x] 3.3 Build with `npx turbo run build --filter=@terminay/web...`, run `npm run lint`, typecheck, and the bounded `node --test --test-force-exit --test-timeout=120000` suites of `apps/terminay-web`, `packages/ui-bundle` and `apps/terminay-desktop/test/server-bundle-host.test.mjs`. Verify: all pass; `openspec validate --all` shows no failure beyond those on `origin/main`.
-- [ ] 3.4 The direct-browser bootstrap-failure E2E still shows the bundle-installation panel for an invalid archive. Verify: the CI E2E shards pass.
+- [x] 3.4 The direct-browser bootstrap-failure E2E still shows the bundle-installation panel for an invalid archive. Verify: the CI E2E shards pass.
 
 ## 4. Archive
 
-- [ ] 4.1 After the pull request is merged, archive the change in its own pull request. Verify: `openspec validate --all --archived` shows this change valid.
+- [x] 4.1 After the pull request is merged, archive the change in its own pull request. Verify: `openspec validate --all --archived` shows this change valid.
