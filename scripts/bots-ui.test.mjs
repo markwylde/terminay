@@ -2241,6 +2241,41 @@ test('Memories loads while a bot streams, and re-reads about once a second', asy
 	}
 });
 
+// @covers terminay-bots: Memories keeps up with streaming sessions
+test('Memories reads at once after a save while a bot streams', async () => {
+	const page = await open(TAB());
+	try {
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory="deploy-notes.md"]').click();
+		await page.locator('[data-terminay-bot-memory-text]').waitFor();
+		await streamRevision(page, 40);
+		// A server change starts the once-a-second wait.
+		await page.waitForTimeout(150);
+		const before = (await calls(page, 'memories')).length;
+		await page
+			.locator('[data-terminay-bot-memory-text]')
+			.fill('# Deploy notes\n\nUse canaries.');
+		await page.locator('[data-terminay-bot-memory-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'writeMemory'),
+		);
+		// Read for the save, not at the end of the second.
+		await page.waitForFunction(
+			(n) => window.__calls.filter((c) => c.op === 'memories').length > n,
+			before,
+			{ timeout: 250 },
+		);
+		assert.ok(
+			await page.locator('[data-terminay-bot-memory-text]').isVisible(),
+			'the saved memory stays open',
+		);
+	} finally {
+		await stopStream(page);
+		await page.close();
+	}
+});
+
 // @covers bot-triggers: Triggers tab keeps up with streaming sessions
 test('Triggers re-reads about once a second while a bot streams, not three lists per move', async () => {
 	const page = await configure('triggers');
