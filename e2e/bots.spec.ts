@@ -3539,15 +3539,26 @@ test.describe('Home: Bots', () => {
 				.locator('.bots-action__icon')
 				.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
 			const contentTop = await group
-				.locator(':scope > *')
+				.locator(':scope > *:visible')
 				.first()
 				.evaluate((el) => el.getBoundingClientRect().top);
 			const chatGap = await transcript.evaluate((el) =>
 				Number.parseFloat(getComputedStyle(el).rowGap),
 			);
+			// The group is padded as a message row is, above and below.
+			const padding = (locator: Locator) =>
+				locator.evaluate((el) => {
+					const style = getComputedStyle(el);
+					return [style.paddingTop, style.paddingBottom].join(' ');
+				});
 			return {
+				padding: await padding(group),
+				rowPadding: await padding(next),
 				body: await textLeft(userMessage.locator('.bots-msg__body--plain')),
-				more: await textLeft(group.locator('.bots-actions__more')),
+				more:
+					(await group.locator('.bots-actions__more').count()) > 0
+						? await textLeft(group.locator('.bots-actions__more'))
+						: null,
 				icons,
 				chatGap,
 				gapAbove: actions!.y - (row!.y + row!.height),
@@ -3568,7 +3579,8 @@ test.describe('Home: Bots', () => {
 		};
 		const check = (found: Awaited<ReturnType<typeof measure>>) => {
 			// Every action row, and Show earlier actions, starts where the text does.
-			expect(Math.abs(found.more - found.body)).toBeLessThanOrEqual(1);
+			if (found.more !== null)
+				expect(Math.abs(found.more - found.body)).toBeLessThanOrEqual(1);
 			for (const left of found.icons)
 				expect(Math.abs(left - found.body)).toBeLessThanOrEqual(1);
 			// The group is a row of its own: the chat's gap between rows above and
@@ -3576,6 +3588,7 @@ test.describe('Home: Bots', () => {
 			expect(Math.abs(found.gapAbove - found.chatGap)).toBeLessThanOrEqual(1);
 			expect(Math.abs(found.gapBelow - found.chatGap)).toBeLessThanOrEqual(1);
 			expect(found.contentFromPill).toBeGreaterThanOrEqual(16);
+			expect(found.padding).toBe(found.rowPadding);
 		};
 
 		await mainWindow.setViewportSize({ width: 390, height: 844 });
@@ -3595,12 +3608,10 @@ test.describe('Home: Bots', () => {
 		// Expanded, the earliest row joins the others on the same line.
 		await group.locator('.bots-actions__more').click();
 		await expect(group.locator('[data-terminay-bot-action]')).toHaveCount(4);
-		const expandedIcons = await group
-			.locator('.bots-action__icon')
-			.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-		const body = await textLeft(userMessage.locator('.bots-msg__body--plain'));
-		for (const left of expandedIcons)
-			expect(Math.abs(left - body)).toBeLessThanOrEqual(1);
+		await expect(group.locator('.bots-actions__more')).toHaveCount(0);
+		const expanded = await capture('1280-expanded');
+		expect(expanded.icons).toHaveLength(4);
+		check(expanded);
 	});
 
 	// @covers terminay-bots: Remembering rules

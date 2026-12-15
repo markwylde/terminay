@@ -2225,7 +2225,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	margin: 0 0 0 calc(var(--bots-mark) + var(--bots-col-gap));
+	margin: 0 0 0 calc(var(--bots-mark, 28px) + var(--bots-col-gap, 12px));
 	padding: 8px 0;
 	min-width: 0;
 	font-size: calc(12px * var(--content-zoom, 1));
@@ -2716,7 +2716,10 @@
 	/* Settled, it closes the transcript's gap and reads as part of its row. */
 	margin: -4px calc(-1 * var(--bots-row-inset)) 0;
 	padding: 0 var(--bots-row-inset) 0
-		calc(var(--bots-row-inset) + var(--bots-mark) + var(--bots-col-gap));
+		calc(
+			var(--bots-row-inset) + var(--bots-mark, 28px) +
+			var(--bots-col-gap, 12px)
+		);
 }
 .bots-tx--chat > .bots-msg:has(+ .bots-pin) {
 	padding-bottom: 0;
