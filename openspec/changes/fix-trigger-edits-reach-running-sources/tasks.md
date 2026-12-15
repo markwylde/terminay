@@ -5,7 +5,7 @@
 ## 2. Fix
 
 - [x] 2.1 In `packages/server-core/src/botService/triggers.ts`, have `acceptObservation` record events from the saved trigger of the same bot, after its stale check. Verified: the tests from 1.1 pass.
-- [x] 2.2 Have `health()` name the trigger by its saved name in condition failure follow-ups, and scope trigger lookups used here to the trigger's bot. Verified: existing trigger and failure follow-up tests pass.
+- [x] 2.2 Have `health()` name the trigger by its saved name in condition failure follow-ups, and scope trigger lookups used here to the trigger's bot. Verified: a test renames a running trigger and reports a failure under its new name.
 - [x] 2.3 Extend the tests for the remaining scenarios: gate replaced, SSE cursor survives the edit, and a firing recorded before the edit keeps its name. Verified: they pass, and fail with 2.1 reverted.
 
 ## 3. Spec and checks

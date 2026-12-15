@@ -995,7 +995,7 @@ for (const [label, condition, emit] of [
 		(r, n) => r.fake.state.fileObserve({ snapshot: { 'notes.md': `v${n}` } }),
 	],
 ]) {
-	const edited = async (t, before, after) => {
+	const edited = async (t, before, after, verdict = 'not today') => {
 		const r = await setup(t);
 		const trigger = r.triggers.create(r.bot.id, draft(before, condition));
 		await settle();
@@ -1003,7 +1003,7 @@ for (const [label, condition, emit] of [
 		r.triggers.update(r.bot.id, trigger.id, draft(after, condition));
 		await settle();
 		assert.equal(r.fake.state.launches, launches, 'the worker keeps running');
-		r.fake.state.gate = async () => ({ stdout: 'not today', exitCode: 0 });
+		r.fake.state.gate = async () => ({ stdout: verdict, exitCode: 0 });
 		await emit(r, 1);
 		await settle();
 		const firing = firingOf(r, trigger);
@@ -1021,12 +1021,13 @@ for (const [label, condition, emit] of [
 				t,
 				{ name: 'Old name', prompt: 'OLD prompt' },
 				{ name: 'New name', prompt: 'NEW prompt', gate: '/new.sh' },
+				'',
 			),
 			{
 				name: 'New name',
 				gateRuns: [gateCommand('/new.sh')],
-				reason: 'gate: not today',
-				prompts: [],
+				reason: null,
+				prompts: ['NEW prompt'],
 			},
 		);
 	});
@@ -1086,5 +1087,27 @@ for (const [label, condition, emit] of [
 				prompts: ['NEW prompt'],
 			},
 		);
+	});
+	// @covers bot-triggers: Edits apply to a running source's next event
+	test(`${label} trigger renamed while running reports a condition failure under its saved name`, async (t) => {
+		const r = await setup(t);
+		const launched = r.triggers.create(
+			r.bot.id,
+			draft({ name: 'Old name' }, condition),
+		);
+		await settle();
+		r.triggers.update(
+			r.bot.id,
+			launched.id,
+			draft({ name: 'New name' }, condition),
+		);
+		await settle();
+		const reported = [];
+		r.service.failureFollowUps.accept = async (_botId, event) => {
+			reported.push(event.triggerName);
+		};
+		// The worker still holds the definition it was launched with.
+		r.triggers.health(launched, { state: 'failed', error: 'stream closed' });
+		assert.deepEqual(reported, ['New name']);
 	});
 }

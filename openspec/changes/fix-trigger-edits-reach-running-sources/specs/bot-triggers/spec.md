@@ -33,3 +33,8 @@ Saving an enabled SSE or file-watch trigger without changing its source SHALL NO
 
 - **WHEN** a running trigger records a firing and is then saved with a new name, prompt and gate before the source reports another event
 - **THEN** the earlier firing keeps its original name, and only later events use the saved definition
+
+#### Scenario: A condition failure after a rename
+
+- **WHEN** a running SSE or file-watch trigger is renamed without changing its source, and its source then fails
+- **THEN** the condition failure follow-up names the trigger by its new name

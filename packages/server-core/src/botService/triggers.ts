@@ -156,10 +156,10 @@ export class BotTriggers {
 	 * the same generation, so its source is unchanged but its name, prompt and
 	 * gate are the ones last saved. */
 	private saved(t: BotTrigger): BotTrigger | undefined {
-		const saved = this.find(t.id);
-		return saved?.botId === t.botId && saved.generation === t.generation
-			? saved
-			: undefined;
+		const saved = this.store
+			.triggers(t.botId)
+			.find((candidate) => candidate.id === t.id);
+		return saved?.generation === t.generation ? saved : undefined;
 	}
 	private active(t: BotTrigger): boolean {
 		return (
