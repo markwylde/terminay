@@ -26,7 +26,7 @@ export async function requestReleaseNotes({
 			body: JSON.stringify({
 				model: 'anthropic/claude-haiku-5.5',
 				temperature: 0.2,
-				max_tokens: 2_500,
+				max_tokens: 8_000,
 				messages: [
 					{ role: 'system', content: instructions },
 					{ role: 'user', content: message },
@@ -48,10 +48,18 @@ export async function requestReleaseNotes({
 		throw new Error('OpenRouter release-notes response exceeded 2 MiB');
 	}
 	const payload = JSON.parse(responseText);
-	const notes = payload?.choices?.[0]?.message?.content;
+	const choice = payload?.choices?.[0];
+	const notes = choice?.message?.content;
 	if (typeof notes !== 'string' || !notes.trim()) {
 		throw new Error(
 			'OpenRouter release-notes response did not contain markdown',
+		);
+	}
+	if (choice?.finish_reason !== 'stop') {
+		throw new Error(
+			`OpenRouter release-notes response did not finish (finish_reason: ${
+				choice?.finish_reason ?? 'missing'
+			})`,
 		);
 	}
 	if (!/^##\s+/mu.test(notes) || !/^###\s+/mu.test(notes)) {

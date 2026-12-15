@@ -192,8 +192,8 @@ test('the actual preflight fails on HTTP 401 and saves Markdown only on provider
 		RELEASE_COMMIT: revision,
 		OPENROUTER_API_KEY: 'test-key',
 	};
-	const preload = (status) =>
-		`--import=data:text/javascript,${encodeURIComponent(`globalThis.fetch = async () => new Response(JSON.stringify({choices:[{message:{content:${JSON.stringify(notes)}}}]}), {status:${status}});`)}`;
+	const preload = (status, finishReason = 'stop', content = notes) =>
+		`--import=data:text/javascript,${encodeURIComponent(`globalThis.fetch = async () => new Response(JSON.stringify({choices:[{finish_reason:${JSON.stringify(finishReason)},message:{content:${JSON.stringify(content)}}}]}), {status:${status}});`)}`;
 	await assert.rejects(
 		execute(process.execPath, [script], {
 			cwd: directory,
@@ -201,6 +201,18 @@ test('the actual preflight fails on HTTP 401 and saves Markdown only on provider
 		}),
 		(error) => {
 			assert.match(error.stderr, /HTTP 401/);
+			return true;
+		},
+	);
+	await assert.rejects(readFile(join(directory, 'RELEASE.md')), /ENOENT/);
+	// A truncated reply is a generation failure, so no release notes are saved.
+	await assert.rejects(
+		execute(process.execPath, [script], {
+			cwd: directory,
+			env: { ...env, NODE_OPTIONS: preload(200, 'length') },
+		}),
+		(error) => {
+			assert.match(error.stderr, /did not finish/);
 			return true;
 		},
 	);
