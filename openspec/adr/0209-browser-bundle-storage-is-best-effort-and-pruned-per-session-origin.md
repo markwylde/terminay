@@ -17,11 +17,15 @@ workspace" for a bundle that was verified and runnable (issue #1069).
 1. Archive verification gates the launch. Storing the verified bundle does not:
    the write runs after the launch is returned, and its outcome is a
    `persisted` promise that resolves `true` or `false` and never rejects.
-2. A store publishes the active pointer only after every asset is written, then
-   deletes the same session origin's other bundle caches. A cache name belongs
-   to an origin only when its remainder after the origin prefix is a valid,
-   dot-free bundle id.
-3. A failed write deletes its own cache and leaves the previous pointer.
+2. Before writing, a store deletes the session origin's bundle caches other
+   than a complete active bundle and the incoming one, so a full origin can
+   recover. It publishes the active pointer only after every asset is written,
+   then deletes the bundle the pointer replaced. A cache name belongs to an
+   origin only when its remainder after the origin prefix is a valid, dot-free
+   bundle id, and a stored pointer is trusted only when its bundle id is.
+3. A failed write deletes its own cache and leaves the previous pointer. A
+   pointer that cannot be read deletes nothing. A complete active bundle is not
+   written again; an incomplete one is.
 
 ## Consequences
 
