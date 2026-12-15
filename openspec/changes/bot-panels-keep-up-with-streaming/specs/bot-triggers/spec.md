@@ -2,7 +2,7 @@
 
 ### Requirement: Triggers tab keeps up with streaming sessions
 
-The Triggers tab SHALL read a bot's triggers, recent firings and upcoming firings together, as one read. Changes on the server SHALL re-read them at most about once a second, showing the latest state within about a second of the last change, and SHALL NOT start a read while one is out. A trigger action, a save in the trigger editor, or a different bot SHALL read at once. An answer or error to an earlier read SHALL NOT replace a later one.
+The Triggers tab SHALL read a bot's triggers, recent firings and upcoming firings together, as one read. Changes on the server SHALL re-read them at most about once a second, showing the latest state within about a second of the last change, and SHALL NOT start a read while one has been out for less than ten seconds. A trigger action, a save in the trigger editor, or a different bot SHALL read at once. An answer or error to an earlier read SHALL NOT replace a later one.
 
 #### Scenario: A stream does not re-read on each update
 
@@ -18,6 +18,11 @@ The Triggers tab SHALL read a bot's triggers, recent firings and upcoming firing
 
 - **WHEN** a triggers read takes three seconds to answer while a bot streams
 - **THEN** no other read for server changes starts in that time, and once it answers the lists are read once more
+
+#### Scenario: A read that never answers
+
+- **WHEN** a read for server changes has not answered after ten seconds while a bot streams
+- **THEN** the next update starts a fresh read, and the first read's answer, if it ever comes, is not shown
 
 #### Scenario: An older answer never replaces a newer one
 

@@ -20,8 +20,9 @@ guard.
    a quiet second and otherwise when the second is up, so the last change
    always shows.
 2. While a read is out, a server change waits for it, and one more read
-   follows its answer. A read the user asked for (new input, an action)
-   starts at once.
+   follows its answer. A read out for ten seconds no longer holds changes
+   back, so a lost request cannot freeze a panel. A read the user asked for
+   (new input, an action) starts at once.
 3. Only the newest read started may deliver its answer or error.
 4. A panel never keys a cancelling effect on `ServerBots.revision` or on
    the projection's per-bot arrays, and compares a read's inputs by value.

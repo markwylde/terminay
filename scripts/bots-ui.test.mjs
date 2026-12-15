@@ -6230,7 +6230,6 @@ const atChatBottom = (page) =>
 		return (
 			image?.naturalHeight === 1200 &&
 			el.scrollHeight - el.clientHeight - el.scrollTop <= 1
-	// @covers bot-engine-recovery: Individual bot views expose recovery
 		);
 	});
 test('Chat opens at the bottom without animation and follows delayed image layout on re-entry', async () => {
@@ -6323,6 +6322,7 @@ test('layout scroll events before a delayed screenshot do not disable bottom fol
 });
 
 for (const reason of ['not-running', 'engine-changed'])
+	// @covers bot-engine-recovery: Individual bot views expose recovery
 	test(`individual bot shows actionable ${reason} recovery across Chat and Configure`, async () => {
 		const engine = {
 			engine: 'podman',

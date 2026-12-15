@@ -3,6 +3,12 @@ import { useEffect, useRef } from 'react';
 /** How often a server change may re-read a bot panel. */
 export const LIVE_READ_MS = 1_000;
 
+/**
+ * A read out this long no longer holds server changes back: the next one
+ * starts a fresh read, and the stuck read's answer is dropped if it comes.
+ */
+export const STUCK_READ_MS = 10_000;
+
 export type LiveReads = {
 	/** Read at once, for a change the user made; any read out is superseded. */
 	now(): void;
@@ -20,13 +26,15 @@ export type LiveReads = {
  * the newest read started delivers its answer or error, so an older read
  * never replaces a newer one. While a read is out a server change waits for
  * it, then reads once more, so a slow server is never overlapped and the
- * last change always shows.
+ * last change always shows. A read that never answers holds changes back
+ * for at most `stuckMs`.
  */
 export function liveReads<T>(
 	read: () => Promise<T>,
 	answer: (value: T) => void,
 	fail: (cause: unknown) => void,
 	intervalMs = LIVE_READ_MS,
+	stuckMs = STUCK_READ_MS,
 ): LiveReads {
 	let sequence = 0;
 	let startedAt = Number.NEGATIVE_INFINITY;
@@ -42,7 +50,8 @@ export function liveReads<T>(
 				trailing = undefined;
 				start();
 			},
-			Math.max(0, startedAt + intervalMs - Date.now()),
+			// Clamped, so a clock stepping back never holds the read off.
+			Math.min(intervalMs, Math.max(0, startedAt + intervalMs - Date.now())),
 		);
 	};
 
@@ -83,8 +92,12 @@ export function liveReads<T>(
 		now: start,
 		changed() {
 			if (disposed) return;
-			if (out) {
+			if (out && Date.now() - startedAt < stuckMs) {
 				dirty = true;
+				return;
+			}
+			if (out) {
+				start();
 				return;
 			}
 			if (Date.now() - startedAt >= intervalMs && trailing === undefined)

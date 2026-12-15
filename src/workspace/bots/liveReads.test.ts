@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { mock } from 'node:test';
-import { LIVE_READ_MS, liveReads } from './liveReads.ts';
+import { LIVE_READ_MS, liveReads, STUCK_READ_MS } from './liveReads.ts';
 
 /** A read the test answers by hand, in any order. */
 function harness() {
@@ -37,7 +37,7 @@ function harness() {
 }
 
 test.beforeEach(() => {
-	mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });
+	mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 10_000_000 });
 });
 test.afterEach(() => mock.timers.reset());
 
@@ -68,13 +68,14 @@ test('a burst of changes reads once more when the interval is up, with the last 
 		`${h.started()} reads`,
 	);
 	assert.ok(h.started() >= 2, 'reads while the changes keep coming');
-	// The last change is read within the interval.
+	// The last change came while a read was out: one more read follows it.
 	const before = h.started();
 	mock.timers.tick(LIVE_READ_MS);
-	assert.ok(h.started() <= before + 1);
+	assert.equal(h.started(), before + 1);
 	await h.answer(h.started());
+	const settled = h.started();
 	mock.timers.tick(LIVE_READ_MS * 3);
-	assert.equal(h.pending.length, h.started());
+	assert.equal(h.started(), settled, 'no read without a change');
 });
 
 test('a change while a read is out waits for it, then reads once more', async () => {
@@ -144,7 +145,44 @@ test('dispose stops the trailing read and drops answers', async () => {
 	mock.timers.tick(LIVE_READ_MS * 3);
 	assert.equal(h.started(), 1);
 	h.reads.now();
+	h.reads.changed();
 	assert.equal(h.started(), 1);
+});
+
+test('dispose drops the answer and the error of reads still out', async () => {
+	const h = harness();
+	h.reads.now();
+	h.reads.now();
+	h.reads.dispose();
+	await h.answer(2);
+	h.pending[0]?.reject(new Error('late'));
+	await h.flush();
+	assert.deepEqual(h.answers, []);
+	assert.deepEqual(h.failures, []);
+});
+
+test('a read that never answers holds changes back for a bounded time', async () => {
+	const h = harness();
+	h.reads.now();
+	mock.timers.tick(STUCK_READ_MS - 1);
+	h.reads.changed();
+	assert.equal(h.started(), 1, 'a slow read is waited for');
+	mock.timers.tick(1);
+	h.reads.changed();
+	assert.equal(h.started(), 2, 'a stuck read is given up on');
+	await h.answer(2);
+	await h.answer(1);
+	assert.deepEqual(h.answers, [2], "the stuck read's late answer is dropped");
+});
+
+test('a clock stepping back never holds the trailing read off', async () => {
+	const h = harness();
+	h.reads.now();
+	await h.answer(1);
+	mock.timers.setTime(Date.now() - 3_600_000);
+	h.reads.changed();
+	mock.timers.tick(LIVE_READ_MS);
+	assert.equal(h.started(), 2);
 });
 
 test('a rejected read with a change waiting still runs the trailing read', async () => {

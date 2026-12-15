@@ -2480,7 +2480,7 @@ Building a session's context block SHALL read only the bot's pinned memories, ea
 
 ### Requirement: Memories keeps up with streaming sessions
 
-The Memories tab SHALL load and stay current while any bot on the server streams, this bot included. Changes on the server SHALL re-read the memories at most about once a second, showing the latest state within about a second of the last change, and SHALL NOT start a read while one is out. A search, a pin, a create, save or delete, or a different bot SHALL read at once. An answer or error to an earlier read SHALL NOT replace a later one.
+The Memories tab SHALL load and stay current while any bot on the server streams, this bot included. Changes on the server SHALL re-read the memories at most about once a second, showing the latest state within about a second of the last change, and SHALL NOT start a read while one has been out for less than ten seconds. A search, a pin, a create, save or delete, or a different bot SHALL read at once. An answer or error to an earlier read SHALL NOT replace a later one.
 
 #### Scenario: Memories loads while a bot streams
 
@@ -2501,6 +2501,11 @@ The Memories tab SHALL load and stay current while any bot on the server streams
 
 - **WHEN** a memories read takes three seconds to answer while a bot streams
 - **THEN** no other read for server changes starts in that time, and once it answers the memories are read once more
+
+#### Scenario: A read that never answers
+
+- **WHEN** a read for server changes has not answered after ten seconds while a bot streams
+- **THEN** the next update starts a fresh read, and the first read's answer, if it ever comes, is not shown
 
 #### Scenario: A search answers at once
 
