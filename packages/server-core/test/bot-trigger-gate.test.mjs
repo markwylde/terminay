@@ -1032,6 +1032,22 @@ for (const [label, condition, emit] of [
 		);
 	});
 	// @covers bot-triggers: Edits apply to a running source's next event
+	test(`a gate added to ${label} trigger without a restart can skip its next event`, async (t) => {
+		assert.deepEqual(
+			await edited(
+				t,
+				{ name: 'Old name', prompt: 'OLD prompt' },
+				{ name: 'Old name', prompt: 'OLD prompt', gate: '/new.sh' },
+			),
+			{
+				name: 'Old name',
+				gateRuns: [gateCommand('/new.sh')],
+				reason: 'gate: not today',
+				prompts: [],
+			},
+		);
+	});
+	// @covers bot-triggers: Edits apply to a running source's next event
 	test(`replacing ${label} trigger's gate keeps its position and the firing it already recorded`, async (t) => {
 		const r = await setup(t);
 		const trigger = r.triggers.create(
