@@ -29,6 +29,7 @@ import {
 	Field,
 	Form,
 	formatWhen,
+	isImeComposing,
 	Section,
 	SwitchRow,
 } from '@terminay/design-system';
@@ -299,6 +300,7 @@ export function AutomationEditor({
 				// Enter in a one-line field saves, as it does in any form.
 				if (
 					event.key !== 'Enter' ||
+					isImeComposing(event) ||
 					event.defaultPrevented ||
 					event.shiftKey ||
 					event.altKey ||

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { Button } from './buttons.tsx';
 import { Icon } from './icons.tsx';
+import { isImeComposing } from './keys.ts';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
 
 type Data = Record<`data-${string}`, string | undefined>;
@@ -299,6 +300,8 @@ function OptionPopup({
 	let group: string | undefined;
 
 	const keys = (event: KeyboardEvent) => {
+		// While an input method composes in the search, its keys are its own.
+		if (isImeComposing(event)) return;
 		if (event.key === 'Escape' && text) {
 			// What was typed is cleared before anything closes.
 			event.preventDefault();
@@ -521,7 +524,7 @@ export function Search({ label, hint, value, onChange, count, onKeyDown, inputRe
 				{...data}
 				onChange={(event) => onChange(event.target.value)}
 				onKeyDown={(event) => {
-					if (event.key === 'Escape' && value) {
+					if (event.key === 'Escape' && value && !isImeComposing(event)) {
 						event.preventDefault();
 						event.stopPropagation();
 						onChange('');

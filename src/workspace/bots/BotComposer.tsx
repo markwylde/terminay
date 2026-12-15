@@ -4,7 +4,7 @@
  * Empty and unfocused it folds to one line with no controls; focusing it
  * opens it. */
 
-import { Button, formatSize, IconButton } from '@terminay/design-system';
+import { Button, formatSize, IconButton, isImeComposing } from '@terminay/design-system';
 import {
 	BOT_MESSAGE_UPLOAD_LIMITS,
 	type BotMessage,
@@ -439,7 +439,7 @@ export function BotComposer({
 		!attachError &&
 		!dragging;
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (picking && !event.nativeEvent.isComposing) {
+		if (picking && !isImeComposing(event)) {
 			const move =
 				event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
 			if (move) {
@@ -480,7 +480,7 @@ export function BotComposer({
 		if (
 			event.key === 'Enter' &&
 			!event.shiftKey &&
-			!event.nativeEvent.isComposing
+			!isImeComposing(event)
 		) {
 			event.preventDefault();
 			send();

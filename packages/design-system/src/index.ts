@@ -12,6 +12,7 @@ export {
 } from './dialogs.tsx';
 export * from './fields.tsx';
 export * from './format.ts';
+export { isImeComposing } from './keys.ts';
 export { Icon, type LucideIcon } from './icons.tsx';
 export * from './menus.tsx';
 export { Popup, type PopupProps } from './overlays.tsx';

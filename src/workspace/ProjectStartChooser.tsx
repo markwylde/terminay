@@ -9,6 +9,7 @@ import {
 	Dark,
 	Form,
 	Icon,
+	isImeComposing,
 	Launch,
 	Row,
 	Search,
@@ -222,6 +223,8 @@ export type ProjectStartChooserViewProps = Readonly<{
  * row and Show more, in order; a row's forget control is reached with Tab.
  * Tab and Enter work as they do anywhere. */
 function moveFocus(event: KeyboardEvent<HTMLElement>): void {
+	// The arrows move between an input method's candidates while it composes.
+	if (isImeComposing(event)) return;
 	// In the search box, sideways keys and Home/End edit the text.
 	if (
 		event.target instanceof HTMLInputElement &&
@@ -404,7 +407,7 @@ export function ProjectStartChooserView({
 												value={query}
 												onChange={setQuery}
 												onKeyDown={(event) => {
-													if (event.key === 'Enter') {
+													if (event.key === 'Enter' && !isImeComposing(event)) {
 														event.preventDefault();
 														openFirstMatch();
 													}

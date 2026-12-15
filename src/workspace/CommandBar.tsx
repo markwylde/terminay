@@ -8,6 +8,7 @@
  * that are its own. Both draw the same dialog and move through it the same way.
  */
 
+import { isImeComposing } from '@terminay/design-system';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
 	Bookmark,
@@ -392,7 +393,7 @@ export function useCommandBarNavigation({
 			// move within it. Keep the key from the Command Bar's actions and
 			// from the layers behind it, but leave its default action to the
 			// input so the composition can finish.
-			if (event.isComposing || event.keyCode === 229) {
+			if (isImeComposing(event)) {
 				event.stopImmediatePropagation();
 				return;
 			}

@@ -5591,6 +5591,8 @@ test('composing Enter preserves the grown composer and sends nothing', async () 
 			isComposing: true,
 			bubbles: true,
 		});
+		// Some input methods report the composition only by its key code.
+		assert.equal(await imeKey(composer, 'Enter', { keyCode: 229 }), false);
 		assert.equal(await composer.inputValue(), composerLines(6));
 		assert.equal(await composerHeight(composer), height);
 		assert.equal(
@@ -8596,6 +8598,221 @@ test('opening a reply bookmark opens its thread, loads older replies and highlig
 			.locator('[data-terminay-bot-bookmark-row="m99"] .tds-row-press')
 			.click();
 		await page.getByText('That message no longer exists.').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+const IME_KEY_CODES = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
+
+/**
+ * Sends one keydown to whatever has focus (focusing `field` first while it is
+ * there), and says whether a handler prevented its default action.
+ * `keyCode` is read-only on a constructed event, so it is defined on the
+ * instance.
+ */
+async function imeKey(field, name, { isComposing = false, keyCode } = {}) {
+	if ((await field.count()) > 0) await field.focus();
+	return field.page().evaluate(
+		({ name, isComposing, keyCode }) => {
+			const event = new KeyboardEvent('keydown', {
+				key: name,
+				code: name,
+				isComposing,
+				bubbles: true,
+				cancelable: true,
+			});
+			Object.defineProperty(event, 'keyCode', { value: keyCode });
+			(document.activeElement ?? document.body).dispatchEvent(event);
+			return event.defaultPrevented;
+		},
+		{ name, isComposing, keyCode: keyCode ?? IME_KEY_CODES[name] ?? 0 },
+	);
+}
+
+/**
+ * The key as an IME composing text sends it: once with only the standard
+ * flag and the key's own code, once with only the legacy 229 code. Says
+ * whether each had its default action prevented: neither may be.
+ */
+async function composing(field, name) {
+	const prevented = [];
+	for (const signal of [{ isComposing: true }, { keyCode: 229 }])
+		prevented.push(await imeKey(field, name, signal));
+	// Long enough for a save or close that was going to happen to have done so.
+	await field.page().waitForTimeout(200);
+	return prevented;
+}
+
+const UNTOUCHED = [false, false];
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('the trigger editor neither saves nor hides on keys that end a composition', async () => {
+	const page = await configure('triggers');
+	try {
+		await page.locator('[data-terminay-bot-trigger-new]').click();
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		const name = editor.locator('[data-terminay-bot-trigger-field="name"]');
+		await name.fill('チケット');
+		await editor
+			.locator('[data-terminay-bot-trigger-field="prompt"]')
+			.fill('Check tickets');
+		await pick(editor, 'Source', 'every');
+		await editor.locator('[data-terminay-bot-trigger-field="every"]').fill('5');
+		const prevented = [
+			...(await composing(name, 'Enter')),
+			...(await composing(name, 'Escape')),
+		];
+		assert.deepEqual(
+			{
+				saves: (await calls(page, 'createTrigger')).length,
+				open: await editor.count(),
+				prevented,
+			},
+			{ saves: 0, open: 1, prevented: [...UNTOUCHED, ...UNTOUCHED] },
+		);
+		await imeKey(name, 'Enter');
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'createTrigger'),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('a composing Escape keeps the message being edited', async () => {
+	const page = await open(bookmarkChat());
+	try {
+		const menu = await messageMenu(page, 'm1');
+		await menu.getByText('Edit message').click();
+		const editor = page.getByRole('dialog', { name: 'Edit message' });
+		const text = editor.getByRole('textbox', { name: 'Message text' });
+		await text.fill('いつ出荷しますか');
+		const prevented = await composing(text, 'Escape');
+		assert.deepEqual(
+			{ open: await editor.count(), prevented },
+			{ open: 1, prevented: UNTOUCHED },
+		);
+		assert.equal(await text.inputValue(), 'いつ出荷しますか');
+		await imeKey(text, 'Escape');
+		await editor.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('a composing Escape keeps the bookmark dialog open', async () => {
+	const page = await open(bookmarkChat());
+	try {
+		const menu = await messageMenu(page, 'm2');
+		await menu.getByText('Bookmark…').click();
+		const dialog = page.locator('[data-terminay-bot-bookmark-dialog="create"]');
+		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
+		await name.fill('金曜日');
+		const prevented = await composing(name, 'Escape');
+		assert.deepEqual(
+			{ open: await dialog.count(), prevented },
+			{ open: 1, prevented: UNTOUCHED },
+		);
+		assert.equal(await name.inputValue(), '金曜日');
+		await imeKey(name, 'Escape');
+		await dialog.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('a composing Escape keeps the New bot dialog open', async () => {
+	const page = await open(FLEET);
+	try {
+		await page.locator('[data-terminay-bots-new]').click();
+		const dialog = page.locator('[data-terminay-bots-new-dialog]');
+		const name = page.locator('[data-terminay-bots-new-name]');
+		await name.fill('ミソサザイ');
+		const prevented = await composing(name, 'Escape');
+		assert.deepEqual(
+			{ open: await dialog.count(), prevented },
+			{ open: 1, prevented: UNTOUCHED },
+		);
+		assert.equal(await name.inputValue(), 'ミソサザイ');
+		await imeKey(name, 'Escape');
+		await dialog.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+const THREADED = () =>
+	TAB({
+		messages: {
+			[BIRD]: [
+				{
+					author: 'user',
+					text: 'Where are the logs?',
+					thread: {
+						replyCount: 1,
+						lastReplyAt: 0,
+						lastReplySequence: 2,
+						lastBotReplySequence: 2,
+						authors: ['bot'],
+					},
+				},
+				{ author: 'bot', threadId: 'm1', text: 'In the build folder' },
+			],
+		},
+		bookmarks: [],
+	});
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('a composing Escape in a thread reply keeps the thread open', async () => {
+	const page = await open(THREADED());
+	try {
+		await page.locator('[data-terminay-bot-thread-replies]').first().click();
+		const panel = page.locator('[data-terminay-bot-thread]');
+		const reply = panel.locator('textarea');
+		await reply.fill('ありがとう');
+		const prevented = await composing(reply, 'Escape');
+		assert.deepEqual(
+			{ open: await panel.count(), prevented },
+			{ open: 1, prevented: UNTOUCHED },
+		);
+		assert.equal(await reply.inputValue(), 'ありがとう');
+		await imeKey(reply, 'Escape');
+		await panel.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
+test('a composing Escape in a bookmark dialog over a thread closes neither', async () => {
+	const page = await open(THREADED());
+	try {
+		await page.locator('[data-terminay-bot-thread-replies]').first().click();
+		const panel = page.locator('[data-terminay-bot-thread]');
+		const row = panel.locator('[data-terminay-bot-row="m2"]');
+		await row.waitFor();
+		await row.hover();
+		await row
+			.locator('[data-terminay-bot-toolbar]')
+			.getByRole('button', { name: 'More actions' })
+			.click();
+		await page.locator('.context-menu--joined').getByText('Bookmark…').click();
+		const dialog = page.locator('[data-terminay-bot-bookmark-dialog="create"]');
+		const name = dialog.locator('[data-terminay-bot-bookmark-name]');
+		await name.fill('ログ');
+		const prevented = await composing(name, 'Escape');
+		assert.deepEqual(
+			{ dialog: await dialog.count(), thread: await panel.count(), prevented },
+			{ dialog: 1, thread: 1, prevented: UNTOUCHED },
+		);
+		// Outside composition, Escape closes only the dialog.
+		await imeKey(name, 'Escape');
+		await dialog.waitFor({ state: 'detached' });
+		assert.equal(await panel.count(), 1);
 	} finally {
 		await page.close();
 	}

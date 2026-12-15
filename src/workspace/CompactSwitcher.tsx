@@ -22,7 +22,7 @@
  * shared parts do not have, so they are drawn here from its tokens.
  */
 
-import { Button, EmptyState, IconButton } from '@terminay/design-system';
+import { Button, EmptyState, IconButton, isImeComposing } from '@terminay/design-system';
 
 import {
 	Check,
@@ -1056,7 +1056,8 @@ function ServersPanel({
  * folders above the list of those that match. It is mounted only while
  * expanded, so the filter starts empty each time it opens.
  */
-function FolderPicker({
+/** The launcher dropup's folder picker: a filter over the project's folders. */
+export function FolderPicker({
 	folders,
 	listId,
 	onChoose,
@@ -1099,6 +1100,8 @@ function FolderPicker({
 	}, [highlightedId]);
 
 	const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+		// While an input method composes, Enter and the arrows are its own.
+		if (isImeComposing(event)) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
 			if (shown.length === 0) return;

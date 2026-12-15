@@ -11,6 +11,7 @@ import {
 	formatFull,
 	formatWhen,
 	IconButton,
+	isImeComposing,
 	type Option,
 	Row,
 	Section,
@@ -391,6 +392,7 @@ export function BotTriggerEditor({
 				// Enter in a one-line field saves, as it does in any form.
 				if (
 					event.key !== 'Enter' ||
+					isImeComposing(event) ||
 					event.defaultPrevented ||
 					event.shiftKey ||
 					event.altKey ||

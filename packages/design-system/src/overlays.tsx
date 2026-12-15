@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './buttons.tsx';
+import { isImeComposing } from './keys.ts';
 import { SchemeContext, useFocusReturn, useOnlyOverlay, useRoot, WIDE } from './root.tsx';
 
 export type Join = 'bottom' | 'top' | 'sheet';
@@ -219,6 +220,12 @@ export function Popup({
 
 	const keys = (event: KeyboardEvent) => {
 		onKeyDown?.(event);
+		// An input method composing in the popup's own field owns its keys: its
+		// Escape cancels the conversion, not the popup. Nothing behind sees them.
+		if (isImeComposing(event)) {
+			event.stopPropagation();
+			return;
+		}
 		const chord = event.ctrlKey || event.metaKey || event.altKey;
 		if (!event.defaultPrevented && kind === 'panel' && event.key === 'Tab' && !chord) {
 			cycleTab(event);

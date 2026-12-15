@@ -1,6 +1,6 @@
 /** Shared communication log. Provider output lives exclusively in execution details. */
 import { BotMessagesClient } from '@terminay/client-core';
-import { Button, DialogActions, useConfirm } from '@terminay/design-system';
+import { Button, DialogActions, isImeComposing, useConfirm } from '@terminay/design-system';
 import {
 	type BotActionTarget,
 	type BotBookmark,
@@ -1051,7 +1051,8 @@ export function BotChat({
 	});
 	useEffect(() => {
 		const onEscape = (event: globalThis.KeyboardEvent) => {
-			if (event.key === 'Escape' && !mutating) setEditing(undefined);
+			if (event.key === 'Escape' && !mutating && !isImeComposing(event))
+				setEditing(undefined);
 		};
 		window.addEventListener('keydown', onEscape);
 		return () => window.removeEventListener('keydown', onEscape);
