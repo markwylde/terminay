@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { ensureLoginShell } from '../account.js';
@@ -162,6 +162,24 @@ function reasonOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
 
+/**
+ * Write the service unit through a temporary file and a rename, so a write
+ * that fails (a full disk) leaves the unit that was there whole rather than
+ * truncated.
+ */
+async function writeUnit(path: string, contents: string): Promise<void> {
+	const temporary = `${path}.tmp`;
+	try {
+		await writeFile(temporary, contents, { mode: 0o644 });
+		// The mode given to writeFile is masked by the umask.
+		await chmod(temporary, 0o644);
+		await rename(temporary, path);
+	} catch (error) {
+		await rm(temporary, { force: true }).catch(() => undefined);
+		throw error;
+	}
+}
+
 /** Whether the active release declares it may share the host's `/tmp`. */
 async function activeReleaseSharesTmp(
 	layout: CommandContext['layout'],
@@ -192,9 +210,7 @@ async function repairUnitInPlace(
 ): Promise<void> {
 	const { layout, record, systemd, write } = context;
 	const safety = withUnitSafety(unit, layout.scope);
-	await writeFile(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe), {
-		mode: 0o644,
-	});
+	await writeUnit(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe));
 	await systemd.daemonReload();
 	for (const message of unitSafetyMessages(safety)) write(message);
 	if (!unitMatchesRelease(safety.unit, sharedTmpSafe))
@@ -258,8 +274,14 @@ export async function runUpgrade(
 		await run.end(result.upToDate ? 'unchanged' : 'succeeded');
 		return result;
 	} catch (error) {
+		// The run's ending is recorded whatever the repair does.
 		if (repair && !progress.switched)
-			await repairUnitInPlace(context, unit, activeSafe, dependencies);
+			await repairUnitInPlace(context, unit, activeSafe, dependencies).catch(
+				(repairError: unknown) =>
+					context.write(
+						`Warning: the service unit could not be repaired (${reasonOf(repairError)}).`,
+					),
+			);
 		await run
 			.end('failed', {
 				reason: progress.switched
@@ -476,50 +498,69 @@ async function upgradeRelease(
 	const safety = withUnitSafety(unitBefore, layout.scope);
 	const unitAfter = safety.unit;
 	if (unitAfter !== unitBefore) {
-		await writeFile(layout.unitPath, unitAfter, { mode: 0o644 });
+		await writeUnit(layout.unitPath, unitAfter);
 		await systemd.daemonReload();
 		for (const message of unitSafetyMessages(safety)) write(message);
 	}
-	progress.switched = true;
-	await systemd.stop();
-	await activate(layout, installed.name);
-	// Changed only now, between the stop and the start, and put back exactly
-	// on rollback: the release that runs decides whether it may share /tmp
+	// Changed only between the stop and the start, and put back exactly on
+	// rollback: the release that runs decides whether it may share /tmp
 	// (ADR-0116), so an older one never runs without its private /tmp.
 	const unitForNew = unitForRelease(
 		unitAfter,
 		releaseSharesTmpSafely(installed.manifest),
 	);
-	if (unitForNew !== unitAfter) {
-		await writeFile(layout.unitPath, unitForNew, { mode: 0o644 });
-		await systemd.daemonReload();
-		write(
-			releaseSharesTmpSafely(installed.manifest)
-				? 'Updated the service unit so terminals keep a working /tmp across restarts.'
-				: 'Updated the service unit to give this release a private /tmp.',
-		);
-	}
-	// This process is the release being replaced, so the release being
-	// installed applies its own host setup before it starts. A failure is a
-	// warning: the server runs without it.
-	if (
-		layout.scope === 'system' &&
-		(dependencies.uid ?? process.getuid?.()) === 0
-	)
-		await (dependencies.runReleaseHostSetup ?? runReleaseHostSetup)(
-			versionDirectory(layout, installed.name),
-		).catch((error: unknown) =>
+	// What the switch got through, so a rollback undoes exactly that. The step
+	// names are fixed phrases: the recorded reason never carries raw error
+	// text, which can name paths and accounts (ADR-0125).
+	let step = 'switching to it';
+	let unitRewritten = false;
+	let failure: { readonly step: string; readonly error: string } | undefined;
+	let started = false;
+	progress.switched = true;
+	await systemd.stop();
+	// From the stop to the start, every failure ends in the rollback below:
+	// nothing may leave the service stopped with nobody to start it.
+	try {
+		await activate(layout, installed.name);
+		if (unitForNew !== unitAfter) {
+			step = 'rewriting the service unit';
+			await writeUnit(layout.unitPath, unitForNew);
+			unitRewritten = true;
+			step = 'reloading the service manager';
+			await systemd.daemonReload();
 			write(
-				`Warning: the new release's host setup did not complete (${reasonOf(error)}).`,
-			),
+				releaseSharesTmpSafely(installed.manifest)
+					? 'Updated the service unit so terminals keep a working /tmp across restarts.'
+					: 'Updated the service unit to give this release a private /tmp.',
+			);
+		}
+		step = 'starting it';
+		// This process is the release being replaced, so the release being
+		// installed applies its own host setup before it starts. A failure is a
+		// warning: the server runs without it.
+		if (
+			layout.scope === 'system' &&
+			(dependencies.uid ?? process.getuid?.()) === 0
+		)
+			await (dependencies.runReleaseHostSetup ?? runReleaseHostSetup)(
+				versionDirectory(layout, installed.name),
+			).catch((error: unknown) =>
+				write(
+					`Warning: the new release's host setup did not complete (${reasonOf(error)}).`,
+				),
+			);
+		// A unit that will not start is the same failure as one that starts and
+		// never reports ready: either way the previous version goes back.
+		started = await systemd.start().then(
+			() => true,
+			() => false,
 		);
-	// A unit that will not start is the same failure as one that starts and
-	// never reports ready: either way the previous version goes back.
-	const started = await systemd.start().then(
-		() => true,
-		() => false,
-	);
+	} catch (error) {
+		failure = { step, error: reasonOf(error) };
+	}
 
+	// Outside the rollback's reach on purpose: a check that throws on this
+	// side says nothing about whether the server is healthy.
 	const usable = started
 		? await verifyUsable(record, {
 				send: (request) => sendToInstalledServer(context, request),
@@ -532,16 +573,57 @@ async function upgradeRelease(
 		// The server is fine; only this side could not reach its socket.
 		for (const line of describeFailures(usable)) write(line);
 	}
-	if (usable === undefined || serverFailed(usable)) {
-		write('The upgraded server is not usable. Rolling back.');
-		if (usable !== undefined)
-			for (const line of describeFailures(usable)) write(line);
-		await systemd.stop().catch(() => undefined);
-		if (unitForNew !== unitAfter) {
-			await writeFile(layout.unitPath, unitAfter, { mode: 0o644 });
-			await systemd.daemonReload().catch(() => undefined);
+	if (failure !== undefined || usable === undefined || serverFailed(usable)) {
+		if (failure !== undefined)
+			write(
+				`The upgrade failed while ${failure.step} (${failure.error}). Rolling back.`,
+			);
+		else {
+			write('The upgraded server is not usable. Rolling back.');
+			if (usable !== undefined)
+				for (const line of describeFailures(usable)) write(line);
 		}
-		await activate(layout, previous);
+		const cause =
+			failure === undefined
+				? `the upgrade to ${installed.manifest.version} did not become ready`
+				: `the upgrade to ${installed.manifest.version} failed while ${failure.step}`;
+		// Ends the run as failed through `runUpgrade`, with the service left
+		// stopped: starting would run a release that just failed, or the
+		// previous one under a unit it must not run with (ADR-0116).
+		const leaveStopped = async (
+			what: string,
+			error: unknown,
+		): Promise<never> => {
+			write(`Could not ${what} (${reasonOf(error)}).`);
+			const reason = `${cause}, and ${what} failed, so the service was left stopped.`;
+			// Recorded here, where the attempted release is known; the ending
+			// `runUpgrade` would write after this is then ignored.
+			await run.end('failed', { to: toRelease, reason }).catch(() => undefined);
+			throw new UpgradeError(reason);
+		};
+		await systemd.stop().catch(() => undefined);
+		if (unitRewritten) {
+			// The forward reload was attempted whenever the unit was rewritten,
+			// and one that reported failure (a D-Bus timeout) may still have
+			// loaded the new unit: the restore must reload before any start.
+			await writeUnit(layout.unitPath, unitAfter).catch((error: unknown) =>
+				leaveStopped(
+					`putting back the unit ${record.version} ran under`,
+					error,
+				),
+			);
+			await systemd
+				.daemonReload()
+				.catch((error: unknown) =>
+					leaveStopped('reloading the service manager', error),
+				);
+		}
+		// One atomic rename: when it fails, `current` may still name the
+		// previous release because the forward switch never happened either.
+		await activate(layout, previous).catch(async (error: unknown) => {
+			if ((await activeVersion(layout)) !== previous)
+				await leaveStopped(`switching back to ${record.version}`, error);
+		});
 		const restarted = await systemd.start().then(
 			() => true,
 			() => false,
@@ -552,11 +634,11 @@ async function upgradeRelease(
 				record.healthPort,
 				dependencies.readinessTimeoutMs,
 			)) !== undefined;
-		const reason = `the upgrade to ${installed.manifest.version} did not become ready, so ${record.version} was restored and ${recovered ? 'is running again' : 'was started, but has not reported ready either'}.`;
+		const reason = `${cause}, so ${record.version} was restored and ${recovered ? 'is running again' : 'was started, but has not reported ready either'}.`;
 		await run
 			.end('rolled-back', { to: toRelease, reason })
 			.catch(() => undefined);
-		write(await systemd.journal(20));
+		write(await systemd.journal(20).catch(() => ''));
 		throw new UpgradeError(reason);
 	}
 	// Ready on the new release: that is the outcome, and nothing below may

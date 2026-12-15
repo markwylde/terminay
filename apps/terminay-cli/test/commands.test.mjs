@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
@@ -28,7 +29,7 @@ import {
 } from '../dist/layout.js';
 import { readUpgradeOutcome } from '../dist/outcome.js';
 import { createSystemd } from '../dist/systemd.js';
-import { parseEnvironmentFile } from '../dist/unit.js';
+import { parseEnvironmentFile, unitMatchesRelease } from '../dist/unit.js';
 import { fakeAppArmorHost, loads } from './apparmor-fixture.mjs';
 import { createFakeBin } from './fake-bin.mjs';
 import {
@@ -564,6 +565,251 @@ test('an upgrade that never becomes ready rolls back to the version that worked'
 			assert.match(lines.join('\n'), /Rolling back/u);
 		},
 	);
+});
+
+const ROLLBACK_RELEASES = [
+	{
+		tag: 'v4.1.0',
+		version: '4.1.0',
+		revision: 'a'.repeat(40),
+		publishedAt: '2026-09-01T00:00:00Z',
+	},
+	{
+		tag: 'v4.1.1',
+		version: '4.1.1',
+		revision: 'b'.repeat(40),
+		latest: true,
+		publishedAt: '2026-09-08T00:00:00Z',
+		// The new release shares /tmp, so its unit is rewritten and reloaded
+		// between the stop and the start.
+		sharedTmpSafe: true,
+	},
+];
+
+/**
+ * Installs 4.1.0, then upgrades to 4.1.1 with systemd wrapped: `afterStop`
+ * runs once, right after the upgrade's stop, and `reload` may fail a reload.
+ * Resolves to the upgrade's error, the ordered systemd calls, and the layout.
+ */
+async function upgradeFailingAfterStop({ afterStop, reload }) {
+	let outcome;
+	await withMachine(
+		{ releases: ROLLBACK_RELEASES },
+		async ({ health, fake, layout, installDependencies, write, lines }) => {
+			await runInstall(
+				'v4.1.0',
+				{ ...OPTIONS, scope: 'user', expose: 'hosted' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const unitBefore = await readFile(layout.unitPath, 'utf8');
+			const systemd = createSystemd({ scope: 'user', env: fake.env() });
+			const calls = [];
+			const context = {
+				layout,
+				record: await readInstallRecord(layout),
+				systemd: {
+					...systemd,
+					stop: async () => {
+						const first = !calls.includes('stop');
+						calls.push('stop');
+						await systemd.stop();
+						if (first) await afterStop?.(layout);
+					},
+					start: async () => {
+						calls.push(`start ${await activeVersion(layout)}`);
+						return systemd.start();
+					},
+					daemonReload: async () => {
+						calls.push('daemon-reload');
+						await reload?.({ calls, layout });
+						return systemd.daemonReload();
+					},
+				},
+				write,
+			};
+			let error;
+			await runUpgrade(undefined, OPTIONS, context, {
+				apiBase: installDependencies.apiBase,
+				webBase: installDependencies.webBase,
+				architecture: 'x64',
+				releasePublicKeyPem: installDependencies.releasePublicKeyPem,
+				readinessTimeoutMs: 300,
+			}).catch((caught) => {
+				error = caught;
+			});
+			outcome = {
+				error,
+				calls,
+				lines,
+				unitBefore,
+				unitAfter: await readFile(layout.unitPath, 'utf8'),
+				active: await activeVersion(layout),
+				record: await readInstallRecord(layout),
+				result: await readUpgradeOutcome(layout.resultPath),
+			};
+		},
+	);
+	return outcome;
+}
+
+/** Fails the first reload after the stop, as a full disk or a refused reload would. */
+function failFirstReloadAfterStop(also) {
+	return async ({ calls, layout }) => {
+		if (calls.includes('stop') && !calls.includes('reload failed')) {
+			calls.push('reload failed');
+			await also?.(layout);
+			throw new Error('Failed to reload daemon: No space left on /home/ada');
+		}
+	};
+}
+
+// @covers daemon-cli: Rollback after the unit is stopped
+test('a failure between the stop and the start rolls back and starts the version that worked', async () => {
+	const { error, calls, unitBefore, unitAfter, active, record, result } =
+		await upgradeFailingAfterStop({ reload: failFirstReloadAfterStop() });
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.ok(calls.includes('reload failed'), calls.join(', '));
+	assert.equal(
+		active,
+		'4.1.0',
+		'current must point back at the working version',
+	);
+	assert.equal(
+		unitAfter,
+		unitBefore,
+		'the unit must be the one 4.1.0 ran under',
+	);
+	assert.ok(unitMatchesRelease(unitAfter, false));
+	assert.equal(
+		calls.at(-1),
+		'start 4.1.0',
+		`the previous version must be started again: ${calls.join(', ')}`,
+	);
+	assert.equal(record.version, '4.1.0');
+	assert.equal(result.outcome, 'rolled-back');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /while reloading the service manager/u);
+	assert.match(result.reason, /4\.1\.0 was restored and is running again/u);
+	// The raw error, with its path and account, stays out of the record.
+	assert.doesNotMatch(result.reason, /No space left|\/home\/ada/u);
+});
+
+// @covers daemon-cli: Rollback after the unit is stopped
+test('a switch that fails after the stop starts the version current still names', async () => {
+	const { error, calls, active, result } = await upgradeFailingAfterStop({
+		// A directory where the switch writes its temporary link: the rename
+		// that moves `current` never happens, forward or back.
+		afterStop: async (layout) => {
+			await mkdir(join(`${layout.currentLink}.tmp`, 'blocked'), {
+				recursive: true,
+			});
+		},
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.equal(active, '4.1.0');
+	assert.equal(calls.at(-1), 'start 4.1.0', calls.join(', '));
+	assert.equal(result.outcome, 'rolled-back');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /while switching to it/u);
+	assert.doesNotMatch(result.reason, /EISDIR|EEXIST|current\.tmp/u);
+});
+
+// @covers daemon-cli: Rollback after the unit is stopped
+test('a unit rewrite that fails after the stop keeps the previous unit whole and rolls back', async () => {
+	const { error, calls, unitBefore, unitAfter, active, result } =
+		await upgradeFailingAfterStop({
+			// A directory where the unit's temporary file goes: the write
+			// fails, and the unit it would have replaced stays as it was.
+			afterStop: async (layout) => {
+				await mkdir(join(`${layout.unitPath}.tmp`, 'blocked'), {
+					recursive: true,
+				});
+			},
+		});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.equal(unitAfter, unitBefore);
+	assert.equal(active, '4.1.0');
+	assert.equal(calls.at(-1), 'start 4.1.0', calls.join(', '));
+	assert.equal(result.outcome, 'rolled-back');
+	assert.match(result.reason, /while rewriting the service unit/u);
+	assert.doesNotMatch(result.reason, /EISDIR|unit\.tmp|\.service/u);
+});
+
+// @covers daemon-cli: Rollback never starts the previous version under the new unit
+test('a rollback that cannot put the unit back leaves the service stopped', async () => {
+	const { error, calls, result } = await upgradeFailingAfterStop({
+		// The reload fails, and so does writing the previous unit back.
+		reload: failFirstReloadAfterStop(async (layout) => {
+			await mkdir(join(`${layout.unitPath}.tmp`, 'blocked'), {
+				recursive: true,
+			});
+		}),
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	const afterStop = calls.slice(calls.indexOf('stop'));
+	assert.ok(
+		!afterStop.some((call) => call.startsWith('start')),
+		`nothing may be started: ${calls.join(', ')}`,
+	);
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /left stopped/u);
+	assert.doesNotMatch(result.reason, /No space left|\/home\/ada|EISDIR/u);
+});
+
+// @covers daemon-cli: Rollback never starts the previous version under the new unit
+test('a rollback that cannot switch current back leaves the service stopped', async () => {
+	const { error, calls, active, result } = await upgradeFailingAfterStop({
+		// `current` already names 4.1.1 when the reload fails; then the switch
+		// back cannot be made, so starting would run the release that failed.
+		reload: failFirstReloadAfterStop(async (layout) => {
+			await mkdir(join(`${layout.currentLink}.tmp`, 'blocked'), {
+				recursive: true,
+			});
+		}),
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.equal(active, '4.1.1');
+	const afterStop = calls.slice(calls.indexOf('stop'));
+	assert.ok(
+		!afterStop.some((call) => call.startsWith('start')),
+		`nothing may be started: ${calls.join(', ')}`,
+	);
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /switching back to 4\.1\.0 failed/u);
+});
+
+// @covers daemon-cli: Rollback never starts the previous version under the new unit
+test('a rollback whose reload fails after a failed forward reload leaves the service stopped', async () => {
+	const { error, calls, result } = await upgradeFailingAfterStop({
+		// A reload that reports failure (a D-Bus timeout) may still have loaded
+		// the new unit, so the restore reload must succeed before any start.
+		reload: async ({ calls }) => {
+			if (calls.includes('stop')) throw new Error('Connection timed out');
+		},
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	const afterStop = calls.slice(calls.indexOf('stop'));
+	assert.ok(
+		!afterStop.some((call) => call.startsWith('start')),
+		`nothing may be started: ${calls.join(', ')}`,
+	);
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /left stopped/u);
+	assert.doesNotMatch(result.reason, /Connection timed out/u);
 });
 
 test('a source install has no channel to follow and says so', async () => {
