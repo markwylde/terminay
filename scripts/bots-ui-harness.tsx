@@ -130,7 +130,17 @@ declare global {
 			releaseEngineStatus: () => void;
 			/** The watched environment state changes, as a projection would. */
 			setEnvironment: (botId: string, state: string) => void;
+			/**
+			 * The server's revision moves with nothing else changed, as each
+			 * transcript append of any bot on the server moves it.
+			 */
+			bump: () => void;
 		};
+		/**
+		 * Answers for the next triggers reads, oldest first: each waits
+		 * `delayMs` and names the first trigger `name`.
+		 */
+		__triggerReplies?: { delayMs: number; name: string }[];
 		__older: OlderControl;
 		/** While set, a thread's first page waits for this promise. */
 		__holdThreadList?: Promise<void>;
@@ -902,23 +912,28 @@ const client = {
 	resetSource: record('resetSource'),
 	retrySource: record('retrySource'),
 	resumeTrigger: record('resumeTrigger'),
-	triggers: record('triggers', () => ({
-		revision: 1,
-		triggers: [
-			{
-				id: 'tr1',
-				botId: scenario.bots[0]?.id,
-				name: 'Nightly build',
-				enabled: false,
-				prompt: 'Check the nightly build',
-				condition: { kind: 'cron', cron: '0 9 * * 1-5' },
-				evaluatedThrough: 0,
-				missedCount: 1,
-				missedLatest: 1,
-			},
-			...(scenario.extraTriggers ?? []),
-		].filter(() => !scenario.noTriggers),
-	})),
+	triggers: record('triggers', async () => {
+		const reply = window.__triggerReplies?.shift();
+		if (reply?.delayMs)
+			await new Promise((resolve) => setTimeout(resolve, reply.delayMs));
+		return {
+			revision: 1,
+			triggers: [
+				{
+					id: 'tr1',
+					botId: scenario.bots[0]?.id,
+					name: reply?.name ?? 'Nightly build',
+					enabled: false,
+					prompt: 'Check the nightly build',
+					condition: { kind: 'cron', cron: '0 9 * * 1-5' },
+					evaluatedThrough: 0,
+					missedCount: 1,
+					missedLatest: 1,
+				},
+				...(scenario.extraTriggers ?? []),
+			].filter(() => !scenario.noTriggers),
+		};
+	}),
 	triggerFirings: record('triggerFirings', () => scenario.extraFirings ?? []),
 	upcomingTriggers: record('upcomingTriggers', () => ({
 		firings: [
@@ -1120,6 +1135,7 @@ function Harness() {
 			scenario.environments = { ...scenario.environments, [botId]: state };
 			setRevision((r) => r + 1);
 		},
+		bump: () => setRevision((r) => r + 1),
 	};
 	const server = {
 		...makeServer(sessions, revision),

@@ -31,11 +31,19 @@ import {
 	type BotProfile,
 } from '@terminay/protocol';
 import { BookMarked, Pin, PinOff, Plus } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from 'react';
 import { undoableRemovals } from '../../shared/undoableRemovals';
 import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { BotPaneSeparator } from './BotPaneSeparator';
 import { shortAge } from './botsModel';
+import { useLiveReads } from './liveReads';
 import {
 	type BotPlaceInside,
 	botPaneStyle,
@@ -170,26 +178,32 @@ export function BotMemoriesPanel({
 		};
 	}, [client, bot.id]);
 
+	// The search is read once typing settles.
+	const [query, setQuery] = useState('');
 	useEffect(() => {
-		let live = true;
-		const timer = setTimeout(() => {
-			client
-				.memories(bot.id, search.trim())
-				.then((list) => {
-					if (!live) return;
-					setMemories(list.memories);
-					setIndex(list.index);
-					setError(undefined);
-				})
-				.catch((cause: unknown) => {
-					if (live) setError(refusalText(cause));
-				});
-		}, 150);
-		return () => {
-			live = false;
-			clearTimeout(timer);
-		};
-	}, [client, bot.id, search, server.revision, bot.pinnedMemories]);
+		const timer = setTimeout(() => setQuery(search.trim()), 150);
+		return () => clearTimeout(timer);
+	}, [search]);
+	// The bot's profile is replaced on each change to the bot, several times a
+	// second while it streams; only a change to what is pinned reads again.
+	const pinned = bot.pinnedMemories.join('\0');
+	const read = useCallback(
+		() => client.memories(bot.id, query),
+		[client, bot.id, query, pinned],
+	);
+	// The server's revision moves on every change to any of its bots, many
+	// times a second while one streams: those re-read at most once a second,
+	// and never cancel the read that is out (ADR-0209).
+	const reread = useLiveReads(
+		read,
+		(list) => {
+			setMemories(list.memories);
+			setIndex(list.index);
+			setError(undefined);
+		},
+		(cause: unknown) => setError(refusalText(cause)),
+		server.revision,
+	);
 
 	const pinnedCount = bot.pinnedMemories.length;
 	const current: (BotMemory & { index?: true }) | undefined =
@@ -344,7 +358,9 @@ export function BotMemoriesPanel({
 						onSaved={(path) => {
 							setCreating(false);
 							setSelected(path);
+							reread();
 						}}
+						onChanged={reread}
 						onDeleted={() => {
 							setCreating(false);
 							setReading(false);
@@ -356,7 +372,8 @@ export function BotMemoriesPanel({
 						server={server}
 						bot={bot}
 						memory={current}
-						onSaved={() => {}}
+						onSaved={reread}
+						onChanged={reread}
 						onDeleted={() => {
 							setSelected(undefined);
 							setReading(false);
@@ -388,6 +405,7 @@ function MemoryEditor({
 	memory,
 	taken,
 	onSaved,
+	onChanged,
 	onDeleted,
 }: Readonly<{
 	server: ServerBots;
@@ -396,6 +414,8 @@ function MemoryEditor({
 	/** For a new memory: the file names already in use. */
 	taken?: ReadonlySet<string>;
 	onSaved: (path: string) => void;
+	/** The memories changed some other way: read them again. */
+	onChanged: () => void;
 	onDeleted: () => void;
 }>) {
 	const [title, setTitle] = useState('');
@@ -512,6 +532,7 @@ function MemoryEditor({
 					throw new Error(refusalText(cause));
 				}
 				server.refreshBot(bot.id);
+				onChanged();
 			},
 		});
 		onDeleted();
@@ -540,7 +561,10 @@ function MemoryEditor({
 								onClick={() =>
 									client
 										.pinMemory(bot.id, memory.path, !memory.pinned)
-										.then(() => server.refreshBot(bot.id))
+										.then(() => {
+											server.refreshBot(bot.id);
+											onChanged();
+										})
 										.catch((cause: unknown) => setError(refusalText(cause)))
 								}
 								data-terminay-bot-memory-pin={memory.pinned ? 'on' : 'off'}
