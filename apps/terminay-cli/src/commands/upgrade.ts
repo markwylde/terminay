@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { ensureLoginShell } from '../account.js';
@@ -171,6 +171,8 @@ async function writeUnit(path: string, contents: string): Promise<void> {
 	const temporary = `${path}.tmp`;
 	try {
 		await writeFile(temporary, contents, { mode: 0o644 });
+		// The mode given to writeFile is masked by the umask.
+		await chmod(temporary, 0o644);
 		await rename(temporary, path);
 	} catch (error) {
 		await rm(temporary, { force: true }).catch(() => undefined);
@@ -208,9 +210,7 @@ async function repairUnitInPlace(
 ): Promise<void> {
 	const { layout, record, systemd, write } = context;
 	const safety = withUnitSafety(unit, layout.scope);
-	await writeFile(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe), {
-		mode: 0o644,
-	});
+	await writeUnit(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe));
 	await systemd.daemonReload();
 	for (const message of unitSafetyMessages(safety)) write(message);
 	if (!unitMatchesRelease(safety.unit, sharedTmpSafe))
@@ -274,8 +274,14 @@ export async function runUpgrade(
 		await run.end(result.upToDate ? 'unchanged' : 'succeeded');
 		return result;
 	} catch (error) {
+		// The run's ending is recorded whatever the repair does.
 		if (repair && !progress.switched)
-			await repairUnitInPlace(context, unit, activeSafe, dependencies);
+			await repairUnitInPlace(context, unit, activeSafe, dependencies).catch(
+				(repairError: unknown) =>
+					context.write(
+						`Warning: the service unit could not be repaired (${reasonOf(repairError)}).`,
+					),
+			);
 		await run
 			.end('failed', {
 				reason: progress.switched
@@ -508,7 +514,6 @@ async function upgradeRelease(
 	// text, which can name paths and accounts (ADR-0125).
 	let step = 'switching to it';
 	let unitRewritten = false;
-	let reloadAttempted = false;
 	let failure: { readonly step: string; readonly error: string } | undefined;
 	let started = false;
 	progress.switched = true;
@@ -522,9 +527,6 @@ async function upgradeRelease(
 			await writeUnit(layout.unitPath, unitForNew);
 			unitRewritten = true;
 			step = 'reloading the service manager';
-			// Set before the call: a reload that reports failure (a D-Bus
-			// timeout) may still have loaded the new unit.
-			reloadAttempted = true;
 			await systemd.daemonReload();
 			write(
 				releaseSharesTmpSafely(installed.manifest)
@@ -588,33 +590,39 @@ async function upgradeRelease(
 		// Ends the run as failed through `runUpgrade`, with the service left
 		// stopped: starting would run a release that just failed, or the
 		// previous one under a unit it must not run with (ADR-0116).
-		const leftStopped = (what: string, error: unknown): UpgradeError => {
+		const leaveStopped = async (
+			what: string,
+			error: unknown,
+		): Promise<never> => {
 			write(`Could not ${what} (${reasonOf(error)}).`);
-			return new UpgradeError(
-				`${cause}, and ${what} failed, so the service was left stopped.`,
-			);
+			const reason = `${cause}, and ${what} failed, so the service was left stopped.`;
+			// Recorded here, where the attempted release is known; the ending
+			// `runUpgrade` would write after this is then ignored.
+			await run.end('failed', { to: toRelease, reason }).catch(() => undefined);
+			throw new UpgradeError(reason);
 		};
 		await systemd.stop().catch(() => undefined);
 		if (unitRewritten) {
-			await writeUnit(layout.unitPath, unitAfter).catch((error: unknown) => {
-				throw leftStopped(
+			// The forward reload was attempted whenever the unit was rewritten,
+			// and one that reported failure (a D-Bus timeout) may still have
+			// loaded the new unit: the restore must reload before any start.
+			await writeUnit(layout.unitPath, unitAfter).catch((error: unknown) =>
+				leaveStopped(
 					`putting back the unit ${record.version} ran under`,
 					error,
+				),
+			);
+			await systemd
+				.daemonReload()
+				.catch((error: unknown) =>
+					leaveStopped('reloading the service manager', error),
 				);
-			});
-			// A reload that fails now matters only if the forward one may have
-			// loaded the new release's unit; otherwise systemd still holds the
-			// previous one.
-			await systemd.daemonReload().catch((error: unknown) => {
-				if (reloadAttempted)
-					throw leftStopped('reloading the service manager', error);
-			});
 		}
 		// One atomic rename: when it fails, `current` may still name the
 		// previous release because the forward switch never happened either.
 		await activate(layout, previous).catch(async (error: unknown) => {
 			if ((await activeVersion(layout)) !== previous)
-				throw leftStopped(`switching back to ${record.version}`, error);
+				await leaveStopped(`switching back to ${record.version}`, error);
 		});
 		const restarted = await systemd.start().then(
 			() => true,

@@ -713,7 +713,32 @@ test('a switch that fails after the stop starts the version current still names'
 	assert.equal(active, '4.1.0');
 	assert.equal(calls.at(-1), 'start 4.1.0', calls.join(', '));
 	assert.equal(result.outcome, 'rolled-back');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
 	assert.match(result.reason, /while switching to it/u);
+	assert.doesNotMatch(result.reason, /EISDIR|EEXIST|current\.tmp/u);
+});
+
+// @covers daemon-cli: Rollback after the unit is stopped
+test('a unit rewrite that fails after the stop keeps the previous unit whole and rolls back', async () => {
+	const { error, calls, unitBefore, unitAfter, active, result } =
+		await upgradeFailingAfterStop({
+			// A directory where the unit's temporary file goes: the write
+			// fails, and the unit it would have replaced stays as it was.
+			afterStop: async (layout) => {
+				await mkdir(join(`${layout.unitPath}.tmp`, 'blocked'), {
+					recursive: true,
+				});
+			},
+		});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.equal(unitAfter, unitBefore);
+	assert.equal(active, '4.1.0');
+	assert.equal(calls.at(-1), 'start 4.1.0', calls.join(', '));
+	assert.equal(result.outcome, 'rolled-back');
+	assert.match(result.reason, /while rewriting the service unit/u);
+	assert.doesNotMatch(result.reason, /EISDIR|unit\.tmp|\.service/u);
 });
 
 // @covers daemon-cli: Rollback never starts the previous version under the new unit
@@ -734,8 +759,34 @@ test('a rollback that cannot put the unit back leaves the service stopped', asyn
 		`nothing may be started: ${calls.join(', ')}`,
 	);
 	assert.equal(result.outcome, 'failed');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
 	assert.match(result.reason, /left stopped/u);
 	assert.doesNotMatch(result.reason, /No space left|\/home\/ada|EISDIR/u);
+});
+
+// @covers daemon-cli: Rollback never starts the previous version under the new unit
+test('a rollback that cannot switch current back leaves the service stopped', async () => {
+	const { error, calls, active, result } = await upgradeFailingAfterStop({
+		// `current` already names 4.1.1 when the reload fails; then the switch
+		// back cannot be made, so starting would run the release that failed.
+		reload: failFirstReloadAfterStop(async (layout) => {
+			await mkdir(join(`${layout.currentLink}.tmp`, 'blocked'), {
+				recursive: true,
+			});
+		}),
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	assert.equal(active, '4.1.1');
+	const afterStop = calls.slice(calls.indexOf('stop'));
+	assert.ok(
+		!afterStop.some((call) => call.startsWith('start')),
+		`nothing may be started: ${calls.join(', ')}`,
+	);
+	assert.equal(result.outcome, 'failed');
+	assert.equal(result.to, '4.1.1');
+	assert.match(result.reason, /switching back to 4\.1\.0 failed/u);
 });
 
 // @covers daemon-cli: Rollback never starts the previous version under the new unit
@@ -755,7 +806,10 @@ test('a rollback whose reload fails after a failed forward reload leaves the ser
 		`nothing may be started: ${calls.join(', ')}`,
 	);
 	assert.equal(result.outcome, 'failed');
+	assert.equal(result.from, '4.1.0');
+	assert.equal(result.to, '4.1.1');
 	assert.match(result.reason, /left stopped/u);
+	assert.doesNotMatch(result.reason, /Connection timed out/u);
 });
 
 test('a source install has no channel to follow and says so', async () => {
