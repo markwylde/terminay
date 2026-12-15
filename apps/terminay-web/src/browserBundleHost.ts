@@ -5,6 +5,7 @@ import {
 import {
 	decompressTerminayArchive,
 	extractTerminayArchive,
+	TERMINAY_ARCHIVE_BUNDLE_ID,
 	type TerminayArchiveMetadata,
 } from './archiveBundle.js';
 
@@ -43,6 +44,10 @@ export interface BrowserBundleLaunch {
 	readonly bundle: VerifiedBrowserBundle;
 	readonly entryUrl: string;
 	readonly endpoint: OpaqueBrowserByteEndpoint;
+	/** Best-effort storage of the verified bundle, started after verification.
+	 * Resolves `true` once stored, `false` on any storage failure, and never
+	 * rejects: browser storage never gates a verified launch. */
+	readonly persisted: Promise<boolean>;
 }
 
 export class MemoryBrowserBundleStore implements BrowserBundleStore {
@@ -57,7 +62,9 @@ export class MemoryBrowserBundleStore implements BrowserBundleStore {
 
 /** Exact-session-origin Cache Storage backend. The immutable cache receives
  * every extracted file before the active record changes, so interruption keeps
- * the previous complete archive launchable. */
+ * the previous complete archive. The store owns only names in its namespace:
+ * it keeps at most the origin's active bundle and the one being written, and
+ * never touches another origin's caches or caches it did not create. */
 export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 	constructor(
 		private readonly cacheStorage: CacheStorage,
@@ -85,7 +92,14 @@ export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 	}
 
 	async commit(sessionOrigin: string, bundle: VerifiedBrowserBundle): Promise<void> {
-		const cacheName = this.bundleCache(sessionOrigin, bundle.metadata.bundleId);
+		const bundleId = bundle.metadata.bundleId;
+		const activeBundleId = await this.activeBundleId(sessionOrigin);
+		// The active bundle is complete: launching it again writes nothing.
+		if (activeBundleId === bundleId) return;
+		// Free stale bundles first, so an origin already at its quota can store
+		// the new one. The active bundle stays until the pointer moves.
+		const staleFailure = await this.pruneBundles(sessionOrigin, [activeBundleId, bundleId]);
+		const cacheName = this.bundleCache(sessionOrigin, bundleId);
 		const cache = await this.cacheStorage.open(cacheName);
 		try {
 			for (const [path, bytes] of bundle.assets)
@@ -93,9 +107,40 @@ export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 			const active = await this.cacheStorage.open(`${this.namespace}.active`);
 			await active.put(this.metadataRequest(sessionOrigin), new Response(JSON.stringify({ metadata: bundle.metadata, paths: [...bundle.assets.keys()] }), { headers: { 'Content-Type': 'application/json' } }));
 		} catch (error) {
-			await this.cacheStorage.delete(cacheName);
+			await this.cacheStorage.delete(cacheName).catch(() => false);
 			throw error;
 		}
+		const previousFailure = await this.pruneBundles(sessionOrigin, [bundleId]);
+		const failure = staleFailure ?? previousFailure;
+		if (failure !== undefined) throw failure;
+	}
+
+	private async activeBundleId(sessionOrigin: string): Promise<string | undefined> {
+		try {
+			const metadataCache = await this.cacheStorage.open(`${this.namespace}.active`);
+			const response = await metadataCache.match(this.metadataRequest(sessionOrigin));
+			if (response === undefined) return undefined;
+			const value: unknown = await response.json();
+			return record(value) ? parseStoredMetadata(value.metadata).bundleId : undefined;
+		} catch { return undefined; }
+	}
+
+	/** Deletes this origin's bundle caches except `keep`, attempting every one,
+	 * and returns the first failure. A name is the origin's only when what
+	 * follows its prefix is a bundle id, which never contains a dot, so
+	 * `https://a.test` cannot match the caches of `https://a.test.example`. */
+	private async pruneBundles(sessionOrigin: string, keep: readonly (string | undefined)[]): Promise<unknown> {
+		const prefix = this.bundleCache(sessionOrigin, '');
+		let failure: unknown;
+		let names: readonly string[];
+		try { names = await this.cacheStorage.keys(); } catch (error) { return error; }
+		for (const name of names) {
+			if (!name.startsWith(prefix)) continue;
+			const bundleId = name.slice(prefix.length);
+			if (!TERMINAY_ARCHIVE_BUNDLE_ID.test(bundleId) || keep.includes(bundleId)) continue;
+			try { await this.cacheStorage.delete(name); } catch (error) { failure ??= error; }
+		}
+		return failure;
 	}
 
 	private metadataRequest(sessionOrigin: string): Request { return new Request(`https://terminay.invalid/${this.namespace}/active/${encodeURIComponent(sessionOrigin)}`); }
@@ -130,15 +175,22 @@ export class BrowserSessionBundleHost {
 		const entryPath = `${prefix}${archive.metadata.entryPath}`;
 		if (!assets.has(entryPath)) throw new TypeError('server UI archive entry is missing');
 		const bundle = Object.freeze({ metadata: archive.metadata, assets: readonlyAssets(assets) });
-		await this.options.store.commit(origin, bundle);
-		return Object.freeze({ context: suppliedContext, bundle, entryUrl: new URL(entryPath, origin).toString(), endpoint: input.endpoint });
+		// Storage is best-effort and never delays or fails a verified launch:
+		// a full quota must not stop a runnable bundle from opening.
+		const store = this.options.store;
+		const persisted = Promise.resolve().then(() => store.commit(origin, bundle)).then(() => true, () => false);
+		return Object.freeze({ context: suppliedContext, bundle, entryUrl: new URL(entryPath, origin).toString(), endpoint: input.endpoint, persisted });
 	}
 }
 
 /** The session origin owns workspace bundle installation. The PWA manager
  * never creates this host or receives bundle bytes. */
-export function createBrowserSessionBundleHost(cacheStorage: CacheStorage): BrowserSessionBundleHost {
-	return new BrowserSessionBundleHost({ store: new CacheStorageBrowserBundleStore(cacheStorage, 'terminay.session-archives.v1') });
+export function createBrowserSessionBundleHost(cacheStorage: CacheStorage | undefined): BrowserSessionBundleHost {
+	// A browser without Cache Storage still launches; the bundle stays in memory.
+	const store = cacheStorage === undefined
+		? new MemoryBrowserBundleStore()
+		: new CacheStorageBrowserBundleStore(cacheStorage, 'terminay.session-archives.v1');
+	return new BrowserSessionBundleHost({ store });
 }
 
 /** No browser brand detection: capability negotiation remains available to the

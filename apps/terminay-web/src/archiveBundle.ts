@@ -1,6 +1,7 @@
 export {
 	extractTerminayArchive,
 	parseTerminayArchiveMetadata,
+	TERMINAY_ARCHIVE_BUNDLE_ID,
 	TERMINAY_ARCHIVE_FORMAT_VERSION,
 	TERMINAY_ARCHIVE_METADATA_PATH,
 	type ArchiveEntry,

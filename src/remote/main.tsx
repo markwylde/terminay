@@ -21,7 +21,9 @@ export async function launchDirectBrowserWorkspace(
 	try {
 		// Capability negotiation is feature-based inside the host. Never gate a
 		// direct session on a mutable browser brand or user-agent string.
-		const sessionBrowserBundleHost = createBrowserSessionBundleHost(caches);
+		// Cache Storage is optional: without it the bundle is kept in memory.
+		const sessionBrowserBundleHost =
+			createBrowserSessionBundleHost(browserCacheStorage());
 
 		step = 'session-host';
 		const sessionHost = bootstrapHostedBrowserSession();
@@ -32,6 +34,9 @@ export async function launchDirectBrowserWorkspace(
 		const workspacePreparation = await sessionHost.prepareWorkspace();
 
 		step = 'bundle-installation';
+		// Verification gates the launch; storing the bundle in Cache Storage runs
+		// afterwards and reports on the launch's `persisted`, which never rejects,
+		// so a full storage quota cannot block a verified workspace.
 		await sessionBrowserBundleHost.installAndPrepare({
 			...workspacePreparation,
 			sessionOrigin: sessionHost.origin,
@@ -47,6 +52,15 @@ export async function launchDirectBrowserWorkspace(
 		mountSessionWorkspace(root);
 	} catch (error) {
 		renderDirectBrowserBootstrapFailure({ step, error });
+	}
+}
+
+/** Some browsers omit Cache Storage, or refuse it in a restricted context. */
+function browserCacheStorage(): CacheStorage | undefined {
+	try {
+		return globalThis.caches;
+	} catch {
+		return undefined;
 	}
 }
 

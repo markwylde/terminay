@@ -6,7 +6,8 @@
 export const TERMINAY_ARCHIVE_METADATA_PATH = 'terminay-bundle.json';
 export const TERMINAY_ARCHIVE_FORMAT_VERSION = 1;
 
-const BUNDLE_ID = /^[A-Za-z0-9_-]{8,128}$/u;
+/** Bundle id grammar. It has no `.`, so a bundle id can end a dotted cache name unambiguously. */
+export const TERMINAY_ARCHIVE_BUNDLE_ID = /^[A-Za-z0-9_-]{8,128}$/u;
 const PROTOCOL_VERSION = /^[A-Za-z0-9][A-Za-z0-9._:+-]{0,127}$/u;
 
 export interface TerminayArchiveMetadata {
@@ -76,7 +77,7 @@ export function parseTerminayArchiveMetadata(value: unknown, limitsInput: Archiv
 	const limits = resolveLimits(limitsInput);
 	if (!record(value) || Object.keys(value).sort().join('|') !== 'applicationProtocolVersion|archiveFormatVersion|bundleId|entryPath') throw new TypeError('server UI archive metadata is invalid');
 	if (value.archiveFormatVersion !== TERMINAY_ARCHIVE_FORMAT_VERSION) throw new TypeError('server UI archive format is unsupported');
-	if (typeof value.bundleId !== 'string' || !BUNDLE_ID.test(value.bundleId)) throw new TypeError('server UI archive bundle id is invalid');
+	if (typeof value.bundleId !== 'string' || !TERMINAY_ARCHIVE_BUNDLE_ID.test(value.bundleId)) throw new TypeError('server UI archive bundle id is invalid');
 	if (typeof value.applicationProtocolVersion !== 'string' || !PROTOCOL_VERSION.test(value.applicationProtocolVersion)) throw new TypeError('server UI archive application protocol version is invalid');
 	const entryPath = normalizeArchivePath(value.entryPath, limits);
 	if (entryPath === TERMINAY_ARCHIVE_METADATA_PATH) throw new TypeError('server UI archive metadata cannot be the entry');
