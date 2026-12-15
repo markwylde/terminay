@@ -214,3 +214,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0204](./0204-replacing-a-user-file-keeps-its-mode-and-uses-a-fixed-temporary-name.md) | Replacing a user's file keeps its mode and uses a fixed-length temporary name | accepted | 2026-12-13 |
 | [0205](./0205-the-server-evicts-idle-file-sessions-and-ends-them-with-their-project.md) | The server evicts idle file sessions and ends them with their project | accepted | 2026-12-13 |
 | [0206](./0206-rich-editor-reports-are-edits-only-after-an-editing-gesture.md) | The rich editor's reports are edits only after an editing gesture | accepted | 2026-12-14 |
+| [0209](./0209-browser-bundle-storage-is-best-effort-and-pruned-per-session-origin.md) | Browser bundle storage is best-effort and pruned per session origin | accepted | 2026-12-15 |
