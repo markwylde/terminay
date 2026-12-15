@@ -288,28 +288,37 @@ export async function runInstall(
 			: Object.freeze({ channel: 'source' as const, version: 'local' });
 
 	await mkdir(layout.prefix, { recursive: true, mode: 0o755 });
-	const staged =
-		dependencies.localArchivePath === undefined
-			? await stageArchive(
-					resolved,
-					layout,
-					write,
-					dependencies.releasePublicKeyPem,
-				)
-			: { archivePath: dependencies.localArchivePath, signed: false };
-	const installed = await installArchive({
-		layout,
-		archivePath: staged.archivePath,
-		channel: resolved.channel,
-		expected: {
+	// The downloaded archive is only an input to unpacking: whether that
+	// succeeds or anything before it fails, it must not stay behind to be
+	// resumed by the next install.
+	let installed: Awaited<ReturnType<typeof installArchive>>;
+	try {
+		const staged =
+			dependencies.localArchivePath === undefined
+				? await stageArchive(
+						resolved,
+						layout,
+						write,
+						dependencies.releasePublicKeyPem,
+					)
+				: { archivePath: dependencies.localArchivePath, signed: false };
+		installed = await installArchive({
+			layout,
+			archivePath: staged.archivePath,
 			channel: resolved.channel,
-			architecture,
-			...(resolved.channel === 'tag' ? { version: resolved.version } : {}),
-			...(resolved.revision === undefined
-				? {}
-				: { revision: resolved.revision }),
-		},
-	});
+			expected: {
+				channel: resolved.channel,
+				architecture,
+				...(resolved.channel === 'tag' ? { version: resolved.version } : {}),
+				...(resolved.revision === undefined
+					? {}
+					: { revision: resolved.revision }),
+			},
+		});
+	} catch (error) {
+		await discardDownloads(layout.prefix).catch(() => undefined);
+		throw error;
+	}
 	await discardDownloads(layout.prefix);
 
 	const port = options.port ?? DEFAULT_PORT;

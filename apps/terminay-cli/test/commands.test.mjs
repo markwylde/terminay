@@ -151,6 +151,7 @@ async function pointHealthAtFixture(
 	);
 }
 
+// @covers daemon-cli: Download cleanup
 test('install resolves, verifies, unpacks, writes the unit, and starts the service', async () => {
 	await withMachine(
 		{
@@ -224,6 +225,12 @@ test('install resolves, verifies, unpacks, writes the unit, and starts the servi
 				undefined,
 			);
 
+			assert.deepEqual(
+				await readdir(join(layout.prefix, '.downloads')).catch(() => []),
+				[],
+				'a successful install leaves no download behind',
+			);
+
 			const output = lines.join('\n');
 			assert.match(output, /Checksum and signature verified\./u);
 			assert.match(output, /direct URL {3}https:\/\/box\.example\.test:8443/u);
@@ -266,6 +273,81 @@ test('an archive signed by another key is refused and nothing is installed', asy
 				await readFile(layout.unitPath, 'utf8').catch(() => undefined),
 				undefined,
 				'no unit may be written',
+			);
+		},
+	);
+});
+
+// @covers daemon-cli: Archive verification
+// @covers daemon-cli: Download cleanup
+test('an archive that fails verification is deleted from disk', async () => {
+	await withMachine(
+		{
+			releases: [
+				{
+					tag: 'v4.1.1',
+					version: '4.1.1',
+					revision: 'a'.repeat(40),
+					latest: true,
+				},
+			],
+		},
+		async ({ layout, installDependencies }) => {
+			await assert.rejects(
+				() =>
+					runInstall(
+						undefined,
+						{
+							...OPTIONS,
+							scope: 'user',
+							directOrigin: 'https://box.example.test:8443',
+						},
+						{ ...installDependencies, releasePublicKeyPem: undefined },
+					),
+				/not signed by the Terminay release key/u,
+			);
+			const downloads = join(layout.prefix, '.downloads');
+			assert.deepEqual(
+				await readdir(downloads).catch(() => []),
+				[],
+				'the rejected archive must not stay on disk to be resumed',
+			);
+		},
+	);
+});
+
+// @covers daemon-cli: Download cleanup
+test('an archive that fails to unpack is deleted from disk', async () => {
+	await withMachine(
+		{
+			releases: [
+				{
+					tag: 'v4.1.1',
+					version: '4.1.1',
+					// Signed and checksummed, but its manifest names another release.
+					manifestVersion: '9.9.9',
+					revision: 'a'.repeat(40),
+					latest: true,
+				},
+			],
+		},
+		async ({ layout, installDependencies }) => {
+			await assert.rejects(() =>
+				runInstall(
+					undefined,
+					{
+						...OPTIONS,
+						scope: 'user',
+						directOrigin: 'https://box.example.test:8443',
+					},
+					installDependencies,
+				),
+			);
+			assert.deepEqual(await installedVersions(layout), []);
+			assert.deepEqual(
+				await readdir(join(layout.prefix, '.downloads')).catch(() => []),
+				[],
+				'the archive that failed to unpack must not stay on disk',
 			);
 		},
 	);

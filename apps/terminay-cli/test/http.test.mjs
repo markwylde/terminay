@@ -323,12 +323,14 @@ test('a malformed redirect location rejects instead of throwing', async () => {
 	}
 });
 
-test('caller headers other than a byte range never reach the server', async () => {
+test('caller headers other than a conditional byte range never reach the server', async () => {
 	const seen = [];
 	const fixture = await startHttpsFixture((req, res) => {
 		seen.push({
 			cookie: req.headers.cookie,
 			proxy: req.headers['proxy-authorization'],
+			range: req.headers.range,
+			ifRange: req.headers['if-range'],
 		});
 		res.writeHead(200, { 'content-length': 2 });
 		res.end('ok');
@@ -337,10 +339,54 @@ test('caller headers other than a byte range never reach the server', async () =
 		const response = await openStream(`${fixture.origin}/x`, '*/*', undefined, {
 			cookie: 'session=1',
 			'proxy-authorization': 'Basic x',
+			range: 'bytes=1-',
+			'if-range': '"tag"',
 		});
 		response.resume();
-		assert.deepEqual(seen, [{ cookie: undefined, proxy: undefined }]);
+		assert.deepEqual(seen, [
+			{
+				cookie: undefined,
+				proxy: undefined,
+				range: 'bytes=1-',
+				ifRange: '"tag"',
+			},
+		]);
 	} finally {
 		await fixture.close();
 	}
+});
+
+// @covers daemon-cli: Download resume
+test('a resumed request keeps its range across a redirect and carries no token', async () => {
+	await withToken(async () => {
+		const seen = [];
+		const target = await startHttpsFixture((req, res) => {
+			seen.push({
+				range: req.headers.range,
+				ifRange: req.headers['if-range'],
+				authorization: req.headers.authorization,
+			});
+			res.writeHead(200, { 'content-length': 2 });
+			res.end('ok');
+		});
+		const origin = await startHttpsFixture((_req, res) => {
+			res.writeHead(302, { location: `${target.origin}/asset` });
+			res.end();
+		});
+		try {
+			const response = await openStream(
+				`${origin.origin}/start`,
+				'*/*',
+				undefined,
+				{ range: 'bytes=10-', 'if-range': '"build-a"' },
+			);
+			response.resume();
+			assert.deepEqual(seen, [
+				{ range: 'bytes=10-', ifRange: '"build-a"', authorization: undefined },
+			]);
+		} finally {
+			await origin.close();
+			await target.close();
+		}
+	});
 });
