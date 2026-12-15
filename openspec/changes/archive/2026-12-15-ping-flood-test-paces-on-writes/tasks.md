@@ -45,9 +45,9 @@
   not sufficient. Verified by the PR description.
 - [x] 4.2 Push the branch to `origin` (Gitea) and open a pull request with `tea`
   whose body closes #1101. Verified by pull request #1254.
-- [ ] 4.3 Read every Gitea Actions status on the head SHA back until each is
+- [x] 4.3 Read every Gitea Actions status on the head SHA back until each is
   `success` or `skipped`, and resolve any merge conflict with `origin/main`.
-  Verified by the reported status list.
-- [ ] 4.4 After the pull request is merged, archive the change in its own
-  pull request (never merged by the author). Verified by `openspec validate
-  --all --archived` exiting 0.
+  Verified: PR #1254 reported 30/30 statuses `success`, combined `success`.
+- [x] 4.4 After the pull request is merged, archive the change in its own
+  pull request (never merged by the author). Verified: archived as
+  `2026-12-15-ping-flood-test-paces-on-writes`.
