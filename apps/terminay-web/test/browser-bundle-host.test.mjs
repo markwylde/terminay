@@ -19,6 +19,37 @@ class MemoryCacheStorage {
 	constructor() { this.caches = new Map(); }
 	async open(name) { if (!this.caches.has(name)) this.caches.set(name, new MemoryCache()); return this.caches.get(name); }
 	async delete(name) { return this.caches.delete(name); }
+	async keys() { return [...this.caches.keys()]; }
+}
+/** Fails any write that would hold more than `limit` records in total. */
+class LimitedCacheStorage extends MemoryCacheStorage {
+	constructor(limit) { super(); this.limit = limit; }
+	records() { let count = 0; for (const cache of this.caches.values()) count += cache.records.size; return count; }
+	async open(name) {
+		const cache = await super.open(name);
+		const storage = this;
+		return {
+			match: (request) => cache.match(request),
+			async put(request, response) {
+				if (!cache.records.has(request.url) && storage.records() >= storage.limit) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+				return cache.put(request, response);
+			},
+		};
+	}
+}
+class QuotaCacheStorage extends MemoryCacheStorage {
+	constructor() { super(); this.full = false; }
+	async open(name) {
+		const cache = await super.open(name);
+		const storage = this;
+		return {
+			match: (request) => cache.match(request),
+			async put(request, response) {
+				if (storage.full) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+				return cache.put(request, response);
+			},
+		};
+	}
 }
 
 function endpoint() { return Object.freeze({ async send() {}, subscribe() { return () => {}; } }); }
@@ -74,7 +105,7 @@ test('one gzip archive installs arbitrary nested generated names and launches it
 test('archive extraction is atomic: malformed or interrupted replacement retains the previous bundle', async () => {
 	const store = new MemoryBrowserBundleStore(); const host = new BrowserSessionBundleHost({ store });
 	const first = fixture('first');
-	await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(first.bundleId), endpoint: endpoint(), compressedArchive: first.archive });
+	assert.equal(await (await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(first.bundleId), endpoint: endpoint(), compressedArchive: first.archive })).persisted, true);
 	const broken = fixture('broken'); broken.archive[broken.archive.length - 3] ^= 0xff;
 	await assert.rejects(host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(broken.bundleId), endpoint: endpoint(), compressedArchive: broken.archive }), /gzip|archive/u);
 	assert.equal((await store.current('https://prod.example.test'))?.metadata.bundleId, first.bundleId);
@@ -83,7 +114,8 @@ test('archive extraction is atomic: malformed or interrupted replacement retains
 test('cache storage publishes archive metadata last and restores only the exact server bundle', async () => {
 	const cacheStorage = new MemoryCacheStorage(); const store = new CacheStorageBrowserBundleStore(cacheStorage);
 	const selected = fixture('durable'); const host = new BrowserSessionBundleHost({ store });
-	await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(selected.bundleId), endpoint: endpoint(), compressedArchive: selected.archive });
+	const launch = await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(selected.bundleId), endpoint: endpoint(), compressedArchive: selected.archive });
+	assert.equal(await launch.persisted, true);
 	const restored = await store.current('https://prod.example.test');
 	assert.equal(restored?.metadata.bundleId, selected.bundleId);
 	assert.ok(restored?.assets.has(`/remote-app/${selected.bundleId}/generated/workspace.html`));
@@ -139,6 +171,7 @@ test('the browser installs only the primary session origin bundle and never bind
 		compressedArchive: selected.archive,
 	});
 	assert.equal(launch.bundle.metadata.bundleId, selected.bundleId);
+	assert.equal(await launch.persisted, true);
 	// The store is keyed by the primary session origin, so there is no path that
 	// installs a second server's bundle.
 	assert.equal((await store.current('https://prod.example.test'))?.metadata.bundleId, selected.bundleId);
@@ -161,4 +194,131 @@ test('browser archive handling imports only the browser-safe shared archive subp
 	assert.doesNotMatch(source, /from '@terminay\/ui-bundle';/u);
 	const exports = JSON.parse(packageJson).exports;
 	assert.equal(exports['./archive'].import, './dist/archive.js');
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('installing a newer bundle deletes the session origin\'s older bundle caches and keeps other origins', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const install = async (origin, selected) => {
+		const launch = await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: origin, context: context(selected.bundleId), endpoint: endpoint(), compressedArchive: selected.archive });
+		assert.equal(await launch.persisted, true);
+	};
+	// A cache outside the store's namespace, such as a service worker's.
+	await (await cacheStorage.open('session-worker.runtime')).put(new Request('https://prod.example.test/sw.js'), new Response('sw'));
+	const other = fixture('other-origin');
+	await install('https://other.example.test', other);
+	// A lookalike origin whose encoded name extends the primary's prefix.
+	const lookalike = fixture('lookalike-origin');
+	await install('https://prod.example.test.evil', lookalike);
+	for (const name of ['update-one', 'update-two', 'update-three']) await install('https://prod.example.test', fixture(name));
+	const bundleCaches = (await cacheStorage.keys()).filter((name) => name.includes('.bundle.')).sort();
+	assert.deepEqual(bundleCaches, [
+		`terminay.session-archives.v1.bundle.${encodeURIComponent('https://other.example.test')}.${other.bundleId}`,
+		`terminay.session-archives.v1.bundle.${encodeURIComponent('https://prod.example.test.evil')}.${lookalike.bundleId}`,
+		`terminay.session-archives.v1.bundle.${encodeURIComponent('https://prod.example.test')}.${fixture('update-three').bundleId}`,
+	].sort());
+	assert.ok((await cacheStorage.keys()).includes('session-worker.runtime'));
+	assert.ok((await cacheStorage.keys()).includes('terminay.session-archives.v1.active'));
+	const store = new CacheStorageBrowserBundleStore(cacheStorage);
+	assert.equal((await store.current('https://prod.example.test'))?.metadata.bundleId, fixture('update-three').bundleId);
+	assert.equal((await store.current('https://other.example.test'))?.metadata.bundleId, other.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('a Cache Storage quota rejection does not fail the launch of a verified bundle', async () => {
+	const cacheStorage = new QuotaCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const first = fixture('before-quota');
+	const firstLaunch = await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(first.bundleId), endpoint: endpoint(), compressedArchive: first.archive });
+	assert.equal(await firstLaunch.persisted, true);
+	cacheStorage.full = true;
+	const next = fixture('quota-exceeded');
+	const launch = await host.installAndPrepare({ expectedServerId: 'server-prod', sessionOrigin: 'https://prod.example.test', context: context(next.bundleId), endpoint: endpoint(), compressedArchive: next.archive });
+	assert.equal(launch.entryUrl, `https://prod.example.test/remote-app/${next.bundleId}/generated/workspace.html`);
+	assert.equal(await launch.persisted, false);
+	// The failed write leaves no partial cache and keeps the previous complete bundle.
+	assert.deepEqual((await cacheStorage.keys()).filter((name) => name.includes(next.bundleId)), []);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current('https://prod.example.test'))?.metadata.bundleId, first.bundleId);
+});
+
+const PROD = 'https://prod.example.test';
+const PROD_BUNDLE_PREFIX = `terminay.session-archives.v1.bundle.${encodeURIComponent(PROD)}.`;
+function installInput(selected, origin = PROD) {
+	return { expectedServerId: 'server-prod', sessionOrigin: origin, context: context(selected.bundleId), endpoint: endpoint(), compressedArchive: selected.archive };
+}
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('an origin whose stale bundles fill its quota frees them before writing the new bundle', async () => {
+	// Room for the worker cache, one three-record bundle (two assets and the
+	// pointer) and one record more: the stale bundles must go first.
+	const cacheStorage = new LimitedCacheStorage(10);
+	await (await cacheStorage.open('session-worker.runtime')).put(new Request(`${PROD}/sw.js`), new Response('sw'));
+	for (const stale of ['archive_stale_one_0001', 'archive_stale_two_0001', 'archive_stale_three_0001']) {
+		const cache = await cacheStorage.open(`${PROD_BUNDLE_PREFIX}${stale}`);
+		for (const file of ['a', 'b']) await cache.put(new Request(`https://terminay.invalid/remote-app/${stale}/${file}`), new Response(file));
+	}
+	assert.equal(cacheStorage.records(), 7);
+	cacheStorage.limit = 5;
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const selected = fixture('after-full');
+	const launch = await host.installAndPrepare(installInput(selected));
+	assert.equal(await launch.persisted, true);
+	assert.deepEqual((await cacheStorage.keys()).filter((name) => name.startsWith(PROD_BUNDLE_PREFIX)), [`${PROD_BUNDLE_PREFIX}${selected.bundleId}`]);
+	assert.ok((await cacheStorage.keys()).includes('session-worker.runtime'));
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, selected.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('the active bundle is kept until a newer one is published, and launching it again writes nothing', async () => {
+	const cacheStorage = new QuotaCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const active = fixture('already-active');
+	assert.equal(await (await host.installAndPrepare(installInput(active))).persisted, true);
+	cacheStorage.full = true;
+	const again = await host.installAndPrepare(installInput(active));
+	assert.equal(await again.persisted, true);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, active.bundleId);
+	// A newer bundle that cannot be written never costs the active one.
+	assert.equal(await (await host.installAndPrepare(installInput(fixture('cannot-fit')))).persisted, false);
+	assert.deepEqual((await cacheStorage.keys()).filter((name) => name.startsWith(PROD_BUNDLE_PREFIX)), [`${PROD_BUNDLE_PREFIX}${active.bundleId}`]);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, active.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('a failed cache delete does not stop the others and reports the write as not persisted', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const stuck = `${PROD_BUNDLE_PREFIX}archive_stuck_0001`;
+	const removable = `${PROD_BUNDLE_PREFIX}archive_removable_0001`;
+	await cacheStorage.open(stuck); await cacheStorage.open(removable);
+	const remove = cacheStorage.delete.bind(cacheStorage);
+	cacheStorage.delete = async (name) => { if (name === stuck) throw new DOMException('busy', 'UnknownError'); return remove(name); };
+	const selected = fixture('after-stuck');
+	const launch = await createBrowserSessionBundleHost(cacheStorage).installAndPrepare(installInput(selected));
+	assert.equal(await launch.persisted, false);
+	const keys = await cacheStorage.keys();
+	assert.ok(keys.includes(stuck));
+	assert.ok(!keys.includes(removable));
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, selected.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('storage never delays or fails a verified launch', async () => {
+	const selected = fixture('storage-independent');
+	const pending = new BrowserSessionBundleHost({ store: { current: async () => undefined, commit: () => new Promise(() => {}) } });
+	const waiting = await pending.installAndPrepare(installInput(selected));
+	assert.equal(waiting.bundle.metadata.bundleId, selected.bundleId);
+	const throwing = new BrowserSessionBundleHost({ store: { current: async () => undefined, commit() { throw new Error('storage refused synchronously'); } } });
+	assert.equal(await (await throwing.installAndPrepare(installInput(selected))).persisted, false);
+	const withoutCacheStorage = await createBrowserSessionBundleHost(undefined).installAndPrepare(installInput(selected));
+	assert.equal(withoutCacheStorage.entryUrl, `${PROD}/remote-app/${selected.bundleId}/generated/workspace.html`);
+	assert.equal(await withoutCacheStorage.persisted, true);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('an archive that fails verification fails the launch and stores nothing', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const broken = fixture('unverified'); broken.archive[broken.archive.length - 3] ^= 0xff;
+	await assert.rejects(createBrowserSessionBundleHost(cacheStorage).installAndPrepare(installInput(broken)), /gzip|archive/u);
+	assert.deepEqual(await cacheStorage.keys(), []);
 });
