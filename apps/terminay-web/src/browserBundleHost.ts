@@ -93,36 +93,60 @@ export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 
 	async commit(sessionOrigin: string, bundle: VerifiedBrowserBundle): Promise<void> {
 		const bundleId = bundle.metadata.bundleId;
-		const activeBundleId = await this.activeBundleId(sessionOrigin);
-		// The active bundle is complete: launching it again writes nothing.
-		if (activeBundleId === bundleId) return;
+		// A pointer that cannot be read rejects here, before anything is deleted.
+		const active = await this.activeBundle(sessionOrigin);
+		if (active?.bundleId === bundleId && active.complete) {
+			// The active bundle is complete: launching it again writes nothing and
+			// only clears what earlier launches left behind.
+			const failure = await this.pruneBundles(sessionOrigin, [bundleId]);
+			if (failure !== undefined) throw failure;
+			return;
+		}
+		const keptActive = active?.complete === true ? active.bundleId : undefined;
 		// Free stale bundles first, so an origin already at its quota can store
-		// the new one. The active bundle stays until the pointer moves.
-		const staleFailure = await this.pruneBundles(sessionOrigin, [activeBundleId, bundleId]);
+		// the new one. A complete active bundle stays until the pointer moves.
+		const staleFailure = await this.pruneBundles(sessionOrigin, [keptActive, bundleId]);
 		const cacheName = this.bundleCache(sessionOrigin, bundleId);
 		const cache = await this.cacheStorage.open(cacheName);
 		try {
 			for (const [path, bytes] of bundle.assets)
 				await cache.put(this.assetRequest(path), new Response(bytes as BodyInit, { headers: { 'Content-Type': contentType(path) } }));
-			const active = await this.cacheStorage.open(`${this.namespace}.active`);
-			await active.put(this.metadataRequest(sessionOrigin), new Response(JSON.stringify({ metadata: bundle.metadata, paths: [...bundle.assets.keys()] }), { headers: { 'Content-Type': 'application/json' } }));
+			// Another tab of this origin may have pruned the cache mid-write; never
+			// point at a cache that is gone.
+			if (!(await this.cacheStorage.has(cacheName))) throw new Error('the bundle cache was removed while it was written');
+			const pointer = await this.cacheStorage.open(`${this.namespace}.active`);
+			await pointer.put(this.metadataRequest(sessionOrigin), new Response(JSON.stringify({ metadata: bundle.metadata, paths: [...bundle.assets.keys()] }), { headers: { 'Content-Type': 'application/json' } }));
 		} catch (error) {
 			await this.cacheStorage.delete(cacheName).catch(() => false);
 			throw error;
 		}
-		const previousFailure = await this.pruneBundles(sessionOrigin, [bundleId]);
+		// Only the bundle this commit replaced: a bundle another tab is writing
+		// right now is not this commit's to delete.
+		let previousFailure: unknown;
+		if (active !== undefined && active.bundleId !== bundleId)
+			await this.cacheStorage.delete(this.bundleCache(sessionOrigin, active.bundleId)).catch((error: unknown) => { previousFailure = error; });
 		const failure = staleFailure ?? previousFailure;
 		if (failure !== undefined) throw failure;
 	}
 
-	private async activeBundleId(sessionOrigin: string): Promise<string | undefined> {
-		try {
-			const metadataCache = await this.cacheStorage.open(`${this.namespace}.active`);
-			const response = await metadataCache.match(this.metadataRequest(sessionOrigin));
-			if (response === undefined) return undefined;
-			const value: unknown = await response.json();
-			return record(value) ? parseStoredMetadata(value.metadata).bundleId : undefined;
-		} catch { return undefined; }
+	/** The bundle the pointer names, and whether its cache holds every file.
+	 * A missing or malformed pointer is no active bundle; a storage error
+	 * rejects. */
+	private async activeBundle(sessionOrigin: string): Promise<{ readonly bundleId: string; readonly complete: boolean } | undefined> {
+		const pointer = await this.cacheStorage.open(`${this.namespace}.active`);
+		const response = await pointer.match(this.metadataRequest(sessionOrigin));
+		if (response === undefined) return undefined;
+		let value: unknown;
+		try { value = JSON.parse(await response.text()); } catch { return undefined; }
+		if (!record(value) || !Array.isArray(value.paths)) return undefined;
+		let bundleId: string;
+		try { bundleId = parseStoredMetadata(value.metadata).bundleId; } catch { return undefined; }
+		const name = this.bundleCache(sessionOrigin, bundleId);
+		if (value.paths.length === 0 || !(await this.cacheStorage.has(name))) return { bundleId, complete: false };
+		const cache = await this.cacheStorage.open(name);
+		for (const path of value.paths)
+			if (typeof path !== 'string' || (await cache.match(this.assetRequest(path))) === undefined) return { bundleId, complete: false };
+		return { bundleId, complete: true };
 	}
 
 	/** Deletes this origin's bundle caches except `keep`, attempting every one,

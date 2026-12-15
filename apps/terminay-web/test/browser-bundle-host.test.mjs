@@ -20,6 +20,7 @@ class MemoryCacheStorage {
 	async open(name) { if (!this.caches.has(name)) this.caches.set(name, new MemoryCache()); return this.caches.get(name); }
 	async delete(name) { return this.caches.delete(name); }
 	async keys() { return [...this.caches.keys()]; }
+	async has(name) { return this.caches.has(name); }
 }
 /** Fails any write that would hold more than `limit` records in total. */
 class LimitedCacheStorage extends MemoryCacheStorage {
@@ -321,4 +322,64 @@ test('an archive that fails verification fails the launch and stores nothing', a
 	const broken = fixture('unverified'); broken.archive[broken.archive.length - 3] ^= 0xff;
 	await assert.rejects(createBrowserSessionBundleHost(cacheStorage).installAndPrepare(installInput(broken)), /gzip|archive/u);
 	assert.deepEqual(await cacheStorage.keys(), []);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('a pointer to a missing bundle cache is repaired by the next launch of that bundle', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const selected = fixture('repaired');
+	assert.equal(await (await host.installAndPrepare(installInput(selected))).persisted, true);
+	await cacheStorage.delete(`${PROD_BUNDLE_PREFIX}${selected.bundleId}`);
+	assert.equal(await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD), undefined);
+	assert.equal(await (await host.installAndPrepare(installInput(selected))).persisted, true);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, selected.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('launching the active bundle again clears bundles earlier launches left behind', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const selected = fixture('active-again');
+	assert.equal(await (await host.installAndPrepare(installInput(selected))).persisted, true);
+	const leftover = `${PROD_BUNDLE_PREFIX}archive_left_behind_0001`;
+	await cacheStorage.open(leftover);
+	assert.equal(await (await host.installAndPrepare(installInput(selected))).persisted, true);
+	assert.deepEqual((await cacheStorage.keys()).filter((name) => name.startsWith(PROD_BUNDLE_PREFIX)), [`${PROD_BUNDLE_PREFIX}${selected.bundleId}`]);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('a pointer that cannot be read deletes nothing', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const active = fixture('unreadable-pointer');
+	assert.equal(await (await host.installAndPrepare(installInput(active))).persisted, true);
+	const open = cacheStorage.open.bind(cacheStorage);
+	cacheStorage.open = async (name) => {
+		const cache = await open(name);
+		if (!name.endsWith('.active')) return cache;
+		return { match: async () => { throw new DOMException('storage unavailable', 'UnknownError'); }, put: (request, response) => cache.put(request, response) };
+	};
+	assert.equal(await (await host.installAndPrepare(installInput(fixture('while-unreadable')))).persisted, false);
+	cacheStorage.open = open;
+	assert.deepEqual((await cacheStorage.keys()).filter((name) => name.startsWith(PROD_BUNDLE_PREFIX)), [`${PROD_BUNDLE_PREFIX}${active.bundleId}`]);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, active.bundleId);
+});
+
+// @covers connections-and-client-hosts: Session-origin bundle cache is best-effort and pruned
+test('a bundle cache removed by another tab mid-write is never published', async () => {
+	const cacheStorage = new MemoryCacheStorage();
+	const host = createBrowserSessionBundleHost(cacheStorage);
+	const active = fixture('kept-active');
+	assert.equal(await (await host.installAndPrepare(installInput(active))).persisted, true);
+	const next = fixture('pruned-mid-write');
+	const nextName = `${PROD_BUNDLE_PREFIX}${next.bundleId}`;
+	const open = cacheStorage.open.bind(cacheStorage);
+	cacheStorage.open = async (name) => {
+		const cache = await open(name);
+		if (name !== nextName) return cache;
+		return { match: (request) => cache.match(request), async put(request, response) { await cache.put(request, response); await cacheStorage.delete(nextName); } };
+	};
+	assert.equal(await (await host.installAndPrepare(installInput(next))).persisted, false);
+	assert.equal((await new CacheStorageBrowserBundleStore(cacheStorage).current(PROD))?.metadata.bundleId, active.bundleId);
 });
