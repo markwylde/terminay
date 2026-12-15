@@ -17,12 +17,23 @@ const PING_PAYLOAD = Buffer.alloc(125, 0x61);
 // Under ws's cap of 60 pending automatic pongs, so a batch alone never trips it:
 // only pongs the server cannot write, because the peer stopped reading, do.
 const BATCH = 30;
-// A client ping frame on the wire: two header bytes, a four-byte mask, and
-// the payload.
-const PING_FRAME_BYTES = 2 + 4 + PING_PAYLOAD.length;
+// The cap counts a pong until its write completes, so a machine where
+// completions lag the reads lets batches pile into a burst and trips it after
+// only a few batches (issue #1101). Deferring every completion by this many
+// event-loop turns reproduces that machine deterministically: the test then
+// fails whenever it paces on reads, and proves the write pacing instead.
+const LOADED_RUNNER_WRITE_TURNS = 16;
 
-/** Opens a client of the direct signaling relay, which upgrades before any authentication. */
-async function connectToRelay(t) {
+/**
+ * Opens a client of the direct signaling relay, which upgrades before any
+ * authentication.
+ *
+ * `writeTurns` defers each server-side write completion by that many
+ * event-loop turns, simulating a loaded runner whose write completions lag the
+ * reads. A connection that reads its pongs and pings in sub-cap batches does
+ * not need it and runs with the delay off.
+ */
+async function connectToRelay(t, { writeTurns = 0 } = {}) {
 	const relay = createDirectSignalingRelay({
 		sessionOrigin: `https://${SESSION_HOST}`,
 		managerOrigin: 'https://app.example.test',
@@ -30,14 +41,41 @@ async function connectToRelay(t) {
 	const http = createServer((_request, response) => {
 		response.writeHead(404).end();
 	});
-	// Bytes each connection's server side has read, in connection order. The
-	// listener is added before the relay's, so it only observes.
-	const received = [];
+	// The completed writes and raw server socket of each connection, in
+	// connection order. The `write` wrapper is installed before the relay's own
+	// socket handling, so it only observes.
+	const writesCompleted = [];
+	const serverSockets = [];
 	http.on('upgrade', (request, socket, head) => {
-		const at = received.push(head.length) - 1;
-		socket.on('data', (chunk) => {
-			received[at] += chunk.length;
-		});
+		const at = writesCompleted.push(0) - 1;
+		serverSockets.push(socket);
+		const write = socket.write.bind(socket);
+		socket.write = (chunk, encodingOrCallback, callback) => {
+			let encoding = encodingOrCallback;
+			let cb = callback;
+			if (typeof encoding === 'function') {
+				cb = encoding;
+				encoding = undefined;
+			}
+			// The relay writes each pong as one corked frame whose callback
+			// completes the write; the 101 handshake response carries none. Only
+			// a completion callback counts, so this is one per answered ping.
+			if (typeof cb !== 'function') return write(chunk, encoding);
+			if (writeTurns === 0) {
+				writesCompleted[at] += 1;
+				return write(chunk, encoding, cb);
+			}
+			let turns = writeTurns;
+			const complete = (error) => {
+				writesCompleted[at] += 1;
+				cb(error);
+			};
+			const defer = () => {
+				if (turns-- > 0) setImmediate(defer);
+				else complete();
+			};
+			return write(chunk, encoding, defer);
+		};
 		relay.handleUpgrade(request, socket, head);
 	});
 	await new Promise((resolveListen) =>
@@ -59,12 +97,19 @@ async function connectToRelay(t) {
 		await once(socket, 'open');
 		return socket;
 	};
-	return { relay, socket: await connect(), connect, received };
+	return {
+		relay,
+		socket: await connect(),
+		connect,
+		writesCompleted,
+		serverSocket: serverSockets[0],
+	};
 }
 
 // @covers server-runtime-and-protocol: WebSocket pings cannot exhaust server memory
 test('a peer that floods pings without reading the pongs is disconnected', async (t) => {
-	const { relay, socket, connect, received } = await connectToRelay(t);
+	const { relay, socket, connect, writesCompleted, serverSocket } =
+		await connectToRelay(t, { writeTurns: LOADED_RUNNER_WRITE_TURNS });
 	const bystander = await connect();
 
 	// Stop reading: once the kernel buffers fill, every pong the server answers
@@ -75,19 +120,34 @@ test('a peer that floods pings without reading the pongs is disconnected', async
 		closed = true;
 	});
 
+	// Send the next batch only once the server has completed writing the
+	// previous batch's pongs. The pending-pong cap counts pongs whose write has
+	// not completed, so pacing on completed writes - not on the pings the server
+	// has read - is what keeps a slow machine from piling batches into a burst.
+	// Once the kernel buffers are full the server cannot complete a write at
+	// all; the wait ends on that signal - queued bytes the socket cannot hand to
+	// the OS - and the remaining pings burst past the cap. No wall-clock bound
+	// decides the verdict; the deadline below only stops a stuck server hanging
+	// the test, and reports the count instead.
 	let sent = 0;
 	while (!closed && sent < MAX_PINGS) {
 		for (let i = 0; i < BATCH && !closed; i += 1, sent += 1) {
 			socket.ping(PING_PAYLOAD);
 		}
-		// Wait until the server has read the whole batch, and handled it, before
-		// the next, so batches never pile up into a burst past the cap however
-		// slow the machine is. A wall-clock tick does not ensure that.
 		const deadline = Date.now() + 10_000;
-		while (!closed && received[0] < sent * PING_FRAME_BYTES) {
+		// Leave this wait when the server has dropped the peer: it will complete
+		// no further writes, and the paused client only notices the drop once
+		// the loop keeps pinging.
+		while (
+			!closed &&
+			!serverSocket.destroyed &&
+			writesCompleted[0] < sent &&
+			serverSocket.writableLength === 0 &&
+			serverSocket.writableNeedDrain !== true
+		) {
 			assert.ok(
 				Date.now() < deadline,
-				`the server read ${received[0]} of ${sent * PING_FRAME_BYTES} bytes of pings in 10 s`,
+				`the server wrote ${writesCompleted[0]} of ${sent} pongs in 10 s`,
 			);
 			await new Promise((resolveTurn) => setImmediate(resolveTurn));
 		}
