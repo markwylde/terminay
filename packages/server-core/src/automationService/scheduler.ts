@@ -32,11 +32,9 @@ export class AutomationScheduler {
 	private readonly engine: ScheduleEngine;
 	private readonly clock: Pick<ScheduleClock, 'now'>;
 	private readonly generateRunId: () => string;
-	private readonly inFlight = new Map<string, string>();
 	private started = false;
 	private stopped = false;
 	private unregister: (() => void) | undefined;
-	private unsubscribeRunLog: (() => void) | undefined;
 
 	constructor(private readonly options: AutomationSchedulerOptions) {
 		this.engine = options.engine ?? new ScheduleEngine(options);
@@ -50,9 +48,6 @@ export class AutomationScheduler {
 		await this.options.repository.load();
 		await this.options.runLog.load();
 		if (this.stopped) return;
-		this.unsubscribeRunLog = this.options.runLog.subscribe((change) => {
-			if (change.type === 'run') this.observeRun(change.run);
-		});
 		this.unregister = await this.engine.registerSource('automations', {
 			schedules: () =>
 				this.options.repository.state.automations.flatMap((automation) =>
@@ -94,7 +89,6 @@ export class AutomationScheduler {
 	stop(): void {
 		this.stopped = true;
 		this.unregister?.();
-		this.unsubscribeRunLog?.();
 		if (this.options.engine === undefined) this.engine.stop();
 	}
 
@@ -115,15 +109,6 @@ export class AutomationScheduler {
 		automation: AutomationDefinition,
 		firedAt: number,
 	): Promise<void> {
-		if (this.inFlight.has(automation.id)) {
-			await this.recordSkipped(
-				automation,
-				firedAt,
-				'previousRunStillRunning',
-				'the previous scheduled run was still running',
-			);
-			return;
-		}
 		const controller = this.options.controller();
 		if (controller === undefined) {
 			await this.recordSkipped(
@@ -134,34 +119,10 @@ export class AutomationScheduler {
 			);
 			return;
 		}
-		const pending = `pending:${this.generateRunId()}`;
-		this.inFlight.set(automation.id, pending);
-		let entry: AutomationRunEntry;
-		try {
-			entry = await controller.start({
-				automation,
-				startedBy: 'trigger',
-				firedAt,
-			});
-		} catch (error) {
-			if (this.inFlight.get(automation.id) === pending)
-				this.inFlight.delete(automation.id);
-			throw error;
-		}
-		if (this.inFlight.get(automation.id) !== pending) return;
-		if (entry.status === 'running') {
-			// The run may already have finished before start resolved.
-			const current = this.options.runLog.get(entry.runId);
-			if (current !== undefined && current.status !== 'running')
-				this.inFlight.delete(automation.id);
-			else this.inFlight.set(automation.id, entry.runId);
-		} else this.inFlight.delete(automation.id);
-	}
-
-	private observeRun(run: AutomationRunEntry): void {
-		if (run.status === 'running') return;
-		if (this.inFlight.get(run.automationId) === run.runId)
-			this.inFlight.delete(run.automationId);
+		// Whether this automation's previous run is still in progress is the
+		// run controller's decision (ADR-0207), made from its live run state. It
+		// logs the previousRunStillRunning skip when it refuses.
+		await controller.start({ automation, startedBy: 'trigger', firedAt });
 	}
 
 	private recordSkipped(

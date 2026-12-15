@@ -86,10 +86,6 @@ function fakeController(runLog, clock) {
         suppressedEvents: 0,
       });
     },
-    async finish(runId) {
-      const entry = runLog.get(runId);
-      await runLog.record({ ...entry, status: "finished", outcome: "succeeded", finishedAt: clock.now });
-    },
     async stop() { return false; },
   };
 }
@@ -160,18 +156,84 @@ test("edit, disable, enable, and remove re-arm the single timer", async () => {
 });
 
 // @covers automations: Schedule trigger
-test("a schedule never overlaps its previous run: the occurrence is logged as skipped", async () => {
-  const { time, runLog, controller, scheduler } = await setup({ automations: [hourly()] });
-  await time.advance(30 * MINUTE); // 10:00 starts run-1, which keeps running
-  await time.advance(HOUR); // 11:00
-  assert.equal(controller.requests.length, 1);
-  const skipped = runLog.list("hourly").find((entry) => entry.outcome === "skipped");
-  assert.equal(skipped.skipReason, "previousRunStillRunning");
-  assert.equal(skipped.firedAt, at("2026-01-05T11:00:00Z"));
-  assert.equal(skipped.triggerKind, "schedule");
-  await controller.finish("run-1");
-  await time.advance(HOUR); // 12:00 runs again
-  assert.equal(controller.requests.length, 2);
+test("a failed write of a run's outcome does not leave the next occurrence skipped as previous run still running", async () => {
+  const time = fakeClock(at("2026-01-05T09:30:00Z"));
+  const repository = new AutomationRepository(memoryBackend(), { now: () => time.now });
+  await repository.load();
+  await repository.upsert(hourly());
+
+  // The run log's write of the finished run fails once, as on a full disk.
+  let failNextCommit = false;
+  const base = memoryBackend();
+  const backend = {
+    get persisted() { return base.persisted; },
+    async load() { return base.load(); },
+    async commit(state) {
+      if (failNextCommit) {
+        failNextCommit = false;
+        throw new Error("ENOSPC: no space left on device");
+      }
+      await base.commit(state);
+    },
+    async backup() {},
+  };
+  const runLog = new AutomationRunLog(backend);
+  await runLog.load();
+
+  const running = new Set();
+  let sequence = 0;
+  const requests = [];
+  const controller = {
+    requests,
+    isRunning: (automationId) => running.has(automationId),
+    async start(request) {
+      requests.push(request);
+      sequence += 1;
+      const entry = await runLog.record({
+        runId: `run-${sequence}`,
+        automationId: request.automation.id,
+        triggerKind: request.automation.trigger.kind,
+        firedAt: request.firedAt,
+        startedBy: request.startedBy,
+        status: "running",
+        startedAt: time.now,
+        suppressedEvents: 0,
+      });
+      running.add(request.automation.id);
+      return entry;
+    },
+    async stop() { return false; },
+  };
+  const finish = async (runId) => {
+    const entry = runLog.get(runId);
+    running.delete(entry.automationId);
+    await runLog.record({ ...entry, status: "finished", outcome: "succeeded", finishedAt: time.now });
+  };
+
+  const scheduler = new AutomationScheduler({
+    repository,
+    runLog,
+    controller: () => controller,
+    clock: time.clock,
+    timeZone: "UTC",
+    onError: (error) => { throw error; },
+  });
+  await scheduler.start();
+
+  await time.advance(30 * MINUTE); // 10:00: run-1 starts and keeps running
+  assert.equal(requests.length, 1);
+
+  // The run finishes and is removed from the run in progress, but the write
+  // that records its outcome fails, so the finish is never announced.
+  failNextCommit = true;
+  await assert.rejects(() => finish("run-1"), /ENOSPC/);
+  assert.equal(runLog.get("run-1").status, "finished", "the run log advanced in memory before the failed commit");
+  assert.equal(controller.isRunning("hourly"), false, "the run is no longer in progress");
+
+  await time.advance(HOUR); // 11:00: the next occurrence is due
+  assert.equal(requests.length, 2, "the next occurrence ran after the previous run finished");
+  const atEleven = runLog.list("hourly").find((entry) => entry.firedAt === at("2026-01-05T11:00:00Z"));
+  assert.notEqual(atEleven?.skipReason, "previousRunStillRunning", "the occurrence was not skipped as previous run still running");
   scheduler.stop();
 });
 

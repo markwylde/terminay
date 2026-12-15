@@ -246,8 +246,9 @@ export class AutomationExecutor implements AutomationRunController {
 		return entry === undefined ? undefined : runId;
 	}
 
-	/** Whether any run of the automation is in progress. The scheduler uses
-	 * this for the per-automation no-overlap rule. */
+	/** Whether any run of the automation is in progress. `fire()` uses this
+	 * for the per-automation no-overlap rule the run controller owns
+	 * (ADR-0207). */
 	isRunning(automationId: string): boolean {
 		for (const run of this.running.values())
 			if (run.automation.id === automationId) return true;
