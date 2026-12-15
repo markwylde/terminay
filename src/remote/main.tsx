@@ -22,8 +22,9 @@ export async function launchDirectBrowserWorkspace(
 		// Capability negotiation is feature-based inside the host. Never gate a
 		// direct session on a mutable browser brand or user-agent string.
 		// Cache Storage is optional: without it the bundle is kept in memory.
-		const sessionBrowserBundleHost =
-			createBrowserSessionBundleHost(browserCacheStorage());
+		const sessionBrowserBundleHost = createBrowserSessionBundleHost(
+			browserCacheStorage(),
+		);
 
 		step = 'session-host';
 		const sessionHost = bootstrapHostedBrowserSession();
