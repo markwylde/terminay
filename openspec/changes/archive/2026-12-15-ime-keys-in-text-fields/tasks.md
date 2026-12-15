@@ -22,8 +22,8 @@
 ## 5. Verification
 
 - [x] 5.1 Lint, typecheck and the affected suites pass — verified by `npm run lint`, `npx tsc -p tsconfig.json --noEmit`, the design-system package's `npm test`, `scripts/ime-composition-keys.test.mjs`, `npm run test:bots-ui`, `scripts/command-bar-ime.test.mjs`, and `openspec validate --all` showing no new failures against `origin/main`
-- [ ] 5.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by reading them back from Gitea for the head SHA
+- [x] 5.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by reading them back from Gitea for the head SHA
 
 ## 6. Archive
 
-- [ ] 6.1 After the pull request is merged, archive the change in its own pull request — verified by `openspec validate --all --archived` showing this change valid
+- [x] 6.1 After the pull request is merged, archive the change in its own pull request — verified by `openspec validate --all --archived` showing this change valid
