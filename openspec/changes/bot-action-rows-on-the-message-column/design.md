@@ -35,8 +35,9 @@ last action. Desktop has the same 6px offset.
 - **One column measure for Chat.** `.bots-tx--chat` defines `--bots-mark: 28px`
   and `--bots-col-gap: 12px`. Message rows use them for their mark and gap; the
   action group's left margin and the thread pin's left padding are
-  `calc(var(--bots-mark) + var(--bots-col-gap))` (plus the row inset for the
-  pin). Alternative: hard-code 40px. Rejected: it drifted once already.
+  `calc(var(--bots-mark, 28px) + var(--bots-col-gap, 12px))` (plus the row
+  inset for the pin); the fallbacks keep the declaration valid if a group is
+  ever drawn outside a chat transcript. Alternative: hard-code 40px. Rejected: it drifted once already.
 - **Pad the group like a row.** `.bots-actions` gets `padding: 8px 0` and no
   negative margin. Its box sits on the transcript's 4px gap like a message,
   so its first line is 12px under a tinted edge and 20px from neighbouring

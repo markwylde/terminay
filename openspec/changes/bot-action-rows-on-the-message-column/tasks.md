@@ -5,7 +5,7 @@
 ## 2. Fix
 
 - [x] 2.1 In `botPanels.css`, define `--bots-mark` and `--bots-col-gap` on `.bots-tx--chat`; message rows use them. Verify: existing Chat cases still pass.
-- [x] 2.2 `.bots-actions`: `margin: 0 0 0 calc(var(--bots-mark) + var(--bots-col-gap))`, `padding: 8px 0`. Verify: the 1.1 case passes at both widths.
+- [x] 2.2 `.bots-actions`: `margin: 0 0 0 calc(var(--bots-mark, 28px) + var(--bots-col-gap, 12px))`, `padding: 8px 0`. Verify: the 1.1 case passes at both widths.
 - [x] 2.3 `.bots-pin`: left padding from the same measure instead of 40px. Verify: the thread-pin E2E case still passes.
 
 ## 3. Check
