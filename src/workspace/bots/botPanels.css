@@ -1964,7 +1964,8 @@
 .bots-tx--chat {
 	--bots-mark: 28px;
 	--bots-col-gap: 12px;
-	gap: 4px;
+	--bots-tx-gap: 4px;
+	gap: var(--bots-tx-gap);
 }
 /* Rows reach the transcript's edges so your tint and the hover fill are full
  * width and the toolbar's tab joins a straight edge; text stays on the ruler. */
@@ -2337,6 +2338,149 @@
 	margin-left: auto;
 	font-size: calc(11.5px * var(--content-zoom, 1));
 	font-style: italic;
+}
+
+/* A folded group's one-line summary. Only narrow Chat shows it (below). */
+.bots-actions__summary {
+	display: none;
+	appearance: none;
+	align-items: center;
+	gap: 7px;
+	width: calc(100% + 12px);
+	min-width: 0;
+	min-height: var(--tds-hit, 32px);
+	margin-left: -6px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 5px;
+	background: none;
+	font: inherit;
+	color: var(--bots-muted);
+	text-align: left;
+	cursor: pointer;
+}
+.bots-actions__summary:hover,
+.bots-actions__summary:focus-visible {
+	color: var(--bots-fg);
+	background: var(--tds-hover);
+}
+.bots-actions__failed {
+	flex: none;
+	color: var(--tds-failed);
+}
+.bots-actions__chevron {
+	flex: none;
+	margin-left: auto;
+	transition: transform 120ms ease;
+}
+.bots-actions[data-open] .bots-actions__chevron {
+	transform: rotate(180deg);
+}
+
+/* Narrow Chat gives its width to the words (#1261). The avatar is a 20px mark
+ * on the header line with the name 8px after it (rule 3), and the text, the
+ * thread bar and the actions start on the row's own edge. A message's actions
+ * fold to one summary row inside its block, sharing its tint and fill. Wide
+ * Chat keeps the avatar column. */
+@container bot-tab (width < 600px) {
+	.bots-tx--chat > .bots-msg {
+		--bots-row-pad: calc(var(--tds-g, 16px) / 2);
+		gap: 0;
+		padding-block: var(--bots-row-pad);
+	}
+	.bots-tx--chat > .bots-msg > :is(.bots-avatar, .bots-msg__you) {
+		--bots-mark: 20px;
+		position: absolute;
+		left: var(--bots-row-inset);
+		top: calc(
+			var(--bots-row-pad) +
+			(var(--bots-head-h) - var(--bots-mark)) /
+			2
+		);
+		margin-top: 0;
+		border-radius: 5px;
+	}
+	.bots-tx--chat > .bots-msg > .bots-msg__you > svg {
+		width: 14px;
+		height: 14px;
+	}
+	.bots-tx--chat
+		> .bots-msg
+		> .bots-msg__main
+		> :is(.bots-msg__head, .bots-msg__who):first-child {
+		padding-left: calc(20px + 8px);
+	}
+	.bots-tx--chat > .bots-pin {
+		padding-left: var(--bots-row-inset);
+	}
+
+	/* The group joins the block above it: no transcript gap between them,
+	 * the same edges, and the same tint and fill. */
+	.bots-tx--chat > .bots-msg:has(+ .bots-actions),
+	.bots-tx--chat > .bots-msg:has(+ .bots-pin + .bots-actions) {
+		padding-bottom: calc(var(--tds-g, 16px) / 4);
+	}
+	.bots-tx--chat > .bots-actions {
+		--bots-row-fill: var(--tds-hover);
+		margin: calc(-1 * var(--bots-tx-gap, 4px)) calc(-1 * var(--bots-row-inset))
+			0;
+		padding: 0 var(--bots-row-inset) calc(var(--tds-g, 16px) / 2);
+		transition: background-color 120ms ease;
+	}
+	.bots-tx--chat > .bots-msg--user + .bots-actions,
+	.bots-tx--chat > .bots-msg--user + .bots-pin + .bots-actions {
+		--bots-row-fill: var(--tds-selected);
+		background: var(--tds-row);
+	}
+	.bots-tx--chat
+		> .bots-msg:is(
+			:hover,
+			:focus-visible,
+			:has(:focus-visible),
+			[data-menu-open],
+			[data-thread-open]
+		)
+		+ .bots-actions,
+	.bots-tx--chat > .bots-actions:is(:hover, :has(:focus-visible)),
+	.bots-tx--chat
+		> .bots-msg:has(+ .bots-actions:is(:hover, :has(:focus-visible))) {
+		background: var(--bots-row-fill);
+	}
+	/* The keyboard ring goes round the message and its group as one block. */
+	.bots-tx--chat
+		> .bots-msg:is(
+			[data-terminay-message-key]:focus-visible,
+			:has([data-terminay-message-key]:focus-visible)
+		):has(+ .bots-actions) {
+		outline: none;
+		box-shadow:
+			inset 2px 0 var(--bots-accent),
+			inset -2px 0 var(--bots-accent),
+			inset 0 2px var(--bots-accent);
+	}
+	.bots-tx--chat
+		> .bots-msg:is(
+			[data-terminay-message-key]:focus-visible,
+			:has([data-terminay-message-key]:focus-visible)
+		)
+		+ .bots-actions {
+		box-shadow:
+			inset 2px 0 var(--bots-accent),
+			inset -2px 0 var(--bots-accent),
+			inset 0 -2px var(--bots-accent);
+	}
+	.bots-actions[data-summary] > .bots-actions__summary {
+		display: flex;
+	}
+	.bots-actions[data-summary]:not([data-open])
+		> :is(.bots-actions__more, .bots-actions__list) {
+		display: none;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.bots-actions__chevron {
+		transition: none;
+	}
 }
 
 /* Threads: a reply action on each message, a reply bar under a root, and
@@ -2717,7 +2861,8 @@
 	margin: -4px calc(-1 * var(--bots-row-inset)) 0;
 	padding: 0 var(--bots-row-inset) 0
 		calc(
-			var(--bots-row-inset) + var(--bots-mark, 28px) +
+			var(--bots-row-inset) +
+			var(--bots-mark, 28px) +
 			var(--bots-col-gap, 12px)
 		);
 }

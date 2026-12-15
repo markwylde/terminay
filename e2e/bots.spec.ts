@@ -3474,7 +3474,8 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-message-log: Action rows in Chat
-	test('action rows under a message with a thread start on the message column and keep the chat rhythm, on a phone and on a desktop', async ({
+	// @covers bot-message-log: Narrow Chat gives its width to the words
+	test('narrow Chat puts the avatar on the header line, uses the full width, and folds a message’s actions into one row inside it; wide Chat keeps the column', async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3498,7 +3499,7 @@ test.describe('Home: Bots', () => {
 			timeout: 60_000,
 		});
 		const group = transcript.locator(':scope > .bots-actions');
-		await expect(group.locator('[data-terminay-bot-action]')).toHaveCount(3, {
+		await expect(group).toHaveAttribute('data-terminay-bot-actions', '4', {
 			timeout: 30_000,
 		});
 		const userMessage = transcript.locator(':scope > .bots-msg--user').first();
@@ -3518,79 +3519,88 @@ test.describe('Home: Bots', () => {
 		await expect(panel).toHaveCount(0);
 		const bar = userMessage.locator('[data-terminay-bot-thread-replies]');
 		await expect(bar).toBeVisible();
+		const summary = group.locator('[data-terminay-bot-actions-summary]');
+		const list = group.locator('.bots-actions__list');
+		const rows = group.locator('[data-terminay-bot-action]');
 
-		/** The left edge of an element's own text, past its padding. */
-		const textLeft = (locator: Locator) =>
-			locator.evaluate((el) => {
-				const range = document.createRange();
-				range.selectNodeContents(el);
-				return range.getBoundingClientRect().left;
+		/** Every box the checks need, read in one pass after layout settles. */
+		const measure = () =>
+			transcript.evaluate((tx) => {
+				const box = (el: Element | null | undefined) => {
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					if (r.width === 0 && r.height === 0) return null;
+					return { x: r.x, y: r.y, w: r.width, h: r.height };
+				};
+				const textLeft = (el: Element | null) => {
+					if (!el) return null;
+					const range = document.createRange();
+					range.selectNodeContents(el);
+					return range.getBoundingClientRect().left;
+				};
+				const row = tx.querySelector(':scope > .bots-msg--user');
+				const group = tx.querySelector(':scope > .bots-actions');
+				const style = (el: Element | null) =>
+					el ? getComputedStyle(el) : null;
+				return {
+					chatGap: Number.parseFloat(getComputedStyle(tx).rowGap),
+					row: box(row),
+					rowBackground: style(row)?.backgroundColor ?? null,
+					rowPadding: `${style(row)?.paddingTop} ${style(row)?.paddingBottom}`,
+					avatar: box(row?.querySelector(':scope > .bots-msg__you')),
+					head: box(row?.querySelector('.bots-msg__head')),
+					name: box(row?.querySelector('.bots-msg__who')),
+					body: textLeft(row?.querySelector('.bots-msg__body--plain') ?? null),
+					pill: box(row?.querySelector('[data-terminay-bot-thread-replies]')),
+					group: box(group),
+					groupBackground: style(group)?.backgroundColor ?? null,
+					groupPadding: `${style(group)?.paddingTop} ${style(group)?.paddingBottom}`,
+					summary: box(group?.querySelector('.bots-actions__summary')),
+					summaryIcon: box(
+						group?.querySelector('.bots-actions__summary .bots-action__icon'),
+					),
+					more: textLeft(group?.querySelector('.bots-actions__more') ?? null),
+					icons: [
+						...(group?.querySelectorAll('.bots-actions__list .bots-action__icon') ??
+							[]),
+					]
+						.map((el) => box(el))
+						.filter((b) => b !== null)
+						.map((b) => b.x),
+					next: box(group?.nextElementSibling),
+				};
 			});
-		const measure = async () => {
-			// The group sits between the request and the bot's reply.
-			const next = transcript.locator(':scope > .bots-actions + .bots-msg');
-			const [row, actions, after, pill] = await Promise.all([
-				userMessage.boundingBox(),
-				group.boundingBox(),
-				next.boundingBox(),
-				bar.boundingBox(),
-			]);
-			const icons = await group
-				.locator('.bots-action__icon')
-				.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
-			const contentTop = await group
-				.locator(':scope > *:visible')
-				.first()
-				.evaluate((el) => el.getBoundingClientRect().top);
-			const chatGap = await transcript.evaluate((el) =>
-				Number.parseFloat(getComputedStyle(el).rowGap),
-			);
-			// The group is padded as a message row is, above and below.
-			const padding = (locator: Locator) =>
-				locator.evaluate((el) => {
-					const style = getComputedStyle(el);
-					return [style.paddingTop, style.paddingBottom].join(' ');
-				});
-			return {
-				padding: await padding(group),
-				rowPadding: await padding(next),
-				body: await textLeft(userMessage.locator('.bots-msg__body--plain')),
-				more:
-					(await group.locator('.bots-actions__more').count()) > 0
-						? await textLeft(group.locator('.bots-actions__more'))
-						: null,
-				icons,
-				chatGap,
-				gapAbove: actions!.y - (row!.y + row!.height),
-				gapBelow: after!.y - (actions!.y + actions!.height),
-				contentFromPill: contentTop - (pill!.y + pill!.height),
-			};
-		};
-		/** Measures and photographs the chat at its current width. */
 		const capture = async (label: string) => {
 			await group.scrollIntoViewIfNeeded();
 			const found = await measure();
-			console.log(`${label} action rows: ${JSON.stringify(found)}`);
+			console.log(`${label} chat layout: ${JSON.stringify(found)}`);
 			await mainWindow.screenshot({
 				path: testInfo.outputPath(`bot-chat-action-rows-${label}.png`),
 				animations: 'disabled',
 			});
 			return found;
 		};
-		const check = (found: Awaited<ReturnType<typeof measure>>) => {
-			// Every action row, and Show earlier actions, starts where the text does.
-			if (found.more !== null)
-				expect(Math.abs(found.more - found.body)).toBeLessThanOrEqual(1);
-			for (const left of found.icons)
-				expect(Math.abs(left - found.body)).toBeLessThanOrEqual(1);
-			// The group is a row of its own: the chat's gap between rows above and
-			// below it, never tucked into the tinted request or its thread bar.
-			expect(Math.abs(found.gapAbove - found.chatGap)).toBeLessThanOrEqual(1);
-			expect(Math.abs(found.gapBelow - found.chatGap)).toBeLessThanOrEqual(1);
-			expect(found.contentFromPill).toBeGreaterThanOrEqual(16);
-			expect(found.padding).toBe(found.rowPadding);
-		};
+		const near = (a: number | null | undefined, b: number, slack = 1) =>
+			expect(Math.abs((a ?? Number.NaN) - b)).toBeLessThanOrEqual(slack);
+		/** The group wears its message's tint and fill, once fades settle. */
+		const sharesTint = () =>
+			expect
+				.poll(() =>
+					transcript.evaluate((tx) => {
+						const row = tx.querySelector(':scope > .bots-msg--user');
+						const group = tx.querySelector(':scope > .bots-actions');
+						return (
+							!!row &&
+							!!group &&
+							getComputedStyle(row).backgroundColor ===
+								getComputedStyle(group).backgroundColor
+						);
+					}),
+				)
+				.toBe(true);
 
+		// Phone width: the words take the width, and the actions fold inside
+		// the message they came from.
 		await mainWindow.setViewportSize({ width: 390, height: 844 });
 		const sidebar = mainWindow.locator('[data-compact-sidebar-toggle="true"]');
 		if (
@@ -3601,17 +3611,94 @@ test.describe('Home: Bots', () => {
 			await expect(sidebar).toHaveAttribute('aria-pressed', 'false');
 		}
 		const phone = await capture('390');
+		const row = phone.row!;
+		// The text starts on the row's 16px edge, not past an avatar column.
+		expect((phone.body ?? Number.POSITIVE_INFINITY) - row.x).toBeLessThanOrEqual(
+			16,
+		);
+		// The avatar is a small mark on the header line, before the name.
+		expect(phone.avatar!.w).toBeLessThanOrEqual(20);
+		expect(phone.avatar!.y).toBeGreaterThanOrEqual(phone.head!.y - 1);
+		expect(phone.avatar!.y + phone.avatar!.h).toBeLessThanOrEqual(
+			phone.head!.y + phone.head!.h + 1,
+		);
+		expect(phone.name!.x).toBeGreaterThanOrEqual(
+			phone.avatar!.x + phone.avatar!.w,
+		);
+		// Collapsed by default: one summary row naming the count, the latest
+		// action and the failure; the list is folded away.
+		await expect(summary).toBeVisible();
+		await expect(summary).toHaveAttribute('aria-expanded', 'false');
+		await expect(summary).toContainText('4 actions');
+		await expect(summary).toContainText("Couldn't close a terminal");
+		await expect(
+			summary.locator('[data-terminay-bot-actions-failed]'),
+		).toHaveText('1 failed');
+		await expect(list).toBeHidden();
+		expect(phone.icons).toHaveLength(0);
+		// Inside the message's block: flush under it, edge to edge, same tint.
+		near(phone.group!.y, row.y + row.h);
+		near(phone.group!.x, row.x);
+		near(phone.group!.w, row.w);
+		await sharesTint();
+		expect((phone.summaryIcon?.x ?? Number.POSITIVE_INFINITY) - row.x).toBeLessThanOrEqual(16);
+		// A keyboard ring on the message goes round its group too.
+		const ring = await transcript.evaluate((tx) => {
+			const row = tx.querySelector(':scope > .bots-msg--user');
+			const group = tx.querySelector(':scope > .bots-actions');
+			return {
+				ringed: !!row?.matches(
+					':focus-visible, :has([data-terminay-message-key]:focus-visible)',
+				),
+				group: group ? getComputedStyle(group).boxShadow : '',
+			};
+		});
+		if (ring.ringed) expect(ring.group).not.toBe('none');
+		// Nothing overlaps: thread bar, then summary, then the next message.
+		expect(phone.summary!.y).toBeGreaterThanOrEqual(
+			phone.pill!.y + phone.pill!.h,
+		);
+		expect(phone.next!.y).toBeGreaterThanOrEqual(
+			phone.group!.y + phone.group!.h,
+		);
+
+		// Desktop width keeps the avatar column: rows on the message text, the
+		// group a row of its own spaced like a message.
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		await expect(summary).toBeHidden();
+		await expect(rows).toHaveCount(3);
 		const desktop = await capture('1280');
-		check(phone);
-		check(desktop);
-		// Expanded, the earliest row joins the others on the same line.
+		const checkDesktop = (found: typeof desktop) => {
+			if (found.more !== null) near(found.more, found.body!);
+			for (const left of found.icons) near(left, found.body!);
+			near(found.group!.y - (found.row!.y + found.row!.h), found.chatGap);
+			near(found.next!.y - (found.group!.y + found.group!.h), found.chatGap);
+			expect(found.groupPadding).toBe(found.rowPadding);
+		};
+		expect(desktop.body! - desktop.row!.x).toBeGreaterThan(16);
+		checkDesktop(desktop);
 		await group.locator('.bots-actions__more').click();
-		await expect(group.locator('[data-terminay-bot-action]')).toHaveCount(4);
-		await expect(group.locator('.bots-actions__more')).toHaveCount(0);
-		const expanded = await capture('1280-expanded');
-		expect(expanded.icons).toHaveLength(4);
-		check(expanded);
+		await expect(rows).toHaveCount(4);
+		checkDesktop(await capture('1280-expanded'));
+
+		// Back on a phone, tapping the summary opens every row in place, each
+		// starting on the same edge as the text.
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		await expect(list).toBeHidden();
+		await summary.click();
+		await expect(summary).toHaveAttribute('aria-expanded', 'true');
+		await expect(list).toBeVisible();
+		await expect(rows).toHaveCount(4);
+		const opened = await capture('390-expanded');
+		expect(opened.icons).toHaveLength(4);
+		for (const left of opened.icons) near(left, opened.body!);
+		near(opened.group!.y, opened.row!.y + opened.row!.h);
+		await sharesTint();
+		expect(opened.next!.y).toBeGreaterThanOrEqual(
+			opened.group!.y + opened.group!.h,
+		);
+		await summary.click();
+		await expect(list).toBeHidden();
 	});
 
 	// @covers terminay-bots: Remembering rules

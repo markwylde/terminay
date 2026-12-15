@@ -28,6 +28,22 @@ export function collapseActions<T>(
 	};
 }
 
+/**
+ * What a group's one-line summary says where Chat is narrow: how many rows it
+ * holds, the latest of them, and how many failed.
+ */
+export function summarizeActions<
+	T extends { readonly activity: { readonly outcome: 'done' | 'failed' } },
+>(
+	rows: readonly T[],
+): { readonly count: number; readonly latest?: T; readonly failed: number } {
+	return {
+		count: rows.length,
+		latest: rows.at(-1),
+		failed: rows.filter((row) => row.activity.outcome === 'failed').length,
+	};
+}
+
 /** A group's key: its first row's, so it is stable as rows arrive or fold. */
 export function actionGroupKey(rows: readonly { key: string }[]): string {
 	return rows[0]?.key ?? '';

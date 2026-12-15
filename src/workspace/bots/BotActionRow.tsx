@@ -2,6 +2,7 @@ import type { BotActionTarget } from '@terminay/protocol';
 import {
 	Brain,
 	Check,
+	ChevronDown,
 	Clock,
 	Folder,
 	LayoutTemplate,
@@ -14,7 +15,7 @@ import {
 	X,
 	Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { messageTime } from './BotTranscript';
 import {
 	actionGroupKey,
@@ -24,6 +25,7 @@ import {
 	collapseActions,
 	expandActionGroup,
 	isActionGroupExpanded,
+	summarizeActions,
 } from './botActions';
 
 const ICONS: Record<BotActionTarget['kind'], LucideIcon> = {
@@ -37,6 +39,9 @@ const ICONS: Record<BotActionTarget['kind'], LucideIcon> = {
 	memory: Brain,
 	botMessage: MessageSquare,
 };
+
+const iconFor = (item: BotActionItem): LucideIcon =>
+	item.activity.target ? ICONS[item.activity.target.kind] : Wrench;
 
 export type RevealAction = (
 	target: BotActionTarget,
@@ -56,9 +61,29 @@ export function BotActionGroup({
 	const [expanded, setExpanded] = useState(() =>
 		isActionGroupExpanded(botId, key),
 	);
-	const { shown, hidden } = collapseActions(items, expanded);
+	// Where Chat is narrow, a group of more than one row folds to one summary
+	// row that opens the whole list in place; wide Chat never shows it.
+	const [open, setOpen] = useState(false);
+	const listId = useId();
+	const summary = items.length > 1 ? summarizeActions(items) : undefined;
+	const { shown, hidden } = collapseActions(items, expanded || open);
 	return (
-		<div className="bots-actions" data-terminay-bot-actions={items.length}>
+		<div
+			className="bots-actions"
+			data-terminay-bot-actions={items.length}
+			data-summary={summary ? 'true' : undefined}
+			data-open={open ? 'true' : undefined}
+		>
+			{summary?.latest ? (
+				<ActionSummary
+					count={summary.count}
+					failed={summary.failed}
+					latest={summary.latest}
+					open={open}
+					listId={listId}
+					onToggle={() => setOpen((value) => !value)}
+				/>
+			) : null}
 			{hidden > 0 ? (
 				<button
 					type="button"
@@ -71,12 +96,77 @@ export function BotActionGroup({
 					Show {hidden} earlier action{hidden === 1 ? '' : 's'}
 				</button>
 			) : null}
-			<ul className="bots-actions__list" aria-label="Terminay actions">
+			<ul
+				id={listId}
+				className="bots-actions__list"
+				aria-label="Terminay actions"
+			>
 				{shown.map((item) => (
 					<BotActionRow key={item.key} item={item} onReveal={onReveal} />
 				))}
 			</ul>
 		</div>
+	);
+}
+
+/** A folded group's one line: how many, the latest, and any failures. */
+function ActionSummary({
+	count,
+	failed,
+	latest,
+	open,
+	listId,
+	onToggle,
+}: Readonly<{
+	count: number;
+	failed: number;
+	latest: BotActionItem;
+	open: boolean;
+	listId: string;
+	onToggle: () => void;
+}>) {
+	const Icon = iconFor(latest);
+	const latestFailed = latest.activity.outcome === 'failed';
+	return (
+		<button
+			type="button"
+			className="bots-actions__summary"
+			aria-expanded={open}
+			aria-controls={listId}
+			data-terminay-bot-actions-summary={count}
+			onClick={onToggle}
+		>
+			<Icon className="bots-action__icon" size={14} aria-hidden="true" />
+			<span className="bots-action__text">
+				{count} actions · {latest.text}
+			</span>
+			{latestFailed ? (
+				<X
+					className="bots-action__mark bots-action__mark--failed"
+					size={13}
+					aria-label="Failed"
+				/>
+			) : (
+				<Check
+					className="bots-action__mark bots-action__mark--done"
+					size={13}
+					aria-label="Done"
+				/>
+			)}
+			{failed > 0 ? (
+				<span
+					className="bots-actions__failed"
+					data-terminay-bot-actions-failed={failed}
+				>
+					{failed} failed
+				</span>
+			) : null}
+			<ChevronDown
+				className="bots-actions__chevron"
+				size={14}
+				aria-hidden="true"
+			/>
+		</button>
 	);
 }
 
@@ -87,7 +177,7 @@ function BotActionRow({
 	const { activity } = item;
 	const [notice, setNotice] = useState<string>();
 	const [busy, setBusy] = useState(false);
-	const Icon = activity.target ? ICONS[activity.target.kind] : Wrench;
+	const Icon = iconFor(item);
 	const failed = activity.outcome === 'failed';
 	const when = new Date(item.at);
 	const reveal = async () => {

@@ -6,6 +6,7 @@ import {
 	collapseActions,
 	expandActionGroup,
 	isActionGroupExpanded,
+	summarizeActions,
 } from './botActions.ts';
 
 const rows = (n: number) =>
@@ -52,4 +53,23 @@ test('notices name the target kind', () => {
 		actionRevealNotice({ kind: 'project', projectId: 'p' }, 'shown'),
 		undefined,
 	);
+});
+
+test('a summary counts the rows, names the latest, and counts failures', () => {
+	const done = { activity: { outcome: 'done' as const } };
+	const failed = { activity: { outcome: 'failed' as const } };
+	const rows = [
+		{ key: 'a', ...done },
+		{ key: 'b', ...failed },
+		{ key: 'c', ...done },
+	];
+	const summary = summarizeActions(rows);
+	assert.equal(summary.count, 3);
+	assert.equal(summary.latest?.key, 'c');
+	assert.equal(summary.failed, 1);
+	assert.deepEqual(summarizeActions([]), {
+		count: 0,
+		latest: undefined,
+		failed: 0,
+	});
 });
