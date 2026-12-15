@@ -233,7 +233,14 @@ for (const directory of [
 		/Native memory directory/,
 	]);
 }
-for (const model of ['', 'has space', 'x;rm -rf', '-flag', `m${'x'.repeat(256)}`, 42])
+for (const model of [
+	'',
+	'has space',
+	'x;rm -rf',
+	'-flag',
+	`m${'x'.repeat(256)}`,
+	42,
+])
 	badDeclarations.push([
 		`malformed background model ${JSON.stringify(model)}`,
 		(a) => {
@@ -464,7 +471,7 @@ test('models cache per activation, copy results, and Default sends only null mod
 	await harness.dispose();
 });
 
-test('oversized results, exceptions and deadline expiry leave the agent unavailable', async () => {
+test('oversized results, exceptions and deadline expiry fence the agent', async () => {
 	for (const overrides of [
 		{ models: async () => Array(65).fill({ id: 'x', displayName: 'X' }) },
 		{
@@ -507,7 +514,7 @@ test('oversized results, exceptions and deadline expiry leave the agent unavaila
 					? await harness.botAgentStatus(agentId)
 					: await harness.botAgentLaunch(agentId, { modelId: null });
 		assert.deepEqual(result, { available: false, reason: 'unavailable' });
-		assert.deepEqual(await harness.botAgentStatus(agentId), {
+		assert.deepEqual(await harness.botAgentLaunch(agentId, { modelId: null }), {
 			available: false,
 			reason: 'unavailable',
 		});
@@ -589,15 +596,23 @@ test('bot registration grants no bot, transcript, container, ACP, or bot token A
 	await harness.dispose();
 });
 
-test('a later status failure fences cached models and launch until reactivation', async () => {
+// @covers extension-platform: Bot agent registration and runtime
+test('a status failure fences cached models and launch until status answers again', async () => {
+	let failing = true;
+	let modelCalls = 0;
 	const harness = await createAgentExtensionHarness(
 		{
 			activate(context) {
 				context.agents.registerBotAgent(
 					agentId,
 					runtime({
+						models: async () => {
+							modelCalls++;
+							return [{ id: 'small', displayName: 'Small' }];
+						},
 						status: async () => {
-							throw new Error('failed status');
+							if (failing) throw new Error('failed status');
+							return { state: 'ready' };
 						},
 					}),
 				);
@@ -618,5 +633,94 @@ test('a later status failure fences cached models and launch until reactivation'
 		available: false,
 		reason: 'unavailable',
 	});
+	failing = false;
+	assert.deepEqual(await harness.botAgentStatus(agentId), {
+		available: true,
+		value: { state: 'ready' },
+	});
+	assert.equal((await harness.botAgentModels(agentId)).available, true);
+	assert.equal(modelCalls, 2, 'models are asked again after the fence lifts');
+	assert.equal(
+		(await harness.botAgentLaunch(agentId, { modelId: null })).available,
+		true,
+	);
+	await harness.dispose();
+});
+
+// @covers extension-platform: Bot agent registration and runtime
+test('a models call that fails after status recovered is asked again, not cached', async () => {
+	let modelCalls = 0;
+	let release;
+	const harness = await createAgentExtensionHarness(
+		{
+			activate(context) {
+				context.agents.registerBotAgent(
+					agentId,
+					runtime({
+						models: () => {
+							modelCalls++;
+							if (modelCalls === 1)
+								return new Promise((_, reject) => {
+									release = () => reject(new Error('late failure'));
+								});
+							return Promise.resolve([{ id: 'small', displayName: 'Small' }]);
+						},
+					}),
+				);
+			},
+		},
+		{ manifest },
+	);
+	const first = harness.botAgentModels(agentId);
+	assert.equal((await harness.botAgentStatus(agentId)).available, true);
+	release();
+	assert.deepEqual(await first, { available: false, reason: 'unavailable' });
+	assert.equal(
+		(await harness.botAgentLaunch(agentId, { modelId: null })).available,
+		true,
+		'a failure older than the last status answer does not fence',
+	);
+	assert.equal((await harness.botAgentModels(agentId)).available, true);
+	assert.equal(modelCalls, 2);
+	await harness.dispose();
+});
+
+// @covers extension-platform: Bot agent registration and runtime
+test('one status call that misses its deadline does not disable the agent for good', async () => {
+	let calls = 0;
+	const harness = await createAgentExtensionHarness(
+		{
+			activate(context) {
+				context.agents.registerBotAgent(
+					agentId,
+					runtime({
+						status: (signal) => {
+							calls++;
+							// The first call hangs, as when the extension host is busy.
+							if (calls === 1)
+								return new Promise((resolve) =>
+									signal.addEventListener(
+										'abort',
+										() => resolve({ state: 'ready' }),
+										{ once: true },
+									),
+								);
+							return Promise.resolve({ state: 'ready' });
+						},
+					}),
+				);
+			},
+		},
+		{ manifest, botAgentDeadlineMs: 10 },
+	);
+	assert.deepEqual(await harness.botAgentStatus(agentId), {
+		available: false,
+		reason: 'unavailable',
+	});
+	assert.deepEqual(await harness.botAgentStatus(agentId), {
+		available: true,
+		value: { state: 'ready' },
+	});
+	assert.equal(calls, 2);
 	await harness.dispose();
 });

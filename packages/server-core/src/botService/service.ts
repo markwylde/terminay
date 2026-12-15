@@ -2515,7 +2515,7 @@ export class BotService extends EventEmitter {
 						if (!status.available)
 							throw new BotBlockedError(
 								'agent',
-								'The bot agent is not ready. Check its sign-in and rebuild the bot image.',
+								'The bot agent did not answer its readiness check. The next run asks again.',
 							);
 						stage = 'prepare';
 						const configFiles = botAgentConfigFiles(

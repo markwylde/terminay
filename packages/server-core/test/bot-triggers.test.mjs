@@ -1251,7 +1251,7 @@ for (const [failure, reason] of [
 	['engine', 'container engine unavailable'],
 	[
 		'agent',
-		'The bot agent is not ready. Check its sign-in and rebuild the bot image.',
+		'The bot agent did not answer its readiness check. The next run asks again.',
 	],
 	[
 		'image',

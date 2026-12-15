@@ -172,7 +172,7 @@ test('child disposal invalidates parent model cache and registration', async (t)
 	assert.deepEqual(await host.botAgentModels(agentId), unavailable);
 });
 
-test('oversized models, status and launch results and private exceptions leave the agent unavailable', async (t) => {
+test('oversized models, status and launch results and private exceptions fence the agent', async (t) => {
 	for (const [options, method] of [
 		[
 			{
@@ -203,11 +203,15 @@ test('oversized models, status and launch results and private exceptions leave t
 					? await host.botAgentStatus(agentId)
 					: await host.botAgentLaunch(agentId, { modelId: null });
 		assert.deepEqual(result, unavailable);
-		assert.deepEqual(await host.botAgentStatus(agentId), unavailable);
+		assert.deepEqual(
+			await host.botAgentLaunch(agentId, { modelId: null }),
+			unavailable,
+		);
 	}
 });
 
-test('a call deadline aborts a slow extension and reports unavailable', async (t) => {
+// @covers extension-platform: Bot agent registration and runtime
+test('a call deadline aborts a slow extension, and the next status lifts the fence', async (t) => {
 	const host = hostFor(t, { limits: { invocationTimeoutMs: 50 } });
 	await host.start(
 		await fixture(t, {
@@ -216,7 +220,18 @@ test('a call deadline aborts a slow extension and reports unavailable', async (t
 		}),
 	);
 	assert.deepEqual(await host.botAgentModels(agentId), unavailable);
-	assert.deepEqual(await host.botAgentStatus(agentId), unavailable);
+	assert.deepEqual(
+		await host.botAgentLaunch(agentId, { modelId: null }),
+		unavailable,
+	);
+	assert.deepEqual(await host.botAgentStatus(agentId), {
+		available: true,
+		value: { state: 'ready' },
+	});
+	assert.equal(
+		(await host.botAgentLaunch(agentId, { modelId: null })).available,
+		true,
+	);
 });
 
 test('manager publishes bot agents and removes availability on stop', async (t) => {
@@ -304,7 +319,10 @@ test('the parent validates results independently of the extension child', async 
 	const host = hostFor(t, { childEntrypoint });
 	await host.start(descriptor);
 	assert.deepEqual(await host.botAgentModels(agentId), unavailable);
-	assert.deepEqual(await host.botAgentStatus(agentId), unavailable);
+	assert.deepEqual(
+		await host.botAgentLaunch(agentId, { modelId: null }),
+		unavailable,
+	);
 });
 
 test('child registrations captured before deactivation or a new activation cannot register again', async () => {
