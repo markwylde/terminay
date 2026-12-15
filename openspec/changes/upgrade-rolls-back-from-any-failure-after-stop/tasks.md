@@ -14,4 +14,4 @@
 
 - [x] 3.1 Sync the delta into `openspec/specs/daemon-cli/spec.md`. Verified by `node scripts/spec-coverage.mjs` resolving the new `@covers` tags.
 - [x] 3.2 `npm run lint`, `npm run typecheck --workspace terminay`, and `npm test --workspace terminay` (build plus bounded `node --test`) pass. Verified by their output.
-- [x] 3.3 `node scripts/spec-coverage.mjs` and `openspec validate --all` pass. Verified by their output.
+- [x] 3.3 `node scripts/spec-coverage.mjs` passes, `openspec validate upgrade-rolls-back-from-any-failure-after-stop --strict` passes, and `openspec validate --all` reports no failure in this change or in `daemon-cli` (its other failures are in unrelated changes and fail on main too). Verified by their output.
