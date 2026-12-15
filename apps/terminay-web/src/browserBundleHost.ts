@@ -81,7 +81,10 @@ export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 		try { metadata = parseStoredMetadata(value.metadata); } catch { return undefined; }
 		const paths = value.paths;
 		if (paths.length === 0 || paths.some((path) => typeof path !== 'string')) return undefined;
-		const cache = await this.cacheStorage.open(this.bundleCache(sessionOrigin, metadata.bundleId));
+		const name = this.bundleCache(sessionOrigin, metadata.bundleId);
+		// Opening a missing cache would create it; a read never writes.
+		if (!(await this.cacheStorage.has(name))) return undefined;
+		const cache = await this.cacheStorage.open(name);
 		const assets = new Map<string, Uint8Array>();
 		for (const path of paths) {
 			const asset = await cache.match(this.assetRequest(path));
@@ -136,16 +139,23 @@ export class CacheStorageBrowserBundleStore implements BrowserBundleStore {
 		const pointer = await this.cacheStorage.open(`${this.namespace}.active`);
 		const response = await pointer.match(this.metadataRequest(sessionOrigin));
 		if (response === undefined) return undefined;
+		// A body that cannot be read is a storage error and rejects; a body that
+		// is not JSON is a malformed pointer.
+		const text = await response.text();
 		let value: unknown;
-		try { value = JSON.parse(await response.text()); } catch { return undefined; }
+		try { value = JSON.parse(text); } catch { return undefined; }
 		if (!record(value) || !Array.isArray(value.paths)) return undefined;
 		let bundleId: string;
 		try { bundleId = parseStoredMetadata(value.metadata).bundleId; } catch { return undefined; }
 		const name = this.bundleCache(sessionOrigin, bundleId);
 		if (value.paths.length === 0 || !(await this.cacheStorage.has(name))) return { bundleId, complete: false };
 		const cache = await this.cacheStorage.open(name);
-		for (const path of value.paths)
-			if (typeof path !== 'string' || (await cache.match(this.assetRequest(path))) === undefined) return { bundleId, complete: false };
+		for (const path of value.paths) {
+			if (typeof path !== 'string' || !path.startsWith('/')) return { bundleId, complete: false };
+			let request: Request;
+			try { request = this.assetRequest(path); } catch { return { bundleId, complete: false }; }
+			if ((await cache.match(request)) === undefined) return { bundleId, complete: false };
+		}
 		return { bundleId, complete: true };
 	}
 
@@ -233,7 +243,7 @@ function browserCapabilityPlatform(): BrowserCapabilityPlatform {
 function parseStoredMetadata(value: unknown): TerminayArchiveMetadata {
 	// Reuse full archive parser's strict metadata shape without accepting a
 	// synthetic file inventory in the cache pointer.
-	if (!record(value) || value.archiveFormatVersion !== 1 || typeof value.bundleId !== 'string' || typeof value.entryPath !== 'string' || typeof value.applicationProtocolVersion !== 'string') throw new TypeError('stored archive metadata is invalid');
+	if (!record(value) || value.archiveFormatVersion !== 1 || typeof value.bundleId !== 'string' || !TERMINAY_ARCHIVE_BUNDLE_ID.test(value.bundleId) || typeof value.entryPath !== 'string' || typeof value.applicationProtocolVersion !== 'string') throw new TypeError('stored archive metadata is invalid');
 	return Object.freeze({ archiveFormatVersion: 1, bundleId: value.bundleId, entryPath: value.entryPath, applicationProtocolVersion: value.applicationProtocolVersion });
 }
 function contentType(path: string): string {

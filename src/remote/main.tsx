@@ -59,7 +59,7 @@ export async function launchDirectBrowserWorkspace(
 /** Some browsers omit Cache Storage, or refuse it in a restricted context. */
 function browserCacheStorage(): CacheStorage | undefined {
 	try {
-		return globalThis.caches;
+		return globalThis.caches ?? undefined;
 	} catch {
 		return undefined;
 	}

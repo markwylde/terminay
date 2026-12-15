@@ -38,6 +38,12 @@ class MemoryCacheStorage {
 	async delete(name) {
 		return this.caches.delete(name);
 	}
+	async has(name) {
+		return this.caches.has(name);
+	}
+	async keys() {
+		return [...this.caches.keys()];
+	}
 }
 const endpoint = {
 	async send() {},
@@ -303,6 +309,7 @@ test('actual Local Desktop, remote Desktop, and session browser compositions lau
 			endpoint,
 			compressedArchive: archive.bytes,
 		});
+		assert.equal(await browser.persisted, true);
 		const identities = [local.context, remote.context, browser.context].map(
 			({ bundleId, serverId, profileId, applicationProtocolVersion }) => ({
 				bundleId,
