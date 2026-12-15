@@ -508,7 +508,7 @@ async function upgradeRelease(
 	// text, which can name paths and accounts (ADR-0125).
 	let step = 'switching to it';
 	let unitRewritten = false;
-	let unitReloaded = false;
+	let reloadAttempted = false;
 	let failure: { readonly step: string; readonly error: string } | undefined;
 	let started = false;
 	progress.switched = true;
@@ -522,8 +522,10 @@ async function upgradeRelease(
 			await writeUnit(layout.unitPath, unitForNew);
 			unitRewritten = true;
 			step = 'reloading the service manager';
+			// Set before the call: a reload that reports failure (a D-Bus
+			// timeout) may still have loaded the new unit.
+			reloadAttempted = true;
 			await systemd.daemonReload();
-			unitReloaded = true;
 			write(
 				releaseSharesTmpSafely(installed.manifest)
 					? 'Updated the service unit so terminals keep a working /tmp across restarts.'
@@ -600,10 +602,11 @@ async function upgradeRelease(
 					error,
 				);
 			});
-			// A reload that fails now matters only if the forward one loaded the
-			// new release's unit; otherwise systemd still holds the previous one.
+			// A reload that fails now matters only if the forward one may have
+			// loaded the new release's unit; otherwise systemd still holds the
+			// previous one.
 			await systemd.daemonReload().catch((error: unknown) => {
-				if (unitReloaded)
+				if (reloadAttempted)
 					throw leftStopped('reloading the service manager', error);
 			});
 		}

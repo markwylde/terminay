@@ -738,6 +738,26 @@ test('a rollback that cannot put the unit back leaves the service stopped', asyn
 	assert.doesNotMatch(result.reason, /No space left|\/home\/ada|EISDIR/u);
 });
 
+// @covers daemon-cli: Rollback never starts the previous version under the new unit
+test('a rollback whose reload fails after a failed forward reload leaves the service stopped', async () => {
+	const { error, calls, result } = await upgradeFailingAfterStop({
+		// A reload that reports failure (a D-Bus timeout) may still have loaded
+		// the new unit, so the restore reload must succeed before any start.
+		reload: async ({ calls }) => {
+			if (calls.includes('stop')) throw new Error('Connection timed out');
+		},
+	});
+
+	assert.ok(error instanceof UpgradeError, String(error));
+	const afterStop = calls.slice(calls.indexOf('stop'));
+	assert.ok(
+		!afterStop.some((call) => call.startsWith('start')),
+		`nothing may be started: ${calls.join(', ')}`,
+	);
+	assert.equal(result.outcome, 'failed');
+	assert.match(result.reason, /left stopped/u);
+});
+
 test('a source install has no channel to follow and says so', async () => {
 	await withMachine(
 		{
