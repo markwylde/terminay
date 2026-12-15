@@ -1958,8 +1958,12 @@
 }
 
 /* Chat: every message stands alone with its avatar, author and time, so a
- * run of replies from one author still reads as separate posts. */
+ * run of replies from one author still reads as separate posts. Its mark and
+ * the gap after it set the message column, which action groups and thread
+ * pins start on too. */
 .bots-tx--chat {
+	--bots-mark: 28px;
+	--bots-col-gap: 12px;
 	gap: 4px;
 }
 /* Rows reach the transcript's edges so your tint and the hover fill are full
@@ -1974,7 +1978,7 @@
 	/* Opaque, because the toolbar's tab overlaps the message above. */
 	--bots-row-fill: var(--tds-hover);
 	position: relative;
-	gap: 12px;
+	gap: var(--bots-col-gap);
 	padding: 8px var(--bots-row-inset);
 	margin: 0 calc(-1 * var(--bots-row-inset));
 	transition: background-color 120ms ease;
@@ -2010,7 +2014,6 @@
 /* A message's avatar and its header line share a centre: the line is as tall
  * as the avatar, or as a touch target where More sits on it. */
 .bots-tx--chat > .bots-msg {
-	--bots-mark: 28px;
 	--bots-head-h: var(--bots-mark);
 }
 .bots-tx--chat > .bots-msg > .bots-avatar,
@@ -2214,13 +2217,16 @@
 	color: var(--tds-second);
 }
 
-/* A bot's recorded Terminay actions (ADR-0134): compact rows under the
- * message text column, quieter than messages; a row opens what it did. */
+/* A bot's recorded Terminay actions (ADR-0134): compact rows on the message
+ * text column, quieter than messages; a row opens what it did. The group is
+ * padded like a message row, so it keeps Chat's rhythm and never rides into
+ * the row above. */
 .bots-actions {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	margin: -10px 0 0 34px;
+	margin: 0 0 0 calc(var(--bots-mark) + var(--bots-col-gap));
+	padding: 8px 0;
 	min-width: 0;
 	font-size: calc(12px * var(--content-zoom, 1));
 	line-height: 1.4;
@@ -2709,7 +2715,8 @@
 	height: var(--bots-pin-h);
 	/* Settled, it closes the transcript's gap and reads as part of its row. */
 	margin: -4px calc(-1 * var(--bots-row-inset)) 0;
-	padding: 0 var(--bots-row-inset) 0 calc(var(--bots-row-inset) + 40px);
+	padding: 0 var(--bots-row-inset) 0
+		calc(var(--bots-row-inset) + var(--bots-mark) + var(--bots-col-gap));
 }
 .bots-tx--chat > .bots-msg:has(+ .bots-pin) {
 	padding-bottom: 0;

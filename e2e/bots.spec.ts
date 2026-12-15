@@ -3473,6 +3473,136 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-message-log: Action rows in Chat
+	test('action rows under a message with a thread start on the message column and keep the chat rhythm, on a phone and on a desktop', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Spacer');
+		await settings(tab);
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		const toggle = tab.locator('[data-terminay-bot-terminay-mcp]');
+		await toggle.click();
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+		// A request whose execution acts in Terminay, then a reply in its thread.
+		await chat(tab);
+		await send(tab, 'set up terminay-actions');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
+		await expect(transcript.locator(':scope > .bots-msg')).toHaveCount(2, {
+			timeout: 60_000,
+		});
+		const group = transcript.locator(':scope > .bots-actions');
+		await expect(group.locator('[data-terminay-bot-action]')).toHaveCount(3, {
+			timeout: 30_000,
+		});
+		const userMessage = transcript.locator(':scope > .bots-msg--user').first();
+		await userMessage.hover();
+		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		const panelComposer = panel.locator('[data-terminay-bot-composer]');
+		await panelComposer.click();
+		await panelComposer.fill('Is it set up?');
+		await panelComposer.press('Enter');
+		await expect(
+			panel.locator('[data-terminay-bot-thread-count]'),
+		).toHaveAttribute('data-terminay-bot-thread-count', '2', {
+			timeout: 30_000,
+		});
+		await panelComposer.press('Escape');
+		await expect(panel).toHaveCount(0);
+		const bar = userMessage.locator('[data-terminay-bot-thread-replies]');
+		await expect(bar).toBeVisible();
+
+		/** The left edge of an element's own text, past its padding. */
+		const textLeft = (locator: Locator) =>
+			locator.evaluate((el) => {
+				const range = document.createRange();
+				range.selectNodeContents(el);
+				return range.getBoundingClientRect().left;
+			});
+		const measure = async () => {
+			// The group sits between the request and the bot's reply.
+			const next = transcript.locator(':scope > .bots-actions + .bots-msg');
+			const [row, actions, after, pill] = await Promise.all([
+				userMessage.boundingBox(),
+				group.boundingBox(),
+				next.boundingBox(),
+				bar.boundingBox(),
+			]);
+			const icons = await group
+				.locator('.bots-action__icon')
+				.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+			const contentTop = await group
+				.locator(':scope > *')
+				.first()
+				.evaluate((el) => el.getBoundingClientRect().top);
+			const chatGap = await transcript.evaluate((el) =>
+				Number.parseFloat(getComputedStyle(el).rowGap),
+			);
+			return {
+				body: await textLeft(userMessage.locator('.bots-msg__body--plain')),
+				more: await textLeft(group.locator('.bots-actions__more')),
+				icons,
+				chatGap,
+				gapAbove: actions!.y - (row!.y + row!.height),
+				gapBelow: after!.y - (actions!.y + actions!.height),
+				contentFromPill: contentTop - (pill!.y + pill!.height),
+			};
+		};
+		/** Measures and photographs the chat at its current width. */
+		const capture = async (label: string) => {
+			await group.scrollIntoViewIfNeeded();
+			const found = await measure();
+			console.log(`${label} action rows: ${JSON.stringify(found)}`);
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`bot-chat-action-rows-${label}.png`),
+				animations: 'disabled',
+			});
+			return found;
+		};
+		const check = (found: Awaited<ReturnType<typeof measure>>) => {
+			// Every action row, and Show earlier actions, starts where the text does.
+			expect(Math.abs(found.more - found.body)).toBeLessThanOrEqual(1);
+			for (const left of found.icons)
+				expect(Math.abs(left - found.body)).toBeLessThanOrEqual(1);
+			// The group is a row of its own: the chat's gap between rows above and
+			// below it, never tucked into the tinted request or its thread bar.
+			expect(Math.abs(found.gapAbove - found.chatGap)).toBeLessThanOrEqual(1);
+			expect(Math.abs(found.gapBelow - found.chatGap)).toBeLessThanOrEqual(1);
+			expect(found.contentFromPill).toBeGreaterThanOrEqual(16);
+		};
+
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		const sidebar = mainWindow.locator('[data-compact-sidebar-toggle="true"]');
+		if (
+			(await sidebar.count()) > 0 &&
+			(await sidebar.getAttribute('aria-pressed')) === 'true'
+		) {
+			await sidebar.click();
+			await expect(sidebar).toHaveAttribute('aria-pressed', 'false');
+		}
+		const phone = await capture('390');
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		const desktop = await capture('1280');
+		check(phone);
+		check(desktop);
+		// Expanded, the earliest row joins the others on the same line.
+		await group.locator('.bots-actions__more').click();
+		await expect(group.locator('[data-terminay-bot-action]')).toHaveCount(4);
+		const expandedIcons = await group
+			.locator('.bots-action__icon')
+			.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().left));
+		const body = await textLeft(userMessage.locator('.bots-msg__body--plain'));
+		for (const left of expandedIcons)
+			expect(Math.abs(left - body)).toBeLessThanOrEqual(1);
+	});
+
 	// @covers terminay-bots: Remembering rules
 	test('Remember rules records a standing rule as a Remembered row, keeps it in the memory index, and lists its sessions only under Remember', async ({
 		mainWindow,
