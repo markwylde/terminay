@@ -21,7 +21,7 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Lint, typecheck and the affected suites pass — verified by `npm run lint`, `npx tsc -p tsconfig.json --noEmit`, the design-system package's `npm test`, `scripts/ime-composition-keys.test.mjs`, `npm run test:bots-ui`, `scripts/command-bar-ime.test.mjs`, and `openspec validate --all` showing no new failures against `origin/main`
+- [x] 5.1 Lint, typecheck and the affected suites pass — verified by `npm run lint`, `npx tsc -p tsconfig.json --noEmit`, the design-system package's `npm test`, `scripts/ime-composition-keys.test.mjs`, `npm run test:bots-ui`, `scripts/command-bar-ime.test.mjs`, and `openspec validate --all` showing no new failures against `origin/main`
 - [ ] 5.2 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by reading them back from Gitea for the head SHA
 
 ## 6. Archive
