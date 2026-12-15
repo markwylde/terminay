@@ -152,6 +152,15 @@ export class BotTriggers {
 	private find(id: string): BotTrigger | undefined {
 		return this.store.triggers().find((t) => t.id === id);
 	}
+	/** The saved definition of a running trigger: the same bot's trigger with
+	 * the same generation, so its source is unchanged but its name, prompt and
+	 * gate are the ones last saved. */
+	private saved(t: BotTrigger): BotTrigger | undefined {
+		const saved = this.find(t.id);
+		return saved?.botId === t.botId && saved.generation === t.generation
+			? saved
+			: undefined;
+	}
 	private active(t: BotTrigger): boolean {
 		return (
 			!this.stopped && t.enabled && this.store.get(t.botId).enabled !== false
@@ -375,7 +384,8 @@ export class BotTriggers {
 		patch: Partial<import('@terminay/protocol').BotSourceHealth>,
 		report = true,
 	): void {
-		if (this.find(t.id)?.generation !== t.generation) return;
+		const saved = this.saved(t);
+		if (!saved) return;
 		let started: import('@terminay/protocol').BotSourceHealth | null = null;
 		this.observations.update(t, (c) => {
 			c.health = { ...c.health, ...patch, remembered: c.ids.length };
@@ -397,7 +407,7 @@ export class BotTriggers {
 				sessionId: null,
 				firingId: null,
 				triggerId: t.id,
-				triggerName: t.name,
+				triggerName: saved.name,
 				reason: health.error ?? 'The trigger condition check failed.',
 				cause: health.cause ?? null,
 			});
@@ -609,22 +619,27 @@ export class BotTriggers {
 		}
 	}
 	private async acceptObservation(
-		t: BotTrigger,
+		launched: BotTrigger,
 		value: Observation,
 		due: number,
 		origin: 'trigger' | 'run-now' = 'trigger',
 		recovery?: { after: number; through: number },
 	): Promise<PendingSourceEvent[]> {
-		if (!isObservation(t.condition)) return [];
-		const worker = this.workers.get(t.id);
+		if (!isObservation(launched.condition)) return [];
+		const worker = this.workers.get(launched.id);
 		// Redact bot credentials before durable diagnostics or selected payloads.
 		const safe = JSON.parse(
-			await this.service.redactMessage(t.botId, JSON.stringify(value)),
+			await this.service.redactMessage(launched.botId, JSON.stringify(value)),
 		) as Observation;
+		// Record the event from the definition saved now, not the one the worker
+		// was launched with: an edit that keeps the source keeps its worker
+		// running, and still applies to the next event.
+		const t = this.saved(launched);
 		if (
+			!t ||
+			!isObservation(t.condition) ||
 			worker?.controller.signal.aborted ||
 			(origin === 'trigger' && !this.current(t)) ||
-			this.find(t.id)?.generation !== t.generation ||
 			this.store.get(t.botId).enabled === false
 		)
 			throw new BotError('conflict', 'Stale or disabled source');

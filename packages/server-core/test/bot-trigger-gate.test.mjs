@@ -120,9 +120,15 @@ function runner() {
 		sources: {
 			protect: async (_b, _t, s) => s,
 			async run(_bot, src, options, observe) {
-				if (src.kind === 'files') {
-					state.fileObserve = observe;
-					await observe({ snapshot: {}, status: 'watching' });
+				if (src.kind === 'files' || src.kind === 'sse') {
+					state.launches = (state.launches ?? 0) + 1;
+					if (src.kind === 'sse') state.sseObserve = observe;
+					else state.fileObserve = observe;
+					await observe(
+						src.kind === 'sse'
+							? { status: 'connected' }
+							: { snapshot: {}, status: 'watching' },
+					);
 					await new Promise((resolve) => {
 						if (options.signal.aborted) resolve();
 						else
@@ -972,3 +978,113 @@ test('distinct gated firings retain ordinary concurrent queue admission', async 
 	assert.ok(r.triggers.firings(r.bot.id).every((f) => f.outcome === 'pending'));
 	assert.equal(r.fake.state.gateRuns.length, 2);
 });
+
+// An edit that keeps a continuous source's condition keeps its worker running;
+// the next event still has to use the prompt, name and gate just saved.
+const sse = { kind: 'sse', url: 'https://example.test/events' };
+const watch = { kind: 'files', path: '/home/bot/watch', debounceMs: 5000 };
+for (const [label, condition, emit] of [
+	[
+		'an SSE',
+		sse,
+		(r, n) => r.fake.state.sseObserve({ eventId: `e${n}`, data: `event ${n}` }),
+	],
+	[
+		'a file-watch',
+		watch,
+		(r, n) => r.fake.state.fileObserve({ snapshot: { 'notes.md': `v${n}` } }),
+	],
+]) {
+	const edited = async (t, before, after) => {
+		const r = await setup(t);
+		const trigger = r.triggers.create(r.bot.id, draft(before, condition));
+		await settle();
+		const launches = r.fake.state.launches;
+		r.triggers.update(r.bot.id, trigger.id, draft(after, condition));
+		await settle();
+		assert.equal(r.fake.state.launches, launches, 'the worker keeps running');
+		r.fake.state.gate = async () => ({ stdout: 'not today', exitCode: 0 });
+		await emit(r, 1);
+		await settle();
+		const firing = firingOf(r, trigger);
+		return {
+			name: firing.triggerName,
+			gateRuns: r.fake.state.gateRuns.map((g) => g.src.command),
+			reason: firing.reason,
+			prompts: r.turns.map((turn) => /(OLD|NEW) prompt/.exec(turn.text)?.[0]),
+		};
+	};
+	// @covers bot-triggers: Edits apply to a running source's next event
+	test(`editing ${label} trigger's name, prompt and gate applies to its next event without a restart`, async (t) => {
+		assert.deepEqual(
+			await edited(
+				t,
+				{ name: 'Old name', prompt: 'OLD prompt' },
+				{ name: 'New name', prompt: 'NEW prompt', gate: '/new.sh' },
+			),
+			{
+				name: 'New name',
+				gateRuns: [gateCommand('/new.sh')],
+				reason: 'gate: not today',
+				prompts: [],
+			},
+		);
+	});
+	// @covers bot-triggers: Edits apply to a running source's next event
+	test(`replacing ${label} trigger's gate keeps its position and the firing it already recorded`, async (t) => {
+		const r = await setup(t);
+		const trigger = r.triggers.create(
+			r.bot.id,
+			draft({ name: 'Old name', gate: '/old.sh' }, condition),
+		);
+		await settle();
+		const launches = r.fake.state.launches;
+		r.fake.state.gate = async (src) => ({
+			stdout: src.command === gateCommand('/old.sh') ? 'old' : 'new',
+			exitCode: 0,
+		});
+		await emit(r, 1);
+		await settle();
+		r.triggers.update(
+			r.bot.id,
+			trigger.id,
+			draft({ name: 'New name', gate: '/new.sh' }, condition),
+		);
+		await settle();
+		// The same event again: the source's cursor or baseline survived.
+		await emit(r, 1);
+		await settle();
+		await emit(r, 2);
+		await settle();
+		assert.equal(r.fake.state.launches, launches, 'the worker keeps running');
+		const firings = r.triggers
+			.firings(r.bot.id)
+			.filter((f) => f.triggerId === trigger.id)
+			.map((f) => ({ name: f.triggerName, reason: f.reason }))
+			.sort((a, b) => a.reason.localeCompare(b.reason));
+		assert.deepEqual(firings, [
+			{ name: 'New name', reason: 'gate: new' },
+			{ name: 'Old name', reason: 'gate: old' },
+		]);
+		assert.deepEqual(
+			r.fake.state.gateRuns.map((g) => g.src.command),
+			[gateCommand('/old.sh'), gateCommand('/new.sh')],
+		);
+	});
+	// @covers bot-triggers: Edits apply to a running source's next event
+	test(`removing ${label} trigger's gate stops it running on the next event without a restart`, async (t) => {
+		assert.deepEqual(
+			await edited(
+				t,
+				{ name: 'Old name', prompt: 'OLD prompt', gate: '/old.sh' },
+				{ name: 'New name', prompt: 'NEW prompt' },
+			),
+			{
+				name: 'New name',
+				gateRuns: [],
+				reason: null,
+				prompts: ['NEW prompt'],
+			},
+		);
+	});
+}
