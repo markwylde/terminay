@@ -1460,10 +1460,12 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 			});
 		});
 	// The rows animate in as the folders load; the baseline is where they
-	// come to rest, read the same twice in a row.
+	// come to rest, read the same twice half a second apart. Back-to-back
+	// readings can land in one frame and agree mid-move (run 33027).
 	let before = await place();
 	await expect
 		.poll(async () => {
+			await mainWindow.waitForTimeout(500);
 			const now = await place();
 			const settled = JSON.stringify(now) === JSON.stringify(before);
 			before = now;
