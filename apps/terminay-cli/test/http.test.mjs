@@ -357,36 +357,57 @@ test('caller headers other than a conditional byte range never reach the server'
 });
 
 // @covers daemon-cli: Download resume
-test('a resumed request keeps its range across a redirect and carries no token', async () => {
-	await withToken(async () => {
-		const seen = [];
-		const target = await startHttpsFixture((req, res) => {
-			seen.push({
-				range: req.headers.range,
-				ifRange: req.headers['if-range'],
-				authorization: req.headers.authorization,
+test('a resumed request keeps its range across a redirect and the token stays with GitHub', async () => {
+	await withToken(() =>
+		withGithubOnLoopback(async () => {
+			const seen = [];
+			const target = await startHttpsFixture((req, res) => {
+				seen.push({
+					hop: 'asset host',
+					range: req.headers.range,
+					ifRange: req.headers['if-range'],
+					authorization: req.headers.authorization,
+				});
+				res.writeHead(200, { 'content-length': 2 });
+				res.end('ok');
 			});
-			res.writeHead(200, { 'content-length': 2 });
-			res.end('ok');
-		});
-		const origin = await startHttpsFixture((_req, res) => {
-			res.writeHead(302, { location: `${target.origin}/asset` });
-			res.end();
-		});
-		try {
-			const response = await openStream(
-				`${origin.origin}/start`,
-				'*/*',
-				undefined,
-				{ range: 'bytes=10-', 'if-range': '"build-a"' },
-			);
-			response.resume();
-			assert.deepEqual(seen, [
-				{ range: 'bytes=10-', ifRange: '"build-a"', authorization: undefined },
-			]);
-		} finally {
-			await origin.close();
-			await target.close();
-		}
-	});
+			const github = await startHttpsFixture((req, res) => {
+				seen.push({
+					hop: 'github.com',
+					range: req.headers.range,
+					ifRange: req.headers['if-range'],
+					authorization: req.headers.authorization,
+				});
+				res.writeHead(302, { location: `${target.origin}/asset` });
+				res.end();
+			});
+			try {
+				const port = new URL(github.origin).port;
+				const response = await openStream(
+					`https://github.com:${port}/release/asset`,
+					'*/*',
+					undefined,
+					{ range: 'bytes=10-', 'if-range': '"build-a"' },
+				);
+				response.resume();
+				assert.deepEqual(seen, [
+					{
+						hop: 'github.com',
+						range: 'bytes=10-',
+						ifRange: '"build-a"',
+						authorization: `Bearer ${TOKEN}`,
+					},
+					{
+						hop: 'asset host',
+						range: 'bytes=10-',
+						ifRange: '"build-a"',
+						authorization: undefined,
+					},
+				]);
+			} finally {
+				await github.close();
+				await target.close();
+			}
+		}),
+	);
 });

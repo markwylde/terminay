@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, type WriteStream } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { openStream, request } from './http.js';
@@ -76,14 +78,35 @@ function parseContentRange(value: unknown): ContentRange | undefined {
 	return { start, end, total };
 }
 
+/**
+ * Passes at most `limit` bytes. Headers can be absent or lie, so the cap is
+ * enforced on the bytes themselves while they stream to disk.
+ */
+function capped(url: string, limit: number): Transform {
+	let seen = 0;
+	return new Transform({
+		transform(chunk: Buffer, _encoding, done) {
+			seen += chunk.length;
+			if (seen > limit)
+				done(new Error(`${url} sent more than the ${limit} bytes expected`));
+			else done(null, chunk);
+		},
+	});
+}
+
 async function discardPartial(target: string, validator: string) {
 	// The validator goes first: a partial file without one is never resumed,
 	// whereas a validator left beside other bytes would vouch for them.
-	await rm(validator, { force: true });
-	await rm(target, { force: true });
+	try {
+		await rm(validator, { force: true });
+	} finally {
+		await rm(target, { force: true });
+	}
 }
 
 async function recordedTag(validator: string): Promise<string | undefined> {
+	// The tag is short; a larger file is not one this client wrote.
+	if ((await sizeOf(validator)) > MAX_ENTITY_TAG_LENGTH) return undefined;
 	const recorded = await readFile(validator, 'utf8').catch(() => undefined);
 	return strongEntityTag(recorded);
 }
@@ -107,71 +130,96 @@ async function fetchInto(
 			? undefined
 			: { range: `bytes=${resumeFrom}-`, 'if-range': tag },
 	);
-	const status = response.statusCode ?? 0;
-
-	if (status === 416 && resumeFrom > 0 && mayRestart) {
-		// The partial file already reaches the asset's end, or past it: start
-		// over once rather than fail the operator's command.
-		response.resume();
-		await discardPartial(target, validator);
-		return fetchInto(url, target, validator, false);
+	// The socket can fail while the file system work below is awaited, before
+	// a pipeline listens: the error must reject this download, not crash the
+	// process past every cleanup.
+	response.on('error', () => undefined);
+	let sink: WriteStream | undefined;
+	try {
+		return await receive(response);
+	} catch (error) {
+		response.destroy();
+		sink?.destroy();
+		throw error;
 	}
 
-	if (status === 206) {
-		const range = parseContentRange(response.headers['content-range']);
-		const answeredTag = response.headers.etag;
-		const problem =
-			resumeFrom === 0
-				? 'answered a whole-asset request with a partial range'
-				: range === undefined
-					? 'answered a resumed request without a usable Content-Range'
-					: range.start !== resumeFrom || range.end + 1 !== range.total
-						? `answered bytes ${range.start}-${range.end}/${range.total} for a request from byte ${resumeFrom}`
-						: answeredTag !== undefined && answeredTag !== tag
-							? 'answered a resumed request for a different build'
-							: range.total > MAX_ASSET_BYTES
-								? `is larger than the ${MAX_ASSET_BYTES}-byte limit`
-								: undefined;
-		if (problem !== undefined || range === undefined) {
-			response.resume();
-			throw new Error(`downloading ${url} failed: the server ${problem}`);
+	async function receive(
+		response: IncomingMessage,
+	): Promise<number | undefined> {
+		const status = response.statusCode ?? 0;
+
+		if (status === 416 && resumeFrom > 0 && mayRestart) {
+			// The partial file already reaches the asset's end, or past it: start
+			// over once rather than fail the operator's command.
+			response.destroy();
+			await discardPartial(target, validator);
+			return fetchInto(url, target, validator, false);
 		}
-		await pipeline(response, createWriteStream(target, { flags: 'a' }));
-		return range.total;
-	}
 
-	if (status !== 200) {
-		response.resume();
-		throw new Error(`downloading ${url} failed with status ${status}`);
-	}
+		if (status === 206) {
+			const range = parseContentRange(response.headers['content-range']);
+			const answeredTag = response.headers.etag;
+			const problem =
+				resumeFrom === 0
+					? 'answered a whole-asset request with a partial range'
+					: range === undefined
+						? 'answered a resumed request without a usable Content-Range'
+						: range.start !== resumeFrom || range.end + 1 !== range.total
+							? `answered bytes ${range.start}-${range.end}/${range.total} for a request from byte ${resumeFrom}`
+							: answeredTag !== undefined && answeredTag !== tag
+								? 'answered a resumed request for a different build'
+								: range.total > MAX_ASSET_BYTES
+									? `offered an asset larger than the ${MAX_ASSET_BYTES}-byte limit`
+									: undefined;
+			if (problem !== undefined || range === undefined) {
+				response.resume();
+				throw new Error(`downloading ${url} failed: the server ${problem}`);
+			}
+			await pipeline(
+				response,
+				capped(url, range.end + 1 - range.start),
+				createWriteStream(target, { flags: 'a' }),
+			);
+			return range.total;
+		}
 
-	// A whole asset, whether or not a range was asked for.
-	const lengthHeader = response.headers['content-length'];
-	const declared =
-		lengthHeader === undefined ? undefined : Number(lengthHeader);
-	if (
-		declared !== undefined &&
-		Number.isFinite(declared) &&
-		declared > MAX_ASSET_BYTES
-	) {
-		response.resume();
-		throw new Error(
-			`refusing to download ${url}: it is larger than the ${MAX_ASSET_BYTES}-byte limit`,
-		);
+		if (status !== 200) {
+			response.resume();
+			throw new Error(`downloading ${url} failed with status ${status}`);
+		}
+
+		// A whole asset, whether or not a range was asked for.
+		const lengthHeader = response.headers['content-length'];
+		const declared =
+			lengthHeader === undefined ? undefined : Number(lengthHeader);
+		if (
+			declared !== undefined &&
+			Number.isFinite(declared) &&
+			declared > MAX_ASSET_BYTES
+		) {
+			response.resume();
+			throw new Error(
+				`refusing to download ${url}: it is larger than the ${MAX_ASSET_BYTES}-byte limit`,
+			);
+		}
+		// Order matters across a crash: the old validator goes, then the old bytes,
+		// and only then is the new build's tag recorded, so a validator on disk
+		// always describes the bytes beside it.
+		await rm(validator, { force: true });
+		sink = createWriteStream(target, { flags: 'w', mode: 0o600 });
+		await once(sink, 'open');
+		const fresh = strongEntityTag(response.headers.etag);
+		if (fresh !== undefined)
+			await writeFile(validator, fresh, { flag: 'w', mode: 0o600 });
+		const limit =
+			declared !== undefined && Number.isSafeInteger(declared) && declared >= 0
+				? declared
+				: MAX_ASSET_BYTES;
+		await pipeline(response, capped(url, limit), sink);
+		return declared !== undefined && Number.isSafeInteger(declared)
+			? declared
+			: undefined;
 	}
-	// Order matters across a crash: the old validator goes, then the old bytes,
-	// and only then is the new build's tag recorded, so a validator on disk
-	// always describes the bytes beside it.
-	await rm(validator, { force: true });
-	const sink = createWriteStream(target, { flags: 'w', mode: 0o600 });
-	await once(sink, 'open');
-	const fresh = strongEntityTag(response.headers.etag);
-	if (fresh !== undefined)
-		await writeFile(validator, fresh, { flag: 'w', mode: 0o600 });
-	await pipeline(response, sink);
-	return declared !== undefined && Number.isSafeInteger(declared)
-		? declared
-		: undefined;
 }
 
 export async function downloadAsset(
@@ -202,7 +250,8 @@ export async function downloadAsset(
 			bytes,
 		});
 	} catch (error) {
-		await discardPartial(target, validator);
+		// The download's own failure is the one the operator needs to see.
+		await discardPartial(target, validator).catch(() => undefined);
 		throw error;
 	}
 }

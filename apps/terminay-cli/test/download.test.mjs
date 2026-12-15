@@ -392,6 +392,53 @@ for (const [label, resumed, answer] of BAD_RANGE_ANSWERS) {
 	});
 }
 
+// @covers daemon-cli: Download resume
+test('a resumed request answered whole without a tag leaves no stale validator', async () => {
+	await withAsset(undefined, async (server, prefix) => {
+		await interruptDownload(server, prefix);
+		server.state.bytes = BUILD_B;
+		server.state.etag = undefined;
+		const asset = await downloadAsset(server.url, prefix);
+		assert.equal(asset.sha256, sha256(BUILD_B));
+		assert.deepEqual(await leftovers(prefix), ['archive.tar.gz.part']);
+	});
+});
+
+test('a resumed request that fails removes the partial file and its validator', async () => {
+	await withAsset(undefined, async (server, prefix) => {
+		await interruptDownload(server, prefix);
+		server.state.answer = (_request, response) => {
+			response.writeHead(503);
+			response.end();
+			return true;
+		};
+		await assert.rejects(
+			() => downloadAsset(server.url, prefix),
+			/status 503/u,
+		);
+		assert.deepEqual(await leftovers(prefix), []);
+	});
+});
+
+test('a partial answer longer than its Content-Range is cut off and discarded', async () => {
+	await withAsset(undefined, async (server, prefix) => {
+		await interruptDownload(server, prefix);
+		const body = Buffer.concat([BUILD_A.subarray(20_000), randomBytes(1024)]);
+		server.state.answer = partialAnswer(
+			{
+				etag: TAG_A,
+				'content-range': `bytes 20000-${BUILD_A.length - 1}/${BUILD_A.length}`,
+			},
+			body,
+		);
+		await assert.rejects(
+			() => downloadAsset(server.url, prefix),
+			/more than the/u,
+		);
+		assert.deepEqual(await leftovers(prefix), []);
+	});
+});
+
 test('a failed download leaves nothing behind', async () => {
 	await withAsset(undefined, async (server, prefix) => {
 		server.state.answer = (_request, response) => {

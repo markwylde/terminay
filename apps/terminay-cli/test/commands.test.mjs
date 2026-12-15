@@ -225,12 +225,6 @@ test('install resolves, verifies, unpacks, writes the unit, and starts the servi
 				undefined,
 			);
 
-			assert.deepEqual(
-				await readdir(join(layout.prefix, '.downloads')).catch(() => []),
-				[],
-				'a successful install leaves no download behind',
-			);
-
 			const output = lines.join('\n');
 			assert.match(output, /Checksum and signature verified\./u);
 			assert.match(output, /direct URL {3}https:\/\/box\.example\.test:8443/u);

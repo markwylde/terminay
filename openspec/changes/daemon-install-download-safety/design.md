@@ -34,6 +34,8 @@ Boundaries crossed:
 
 6. **Validator removed wherever the partial is.** Every discard path in `downloadAsset` (error, `416`, invalid tag) removes both files; `discardDownloads` removes the directory that holds them.
 
+7. **Bytes are capped while they stream, and the socket is watched from the first answer.** A counting transform stops a body at its declared length (or at the 512 MiB limit when none is declared), so a chunked or lying answer cannot fill the disk before the size check. An `error` listener is attached as soon as the answer arrives, so a socket that fails while the validator is being written rejects the download and its cleanup runs, instead of crashing the process past it.
+
 ## Risks / Trade-offs
 
 - [A server sends a strong ETag that changes for identical bytes, e.g. per CDN node] → the retry downloads the whole asset; correct, just slower.
