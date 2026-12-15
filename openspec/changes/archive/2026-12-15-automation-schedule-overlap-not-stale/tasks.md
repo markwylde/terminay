@@ -20,6 +20,6 @@
 
 ## 4. Pull request
 
-- [ ] 4.1 Commit, push the branch to `origin` (Gitea) and open the pull request with `tea`, body containing `Closes #1061`, the OpenSpec change name, and a Reproduction section with the before (failing) and after (passing) test output. Do not merge. Verify: `tea pr list --repo markwylde/terminay` shows the pull request.
-- [ ] 4.2 Wait for CI with `~/work/terminay-bin/pr-wait-ci.sh` and fix failures until every status is `success` or `skipped`. Verify: the final non-empty status list, read back from Gitea, is green.
+- [x] 4.1 Commit, push the branch to `origin` (Gitea) and open the pull request with `tea`, body containing `Closes #1061`, the OpenSpec change name, and a Reproduction section with the before (failing) and after (passing) test output. Do not merge. Verify: `tea pr list --repo markwylde/terminay` shows the pull request.
+- [x] 4.2 Wait for CI with `~/work/terminay-bin/pr-wait-ci.sh` and fix failures until every status is `success` or `skipped`. Verify: the final non-empty status list, read back from Gitea, is green.
 - [ ] 4.3 After the maintainer merges, archive the change in its own pull request on `issue-1061-archive-automation-schedule-overlap-not-stale` with `openspec archive automation-schedule-overlap-not-stale --skip-specs` (task 2.6 already synced the spec into `main`), left for the maintainer to merge. Verify: `openspec validate --all --archived` passes.
