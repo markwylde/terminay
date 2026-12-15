@@ -29,6 +29,7 @@ import {
 	sourceIcon,
 } from './BotTriggerEditor';
 import { shortAge } from './botsModel';
+import { useLiveReads } from './liveReads';
 import {
 	attentionOf,
 	describeCondition,
@@ -108,33 +109,38 @@ export function BotTriggersPanel({
 	// A narrow page shows triggers as cards, at most one of them open.
 	const [openCard, setOpenCard] = useState<string>();
 	const [allUpcoming, setAllUpcoming] = useState(false);
-	const load = useCallback(async () => {
-		try {
-			const from = Date.now();
-			const [list, history, next] = await Promise.all([
-				server.client.triggers(bot.id),
-				server.client.triggerFirings(bot.id),
-				server.client.upcomingTriggers(
-					bot.id,
-					from,
-					from + UPCOMING_DAYS * 86400000,
-					{ limit: 200 },
-				),
-			]);
+	// The three lists are one read, shown together.
+	const read = useCallback(() => {
+		const from = Date.now();
+		return Promise.all([
+			server.client.triggers(bot.id),
+			server.client.triggerFirings(bot.id),
+			server.client.upcomingTriggers(
+				bot.id,
+				from,
+				from + UPCOMING_DAYS * 86400000,
+				{ limit: 200 },
+			),
+		]);
+	}, [server.client, bot.id]);
+	// The server's revision moves on every change to any of its bots, many
+	// times a second while one streams: those re-read at most once a second,
+	// one read at a time, and an older read never replaces a newer one
+	// (ADR-0209). What the user does here reads at once.
+	const reread = useLiveReads(
+		read,
+		([list, history, next]) => {
 			setTriggers(list.triggers);
 			setFirings(history);
 			setUpcoming(next.firings);
 			setError(undefined);
-		} catch (e) {
-			setError(refusalText(e));
-		}
-	}, [server.client, bot.id]);
-	useEffect(() => {
-		void load();
-	}, [load, server.revision]);
+		},
+		(cause: unknown) => setError(refusalText(cause)),
+		server.revision,
+	);
 	const act = (work: Promise<unknown>) => {
 		setError(undefined);
-		void work.then(load).catch((e) => setError(refusalText(e)));
+		void work.then(reread).catch((e) => setError(refusalText(e)));
 	};
 	const last = useMemo(() => lastFirings(firings), [firings]);
 	const edit = (trigger: BotTrigger | 'new', kind?: TriggerKind) => {
@@ -670,7 +676,7 @@ export function BotTriggersPanel({
 							onShowSessions={onShowSessions}
 							onSaved={() => {
 								setEditing(undefined);
-								void load();
+								reread();
 							}}
 						/>
 					</div>

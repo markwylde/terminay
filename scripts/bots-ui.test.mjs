@@ -2209,6 +2209,133 @@ async function configure(tab, patch = {}) {
 	return page;
 }
 
+// While any bot streams, the server's revision moves several times a second.
+// Each move is a reason to re-read, not a reason to cancel the read (#1066).
+const streamRevision = (page, everyMs) =>
+	page.evaluate((ms) => {
+		window.__stream = setInterval(() => window.__harness.bump(), ms);
+	}, everyMs);
+const stopStream = (page) =>
+	page.evaluate(() => clearInterval(window.__stream)).catch(() => {});
+
+// @covers terminay-bots: Memories keeps up with streaming sessions
+test('Memories loads while a bot streams, and re-reads about once a second', async () => {
+	const page = await open(TAB());
+	try {
+		await botMenu(page, 'settings');
+		await streamRevision(page, 40);
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page
+			.locator('[data-terminay-bot-memory="deploy-notes.md"]')
+			.waitFor({ timeout: 2_000 });
+		const before = (await calls(page, 'memories')).length;
+		await page.waitForTimeout(2_000);
+		const during = (await calls(page, 'memories')).length - before;
+		assert.ok(
+			during >= 1 && during <= 3,
+			`re-read ${during} times in two streaming seconds`,
+		);
+	} finally {
+		await stopStream(page);
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: Memories keeps up with streaming sessions
+test('Memories reads at once after a save while a bot streams', async () => {
+	const page = await open(TAB());
+	try {
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory="deploy-notes.md"]').click();
+		await page.locator('[data-terminay-bot-memory-text]').waitFor();
+		await streamRevision(page, 40);
+		// A server change starts the once-a-second wait.
+		await page.waitForTimeout(150);
+		const before = (await calls(page, 'memories')).length;
+		await page
+			.locator('[data-terminay-bot-memory-text]')
+			.fill('# Deploy notes\n\nUse canaries.');
+		await page.locator('[data-terminay-bot-memory-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'writeMemory'),
+		);
+		// Read for the save, not at the end of the second.
+		await page.waitForFunction(
+			(n) => window.__calls.filter((c) => c.op === 'memories').length > n,
+			before,
+			{ timeout: 250 },
+		);
+		assert.ok(
+			await page.locator('[data-terminay-bot-memory-text]').isVisible(),
+			'the saved memory stays open',
+		);
+	} finally {
+		await stopStream(page);
+		await page.close();
+	}
+});
+
+// @covers bot-triggers: Triggers tab keeps up with streaming sessions
+test('Triggers re-reads about once a second while a bot streams, not three lists per move', async () => {
+	const page = await configure('triggers');
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr1"]');
+		await row.waitFor();
+		await page.waitForTimeout(1_100);
+		const OPS = ['triggers', 'triggerFirings', 'upcomingTriggers'];
+		const count = async () =>
+			Promise.all(OPS.map(async (op) => (await calls(page, op)).length));
+		const before = await count();
+		// Ten moves, 30 ms apart.
+		await page.evaluate(async () => {
+			for (let i = 0; i < 10; i++) {
+				window.__harness.bump();
+				await new Promise((resolve) => setTimeout(resolve, 30));
+			}
+		});
+		await page.waitForTimeout(1_300);
+		const reads = (await count()).map((n, i) => n - before[i]);
+		for (const [i, n] of reads.entries())
+			assert.ok(
+				n >= 1 && n <= 2,
+				`${OPS[i]} read ${n} times for ten moves in 300 ms`,
+			);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-triggers: Triggers tab keeps up with streaming sessions
+test('Triggers never lets a slow read for an older change replace the read after Run now', async () => {
+	const page = await configure('triggers');
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr1"]');
+		await row.waitFor();
+		// A slow read for a server change is still out when Run now reads
+		// again; the slow read answers last.
+		await page.waitForTimeout(1_100);
+		await page.evaluate(() => {
+			window.__triggerReplies = [
+				{ delayMs: 600, name: 'Older answer' },
+				{ delayMs: 0, name: 'Newer answer' },
+			];
+			window.__harness.bump();
+		});
+		await page.waitForFunction(() => window.__triggerReplies.length === 1);
+		await row.getByRole('button', { name: 'Run now', exact: true }).click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'runTrigger'),
+		);
+		await page.waitForTimeout(1_500);
+		const text = await row.innerText();
+		assert.match(text, /Newer answer/);
+		assert.doesNotMatch(text, /Older answer/);
+	} finally {
+		await page.close();
+	}
+});
+
 // @covers terminay-bots: Memories
 test('Memories lists, pins and edits memories', async () => {
 	const page = await configure('memories');
