@@ -8607,12 +8607,12 @@ const IME_KEY_CODES = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
 
 /**
  * Sends one keydown to whatever has focus (focusing `field` first while it is
- * there), and says whether a handler prevented its default action.
+ * there, unless `refocus` is false), and says whether a handler prevented its default action.
  * `keyCode` is read-only on a constructed event, so it is defined on the
  * instance.
  */
-async function imeKey(field, name, { isComposing = false, keyCode } = {}) {
-	if ((await field.count()) > 0) await field.focus();
+async function imeKey(field, name, { isComposing = false, keyCode, refocus = true } = {}) {
+	if (refocus && (await field.count()) > 0) await field.focus();
 	return field.page().evaluate(
 		({ name, isComposing, keyCode }) => {
 			const event = new KeyboardEvent('keydown', {
@@ -8637,8 +8637,10 @@ async function imeKey(field, name, { isComposing = false, keyCode } = {}) {
  */
 async function composing(field, name) {
 	const prevented = [];
+	// Sent to whatever has focus without moving it back, so a key that took
+	// focus away shows in the test's own focus check.
 	for (const signal of [{ isComposing: true }, { keyCode: 229 }])
-		prevented.push(await imeKey(field, name, signal));
+		prevented.push(await imeKey(field, name, { ...signal, refocus: false }));
 	// Long enough for a save or close that was going to happen to have done so.
 	await field.page().waitForTimeout(200);
 	return prevented;
@@ -8659,6 +8661,7 @@ test('the trigger editor neither saves nor hides on keys that end a composition'
 			.fill('Check tickets');
 		await pick(editor, 'Source', 'every');
 		await editor.locator('[data-terminay-bot-trigger-field="every"]').fill('5');
+		await name.focus();
 		const prevented = [
 			...(await composing(name, 'Enter')),
 			...(await composing(name, 'Escape')),
@@ -8666,15 +8669,22 @@ test('the trigger editor neither saves nor hides on keys that end a composition'
 		assert.deepEqual(
 			{
 				saves: (await calls(page, 'createTrigger')).length,
-				open: await editor.count(),
+				shown: await editor.isVisible(),
 				prevented,
 			},
-			{ saves: 0, open: 1, prevented: [...UNTOUCHED, ...UNTOUCHED] },
+			{ saves: 0, shown: true, prevented: [...UNTOUCHED, ...UNTOUCHED] },
 		);
 		await imeKey(name, 'Enter');
 		await page.waitForFunction(() =>
 			window.__calls.some((c) => c.op === 'createTrigger'),
 		);
+		// Outside composition, Escape hides the editor.
+		await page.locator('[data-terminay-bot-trigger-new]').click();
+		await imeKey(
+			page.locator('[data-terminay-bot-trigger-field="name"]'),
+			'Escape',
+		);
+		await editor.waitFor({ state: 'hidden' });
 	} finally {
 		await page.close();
 	}

@@ -14,7 +14,7 @@ Someone typing Japanese, Chinese or Korean presses Enter to commit an input meth
   - **Bookmark dialog:** Escape closes it.
   - **New bot dialog:** Escape closes it.
   - **Bot thread panel:** Escape closes the thread.
-  - **Design system:** `Search`'s Escape clears it, and a searchable `Choice`'s search box picks on Enter, clears on Escape and moves into the list on ArrowDown.
+  - **Design system:** `Search`'s Escape clears it, a searchable `Choice`'s search box picks on Enter, clears on Escape and moves into the list on ArrowDown, and `Popup` closes on Escape. `Search` and `Popup` also keep a composing key from their callers' `onKeyDown` and the layers behind them.
 - The places that already check use the helper, so they also recognise the 229-only signal: the Command Bar, the window listener in `WorkspaceStatusBar` that refreshes terminal folders after Enter, the root folder browser, the bot composer, and the design system's `Composer`.
 - Once the composition has ended, each key acts as it does today.
 - Other renderer fields that act on Enter or Escape are out of scope and left for a follow-up. They include the terminal note and find bar, Settings fields, the recordings window, Forge views, in-page window dismissal and `App.tsx` dialogs.
@@ -31,7 +31,7 @@ None.
 
 ## Impact
 
-- Renderer and design system only: the `src/workspace/` handlers above, `packages/design-system/src/fields.tsx` and `content.tsx`, and the new helper. No host, preload, server or protocol change.
+- Renderer and design system only: the `src/workspace/` handlers above, `packages/design-system/src/fields.tsx`, `overlays.tsx` and `content.tsx`, and the new helper. No host, preload, server or protocol change.
 - Tests:
   - A new Chromium suite, `scripts/ime-composition-keys.test.mjs`, with its harness, covers the automation editor, start chooser, folder picker and the design system's searchable fields. It runs in `test:scripts:browser`, the CI job with Chromium.
   - New tests in `scripts/bots-ui.test.mjs` cover the bot fields.

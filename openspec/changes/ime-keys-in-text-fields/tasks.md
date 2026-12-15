@@ -10,7 +10,7 @@
 
 - [x] 3.1 Return early on a composing key in `AutomationEditor`, `BotTriggerEditor`, the `ProjectStartChooser` recent search and its `moveFocus` arrows, the `CompactSwitcher` `FolderPicker` (Enter and arrows), `BotChat`'s message-edit Escape, `BotBookmarkDialog`, `NewBotDialog` and `BotThreadPanel` — verified by the tests from 1.1 passing, their non-composing halves included
 - [x] 3.2 Return early on a composing key in the adjacent Escape paths: `BotTriggersPanel`'s window listener and `CompactEdgeDrawer`'s capture listener — verified by composing-Escape tests for the trigger editor and the folder picker inside the drawer
-- [x] 3.3 Design system: `Search`'s Escape and the searchable `Choice` search box's Enter, Escape and ArrowDown leave composing keys alone; `Composer` uses the helper — verified by composing tests for `Search` and a searchable `Choice` in `scripts/ime-composition-keys.test.mjs`
+- [x] 3.3 Design system: `Search`'s Escape, the searchable `Choice` search box's Enter, Escape and ArrowDown, and `Popup`'s Escape leave composing keys alone. `Search` and `Popup` check before their caller's `onKeyDown` and stop a composing key there without preventing its default. `Composer` uses the helper — verified by composing tests for `Search` (with a caller's handler and a layer behind) and a searchable `Choice` in `scripts/ime-composition-keys.test.mjs`
 - [x] 3.4 Move the existing checks in `CommandBar`, `WorkspaceStatusBar`, `RootFolderBrowser` and `BotComposer` to `isImeComposing`, keeping the Command Bar's propagation stop — verified by `scripts/command-bar-ime.test.mjs` and a 229-only Enter added to the bot composer's composing-Enter test in `scripts/bots-ui.test.mjs`
 
 ## 4. Tests

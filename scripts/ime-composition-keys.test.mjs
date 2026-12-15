@@ -55,12 +55,12 @@ const KEY_CODES = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38 };
 
 /**
  * Sends one keydown to whatever has focus (focusing `field` first while it is
- * there), and says whether a handler prevented its default action.
+ * there, unless `refocus` is false), and says whether a handler prevented its default action.
  * `keyCode` is read-only on a constructed event, so it is defined on the
  * instance.
  */
-async function key(field, name, { isComposing = false, keyCode } = {}) {
-	if ((await field.count()) > 0) await field.focus();
+async function key(field, name, { isComposing = false, keyCode, refocus = true } = {}) {
+	if (refocus && (await field.count()) > 0) await field.focus();
 	return field.page().evaluate(
 		({ name, isComposing, keyCode }) => {
 			const event = new KeyboardEvent('keydown', {
@@ -86,8 +86,10 @@ async function key(field, name, { isComposing = false, keyCode } = {}) {
  */
 async function composing(field, name) {
 	const prevented = [];
+	// Sent to whatever has focus without moving it back, so a key that took
+	// focus away shows in the test's own focus check.
 	for (const signal of [{ isComposing: true }, { keyCode: 229 }])
-		prevented.push(await key(field, name, signal));
+		prevented.push(await key(field, name, { ...signal, refocus: false }));
 	// Long enough for a save or close that was going to happen to have done so.
 	await field.page().waitForTimeout(200);
 	return prevented;
@@ -149,6 +151,12 @@ test('the start chooser search leaves composing Enter, Escape and arrows to the 
 		await key(search, 'Enter');
 		await page.waitForFunction(() => window.__events.length > 0);
 		assert.deepEqual(await events(page), ['open:/work/beta']);
+		// Outside composition, ArrowDown moves on to the recent folders.
+		await key(search, 'ArrowDown');
+		assert.equal(
+			await search.evaluate((el) => el === document.activeElement),
+			false,
+		);
 	} finally {
 		await page.close();
 	}
@@ -188,7 +196,7 @@ test('the compact folder picker in its drawer neither chooses, moves nor closes 
 });
 
 // @covers settings-shortcuts-and-desktop-integration: Text fields leave Enter and Escape to IME composition
-test('a design system search keeps its text on a composing Escape', async () => {
+test('a design system search keeps its text on a composing Escape, and passes it to no one', async () => {
 	const page = await open('search');
 	try {
 		const search = page.getByRole('searchbox', { name: 'Search folders' });
@@ -198,11 +206,19 @@ test('a design system search keeps its text on a composing Escape', async () => 
 			{ events: await events(page), text: await search.inputValue() },
 			{ events: [], text: 'ドキュメント' },
 		);
+		// Outside composition, Escape with text clears it and goes no further.
 		await key(search, 'Escape');
 		assert.deepEqual(
 			{ events: await events(page), text: await search.inputValue() },
 			{ events: ['clear'], text: '' },
 		);
+		// An empty search hands Escape to its caller and the layers behind.
+		await key(search, 'Escape');
+		assert.deepEqual(await events(page), [
+			'clear',
+			'caller:Escape',
+			'behind:Escape',
+		]);
 	} finally {
 		await page.close();
 	}
@@ -241,6 +257,16 @@ test('a searchable choice leaves composing Enter, Escape and ArrowDown to the IM
 				focused: true,
 			},
 		);
+		// Outside composition, ArrowDown moves into the list, Escape clears
+		// what was typed, and Enter picks the first match.
+		await key(search, 'ArrowDown');
+		assert.equal(
+			await page.evaluate(() => document.activeElement?.getAttribute('role')),
+			'option',
+		);
+		await key(search, 'Escape');
+		assert.equal(await search.inputValue(), '');
+		await search.fill('gr');
 		await key(search, 'Enter');
 		assert.deepEqual(await events(page), ['pick:green']);
 	} finally {

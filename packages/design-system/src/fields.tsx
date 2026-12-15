@@ -524,7 +524,13 @@ export function Search({ label, hint, value, onChange, count, onKeyDown, inputRe
 				{...data}
 				onChange={(event) => onChange(event.target.value)}
 				onKeyDown={(event) => {
-					if (event.key === 'Escape' && value && !isImeComposing(event)) {
+					// An input method composing here owns its keys: its Escape cancels
+					// the conversion. Neither the caller nor anything behind sees them.
+					if (isImeComposing(event)) {
+						event.stopPropagation();
+						return;
+					}
+					if (event.key === 'Escape' && value) {
 						event.preventDefault();
 						event.stopPropagation();
 						onChange('');

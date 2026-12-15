@@ -53,9 +53,16 @@ function SearchScenario() {
 				if (next === '') record('clear');
 				setValue(next);
 			}}
+			// A caller's own keys, such as Escape closing the search when empty.
+			onKeyDown={(event) => record(`caller:${event.key}`)}
 		/>
 	);
 }
+
+// A layer behind the search, such as a dialog that closes on Escape.
+window.addEventListener('keydown', (event) => {
+	if (window.__scenario === 'search') record(`behind:${event.key}`);
+});
 
 function Scenario({ name }: Readonly<{ name: string }>) {
 	switch (name) {

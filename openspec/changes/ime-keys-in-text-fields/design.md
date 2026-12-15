@@ -71,9 +71,14 @@ The predicate returns early. It does not call `preventDefault()`, so the browser
 
 A composing key passes through every listener on its path: window capture, the field, React handlers up the tree, window bubble. Each listener in a listed flow that acts on Enter, Escape or an arrow returns on a composing key. Where a handler is one condition (`AutomationEditor`, `BotTriggerEditor`, `BotThreadPanel`), the check sits next to `event.key`.
 
-The capturing listeners matter most. `CompactEdgeDrawer` and `BotBookmarkDialog` take Escape at the window before the field sees it. Both call `stopPropagation()`. If they stopped a composing key, the IME would still get its default action, but nothing would know the composition was cancelled. So they let a composing key pass untouched.
+The capturing listeners matter most. `CompactEdgeDrawer`, `BotBookmarkDialog` and `Popup`'s document listener take Escape before the field sees it, and each stops it there. A capture listener cannot know the field will want the key, so these let a composing key pass untouched.
 
-- *Alternative: stop a composing key at each dialog's root in the bubble phase, so no layer behind sees it.* That only shields bubble listeners. The window capture listeners above run first anyway, and the listed layers behind each dialog ask the helper themselves. A test opens the bookmark dialog over a thread and checks that a composing Escape closes neither.
+### The design system's own fields keep a composing key to themselves
+
+`Search` and `Popup` hand their keys on to a caller's `onKeyDown`. A caller may close its search or popup on Escape. `Search`, for example, hands on Escape once its text is empty, and the bots, dashboard and Forge searches close on it. So `Search` and `Popup` check for composition before the caller's handler runs. On a composing key they call `stopPropagation()`, without `preventDefault()`, and return. Neither the caller nor a layer behind, such as an in-page window that closes on Escape, sees it, and the IME still gets its default action.
+
+- *Alternative: guard every caller instead.* There are many callers, and most are outside this change's flows. Stopping the key at the shared field covers them all with one check.
+- *Alternative: stop a composing key at every app dialog's root.* The app handlers in scope ask the helper themselves. A test opens the bookmark dialog over a thread and checks that a composing Escape closes neither.
 
 ### The folder picker and start chooser leave the arrows alone
 

@@ -439,7 +439,10 @@ export function BotComposer({
 		!attachError &&
 		!dragging;
 	const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (picking && !isImeComposing(event)) {
+		// While an input method composes, its keys (Enter, Escape, the arrows,
+		// Backspace within the candidate) are its own.
+		if (isImeComposing(event)) return;
+		if (picking) {
 			const move =
 				event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
 			if (move) {
@@ -477,11 +480,7 @@ export function BotComposer({
 				return;
 			}
 		}
-		if (
-			event.key === 'Enter' &&
-			!event.shiftKey &&
-			!isImeComposing(event)
-		) {
+		if (event.key === 'Enter' && !event.shiftKey) {
 			event.preventDefault();
 			send();
 		}

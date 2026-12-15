@@ -1056,7 +1056,6 @@ function ServersPanel({
  * folders above the list of those that match. It is mounted only while
  * expanded, so the filter starts empty each time it opens.
  */
-/** The launcher dropup's folder picker: a filter over the project's folders. */
 export function FolderPicker({
 	folders,
 	listId,

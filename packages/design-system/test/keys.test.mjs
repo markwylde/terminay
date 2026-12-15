@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isImeComposing } from '../dist/keys.js';
+import { isImeComposing } from '../dist/index.js';
 
 test('a keydown marked as composing belongs to the IME, whatever its key code', () => {
 	assert.equal(isImeComposing({ isComposing: true, keyCode: 13 }), true);

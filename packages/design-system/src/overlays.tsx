@@ -91,7 +91,7 @@ export function Popup({
 		if (!open) return;
 		const doc = anchor?.current?.ownerDocument ?? document;
 		const onKey = (event: globalThis.KeyboardEvent) => {
-			if (event.key !== 'Escape' || event.defaultPrevented) return;
+			if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
 			const target = event.target instanceof Element ? event.target : null;
 			// Keys inside the popup are its own handler's. Focus left elsewhere in
 			// the layer, such as on the box of a choice in a dialog, is not: the
@@ -219,13 +219,14 @@ export function Popup({
 	if (!open || !host) return null;
 
 	const keys = (event: KeyboardEvent) => {
-		onKeyDown?.(event);
 		// An input method composing in the popup's own field owns its keys: its
-		// Escape cancels the conversion, not the popup. Nothing behind sees them.
+		// Escape cancels the conversion, not the popup. Neither the caller nor
+		// anything behind sees them.
 		if (isImeComposing(event)) {
 			event.stopPropagation();
 			return;
 		}
+		onKeyDown?.(event);
 		const chord = event.ctrlKey || event.metaKey || event.altKey;
 		if (!event.defaultPrevented && kind === 'panel' && event.key === 'Tab' && !chord) {
 			cycleTab(event);
