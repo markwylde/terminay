@@ -9,6 +9,7 @@ import {
 	useState,
 } from 'react';
 import { Button } from './buttons.tsx';
+import { isImeComposing } from './keys.ts';
 import { usePageWide } from './page.tsx';
 import { Row } from './rows.tsx';
 
@@ -112,7 +113,7 @@ export function Composer({ label, value, onChange, onSend, extras, send = 'Send'
 				value={value}
 				onChange={(event) => onChange(event.target.value)}
 				onKeyDown={(event) => {
-					if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+					if (event.key !== 'Enter' || event.shiftKey || isImeComposing(event)) return;
 					event.preventDefault();
 					onSend();
 				}}

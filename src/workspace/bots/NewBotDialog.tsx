@@ -4,14 +4,15 @@
  */
 
 import {
-	DialogActions,
 	Banner,
 	Button,
 	Choice,
 	Dark,
+	DialogActions,
 	Field,
 	Form,
 	IconButton,
+	isImeComposing,
 } from '@terminay/design-system';
 import type { BotAvatarStyle } from '@terminay/protocol';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -58,7 +59,7 @@ export function NewBotDialog({
 	}, [agents, agentId]);
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') onClose();
+			if (event.key === 'Escape' && !isImeComposing(event)) onClose();
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);

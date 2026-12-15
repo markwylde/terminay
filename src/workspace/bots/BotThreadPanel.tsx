@@ -5,7 +5,7 @@
  * survive live updates.
  */
 import type { BotIoTransport, BotMessagesClient } from '@terminay/client-core';
-import { IconButton, PageHeader } from '@terminay/design-system';
+import { IconButton, isImeComposing, PageHeader } from '@terminay/design-system';
 import type { BotMessage, BotProfile } from '@terminay/protocol';
 import {
 	type ReactNode,
@@ -469,7 +469,12 @@ export function BotThreadPanel({
 				separatorFocused.current = false;
 			}}
 			onKeyDown={(event) => {
-				if (event.key !== 'Escape' || event.defaultPrevented || escapeDisabled)
+				if (
+					event.key !== 'Escape' ||
+					isImeComposing(event) ||
+					event.defaultPrevented ||
+					escapeDisabled
+				)
 					return;
 				event.preventDefault();
 				onClose();

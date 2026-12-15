@@ -1,4 +1,4 @@
-import { Dark, formatSize, IconButton, Popup } from '@terminay/design-system';
+import { Dark, formatSize, IconButton, isImeComposing, Popup } from '@terminay/design-system';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { Folder, GitBranch, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
@@ -581,7 +581,7 @@ export function useFocusedTerminalStatus({
 			timers.clear();
 		};
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== 'Enter' || event.isComposing) return;
+			if (event.key !== 'Enter' || isImeComposing(event)) return;
 			clearTimers();
 			for (const delay of CWD_SETTLE_DELAYS_MS) {
 				const timer = window.setTimeout(() => {

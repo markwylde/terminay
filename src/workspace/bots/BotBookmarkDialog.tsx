@@ -1,4 +1,4 @@
-import { Button, Dark, DialogActions, Field } from '@terminay/design-system';
+import { Button, Dark, DialogActions, Field, isImeComposing } from '@terminay/design-system';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -38,7 +38,8 @@ export function BotBookmarkDialog({
 	saving.current = busy;
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
+			// An input method's Escape cancels its conversion, not the dialog.
+			if (event.key !== 'Escape' || isImeComposing(event)) return;
 			event.stopPropagation();
 			event.preventDefault();
 			if (!saving.current) cancel.current();

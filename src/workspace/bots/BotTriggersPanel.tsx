@@ -6,11 +6,12 @@ import {
 	EmptyState,
 	Form,
 	formatWhen,
+	isImeComposing,
 	MenuButton,
 	Placeholder,
 	Row,
-	STATUSES,
 	Status,
+	STATUSES,
 	type StatusName,
 } from '@terminay/design-system';
 import type {
@@ -154,7 +155,11 @@ export function BotTriggersPanel({
 	useEffect(() => {
 		if (!showEditor) return;
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === 'Escape' && !event.defaultPrevented)
+			if (
+				event.key === 'Escape' &&
+				!event.defaultPrevented &&
+				!isImeComposing(event)
+			)
 				setEditorHidden(true);
 		};
 		window.addEventListener('keydown', onKey);
