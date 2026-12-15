@@ -374,32 +374,39 @@ export class AutomationExecutor implements AutomationRunController {
 		if (!launchesRunTerminal(automation.action))
 			throw new TypeError('not a run-terminal automation');
 		const action = automation.action;
+		const subjectSessionId =
+			request.subject?.kind === 'terminal' ? request.subject.sessionId : undefined;
+		// Arm the loop guard and record the run before the first await, as
+		// startSubjectAction does: a burst of triggers for one subject must not
+		// all pass the check in fire(), and a suppressed event belongs to the
+		// run that armed the guard.
+		if (subjectSessionId !== undefined) this.guard(automation, subjectSessionId);
+		const run = await this.begin(request, slot);
+		if (this.disposed) return this.completeStopping(run);
 		const home = await (
 			this.options.homeDirectory ?? nodeTerminalLaunchPathAuthority.homeDirectory
 		)();
 		if (home === null)
-			return this.finishImmediately(
-				request,
-				'failed',
-				'a safe home folder could not be resolved on this server',
-				undefined,
-				slot,
-			);
+			return this.complete(run, {
+				outcome: 'failed',
+				reason: 'a safe home folder could not be resolved on this server',
+			});
 		let spaceId: string;
 		try {
 			spaceId = this.options.workspaceOperations.ensureAutomationSpace(home);
 		} catch {
-			return this.skip(
-				request,
-				'executorUnavailable',
-				'the automation terminal space is unavailable',
-				slot,
-			);
+			return this.complete(run, {
+				outcome: 'skipped',
+				skipReason: 'executorUnavailable',
+				reason: 'the automation terminal space is unavailable',
+			});
 		}
-		if (this.automationSpaceFull()) return this.skipSpaceFull(request, slot);
-
-		const run = await this.begin(request, slot);
-		if (this.disposed) return this.completeStopping(run);
+		if (this.automationSpaceFull())
+			return this.complete(run, {
+				outcome: 'skipped',
+				skipReason: 'automationSpaceFull',
+				reason: `the automation space already holds ${AUTOMATION_SPACE_TERMINAL_LIMIT} live terminals`,
+			});
 		const identity = this.options.terminal.allocateIdentity(spaceId);
 		const sessionId = identity.sessionId;
 		let exited: Promise<Extract<TerminalEvent, { type: 'exit' }>>;
@@ -980,11 +987,10 @@ export class AutomationExecutor implements AutomationRunController {
 				? {}
 				: { skipReason: result.skipReason }),
 		});
-		// The run log keeps the suppression count it may have gained meanwhile.
-		const current = this.options.runLog.get(run.entry.runId) ?? run.entry;
+		// The run log itself keeps the suppression count it may have gained
+		// meanwhile, so this write never removes one recorded in the meantime.
 		run.entry = await this.options.runLog.record({
 			...run.entry,
-			suppressedEvents: current.suppressedEvents,
 			status: 'finished',
 			...result,
 			...(result.reason === undefined
