@@ -1,5 +1,5 @@
 import type { BrowseRootFoldersResult } from '@terminay/client-core';
-import { Button, DialogActions } from '@terminay/design-system';
+import { Button, DialogActions, isImeComposing } from '@terminay/design-system';
 import { Folder, FolderOpen } from 'lucide-react';
 import {
 	type JSX,
@@ -473,7 +473,7 @@ export function RootFolderBrowserView({
 						onTypedPathChange(event.target.value);
 					}}
 					onKeyDown={(event) => {
-						if (event.nativeEvent.isComposing) return;
+						if (isImeComposing(event)) return;
 						onKey(event);
 					}}
 					onSelect={measure}

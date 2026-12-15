@@ -1,3 +1,4 @@
+import { isImeComposing } from '@terminay/design-system';
 import {
 	type HTMLAttributes,
 	type ReactNode,
@@ -80,7 +81,8 @@ export function CompactEdgeDrawer({
 	// workspace, so it takes the key before anything behind it.
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
+			// An input method's Escape cancels its conversion, in the field.
+			if (event.key !== 'Escape' || isImeComposing(event)) return;
 			if (enabledRef.current !== undefined && !enabledRef.current()) return;
 			event.stopPropagation();
 			escapeRef.current();
