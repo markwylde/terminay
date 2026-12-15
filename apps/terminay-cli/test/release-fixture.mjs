@@ -74,10 +74,12 @@ export async function startReleaseFixture(options) {
 			{ env: { ...process.env, ...keyEnv } },
 		);
 		assets.set(`${release.tag}/${name}`, bytes);
-		assets.set(
-			`${release.tag}/${name}.sha256`,
-			await readFile(`${fixture.archivePath}.sha256`),
-		);
+		// A release whose checksum sidecar was never uploaded.
+		if (release.withoutSidecar !== true)
+			assets.set(
+				`${release.tag}/${name}.sha256`,
+				await readFile(`${fixture.archivePath}.sha256`),
+			);
 		assets.set(
 			`${release.tag}/${name}.sig`,
 			await readFile(`${fixture.archivePath}.sig`),

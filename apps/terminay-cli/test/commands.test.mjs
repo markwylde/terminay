@@ -311,6 +311,44 @@ test('an archive that fails verification is deleted from disk', async () => {
 });
 
 // @covers daemon-cli: Download cleanup
+test('an archive whose checksum sidecar cannot be fetched is deleted from disk', async () => {
+	await withMachine(
+		{
+			releases: [
+				{
+					tag: 'v4.1.1',
+					version: '4.1.1',
+					revision: 'a'.repeat(40),
+					latest: true,
+					withoutSidecar: true,
+				},
+			],
+		},
+		async ({ layout, installDependencies }) => {
+			await assert.rejects(
+				() =>
+					runInstall(
+						undefined,
+						{
+							...OPTIONS,
+							scope: 'user',
+							directOrigin: 'https://box.example.test:8443',
+						},
+						installDependencies,
+					),
+				/status 404/u,
+			);
+			assert.deepEqual(await installedVersions(layout), []);
+			assert.deepEqual(
+				await readdir(join(layout.prefix, '.downloads')).catch(() => []),
+				[],
+				'the archive must not stay on disk when its sidecar is missing',
+			);
+		},
+	);
+});
+
+// @covers daemon-cli: Download cleanup
 test('an archive that fails to unpack is deleted from disk', async () => {
 	await withMachine(
 		{
