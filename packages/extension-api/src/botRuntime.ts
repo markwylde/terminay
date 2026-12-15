@@ -21,6 +21,9 @@ interface Entry {
 	controllers: Set<AbortController>;
 	models?: Promise<BotAgentResult<BotAgentModel[]>>;
 	unavailable: boolean;
+	/** Counts status answers, so a call that fails after a later status
+	 * answered cannot fence the agent again. */
+	answers: number;
 }
 
 /** Host/test infrastructure. None of its invocation methods enter ExtensionContext. */
@@ -53,6 +56,7 @@ export class BotAgentRuntimeHost implements BotAgentRegistry {
 			runtime,
 			controllers: new Set(),
 			unavailable: false,
+			answers: 0,
 		};
 		this.entries.set(agentId, entry);
 		return Object.freeze({
@@ -86,20 +90,35 @@ export class BotAgentRuntimeHost implements BotAgentRegistry {
 			(signal) => entry.runtime.models(signal),
 			validateBotAgentModels,
 		);
-		return entry.models.then((result) =>
-			entry.unavailable || this.entries.get(agentId) !== entry || !this.active
+		const pending = entry.models;
+		return pending.then((result) => {
+			// Only answers are cached; a failure is asked again next time.
+			if (!result.available && entry.models === pending)
+				entry.models = undefined;
+			return entry.unavailable ||
+				this.entries.get(agentId) !== entry ||
+				!this.active
 				? unavailable()
-				: structuredClone(result),
-		);
+				: structuredClone(result);
+		});
 	}
-	status(agentId: string): Promise<BotAgentResult<BotAgentStatus>> {
+	/** Always asks the runtime, even while a failed call fences the agent: one
+	 * failure never disables an agent for the rest of the activation. A valid
+	 * answer lifts the fence. */
+	async status(agentId: string): Promise<BotAgentResult<BotAgentStatus>> {
 		const entry = this.entries.get(agentId);
-		if (!entry || entry.unavailable) return Promise.resolve(unavailable());
-		return this.invoke(
+		if (!entry) return unavailable();
+		const result = await this.invoke(
 			agentId,
 			(signal) => entry.runtime.status(signal),
 			validateBotAgentStatus,
+			true,
 		);
+		if (result.available) {
+			entry.unavailable = false;
+			entry.answers++;
+		}
+		return result;
 	}
 	launch(
 		agentId: string,
@@ -118,9 +137,12 @@ export class BotAgentRuntimeHost implements BotAgentRegistry {
 		agentId: string,
 		call: (signal: AbortSignal) => Promise<unknown>,
 		validate: (value: unknown) => ValidationResult<T>,
+		probe = false,
 	): Promise<BotAgentResult<T>> {
 		const entry = this.entries.get(agentId);
-		if (!entry || entry.unavailable || !this.active) return unavailable();
+		if (!entry || (entry.unavailable && !probe) || !this.active)
+			return unavailable();
+		const answers = entry.answers;
 		const controller = new AbortController();
 		entry.controllers.add(controller);
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -145,7 +167,13 @@ export class BotAgentRuntimeHost implements BotAgentRegistry {
 			if (!result.ok) throw new Error('invalid bot agent result');
 			return { available: true, value: result.value };
 		} catch {
-			entry.unavailable = true;
+			// Fence models and launch until status answers again, and ask for
+			// models afresh then. A failure that ends after a later status
+			// answered is stale and does not fence.
+			if (entry.answers === answers) {
+				entry.unavailable = true;
+				entry.models = undefined;
+			}
 			return unavailable();
 		} finally {
 			clearTimeout(timer);
