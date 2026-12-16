@@ -7,6 +7,7 @@ An agent that asks `wait_for_idle` to wait three minutes gets a `timeout` error 
 - The server host's `wait_for_idle` honours `timeout`: when it elapses before the terminal has been quiet for `seconds`, the call returns `idle: false` (with `timedOut: true`) rather than waiting on.
 - A wait with no `timeout` is bounded by the maximum wait and returns its not-reached result when that elapses.
 - The control endpoint gives `wait_for_idle`, `wait_for_command` and `wait_for_attention` a request deadline that covers the wait: the caller's `timeout` (or the maximum wait) plus the ordinary request deadline as a backstop, instead of the fixed 120 s.
+- Pending waits draw on a concurrency pool of their own (32 across connections), so a wait held for up to the maximum cannot use up the slots every other operation needs.
 - One maximum wait, 900 s, is shared by the stdio tool schema, the dispatcher, the terminal adapter and the endpoint. The stdio schema no longer advertises waits the dispatcher would reject, and the wait tools' descriptions state the bound and the not-reached result.
 
 ## Capabilities

@@ -1285,25 +1285,25 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				const bound = params.timeout ?? CONTROL_MAX_WAIT_SECONDS;
 				const inner = new AbortController();
 				const forward = (): void => inner.abort(signal.reason);
-				if (signal.aborted) forward();
-				else signal.addEventListener('abort', forward, { once: true });
-				// Started before the timeout's timer, so a quiet period due at
-				// the same instant (seconds equal to timeout) is armed first.
-				const quiet = requireMcpServer()
-					.service.waitForInactivity(target.id, params.seconds * 1000, {
-						authorization: mcpAuthorization(target.projectId),
-						signal: inner.signal,
-					})
-					.then(() => true as const);
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				let turn: ReturnType<typeof setImmediate> | undefined;
-				const elapsed = new Promise<false>((resolve) => {
-					// Yield a turn first, so that quiet period still wins the tie.
-					timer = setTimeout(() => {
-						turn = setImmediate(() => resolve(false));
-					}, bound * 1000);
-				});
 				try {
+					if (signal.aborted) forward();
+					else signal.addEventListener('abort', forward, { once: true });
+					// Started before the timeout's timer, so a quiet period due at
+					// the same instant (seconds equal to timeout) is armed first.
+					const quiet = requireMcpServer()
+						.service.waitForInactivity(target.id, params.seconds * 1000, {
+							authorization: mcpAuthorization(target.projectId),
+							signal: inner.signal,
+						})
+						.then(() => true as const);
+					const elapsed = new Promise<false>((resolve) => {
+						// Yield a turn first, so that quiet period still wins the tie.
+						timer = setTimeout(() => {
+							turn = setImmediate(() => resolve(false));
+						}, bound * 1000);
+					});
 					const idle = await Promise.race([quiet, elapsed]);
 					return { terminal: target.id, idle, timedOut: !idle };
 				} finally {

@@ -16,7 +16,7 @@ Boundary crossed: the control-socket request boundary between the stdio MCP proc
 **Non-Goals:**
 - Implementing `wait_for_command` / `wait_for_attention` in the server host (they stay `unsupported_op`, reported through `get_mcp_capabilities`).
 - Changing the deadline for any non-wait operation.
-- Changing the in-flight limits: a held wait still counts against the per-connection and total limits.
+- Changing the ordinary in-flight limits: a held wait still counts against the per-connection limit, and the shared total of 64 stays for every other operation (waits get a pool of their own, below).
 
 ## Decisions
 

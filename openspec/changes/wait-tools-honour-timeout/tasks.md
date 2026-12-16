@@ -6,15 +6,15 @@
 ## 2. One maximum wait
 
 - [x] 2.1 Export `CONTROL_MAX_WAIT_SECONDS` (900) from `controlEndpoint.ts` (already re-exported by the package index). Verify: build passes.
-- [x] 2.2 Use it for the dispatcher and terminal adapter defaults and the stdio schema's `timeout` and `seconds` maximum. Verify: `stdio.test.mjs` asserts every wait schema's maximum equals `CONTROL_MAX_WAIT_SECONDS` and that it is 900; `dispatcher.test.mjs` asserts `timeout: 901` and `seconds: 901` are rejected.
+- [x] 2.2 Use it for the dispatcher and terminal adapter defaults and the stdio schema's `timeout` and `seconds` maximum. Verify: `stdio.test.mjs` asserts every wait schema's maximum equals `CONTROL_MAX_WAIT_SECONDS` and that it is 900; `terminal-adapter.test.mjs` asserts the dispatcher rejects `timeout: 901` and `seconds: 901`.
 - [x] 2.3 State the bound and the not-reached result in the three wait tools' stdio descriptions. Verify: `stdio.test.mjs` matches `timedOut` in each description.
 
 ## 3. Endpoint deadline for waits
 
 - [x] 3.1 Arm the request deadline for the three waits at `ceil(bound * 1000) + requestTimeoutMs` (bound: valid `timeout`, else the maximum when absent; an invalid `timeout` gets the ordinary deadline), and re-arm the same deadline when `holdDeadline` resumes. Verify: test 1.1 passes; the existing "per-connection concurrency and deadlines are bounded" test still times a non-wait out at `requestTimeoutMs`.
-- [x] 3.2 Add an endpoint test that a wait whose adapter never answers ends with `timeout` at `timeout * 1000 + requestTimeoutMs`, and at `900 s + requestTimeoutMs` without a timeout, not before. Verify: test passes.
+- [x] 3.2 Add an endpoint test that a wait whose adapter never answers ends with `timeout` at `timeout * 1000 + requestTimeoutMs`, and at `900 s + requestTimeoutMs` without a timeout, not before. Verify: test passes, asserting the request is not aborted 1 ms before; a unit test of `controlRequestDeadlineMs` covers fractional and invalid timeouts.
 - [x] 3.3 Add an endpoint test that a wait whose dispatcher holds and resumes the deadline (as an approval does) is not ended at `requestTimeoutMs` after resuming. Verify: test passes.
-- [x] 3.4 Count pending waits in their own total pool (`CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL`) instead of the shared total. Verify: endpoint test shows a pending wait leaves the ordinary slot free and a wait over the pool gets `limit_exceeded`.
+- [x] 3.4 Count pending waits in their own total pool (`CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL`) instead of the shared total. Verify: endpoint test shows a pending wait leaves the ordinary slot free a wait over the pool gets `limit_exceeded`, and a finished wait gives its slot back.
 
 ## 4. Host `wait_for_idle` honours `timeout`
 
