@@ -78,6 +78,12 @@ type Harness = {
 	setBottomBar(height: number): void;
 	/** Hold an upload after its first part, as a slow connection would, until released. */
 	setUploadHeld(value: boolean): void;
+	/**
+	 * Serve a large window's content slowly, a part every `partMs`, and hold it
+	 * once `heldAfter` parts have arrived, until set again. Undefined serves it
+	 * at once.
+	 */
+	setContentPace(pace: { partMs: number; heldAfter?: number } | undefined): void;
 	/** Make this page's connection lose part of every large snapshot. */
 	setLossy(value: boolean): void;
 	/** What has been typed into the stand-in terminal. */
@@ -95,6 +101,7 @@ function App() {
 	const mirrorLog = useRef<Harness['mirrorLog']>([]);
 	const lossy = useRef(false);
 	const uploadHeld = useRef(false);
+	const contentPace = useRef<{ partMs: number; heldAfter?: number } | undefined>(undefined);
 	const typed = useRef<string[]>([]);
 	const broken = useRef(new Set<string>());
 	const paneRef = useRef<HTMLDivElement | null>(null);
@@ -221,15 +228,51 @@ function App() {
 		channel?.postMessage({ type: 'hello' } satisfies Action);
 
 		const change = (id: string, state: AppWindow['state']) => dispatch({ type: 'state', id, state });
+		const read = (id: string) => {
+			const window = latest.current.find((entry) => entry.id === id);
+			const content = contents.current.get(id);
+			if (window === undefined || content === undefined) throw new Error('gone');
+			if (broken.current.has(id)) throw new Error('resource response exceeded protocol limits');
+			return { window, ...content };
+		};
 		const fake = {
 			list: async () => latest.current,
 			content: async (id: string) => {
 				calls.current.push(['content', id]);
-				const window = latest.current.find((entry) => entry.id === id);
-				const content = contents.current.get(id);
-				if (window === undefined || content === undefined) throw new Error('gone');
-				if (broken.current.has(id)) throw new Error('resource response exceeded protocol limits');
-				return { window, ...content };
+				return read(id);
+			},
+			// Read in parts as the real client does, a part at a time.
+			load: async (
+				id: string,
+				options: { signal?: AbortSignal; onProgress?: (received: number, total: number) => void } = {},
+			) => {
+				calls.current.push(['content', id]);
+				const content = read(id);
+				const { window: _window, csp: _csp, permissions: _permissions, ...body } = content;
+				const total = new TextEncoder().encode(JSON.stringify(body)).byteLength;
+				const PART = 256 * 1024;
+				let parts = 0;
+				for (let received = 0; received < total; ) {
+					const pace = contentPace.current;
+					if (pace !== undefined && total > PART) {
+						await new Promise((resolve) => setTimeout(resolve, pace.partMs));
+						while (contentPace.current?.heldAfter !== undefined && parts >= contentPace.current.heldAfter) {
+							options.signal?.throwIfAborted();
+							await new Promise((resolve) => setTimeout(resolve, 20));
+						}
+					}
+					options.signal?.throwIfAborted();
+					received = Math.min(total, received + PART);
+					parts += 1;
+					calls.current.push(['part', id, received, total]);
+					options.onProgress?.(received, total);
+				}
+				return content;
+			},
+			policy: async (id: string) => {
+				calls.current.push(['policy', id]);
+				const { window, csp, permissions } = read(id);
+				return { window, ...(csp === undefined ? {} : { csp }), ...(permissions === undefined ? {} : { permissions }) };
 			},
 			setState: async (id: string, state: AppWindow['state']) => {
 				calls.current.push(['setState', id, state]);
@@ -358,6 +401,9 @@ function App() {
 			typed: () => typed.current.join(''),
 			setLossy: (value) => {
 				lossy.current = value;
+			},
+			setContentPace: (pace) => {
+				contentPace.current = pace;
 			},
 			setUploadHeld: (value) => {
 				uploadHeld.current = value;

@@ -50,6 +50,68 @@ socket.on('data', (chunk) => {
 socket.on('error', (error) => { console.error(error.message); process.exit(2); });
 `;
 
+/**
+ * What the stdio adapter does with a document too long for one request
+ * (ADR-0213): it sends the document as parts, one request each, and then shows
+ * the window naming them.
+ */
+const LARGE_MCP_SCRIPT = `
+import { readFileSync } from 'node:fs';
+import { connect } from 'node:net';
+const [title, htmlFile] = process.argv.slice(2);
+const html = readFileSync(htmlFile, 'utf8');
+const request = (op, params) => new Promise((resolve, reject) => {
+	const socket = connect(process.env.TERMINAY_CONTROL_SOCKET);
+	let buffer = '';
+	socket.on('connect', () => socket.write(JSON.stringify({ id: 'mcp-' + op, token: process.env.TERMINAY_CONTROL_TOKEN, version: 1, op, params }) + '\\n'));
+	socket.on('data', (chunk) => {
+		buffer += chunk;
+		const end = buffer.indexOf('\\n');
+		if (end < 0) return;
+		socket.end();
+		resolve(JSON.parse(buffer.slice(0, end)));
+	});
+	socket.on('error', reject);
+});
+const PART = 256 * 1024;
+let upload;
+let parts = 0;
+for (let start = 0; start < html.length; start += PART) {
+	const staged = await request('stage_window_content', { ...(upload ? { upload } : {}), text: html.slice(start, start + PART) });
+	if (!staged.ok) { console.log('RESULT stage_window_content ' + staged.error.code); process.exit(1); }
+	upload = staged.result.upload;
+	parts += 1;
+}
+const shown = await request('show_window', { title, html_upload: upload });
+console.log(['RESULT', 'show_window_large', shown.ok ? shown.result.window : shown.error.code, 'parts=' + parts].join(' '));
+`;
+
+/** A real PNG of random pixels, so it barely compresses: about 2.3 MB, 3 MB as base64. */
+async function largePng(width: number, height: number): Promise<Buffer> {
+	const { crc32, deflateSync } = await import('node:zlib');
+	const { randomBytes } = await import('node:crypto');
+	const chunk = (type: string, data: Buffer) => {
+		const length = Buffer.alloc(4);
+		length.writeUInt32BE(data.length);
+		const typed = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(crc32(typed));
+		return Buffer.concat([length, typed, crc]);
+	};
+	const header = Buffer.alloc(13);
+	header.writeUInt32BE(width, 0);
+	header.writeUInt32BE(height, 4);
+	header.set([8, 2, 0, 0, 0], 8);
+	const rows: Buffer[] = [];
+	for (let row = 0; row < height; row += 1) rows.push(Buffer.concat([Buffer.from([0]), randomBytes(width * 3)]));
+	return Buffer.concat([
+		Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+		chunk('IHDR', header),
+		chunk('IDAT', deflateSync(Buffer.concat(rows), { level: 0 })),
+		chunk('IEND', Buffer.alloc(0)),
+	]);
+}
+
 const HELLO = '<h1 id="greeting">Hello world</h1><p>From the agent.</p>';
 
 const FORM = `
@@ -790,4 +852,34 @@ test('a published MCP Apps example server renders its view through the gateway',
 	// tool returned.
 	await expect(view(app).locator('body')).toContainText(/20\d\d-\d\d-\d\dT/, { timeout: 30_000 });
 	await expect(item).toContainText('connected · 1 tool');
+});
+
+// @covers terminal-app-windows: Window content is streamed to the view in parts
+test('an agent shows a 3 MB image, sent and loaded in parts, whole', async ({ mainWindow, userDataDir }, testInfo) => {
+	test.setTimeout(180_000);
+	const script = path.join(userDataDir, 'app-window-large-e2e.mjs');
+	await writeFile(script, LARGE_MCP_SCRIPT);
+	const png = await largePng(1000, 760);
+	const page = path.join(userDataDir, 'large-image.html');
+	await writeFile(
+		page,
+		`<!doctype html><style>body{margin:0}img{display:block;width:100%}</style><img id="image" alt="generated" src="data:image/png;base64,${png.toString('base64')}">`,
+	);
+	await submitTerminalCommand(
+		mainWindow,
+		`'${process.execPath}' '${script}' 'Generated image' '${page}'`,
+		activeTerminalPanel(mainWindow),
+	);
+	await expect(rows(mainWindow)).toContainText(/RESULT show_window_large win_\S+ parts=1[2-9]/);
+	const shown = windowTitled(mainWindow, 'Generated image');
+	await expect(shown).toHaveAttribute('data-placement', 'window');
+	const image = view(shown).locator('#image');
+	// Every pixel arrived: the image decodes at its full size.
+	await expect
+		.poll(() => image.evaluate((element) => [(element as HTMLImageElement).complete, (element as HTMLImageElement).naturalWidth, (element as HTMLImageElement).naturalHeight]), { timeout: 60_000 })
+		.toEqual([true, 1000, 760]);
+	await expect(shown.locator('[data-load]')).toHaveCount(0);
+	const file = testInfo.outputPath('screenshots', 'large-image-shown.png');
+	await mainWindow.screenshot({ path: file });
+	await testInfo.attach('large-image-shown', { path: file, contentType: 'image/png' });
 });

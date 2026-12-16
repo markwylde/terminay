@@ -33,4 +33,4 @@
 
 ## 7. Checks
 
-- [ ] 7.1 Run lint, typecheck and the affected packages' bounded `node --test` suites. Verify: all pass.
+- [x] 7.1 Run lint, typecheck and the affected packages' bounded `node --test` suites. Verify: all pass.
