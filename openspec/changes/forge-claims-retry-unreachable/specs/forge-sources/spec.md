@@ -27,10 +27,9 @@ previous delay up to ten minutes, for at most six asks. It SHALL stop once the
 claim answers, the remote no longer belongs to an open project, the source is
 no longer registered, or the service stops. While it waits to ask again, a
 client's request SHALL treat the remote as unclaimed without asking the source.
-When the claim answers with a
-repository, the service SHALL drop the source's cached accounts and tell
-clients that each project with that remote changed. A claim that later fails
-when a client asks starts the asks again.
+When the claim answers with a repository, the service SHALL drop the source's
+cached accounts and tell clients that each project with that remote changed. A
+claim that later fails when a client asks starts the asks again.
 
 #### Scenario: Forge unreachable at start
 
