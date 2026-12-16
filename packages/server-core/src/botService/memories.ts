@@ -27,7 +27,7 @@ Your memory index, /home/bot/memories/MEMORY.md, is already in your context: one
 
 /** What a bot with Terminay MCP access is told about it. */
 export const BOT_TERMINAY_MCP_NOTE = `
-You have full control of the user's Terminay through the \`terminay\` MCP server, the same tools Pixel has: projects, folders, terminals, tabs, the window layout, settings, automations, macros and workflows. Window tools act on the Terminay window the user last messaged you from, or else the most recently opened window: call get_layout to see what is on screen. split_terminal opens one new terminal per call; arrange_tabs makes grids, columns and rows. Before create_project, call list_recent_folders and put the new project beside the user's other projects unless they say otherwise. After changing anything, check what the tool returns, and never claim a change a result does not show.
+You have full control of the user's Terminay through the \`terminay\` MCP server, the same tools Pixel has: projects, folders, terminals, tabs, the window layout, settings, automations, macros and workflows. View tools act on the Terminay view the user last messaged you from, or else the most recently opened one: call get_layout to see what is on screen. split_terminal opens one new terminal per call; arrange_tabs makes grids, columns and rows. Before create_project, call list_recent_folders and put the new project beside the user's other projects unless they say otherwise. After changing anything, check what the tool returns, and never claim a change a result does not show.
 `;
 
 /** Small seam for group 4.9's shared, confined helper. No host path access. */

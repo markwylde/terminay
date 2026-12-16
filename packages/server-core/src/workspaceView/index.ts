@@ -216,7 +216,7 @@ export class WorkspaceViewRelay {
 			return Promise.reject(
 				new WorkspaceViewError(
 					'unavailable',
-					'No Terminay window is available to show this. Open the project in a Terminay window and try again.',
+					'No Terminay view is available to show this. Open the project in Terminay and try again. To show the user something in a Terminay window, use show_window from a terminal.',
 				),
 			);
 		if (signal?.aborted)
@@ -230,7 +230,7 @@ export class WorkspaceViewRelay {
 			return Promise.reject(
 				new WorkspaceViewError(
 					'unavailable',
-					'The Terminay window is busy with other view requests.',
+					'The Terminay view is busy with other view requests.',
 				),
 			);
 		const requestId = randomUUID();
@@ -251,7 +251,7 @@ export class WorkspaceViewRelay {
 				reject(
 					new WorkspaceViewError(
 						'unavailable',
-						'The Terminay window did not answer in time.',
+						'The Terminay view did not answer in time.',
 					),
 				);
 			}, this.timeoutMs);
@@ -286,7 +286,7 @@ export class WorkspaceViewRelay {
 				pending.reject(
 					new WorkspaceViewError(
 						'unavailable',
-						'The Terminay window closed before it answered.',
+						'The Terminay view closed before it answered.',
 					),
 				);
 	}
@@ -342,7 +342,7 @@ export class WorkspaceViewRelay {
 			pending.reject(
 				new WorkspaceViewError(
 					'unavailable',
-					'The Terminay window answered with too much.',
+					'The Terminay view answered with too much.',
 				),
 			);
 			throw protocolError('validation', 'view reply is too large');
@@ -359,7 +359,7 @@ export class WorkspaceViewRelay {
 		const message =
 			typeof error?.message === 'string'
 				? error.message.slice(0, MAX_CLIENT_MESSAGE_CHARS)
-				: 'The Terminay window could not do that.';
+				: 'The Terminay view could not do that.';
 		pending.reject(new WorkspaceViewError('refused', message, reason));
 		return { accepted: true };
 	}
