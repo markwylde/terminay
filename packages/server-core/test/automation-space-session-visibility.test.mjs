@@ -199,3 +199,32 @@ test("a bot's notification passes through automation-space withholding untouched
   assert.deepEqual(Object.keys((await query("notifications.snapshot")).notifications), ["n-bot"]);
   assert.deepEqual((await query("notifications.delta")).events.map((event) => `${event.type}:${event.id}`), ["notification.published:n-bot", "notification.removed:n-bot"]);
 });
+
+// @covers server-runtime-and-protocol: Server performance snapshot
+test("the server performance snapshot withholds automation-space terminals from connections without automations.v1", async () => {
+  const workspace = workspaceWithSpace();
+  const visibility = createAutomationSpaceVisibility(workspace, () => [{ projectId: SPACE, sessionId: "auto-1" }]);
+  const unavailable = { available: false, reason: "not-running" };
+  const operations = withholdAutomationSpaceOperations({
+    queries: new Map([
+      ["server-performance.snapshot", () => ({
+        at: 1,
+        process: { cpuPercent: 0, rssBytes: 1, heapUsedBytes: 1 },
+        terminals: { diskAvailable: false, omitted: 0, sessions: [
+          { sessionId: "auto-1", projectId: SPACE, usage: unavailable },
+          { sessionId: "user-1", projectId: "project-a", usage: unavailable },
+        ] },
+      })],
+    ]),
+    commands: new Map(),
+    policies: new Map(),
+  }, visibility);
+  const query = (clientCapabilities) => operations.queries.get("server-performance.snapshot")({
+    body: new Uint8Array(),
+    envelope: { operation: "server-performance.snapshot", payload: {} },
+    context: { authScope: "read", clientId: "c", connectionId: "k", signal: new AbortController().signal, clientCapabilities },
+  });
+  const ids = (snapshot) => snapshot.terminals.sessions.map((row) => row.sessionId);
+  assert.deepEqual(ids(await query(["workspace.v1"])), ["user-1"]);
+  assert.deepEqual(ids(await query(["workspace.v1", AUTOMATIONS_FEATURE_CAPABILITY])), ["auto-1", "user-1"]);
+});

@@ -17,6 +17,7 @@ const context = await mkdtemp(path.join(tmpdir(), 'terminay-bot-mcp-ci-'));
 const suffix = randomBytes(6).toString('hex');
 const image = `terminay-bot-mcp-test:${suffix}`;
 const harness = `terminay-bot-mcp-harness:${suffix}`;
+const pin = `terminay-bot-mcp-pin-${suffix}`;
 const runDocker = (args, { capture = false, timeout } = {}) =>
 	execFileSync('docker', args, { stdio: capture ? 'pipe' : 'inherit', encoding: capture ? 'utf8' : undefined, cwd: root, timeout: timeout ?? (['build'].includes(args[0]) ? 1200000 : ['pull', 'push', 'run'].includes(args[0]) ? 240000 : 30000) });
 const docker = (...args) => runDocker(args);
@@ -132,6 +133,11 @@ try {
 		image,
 		botContext,
 	);
+	// The CI daemon is shared with other jobs and a scheduled fleet prune. The
+	// suite starts and removes one container per test, so between tests nothing
+	// used the image and run 33162 lost it mid-suite (docker run exit 125, then
+	// "No such image" at cleanup). A running container keeps it until we finish.
+	docker('run', '-d', '--rm', '--network', 'none', '--name', pin, '--entrypoint', '/bin/sleep', image, 'infinity');
 	const runnerContext = path.join(context, 'runner');
 	await build({
 		entryPoints: [
@@ -221,6 +227,11 @@ try {
 		publishBotCiImageCache(cache, image, runDocker);
 	}
 } finally {
+	try {
+		runDocker(['rm', '--force', pin], { capture: true });
+	} catch {
+		/* Never started. */
+	}
 	try {
 		docker('image', 'rm', '--no-prune', harness, image);
 	} catch {

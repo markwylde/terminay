@@ -1,18 +1,29 @@
+import type { TerminayClient } from '@terminay/client-core';
 import {
+	Button,
 	CardPart,
 	EmptyState,
 	Form,
 	Page,
 	PageHeader,
 	Placeholder,
+	formatAgo,
 	formatSize,
 } from '@terminay/design-system';
+import {
+	FEATURE_CAPABILITIES,
+	SERVER_PERFORMANCE_OPERATIONS,
+	type ServerPerformanceSnapshot,
+	parseServerPerformanceSnapshot,
+} from '@terminay/protocol';
 import {
 	type ReactNode,
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
+	useSyncExternalStore,
 } from 'react';
 import { readDesktopPerformanceSnapshot } from '../host/nativeActions';
 import { subscribeDesktopPerformanceSnapshot } from '../host/nativeEvents';
@@ -172,14 +183,17 @@ function StatCard({
 }: {
 	readonly label: string;
 	readonly value: string;
-	readonly series: readonly number[];
-	readonly seriesLabel: string;
+	/** Absent for a value measured once, which has no history to draw. */
+	readonly series?: readonly number[];
+	readonly seriesLabel?: string;
 }) {
 	return (
 		<div className="perf-card">
 			<span className="perf-card-label">{label}</span>
 			<span className="perf-card-value">{value}</span>
-			<Sparkline values={series} label={seriesLabel} />
+			{series === undefined ? null : (
+				<Sparkline values={series} label={seriesLabel ?? label} />
+			)}
 		</div>
 	);
 }
@@ -307,7 +321,292 @@ function StartupBreakdown({
 	);
 }
 
-export function PerformanceLogWindow() {
+/** Each terminal's process tree: the same table for Local and for a server. */
+function TerminalsSection({
+	terminals,
+	omitted = 0,
+}: {
+	readonly terminals: PerformanceSnapshot['terminals'];
+	/** Terminals the server measured but left out of its bounded list. */
+	readonly omitted?: number;
+}) {
+	return (
+		<PerfSection title="Terminals">
+			<Form card label="Terminals">
+				{terminals.sessions.length === 0 ? (
+					<EmptyState text="No terminals are open." />
+				) : (
+					<CardPart className="perf-table-part">
+						<table className="perf-table">
+							<thead>
+								<tr>
+									<th scope="col">Terminal</th>
+									<th scope="col" className="perf-numeric">
+										CPU
+									</th>
+									<th scope="col" className="perf-numeric">
+										Memory
+									</th>
+									{terminals.diskAvailable ? (
+										<>
+											<th scope="col" className="perf-numeric">
+												Read
+											</th>
+											<th scope="col" className="perf-numeric">
+												Write
+											</th>
+										</>
+									) : null}
+								</tr>
+							</thead>
+							<tbody>
+								{terminals.sessions.map((row) => (
+									<tr key={row.sessionId}>
+										<th scope="row">
+											<span className="perf-name">{row.sessionId}</span>
+											<span
+												className={`perf-sub${row.usage.available ? '' : ' perf-unavailable'}`}
+											>
+												{row.projectId}
+												{row.usage.available
+													? ''
+													: ` · ${UNAVAILABLE_REASONS[row.usage.reason] ?? row.usage.reason}`}
+											</span>
+										</th>
+										<td className="perf-numeric">
+											{row.usage.available
+												? `${row.usage.cpuPercent.toFixed(1)}%`
+												: '—'}
+										</td>
+										<td className="perf-numeric">
+											{row.usage.available
+												? formatBytes(row.usage.rssBytes)
+												: '—'}
+										</td>
+										{terminals.diskAvailable ? (
+											<>
+												<td className="perf-numeric">
+													{row.usage.available
+														? formatRate(row.usage.diskReadBytesPerSecond)
+														: '—'}
+												</td>
+												<td className="perf-numeric">
+													{row.usage.available
+														? formatRate(row.usage.diskWriteBytesPerSecond)
+														: '—'}
+												</td>
+											</>
+										) : null}
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</CardPart>
+				)}
+				{terminals.diskAvailable ? null : (
+					<CardPart help="Per-terminal disk activity is not available on this platform." />
+				)}
+				{omitted > 0 ? (
+					<CardPart
+						help={`${omitted} more terminal${omitted === 1 ? ' is' : 's are'} not listed.`}
+					/>
+				) : null}
+			</Form>
+		</PerfSection>
+	);
+}
+
+type ServerMeasurement =
+	| { readonly state: 'measuring'; readonly last?: ServerPerformanceSnapshot }
+	| { readonly state: 'measured'; readonly last: ServerPerformanceSnapshot }
+	| { readonly state: 'failed'; readonly last?: ServerPerformanceSnapshot };
+
+/** "now", "4m ago", "3h ago", then a date: when the shown values were taken. */
+function measuredAgo(at: number, now: number): string {
+	const age = formatAgo(at, { now });
+	return /^\d+[mh]$/.test(age) ? `${age} ago` : age;
+}
+
+/** Re-render on the passage of time alone, so an age label stays honest. It
+ * reads no external state, so it is not a poll (ADR-0028 decision 3). */
+function useNow(everyMs: number): number {
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const timer = setInterval(() => setNow(Date.now()), everyMs);
+		return () => clearInterval(timer);
+	}, [everyMs]);
+	return now;
+}
+
+/**
+ * A remote server's, or a browser host's server's, own performance. The
+ * server measures itself when this page opens and when Refresh is pressed,
+ * never on a timer (ADR-0211).
+ */
+function ServerPerformanceLog({
+	client,
+	header,
+}: {
+	readonly client: TerminayClient;
+	readonly header: (actions?: ReactNode) => ReactNode;
+}) {
+	// The window may open before its connection is ready; what the server
+	// offers is known once it has negotiated.
+	const subscribe = useCallback(
+		(listener: () => void) => client.onStateChange(listener),
+		[client],
+	);
+	const capabilities = useSyncExternalStore(
+		subscribe,
+		() => client.snapshot.negotiated?.capabilities,
+	);
+	const negotiated = capabilities !== undefined;
+	const supported =
+		capabilities?.includes(FEATURE_CAPABILITIES.serverPerformance) === true;
+	const [measurement, setMeasurement] = useState<ServerMeasurement>({
+		state: 'measuring',
+	});
+	// Only the latest request may set state: an answer to an earlier request,
+	// or to a previous connection, is dropped.
+	const latest = useRef(0);
+	const now = useNow(15_000);
+
+	const measure = useCallback(async () => {
+		latest.current += 1;
+		const request = latest.current;
+		setMeasurement((current) => ({ state: 'measuring', last: current.last }));
+		try {
+			const response = await client.query(
+				SERVER_PERFORMANCE_OPERATIONS.snapshot,
+				{},
+			);
+			if (latest.current !== request) return;
+			const snapshot = parseServerPerformanceSnapshot(response.result);
+			if (snapshot === null) throw new Error('malformed performance snapshot');
+			// Age is shown against this window's clock, so time it from when
+			// the answer arrived; the server's clock may differ from ours.
+			setMeasurement({
+				state: 'measured',
+				last: { ...snapshot, at: Date.now() },
+			});
+		} catch {
+			if (latest.current !== request) return;
+			setMeasurement((current) => ({ state: 'failed', last: current.last }));
+		}
+	}, [client]);
+
+	useEffect(() => {
+		if (supported) void measure();
+		return () => {
+			latest.current += 1;
+		};
+	}, [measure, supported]);
+
+	if (!negotiated) {
+		return (
+			<div className="perf-window" aria-busy="true">
+				<Page label="Performance" header={header()}>
+					<PerfSection title="This server">
+						<Form card label="This server">
+							<Placeholder rows={3} waitingFor="Connecting to this server" />
+						</Form>
+					</PerfSection>
+				</Page>
+			</div>
+		);
+	}
+
+	if (!supported) {
+		return (
+			<div className="perf-window">
+				<Page label="Performance" header={header()}>
+					<PerfSection title="Performance log">
+						<Form card label="Performance log">
+							<EmptyState text="This server does not report performance. Update it to see its Performance log." />
+						</Form>
+					</PerfSection>
+				</Page>
+			</div>
+		);
+	}
+
+	const refresh = (
+		<Button
+			busy={measurement.state === 'measuring'}
+			onClick={() => void measure()}
+		>
+			Refresh
+		</Button>
+	);
+	const snapshot = measurement.last;
+
+	if (snapshot === undefined) {
+		return (
+			<div
+				className="perf-window"
+				aria-busy={measurement.state === 'measuring' ? 'true' : undefined}
+			>
+				<Page label="Performance" header={header(refresh)}>
+					<PerfSection title="This server">
+						<Form card label="This server">
+							{measurement.state === 'failed' ? (
+								<EmptyState text="This server could not be measured. Its terminals are unaffected. Refresh to try again." />
+							) : (
+								<Placeholder rows={3} waitingFor="Measuring this server" />
+							)}
+						</Form>
+					</PerfSection>
+				</Page>
+			</div>
+		);
+	}
+
+	const { process: usage, terminals } = snapshot;
+	const measured = terminals.sessions.filter(
+		(row) => row.usage.available,
+	).length;
+	return (
+		<div className="perf-window" data-perf-source="server">
+			<Page label="Performance" header={header(refresh)}>
+				<PerfSection title="This server">
+					<Form card label="This server">
+						<CardPart className="perf-cards">
+							<StatCard label="CPU" value={`${usage.cpuPercent.toFixed(1)}%`} />
+							<StatCard label="Memory" value={formatBytes(usage.rssBytes)} />
+							<StatCard
+								label="Event loop (p99)"
+								value={
+									usage.eventLoop === undefined
+										? '—'
+										: formatMs(usage.eventLoop.p99Ms)
+								}
+							/>
+						</CardPart>
+						<CardPart
+							className="perf-measured"
+							help={`${
+								measurement.state === 'failed'
+									? 'Could not measure again. Showing the values measured'
+									: 'Measured'
+							} ${measuredAgo(snapshot.at, now)} · ${measured} terminal${
+								measured === 1 ? '' : 's'
+							} measured · measured only when this page opens or you refresh it`}
+						/>
+					</Form>
+				</PerfSection>
+				<TerminalsSection terminals={terminals} omitted={terminals.omitted} />
+			</Page>
+		</div>
+	);
+}
+
+export function PerformanceLogWindow({
+	serverClient,
+}: {
+	/** The window's own server. Used when the host has no snapshot to give:
+	 * a window bound to a remote profile, or a browser host. */
+	readonly serverClient?: TerminayClient;
+} = {}) {
 	const leave = useInPageWindowPage();
 	const [snapshot, setSnapshot] = useState<PerformanceSnapshot | null>(null);
 	const [unavailable, setUnavailable] = useState(false);
@@ -376,14 +675,20 @@ export function PerformanceLogWindow() {
 	);
 
 	// As a phone page this is the one header, so it carries the way back.
-	const header = (
+	const pageHeader = (actions?: ReactNode) => (
 		<PageHeader
 			title="Performance"
 			{...(leave === null
 				? {}
 				: { back: { label: leave.label, onPress: leave.leave } })}
+			{...(actions === undefined ? {} : { actions })}
 		/>
 	);
+	const header = pageHeader();
+
+	if (unavailable && serverClient !== undefined) {
+		return <ServerPerformanceLog client={serverClient} header={pageHeader} />;
+	}
 
 	if (unavailable) {
 		return (
@@ -500,83 +805,7 @@ export function PerformanceLogWindow() {
 					</Form>
 				</PerfSection>
 
-				<PerfSection title="Terminals">
-					<Form card label="Terminals">
-						{terminals.sessions.length === 0 ? (
-							<EmptyState text="No terminals are open." />
-						) : (
-							<CardPart className="perf-table-part">
-								<table className="perf-table">
-									<thead>
-										<tr>
-											<th scope="col">Terminal</th>
-											<th scope="col" className="perf-numeric">
-												CPU
-											</th>
-											<th scope="col" className="perf-numeric">
-												Memory
-											</th>
-											{terminals.diskAvailable ? (
-												<>
-													<th scope="col" className="perf-numeric">
-														Read
-													</th>
-													<th scope="col" className="perf-numeric">
-														Write
-													</th>
-												</>
-											) : null}
-										</tr>
-									</thead>
-									<tbody>
-										{terminals.sessions.map((row) => (
-											<tr key={row.sessionId}>
-												<th scope="row">
-													<span className="perf-name">{row.sessionId}</span>
-													<span
-														className={`perf-sub${row.usage.available ? '' : ' perf-unavailable'}`}
-													>
-														{row.projectId}
-														{row.usage.available
-															? ''
-															: ` · ${UNAVAILABLE_REASONS[row.usage.reason] ?? row.usage.reason}`}
-													</span>
-												</th>
-												<td className="perf-numeric">
-													{row.usage.available
-														? `${row.usage.cpuPercent.toFixed(1)}%`
-														: '—'}
-												</td>
-												<td className="perf-numeric">
-													{row.usage.available
-														? formatBytes(row.usage.rssBytes)
-														: '—'}
-												</td>
-												{terminals.diskAvailable ? (
-													<>
-														<td className="perf-numeric">
-															{row.usage.available
-																? formatRate(row.usage.diskReadBytesPerSecond)
-																: '—'}
-														</td>
-														<td className="perf-numeric">
-															{row.usage.available
-																? formatRate(row.usage.diskWriteBytesPerSecond)
-																: '—'}
-														</td>
-													</>
-												) : null}
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</CardPart>
-						)}
-						{terminals.diskAvailable ? null : (
-							<CardPart help="Per-terminal disk activity is not available on this platform." />
-						)}
-					</Form>
-				</PerfSection>
+				<TerminalsSection terminals={terminals} />
 			</Page>
 		</div>
 	);

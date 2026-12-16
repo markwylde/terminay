@@ -88,6 +88,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** Live CPU, memory, network and disk figures for the server's own host,
 	 * sampled only while a client watches. */
 	hostStats: 'host-stats.v1',
+	/** The server's own process and terminal usage, measured only when a
+	 * client asks (ADR-0211). */
+	serverPerformance: 'server-performance.v1',
 	/** One virtual desktop on a standalone server's own host, shown to the
 	 * clients attached to it and reached only through Terminay. */
 	serverDesktop: 'server-desktop.v1',
@@ -155,6 +158,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			// in its default folder, as before.
 			FEATURE_CAPABILITIES.projectStartChoice,
 			FEATURE_CAPABILITIES.hostStats,
+			FEATURE_CAPABILITIES.serverPerformance,
 			FEATURE_CAPABILITIES.serverDesktop,
 		]),
 	});

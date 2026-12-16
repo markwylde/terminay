@@ -28,6 +28,7 @@ export * from './managerOrigins.js';
 export * from './negotiation.js';
 export * from './pairingApproval.js';
 export * from './projectStart.js';
+export * from './serverPerformance.js';
 export * from './push.js';
 export * from './refreshSchedule.js';
 export * from './serverDesktop.js';

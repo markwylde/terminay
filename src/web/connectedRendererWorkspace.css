@@ -516,6 +516,20 @@ html.is-framed .responsive-workspace-shell {
 	--settings-chrome-top: 38px;
 }
 
+/* The Performance log draws a design-system page header, which knows nothing
+   of native chrome. Under drawn-over controls it starts below them and moves
+   the window, as Settings' headers do. A framed window (Linux, Windows
+   auxiliaries, macOS full screen) has no stamp, so its header is unchanged. */
+.connected-web-native-auxiliary[data-native-titlebar] .perf-window .tds-hd {
+	box-sizing: content-box;
+	padding-top: var(--settings-chrome-top);
+	-webkit-app-region: drag;
+}
+
+.connected-web-native-auxiliary[data-native-titlebar] .perf-window .tds-hd :is(button, a, input) {
+	-webkit-app-region: no-drag;
+}
+
 /* The workspace, not this file, decides what "compact" means: it observes the
    bar it already measures and stamps the shell. The band reacts to that
    decision rather than measuring the viewport a second time and disagreeing.
