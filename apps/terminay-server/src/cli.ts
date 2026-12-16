@@ -113,6 +113,7 @@ import {
 	WorkflowTemplateRepository,
 	WorktreeInsightService,
 	withdrawnAgentExtensionSwitches,
+	recordNewTerminalsFrom,
 	writeFileAtomically,
 } from '@terminay/server-core';
 import * as nodePty from 'node-pty';
@@ -1038,6 +1039,15 @@ async function createServerComposition(
 	};
 	applyAgentSettings(settings.settings);
 	settings.onChange((state) => applyAgentSettings(state.settings));
+	const recordingService = new RecordingService({
+		serverId: options.serverId,
+		recordingRoot: join(options.dataRoot, 'recordings'),
+		homeDirectory: options.dataRoot,
+		libraryIndexPath: join(options.dataRoot, 'recording-roots.v1.json'),
+		// Terminals this server opens for itself follow its own setting, read
+		// when each is created (`startIfEnabled`).
+		defaultRecordNewTerminals: () => recordNewTerminalsFrom(settings.settings),
+	});
 	// Every terminal this server starts gets the control socket and its own
 	// capability, unless Settings > AI > Terminay MCP is off. The entry runs on
 	// this Node with an absolute path, so nothing has to be on PATH. Inside an
@@ -1064,6 +1074,7 @@ async function createServerComposition(
 		openTerminal: createCompositionTerminalOpener({
 			composition: () => composition,
 			workspace,
+			recordings: recordingService,
 		}),
 	});
 	const shellProfiles = new ShellProfileCatalogueService({
@@ -1087,15 +1098,9 @@ async function createServerComposition(
 			(await macros.load()).macros.find((macro) => macro.id === macroId),
 	});
 	const automationRuns = new AutomationRunLog(automationBackends.runs);
-	const recordings = new ServerRecordingAdapter(
-		new RecordingService({
-			serverId: options.serverId,
-			recordingRoot: join(options.dataRoot, 'recordings'),
-			homeDirectory: options.dataRoot,
-			libraryIndexPath: join(options.dataRoot, 'recording-roots.v1.json'),
-		}),
-		{ serverId: options.serverId },
-	);
+	const recordings = new ServerRecordingAdapter(recordingService, {
+		serverId: options.serverId,
+	});
 	const vault = await createStandaloneVaultComposition({
 		dataRoot: options.dataRoot,
 		serverId: options.serverId,

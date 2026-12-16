@@ -1865,6 +1865,12 @@ export class ServerTerminalAuthority {
 			 * the project's General folder. */
 			readonly folderId?: string;
 			readonly projectRootOrigin?: 'explicit' | 'server-default';
+			/** Runs once the launch has resolved and before the PTY spawns, so
+			 * a recording started here is active before the first output. It
+			 * must not throw: a failure here would abandon the terminal. */
+			readonly beforeSpawn?: (
+				launch: Parameters<TerminalService['createResolvedSession']>[0],
+			) => void;
 		},
 	): Promise<ServerTerminalAuthoritySession> {
 		await this.composition.start();
@@ -1927,6 +1933,7 @@ export class ServerTerminalAuthority {
 								rows: options.rows,
 							});
 							resolvedShellPath = resolved.shellPath;
+							options.beforeSpawn?.(resolved);
 							return this.service.createResolvedSession({
 								...resolved,
 								...(options.env === undefined

@@ -1,6 +1,8 @@
-import type {
-	ServerCoreComposition,
-	WorkspaceStore,
+import {
+	type RecordingService,
+	type ServerCoreComposition,
+	startHostTerminalRecording,
+	type WorkspaceStore,
 } from '@terminay/server-core';
 import type { McpHostTerminal, McpOpenTerminal } from './host.js';
 
@@ -10,12 +12,16 @@ import type { McpHostTerminal, McpOpenTerminal } from './host.js';
  * launch resolver decides the shell, cwd and profile, the terminal service
  * spawns it, and the workspace gets its panel. This is the path a client's
  * `terminal.create` takes, so an agent's terminal is like any other.
+ *
+ * With `recordings`, the terminal is recorded from before its first output
+ * when the server's **Record new terminals** is on.
  */
 export function createCompositionTerminalOpener(options: {
 	readonly composition: () => ServerCoreComposition;
 	readonly workspace: WorkspaceStore;
 	readonly cols?: number;
 	readonly rows?: number;
+	readonly recordings?: Pick<RecordingService, 'startIfEnabled' | 'finalize'>;
 }): McpOpenTerminal {
 	return async (
 		projectId,
@@ -45,7 +51,25 @@ export function createCompositionTerminalOpener(options: {
 			cols: options.cols ?? 80,
 			rows: options.rows ?? 24,
 		});
-		const handle = await terminal.createResolvedSession(launch);
+		const recording =
+			options.recordings !== undefined &&
+			startHostTerminalRecording(options.recordings, launch, {
+				serverId: launch.identity.serverId,
+				project: workspace.state.projects[projectId],
+			});
+		let handle: Awaited<ReturnType<typeof terminal.createResolvedSession>>;
+		try {
+			handle = await terminal.createResolvedSession(launch);
+		} catch (error) {
+			if (recording)
+				options.recordings?.finalize(
+					launch.identity.sessionId,
+					null,
+					null,
+					'failed',
+				);
+			throw error;
+		}
 		const snapshot = handle.snapshot();
 		if (workspace.state.terminalSessions[handle.sessionId] === undefined) {
 			// A folder deleted while the terminal was spawning falls back to
