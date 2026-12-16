@@ -19,7 +19,7 @@
 
 ## 5. Specs, tests, coverage
 
-- [ ] 5.1 Extend `e2e/mcp-open-file-any-path.spec.ts`: the out-of-root tab is read-only, the result carries no `grantId`, missing and unreadable give the same message, a folder and a relative path in a rootless project fail, and `chmod` is restored. Capture a screenshot of the out-of-root image in a rootless project.
+- [x] 5.1 Extend `e2e/mcp-open-file-any-path.spec.ts`: the out-of-root tab is read-only, the result carries no `grantId`, missing and unreadable give the same message, a folder and a relative path in a rootless project fail, and `chmod` is restored. Capture a screenshot of the out-of-root image in a rootless project.
 - [x] 5.2 Update `e2e/mcp-workspace-view.spec.ts`: `../outside.md` (absent) is `not_found`, and the test title no longer says nothing outside is reachable.
 - [x] 5.3 Sync this change's deltas into `openspec/specs/` (spec sync, keeping the change for archive), tag tests `// @covers mcp-workspace-view: Opening a file`, `… A file outside the root opens through a read-only grant`, `… A file that cannot load is not opened`, and `// @covers mcp-server: MCP security and privacy boundaries`. Verified by `node scripts/spec-coverage.mjs` and `openspec validate --all`.
-- [ ] 5.4 Run lint, typecheck, the affected unit suites and both E2E files through `npm run test:e2e`; all pass.
+- [x] 5.4 Run lint, typecheck, the affected unit suites and both E2E files through `npm run test:e2e`; all pass.
