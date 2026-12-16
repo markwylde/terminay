@@ -42,13 +42,22 @@ function countFsCalls(run, fail = () => undefined) {
   const names = ["fsyncSync", "openSync", "renameSync", "writeSync", "realpathSync", "closeSync"];
   const counts = Object.fromEntries(names.map((name) => [name, 0]));
   counts.castOpens = 0;
+  counts.castFds = [];
+  counts.fsyncedFds = [];
+  counts.closedFds = [];
   const originals = Object.fromEntries(names.map((name) => [name, fs[name]]));
   for (const name of names) {
     fs[name] = (...args) => {
       counts[name] += 1;
-      if (name === "openSync" && String(args[0]).endsWith(".cast")) counts.castOpens += 1;
+      if (name === "fsyncSync") counts.fsyncedFds.push(args[0]);
+      if (name === "closeSync") counts.closedFds.push(args[0]);
       fail(name, args);
-      return originals[name](...args);
+      const result = originals[name](...args);
+      if (name === "openSync" && String(args[0]).endsWith(".cast")) {
+        counts.castOpens += 1;
+        counts.castFds.push(result);
+      }
+      return result;
     };
   }
   syncBuiltinESMExports();
@@ -71,7 +80,9 @@ test("a burst of recorded output chunks does not fsync, reopen the cast, or rewr
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
   const { root, service } = newService(home);
   try {
-    service.start("session-io", { title: "Noisy build" });
+    const opened = countFsCalls(() => service.start("session-io", { title: "Noisy build" }));
+    const [castFd] = opened.castFds;
+    assert.equal(typeof castFd, "number", "start opens the cast once");
 
     const counts = countFsCalls(() => {
       for (let index = 0; index < CHUNKS; index += 1)
@@ -89,7 +100,8 @@ test("a burst of recorded output chunks does not fsync, reopen the cast, or rewr
     assert.equal(service.getState("session-io").eventCount, CHUNKS);
 
     const stopCounts = countFsCalls(() => service.stop("session-io"));
-    assert.ok(stopCounts.fsyncSync >= 1, "stopping flushes the cast to stable storage");
+    assert.ok(stopCounts.fsyncedFds.includes(castFd), "stopping flushes the cast to stable storage");
+    assert.ok(stopCounts.closedFds.includes(castFd), "stopping closes the cast");
     const { cast } = await recordingFiles(root);
     const text = await readFile(cast, "utf8");
     const events = text.trim().split("\n").slice(1).map((line) => JSON.parse(line));
@@ -114,6 +126,8 @@ test("input, resize and marker events do not flush or rewrite the sidecar per ev
   try {
     service.start("session-mixed", { title: "Mixed", captureInput: true });
     service.appendOutput("session-mixed", "ready\r\n");
+    // The first captured input is written at once; later ones ride the ramp.
+    service.appendInput("session-mixed", "a");
     const counts = countFsCalls(() => {
       for (let index = 0; index < 50; index += 1) {
         service.appendInput("session-mixed", "a");
@@ -123,7 +137,7 @@ test("input, resize and marker events do not flush or rewrite the sidecar per ev
     });
     assert.equal(counts.renameSync, 0, `saw ${counts.renameSync} sidecar replaces for 150 events`);
     assert.equal(counts.fsyncSync, 0, `saw ${counts.fsyncSync} fsyncs for 150 events`);
-    assert.equal(service.getState("session-mixed").eventCount, 151);
+    assert.equal(service.getState("session-mixed").eventCount, 152);
   } finally {
     service.shutdown();
     await rm(home, { recursive: true, force: true });
@@ -167,12 +181,13 @@ test("an active recording's sidecar catches up behind the ramp, reads show live 
   }
 });
 
+// @covers recording: A recorded event is written without a disk flush
 // @covers recording: Recording failure does not affect the PTY
 test("a failed cast write closes the writer and marks the recording failed", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
   const { root, service } = newService(home);
   try {
-    service.start("session-fail", { title: "Disk full" });
+    const [castFd] = countFsCalls(() => service.start("session-fail", { title: "Disk full" })).castFds;
     service.appendOutput("session-fail", "before\r\n");
     let failed = false;
     const counts = countFsCalls(
@@ -185,13 +200,108 @@ test("a failed cast write closes the writer and marks the recording failed", asy
         }
       },
     );
-    assert.ok(counts.closeSync >= 1, "the failed writer's descriptor is closed");
+    assert.ok(counts.closedFds.includes(castFd), "the failed writer's descriptor is closed");
     const state = service.getState("session-fail");
     assert.equal(state.status, "failed");
     assert.equal(state.errorMessage, "The recording could not be written.");
     assert.equal((await readSidecar(root)).recordingState, "failed");
     const later = countFsCalls(() => service.appendOutput("session-fail", "ignored\r\n"));
     assert.equal(later.writeSync, 0, "a failed recording writes nothing more");
+  } finally {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// @covers recording: Recording failure does not affect the PTY
+test("a cast that fails to flush, or was removed, ends the recording failed rather than completed", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
+  const { root, service } = newService(home);
+  try {
+    const [castFd] = countFsCalls(() => service.start("session-flush", { title: "Flush fails" })).castFds;
+    service.appendOutput("session-flush", "data\r\n");
+    let injected = false;
+    const state = (() => {
+      let result;
+      countFsCalls(
+        () => {
+          result = service.stop("session-flush");
+        },
+        (name, args) => {
+          // Once: the descriptor number is reused after the cast closes.
+          if (name === "fsyncSync" && args[0] === castFd && !injected) {
+            injected = true;
+            throw Object.assign(new Error("I/O error"), { code: "EIO" });
+          }
+        },
+      );
+      return result;
+    })();
+    assert.equal(state.status, "failed");
+    assert.equal((await readSidecar(root)).recordingState, "failed");
+
+    service.start("session-gone", { title: "Removed" });
+    service.appendOutput("session-gone", "data\r\n");
+    const casts = (await filesUnder(root)).filter((file) => file.endsWith(".cast"));
+    const goneCast = casts.find((file) => !file.endsWith(`${state.recordingId}.cast`));
+    await rm(goneCast);
+    service.appendOutput("session-gone", "more\r\n");
+    assert.equal(service.stop("session-gone").status, "failed");
+  } finally {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// @covers recording: A recorded event is written without a disk flush
+test("the first captured input is written to the sidecar at once, even while the ramp is holding writes", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
+  const { root, service } = newService(home);
+  try {
+    service.start("session-input", { title: "Input", captureInput: true });
+    service.appendOutput("session-input", "prompt> ");
+    service.appendOutput("session-input", "more output");
+    assert.equal((await readSidecar(root)).capturedInput, false);
+    service.appendInput("session-input", "l");
+    const metadata = await readSidecar(root);
+    assert.equal(metadata.capturedInput, true);
+    assert.equal(metadata.inputPolicy, "record-with-sensitive-filter");
+  } finally {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// @covers recording: Storage safety and recovery
+test("restart recovery takes the event count, size and input flag from the cast, not the trailing sidecar", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
+  const { root, service } = newService(home);
+  try {
+    const started = service.start("session-crash", { title: "Crash", captureInput: true });
+    service.appendOutput("session-crash", "first\r\n");
+    for (let index = 0; index < CHUNKS; index += 1) service.appendOutput("session-crash", `line ${index}\r\n`);
+    service.appendResize("session-crash", 132, 40);
+    service.appendInput("session-crash", "y");
+    service.appendOutput("session-crash", "after input\r\n");
+    const trailing = await readSidecar(root);
+    assert.ok(trailing.eventCount < CHUNKS + 4, "the sidecar trails the cast before the crash");
+
+    // A second service on the same root is the server after a crash: the
+    // first never finalized.
+    const restarted = new RecordingService({ homeDirectory: home, recordingRoot: root });
+    try {
+      const recovered = restarted.getRecording(started.recordingId);
+      assert.equal(recovered.recordingState, "interrupted");
+      assert.equal(recovered.eventCount, CHUNKS + 4);
+      const metadata = await readSidecar(root);
+      assert.equal(metadata.eventCount, CHUNKS + 4);
+      assert.equal(metadata.capturedInput, true);
+      assert.equal(metadata.finalCols, 132);
+      assert.equal(metadata.finalRows, 40);
+      assert.equal(metadata.castSize, (await stat((await recordingFiles(root)).cast)).size);
+    } finally {
+      restarted.shutdown();
+    }
   } finally {
     service.shutdown();
     await rm(home, { recursive: true, force: true });

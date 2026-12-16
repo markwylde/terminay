@@ -695,3 +695,74 @@ test('a burst of recorded output does not rewrite the sidecar per chunk, and sto
     await rm(home, { force: true, recursive: true })
   }
 })
+
+// @covers recording: A recorded event is written without a disk flush
+test('Desktop: the sidecar catches up behind the ramp, the first input is written at once, and nothing is written after finalize', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-ramp-'))
+  const root = join(home, 'recordings')
+  try {
+    const { options } = createHarness(home, root, { captureInput: true })
+    let sidecarWrites = 0
+    let last = null
+    options.writeMetadataAtomically = (file, value) => {
+      sidecarWrites += 1
+      last = JSON.parse(JSON.stringify(value))
+      writeFileSync(file, JSON.stringify(value))
+    }
+    const service = new TerminalRecordingService(options)
+    service.start('ramp')
+    const active = service.activeRecordings.get('ramp')
+    await once(active.stream, 'ready')
+    for (let index = 0; index < 50; index += 1) service.appendOutput('ramp', `line ${index}\r\n`)
+    assert.ok(last.eventCount < 50, 'the sidecar trails a burst')
+    service.appendInput('ramp', 'y')
+    assert.equal(last.capturedInput, true, 'the first captured input is written at once')
+    await new Promise((resolve) => setTimeout(resolve, 1_300))
+    assert.equal(last.eventCount, 51, 'the collapsed write lands at the end of the interval')
+    service.appendOutput('ramp', 'tail\r\n')
+    service.appendOutput('ramp', 'tail\r\n')
+    service.finalize('ramp')
+    const final = sidecarWrites
+    assert.equal(last.recordingState, 'completed')
+    await new Promise((resolve) => setTimeout(resolve, 2_300))
+    assert.equal(sidecarWrites, final, 'the ramp does not outlive the recording')
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})
+
+// @covers recording: Storage safety and recovery
+test('Desktop: restart recovery takes the event count, size and input flag from the cast', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-recover-'))
+  const root = join(home, 'recordings')
+  try {
+    const { options } = createHarness(home, root, { captureInput: true })
+    const service = new TerminalRecordingService(options)
+    const started = service.start('crash')
+    const active = service.activeRecordings.get('crash')
+    await once(active.stream, 'ready')
+    service.appendOutput('crash', 'first\r\n')
+    for (let index = 0; index < 100; index += 1) service.appendOutput('crash', `line ${index}\r\n`)
+    service.appendResize('crash', 132, 40)
+    service.appendInput('crash', 'y')
+    service.appendOutput('crash', 'after\r\n')
+    // Let the stream reach the file, then abandon the service as a crash would.
+    await new Promise((resolve) => active.stream.write('', resolve))
+    const files = await findRecordingFiles(root, started.recordingId)
+    const before = JSON.parse(await readFile(files.metadata, 'utf8'))
+    assert.ok(before.eventCount < 104, 'the sidecar trails the cast before the crash')
+
+    const restarted = new TerminalRecordingService(options)
+    const metadata = JSON.parse(await readFile(files.metadata, 'utf8'))
+    assert.equal(metadata.recordingState, 'interrupted')
+    assert.equal(metadata.eventCount, 104)
+    assert.equal(metadata.capturedInput, true)
+    assert.equal(metadata.cols, 132)
+    assert.equal(metadata.rows, 40)
+    assert.equal(metadata.bytesWritten, (await stat(files.cast)).size)
+    void restarted
+    active.stream.destroy()
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})

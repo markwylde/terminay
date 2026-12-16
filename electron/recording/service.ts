@@ -18,6 +18,7 @@ import {
 import { open, readdir } from 'node:fs/promises'
 import path from 'node:path'
 import { createRampSchedule, type RampSchedule } from '../../packages/server-core/src/activity/rampSchedule.ts'
+import { summarizeCastSync } from '../../packages/server-core/src/recordingService/castSummary.ts'
 import { isStateReadError, loadRebuildableStateSync, writeFileDurablySync } from '../../packages/server-core/src/durableFile.ts'
 import { defaultTerminalSettings, resolveTerminalTheme } from '../../src/terminalSettings'
 import type { TerminalSettings, TerminalThemeSettings } from '../../src/types/settings'
@@ -412,11 +413,14 @@ export class TerminalRecordingService {
     if (!active || active.errorMessage) return
     const settings = this.options.getSettings().recording
     if (!settings.captureInput) return
+    const firstInput = !active.metadata.capturedInput
     active.metadata.capturedInput = true
     active.metadata.inputPolicy = 'record-with-sensitive-filter'
     active.metadata.sensitiveInputPolicy = settings.sensitiveInputPolicy
     const filtered = this.filterInput(active, data)
     if (filtered) this.appendEvent(active, 'i', filtered)
+    // That a recording holds input is not left behind the ramp.
+    if (firstInput && !active.errorMessage) this.writeMetadata(active)
     if (data.includes('\r') || data.includes('\n')) active.sensitiveInputUntilMs = 0
   }
 
@@ -441,12 +445,13 @@ export class TerminalRecordingService {
   ): TerminalRecordingState {
     const active = this.activeRecordings.get(sessionId)
     if (!active) return this.getState(sessionId)
+    // The final sidecar below replaces anything the ramp would write.
+    active.sidecar?.dispose()
     if (!active.errorMessage) {
       const remaining = active.outputDecoder.decode()
       if (remaining.length > 0) this.appendOutput(sessionId, remaining)
     }
     if (!active.errorMessage && exitCode !== null) this.appendEvent(active, 'x', String(exitCode))
-    active.sidecar?.dispose()
     const endedAtMs = Date.now()
     active.metadata = {
       ...active.metadata,
@@ -716,6 +721,26 @@ export class TerminalRecordingService {
       for (const metadataPath of files.filter((candidate) => candidate.endsWith('.json'))) {
         const metadata = this.parsePersistedMetadata(metadataPath, root)
         if (metadata?.recordingState !== 'recording' || this.serverFormatSidecars.has(metadata)) continue
+        // The sidecar trails the cast by up to one ramp interval (ADR-0210):
+        // take the counts the cast proves.
+        const castPath = this.castPathForMetadata(metadata, metadataPath, root)
+        if (castPath) {
+          try {
+            const summary = summarizeCastSync(this.resolveExistingRecordingPath(castPath))
+            metadata.bytesWritten = summary.bytes
+            metadata.eventCount = Math.max(metadata.eventCount, summary.eventCount)
+            if (summary.capturedInput) {
+              metadata.capturedInput = true
+              metadata.inputPolicy = 'record-with-sensitive-filter'
+            }
+            if (summary.finalCols !== null && summary.finalRows !== null) {
+              metadata.cols = summary.finalCols
+              metadata.rows = summary.finalRows
+            }
+          } catch {
+            // A missing or unreadable cast keeps the sidecar's last counts.
+          }
+        }
         metadata.recordingState = 'interrupted'
         metadata.endedAt = endedAt
         metadata.durationMs = Math.max(0, Date.parse(endedAt) - Date.parse(metadata.startedAt))

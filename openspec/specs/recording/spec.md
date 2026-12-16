@@ -128,7 +128,7 @@ The writer SHALL emit complete newline-delimited JSON records, SHALL serialize c
 
 ### Requirement: A recorded event is written without a disk flush
 
-Recording an event SHALL append it to the already open cast without flushing it to stable storage, reopening it, or rewriting the metadata sidecar. An active recording's cast flush and sidecar rewrite SHALL run behind the shared ramp. Finalizing SHALL flush the cast, write the final sidecar and stop the ramp. Reads of an active recording SHALL report its live metadata.
+Recording an event SHALL append it to the already open cast without flushing it, reopening it, or rewriting the metadata sidecar. An active recording's cast flush and sidecar rewrite SHALL run behind the shared ramp, except that the first captured input SHALL be written at once. Finalizing SHALL flush the cast, write the final sidecar and stop the ramp. Reads of an active recording SHALL report its live metadata, and restart recovery SHALL take its counts from the cast.
 
 #### Scenario: A burst of output while recording
 - **WHEN** a recorded terminal produces many output chunks in quick succession
@@ -136,8 +136,12 @@ Recording an event SHALL append it to the already open cast without flushing it 
 - **AND** every chunk is in the cast as one complete event, in order
 
 #### Scenario: Input, resize and marker events
-- **WHEN** input, resize and marker events are recorded in quick succession
-- **THEN** none of them flushes the cast or rewrites the sidecar
+- **WHEN** input, resize and marker events are recorded in quick succession after the first captured input
+- **THEN** the burst causes at most one cast flush and one sidecar rewrite
+
+#### Scenario: The first captured input
+- **WHEN** a recording captures its first input while the ramp is holding sidecar writes
+- **THEN** the sidecar records that input was captured at once
 
 #### Scenario: The sidecar catches up while recording
 - **WHEN** a burst of events ends and the recording keeps running
@@ -155,6 +159,14 @@ Recording an event SHALL append it to the already open cast without flushing it 
 #### Scenario: A cast write fails
 - **WHEN** appending an event to the cast fails
 - **THEN** the cast's writer is closed, the recording is marked failed, and later events for that terminal write nothing
+
+#### Scenario: The cast cannot be flushed or was removed
+- **WHEN** the cast fails to flush, or the file at its path is no longer the one being written
+- **THEN** the recording ends failed, not completed
+
+#### Scenario: Restart after a crash
+- **WHEN** the server restarts and finds a recording still marked recording whose sidecar trails its cast
+- **THEN** the recording is marked interrupted with the cast's event count, size, final dimensions and whether input was captured
 
 ### Requirement: Input recording consent
 

@@ -536,6 +536,7 @@ export class RecordingService {
 					active.requestedDrop,
 				),
 			};
+		const firstInput = !active.metadata.capturedInput;
 		active.metadata = {
 			...active.metadata,
 			capturedInput: true,
@@ -544,6 +545,17 @@ export class RecordingService {
 		const filtered = this.filterInput(active, data);
 		if (filtered.length > 0) this.appendData(sessionId, 'i', filtered);
 		else active.sidecar.request();
+		// That a recording holds input is not left behind the ramp: it is
+		// written the moment it first becomes true.
+		if (firstInput && this.active.get(sessionId) === active) {
+			try {
+				this.storage.flushWriter?.(active.entry);
+			} catch {
+				this.markFailed(active);
+				return;
+			}
+			this.persistMetadata(active);
+		}
 		if (data.includes('\r') || data.includes('\n'))
 			active.sensitiveInputUntilMs = 0;
 	}
@@ -622,6 +634,8 @@ export class RecordingService {
 		if (active === undefined) return this.getState(sessionId);
 		if (active.metadata.recordingState !== 'recording')
 			return this.toState(active, 'failed');
+		// The final sidecar below replaces anything the ramp would write.
+		active.sidecar.dispose();
 		const remaining = active.outputDecoder.decode();
 		if (remaining.length > 0) {
 			this.appendOutput(sessionId, remaining);
@@ -633,7 +647,6 @@ export class RecordingService {
 			if (this.active.get(sessionId) !== active)
 				return this.getState(sessionId);
 		}
-		active.sidecar.dispose();
 		try {
 			this.storage.closeWriter?.(active.entry);
 		} catch {

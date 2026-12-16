@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	closeSync,
 	existsSync,
+	fstatSync,
 	fsyncSync,
 	lstatSync,
 	mkdirSync,
@@ -17,6 +18,7 @@ import {
 	writeSync,
 } from 'node:fs';
 import path from 'node:path';
+import { type CastSummary, summarizeCastSync } from './castSummary.js';
 import {
 	isStateReadError,
 	loadRebuildableStateSync,
@@ -68,6 +70,14 @@ function atomicJsonWrite(filePath: string, value: unknown): void {
 		mode: 0o600,
 	});
 	privateFile(filePath);
+}
+
+/** The open descriptor is still the file at `filePath`. */
+function assertSameFile(descriptor: number, filePath: string): void {
+	const open = fstatSync(descriptor);
+	const named = lstatSync(filePath);
+	if (open.ino !== named.ino || open.dev !== named.dev || open.nlink === 0)
+		throw new Error('The recording cast was moved or removed.');
 }
 
 function isWithin(root: string, candidate: string): boolean {
@@ -461,7 +471,11 @@ export class NodeRecordingStorage implements RecordingStorage {
 		try {
 			this.writeMetadata(entry, metadata);
 		} catch (error) {
-			closeSync(descriptor as number);
+			try {
+				closeSync(descriptor as number);
+			} catch {
+				/* the metadata error is the one to report */
+			}
 			rmSync(castPath, { force: true });
 			throw error;
 		}
@@ -483,8 +497,11 @@ export class NodeRecordingStorage implements RecordingStorage {
 			}
 			const bytes = Buffer.from(text, 'utf8');
 			let offset = 0;
-			while (offset < bytes.byteLength)
-				offset += writeSync(descriptor, bytes, offset);
+			while (offset < bytes.byteLength) {
+				const written = writeSync(descriptor, bytes, offset);
+				if (written <= 0) throw new Error('The cast accepted no bytes.');
+				offset += written;
+			}
 		} catch (error) {
 			this.dropWriter(entry.castPath);
 			if (error instanceof RecordingServiceError) throw error;
@@ -496,12 +513,15 @@ export class NodeRecordingStorage implements RecordingStorage {
 		}
 	}
 
-	/** Flush the cast's appended events to stable storage, keeping it open. */
+	/** Flush the cast's appended events to stable storage, keeping it open.
+	 * Fails when the cast at its path is no longer the file being written:
+	 * deleted, replaced, or its volume gone. */
 	flushWriter(entry: RecordingStorageEntry): void {
 		const descriptor = this.writers.get(entry.castPath);
 		if (descriptor === undefined) return;
 		try {
 			fsyncSync(descriptor);
+			assertSameFile(descriptor, entry.castPath);
 		} catch (error) {
 			throw new RecordingServiceError(
 				'storage_failed',
@@ -518,6 +538,7 @@ export class NodeRecordingStorage implements RecordingStorage {
 		this.writers.delete(entry.castPath);
 		try {
 			fsyncSync(descriptor);
+			assertSameFile(descriptor, entry.castPath);
 		} catch (error) {
 			throw new RecordingServiceError(
 				'storage_failed',
@@ -784,8 +805,36 @@ export class NodeRecordingStorage implements RecordingStorage {
 	recover(now: Date): void {
 		for (const entry of this.list()) {
 			if (entry.metadata.recordingState !== 'recording') continue;
+			// The sidecar trails the cast by up to one ramp interval (ADR-0210):
+			// take the counts the cast proves.
+			let summary: CastSummary | undefined;
+			try {
+				summary = summarizeCastSync(this.authorizeCastPath(entry.castPath));
+			} catch {
+				summary = undefined;
+			}
 			const metadata: RecordingMetadata = {
 				...entry.metadata,
+				...(summary === undefined
+					? {}
+					: {
+							eventCount: Math.max(
+								entry.metadata.eventCount,
+								summary.eventCount,
+							),
+							...(summary.capturedInput
+								? {
+										capturedInput: true,
+										inputPolicy: 'record-with-sensitive-filter' as const,
+									}
+								: {}),
+							...(summary.finalCols === null || summary.finalRows === null
+								? {}
+								: {
+										finalCols: summary.finalCols,
+										finalRows: summary.finalRows,
+									}),
+						}),
 				recordingState: 'interrupted',
 				endedAt: now.toISOString(),
 				durationMs: Math.max(

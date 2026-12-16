@@ -26,7 +26,10 @@ already says writers that save on every output event have to batch.
    cast is held open by the recorder, the same ramp run flushes it. Finalize
    and failure write the sidecar at once and end the ramp.
 3. While a recording runs, the recorder's in-memory metadata, not the sidecar,
-   is what reads of that recording report.
+   is what reads of that recording report. The first captured input is
+   written to the sidecar at once.
+4. Restart recovery takes an interrupted recording's event count, size, last
+   dimensions and input flag from its cast, because the sidecar may trail.
 
 Alternatives rejected:
 
@@ -45,8 +48,8 @@ Alternatives rejected:
 - A process crash loses no recorded event: written bytes are already in the
   kernel.
 - An OS crash or power loss can lose events written since the last flush, at
-  most one ramp interval's worth on the server, and leave the sidecar's counts
-  that far behind. Restart recovery still marks the recording interrupted,
-  takes its size from the cast and keeps every complete event.
+  most one ramp interval's worth on the server. Restart recovery still marks
+  the recording interrupted, takes its counts from the cast and keeps every
+  complete event.
 - Anything new on the recording write path keeps to one buffered write per
   event; a flush, reopen or durable replace per event is a regression.
