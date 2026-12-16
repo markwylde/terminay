@@ -1531,7 +1531,7 @@ export function createServerCoreComposition(
 			)
 				throw new WorkspaceViewError(
 					'unavailable',
-					'No Terminay window is available to show this. Open the project in a Terminay window and try again.',
+					'No Terminay view is available to show this. Open the project in Terminay and try again. To show the user something in a Terminay window, use show_window from a terminal.',
 				);
 			const project = options.workspace?.state.projects[request.projectId];
 			if (project === undefined)
