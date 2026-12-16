@@ -2721,7 +2721,13 @@ async function createServerOwnedTerminalSession(
 		return session;
 	} catch (error) {
 		mcpHost?.revokeTerminal(id);
-		if (recording) serverRecordingService.finalize(id, null, null, 'failed');
+		if (recording) {
+			try {
+				serverRecordingService.finalize(id, null, null, 'failed');
+			} catch {
+				// Recording is optional and never masks why the terminal failed.
+			}
+		}
 		throw error;
 	}
 }

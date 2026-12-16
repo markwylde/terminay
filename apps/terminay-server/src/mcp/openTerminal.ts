@@ -57,17 +57,26 @@ export function createCompositionTerminalOpener(options: {
 				serverId: launch.identity.serverId,
 				project: workspace.state.projects[projectId],
 			});
-		let handle: Awaited<ReturnType<typeof terminal.createResolvedSession>>;
-		try {
-			handle = await terminal.createResolvedSession(launch);
-		} catch (error) {
-			if (recording)
+		// A terminal that never opens ends its recording as failed, before any
+		// kill's exit could close it as completed.
+		const failRecording = () => {
+			if (!recording) return;
+			try {
 				options.recordings?.finalize(
 					launch.identity.sessionId,
 					null,
 					null,
 					'failed',
 				);
+			} catch {
+				// Recording is optional and never masks why the terminal failed.
+			}
+		};
+		let handle: Awaited<ReturnType<typeof terminal.createResolvedSession>>;
+		try {
+			handle = await terminal.createResolvedSession(launch);
+		} catch (error) {
+			failRecording();
 			throw error;
 		}
 		const snapshot = handle.snapshot();
@@ -105,6 +114,7 @@ export function createCompositionTerminalOpener(options: {
 					throw new Error('workspace operation registry is unavailable');
 				if (!registered.ok) throw new Error(registered.conflict.message);
 			} catch (error) {
+				failRecording();
 				await terminal.kill(snapshot).catch(() => undefined);
 				throw error;
 			}

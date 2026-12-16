@@ -45,7 +45,7 @@ test('host-opened terminals record through the server recording service before t
 	);
 	assert.match(
 		body,
-		/catch \(error\) \{[\s\S]*?if \(recording\) serverRecordingService\.finalize\(id, null, null, 'failed'\)/u,
+		/catch \(error\) \{[\s\S]*?if \(recording\) \{[\s\S]*?serverRecordingService\.finalize\(id, null, null, 'failed'\)/u,
 	);
 	assert.doesNotMatch(
 		main,

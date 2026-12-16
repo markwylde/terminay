@@ -665,6 +665,56 @@ test('Desktop authority resolves every compatibility-created PTY through the can
 	}
 });
 
+// @covers recording: Host-created terminals follow the server recording setting
+test('Desktop authority hands a host-opened terminal its resolved launch before the PTY spawns', async () => {
+	const pty = createPtyFactory();
+	const authority = new ServerTerminalAuthority({
+		serverId: 'desktop-before-spawn',
+		terminalService: new TerminalService({
+			serverId: 'desktop-before-spawn',
+			ptyFactory: pty,
+		}),
+		shellProfiles: systemShellProfiles('/bin/zsh'),
+	});
+	try {
+		const cwd = process.cwd();
+		const seen = [];
+		const session = await authority.create({
+			sessionId: 'host-opened',
+			projectId: 'project-a',
+			cwd,
+			cols: 90,
+			rows: 20,
+			beforeSpawn: (launch) => {
+				seen.push({
+					spawnedSoFar: pty.processes.length,
+					sessionId: launch.identity.sessionId,
+					projectId: launch.identity.projectId,
+					cwd: launch.cwd,
+					shellPath: launch.shellPath,
+					cols: launch.cols,
+					rows: launch.rows,
+				});
+			},
+		});
+		assert.equal(session.id, 'host-opened');
+		assert.deepEqual(seen, [
+			{
+				spawnedSoFar: 0,
+				sessionId: 'host-opened',
+				projectId: 'project-a',
+				cwd,
+				shellPath: '/bin/zsh',
+				cols: 90,
+				rows: 20,
+			},
+		]);
+		assert.equal(pty.processes.length, 1);
+	} finally {
+		await authority.shutdown();
+	}
+});
+
 function writeAuthorization() {
 	return {
 		serverId: 'authority-server',

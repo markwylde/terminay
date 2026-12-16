@@ -78,6 +78,7 @@ import {
 	RecordingService,
 	type RemoteRegisteredDevice,
 	readHolderRecords,
+	recordNewTerminalsFrom,
 	resolveWatchTarget,
 	SESSIONS_MEMORY_HIGH_ENV,
 	type ServerCoreComposition,
@@ -113,7 +114,6 @@ import {
 	WorkflowTemplateRepository,
 	WorktreeInsightService,
 	withdrawnAgentExtensionSwitches,
-	recordNewTerminalsFrom,
 	writeFileAtomically,
 } from '@terminay/server-core';
 import * as nodePty from 'node-pty';
