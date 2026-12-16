@@ -192,6 +192,7 @@ import {
 	readPasteEventClipboard,
 	shouldClaimBrowserImagePaste,
 	shouldHandleTerminalPasteShortcut,
+	TERMINAL_PASTE_REFUSED_REASON,
 } from './terminalPasteInteraction';
 import { buildTerminalPresentationOptions } from './terminalPresentationInteraction';
 import { getTerminalScrollbackAction } from './terminalScrollbackInteraction';
@@ -375,8 +376,7 @@ const DROP_FILE_EXPLORER_PATH_EVENT = 'terminay-drop-file-explorer-path';
 const CLEAR_TERMINAL_EVENT = 'terminay-clear-terminal';
 const COPY_TERMINAL_EVENT = 'terminay-copy-terminal';
 /** A dropped path holding a control character is never inserted (#1015). */
-const REFUSED_DROP_REASON =
-	'the path contains control characters and was not inserted';
+const REFUSED_DROP_REASON = TERMINAL_PASTE_REFUSED_REASON;
 export const TERMINAL_PANEL_INPUT_EVENT = 'terminay-terminal-panel-input';
 export const TERMINAL_PANEL_OUTPUT_EVENT = 'terminay-terminal-panel-output';
 export const TERMINAL_PANEL_EXIT_EVENT = 'terminay-terminal-panel-exit';
@@ -1222,7 +1222,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			) {
 				void pasteTerminalClipboard(
 					() => readTerminalClipboard(pathQuotingRef.current),
-					{ announceInput, paste, focus },
+					{
+						announceInput,
+						paste,
+						focus,
+						onRefused: () =>
+							writeFileUploadFailure('paste', REFUSED_DROP_REASON),
+					},
 				);
 				return;
 			}

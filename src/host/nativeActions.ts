@@ -1,10 +1,12 @@
-import type {
-	TerminalPathQuoting,
-	TerminayHostAction,
-	TerminayHostActionRequest,
-	TerminayHostClipboardSnapshot,
-	TerminayHostContext,
-	TerminayHostMenuAccelerator,
+import {
+	isTerminalClipboardRefusal,
+	type TerminalClipboardRefusal,
+	type TerminalPathQuoting,
+	type TerminayHostAction,
+	type TerminayHostActionRequest,
+	type TerminayHostClipboardSnapshot,
+	type TerminayHostContext,
+	type TerminayHostMenuAccelerator,
 } from '@terminay/protocol';
 import type { AppUpdateStatus } from '../types/terminay';
 
@@ -22,7 +24,9 @@ type NativeHostBridge = Readonly<{
 	getContext(): Promise<TerminayHostContext>;
 	requestAction(request: TerminayHostActionRequest): Promise<unknown>;
 	resolveDroppedFilePath?(file: File): string | undefined;
-	readTerminalClipboard?(pathQuoting?: TerminalPathQuoting): Promise<string>;
+	readTerminalClipboard?(
+		pathQuoting?: TerminalPathQuoting,
+	): Promise<string | TerminalClipboardRefusal>;
 	readTerminalClipboardForUpload?(): Promise<DesktopClipboardForUpload>;
 	readTerminalClipboardFilePart?(
 		token: string,
@@ -41,6 +45,7 @@ export type DesktopClipboardForUpload =
 			files: readonly Readonly<{ name: string; size: number }>[];
 	  }>
 	| Readonly<{ kind: 'folder' }>
+	| Readonly<{ kind: 'refused' }>
 	| Readonly<{ kind: 'text'; text: string }>
 	| Readonly<{ kind: 'image'; bytes: Uint8Array; mimeType: 'image/png' }>
 	| Readonly<{ kind: 'empty' }>;
@@ -119,16 +124,19 @@ export function canReadClipboardItems(): boolean {
 }
 
 /** A Desktop terminal paste can safely read native clipboard formats within a
- * real user gesture. Browser hosts remain on their exact-origin text route. */
+ * real user gesture. Browser hosts remain on their exact-origin text route.
+ * Desktop refuses a copied file whose path holds a control character (#1137);
+ * a refusal is returned as it is and never falls back to the browser clipboard. */
 export async function readTerminalClipboard(
 	pathQuoting: TerminalPathQuoting = 'posix',
-): Promise<string> {
+): Promise<string | TerminalClipboardRefusal> {
 	try {
 		const readDesktopClipboard = bridge()?.readTerminalClipboard;
 		if (readDesktopClipboard !== undefined) {
 			// Desktop quotes a copied file's path for the terminal's shell.
-			const text = await readDesktopClipboard(pathQuoting);
-			if (text.length > 0) return text;
+			const result: unknown = await readDesktopClipboard(pathQuoting);
+			if (isTerminalClipboardRefusal(result)) return { kind: 'refused' };
+			if (typeof result === 'string' && result.length > 0) return result;
 		}
 	} catch {
 		// Browser text paste remains a recoverable fallback when the narrow

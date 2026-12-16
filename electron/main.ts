@@ -39,7 +39,6 @@ import {
 	PRODUCTION_HOSTED_ENDPOINTS,
 	parseHostedEndpoints,
 	parseTerminayHostBytePacket,
-	quoteTerminalPath,
 	TERMINAY_BUNDLE_SAVE_MAX_BYTES,
 	type TerminalPathQuoting,
 	type TerminayHostActionRequest,
@@ -100,6 +99,11 @@ import {
 	TerminalClipboardUploadReader,
 	type TerminalClipboardForUpload,
 } from './terminalClipboardUpload';
+import {
+	readClipboardFilePaths,
+	readTerminalClipboardPaste,
+	type TerminalClipboardPaste,
+} from './terminalClipboardPaste';
 import { singleInstanceRefusalMessage } from './singleInstanceRefusal';
 import { prepareHolderRuntime, pruneHolderRuntimes } from './sessionHolderRuntime';
 import { backgroundTerminalLimitMs } from '../packages/server-core/src/settings/backgroundTerminals';
@@ -770,29 +774,16 @@ async function readClipboardItemText(
 	}
 }
 
-async function readClipboardFilePaths(
+/** Each clipboard item's `text/uri-list`, in order. */
+async function readClipboardUriLists(
 	items: Electron.ClipboardItem[],
 ): Promise<string[]> {
+	const lists: string[] = [];
 	for (const item of items) {
-		// Electron maps copied files to `text/uri-list` on every platform.
 		const value = await readClipboardItemText(item, 'text/uri-list');
-		if (!value) continue;
-		const paths = value
-			.split(/\r?\n/)
-			.map((entry) => entry.trim())
-			.filter((entry) => entry.length > 0 && !entry.startsWith('#'))
-			.map((entry) => {
-				if (!entry.startsWith('file://')) return entry;
-				try {
-					return fileURLToPath(entry);
-				} catch {
-					return entry;
-				}
-			})
-			.filter((entry) => !entry.includes('\0'));
-		if (paths.length > 0) return paths;
+		if (value) lists.push(value);
 	}
-	return [];
+	return lists;
 }
 
 async function readClipboardImagePath(
@@ -818,22 +809,27 @@ async function readClipboardImagePath(
  * terminal's shell (ADR-0190). */
 async function readTerminalClipboard(
 	pathQuoting: TerminalPathQuoting,
-): Promise<string> {
+): Promise<TerminalClipboardPaste> {
 	const items = await clipboard.read();
-	const filePaths = await readClipboardFilePaths(items);
-	if (filePaths.length > 0)
-		return filePaths.map((path) => quoteTerminalPath(path, pathQuoting)).join(' ');
-	const text = await clipboard.readText();
-	if (text.length > 0) return text;
-	const imagePath = await readClipboardImagePath(items);
-	return imagePath === null ? '' : quoteTerminalPath(imagePath, pathQuoting);
+	return readTerminalClipboardPaste(
+		{
+			readUriLists: () => readClipboardUriLists(items),
+			readText: () => clipboard.readText(),
+			readImagePath: () => readClipboardImagePath(items),
+		},
+		pathQuoting,
+	);
 }
 
 const terminalClipboardUploadReader = new TerminalClipboardUploadReader();
 const desktopClipboardSync = new DesktopClipboardSync({
 	read: async () => {
 		const items = await clipboard.read();
-		if ((await readClipboardFilePaths(items)).length > 0) return undefined;
+		if (
+			(await readClipboardFilePaths(() => readClipboardUriLists(items)))
+				.length > 0
+		)
+			return undefined;
 		return clipboard.readText();
 	},
 	write: (text) => clipboard.writeText(text),

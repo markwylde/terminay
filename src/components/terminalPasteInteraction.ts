@@ -4,6 +4,7 @@
  * leaves a server-backed terminal input queue in an indeterminate state.
  */
 
+import { isTerminalClipboardRefusal } from '@terminay/protocol';
 import type { DesktopClipboardForUpload } from '../host/nativeActions';
 import type { TerminalDroppedFileSource } from './terminalDropInteraction';
 
@@ -93,6 +94,10 @@ export function createTerminalPasteActivation(
 }
 
 export const TERMINAL_PASTE_ACTIVATION_LATCH_MS = 1_000;
+
+/** Why a paste or drop naming a path with a control character inserted nothing (#1015, #1137). */
+export const TERMINAL_PASTE_REFUSED_REASON =
+	'the path contains control characters and was not inserted';
 
 /**
  * A browser refuses a clipboard read by rejecting, and the reason it gives is
@@ -215,10 +220,18 @@ export async function pasteTerminalClipboard(
 		readonly announceInput: () => void;
 		readonly paste: (text: string) => void;
 		readonly focus: () => void;
+		/** Desktop refused the paste: a copied file's path holds a control
+		 * character (#1137). Nothing is pasted; report why. */
+		readonly onRefused?: () => void;
 	},
 ): Promise<boolean> {
 	try {
 		const pasted = await readClipboardText();
+		if (isTerminalClipboardRefusal(pasted)) {
+			options.onRefused?.();
+			options.focus();
+			return false;
+		}
 		if (typeof pasted !== 'string' || pasted.length === 0) {
 			return false;
 		}
@@ -372,6 +385,10 @@ export async function pasteDesktopClipboardForUpload(
 			return true;
 		case 'folder':
 			options.onFailure('folders cannot be copied to this terminal’s server');
+			options.focus();
+			return false;
+		case 'refused':
+			options.onFailure(TERMINAL_PASTE_REFUSED_REASON);
 			options.focus();
 			return false;
 		case 'empty':

@@ -91,3 +91,30 @@ export function quoteTerminalPath(path: string, quoting: TerminalPathQuoting): s
 			return `'${path.replace(/'/gu, `'\\''`)}'`;
 	}
 }
+
+/**
+ * Whether `value` holds a C0 control character (U+0000 to U+001F) or DEL.
+ * A terminal's line editor acts on such a byte before its shell reads any
+ * quoting, so a path holding one is never inserted into a terminal, whether
+ * it arrives by a drop or a paste.
+ */
+export function hasTerminalControlCharacters(value: string): boolean {
+	for (let index = 0; index < value.length; index += 1) {
+		const code = value.charCodeAt(index);
+		if (code <= 0x1f || code === 0x7f) return true;
+	}
+	return false;
+}
+
+/** Desktop's answer to a terminal paste whose copied files it refused to name. */
+export type TerminalClipboardRefusal = Readonly<{ kind: 'refused' }>;
+
+export function isTerminalClipboardRefusal(
+	value: unknown,
+): value is TerminalClipboardRefusal {
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		(value as { kind?: unknown }).kind === 'refused'
+	);
+}

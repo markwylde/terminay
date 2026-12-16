@@ -1,6 +1,7 @@
 import type { ClipboardSyncSnapshot } from './desktopClipboardSync';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
 import type {
+	TerminalClipboardRefusal,
 	TerminalPathQuoting,
 	TerminayHostActionRequest,
 	TerminayHostContext,
@@ -29,8 +30,11 @@ export type ServerUiHostBridge = Readonly<{
 	subscribeClipboardSync(
 		listener: (snapshot: ClipboardSyncSnapshot) => void,
 	): () => void;
-	/** `pathQuoting` names the terminal's shell's quoting (ADR-0190). */
-	readTerminalClipboard(pathQuoting?: TerminalPathQuoting): Promise<string>;
+	/** `pathQuoting` names the terminal's shell's quoting (ADR-0190). A
+	 * refusal means a copied file's path holds a control character (#1137). */
+	readTerminalClipboard(
+		pathQuoting?: TerminalPathQuoting,
+	): Promise<string | TerminalClipboardRefusal>;
 	readTerminalClipboardForUpload(): Promise<TerminalClipboardForUpload>;
 	readTerminalClipboardFilePart(
 		token: string,

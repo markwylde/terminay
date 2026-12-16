@@ -1,9 +1,11 @@
 import {
 	createTerminayHostBytePacket,
+	isTerminalClipboardRefusal,
 	parseTerminayHostActionRequest,
 	parseTerminayHostBytePacket,
 	parseTerminayHostContext,
 	parseTerminayHostEvent,
+	type TerminalClipboardRefusal,
 	type TerminayHostActionRequest,
 	type TerminayHostContext,
 } from '@terminay/protocol';
@@ -168,11 +170,17 @@ const bridge: ServerUiHostBridge = Object.freeze({
 	// Clipboard reads are intentionally narrower than a general Electron API.
 	// The bound Desktop document may request terminal-ready text, including a
 	// shell-escaped temporary image path, through the exact host IPC binding.
-	readTerminalClipboard: (pathQuoting?: string) => {
-		return ipcRenderer.invoke(
+	// A copied file whose path holds a control character is answered with a
+	// refusal, never text (#1137).
+	readTerminalClipboard: async (
+		pathQuoting?: string,
+	): Promise<string | TerminalClipboardRefusal> => {
+		const result: unknown = await ipcRenderer.invoke(
 			READ_TERMINAL_CLIPBOARD,
 			typeof pathQuoting === 'string' ? pathQuoting : undefined,
-		) as Promise<string>;
+		);
+		if (isTerminalClipboardRefusal(result)) return { kind: 'refused' };
+		return typeof result === 'string' ? result : '';
 	},
 	// A paste into a terminal on another server: copied files are named, never
 	// pathed, and only the files named by the latest read can be read back.

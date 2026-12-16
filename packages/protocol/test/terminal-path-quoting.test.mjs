@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	hasTerminalControlCharacters,
+	isTerminalClipboardRefusal,
 	isTerminalPathQuoting,
 	quoteTerminalPath,
 	terminalPathQuotingForShell,
@@ -74,4 +76,20 @@ test('an unknown or missing quoting is posix', () => {
 	assert.equal(terminalPathQuotingOrPosix('nushell'), 'posix');
 	assert.equal(terminalPathQuotingOrPosix(undefined), 'posix');
 	assert.equal(terminalPathQuotingOrPosix('fish'), 'fish');
+});
+
+test('a C0 control character or DEL marks a path that is never inserted', () => {
+	for (let code = 0; code <= 0x1f; code += 1) {
+		assert.equal(hasTerminalControlCharacters(`/a${String.fromCharCode(code)}b`), true, `U+${code.toString(16)}`);
+	}
+	assert.equal(hasTerminalControlCharacters('/a\u007fb'), true);
+	assert.equal(hasTerminalControlCharacters("/repo/caf\u00e9 it's \u0085"), false);
+	assert.equal(hasTerminalControlCharacters('C:\\repo\\a b'), false);
+});
+
+test('a clipboard refusal is told apart from text and other results', () => {
+	assert.equal(isTerminalClipboardRefusal({ kind: 'refused' }), true);
+	assert.equal(isTerminalClipboardRefusal('refused'), false);
+	assert.equal(isTerminalClipboardRefusal({ kind: 'text', text: 'x' }), false);
+	assert.equal(isTerminalClipboardRefusal(null), false);
 });

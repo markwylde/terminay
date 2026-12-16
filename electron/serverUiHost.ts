@@ -5,6 +5,7 @@ import {
 	parseTerminayHostActionRequest,
 	parseTerminayHostContext,
 	requiredTerminayHostCapability,
+	type TerminalClipboardRefusal,
 	type TerminalPathQuoting,
 	type TerminayHostActionRequest,
 	type TerminayHostContext,
@@ -59,7 +60,10 @@ type ServerUiBinding = {
 	clipboardSync?: DesktopClipboardSync;
 	readTerminalClipboard?: (
 		pathQuoting: TerminalPathQuoting,
-	) => Promise<string> | string;
+	) =>
+		| Promise<string | TerminalClipboardRefusal>
+		| string
+		| TerminalClipboardRefusal;
 	readTerminalClipboardForUpload?: () => Promise<TerminalClipboardForUpload>;
 	readTerminalClipboardFilePart?: (
 		token: unknown,
