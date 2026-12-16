@@ -28,9 +28,11 @@ The header connections control SHALL show a warning icon beside the server label
 
 ### Requirement: Confirming and following a server upgrade
 
-Choosing **Upgrade server…** SHALL open a confirmation in the host's in-page window frame that names the server, its running version, and the available version, and states that the connection to that server drops briefly and that its terminals keep running. When the server offers the recreate mode, the confirmation SHALL offer both modes with in-place preselected, and SHALL state beside recreate that it ends every terminal on that server. Nothing SHALL be sent to the server until the user confirms.
+Choosing **Upgrade server…** SHALL open a confirmation in the host's in-page window frame. The confirmation names the server, its running version, and the available version, and says the connection drops briefly while terminals keep running. When the server offers the recreate mode, the confirmation SHALL offer both modes with in-place preselected, and SHALL say beside recreate that it ends every terminal on that server. Nothing SHALL be sent until the user confirms. While the request is outstanding the confirmation SHALL show that it is starting. A refusal SHALL stay in the confirmation with its reason, and no progress SHALL be shown for it.
 
-While the upgrade is in progress the menu row SHALL say so, the upgrade action SHALL be unavailable on every client attached to that server, and the connection's drop and return SHALL use the ordinary reconnecting presentation. When the server's status reports the outcome, the client SHALL tell it once as an entry in the header Notifications list, counted on the Notifications control like every other notification and kept until dismissed: the new version on success, or the failure reason and the restored version on failure. The outcome SHALL NOT be drawn as a separate popup over the workspace. A client that sees no status from that server within the reconnect deadline SHALL report that the server did not come back and SHALL keep its ordinary offline presentation.
+Once the server accepts, or the reply is lost to the server's restart, a progress card SHALL replace the confirmation. The card is titled with the server's name and lists the steps in order: **Starting the upgrade**, **Installing** the target version, **Restarting** the server (**Recreating the container** in the recreate mode), and **Running** the target version. Each step SHALL show waiting, running, done, or failed. Until the upgrade ends exactly one step SHALL be running; once it ends none SHALL be. The client SHALL NOT poll for the steps. The card SHALL be drawn centred over the whole window, SHALL be modal while shown, SHALL NOT move when the connection drops or returns, and SHALL be exposed to assistive technology as a status region. The card SHALL be held by the window rather than by one connection's workspace.
+
+While the window's connection is down during a followed upgrade, the client SHALL show **Restarting** running. The card SHALL stand in place of the reconnecting overlay's stall or connection-lost text, and the connection's status SHALL read "Restarting for upgrade…" rather than "Reconnecting…". While an upgrade is in progress, the server's menu row SHALL name the running step on every attached client, and the upgrade action SHALL be unavailable on all of them. The card SHALL offer nothing to dismiss it before the upgrade ends. On the device that started the upgrade, the card SHALL keep its final state until the user closes it; on any other device it SHALL be removed when the upgrade ends. The client SHALL tell each ending once as an entry in the header Notifications list, kept until dismissed, and SHALL NOT open a popup over the workspace on a device whose card is not already showing.
 
 #### Scenario: Confirmation names the versions
 
@@ -80,17 +82,17 @@ While the upgrade is in progress the menu row SHALL say so, the upgrade action S
 #### Scenario: Progress on another device
 
 - **WHEN** one device starts an upgrade while a second is attached to the same server
-- **THEN** the second device's menu row shows the upgrade in progress and offers no upgrade action
+- **THEN** the second device shows the same modal progress card from **Installing** onwards, offers no upgrade action, and removes the card when the upgrade ends, leaving the outcome in its Notifications list
 
 #### Scenario: Success
 
 - **WHEN** the connection returns and the status reports the completed move
-- **THEN** the warning icon is gone and the Notifications list holds one entry saying the server is now on `5.2.0`, with no popup over the workspace
+- **THEN** the progress card shows every step done and names `5.2.0`, the warning icon is gone, and the Notifications list holds one entry saying the server is now on `5.2.0`
 
 #### Scenario: Rolled back
 
 - **WHEN** the connection returns and the status reports a rollback
-- **THEN** the Notifications list holds one entry saying the upgrade failed, why, and that `5.1.1` is running again, and the warning icon remains
+- **THEN** the progress card marks **Running 5.2.0** failed with the reason and says `5.1.1` is running again, the Notifications list holds one matching entry, and the warning icon remains
 
 #### Scenario: Back on the old version without an outcome
 
