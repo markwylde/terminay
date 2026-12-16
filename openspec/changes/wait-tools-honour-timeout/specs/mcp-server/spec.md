@@ -2,7 +2,7 @@
 
 ### Requirement: Bounded waits
 
-Every wait tool SHALL be bounded by its `timeout` in seconds or, without one, by the maximum wait of 900 seconds. When the bound elapses first, the wait SHALL succeed with its not-reached result and `timedOut: true`, never an error. The MCP tool schema and the dispatcher SHALL reject a `timeout`, or a `wait_for_idle` `seconds`, above the maximum. The ordinary request deadline SHALL NOT end a wait before its bound, including after an approval. Pending waits SHALL be limited by a concurrency pool separate from other operations.
+A wait tool SHALL be bounded by its `timeout` in seconds, or else by the 900 second maximum, which the tool schema and the dispatcher enforce. When the bound elapses first, the wait SHALL return its not-reached result with `timedOut: true`, not an error. The request deadline SHALL NOT end a wait before its bound. Pending waits SHALL use a concurrency pool of their own.
 
 #### Scenario: Timeout reached on a busy terminal
 
