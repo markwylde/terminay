@@ -9,8 +9,10 @@
 
 ## 3. Replay
 
-- [x] 3.1 Add `terminalServiceReplaySource` to `packages/server-core/src/aiService/replay.ts` (service or getter; full-identity read; read capped to the retained span; partial first line dropped). Verified by a unit test with a real `TerminalService` and fake PTY asserting: the target's output with control sequences stripped; nothing from a second session; limits honoured and `truncated` set; a mismatched project refused; an unknown session and a session with no output give empty context; a window that starts mid-sequence drops the partial line.
+- [x] 3.1 Add `terminalServiceReplaySource` to `packages/server-core/src/aiService/replay.ts` (service or getter; full-identity read; read capped to the retained span; bytes before the first safe start dropped). Verified by a unit test with a real `TerminalService` and fake PTY asserting: the target's output with control sequences stripped; nothing from a second session; limits honoured and `truncated` set; a mismatched project refused; an unknown session and a session with no output give empty context; a window that starts mid-sequence drops the partial sequence; a window of cursor-addressed output with no line feed keeps its text.
 - [x] 3.2 Wire it in `apps/terminay-server/src/cli.ts` in place of the empty `TerminalReplayRegistry`. Verified by test 1.1 passing after rebuilding `@terminay/server...` and its postcompile step.
+
+- [x] 3.3 Send the Codex prompt on stdin (`-` as the last argument) instead of the argument list. Verified by test 1.1 asserting the last argument is `-`, the arguments carry no terminal output, and the prompt read on stdin carries the marker.
 
 ## 4. Coverage and checks
 

@@ -590,3 +590,18 @@ test('a replay window that starts mid-sequence drops its partial first line', as
   assert.equal(snapshot.text.trim(), 'last line ok')
   assert.equal(snapshot.truncated, true)
 })
+
+test('a replay window cut inside full-screen output with no line feed keeps its text', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty })
+  t.after(() => terminal.shutdown())
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-a', cols: 80, rows: 24 })
+  // Cursor-addressed redraws: no line feed or carriage return anywhere.
+  pty.processes[0].emitData('\u001b[1;1Hheader text\u001b[2;1Hbuild 42% done\u001b[3;1Hready')
+  const source = terminalServiceReplaySource(terminal, { sourceBytes: 40 })
+  const snapshot = await source.read(target, { maxBytes: 1024, maxChars: 1024 })
+  assert.match(snapshot.text, /build 42% done/)
+  assert.match(snapshot.text, /ready/)
+  assert.doesNotMatch(snapshot.text, /\[\d/)
+  assert.equal(snapshot.truncated, true)
+})

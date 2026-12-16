@@ -147,11 +147,28 @@ const EMPTY_REPLAY: TerminalReplaySnapshot = Object.freeze({
 	truncated: false,
 });
 
+/** The first offset in a window cut from the middle of a stream at which a
+ * sequence or character can begin: after the first line feed or carriage
+ * return, or at the first ESC, whichever comes first. A full-screen program
+ * may print no line feed at all, so the cut never needs one. With none of
+ * these, only leading UTF-8 continuation bytes are skipped. */
+function safeStart(bytes: Uint8Array): number {
+	for (let index = 0; index < bytes.byteLength; index += 1) {
+		const byte = bytes[index];
+		if (byte === 0x0a || byte === 0x0d) return index + 1;
+		if (byte === 0x1b) return index;
+	}
+	let index = 0;
+	while (index < bytes.byteLength && (bytes[index]! & 0xc0) === 0x80)
+		index += 1;
+	return index;
+}
+
 /** A replay source over the terminal service's own retained output. The read
  * names the target's server, project and session, so the terminal service
  * checks the identity again. A window that starts after the stream's first
- * byte drops its partial first line, so a cut escape sequence or character
- * never reaches a prompt; the rest is normalized through a private
+ * byte drops its bytes up to the first safe start, so a cut escape sequence
+ * or character never reaches a prompt; the rest is normalized through a private
  * `TerminalReplayBuffer`, which strips control sequences and enforces the
  * limits before any provider sees it. */
 export function terminalServiceReplaySource(
@@ -182,10 +199,7 @@ export function terminalServiceReplaySource(
 				{ fromPosition, maxBytes: span },
 			);
 			const cut = fromPosition > 0;
-			if (cut) {
-				const lineEnd = bytes.indexOf(0x0a);
-				bytes = lineEnd < 0 ? new Uint8Array() : bytes.subarray(lineEnd + 1);
-			}
+			if (cut) bytes = bytes.subarray(safeStart(bytes));
 			if (bytes.byteLength === 0)
 				return cut ? { ...EMPTY_REPLAY, truncated: true } : EMPTY_REPLAY;
 			const replay = new TerminalReplayBuffer({ maxBytes: bytes.byteLength });

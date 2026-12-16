@@ -69,9 +69,11 @@ snapshot, then calls `readRetainedOutput` with the target's full
 span (`outputPosition - fromPosition`, at most a fixed source window), so it
 never exceeds the service's `maxReplayBytes`; an empty span returns empty
 context without a read. When the window starts after the first byte of the
-stream, the bytes up to and including the first line break are dropped, so a
-cut escape sequence or UTF-8 character never reaches the prompt, and the
-snapshot is marked truncated. The rest is normalized by
+stream, the bytes before the first safe start are dropped (after the first
+line feed or carriage return, or at the first ESC, whichever comes first;
+with none, only leading UTF-8 continuation bytes), so a cut escape sequence
+or character never reaches the prompt, and the snapshot is marked truncated.
+A full-screen program that prints no line feed still yields context. The rest is normalized by
 `TerminalReplayBuffer.snapshot(limits)`, which strips control sequences and
 enforces the byte and character limits before any adapter runs. An unknown or
 released session yields empty context, as the registry did.
@@ -93,16 +95,28 @@ again; it never selects by title, focus, or path.
 metadata resolver. Desktop's dictation-only `AiService` switches to the new
 option name; its metadata `AiService` is unchanged.
 
+### 4. The Codex prompt travels on stdin only
+
+With real terminal output now in the prompt, the Codex command's last
+argument becomes `-` and the prompt (with its one-line instruction) is
+written to stdin. Before, the prompt was an argument that every local user
+can read through `ps` or `/proc/<pid>/cmdline`, and, because stdin was also
+piped, Codex received it twice. `ProviderCliCommand` gains `generateInput` so
+a command can shape its stdin. Claude Code already reads its prompt from
+stdin. Desktop's own Codex invocation (`electron/aiTabMetadata/service.ts`)
+is outside this change.
+
+*Boundary:* the server machine's process boundary; terminal output never
+leaves the server process except through the provider's stdin.
+
 ## Risks / Trade-offs
 
 - [Renamed option breaks a caller] → The three `new AiService` call sites
   (one in `cli.ts`, two in `electron/serverTerminalAuthority.ts`) are in this
   repository; TypeScript flags any stale `credentialResolver`.
-- [Raw tail starts mid escape sequence or mid character] → The partial first
-  line of a window that does not start at the stream's beginning is dropped
+- [Raw tail starts mid escape sequence or mid character] → The bytes before
+  the first safe start of a window that does not begin the stream are dropped
   before normalization.
-- [A single line longer than the window] → Dropping to the first line break
-  leaves empty context rather than garbage; the snapshot is marked truncated.
 
 ## Open Questions
 

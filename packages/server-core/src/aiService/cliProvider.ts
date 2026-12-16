@@ -37,6 +37,10 @@ export interface ProviderCliCommand {
 	readonly generateArgs?: (
 		invocation: ProviderCliInvocation,
 	) => readonly string[];
+	/** What the CLI reads on stdin; the bare prompt when absent. A prompt
+	 * carries terminal output, so it is never placed in the argument list,
+	 * which any local user can read through the process table. */
+	readonly generateInput?: (invocation: ProviderCliInvocation) => string;
 	readonly parseModels?: (stdout: string) => readonly AiModel[];
 	readonly parseOutput?: (stdout: string) => string;
 }
@@ -225,7 +229,7 @@ export function createServerAiProviderAdapters(
 					args: command.generateArgs?.(invocation) ?? [],
 					cwd: options.cwd,
 					environment: env,
-					input: invocation.prompt,
+					input: command.generateInput?.(invocation) ?? invocation.prompt,
 					signal: request.signal,
 					timeoutMs: providerTimeoutMs,
 					maxOutputBytes: Math.min(maxOutputBytes, request.maxOutputBytes),
@@ -295,7 +299,7 @@ function defaultCodexCommand(
 	return {
 		command: environment.TERMINAY_CODEX_COMMAND?.trim() || 'codex',
 		listArgs: () => ['debug', 'models'],
-		generateArgs: ({ model, prompt, target }) => [
+		generateArgs: ({ model }) => [
 			'exec',
 			'--model',
 			model,
@@ -308,8 +312,11 @@ function defaultCodexCommand(
 			'never',
 			'--cd',
 			cwd,
-			`${target === 'title' ? 'Generate a concise terminal title.' : 'Generate a concise terminal note.'}\n${prompt}`,
+			// The prompt is read from stdin, never the argument list.
+			'-',
 		],
+		generateInput: ({ prompt, target }) =>
+			`${target === 'title' ? 'Generate a concise terminal title.' : 'Generate a concise terminal note.'}\n${prompt}`,
 		parseModels: parseCodexModels,
 	};
 }

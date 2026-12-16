@@ -47,12 +47,12 @@ test('the standalone server generates a tab title with a CLI provider from the t
 	await mkdir(dataRoot, { recursive: true });
 	const promptFile = join(root, 'codex-prompt.txt');
 	const argsFile = join(root, 'codex-args.json');
-	// A fake Codex CLI: it records its arguments and the prompt it was given
-	// (its last argument) and answers with a title.
+	// A fake Codex CLI: it records its arguments and the prompt it reads on
+	// stdin, and answers with a title.
 	const codex = join(root, 'fake-codex.sh');
 	await writeFile(
 		codex,
-		`#!/bin/sh\n"${process.execPath}" -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))' "${argsFile}" "$@"\nfor last; do :; done\nprintf '%s' "$last" > "${promptFile}"\nprintf '%s\\n' '${TITLE}'\n`,
+		`#!/bin/sh\n"${process.execPath}" -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)))' "${argsFile}" "$@"\ncat > "${promptFile}"\nprintf '%s\\n' '${TITLE}'\n`,
 	);
 	await chmod(codex, 0o755);
 	// The default terminal prints a marker and stays running.
@@ -146,6 +146,10 @@ test('the standalone server generates a tab title with a CLI provider from the t
 		// The CLI runs in the server's own project root.
 		const args = JSON.parse(await readFile(argsFile, 'utf8'));
 		assert.equal(args[args.indexOf('--cd') + 1], root);
+		// The prompt carries terminal output, so it is read from stdin and
+		// never appears in the process table.
+		assert.equal(args.at(-1), '-');
+		assert.ok(!JSON.stringify(args).includes(MARKER), JSON.stringify(args));
 		// The canonical title is the generated one.
 		await until(
 			async () =>
