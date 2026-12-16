@@ -1062,7 +1062,9 @@ export class ServerTerminalAuthority {
 						...(parakeetProvider === undefined
 							? {}
 							: { dictationRuntime: parakeetProvider }),
-						credentialResolver: createDictationCredentials(options.vault.vault),
+						dictationCredentialResolver: createDictationCredentials(
+							options.vault.vault,
+						),
 						dictationCredential: createDictationCredentials(options.vault.vault),
 						dictationSettings: () =>
 							serverDictationSettings(options.settings?.settings),

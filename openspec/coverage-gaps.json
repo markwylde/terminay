@@ -23,8 +23,6 @@
 		"Privacy and disclosure",
 		"AI tab metadata non-goals",
 		"AI tab metadata acceptance outcomes",
-		"AI provider execution happens on the server machine",
-		"Identical generation behaviour on every server",
 		"A generated title is a named title"
 	],
 	"automations": [
