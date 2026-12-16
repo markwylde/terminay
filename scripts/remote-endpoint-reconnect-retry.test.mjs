@@ -873,3 +873,51 @@ test('a document asking while its first lane opens hears that lane refused', asy
 		for (const endpoint of endpoints.entries) endpoint.close();
 	}
 });
+
+// Asking without an endpoint is still only for the window's own document, and
+// a pairing refusal stays held through it.
+test('a request without an endpoint is bound to the document and keeps a pairing refusal', async () => {
+	const endpoints = observed();
+	const sender = documentSender(21, endpoints);
+	let calls = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-15',
+		},
+		transport: lane(),
+		reconnect: async () => {
+			calls += 1;
+			throw Object.assign(new Error('the server refused the device'), {
+				code: 'pairing-required',
+			});
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(await requestRecovery(sender, 0, true, {}), {
+			outcome: 'retired',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, 'yes'), {
+			outcome: 'retired',
+		});
+		assert.equal(calls, 0);
+
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'pairing-required',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, true), {
+			outcome: 'pairing-required',
+		});
+		assert.equal(calls, 1);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});

@@ -198,6 +198,8 @@ let remoteGeneration: number | undefined;
 let closedRemotePort: MessagePort | undefined;
 let remoteClaim: number | undefined;
 let remoteRecovery: number | undefined;
+// Ends an unclaimed open's wait with a joined Retry's refusal.
+let failUnclaimedWait: ((error: Error) => void) | undefined;
 const remotePortWaiters = new Set<() => void>();
 
 function waitForRemotePort(
@@ -452,16 +454,22 @@ const bytes: ServerUiByteBridge = Object.freeze({
 						DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
 					);
 				else if (result.outcome === 'pending' || result.outcome === 'retired')
-					await waitForRemotePort(
-						1,
-						Math.max(
-							DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
-							deadline - Date.now(),
+					await Promise.race([
+						waitForRemotePort(
+							1,
+							Math.max(
+								DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
+								deadline - Date.now(),
+							),
 						),
-					);
+						new Promise<never>((_resolve, reject) => {
+							failUnclaimedWait = reject;
+						}),
+					]);
 				else throw remoteRecoveryError(result.outcome);
 			} finally {
 				remoteRecovery = undefined;
+				failUnclaimedWait = undefined;
 			}
 		}
 		const port = bytePort!;
@@ -498,8 +506,19 @@ const bytes: ServerUiByteBridge = Object.freeze({
 	},
 	expediteRemoteRecovery: () => {
 		const pending = remoteRecovery;
-		if (pending !== undefined)
-			void askForRemoteRecovery(pending, true).catch(() => undefined);
+		if (pending === undefined) return;
+		void askForRemoteRecovery(pending, true).then(
+			(result) => {
+				if (
+					pending === DESKTOP_REMOTE_UNCLAIMED &&
+					result.outcome !== 'ready' &&
+					result.outcome !== 'pending' &&
+					result.outcome !== 'retired'
+				)
+					failUnclaimedWait?.(remoteRecoveryError(result.outcome));
+			},
+			() => undefined,
+		);
 	},
 	subscribeRemoteResume: (listener: () => void) => {
 		if (typeof listener !== 'function')

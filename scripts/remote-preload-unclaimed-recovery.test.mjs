@@ -61,6 +61,7 @@ let instances = 0;
 /** A freshly loaded preload, as a reloaded document gets. */
 async function loadPreload() {
 	instances += 1;
+	ipcRenderer.removeAllListeners();
 	await import(`${pathToFileURL(outfile).href}?document=${instances}`);
 	return exposed.terminayBytes;
 }
@@ -126,4 +127,19 @@ test('Retry while a document waits for its first endpoint asks main to try now',
 	assert.equal(typeof endpoint.send, 'function');
 	channel.port1.close();
 	channel.port2.close();
+});
+
+// A Retry joined while the document waits, which the server refuses again,
+// ends the wait with that refusal rather than the setup deadline.
+test('a joined Retry that is refused ends the wait with the refusal', async () => {
+	const bytes = await loadPreload();
+	ipcRenderer.answer = async () => ({ outcome: 'pending' });
+	const opening = bytes.openRemoteEndpoint(false, false);
+	await new Promise((resolveTurn) => setImmediate(resolveTurn));
+	ipcRenderer.answer = async () => ({ outcome: 'window-limit' });
+	bytes.expediteRemoteRecovery();
+	await assert.rejects(opening, {
+		message:
+			'Too many windows connected to this server. Close another window and retry.',
+	});
 });

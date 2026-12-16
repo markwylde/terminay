@@ -387,7 +387,9 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		awaitingReceipt = undefined;
 		documentFirstGeneration = generation + 1;
 		lifecycle.releaseDocument();
-		if (generation > 0 || lastFailure !== undefined)
+		// A failure before the first handoff is reloaded from too, but not on
+		// the window's first load, whose lane has already made its attempt.
+		if (generation > 0 || (lastFailure !== undefined && documentEpoch > 1))
 			void recoverConnection('document-reload');
 	};
 	const endpoint: RemoteEndpoint = {
@@ -510,24 +512,25 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		// A first lane still opening settles before the document is answered,
 		// so it hears a refusal rather than waiting for a port that never comes.
 		if (transport !== undefined && !transportReady) await firstLane;
-		if (reconnecting !== undefined) await reconnecting.result;
+		let outcome: DesktopRemoteRecoveryResult | undefined;
+		if (reconnecting !== undefined) outcome = await reconnecting.result;
 		else if (!attached()) {
 			// The same rules as a document that holds an endpoint: a held
-			// failure answers, unless this is a Retry it does not hold against.
-			// A lane still opening for the first time is left to finish.
-			const opening = transport !== undefined && !transportReady;
+			// failure answers, unless this is a Retry it does not hold against;
+			// otherwise this document needs a lane, and an attempt makes one.
 			const held =
 				reconnectRetry === undefined || !manual
 					? heldFailureFor(reason)
 					: undefined;
 			if (transport === undefined && held !== undefined)
 				return { outcome: held };
-			if (!opening && (transport === undefined || manual))
-				await recoverConnection(reason);
+			if (transport === undefined || transportReady)
+				outcome = await recoverConnection(reason);
 		}
 		if (connectionClosed || document !== documentEpoch)
 			return { outcome: 'retired' };
 		if (attached()) return { outcome: 'ready', generation };
+		if (outcome !== undefined && outcome.outcome !== 'ready') return outcome;
 		if (transport === undefined && lastFailure !== undefined)
 			return { outcome: lastFailure };
 		return { outcome: 'pending' };
