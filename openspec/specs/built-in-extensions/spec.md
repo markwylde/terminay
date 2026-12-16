@@ -867,8 +867,8 @@ SHALL return the repository's owner and name from the remote path. When the
 source's detection could not reach the remote's origin, the claim SHALL fail
 instead of claiming nothing, so Terminay asks again later. When detection
 reaches the origin and finds a different forge, the source SHALL claim nothing.
-A source SHALL ask an origin it could not reach again no sooner than one minute
-later, and SHALL claim `github.com` remotes without asking.
+A source SHALL ask an origin it could not reach again no sooner than 45
+seconds later, and SHALL claim `github.com` remotes without asking.
 
 #### Scenario: Gitea remote over SSH
 

@@ -89,12 +89,18 @@ an extension can still only answer or fail. No new data crosses to clients.
    details and accounts, which is heavier than needed. It also has each
    extension own scheduling that the host can do once.
 
-4. **The probes forget a failure after one minute, not ten.** The host's
-   first retry comes one minute after a failure. With a ten-minute probe
-   memory, the first four retries would be answered from memory. Probes are
+4. **The probes forget a failure after 45 seconds, not ten minutes.** The
+   host's first retry comes one minute after a failure. With a ten-minute probe
+   memory, the first four retries would be answered from memory. The probe
+   memory is set below a minute, not equal to it, because the host's timer and
+   the extension's clock are in different processes and could disagree by a
+   millisecond. Probes are
    also called by the worktree insight refresh, which runs every 10–45
-   seconds. With this change, an unreachable origin is asked at most once a
-   minute, each attempt bounded by the existing 10-second timeout.
+   seconds. With this change, an unreachable origin is asked at most once every
+   45 seconds, each attempt bounded by the existing 10-second timeout. That
+   shared probe can also answer a host retry from memory, when an insight
+   refresh probed just before it. The retry is then lost, and the next one
+   follows two minutes later.
 
 5. **`addAccount` tells "unreachable" from "not this forge".** It is the other
    caller of `claimForgeRemote`. When no claim answers with the origin and at

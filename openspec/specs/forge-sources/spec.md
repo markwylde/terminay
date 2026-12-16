@@ -415,8 +415,8 @@ origin SHALL NOT add a second account. An account whose credential the forge
 rejected SHALL be shown as such with a **Sign in…** action that collects a
 token through the existing sign-in prompt. **Add account…** SHALL collect an
 HTTPS origin and a token, SHALL ask the source to claim the origin before
-storing anything, SHALL tell the user the origin could not be reached when
-every claim of it failed rather than answered, and SHALL store the token in
+storing anything, SHALL tell the user the origin could not be reached when no
+claim answered with it and at least one claim failed, and SHALL store the token in
 the server vault bound to the extension and origin. An account a source discovers from a CLI configuration
 SHALL NOT be removable in Terminay; an account added through sign-in SHALL be
 removable, which deletes its vault binding.

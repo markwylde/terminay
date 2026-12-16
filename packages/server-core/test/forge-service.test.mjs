@@ -97,6 +97,9 @@ function fakeProjects(list = []) {
   return {
     list,
     repositoryContexts: () => list,
+    changed(projectId) {
+      for (const listener of listeners) listener(projectId);
+    },
     onContextsChanged(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -831,6 +834,56 @@ test("disposing the service, or the source going away, stops the asking (#1070)"
     assert.equal(claimCalls(hosts), 1, end);
     service.dispose();
   }
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("closing the project clears its pending retry at once (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, unreachable);
+  const projects = giteaProject();
+  const service = new ForgeService({ hosts, projects, settings: memoryForgeSettings() });
+  await service.claims(projectCaller, "A");
+  projects.list.length = 0;
+  projects.changed("A");
+  // The retry is gone, not merely skipped when it fires: reopening asks at once.
+  projects.list.push(project("A", [{ name: "origin", url: `${GITEA}/acme/app.git` }]));
+  await service.claims(projectCaller, "A");
+  assert.equal(claimCalls(hosts), 2);
+  service.dispose();
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("two open projects with the same remote are both told when its claim answers, and one closing keeps the asking (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reachable = false;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => (reachable ? { origin: GITEA, owner: "acme", name: "app" } : unreachable()));
+  const remotes = [{ name: "origin", url: `${GITEA}/acme/app.git` }];
+  const projects = fakeProjects([project("A", remotes), project("B", remotes), project("C", remotes)]);
+  const changes = [];
+  const service = new ForgeService({ hosts, projects, settings: memoryForgeSettings(), onChanged: (change) => changes.push(change) });
+  await service.claims(projectCaller, "A");
+  projects.list.splice(2, 1);
+  projects.changed("C");
+  changes.length = 0;
+  reachable = true;
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.deepEqual(changes, [{ reason: "projects", projectId: "A" }, { reason: "projects", projectId: "B" }]);
+  service.dispose();
+});
+
+// @covers forge-sources: Claim answers are kept only while they hold
+test("a repository claim is kept past the cache window (#1070)", async () => {
+  let now = 0;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => ({ origin: GITEA, owner: "acme", name: "app" }));
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), now: () => now });
+  await service.claims(projectCaller, "A");
+  now += 60 * 60_000;
+  assert.equal((await service.claims(projectCaller, "A"))[0]?.name, "app");
+  assert.equal(claimCalls(hosts), 1);
 });
 
 // @covers forge-sources: Forge accounts

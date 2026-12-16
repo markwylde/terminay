@@ -649,7 +649,8 @@ export class ForgeService {
 	/** Ask a failed claim again later, unless that is already arranged. */
 	private retryClaimLater(sourceId: string, remote: ForgeRemote): void {
 		const key = claimKey(sourceId, remote);
-		if (!this.disposed && !this.claimRetries.has(key))
+		if (this.claimRetries.has(key)) return;
+		if (this.stillWanted({ sourceId, remote }))
 			this.armClaimRetry(key, sourceId, remote, 0);
 	}
 
@@ -672,7 +673,9 @@ export class ForgeService {
 		this.claimRetries.set(key, retry);
 	}
 
-	private stillWanted(retry: ClaimRetry): boolean {
+	private stillWanted(
+		retry: Readonly<{ sourceId: string; remote: ForgeRemote }>,
+	): boolean {
 		return (
 			!this.disposed &&
 			this.projectsWithRemote(retry.remote.url).length > 0 &&

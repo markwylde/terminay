@@ -30,11 +30,12 @@ retry an unreachable origin after ten minutes, but nothing asks them again.
   claims, and the Git tab and forge lists appear without a restart. Retries
   stop when the claim answers, the remote's project closes, the source goes
   away, or the service is disposed.
-- The Gitea and GitHub probes wait one minute, not ten, before asking an origin
-  they could not reach again. Otherwise the host's retries would be answered
-  from the probe's memory.
-- **Add account…** says the origin could not be reached when every claim of it
-  failed, instead of saying it is not that forge.
+- The Gitea and GitHub probes wait 45 seconds, not ten minutes, before asking
+  an origin they could not reach again. That is under the host's first
+  one-minute retry, so the retry probes instead of being answered from the
+  probe's memory.
+- **Add account…** says the origin could not be reached when no claim answered
+  with it and at least one failed, instead of saying it is not that forge.
 
 ## Capabilities
 
@@ -50,7 +51,7 @@ None.
   **Add account…** reports an unreachable origin as such.
 - `built-in-extensions`: the Gitea and GitHub sources' claims fail, rather than
   claim nothing, when the forge could not be reached, and they ask an
-  unreachable origin again after one minute.
+  unreachable origin again after 45 seconds.
 
 ## Impact
 
@@ -58,7 +59,7 @@ None.
   claim retries with change notification, and `addAccount`'s error.
 - `extensions/gitea/src/forge.ts`, `extensions/github/src/forge.ts`: `claim`
   throws on an unknown probe verdict. Their `probe.ts` failure memory drops from
-  ten minutes to one.
+  ten minutes to 45 seconds.
 - `packages/extension-api`: the documentation of `claim` gains the failure
   outcome. The type does not change, because a rejected promise is already
   allowed.

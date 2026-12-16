@@ -6,7 +6,7 @@
 
 - [x] 2.1 In `extensions/gitea/src/forge.ts`, make `claim` throw `could not reach <origin>` when `isGitea` returns `undefined`, and still return `null` for `false`. Verify: the Gitea #1070 test passes, and "GitHub remote asked of Gitea" still returns `null`.
 - [x] 2.2 Make the same change in `extensions/github/src/forge.ts` for `isGitHub`. Verify: the GitHub #1070 test passes, and "claim recognises GitHub remotes only" still passes.
-- [x] 2.3 Set `FAILURE_RETRY_MS` to one minute in both `probe.ts` files and update their doc comments. Verify: the extension #1070 tests fail a claim at 59 s and claim at 60 s.
+- [x] 2.3 Set `FAILURE_RETRY_MS` to 45 seconds in both `probe.ts` files, under the host's first one-minute retry, and update their doc comments. Verify: the extension #1070 tests and the probe parsing tests fail at 44.999 s and probe at 45 s.
 - [x] 2.4 Document the failure outcome on `claim` in `packages/extension-api/src/forge.ts`. Verify: `npx turbo run build --filter=@terminay/extension-api` passes.
 - [x] 2.5 Fix the GitHub reproduction test to pass `cli().store`. Verify: the test still passes.
 

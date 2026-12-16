@@ -292,8 +292,8 @@ test('a GitHub Enterprise Server that could not be reached is not "not GitHub": 
 	const remote = { name: 'origin', url: 'git@ghe.example.net:acme/app.git' };
 	await assert.rejects(source.claim(remote, signal), /could not reach/);
 	up = true;
-	now += 59_999;
-	await assert.rejects(source.claim(remote, signal), /could not reach/, 'the probe waits a minute before asking again');
+	now += 44_999;
+	await assert.rejects(source.claim(remote, signal), /could not reach/, 'the probe waits 45 seconds before asking again');
 	now += 1;
 	assert.deepEqual(await source.claim(remote, signal), { origin: 'https://ghe.example.net', owner: 'acme', name: 'app' });
 });
