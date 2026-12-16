@@ -4,7 +4,7 @@ A user who dismisses the green **Bot image ready** notice sees it again every
 time they open Bots on the iPhone client (Gitea #681). The dismissal is kept
 only in the viewing page's `localStorage`. The installed PWA frames the session
 origin, where Safari partitions that storage and often discards it
-([ADR-0012](../../adr/0012-pwa-framed-session-host.md)). The dismissal also
+([ADR-0012](../../../adr/0012-pwa-framed-session-host.md)). The dismissal also
 never reaches the user's other devices.
 
 The first suspicion, that a rebuild mints a new build id on every visit, does
