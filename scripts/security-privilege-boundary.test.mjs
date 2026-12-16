@@ -291,4 +291,11 @@ test("server UI host honours only a known path quoting from the renderer, and De
   const paste = await readFile(new URL("../electron/terminalClipboardPaste.ts", import.meta.url), "utf8");
   assert.match(paste, /if \(filePaths\.some\(hasTerminalControlCharacters\)\) return REFUSED;\s*return filePaths\s*\.map\(\(path\) => quoteTerminalPath\(path, pathQuoting\)\)/);
   assert.match(paste, /quoteTerminalPath\(imagePath, pathQuoting\)/);
+  // The preload passes a refusal on as a refusal, and anything else that is
+  // not text as nothing, so the server UI never sees Desktop's raw result.
+  const preload = await readFile(new URL("../electron/serverUiPreload.ts", import.meta.url), "utf8");
+  assert.match(
+    preload,
+    /READ_TERMINAL_CLIPBOARD,[\s\S]{0,120}?\);\s*if \(isTerminalClipboardRefusal\(result\)\) return \{ kind: 'refused' \};\s*return typeof result === 'string' \? result : '';/,
+  );
 });

@@ -9,7 +9,7 @@
 ## 3. Desktop main
 
 - [x] 3.1 `readTerminalClipboardPaste` answers a refusal when any copied path holds a control character (NUL included, no longer filtered out), before quoting and without reading text or an image; `file://` is matched case-insensitively. Verified by `electron/terminalClipboardPaste.test.ts` (`@covers terminal-workspace: Clipboard file pastes carry no control characters`), including folder, NUL, DEL, image-fallback, cmd and plain-text cases.
-- [x] 3.2 `TerminalClipboardUploadReader.read` answers `{ kind: 'refused' }` for a copied path holding a control character, without stat-ing it or issuing a token. Verified by a test in `electron/terminalClipboardUpload.test.ts`.
+- [x] 3.2 `TerminalClipboardUploadReader.read` answers `{ kind: 'refused' }` for a copied file whose name holds a control character, without stat-ing it or issuing a token. Verified by a test in `electron/terminalClipboardUpload.test.ts`.
 - [x] 3.3 Carry the refusal through `serverUiHostContract`, `serverUiHost`, `serverUiPreload` and `vite-env.d.ts`. Update `scripts/security-privilege-boundary.test.mjs` to assert quoting and the check in `electron/terminalClipboardPaste.ts` and the delegation from `main.ts`. Verified by `npm run test:security-boundaries` and typecheck.
 - [x] 3.4 Wire `electron/terminalClipboardPaste.test.ts` into `npm run smoke` beside `electron/terminalClipboardUpload.test.ts`. Verified by reading the script and running the same bounded command.
 
@@ -21,4 +21,4 @@
 ## 5. Spec sync and validation
 
 - [x] 5.1 Sync the delta into `openspec/specs/terminal-workspace/spec.md` so the `@covers` tags resolve. Verified by `node scripts/spec-coverage.mjs` passing.
-- [x] 5.2 Build `@terminay/protocol`, then run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npx tsc --noEmit -p tsconfig.node.json`, bounded `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types` over every touched test file, `npm run test:security-boundaries`, `node scripts/spec-coverage.mjs`, and `openspec validate --all`; all pass.
+- [x] 5.2 Build `@terminay/protocol`, then run `npm run lint`, `npx tsc --noEmit -p tsconfig.json`, `npx tsc --noEmit -p tsconfig.node.json` (its one error, an untyped import in `vite.config.ts`, is on `main` too), bounded `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types` over every touched test file, `npm run test:security-boundaries`, `node scripts/spec-coverage.mjs`, and `openspec validate --all`; all pass.

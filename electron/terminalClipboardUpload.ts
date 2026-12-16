@@ -20,15 +20,15 @@ export type TerminalClipboardForUpload =
 			files: readonly Readonly<{ name: string; size: number }>[];
 	  }>
 	| Readonly<{ kind: 'folder' }>
-	/** A copied path holds a control character: nothing is named or pasted (#1137). */
+	/** A copied file's name holds a control character: nothing is named or pasted (#1137). */
 	| Readonly<{ kind: 'refused' }>
 	| Readonly<{ kind: 'text'; text: string }>
 	| Readonly<{ kind: 'image'; bytes: Uint8Array; mimeType: 'image/png' }>
 	| Readonly<{ kind: 'empty' }>;
 
 /**
- * Absolute paths named by a `text/uri-list`, `refused` when any holds a control
- * character, or null unless every entry is a local file URL.
+ * Absolute paths named by a `text/uri-list`, `refused` when a copied file's
+ * name holds a control character, or null unless every entry is a local file URL.
  */
 export function clipboardUriListFilePaths(value: string): string[] | 'refused' | null {
 	const entries = value
@@ -45,9 +45,18 @@ export function clipboardUriListFilePaths(value: string): string[] | 'refused' |
 			return null;
 		}
 	});
-	// A copied file holding a control character refuses the paste, whatever
-	// else the list names, so it never falls back to the clipboard's text.
-	if (paths.some((filePath) => filePath !== null && hasTerminalControlCharacters(filePath)))
+	// A copied file whose name holds a control character refuses the paste,
+	// whatever else the list names, so it never falls back to the clipboard's
+	// text. Only the name is uploaded and only the server's path is inserted,
+	// so a control character in a parent folder is not refused here, except
+	// NUL, which no file path can hold.
+	if (
+		paths.some(
+			(filePath) =>
+				filePath !== null &&
+				(filePath.includes('\0') || hasTerminalControlCharacters(path.basename(filePath))),
+		)
+	)
 		return 'refused';
 	return paths.every((filePath): filePath is string => filePath !== null) ? paths : null;
 }
