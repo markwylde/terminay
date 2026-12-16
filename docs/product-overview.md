@@ -282,11 +282,17 @@ opaque-origin frame with no access to the workspace. See
 
 An agent that reuses one window design does not write it out each time.
 `show_window` takes `html_file`, the absolute path of a saved HTML file, in
-place of `html`, with `data`, a JSON value of up to 64 KiB that the page reads
-as `window.terminay.data` before its own scripts run. The file is read by the
-MCP adapter, which is the agent's own child process; Terminay Server is sent the
+place of `html`, with `data`, any JSON value, which the page reads as
+`window.terminay.data` before its own scripts run. The file is read by the MCP
+adapter, which is the agent's own child process; Terminay Server is sent the
 document and never the path, and the file's contents are not returned to the
 agent.
+
+A window's document and data have no size limit. A large one travels to Terminay
+Server in parts, and `show_window` returns as soon as the window exists. The
+device showing it reads it in parts too, one at a time, with a progress bar and
+a Stop button, so a large window never holds up the rest of the workspace. See
+[ADR-0213](../openspec/adr/0213-window-content-has-no-size-limit-and-moves-in-parts.md).
 
 A person can **attach files** to the message a window sends. The page passes the
 files they picked to `window.terminay.sendMessage(text, { files })`, up to 16 of

@@ -22,13 +22,13 @@
 
 ## 5. Workspace UI
 
-- [ ] 5.1 Add a design-system `Progress` component with a kitchen sink entry, and use it in `AttachmentSendBar`. Verify: design-system `test:ci` (kitchen sink coverage) passes.
-- [ ] 5.2 In `AppWindowHost.tsx`, load with `client.load()` under an abort controller and build the load bar (sizes, `Progress`, Stop) and stopped `Banner` (how much arrived, Load again) per design §4, with token-only CSS. Verify: renderer unit tests for the load state (bar only past one part; Stop aborts and reports what arrived; Load again restarts; a new revision clears stopped); `npm run check:ui` does not rise; checked at 390px touch and 960px mouse.
-- [ ] 5.3 Make `AppWindowMirror.tsx` read only the policy with `client.policy()`. Verify: the harness E2E sees a zero-length ranged read from an observer.
+- [x] 5.1 Add a design-system `Progress` component with a kitchen sink entry, and use it in `AttachmentSendBar`. Verify: design-system `test:ci` (kitchen sink coverage) passes.
+- [x] 5.2 In `AppWindowHost.tsx`, load with `client.load()` under an abort controller and build the load bar (sizes, `Progress`, Stop) and stopped `Banner` (how much arrived, Load again) per design §4, with token-only CSS. Verify: renderer unit tests for the load state (bar only past one part; Stop aborts and reports what arrived; Load again restarts; a new revision clears stopped); `npm run check:ui` does not rise; checked at 390px touch and 960px mouse.
+- [x] 5.3 Make `AppWindowMirror.tsx` read only the policy with `client.policy()`. Verify: the harness E2E sees a zero-length ranged read from an observer.
 
 ## 6. Specs, coverage and E2E
 
-- [ ] 6.1 Retag the tests of the removed requirements "App window tools" and "show_window loads a document from a file and carries data" to their restated titles and tag every new requirement's tests with `// @covers`; sync the delta specs into `openspec/specs/`. Verify: `node scripts/spec-coverage.mjs`, `openspec validate show-window-streaming` and `openspec validate --specs` pass.
+- [x] 6.1 Retag the tests of the removed requirements "App window tools" and "show_window loads a document from a file and carries data" to their restated titles and tag every new requirement's tests with `// @covers`; sync the delta specs into `openspec/specs/`. Verify: `node scripts/spec-coverage.mjs`, `openspec validate show-window-streaming` and `openspec validate --specs` pass.
 - [ ] 6.2 Extend the app-windows harness so its fake client serves ranged parts that a test can hold and release, and add browser E2E in `e2e/app-windows-browser.spec.ts`: progress bar while loading, Stop leaving the stopped state with the workspace usable, Load again showing the view. Extend `e2e/app-windows.spec.ts` (real server, staged through the adapter path) so a ~3 MB image page shows the whole image. Capture screenshots of loading with progress, stopped, and the large image shown. Verify: `npm run test:e2e` for both specs passes in Docker.
 
 ## 7. Checks

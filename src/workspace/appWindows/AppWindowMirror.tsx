@@ -52,14 +52,15 @@ export function AppWindowMirror(props: MirrorProps): ReactElement {
 	const [viewport, setViewport] = useState<{ width: number; height: number } | undefined>(undefined);
 	const kind = appWindow.source.kind;
 
-	// The mirror may load what the view may load, so it needs the view's policy.
-	// A client that cannot read the window's content mirrors it without one.
+	// The mirror may load what the view may load, so it needs the view's policy,
+	// and only that: never the document, which may be large. A client that
+	// cannot read the window's policy mirrors it without one.
 	useEffect(() => {
 		let cancelled = false;
 		void client
-			.content(appWindow.id)
+			.policy(appWindow.id)
 			.then(
-				(content) => content.csp,
+				(policy) => policy.csp,
 				() => undefined,
 			)
 			.then((csp) => {

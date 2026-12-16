@@ -228,7 +228,7 @@ function rangedServer(document, { revision = 1, change } = {}) {
   let current = revision;
   const reads = [];
   const fake = transport();
-  fake.queryWithBody = async (operation, payload, options) => {
+  fake.queryWithBody = async (_operation, payload, options) => {
     reads.push(payload);
     options?.signal?.throwIfAborted();
     change?.(reads.length, (next) => { bytes = new TextEncoder().encode(JSON.stringify(next)); current += 1; });

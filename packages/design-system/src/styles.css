@@ -1585,6 +1585,28 @@ textarea.tds-input {
 	border-bottom: 1px solid var(--tds-line);
 	background: var(--tds-overlay);
 }
+/* A transfer's progress: a thin track in the line colour, filled with the accent. */
+.tds-progress {
+	appearance: none;
+	flex: 1 1 80px;
+	min-width: 60px;
+	height: 6px;
+	border: 0;
+	border-radius: var(--tds-radius-mark);
+	overflow: hidden;
+	background: var(--tds-line);
+	color: var(--tds-accent);
+}
+.tds-progress::-webkit-progress-bar {
+	background: var(--tds-line);
+}
+.tds-progress::-webkit-progress-value {
+	background: var(--tds-accent);
+}
+.tds-progress::-moz-progress-bar {
+	background: var(--tds-accent);
+}
+
 .tds-banner-text {
 	flex: 1 1 180px;
 	min-width: 0;

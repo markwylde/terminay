@@ -56,13 +56,15 @@ export type BannerProps = {
 	second?: Action;
 	/** The technical text, one press away. */
 	technical?: string;
+	/** A transfer under way: its bar sits between the words and the action. */
+	progress?: { value: number; max: number; label: string };
 	/** `alert` interrupts a screen reader; `status` waits. */
 	role?: 'alert' | 'status';
 	data?: Record<`data-${string}`, string>;
 };
 
 /** A page's problem, under its header (rules 43 and 44). */
-export function Banner({ mark, title, detail, action, second, technical, role = 'status', data }: BannerProps) {
+export function Banner({ mark, title, detail, action, second, technical, progress, role = 'status', data }: BannerProps) {
 	const [open, setOpen] = useState(false);
 	return (
 		<div className="tds-banner" role={role} {...data}>
@@ -71,6 +73,7 @@ export function Banner({ mark, title, detail, action, second, technical, role = 
 				<b>{title}</b>
 				{detail ? <span>{detail}</span> : null}
 			</span>
+			{progress ? <Progress {...progress} /> : null}
 			{technical ? (
 				<Button kind="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
 					Details
@@ -96,6 +99,15 @@ export function Banner({ mark, title, detail, action, second, technical, role = 
 			) : null}
 		</div>
 	);
+}
+
+/**
+ * How far a transfer of known size has got. The bar alone: the words beside it
+ * say the sizes (rule 45), and `label` names it for a screen reader.
+ */
+export function Progress({ value, max, label }: { value: number; max: number; label: string }) {
+	const done = max > 0 ? Math.min(1, Math.max(0, value / max)) : 1;
+	return <progress className="tds-progress" aria-label={label} max={1} value={done} />;
 }
 
 /** One sentence on the ruler, then one action (rule 41). */
