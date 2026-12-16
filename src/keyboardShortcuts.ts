@@ -69,7 +69,7 @@ export const appCommandMetadata: AppCommandMetadata[] = [
   {
     command: 'open-performance-log',
     title: 'Open performance log',
-    description: 'See startup timing and live CPU, memory, and disk use.',
+    description: 'See CPU, memory, and disk use for this server and its terminals.',
     keywords: 'performance startup timing cpu memory disk slow profiling',
   },
   {

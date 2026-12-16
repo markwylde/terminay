@@ -1,5 +1,6 @@
-/** Per-terminal resource sampling for terminals backed by the embedded Local
- * server.
+/** Per-terminal resource sampling for a server's terminals. Desktop main uses
+ * it for the embedded Local server and every server uses it for its own
+ * (ADR-0211).
  *
  * It reads the shell pid the in-process authority already reports and walks
  * that pid's descendants with the platform's own process table. A session with

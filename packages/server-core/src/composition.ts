@@ -58,6 +58,7 @@ import { PushSender, type PushTransport } from './push/sender.js';
 import { createServerUpgradeOperationRegistry } from './serverUpgrade/protocol.js';
 import { ServerUpgradeService } from './serverUpgrade/service.js';
 import { HostStatsService } from './hostStats/service.js';
+import { ServerPerformanceService } from './serverPerformance/service.js';
 import {
 	type AiService,
 	createAiOperationHandlers,
@@ -1896,6 +1897,10 @@ export function createServerCoreComposition(
 		eventJournal,
 	});
 	const hostStats = options.hostStats ?? new HostStatsService({ eventJournal });
+	// Measures this server only when a client asks; it holds no timer.
+	const serverPerformance = new ServerPerformanceService({
+		listSessions: () => terminal.listSessions(),
+	});
 	const activityOperations =
 		options.activity === undefined
 			? undefined
@@ -2168,7 +2173,10 @@ export function createServerCoreComposition(
 										serverUpgradeOperations.operations,
 										mergeOperationRegistries(
 											connectionMetrics?.operations() ?? {},
-											hostStats.operations(),
+											mergeOperationRegistries(
+												hostStats.operations(),
+												serverPerformance.operations(),
+											),
 										),
 									),
 								),
@@ -3059,6 +3067,8 @@ function uniqueCapabilities(
 			FEATURE_CAPABILITIES.serverUpgradeAttempts,
 			// Every server can describe its own host.
 			FEATURE_CAPABILITIES.hostStats,
+			// Every server can measure its own process and terminals.
+			FEATURE_CAPABILITIES.serverPerformance,
 			...(options.connectionMetrics === undefined
 				? []
 				: [CONNECTION_METRICS_CAPABILITY]),

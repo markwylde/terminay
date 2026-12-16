@@ -6,7 +6,7 @@ import test from 'node:test';
 import { build } from 'esbuild';
 
 const { TerminalResourceSampler, createProcessTableReader } =
-	await importBundled('../electron/diagnostics/terminalResources.ts');
+	await importBundled('../packages/server-core/src/serverPerformance/terminalResources.ts');
 
 /** pid 100 is the shell; 101 and 102 are its descendants; 200 is unrelated. */
 function createReader(overrides = {}) {
@@ -222,7 +222,7 @@ test('disk availability reflects the platform reader', async () => {
 
 test('the sampler never reads a title, command line, cwd, or environment', async () => {
 	const source = await readFile(
-		new URL('../electron/diagnostics/terminalResources.ts', import.meta.url),
+		new URL('../packages/server-core/src/serverPerformance/terminalResources.ts', import.meta.url),
 		'utf8',
 	);
 	for (const forbidden of [

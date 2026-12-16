@@ -341,3 +341,11 @@
 .perf-unavailable {
 	font-style: italic;
 }
+
+/* A server with more terminals than one snapshot lists says so under them. */
+.perf-omitted {
+	margin: 0;
+	padding: 0 var(--tds-g);
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}

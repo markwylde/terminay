@@ -256,7 +256,7 @@ import {
 	type StartupSubPhaseId,
 	StartupTimeline,
 } from './diagnostics/startupTimeline';
-import { TerminalResourceSampler } from './diagnostics/terminalResources';
+import { TerminalResourceSampler } from '../packages/server-core/src/serverPerformance/terminalResources';
 import { normalizeExternalUrl } from './externalUrl';
 import { FileBufferService } from './fileViewer/fileBufferService';
 import { abandonDesktopShutdown, runDesktopShutdown } from './desktopShutdown';
