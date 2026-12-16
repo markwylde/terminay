@@ -8,7 +8,7 @@
  * switches. Only the client that controls a terminal runs its views.
  */
 
-import { Banner, formatSize, Progress, StatusDot } from '@terminay/design-system';
+import { Banner, Dark, formatSize, Progress, StatusDot } from '@terminay/design-system';
 import {
 	type AppWindow,
 	type AppWindowClient,
@@ -1235,6 +1235,8 @@ function WindowLoadBar(props: {
 	const { load, onStop, onLoadAgain } = props;
 	const sizes = `${formatSize(load.received)} of ${formatSize(load.total)}`;
 	return (
+		// The workspace has one dark palette, whatever the system's setting.
+		<Dark>
 		<div className="app-window__load">
 			{load.phase === 'loading' ? (
 				<Banner
@@ -1254,6 +1256,7 @@ function WindowLoadBar(props: {
 				/>
 			)}
 		</div>
+		</Dark>
 	);
 }
 

@@ -267,6 +267,8 @@
 /* A large window's progress, or its stopped state, above what has arrived. */
 .app-window__load {
   flex: none;
+  /* The window's own edge, the one its title bar keeps. */
+  --tds-g: 12px;
 }
 
 .app-window__load .tds-banner {

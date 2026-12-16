@@ -29,7 +29,7 @@
 ## 6. Specs, coverage and E2E
 
 - [x] 6.1 Retag the tests of the removed requirements "App window tools" and "show_window loads a document from a file and carries data" to their restated titles and tag every new requirement's tests with `// @covers`; sync the delta specs into `openspec/specs/`. Verify: `node scripts/spec-coverage.mjs`, `openspec validate show-window-streaming` and `openspec validate --specs` pass.
-- [ ] 6.2 Extend the app-windows harness so its fake client serves ranged parts that a test can hold and release, and add browser E2E in `e2e/app-windows-browser.spec.ts`: progress bar while loading, Stop leaving the stopped state with the workspace usable, Load again showing the view. Extend `e2e/app-windows.spec.ts` (real server, staged through the adapter path) so a ~3 MB image page shows the whole image. Capture screenshots of loading with progress, stopped, and the large image shown. Verify: `npm run test:e2e` for both specs passes in Docker.
+- [x] 6.2 Extend the app-windows harness so its fake client serves ranged parts that a test can hold and release, and add browser E2E in `e2e/app-windows-browser.spec.ts`: progress bar while loading, Stop leaving the stopped state with the workspace usable, Load again showing the view. Extend `e2e/app-windows.spec.ts` (real server, staged through the adapter path) so a ~3 MB image page shows the whole image. Capture screenshots of loading with progress, stopped, and the large image shown. Verify: `npm run test:e2e` for both specs passes in Docker.
 
 ## 7. Checks
 

@@ -19,6 +19,7 @@ import type {
 	AppWindowMirrorBatch,
 	AppWindowMirrorData,
 } from '@terminay/client-core';
+import '@terminay/design-system/styles.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppWindowHost } from '../../src/workspace/appWindows/AppWindowHost';
