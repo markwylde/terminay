@@ -213,7 +213,7 @@ test('arrange, move, resize, open, and focus change this window and report exact
 	await expect(terminalPanelForSession(mainWindow, three)).toBeHidden();
 });
 
-test('folders, file tabs, and closing tabs; nothing outside the calling project is reachable', async ({
+test('folders, file tabs, and closing tabs; no other project is reachable', async ({
 	createWorkspace,
 	mainWindow,
 	userDataDir,
@@ -245,9 +245,10 @@ test('folders, file tabs, and closing tabs; nothing outside the calling project 
 	// The file tab is in front now; the user goes back to the terminal.
 	await mainWindow.locator('.project-workspace--active .terminal-tab-content').first().click();
 	await expect(from).toBeVisible();
+	// A path naming no file opens nothing and is not reported as opened.
 	const outside = await mcp(from, 'open_file', { path: '../outside.md' });
 	expect(outside.ok).toBe(false);
-	expect(outside.error?.code).toBe('bad_request');
+	expect(outside.error?.code).toBe('not_found');
 
 	// Terminay Desktop's own server has no desktop: open_desktop is refused,
 	// without asking, and opens nothing (ADR-0161).

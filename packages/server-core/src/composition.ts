@@ -118,6 +118,11 @@ import {
 	type AppWindowView,
 } from './appWindows/index.js';
 import {
+	OPEN_FILE_NOT_FOUND,
+	OpenFileRefusal,
+	type OpenFileTarget,
+	resolveOpenFile,
+	WorkspaceViewError,
 	type WorkspaceViewTarget,
 	WorkspaceViewRelay,
 } from './workspaceView/index.js';
@@ -656,6 +661,17 @@ export interface ServerCoreComposition {
 			readonly chatId?: string;
 			readonly botId?: string;
 		}) => WorkspaceViewTarget | undefined;
+		/**
+		 * How `open_file` opens a path on a window (ADR-0212): checked on this
+		 * server, and read through a grant held by that window when it is
+		 * outside the project's root. Throws `OpenFileRefusal`.
+		 */
+		readonly openFile: (request: {
+			readonly projectId: string;
+			readonly path: string;
+			readonly target: WorkspaceViewTarget;
+			readonly sessionId: string;
+		}) => Promise<OpenFileTarget & { readonly target: WorkspaceViewTarget }>;
 	};
 	/** The server desktop, when this server offers one (a standalone server). */
 	readonly serverDesktop?: ServerDesktopService;
@@ -1497,6 +1513,42 @@ export function createServerCoreComposition(
 							? {}
 							: { connectionId: holder.connectionId }),
 					};
+		},
+		openFile: async (request: {
+			readonly projectId: string;
+			readonly path: string;
+			readonly target: WorkspaceViewTarget;
+			readonly sessionId: string;
+		}): Promise<OpenFileTarget & { readonly target: WorkspaceViewTarget }> => {
+			// One connection for the check, the grant and the open, so a grant
+			// never lands on one window while the tab opens on another. A
+			// window bound to another project is never handed a grant for this
+			// one, and no path is examined for it.
+			const connectionId = workspaceViewRelay.connectionFor(request.target);
+			if (
+				connectionId === undefined ||
+				!workspaceViewRelay.admits(connectionId, request.projectId)
+			)
+				throw new WorkspaceViewError(
+					'unavailable',
+					'No Terminay view is available to show this. Open the project in Terminay and try again. To show the user something in a Terminay window, use show_window from a terminal.',
+				);
+			const project = options.workspace?.state.projects[request.projectId];
+			if (project === undefined)
+				throw new OpenFileRefusal('not_found', OPEN_FILE_NOT_FOUND);
+			const target = { clientId: request.target.clientId, connectionId };
+			const file = await resolveOpenFile({				projectId: request.projectId,
+				path: request.path,
+				projectRoot:
+					project.rootOrigin === 'none' || !project.root ? null : project.root,
+				owner: target,
+				ownerCanWrite: workspaceViewRelay.canWrite(connectionId),
+				sessionId: request.sessionId,
+				...(options.terminalPathGrants === undefined
+					? {}
+					: { grants: options.terminalPathGrants }),
+			});
+			return { ...file, target };
 		},
 	};
 	const removeAppWindowExitObserver = terminal.onEvent((event) => {

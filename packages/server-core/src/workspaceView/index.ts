@@ -94,6 +94,8 @@ export interface WorkspaceViewRelayOptions {
 interface Attached {
 	readonly clientId: string;
 	readonly claims: JsonValue | undefined;
+	/** Whether the connection was authenticated to change things. */
+	readonly canWrite: boolean;
 }
 
 interface Pending {
@@ -185,6 +187,12 @@ export class WorkspaceViewRelay {
 			if (!bound) found = { clientId: attached.clientId, connectionId };
 		}
 		return found;
+	}
+
+	/** Whether an attached connection holds write scope: what a file grant
+	 * needs (ADR-0160, ADR-0212). */
+	canWrite(connectionId: string): boolean {
+		return this.attached.get(connectionId)?.canWrite === true;
 	}
 
 	/** Whether the connection's authenticated boundary admits a project. */
@@ -308,6 +316,9 @@ export class WorkspaceViewRelay {
 					this.attached.set(request.context.connectionId, {
 						clientId: request.context.clientId,
 						claims: request.context.claims,
+						canWrite:
+							request.context.authScope === 'write' ||
+							request.context.authScope === 'admin',
 					});
 					for (const listener of this.attachmentListeners) listener();
 					return { attached: true };
@@ -370,3 +381,4 @@ function record(value: unknown): Record<string, JsonValue> | undefined {
 		? (value as Record<string, JsonValue>)
 		: undefined;
 }
+export * from './openFile.js';

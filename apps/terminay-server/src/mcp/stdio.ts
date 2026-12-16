@@ -701,7 +701,7 @@ function registerWorkspaceViewTools(
 	server.registerTool(
 		'open_file',
 		{
-			description: `Open a file in a viewer tab for the user, by a path inside the project's folder (relative to it, or absolute). You do not receive its content; read files yourself if you need them. For a floating preview of a file or image in the terminal instead of a tab, use show_window, which opens from a terminal. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
+			description: `Open a file in a viewer tab for the user, by an absolute path, a ~ path, or a path relative to the project's folder. Any readable file on the server opens, images included; one outside the project's folder opens read-only. Fails with not_found, opening nothing, when no readable file is at that path. You do not receive its content; read files yourself if you need them. For a floating preview of a file or image in the terminal instead of a tab, use show_window, which opens from a terminal. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
 			inputSchema: { path: z.string().min(1).max(4096), project: project.optional() },
 		},
 		async (params, extra) => call('open_file', params, extra.signal),

@@ -937,9 +937,13 @@ type ProjectWorkspaceHandle = {
 	worktreeStatus: () => WorktreePanelStatus | null;
 	/** This workspace's panes, for an MCP agent's view request (ADR-0070). */
 	viewApi: () => DockviewApi | null;
-	/** Open a file tab for a path inside this folder's root; its tab id, or
-	 * undefined when the path is outside the root. */
-	openFileTab: (path: string) => Promise<string | undefined>;
+	/** Open a file tab for a path inside this folder's root, or read-only
+	 * through a grant the server issued for it (ADR-0212); its tab id, or
+	 * undefined when it did not open. */
+	openFileTab: (
+		path: string,
+		options?: { readonly grantId?: string },
+	) => Promise<string | undefined>;
 	/** A folder of this project's context menu: its entries and how to run
 	 * one, as the Folders tree offers them. */
 	folderMenu: (folderId: string) =>
@@ -5318,7 +5322,16 @@ const ProjectWorkspace = memo(forwardRef<
 			[],
 		);
 		const openFileTab = useCallback(
-			async (path: string): Promise<string | undefined> => {
+			async (
+				path: string,
+				options?: { readonly grantId?: string },
+			): Promise<string | undefined> => {
+				// A grant names one file the server checked; its tab reads only
+				// that file, wherever it is, whatever this folder's root.
+				if (options?.grantId !== undefined) {
+					await openFile(path, { grantId: options.grantId });
+					return filePathPanelMapRef.current.get(grantPanelKey(path));
+				}
 				if (folderRootPath === undefined || folderRootPath === null)
 					return undefined;
 				const resolved = pathInsideRoot(folderRootPath, path);
