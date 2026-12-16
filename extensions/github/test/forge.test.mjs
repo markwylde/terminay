@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { validateExtensionManifest, validateForgePage } from '@terminay/extension-api';
-import { createCliTokenStore, createGitHubForgeSource, RateLimitedError, searchString } from '../dist/index.js';
+import { createCliTokenStore, createGitHubForgeSource, createGitHubProbe, RateLimitedError, searchString } from '../dist/index.js';
 
 const GH = 'https://github.com';
 const signal = new AbortController().signal;
@@ -275,6 +275,27 @@ test('detail asks GitHub a query it accepts, keeping the comment count and recen
 	assert.equal(detail.summary.comments, 14);
 	assert.equal(detail.body, 'PR body');
 	assert.deepEqual(detail.comments, [{ author: 'r', createdAt: '2026-11-03T00:00:00Z', body: 'looks good' }]);
+});
+
+// @covers built-in-extensions: Forge extensions claim their own remotes
+test('a GitHub Enterprise Server that could not be reached is not "not GitHub": the claim fails, and succeeds once the probe answers (#1070)', async () => {
+	let now = 0;
+	let up = false;
+	const probe = createGitHubProbe({
+		now: () => now,
+		fetch: async () => {
+			if (!up) throw new Error('connect ECONNREFUSED');
+			return { status: 200, ok: true, headers: { get: (name) => (name === 'x-github-enterprise-version' ? '3.14' : null) }, json: async () => ({}) };
+		},
+	});
+	const source = createGitHubForgeSource({ fetch: async () => { throw new Error('unused'); }, probe, cli: cli().store, credentials: credentials() });
+	const remote = { name: 'origin', url: 'git@ghe.example.net:acme/app.git' };
+	await assert.rejects(source.claim(remote, signal), /could not reach/);
+	up = true;
+	now += 59_999;
+	await assert.rejects(source.claim(remote, signal), /could not reach/, 'the probe waits a minute before asking again');
+	now += 1;
+	assert.deepEqual(await source.claim(remote, signal), { origin: 'https://ghe.example.net', owner: 'acme', name: 'app' });
 });
 
 // @covers built-in-extensions: Forge extensions claim their own remotes

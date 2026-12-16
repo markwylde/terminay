@@ -9,7 +9,7 @@ export type FetchLike = (
 
 const PROBE_TIMEOUT_MS = 10_000;
 /** A probe that could not reach the server is retried after this long. */
-const FAILURE_RETRY_MS = 10 * 60_000;
+const FAILURE_RETRY_MS = 60_000;
 
 export interface GiteaProbe {
 	/**
@@ -23,7 +23,7 @@ export interface GiteaProbe {
  * Detects Gitea by asking `/api/v1/version` without credentials. A server
  * that answers with a version is Gitea (or the API-compatible Forgejo), and
  * an answer holds for the process lifetime. An unreachable server is not an
- * answer: it is reported as unknown and asked again after ten minutes.
+ * answer: it is reported as unknown and asked again after a minute.
  */
 export function createGiteaProbe(options: {
 	fetch: FetchLike;

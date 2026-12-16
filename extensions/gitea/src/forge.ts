@@ -198,7 +198,9 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 			const parsed = parseRemoteUrl(remote.url);
 			if (parsed === undefined) return null;
 			const isGitea = await options.probe.isGitea(parsed.origin, signal);
-			if (isGitea !== true) return null;
+			// Unreachable is not "not Gitea": fail, so Terminay asks again later.
+			if (isGitea === undefined) throw new Error(`could not reach ${parsed.origin} to tell whether it is Gitea`);
+			if (!isGitea) return null;
 			knownOrigins.add(parsed.origin);
 			return { origin: parsed.origin, owner: parsed.owner, name: parsed.repo };
 		},

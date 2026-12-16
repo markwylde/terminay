@@ -37,6 +37,13 @@ import { queryResultHeaderBytes } from '../queryResultSize.js';
  */
 
 export const FORGE_CACHE_MS = 60_000;
+/**
+ * The waits before each new ask of a claim that failed: a retry after a
+ * failure bounded by attempt count, not a poll (ADR-0028 §3, ADR-0214).
+ */
+export const FORGE_CLAIM_RETRY_DELAYS_MS: readonly number[] = [
+	60_000, 120_000, 240_000, 480_000, 600_000, 600_000,
+];
 /** How many extra pages one merged page may pull from one account. */
 const MAX_REFILLS = 3;
 /**
@@ -264,6 +271,16 @@ interface CacheEntry<T> {
 	readonly at: number;
 	readonly generation: number;
 	readonly value: Promise<T>;
+	/** Set once the value is known, when its lifetime depends on it. */
+	ttl?: number;
+}
+
+interface ClaimRetry {
+	readonly sourceId: string;
+	readonly remote: ForgeRemote;
+	/** Index into FORGE_CLAIM_RETRY_DELAYS_MS of this wait. */
+	readonly attempt: number;
+	readonly timer: ReturnType<typeof setTimeout>;
 }
 
 interface Stream {
@@ -299,6 +316,9 @@ export class ForgeService {
 	>();
 	private readonly detailCache = new Map<string, CacheEntry<ForgeItemDetail>>();
 	private readonly continuations = new Map<string, Continuation>();
+	/** Failed claims of open projects' remotes, asked again on a timer. */
+	private readonly claimRetries = new Map<string, ClaimRetry>();
+	private disposed = false;
 	private settings: Record<string, ForgeExtensionSettings> | undefined;
 	private settingsLoad: Promise<void> | undefined;
 	private readonly unsubscribe: Array<() => void> = [];
@@ -325,6 +345,7 @@ export class ForgeService {
 				this.emit({ reason: 'invalidate', origin: event.origin });
 			}),
 			options.projects.onContextsChanged((projectId) => {
+				this.pruneClaimRetries();
 				this.emit({ reason: 'projects', projectId });
 			}),
 		);
@@ -332,6 +353,9 @@ export class ForgeService {
 
 	dispose(): void {
 		for (const stop of this.unsubscribe.splice(0)) stop();
+		this.disposed = true;
+		for (const retry of this.claimRetries.values()) clearTimeout(retry.timer);
+		this.claimRetries.clear();
 		this.listeners.clear();
 		this.clear();
 	}
@@ -535,15 +559,24 @@ export class ForgeService {
 				'the server vault is unavailable',
 			);
 		let claimed = false;
+		let failed = false;
 		for (const entry of sources) {
 			const claim = await this.options.hosts
 				.claimForgeRemote(entry.contribution.id, {
 					name: 'origin',
 					url: `${origin}/terminay-probe/terminay-probe.git`,
 				})
-				.catch(() => null);
+				.catch(() => {
+					failed = true;
+					return null;
+				});
 			if (claim !== null && claim.origin === origin) claimed = true;
 		}
+		if (!claimed && failed)
+			throw new ForgeServiceError(
+				'unavailable',
+				`could not reach ${new URL(origin).host}; try again when it can be reached`,
+			);
 		if (!claimed)
 			throw new ForgeServiceError(
 				'invalid',
@@ -594,18 +627,107 @@ export class ForgeService {
 
 	// ── Claims and joins ────────────────────────────────────────────────
 
+	/**
+	 * A repository claim is kept until the source's state is dropped; "not
+	 * mine" only for the cache window; a failure not at all (ADR-0214).
+	 */
 	private claimOf(
 		sourceId: string,
 		remote: ForgeRemote,
 	): Promise<ForgeRepository | null> {
 		return this.cached(
 			this.claimCache,
-			`${sourceId}\u0000${remote.url}`,
+			claimKey(sourceId, remote),
 			sourceId,
 			false,
 			(signal) => this.options.hosts.claimForgeRemote(sourceId, remote, signal),
-			Number.POSITIVE_INFINITY,
+			FORGE_CACHE_MS,
+			(claim) => (claim === null ? FORGE_CACHE_MS : Number.POSITIVE_INFINITY),
 		);
+	}
+
+	/** Ask a failed claim again later, unless that is already arranged. */
+	private retryClaimLater(sourceId: string, remote: ForgeRemote): void {
+		const key = claimKey(sourceId, remote);
+		if (!this.disposed && !this.claimRetries.has(key))
+			this.armClaimRetry(key, sourceId, remote, 0);
+	}
+
+	private armClaimRetry(
+		key: string,
+		sourceId: string,
+		remote: ForgeRemote,
+		attempt: number,
+	): void {
+		const delay = FORGE_CLAIM_RETRY_DELAYS_MS[attempt];
+		if (this.disposed || delay === undefined) {
+			this.claimRetries.delete(key);
+			return;
+		}
+		const timer = setTimeout(() => {
+			void this.retryClaim(key, retry);
+		}, delay);
+		timer.unref?.();
+		const retry: ClaimRetry = { sourceId, remote, attempt, timer };
+		this.claimRetries.set(key, retry);
+	}
+
+	private stillWanted(retry: ClaimRetry): boolean {
+		return (
+			!this.disposed &&
+			this.projectsWithRemote(retry.remote.url).length > 0 &&
+			this.entries().some((entry) => entry.contribution.id === retry.sourceId)
+		);
+	}
+
+	private async retryClaim(key: string, retry: ClaimRetry): Promise<void> {
+		if (this.claimRetries.get(key) !== retry) return;
+		if (!this.stillWanted(retry)) {
+			this.claimRetries.delete(key);
+			return;
+		}
+		let claim: ForgeRepository | null;
+		try {
+			claim = await this.claimOf(retry.sourceId, retry.remote);
+		} catch {
+			if (this.claimRetries.get(key) !== retry) return;
+			if (this.stillWanted(retry))
+				this.armClaimRetry(key, retry.sourceId, retry.remote, retry.attempt + 1);
+			else this.claimRetries.delete(key);
+			return;
+		}
+		if (this.claimRetries.get(key) !== retry) return;
+		this.claimRetries.delete(key);
+		if (claim !== null) this.claimAnswered(retry.sourceId, retry.remote);
+	}
+
+	/**
+	 * A claim that had failed now names a repository: the extension may have
+	 * learned a sign-in origin through it, and clients should read the
+	 * project's claims again.
+	 */
+	private claimAnswered(sourceId: string, remote: ForgeRemote): void {
+		this.accountCache.delete(sourceId);
+		for (const projectId of this.projectsWithRemote(remote.url))
+			this.emit({ reason: 'projects', projectId });
+	}
+
+	/** A retry whose remote no open project has any more is dropped. */
+	private pruneClaimRetries(): void {
+		for (const [key, retry] of this.claimRetries)
+			if (this.projectsWithRemote(retry.remote.url).length === 0) {
+				clearTimeout(retry.timer);
+				this.claimRetries.delete(key);
+			}
+	}
+
+	private projectsWithRemote(url: string): string[] {
+		return this.options.projects
+			.repositoryContexts()
+			.filter((project) =>
+				project.context.remotes.some((remote) => remote.url === url),
+			)
+			.map((project) => project.projectId);
 	}
 
 	/** Every claimed repository of one project, per source. */
@@ -615,12 +737,23 @@ export class ForgeService {
 			.find((candidate) => candidate.projectId === projectId);
 		if (project === undefined) return [];
 		const claims = new Map<string, ForgeProjectClaim>();
+		const answered: Array<[string, ForgeRemote]> = [];
 		for (const entry of this.entries()) {
 			const sourceId = entry.contribution.id;
 			const settings = await this.settingsFor(entry.extensionId);
 			for (const remote of project.context.remotes) {
-				const claim = await this.claimOf(sourceId, remote).catch(() => null);
+				const claim = await this.claimOf(sourceId, remote).catch(() => {
+					this.retryClaimLater(sourceId, remote);
+					return null;
+				});
 				if (claim === null) continue;
+				// Answered before its retry: other clients learn of it too.
+				const pending = this.claimRetries.get(claimKey(sourceId, remote));
+				if (pending !== undefined) {
+					clearTimeout(pending.timer);
+					this.claimRetries.delete(claimKey(sourceId, remote));
+					answered.push([sourceId, remote]);
+				}
 				const key = `${sourceId}\u0000${repositoryKey(claim)}`;
 				const existing = claims.get(key);
 				claims.set(key, {
@@ -634,6 +767,8 @@ export class ForgeService {
 				});
 			}
 		}
+		for (const [sourceId, remote] of answered)
+			this.claimAnswered(sourceId, remote);
 		return [...claims.values()];
 	}
 
@@ -1223,6 +1358,7 @@ export class ForgeService {
 		fresh: boolean,
 		load: (signal: AbortSignal) => Promise<T>,
 		ttl = FORGE_CACHE_MS,
+		ttlOf?: (value: T) => number,
 	): Promise<T> {
 		const now = this.now();
 		const generation = this.generation(sourceId);
@@ -1231,7 +1367,7 @@ export class ForgeService {
 			!fresh &&
 			existing !== undefined &&
 			existing.generation === generation &&
-			now - existing.at < ttl
+			now - existing.at < (existing.ttl ?? ttl)
 		)
 			return existing.value;
 		if (!this.generations.has(sourceId)) this.generations.set(sourceId, 0);
@@ -1246,9 +1382,14 @@ export class ForgeService {
 		});
 		const entry: CacheEntry<T> = { at: now, generation, value };
 		cache.set(key, entry);
-		value.catch(() => {
-			if (cache.get(key) === entry) cache.delete(key);
-		});
+		value.then(
+			(result) => {
+				if (ttlOf !== undefined) entry.ttl = ttlOf(result);
+			},
+			() => {
+				if (cache.get(key) === entry) cache.delete(key);
+			},
+		);
 		return value;
 	}
 
@@ -1259,6 +1400,11 @@ export class ForgeService {
 	private dropSource(sourceId: string): void {
 		this.bump(sourceId);
 		const prefix = `${sourceId}\u0000`;
+		for (const [key, retry] of this.claimRetries)
+			if (key.startsWith(prefix)) {
+				clearTimeout(retry.timer);
+				this.claimRetries.delete(key);
+			}
 		for (const cache of [
 			this.claimCache,
 			this.pageCache,
@@ -1491,4 +1637,8 @@ function message(error: unknown): string {
 	return error instanceof Error
 		? error.message.slice(0, 500)
 		: 'forge source failed';
+}
+
+function claimKey(sourceId: string, remote: ForgeRemote): string {
+	return `${sourceId}\u0000${remote.url}`;
 }

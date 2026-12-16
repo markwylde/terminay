@@ -78,9 +78,10 @@ The runtime SHALL implement:
   (`environment`, `cli-config`, `cli`, or `sign-in`), a state (`ready` or
   `rejected`), and the owners it can act for (its login and at most 49
   organisations);
-- `claim(remote, signal)`: given a remote name and URL, either the repository
-  it maps to on one of the source's origins, as an origin, owner, and name, or
-  nothing;
+- `claim(remote, signal)`: given a remote name and URL, the repository it maps
+  to on one of the source's origins, as an origin, owner, and name; nothing
+  when the remote is not on the source's forge; or a failure when the source
+  cannot tell, for example because the forge could not be reached;
 - `query(query, signal)`: one page of item summaries for one account's query;
 - `detail(reference, signal)`: one item's detail.
 
@@ -110,6 +111,11 @@ SHALL be refused when `image` is present and is not a function.
 - **WHEN** a registered source does not implement `image`
 - **THEN** its registration is accepted and every image request for it is
   answered as not found, without a network failure being reported
+
+#### Scenario: Claim the source cannot answer
+
+- **WHEN** a source is asked to claim a remote whose forge it cannot reach
+- **THEN** the claim fails instead of answering nothing
 
 ### Requirement: Forge source answers are checked against the question
 
@@ -257,6 +263,59 @@ a source returns SHALL be written to disk.
 - **THEN** the page holds that item alone and carries a continuation if more
   remain
 
+### Requirement: Claim answers are kept only while they hold
+
+The forge service SHALL NOT keep a failed claim, SHALL keep a claim that
+answered nothing for at most 60 seconds, and SHALL keep a claim that answered
+with a repository until the source's state is dropped.
+
+#### Scenario: A remote no source claims
+
+- **WHEN** no source claims a project's remote and a client asks for that
+  project's claims again within 60 seconds, and again after 60 seconds
+- **THEN** the second ask is answered from memory and the third asks each
+  source about that remote again
+
+#### Scenario: A claim that failed
+
+- **WHEN** a source's claim for a project's remote fails and a client then asks
+  for that project's claims
+- **THEN** the source is asked about that remote again
+
+### Requirement: Unanswered claims are asked again
+
+When a claim for a remote of an open project fails, the forge service SHALL ask
+it again without waiting for a client: after one minute, then after twice the
+previous delay up to ten minutes, for at most six asks. It SHALL stop once the
+claim answers, the remote no longer belongs to an open project, the source is
+no longer registered, or the service stops. When the claim answers with a
+repository, the service SHALL drop the source's cached accounts and tell
+clients that each project with that remote changed. A claim that later fails
+when a client asks starts the asks again.
+
+#### Scenario: Forge unreachable at start
+
+- **WHEN** a project's remote is on a self-hosted Gitea that cannot be reached
+  when Terminay Server starts, and becomes reachable a few seconds later
+- **THEN** within about a minute the service asks the Gitea source again, the
+  claim answers with the repository, and clients are told the project changed
+
+#### Scenario: Forge stays unreachable
+
+- **WHEN** a claim keeps failing
+- **THEN** the service asks again after 1, 2, 4, 8, 10 and 10 minutes, and
+  then not again until a client asks
+
+#### Scenario: Retried claim answers nothing
+
+- **WHEN** a claim that was asked again answers nothing
+- **THEN** the service stops asking and tells clients nothing
+
+#### Scenario: Project closed while its forge is unreachable
+
+- **WHEN** a project whose remote's claim keeps failing is closed
+- **THEN** the service stops asking the sources about that remote
+
 ### Requirement: Forge protocol availability
 
 A server SHALL advertise the forge operations in its protocol capabilities. A
@@ -348,8 +407,9 @@ origin SHALL NOT add a second account. An account whose credential the forge
 rejected SHALL be shown as such with a **Sign in…** action that collects a
 token through the existing sign-in prompt. **Add account…** SHALL collect an
 HTTPS origin and a token, SHALL ask the source to claim the origin before
-storing anything, and SHALL store the token in the server vault bound to the
-extension and origin. An account a source discovers from a CLI configuration
+storing anything, SHALL tell the user the origin could not be reached when
+every claim of it failed rather than answered, and SHALL store the token in
+the server vault bound to the extension and origin. An account a source discovers from a CLI configuration
 SHALL NOT be removable in Terminay; an account added through sign-in SHALL be
 removable, which deletes its vault binding.
 
@@ -370,6 +430,13 @@ removable, which deletes its vault binding.
   origin is not a Gitea server
 - **THEN** nothing is stored and the user is told the origin is not a Gitea
   server
+
+#### Scenario: Adding an origin that cannot be reached
+
+- **WHEN** a user adds `https://git.example.net` to the Gitea extension and the
+  server cannot be reached
+- **THEN** nothing is stored and the user is told the origin could not be
+  reached, not that it is not a Gitea server
 
 ### Requirement: Forge settings
 

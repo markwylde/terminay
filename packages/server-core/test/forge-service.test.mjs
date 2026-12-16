@@ -673,3 +673,209 @@ test("an oversized last item held back after others is not stranded", async () =
   assert.deepEqual(second.items.map((item) => item.item.reference.number), [3]);
   assert.equal(second.nextCursor, undefined);
 });
+
+/** A gitea/forge claim that answers through `answer(remote)`, counting calls. */
+function scriptedClaim(hosts, answer) {
+  const claim = hosts.claimForgeRemote;
+  hosts.claimForgeRemote = async (sourceId, remote) => {
+    if (sourceId !== "gitea/forge") return claim(sourceId, remote);
+    hosts.calls.push(["claim", sourceId, remote.url]);
+    return answer(remote);
+  };
+}
+
+const giteaProject = () => fakeProjects([project("A", [{ name: "origin", url: `${GITEA}/acme/app.git` }])]);
+const projectCaller = { scope: "read", projectId: "A" };
+
+// @covers forge-sources: Claim answers are kept only while they hold
+test("a remote first answered null while its forge was unreachable is claimed once the forge answers (#1070)", async () => {
+  let now = 0;
+  let reachable = false;
+  const hosts = fakeHosts();
+  // Before the VPN is up the extension's probe cannot reach the server.
+  scriptedClaim(hosts, () => (reachable ? { origin: GITEA, owner: "acme", name: "app" } : null));
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), now: () => now });
+  assert.deepEqual(await service.claims(projectCaller, "A"), []);
+  reachable = true;
+  now += 10 * 60_000;
+  const claims = await service.claims(projectCaller, "A");
+  assert.deepEqual(claims.map((entry) => [entry.sourceId, entry.owner, entry.name]), [["gitea/forge", "acme", "app"]]);
+});
+
+// @covers forge-sources: Claim answers are kept only while they hold
+test("a null claim is reused within the cache window and asked again after it (#1070)", async () => {
+  let now = 0;
+  let answer = null;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => answer);
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), now: () => now });
+  assert.deepEqual(await service.claims(projectCaller, "A"), []);
+  answer = { origin: GITEA, owner: "acme", name: "app" };
+  now += 1_000;
+  assert.deepEqual(await service.claims(projectCaller, "A"), [], "a fresh answer is reused");
+  now += 60_000;
+  assert.equal((await service.claims(projectCaller, "A"))[0]?.name, "app");
+});
+
+// @covers forge-sources: Claim answers are kept only while they hold
+test("a claim that fails is not cached: the next request asks the source again (#1070)", async () => {
+  let reachable = false;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => {
+    if (!reachable) throw new Error("gitea/forge could not reach https://git.example.net");
+    return { origin: GITEA, owner: "acme", name: "app" };
+  });
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings() });
+  assert.deepEqual(await service.claims(projectCaller, "A"), []);
+  reachable = true;
+  assert.equal((await service.claims(projectCaller, "A"))[0]?.name, "app");
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+const claimCalls = (hosts) => hosts.calls.filter(([kind, sourceId]) => kind === "claim" && sourceId === "gitea/forge").length;
+const unreachable = () => {
+  throw new Error("could not reach https://git.example.net");
+};
+
+// @covers forge-sources: Unanswered claims are asked again
+test("a claim that failed while the forge was unreachable is asked again on its own, and clients are told when it answers (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reachable = false;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => (reachable ? { origin: GITEA, owner: "acme", name: "app" } : unreachable()));
+  const changes = [];
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), onChanged: (change) => changes.push(change) });
+  assert.deepEqual(await service.claims(projectCaller, "A"), []);
+  const accountCalls = () => hosts.calls.filter(([kind, sourceId]) => kind === "accounts" && sourceId === "gitea/forge").length;
+  await service.list(unbound, home());
+  const accountsBefore = accountCalls();
+  reachable = true;
+  t.mock.timers.tick(59_999);
+  await flush();
+  assert.equal(claimCalls(hosts), 1, "not before a minute");
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(claimCalls(hosts), 2);
+  assert.deepEqual(changes, [{ reason: "projects", projectId: "A" }]);
+  assert.equal((await service.claims(projectCaller, "A"))[0]?.name, "app");
+  assert.equal(claimCalls(hosts), 2, "the answer is kept");
+  await service.list(unbound, home());
+  assert.equal(accountCalls(), accountsBefore + 1, "the source's accounts are asked again");
+  service.dispose();
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("a claim that keeps failing is asked again after 1, 2, 4, 8, 10 and 10 minutes, then only when a client asks (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, unreachable);
+  const changes = [];
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), onChanged: (change) => changes.push(change) });
+  await service.claims(projectCaller, "A");
+  await service.claims(projectCaller, "A");
+  assert.equal(claimCalls(hosts), 2, "a failed claim is not kept");
+  const before = [];
+  for (const minutes of [1, 2, 4, 8, 10, 10]) {
+    t.mock.timers.tick(minutes * 60_000 - 1);
+    await flush();
+    before.push(claimCalls(hosts));
+    t.mock.timers.tick(1);
+    await flush();
+  }
+  assert.deepEqual(before, [2, 3, 4, 5, 6, 7], "each ask lands at the end of its wait, never before");
+  assert.equal(claimCalls(hosts), 8);
+  t.mock.timers.tick(60 * 60_000);
+  await flush();
+  assert.equal(claimCalls(hosts), 8, "six asks, then no more");
+  await service.claims(projectCaller, "A");
+  assert.equal(claimCalls(hosts), 9);
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(claimCalls(hosts), 10, "a client's failed ask starts the asks again");
+  assert.deepEqual(changes, []);
+  service.dispose();
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("a retried claim that answers nothing ends the asking and tells clients nothing (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let answer = unreachable;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => answer());
+  const changes = [];
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), onChanged: (change) => changes.push(change) });
+  await service.claims(projectCaller, "A");
+  answer = () => null;
+  t.mock.timers.tick(60_000);
+  await flush();
+  t.mock.timers.tick(60 * 60_000);
+  await flush();
+  assert.equal(claimCalls(hosts), 2);
+  assert.deepEqual(changes, []);
+  service.dispose();
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("closing the project stops the asking (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, unreachable);
+  const projects = giteaProject();
+  const service = new ForgeService({ hosts, projects, settings: memoryForgeSettings() });
+  await service.claims(projectCaller, "A");
+  projects.list.length = 0;
+  t.mock.timers.tick(60 * 60_000);
+  await flush();
+  assert.equal(claimCalls(hosts), 1);
+  service.dispose();
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("disposing the service, or the source going away, stops the asking (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const end of ["dispose", "source"]) {
+    const hosts = fakeHosts();
+    scriptedClaim(hosts, unreachable);
+    const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings() });
+    await service.claims(projectCaller, "A");
+    if (end === "dispose") service.dispose();
+    else hosts.setEntries(hosts.forgeSourceContributions().filter((entry) => entry.extensionId !== "gitea"));
+    t.mock.timers.tick(60 * 60_000);
+    await flush();
+    assert.equal(claimCalls(hosts), 1, end);
+    service.dispose();
+  }
+});
+
+// @covers forge-sources: Unanswered claims are asked again
+test("a claim a client's request gets first cancels its retry and tells the other clients (#1070)", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let reachable = false;
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, () => (reachable ? { origin: GITEA, owner: "acme", name: "app" } : unreachable()));
+  const changes = [];
+  const service = new ForgeService({ hosts, projects: giteaProject(), settings: memoryForgeSettings(), onChanged: (change) => changes.push(change) });
+  await service.claims(projectCaller, "A");
+  reachable = true;
+  assert.equal((await service.claims(projectCaller, "A"))[0]?.name, "app");
+  assert.deepEqual(changes, [{ reason: "projects", projectId: "A" }]);
+  t.mock.timers.tick(60 * 60_000);
+  await flush();
+  assert.equal(claimCalls(hosts), 2);
+  assert.equal(changes.length, 1);
+  service.dispose();
+});
+
+// @covers forge-sources: Forge accounts
+test("adding an origin whose claims fail says it could not be reached and stores nothing (#1070)", async () => {
+  const hosts = fakeHosts();
+  scriptedClaim(hosts, unreachable);
+  const stored = [];
+  const credentials = { hasToken: () => false, storeToken: async (...args) => stored.push(args), removeToken: async () => {} };
+  const service = new ForgeService({ hosts, projects: fakeProjects(), settings: memoryForgeSettings(), credentials });
+  await assert.rejects(
+    service.addAccount({ scope: "admin" }, "gitea", GITEA, "token"),
+    (error) => error.code === "unavailable" && /could not reach git\.example\.net/.test(error.message),
+  );
+  assert.deepEqual(stored, []);
+});

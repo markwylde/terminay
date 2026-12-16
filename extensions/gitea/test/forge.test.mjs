@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { validateExtensionManifest, validateForgePage } from '@terminay/extension-api';
 import { readFile } from 'node:fs/promises';
-import { createGiteaForgeSource, createTeaTokenStore, searchStreams } from '../dist/index.js';
+import { createGiteaForgeSource, createGiteaProbe, createTeaTokenStore, searchStreams } from '../dist/index.js';
 
 const A = 'https://git.example.net';
 const B = 'https://git.other.org';
@@ -112,6 +112,27 @@ test('a signed-in origin seen through a claim becomes an account', async () => {
 	assert.equal(await source.claim({ name: 'gh', url: 'git@github.com:acme/app.git' }, signal), null);
 	const accounts = await source.accounts(signal);
 	assert.deepEqual(accounts.map((account) => [account.origin, account.credentialSource]), [[A, 'sign-in']]);
+});
+
+// @covers built-in-extensions: Forge extensions claim their own remotes
+test('a Gitea that could not be reached is not "not Gitea": the claim fails, and succeeds once the probe answers (#1070)', async () => {
+	let now = 0;
+	let up = false;
+	const probe = createGiteaProbe({
+		now: () => now,
+		fetch: async () => {
+			if (!up) throw new Error('connect ECONNREFUSED');
+			return { status: 200, ok: true, json: async () => ({ version: '1.22.0' }) };
+		},
+	});
+	const source = createGiteaForgeSource({ fetch: async () => { throw new Error('unused'); }, probe, tea: tea(''), credentials: credentials() });
+	const remote = { name: 'origin', url: 'ssh://git@git.example.net:4222/acme/app.git' };
+	await assert.rejects(source.claim(remote, signal), /could not reach/);
+	up = true;
+	now += 59_999;
+	await assert.rejects(source.claim(remote, signal), /could not reach/, 'the probe waits a minute before asking again');
+	now += 1;
+	assert.deepEqual(await source.claim(remote, signal), { origin: A, owner: 'acme', name: 'app' });
 });
 
 // @covers built-in-extensions: Gitea forge queries

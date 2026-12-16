@@ -136,7 +136,7 @@ test('github.com is never probed; Enterprise is detected by header or installed_
 	]);
 });
 
-test('an unreachable host is asked again only after ten minutes', async () => {
+test('an unreachable host is asked again only after a minute', async () => {
 	let now = 0;
 	let calls = 0;
 	const probe = createGitHubProbe({
@@ -148,10 +148,10 @@ test('an unreachable host is asked again only after ten minutes', async () => {
 	});
 	const signal = new AbortController().signal;
 	await probe.isGitHub('https://down.example.com', signal);
-	now = 9 * 60_000;
+	now = 59_999;
 	await probe.isGitHub('https://down.example.com', signal);
 	assert.equal(calls, 1);
-	now = 11 * 60_000;
+	now = 60_000;
 	await probe.isGitHub('https://down.example.com', signal);
 	assert.equal(calls, 2);
 });
