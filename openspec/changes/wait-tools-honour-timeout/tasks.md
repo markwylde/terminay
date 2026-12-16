@@ -14,6 +14,7 @@
 - [x] 3.1 Arm the request deadline for the three waits at `ceil(bound * 1000) + requestTimeoutMs` (bound: valid `timeout`, else the maximum when absent; an invalid `timeout` gets the ordinary deadline), and re-arm the same deadline when `holdDeadline` resumes. Verify: test 1.1 passes; the existing "per-connection concurrency and deadlines are bounded" test still times a non-wait out at `requestTimeoutMs`.
 - [x] 3.2 Add an endpoint test that a wait whose adapter never answers ends with `timeout` at `timeout * 1000 + requestTimeoutMs`, and at `900 s + requestTimeoutMs` without a timeout, not before. Verify: test passes.
 - [x] 3.3 Add an endpoint test that a wait whose dispatcher holds and resumes the deadline (as an approval does) is not ended at `requestTimeoutMs` after resuming. Verify: test passes.
+- [x] 3.4 Count pending waits in their own total pool (`CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL`) instead of the shared total. Verify: endpoint test shows a pending wait leaves the ordinary slot free and a wait over the pool gets `limit_exceeded`.
 
 ## 4. Host `wait_for_idle` honours `timeout`
 

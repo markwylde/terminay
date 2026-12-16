@@ -482,3 +482,28 @@ test("a wait approved after a held deadline keeps its own deadline, not the ordi
     socket.destroy()
   })
 })
+
+// @covers mcp-server: Bounded waits
+test("pending waits draw on their own pool and never take an ordinary operation's slot", async () => {
+  const releases = []
+  await withEndpoint({ maxInFlightTotal: 1, maxWaitsInFlightTotal: 1, dispatch: (request, { signal }) => request.op === "list_terminals"
+    ? { ok: true, result: { terminals: [] } }
+    : new Promise((resolve) => {
+      releases.push(() => resolve({ ok: true, result: { waited: true } }))
+      signal.addEventListener("abort", () => resolve({ ok: false, error: { code: "cancelled", message: "aborted" } }), { once: true })
+    }) }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const waiter = await openSocket(socketPath)
+    const waits = collectResponses(waiter)
+    waiter.write(encodeControlMessage({ id: "wait-1", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 600 } }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    // The wait holds the only wait slot, and the ordinary slot stays free.
+    const listed = await request(socketPath, { id: "list", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "list_terminals", params: {} })
+    assert.equal(listed.ok, true, JSON.stringify(listed))
+    const second = await request(socketPath, { id: "wait-2", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_attention", params: { timeout: 600 } })
+    assert.equal(second.error.code, "limit_exceeded")
+    for (const release of releases) release()
+    assert.equal((await waits.next()).ok, true)
+    waiter.destroy()
+  })
+})

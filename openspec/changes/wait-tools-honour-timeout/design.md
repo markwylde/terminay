@@ -32,7 +32,7 @@ Boundary crossed: the control-socket request boundary between the stdio MCP proc
 - [`maxWaitSeconds` stays an option on the dispatcher and terminal adapter, so a host could configure a different maximum than the endpoint] → production hosts never set it; it exists for tests, and the default for both is the shared constant.
 - [An invalid wait may still prompt under Ask Permission before the dispatcher rejects it] → unchanged from every other operation; out of scope.
 
-- [A wait now occupies a control request slot for up to ~17 minutes rather than 2] → it already counted against `maxInFlightPerConnection` (8) and the total (64); the bound is explicit and an agent's client cancel or capability revocation still ends it.
+- [A wait now occupies a control request slot for up to ~17 minutes rather than 2, so pending waits could fill the shared 64-slot pool and lock every other caller out] → waits are counted in a pool of their own (`CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL`, 32) instead of the shared total, the way the held tool-list watch is kept out of it; they still count against the per-connection limit, and cancel or revocation still ends them.
 - [The stdio schema rejects 900 < timeout ≤ 3600 earlier] → those calls already failed with `bad_request` in the dispatcher; the schema now reports it before the round trip.
 - [Fractional `timeout` values] → accepted as before (positive finite numbers); tests use 0.2 s to keep them fast.
 

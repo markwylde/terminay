@@ -690,7 +690,7 @@ Wait tools SHALL observe canonical server-owned terminal activity and SHALL retu
 
 ### Requirement: Bounded waits
 
-Every wait tool SHALL be bounded by its `timeout` in seconds or, without one, by the maximum wait of 900 seconds. When the bound elapses first, the wait SHALL succeed with its not-reached result and `timedOut: true`, never an error. The MCP tool schema and the dispatcher SHALL reject a `timeout`, or a `wait_for_idle` `seconds`, above the maximum. The ordinary request deadline SHALL NOT end a wait before its bound, including after an approval.
+Every wait tool SHALL be bounded by its `timeout` in seconds or, without one, by the maximum wait of 900 seconds. When the bound elapses first, the wait SHALL succeed with its not-reached result and `timedOut: true`, never an error. The MCP tool schema and the dispatcher SHALL reject a `timeout`, or a `wait_for_idle` `seconds`, above the maximum. The ordinary request deadline SHALL NOT end a wait before its bound, including after an approval. Pending waits SHALL be limited by a concurrency pool separate from other operations.
 
 #### Scenario: Timeout reached on a busy terminal
 
@@ -736,6 +736,11 @@ Every wait tool SHALL be bounded by its `timeout` in seconds or, without one, by
 
 - **WHEN** a wait is called with a `timeout` above 900 seconds, or `wait_for_idle` with `seconds` above 900
 - **THEN** it is rejected and does not wait
+
+#### Scenario: Pending waits do not starve other operations
+
+- **WHEN** many waits are pending across connections
+- **THEN** they are limited by a pool of their own, and ordinary operations still have their own concurrency slots
 
 ### Requirement: Capability reporting
 
