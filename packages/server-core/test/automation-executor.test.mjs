@@ -706,8 +706,11 @@ test("a failed finishing write does not leave a run counted in progress, so the 
   const runLog = new AutomationRunLog(backend);
   await runLog.load();
   const h = await harness(t, { runLog });
+  // Stopping ends a real process, which a loaded CI runner can take a while to
+  // report: wait on time (bounded), not on a fixed number of event-loop turns.
   const settled = async (check) => {
-    for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setImmediate(resolve));
+    const deadline = Date.now() + 5_000;
+    while (!check() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
     return check();
   };
   const automation = definition({ action: { kind: "runCommand", command: "sleep 30", maxDurationSeconds: 600 } });
