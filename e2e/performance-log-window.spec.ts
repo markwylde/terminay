@@ -167,3 +167,89 @@ test('a phase row with no sub-phases stays flat under the pointer', async ({
 	await inert.hover();
 	await expect(inert).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
+
+/** macOS draws the traffic lights over a native auxiliary window's content at
+ * (14, 12); Settings keeps a 28px band clear for them. */
+const MAC_TRAFFIC_LIGHT_BAND_PX = 28;
+
+/** The Performance window's own document root, which the renderer stamps with
+ * the native title bar it draws under. Linux and Windows auxiliary windows have
+ * an ordinary frame and no stamp. */
+async function stampNativeTitlebar(
+	page: import('@playwright/test').Page,
+	kind: 'mac' | null,
+): Promise<void> {
+	await page.evaluate((value) => {
+		const root = document.querySelector('.connected-web-native-auxiliary');
+		if (root === null) throw new Error('native auxiliary root is missing');
+		if (value === null) root.removeAttribute('data-native-titlebar');
+		else root.setAttribute('data-native-titlebar', value);
+		// Linux cannot draw the real traffic lights, so screenshots show
+		// stand-ins where macOS puts them (trafficLightPosition 14, 12).
+		document.querySelector('[data-e2e-traffic-lights]')?.remove();
+		if (value !== 'mac') return;
+		const lights = document.createElement('div');
+		lights.dataset.e2eTrafficLights = '';
+		lights.style.cssText =
+			'position:fixed;left:14px;top:12px;display:flex;gap:8px;z-index:2147483647;pointer-events:none';
+		for (const color of ['#ff5f57', '#febc2e', '#28c840']) {
+			const light = document.createElement('span');
+			light.style.cssText = `width:12px;height:12px;border-radius:50%;background:${color}`;
+			lights.append(light);
+		}
+		document.body.append(lights);
+	}, kind);
+}
+
+// @covers settings-shortcuts-and-desktop-integration: Auxiliary windows reserve the macOS traffic-light band only while it is shown
+test('the Performance header sits below the macOS traffic lights and nowhere else', async ({
+	electronApp,
+	mainWindow,
+}, testInfo) => {
+	test.setTimeout(90_000);
+	const performanceWindow = await openChildWindow(electronApp, async () => {
+		await presentNativeRoute(mainWindow, ROUTE, 'performance-log');
+	});
+	const header = performanceWindow.locator('.perf-window .tds-hd').first();
+	const title = header.locator('.tds-hd-title');
+	await expect(title).toHaveText('Performance');
+
+	// macOS: the traffic lights are drawn over the top-left of the page, so the
+	// title must start below their band, and the band must move the window.
+	await stampNativeTitlebar(performanceWindow, 'mac');
+	await afterRendererTasks(performanceWindow);
+	for (const colorScheme of ['dark', 'light'] as const) {
+		await performanceWindow.emulateMedia({ colorScheme });
+		await performanceWindow.screenshot({
+			path: testInfo.outputPath(`performance-header-mac-${colorScheme}.png`),
+			clip: { x: 0, y: 0, width: 640, height: 160 },
+		});
+	}
+	const macTitle = await title.boundingBox();
+	const macHeaderRegion = await header.evaluate((element) =>
+		getComputedStyle(element).getPropertyValue('-webkit-app-region'),
+	);
+
+	// Linux and Windows: a framed window has no controls over the page, so no
+	// band is reserved and the header keeps its place at the top.
+	await stampNativeTitlebar(performanceWindow, null);
+	await afterRendererTasks(performanceWindow);
+	for (const colorScheme of ['dark', 'light'] as const) {
+		await performanceWindow.emulateMedia({ colorScheme });
+		await performanceWindow.screenshot({
+			path: testInfo.outputPath(`performance-header-framed-${colorScheme}.png`),
+			clip: { x: 0, y: 0, width: 640, height: 160 },
+		});
+	}
+	const framedHeader = await header.boundingBox();
+	const framedTitle = await title.boundingBox();
+
+	// Assert only once both layouts are captured, so a failure still leaves
+	// the screenshots of each.
+	expect(macTitle?.y ?? 0).toBeGreaterThanOrEqual(MAC_TRAFFIC_LIGHT_BAND_PX);
+	expect(macHeaderRegion).toBe('drag');
+	expect(framedHeader?.y ?? -1).toBe(0);
+	expect(framedTitle?.y ?? MAC_TRAFFIC_LIGHT_BAND_PX).toBeLessThan(
+		MAC_TRAFFIC_LIGHT_BAND_PX,
+	);
+});

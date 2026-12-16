@@ -273,6 +273,25 @@ const RESULT_FILTERS: Readonly<
 					}),
 		};
 	},
+	// A terminal's resource usage names its session and project, so an
+	// automation-space terminal is left out like every other listing.
+	'server-performance.snapshot': (result, hidden) => {
+		if (!isRecord(result) || !isRecord(result.terminals)) return result;
+		const sessions = result.terminals.sessions;
+		if (!Array.isArray(sessions)) return result;
+		return {
+			...result,
+			terminals: {
+				...result.terminals,
+				sessions: sessions.filter(
+					(row) =>
+						!isRecord(row) ||
+						(!hiddenProject(hidden, row.projectId) &&
+							!hiddenSession(hidden, row.sessionId)),
+				),
+			},
+		};
+	},
 	'terminal-titles.snapshot': (result, hidden) => {
 		if (!isRecord(result) || !isRecord(result.titles)) return result;
 		return {

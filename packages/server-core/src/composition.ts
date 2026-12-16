@@ -58,6 +58,7 @@ import { PushSender, type PushTransport } from './push/sender.js';
 import { createServerUpgradeOperationRegistry } from './serverUpgrade/protocol.js';
 import { ServerUpgradeService } from './serverUpgrade/service.js';
 import { HostStatsService } from './hostStats/service.js';
+import { ServerPerformanceService } from './serverPerformance/service.js';
 import {
 	type AiService,
 	createAiOperationHandlers,
@@ -1610,8 +1611,13 @@ export function createServerCoreComposition(
 						const root =
 							folderId === undefined || options.folderRoots === undefined
 								? project.root
-								: (await options.folderRoots.resolve(projectId, folderId, signal))
-										.root;
+								: (
+										await options.folderRoots.resolve(
+											projectId,
+											folderId,
+											signal,
+										)
+									).root;
 						return root === undefined || root === null || root === ''
 							? null
 							: await realpath(root).catch(() => null);
@@ -1896,6 +1902,20 @@ export function createServerCoreComposition(
 		eventJournal,
 	});
 	const hostStats = options.hostStats ?? new HostStatsService({ eventJournal });
+	// Measures this server only when a client asks; it holds no timer.
+	// Its rows are filtered per connection before the row cap, so the
+	// automation space neither takes rows nor shows in the omitted count.
+	const serverPerformance = new ServerPerformanceService({
+		listSessions: () => terminal.listSessions(),
+		...(automationSpace === undefined
+			? {}
+			: {
+					hiddenFor: (request) =>
+						automationSpace.visibility.hiddenFor(
+							request.context.clientCapabilities,
+						),
+				}),
+	});
 	const activityOperations =
 		options.activity === undefined
 			? undefined
@@ -2168,7 +2188,10 @@ export function createServerCoreComposition(
 										serverUpgradeOperations.operations,
 										mergeOperationRegistries(
 											connectionMetrics?.operations() ?? {},
-											hostStats.operations(),
+											mergeOperationRegistries(
+												hostStats.operations(),
+												serverPerformance.operations(),
+											),
 										),
 									),
 								),
@@ -3059,6 +3082,8 @@ function uniqueCapabilities(
 			FEATURE_CAPABILITIES.serverUpgradeAttempts,
 			// Every server can describe its own host.
 			FEATURE_CAPABILITIES.hostStats,
+			// Every server can measure its own process and terminals.
+			FEATURE_CAPABILITIES.serverPerformance,
 			...(options.connectionMetrics === undefined
 				? []
 				: [CONNECTION_METRICS_CAPABILITY]),
