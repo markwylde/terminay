@@ -26,6 +26,11 @@ When `versions/<version-or-revision>/` already exists, installing a verified arc
 - **WHEN** an archive is installed whose version directory already exists and is intact, but its manifest differs from the archive's
 - **THEN** the archive's verified copy takes that directory's place
 
+#### Scenario: Extra, linked or unsafe entries are not intact
+
+- **WHEN** an archive is installed whose version directory already exists with the same manifest, but it holds an entry the archive does not, a symbolic link, a file that lost read or execute bits a fresh unpack has, or a group- or world-writable or setuid entry
+- **THEN** the archive's verified copy takes that directory's place
+
 #### Scenario: Swap fails part way
 
 - **WHEN** the existing copy has been moved aside and the verified copy cannot be moved into its place
