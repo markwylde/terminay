@@ -490,7 +490,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 #### Scenario: Sidebars do not mix
 
 - **WHEN** a user moves between Home and a project
-- **THEN** Home shows only its six sections and the project shows only its own sidebar panes
+- **THEN** Home shows only its own sections and the project shows only its own sidebar panes
 
 #### Scenario: Replay belongs to Recordings
 
@@ -521,7 +521,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 ### Requirement: Home with no tabs open
 
-When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available on a workspace wider than the compact breakpoint; on a compact workspace the switcher's Home panel SHALL remain available instead.
+When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available. The empty state SHALL be a launch page headed Home whose card says nothing is open, lists the sections as rows that each open their section, and ends with Search and its shortcut.
 
 #### Scenario: Closing the last tab
 
@@ -542,16 +542,6 @@ When every Home tab is closed, Home SHALL show an empty state that names the six
 
 While narrow on a window wider than the compact breakpoint, the toolbar SHALL show the full-width text filter and the status filter. It SHALL place the project filter, grouping, sort, notes, Show finished, and Reset view behind one **View options** control. The layout control and Narrow columns SHALL NOT be offered. Every option SHALL be reachable by scrolling the section. While not narrow, View options SHALL NOT be offered and every option SHALL be shown directly. On a compact workspace the section SHALL be a compact section page instead, as the compact Workflows requirement states.
 
-#### Scenario: Toolbar in a narrow tab
-
-- **WHEN** a Workflows tab 500 pixels wide is shown in a window wider than the compact breakpoint
-- **THEN** the text filter and status filter are shown, grouping, sort, and notes are behind a collapsed View options control, and neither the layout control nor Narrow columns is offered
-
-#### Scenario: A phone shows the compact page
-
-- **WHEN** a phone shows the Workflows section
-- **THEN** it shows the compact section page with status tabs, and no narrow toolbar
-
 #### Scenario: Toolbar on a phone
 
 - **WHEN** a 320 pixel wide pane shows the Workflows section
@@ -562,18 +552,23 @@ While narrow on a window wider than the compact breakpoint, the toolbar SHALL sh
 - **WHEN** a section that remembers List is narrowed and then widened again
 - **THEN** it shows Columns while narrow and List again once wide
 
+#### Scenario: A phone shows the compact page
+
+- **WHEN** a phone shows the Workflows section
+- **THEN** it shows the compact section page with status tabs, and no narrow toolbar
+
 ### Requirement: The View options control
 
 The narrow Workflows toolbar's View options control SHALL be offered only in a narrow Workflows tab on a window wider than the compact breakpoint. It SHALL be reachable by keyboard, SHALL expose whether it is expanded, and SHALL start collapsed each time the section is shown. While the view differs from the default, the control SHALL say so in its visible label and accessible name.
 
 #### Scenario: Opening View options
 
-- **WHEN** a user in a narrow Workflows tab activates View options
+- **WHEN** a user on a phone activates View options
 - **THEN** it reports itself expanded and shows the project filter, grouping, sort, notes, and Show finished
 
-#### Scenario: A changed view in a narrow tab
+#### Scenario: A changed view on a phone
 
-- **WHEN** a user in a narrow Workflows tab has grouped by Project and View options is collapsed
+- **WHEN** a user on a phone has grouped by Project and View options is collapsed
 - **THEN** View options says the view differs from the default
 
 #### Scenario: Short screen
@@ -581,9 +576,9 @@ The narrow Workflows toolbar's View options control SHALL be offered only in a n
 - **WHEN** View options is expanded in a narrow Workflows tab too short to show every option
 - **THEN** scrolling the section reaches every option, including Reset view
 
-#### Scenario: A changed view on a phone
+#### Scenario: A changed view in a narrow tab
 
-- **WHEN** a user on a phone has grouped by Project and View options is collapsed
+- **WHEN** a user in a narrow Workflows tab has grouped by Project and View options is collapsed
 - **THEN** View options says the view differs from the default
 
 ### Requirement: Touch-sized controls on a narrow width
@@ -616,7 +611,7 @@ On a workspace wider than the compact breakpoint, in the List view every row SHA
 
 ### Requirement: Tabs section is the workspace dashboard
 
-The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. On a compact workspace it SHALL present the same projects, panels, agents, untracked terminals, and terminals outside the window's projects as a compact section page, as the compact Tabs requirements state. A project with no panels SHALL show under All as its group header with a note that it has no tabs. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
+The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
 
 #### Scenario: Tabs shows the dashboard
 
@@ -635,7 +630,7 @@ The Tabs section SHALL present the workspace dashboard — its rows, view modes,
 
 ### Requirement: Dashboard view modes
 
-The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from a control in the dashboard header that names the current mode and is reachable by keyboard. On a compact workspace it SHALL offer only List and Projects, from the View options sheet, and SHALL show a remembered Board as List without changing what is remembered. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
+The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from Layout in the dashboard's Display panel, which names each mode, marks the current mode as pressed, and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
 
 - **List** SHALL present every project as a header row followed by its panels, one unwrapped line each.
 - **Board** SHALL present one column per canonical status group, in the reading order Idle, Working, Needs you, Done, followed by the Untracked column. Each column holds one card per agent, or per panel where no agent owns it, named with the project it belongs to. Board is a triage view and MAY omit a project that has nothing in a column.
@@ -692,34 +687,19 @@ Each column, and on a compact workspace each workflow's detail page, SHALL show 
 - **WHEN** step 2 failed and step 4 is running
 - **THEN** both steps are highlighted
 
-#### Scenario: Note containing markup
-
-- **WHEN** a step's note is `<img src=x onerror=alert(1)>`
-- **THEN** the column shows those characters and nothing else happens
-
 #### Scenario: Parallel steps in a column
 
 - **WHEN** a workflow's "Codex review" and "Spec review" each wait only on "Propose"
 - **THEN** its column shows them as two tracks of a bracket after "Propose"
 
+#### Scenario: Note containing markup
+
+- **WHEN** a step's note is `<img src=x onerror=alert(1)>`
+- **THEN** the column shows those characters and nothing else happens
+
 ### Requirement: Stacked workflows on a narrow width
 
 While narrow on a window wider than the compact breakpoint, columns SHALL be stacked one above another, each at the full width of the section, and groups SHALL be stacked one above another with each group's columns stacked inside it, whatever the stored layout. The section SHALL have exactly one scroll area, which scrolls vertically and holds the header, toolbar, and every column; it SHALL NEVER scroll sideways, and no column or step list SHALL scroll on its own. On a compact workspace the section SHALL show rows and detail pages instead, as the compact Workflows requirements state.
-
-#### Scenario: Narrow tab on a desktop
-
-- **WHEN** a 560-pixel Workflows tab on a wide desktop window shows two workflows
-- **THEN** the two columns are stacked, each as wide as the section, and the section scrolls vertically with no sideways scrolling
-
-#### Scenario: Long workflow in a narrow tab
-
-- **WHEN** a narrow Workflows tab on a wide window shows a workflow with more steps than fit
-- **THEN** scrolling the section reaches its last step, and its step list does not scroll by itself
-
-#### Scenario: Grouped in a narrow tab
-
-- **WHEN** a device that remembers grouping by Project shows a narrow Workflows tab on a wide window
-- **THEN** each project's group is stacked above the next with its columns stacked inside it
 
 #### Scenario: Two workflows on a phone
 
@@ -736,9 +716,14 @@ While narrow on a window wider than the compact breakpoint, columns SHALL be sta
 - **WHEN** a device that remembers grouping by Project, in either Side by side or Rows, shows the section on a phone
 - **THEN** each project's group is stacked above the next with its columns stacked inside it
 
+#### Scenario: Grouped in a narrow tab
+
+- **WHEN** a device that remembers grouping by Project shows a narrow Workflows tab on a wide window
+- **THEN** each project's group is stacked above the next with its columns stacked inside it
+
 ### Requirement: Workflows density
 
-The section SHALL offer to show step notes **Full**, cut to **2 lines**, or for **Current only**, which shows the notes of every `running`, `failed`, or `needs_input` step and no other; and a **Narrow columns** toggle. Neither SHALL change which workflows are shown. On a compact workspace neither SHALL be offered, and the detail page SHALL show every step's note in full.
+The section SHALL offer to show step notes **Full**, cut to **2 lines**, or for **Current only**, which shows the notes of every `running`, `failed`, or `needs_input` step and no other; and, while the section is not narrow, a **Narrow columns** toggle. Neither SHALL change which workflows are shown.
 
 #### Scenario: Current only
 

@@ -2,7 +2,7 @@
 
 ### Requirement: Server-owned session lifetime
 
-PTYs and server-side agents SHALL be owned by the server, not by a renderer, browser tab, Electron window, or individual transport connection, and SHALL continue running through client disconnect, reload, window close, and temporary network loss. A client SHALL be able to resubscribe using session identity and output position without duplicating the PTY or replaying already acknowledged output. An explicit terminal-close command SHALL end the PTY for all clients. PTYs SHALL continue running through a server-process restart and SHALL be reattached by the next server on the same data root. A PTY that is no longer running when the server restarts SHALL be recorded as ended, and durable workspace state SHALL NOT present an ended process as live. PTY survival across a machine restart SHALL NOT be promised.
+PTYs and server-side agents SHALL be owned by the server, not by a renderer, browser tab, Electron window, or individual transport connection, and SHALL continue running through client disconnect, reload, window close, and temporary network loss. A client SHALL be able to resubscribe using session identity and output position without duplicating the PTY or replaying already acknowledged output. An explicit terminal-close command SHALL end the PTY for all clients. When a session holder retains a running PTY through a server-process restart, the server SHALL adopt that same process and its recoverable presentation. Durable workspace state SHALL record interruption for processes that were not retained and SHALL NOT present an ended process as live.
 
 #### Scenario: All clients disconnect
 
@@ -31,7 +31,7 @@ PTYs and server-side agents SHALL be owned by the server, not by a renderer, bro
 
 ### Requirement: Non-goals
 
-Terminay SHALL NOT provide cloud storage or proxying of workspace and application data, an independent latest workspace application at `app.terminay.com`, a requirement that Local connections use WebRTC, peer-to-peer collaborative text editing, or a promise that PTYs survive a machine restart.
+Terminay SHALL NOT provide cloud storage or proxying of workspace and application data, an independent latest workspace application at `app.terminay.com`, a requirement that Local connections use WebRTC, peer-to-peer collaborative text editing, or a promise that PTYs survive a server-process or machine restart.
 
 #### Scenario: Local connection transport choice
 

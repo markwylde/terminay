@@ -24,18 +24,34 @@ A bot SHALL be a named, long-lived agent owned by one Terminay Server. It SHALL 
 A bot SHALL have:
 
 - a name, unique on its server, of at most 40 characters;
-- an avatar, which is an emoji or a single character, and a colour;
+- an avatar style: **Critter** (a deterministic SVG character generated from the bot's name using Chara's `critter` theme, the default) or **Character** (an emoji or a single character on a chosen colour);
 - a description of at most 200 characters;
 - instructions of at most 32 KiB of UTF-8;
 - one agent and one model;
 - a sign-in (see bot-environment);
-- an approval mode.
+- an approval mode;
+- an **Investigate failures** setting, on unless the user turns it off (see bot-failure-follow-up);
+- a **Remember rules** setting, on unless the user turns it off (see Remembering rules);
+- a **Terminay MCP access** setting, off unless the user turns it on;
+- an **Other bots** setting: **Can't see them**, **Can read them** or **Can read them and post**, Can't see them unless the user chooses another (see bot-inspection and bot-mentions).
+
+When a bot's avatar style is Critter, every surface showing the bot's avatar SHALL render the standalone Chara `critter` SVG for the bot's name on a transparent background (with no background tile), keeping any activity dot intact. When a bot's avatar style is Character, every surface showing the bot's avatar SHALL render the saved emoji or single character (or the bot's initials when blank) on the bot's chosen colour.
+
+The Profile SHALL let the user switch between Critter and Character and SHALL show a live avatar preview that reflects the current name and avatar settings. The character input and colour swatches SHALL be shown when Character is selected and hidden when Critter is selected. A bot whose saved profile has no explicit avatar style SHALL default to Critter.
 
 The agent SHALL be chosen only from the bot agents that installed extensions contribute. The model SHALL be chosen only from the models that agent lists, or **Default**, which leaves the choice to the agent. Terminay SHALL NOT keep a provider or model list of its own.
 
 The agent picker SHALL group agents by the extension that contributes them. It SHALL show each agent's status — ready, not signed in, not installed in the bot image, or unavailable — and SHALL name the action that makes an agent ready.
 
-Saving a profile SHALL apply to sessions that start after the save.
+The Agent tab SHALL say beside the Terminay MCP access switch that the bot can then see and control every project, terminal and app setting that Terminay MCP reaches, without asking. While Terminay MCP is disabled on the server, the switch SHALL stay editable and SHALL say that the access applies only once Terminay MCP is enabled.
+
+The Agent tab SHALL show Other bots as one choice of its three levels, and SHALL say beside it what the chosen level allows: Can't see them, that the bot cannot read or post to other bots; Can read them, that the bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them; Can read them and post, that the bot can also post in any other bot's channel, top level or in a thread, and that those posts start no execution. Below the choice it SHALL say that whatever the level, a bot the user @mentions in another bot's channel can read that one thread and reply in it once.
+
+The Profile SHALL say beside the Remember rules switch that after each message the user sends, a small separate session on the bot's own sign-in checks it for a rule to keep and adds any rule it finds to the bot's memory index.
+
+Remember rules SHALL be available only for a bot whose agent's launch can turn every tool off (see bot-cli-runtime, Remember executions are launched without tools). For any other agent, the Profile SHALL show the switch as unavailable with the reason, and no remember execution SHALL run, whatever the saved value.
+
+A change to a bot's profile or agent settings SHALL apply to sessions that start after it is saved, except that turning Terminay MCP access off, or changing Other bots, SHALL also apply at once to sessions already running (see Bot authority and bot-inspection). Turning Remember rules off SHALL also cancel the bot's remember executions that have not started.
 
 #### Scenario: Agents come from extensions
 
@@ -157,9 +173,9 @@ The Bots section of Home SHALL present every bot on the attached servers as a fl
 - its latest session;
 - its next trigger.
 
-The dashboard SHALL offer filters for all bots, working, needs you, and stopped. It SHALL show a summary of the container engine: which engine is in use (Docker or Podman), whether it is available, how many bot containers are running, and whether the image is built and current. A **Needs you** list SHALL show every session, from any bot, that waits on the user.
+The dashboard's Filter SHALL offer Working, Needs you and Stopped, each with how many bots it would show. Its header SHALL name how many bots wait on the user when any do, as a link that turns Needs you on. A bot that waits on the user SHALL say Needs you as a link that opens its oldest waiting session in its bot's settings tab.
 
-Activating a card SHALL open that bot's tab, or bring it to the front if it is already open. Activating a Needs you entry SHALL open that session in its bot's tab. The section SHALL offer to create a bot. Cards SHALL update live while the section is shown.
+Activating a card SHALL open that bot's tab, or bring it to the front if it is already open. The section SHALL offer to create a bot. Cards SHALL update live while the section is shown.
 
 #### Scenario: Opening a bot
 
@@ -179,21 +195,18 @@ Activating a card SHALL open that bot's tab, or bring it to the front if it is a
 #### Scenario: Needs you
 
 - **WHEN** a bot's session waits on a permission decision
-- **THEN** the session appears in the Needs you list, and activating it opens the bot's tab on that session
+- **THEN** the header reads "1 needs you", the bot's card says Needs you, and activating that opens the bot's settings tab on that session
 
 ### Requirement: Bot tabs
 
-A bot tab SHALL be a Home tab that belongs to the Bots section. Its title SHALL be the bot's name, shown with its avatar. It SHALL offer two modes:
+A bot tab SHALL be a Home tab that belongs to the Bots section. Its title SHALL be the bot's name, shown with its avatar. It SHALL show the bot's chat: its conversation, with a context rail the user can hide. The rail shows a live view-only thumbnail of the bot's desktop, the bot's recent sessions, its upcoming trigger firings, and shortcuts to Files, Shell, and Desktop.
 
-- **Chat**: the bot's conversation, with a context rail. The rail shows a live view-only thumbnail of the bot's desktop, the bot's recent sessions, its upcoming trigger firings, and shortcuts to Files, Shell, and Desktop.
-- **Configure**: the tabs Profile, Environment, Memories, Triggers, and Sessions.
-
-The context rail SHALL be shown only in Chat mode. A bot tab SHALL keep its mode, its chosen configure tab, unsent text, and scroll position, as Home tabs keep their state. Renaming a bot SHALL retitle its tab. Deleting a bot SHALL close its tab on every device.
+A bot's settings SHALL be shown in a bot settings tab of their own (see Bot settings tab), not in its bot tab. A bot tab SHALL keep its unsent text and scroll position, as Home tabs keep their state. Renaming a bot SHALL retitle its tabs. Deleting a bot SHALL close its bot tab and its bot settings tab on every device. A bot that has just been created SHALL open its bot settings tab on Agent, where it chooses its sign-in. Chat's way to sign in a bot that is not signed in SHALL open the bot settings tab on Agent.
 
 #### Scenario: Switching modes
 
-- **WHEN** a user switches a bot tab from Chat to Configure
-- **THEN** the configure tabs are shown with Profile in front, and the context rail is hidden
+- **WHEN** a user in a bot tab chooses Bot settings from the bot menu
+- **THEN** the bot's settings are shown in their own tab, and the bot tab still shows the chat and its context rail
 
 #### Scenario: Unsent message kept
 
@@ -202,8 +215,8 @@ The context rail SHALL be shown only in Chat mode. A bot tab SHALL keep its mode
 
 #### Scenario: Bot deleted elsewhere
 
-- **WHEN** a bot is deleted from another device while its tab is open
-- **THEN** the tab closes and the device shows that the bot was deleted
+- **WHEN** a bot is deleted from another device while its bot tab and its bot settings tab are open
+- **THEN** both tabs close and the device shows that the bot was deleted
 
 #### Scenario: A new bot opens on Agent
 
@@ -222,21 +235,16 @@ Each bot SHALL have one durable shared message log independent of executions. Ev
 #### Scenario: A correction arrives during work
 
 - **WHEN** a user asks for BBC News and then corrects that request to BBC Sport while the first execution runs
-- **THEN** the correction starts another execution with bounded recent messages and active execution summaries, and it can supersede the first execution before taking ownership of shared work
+- **THEN** the correction starts another execution with bounded recent messages and active execution summaries, and its briefing states that one other execution is active, and it can stop, steer or supersede the first execution or leave it running
 
 ### Requirement: Bounded concurrent execution admission
 
-The server SHALL admit four work executions and one reserved user-message coordination execution per bot, with at most twenty waiting executions. Each trigger SHALL have at most one pending firing. Shared shell and desktop work SHALL require exclusive bot-scoped ownership independently of admission. Instructions, pinned memories, agent, model, sign-in and approval mode SHALL be snapshotted per execution. Completed providers SHALL close rather than remaining idle for later messages.
+The server SHALL admit four work executions and one reserved user-message coordination execution per bot, plus one check-in execution in a slot of its own that no other execution uses, plus one remember execution in another slot of its own that no other execution uses, with at most twenty waiting executions. Remember executions SHALL wait in a queue of their own of at most ten, which does not count toward the twenty; when it is full, a further remember execution SHALL be skipped without being recorded. Each trigger SHALL have at most one pending firing. Every admitted execution other than a remember execution, including one in the reserved coordination slot, SHALL be able to use the bot's shell and desktop alongside the bot's other live executions, without acquiring ownership of either. A remember execution SHALL have no shell or desktop access. When an ordinary work slot frees while an execution occupies the reserved coordination slot, the server SHALL move that execution into the ordinary slot so the reserved slot is available for the next user message. A remember execution SHALL never move into another slot, and no other execution SHALL move into the remember slot. Instructions, pinned memories, agent, model, sign-in and approval mode SHALL be snapshotted per execution. Completed providers SHALL close rather than remaining idle for later messages.
 
 #### Scenario: Coordination while work capacity is full
 
 - **WHEN** four work executions run and a user posts a correction
-- **THEN** a reserved coordination execution can inspect, message or replace older work without first acquiring shared desktop ownership
-
-#### Scenario: Profile edited during work
-
-- **WHEN** a user edits the bot's instructions during an execution
-- **THEN** that execution retains its snapshot and subsequent executions use the revised profile
+- **THEN** a reserved coordination execution can inspect, message, stop or replace older work, and can run shell commands of its own
 
 #### Scenario: Check-in while work capacity is full
 
@@ -263,6 +271,11 @@ The server SHALL admit four work executions and one reserved user-message coordi
 - **WHEN** a user posts three messages within a second
 - **THEN** their three remember executions run one after another in the remember slot, in the order the messages were posted, and none of them occupies a work, coordination or check-in slot
 
+#### Scenario: Profile edited during work
+
+- **WHEN** a user edits the bot's instructions during an execution
+- **THEN** that execution retains its snapshot and subsequent executions use the revised profile
+
 #### Scenario: Reserved slot is returned
 
 - **WHEN** four work executions and a reserved-slot execution run, and one work execution ends
@@ -279,11 +292,23 @@ The server SHALL admit four work executions and one reserved user-message coordi
 
 Stop SHALL revoke the execution capability, close the execution and retain its diagnostics. The next user message SHALL start a fresh execution.
 
-An agent SHALL be closed whenever its session ends, is suspended, or times out, and whenever its bot stops. Closing SHALL first close the agent's input, then end its process group after 5 seconds. An agent SHALL count as closed only once its process group is confirmed gone.
+An agent SHALL be closed whenever its session ends or is suspended, and whenever its bot stops. Closing SHALL first close the agent's input, then end its process group after 5 seconds. An agent SHALL count as closed only once its process group is confirmed gone.
 
-Each session SHALL run under a root supervisor that leads its process group for the whole session. That supervisor SHALL hold a root-only record of the group, the leader's start time, and a random session nonce, and SHALL retire the record once the group is empty. A signal SHALL be sent to a group only while its recorded leader is alive with a matching start time. Otherwise, it SHALL be sent only to processes that are in that group and carry the session's nonce, so that a reused group number never reaches unrelated work. The session view SHALL say that a process the agent moved into its own process group is not ended by Stop, but is ended by stopping the bot.
+Each session SHALL run under a root supervisor that leads its own kernel session for the whole session. The session's processes are every process in that kernel session, whatever its process group. Ending a session's process group, wherever this specification requires it, SHALL end all of the session's processes. When the session runs on a terminal, that terminal SHALL be the kernel session's controlling terminal, and the session's command SHALL lead its foreground process group, so terminal signals reach the command and never the supervisor. A command stopped by Ctrl+Z that has no shell to resume it SHALL be continued, so its terminal never hangs. The supervisor SHALL hold a root-only record of its process id, the leader's start time, and a random session nonce, and SHALL retire the record once no session process remains. A signal SHALL be sent to the session's processes only while the recorded leader is alive with a matching start time. Otherwise, it SHALL be sent only to processes that are in that kernel session and carry the session's nonce, so that a reused session number never reaches unrelated work. The session view SHALL say that a command that detached into a session of its own is not ended by Stop, but is ended by stopping the bot.
 
-Each turn SHALL have a maximum duration, settable per bot and 30 minutes by default. A turn that exceeds it SHALL be stopped as above, and the session SHALL be marked timed out.
+A turn SHALL have no maximum duration, except a remember execution's. The server SHALL run no timer that ends a turn other than the bound that Remembering rules sets for a remember execution, and SHALL launch each agent with its own background-work time limit turned off, so a session runs until its work ends, it fails, or it is stopped. A remember execution that reaches its bound SHALL be stopped as Stop requires, with the same process-group cleanup.
+
+Each request to the container engine that ends a session's process group, or every process group in a bot container, SHALL be allowed 5 minutes to complete before the server treats that request as failed. The limit applies to each request, so closing an agent and its runtime relays can take longer in total.
+
+An execution's cleanup has failed when ending its agent's process group is not confirmed. A failure to end one of its runtime relays SHALL be logged with its error but SHALL NOT count as a cleanup failure. After a cleanup failure, the server SHALL still revoke the execution's capability, release any shared shell or desktop ownership it held, and durably record the execution. Except at the blocking threshold below, a cleanup failure SHALL NOT change the outcome the turn already recorded: a turn whose agent answered stays completed, and a stopped, timed-out or failed turn keeps that outcome. The server SHALL durably append the cleanup failure to that execution's runner output and log it with its error to the server diagnostics, both redacted with the bot's secrets.
+
+Cleanup failures SHALL be counted per bot in the order executions finish. A bot SHALL keep admitting executions until 3 consecutive finished executions of that bot have failed cleanup. An execution that finishes with confirmed cleanup SHALL reset that count while the bot is not blocked. On the third consecutive failure, the bot SHALL be blocked: that execution SHALL be marked failed with cause `engine` and a reason saying the bot is blocked after repeated cleanup failures, waiting work SHALL be cancelled, and new executions SHALL be refused. An execution that finishes after the bot is blocked SHALL NOT unblock it. The bot SHALL be unblocked when the server's startup reconciliation confirms it has ended every session process group in the bot's container, or when the retry below confirms every unconfirmed cleanup.
+
+Before admitting a new execution for a blocked bot, the server SHALL retry ending the process group of each execution whose cleanup has been unconfirmed since the bot's last confirmed cleanup. It SHALL NOT end any other running execution. Before retrying, the server SHALL read the state of the bot's container. A container that is missing, or that this server manages for this bot and has stopped (not running, paused or restarting), has no session processes, so every retry SHALL count as confirmed without running anything in the container, and each such execution's runner output SHALL say the bot container was not running. A container with the bot container's name that this server does not manage for this bot SHALL NOT confirm a retry, and nothing SHALL be run in it. A running container that this server manages for this bot under another name SHALL NOT let a retry count as confirmed. A container state that cannot be read, or that is neither running nor stopped, SHALL count as a failed retry. When every retry is confirmed, the bot SHALL be unblocked and the new execution admitted, without a server restart, and each retried execution's runner output SHALL record the confirmation. While a retry fails, the new execution SHALL be refused, and a user message SHALL be refused with a reason naming the unconfirmed cleanup and the container engine, not sign-in. Enabling a blocked bot or saving its profile SHALL NOT fail; the bot stays blocked until a retry or reconciliation confirms cleanup.
+
+Any other failure while finishing an execution SHALL block the bot at once, with the same recovery.
+
+Desktop-owned graphical applications SHALL remain outside execution process groups and SHALL survive execution closure and Stop. Stopping the bot container SHALL end them. The session view SHALL explain this lifetime distinction.
 
 #### Scenario: Agent honours cancel, but its command keeps running
 
@@ -299,13 +324,6 @@ Each turn SHALL have a maximum duration, settable per bot and 30 minutes by defa
 
 - **WHEN** the agent process exits during a turn
 - **THEN** the session is marked failed, the reason and runner output are kept, and the bot's card shows the failure
-
-
-Desktop-owned graphical applications SHALL remain outside execution process groups and SHALL survive execution closure and Stop. Stopping the bot container SHALL end them. The session view SHALL explain this lifetime distinction.
-
-#### Scenario: Stop preserves the desktop application
-- **WHEN** a user stops an execution with a desktop-owned Gridcraft workbook and a session-owned `sleep 300` command
-- **THEN** the command ends, Gridcraft stays open with its workbook, and the session view explains that stopping the bot container ends desktop apps
 
 #### Scenario: Slow engine finishes cleanup within the deadline
 
@@ -387,6 +405,11 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 - **WHEN** a Claude Code bot ends its turn with a background monitor that finishes 40 minutes later
 - **THEN** the agent is still running when the monitor finishes, and the monitor wakes it
 
+#### Scenario: Stop preserves the desktop application
+
+- **WHEN** a user stops an execution with a desktop-owned Gridcraft workbook and a session-owned `sleep 300` command
+- **THEN** the command ends, Gridcraft stays open with its workbook, and the session view explains that stopping the bot container ends desktop apps
+
 #### Scenario: A remember execution is the one bounded turn
 
 - **WHEN** a remember execution has run for 2 minutes while a chat execution of the same bot has run for 3 hours
@@ -434,10 +457,12 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 
 ### Requirement: Sessions survive a server restart as records
 
+When the server shuts down in an orderly way, it SHALL end each running execution, confirm its process cleanup as for any other closed agent, and mark it **interrupted**, with the reason that the server stopped while it was running. It SHALL NOT mark that execution stopped, completed or failed, except that an execution whose user Stop, failure or completion was already being recorded keeps that outcome, and a cleanup failure that blocks the bot is recorded as the blocking rules require. Executions still waiting in a bot's queue SHALL be recorded as stopped, with the reason that the server restarted.
+
 When the server starts, it SHALL:
 
 - end every session process group left in each running bot container;
-- mark every session that was running, suspended, or waiting on the user as **interrupted**;
+- mark every session that was running, suspended, or waiting on the user as **interrupted**, with the reason that the server stopped while it was running;
 - cancel its pending permission requests;
 - mark its queued messages as not sent;
 - record pending trigger firings as skipped, with the reason that the server restarted.
@@ -447,7 +472,7 @@ Interrupted executions SHALL remain available as diagnostics. They SHALL NOT be 
 #### Scenario: Server crashes mid-turn
 
 - **WHEN** the server stops during a bot's turn and starts again
-- **THEN** no process remains in that session's process group, the session is shown as interrupted, and its transcript up to its last committed update is kept
+- **THEN** no process remains in that session's process group, the session is shown as interrupted with the reason that the server stopped while it was running, and its transcript up to its last committed update is kept
 
 #### Scenario: Server shuts down in an orderly way mid-turn
 
@@ -496,18 +521,18 @@ Interrupted executions SHALL remain available as diagnostics. They SHALL NOT be 
 
 ### Requirement: Permission requests from a bot
 
-Each bot SHALL have an approval mode, **Autonomous** or **Ask me**.
+Each bot SHALL have an approval mode, **Autonomous** or **Ask me**. The approval mode SHALL govern only the agent's own permission requests. Terminay MCP calls from a bot with Terminay MCP access follow the mcp-permissions contract for bot execution callers, whatever the approval mode.
 
-- **Autonomous.** Terminay SHALL answer each of the agent's permission requests with the most permissive single-use option the agent offers, because the agent acts only inside the bot's container.
+- **Autonomous.** Terminay SHALL answer each of the agent's permission requests with the most permissive single-use option the agent offers, because the agent's own tools act only inside the bot's container.
 - **Ask me.** Each request SHALL wait on the user. The session SHALL show as needing the user, both on the dashboard and in the bot's tab, with the agent's options.
 
-A bot whose agent is Autonomous only SHALL always be Autonomous. Its Profile SHALL show the approval mode as fixed and say why: that agent cannot ask permission inside a container.
+A bot whose agent is Autonomous only SHALL always be Autonomous. Its Agent tab SHALL show the approval mode as fixed and say why: that agent cannot ask permission inside a container.
 
-The first answer from any device SHALL decide a request. Later answers SHALL receive "already answered". A request that is still unanswered when its turn's maximum duration ends SHALL be answered with the agent's reject option.
+The first answer from any device SHALL decide a request. Later answers SHALL receive "already answered". A request SHALL stay open until it is answered or its turn ends. A request still unanswered when its turn ends SHALL be answered with the agent's reject option.
 
 #### Scenario: Agent that cannot ask
 
-- **WHEN** a user edits the Profile of a Codex bot
+- **WHEN** a user opens the Agent tab of a Codex bot
 - **THEN** the approval mode shows Autonomous, fixed, with the reason, and Ask me cannot be chosen
 
 #### Scenario: Autonomous bot runs a command
@@ -527,9 +552,9 @@ The first answer from any device SHALL decide a request. Later answers SHALL rec
 
 ### Requirement: Sessions
 
-Every user-message execution and every trigger run SHALL be a session of exactly one bot. A session SHALL record:
+Every user-message execution, every trigger run, every failure investigation, every check-in and every remember pass SHALL be a session of exactly one bot. A session SHALL record:
 
-- its origin: chat, trigger (naming the trigger), or Run now;
+- its origin: chat, trigger (naming the trigger), Run now (naming the trigger), failure (naming the failures it was started for), check-in (naming the session it watches and how long that session had run), or remember (naming the message it read);
 - the agent and model it ran with;
 - its start time, end time, and duration;
 - its state: queued, running, suspended, needs you, completed, stopped, timed out, failed, or interrupted;
@@ -537,21 +562,25 @@ Every user-message execution and every trigger run SHALL be a session of exactly
 
 The Sessions tab SHALL:
 
-- list a bot's sessions, newest first;
-- filter them by origin and by outcome, and search them by text;
+- list a bot's active sessions (queued, running, or needs you) above its other sessions, each group newest first;
+- filter them by origin, including failure, check-in and remember, and by outcome, and search them by text;
+- leave remember sessions out of the list unless the origin filter is set to Remember;
+- filter them by the trigger that started them, covering both its firings and its Run now sessions;
+- show the trigger filter as a removable control naming the trigger, with the name the trigger had when the filter was applied;
 - show a selected session's transcript and its runner output;
+- for a failure session, show the failures it was started for, each linking to the failed session or trigger;
+- for a remember session, show the line it recorded, that it recorded nothing, or that its line could not be written to the memory index, and link to the message it read. Following that link SHALL show the message in Chat, first loading older history as far as the message when it is older than the history shown;
 - offer Stop on a running session;
 - offer a return to the shared message log without resuming the selected execution.
+
+The listed sessions SHALL be those that match every active filter. Removing the trigger filter, or choosing the Sessions tab itself, SHALL clear only the trigger filter and keep the origin, outcome and text filters. A request to open a specific session SHALL clear the trigger filter, so the requested session is shown, and SHALL show it even when it is a remember session and the origin filter is not Remember. Until the user chooses a session, the first listed session SHALL be selected, and SHALL stay selected while it is listed, even when it ends and moves down the list. A chosen session SHALL stay selected while the list reorders. Applying a trigger filter SHALL select the first listed matching session: the newest active one, or the newest when none is active.
+
+The trigger filter SHALL match a session by the trigger id recorded in its origin, so a deleted or renamed trigger still finds its retained sessions. The server SHALL apply the trigger filter only within the requested bot's sessions. A trigger id that no session of that bot records, including another bot's trigger id, SHALL return no sessions.
 
 #### Scenario: Trigger run is a session
 
 - **WHEN** a schedule trigger fires
 - **THEN** a session with origin trigger, naming that trigger, appears in the bot's Sessions tab and recent sessions
-
-#### Scenario: Reading an ended execution
-
-- **WHEN** a user opens an ended execution
-- **THEN** its diagnostics are shown independently of the shared chat, and sending another message creates a fresh execution
 
 #### Scenario: Active sessions listed first
 
@@ -572,6 +601,11 @@ The Sessions tab SHALL:
 
 - **WHEN** the user is reading a running session, either chosen or shown first because nothing was chosen, and it completes
 - **THEN** the list moves it among the ended sessions and the same session stays selected and shown
+
+#### Scenario: Reading an ended execution
+
+- **WHEN** a user opens an ended execution
+- **THEN** its diagnostics are shown independently of the shared chat, and sending another message creates a fresh execution
 
 #### Scenario: Failure session
 
@@ -659,7 +693,8 @@ Storage SHALL be bounded:
 
 - a session's transcript SHALL be capped at 8 MiB, after which further updates are recorded as truncated;
 - runner output SHALL be capped at its last 256 KiB;
-- a bot SHALL keep its newest 200 sessions or all sessions from the last 30 days, whichever is more.
+- a bot SHALL keep its newest 200 sessions or all sessions from the last 30 days, whichever is more, counting no remember session;
+- a bot SHALL keep its newest 50 remember sessions or all remember sessions from the last 7 days, whichever is more, so remember sessions never displace other sessions.
 
 **Redaction.** Before anything is stored or sent to a client, every exact occurrence of a token value that Terminay injected into the bot SHALL be replaced with `[redacted]`. That covers transcripts, runner output, container logs, and errors, and includes a value split across stream chunks. Token values SHALL be held in server memory only while a session that uses them, or a log view of that bot, is open.
 
@@ -691,15 +726,20 @@ Settings SHALL say what redaction cannot catch:
 
 ### Requirement: Memories
 
-A bot's memories SHALL be the Markdown files in the `memories` directory of its home. The Memories tab SHALL list them, showing each memory's title, when it last changed, and whether it is pinned. It SHALL let the user search, read, create, edit, pin, unpin, and delete memories, whether the bot's container is running or stopped.
+A bot's memories SHALL be the Markdown files in the `memories` directory of its home. One of them, `MEMORY.md`, SHALL be the bot's memory index (see Memory index); every other Markdown file there SHALL be an ordinary memory. The Memories tab SHALL list the ordinary memories, showing each memory's title, when it last changed, and whether it is pinned. It SHALL let the user search, read, create, edit, pin, unpin, and delete memories, whether the bot's container is running or stopped.
 
-At the start of each session, Terminay SHALL give the agent a context block containing:
+The Memories tab SHALL show the index as its own entry, above the ordinary memories and marked as the index. The user SHALL be able to read and edit the index there while it is at most 1 MiB, the size up to which the tab opens and saves any memory; opening a larger index SHALL show an error and change nothing. The tab SHALL NOT offer to pin or delete the index. It SHALL show the index's line count and size. The size SHALL be the whole file's. The line count SHALL be counted in at most the index's first 1 MiB; for a larger index the tab SHALL show it as more than that many lines. When the index has more than 200 lines or more than 25 KB, the tab SHALL show a warning beside it saying that only the first 200 lines, up to 25 KB, reach a session. Terminay SHALL NOT shorten, prune or reorder the index to clear that warning.
+
+At the start of each session other than a remember execution, Terminay SHALL give the agent a context block containing:
 
 - the bot's instructions;
-- where its memories are kept;
-- its pinned memories, newest first, up to 16 KiB in total.
+- what the session is told about its memories (see What a session is told about its memories);
+- its pinned memories, newest first, up to 16 KiB in total;
+- the memory index, cut at a line boundary to its first 200 lines and at most 25 KB, but only when the session's launch does not load the index natively (see bot-environment, Native memory location).
 
-Terminay SHALL NOT write any agent instruction file. A memory the bot writes SHALL appear in the Memories tab without the user reloading.
+Every fresh session other than a remember execution SHALL therefore start with the memory index in its context, whether the agent loads it natively or Terminay supplies it. A remember execution SHALL receive no context block; its prompt carries the index instead (see Remembering rules).
+
+Terminay SHALL NOT write any agent instruction file, such as `CLAUDE.md` or `AGENTS.md`, and SHALL NOT change an agent's own settings. The memory index is not an agent instruction file: it is a bot memory in the bot's `memories` directory, which the user, the bot and Terminay all edit. Terminay writes to it only as Memory index and Remembering rules require. A memory the bot writes SHALL appear in the Memories tab without the user reloading.
 
 #### Scenario: Bot writes a memory
 
@@ -756,7 +796,9 @@ Further rules:
 - **Capability-bound callers refused.** A caller bound by capability, such as an MCP token or a caller bound to a project or a session, SHALL be refused for every bot operation.
 - **Revocation is immediate.** When a client loses authority, the server SHALL immediately close every bot subscription, shell, and desktop stream that client holds.
 - **No inference.** The server SHALL revalidate authority on every request, and SHALL NEVER infer it from UI focus or renderer state.
-- **Workspace MCP callers.** No terminal or agent-chat MCP capability SHALL create, read, change, or prompt a bot. A bot execution’s own authenticated runtime tools SHALL be restricted to that bot under the bot-message-log contract.
+- **Workspace MCP callers.** No terminal, agent-chat or bot-execution MCP capability SHALL create, read, change, or prompt a bot. A bot execution’s own authenticated runtime tools SHALL be restricted to that bot under the bot-message-log contract, except for the read-only inspection tools that a bot with Inspect other bots on can use under the bot-inspection contract.
+- **Inspect other bots.** Only a user with bot authority SHALL be able to change this setting, through a bot save. No MCP capability SHALL change it.
+- **Terminay MCP access.** Only a bot whose Terminay MCP access is on SHALL receive a Terminay MCP capability, and only for its live executions, under the mcp-server bot execution capability contracts. Turning the setting off SHALL revoke the capability of every live execution of that bot before the save completes, and those executions SHALL keep running with their runtime tools only. Deleting the bot SHALL revoke them before anything else the delete does.
 
 #### Scenario: Client without terminal authority
 

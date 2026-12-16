@@ -1,7 +1,5 @@
 ## MODIFIED Requirements
 
-
-
 ### Requirement: Home sidebar sections
 
 While Home is selected the workspace SHALL offer a Home sidebar that lists exactly four sections, in this order: **Home**, **Tabs**, **Automations**, and **Recordings**. Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that the Home tab in front belongs to, and SHALL show none as current when no Home tab is open. A tab opened from within a section, such as an automation or a recording's replay, SHALL count as belonging to that section. The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, or Git panes, and a project's sidebar SHALL NOT show the Home sections. The sidebar items SHALL be reachable by keyboard and SHALL expose the current section to assistive technology.
@@ -20,6 +18,11 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 
 - **WHEN** a user brings an automation's tab to the front
 - **THEN** the sidebar shows Automations as current
+
+#### Scenario: Bot tab belongs to Bots
+
+- **WHEN** a user brings a bot's tab to the front
+- **THEN** the sidebar shows Bots as current
 
 #### Scenario: Section remembered
 
@@ -40,11 +43,6 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 
 - **WHEN** a user brings a recording's replay tab to the front
 - **THEN** the sidebar shows Recordings as current
-
-#### Scenario: Bot tab belongs to Bots
-
-- **WHEN** a user brings a bot's tab to the front
-- **THEN** the sidebar shows Bots as current
 
 #### Scenario: Workflows sits between Automations and Recordings
 
@@ -89,7 +87,7 @@ When every Home tab is closed, Home SHALL show an empty state that names the fou
 
 ### Requirement: Home tabs
 
-Home SHALL present its content as tabs in a tab strip of its own, drawn where a project draws its panel tab strip and managed the same way: a user SHALL be able to open several Home tabs, bring any to the front, close any, reorder them by dragging, and arrange them side by side or stacked by dragging a tab to an edge. Each Home tab SHALL carry a title naming what it shows and a close control. Closing a Home tab SHALL close only that tab and SHALL NEVER close, stop, or delete the project, automation, run, recording, or terminal it shows. Home tabs SHALL NOT be movable into a project, and project panels SHALL NOT be movable into Home.
+Home SHALL present its content as tabs in a tab strip of its own, drawn where a project draws its panel tab strip and managed the same way: a user SHALL be able to open several Home tabs, bring any to the front, close any, reorder them by dragging, and arrange them side by side or stacked by dragging a tab to an edge. Each Home tab SHALL carry a title naming what it shows and a close control. Closing a Home tab SHALL close only that tab and SHALL NEVER close, stop, or delete the project, automation, run, or terminal it shows. Home tabs SHALL NOT be movable into a project, and project panels SHALL NOT be movable into Home.
 
 #### Scenario: Two tabs side by side
 

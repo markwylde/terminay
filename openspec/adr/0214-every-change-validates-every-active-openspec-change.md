@@ -14,7 +14,8 @@ Every run of the CI workflow runs a second always-run job that validates the mai
 
 ## Consequences
 
-- `main` cannot carry a stale delta without a red check, so the main specifications can always take every finished change.
+- `main` cannot carry a malformed delta, or a MODIFIED block that would drop scenarios main has gained, without a red check.
+- `openspec validate --all` does not check that a MODIFIED, REMOVED or RENAMED header still exists on main, or that an ADDED one does not. A change can still become unarchivable that way, for example when another change renames a requirement it modifies; only archiving it reveals that.
 - The author whose change moves a main requirement forward archives or rebases the open changes that modify it, in the same pull request.
 - Two pull requests that each pass alone can still break validation together once both merge; the next run on `main` reports it and a small docs-only pull request fixes it.
 - A docs-only change now runs three jobs: the change detector, the specification checks and the every-change validation.

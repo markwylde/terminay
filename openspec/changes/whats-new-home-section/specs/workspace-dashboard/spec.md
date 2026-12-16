@@ -2,7 +2,7 @@
 
 ### Requirement: Home sidebar sections
 
-While Home is selected, the workspace SHALL offer a Home sidebar that lists its sections in this order: **Home**, **What's New**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull Requests**, and **Issues**. Pull Requests and Issues SHALL be listed only where a forge source serves them; every other section SHALL always be listed.
+While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull Requests**, and **Issues**. **Pull Requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull Requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
 
 Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that owns the Home tab in front, and SHALL show none as current when no Home tab is open. A tab opened from within a section SHALL count as belonging to that section; for example, a bot's tab belongs to Bots, an automation's tab to Automations, and a recording's replay to Recordings.
 
@@ -53,16 +53,6 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 - **WHEN** a user selects Home
 - **THEN** the sidebar lists Workflows directly after Automations and directly before Recordings
 
-#### Scenario: Section order without a forge source
-
-- **WHEN** a user selects Home in a window that no forge source serves
-- **THEN** the sidebar lists Home, What's New, Tabs, Bots, Automations, Workflows, and Recordings in that order
-
-#### Scenario: Section order with a forge source
-
-- **WHEN** a user selects Home in a window that a forge source serves
-- **THEN** the sidebar lists Home, What's New, Tabs, Bots, Automations, Workflows, Recordings, Pull Requests, and Issues in that order
-
 #### Scenario: Forge sections follow forge sources
 
 - **WHEN** the Gitea extension is enabled with a forge source serving pull
@@ -79,3 +69,13 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 - **WHEN** two open pull requests request the user's review
 - **THEN** Pull Requests carries the count 2
+
+#### Scenario: Section order without a forge source
+
+- **WHEN** a user selects Home in a window that no forge source serves
+- **THEN** the sidebar lists Home, What's New, Tabs, Bots, Automations, Workflows, and Recordings in that order
+
+#### Scenario: Section order with a forge source
+
+- **WHEN** a user selects Home in a window that a forge source serves
+- **THEN** the sidebar lists Home, What's New, Tabs, Bots, Automations, Workflows, Recordings, Pull Requests, and Issues in that order

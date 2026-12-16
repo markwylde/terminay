@@ -75,13 +75,11 @@ Terminay SHALL NOT operate a TURN server or any other relay for peer traffic, an
 
 ### Requirement: Administrator-supplied advertised ICE address
 
-An administrator MAY supply one advertised ICE address, as a host and UDP port, for a server whose reachable address it cannot observe about itself — a server behind a port forward, or inside a container whose network the client cannot route to. When supplied, the server SHALL offer that address as a host candidate on that UDP port in every peer offer and answer.
+An administrator MAY supply one advertised ICE address, as a host and UDP port, for a server whose reachable address it cannot observe about itself — a server behind a port forward, or inside a container whose network the client cannot route to. When supplied, the server SHALL offer that address as a host candidate on that UDP port in every peer offer and answer, and SHALL confine every candidate it offers to a small published range of consecutive ports beginning at the advertised port, so that forwarding that range forwards all of them.
 
-An administrator MAY separately pin the server's ICE ports to a small published range of consecutive ports by naming its first port, with or without an advertised address. A server with a pinned range SHALL confine every candidate it offers to that range, so that forwarding the range forwards all of them. An advertised address SHALL pin the range beginning at the advertised port.
+The range is a budget. Each candidate takes one port from it, so a host with more local addresses than the range has ports SHALL offer fewer of its own addresses than it would unpinned. The advertised address SHALL keep its port regardless: it is the candidate the client can reach, and the reason the option was set. A server given no advertised address SHALL gather and offer candidates exactly as before, on ephemeral ports.
 
-The range is a budget. Each candidate takes one port from it, so a host with more local addresses than the range has ports SHALL offer fewer of its own addresses than it would unpinned. The advertised address SHALL keep its port regardless: it is the candidate the client can reach, and the reason the option was set. The budget is shared by every live peer of the server, because each peer's candidates take their own ports from it; the length of the range SHALL therefore be configurable, and a server SHALL record a distinct diagnostic when a peer gathers no candidate because the range is spent. A server given neither an advertised address nor a pinned range SHALL gather and offer candidates on ephemeral ports, with no such bound.
-
-The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never a hostname: a candidate is a destination for a peer's connectivity checks, and a name resolved on the client's machine is not the address the administrator forwarded. A server SHALL refuse to start when the advertised address cannot be parsed, when its port or the pinned range is outside the range a UDP socket can bind, or when the first pinned port is already in use, rather than starting with an exposure whose candidates are unreachable.
+The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never a hostname: a candidate is a destination for a peer's connectivity checks, and a name resolved on the client's machine is not the address the administrator forwarded. The advertised address SHALL NOT be the unspecified address — `0.0.0.0` or the all-zero IPv6 address in any spelling, including `::` and the IPv4-mapped `::ffff:0.0.0.0` — because it names no peer and a candidate carrying it can never pair. A server SHALL refuse to start when the advertised address cannot be parsed as a literal address, when it is the unspecified address, when its port is outside the range a UDP socket can bind, or when that port is already in use, rather than starting with an exposure whose advertised candidate is unreachable.
 
 #### Scenario: The advertised candidate is offered on the advertised port
 
@@ -94,29 +92,11 @@ The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never
 - **THEN** every candidate it offers uses a port within the published range
 - **AND** an administrator who forwarded that range has forwarded all of them
 
-#### Scenario: A pinned range without an advertised address
-
-- **WHEN** a server is exposed with a pinned ICE range and no advertised address
-- **THEN** its candidates are its gathered addresses on ports within that range
-- **AND** no additional candidate is offered
-
 #### Scenario: The advertised candidate keeps its port when the budget is tight
 
 - **WHEN** a host has more local addresses than the range has ports
 - **THEN** the advertised candidate is still offered on the advertised port
 - **AND** the addresses given up are the server's own, which the client was not reaching
-
-#### Scenario: A longer range serves more devices
-
-- **WHEN** a server's pinned range is configured to be longer
-- **THEN** every candidate it offers is still inside that range
-- **AND** proportionally more peers can hold candidates at the same time
-
-#### Scenario: The range is spent
-
-- **WHEN** a peer starts while every port of the pinned range is held by other live peers
-- **THEN** the server records that the pinned ICE range is exhausted
-- **AND** peers already connected stay connected
 
 #### Scenario: Reachable from a client that cannot route the server's own address
 
@@ -138,3 +118,21 @@ The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never
 
 - **WHEN** the advertised address is `[::]:51000`, `0.0.0.0:51000`, or a bracketed string that is not an IPv6 address such as `[1:2:3:4:5:6:7:8:9]:51000`
 - **THEN** the server refuses to start and names the advertised address in the failure
+
+#### Scenario: A pinned range without an advertised address
+
+- **WHEN** a server is exposed with a pinned ICE range and no advertised address
+- **THEN** its candidates are its gathered addresses on ports within that range
+- **AND** no additional candidate is offered
+
+#### Scenario: A longer range serves more devices
+
+- **WHEN** a server's pinned range is configured to be longer
+- **THEN** every candidate it offers is still inside that range
+- **AND** proportionally more peers can hold candidates at the same time
+
+#### Scenario: The range is spent
+
+- **WHEN** a peer starts while every port of the pinned range is held by other live peers
+- **THEN** the server records that the pinned ICE range is exhausted
+- **AND** peers already connected stay connected

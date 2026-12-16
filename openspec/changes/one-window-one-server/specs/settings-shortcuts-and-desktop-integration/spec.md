@@ -20,38 +20,18 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: View-scoped command without an active panel
 
-- **WHEN** a user runs **Show Dashboard** with no active panel
+- **WHEN** a user runs **Show dashboard** with no active panel
 - **THEN** it runs rather than being withheld
 
 #### Scenario: Finding a tab in another project
 
-- **WHEN** a user types part of a tab's title into the Command Bar and chooses that tab
-- **THEN** the Command Bar closes, that tab's project is selected, and the tab is focused
+- **WHEN** a user types part of a tab's title into the Command bar and chooses that tab
+- **THEN** the Command bar closes, that tab's project is selected, and the tab is focused
 
 #### Scenario: Finding an automation
 
-- **WHEN** a user types part of an automation's name into the Command Bar while a project is in front and chooses it
+- **WHEN** a user types part of an automation's name into the Command bar while a project is in front and chooses it
 - **THEN** Home is selected and that automation's tab is in front
-
-#### Scenario: Opening with nothing typed
-
-- **WHEN** a user opens the Command Bar and has typed nothing
-- **THEN** commands and macros are listed and no places are
-
-#### Scenario: Opening on Home
-
-- **WHEN** a user presses the Command Bar shortcut while Home is selected
-- **THEN** the Command Bar opens over Home, lists view-scoped commands, and lists no command that requires a project
-
-#### Scenario: No project in the window
-
-- **WHEN** a user opens the Command Bar in a window that holds no project
-- **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
-
-#### Scenario: Places of another server
-
-- **WHEN** a user searches the Command Bar for the name of a project that exists only on a server the window is not showing
-- **THEN** no place is returned for it
 
 #### Scenario: Finding a bot
 
@@ -68,10 +48,30 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 - **WHEN** a user chooses a bot place from the Command Bar over Home while that bot's chat tab is already open behind another Home tab
 - **THEN** that existing tab comes to the front and no second tab for the bot is opened
 
+#### Scenario: Opening with nothing typed
+
+- **WHEN** a user opens the Command Bar and has typed nothing
+- **THEN** commands, macros, and, while a terminal is active, workflow templates are listed and no places are
+
+#### Scenario: Opening on Home
+
+- **WHEN** a user presses the Command bar shortcut while Home is selected
+- **THEN** the Command bar opens over Home, lists view-scoped commands, and lists no command that requires a project
+
+#### Scenario: No project in the window
+
+- **WHEN** a user opens the Command Bar in a window that holds no project
+- **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
+
 #### Scenario: Searching for a workflow
 
 - **WHEN** a user types part of a workflow template's name into the Command bar while a terminal is active
 - **THEN** that template is listed in its category's workflow group
+
+#### Scenario: Places of another server
+
+- **WHEN** a user searches the Command Bar for the name of a project that exists only on a server the window is not showing
+- **THEN** no place is returned for it
 
 ### Requirement: Server settings client boundary
 
@@ -84,7 +84,7 @@ The shared terminal-settings hook SHALL read and observe server settings through
 
 #### Scenario: Settings authority missing
 
-- **WHEN** the window's server's settings authority is unavailable
+- **WHEN** the selected server's settings authority is unavailable
 - **THEN** the condition is reported as unavailable and no device-local fallback is used
 
 #### Scenario: Another connection is not a fallback

@@ -1,15 +1,3 @@
-## REMOVED Requirements
-
-### Requirement: Extensions presentation in Settings
-
-**Reason**: Remote Access and Macros joined Extensions as Settings categories, so the requirement covers all three.
-**Migration**: See "Management categories in one Settings surface".
-
-### Requirement: Management surface commands
-
-**Reason**: The management windows it opened are now Settings categories or a Home section.
-**Migration**: See "Management commands open Settings".
-
 ## ADDED Requirements
 
 ### Requirement: Management categories in one Settings surface
@@ -159,10 +147,9 @@ Settings SHALL lay out every column on one spacing scale. The sidebar, the list 
 
 ## MODIFIED Requirements
 
-
 ### Requirement: Application menu presentation
 
-Native menus, macOS and Linux integration, external links, reveal actions, and application lifecycle SHALL be coordinated by Electron. Browser hosts SHALL provide a visible in-page menu bar for Terminay, Edit, View, and Help so shared commands remain discoverable without native application menus. Host capability negotiation SHALL select exactly one application-menu presentation: Desktop SHALL use its native menu and the shared renderer SHALL NOT render the browser menu bar, while browser hosts SHALL render the in-page menu. On macOS, project controls SHALL respect the native title-bar and traffic-light inset and SHALL NOT overlap either native chrome or an in-page menu.
+Native menus, macOS and Linux integration, external links, reveal actions, and application lifecycle SHALL be coordinated by Electron. Browser hosts SHALL provide a visible in-page menu bar for File, Edit, View, and Help so shared commands remain discoverable without native application menus. Host capability negotiation SHALL select exactly one application-menu presentation: Desktop SHALL use its native menu and the shared renderer SHALL NOT render the browser menu bar, while browser hosts SHALL render the in-page menu. On macOS, project controls SHALL respect the native title-bar and traffic-light inset and SHALL NOT overlap either native chrome or an in-page menu.
 
 #### Scenario: Desktop workspace menus
 
@@ -181,7 +168,7 @@ Native menus, macOS and Linux integration, external links, reveal actions, and a
 
 ### Requirement: Semantic secondary-route presentation
 
-The server-bundled UI SHALL request semantic secondary-route presentation. When its negotiated `nativeWindows` capability is present, Desktop SHALL open Settings, including its Remote Access, Macros, and Extensions categories, as a dedicated native window. Desktop SHALL use modal editing only for tab and project editing. Browser hosts and compatible Desktop shells without that capability SHALL present the same routes in-page with route or editing semantics appropriate to the viewport.
+The server-bundled UI SHALL request semantic secondary-route presentation. When its negotiated `nativeWindows` capability is present, Desktop SHALL open dedicated native windows for settings — including its Extensions section — macros, and recordings, and SHALL use modal editing only for tab and project editing. Browser hosts and compatible Desktop shells without that capability SHALL present the same routes in-page with route or editing semantics appropriate to the viewport.
 
 #### Scenario: Desktop with native windows
 
@@ -195,17 +182,22 @@ The server-bundled UI SHALL request semantic secondary-route presentation. When 
 
 ### Requirement: Native menu bar only on project windows
 
-On Windows and Linux, Terminay Desktop SHALL attach the native application menu bar only to project-host workspace windows. Every other Desktop window SHALL have no native menu bar, including auxiliary Settings, Performance Log, and edit windows, terminal pop-out windows, and transient helper windows. This SHALL hold for the whole life of each window, including after the application menu is rebuilt because settings or keyboard shortcuts changed. A window with no menu bar SHALL still dispatch configured application keyboard shortcuts and the terminal copy accelerator. On macOS, the single global application menu SHALL be unchanged.
+On Windows and Linux, Terminay Desktop SHALL attach the native application menu only to project-host workspace windows. On Linux a project-host window SHALL show it as a menu bar. On Windows, where Terminay draws the title bar, a project-host window SHALL reach the same menu from its title-bar menu button and from a bare Alt press. Every other Desktop window SHALL have no native menu. That includes auxiliary settings, macros, recordings and edit windows, terminal pop-out windows, and transient helper windows. This SHALL hold for the whole life of each window, including after the application menu is rebuilt because settings or keyboard shortcuts changed. A window with no menu SHALL still dispatch configured application keyboard shortcuts and the terminal copy accelerator. On macOS, the single global application menu SHALL be unchanged.
 
 #### Scenario: Project window shows the menu bar
 
 - **WHEN** a project-host workspace window opens on Windows or Linux
 - **THEN** it shows the native Terminay, Terminal, Edit, View, Window and Help menu bar
 
+#### Scenario: Project window on Windows reaches the menu
+
+- **WHEN** a project-host workspace window opens on Windows
+- **THEN** its title bar has a menu button that opens the native application menu, with the same menus Linux shows in its menu bar
+
 #### Scenario: Settings window has no menu bar
 
 - **WHEN** the Settings auxiliary window opens on Windows or Linux
-- **THEN** it has no native menu bar
+- **THEN** it has no native menu bar and no menu button
 
 #### Scenario: Other secondary windows have no menu bar
 
@@ -215,7 +207,7 @@ On Windows and Linux, Terminay Desktop SHALL attach the native application menu 
 #### Scenario: Menu rebuild does not re-attach the bar
 
 - **WHEN** a keyboard shortcut or other setting changes while a secondary window is open on Windows or Linux, and the application menu is rebuilt
-- **THEN** project-host windows show the rebuilt menu bar and the secondary window still has no menu bar
+- **THEN** project-host windows reach the rebuilt menu and the secondary window still has no menu
 
 #### Scenario: Shortcuts in a window without a menu bar
 
@@ -225,12 +217,7 @@ On Windows and Linux, Terminay Desktop SHALL attach the native application menu 
 #### Scenario: macOS global menu
 
 - **WHEN** any Terminay window is focused on macOS
-- **THEN** the single global application menu is shown
-
-#### Scenario: Project window on Windows reaches the menu
-
-- **WHEN** a project-host workspace window opens on Windows
-- **THEN** its title bar has a menu button that opens the native application menu, with the same menus Linux shows in its menu bar
+- **THEN** the single global application menu is shown as before
 
 ### Requirement: Server-authoritative file and macro definitions
 
@@ -243,7 +230,7 @@ File-panel diff-layout changes SHALL use the same settings command facade and SH
 
 #### Scenario: Macro settings client surface
 
-- **WHEN** the Macros category of Settings is given its selected-server client on any host
+- **WHEN** the Macros window is given its selected-server client on any host
 - **THEN** the client reads, replaces, resets, and observes macro definitions and categories, and exposes no operation that reads, saves, or deletes a secret
 
 ### Requirement: Web route parity for menu and editing actions
@@ -274,22 +261,36 @@ The Settings surface SHALL carry a server selector listing every attached connec
 - **WHEN** the user selects another attached connection
 - **THEN** the surface shows only that server's settings, extensions, macros, and sharing, and no value from the previous server remains visible
 
-#### Scenario: Saved servers do not follow the selector
-
-- **WHEN** the user switches the server selector while Remote Access is shown
-- **THEN** the sharing section changes to the newly selected server and the saved-server list stays the same
-
 #### Scenario: Editing applies to one server
 
 - **WHEN** the user changes a setting while a server is selected
-- **THEN** the change is committed on that server alone and no other attached server's settings change
+- **THEN** the change is committed on that server alone and no other attached
+  server's settings change
 
 #### Scenario: Selected connection is unavailable
 
 - **WHEN** the selected connection is offline or incompatible
-- **THEN** the surface reports that connection's state and sends it no settings operation
+- **THEN** the surface reports that connection's state and sends it no settings
+  operation
 
 #### Scenario: Import & Export ignores the selector
 
 - **WHEN** the user opens the Import & Export category with three servers attached
 - **THEN** it shows a column for each of the three servers whichever server the selector names, and the selector is not shown for that category
+
+#### Scenario: Saved servers do not follow the selector
+
+- **WHEN** the user switches the server selector while Remote Access is shown
+- **THEN** the sharing section changes to the newly selected server and the saved-server list stays the same
+
+## REMOVED Requirements
+
+### Requirement: Extensions presentation in Settings
+
+**Reason**: Remote Access and Macros joined Extensions as Settings categories, so the requirement covers all three.
+**Migration**: See "Management categories in one Settings surface".
+
+### Requirement: Management surface commands
+
+**Reason**: The management windows it opened are now Settings categories or a Home section.
+**Migration**: See "Management commands open Settings".

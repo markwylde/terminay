@@ -36,8 +36,6 @@ Install SHALL leave the running service on the configuration it just wrote. A se
 - **WHEN** `daemon install` runs with `--app-server` and `--session-server`
 - **THEN** the environment file sets `TERMINAY_APP_SERVER` and `TERMINAY_SESSION_SERVER` to those values
 
-## ADDED Requirements
-
 ### Requirement: The unit's temporary-directory setting follows the active release
 
 A release whose manifest declares that it keeps scratch files safe in a shared temporary directory SHALL run under a unit without `PrivateTmp=`. Any other release SHALL run under a unit with `PrivateTmp=true`. `daemon upgrade` SHALL change the unit only between stopping the service and starting the new release. When the upgrade rolls back, it SHALL restore the unit's previous bytes. It SHALL say when it changed the unit, and a unit that already matches SHALL be left byte-for-byte unchanged.

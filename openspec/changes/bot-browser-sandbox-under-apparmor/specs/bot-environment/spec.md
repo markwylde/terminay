@@ -1,3 +1,35 @@
+## ADDED Requirements
+
+### Requirement: Bot containers under the host's AppArmor
+
+When the bot engine is Docker and reports AppArmor enabled, the server SHALL decide, once per server process and before creating or checking a bot container, which AppArmor profile bot containers use, by running short-lived containers from the bot image as the bot user, under the bot seccomp profile, with no network:
+
+- if one can create a user namespace under the engine default profile, bot containers SHALL use the engine default;
+- otherwise, if one can create a user namespace under `--security-opt apparmor=terminay-bot`, bot containers SHALL use `terminay-bot`;
+- otherwise bot containers SHALL use the engine default, and the desktop browser's log SHALL begin with a line stating that user namespaces are refused in the container and the host has no `terminay-bot` AppArmor profile, and naming `sudo terminay daemon upgrade` and the documented manual load as the fix.
+
+On Podman, or on an engine that does not report AppArmor, the server SHALL NOT probe and SHALL use the engine default. The server SHALL NOT write AppArmor policy, SHALL NOT create bot containers unconfined, SHALL NOT add `CAP_SYS_ADMIN`, and SHALL NOT run the desktop browser with its sandbox disabled.
+
+#### Scenario: Sandboxed browser on an AppArmor host
+
+- **WHEN** a bot starts on a Docker engine whose default profile refuses user namespaces and whose host has the `terminay-bot` profile loaded
+- **THEN** its container runs under `terminay-bot`, and the desktop's Chromium starts with its sandbox enabled
+
+#### Scenario: Default profile already allows user namespaces
+
+- **WHEN** a bot starts on a Docker engine with AppArmor whose default profile lets the container create a user namespace
+- **THEN** its container runs under the engine default
+
+#### Scenario: Profile not loaded
+
+- **WHEN** a bot starts on a Docker engine whose default profile refuses user namespaces and whose host has no `terminay-bot` profile
+- **THEN** its container runs under the engine default, Chromium is not started with `--no-sandbox`, and the browser log states the condition and the fix
+
+#### Scenario: Engine without AppArmor
+
+- **WHEN** a bot starts on an engine that does not report AppArmor, or on Podman
+- **THEN** no probe container runs and its container is created without an AppArmor profile option
+
 ## MODIFIED Requirements
 
 ### Requirement: Containers follow the current image
@@ -14,30 +46,15 @@ Recreating a running bot whose session is running SHALL first ask the user to co
 - **WHEN** the image is rebuilt while a bot is stopped and the bot then starts
 - **THEN** its container is recreated from the new image and its home is unchanged
 
-#### Scenario: Rebuilt while running
-
-- **WHEN** the image is rebuilt while a bot is running
-- **THEN** the bot keeps running on its old container and shows Recreate to update
-
-#### Scenario: Profile available while stopped
-
-- **WHEN** the server would now use `terminay-bot`, a stopped bot's container was created under the engine default, and the bot then starts
-- **THEN** its container is recreated under `terminay-bot` and its home is unchanged
-
-#### Scenario: Profile available while running
-
-- **WHEN** the server would now use `terminay-bot` and a running bot's container was created under the engine default
-- **THEN** the bot keeps running and shows Recreate to update
-
-#### Scenario: Profile gone while stopped
-
-- **WHEN** the server would now use the engine default, a stopped bot's container is labelled `terminay-bot`, and the bot then starts
-- **THEN** its container is recreated under the engine default and its home is unchanged
-
 #### Scenario: Rebuilt while running and idle
 
 - **WHEN** the image is rebuilt while a bot is running with no shell or desktop open, and a run then starts
 - **THEN** its container is recreated from the new image before the run, its home is unchanged, and the run proceeds without being stopped or asking for confirmation
+
+#### Scenario: Rebuilt while running
+
+- **WHEN** the image is rebuilt while a bot is running with its shell or desktop open, or with another run in progress
+- **THEN** the bot keeps running on its old container, its Overview shows that an update is ready with Update now, and no container engine card is shown
 
 #### Scenario: Chat open with its desktop preview
 
@@ -84,34 +101,17 @@ Recreating a running bot whose session is running SHALL first ask the user to co
 - **WHEN** the engine cannot report the current image's ID
 - **THEN** no container is treated as out of date because of its image
 
-## ADDED Requirements
+#### Scenario: Profile available while stopped
 
-### Requirement: Bot containers under the host's AppArmor
+- **WHEN** the server would now use `terminay-bot`, a stopped bot's container was created under the engine default, and the bot then starts
+- **THEN** its container is recreated under `terminay-bot` and its home is unchanged
 
-When the bot engine is Docker and reports AppArmor enabled, the server SHALL decide, once per server process and before creating or checking a bot container, which AppArmor profile bot containers use, by running short-lived containers from the bot image as the bot user, under the bot seccomp profile, with no network:
+#### Scenario: Profile available while running
 
-- if one can create a user namespace under the engine default profile, bot containers SHALL use the engine default;
-- otherwise, if one can create a user namespace under `--security-opt apparmor=terminay-bot`, bot containers SHALL use `terminay-bot`;
-- otherwise bot containers SHALL use the engine default, and the desktop browser's log SHALL begin with a line stating that user namespaces are refused in the container and the host has no `terminay-bot` AppArmor profile, and naming `sudo terminay daemon upgrade` and the documented manual load as the fix.
+- **WHEN** the server would now use `terminay-bot` and a running bot's container was created under the engine default
+- **THEN** the bot keeps running and shows Recreate to update
 
-On Podman, or on an engine that does not report AppArmor, the server SHALL NOT probe and SHALL use the engine default. The server SHALL NOT write AppArmor policy, SHALL NOT create bot containers unconfined, SHALL NOT add `CAP_SYS_ADMIN`, and SHALL NOT run the desktop browser with its sandbox disabled.
+#### Scenario: Profile gone while stopped
 
-#### Scenario: Sandboxed browser on an AppArmor host
-
-- **WHEN** a bot starts on a Docker engine whose default profile refuses user namespaces and whose host has the `terminay-bot` profile loaded
-- **THEN** its container runs under `terminay-bot`, and the desktop's Chromium starts with its sandbox enabled
-
-#### Scenario: Default profile already allows user namespaces
-
-- **WHEN** a bot starts on a Docker engine with AppArmor whose default profile lets the container create a user namespace
-- **THEN** its container runs under the engine default
-
-#### Scenario: Profile not loaded
-
-- **WHEN** a bot starts on a Docker engine whose default profile refuses user namespaces and whose host has no `terminay-bot` profile
-- **THEN** its container runs under the engine default, Chromium is not started with `--no-sandbox`, and the browser log states the condition and the fix
-
-#### Scenario: Engine without AppArmor
-
-- **WHEN** a bot starts on an engine that does not report AppArmor, or on Podman
-- **THEN** no probe container runs and its container is created without an AppArmor profile option
+- **WHEN** the server would now use the engine default, a stopped bot's container is labelled `terminay-bot`, and the bot then starts
+- **THEN** its container is recreated under the engine default and its home is unchanged

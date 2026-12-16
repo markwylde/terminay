@@ -2,7 +2,7 @@
 
 ### Requirement: Header Notifications control
 
-The header SHALL present exactly one Notifications control: an icon button named **Notifications** that is always visible, whether or not anything is listed. The control SHALL carry a single red count badge whose number is the count of notifications the server has published, across every attached connection. A notification that is still within its settle period, and a working terminal, SHALL NOT contribute to the number. The badge SHALL be hidden when the number is zero. The badge SHALL be a circle of one fixed size regardless of the number it displays, with the number centred, the font size stepping down as the digit count grows, and counts above 99 displayed as `99+`. The control's accessible name SHALL state the number of notifications.
+The header SHALL present exactly one Notifications control: an icon button named **Notifications** that is always visible, whether or not anything is listed. The control SHALL carry a single red count badge whose number is the count of notifications across every attached connection: terminals that need attention, terminals with finished unviewed activity, bots with unacknowledged posts, one per bot, and the saved-file notifications of that window. Working terminals SHALL NOT contribute to the number. The badge SHALL be hidden when the number is zero. The badge SHALL be a circle of one fixed size regardless of the number it displays, with the number centred, the font size stepping down as the digit count grows, and counts above 99 displayed as `99+`. The control's accessible name SHALL state the number of notifications.
 
 #### Scenario: Notifications of both kinds
 
@@ -26,18 +26,8 @@ The header SHALL present exactly one Notifications control: an icon button named
 
 #### Scenario: Count capped at 99+
 
-- **WHEN** more than 99 notifications are published
+- **WHEN** more than 99 terminals have finished unviewed activity
 - **THEN** the badge reads `99+` and its width still equals its height
-
-#### Scenario: A notification within its settle period
-
-- **WHEN** a terminal finished unviewed two seconds ago
-- **THEN** its tab indicator shows finished and the header badge does not yet count it
-
-#### Scenario: A notification an agent sent
-
-- **WHEN** an agent's sent notification is published for a terminal that has no other notification
-- **THEN** the header badge counts it as one
 
 #### Scenario: A bot counts once
 
@@ -48,6 +38,16 @@ The header SHALL present exactly one Notifications control: an icon button named
 
 - **WHEN** one terminal needs attention and the user has just saved one attachment in this window
 - **THEN** the badge reads `2`
+
+#### Scenario: A notification within its settle period
+
+- **WHEN** a terminal finished unviewed two seconds ago
+- **THEN** its tab indicator shows finished and the header badge does not yet count it
+
+#### Scenario: A notification an agent sent
+
+- **WHEN** an agent's sent notification is published for a terminal that has no other notification
+- **THEN** the header badge counts it as one
 
 ### Requirement: Notifications list
 
@@ -83,11 +83,6 @@ Opening the Notifications control SHALL show the list of notifications the serve
 - **WHEN** two attached servers each hold a terminal needing attention
 - **THEN** the list shows both rows, each naming its own server and project
 
-#### Scenario: A row for a sent notification
-
-- **WHEN** an agent in `Terminal 1` of `Project 2` sent a notification titled `Review ready` with the body `Three files changed`, and it is published
-- **THEN** its row reads `Review ready` and `Three files changed`, and names `Terminal 1` and `Project 2`
-
 #### Scenario: Bot row among terminal rows
 
 - **WHEN** one terminal has finished unviewed activity and Bird has an unacknowledged post
@@ -103,9 +98,14 @@ Opening the Notifications control SHALL show the list of notifications the serve
 - **WHEN** a bot has posted, a terminal has finished unviewed, and the user saved two attachments
 - **THEN** the list shows the bot row, then the finished terminal row, then the two saved-file rows with the newer first
 
+#### Scenario: A row for a sent notification
+
+- **WHEN** an agent in `Terminal 1` of `Project 2` sent a notification titled `Review ready` with the body `Three files changed`, and it is published
+- **THEN** its row reads `Review ready` and `Three files changed`, and names `Terminal 1` and `Project 2`
+
 ### Requirement: Dismissing notifications
 
-Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a notification that came from terminal activity SHALL acknowledge that terminal on its own server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every attached client. Dismissing a notification a process sent SHALL remove that notification on its own server for every attached client and SHALL leave that terminal's other notifications in place. **Clear all** SHALL remove every listed notification on every attached connection. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
+Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a terminal notification SHALL acknowledge that terminal on its own server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every attached client. Dismissing a bot notification SHALL acknowledge that bot's posts on its own server without opening its tab, so that the notification clears on every attached client. Dismissing a saved-file notification SHALL remove it from its window and release its host token, and SHALL tell no server. **Clear all** SHALL do the same for every listed notification on every attached connection and every saved-file notification of the window. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
 
 #### Scenario: Dismissing one notification
 
@@ -132,11 +132,6 @@ Each notification row SHALL carry a dismiss control, and the list SHALL carry a 
 - **WHEN** there are no notifications
 - **THEN** no **Clear all** control is shown
 
-#### Scenario: Dismissing a sent notification
-
-- **WHEN** a terminal has an agent-finished notification and a notification an agent sent, and the user dismisses the sent one
-- **THEN** only that row leaves the list and the header number drops by one
-
 #### Scenario: Dismissing a bot row
 
 - **WHEN** a user dismisses Bird's row
@@ -151,3 +146,8 @@ Each notification row SHALL carry a dismiss control, and the list SHALL carry a 
 
 - **WHEN** the list holds a finished terminal row and two saved-file rows and the user activates **Clear all**
 - **THEN** every row leaves the list, the terminal is acknowledged on its server, the saved-file rows tell no server, and their host tokens are released
+
+#### Scenario: Dismissing a sent notification
+
+- **WHEN** a terminal has an agent-finished notification and a notification an agent sent, and the user dismisses the sent one
+- **THEN** only that row leaves the list and the header number drops by one

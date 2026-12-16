@@ -79,7 +79,7 @@ The runtime SHALL implement:
 - `status(signal)`: returns ready, or not signed in with a bounded detail;
 - `launch(request, signal)`: receives the chosen model id, or Default. It returns a bounded non-secret launch environment. Native command arguments and model selection SHALL be assembled by the host.
 
-The host SHALL validate and bound every result, and SHALL cache `models` per activation. A call that times out or throws SHALL leave the agent shown as unavailable. The extension SHALL NOT start, stop, or speak to the agent process.
+The host SHALL validate and bound every result, and SHALL cache `models` per activation. A call that times out, throws, or returns an invalid result SHALL report the agent as unavailable and SHALL fence it: while fenced, `models` and `launch` SHALL report unavailable without calling the runtime, and the cached models SHALL be discarded. The host SHALL call `status` on the runtime even while the agent is fenced, and a valid `status` answer SHALL lift the fence. A call that fails after a later `status` answered SHALL NOT fence the agent, and a failed `models` call SHALL NOT be cached. No failure SHALL leave the agent unavailable for the rest of an activation. The extension SHALL NOT start, stop, or speak to the agent process.
 
 #### Scenario: Models listed
 
@@ -139,7 +139,7 @@ UI, snapshots, events, audit, diagnostics, errors, manifests, argv, and environm
 
 ### Requirement: Bounded API scope
 
-The public API SHALL support session sources, MCP install targets, language servers, worktree insights, terminal launchers, terminal command defaults, chat providers, and bot agents. Themes, editor plugins, autocomplete sources, arbitrary commands, renderer components, and generic Server Core operation registration SHALL be out of scope.
+The public API SHALL support session sources, MCP install targets, language servers, worktree insights, forge sources, terminal launchers, terminal command defaults, chat providers, and bot agents. Themes, editor plugins, autocomplete sources, arbitrary commands, renderer components, and generic Server Core operation registration SHALL be out of scope.
 
 #### Scenario: Unsupported contribution kind
 
@@ -162,6 +162,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 - **WHEN** a package declares a worktree insight contribution
 - **THEN** it is a supported contribution kind and validation accepts it
 
+#### Scenario: Forge source contribution
+
+- **WHEN** a package declares a forge source contribution
+- **THEN** it is a supported contribution kind and validation accepts it
+
 #### Scenario: Chat provider contribution
 
 - **WHEN** a package declares a chat provider contribution
@@ -182,14 +187,9 @@ The public API SHALL support session sources, MCP install targets, language serv
 - **WHEN** a package declares a bot agent contribution
 - **THEN** it is a supported contribution kind and validation accepts it
 
-#### Scenario: Forge source contribution
-
-- **WHEN** a package declares a forge source contribution
-- **THEN** it is a supported contribution kind and validation accepts it
-
 ### Requirement: Contribution arrays
 
-`contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
+`contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.forgeSources`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
 
 #### Scenario: Agent-only package
 
@@ -212,6 +212,11 @@ The public API SHALL support session sources, MCP install targets, language serv
   else
 - **THEN** it passes contribution validation
 
+#### Scenario: Forge-source-only package
+
+- **WHEN** a package contributes one or more forge sources and nothing else
+- **THEN** it passes contribution validation
+
 #### Scenario: Chat-provider-only package
 
 - **WHEN** a package contributes one or more chat providers and nothing else
@@ -230,11 +235,6 @@ The public API SHALL support session sources, MCP install targets, language serv
 #### Scenario: Bot-agent-only package
 
 - **WHEN** a package contributes one or more bot agents and nothing else
-- **THEN** it passes contribution validation
-
-#### Scenario: Forge-source-only package
-
-- **WHEN** a package contributes one or more forge sources and nothing else
 - **THEN** it passes contribution validation
 
 ### Requirement: Host-owned behaviours excluded from extension authorship

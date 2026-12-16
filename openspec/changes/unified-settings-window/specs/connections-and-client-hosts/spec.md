@@ -54,28 +54,11 @@ Desktop SHALL present this category inside its Settings window and the browser h
 - **WHEN** the user chooses Add server…
 - **THEN** the add-connection form appears in the detail pane and the list column stays visible
 
-## REMOVED Requirements
-
-### Requirement: Disconnect semantics
-
-**Reason**: The requirement named the File menu, which no host has.
-**Migration**: Same behaviour, restated in "Disconnect and detach" with Disconnect in the Terminay menu.
-
-### Requirement: Remote Control management surface
-
-**Reason**: Remote Control is no longer a window of its own; its content is the Remote Access category of Settings.
-**Migration**: Use Settings › Remote Access, opened from the Command Bar, its accelerator, or the connection menu manage control.
-
-### Requirement: File menu grouping
-
-**Reason**: There is no File menu. Workspace creation and Settings live in the Terminay menu, and the management surfaces it grouped are categories of Settings or a Home section.
-**Migration**: New Terminal Tab, New Project, and Settings… are in the Terminay menu (see `settings-shortcuts-and-desktop-integration`, "Terminay application menu"). Remote Access, Macros, and Extensions are Settings categories, and Recordings is a Home section.
-
 ## MODIFIED Requirements
 
 ### Requirement: Connection menu contents
 
-The connection menu SHALL list every attached connection with its label and status — connected, offline, reconnecting, unauthenticated, degraded, or incompatible — and SHALL offer **Attach** for a remembered connection that is not attached and **Detach** for one that is. On Desktop it SHALL list every remembered connection as a single line with **Local** first, where **Local** is always the attached primary. On a framed `app.terminay.com` session it SHALL list the framed primary and its attached connections, and SHALL NOT be a switcher for the manager's other saved profiles, because the manager owns the saved-profile list outside the iframe. The menu SHALL contain a manage control on the Connections heading that opens Settings at **Remote Access**; **Expose this server…** for a chosen attached server when the current device is allowed to manage that server's exposure; **Create pairing link** while that server is exposed; live **Active Connections** per attached server for every connected browser or Desktop peer, with empty copy using the same inset as other menu rows; retry and forget or revoke actions with distinct language inside Settings › Remote Access; and **Switch connections** only when the browser session can return to the `app.terminay.com` manager.
+The connection menu SHALL list every attached connection with its label and status — connected, offline, reconnecting, unauthenticated, degraded, or incompatible — and SHALL offer **Attach** for a remembered connection that is not attached and **Detach** for one that is. On Desktop it SHALL list every remembered connection as a single line with **Local** first, where **Local** is always the attached primary. On a framed `app.terminay.com` session it SHALL list the framed primary and its attached connections, and SHALL NOT be a switcher for the manager's other saved profiles, because the manager owns the saved-profile list outside the iframe. The menu SHALL contain a manage control on the Connections heading that opens the same **Remote Control** surface as File → Remote Control; **Expose this server…** for a chosen attached server when the current device is allowed to manage that server's exposure; **Create pairing link** while that server is exposed; live **Active Connections** per attached server for every connected browser or Desktop peer, with empty copy using the same inset as other menu rows; retry and forget or revoke actions with distinct language inside Remote Control; and **Switch connections** only when the browser session can return to the `app.terminay.com` manager.
 
 #### Scenario: Desktop menu lists remembered profiles
 
@@ -136,7 +119,7 @@ Settings, including its Remote Access, Macros, and Extensions categories, Home's
 
 #### Scenario: Web presents the same routes in-page
 
-- **WHEN** a web user opens Settings at Remote Access
+- **WHEN** a web user opens Remote Control
 - **THEN** the same route is presented in-page with equivalent open, focus, save, cancel, and close semantics
 
 ### Requirement: Application menu per host
@@ -163,3 +146,19 @@ Browser hosts SHALL expose an in-page application menu for the shared workspace 
 - **WHEN** the compact application menu control is opened
 - **THEN** it presents the Terminay, Edit, View, and Help commands grouped and labelled by their menu, with the same capability gating as the wide menu bar
 
+## REMOVED Requirements
+
+### Requirement: Disconnect semantics
+
+**Reason**: The requirement named the File menu, which no host has.
+**Migration**: Same behaviour, restated in "Disconnect and detach" with Disconnect in the Terminay menu.
+
+### Requirement: Remote Control management surface
+
+**Reason**: Remote Control is no longer a window of its own; its content is the Remote Access category of Settings.
+**Migration**: Use Settings › Remote Access, opened from the Command Bar, its accelerator, or the connection menu manage control.
+
+### Requirement: File menu grouping
+
+**Reason**: There is no File menu. Workspace creation and Settings live in the Terminay menu, and the management surfaces it grouped are categories of Settings or a Home section.
+**Migration**: New Terminal Tab, New Project, and Settings… are in the Terminay menu (see `settings-shortcuts-and-desktop-integration`, "Terminay application menu"). Remote Access, Macros, and Extensions are Settings categories, and Recordings is a Home section.

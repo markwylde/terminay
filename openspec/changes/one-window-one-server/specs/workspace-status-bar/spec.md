@@ -16,7 +16,7 @@ The right side of the status bar SHALL show the remote access state of the windo
 
 #### Scenario: Devices connected
 
-- **WHEN** two remote devices are connected to the window's server
+- **WHEN** two remote devices are connected to the active tab's server
 - **THEN** the dot is blue and the indicator shows two device icons and `2 devices`
 
 #### Scenario: Indicator opens the connection menu

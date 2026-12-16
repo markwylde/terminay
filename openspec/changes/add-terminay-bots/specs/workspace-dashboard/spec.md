@@ -2,7 +2,7 @@
 
 ### Requirement: Home sidebar sections
 
-While Home is selected, the workspace SHALL offer a Home sidebar that lists exactly five sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, and **Recordings**.
+While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull Requests**, and **Issues**. **Pull Requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull Requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
 
 Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that owns the Home tab in front, and SHALL show none as current when no Home tab is open. A tab opened from within a section SHALL count as belonging to that section; for example, a bot's tab belongs to Bots, an automation's tab to Automations, and a recording's replay to Recordings.
 
@@ -41,7 +41,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 #### Scenario: Sidebars do not mix
 
 - **WHEN** a user moves between Home and a project
-- **THEN** Home shows only its five sections and the project shows only its own sidebar panes
+- **THEN** Home shows only its own sections and the project shows only its own sidebar panes
 
 #### Scenario: Replay belongs to Recordings
 
@@ -72,12 +72,12 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 ### Requirement: Home with no tabs open
 
-When every Home tab is closed, Home SHALL show an empty state that names the five sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available.
+When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available. The empty state SHALL be a launch page headed Home whose card says nothing is open, lists the sections as rows that each open their section, and ends with Search and its shortcut.
 
 #### Scenario: Closing the last tab
 
 - **WHEN** a user closes the only Home tab
-- **THEN** Home stays selected and shows an empty state offering Home, Tabs, Bots, Automations, and Recordings
+- **THEN** Home stays selected and shows an empty state offering Home, Tabs, Bots, Automations, Workflows, and Recordings
 
 #### Scenario: Opening from the empty state
 

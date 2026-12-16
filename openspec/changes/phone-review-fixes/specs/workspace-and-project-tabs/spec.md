@@ -140,7 +140,7 @@ The switcher's rail SHALL present, from top to bottom: the Servers item, which i
 
 #### Scenario: Rail order
 - **WHEN** the switcher opens with one connection holding projects terminay, paged, and dotfiles in that order
-- **THEN** the rail shows Servers, Home, a divider, terminay, paged, dotfiles, and New project
+- **THEN** the rail shows the server control, Home, a divider, terminay, paged, dotfiles, and New project
 
 #### Scenario: Two connections
 - **WHEN** two connections are attached
@@ -156,7 +156,7 @@ The switcher's rail SHALL present, from top to bottom: the Servers item, which i
 
 ### Requirement: Compact switcher launcher dropup
 
-The launcher dropup SHALL open above the control that opened it and SHALL list the default shell entry named Terminal followed by one entry for each available terminal launcher in the order the server lists them, each with its launcher's icon and name, marking the entry this device chose most recently. It SHALL show the target folder as one Open in control naming the chosen folder, starting on the folder whose control opened it or else the selected folder, as the launcher folder picker requirement states. Choosing an entry SHALL create a terminal in the chosen folder that starts that launcher's agent, or the default shell for Terminal, SHALL remember the entry as this device's most recent choice, and SHALL dismiss the switcher.
+The launcher dropup SHALL open above the control that opened it and SHALL list the default shell entry named Terminal followed by one entry for each available terminal launcher in the order the server lists them, each with its launcher's icon and name, marking the entry this device chose most recently. It SHALL show a target-folder picker over the presented project's folders, starting on the folder whose control opened it or else the selected folder. Choosing an entry SHALL create a terminal in the chosen folder that starts that launcher's agent, or the default shell for Terminal, SHALL remember the entry as this device's most recent choice, and SHALL dismiss the switcher.
 
 #### Scenario: Launching Claude Code in a worktree folder
 - **WHEN** Claude Code is available and a user opens the dropup, picks folder `mobile-workflow-rail-overlap`, and chooses Claude Code
@@ -172,7 +172,7 @@ The launcher dropup SHALL open above the control that opened it and SHALL list t
 
 ### Requirement: Compact switcher create bar
 
-While the panel presents a project, the switcher SHALL end in a create bar that stays in place while the tree above it scrolls. The bar SHALL hold a split new-terminal control and a New project control. The split control's main part SHALL create a terminal with the launcher this device chose most recently from the switcher, or the default shell when it has chosen none or that launcher is no longer available, in the selected folder of the presented project. Its visible label SHALL name that launcher and, when the project lists folders, the folder it creates in. Its accessible name SHALL state the launcher, the folder, and the project. The split control's disclosure part SHALL open the launcher dropup and SHALL point toward where the dropup opens. When Home is presented, the bar SHALL offer New project as its wide control. When the Servers panel is presented, the bar SHALL offer Add connection as its wide control. Each control SHALL carry an accessible name stating its action. The create bar SHALL remain when a filter matches nothing.
+While the panel presents a project, the switcher SHALL end in a create bar that stays in place while the tree above it scrolls. The bar SHALL hold a split new-terminal control and a New project control. The split control's main part SHALL create a terminal with the launcher this device chose most recently from the switcher, or the default shell when it has chosen none or that launcher is no longer available, in the selected folder of the presented project. Its visible label SHALL name that launcher and, when the project lists folders, the folder it creates in. Its accessible name SHALL state the launcher, the folder, and the project. The split control's disclosure part SHALL open the launcher dropup and SHALL point toward where the dropup opens. When no project is presented, the bar SHALL offer New project as its wide control. Add connection SHALL be reached from the server menu. Each control SHALL carry an accessible name stating its action. The create bar SHALL remain when a filter matches nothing.
 
 #### Scenario: Label names where the terminal will be created
 - **WHEN** the switcher presents project Infra with its General folder selected and the device has never chosen a launcher

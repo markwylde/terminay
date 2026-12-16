@@ -28,7 +28,7 @@ The reconnecting presentation SHALL be the only visible statement of the outage 
 
 #### Scenario: Terminal renewal fails on the dying transport
 
-- **WHEN** a terminal's attachment or presentation renewal fails while the window's connection is reconnecting
+- **WHEN** a terminal's attachment or presentation renewal fails while the owning connection is reconnecting
 - **THEN** the terminal shows no connection error or retry action, and the rebind onto the recovered connection leaves it hydrated with no error
 
 #### Scenario: Another server's reconnect

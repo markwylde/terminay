@@ -26,21 +26,6 @@ A bot's environment SHALL be in one of these states: not created, building, star
 - **WHEN** the container engine takes a minute to answer while Terminay Server starts
 - **THEN** the server becomes ready and opens projects and terminals without waiting for it, and the bots reconcile once the engine answers
 
-#### Scenario: Long interval saves compute
-
-- **WHEN** an enabled bot has only an every-6-hours command check and reaches its configured idle timeout between checks
-- **THEN** its container stops and the next due check starts it again without enabling or creating an AI session merely to check
-
-#### Scenario: Continuous watcher
-
-- **WHEN** an enabled bot has an enabled continuous SSE or file source
-- **THEN** the container stays running and the UI names the source keeping it active
-
-#### Scenario: Stop is not Disable
-
-- **WHEN** a user stops an enabled bot container and its next check becomes due
-- **THEN** the check can start that container again, while Disable bot would have prevented that wake
-
 #### Scenario: Name held by leftover storage
 
 - **WHEN** a bot is not created and the engine refuses its container name without listing a container that has it, while holding leftover storage under that name
@@ -55,3 +40,18 @@ A bot's environment SHALL be in one of these states: not created, building, star
 
 - **WHEN** a user opens Environment › Overview for a bot that is not created
 - **THEN** the primary action reads Create environment, the Actions menu offers Create environment, and Restart and Recreate each say why they cannot run
+
+#### Scenario: Long interval saves compute
+
+- **WHEN** an enabled bot has only an every-6-hours command check and reaches its configured idle timeout between checks
+- **THEN** its container stops and the next due check starts it again without enabling or creating an AI session merely to check
+
+#### Scenario: Continuous watcher
+
+- **WHEN** an enabled bot has an enabled continuous SSE or file source
+- **THEN** the container stays running and the UI names the source keeping it active
+
+#### Scenario: Stop is not Disable
+
+- **WHEN** a user stops an enabled bot container and its next check becomes due
+- **THEN** the check can start that container again, while Disable bot would have prevented that wake

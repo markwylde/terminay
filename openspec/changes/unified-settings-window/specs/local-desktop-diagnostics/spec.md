@@ -2,7 +2,7 @@
 
 ### Requirement: Performance Log window
 
-The Desktop Help menu SHALL provide **Performance Log**, which opens or focuses a native auxiliary window in the same presentation family as Settings, bound to the embedded Local profile. The window SHALL present the startup phase timeline as a proportional breakdown whose phases can be expanded to their recorded sub-phases, the live process and event-loop samples, and a per-terminal table of CPU, memory, and disk that names sessions from the workspace state the window already holds. The window SHALL make the phase that dominated startup identifiable without reading a log file. Opening it SHALL NOT enable the opt-in performance-logging collector, and its content SHALL remain available while that collector is off.
+The Desktop Help menu SHALL provide **Performance log**, which opens or focuses a native auxiliary window in the same presentation family as Settings, Macros, and Recordings, bound to the embedded Local profile. The window SHALL present the startup phase timeline as a proportional breakdown whose phases can be expanded to their recorded sub-phases, the live process and event-loop samples, and a per-terminal table of CPU, memory, and disk that names sessions from the workspace state the window already holds. The window SHALL make the phase that dominated startup identifiable without reading a log file. Opening it SHALL NOT enable the opt-in performance-logging collector, and its content SHALL remain available while that collector is off.
 
 #### Scenario: Opening from the Help menu
 
@@ -18,5 +18,4 @@ The Desktop Help menu SHALL provide **Performance Log**, which opens or focuses 
 #### Scenario: Heavy collector disabled
 
 - **WHEN** performance logging is off in Settings
-- **THEN** the Performance Log window still shows the startup timeline, live samples, and per-terminal usage
-
+- **THEN** the Performance log window still shows the startup timeline, live samples, and per-terminal usage

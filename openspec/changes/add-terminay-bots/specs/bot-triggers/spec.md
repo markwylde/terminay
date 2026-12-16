@@ -9,9 +9,10 @@ A bot SHALL have at most 50 triggers. Each trigger SHALL have:
 - a name;
 - an enabled state;
 - exactly one schedule or event;
-- a prompt of at most 32 KiB of UTF-8.
+- a prompt of at most 32 KiB of UTF-8;
+- optionally, a gate, as specified by Trigger gate.
 
-A trigger that fires SHALL start a new session of its bot, with the prompt as the first message. A trigger with an empty prompt SHALL be refused on save, naming the prompt. A disabled trigger SHALL NEVER fire. A trigger SHALL belong to its bot alone, and SHALL be removed with it. Edits SHALL apply to firings that occur after the edit.
+A trigger that fires SHALL start a new session of its bot, with the prompt as the first message, unless its gate skips the firing. A trigger with an empty prompt SHALL be refused on save, naming the prompt. A disabled trigger SHALL NEVER fire. A trigger SHALL belong to its bot alone, and SHALL be removed with it. Edits SHALL apply to firings that occur after the edit: a firing uses the prompt and the gate its trigger had when the firing occurred.
 
 #### Scenario: Trigger starts a session
 
@@ -87,7 +88,8 @@ The session SHALL receive the event's context as a bounded block after the promp
 - **Bot busy.** A trigger SHALL start a fresh execution while work capacity is available and otherwise wait in the bounded execution queue. Completed providers SHALL not be retained.
 - **Queue full.** If the bot's queue already holds 20 items, the firing SHALL be skipped, with the reason "bot busy".
 - **Trigger disabled or deleted.** Disabling or deleting a trigger SHALL remove its pending firing.
-- **Already pending.** If the same trigger already has a pending firing, the new firing SHALL be skipped and recorded with the reason "bot busy".
+- **Already pending.** If the same trigger already has a pending firing, the new firing SHALL be skipped and recorded with the reason "bot busy". An execution that has not reached task hand-over SHALL count as its trigger's pending firing. When the next firing is due, that execution SHALL be handled as specified by bot-execution-resilience: replaced when it is waiting, and allowed to finish its current attempt when one is in progress.
+- **Waiting for you.** A trigger that is paused because it waits for the user SHALL skip its firing, with the reason "waiting for you".
 - **Server was off.** A schedule whose time passed while the server was not running SHALL be skipped, not caught up. The trigger SHALL show its missed firings until the user dismisses them.
 - **Cannot start.** A firing that cannot start a session SHALL be recorded as failed with the reason. The reasons are: container engine unavailable, agent not ready, or image out of date and building failed.
 
@@ -101,6 +103,11 @@ The session SHALL receive the event's context as a bounded block after the promp
 - **WHEN** an every-5-minutes trigger comes due again while its previous firing is still queued
 - **THEN** the new firing is recorded as skipped because the bot is busy
 
+#### Scenario: Next firing while a retry waits
+
+- **WHEN** an every-5-minutes trigger comes due while its previous execution is waiting for a startup retry
+- **THEN** the waiting execution ends as failed, replaced by the next firing, and the new firing starts a fresh execution
+
 #### Scenario: Server was off
 
 - **WHEN** the server starts after a daily trigger's due time has passed
@@ -110,11 +117,6 @@ The session SHALL receive the event's context as a bounded block after the promp
 
 - **WHEN** a trigger fires while the container engine is not running
 - **THEN** the firing is recorded as failed, with engine not running as the reason
-
-#### Scenario: Next firing while a retry waits
-
-- **WHEN** an every-5-minutes trigger comes due while its previous execution is waiting for a startup retry
-- **THEN** the waiting execution ends as failed, replaced by the next firing, and the new firing starts a fresh execution
 
 ### Requirement: Triggers tab
 
