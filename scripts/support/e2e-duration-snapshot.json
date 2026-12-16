@@ -661,7 +661,7 @@
     "[\"mcp-install-targets.spec.ts\",\"lists the built-in agents extension install targets and explains when it is disabled\"]": 5170,
     "[\"mcp-workspace-view.spec.ts\",\"an agent builds a 2x2 grid with split_terminal, each call opening one terminal, and reads the real layout back\"]": 11790,
     "[\"mcp-workspace-view.spec.ts\",\"arrange, move, resize, open, and focus change this window and report exactly what it shows\"]": 21816,
-    "[\"mcp-workspace-view.spec.ts\",\"folders, file tabs, and closing tabs; nothing outside the calling project is reachable\"]": 22001,
+    "[\"mcp-workspace-view.spec.ts\",\"folders, file tabs, and closing tabs; no other project is reachable\"]": 22001,
     "[\"mdx-browser-runtime.spec.ts\",\"File explorer opens MDX and the isolated preview renders its content\"]": 3957,
     "[\"mobile-dictation.spec.ts\",\"touch-mobile dictation renders state, provider error, cancel, and submit through named clients\"]": 1179,
     "[\"offline-keeps-content.spec.ts\",\"a failed refresh keeps the pull requests on show, says when they are from, and Retry clears it\"]": 5056,

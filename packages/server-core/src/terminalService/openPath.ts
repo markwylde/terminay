@@ -188,6 +188,17 @@ function expandHome(
 	return undefined;
 }
 
+/**
+ * The canonical path of the readable regular file an absolute path names, or
+ * a `TerminalServiceError` saying why there is none. Symlinks are followed.
+ */
+export function readableFilePath(
+	absolute: string,
+	fs: SelectedPathFilesystem = NODE_SELECTED_PATH_FILESYSTEM,
+): Promise<string> {
+	return readableFile(absolute, fs);
+}
+
 async function readableFile(
 	absolute: string,
 	fs: SelectedPathFilesystem,

@@ -482,3 +482,47 @@ test("the current server's arrange request is served while the window shows Home
 	await applyViewRequest(fake.window as any, { op: 'arrange', params: { tabs: [{ sessionId: 'term' }, { sessionId: 'other' }], arrangement: 'tabs' } } as any, { serverId: 'server-a' });
 	assert.equal(fake.moves.length, 1);
 });
+
+/** A window whose folder records the files it is asked to open. */
+function fileWindow(answer: (path: string, grantId: string | undefined) => string | undefined) {
+	const fake = desktopWindow();
+	const opened: { path: string; grantId?: string }[] = [];
+	const base = fake.window.workspace();
+	fake.window.workspace = () => ({
+		...base,
+		openFileTab: async (path: string, options?: { grantId?: string }) => {
+			opened.push({ path, ...(options?.grantId === undefined ? {} : { grantId: options.grantId }) });
+			return answer(path, options?.grantId);
+		},
+	});
+	return { window: fake.window, opened };
+}
+
+async function openFileOn(window: unknown, params: Record<string, unknown>) {
+	try {
+		return {
+			// biome-ignore lint/suspicious/noExplicitAny: a structural test double.
+			served: (await applyViewRequest(window as any, { op: 'openFile', params: { projectId: 'proj', ...params } } as any, { serverId: 'server-a' })) as { tab?: string },
+		};
+	} catch (error) {
+		return { refused: error as { code?: string; message?: string } };
+	}
+}
+
+// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
+test('an openFile request carrying a grant opens the grant tab for that path', async () => {
+	const fake = fileWindow((_path, grantId) => (grantId === undefined ? undefined : 'file-1'));
+	const outcome = await openFileOn(fake.window, { path: '/elsewhere/image.png', grantId: 'grant-1' });
+	assert.equal(outcome.served?.tab, 'file-1');
+	assert.deepEqual(fake.opened, [{ path: '/elsewhere/image.png', grantId: 'grant-1' }]);
+});
+
+// @covers mcp-workspace-view: Opening a file
+test('an openFile request is refused as outside the folder only when it carries no grant', async () => {
+	const fake = fileWindow(() => undefined);
+	const plain = await openFileOn(fake.window, { path: '/elsewhere/notes.md' });
+	assert.equal(plain.refused?.code, 'bad_request');
+	const granted = await openFileOn(fake.window, { path: '/elsewhere/notes.md', grantId: 'grant-1' });
+	assert.equal(granted.refused?.code, 'unavailable');
+	assert.doesNotMatch(granted.refused?.message ?? '', /not inside/);
+});

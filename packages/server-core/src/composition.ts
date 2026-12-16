@@ -118,6 +118,10 @@ import {
 	type AppWindowView,
 } from './appWindows/index.js';
 import {
+	OPEN_FILE_NOT_FOUND,
+	OpenFileRefusal,
+	type OpenFileTarget,
+	resolveOpenFile,
 	type WorkspaceViewTarget,
 	WorkspaceViewRelay,
 } from './workspaceView/index.js';
@@ -656,6 +660,23 @@ export interface ServerCoreComposition {
 			readonly chatId?: string;
 			readonly botId?: string;
 		}) => WorkspaceViewTarget | undefined;
+		/**
+		 * How `open_file` opens a path on a window (ADR-0212): checked on this
+		 * server, and read through a grant held by that window when it is
+		 * outside the project's root. Throws `OpenFileRefusal`.
+		 */
+		readonly openFile: (request: {
+			readonly projectId: string;
+			readonly path: string;
+			readonly target: WorkspaceViewTarget;
+			readonly sessionId: string;
+		}) => Promise<OpenFileTarget>;
+		/** Give back a grant `openFile` issued for a call that then failed. */
+		readonly releaseOpenFileGrant: (request: {
+			readonly projectId: string;
+			readonly target: WorkspaceViewTarget;
+			readonly grantId: string;
+		}) => void;
 	};
 	/** The server desktop, when this server offers one (a standalone server). */
 	readonly serverDesktop?: ServerDesktopService;
@@ -1497,6 +1518,42 @@ export function createServerCoreComposition(
 							? {}
 							: { connectionId: holder.connectionId }),
 					};
+		},
+		openFile: async (request: {
+			readonly projectId: string;
+			readonly path: string;
+			readonly target: WorkspaceViewTarget;
+			readonly sessionId: string;
+		}): Promise<OpenFileTarget> => {
+			const connectionId = workspaceViewRelay.connectionFor(request.target);
+			const project = options.workspace?.state.projects[request.projectId];
+			if (connectionId === undefined || project === undefined)
+				throw new OpenFileRefusal('not_found', OPEN_FILE_NOT_FOUND);
+			return resolveOpenFile({
+				projectId: request.projectId,
+				path: request.path,
+				projectRoot:
+					project.rootOrigin === 'none' || !project.root ? null : project.root,
+				owner: { clientId: request.target.clientId, connectionId },
+				ownerCanWrite: workspaceViewRelay.canWrite(connectionId),
+				sessionId: request.sessionId,
+				...(options.terminalPathGrants === undefined
+					? {}
+					: { grants: options.terminalPathGrants }),
+			});
+		},
+		releaseOpenFileGrant: (request: {
+			readonly projectId: string;
+			readonly target: WorkspaceViewTarget;
+			readonly grantId: string;
+		}): void => {
+			const connectionId = workspaceViewRelay.connectionFor(request.target);
+			if (connectionId === undefined) return;
+			options.terminalPathGrants?.release(
+				{ clientId: request.target.clientId, connectionId },
+				request.projectId,
+				request.grantId,
+			);
 		},
 	};
 	const removeAppWindowExitObserver = terminal.onEvent((event) => {

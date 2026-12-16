@@ -1,6 +1,8 @@
 import type { JsonValue } from '@terminay/protocol';
 import {
 	isAutomationSpace,
+	OpenFileRefusal,
+	type OpenFileTarget,
 	type WorkspaceCommand,
 	type WorkspaceState,
 	type WorkspaceViewOp,
@@ -52,6 +54,23 @@ export interface WorkspaceViewAdapterOptions {
 	 * never by examining the host again.
 	 */
 	readonly desktop?: () => { readonly state: string } | undefined | null;
+	/**
+	 * Check a path `open_file` names and decide how the window opens it,
+	 * issuing a read grant for a file outside the project (ADR-0212). Absent,
+	 * the path is relayed unchecked.
+	 */
+	readonly openFile?: (request: {
+		readonly projectId: string;
+		readonly path: string;
+		readonly target: WorkspaceViewTarget;
+		readonly sessionId: string;
+	}) => Promise<OpenFileTarget>;
+	/** Give back a grant `openFile` issued for a call that then failed. */
+	readonly releaseOpenFileGrant?: (request: {
+		readonly projectId: string;
+		readonly target: WorkspaceViewTarget;
+		readonly grantId: string;
+	}) => void;
 }
 
 /** A tab as the client is asked to find it. */
@@ -513,20 +532,77 @@ export function createWorkspaceViewAdapter(
 		},
 		openFile: async (params, context, signal) => {
 			const state = await options.state();
-			const projectId = namedProject(context, state, params.project);
-			return viewChange(
-				context,
-				'openFile',
-				{ projectId, path: params.path },
-				projectId,
-				signal,
-				(reply) => ({
-					...(typeof reply.tab === 'string' && ID_PATTERN.test(reply.tab)
-						? { tab: reply.tab }
-						: {}),
-					opened: true,
-				}),
-			);
+			let projectId = namedProject(context, state, params.project);
+			const opened = (reply: Record<string, unknown>) => ({
+				...(typeof reply.tab === 'string' && ID_PATTERN.test(reply.tab)
+					? { tab: reply.tab }
+					: {}),
+				opened: true,
+			});
+			if (options.openFile === undefined)
+				return viewChange(
+					context,
+					'openFile',
+					{ projectId, path: params.path },
+					projectId,
+					signal,
+					opened,
+				);
+			// The window first: no path is examined for a caller with none.
+			const target = agentTarget(options, context);
+			// A caller that reaches every project and names none opens the file
+			// in the project its window shows, which the check and any grant
+			// must name too.
+			if (projectId === undefined) {
+				const reply = await ask(context, 'layout', {}, undefined, signal);
+				const layout = isRecord(reply.layout) ? reply.layout : {};
+				projectId =
+					typeof layout.projectId === 'string' &&
+					reaches(context, state, layout.projectId)
+						? layout.projectId
+						: undefined;
+				if (projectId === undefined)
+					throw new ControlEndpointError(
+						'bad_request',
+						'Your Terminay window is not showing a project. Name one with project.',
+					);
+			}
+			let file: OpenFileTarget;
+			try {
+				file = await options.openFile({
+					projectId,
+					path: params.path,
+					target,
+					sessionId: context.terminalSessionId,
+				});
+			} catch (error) {
+				if (error instanceof OpenFileRefusal)
+					throw new ControlEndpointError(error.code, error.message);
+				throw error;
+			}
+			try {
+				// The grant goes to the window; the agent is told only the tab.
+				return await viewChange(
+					context,
+					'openFile',
+					{
+						projectId,
+						path: file.path,
+						...(file.grantId === undefined ? {} : { grantId: file.grantId }),
+					},
+					projectId,
+					signal,
+					opened,
+				);
+			} catch (error) {
+				if (file.grantId !== undefined && file.issued === true)
+					options.releaseOpenFileGrant?.({
+						projectId,
+						target,
+						grantId: file.grantId,
+					});
+				throw error;
+			}
 		},
 		openDesktop: async (params, context, signal) => {
 			// `undefined` is a desktop not yet examined; only `null` is none.
@@ -690,18 +766,11 @@ export function createWorkspaceViewAdapter(
 	};
 }
 
-/**
- * Ask the agent's client to apply one view operation, and answer with its
- * reply. Fails with `renderer_unavailable` when the caller has no client.
- */
-export async function requestAgentView(
-	options: Pick<WorkspaceViewAdapterOptions, 'relay' | 'targetFor'>,
+/** The window an agent is talking from, or `renderer_unavailable`. */
+function agentTarget(
+	options: Pick<WorkspaceViewAdapterOptions, 'targetFor'>,
 	context: ControlRequestContext,
-	op: WorkspaceViewOp,
-	params: Record<string, JsonValue | undefined>,
-	projectId: string | undefined,
-	signal: AbortSignal,
-): Promise<Record<string, unknown>> {
+): WorkspaceViewTarget {
 	// A bot acts on the window that last messaged it, or else the latest
 	// window (ADR-0101).
 	const target = options.targetFor({
@@ -719,6 +788,22 @@ export async function requestAgentView(
 					? 'No Terminay view is showing your terminal, so there is nothing to read or change. To show the user something in a Terminay window, use show_window from a terminal.'
 					: 'No Terminay view has sent this chat a message since it connected, so there is nothing to read or change.',
 		);
+	return target;
+}
+
+/**
+ * Ask the agent's client to apply one view operation, and answer with its
+ * reply. Fails with `renderer_unavailable` when the caller has no client.
+ */
+export async function requestAgentView(
+	options: Pick<WorkspaceViewAdapterOptions, 'relay' | 'targetFor'>,
+	context: ControlRequestContext,
+	op: WorkspaceViewOp,
+	params: Record<string, JsonValue | undefined>,
+	projectId: string | undefined,
+	signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+	const target = agentTarget(options, context);
 	let reply: JsonValue;
 	try {
 		reply = await options.relay.request(

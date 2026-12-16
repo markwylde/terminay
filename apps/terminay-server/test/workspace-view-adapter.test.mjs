@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	AUTOMATION_SPACE_PROJECT_ID,
+	OpenFileRefusal,
 	WORKSPACE_VIEW_EVENTS,
 	WORKSPACE_VIEW_OPERATIONS,
 	WorkspaceRepository,
@@ -101,6 +102,8 @@ async function fixture(options = {}) {
 		apply: (command) => apply(command),
 		projectHandles,
 		...('desktop' in options ? { desktop: options.desktop } : {}),
+		...('openFile' in options ? { openFile: options.openFile } : {}),
+		...('releaseOpenFileGrant' in options ? { releaseOpenFileGrant: options.releaseOpenFileGrant } : {}),
 	});
 	return {
 		repository,
@@ -328,6 +331,77 @@ test('open_file sends the path and returns the tab, never content', async () => 
 	assert.deepEqual(requests.at(-1).params, { projectId: 'project-a', path: 'README.md' });
 	assert.equal(opened.tab, 'file-1');
 	assert.equal(JSON.stringify(opened).includes('SECRET'), false);
+});
+
+/** A server-side open check that answers as told and records what it was asked. */
+function openCheck(answer) {
+	const asked = [];
+	const released = [];
+	return {
+		asked,
+		released,
+		openFile: async (request) => {
+			asked.push(request);
+			return answer(request);
+		},
+		releaseOpenFileGrant: (request) => released.push(request),
+	};
+}
+
+// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
+test('open_file relays a grant for a file outside the project to the window, never to the agent', async () => {
+	const check = openCheck(() => ({ path: '/elsewhere/image.png', grantId: 'grant-1', issued: true }));
+	const fx = await fixture(check);
+	fx.setAnswer((request) => ({ ok: true, result: { tab: 'file-1', layout: layoutFor(request.params.projectId) } }));
+	const opened = await fx.view.openFile({ path: '/elsewhere/image.png' }, context(), new AbortController().signal);
+	assert.deepEqual(check.asked, [{
+		projectId: 'project-a',
+		path: '/elsewhere/image.png',
+		target: { clientId: 'window', connectionId: 'window-conn' },
+		sessionId: 'caller',
+	}]);
+	assert.deepEqual(fx.requests.at(-1).params, { projectId: 'project-a', path: '/elsewhere/image.png', grantId: 'grant-1' });
+	assert.equal(opened.tab, 'file-1');
+	assert.equal(JSON.stringify(opened).includes('grant-1'), false);
+	assert.deepEqual(check.released, []);
+});
+
+// @covers mcp-workspace-view: A file that cannot load is not opened
+test('open_file that the server refuses asks the window nothing', async () => {
+	const check = openCheck(() => { throw new OpenFileRefusal('not_found', 'No readable file exists at that path.'); });
+	const fx = await fixture(check);
+	await rejects(fx.view.openFile({ path: '/missing.png' }, context(), new AbortController().signal), 'not_found');
+	assert.equal(fx.requests.length, 0);
+});
+
+// @covers mcp-workspace-view: Opening a file
+test('open_file with no window examines no path', async () => {
+	const check = openCheck(() => ({ path: 'README.md' }));
+	const fx = await fixture(check);
+	fx.setTarget(undefined);
+	await rejects(fx.view.openFile({ path: '/etc/hosts' }, context(), new AbortController().signal), 'renderer_unavailable');
+	assert.equal(check.asked.length, 0);
+});
+
+// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
+test('a grant issued for an open the window refuses is given back; one already held is kept', async () => {
+	for (const issued of [true, false]) {
+		const check = openCheck(() => ({ path: '/elsewhere/a.png', grantId: 'grant-1', issued }));
+		const fx = await fixture(check);
+		fx.setAnswer(() => ({ ok: false, error: { code: 'unavailable', message: 'That project is not open in this window.' } }));
+		await assert.rejects(fx.view.openFile({ path: '/elsewhere/a.png' }, context(), new AbortController().signal));
+		assert.deepEqual(check.released.map((entry) => entry.grantId), issued ? ['grant-1'] : []);
+	}
+});
+
+// @covers mcp-workspace-view: Opening a file
+test('a workspace-reach caller naming no project opens the file in the project its window shows', async () => {
+	const check = openCheck(() => ({ path: 'README.md' }));
+	const fx = await fixture(check);
+	fx.setAnswer((request) => ({ ok: true, result: { tab: 'file-1', layout: layoutFor(request.params.projectId ?? 'project-b') } }));
+	await fx.view.openFile({ path: 'README.md' }, automation(), new AbortController().signal);
+	assert.equal(check.asked[0].projectId, 'project-b');
+	assert.deepEqual(fx.requests.at(-1).params, { projectId: 'project-b', path: 'README.md' });
 });
 
 test('close_tab reports whether the tab closed', async () => {

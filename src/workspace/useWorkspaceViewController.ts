@@ -38,7 +38,10 @@ export type WorkspaceViewWorkspace = {
 	readonly isReady: () => boolean;
 	readonly activatePanel: (panelId: string) => void;
 	readonly activateTerminal: (panelId: string, sessionId: string) => void;
-	readonly openFileTab: (path: string) => Promise<string | undefined>;
+	readonly openFileTab: (
+		path: string,
+		options?: { readonly grantId?: string },
+	) => Promise<string | undefined>;
 	readonly requestClosePanel: (panelId: string) => Promise<void>;
 };
 
@@ -311,10 +314,18 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 			if (workspace === undefined)
 				throw new ViewRefusal('unavailable', 'That project is not open in this window.');
 			const path = typeof params.path === 'string' ? params.path : '';
-			const tab = await workspace.openFileTab(path);
+			// A grant is the server's: it checked the file and issued it for
+			// this window, read-only (ADR-0212).
+			const grantId = typeof params.grantId === 'string' ? params.grantId : undefined;
+			const tab = await workspace.openFileTab(
+				path,
+				grantId === undefined ? undefined : { grantId },
+			);
 			requireStillShown();
 			if (tab === undefined)
-				throw new ViewRefusal('bad_request', "That path is not inside the project's folder.");
+				throw grantId === undefined
+					? new ViewRefusal('bad_request', "That path is not inside the project's folder.")
+					: new ViewRefusal('unavailable', 'The file tab did not open.');
 			return { tab, layout: layoutOf(window, projectId, folderId) };
 		}
 		case 'openDesktop': {

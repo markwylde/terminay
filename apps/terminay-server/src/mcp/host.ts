@@ -613,6 +613,10 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			return createWorkspaceViewAdapter({
 				relay: workspaceView.relay,
 				targetFor: workspaceView.targetFor,
+				// The server checks the file and grants what lies outside the
+				// project (ADR-0212).
+				openFile: workspaceView.openFile,
+				releaseOpenFileGrant: workspaceView.releaseOpenFileGrant,
 				state: () => authority.workspace.state,
 				apply: (command, context) => applyMcpWorkspaceCommand(context, command),
 				projectHandles: mcpProjectHandles,
@@ -2348,6 +2352,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'close_workspace_window':
 				return { summary: 'close a window', details: [] };
+			case 'open_file':
+				// The approver sees which file will open, wherever it is.
+				return {
+					summary: 'open a file in a viewer tab',
+					details: [{ label: 'File', value: text(params.path), code: true }],
+				};
 			case 'call_connected_tool':
 				// One call asks twice: to run the tool, then to show its view.
 				return group === 'appWindows'
