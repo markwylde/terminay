@@ -188,21 +188,26 @@ export function terminalServiceReplaySource(
 				session.replayFrom,
 				session.outputPosition - sourceBytes,
 			);
-			const span = session.outputPosition - fromPosition;
-			if (span <= 0) return EMPTY_REPLAY;
+			const span = Math.max(0, session.outputPosition - fromPosition);
+			// Always read, even an empty span, so the terminal service checks
+			// the full identity on every request.
 			let { bytes } = service.readRetainedOutput(
 				{
 					serverId: target.serverId,
 					projectId: target.projectId,
 					sessionId: target.sessionId,
 				},
-				{ fromPosition, maxBytes: span },
+				{ fromPosition, maxBytes: Math.max(1, span) },
 			);
 			const cut = fromPosition > 0;
 			if (cut) bytes = bytes.subarray(safeStart(bytes));
 			if (bytes.byteLength === 0)
 				return cut ? { ...EMPTY_REPLAY, truncated: true } : EMPTY_REPLAY;
-			const replay = new TerminalReplayBuffer({ maxBytes: bytes.byteLength });
+			// Decoding can grow invalid bytes into U+FFFD (three bytes each),
+			// so the private buffer never trims before the limits are applied.
+			const replay = new TerminalReplayBuffer({
+				maxBytes: bytes.byteLength * 3,
+			});
 			replay.append(bytes);
 			const snapshot = replay.snapshot(limits);
 			return cut && !snapshot.truncated

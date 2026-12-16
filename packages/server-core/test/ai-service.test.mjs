@@ -506,9 +506,15 @@ test('AiService hands a metadata credential resolver to metadata generation only
           metadataSecret = await withCredential((secret) => Buffer.from(secret).toString())
           return 'Titled'
         },
+        listModels: async ({ withCredential }) => {
+          assert.equal(await withCredential((secret) => Buffer.from(secret).toString()), 'metadata-secret')
+          return [{ id: 'resolved-model' }]
+        },
       },
     },
   })
+  const discovered = await service.listModels('codex')
+  assert.deepEqual(discovered, [{ id: 'resolved-model', label: 'resolved-model' }])
   await service.generate({
     requestId: 'request-metadata-resolver',
     clientId: 'client-a',
@@ -540,6 +546,7 @@ function fakePty() {
         onData(listener) { dataListeners.add(listener); return () => dataListeners.delete(listener) },
         onExit() { return () => {} },
         emitData(text) { for (const listener of dataListeners) listener(new TextEncoder().encode(text)) },
+        emitBytes(bytes) { for (const listener of dataListeners) listener(bytes) },
       }
       processes.push(process)
       return process
@@ -604,4 +611,38 @@ test('a replay window cut inside full-screen output with no line feed keeps its 
   assert.match(snapshot.text, /ready/)
   assert.doesNotMatch(snapshot.text, /\[\d/)
   assert.equal(snapshot.truncated, true)
+})
+
+test('a replay window with no safe start, invalid bytes, or a small replay ring stays honest', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty, maxReplayBytes: 64 })
+  t.after(() => terminal.shutdown())
+  for (const sessionId of ['session-a', 'session-b', 'session-c', 'session-d'])
+    await terminal.createSession({ projectId: 'project-a', sessionId, cols: 80, rows: 24 })
+  const limits = { maxBytes: 1024, maxChars: 1024 }
+  // One long plain line cut mid-line: the text is kept and marked truncated.
+  for (let chunk = 0; chunk < 10; chunk += 1) pty.processes[0].emitData('x'.repeat(10))
+  const plain = await terminalServiceReplaySource(terminal, { sourceBytes: 40 }).read(target, limits)
+  assert.equal(plain.text, 'x'.repeat(40))
+  assert.equal(plain.truncated, true)
+  // The default source window is larger than this ring: the read stays within it.
+  const ring = await terminalServiceReplaySource(terminal).read(target, limits)
+  assert.ok(ring.text.length <= 64 && ring.text.length > 0)
+  assert.equal(ring.truncated, true)
+  // Invalid UTF-8 decodes larger than its bytes without cutting real text.
+  pty.processes[1].emitBytes(new Uint8Array([0x73, 0x74, 0x61, 0x72, 0x74, 0x20, 0xff, 0xfe, 0x20, 0x65, 0x6e, 0x64]))
+  const invalid = await terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-b' }, limits)
+  assert.match(invalid.text, /^start .*end$/)
+  assert.equal(invalid.truncated, false)
+  // Output whose retained bytes were all evicted gives empty, truncated context.
+  pty.processes[3].emitData('y'.repeat(100))
+  assert.deepEqual(
+    await terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-d' }, limits),
+    { text: '', bytes: 0, truncated: true },
+  )
+  // A quiet session is still read by full identity.
+  assert.throws(
+    () => terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-c', projectId: 'project-b' }, limits),
+    (error) => error?.code !== undefined,
+  )
 })

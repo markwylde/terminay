@@ -7,11 +7,13 @@ import {
 	TerminayAiClient,
 	TerminayClient,
 	TerminayClientFacade,
+	TerminayTerminalClient,
 	WebSocketByteTransport,
 	WorkspaceClient,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
 import {
+	removeRootAfter,
 	standaloneStartArgs,
 	startStandaloneServer,
 } from './fixtures/standalone-server.mjs';
@@ -43,6 +45,7 @@ test('the standalone server generates a tab title with a CLI provider from the t
 	skip: process.platform === 'win32' ? 'POSIX shell scripts' : false,
 }, async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-ai-metadata-'));
+	removeRootAfter(t, root);
 	const dataRoot = join(root, 'data');
 	await mkdir(dataRoot, { recursive: true });
 	const promptFile = join(root, 'codex-prompt.txt');
@@ -57,11 +60,7 @@ test('the standalone server generates a tab title with a CLI provider from the t
 	await chmod(codex, 0o755);
 	// The default terminal prints a marker and stays running.
 	const shell = join(root, 'shell.sh');
-	const readyFile = join(root, 'shell-ready');
-	await writeFile(
-		shell,
-		`#!/bin/sh\necho ${MARKER}\necho ready > "${readyFile}"\nexec sleep 600\n`,
-	);
+	await writeFile(shell, `#!/bin/sh\necho ${MARKER}\nexec sleep 600\n`);
 	await chmod(shell, 0o755);
 	await writeFile(
 		join(dataRoot, 'settings.v1.json'),
@@ -116,10 +115,16 @@ test('the standalone server generates a tab title with a CLI provider from the t
 			() =>
 				`a terminal panel in ${JSON.stringify(lastSnapshot).slice(0, 3000)}`,
 		);
-		// The shell has printed the marker once it writes its ready file.
+		// The server has read the marker line from the PTY once the session's
+		// output position has passed it.
+		const terminals = new TerminayTerminalClient(client);
 		await until(
-			() => readFile(readyFile, 'utf8').catch(() => undefined),
-			() => 'the terminal printed its marker',
+			async () =>
+				(await terminals.list(target.projectId)).sessions.find(
+					(session) => session.sessionId === target.sessionId,
+				)?.outputPosition >=
+				MARKER.length + 1,
+			() => 'the server read the terminal marker',
 		);
 		const ai = new TerminayAiClient(new TerminayClientFacade(client));
 		let result;
