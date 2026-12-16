@@ -129,9 +129,9 @@ async function pick(
 								);
 						}
 					}
-					if (record.type === 'attributes' && record.attributeName === 'aria-expanded')
+					if (record.type === 'attributes' && record.attributeName)
 						log.push(
-							`${Math.round(performance.now() - start)}ms aria-expanded=${(record.target as Element).getAttribute('aria-expanded')} ${describe(record.target)}`,
+							`${Math.round(performance.now() - start)}ms ${record.attributeName}=${(record.target as Element).getAttribute(record.attributeName)} ${describe(record.target)}`,
 						);
 				}
 			});
@@ -139,7 +139,7 @@ async function pick(
 				childList: true,
 				subtree: true,
 				attributes: true,
-				attributeFilter: ['aria-expanded'],
+				attributeFilter: ['aria-expanded', 'aria-disabled'],
 			});
 			const state = window as unknown as { __pickLog?: string[]; __pickObserver?: MutationObserver };
 			state.__pickObserver?.disconnect();
@@ -150,6 +150,9 @@ async function pick(
 	// Opened from the keyboard: a pointer press can land as the panel shifts
 	// under it (focus moves to the box on press, the click lands elsewhere),
 	// and these callers choose a value rather than test the pointer.
+	// A choice is off until its options arrive (the new-bot Agent choice waits
+	// for the server's agent list), and an off choice ignores the key.
+	await expect(box).not.toHaveAttribute('aria-disabled', 'true');
 	await box.focus();
 	await box.press('ArrowDown');
 	const list = scope.page().getByRole('listbox', { name: label, exact: true });
