@@ -1,7 +1,5 @@
 import type {
 	AppWindowCsp,
-	MAX_AGENT_WINDOW_HTML_BYTES as ServerMaxHtmlBytes,
-	MAX_APP_WINDOW_DATA_BYTES as ServerMaxDataBytes,
 	MAX_APP_WINDOW_TITLE_CHARS as ServerMaxTitleChars,
 } from '@terminay/server-core';
 import type { JsonValue } from '@terminay/protocol';
@@ -18,8 +16,12 @@ import type { ControlError, ControlRequestContext } from './controlEndpoint.js';
 // the dispatcher, free of server-core at runtime; `satisfies` pins the literal
 // to its source. The binding to the window store lives in appWindowAdapter.ts.
 export const MAX_WINDOW_TITLE_CHARS = 80 as const satisfies typeof ServerMaxTitleChars;
-export const MAX_WINDOW_HTML_BYTES = (512 * 1024) as 524288 satisfies typeof ServerMaxHtmlBytes;
-export const MAX_WINDOW_DATA_BYTES = (64 * 1024) as 65536 satisfies typeof ServerMaxDataBytes;
+/**
+ * A window's document and data have no size limit (ADR-0213). Content longer
+ * than this many UTF-16 code units travels from the adapter to the server as
+ * parts of at most this length, one control request each.
+ */
+export const MAX_WINDOW_CONTENT_PART_CHARS = 256 * 1024;
 
 /** A connected server's result larger than this is replaced by an error. */
 export const MAX_CONNECTED_TOOL_RESULT_BYTES = 1024 * 1024;
@@ -27,11 +29,21 @@ export const MCP_APP_RESOURCE_MIME_TYPE = 'text/html;profile=mcp-app';
 
 export interface ShowWindowParams {
 	readonly title: string;
-	readonly html: string;
+	/** The document, or `htmlUpload`: one of the two. */
+	readonly html?: string;
+	/** Parts of the document this terminal sent with `stage_window_content`. */
+	readonly htmlUpload?: string;
 	/** A JSON value the document reads as `window.terminay.data`. */
 	readonly data?: JsonValue;
+	/** Parts of the serialised data, sent as `htmlUpload` is. */
+	readonly dataUpload?: string;
 	/** Handle of an agent-authored window of this terminal to replace. */
 	readonly window?: string;
+}
+export interface StageWindowContentParams {
+	/** The upload to add to; absent to start one. */
+	readonly upload?: string;
+	readonly text: string;
 }
 export interface CloseWindowParams {
 	readonly window: string;
@@ -119,6 +131,16 @@ type Handler<P> = (
  * permission gate for its own group when it is called. */
 export interface AppWindowControlAdapter {
 	readonly showWindow: Handler<ShowWindowParams>;
+	/** Keep part of a large document or data for this terminal's next `show_window` (ADR-0213). */
+	readonly stageWindowContent?: Handler<StageWindowContentParams>;
+	/**
+	 * Keep the uploads a `show_window` request names from expiring while it is
+	 * dispatched, a wait on the user's approval included. Returns the release.
+	 */
+	readonly holdStagedContent?: (
+		params: Readonly<Record<string, unknown>>,
+		context: ControlRequestContext,
+	) => () => void;
 	readonly closeWindow: Handler<CloseWindowParams>;
 	readonly listWindows: (
 		context: ControlRequestContext,
@@ -164,34 +186,63 @@ export function parseShowWindow(
 		return badRequest(
 			`title must be at most ${MAX_WINDOW_TITLE_CHARS} characters`,
 		);
-	if (typeof params.html !== 'string' || params.html.length === 0)
+	if ((params.html === undefined) === (params.html_upload === undefined))
+		return badRequest('give exactly one of html and html_upload');
+	if (
+		params.html !== undefined &&
+		(typeof params.html !== 'string' || params.html.length === 0)
+	)
 		return badRequest('html must be a non-empty string');
+	if (params.html_upload !== undefined && !isHandle(params.html_upload))
+		return badRequest('html_upload must be an upload handle');
+	if (params.data !== undefined && params.data_upload !== undefined)
+		return badRequest('give at most one of data and data_upload');
+	if (params.data_upload !== undefined && !isHandle(params.data_upload))
+		return badRequest('data_upload must be an upload handle');
 	if (params.window !== undefined && !isHandle(params.window))
 		return badRequest('window must be a window handle');
-	if (params.data !== undefined && !fitsWindowData(params.data))
-		return badRequest(
-			`data must be a JSON value of at most ${MAX_WINDOW_DATA_BYTES / 1024} KiB`,
-		);
+	if (params.data !== undefined && !isJsonValue(params.data))
+		return badRequest('data must be a JSON value');
 	return {
 		title: params.title,
-		html: params.html,
+		...(params.html === undefined ? {} : { html: params.html as string }),
+		...(params.html_upload === undefined
+			? {}
+			: { htmlUpload: params.html_upload as string }),
 		...(params.data === undefined ? {} : { data: params.data as JsonValue }),
+		...(params.data_upload === undefined
+			? {}
+			: { dataUpload: params.data_upload as string }),
 		...(params.window === undefined ? {} : { window: params.window as string }),
 	};
 }
 
-/** Whether a value serialises to JSON within the window-data bound. */
-export function fitsWindowData(value: unknown): boolean {
-	let serialised: string | undefined;
+export function parseStageWindowContent(
+	params: Record<string, unknown>,
+): Parsed<StageWindowContentParams> {
+	if (params.upload !== undefined && !isHandle(params.upload))
+		return badRequest('upload must be an upload handle');
+	if (
+		typeof params.text !== 'string' ||
+		params.text.length === 0 ||
+		params.text.length > MAX_WINDOW_CONTENT_PART_CHARS
+	)
+		return badRequest(
+			`text must be 1 to ${MAX_WINDOW_CONTENT_PART_CHARS} characters`,
+		);
+	return {
+		text: params.text,
+		...(params.upload === undefined ? {} : { upload: params.upload as string }),
+	};
+}
+
+/** Whether a value serialises to JSON. Window data has no size limit (ADR-0213). */
+export function isJsonValue(value: unknown): boolean {
 	try {
-		serialised = JSON.stringify(value);
+		return JSON.stringify(value) !== undefined;
 	} catch {
 		return false;
 	}
-	return (
-		serialised !== undefined &&
-		Buffer.byteLength(serialised, 'utf8') <= MAX_WINDOW_DATA_BYTES
-	);
 }
 
 export function parseCloseWindow(

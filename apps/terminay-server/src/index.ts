@@ -29,6 +29,7 @@ export * from './mcp/terminalMetadataAdapter.js';
 export * from './mcp/automationTools.js';
 export * from './mcp/appWindowTools.js';
 export * from './mcp/appWindowAdapter.js';
+export * from './mcp/windowContentStaging.js';
 export * from './mcp/notificationTools.js';
 export * from './mcp/workspaceViewTools.js';
 export * from './mcp/workspaceViewAdapter.js';

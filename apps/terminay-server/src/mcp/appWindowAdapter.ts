@@ -16,6 +16,7 @@ import {
 	MCP_APP_RESOURCE_MIME_TYPE,
 } from './appWindowTools.js';
 import type { ControlRequestContext } from './controlEndpoint.js';
+import type { WindowContentStaging } from './windowContentStaging.js';
 
 /** The revision reported while no connected-server gateway is bound. */
 const NO_GATEWAY_REVISION = 'none';
@@ -38,15 +39,43 @@ export interface AppWindowControlAdapterOptions {
 	>;
 	/** Absent when no host binding for connected servers exists. */
 	readonly gateway?: ConnectedToolGateway;
+	/**
+	 * Where a large document's parts wait for `show_window` (ADR-0213). It must
+	 * outlive the adapter, which a host may make per request. Without it, only
+	 * inline documents are taken.
+	 */
+	readonly staging?: WindowContentStaging;
 }
 
 /** Bind the window tools to the server-owned window store and the gateway. */
 export function createAppWindowControlAdapter(
 	options: AppWindowControlAdapterOptions,
 ): AppWindowControlAdapter {
-	const { windows, gateway } = options;
+	const { windows, gateway, staging } = options;
+	const owner = (context: ControlRequestContext) => ({
+		terminalSessionId: context.terminalSessionId,
+		projectId: context.projectId,
+	});
 	return {
 		showWindow: (params, context) => {
+			// A large document or data arrived earlier, in parts, from this terminal.
+			const html =
+				params.htmlUpload === undefined
+					? params.html
+					: staging?.take(owner(context), params.htmlUpload);
+			if (html === undefined || html.length === 0)
+				return failure('not_found', 'The document this window was to show is no longer held. Show it again.');
+			let data = params.data;
+			if (params.dataUpload !== undefined) {
+				const text = staging?.take(owner(context), params.dataUpload);
+				if (text === undefined)
+					return failure('not_found', 'The data this window was to show is no longer held. Show it again.');
+				try {
+					data = JSON.parse(text) as JsonValue;
+				} catch {
+					return failure('bad_request', 'data must be a JSON value');
+				}
+			}
 			try {
 				const window =
 					params.window === undefined
@@ -55,13 +84,13 @@ export function createAppWindowControlAdapter(
 								projectId: context.projectId,
 								title: params.title,
 								source: { kind: 'agent' },
-								html: params.html,
-								...(params.data === undefined ? {} : { data: params.data }),
+								html,
+								...(data === undefined ? {} : { data }),
 							})
 						: windows.replace(context.terminalSessionId, params.window, {
 								title: params.title,
-								html: params.html,
-								...(params.data === undefined ? {} : { data: params.data }),
+								html,
+								...(data === undefined ? {} : { data }),
 							});
 				return {
 					window: window.id,
@@ -74,6 +103,24 @@ export function createAppWindowControlAdapter(
 				return windowFailure(error);
 			}
 		},
+		...(staging === undefined
+			? {}
+			: {
+					stageWindowContent: (params, context) => {
+						const staged = staging.append(owner(context), params.upload, params.text);
+						return (
+							staged ??
+							failure('not_found', 'This terminal has no upload with that handle.')
+						);
+					},
+					holdStagedContent: (params, context) =>
+						staging.hold(
+							owner(context),
+							[params.html_upload, params.data_upload].filter(
+								(upload): upload is string => typeof upload === 'string',
+							),
+						),
+				}),
 		closeWindow: (params, context) =>
 			windows.close(context.terminalSessionId, params.window)
 				? { window: params.window, closed: true }

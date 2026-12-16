@@ -3,13 +3,13 @@ import assert from "node:assert/strict"
 import {
   AppWindowService,
   DEFAULT_MCP_PERMISSIONS,
-  MAX_AGENT_WINDOW_HTML_BYTES,
   McpApprovalService,
 } from "@terminay/server-core"
 
 const {
   CONTROL_PERMISSION_GROUPS,
   MAX_CONNECTED_TOOL_RESULT_BYTES,
+  WindowContentStaging,
   createAppWindowControlAdapter,
   createMcpPermissionGate,
   createTerminalControlAdapter,
@@ -47,12 +47,12 @@ function fakeGateway(overrides = {}) {
   }
 }
 
-function setup({ policies = {}, gateway = fakeGateway(), withContext = true } = {}) {
+function setup({ policies = {}, gateway = fakeGateway(), withContext = true, staging = new WindowContentStaging() } = {}) {
   const windows = new AppWindowService({ isPresentationHolder: () => true })
   const approvals = new McpApprovalService({ policies: { ...DEFAULT_MCP_PERMISSIONS, ...policies } })
   const dispatch = createTerminalControlAdapter({
     adapter: {},
-    appWindows: createAppWindowControlAdapter({ windows, ...(gateway === null ? {} : { gateway }) }),
+    appWindows: createAppWindowControlAdapter({ windows, staging, ...(gateway === null ? {} : { gateway }) }),
     ...(withContext ? { takeModelContext: (ctx, maxBytes) => windows.takeModelContext(ctx.terminalSessionId, maxBytes) } : {}),
     permissions: createMcpPermissionGate({
       approvals,
@@ -60,7 +60,7 @@ function setup({ policies = {}, gateway = fakeGateway(), withContext = true } = 
     }),
   })
   const call = (op, params = {}, ctx = context()) => dispatch({ id: "r", version: 1, op, params }, ctx)
-  return { windows, approvals, gateway, call }
+  return { windows, approvals, gateway, staging, call }
 }
 
 test("the window tools and connected tools have their own permission groups", () => {
@@ -108,15 +108,14 @@ test("show_window keeps the data it was given with the document, and a replaceme
   assert.deepEqual((await content(first.window)).data, [1, 2])
   await call("show_window", { title: "Questions", html: "<p>3</p>", window: first.window })
   assert.equal("data" in (await content(first.window)), false)
-  const refused = await call("show_window", { title: "Big", html: "<p>x</p>", data: "d".repeat(64 * 1024) }).catch((error) => error)
-  assert.equal(windows.list("session-1").length, 1)
-  assert.ok(refused)
+  // Data has no size limit (ADR-0213).
+  const large = await call("show_window", { title: "Big", html: "<p>x</p>", window: first.window, data: "d".repeat(1024 * 1024) })
+  assert.equal(large.window, first.window)
+  assert.equal((await content(first.window)).data.length, 1024 * 1024)
 })
 
-test("an oversized document, a bad title, and a ninth window are refused without creating anything", async () => {
+test("a bad title and a ninth window are refused without creating anything", async () => {
   const { windows, call } = setup()
-  const tooLarge = await call("show_window", { title: "Big", html: "x".repeat(MAX_AGENT_WINDOW_HTML_BYTES + 1) })
-  assert.equal(tooLarge.error.code, "limit_exceeded")
   assert.equal((await call("show_window", { title: "", html: "<p>x</p>" })).error.code, "bad_request")
   assert.equal((await call("show_window", { title: "t".repeat(81), html: "<p>x</p>" })).error.code, "bad_request")
   assert.equal((await call("show_window", { title: "T" })).error.code, "bad_request")
@@ -333,4 +332,132 @@ test("context from many windows is kept whole or left out, and never exceeds wha
   // Every window's note reached the model, once.
   assert.equal(delivered, 8)
   assert.equal("modelContext" in (await call("list_windows")), false)
+})
+
+/** Stage `text` in parts as the stdio adapter does, answering the upload. */
+async function stage(call, text, ctx = context(), part = 256 * 1024) {
+  let upload
+  for (let start = 0; start < text.length; start += part) {
+    const result = await call("stage_window_content", { ...(upload === undefined ? {} : { upload }), text: text.slice(start, start + part) }, ctx)
+    assert.equal(result.ok, undefined, JSON.stringify(result))
+    upload = result.upload
+  }
+  return upload
+}
+
+// @covers mcp-server: show_window sends large content to the server in parts
+test("show_window opens a window from parts sent ahead of it, once, and returns at once", async () => {
+  const { windows, staging, call } = setup()
+  const html = `<pre>${"x".repeat(3 * 1024 * 1024)}</pre>`
+  const data = { rows: "d".repeat(400 * 1024) }
+  const htmlUpload = await stage(call, html)
+  const dataUpload = await stage(call, JSON.stringify(data))
+  assert.equal(staging.size, 2)
+  const shown = await call("show_window", { title: "Large", html_upload: htmlUpload, data_upload: dataUpload })
+  assert.match(shown.window, /^win_/)
+  assert.equal(staging.size, 0)
+  const response = await windows.operations().queries["app-windows.content"]({
+    envelope: { payload: { windowId: shown.window } },
+    body: new Uint8Array(),
+    context: { clientId: "client-1", connectionId: "connection-1", signal: new AbortController().signal },
+  })
+  const body = JSON.parse(new TextDecoder().decode(response.body))
+  assert.equal(body.html, html)
+  assert.deepEqual(body.data, data)
+  // An upload is used once.
+  const again = await call("show_window", { title: "Again", html_upload: htmlUpload })
+  assert.equal(again.error.code, "not_found")
+  assert.equal(windows.list("session-1").length, 1)
+})
+
+// @covers mcp-server: Parts of a window's content belong to one terminal
+test("another terminal or project can neither add to nor use a terminal's upload", async () => {
+  const { windows, staging, call } = setup()
+  const upload = await stage(call, "<p>mine</p>")
+  const other = context({ terminalSessionId: "session-2" })
+  const otherProject = context({ projectId: "project-b" })
+  assert.equal((await call("stage_window_content", { upload, text: "<p>theirs</p>" }, other)).error.code, "not_found")
+  assert.equal((await call("show_window", { title: "Theirs", html_upload: upload }, other)).error.code, "not_found")
+  assert.equal((await call("show_window", { title: "Theirs", html_upload: upload }, otherProject)).error.code, "not_found")
+  assert.equal(windows.list().length, 0)
+  assert.equal(staging.size, 1)
+  const mine = await call("show_window", { title: "Mine", html_upload: upload })
+  assert.match(mine.window, /^win_/)
+})
+
+test("stage_window_content and show_window refuse malformed uploads", async () => {
+  const { call } = setup()
+  assert.equal((await call("stage_window_content", { text: "" })).error.code, "bad_request")
+  assert.equal((await call("stage_window_content", { text: "x".repeat(256 * 1024 + 1) })).error.code, "bad_request")
+  assert.equal((await call("stage_window_content", { upload: "../x", text: "x" })).error.code, "bad_request")
+  assert.equal((await call("show_window", { title: "T", html: "<p>x</p>", html_upload: "upl_1" })).error.code, "bad_request")
+  assert.equal((await call("show_window", { title: "T", html: "<p>x</p>", data: 1, data_upload: "upl_1" })).error.code, "bad_request")
+  const notJson = await stage(call, "{not json")
+  assert.equal((await call("show_window", { title: "T", html: "<p>x</p>", data_upload: notJson })).error.code, "bad_request")
+})
+
+test("an upload no window uses is let go after a minute, and a terminal keeps a few at most", () => {
+  let now = 0
+  const staging = new WindowContentStaging({ now: () => now })
+  const owner = { terminalSessionId: "session-1", projectId: "project-a" }
+  const first = staging.append(owner, undefined, "a").upload
+  now = 59_000
+  assert.equal(staging.append(owner, first, "b").length, 2)
+  now = 118_000
+  assert.equal(staging.take(owner, first), "ab")
+  const idle = staging.append(owner, undefined, "x").upload
+  now += 60_000
+  assert.equal(staging.take(owner, idle), undefined)
+  const uploads = [1, 2, 3, 4, 5].map((n) => { now += 1; return staging.append(owner, undefined, String(n)).upload })
+  assert.equal(staging.size, 4)
+  assert.equal(staging.take(owner, uploads[0]), undefined)
+  assert.equal(staging.take(owner, uploads[4]), "5")
+  staging.clear()
+})
+
+// @covers mcp-permissions: Carrying a window's content in parts never asks
+test("parts never ask: Ask and Allow take them without a prompt, and Never allow refuses them", async () => {
+  for (const policy of ["ask", "allow"]) {
+    const { approvals, staging, call } = setup({ policies: { appWindows: policy } })
+    const result = await call("stage_window_content", { text: "<p>x</p>" })
+    assert.match(result.upload, /^upl_/, policy)
+    assert.equal(approvals.list().length, 0, policy)
+    assert.equal(staging.size, 1)
+  }
+  const { staging, call } = setup({ policies: { appWindows: "deny" } })
+  assert.equal((await call("stage_window_content", { text: "<p>x</p>" })).error.code, "permission_denied")
+  assert.equal(staging.size, 0)
+})
+
+test("the parts a show_window names are kept while it waits on the user's approval", async () => {
+  let now = 0
+  const staging = new WindowContentStaging({ now: () => now })
+  const { approvals, windows, call } = setup({ policies: { appWindows: "ask" }, staging })
+  const upload = await stage(call, "<p>held</p>")
+  const showing = call("show_window", { title: "Held", html_upload: upload })
+  // The user takes longer than a minute to answer.
+  let pending
+  for (let attempt = 0; attempt < 50 && pending === undefined; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    pending = approvals.list()[0]
+  }
+  assert.ok(pending, "an approval is asked for")
+  now += 5 * 60_000
+  // Another request meanwhile sweeps what has expired.
+  await call("stage_window_content", { text: "<p>other</p>" })
+  assert.equal(approvals.decide(pending.id, "once"), true)
+  const shown = await showing
+  assert.match(shown.window, /^win_/, JSON.stringify(shown))
+  assert.equal(windows.list("session-1").length, 1)
+})
+
+test("the adapter's parts do not use up a view's context", async () => {
+  const { windows, call } = setup()
+  const shown = await call("show_window", { title: "Picker", html: "<p>x</p>" })
+  const { commands } = windows.operations()
+  await commands["app-windows.context"]({ envelope: { payload: { windowId: shown.window, text: "selection: blue" } }, context: { signal: new AbortController().signal } })
+  const staged = await call("stage_window_content", { text: "<p>x</p>" })
+  assert.equal("modelContext" in staged, false)
+  const next = await call("list_windows")
+  assert.equal(next.modelContext, 'Context from the open window "Picker":\nselection: blue')
 })

@@ -18,6 +18,7 @@ const mcpEntry = join(fileURLToPath(new URL('../', import.meta.url)), 'dist', 'm
 // call returns its handle as soon as the window exists.
 // @covers mcp-server: show_window sends large content to the server in parts
 // @covers mcp-server: show_window loads a document of any size from a file and carries data
+// @covers mcp-server: App window tools take content of any size
 test('show_window opens a window for a document and data far over the old caps', {
 	skip: process.platform === 'win32',
 }, async (t) => {
@@ -33,12 +34,16 @@ test('show_window opens a window for a document and data far over the old caps',
 		const image = randomBytes(2.2 * 1024 * 1024).toString('base64');
 		const page = join(root, 'image.html');
 		await writeFile(page, `<!doctype html><img alt="generated" src="data:image/png;base64,${image}">`);
+		// No client is connected to this server: the call answers once the
+		// window exists, never waiting for anyone to load it.
+		const started = performance.now();
 		const shown = await client.callTool({
 			name: 'show_window',
 			arguments: { title: 'Generated image', html_file: page },
 		});
 		assert.notEqual(shown.isError, true, firstText(shown).slice(0, 300));
 		assert.match(result(shown).window, /^win_/);
+		assert.ok(performance.now() - started < 30_000);
 	});
 
 	await t.test('data over 64 KiB', async () => {

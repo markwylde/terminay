@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { APP_WINDOW_EVENTS, APP_WINDOW_OPERATIONS, APP_WINDOWS_CAPABILITY, AppWindowClient } from "../dist/index.js";
+import { APP_WINDOW_EVENTS, APP_WINDOW_OPERATIONS, APP_WINDOWS_CAPABILITY, AppWindowClient, MAX_APP_WINDOW_CONTENT_PART_BYTES } from "../dist/index.js";
 
 const window = (overrides = {}) => ({
   id: "win_1",
@@ -89,7 +89,8 @@ test("content decodes the document from the body and carries the tool data", asy
     const withData = transport({ [APP_WINDOW_OPERATIONS.content]: { result: { window: window() }, body: new TextEncoder().encode(JSON.stringify({ html: "<p>q</p>", data })) } });
     assert.deepEqual((await new AppWindowClient(withData).content("win_1")).data, data);
   }
-  assert.deepEqual(fake.calls, [["queryWithBody", APP_WINDOW_OPERATIONS.content, { windowId: "win_1" }]]);
+  // A server that answers a ranged read with the whole content is read as it is.
+  assert.deepEqual(fake.calls, [["queryWithBody", APP_WINDOW_OPERATIONS.content, { windowId: "win_1", offset: 0, length: MAX_APP_WINDOW_CONTENT_PART_BYTES }]]);
   // A body that is not the expected document is refused, not rendered.
   for (const body of ["<h1>raw html</h1>", JSON.stringify({ tool: {} }), JSON.stringify({ html: 7 })]) {
     const bad = transport({ [APP_WINDOW_OPERATIONS.content]: { result: { window: window() }, body: new TextEncoder().encode(body) } });
@@ -219,4 +220,99 @@ test("a message with attachments is begun, sent in acknowledged parts, and finis
   await assert.rejects(client.sendMessageWithAttachments("win_1", "hi", [{ name: "a", size: -1 }], read), TypeError);
   await assert.rejects(new AppWindowClient({ command: fake.command }).sendMessageWithAttachments("win_1", "hi", files, read), /unavailable/);
   assert.equal(calls.length, 0);
+});
+
+/** A server holding one window's content and answering ranged reads of it, as the real one does. */
+function rangedServer(document, { revision = 1, change } = {}) {
+  let bytes = new TextEncoder().encode(JSON.stringify(document));
+  let current = revision;
+  const reads = [];
+  const fake = transport();
+  fake.queryWithBody = async (operation, payload, options) => {
+    reads.push(payload);
+    options?.signal?.throwIfAborted();
+    change?.(reads.length, (next) => { bytes = new TextEncoder().encode(JSON.stringify(next)); current += 1; });
+    if (payload.revision !== undefined && payload.revision !== current) throw Object.assign(new Error("the window content has changed"), { code: "conflict" });
+    const end = Math.min(payload.offset + payload.length, bytes.byteLength);
+    return { result: { window: window({ contentRevision: current }), total: bytes.byteLength, revision: current }, body: bytes.slice(payload.offset, end) };
+  };
+  return { fake, reads };
+}
+
+// @covers terminal-app-windows: Window content is streamed to the view in parts
+test("load reads a large window in parts of one revision, one at a time, reporting progress", async () => {
+  const html = `<img src="data:image/png;base64,${"A".repeat(3 * 1024 * 1024)}">`;
+  const { fake, reads } = rangedServer({ html, data: { rows: [1, 2, 3] } });
+  const progress = [];
+  const content = await new AppWindowClient(fake).load("win_1", { onProgress: (received, total) => progress.push([received, total]) });
+  assert.equal(content.html, html);
+  assert.deepEqual(content.data, { rows: [1, 2, 3] });
+  assert.ok(reads.length > 12);
+  assert.deepEqual(reads[0], { windowId: "win_1", offset: 0, length: MAX_APP_WINDOW_CONTENT_PART_BYTES });
+  assert.ok(reads.slice(1).every((read, index) => read.revision === 1 && read.offset === (index + 1) * MAX_APP_WINDOW_CONTENT_PART_BYTES));
+  const total = progress.at(-1)[1];
+  assert.deepEqual(progress.at(-1), [total, total]);
+  assert.ok(progress.every(([received], index) => index === 0 || received > progress[index - 1][0]));
+});
+
+// @covers terminal-app-windows: A loading window shows its progress and can be stopped
+test("an aborted load requests no further part", async () => {
+  const stop = new AbortController();
+  const { fake, reads } = rangedServer({ html: "x".repeat(2 * 1024 * 1024) });
+  const loading = new AppWindowClient(fake).load("win_1", { signal: stop.signal, onProgress: (received) => { if (received >= 2 * MAX_APP_WINDOW_CONTENT_PART_BYTES) stop.abort(); } });
+  await assert.rejects(loading, (error) => error.name === "AbortError");
+  assert.equal(reads.length, 2);
+});
+
+test("a window that changes during a load is loaded again from the start, and a window that keeps changing fails", async () => {
+  const { fake, reads } = rangedServer({ html: "a".repeat(600 * 1024) }, { change: (count, replace) => { if (count === 2) replace({ html: "b".repeat(600 * 1024) }); } });
+  const content = await new AppWindowClient(fake).load("win_1");
+  assert.equal(content.html, "b".repeat(600 * 1024));
+  assert.equal(reads.filter((read) => read.offset === 0).length, 2);
+
+  let n = 0;
+  const restless = rangedServer({ html: "a".repeat(600 * 1024) }, { change: (count, replace) => { if (count % 2 === 0) replace({ html: String(n++).repeat(600 * 1024) }); } });
+  await assert.rejects(new AppWindowClient(restless.fake).load("win_1"), (error) => error.code === "conflict");
+  assert.equal(restless.reads.filter((read) => read.offset === 0).length, 4);
+});
+
+test("a part that is short, overruns, or belongs to another revision is refused", async () => {
+  const cases = [
+    (body) => body.slice(0, 10),
+    (body, payload) => (payload.offset === 0 ? body : new Uint8Array()),
+    (body, payload) => (payload.offset === 0 ? body : new Uint8Array(body.byteLength + 1)),
+  ];
+  for (const corrupt of cases) {
+    const { fake } = rangedServer({ html: "x".repeat(600 * 1024) });
+    const real = fake.queryWithBody;
+    fake.queryWithBody = async (operation, payload, options) => {
+      const answer = await real(operation, payload, options);
+      return { ...answer, body: corrupt(answer.body, payload) };
+    };
+    await assert.rejects(new AppWindowClient(fake).load("win_1"), TypeError);
+  }
+  const { fake } = rangedServer({ html: "x".repeat(600 * 1024) });
+  const real = fake.queryWithBody;
+  fake.queryWithBody = async (operation, payload, options) => {
+    const answer = await real(operation, payload, options);
+    return payload.offset === 0 ? answer : { ...answer, result: { ...answer.result, revision: 7 } };
+  };
+  await assert.rejects(new AppWindowClient(fake).load("win_1"), TypeError);
+});
+
+// @covers terminal-app-windows: A mirror reads a window's policy without its document
+test("policy reads only the window's policy, from a server with ranged reads or without", async () => {
+  const csp = { connectDomains: ["https://api.example"] };
+  const { fake, reads } = rangedServer({ html: "x".repeat(2 * 1024 * 1024) });
+  const real = fake.queryWithBody;
+  fake.queryWithBody = async (operation, payload, options) => {
+    const answer = await real(operation, payload, options);
+    return { ...answer, result: { ...answer.result, csp } };
+  };
+  const policy = await new AppWindowClient(fake).policy("win_1");
+  assert.deepEqual(policy.csp, csp);
+  assert.deepEqual(reads, [{ windowId: "win_1", offset: 0, length: 0 }]);
+  // An older server ignores the range and sends everything; the body is not read.
+  const older = transport({ [APP_WINDOW_OPERATIONS.content]: { result: { window: window(), csp }, body: new TextEncoder().encode("not json") } });
+  assert.deepEqual((await new AppWindowClient(older).policy("win_1")).csp, csp);
 });

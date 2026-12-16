@@ -5,8 +5,7 @@ import {
   APP_WINDOW_OPERATIONS,
   AppWindowError,
   AppWindowService,
-  MAX_AGENT_WINDOW_HTML_BYTES,
-  MAX_APP_WINDOW_DATA_BYTES,
+  MAX_APP_WINDOW_CONTENT_PART_BYTES,
   MAX_APP_WINDOW_TEXT_BYTES,
   MAX_MCP_APP_RESOURCE_BYTES,
 } from "../dist/index.js";
@@ -80,18 +79,21 @@ test("a ninth window is refused and the eight are unchanged", () => {
   assert.equal(windows.open(agentWindow({ terminalSessionId: "session-2" })).state, "open");
 });
 
-test("documents and titles are bounded by source", () => {
+// @covers mcp-server: App window tools take content of any size
+test("an agent's document has no size limit; a connected server's resource and every title are bounded", () => {
   const { windows } = service();
-  assert.throws(() => windows.open(agentWindow({ html: "x".repeat(MAX_AGENT_WINDOW_HTML_BYTES + 1) })), (error) => error.code === "window_too_large");
-  // Multi-byte text is counted in bytes, not characters.
-  assert.throws(() => windows.open(agentWindow({ html: "é".repeat(MAX_AGENT_WINDOW_HTML_BYTES / 2 + 1) })), (error) => error.code === "window_too_large");
+  // The 2.2 MB image page of #1290, and more.
+  assert.equal(windows.open(agentWindow({ html: "x".repeat(3 * 1024 * 1024) })).state, "open");
+  assert.equal(windows.open(agentWindow({ html: "é".repeat(1024 * 1024) })).state, "open");
   assert.throws(() => windows.open(agentWindow({ title: "t".repeat(81) })), (error) => error.code === "window_invalid");
   assert.throws(() => windows.open(agentWindow({ title: "   " })), (error) => error.code === "window_invalid");
   assert.throws(() => windows.open(agentWindow({ html: "" })), (error) => error.code === "window_invalid");
   const app = { kind: "mcp-app", server: "diagrams", tool: "draw", resourceUri: "ui://diagrams/draw" };
-  assert.equal(windows.open(agentWindow({ source: app, html: "x".repeat(MAX_AGENT_WINDOW_HTML_BYTES + 1) })).state, "open");
+  assert.equal(windows.open(agentWindow({ source: app, html: "x".repeat(1024 * 1024) })).state, "open");
+  // Multi-byte text is counted in bytes, not characters.
+  assert.throws(() => windows.open(agentWindow({ source: app, html: "é".repeat(MAX_MCP_APP_RESOURCE_BYTES / 2 + 1) })), (error) => error.code === "window_too_large");
   assert.throws(() => windows.open(agentWindow({ source: app, html: "x".repeat(MAX_MCP_APP_RESOURCE_BYTES + 1) })), (error) => error.code === "window_too_large");
-  assert.equal(windows.list().length, 1);
+  assert.equal(windows.list().length, 3);
 });
 
 // @covers terminal-app-windows: Windows belong to one terminal session
@@ -121,7 +123,7 @@ test("replace updates an agent window in place and restores it; an MCP App windo
 });
 
 // @covers terminal-app-windows: Window data
-test("a window keeps the data it was shown with; replacing the content replaces or clears it, and it is bounded", async () => {
+test("a window keeps the data it was shown with, of any size; replacing the content replaces or clears it", async () => {
   const { windows } = service();
   const { queries } = windows.operations();
   const data = async (id) => bodyOf(await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: id })));
@@ -137,11 +139,101 @@ test("a window keeps the data it was shown with; replacing the content replaces 
   assert.equal("data" in (await data(shown.id)), false);
   const plain = windows.open(agentWindow());
   assert.equal("data" in (await data(plain.id)), false);
-  const before = windows.list().length;
-  assert.throws(() => windows.open(agentWindow({ data: "d".repeat(MAX_APP_WINDOW_DATA_BYTES) })), (error) => error.code === "window_too_large");
-  assert.throws(() => windows.replace("session-1", shown.id, { title: "Hello", html: "<p>x</p>", data: "é".repeat(MAX_APP_WINDOW_DATA_BYTES / 2) }), (error) => error.code === "window_too_large");
-  assert.equal(windows.list().length, before);
-  windows.open(agentWindow({ data: "d".repeat(MAX_APP_WINDOW_DATA_BYTES - 2) }));
+  // Large data is kept whole.
+  const rows = { rows: "d".repeat(256 * 1024) };
+  const large = windows.open(agentWindow({ data: rows }));
+  assert.deepEqual((await data(large.id)).data, rows);
+  windows.replace("session-1", shown.id, { title: "Hello", html: "<p>x</p>", data: { more: "é".repeat(128 * 1024) } });
+  assert.equal((await data(shown.id)).data.more.length, 128 * 1024);
+});
+
+/** Read a window's content in parts, as a client does. */
+async function readInParts(queries, windowId, clientId) {
+  const parts = [];
+  let offset = 0;
+  let total;
+  let revision;
+  do {
+    const response = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId, offset, length: MAX_APP_WINDOW_CONTENT_PART_BYTES, ...(revision === undefined ? {} : { revision }) }, clientId));
+    total = response.result.total;
+    revision = response.result.revision;
+    assert.ok(response.body.byteLength <= MAX_APP_WINDOW_CONTENT_PART_BYTES);
+    parts.push(response.body);
+    offset += response.body.byteLength;
+  } while (offset < total);
+  return { parts, total, revision, body: Buffer.concat(parts) };
+}
+
+// @covers terminal-app-windows: Window content is streamed to the view in parts
+test("a window's content is read in ranged parts of one revision, each at most 256 KiB", async () => {
+  const { windows } = service();
+  const { queries } = windows.operations();
+  const image = "A".repeat(3 * 1024 * 1024);
+  const shown = windows.open(agentWindow({ html: `<img src="data:image/png;base64,${image}">`, data: { caption: "é".repeat(1000) } }));
+  const read = await readInParts(queries, shown.id);
+  assert.ok(read.parts.length > 12);
+  assert.equal(read.revision, shown.contentRevision);
+  const whole = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: shown.id }));
+  assert.equal(read.total, whole.body.byteLength);
+  assert.deepEqual(read.body, Buffer.from(whole.body));
+  assert.equal(JSON.parse(read.body.toString("utf8")).html.length, image.length + 34);
+  assert.equal("total" in whole.result, false);
+});
+
+test("a ranged read names its revision, and a changed window answers conflict", async () => {
+  const { windows } = service();
+  const { queries } = windows.operations();
+  const read = (payload) => queries[APP_WINDOW_OPERATIONS.content](command({ windowId: shown.id, ...payload }));
+  const shown = windows.open(agentWindow({ html: "x".repeat(600 * 1024) }));
+  const first = await read({ offset: 0, length: 1024, revision: shown.contentRevision });
+  windows.replace("session-1", shown.id, { title: "Hello", html: "y".repeat(600 * 1024) });
+  await rejectsWith(read({ offset: 1024, length: 1024, revision: first.result.revision }), "conflict");
+  // The new revision's bytes are what is read now.
+  const next = await read({ offset: 0, length: 16 });
+  assert.equal(next.result.revision, first.result.revision + 1);
+  assert.match(new TextDecoder().decode(next.body), /yyy/);
+  // An MCP App's tool result and cancellation change the content too.
+  const app = windows.open(agentWindow({ source: { kind: "mcp-app", server: "d", tool: "t", resourceUri: "ui://d" } }));
+  const before = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: app.id, offset: 0, length: 1024 }));
+  windows.setToolResult(app.id, { content: [{ type: "text", text: "done" }] });
+  const after = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: app.id, offset: 0, length: 1024 }));
+  assert.equal(after.result.revision, before.result.revision + 1);
+  assert.match(new TextDecoder().decode(after.body), /toolResult/);
+  windows.setToolCancelled(app.id, "stopped");
+  const cancelled = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: app.id, offset: 0, length: 1024 }));
+  assert.match(new TextDecoder().decode(cancelled.body), /toolCancelled/);
+});
+
+// @covers terminal-app-windows: A mirror reads a window's policy without its document
+test("a zero-length ranged read gives the policy and size and none of the content", async () => {
+  const { windows } = service();
+  const { queries } = windows.operations();
+  const shown = windows.open(agentWindow({ html: "x".repeat(2 * 1024 * 1024), csp: { connectDomains: ["https://api.example"] } }));
+  const policy = await queries[APP_WINDOW_OPERATIONS.content](command({ windowId: shown.id, offset: 0, length: 0 }));
+  assert.equal(policy.body.byteLength, 0);
+  assert.deepEqual(policy.result.csp, { connectDomains: ["https://api.example"] });
+  assert.ok(policy.result.total > 2 * 1024 * 1024);
+});
+
+test("a ranged read outside its bounds is refused", async () => {
+  const { windows } = service();
+  const { queries } = windows.operations();
+  const shown = windows.open(agentWindow());
+  const read = (payload) => queries[APP_WINDOW_OPERATIONS.content](command({ windowId: shown.id, ...payload }));
+  for (const payload of [
+    { offset: -1, length: 10 },
+    { offset: 1.5, length: 10 },
+    { offset: 0, length: -1 },
+    { offset: 0 },
+    { offset: 0, length: MAX_APP_WINDOW_CONTENT_PART_BYTES + 1 },
+    { offset: 0, length: 10, revision: "1" },
+    { offset: 10_000, length: 10 },
+  ])
+    await rejectsWith(read(payload), "validation");
+  // The last part ends at the end of the content.
+  const total = (await read({ offset: 0, length: 0 })).result.total;
+  assert.equal((await read({ offset: total - 3, length: 100 })).body.byteLength, 3);
+  assert.equal((await read({ offset: total, length: 100 })).body.byteLength, 0);
 });
 
 // @covers terminal-app-windows: Windows belong to one terminal session
