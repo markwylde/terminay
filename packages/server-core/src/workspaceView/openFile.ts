@@ -36,8 +36,6 @@ export interface OpenFileTarget {
 	 * project's root, the canonical one for a file read through a grant. */
 	readonly path: string;
 	readonly grantId?: string;
-	/** Whether the grant was issued for this call, not already held. */
-	readonly issued?: boolean;
 }
 
 export interface ResolveOpenFileOptions {
@@ -52,7 +50,7 @@ export interface ResolveOpenFileOptions {
 	readonly ownerCanWrite: boolean;
 	/** The caller's session key: a terminal, a chat or a bot. */
 	readonly sessionId: string;
-	readonly grants?: Pick<TerminalPathGrantRegistry, 'issue' | 'find'>;
+	readonly grants?: Pick<TerminalPathGrantRegistry, 'issue'>;
 	readonly home?: string;
 	readonly platform?: NodeJS.Platform;
 	readonly fs?: SelectedPathFilesystem;
@@ -95,25 +93,26 @@ export async function resolveOpenFile(
 
 	const canonicalRoot =
 		root === null ? null : await fs.realpath(root).catch(() => null);
-	if (canonicalRoot !== null && isInside(path, canonicalRoot, canonical))
-		// The agent's own form of the path, which the window compares with the
-		// root as it knows it.
-		return { path: path.isAbsolute(requested) ? requested : expanded };
+	if (
+		root !== null &&
+		canonicalRoot !== null &&
+		isInside(path, canonicalRoot, canonical)
+	)
+		// The file under the root as the window records it, so a symlinked or
+		// aliased root (`/var` and `/private/var`) still places it, and a
+		// relative path never means a file under another folder's root.
+		return { path: path.join(root, path.relative(canonicalRoot, canonical)) };
 
 	if (options.grants === undefined) throw notFound();
 	if (!options.ownerCanWrite)
 		throw new OpenFileRefusal('out_of_scope', OPEN_FILE_NEEDS_WRITE);
-	const request = {
+	const grant = options.grants.issue({
 		projectId: options.projectId,
 		owner: options.owner,
 		canonicalPath: canonical,
-	};
-	const held = options.grants.find(request);
-	const grant = options.grants.issue({
-		...request,
 		sessionId: options.sessionId,
 	});
-	return { path: canonical, grantId: grant.grantId, issued: held === undefined };
+	return { path: canonical, grantId: grant.grantId };
 }
 
 function expandHome(

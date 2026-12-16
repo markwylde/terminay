@@ -616,7 +616,6 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				// The server checks the file and grants what lies outside the
 				// project (ADR-0212).
 				openFile: workspaceView.openFile,
-				releaseOpenFileGrant: workspaceView.releaseOpenFileGrant,
 				state: () => authority.workspace.state,
 				apply: (command, context) => applyMcpWorkspaceCommand(context, command),
 				projectHandles: mcpProjectHandles,

@@ -62,7 +62,22 @@ test('a file inside the root opens as a project file, by absolute or relative pa
 	t.after(fx.cleanup);
 	const absolute = join(fx.root, 'docs', 'notes.md');
 	assert.deepEqual(await fx.open(absolute), { path: absolute });
-	assert.deepEqual(await fx.open('docs/notes.md'), { path: 'docs/notes.md' });
+	// A relative path is sent as the file under the root, never as a path the
+	// window might join to another folder's root.
+	assert.deepEqual(await fx.open('docs/notes.md'), { path: absolute });
+	assert.equal(fx.grants.size, 0);
+});
+
+// @covers mcp-workspace-view: Opening a file
+test('a file inside a root recorded through a symlink is sent under the root as recorded', async (t) => {
+	const fx = await fixture();
+	t.after(fx.cleanup);
+	const alias = join(fx.base, 'alias');
+	await symlink(fx.root, alias);
+	// The agent names the canonical path; the window knows the root as `alias`.
+	assert.deepEqual(await fx.open(join(fx.root, 'docs', 'notes.md'), { projectRoot: alias }), {
+		path: join(alias, 'docs', 'notes.md'),
+	});
 	assert.equal(fx.grants.size, 0);
 });
 
@@ -74,14 +89,13 @@ test('a file outside the root, or in a project with no root, opens through a gra
 	const opened = await fx.open(image);
 	assert.equal(opened.path, image);
 	assert.equal(typeof opened.grantId, 'string');
-	assert.equal(opened.issued, true);
 	const authorized = await fx.grants.authorize({ projectId: 'project-a', grantId: opened.grantId, owner: OWNER, path: 'image.png' });
 	assert.equal(authorized.grant.canonicalPath, image);
 
 	// The same file again is the grant already held, not a new one.
 	const again = await fx.open(image);
 	assert.equal(again.grantId, opened.grantId);
-	assert.equal(again.issued, false);
+	assert.equal(fx.grants.size, 1);
 
 	const rootless = await fx.open(image, { projectRoot: null });
 	assert.equal(rootless.grantId, opened.grantId);
@@ -108,7 +122,7 @@ test('a read-only window is refused a grant, but still opens a project file', as
 		message: OPEN_FILE_NEEDS_WRITE,
 	});
 	assert.equal(fx.grants.size, 0);
-	assert.deepEqual(await fx.open('docs/notes.md', { ownerCanWrite: false }), { path: 'docs/notes.md' });
+	assert.deepEqual(await fx.open('docs/notes.md', { ownerCanWrite: false }), { path: join(fx.root, 'docs', 'notes.md') });
 });
 
 // @covers mcp-workspace-view: A file that cannot load is not opened
@@ -133,16 +147,6 @@ test('every file that cannot load is the same not_found, and issues nothing', as
 	for (const [name, path, extra] of cases)
 		assert.deepEqual(await refusal(fx.open(path, extra)), { code: 'not_found', message: OPEN_FILE_NOT_FOUND }, name);
 	assert.equal(fx.grants.size, 0);
-});
-
-test('the grant registry finds a held grant without issuing one', () => {
-	const grants = new TerminalPathGrantRegistry({ serverId: 'server-a' });
-	const request = { projectId: 'project-a', owner: OWNER, canonicalPath: '/tmp/x.png' };
-	assert.equal(grants.find(request), undefined);
-	const grant = grants.issue({ ...request, sessionId: 's' });
-	assert.equal(grants.find(request), grant);
-	assert.equal(grants.find({ ...request, owner: { ...OWNER, connectionId: 'other' } }), undefined);
-	assert.equal(grants.size, 1);
 });
 
 test('the view relay knows which attached windows hold write scope', () => {

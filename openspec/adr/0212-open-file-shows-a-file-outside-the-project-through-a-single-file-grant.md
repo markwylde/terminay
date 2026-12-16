@@ -14,7 +14,7 @@ ADR-0160 lets the viewer read one file outside the project through a read-only, 
 
 1. **The server checks the file before any tab opens.** After the agent's window and the project the tab will open in are known, the server resolves the agent's path (absolute, `~`-relative, or relative to the project root) and requires a readable regular file. Anything else fails `not_found`, opens nothing, and does not say whether the file was missing or unreadable. No path is examined before a window is found.
 2. **`open_file` is a second issuer of ADR-0160's grant.** A file whose canonical path is outside the project's canonical root opens through a grant issued to the window's connection, which must hold `write` scope. A file inside the root opens as a project file.
-3. **The grant goes to the window, never to the agent.** The tool result carries the tab and layout only. A grant issued for a call that then fails is released.
+3. **The grant goes to the window, never to the agent.** The grant and the open go to the one window chosen for the call, never to a window bound to another project. The tool result carries the tab and layout only. A failed call does not release its grant, because the window may already hold it in a tab; it ends as every grant does.
 4. **A grant issued for a chat or a bot lasts as long as its tab, connection and project**, as any grant does; it is not tied to the chat or execution.
 
 ADR-0160's grant contract — one canonical file, read-only, bound to server, project, client and connection, re-checked on every read, refused by every operation not on its allow-list — is unchanged.

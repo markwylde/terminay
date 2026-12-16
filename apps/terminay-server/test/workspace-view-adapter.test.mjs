@@ -103,7 +103,6 @@ async function fixture(options = {}) {
 		projectHandles,
 		...('desktop' in options ? { desktop: options.desktop } : {}),
 		...('openFile' in options ? { openFile: options.openFile } : {}),
-		...('releaseOpenFileGrant' in options ? { releaseOpenFileGrant: options.releaseOpenFileGrant } : {}),
 	});
 	return {
 		repository,
@@ -336,15 +335,12 @@ test('open_file sends the path and returns the tab, never content', async () => 
 /** A server-side open check that answers as told and records what it was asked. */
 function openCheck(answer) {
 	const asked = [];
-	const released = [];
 	return {
 		asked,
-		released,
 		openFile: async (request) => {
 			asked.push(request);
 			return answer(request);
 		},
-		releaseOpenFileGrant: (request) => released.push(request),
 	};
 }
 
@@ -363,7 +359,6 @@ test('open_file relays a grant for a file outside the project to the window, nev
 	assert.deepEqual(fx.requests.at(-1).params, { projectId: 'project-a', path: '/elsewhere/image.png', grantId: 'grant-1' });
 	assert.equal(opened.tab, 'file-1');
 	assert.equal(JSON.stringify(opened).includes('grant-1'), false);
-	assert.deepEqual(check.released, []);
 });
 
 // @covers mcp-workspace-view: A file that cannot load is not opened
@@ -383,17 +378,6 @@ test('open_file with no window examines no path', async () => {
 	assert.equal(check.asked.length, 0);
 });
 
-// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
-test('a grant issued for an open the window refuses is given back; one already held is kept', async () => {
-	for (const issued of [true, false]) {
-		const check = openCheck(() => ({ path: '/elsewhere/a.png', grantId: 'grant-1', issued }));
-		const fx = await fixture(check);
-		fx.setAnswer(() => ({ ok: false, error: { code: 'unavailable', message: 'That project is not open in this window.' } }));
-		await assert.rejects(fx.view.openFile({ path: '/elsewhere/a.png' }, context(), new AbortController().signal));
-		assert.deepEqual(check.released.map((entry) => entry.grantId), issued ? ['grant-1'] : []);
-	}
-});
-
 // @covers mcp-workspace-view: Opening a file
 test('a workspace-reach caller naming no project opens the file in the project its window shows', async () => {
 	const check = openCheck(() => ({ path: 'README.md' }));
@@ -401,6 +385,9 @@ test('a workspace-reach caller naming no project opens the file in the project i
 	fx.setAnswer((request) => ({ ok: true, result: { tab: 'file-1', layout: layoutFor(request.params.projectId ?? 'project-b') } }));
 	await fx.view.openFile({ path: 'README.md' }, automation(), new AbortController().signal);
 	assert.equal(check.asked[0].projectId, 'project-b');
+	// One window for the layout, the check and the open: the grant's window
+	// is the one asked to open it.
+	assert.equal(fx.callers.length, 1);
 	assert.deepEqual(fx.requests.at(-1).params, { projectId: 'project-b', path: 'README.md' });
 });
 

@@ -671,12 +671,6 @@ export interface ServerCoreComposition {
 			readonly target: WorkspaceViewTarget;
 			readonly sessionId: string;
 		}) => Promise<OpenFileTarget>;
-		/** Give back a grant `openFile` issued for a call that then failed. */
-		readonly releaseOpenFileGrant: (request: {
-			readonly projectId: string;
-			readonly target: WorkspaceViewTarget;
-			readonly grantId: string;
-		}) => void;
 	};
 	/** The server desktop, when this server offers one (a standalone server). */
 	readonly serverDesktop?: ServerDesktopService;
@@ -1527,7 +1521,13 @@ export function createServerCoreComposition(
 		}): Promise<OpenFileTarget> => {
 			const connectionId = workspaceViewRelay.connectionFor(request.target);
 			const project = options.workspace?.state.projects[request.projectId];
-			if (connectionId === undefined || project === undefined)
+			// A window bound to another project is never handed a grant for
+			// this one, and is told nothing about the path.
+			if (
+				connectionId === undefined ||
+				project === undefined ||
+				!workspaceViewRelay.admits(connectionId, request.projectId)
+			)
 				throw new OpenFileRefusal('not_found', OPEN_FILE_NOT_FOUND);
 			return resolveOpenFile({
 				projectId: request.projectId,
@@ -1541,19 +1541,6 @@ export function createServerCoreComposition(
 					? {}
 					: { grants: options.terminalPathGrants }),
 			});
-		},
-		releaseOpenFileGrant: (request: {
-			readonly projectId: string;
-			readonly target: WorkspaceViewTarget;
-			readonly grantId: string;
-		}): void => {
-			const connectionId = workspaceViewRelay.connectionFor(request.target);
-			if (connectionId === undefined) return;
-			options.terminalPathGrants?.release(
-				{ clientId: request.target.clientId, connectionId },
-				request.projectId,
-				request.grantId,
-			);
 		},
 	};
 	const removeAppWindowExitObserver = terminal.onEvent((event) => {

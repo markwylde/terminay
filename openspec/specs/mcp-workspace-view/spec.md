@@ -221,8 +221,9 @@ A file whose canonical path is outside the project's root, or any file in a
 project with no root, SHALL open read-only through a single-file read grant the
 server issues to the agent's window connection, as a file selected in a
 terminal does. The server SHALL issue it only to a connection holding `write`
-scope, and SHALL otherwise fail with `out_of_scope`. The grant SHALL NEVER reach
-the agent, and a grant issued for a call that fails SHALL be released.
+scope, and SHALL otherwise fail with `out_of_scope`. The grant SHALL go to the
+same window the tab opens on, SHALL NEVER reach the agent, and SHALL NOT be
+issued to a window whose connection is bound to another project.
 
 #### Scenario: File outside a rooted project
 

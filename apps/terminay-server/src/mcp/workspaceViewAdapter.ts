@@ -65,12 +65,6 @@ export interface WorkspaceViewAdapterOptions {
 		readonly target: WorkspaceViewTarget;
 		readonly sessionId: string;
 	}) => Promise<OpenFileTarget>;
-	/** Give back a grant `openFile` issued for a call that then failed. */
-	readonly releaseOpenFileGrant?: (request: {
-		readonly projectId: string;
-		readonly target: WorkspaceViewTarget;
-		readonly grantId: string;
-	}) => void;
 }
 
 /** A tab as the client is asked to find it. */
@@ -213,8 +207,9 @@ export function createWorkspaceViewAdapter(
 		params: Record<string, JsonValue | undefined>,
 		projectId: string | undefined,
 		signal: AbortSignal,
+		target?: WorkspaceViewTarget,
 	): Promise<Record<string, unknown>> =>
-		requestAgentView(options, context, op, params, projectId, signal);
+		requestAgentView(options, context, op, params, projectId, signal, target);
 
 	/** The agent's description of a layout the client reported. */
 	const describe = async (
@@ -236,8 +231,9 @@ export function createWorkspaceViewAdapter(
 		projectId: string | undefined,
 		signal: AbortSignal,
 		extra: (reply: Record<string, unknown>) => Record<string, unknown> = () => ({}),
+		target?: WorkspaceViewTarget,
 	): Promise<Record<string, unknown>> => {
-		const reply = await ask(context, op, params, projectId, signal);
+		const reply = await ask(context, op, params, projectId, signal, target);
 		return { ...extra(reply), layout: await describe(context, reply) };
 	};
 
@@ -554,7 +550,7 @@ export function createWorkspaceViewAdapter(
 			// in the project its window shows, which the check and any grant
 			// must name too.
 			if (projectId === undefined) {
-				const reply = await ask(context, 'layout', {}, undefined, signal);
+				const reply = await ask(context, 'layout', {}, undefined, signal, target);
 				const layout = isRecord(reply.layout) ? reply.layout : {};
 				projectId =
 					typeof layout.projectId === 'string' &&
@@ -580,29 +576,23 @@ export function createWorkspaceViewAdapter(
 					throw new ControlEndpointError(error.code, error.message);
 				throw error;
 			}
-			try {
-				// The grant goes to the window; the agent is told only the tab.
-				return await viewChange(
-					context,
-					'openFile',
-					{
-						projectId,
-						path: file.path,
-						...(file.grantId === undefined ? {} : { grantId: file.grantId }),
-					},
+			// The grant goes to the window, the same one it was issued to; the
+			// agent is told only the tab. A grant a failed open leaves behind is
+			// held by nothing and ends with its connection or project, as every
+			// grant does: the window may already hold it in a tab.
+			return viewChange(
+				context,
+				'openFile',
+				{
 					projectId,
-					signal,
-					opened,
-				);
-			} catch (error) {
-				if (file.grantId !== undefined && file.issued === true)
-					options.releaseOpenFileGrant?.({
-						projectId,
-						target,
-						grantId: file.grantId,
-					});
-				throw error;
-			}
+					path: file.path,
+					...(file.grantId === undefined ? {} : { grantId: file.grantId }),
+				},
+				projectId,
+				signal,
+				opened,
+				target,
+			);
 		},
 		openDesktop: async (params, context, signal) => {
 			// `undefined` is a desktop not yet examined; only `null` is none.
@@ -802,8 +792,11 @@ export async function requestAgentView(
 	params: Record<string, JsonValue | undefined>,
 	projectId: string | undefined,
 	signal: AbortSignal,
+	/** A window already chosen for this request, so every step of it goes to
+	 * the same one. */
+	chosen?: WorkspaceViewTarget,
 ): Promise<Record<string, unknown>> {
-	const target = agentTarget(options, context);
+	const target = chosen ?? agentTarget(options, context);
 	let reply: JsonValue;
 	try {
 		reply = await options.relay.request(

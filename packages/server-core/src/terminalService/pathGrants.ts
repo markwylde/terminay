@@ -130,24 +130,6 @@ export class TerminalPathGrantRegistry {
 		return grant;
 	}
 
-	/** The grant a connection already holds for a canonical file in a
-	 * project, if any; finding one changes nothing. */
-	find(request: {
-		readonly projectId: string;
-		readonly owner: TerminalPathGrantOwner;
-		readonly canonicalPath: string;
-	}): TerminalPathGrant | undefined {
-		for (const existing of this.grants.values())
-			if (
-				existing.connectionId === request.owner.connectionId &&
-				existing.clientId === request.owner.clientId &&
-				existing.projectId === request.projectId &&
-				existing.canonicalPath === request.canonicalPath
-			)
-				return existing;
-		return undefined;
-	}
-
 	/**
 	 * Check a grant for one operation: it must belong to this server, the
 	 * project and the requesting connection, name the request's path, and its
