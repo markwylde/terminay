@@ -57,8 +57,13 @@ await build({
 	logLevel: 'silent',
 });
 const { exposed, ipcRenderer } = await import(pathToFileURL(electronStub).href);
-await import(pathToFileURL(outfile).href);
-const bytes = exposed.terminayBytes;
+let instances = 0;
+/** A freshly loaded preload, as a reloaded document gets. */
+async function loadPreload() {
+	instances += 1;
+	await import(`${pathToFileURL(outfile).href}?document=${instances}`);
+	return exposed.terminayBytes;
+}
 
 test.after(() => rm(directory, { force: true, recursive: true }));
 
@@ -80,6 +85,7 @@ function handOver(generation) {
 // refusal straight away rather than waiting out the setup deadline, and its
 // Retry asks main to try again.
 test('a document with no endpoint shows a held refusal and its Retry asks main to try again', async () => {
+	const bytes = await loadPreload();
 	assert.ok(bytes, 'the preload exposes its byte bridge');
 	ipcRenderer.answer = async () => ({ outcome: 'window-limit' });
 	await assert.rejects(bytes.openRemoteEndpoint(false, false), {
@@ -95,6 +101,28 @@ test('a document with no endpoint shows a held refusal and its Retry asks main t
 	};
 	const endpoint = await bytes.openRemoteEndpoint(true, true);
 	assert.deepEqual(ipcRenderer.invocations.at(-1), [RECOVER, 0, true]);
+	assert.equal(typeof endpoint.send, 'function');
+	channel.port1.close();
+	channel.port2.close();
+});
+
+// Retry pressed while the document is still waiting for its first endpoint
+// reaches main as a Retry, instead of being dropped.
+test('Retry while a document waits for its first endpoint asks main to try now', async () => {
+	const bytes = await loadPreload();
+	ipcRenderer.answer = async () => ({ outcome: 'pending' });
+	const opening = bytes.openRemoteEndpoint(false, false);
+	await new Promise((resolveTurn) => setImmediate(resolveTurn));
+	assert.deepEqual(ipcRenderer.invocations.at(-1), [RECOVER, 0, false]);
+
+	let channel;
+	ipcRenderer.answer = async () => {
+		channel = handOver(3);
+		return { outcome: 'ready', generation: 3 };
+	};
+	bytes.expediteRemoteRecovery();
+	assert.deepEqual(ipcRenderer.invocations.at(-1), [RECOVER, 0, true]);
+	const endpoint = await opening;
 	assert.equal(typeof endpoint.send, 'function');
 	channel.port1.close();
 	channel.port2.close();

@@ -747,3 +747,55 @@ test('a document with no endpoint yet waits for the first one', async () => {
 		for (const endpoint of endpoints.entries) endpoint.close();
 	}
 });
+
+// A reloaded document with no endpoint, while Desktop is pausing between
+// attempts at an unreachable server, hears why at once rather than waiting,
+// and its Retry skips the pause as Retry does everywhere else.
+test('a document with no endpoint during backoff hears the failure and Retry skips the pause', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(18, endpoints, metadata);
+	const replacement = lane();
+	let attempts = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-12',
+		},
+		transport: lane(),
+		reconnect: async () => {
+			attempts += 1;
+			if (attempts <= 2) throw new Error('unavailable');
+			return replacement;
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'unavailable',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'unavailable',
+		});
+		assert.equal(attempts, 1);
+
+		assert.deepEqual(await requestRecovery(sender, 0, true), {
+			outcome: 'unavailable',
+		});
+		assert.equal(attempts, 2);
+		const result = await requestRecovery(sender, 0, true);
+		assert.equal(result.outcome, 'ready');
+		assert.equal(attempts, 3);
+		assert.equal(endpoints.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});

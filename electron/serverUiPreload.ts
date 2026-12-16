@@ -439,18 +439,30 @@ const bytes: ServerUiByteBridge = Object.freeze({
 			// No endpoint yet. Main knows whether one is coming: after a reload
 			// it may already hold a refusal, and Retry here makes the attempt.
 			// A window main has not bound yet just waits, as it always has.
-			const result = await askForRemoteRecovery(
-				DESKTOP_REMOTE_UNCLAIMED,
-				manual,
-			);
-			if (result.outcome === 'ready')
-				await waitForRemotePort(
-					result.generation,
-					DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
+			const deadline = Date.now() + DESKTOP_REMOTE_SETUP_TIMEOUT_MS;
+			remoteRecovery = DESKTOP_REMOTE_UNCLAIMED;
+			try {
+				const result = await askForRemoteRecovery(
+					DESKTOP_REMOTE_UNCLAIMED,
+					manual,
 				);
-			else if (result.outcome === 'pending' || result.outcome === 'retired')
-				await waitForRemotePort(1, DESKTOP_REMOTE_SETUP_TIMEOUT_MS);
-			else throw remoteRecoveryError(result.outcome);
+				if (result.outcome === 'ready')
+					await waitForRemotePort(
+						result.generation,
+						DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
+					);
+				else if (result.outcome === 'pending' || result.outcome === 'retired')
+					await waitForRemotePort(
+						1,
+						Math.max(
+							DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
+							deadline - Date.now(),
+						),
+					);
+				else throw remoteRecoveryError(result.outcome);
+			} finally {
+				remoteRecovery = undefined;
+			}
 		}
 		const port = bytePort!;
 		remoteClaim = remoteGeneration;

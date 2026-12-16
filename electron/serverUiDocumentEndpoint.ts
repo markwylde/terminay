@@ -500,22 +500,27 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	): Promise<DesktopRemoteUnclaimedResult> {
 		const reason = manual ? 'manual-retry' : 'workspace-recovery';
 		const document = documentEpoch;
-		const failed = () =>
-			transport === undefined &&
-			reconnecting === undefined &&
-			reconnectRetry === undefined &&
-			lastFailure !== undefined;
+		const attached = () => transportReady && attachedForDocument;
 		if (reconnecting !== undefined) await reconnecting.result;
-		else if (failed()) {
-			const held = heldFailureFor(reason);
-			if (held !== undefined) return { outcome: held };
-			await recoverConnection(reason);
+		else if (!attached()) {
+			// The same rules as a document that holds an endpoint: a held
+			// failure answers, unless this is a Retry it does not hold against.
+			// A lane still opening for the first time is left to finish.
+			const opening = transport !== undefined && !transportReady;
+			const held =
+				reconnectRetry === undefined || !manual
+					? heldFailureFor(reason)
+					: undefined;
+			if (transport === undefined && held !== undefined)
+				return { outcome: held };
+			if (!opening && (transport === undefined || manual))
+				await recoverConnection(reason);
 		}
 		if (connectionClosed || document !== documentEpoch)
 			return { outcome: 'retired' };
-		if (transportReady && attachedForDocument)
-			return { outcome: 'ready', generation };
-		if (failed() && lastFailure !== undefined) return { outcome: lastFailure };
+		if (attached()) return { outcome: 'ready', generation };
+		if (transport === undefined && lastFailure !== undefined)
+			return { outcome: lastFailure };
 		return { outcome: 'pending' };
 	}
 
