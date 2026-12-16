@@ -727,6 +727,7 @@ const unreachable = () => {
 };
 
 // @covers forge-sources: Unanswered claims are asked again
+// @covers forge-sources: A claim answered on retry is announced
 test("a claim that failed while the forge was unreachable is asked again on its own, and clients are told when it answers (#1070)", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let reachable = false;
@@ -854,6 +855,7 @@ test("closing the project clears its pending retry at once (#1070)", async (t) =
 });
 
 // @covers forge-sources: Unanswered claims are asked again
+// @covers forge-sources: A claim answered on retry is announced
 test("two open projects with the same remote are both told when its claim answers, and one closing keeps the asking (#1070)", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let reachable = false;

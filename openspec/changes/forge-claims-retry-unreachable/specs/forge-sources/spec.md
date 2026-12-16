@@ -21,28 +21,18 @@ with a repository until the source's state is dropped.
 
 ### Requirement: Unanswered claims are asked again
 
-When a claim for a remote of an open project fails, the forge service SHALL ask
-it again without waiting for a client: after one minute, then after twice the
-previous delay up to ten minutes, for at most six asks. It SHALL stop once the
-claim answers, the remote no longer belongs to an open project, the source is
-no longer registered, or the service stops. While it waits to ask again, a
-client's request SHALL treat the remote as unclaimed without asking the source.
-When the claim answers with a repository, the service SHALL drop the source's
-cached accounts and tell clients that each project with that remote changed. A
-claim that later fails when a client asks starts the asks again.
-
-#### Scenario: Forge unreachable at start
-
-- **WHEN** a project's remote is on a self-hosted Gitea that cannot be reached
-  when Terminay Server starts, and becomes reachable a few seconds later
-- **THEN** within about a minute the service asks the Gitea source again, the
-  claim answers with the repository, and clients are told the project changed
+When a claim for an open project's remote fails, the forge service SHALL ask it
+again on its own after 1, 2, 4, 8, 10 and 10 minutes, at most six asks, and
+SHALL stop once the claim answers, no open project has the remote, the source is
+unregistered, or the service stops. While a retry waits, a client's request
+SHALL treat the remote as unclaimed without asking the source.
 
 #### Scenario: Forge stays unreachable
 
 - **WHEN** a claim keeps failing
-- **THEN** the service asks again after 1, 2, 4, 8, 10 and 10 minutes, and
-  then not again until a client asks
+- **THEN** the service asks again after 1, 2, 4, 8, 10 and 10 minutes, then
+  not again until a client asks, and a failure of that ask starts the six asks
+  again
 
 #### Scenario: Client asks while the forge is unreachable
 
@@ -59,6 +49,25 @@ claim that later fails when a client asks starts the asks again.
 
 - **WHEN** a project whose remote's claim keeps failing is closed
 - **THEN** the service stops asking the sources about that remote
+
+### Requirement: A claim answered on retry is announced
+
+When a claim the service asked again answers with a repository, the service
+SHALL drop the source's cached accounts and tell clients that each open project
+with that remote changed, so they read its claims again.
+
+#### Scenario: Forge unreachable at start
+
+- **WHEN** a project's remote is on a self-hosted Gitea that cannot be reached
+  when Terminay Server starts, and becomes reachable a few seconds later
+- **THEN** within about a minute the service asks the Gitea source again, the
+  claim answers with the repository, and clients are told the project changed
+
+#### Scenario: Two projects share the remote
+
+- **WHEN** two open projects have the same remote and its retried claim answers
+  with a repository
+- **THEN** clients are told that each of the two projects changed
 
 ## MODIFIED Requirements
 
