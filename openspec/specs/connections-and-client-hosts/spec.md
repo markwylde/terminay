@@ -258,6 +258,30 @@ Desktop SHALL answer each accepted attach request with its own channel, delivere
 - **WHEN** the same profile is attached again while its channel is still opening
 - **THEN** the earlier open is stopped and its request fails, its channel is closed before the new one opens, and the new request gets its own connection identity
 
+### Requirement: Retry after a window-limit refusal tries again
+
+When a server refuses a Desktop window's reconnect because the device already has as many windows connected as it allows, **Retry connection** in that window and a reload of that window's document SHALL each make one fresh connection attempt. Requests the workspace makes on its own SHALL NOT make one: they SHALL be answered with the refusal.
+
+#### Scenario: Retry after another window closes
+
+- **WHEN** a window shows "Too many windows connected to this server", the user closes another window on that server, and presses Retry
+- **THEN** Desktop makes one fresh attempt and the window reconnects
+
+#### Scenario: Retry while the server is still full
+
+- **WHEN** a window shows "Too many windows connected to this server" and the user presses Retry while the server still has no free window
+- **THEN** Desktop makes one fresh attempt, the window shows the same refusal again, and Desktop makes no further attempt on its own
+
+#### Scenario: The workspace's own recovery does not retry the refusal
+
+- **WHEN** a window holds a too-many-windows refusal and time passes or the workspace asks to recover on its own
+- **THEN** Desktop makes no further connection attempt and answers with the refusal
+
+#### Scenario: Reload after another window closes
+
+- **WHEN** a window holds a too-many-windows refusal, another window on that server closes, and the window is reloaded
+- **THEN** Desktop makes one fresh attempt and the reloaded window reconnects
+
 ### Requirement: Connection window loading state and startup phase line
 
 A newly opened Desktop connection window SHALL remain in the normal loading state until its own local or remote server connection is ready. The loading state SHALL centre the Terminay mark in the window above a looping five-dot loading indicator, with five fixed, contrasting colours from the tab hue palette entering in sequence. Desktop packaging and browser metadata SHALL use the same square mark geometry: a pure-black background with even horizontal and vertical padding around the white glyph. The loading state SHALL draw the white glyph alone, with no background tile, at every stage from the native loading document through the server UI's initial document to the renderer, so no dark tile appears against the loading background. Beneath the indicator the loading state SHALL show a single short line: for local embedded-server startup it names the startup phase currently running, and for remote connections it carries that connection's short status message. The line SHALL be a bounded, product-authored string with no path, identifier, host, credential, or error detail, and it SHALL be visually subordinate to the mark and indicator. Native window controls SHALL never overlap the loading state.

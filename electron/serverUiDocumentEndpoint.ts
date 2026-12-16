@@ -400,8 +400,8 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 			const fresh = () =>
 				transportReady && attachedForDocument && generation > requested;
 			const heldFailure =
-				lastFailure !== undefined && (reconnectRetry === undefined || !manual)
-					? lastFailure
+				reconnectRetry === undefined || !manual
+					? heldFailureFor(reason)
 					: undefined;
 			const attempt =
 				existing?.id ??
@@ -483,6 +483,20 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		}
 	};
 
+	/** The failure that answers a request for `reason` without an attempt. A
+	 * window-limit refusal holds until the user retries or reloads: a window
+	 * may have closed since, and each of those actions makes one attempt. */
+	function heldFailureFor(
+		reason: RemoteLaneReplacement,
+	): DesktopRemoteRecoveryFailure | undefined {
+		if (
+			lastFailure === 'window-limit' &&
+			(reason === 'manual-retry' || reason === 'document-reload')
+		)
+			return undefined;
+		return lastFailure;
+	}
+
 	function recoverConnection(
 		reason: RemoteLaneReplacement,
 	): Promise<DesktopRemoteRecoveryResult> {
@@ -491,8 +505,9 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 			return Promise.resolve({ outcome: 'retired' });
 		}
 		if (reconnecting !== undefined) return reconnecting.result;
-		if (lastFailure !== undefined && reconnectRetry === undefined)
-			return Promise.resolve({ outcome: lastFailure });
+		const held =
+			reconnectRetry === undefined ? heldFailureFor(reason) : undefined;
+		if (held !== undefined) return Promise.resolve({ outcome: held });
 
 		clearTimeout(reconnectRetry);
 		reconnectRetry = undefined;
