@@ -4,7 +4,7 @@ Re-running `terminay daemon install` to change an option, or a rolling-channel u
 
 ## What Changes
 
-- Installing an archive whose version directory already exists keeps that directory when it is a real directory, its manifest is byte-for-byte the archive's, and its files still match that manifest with the same modes a fresh unpack gives them. The freshly unpacked copy is discarded and nothing under `versions/<version>` is touched.
+- Installing an archive whose version directory already exists keeps that directory when it is a real directory, its manifest is byte-for-byte the archive's, and it holds only the files that manifest lists, with no symbolic link, each matching it and keeping its owner read and execute bits. The freshly unpacked copy is discarded and nothing under `versions/<version>` is touched.
 - Otherwise the CLI moves the existing entry aside into its private staging directory, moves the verified copy into place, and only then deletes the displaced copy. If moving the verified copy in fails, the displaced copy is moved back.
 - The verified copy gets its `0755` mode before it is moved in, not after.
 - Builds on #1074 (upgrade rolls back from any failure after stop) and #1075 (install keeps no bad download): their callers are unchanged and still go through `installArchive`.

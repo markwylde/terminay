@@ -3,12 +3,15 @@ import { spawnSync } from 'node:child_process';
 import {
 	chmod,
 	lstat,
+	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
 	readlink,
+	rename,
 	rm,
 	stat,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -659,7 +662,6 @@ test('when the verified copy cannot be moved in, the displaced copy is put back'
 		await writeFile(join(first.directory, 'ui-placeholder'), 'tampered\n');
 		const before = await inodes(first.directory);
 
-		const { rename } = await import('node:fs/promises');
 		const moves = [];
 		await assert.rejects(
 			installArchive({
@@ -680,5 +682,122 @@ test('when the verified copy cannot be moved in, the displaced copy is put back'
 		assert.deepEqual(await inodes(first.directory), before);
 		assert.equal(await activeVersion(layout), first.name);
 		assert.deepEqual(await readdir(layout.versionsDirectory), [first.name]);
+	});
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('extra group bits from a looser umask do not make an intact copy look damaged', async () => {
+	await withPrefix(async (layout, home) => {
+		const fixture = await buildArchiveFixture({ directory: home });
+		const first = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+		await activate(layout, first.name);
+		await chmod(join(first.directory, 'bin/terminay-server'), 0o775);
+		await chmod(join(first.directory, 'ui-placeholder'), 0o664);
+		const before = await inodes(first.directory);
+
+		await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+
+		assert.deepEqual(await inodes(first.directory), before);
+	});
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('an unlisted file added to an installed copy makes a reinstall replace it', async () => {
+	await withPrefix(async (layout, home) => {
+		const fixture = await buildArchiveFixture({ directory: home });
+		const first = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+		await activate(layout, first.name);
+		await mkdir(join(first.directory, 'server/dist/node_modules/foo'), {
+			recursive: true,
+		});
+		await writeFile(
+			join(first.directory, 'server/dist/node_modules/foo/index.js'),
+			'// planted\n',
+		);
+
+		await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+
+		await assert.rejects(
+			stat(join(layout.currentLink, 'server/dist/node_modules')),
+		);
+		assert.deepEqual(await readdir(layout.versionsDirectory), [first.name]);
+	});
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('a symbolic link anywhere inside an installed copy makes a reinstall replace it', async () => {
+	await withPrefix(async (layout, home) => {
+		const fixture = await buildArchiveFixture({ directory: home });
+		const first = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+		await activate(layout, first.name);
+		// Byte-identical files reached through a link out of the prefix.
+		const outside = join(home, 'outside-server');
+		await rename(join(first.directory, 'server'), outside);
+		await symlink(outside, join(first.directory, 'server'));
+
+		await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+
+		assert.ok((await lstat(join(first.directory, 'server'))).isDirectory());
+		await validateUnpackedArchive(first.directory, {});
+	});
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('when neither the new copy nor the old one can be moved into place, the old one is kept', async () => {
+	await withPrefix(async (layout, home) => {
+		const fixture = await buildArchiveFixture({ directory: home });
+		const first = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+		await activate(layout, first.name);
+		await writeFile(join(first.directory, 'ui-placeholder'), 'tampered\n');
+		const launcher = (await stat(join(first.directory, 'bin/terminay-server')))
+			.ino;
+
+		let calls = 0;
+		const error = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+			rename: async (from, to) => {
+				calls += 1;
+				if (calls > 1) throw new Error(`simulated failure ${calls}`);
+				await rename(from, to);
+			},
+		}).then(
+			() => assert.fail('the install should have failed'),
+			(caught) => caught,
+		);
+
+		assert.ok(error instanceof AggregateError);
+		const kept = /it is at (\S+)$/u.exec(error.message)?.[1];
+		assert.ok(kept, error.message);
+		assert.equal((await stat(join(kept, 'bin/terminay-server'))).ino, launcher);
 	});
 });

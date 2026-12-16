@@ -60,6 +60,7 @@ export async function installArchive(options: {
 	const move = options.rename ?? rename;
 	await mkdir(layout.versionsDirectory, { recursive: true, mode: 0o755 });
 	const scratch = await mkdtemp(join(layout.versionsDirectory, '.staging-'));
+	let keepScratch = false;
 	try {
 		await execFileAsync('tar', ['-xzf', archivePath, '-C', scratch], {
 			maxBuffer: 8 * 1024 * 1024,
@@ -103,24 +104,28 @@ export async function installArchive(options: {
 			try {
 				await move(displaced, directory);
 			} catch (restoreError) {
+				// The displaced copy is now the only one: keep it where it is.
+				keepScratch = true;
 				throw new AggregateError(
 					[error, restoreError],
-					`could not move ${name} into place, nor put the previous copy back`,
+					`could not move ${name} into place, nor put the previous copy back; it is at ${displaced}`,
 				);
 			}
 			throw error;
 		}
 		return Object.freeze({ directory, name, manifest });
 	} finally {
-		await rm(scratch, { recursive: true, force: true });
+		if (!keepScratch) await rm(scratch, { recursive: true, force: true });
 	}
 }
 
 /**
  * Whether `directory` already holds exactly the build just unpacked: a real
- * directory, mode 0755, the same manifest byte for byte, every file still
- * matching it, and each file's permissions as a fresh unpack gives them, so a
- * lost execute bit counts as damage rather than as the same build.
+ * `0755` directory with the same manifest byte for byte, every listed file
+ * matching it with the owner read and execute bits it records (a lost execute
+ * bit is damage; the group and other bits a umask adds or strips are not, as
+ * a fresh unpack under that umask would differ the same way), and nothing
+ * else in the tree: no unlisted file and no symbolic link at any depth.
  */
 async function isSameIntactBuild(
 	directory: string,
@@ -135,17 +140,41 @@ async function isSameIntactBuild(
 		readFile(join(unpacked, ARCHIVE_MANIFEST)),
 	]);
 	if (installed === undefined || !installed.equals(fresh)) return false;
+	const listed = new Map(
+		manifest.files.map((file) => [file.path, Number.parseInt(file.mode, 8)]),
+	);
+	if (!(await holdsOnlyListedFiles(directory, '', listed))) return false;
 	try {
 		await validateUnpackedArchive(directory);
 	} catch {
 		return false;
 	}
-	for (const file of manifest.files) {
-		const [kept, wanted] = await Promise.all([
-			lstat(join(directory, file.path)),
-			lstat(join(unpacked, file.path)),
-		]);
-		if ((kept.mode & 0o7777) !== (wanted.mode & 0o7777)) return false;
+	for (const [path, recorded] of listed) {
+		const kept = (await lstat(join(directory, path))).mode;
+		if ((kept & recorded & 0o500) !== (recorded & 0o500)) return false;
+	}
+	return true;
+}
+
+/** Walks without following links: directories, listed files and the manifest only. */
+async function holdsOnlyListedFiles(
+	root: string,
+	relative: string,
+	listed: ReadonlyMap<string, number>,
+): Promise<boolean> {
+	const entries = await readdir(join(root, relative), {
+		withFileTypes: true,
+	}).catch(() => undefined);
+	if (entries === undefined) return false;
+	for (const entry of entries) {
+		const path = relative === '' ? entry.name : `${relative}/${entry.name}`;
+		if (entry.isDirectory()) {
+			if (!(await holdsOnlyListedFiles(root, path, listed))) return false;
+		} else if (!entry.isFile()) {
+			return false;
+		} else if (!listed.has(path) && path !== ARCHIVE_MANIFEST) {
+			return false;
+		}
 	}
 	return true;
 }
