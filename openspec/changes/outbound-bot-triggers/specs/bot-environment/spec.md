@@ -26,6 +26,21 @@ A bot's environment SHALL be in one of these states: not created, building, star
 - **WHEN** the container engine takes a minute to answer while Terminay Server starts
 - **THEN** the server becomes ready and opens projects and terminals without waiting for it, and the bots reconcile once the engine answers
 
+#### Scenario: Name held by leftover storage
+
+- **WHEN** a bot is not created and the engine refuses its container name without listing a container that has it, while holding leftover storage under that name
+- **THEN** that storage is removed by its identifier, the container is created, and the bot reaches running
+
+#### Scenario: Name refused with no leftover storage
+
+- **WHEN** the engine refuses the bot's container name and identifies no leftover storage under it
+- **THEN** nothing is removed, the start fails, and the bot reports a conflict with an existing container
+
+#### Scenario: Overview for a bot with no container
+
+- **WHEN** a user opens Environment › Overview for a bot that is not created
+- **THEN** the primary action reads Create environment, the Actions menu offers Create environment, and Restart and Recreate each say why they cannot run
+
 #### Scenario: Long interval saves compute
 
 - **WHEN** an enabled bot has only an every-6-hours command check and reaches its configured idle timeout between checks

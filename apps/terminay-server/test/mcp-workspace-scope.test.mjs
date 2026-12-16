@@ -508,6 +508,7 @@ test('a terminal the server remembers after its project closed is neither listed
 });
 
 // @covers mcp-server: One MCP socket per server and no cross-server addressing
+// @covers mcp-app-control: Project handle lifetime
 test('workspace reach never crosses servers', async () => {
 	const { call, workspaceContext, repository } = await fixture();
 	const other = new TerminalService({

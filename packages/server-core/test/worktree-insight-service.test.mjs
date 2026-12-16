@@ -167,6 +167,7 @@ test("closing a project, losing a worktree, or stopping a source drops its prope
 // and a client lists again behind the refresh ramp.
 // @covers extension-platform: Host-issued repository context
 // @covers worktree-properties: Worktree properties are project-scoped
+// @covers worktree-properties: Worktree properties belong to the branch they were published for
 test("a branch-only checkout re-issues the context with the new branch and drops the old branch's properties at once", async () => {
   const { insights, hosts, changes } = service();
   await insights.observeListing(listing("p1", [["wt-main", "main"]]));

@@ -54,23 +54,6 @@ Desktop SHALL present this category inside its Settings window and the browser h
 - **WHEN** the user chooses Add server…
 - **THEN** the add-connection form appears in the detail pane and the list column stays visible
 
-## REMOVED Requirements
-
-### Requirement: Disconnect semantics
-
-**Reason**: The requirement named the File menu, which no host has.
-**Migration**: Same behaviour, restated in "Disconnect and detach" with Disconnect in the Terminay menu.
-
-### Requirement: Remote Control management surface
-
-**Reason**: Remote Control is no longer a window of its own; its content is the Remote Access category of Settings.
-**Migration**: Use Settings › Remote Access, opened from the Command Bar, its accelerator, or the connection menu manage control.
-
-### Requirement: File menu grouping
-
-**Reason**: There is no File menu. Workspace creation and Settings live in the Terminay menu, and the management surfaces it grouped are categories of Settings or a Home section.
-**Migration**: New Terminal Tab, New Project, and Settings… are in the Terminay menu (see `settings-shortcuts-and-desktop-integration`, "Terminay application menu"). Remote Access, Macros, and Extensions are Settings categories, and Recordings is a Home section.
-
 ## MODIFIED Requirements
 
 ### Requirement: Connection menu contents
@@ -103,7 +86,7 @@ The connection menu SHALL list every attached connection with its label and stat
 
 #### Scenario: Dialog hides the session hostname
 
-- **WHEN** the Pair Device dialog is open
+- **WHEN** the Pair device dialog is open
 - **THEN** it shows the one-time pairing link and copy control and not the session-origin hostname
 
 #### Scenario: Same dialog from both entry points
@@ -163,3 +146,19 @@ Browser hosts SHALL expose an in-page application menu for the shared workspace 
 - **WHEN** the compact application menu control is opened
 - **THEN** it presents the Terminay, Edit, View, and Help commands grouped and labelled by their menu, with the same capability gating as the wide menu bar
 
+## REMOVED Requirements
+
+### Requirement: Disconnect semantics
+
+**Reason**: The requirement named the File menu, which no host has.
+**Migration**: Same behaviour, restated in "Disconnect and detach" with Disconnect in the Terminay menu.
+
+### Requirement: Remote Control management surface
+
+**Reason**: Remote Control is no longer a window of its own; its content is the Remote Access category of Settings.
+**Migration**: Use Settings › Remote Access, opened from the Command Bar, its accelerator, or the connection menu manage control.
+
+### Requirement: File menu grouping
+
+**Reason**: There is no File menu. Workspace creation and Settings live in the Terminay menu, and the management surfaces it grouped are categories of Settings or a Home section.
+**Migration**: New Terminal Tab, New Project, and Settings… are in the Terminay menu (see `settings-shortcuts-and-desktop-integration`, "Terminay application menu"). Remote Access, Macros, and Extensions are Settings categories, and Recordings is a Home section.

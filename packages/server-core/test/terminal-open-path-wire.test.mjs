@@ -91,6 +91,7 @@ async function withRegistry(run, extra = {}) {
 	}
 }
 
+// @covers terminal-workspace: Opening the resolved file
 test('a path inside the panel folder answers with the path, any other with a grant', async () => {
 	await withRegistry(async ({ dispatcher, identity, root, project, grants }) => {
 		const inside = await dispatcher.command(
@@ -117,6 +118,7 @@ test('a path inside the panel folder answers with the path, any other with a gra
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('a missing path is refused with its reason and grants nothing', async () => {
 	await withRegistry(async ({ dispatcher, identity, grants }) => {
 		const result = await dispatcher.command(
@@ -129,6 +131,7 @@ test('a missing path is refused with its reason and grants nothing', async () =>
 	});
 });
 
+// @covers terminal-workspace: Authorising a selected-path request
 test('opening needs write scope, the claimed project and a running session', async () => {
 	await withRegistry(async ({ dispatcher, identity, root, grants, pty }) => {
 		const text = join(root, 'shot.png');
@@ -153,6 +156,7 @@ test('opening needs write scope, the claimed project and a running session', asy
 	});
 });
 
+// @covers terminal-workspace: Authorising a selected-path request
 test('a hidden project cannot be probed', async () => {
 	await withRegistry(
 		async ({ dispatcher, identity, root }) => {
@@ -166,6 +170,7 @@ test('a hidden project cannot be probed', async () => {
 	);
 });
 
+// @covers file-viewer: Releasing terminal-path read grants
 test('only the owning connection releases a grant, and grants end with their connection and terminal', async () => {
 	await withRegistry(async ({ dispatcher, identity, root, grants, registry }) => {
 		const opened = await dispatcher.command(
@@ -207,6 +212,7 @@ test('without a grant registry the open-path operations do not exist', async () 
 	assert.equal('terminal.open-path-release' in registry.operations.commands, false);
 });
 
+// @covers terminal-workspace: Authorising a selected-path request
 test('a terminal that ends while its path resolves is granted nothing', async () => {
 	let endTerminal = () => {};
 	await withRegistry(

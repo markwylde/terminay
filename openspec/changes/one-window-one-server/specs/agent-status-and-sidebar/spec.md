@@ -1,58 +1,3 @@
-## MODIFIED Requirements
-
-### Requirement: Server-owned authorization and client subscription
-
-Terminal and project authorization, canonical validation, ordering, snapshots, acknowledgement, project scoping, and terminal binding SHALL live in Terminay Server. Session detection SHALL live in separately hosted extensions and reach the server only as session-source snapshots through the public Extension API. Connected clients SHALL subscribe to the same ordered reduced snapshot and SHALL NOT read provider files or create competing agent state. A client SHALL subscribe once per connection, and a window SHALL hold that one subscription to its own server. A server's ordered reduced snapshot SHALL NEVER be merged with another server's into one ordered stream, and an entry SHALL NEVER be acknowledged through a connection other than the one that published it.
-
-#### Scenario: Client rendering agent state
-
-- **WHEN** a client displays agent status
-- **THEN** it renders the server's ordered reduced snapshot and reads no provider file
-
-#### Scenario: Extension observing a provider
-
-- **WHEN** an extension reports sessions
-- **THEN** it uses only the public session-source API and performs no terminal or project authorization
-
-#### Scenario: Subscriptions on several connections
-
-- **WHEN** one device has two windows showing different servers that each publish agent entries
-- **THEN** each window holds one subscription on its own connection, renders only the snapshot ordered by its own server, and acknowledges each entry on the connection that published it
-
-### Requirement: Dismissing notifications
-
-Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a notification SHALL acknowledge that terminal on the window's server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every client connected to that server. **Clear all** SHALL do the same for every listed notification. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
-
-#### Scenario: Dismissing one notification
-
-- **WHEN** a user dismisses a finished notification for a terminal in a background project
-- **THEN** the row leaves the list, the header number drops by one, that terminal's tab dot clears, the active project and selected terminal are unchanged, and the list stays open
-
-#### Scenario: Dismissing the last notification of a project
-
-- **WHEN** a user dismisses the only notification in a project that has no working terminal
-- **THEN** that project's tab dot hides
-
-#### Scenario: Clear all
-
-- **WHEN** three notifications are listed and one terminal is working, and the user presses **Clear all**
-- **THEN** all three notifications are acknowledged on the window's server, the header badge hides, the empty state shows, and the working terminal's tab still shows its working dot
-
-#### Scenario: Dismissal reaches other clients
-
-- **WHEN** two clients are connected to the same server and one dismisses a notification
-- **THEN** the notification clears on the other client as well
-
-#### Scenario: Clear all with nothing to clear
-
-- **WHEN** there are no notifications
-- **THEN** no **Clear all** control is shown
-
-#### Scenario: Clear all leaves another server alone
-
-- **WHEN** two windows show different servers, each lists a notification, and the user presses **Clear all** in one
-- **THEN** only that window's server's notifications are acknowledged and the other window's list is unchanged
-
 ## ADDED Requirements
 
 ### Requirement: Agents pane shows the current project's agents
@@ -172,6 +117,76 @@ Opening the Notifications control SHALL show the list of notifications of the wi
 
 - **WHEN** two windows show different servers and each server holds a terminal needing attention
 - **THEN** each window's list shows only its own server's row, naming the terminal and its project and no server
+
+## MODIFIED Requirements
+
+### Requirement: Server-owned authorization and client subscription
+
+Terminal and project authorization, canonical validation, ordering, snapshots, acknowledgement, project scoping, and terminal binding SHALL live in Terminay Server. Session detection SHALL live in separately hosted extensions and reach the server only as session-source snapshots through the public Extension API. Connected clients SHALL subscribe to the same ordered reduced snapshot and SHALL NOT read provider files or create competing agent state. A client SHALL subscribe once per connection, and a window SHALL hold that one subscription to its own server. A server's ordered reduced snapshot SHALL NEVER be merged with another server's into one ordered stream, and an entry SHALL NEVER be acknowledged through a connection other than the one that published it.
+
+#### Scenario: Client rendering agent state
+
+- **WHEN** a client displays agent status
+- **THEN** it renders the server's ordered reduced snapshot and reads no provider file
+
+#### Scenario: Extension observing a provider
+
+- **WHEN** an extension reports sessions
+- **THEN** it uses only the public session-source API and performs no terminal or project authorization
+
+#### Scenario: Subscriptions on several connections
+
+- **WHEN** one device has two windows showing different servers that each publish agent entries
+- **THEN** each window holds one subscription on its own connection, renders only the snapshot ordered by its own server, and acknowledges each entry on the connection that published it
+
+### Requirement: Dismissing notifications
+
+Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a notification SHALL acknowledge that terminal on the window's server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every client connected to that server. **Clear all** SHALL do the same for every listed notification. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
+
+#### Scenario: Dismissing one notification
+
+- **WHEN** a user dismisses a finished notification for a terminal in a background project
+- **THEN** the row leaves the list, the header number drops by one, that terminal's tab dot clears, the active project and selected terminal are unchanged, and the list stays open
+
+#### Scenario: Dismissing the last notification of a project
+
+- **WHEN** a user dismisses the only notification in a project that has no working terminal
+- **THEN** that project's tab dot hides
+
+#### Scenario: Clear all
+
+- **WHEN** three notifications are listed and one terminal is working, and the user presses **Clear all**
+- **THEN** all three notifications are acknowledged on the window's server, the header badge hides, the empty state shows, and the working terminal's tab still shows its working dot
+
+#### Scenario: Dismissal reaches other clients
+
+- **WHEN** two clients are connected to the same server and one dismisses a notification
+- **THEN** the notification clears on the other client as well
+
+#### Scenario: Clear all with nothing to clear
+
+- **WHEN** there are no notifications
+- **THEN** no **Clear all** control is shown
+
+#### Scenario: Dismissing a bot row
+
+- **WHEN** a user dismisses Bird's row
+- **THEN** the row leaves the list, the badge drops by one, no tab opens or changes, and the list stays open
+
+#### Scenario: Clear all with bot rows on two servers
+
+- **WHEN** the list holds Bird's row from one attached server, Pixel's row from another, and one terminal row, and the user presses **Clear all**
+- **THEN** each bot's posts are acknowledged on its own server, the terminal is acknowledged, the badge hides, and the empty state shows
+
+#### Scenario: Clear all removes saved-file rows
+
+- **WHEN** the list holds a finished terminal row and two saved-file rows and the user activates **Clear all**
+- **THEN** every row leaves the list, the terminal is acknowledged on its server, the saved-file rows tell no server, and their host tokens are released
+
+#### Scenario: Clear all leaves another server alone
+
+- **WHEN** two windows show different servers, each lists a notification, and the user presses **Clear all** in one
+- **THEN** only that window's server's notifications are acknowledged and the other window's list is unchanged
 
 ## REMOVED Requirements
 

@@ -201,6 +201,12 @@ async function seedRepository(rootDir: string): Promise<string> {
 // @covers pull-requests-and-issues: Home detail preview width from the keyboard
 // @covers pull-requests-and-issues: Home detail preview width is remembered on the device
 // @covers pull-requests-and-issues: Resizable Home detail preview
+// @covers pull-requests-and-issues: Scopes stay on one line on a phone
+// @covers pull-requests-and-issues: Pull request and issue section views
+// @covers pull-requests-and-issues: Pull request and issue text filter
+// @covers collection-pages: The chosen view is remembered per page on the device
+// @covers collection-pages: Search opens on demand
+// @covers collection-pages: Filter narrows, and shows what it narrowed
 test('forge pull requests and issues: Home sections, worktree actions, project tabs, and Settings', async ({
 	appHarness,
 	createWorkspace,

@@ -21,8 +21,13 @@ Every window or dialog that Terminay presents inside the page SHALL be drawn in 
 
 #### Scenario: A small dialog
 
-- **WHEN** the MCP install, remote pairing, worktree sign-in, or application update dialog opens
-- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other in-page window
+- **WHEN** the MCP install, remote pairing, worktree sign-in, shell profile editor, or application update dialog opens
+- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other dialog
+
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame
 
 #### Scenario: A View options sheet is not a window
 

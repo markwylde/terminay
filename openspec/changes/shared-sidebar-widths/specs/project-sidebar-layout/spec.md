@@ -46,15 +46,15 @@ Pointer movement SHALL be presentation-local preview state. It SHALL NOT submit 
 - **THEN** exactly one project-scoped command commits the final normalized preference vector for every visible expanded pane
 - **AND** collapsed panes retain their stored body preference
 
-#### Scenario: Sidebar width resize completed
-
-- **WHEN** a sidebar width resize completes
-- **THEN** the final width is remembered on the device once and no workspace command is produced
-
 #### Scenario: Resize cancelled
 
 - **WHEN** a resize is cancelled
 - **THEN** the pre-drag presentation is restored and no command is produced
+
+#### Scenario: Sidebar width resize completed
+
+- **WHEN** a sidebar width resize completes
+- **THEN** the final width is remembered on the device once and no workspace command is produced
 
 ### Requirement: Pointer gesture handling
 

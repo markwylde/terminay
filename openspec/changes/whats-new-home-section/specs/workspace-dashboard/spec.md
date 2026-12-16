@@ -53,6 +53,23 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 - **WHEN** a user selects Home
 - **THEN** the sidebar lists Workflows directly after Automations and directly before Recordings
 
+#### Scenario: Forge sections follow forge sources
+
+- **WHEN** the Gitea extension is enabled with a forge source serving pull
+  requests and issues
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
+
+#### Scenario: No forge source
+
+- **WHEN** no enabled extension contributes a forge source
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and
+  Recordings and nothing after them
+
+#### Scenario: Review count
+
+- **WHEN** two open pull requests request the user's review
+- **THEN** Pull requests carries the count 2
+
 #### Scenario: Section order without a forge source
 
 - **WHEN** a user selects Home in a window that no forge source serves

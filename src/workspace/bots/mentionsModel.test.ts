@@ -20,6 +20,7 @@ const bot = (id: string, name: string) =>
 		avatarStyle: 'critter',
 	}) as BotProfile;
 
+// @covers bot-mentions: A bot's post in another channel names its author
 test('a guest post is named by its bot as it is now', () => {
 	assert.equal(
 		guestAuthor('aaaa00000000', [bot('aaaa00000000', 'Terminay')]).name,
@@ -31,6 +32,7 @@ test('a guest post is named by its bot as it is now', () => {
 	);
 });
 
+// @covers bot-mentions: A bot's post in another channel names its author
 test('a deleted guest is "Deleted bot", and "Bot" before the list loads', () => {
 	assert.equal(guestAuthor('aaaa00000000', []).name, 'Deleted bot');
 	assert.equal(guestAuthor('aaaa00000000', undefined).name, 'Bot');
@@ -40,6 +42,7 @@ test('a deleted guest is "Deleted bot", and "Bot" before the list loads', () => 
 	);
 });
 
+// @covers bot-mentions: Mentions are shown in the message
 test('who is still to answer a message', () => {
 	assert.equal(waitingLabel([]), undefined);
 	assert.equal(waitingLabel(['Terminay']), 'Terminay is waiting to answer');

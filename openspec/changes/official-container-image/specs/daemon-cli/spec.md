@@ -69,6 +69,16 @@ The guide SHALL cover connect-then-disconnect symptoms as well as ICE remaining 
 - **WHEN** an operator wants to connect Desktop to a server in a local container
 - **THEN** the runbook gives a run command for the official image that names no address and publishes no UDP port, and the exec command that pairs
 
+#### Scenario: An operator diagnoses a transient container connection
+
+- **WHEN** signaling and data channels open but the media peer disconnects shortly afterward
+- **THEN** the runbook identifies unpublished or unreachable UDP candidates and a host firewall as likely causes and directs the operator to the candidate-pair diagnostics
+
+#### Scenario: Loopback direct origin is used in a container
+
+- **WHEN** an operator advertises `https://localhost:<port>` for a server inside a container
+- **THEN** the runbook explains that this reaches only the host-published signaling listener and does not configure WebRTC's UDP route
+
 #### Scenario: A container is recreated
 
 - **WHEN** an operator removes a container started from a documented run command and starts another with the same command
@@ -84,16 +94,6 @@ The guide SHALL cover connect-then-disconnect symptoms as well as ICE remaining 
 
 - **WHEN** an operator runs the image on a Linux host with host networking
 - **THEN** the runbook says no address and no port publishing is needed and gives that command
-
-#### Scenario: An operator diagnoses a transient container connection
-
-- **WHEN** signaling and data channels open but the media peer disconnects shortly afterward
-- **THEN** the runbook identifies unpublished or unreachable UDP candidates and a host firewall as likely causes and directs the operator to the candidate-pair diagnostics
-
-#### Scenario: Loopback direct origin is used in a container
-
-- **WHEN** an operator advertises `https://localhost:<port>` for a server inside a container
-- **THEN** the runbook explains that this reaches only the host-published signaling listener and does not configure WebRTC's UDP route
 
 #### Scenario: A network defeats direct connectivity
 

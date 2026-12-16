@@ -1,7 +1,5 @@
 ## MODIFIED Requirements
 
-
-
 ### Requirement: Home sidebar sections
 
 While Home is selected the workspace SHALL offer a Home sidebar that lists exactly four sections, in this order: **Home**, **Tabs**, **Automations**, and **Recordings**. Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that the Home tab in front belongs to, and SHALL show none as current when no Home tab is open. A tab opened from within a section, such as an automation or a recording's replay, SHALL count as belonging to that section. The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, or Git panes, and a project's sidebar SHALL NOT show the Home sections. The sidebar items SHALL be reachable by keyboard and SHALL expose the current section to assistive technology.
@@ -20,6 +18,11 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 
 - **WHEN** a user brings an automation's tab to the front
 - **THEN** the sidebar shows Automations as current
+
+#### Scenario: Bot tab belongs to Bots
+
+- **WHEN** a user brings a bot's tab to the front
+- **THEN** the sidebar shows Bots as current
 
 #### Scenario: Section remembered
 
@@ -41,10 +44,27 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 - **WHEN** a user brings a recording's replay tab to the front
 - **THEN** the sidebar shows Recordings as current
 
-#### Scenario: Bot tab belongs to Bots
+#### Scenario: Workflows sits between Automations and Recordings
 
-- **WHEN** a user brings a bot's tab to the front
-- **THEN** the sidebar shows Bots as current
+- **WHEN** a user selects Home
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and Recordings in that order
+
+#### Scenario: Forge sections follow forge sources
+
+- **WHEN** the Gitea extension is enabled with a forge source serving pull
+  requests and issues
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
+
+#### Scenario: No forge source
+
+- **WHEN** no enabled extension contributes a forge source
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and
+  Recordings and nothing after them
+
+#### Scenario: Review count
+
+- **WHEN** two open pull requests request the user's review
+- **THEN** Pull requests carries the count 2
 
 ### Requirement: Home with no tabs open
 
@@ -59,6 +79,11 @@ When every Home tab is closed, Home SHALL show an empty state that names the fou
 
 - **WHEN** a user activates Automations in the empty state
 - **THEN** the Automations tab opens in front
+
+#### Scenario: Home with no tabs in a wide window
+
+- **WHEN** a user closes every Home tab in a window 1440px wide with the Home sidebar shown
+- **THEN** the sections are rows in one column centred in Home's pane, at most 640px wide
 
 ### Requirement: Home tabs
 

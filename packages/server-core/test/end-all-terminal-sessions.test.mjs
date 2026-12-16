@@ -21,6 +21,7 @@ function holderRecorder() {
   };
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Quitting and ending terminals completes every step when one fails
 test("ending every terminal still ends the held sessions when the terminal service fails to end (#741)", async () => {
   const { calls, holder } = holderRecorder();
   const composition = createServerCoreComposition({
@@ -48,6 +49,7 @@ test("ending every terminal still ends the held sessions when the terminal servi
   }
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Quitting and ending terminals completes every step when one fails
 test("every failure in ending terminals is raised together once all steps have run", async () => {
   const { calls, holder } = holderRecorder();
   holder.endAll = async () => {

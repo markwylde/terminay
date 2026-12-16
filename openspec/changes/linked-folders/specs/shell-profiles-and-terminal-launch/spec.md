@@ -18,16 +18,16 @@ separately from shell profiles.
 - **THEN** the new terminal starts in the containing directory of that file in
   the target project
 
+#### Scenario: Home folder
+
+- **WHEN** the policy is Home folder
+- **THEN** the new terminal starts in the account home verified by the server
+
 #### Scenario: Project folder in a linked folder
 
 - **WHEN** the policy is Project folder and the terminal is created in a linked
   folder
 - **THEN** the new terminal starts in that folder's worktree
-
-#### Scenario: Home folder
-
-- **WHEN** the policy is Home folder
-- **THEN** the new terminal starts in the account home verified by the server
 
 ### Requirement: Working-directory resolution order
 
@@ -63,6 +63,12 @@ replaced with home.
 - **THEN** resolution falls through to the canonical root of the folder the
   terminal is created in
 
+#### Scenario: Project opened at home
+
+- **WHEN** a project rooted at the user's home directory creates its first and
+  subsequent terminals
+- **THEN** each starts in that home directory
+
 #### Scenario: First terminal in a linked folder
 
 - **WHEN** a terminal is created in a linked folder that holds no panels
@@ -73,9 +79,3 @@ replaced with home.
 - **WHEN** a terminal is created in one folder while the device's last active
   panel belongs to another folder
 - **THEN** the other folder's panel directory is not inherited
-
-#### Scenario: Project opened at home
-
-- **WHEN** a project rooted at the user's home directory creates its first and
-  subsequent terminals
-- **THEN** each starts in that home directory

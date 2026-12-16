@@ -10,7 +10,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: Searching the Command Bar
 
-- **WHEN** a user searches the Command Bar
+- **WHEN** a user searches the Command bar
 - **THEN** built-in commands and saved macros are returned with their user-configured shortcuts shown
 
 #### Scenario: Command requiring an active panel
@@ -20,33 +20,53 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: View-scoped command without an active panel
 
-- **WHEN** a user runs **Show Dashboard** with no active panel
+- **WHEN** a user runs **Show dashboard** with no active panel
 - **THEN** it runs rather than being withheld
 
 #### Scenario: Finding a tab in another project
 
-- **WHEN** a user types part of a tab's title into the Command Bar and chooses that tab
-- **THEN** the Command Bar closes, that tab's project is selected, and the tab is focused
+- **WHEN** a user types part of a tab's title into the Command bar and chooses that tab
+- **THEN** the Command bar closes, that tab's project is selected, and the tab is focused
 
 #### Scenario: Finding an automation
 
-- **WHEN** a user types part of an automation's name into the Command Bar while a project is in front and chooses it
+- **WHEN** a user types part of an automation's name into the Command bar while a project is in front and chooses it
 - **THEN** Home is selected and that automation's tab is in front
+
+#### Scenario: Finding a bot
+
+- **WHEN** a user types part of a bot's name into the Command Bar, whether the bot is on or turned off
+- **THEN** the bot is listed under **Bots**, after agents and before automations, with its agent as its detail once the agent is known
+
+#### Scenario: Opening a bot from the Command Bar
+
+- **WHEN** a user chooses a bot place while a project is in front
+- **THEN** the Command Bar closes, Home is selected, and that bot's chat tab is in front
+
+#### Scenario: Opening a bot whose tab is already open
+
+- **WHEN** a user chooses a bot place from the Command Bar over Home while that bot's chat tab is already open behind another Home tab
+- **THEN** that existing tab comes to the front and no second tab for the bot is opened
 
 #### Scenario: Opening with nothing typed
 
-- **WHEN** a user opens the Command Bar and has typed nothing
-- **THEN** commands and macros are listed and no places are
+- **WHEN** a user opens the Command bar and has typed nothing
+- **THEN** commands, macros, and, while a terminal is active, workflow templates are listed and no places are
 
 #### Scenario: Opening on Home
 
-- **WHEN** a user presses the Command Bar shortcut while Home is selected
-- **THEN** the Command Bar opens over Home, lists view-scoped commands, and lists no command that requires a project
+- **WHEN** a user presses the Command bar shortcut while Home is selected
+- **THEN** the Command bar opens over Home, lists view-scoped commands, and lists no command that requires a project
 
 #### Scenario: No project in the window
 
-- **WHEN** a user opens the Command Bar in a window that holds no project
+- **WHEN** a user opens the Command bar in a window that holds no project
 - **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
+
+#### Scenario: Searching for a workflow
+
+- **WHEN** a user types part of a workflow template's name into the Command bar while a terminal is active
+- **THEN** that template is listed in its category's workflow group
 
 #### Scenario: Places of another server
 

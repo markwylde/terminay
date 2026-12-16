@@ -340,8 +340,7 @@
 		"Bots screens are built from shared parts in cards",
 		"A failed refresh keeps the bots on show",
 		"Bot settings tab",
-		"Bot settings places on a narrow tab",
-		"Unread threads band"
+		"Bot settings places on a narrow tab"
 	],
 	"workspace-and-project-tabs": [
 		"Project composition",

@@ -70,6 +70,7 @@ async function builds(root) {
 	}
 }
 
+// @covers bot-container-engine: Rebuilding the bot image
 test('a clean rebuild builds without cache and with a fresh base, and makes a new image', async (t) => {
 	const { root, service } = await harness(t);
 	await service.check();
@@ -92,6 +93,7 @@ test('a clean rebuild builds without cache and with a fresh base, and makes a ne
 	assert.equal((await service.status()).image.state, 'current');
 });
 
+// @covers bot-container-engine: Rebuilding the bot image
 test('a clean rebuild never joins a build already running', async (t) => {
 	const { root, service } = await harness(t);
 	await service.check();
@@ -104,6 +106,7 @@ test('a clean rebuild never joins a build already running', async (t) => {
 	assert.equal((await builds(root)).length, 1);
 });
 
+// @covers bot-container-engine: Deleting the bot image
 test('deleting the image is refused while a bot container exists, and the engine never forces it', async (t) => {
 	const { api, service } = await harness(t);
 	await service.check();
@@ -131,6 +134,7 @@ test('deleting the image is refused while a bot container exists, and the engine
 	);
 });
 
+// @covers bot-container-engine: Deleting the bot image
 test('the engine refusing a delete for a container the list missed keeps the image', async (t) => {
 	const { api, service } = await harness(t);
 	await service.check();
@@ -152,6 +156,7 @@ test('the engine refusing a delete for a container the list missed keeps the ima
 	assert.equal((await service.status()).image.state, 'current');
 });
 
+// @covers bot-container-engine: Deleting the bot image
 test('deleting the image leaves it not built, drops the ready notice, and the next build makes it again', async (t) => {
 	const { root, service } = await harness(t);
 	await service.check();
@@ -174,6 +179,7 @@ test('deleting the image leaves it not built, drops the ready notice, and the ne
 	assert.equal((await service.status()).image.state, 'current');
 });
 
+// @covers bot-container-engine: A socket the user names
 test('a named socket is refused in words, without contacting anything, and changes nothing', async (t) => {
 	const { pins, service } = await harness(t);
 	await service.check();
@@ -195,6 +201,7 @@ test('a named socket is refused in words, without contacting anything, and chang
 	assert.equal((await service.status()).available, true);
 });
 
+// @covers bot-container-engine: A named socket is pinned like a discovered one
 test('naming another engine asks first, then pins it and keeps it across a restart', async (t) => {
 	const first = await harness(t);
 	const other = await startBotSocketServer(
@@ -235,6 +242,7 @@ test('naming another engine asks first, then pins it and keeps it across a resta
 	);
 });
 
+// @covers bot-container-engine: A named socket is pinned like a discovered one
 test('a first named socket is pinned without asking, and naming one during a build is refused', async (t) => {
 	const { root, pins, service, api } = await harness(t);
 	assert.equal(pins.value, undefined);
@@ -264,6 +272,7 @@ test('rootless Docker at a named socket is refused and the pin is kept', async (
 	assert.equal((await service.status()).available, true);
 });
 
+// @covers bot-container-engine: A named socket is pinned like a discovered one
 test('a named engine that fails after it answered leaves the engine in use, and its sessions, alone', async (t) => {
 	const { service, pins } = await harness(t);
 	await service.check();
@@ -286,6 +295,7 @@ test('a named engine that fails after it answered leaves the engine in use, and 
 	assert.equal((await service.status()).available, true);
 });
 
+// @covers bot-container-engine: A socket the user names
 test('the server account not being allowed to use a socket is said in words', async (t) => {
 	const { service, root } = await harness(t);
 	await service.check();

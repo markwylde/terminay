@@ -191,6 +191,7 @@ test('worktree listings carry published properties and sign-in prompts to their 
 // The e2e "without a pull request, nothing is shown" step, without Electron.
 // @covers extension-platform: Host-issued repository context
 // @covers worktree-properties: Worktree properties are project-scoped
+// @covers worktree-properties: Worktree properties belong to the branch they were published for
 test('a branch-only checkout re-issues the context with the new branch, and the listing that shows it carries no pull request', async () => {
 	const { GitService, ServerGitAdapter, GIT_OPERATIONS, WorktreeInsightService } =
 		await import('../dist/index.js');

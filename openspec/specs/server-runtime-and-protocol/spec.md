@@ -1831,3 +1831,174 @@ Every Terminay Server SHALL advertise the `server-performance.v1` capability and
 
 - **WHEN** a connection whose credential is bound to one project or one terminal session queries the snapshot
 - **THEN** it lists only that project's sessions or that one session, as the terminal listing would
+
+### Requirement: Server storage failures are named to the client
+
+When a client protocol command fails because the server's storage refused a
+filesystem operation, the server SHALL return a structured error that names the condition, and SHALL NOT
+return a generic command failure. The error SHALL carry a stable
+`details.reason`:
+
+| Condition | Code | `details.reason` | Message | Retryable |
+| --- | --- | --- | --- | --- |
+| No space left | `unavailable` | `storage_full` | The server's disk is full | yes |
+| Disk quota exceeded | `resource` | `storage_quota_exceeded` | The server's disk quota is exceeded | yes |
+| Read-only filesystem | `unavailable` | `storage_read_only` | The server's storage is read-only | no |
+| Permission refused inside the server data root | `unavailable` | `storage_permission` | The server does not have permission to access its data folder | no |
+| Permission refused elsewhere | `unavailable` | `storage_permission` | The server does not have permission to access that file or folder | no |
+
+The condition SHALL be recognised when a server service wraps the underlying
+system error in its own failure, including a command that reports failure inside
+its result. Only a refused filesystem operation SHALL be reported this way: an
+exhausted file-watch limit, a refused process signal and a refused program launch
+SHALL NOT. The error SHALL NOT carry a filesystem path or the platform's error
+text; the server SHALL log the underlying error for its operator. A storage
+failure SHALL remain distinct from an authorization failure.
+
+A refusal that an operation defines for itself, such as a project start whose
+chosen folder cannot be read or a vault operation's sanitized failure, SHALL
+stay as that operation defines it. Queries
+and the output of programs the server runs, such as Git, are not classified.
+
+#### Scenario: Full disk while saving the workspace
+
+- **WHEN** a command that commits workspace state fails because the disk is full
+- **THEN** the client receives `unavailable` with the message "The server's disk is full", reason `storage_full` and retryable set
+
+#### Scenario: Disk quota exceeded
+
+- **WHEN** a command's write is refused because the disk quota is exceeded
+- **THEN** the client receives `resource` with reason `storage_quota_exceeded` and retryable set
+
+#### Scenario: Read-only storage
+
+- **WHEN** a command's write is refused because the filesystem is read-only
+- **THEN** the client receives reason `storage_read_only` with retryable unset
+
+#### Scenario: Permission refused in the data root
+
+- **WHEN** a command's write to a path inside the server data root is refused for lack of permission
+- **THEN** the message names the server's data folder and carries no path
+
+#### Scenario: Permission refused outside the data root
+
+- **WHEN** a command's file operation outside the server data root is refused for lack of permission
+- **THEN** the message names the file or folder generically and does not mention the data folder
+
+#### Scenario: Wrapped failure in a file save
+
+- **WHEN** a file save fails because the disk is full
+- **THEN** the command fails with reason `storage_full` and the retained draft is unchanged
+
+#### Scenario: Device without scope
+
+- **WHEN** a device without write scope sends a command while the disk is full
+- **THEN** it receives the authorization error, not a storage failure
+
+#### Scenario: Deliberate project start refusal
+
+- **WHEN** a project start names a folder the server account cannot read
+- **THEN** the command keeps the project start refusal and its reason
+
+#### Scenario: Nothing is committed
+
+- **WHEN** a workspace command fails with a server storage failure
+- **THEN** the workspace revision is unchanged and no workspace change is published
+
+#### Scenario: Watch limit is not a full disk
+
+- **WHEN** a command fails because the system's file-watch limit is exhausted
+- **THEN** the client is not told the disk is full
+
+### Requirement: Clients present server storage failures as sent
+
+A client SHALL present a server storage failure with the server's message. It
+SHALL NOT replace that message with connection-loss, reconnect, access-denied or
+unsupported-operation wording, and SHALL NOT hide the failure while treating it
+as a transport failure.
+
+#### Scenario: Creating a project on a full disk
+
+- **WHEN** a person creates a project and the server answers that its disk is full
+- **THEN** the person sees "The server's disk is full"
+
+#### Scenario: Feature failure on a full disk
+
+- **WHEN** a project feature's operation fails with a server storage failure
+- **THEN** its failure notice states the server's message and does not ask the person to reconnect
+
+#### Scenario: Project root update on a full disk
+
+- **WHEN** a project root update fails with a server storage failure
+- **THEN** the person is not told the server lacks support for root updates
+
+### Requirement: Closing a WebSocket transport always closes its socket
+
+Closing or failing a WebSocket byte transport SHALL start closing the underlying socket with a code and reason the WebSocket API in use accepts, so the far end observes the close. A client transport SHALL close with 4002 for a protocol error, 4008 for a refused credential, 4013 for an unavailable stream, and 1000 for any other reason. The close reason SHALL be at most 123 UTF-8 bytes. A transport SHALL NOT report itself closed or failed without having started closing its socket.
+
+#### Scenario: The client closes after a protocol error
+
+- **WHEN** a browser client's transport receives a frame it cannot accept and closes as a protocol error
+- **THEN** the server receives a close with code 4002
+
+#### Scenario: A send fails in a browser client
+
+- **WHEN** a send on a browser client's transport fails and the transport fails as unavailable
+- **THEN** the server receives a close with code 4013
+
+#### Scenario: The client closes for a refused credential
+
+- **WHEN** a browser client's transport closes because its credential was refused
+- **THEN** the server receives a close with code 4008
+
+#### Scenario: The client closes normally
+
+- **WHEN** a browser client's transport closes for a normal reason
+- **THEN** the server receives a close with code 1000
+
+#### Scenario: The close reason is long
+
+- **WHEN** a client or server transport closes with a reason longer than 123 UTF-8 bytes
+- **THEN** the far end receives the close with that reason cut to at most 123 bytes without splitting a character
+
+### Requirement: A terminal still starting holds its place
+
+A terminal SHALL count toward the server's terminal session limit and SHALL hold its session id from the moment it is requested until it has opened or failed to open. Terminals requested at the same time SHALL NOT together exceed the session limit or share a session id. A terminal that fails to open SHALL give its place back.
+
+#### Scenario: Terminals opened together at the session limit
+- **WHEN** two terminals are requested together and only one more fits within the session limit
+- **THEN** one terminal opens
+- **AND** the other fails with `session_limit` without starting a process
+
+#### Scenario: Terminals opened together with the same id
+- **WHEN** two terminals with the same session id are requested together
+- **THEN** one terminal opens
+- **AND** the other fails with `session_exists` without starting a process
+
+#### Scenario: A terminal that fails to open
+- **WHEN** one place is left under the session limit and a terminal's process fails to start
+- **THEN** a new terminal with the same session id opens
+
+### Requirement: Shutdown ends a terminal that is still starting
+
+Once the server's terminal service begins shutting down, a terminal whose process is still starting SHALL be ended: its process SHALL be killed as soon as it starts, and opening the terminal SHALL fail with `service_shutdown`. This SHALL hold for a shutdown that ends terminals and for one that lets running terminals go for the next server. A shutdown that ends terminals SHALL also wait, for at most one second and alongside ending the running terminals, for processes still starting.
+
+#### Scenario: Quitting while a terminal is starting
+- **WHEN** a terminal's process is still starting when the server ends its terminals, and it starts within the wait
+- **THEN** the process is killed before shutdown completes
+- **AND** opening the terminal fails with `service_shutdown`
+
+#### Scenario: A process that starts after shutdown's wait
+- **WHEN** a terminal's process starts only after shutdown's wait has ended
+- **THEN** the process is killed as soon as it starts
+- **AND** opening the terminal fails with `service_shutdown`
+
+#### Scenario: Restarting the server while a terminal is starting
+- **WHEN** a terminal's process is still starting when the server lets its running terminals go for the next server
+- **THEN** shutdown does not wait for it
+- **AND** the process is killed as soon as it starts, so no terminal that failed to open is recovered by the next server
+- **AND** opening the terminal fails with `service_shutdown`
+
+#### Scenario: Ending terminals and then letting them go
+- **WHEN** the server ends its terminals and then lets them go for the next server while a terminal's process is still starting
+- **THEN** the process is killed as soon as it starts

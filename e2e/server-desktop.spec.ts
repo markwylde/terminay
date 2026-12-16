@@ -439,6 +439,7 @@ test('at phone width Show desktop is a row of the Servers panel, and its tab is 
 	}
 });
 
+// @covers design-system: A button's panel bleeds into it, with no caret
 test('Show desktop opens a dropdown, and setup carries on while it is closed', async ({
 	appHarness,
 	mainWindow,

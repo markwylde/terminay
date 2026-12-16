@@ -414,6 +414,7 @@ test("E2E shards split by test and report per-test timings without changing the 
 });
 
 
+// @covers pull-request-ci: E2E tests pass on the first attempt
 test("E2E runs once with no retries and keeps the failure's trace, screenshot and log", async () => {
   const config = await text("playwright.config.ts");
   assert.match(config, /^\s*retries: 0,$/mu);

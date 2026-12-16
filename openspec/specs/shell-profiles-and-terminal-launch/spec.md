@@ -315,7 +315,7 @@ silently clone the running process configuration of the active terminal.
 
 #### Scenario: One-time profile choice
 
-- **WHEN** the user launches through **New Terminal with Profile…**
+- **WHEN** the user launches through **New terminal with profile…**
 - **THEN** the chosen profile is used for that terminal only and no default
   changes
 

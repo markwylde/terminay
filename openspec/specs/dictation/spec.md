@@ -8,11 +8,11 @@ Dictation records a bounded utterance from the connected client's microphone, tr
 
 ### Requirement: Dictation availability and invocation
 
-The Command Bar and the Desktop Terminal menu SHALL contain a **Start Dictation** action. The default shortcut SHALL be `CmdOrCtrl+Shift+D` and SHALL be changeable through the normal shortcut settings. Dictation SHALL be available only when a live terminal is active and the selected client has microphone capability. Dictation SHALL remain opt-in and disabled until a provider and its required configuration are configured on the selected server.
+The Command bar and the Desktop Terminal menu SHALL contain a **Start dictation** action. The default shortcut SHALL be `CmdOrCtrl+Shift+D` and SHALL be changeable through the normal shortcut settings. Dictation SHALL be available only when a live terminal is active and the selected client has microphone capability. Dictation SHALL remain opt-in and disabled until a provider and its required configuration are configured on the selected server.
 
 #### Scenario: Starting dictation from the Command Bar
 
-- **WHEN** a user invokes **Start Dictation** from the Command Bar, the Desktop Terminal menu, or the configured shortcut while a live terminal is active
+- **WHEN** a user invokes **Start dictation** from the Command bar, the Desktop Terminal menu, or the configured shortcut while a live terminal is active
 - **THEN** Terminay begins a dictation request bound to that terminal
 
 #### Scenario: No live terminal or no microphone capability

@@ -222,6 +222,7 @@ test('message counts leave action entries out and count the last hour and day', 
 	});
 	assert.equal(store.list(bot, { actions: false }).total, 150);
 });
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('hasPost sees an execution\'s own posts, deleted ones too, and not its actions', t => {
 	const {store} = setup(t);
 	const exec = 'a'.repeat(24), other = 'b'.repeat(24);

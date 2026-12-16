@@ -94,7 +94,7 @@ Clipboard text larger than one bounded chunk SHALL be sent in ordered, bounded c
 
 ### Requirement: Desktop clipboard preference order
 
-On Desktop, a user-initiated paste into a terminal whose server is this machine's own Local server SHALL prefer copied file paths, then text, then convert an image-only clipboard item into a PNG in Terminay's temporary clipboard directory and insert its shell-escaped path. Clipboard images and their temporary paths SHALL be read and created only by Electron.
+On Desktop, a user-initiated paste into a terminal whose server is this machine's own Local server SHALL prefer copied file paths, then text, then convert an image-only clipboard item into a PNG in Desktop's private clipboard directory and insert its shell-escaped path. Clipboard images and their paths SHALL be read and created only by Electron.
 
 On Desktop, a user-initiated paste into a terminal whose server is not Local SHALL NOT insert a path from this machine. It SHALL prefer copied files, copying each to the terminal's server exactly as a dropped file is copied, with the same progress indicator and Stop control, and inserting the shell-escaped server paths once every file has arrived; then text, pasted as text; then an image-only clipboard, materialised on the server into the server-owned clipboard directory with its shell-escaped server path inserted. Electron SHALL read the copied files and SHALL give the renderer only their names, sizes and bounded parts of their contents, never their local paths. A copied folder, or a server that cannot receive files, SHALL produce a visible failure message and insert nothing.
 
@@ -103,7 +103,7 @@ A browser client SHALL paste non-empty clipboard text as text, and SHALL materia
 #### Scenario: Image-only clipboard on Desktop
 
 - **WHEN** a Desktop user pastes with only an image on the clipboard into a terminal whose server is Local
-- **THEN** Electron writes a PNG into Terminay's temporary clipboard directory and inserts its shell-escaped path
+- **THEN** Electron writes a PNG into Desktop's private clipboard directory and inserts its shell-escaped path
 
 #### Scenario: Copied file pasted into a remote terminal on Desktop
 
@@ -186,11 +186,11 @@ A browser may refuse a programmatic clipboard read outright, and a terminal offe
 
 ### Requirement: Terminal zoom scope
 
-Desktop Zoom In, Zoom Out, and Reset Zoom SHALL change one app-wide content zoom level and SHALL publish it as a `terminal.zoom` host event. That level SHALL change workspace terminal font size, Documentation editor text size, and bot chat text size. They SHALL NOT zoom the surrounding UI.
+Desktop Zoom in, Zoom out, and Reset zoom SHALL change one app-wide content zoom level and SHALL publish it as a `terminal.zoom` host event. That level SHALL change workspace terminal font size, Documentation editor text size, and bot chat text size. They SHALL NOT zoom the surrounding UI.
 
 #### Scenario: Zoom invoked
 
-- **WHEN** the user invokes Desktop Zoom In, Zoom Out, or Reset Zoom
+- **WHEN** the user invokes Desktop Zoom in, Zoom out, or Reset zoom
 - **THEN** the terminal font size, Documentation text size, and bot chat text size change and a `terminal.zoom` host event is published
 - **AND** the surrounding UI is not zoomed
 
@@ -336,7 +336,7 @@ While files upload, the terminal SHALL show the upload's progress with a Stop co
 
 ### Requirement: Tab identity, styling, and actions
 
-A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit Active Tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
+A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit active tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
 
 #### Scenario: Opening the tab editor
 
@@ -350,7 +350,7 @@ A tab SHALL be renameable and styleable with colour, emoji, terminal-theme contr
 
 #### Scenario: Opening the tab editor by command
 
-- **WHEN** a user invokes **Edit Active Tab** with a terminal in front
+- **WHEN** a user invokes **Edit active tab** with a terminal in front
 - **THEN** that terminal's editor opens
 
 #### Scenario: Tab context menu
@@ -707,7 +707,7 @@ When a client creates a terminal, the server SHALL briefly reserve initial prese
 
 ### Requirement: Control bar and takeover presentation
 
-The owning surface SHALL show no controller badge or control affordance. A write-authorized observer SHALL show takeover UI only while a different live attachment is the holder, as a full-width terminal bar reading "Another device is controlling this terminal." with a "Take back control" action. A lease conflict SHALL be normal read-only presentation state, not a connection failure. The control bar SHALL be an opaque themed layout row above the terminal viewport that reserves its own height and never covers terminal output, the cursor, or the emulator input surface. Its geometry and appearance SHALL be identical in desktop and browser renderers and SHALL remain stable across active-tab changes.
+The owning surface SHALL show no controller badge or control affordance. A write-authorized observer SHALL show takeover UI only while it does not hold the presentation lease, as a full-width terminal bar with one quiet "Take control" action whose accessible name is "Take control of this terminal". While a different live attachment is the holder the bar SHALL read "Another device has control."; while the lease is released or expired and no attachment holds it, the bar SHALL read "No device has control.". The action SHALL request the same explicit acquire or takeover as before. A lease conflict SHALL be normal read-only presentation state, not a connection failure. The control bar SHALL be an opaque themed layout row above the terminal viewport that reserves its own height and never covers terminal output, the cursor, or the emulator input surface. Its geometry and appearance SHALL come from the one shared renderer component and stylesheet in desktop and browser clients, and SHALL remain stable across active-tab changes.
 
 #### Scenario: Sole attachment
 
@@ -717,8 +717,13 @@ The owning surface SHALL show no controller badge or control affordance. A write
 #### Scenario: Another device holds the lease
 
 - **WHEN** a different live attachment holds the presentation lease
-- **THEN** the write-authorized observer sees a full-width bar reading "Another device is controlling this terminal." with a "Take back control" action
+- **THEN** the write-authorized observer sees a full-width bar reading "Another device has control." with a "Take control" action
 - **AND** the state is presented as normal read-only presentation, not a connection failure
+
+#### Scenario: No device holds the lease
+
+- **WHEN** the presentation lease is released or expired and no attachment holds it
+- **THEN** the write-authorized observer sees the bar reading "No device has control." with a "Take control" action
 
 ### Requirement: Takeover survives congestion recovery
 
@@ -833,11 +838,11 @@ Terminal identity SHALL survive panel moves and native-window adoption.
 
 ### Requirement: Renderer reload restores interactive control
 
-Reloading a renderer, including a cache-ignoring Force Reload, SHALL hydrate each still-running session from its checkpoint and SHALL make the restored surface the interactive presentation owner. Input and live output SHALL resume immediately, and a stale attachment from the discarded document SHALL NOT leave the tab looking live while silently discarding keystrokes.
+Reloading a renderer, including a cache-ignoring Force reload, SHALL hydrate each still-running session from its checkpoint and SHALL make the restored surface the interactive presentation owner. Input and live output SHALL resume immediately, and a stale attachment from the discarded document SHALL NOT leave the tab looking live while silently discarding keystrokes.
 
 #### Scenario: Force Reload
 
-- **WHEN** a renderer is reloaded, including a cache-ignoring Force Reload
+- **WHEN** a renderer is reloaded, including a cache-ignoring Force reload
 - **THEN** each still-running session hydrates from its checkpoint and the restored surface becomes the interactive presentation owner
 - **AND** input and live output resume immediately without a stale attachment silently discarding keystrokes
 
@@ -970,7 +975,7 @@ A terminal's note SHALL be part of the server-owned terminal panel. Adding, edit
 
 A touch held stationary over the xterm surface for one second SHALL enter text selection for the remainder of that gesture: the word under the touch SHALL be selected, subsequent movement SHALL extend the selection, and xterm's panning SHALL be suppressed until the touch is released. A touch that travels beyond the movement threshold before the hold elapses SHALL remain a pan and SHALL NOT be translated or suppressed. A gesture that entered text selection SHALL NOT focus the terminal on release and SHALL NOT cause a software keyboard to be presented. A selection made this way SHALL offer a copy affordance, since a touch device cannot reach the terminal context menu.
 
-Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
+Hold-to-select SHALL be governed by an **Edit > Enable text selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
 
 #### Scenario: Holding to select
 
@@ -997,12 +1002,12 @@ Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle t
 
 #### Scenario: Text selection disabled
 
-- **WHEN** Enable Text Selection is off and a user holds stationary over the terminal
+- **WHEN** Enable text selection is off and a user holds stationary over the terminal
 - **THEN** no selection is made and the touch behaves exactly as it would without the feature
 
 #### Scenario: The preference is per device
 
-- **WHEN** a device changes Enable Text Selection
+- **WHEN** a device changes Enable text selection
 - **THEN** the choice is remembered for that device only and no other device attached to the workspace is affected
 
 ### Requirement: A terminal's tab shows the live title fact
@@ -1252,10 +1257,11 @@ The terminal search bar, the approval strip, the notices for input, paste, drop 
 - **THEN** the approval strip appears at the bottom of that terminal's pane, the terminal gives up the rows it needs, and the terminal keeps its focus
 
 ### Requirement: Tab dialogs and tool windows are cards of shared parts
-Edit Project Tab, Edit Terminal Tab and Install Terminay MCP SHALL be named cards of shared fields, choices, switches and rows, with one primary button first. The Performance Log SHALL be a page of named cards that keeps its tables.
+
+Edit project tab, Edit terminal tab and Install Terminay MCP SHALL be named cards of shared fields, choices, switches and rows, with one primary button first. The Performance log SHALL be a page of named cards that keeps its tables.
 
 #### Scenario: Editing a terminal tab
-- **WHEN** a user opens Edit Terminal Tab
+- **WHEN** a user opens Edit terminal tab
 - **THEN** Name, Icon, the hue and Track activity are rows of one card, Track activity is a switch, and Save comes before Cancel
 
 ### Requirement: Content zoom leaves chrome alone
@@ -1457,3 +1463,157 @@ An accepted drop onto a terminal SHALL be inserted through the terminal's paste 
 
 - **WHEN** a phone user has latched Alt on the accessory row and drops a file path onto the terminal
 - **THEN** the path is pasted without an ESC in front of it
+
+### Requirement: Offering Open in tab for a selected path
+
+When the terminal has a selection and its server advertises `terminal-open-path.v1`, the terminal context menu SHALL offer **Open in tab** if the selection looks like a file path. A selection looks like a file path when, after trimming surrounding whitespace, it is one line of at most 4096 characters, does not begin with a URL scheme such as `https://`, and contains a path separator, begins with `~`, or ends in a file extension.
+
+#### Scenario: Path selection
+
+- **WHEN** the selection is `'/tmp/terminay-drops/abc/shot.png'`
+- **THEN** the context menu offers **Open in tab**
+
+#### Scenario: Selection that is not a path
+
+- **WHEN** the selection spans more than one line, or contains no separator, no leading `~` and no extension
+- **THEN** the context menu does not offer **Open in tab**
+
+#### Scenario: Selected URL
+
+- **WHEN** the selection is `https://example.com/a/b.png`
+- **THEN** the context menu does not offer **Open in tab**
+
+#### Scenario: Server without the capability
+
+- **WHEN** the terminal's server does not advertise `terminal-open-path.v1`
+- **THEN** the context menu does not offer **Open in tab**
+
+### Requirement: Authorising a selected-path request
+
+Choosing **Open in tab** SHALL send the selected text and the terminal identity to the terminal's own server. The client SHALL NOT send a path it resolved itself. The request SHALL require write scope, a matching project claim, a project the client may see, and a running session.
+
+#### Scenario: Unauthorised request
+
+- **WHEN** the client has only read scope, claims another project, names a project it cannot see, or names a session that has exited
+- **THEN** the server rejects the request and issues no grant
+
+### Requirement: Server resolution of a selected path
+
+The server SHALL unquote the text with its platform's shell rules, expand a leading `~` or `~/` against the server account's home directory and no other `~` form, resolve a relative path against the session's current working directory, and follow symlinks to the canonical path. It SHALL accept only a regular file the server account can read. If the text names no such file and ends in a `:line` or `:line:column` suffix, with or without a trailing `:`, the server SHALL retry without it.
+
+#### Scenario: Quoted and escaped path
+
+- **WHEN** the selection is `'/tmp/a b/Bob'\''s shot.png'` or `/tmp/a\ b/shot.png`
+- **THEN** the server resolves the file the shell would name
+
+#### Scenario: Home-relative path
+
+- **WHEN** the selection is `~/Downloads/report.pdf`
+- **THEN** the server resolves it under the server account's home directory
+
+#### Scenario: Path with a line suffix
+
+- **WHEN** the selection is `src/App.tsx:120:5:` and `src/App.tsx` is a file
+- **THEN** the server resolves `src/App.tsx`
+
+#### Scenario: File whose name ends in a number suffix
+
+- **WHEN** a file is literally named `log:3`
+- **THEN** the server resolves that file without stripping the suffix
+
+#### Scenario: Unreadable or non-file target
+
+- **WHEN** the resolved path does not exist, is a directory, device or FIFO, or cannot be read
+- **THEN** the server rejects the request with the reason
+
+### Requirement: Opening the resolved file
+
+A canonical file inside the root of the folder the terminal panel belongs to SHALL open the ordinary file tab for that path, focusing an existing tab for it. Any other readable file SHALL open as a read-only file tab through a terminal-path read grant, focusing an existing read-only tab for the same canonical path. A request that fails SHALL show a dismissible notice in the terminal's notice area naming the reason, SHALL open nothing, and SHALL NOT resize the terminal or take its focus.
+
+#### Scenario: Absolute path outside the project
+
+- **WHEN** a user chooses **Open in tab** for `/tmp/terminay-drops/abc/shot.png`
+- **THEN** a read-only file tab previews the image
+
+#### Scenario: Relative path inside the folder
+
+- **WHEN** the terminal's working directory is the folder's `src` directory and the selection is `App.tsx`
+- **THEN** the editable file tab for that folder's `src/App.tsx` opens or is focused
+
+#### Scenario: Symlink inside the folder pointing outside
+
+- **WHEN** the selection names a symlink inside the folder whose target is outside it
+- **THEN** the target opens in a read-only file tab
+
+#### Scenario: Opening the same outside file twice
+
+- **WHEN** the user opens the same outside file twice
+- **THEN** the existing read-only tab is focused and no second tab opens
+
+#### Scenario: Failure notice
+
+- **WHEN** the selection does not resolve to a readable file
+- **THEN** a dismissible notice says the file could not be opened and why
+- **AND** no tab opens
+
+### Requirement: Compact control bar
+
+The control bar SHALL be one line at the default text size in any pane at least 320px wide: a device mark in the 20px icon slot 16px in from the pane's left edge, the sentence in small secondary text, and the action ending 16px in from the pane's right edge. The 16px inset is the terminal-side band edge at every width. The bar SHALL have no vertical padding of its own, so its height is the action's pointer target plus its 1px bottom rule: 33px with a mouse and 45px with touch, whatever the width. When the reader's text setting makes the sentence wrap, the bar SHALL grow rather than clip, and when the sentence no longer has room beside the action, the action SHALL move to its own line, still ending 16px from the right edge, rather than cover any word.
+
+#### Scenario: Touch pointer
+
+- **WHEN** the observer uses a touch pointer at the default text size in a 320px or wider pane
+- **THEN** the sentence and action sit on one line
+- **AND** the bar is 45px tall, a 44px target plus the 1px rule
+
+#### Scenario: Mouse pointer
+
+- **WHEN** the observer uses a mouse at the default text size in a 320px or wider pane
+- **THEN** the sentence and action sit on one line
+- **AND** the bar is 33px tall, a 32px target plus the 1px rule
+
+#### Scenario: Larger text
+
+- **WHEN** the reader's text setting is large enough that the sentence no longer fits on one line
+- **THEN** the sentence wraps and the bar grows, with no text cut off
+- **AND** the action never overlaps the sentence and stays inside the bar
+
+### Requirement: Desktop clipboard images are private
+
+Desktop SHALL keep the images it converts from a local paste in a clipboard directory inside its own data directory, never in the system temporary directory. Desktop SHALL refuse to write if that directory is a symbolic link or not a directory. On POSIX hosts Desktop SHALL also create the directory with mode `0700`, SHALL refuse it if it grants group or other access, if the data directory holding it is group- or other-writable, or if either belongs to another account, and SHALL create each image with mode `0600`. Each image SHALL be created as a new file, never written through an existing name.
+
+#### Scenario: A pasted image is readable only by its owner
+
+- **WHEN** a Desktop user on Linux or macOS pastes an image-only clipboard into a Local terminal
+- **THEN** the PNG is written inside Desktop's data directory, not the system temporary directory
+- **AND** the PNG's mode is `0600` and its directory's mode is `0700`
+
+#### Scenario: A clipboard directory another account can reach is refused
+
+- **WHEN** Desktop's clipboard directory exists but grants group or other access, or belongs to another account
+- **THEN** Desktop writes no image and inserts no path
+
+#### Scenario: A linked clipboard directory is refused
+
+- **WHEN** Desktop's clipboard directory is a symbolic link
+- **THEN** Desktop writes no image through it and inserts no path
+
+### Requirement: Desktop clipboard images are deleted after a day
+
+Desktop SHALL delete clipboard images in its clipboard directory that were last modified more than 24 hours ago, when it starts and before it writes a new one. The sweep SHALL delete only regular files named as Desktop names clipboard images, SHALL NOT follow symbolic links, SHALL NOT create the directory, and SHALL delete nothing from a directory it would refuse to write into. A sweep that fails SHALL NOT prevent the paste.
+
+#### Scenario: Old clipboard images are deleted
+
+- **WHEN** Desktop starts, or writes a new clipboard image, and an earlier clipboard image was last modified more than 24 hours ago
+- **THEN** the earlier image is deleted
+- **AND** clipboard images from the last 24 hours, and files Desktop did not name, are kept
+
+#### Scenario: A link in the clipboard directory is not followed
+
+- **WHEN** the clipboard directory holds a symbolic link named like a clipboard image
+- **THEN** the sweep does not delete or follow it
+
+#### Scenario: An unsafe or missing clipboard directory is left alone
+
+- **WHEN** Desktop starts and its clipboard directory is missing or is one it would refuse to write into
+- **THEN** the sweep deletes nothing, creates nothing, and does not fail

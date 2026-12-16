@@ -7,7 +7,7 @@ Terminay's browser client draws its management surfaces, such as Settings, as in
 
 ### Requirement: One frame for every in-page window
 
-Every window or dialog that Terminay presents inside the page SHALL be drawn in one shared frame: a title bar that shows the window's title and a close button at its trailing end, above a body that holds the window's content. The frame SHALL supply the border, corner radius, shadow, and backdrop, and a window's content SHALL NOT draw a second frame, a second title, or its own close control. This applies to Settings, Macros, Recordings, Remote Control, About, Edit Tab, Edit Project, MCP install, remote pairing, worktree sign-in, and the application update dialog. Confirmation prompts, the Command Bar, and the compact switcher are not in-page windows.
+Every window or dialog Terminay presents inside the page SHALL be drawn in one shared frame: a title bar with the title and a close button at its trailing end, above a body. The frame SHALL supply border, radius, shadow and backdrop; content SHALL NOT draw a second frame, title or close control. This covers Settings, the Performance log, About, Edit Tab, Edit Project, MCP install, remote pairing, worktree sign-in, the shell profile editor and the application update dialog.
 
 #### Scenario: Settings in a browser
 
@@ -26,8 +26,13 @@ Every window or dialog that Terminay presents inside the page SHALL be drawn in 
 
 #### Scenario: A small dialog
 
-- **WHEN** the MCP install, remote pairing, worktree sign-in, or application update dialog opens
-- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other in-page window
+- **WHEN** the MCP install, remote pairing, worktree sign-in, shell profile editor, or application update dialog opens
+- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other dialog
+
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame
 
 ### Requirement: Windows are moved by their title bar
 
@@ -55,7 +60,7 @@ A user SHALL be able to move an in-page window by dragging its title bar with a 
 
 ### Requirement: Management windows are resized from edges and corners
 
-Settings, Macros, Recordings, and Remote Control SHALL be resizable by dragging any edge or corner. The edge opposite the one dragged SHALL stay where it is. A window SHALL NOT become smaller than 480 px wide or 320 px high, and SHALL NOT be resized beyond the viewport. The pointer SHALL show the matching resize cursor over each edge and corner. About, Edit Tab, Edit Project, and the small dialogs SHALL take the size of their content and SHALL offer no resize affordance.
+Settings and the Performance log are the management windows, and SHALL be resizable by dragging any edge or corner. The edge opposite the one dragged SHALL stay where it is. A window SHALL NOT become smaller than 480 px wide or 320 px high, and SHALL NOT be resized beyond the viewport. The pointer SHALL show the matching resize cursor over each edge and corner. About, Edit Tab, Edit Project, and the small dialogs SHALL take the size of their content and SHALL offer no resize affordance.
 
 #### Scenario: Widening from the right edge
 
@@ -64,7 +69,7 @@ Settings, Macros, Recordings, and Remote Control SHALL be resizable by dragging 
 
 #### Scenario: Resizing from a corner
 
-- **WHEN** a user drags the top-left corner of the Recordings window up and to the left
+- **WHEN** a user drags the top-left corner of the Performance log window up and to the left
 - **THEN** the window grows in both directions and its bottom-right corner does not move
 
 #### Scenario: Shrinking past the minimum
@@ -79,7 +84,7 @@ Settings, Macros, Recordings, and Remote Control SHALL be resizable by dragging 
 
 ### Requirement: Management windows maximise and restore
 
-The title bar of Settings, Macros, Recordings, and Remote Control SHALL carry a maximise button beside the close button. Activating it, or double-clicking the title bar, SHALL make the window fill the viewport. Activating it again, or double-clicking the title bar again, SHALL return the window to the size and position it had before. A maximised window SHALL NOT be moved or resized. Content-sized windows SHALL NOT have a maximise button and SHALL NOT respond to a double-click on the title bar.
+The title bar of Settings and of the Performance log SHALL carry a maximise button beside the close button. Activating it, or double-clicking the title bar, SHALL make the window fill the viewport. Activating it again, or double-clicking the title bar again, SHALL return the window to the size and position it had before. A maximised window SHALL NOT be moved or resized. Content-sized windows SHALL NOT have a maximise button and SHALL NOT respond to a double-click on the title bar.
 
 #### Scenario: Maximising
 
@@ -96,29 +101,29 @@ The title bar of Settings, Macros, Recordings, and Remote Control SHALL carry a 
 - **WHEN** a user opens About Terminay
 - **THEN** its title bar shows a close button and no maximise button
 
-### Requirement: In-page windows are modal
+### Requirement: Dialogs are modal
 
-An open in-page window SHALL be modal. A dimmed backdrop SHALL cover the rest of the page, the page behind SHALL NOT receive pointer or keyboard input, and keyboard focus SHALL stay inside the window. Opening a window SHALL move focus into it. Pressing Escape, activating the close button, or pressing the backdrop SHALL close the window, and closing SHALL return focus to the element that had it before the window opened. While a window is carrying out work that must finish, it SHALL NOT close by any of the three. A press that begins inside the window and ends on the backdrop SHALL NOT close it. A dialog opened from inside a window SHALL be presented above that window, and only the topmost SHALL receive input and respond to Escape.
+A content-sized in-page window is a dialog and SHALL be modal: a dimmed backdrop covers the page, the page behind takes no input, and focus stays inside. Opening it SHALL move focus into it. Escape, its close button, or a press on the backdrop SHALL close it and return focus to where it was, except while its work must finish. A press that begins inside it and ends on the backdrop SHALL NOT close it. A dialog SHALL sit above every window, and only the topmost SHALL take input and Escape.
 
 #### Scenario: The page behind is inert
 
-- **WHEN** Settings is open and a user presses Tab repeatedly
-- **THEN** focus cycles through the controls of the Settings window and never reaches the workspace behind
+- **WHEN** About Terminay is open and a user presses Tab repeatedly
+- **THEN** focus cycles through the controls of the dialog and never reaches the workspace behind
 
 #### Scenario: Escape closes and focus returns
 
-- **WHEN** a user opens Macros from a menu and presses Escape
-- **THEN** the window closes and focus returns to the control that opened it
+- **WHEN** a user opens Edit Tab from a menu and presses Escape
+- **THEN** the dialog closes and focus returns to the control that opened it
 
 #### Scenario: Pressing the backdrop
 
-- **WHEN** a user presses the backdrop outside an open window
-- **THEN** the window closes
+- **WHEN** a user presses the backdrop outside an open dialog
+- **THEN** the dialog closes
 
 #### Scenario: A resize that ends outside the window
 
-- **WHEN** a user starts dragging a window's edge and releases the pointer over the backdrop
-- **THEN** the window stays open at its new size
+- **WHEN** a user starts a drag inside a dialog, on its title bar or on text they are selecting, and releases the pointer over the backdrop
+- **THEN** the dialog stays open
 
 #### Scenario: A window that is busy
 
@@ -127,12 +132,12 @@ An open in-page window SHALL be modal. A dimmed backdrop SHALL cover the rest of
 
 #### Scenario: A dialog over a window
 
-- **WHEN** the remote pairing dialog is opened from the Remote Control window and the user presses Escape
-- **THEN** the pairing dialog closes and the Remote Control window stays open
+- **WHEN** the remote pairing dialog is opened from the Settings window and the user presses Escape twice
+- **THEN** the first Escape closes the pairing dialog and the Settings window stays open after both
 
 ### Requirement: Management window geometry is remembered per browser
 
-The size, position, and maximised state of each of Settings, Macros, Recordings, and Remote Control SHALL be remembered separately, per browser profile, and restored the next time that window opens, including after a reload. A remembered geometry SHALL be corrected to the current viewport before it is used, so the window opens fully reachable and no larger than the viewport. A window with no remembered geometry SHALL open centred at its default size. Content-sized windows SHALL open centred every time. Remembered geometry SHALL contain only numbers and the maximised flag, SHALL NOT be sent to any server, and SHALL be optional: when browser storage is unavailable the window SHALL open at its default and work normally.
+The size, position, and maximised state of Settings and of the Performance log SHALL each be remembered per browser profile and restored when that window next opens, including after a reload, corrected to the viewport so it opens fully reachable. With none remembered a window SHALL open centred at its default size. Content-sized windows SHALL open centred every time. Remembered geometry SHALL hold only numbers and the maximised flag, SHALL NOT be sent to a server, and SHALL be optional.
 
 #### Scenario: Reopening after a reload
 
@@ -141,8 +146,8 @@ The size, position, and maximised state of each of Settings, Macros, Recordings,
 
 #### Scenario: Each window keeps its own geometry
 
-- **WHEN** a user resizes Settings and then opens Recordings for the first time
-- **THEN** Recordings opens centred at its default size
+- **WHEN** a user resizes Settings and then opens the Performance log for the first time
+- **THEN** the Performance log opens centred at its default size
 
 #### Scenario: Remembered geometry no longer fits
 
@@ -161,7 +166,7 @@ The size, position, and maximised state of each of Settings, Macros, Recordings,
 
 ### Requirement: Windows follow the viewport
 
-An open in-page window SHALL stay reachable as the viewport changes. When the viewport shrinks, the window SHALL be moved and, if needed, made smaller so it stays inside. While the viewport is at or below the compact breakpoint, every in-page window SHALL fill the viewport, SHALL keep its title bar and close button, and SHALL offer no move, resize, or maximise affordance. A content-sized window whose content is taller than the viewport SHALL be limited to the viewport and scroll its body, keeping the title bar in place. Opening and closing transitions SHALL be omitted when the user prefers reduced motion.
+An open in-page window SHALL stay reachable as the viewport changes: when it shrinks, the window SHALL move and, if needed, become smaller. Below 600 px wide every in-page window SHALL fill the viewport and offer no move, resize, or maximise; a dialog SHALL keep its close button, and a management window SHALL be a page with one header whose Back steps up one level. A content-sized window taller than the viewport SHALL scroll its body. Transitions SHALL be omitted under reduced motion.
 
 #### Scenario: Shrinking the browser
 
@@ -171,7 +176,7 @@ An open in-page window SHALL stay reachable as the viewport changes. When the vi
 #### Scenario: Compact viewport
 
 - **WHEN** a user opens Settings on a phone-width viewport
-- **THEN** it fills the viewport with a title bar and close button, shows no maximise button, and cannot be dragged or resized
+- **THEN** it fills the viewport as a page with one header that starts with Back, shows no close or maximise button, and cannot be dragged or resized
 
 #### Scenario: Crossing the breakpoint and back
 
@@ -187,6 +192,21 @@ An open in-page window SHALL stay reachable as the viewport changes. When the vi
 
 - **WHEN** a user who prefers reduced motion opens or closes a window
 - **THEN** it appears and disappears without animation
+
+#### Scenario: One way back on a phone page
+
+- **WHEN** a user has a macro open in Settings on a phone-width viewport and presses Back three times
+- **THEN** the header shows in turn the macro under Back to Macros, Macros under Back to Settings, and Settings under Back to the workspace, each name once, and the third press leaves Settings
+
+#### Scenario: The breakpoint is 600 px
+
+- **WHEN** Settings is open and the viewport is 600 px wide, and then 599 px wide
+- **THEN** it is a window at 600 px and a page at 599 px
+
+#### Scenario: A dialog on a compact viewport
+
+- **WHEN** a user opens About Terminay on a phone-width viewport
+- **THEN** it fills the viewport with a title bar and a close button
 
 ### Requirement: A window title fits its title bar
 
@@ -204,3 +224,46 @@ the full title.
 
 - **WHEN** an in-page window opens with a title that fits its title bar
 - **THEN** the title is shown in full on one line
+
+### Requirement: Management windows leave the page usable
+
+Above the compact breakpoint an open management window SHALL NOT be modal: it SHALL have no backdrop, the page behind it SHALL take pointer and keyboard input, and focus SHALL be free to leave it. Opening it SHALL move focus into it. Escape SHALL NOT close it; its close button SHALL. Closing it SHALL return focus to the element outside it that last had focus.
+
+#### Scenario: Working behind Settings
+
+- **WHEN** Settings is open and a user presses a terminal behind it and types
+- **THEN** the terminal takes the keys and Settings stays open
+
+#### Scenario: Escape does not close a window
+
+- **WHEN** Settings is open and a user presses Escape, with focus inside it or behind it
+- **THEN** Settings stays open
+
+#### Scenario: A resize that ends outside the window
+
+- **WHEN** a user starts dragging a window's edge and releases the pointer over the page behind
+- **THEN** the window stays open at its new size
+
+#### Scenario: Focus returns to where the user was
+
+- **WHEN** a user opens Settings, focuses a terminal behind it, and then closes Settings from its title bar
+- **THEN** focus returns to that terminal, not to the control that opened Settings
+
+### Requirement: One management window of each kind
+
+There SHALL be at most one open management window of each kind, and windows of different kinds SHALL be open together. Asking for a window that is already open SHALL bring it above the other windows and move focus into it without changing its size or position. Pressing or focusing a window SHALL bring it above the other windows. A dialog SHALL stay above every management window, and opening one SHALL NOT close a window.
+
+#### Scenario: Asking for Settings again
+
+- **WHEN** Settings is open behind the performance log and a user chooses Settings from the menu
+- **THEN** there is still one Settings window, at the same size and position, now above the performance log and holding focus
+
+#### Scenario: Pressing a covered window
+
+- **WHEN** two management windows overlap and a user presses the one behind
+- **THEN** it comes above the other
+
+#### Scenario: A dialog while a window is open
+
+- **WHEN** Settings is open and a user opens Edit Tab from a terminal tab's menu
+- **THEN** Edit Tab opens above Settings, and Settings is still open when Edit Tab closes

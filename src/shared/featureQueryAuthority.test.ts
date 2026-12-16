@@ -233,6 +233,7 @@ describe('feature failures', () => {
 		});
 	});
 
+	// @covers server-runtime-and-protocol: Clients present server storage failures as sent
 	it('shows a server storage failure as sent, never as an outage or denial', () => {
 		for (const [code, reason, message] of [
 			['unavailable', 'storage_full', "The server's disk is full"],
@@ -254,6 +255,7 @@ describe('feature failures', () => {
 		}
 	});
 
+	// @covers server-runtime-and-protocol: Clients present server storage failures as sent
 	it('keeps the storage message and retry flag through nested facade summaries', () => {
 		const failure = new ClientError('unavailable', "The server's disk is full", {
 			details: { reason: 'storage_full' }, retryable: true,

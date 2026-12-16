@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8');
 
+// @covers file-viewer: Operations that refuse a grant
 test('a grant gateway reads through the grant and refuses writes, diffs, tasks and watches', async () => {
 	const gateway = await read('../../services/fileViewer/serverFileGateway.ts');
 	assert.match(gateway, /if \(options\.grantId !== undefined\) return createGrantFileGateway/);
@@ -14,6 +15,8 @@ test('a grant gateway reads through the grant and refuses writes, diffs, tasks a
 	assert.match(gateway, /canDiff: false, gitAvailable: false/);
 });
 
+// @covers file-viewer: Read-only file tabs
+// @covers file-viewer: Grant tab presentation
 test('a grant tab is read-only in every view and offers no save, diff, watch or language', async () => {
 	const panel = await read('./FilePanel.tsx');
 	assert.match(panel, /const readOnly = grantId !== undefined;/);
@@ -32,6 +35,7 @@ test('a grant tab is read-only in every view and offers no save, diff, watch or 
 	assert.match(await read('./modes/TextViewer.tsx'), /readOnly: readOnly === true/);
 });
 
+// @covers file-viewer: Grant tab presentation
 test('a grant preview never falls back to a client file URL or opens neighbouring files', async () => {
 	const preview = await read('./modes/PreviewViewer.tsx');
 	assert.match(preview, /previewSourceUrl \?\? \(readOnly \? null : `file:\/\/\$\{file\.path\}`\)/);
@@ -47,11 +51,13 @@ test('a grant preview never falls back to a client file URL or opens neighbourin
 	assert.match(links, /if \(!localLinks \|\| !href\.startsWith\('file:\/\/'\)\) \{\s*return\s*\}/);
 });
 
+// @covers file-viewer: Read-only file tabs
 test('a grant tab path loses its start so the file name stays', async () => {
 	const css = await read('./fileViewer.css');
 	assert.match(css, /\.file-panel__grant-path \{[^}]*direction: rtl;[^}]*text-overflow: ellipsis;/);
 });
 
+// @covers terminal-workspace: Offering Open in tab for a selected path
 test('the terminal offers Open in tab only for a path, on a server that resolves one', async () => {
 	const terminal = await read('../TerminalPanel.tsx');
 	assert.match(terminal, /selectedPathCandidate\(terminal\.getSelection\(\)\)/);
@@ -62,6 +68,7 @@ test('the terminal offers Open in tab only for a path, on a server that resolves
 	assert.match(terminal, /folderId: context\.linkedFolderId/);
 });
 
+// @covers terminal-workspace: Opening the resolved file
 test('a grant tab is opened once per path and gives its grant back when it closes', async () => {
 	const app = await read('../../App.tsx');
 	assert.match(app, /return `grant:\$\{filePath\}`;/);

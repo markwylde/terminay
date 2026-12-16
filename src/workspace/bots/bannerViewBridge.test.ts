@@ -85,6 +85,7 @@ test('the proxy is given the page once', async () => {
 	});
 });
 
+// @covers bot-banner: The banner page runs in the app-view sandbox
 test('initialize answers with the theme', async () => {
 	const h = harness();
 	await h.send(rpc('1', 'ui/initialize'));
@@ -96,6 +97,7 @@ test('initialize answers with the theme', async () => {
 	});
 });
 
+// @covers bot-banner: The banner page talks only through its script interface
 test('a raw chat message, and every other method, is refused', async () => {
 	const h = harness();
 	for (const method of [
@@ -115,6 +117,7 @@ test('a raw chat message, and every other method, is refused', async () => {
 	assert.equal(h.acted.length, 0);
 });
 
+// @covers bot-banner: The banner page talks only through its script interface
 test('a message from any other frame is ignored', async () => {
 	const h = harness();
 	await h.send(rpc('1', 'ui/message', { terminayBannerAction: { id: 'solve', values: {} } }), { name: 'other' });
@@ -133,6 +136,7 @@ test('an action goes to the host with its values, and the page hears the outcome
 	assert.deepEqual(h.posted, [{ jsonrpc: '2.0', id: '1', result: {} }]);
 });
 
+// @covers bot-banner: The server checks every banner action
 test('a refused action tells the page why', async () => {
 	const h = harness({
 		act: () => Promise.reject(new Error('The bot is turned off.')),
@@ -143,6 +147,7 @@ test('a refused action tells the page why', async () => {
 	]);
 });
 
+// @covers bot-banner: Banner actions need the user's gesture
 test('one action at most in each activation window', async () => {
 	const h = harness();
 	for (let index = 0; index < 10; index += 1)
@@ -188,6 +193,7 @@ test('action values are bounded', () => {
 	assert.equal(actionValues({ a: 'é'.repeat(129) }), undefined);
 });
 
+// @covers bot-banner: The banner page reads the bot's data
 test('data is sent once the page has started, and the latest is kept until then', async () => {
 	const h = harness();
 	h.bridge.sendData({ n: 1 }, 'one');
@@ -205,6 +211,7 @@ test('data is sent once the page has started, and the latest is kept until then'
 	});
 });
 
+// @covers bot-banner: The banner page talks only through its script interface
 test('links open at most once a second, and only web links', async () => {
 	const h = harness();
 	await h.send(rpc('1', 'ui/open-link', { url: 'https://example.com/a' }));

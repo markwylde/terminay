@@ -1,3 +1,31 @@
+## ADDED Requirements
+
+### Requirement: Vault failures are named to the client
+
+When a client command fails because the server vault is locked, unavailable, or
+missing the requested secret, the server SHALL answer with a protocol error that
+names the vault condition, and SHALL NOT answer with a generic failure. The
+error SHALL carry no secret material.
+
+#### Scenario: Command needs a locked vault
+
+- **WHEN** a client command needs to read or store a secret while the server
+  vault is locked
+- **THEN** the client receives an `unavailable` error whose message says the
+  server vault is locked
+
+#### Scenario: Command needs an unavailable vault
+
+- **WHEN** a client command needs the server vault while its envelope cannot be
+  read
+- **THEN** the client receives an `unavailable` error whose message says the
+  server vault is unavailable
+
+#### Scenario: Command needs a missing secret
+
+- **WHEN** a client command reads a secret the vault does not hold
+- **THEN** the client receives a `not_found` error
+
 ## MODIFIED Requirements
 
 ### Requirement: Headless vault envelope and unlock
@@ -27,6 +55,12 @@ unlock mechanisms. The server MUST NOT log, report, or transmit key material.
   variable, or ordinary stdin
 - **THEN** it is not accepted as an unlock mechanism
 
+#### Scenario: Interactive unlock
+
+- **WHEN** the operator supplies the vault's secret through
+  `--vault-unlock-fd`
+- **THEN** the vault unlocks with that secret, and no key file is written
+
 #### Scenario: First start creates a working vault
 
 - **WHEN** a standalone server starts with no vault envelope, no key file, and
@@ -40,12 +74,6 @@ unlock mechanisms. The server MUST NOT log, report, or transmit key material.
   restarts
 - **THEN** its vault is unlocked and its previously stored secrets can be read,
   with no operator input
-
-#### Scenario: Interactive unlock
-
-- **WHEN** the operator supplies the vault's secret through
-  `--vault-unlock-fd`
-- **THEN** the vault unlocks with that secret, and no key file is written
 
 #### Scenario: Operator converts a passphrase vault
 
@@ -102,31 +130,3 @@ expected revision.
 
 - **WHEN** re-wrapping the data key under a new secret fails to persist
 - **THEN** the adapter stays unlocked under its previous envelope
-
-## ADDED Requirements
-
-### Requirement: Vault failures are named to the client
-
-When a client command fails because the server vault is locked, unavailable, or
-missing the requested secret, the server SHALL answer with a protocol error that
-names the vault condition, and SHALL NOT answer with a generic failure. The
-error SHALL carry no secret material.
-
-#### Scenario: Command needs a locked vault
-
-- **WHEN** a client command needs to read or store a secret while the server
-  vault is locked
-- **THEN** the client receives an `unavailable` error whose message says the
-  server vault is locked
-
-#### Scenario: Command needs an unavailable vault
-
-- **WHEN** a client command needs the server vault while its envelope cannot be
-  read
-- **THEN** the client receives an `unavailable` error whose message says the
-  server vault is unavailable
-
-#### Scenario: Command needs a missing secret
-
-- **WHEN** a client command reads a secret the vault does not hold
-- **THEN** the client receives a `not_found` error

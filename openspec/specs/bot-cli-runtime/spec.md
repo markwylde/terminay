@@ -64,7 +64,7 @@ Claude Code SHALL support Autonomous and Ask me. Ask me requests SHALL become se
 
 ### Requirement: Native execution termination confirms process cleanup
 
-Every terminal path SHALL revoke tools and confirm supervised process cleanup before releasing credential/work leases. Stop SHALL allow ten seconds for cancellation, then terminate and kill the session's remaining processes after five seconds. PID/start-time/nonce checks SHALL protect unrelated reused sessions. Restart SHALL interrupt unfinished work without replay. Success SHALL require a valid terminal protocol outcome and successful exit; failures SHALL retain bounded redacted diagnostics.
+Every terminal path SHALL revoke tools and confirm supervised process cleanup before releasing credential/work leases. Stop SHALL allow ten seconds for cancellation, then terminate and kill the session's remaining processes after five seconds. PID/start-time/nonce checks SHALL protect unrelated reused sessions. Restart SHALL interrupt unfinished work without replay. Success SHALL require a valid terminal protocol outcome and successful exit, except that an execution whose done answer has been accepted (`bot-background-wait`) does not depend on its exit status; failures SHALL retain bounded redacted diagnostics.
 
 #### Scenario: CLI exits but a tool remains
 
@@ -75,6 +75,11 @@ Every terminal path SHALL revoke tools and confirm supervised process cleanup be
 
 - **WHEN** the server restarts during a native execution
 - **THEN** its session's processes are cleaned up, pending permissions are cancelled, and the record becomes interrupted without resuming the CLI
+
+#### Scenario: Agent is ended after saying it is done
+
+- **WHEN** an agent whose done answer was accepted does not exit and its process group is ended
+- **THEN** the execution is completed, subject to the usual cleanup rules
 
 ### Requirement: Remember executions are launched without tools
 
@@ -189,3 +194,22 @@ A work execution SHALL set the bot's approval mode on the command line, so a def
 
 - **WHEN** a bot in Ask me mode has `"allow": ["Bash(git status)"]` in its settings and runs `git status`
 - **THEN** the command runs without a pending permission record
+
+### Requirement: Claude Code work executions offer the Artifact tool by default
+
+A Claude Code work execution SHALL start with `CLAUDE_CODE_ARTIFACT=1` in its environment, so Claude Code offers its Artifact tool in the non-interactive launch. The value SHALL be a default under the bot's own configuration, never one of Terminay's pinned launch settings. A remember execution SHALL NOT receive it.
+
+#### Scenario: A bot is asked to make an artifact
+
+- **WHEN** a Claude Code bot signed in to an account that supports artifacts starts a work execution
+- **THEN** the execution's tools include Claude Code's Artifact tool
+
+#### Scenario: The bot's settings turn artifacts off
+
+- **WHEN** the bot's `~/.claude/settings.json` sets `env.CLAUDE_CODE_ARTIFACT` to `0`
+- **THEN** the bot's setting holds, because Terminay's `--settings` does not pin the variable
+
+#### Scenario: Remember and Codex launches
+
+- **WHEN** a remember execution, or a Codex execution, starts
+- **THEN** its environment has no `CLAUDE_CODE_ARTIFACT`

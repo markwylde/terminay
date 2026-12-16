@@ -323,6 +323,7 @@ test("composition holds a quiet terminal's wait while its agent works and releas
   await composition.shutdown();
 });
 
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test("an inactivity wait is the same before, during, and after a terminal is unknown", async () => {
   const pty = createPtyFactory();
   const timer = createInactivityTimer();

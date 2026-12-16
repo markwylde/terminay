@@ -14,6 +14,8 @@ import {
 } from './botBannerModel.ts';
 import { bannerOrigins } from './threadModel.ts';
 
+// @covers bot-banner: The banner's height follows its content up to a cap
+// @covers bot-banner: The banner's content height is measured from its body
 test('the page is drawn at the cap until it reports, then at its content up to the cap', () => {
 	const wide = botBannerCap(960);
 	const phone = botBannerCap(390);
@@ -46,6 +48,7 @@ function withStorage(run: () => void): void {
 	}
 }
 
+// @covers bot-banner: Collapsed state is remembered on the device
 test('a banner is expanded until the user collapses it, per server and bot', () => {
 	withStorage(() => {
 		assert.equal(recallBannerCollapsed('server-a', 'bot-1'), false);
@@ -102,6 +105,7 @@ function reporterHarness() {
 	return { reporter, sent, advance, timers };
 }
 
+// @covers bot-banner: The workspace reports how the banner fits
 test('fit is sent on the first size report, then only on change, at most once a second', () => {
 	const { reporter, sent, advance } = reporterHarness();
 	const fit = (contentHeight: number, width = 800): BannerFit => ({
@@ -133,6 +137,7 @@ test('fit is sent on the first size report, then only on change, at most once a 
 	assert.equal(sent.length, 3);
 });
 
+// @covers bot-banner: The workspace reports how the banner fits
 test('a collapsed banner sends nothing more', () => {
 	const { reporter, sent, advance, timers } = reporterHarness();
 	reporter.measured({ contentRevision: 1, width: 390, contentHeight: 420 });
@@ -186,6 +191,7 @@ for (const [name, page] of [
 	['a cleared chat', { items: [event('messages.cleared')], nextCursor: 'n', hasMore: false, gap: false }],
 	['a gap', { items: [], nextCursor: 'n', hasMore: false, gap: true }],
 ] as const)
+	// @covers bot-banner: The banner sits under the bot tab header
 	test(`the banner is read again after ${name}`, async () => {
 		const fake = fakeClient([page]);
 		const states: BotBannerState[] = [];
@@ -220,6 +226,7 @@ test('other events do not read the banner again', async () => {
 	stop();
 });
 
+// @covers bot-message-log: A banner action's message records its origin
 test('a user message a banner action posted is labelled; other messages are not', () => {
 	const origin = { kind: 'banner', actionId: 'solve', label: 'Solve', values: { issue: 879 } } as const;
 	assert.deepEqual(

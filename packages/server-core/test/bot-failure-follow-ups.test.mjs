@@ -272,6 +272,7 @@ test('deleting a bot removes its follow-up state', async (t) => {
 
 // @covers bot-failure-follow-up: Failure prompts treat diagnostics as data
 // @covers bot-failure-follow-up: What a failure execution is told
+// @covers bot-message-log: Follow-ups post in the request's thread
 test('the prompt is a fixed template with the refs, the overflow and the tools, and no runner output', () => {
 	const at = Date.parse('2026-11-06T12:00:00Z');
 	assert.equal(

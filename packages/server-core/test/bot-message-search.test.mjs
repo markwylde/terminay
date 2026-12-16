@@ -152,6 +152,7 @@ test('pages continue without repeats and leave out messages posted after the fir
 	);
 });
 
+// @covers bot-mentions: A bot's post in another channel names its author
 test("another bot's post names it as the author", (t) => {
 	const { store } = setup(t);
 	store.post(botA, 'bot', 'guest says hello', exec, 'g', [], [], undefined, {

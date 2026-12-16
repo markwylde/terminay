@@ -69,11 +69,11 @@ Desktop Settings SHALL expose a **Diagnostics** category whose Performance loggi
 
 ### Requirement: Show Dashboard command
 
-**Show Dashboard** SHALL be a first-class application command that selects the Home dashboard in the focused workspace view. It SHALL appear in the View menu on Desktop and in the browser host's in-page menu, SHALL be searchable in the Command Bar, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+0`. It SHALL require no active panel and SHALL remain available when a workspace view holds no projects.
+**Show dashboard** SHALL be a first-class application command that selects the Home dashboard in the focused workspace view. It SHALL appear in the View menu on Desktop and in the browser host's in-page menu, SHALL be searchable in the Command bar, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+0`. It SHALL require no active panel and SHALL remain available when a workspace view holds no projects.
 
 #### Scenario: Invoking the command
 
-- **WHEN** a user invokes **Show Dashboard**
+- **WHEN** a user invokes **Show dashboard**
 - **THEN** the focused workspace view selects the Home dashboard
 
 #### Scenario: Default accelerator
@@ -84,19 +84,19 @@ Desktop Settings SHALL expose a **Diagnostics** category whose Performance loggi
 #### Scenario: No projects open
 
 - **WHEN** a workspace view holds no projects
-- **THEN** **Show Dashboard** is still available and still selects the Home dashboard
+- **THEN** **Show dashboard** is still available and still selects the Home dashboard
 
 ### Requirement: Command Bar contents
 
-The Command Bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show Dashboard**, SHALL remain available when no panel or project is active.
+The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show dashboard**, SHALL remain available when no panel or project is active.
 
-Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command Bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
+Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
 
-The Command Bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
+The Command bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
 
 #### Scenario: Searching the Command Bar
 
-- **WHEN** a user searches the Command Bar
+- **WHEN** a user searches the Command bar
 - **THEN** built-in commands and saved macros are returned with their user-configured shortcuts shown
 
 #### Scenario: Command requiring an active panel
@@ -106,17 +106,17 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: View-scoped command without an active panel
 
-- **WHEN** a user runs **Show Dashboard** with no active panel
+- **WHEN** a user runs **Show dashboard** with no active panel
 - **THEN** it runs rather than being withheld
 
 #### Scenario: Finding a tab in another project
 
-- **WHEN** a user types part of a tab's title into the Command Bar and chooses that tab
-- **THEN** the Command Bar closes, that tab's project is selected, and the tab is focused
+- **WHEN** a user types part of a tab's title into the Command bar and chooses that tab
+- **THEN** the Command bar closes, that tab's project is selected, and the tab is focused
 
 #### Scenario: Finding an automation
 
-- **WHEN** a user types part of an automation's name into the Command Bar while a project is in front and chooses it
+- **WHEN** a user types part of an automation's name into the Command bar while a project is in front and chooses it
 - **THEN** Home is selected and that automation's tab is in front
 
 #### Scenario: Finding a bot
@@ -136,22 +136,22 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: Opening with nothing typed
 
-- **WHEN** a user opens the Command Bar and has typed nothing
+- **WHEN** a user opens the Command bar and has typed nothing
 - **THEN** commands, macros, and, while a terminal is active, workflow templates are listed and no places are
 
 #### Scenario: Opening on Home
 
-- **WHEN** a user presses the Command Bar shortcut while Home is selected
-- **THEN** the Command Bar opens over Home, lists view-scoped commands, and lists no command that requires a project
+- **WHEN** a user presses the Command bar shortcut while Home is selected
+- **THEN** the Command bar opens over Home, lists view-scoped commands, and lists no command that requires a project
 
 #### Scenario: No project in the window
 
-- **WHEN** a user opens the Command Bar in a window that holds no project
+- **WHEN** a user opens the Command bar in a window that holds no project
 - **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
 
 #### Scenario: Searching for a workflow
 
-- **WHEN** a user types part of a workflow template's name into the Command Bar while a terminal is active
+- **WHEN** a user types part of a workflow template's name into the Command bar while a terminal is active
 - **THEN** that template is listed in its category's workflow group
 
 ### Requirement: Semantic secondary-route presentation
@@ -213,11 +213,11 @@ In a macOS Desktop terminal, **Cmd+V** SHALL use the bound Electron smart-paste 
 
 ### Requirement: Management surface commands
 
-File and the Command Bar SHALL expose **Create a new terminal tab**, **Create a new project**, and then the management surfaces **Remote Control**, **Extensions…**, **Macros**, **Recordings**, and **Settings** through the same semantic route and command model. **Remote Control** SHALL open or focus the connection-management window on Desktop, and **Extensions…** SHALL open or focus the established Settings window at the Extensions section. Web SHALL use the corresponding in-page routes. These surfaces SHALL manage the selected Terminay Server or host connection list, not project or tab editor sheet chrome.
+File and the Command bar SHALL expose **Create a new terminal tab**, **Create a new project**, and then the management surfaces **Remote control**, **Extensions…**, **Macros**, **Recordings**, and **Settings** through the same semantic route and command model. **Remote control** SHALL open or focus the connection-management window on Desktop, and **Extensions…** SHALL open or focus the established Settings window at the Extensions section. Web SHALL use the corresponding in-page routes. These surfaces SHALL manage the selected Terminay Server or host connection list, not project or tab editor sheet chrome.
 
 #### Scenario: Opening Remote Control on Desktop
 
-- **WHEN** a user invokes **Remote Control** on Desktop
+- **WHEN** a user invokes **Remote control** on Desktop
 - **THEN** the connection-management window opens or is focused
 
 #### Scenario: Opening Extensions
@@ -232,7 +232,7 @@ File and the Command Bar SHALL expose **Create a new terminal tab**, **Create a 
 
 ### Requirement: Application close confirmation
 
-Closing Terminay SHALL proceed immediately when every terminal is at its shell prompt. If any terminal in any open project has a non-shell foreground process, Desktop SHALL report the affected terminal count and ask whether to **Quit Terminay** or **Keep Running**. **Keep Running** SHALL be the default and cancel action. One accepted quit SHALL NOT ask about running terminals again; only unsaved Settings edits may still be asked about.
+Closing Terminay SHALL proceed immediately when every terminal is at its shell prompt. If any terminal in any open project has a non-shell foreground process, Desktop SHALL report the affected terminal count and ask whether to **Quit Terminay** or **Keep running**. **Keep running** SHALL be the default and cancel action. One accepted quit SHALL NOT ask about running terminals again; only unsaved Settings edits may still be asked about.
 
 #### Scenario: Idle application closes
 
@@ -242,11 +242,11 @@ Closing Terminay SHALL proceed immediately when every terminal is at its shell p
 #### Scenario: Foreground work present
 
 - **WHEN** any terminal in any open project has a non-shell foreground process and the user closes Terminay
-- **THEN** Desktop reports the affected terminal count and offers **Quit Terminay** or **Keep Running**, with **Keep Running** as the default and cancel action
+- **THEN** Desktop reports the affected terminal count and offers **Quit Terminay** or **Keep running**, with **Keep running** as the default and cancel action
 
 #### Scenario: Keep Running chosen
 
-- **WHEN** the user dismisses the close alert or chooses **Keep Running**
+- **WHEN** the user dismisses the close alert or chooses **Keep running**
 - **THEN** every project and terminal keeps running
 
 #### Scenario: Quit accepted
@@ -469,17 +469,17 @@ columns.
 
 ### Requirement: Show Status Bar command
 
-**Show Status Bar** SHALL be a first-class application command that toggles the device-local status bar visibility setting. It SHALL appear in the View menu on Desktop as a checkbox item reflecting the current setting, and in the browser host's in-page View menu as a checked item reflecting the same setting. It SHALL be searchable in the Command Bar and rebindable in the shortcut settings surface, with no default accelerator. It SHALL require no active panel. The setting SHALL be classified as device-local, SHALL default to shown, and SHALL NOT be written to server-owned settings.
+**Show status bar** SHALL be a first-class application command that toggles the device-local status bar visibility setting. It SHALL appear in the View menu on Desktop as a checkbox item reflecting the current setting, and in the browser host's in-page View menu as a checked item reflecting the same setting. It SHALL be searchable in the Command bar and rebindable in the shortcut settings surface, with no default accelerator. It SHALL require no active panel. The setting SHALL be classified as device-local, SHALL default to shown, and SHALL NOT be written to server-owned settings.
 
 #### Scenario: Toggling from the View menu
 
-- **WHEN** a Desktop user chooses **View → Show Status Bar** while the status bar is shown
+- **WHEN** a Desktop user chooses **View → Show status bar** while the status bar is shown
 - **THEN** the status bar hides and the menu item is no longer checked
 
 #### Scenario: Browser in-page menu
 
 - **WHEN** a browser host renders its in-page View menu
-- **THEN** it offers **Show Status Bar** checked according to the device's setting
+- **THEN** it offers **Show status bar** checked according to the device's setting
 
 #### Scenario: Device-local setting
 
@@ -488,38 +488,38 @@ columns.
 
 ### Requirement: Open Command Bar command reach
 
-**Open Command Bar** SHALL be reachable without a keyboard on every host. It SHALL appear in the Desktop application menu and in the browser host's in-page menu, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+L`. On a host with no keyboard it SHALL additionally be reachable from a workspace chrome control, because it is the only route to the commands and macros the compact chrome draws no control for.
+**Open command bar** SHALL be reachable without a keyboard on every host. It SHALL appear in the Desktop application menu and in the browser host's in-page menu, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+L`. On a host with no keyboard it SHALL additionally be reachable from a workspace chrome control, because it is the only route to the commands and macros the compact chrome draws no control for.
 
 #### Scenario: Browser host in-page menu
 - **WHEN** a user opens the browser host's View menu
-- **THEN** **Open Command Bar** is listed there and invoking it opens the Command Bar
+- **THEN** **Open command bar** is listed there and invoking it opens the Command bar
 
 #### Scenario: Desktop native menu
 - **WHEN** a user opens the Desktop application menu
-- **THEN** **Open Command Bar** is listed there with its configured accelerator
+- **THEN** **Open command bar** is listed there with its configured accelerator
 
 #### Scenario: A host with no keyboard
 - **WHEN** a workspace is presented on a host that cannot send `CmdOrCtrl+L`
-- **THEN** a chrome control opens the Command Bar without any keystroke
+- **THEN** a chrome control opens the Command bar without any keystroke
 
 ### Requirement: Editing commands
 
-Tab editing and project editing SHALL be first-class application commands. **Edit Active Tab** SHALL open the editor for the terminal, file, or folder tab in front, and **Edit Active Project** SHALL open the editor for the project in front. Both SHALL be searchable in the Command Bar, SHALL appear in the Desktop application menu and in the browser host's in-page menu, and SHALL be rebindable in the shortcut settings surface like every other command, with no default accelerator. Each SHALL open the same editor its direct gesture opens, in the current host's auxiliary-route presentation, so an editor is never reachable by gesture alone.
+Tab editing and project editing SHALL be first-class application commands. **Edit active tab** SHALL open the editor for the terminal, file, or folder tab in front, and **Edit active project** SHALL open the editor for the project in front. Both SHALL be searchable in the Command bar, SHALL appear in the Desktop application menu and in the browser host's in-page menu, and SHALL be rebindable in the shortcut settings surface like every other command, with no default accelerator. Each SHALL open the same editor its direct gesture opens, in the current host's auxiliary-route presentation, so an editor is never reachable by gesture alone.
 
 #### Scenario: Editing the tab in front
-- **WHEN** a user invokes **Edit Active Tab** with a tab in front
+- **WHEN** a user invokes **Edit active tab** with a tab in front
 - **THEN** that tab's editor opens, the same editor a double-click or long-press on it opens
 
 #### Scenario: Editing the project in front
-- **WHEN** a user invokes **Edit Active Project** with a project in front
+- **WHEN** a user invokes **Edit active project** with a project in front
 - **THEN** that project's editor opens, the same editor a long press on its switcher heading opens
 
 #### Scenario: Nothing in front
-- **WHEN** a user invokes **Edit Active Tab** with no tab in front
+- **WHEN** a user invokes **Edit active tab** with no tab in front
 - **THEN** no editor opens and the workspace reports that a tab must be open first
 
 #### Scenario: Searchable in the Command Bar
-- **WHEN** a user searches the Command Bar for either command
+- **WHEN** a user searches the Command bar for either command
 - **THEN** it is returned with its user-configured shortcut shown
 
 ### Requirement: In-page menu commands do not depend on a binding
@@ -614,7 +614,7 @@ publishes something newer.
 
 ### Requirement: Manual update check
 
-The desktop Help menu SHALL offer **Check for Updates…**. Choosing it SHALL
+The desktop Help menu SHALL offer **Check for updates**. Choosing it SHALL
 check the selected update channel immediately, regardless of when the last
 check ran, and SHALL report the outcome in a native dialog once the check
 settles. A manual check SHALL follow the same download, verification, and
@@ -625,7 +625,7 @@ scheduled pacing; a renderer SHALL NOT.
 
 #### Scenario: Nothing newer
 
-- **WHEN** the user chooses Check for Updates… and the channel has nothing newer
+- **WHEN** the user chooses Check for updates and the channel has nothing newer
   than the running version
 - **THEN** a dialog says Terminay is up to date and names the running version
   and channel
@@ -633,7 +633,7 @@ scheduled pacing; a renderer SHALL NOT.
 #### Scenario: Newer release found shortly after a scheduled check
 
 - **WHEN** a scheduled check ran a minute ago and the user chooses Check for
-  Updates… after a newer release was published
+  updates after a newer release was published
 - **THEN** the release feed is checked again immediately
 - **AND** a dialog names the newer version and says it is downloading
 - **AND** the title-bar update action appears once the download is verified,
@@ -641,7 +641,7 @@ scheduled pacing; a renderer SHALL NOT.
 
 #### Scenario: Update already downloaded
 
-- **WHEN** the user chooses Check for Updates… and a downloaded update is
+- **WHEN** the user chooses Check for updates and a downloaded update is
   waiting and nothing newer exists
 - **THEN** a dialog names that version and says it is ready to install
 
@@ -653,7 +653,7 @@ scheduled pacing; a renderer SHALL NOT.
 
 #### Scenario: Check already running
 
-- **WHEN** the user chooses Check for Updates… while a check is in flight
+- **WHEN** the user chooses Check for updates while a check is in flight
 - **THEN** no second check starts and the dialog reports the running check's
   outcome
 
@@ -1606,3 +1606,98 @@ While a quit closes auxiliary windows, a window that neither closes nor asks abo
 #### Scenario: The person takes time to answer
 - **WHEN** Settings asks about unsaved edits during a quit and the person answers after more than 5 seconds
 - **THEN** their answer decides the quit
+
+### Requirement: Install the latest build on the selected channel
+
+The Desktop Updates page SHALL show an **Install latest on <channel>** action,
+naming the selected update channel, wherever Terminay Desktop can update itself
+in place. The action SHALL name the channel's latest version. On Stable, that
+is the latest stable release. On Nightly or Canary, it is whichever of the
+channel's rolling prerelease and the latest stable release is higher, as an
+update check resolves it. The action SHALL be shown even when that version is
+older than the running build. When it equals the running build, the action
+SHALL be shown disabled, with the statement that this build is already the
+latest on the channel. A development build SHALL show the action disabled,
+with the reason that it has no release version.
+
+Choosing the action SHALL open a confirmation that names the running version
+and the target version. When the target is older, the confirmation SHALL say so
+and SHALL warn that settings and state written by the running build might not
+carry over. Nothing SHALL be downloaded until the user confirms. After
+confirmation, Terminay SHALL download the target build and show its progress.
+Before installing it, Terminay SHALL verify the build exactly as an ordinary
+update, then restart into it without the application close confirmation,
+keeping retained terminal sessions running.
+
+Only this action SHALL install an older build. Automatic checks, the update
+notice, Help > Check for Updates…, and changing the update channel SHALL never
+install or offer a build older than the running one.
+
+#### Scenario: Back to stable from a nightly build
+
+- **WHEN** a Desktop running `6.3.0-main.3300.nightly` is on the Stable channel,
+  the latest stable release is `6.2.4`, and the user chooses Install latest on
+  Stable and confirms
+- **THEN** the confirmation names `6.3.0-main.3300.nightly` and `6.2.4` and
+  warns that this is an older build
+- **AND** Terminay downloads `6.2.4`, verifies it, and relaunches as `6.2.4`
+
+#### Scenario: Newer build on the channel
+
+- **WHEN** a Desktop on Stable runs `6.2.3` and the latest stable release is
+  `6.2.4`
+- **THEN** Install latest on Stable names `6.2.4` and its confirmation shows no
+  downgrade warning
+
+#### Scenario: Already the latest
+
+- **WHEN** the running build is the channel's latest version
+- **THEN** the action is shown disabled and says this build is already the
+  latest on the channel
+
+#### Scenario: Cancel
+
+- **WHEN** the user dismisses the confirmation
+- **THEN** nothing is downloaded and the running build is unchanged
+
+#### Scenario: Switching channel alone never downgrades
+
+- **WHEN** a Desktop running a Nightly build newer than the latest stable
+  release switches to Stable and the user does not choose Install latest
+- **THEN** no update is offered or installed
+
+#### Scenario: Verification fails
+
+- **WHEN** the downloaded build does not match its published SHA-512 digest
+- **THEN** it is discarded, Terminay does not restart, and the Updates page
+  reports the failure
+
+### Requirement: Quitting and ending terminals completes every step when one fails
+
+When the person quits Terminay choosing to end terminals, Desktop SHALL end every terminal session, including shells the session holder keeps, then forget the MCP capabilities saved for terminals, then stop the MCP endpoint, remote access and the local server. Each step SHALL be attempted even if an earlier one failed, and every stop SHALL finish before Desktop closes its diagnostics. A failed step SHALL be recorded as a failed local server stop and SHALL NOT keep Terminay from quitting.
+
+#### Scenario: The terminal service fails to end its sessions
+- **WHEN** the person quits choosing to end terminals and the server's terminal service fails to end its sessions
+- **THEN** the session holder still ends every shell it keeps
+- **AND** Desktop forgets the saved MCP capabilities, stops the MCP endpoint and remote access, and shuts down the local server
+- **AND** the desktop diagnostics record the local server stop as failed, not as a clean stop
+- **AND** Terminay quits
+
+#### Scenario: Forgetting saved MCP capabilities fails
+- **WHEN** the person quits choosing to end terminals and the saved MCP capabilities cannot be removed
+- **THEN** Desktop still stops the MCP endpoint and remote access and shuts down the local server
+- **AND** the desktop diagnostics record the local server stop as failed
+
+#### Scenario: One stop fails
+- **WHEN** stopping the MCP endpoint, remote access, or the local server fails during quit
+- **THEN** the other stops still run to completion before Desktop closes its diagnostics
+- **AND** the desktop diagnostics record the local server stop as failed
+
+#### Scenario: Every step succeeds
+- **WHEN** the person quits choosing to end terminals and every step succeeds
+- **THEN** Desktop ends the terminal sessions before it forgets the saved MCP capabilities and shuts down the local server
+- **AND** the desktop diagnostics record a clean local server stop
+
+#### Scenario: Terminals are kept
+- **WHEN** the person quits keeping terminals running
+- **THEN** Desktop neither ends terminal sessions nor forgets the saved MCP capabilities, and still stops the MCP endpoint, remote access and the local server

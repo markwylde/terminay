@@ -300,6 +300,7 @@ test("activity client rejects a query-command-only compatibility transport befor
   );
 });
 
+// @covers terminal-activity-signals: Unknown activity presentation
 test("the unknown mark survives normalization and only true is accepted", async () => {
   const read = async (extra) => {
     const client = new ActivityClient({

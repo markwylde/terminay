@@ -15,14 +15,14 @@ be presented at the sidebar width the device remembers for every project.
   collapse/expand controls
 - **AND** entries carry Git new/modified decoration
 
-#### Scenario: Explorer shows a linked folder's worktree
-
-- **WHEN** a linked folder is selected
-- **THEN** the Explorer presents that folder's worktree, with Git decoration
-  taken from that worktree
-
 #### Scenario: Configured default visibility and width apply
 
 - **WHEN** the Explorer is first shown for a project
 - **THEN** it opens at its configured default visibility and at the sidebar
   width this device remembers for every project
+
+#### Scenario: Explorer shows a linked folder's worktree
+
+- **WHEN** a linked folder is selected
+- **THEN** the Explorer presents that folder's worktree, with Git decoration
+  taken from that worktree

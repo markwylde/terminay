@@ -56,7 +56,7 @@ Each folder SHALL hold its own panel layout: its tab groups, splits, and panel o
 
 A project SHALL present a Folders tree in a column to the left of its panel area. The tree SHALL list the project's folders in order, each as a block that spans the full width of the column, with no side margin and no rounded corners. Consecutive blocks SHALL be separated by a narrow gutter drawn in the column's background, so that each folder reads as one group.
 
-A block SHALL hold, in this order: a header band; that folder's panel rows; then a New terminal row. The header band SHALL be drawn in a lighter tone than the folder's rows and SHALL hold its title line, then a branch line when the folder is General and has a checkout to name, then a facts line when the folder has facts to show. The title line SHALL begin with the folder's collapse control and SHALL hold no other control before the folder's name. The title line of General and of a plain folder SHALL then hold the folder icon and the folder's name. The title line of a linked folder SHALL then hold the branch icon, the folder's label, and its unmerged mark when it has one, and a linked folder's block SHALL have no branch line. The name or label SHALL be drawn in small uppercase semibold type, in the style of the right sidebar's pane titles, while its accessible name and tooltip keep the text's own case. The title line SHALL end with a pill counting the panels the folder holds, then the folder's menu button.
+A block SHALL hold, in this order: a header band; that folder's panel rows; then a New terminal row. The header band SHALL be drawn in a lighter tone than the folder's rows and SHALL hold its title line, then a branch line when the folder is General and has a checkout to name, then a facts line when the folder has facts to show. The title line SHALL begin with the folder's collapse control and SHALL hold no other control before the folder's name. The title line of General and of a plain folder SHALL then hold the folder icon and the folder's name. The title line of a linked folder SHALL then hold the branch icon, the folder's label, and its unmerged mark when it has one, and a linked folder's block SHALL have no branch line. While a pull or a deletion of the folder's worktree is in progress, that folder's activity icon SHALL stand in the place of its folder icon or branch icon, at the same size. Showing, changing, or removing the activity icon SHALL NOT add, remove, or resize any line of the header band; the branch line and facts line follow the checkout's state as they do at any other time. The name or label SHALL be drawn in small uppercase semibold type, in the style of the right sidebar's pane titles, while its accessible name and tooltip keep the text's own case. The title line SHALL end with a pill counting the panels the folder holds, then the folder's menu button.
 
 The branch line and the facts line SHALL start at the leading edge of the header band's content, under the collapse control, with no further indent. Each panel row SHALL be set in so that its status indicator, or the icon that stands in its place, sits under the collapse control.
 
@@ -132,6 +132,16 @@ Every line and row SHALL be a single unwrapped line, and a name, label, branch, 
 
 - **WHEN** a terminal title, a branch name, or a linked folder's label is longer than the tree is wide
 - **THEN** the line stays one line and the text is truncated with an ellipsis
+
+#### Scenario: Git activity moves nothing
+
+- **WHEN** General shows a title line and a branch line and no facts line, and a pull of its worktree that changes none of its facts starts and then settles
+- **THEN** General's header band keeps the same height throughout, and every row and folder beneath it stays where it was
+
+#### Scenario: Facts that change during the activity
+
+- **WHEN** a pull of a linked folder's worktree is in progress and the folder's facts change, for example its change size chip goes away
+- **THEN** its facts line follows the new facts as it would without the pull, and the pull icon stays in the place of its branch icon
 
 ### Requirement: The selected folder is a device choice
 
@@ -266,6 +276,16 @@ In a project whose root is inside a Git repository, every worktree of that repos
 
 - **WHEN** a worktree whose folder holds a running terminal is removed from a shell with `git worktree remove`
 - **THEN** the terminal is in General, still running, and the linked folder is gone
+
+#### Scenario: Worktree renamed through Terminay while the server is reading its worktrees
+
+- **WHEN** a detached-HEAD worktree whose folder holds a running terminal is renamed through Terminay while the server is already reading the project's worktree listing
+- **THEN** the same folder is linked to the worktree's new path with the terminal still in it, the terminal is not moved to General, and no folder exists for the old path
+
+#### Scenario: A worktree added while Terminay moves another
+
+- **WHEN** a worktree is added from a shell while Terminay is renaming another worktree of the same project
+- **THEN** once the rename has finished, the added worktree has its linked folder
 
 #### Scenario: Worktree moved outside Terminay
 
@@ -504,9 +524,14 @@ Wherever a terminal is activated from outside its folder, including the Home das
 
 ### Requirement: Folders on a compact workspace
 
-On a compact workspace the Folders tree SHALL NOT be presented as a column. The unified switcher SHALL list each project's folders, with each folder's terminals beneath it, so that a terminal in any folder is reachable from the switcher.
+On a compact workspace the Folders tree SHALL NOT be presented as a column. The unified switcher's folder tree SHALL list each project's folders, with each folder's panels beneath it, so that a panel in any folder is reachable from the switcher. Each folder in the switcher SHALL offer the same folder context-menu actions as the Folders tree and a new terminal for the default shell and for each available terminal launcher, so that every folder context-menu action and every launcher reachable on a wide window is reachable at phone width for a project on the window's current server.
 
 #### Scenario: Phone width
 
 - **WHEN** a project with General and one linked folder is shown at phone width
 - **THEN** no Folders column is present, and the switcher lists both folders with their terminals
+
+#### Scenario: Deleting a worktree at phone width
+
+- **WHEN** a user opens a linked folder's ⋯ menu in the switcher and chooses Delete worktree
+- **THEN** the same confirmation and deletion run as from the Folders tree's context menu

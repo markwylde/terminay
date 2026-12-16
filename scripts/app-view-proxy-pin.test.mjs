@@ -64,6 +64,7 @@ async function proxyWith({ active }) {
 	return { toWorkspace, toView, fromView: (data) => deliver(view, data) };
 }
 
+// @covers bot-banner: Banner actions need the user's gesture
 test('a banner action is passed on only while the person is using the view', async () => {
 	const idle = await proxyWith({ active: false });
 	idle.fromView({

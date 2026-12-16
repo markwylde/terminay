@@ -1,177 +1,3 @@
-## MODIFIED Requirements
-
-### Requirement: Header server control presentation
-
-The header SHALL display a connections control naming the window's server label rather than the transport, followed by a chevron that opens the connection menu. The control SHALL NOT carry an exposure icon or a connection-count pill; exposure state and active connections are shown by the workspace status bar and started or stopped from the connection menu. The control's accessible name SHALL still state whether that server is exposed and how many remote connections are active. The header SHALL report that server's profile label and status, including Local failure or offline state, and SHALL never show a transport name or the opaque session-id hostname. Browser sessions SHALL use the saved connection title, falling back to the pairing `hostName`.
-
-#### Scenario: Exposure icon reflects state
-
-- **WHEN** the window's server is exposed
-- **THEN** the header control shows the server label and chevron with no exposure icon, and the workspace status bar dot reflects the exposure state
-
-#### Scenario: Connection pill hidden at zero
-
-- **WHEN** the window's server has any number of active remote connections, including zero
-- **THEN** the header control shows no count pill, and the workspace status bar carries the connection count
-
-#### Scenario: Accessible name carries the state
-
-- **WHEN** the window's server is not exposed
-- **THEN** the header control's accessible name states that it is offline
-
-#### Scenario: Label never shows the session hostname
-
-- **WHEN** a browser session is connected to a remote server
-- **THEN** the header shows the saved connection title, or the pairing `hostName`, and never the opaque session-id hostname
-
-### Requirement: Native window reload preserves binding
-
-Reloading a native window SHALL preserve the exact server it is bound to. Desktop SHALL discard the document-scoped byte channel, reconnect the remembered profile with its OS-protected credential where the server is remote, and transfer a fresh channel to the new document. A reload SHALL never change which server a window shows merely because a renderer transport was destroyed with the previous document.
-
-#### Scenario: Remote window reload stays remote
-
-- **WHEN** a window showing a remote server is reloaded
-- **THEN** that profile reconnects with its OS-protected credential and a fresh channel is transferred to the new document
-
-### Requirement: Connection failure behaviour
-
-A failed connection SHALL be a state of the whole window: the window stays bound to its server and presents that server's connection state in place of a usable workspace. Offline, reconnecting, unauthenticated, and incompatible states SHALL each be shown, SHALL preserve the profile and device identity, and SHALL offer Retry through that server's session origin reconnect operation. Connection errors SHALL remain visible and terminal input SHALL remain disabled until the new client, subscriptions, workspace, and mounted terminal attachments have hydrated successfully. While a Desktop window's server is unavailable, the window SHALL still offer switching to every other remembered server: from the connection menu while the workspace is shown, and from the connection state itself once that state replaces the workspace. A server whose workspace format this Terminay cannot read SHALL be presented as incompatible, naming the side to update, and SHALL NOT be retried automatically. Missing or revoked device identity SHALL request a fresh pairing URL for that server. If the host shell cannot safely load the workspace bundle, it SHALL show a typed diagnostic and leave the window unopened.
-
-#### Scenario: Failure does not rebind the window
-
-- **WHEN** a window's connection fails
-- **THEN** the window shows that server's connection state and stays bound to it
-
-#### Scenario: Input stays disabled until hydration completes
-
-- **WHEN** a replacement client is hydrating
-- **THEN** the errors stay visible and terminal input stays disabled
-
-#### Scenario: Leaving an unreachable server
-
-- **WHEN** a Desktop window's server is offline and the window shows its connection state in place of the workspace
-- **THEN** that state lists the other remembered servers with **Local** first, and choosing **Local** switches the window to it
-
-#### Scenario: A server on another release's workspace format
-
-- **WHEN** a server answers the hello but returns a workspace in a format this Terminay does not read
-- **THEN** the window shows that the server or Terminay needs updating, stops retrying on its own, and still offers the switch to Local
-
-#### Scenario: Unsafe bundle leaves the connection unopened
-
-- **WHEN** the host shell cannot safely load the workspace bundle
-- **THEN** it shows a typed diagnostic and does not open the window
-
-### Requirement: Desktop enrollment is a closed host action
-
-On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perform device enrollment, store the device private key in its credential compartment, and save the server's profile. Once the authenticated remote transport is ready, Electron SHALL switch the workspace window from which Remote Control was opened to the new server. The Remote Control window SHALL remain Remote Control and SHALL list the new server. The renderer SHALL receive no pairing fragment and no private key.
-
-#### Scenario: Byte lane swaps only when ready
-
-- **WHEN** Desktop enrols a new remote server
-- **THEN** the workspace window keeps its current server until the authenticated remote transport is ready
-
-#### Scenario: Pairing switches the workspace window
-
-- **WHEN** Desktop enrols a new remote server from Remote Control
-- **THEN** the workspace window that opened Remote Control shows the new server once its authenticated transport is ready
-- **AND** Remote Control is still Remote Control
-
-#### Scenario: Renderer never sees the private key
-
-- **WHEN** enrollment completes
-- **THEN** the device private key stays in the Electron credential compartment
-
-#### Scenario: The first connection fails
-
-- **WHEN** enrollment succeeds but the first connection to the new server fails
-- **THEN** the server is saved, the workspace window stays on the server it was showing, and the failure is reported in Remote Control
-
-### Requirement: Bounded host bridge surface
-
-The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, server-owned reveal tokens, update status, notifications, a versioned `connections` capability, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
-
-#### Scenario: Bridge exposes no Electron internals
-
-- **WHEN** a server-bundled renderer inspects its injected context
-- **THEN** it finds one byte endpoint and a capability provider, and no `BrowserWindow`, raw transport handle, generic IPC, or arbitrary path
-
-#### Scenario: Malicious bundle gains nothing
-
-- **WHEN** a malicious or compromised server bundle exercises the host bridge
-- **THEN** it cannot obtain Electron Node access or another session origin's credentials
-
-#### Scenario: Opening a connection through the capability
-
-- **WHEN** the renderer asks the `connections` capability to open a remembered profile in a new window
-- **THEN** the host opens a window bound to that profile, and the requesting renderer receives no byte endpoint for it and no credential, signaling state, or raw transport handle
-
-#### Scenario: Switching through the capability
-
-- **WHEN** the renderer asks the `connections` capability to switch its window to a remembered profile
-- **THEN** the host performs the switch and the renderer receives only success or a failure reason
-
-### Requirement: One responsive workspace implementation
-
-The product SHALL have one full responsive workspace UI implementation: each server bundles it; Desktop loads it from its pinned embedded-server artifact and runs it for every window; a browser session loads it through its server's session origin and the existing verified asset flow; and it works standalone when the session URL is opened directly. Stable session origins SHALL run the server's exact bundled responsive UI.
-
-#### Scenario: Direct session URL renders the workspace
-
-- **WHEN** a session URL is opened directly
-- **THEN** the server's bundled responsive UI runs standalone
-
-#### Scenario: Every host loads the same implementation
-
-- **WHEN** Desktop and a browser session each open a workspace
-- **THEN** each runs one bundled workspace UI for its window's server
-
-### Requirement: Renderer context contents
-
-The resulting renderer context SHALL contain only non-secret identity, negotiated versions and capabilities, one opaque byte-endpoint handle for the window's server with the sanitized identity of that server, the id of the one profile the window is bound to, and the sanitized list of remembered profiles for the connection menu, each carrying its id and label only. Bootstrap credentials, signaling state, transport objects, protected keys, and raw cache paths SHALL remain in Desktop main.
-
-#### Scenario: Renderer holds no secrets
-
-- **WHEN** a renderer inspects its context
-- **THEN** it finds non-secret identity, negotiated versions and capabilities, remembered profile labels, and one opaque byte-endpoint handle only
-
-#### Scenario: One endpoint per connection
-
-- **WHEN** a window is bound to a server
-- **THEN** the renderer context carries exactly one opaque byte-endpoint handle, with that server's sanitized identity
-
-#### Scenario: Remembered profiles are labels only
-
-- **WHEN** a window shows Local while two remote servers are remembered
-- **THEN** the renderer context lists those two profiles by id and label, and carries no byte endpoint, status, or workspace content for them
-
-### Requirement: Desktop persistence allowlist
-
-Desktop persistence SHALL be a closed allowlist of sanitized profiles, protected credential references, native geometry, the exact profile and view binding of each window, update state, OS permission decisions, and explicit device preferences. Workspace snapshots, application DTOs, project roots, panel and terminal state, server settings, and feature capability projections SHALL be forbidden in the host store. Unclassified fields SHALL fail closed.
-
-#### Scenario: Unclassified field is rejected
-
-- **WHEN** a field outside the allowlist is written to the Desktop host store
-- **THEN** the write fails closed
-
-#### Scenario: Workspace state stays server-owned
-
-- **WHEN** Desktop persists host state
-- **THEN** no workspace snapshot, application DTO, project root, panel or terminal state, server setting, or capability projection is stored
-
-### Requirement: Desktop bundle commitment from the packaged artifact
-
-Desktop SHALL commit a native window only after the bundle inventory read from its pinned embedded-server artifact has been verified, its host compatibility requirements accepted, and the window's server binding reserved. The artifact SHALL be read directly, without a public listener and without a network fetch. An incomplete or invalid inventory SHALL leave the window uncommitted with a typed diagnostic.
-
-#### Scenario: Verification precedes window commitment
-
-- **WHEN** Desktop prepares a window
-- **THEN** it commits the window only after verifying the packaged bundle inventory and accepting its host compatibility requirements
-
-#### Scenario: Invalid inventory leaves the window uncommitted
-
-- **WHEN** the packaged bundle inventory is incomplete or invalid
-- **THEN** the window stays uncommitted and a typed diagnostic is shown
-
 ## ADDED Requirements
 
 ### Requirement: Connections route contract
@@ -544,6 +370,186 @@ Allowed host-local profile data SHALL be the stable server id or fingerprint, th
 
 - **WHEN** the server a window shows is written host-locally
 - **THEN** the record holds a profile id and a view id, and no project root, filename, or workspace content
+
+## MODIFIED Requirements
+
+### Requirement: Header server control presentation
+
+The header SHALL display a connections control naming the window's server label rather than the transport, followed by a chevron that opens the connection menu. The control SHALL NOT carry an exposure icon or a connection-count pill; exposure state and active connections are shown by the workspace status bar and started or stopped from the connection menu. The control's accessible name SHALL still state whether that server is exposed and how many remote connections are active. The header SHALL report that server's profile label and status, including Local failure or offline state, and SHALL never show a transport name or the opaque session-id hostname. Browser sessions SHALL use the saved connection title, falling back to the pairing `hostName`.
+
+#### Scenario: Exposure icon reflects state
+
+- **WHEN** the window's server is exposed
+- **THEN** the header control shows the server label and chevron with no exposure icon, and the workspace status bar dot reflects the exposure state
+
+#### Scenario: Connection pill hidden at zero
+
+- **WHEN** the window's server has any number of active remote connections, including zero
+- **THEN** the header control shows no count pill, and the workspace status bar carries the connection count
+
+#### Scenario: Accessible name carries the state
+
+- **WHEN** the window's server is not exposed
+- **THEN** the header control's accessible name states that it is offline
+
+#### Scenario: Label never shows the session hostname
+
+- **WHEN** a browser session is connected to a remote server
+- **THEN** the header shows the saved connection title, or the pairing `hostName`, and never the opaque session-id hostname
+
+### Requirement: Native window reload preserves binding
+
+Reloading a native window SHALL preserve the exact server it is bound to. A reload is a load of the window's main frame; a frame loading inside the window's document, such as an app window's view, SHALL NOT be treated as a reload and SHALL leave every channel the document holds open. Desktop SHALL discard the document-scoped byte channel, reconnect the remembered profile with its OS-protected credential where the server is remote, and transfer a fresh channel to the new document. A reload SHALL never change which server a window shows merely because a renderer transport was destroyed with the previous document.
+
+#### Scenario: Remote window reload stays remote
+
+- **WHEN** a window showing a remote server is reloaded
+- **THEN** that profile reconnects with its OS-protected credential and a fresh channel is transferred to the new document
+
+#### Scenario: A frame loading inside a remote window keeps its channel
+
+- **WHEN** an app window's view loads inside a window attached to a remote server
+- **THEN** the window keeps its channel and its session stays connected
+- **AND** switching away and back, reloading, or relaunching Desktop reconnects to a working session
+
+### Requirement: Connection failure behaviour
+
+A failed connection SHALL be a state of the whole window: the window stays bound to its server and presents that server's connection state in place of a usable workspace. Offline, reconnecting, unauthenticated, and incompatible states SHALL each be shown, SHALL preserve the profile and device identity, and SHALL offer Retry through that server's session origin reconnect operation. Connection errors SHALL remain visible and terminal input SHALL remain disabled until the new client, subscriptions, workspace, and mounted terminal attachments have hydrated successfully. While a Desktop window's server is unavailable, the window SHALL still offer switching to every other remembered server: from the connection menu while the workspace is shown, and from the connection state itself once that state replaces the workspace. A server whose workspace format this Terminay cannot read SHALL be presented as incompatible, naming the side to update, and SHALL NOT be retried automatically. Missing or revoked device identity SHALL request a fresh pairing URL for that server. If the host shell cannot safely load the workspace bundle, it SHALL show a typed diagnostic and leave the window unopened.
+
+#### Scenario: Failure does not rebind the window
+
+- **WHEN** a window's connection fails
+- **THEN** the window shows that server's connection state and stays bound to it
+
+#### Scenario: Input stays disabled until hydration completes
+
+- **WHEN** a replacement client is hydrating
+- **THEN** the errors stay visible and terminal input stays disabled
+
+#### Scenario: Unsafe bundle leaves the connection unopened
+
+- **WHEN** the host shell cannot safely load the workspace bundle
+- **THEN** it shows a typed diagnostic and does not open the window
+
+#### Scenario: Leaving an unreachable server
+
+- **WHEN** a Desktop window's server is offline and the window shows its connection state in place of the workspace
+- **THEN** that state lists the other remembered servers with **Local** first, and choosing **Local** switches the window to it
+
+#### Scenario: A server on another release's workspace format
+
+- **WHEN** a server answers the hello but returns a workspace in a format this Terminay does not read
+- **THEN** the window shows that the server or Terminay needs updating, stops retrying on its own, and still offers the switch to Local
+
+### Requirement: Desktop enrollment is a closed host action
+
+On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perform device enrollment, store the device private key in its credential compartment, and save the server's profile. Once the authenticated remote transport is ready, Electron SHALL switch the workspace window from which Remote Control was opened to the new server. The Remote Control window SHALL remain Remote Control and SHALL list the new server. The renderer SHALL receive no pairing fragment and no private key.
+
+#### Scenario: Byte lane swaps only when ready
+
+- **WHEN** Desktop enrols a new remote server
+- **THEN** the workspace window keeps its current server until the authenticated remote transport is ready
+
+#### Scenario: Renderer never sees the private key
+
+- **WHEN** enrollment completes
+- **THEN** the device private key stays in the Electron credential compartment
+
+#### Scenario: Pairing switches the workspace window
+
+- **WHEN** Desktop enrols a new remote server from Remote Control
+- **THEN** the workspace window that opened Remote Control shows the new server once its authenticated transport is ready
+- **AND** Remote Control is still Remote Control
+
+#### Scenario: The first connection fails
+
+- **WHEN** enrollment succeeds but the first connection to the new server fails
+- **THEN** the server is saved, the workspace window stays on the server it was showing, and the failure is reported in Remote Control
+
+### Requirement: Bounded host bridge surface
+
+The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
+
+#### Scenario: Bridge exposes no Electron internals
+
+- **WHEN** a server-bundled renderer inspects its injected context
+- **THEN** it finds one byte endpoint and a capability provider, and no `BrowserWindow`, raw transport handle, generic IPC, or arbitrary path
+
+#### Scenario: Malicious bundle gains nothing
+
+- **WHEN** a malicious or compromised server bundle exercises the host bridge
+- **THEN** it cannot obtain Electron Node access or another session origin's credentials
+
+#### Scenario: Opening a connection through the capability
+
+- **WHEN** the renderer asks the `connections` capability to open a remembered profile in a new window
+- **THEN** the host opens a window bound to that profile, and the requesting renderer receives no byte endpoint for it and no credential, signaling state, or raw transport handle
+
+#### Scenario: Switching through the capability
+
+- **WHEN** the renderer asks the `connections` capability to switch its window to a remembered profile
+- **THEN** the host performs the switch and the renderer receives only success or a failure reason
+
+### Requirement: One responsive workspace implementation
+
+The product SHALL have one full responsive workspace UI implementation: each server bundles it; Desktop loads it from its pinned embedded-server artifact and runs it for every window; a browser session loads it through its server's session origin and the existing verified asset flow; and it works standalone when the session URL is opened directly. Stable session origins SHALL run the server's exact bundled responsive UI.
+
+#### Scenario: Direct session URL renders the workspace
+
+- **WHEN** a session URL is opened directly
+- **THEN** the server's bundled responsive UI runs standalone
+
+#### Scenario: Every host loads the same implementation
+
+- **WHEN** Desktop and a browser session each open a workspace
+- **THEN** each runs one bundled workspace UI for its window's server
+
+### Requirement: Renderer context contents
+
+The resulting renderer context SHALL contain only non-secret identity, negotiated versions and capabilities, one opaque byte-endpoint handle for the window's server with the sanitized identity of that server, the id of the one profile the window is bound to, and the sanitized list of remembered profiles for the connection menu, each carrying its id and label only. Bootstrap credentials, signaling state, transport objects, protected keys, and raw cache paths SHALL remain in Desktop main.
+
+#### Scenario: Renderer holds no secrets
+
+- **WHEN** a renderer inspects its context
+- **THEN** it finds non-secret identity, negotiated versions and capabilities, remembered profile labels, and one opaque byte-endpoint handle only
+
+#### Scenario: One endpoint per connection
+
+- **WHEN** a window is bound to a server
+- **THEN** the renderer context carries exactly one opaque byte-endpoint handle, with that server's sanitized identity
+
+#### Scenario: Remembered profiles are labels only
+
+- **WHEN** a window shows Local while two remote servers are remembered
+- **THEN** the renderer context lists those two profiles by id and label, and carries no byte endpoint, status, or workspace content for them
+
+### Requirement: Desktop persistence allowlist
+
+Desktop persistence SHALL be a closed allowlist of sanitized profiles, protected credential references, native geometry, the exact profile and view binding of each window, update state, OS permission decisions, and explicit device preferences. Workspace snapshots, application DTOs, project roots, panel and terminal state, server settings, and feature capability projections SHALL be forbidden in the host store. Unclassified fields SHALL fail closed.
+
+#### Scenario: Unclassified field is rejected
+
+- **WHEN** a field outside the allowlist is written to the Desktop host store
+- **THEN** the write fails closed
+
+#### Scenario: Workspace state stays server-owned
+
+- **WHEN** Desktop persists host state
+- **THEN** no workspace snapshot, application DTO, project root, panel or terminal state, server setting, or capability projection is stored
+
+### Requirement: Desktop bundle commitment from the packaged artifact
+
+Desktop SHALL commit a native window only after the bundle inventory read from its pinned embedded-server artifact has been verified, its host compatibility requirements accepted, and the window's server binding reserved. The artifact SHALL be read directly, without a public listener and without a network fetch. An incomplete or invalid inventory SHALL leave the window uncommitted with a typed diagnostic.
+
+#### Scenario: Verification precedes window commitment
+
+- **WHEN** Desktop prepares a window
+- **THEN** it commits the window only after verifying the packaged bundle inventory and accepting its host compatibility requirements
+
+#### Scenario: Invalid inventory leaves the window uncommitted
+
+- **WHEN** the packaged bundle inventory is incomplete or invalid
+- **THEN** the window stays uncommitted and a typed diagnostic is shown
 
 ## REMOVED Requirements
 

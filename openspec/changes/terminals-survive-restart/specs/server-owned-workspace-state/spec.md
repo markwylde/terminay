@@ -24,12 +24,6 @@ as ended.
 - **THEN** all referencing panels and connected clients update once, using the
   already-observed close setting at the exit boundary
 
-#### Scenario: Server restart with running PTYs
-
-- **WHEN** the server restarts and a formerly live PTY is still running
-- **THEN** durable workspace state reloads and that session is running under
-  its original identity
-
 #### Scenario: Server restart with unreattachable PTYs
 
 - **WHEN** the server restarts and a formerly live PTY is no longer running
@@ -41,6 +35,12 @@ as ended.
   connection drops or its server restarts
 - **THEN** the other windows stay connected and operable, and their projects,
   panels, and terminals are untouched
+
+#### Scenario: Server restart with running PTYs
+
+- **WHEN** the server restarts and a formerly live PTY is still running
+- **THEN** durable workspace state reloads and that session is running under
+  its original identity
 
 ### Requirement: Restoring a non-empty repository
 
@@ -65,6 +65,12 @@ same repository.
 - **THEN** each project shows the same terminal panels in the same layout,
   attached to the same sessions, before the workspace is shown
 
+#### Scenario: Retained sessions survive a restart
+
+- **WHEN** a server restarts and a project's session was retained by its holder
+- **THEN** that session is adopted with its panel, and the project receives no
+  additional replacement terminal
+
 #### Scenario: Local Desktop restart
 
 - **WHEN** Desktop restarts with restored Local projects whose terminal sessions
@@ -72,16 +78,13 @@ same repository.
 - **THEN** each project shows the same terminal panels in the same layout,
   attached to the same sessions, before the workspace is shown
 
-#### Scenario: Session no longer running
+#### Scenario: A restored project's files are reachable after a restart
 
-- **WHEN** a restored terminal panel's session is no longer running
-- **THEN** the panel is restored in place as an ended session and no new process
-  is started for it
-
-#### Scenario: Project with no terminal panel
-
-- **WHEN** a restored project with a valid root has no terminal panel
-- **THEN** one fresh terminal is created in it before the workspace is shown
+- **WHEN** a standalone server or Desktop restarts with a restored project whose
+  root is valid, and a client lists that project's folder in Explorer
+- **THEN** the listing succeeds, and the server does not refuse it as outside the
+  authorized project
+- **AND** reading a file in that project and querying its Git status also succeed
 
 #### Scenario: The host does not change the outcome
 
@@ -93,5 +96,29 @@ same repository.
 #### Scenario: Restored project with a missing root
 
 - **WHEN** a restored project's persisted root is missing on the server
-- **THEN** it stays represented with its recoverable error and receives no
-  replacement terminal until repaired
+- **THEN** the server still starts, and the project stays represented with its
+  recoverable error and receives no replacement terminal until repaired
+- **AND** file operations for that project are refused until its root is
+  repaired, while its sibling projects stay reachable
+
+#### Scenario: Repairing a restored project's missing root
+
+- **WHEN** a restored project's root was missing at start and its root is then
+  updated to an existing directory
+- **THEN** that project's file operations succeed
+
+#### Scenario: A restored project awaiting its start choice
+
+- **WHEN** a server restarts with a restored project awaiting its start choice
+- **THEN** the server starts and the project still awaits its start choice
+
+#### Scenario: Session no longer running
+
+- **WHEN** a restored terminal panel's session is no longer running
+- **THEN** the panel is restored in place as an ended session and no new process
+  is started for it
+
+#### Scenario: Project with no terminal panel
+
+- **WHEN** a restored project with a valid root has no terminal panel
+- **THEN** one fresh terminal is created in it before the workspace is shown

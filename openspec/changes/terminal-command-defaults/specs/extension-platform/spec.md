@@ -39,7 +39,7 @@ The host SHALL include a command default in the registry only while its extensio
 
 ### Requirement: Bounded API scope
 
-The public API SHALL support session sources, MCP install targets, language servers, worktree insights, terminal launchers, terminal command defaults, chat providers, and bot agents. Themes, editor plugins, autocomplete sources, arbitrary commands, renderer components, and generic Server Core operation registration SHALL be out of scope.
+The public API SHALL support session sources, MCP install targets, language servers, worktree insights, forge sources, terminal launchers, terminal command defaults, chat providers, and bot agents. Themes, editor plugins, autocomplete sources, arbitrary commands, renderer components, and generic Server Core operation registration SHALL be out of scope.
 
 #### Scenario: Unsupported contribution kind
 
@@ -60,6 +60,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 #### Scenario: Worktree insight contribution
 
 - **WHEN** a package declares a worktree insight contribution
+- **THEN** it is a supported contribution kind and validation accepts it
+
+#### Scenario: Forge source contribution
+
+- **WHEN** a package declares a forge source contribution
 - **THEN** it is a supported contribution kind and validation accepts it
 
 #### Scenario: Chat provider contribution
@@ -84,7 +89,7 @@ The public API SHALL support session sources, MCP install targets, language serv
 
 ### Requirement: Contribution arrays
 
-`contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
+`contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.forgeSources`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
 
 #### Scenario: Agent-only package
 
@@ -105,6 +110,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 
 - **WHEN** a package contributes one or more worktree insight sources and nothing
   else
+- **THEN** it passes contribution validation
+
+#### Scenario: Forge-source-only package
+
+- **WHEN** a package contributes one or more forge sources and nothing else
 - **THEN** it passes contribution validation
 
 #### Scenario: Chat-provider-only package

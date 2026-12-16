@@ -142,6 +142,7 @@ test('--check is an upgrade flag, takes no reference, and stands alone', () => {
 	}
 });
 
+// @covers daemon-cli: Upgrade check reports the channel's latest release
 test('a newer tagged release is reported as available, in the documented shape', async () => {
 	await withInstall({}, async ({ check, layout }) => {
 		const report = await check();
@@ -185,6 +186,7 @@ test('a newer tagged release is reported as available, in the documented shape',
 	});
 });
 
+// @covers daemon-cli: Upgrade check reports the channel's latest release
 test('an install already on the newest release has nothing available', async () => {
 	await withInstall(
 		{ record: { version: '4.1.1', revision: 'b'.repeat(40) } },
@@ -199,6 +201,7 @@ test('an install already on the newest release has nothing available', async () 
 	);
 });
 
+// @covers daemon-cli: Upgrade check reports the channel's latest release
 test('an install ahead of its channel is never offered an older release', async () => {
 	await withInstall(
 		{ record: { version: '4.2.0', revision: 'e'.repeat(40) } },
@@ -481,6 +484,7 @@ test('the last upgrade outcome is reported, and nothing private with it', async 
 	});
 });
 
+// @covers daemon-cli: Upgrade runs are serialised on the install
 test('every kind of run record is reported, and a check neither locks nor writes', async () => {
 	const release = { channel: 'tag', version: '4.1.0', revision: 'a'.repeat(40) };
 	for (const outcome of ['started', 'unchanged', 'failed', 'succeeded']) {
@@ -591,6 +595,7 @@ test('the binary prints exactly one line of JSON and exits zero, even with the r
 	});
 });
 
+// @covers server-upgrade: A container installs an older release in place only down to its image
 test('a container never installs a tagged release older than its image', () => {
 	const image = { channel: 'tag', version: '5.1.0' };
 	assert.equal(belowImageFloor(image, 'tag', '5.0.9'), true);

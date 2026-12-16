@@ -778,6 +778,7 @@ async function at(t, value, fn) {
 // agy records turn end times with sub-millisecond precision.
 const AGY_ENDED_AT = 1795772970190.7083;
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('with Claude Code and Antigravity live, every publication stays valid through a fractional turn end', async (t) => {
 	const { claude, agy, harnesses } = twoMemoryHarnesses();
 	await claude.createLiveSession({ id: 'claude', pid: 601, cwd: '/work/app' });
@@ -947,6 +948,7 @@ const turns = async () => {
 		await new Promise((resolve) => setImmediate(resolve));
 };
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('a hung harness never holds up start or another harness', async (t) => {
 	const { driver, held, harnesses } = withControlled('antigravity');
 	await driver.createLiveSession({ id: 'a', pid: 801, cwd: '/work/app' });
@@ -968,6 +970,7 @@ test('a hung harness never holds up start or another harness', async (t) => {
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('a harness that fails to start is reported and relaunched alone', async (t) => {
 	const { driver, held, harnesses } = withControlled('grok');
 	await driver.createLiveSession({ id: 'a', pid: 811, cwd: '/work/app' });
@@ -995,6 +998,7 @@ test('a harness that fails to start is reported and relaunched alone', async (t)
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('the enabled set delivered again does not restart what is running', async (t) => {
 	const { held, harnesses } = withControlled('antigravity');
 	const harness = await start(t, {
@@ -1008,6 +1012,7 @@ test('the enabled set delivered again does not restart what is running', async (
 	assert.equal(held.antigravity.launches.length, 1);
 });
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('restarting during a hung start is immediate and never doubles the hung harness', async (t) => {
 	const { driver, held, harnesses } = withControlled('antigravity');
 	await driver.createLiveSession({ id: 'a', pid: 821, cwd: '/work/app' });
@@ -1056,6 +1061,7 @@ test('a session that closes during catch-up is never published', async (t) => {
 	);
 });
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('a harness switched off while hung is not pending and publishes nothing later', async (t) => {
 	const { held, harnesses } = withControlled('antigravity');
 	const harness = await start(t, {
@@ -1073,6 +1079,7 @@ test('a harness switched off while hung is not pending and publishes nothing lat
 	harness.assertConformant();
 });
 
+// @covers builtin-agents-extension: Harnesses become live independently
 test('a provider error while live is a diagnostic and the harness stays live', async (t) => {
 	const { held, harnesses } = withControlled('grok');
 	const harness = await start(t, {

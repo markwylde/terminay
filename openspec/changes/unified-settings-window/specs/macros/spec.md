@@ -1,11 +1,3 @@
-## RENAMED Requirements
-
-- FROM: `### Requirement: Macros window library`
-- TO: `### Requirement: Macros library`
-
-- FROM: `### Requirement: Window-level save`
-- TO: `### Requirement: Macros change set`
-
 ## MODIFIED Requirements
 
 ### Requirement: Macros surface selects a server
@@ -82,7 +74,7 @@ The Macros category SHALL hold edits to every macro and to the category list as 
 
 ### Requirement: Field detection from steps
 
-The macro editor in Settings SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
+The macro editor in Settings SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A macro definition SHALL be normalized under the same brace rule, so a single-brace run in a type step never becomes an input. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
 
 #### Scenario: Syncing fields from steps
 
@@ -93,6 +85,11 @@ The macro editor in Settings SHALL detect inputs from the script as it is edited
 
 - **WHEN** a wait token's duration is set to a single-brace field such as `{Delay}`
 - **THEN** an input for that duration appears
+
+#### Scenario: Single braces in typed text are not inputs
+
+- **WHEN** a type step holds shell text such as `echo ${HOME} | awk '{print $1}'`
+- **THEN** no input is created for `HOME` or `print $1`
 
 #### Scenario: Untouched input no longer referenced
 
@@ -245,3 +242,10 @@ The Command Bar SHALL present saved macros in one group per category, titled wit
 - **WHEN** the user types a query that matches macros in one category only
 - **THEN** only that category's group is shown among the macro groups
 
+## RENAMED Requirements
+
+- FROM: `### Requirement: Macros window library`
+- TO: `### Requirement: Macros library`
+
+- FROM: `### Requirement: Window-level save`
+- TO: `### Requirement: Macros change set`

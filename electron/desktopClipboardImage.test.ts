@@ -44,6 +44,7 @@ async function base(t: test.TestContext): Promise<string> {
 	return dir;
 }
 
+// @covers terminal-workspace: Desktop clipboard images are private
 test('a clipboard image is written owner-only into an owner-only directory', {
 	skip: !posix,
 }, async (t) => {
@@ -56,6 +57,7 @@ test('a clipboard image is written owner-only into an owner-only directory', {
 	);
 });
 
+// @covers terminal-workspace: Desktop clipboard images are private
 test('a clipboard directory another account could reach is never written into', {
 	skip: !posix,
 }, async (t) => {
@@ -73,6 +75,7 @@ test('a clipboard directory another account could reach is never written into', 
 	);
 });
 
+// @covers terminal-workspace: Desktop clipboard images are deleted after a day
 test('old clipboard images are deleted', async (t) => {
 	const root = await base(t);
 	const old = await writeDesktopClipboardImage(PNG, root);
@@ -87,6 +90,7 @@ test('old clipboard images are deleted', async (t) => {
 	await stat(recent);
 });
 
+// @covers terminal-workspace: Desktop clipboard images are private
 test('a linked clipboard directory is refused', { skip: !posix }, async (t) => {
 	const root = await base(t);
 	const elsewhere = await base(t);
@@ -98,6 +102,7 @@ test('a linked clipboard directory is refused', { skip: !posix }, async (t) => {
 	assert.deepEqual(await readdir(elsewhere), []);
 });
 
+// @covers terminal-workspace: Desktop clipboard images are private
 test('a data directory other accounts can write to is refused', {
 	skip: !posix,
 }, async (t) => {
@@ -108,6 +113,7 @@ test('a data directory other accounts can write to is refused', {
 	});
 });
 
+// @covers terminal-workspace: Desktop clipboard images are deleted after a day
 test('the sweep keeps recent images, files it did not name, and links', async (t) => {
 	const root = await base(t);
 	const recent = await writeDesktopClipboardImage(PNG, root);
@@ -133,6 +139,7 @@ test('the sweep keeps recent images, files it did not name, and links', async (t
 	if (linked) assert.ok((await lstat(link)).isSymbolicLink());
 });
 
+// @covers terminal-workspace: Desktop clipboard images are deleted after a day
 test('the sweep leaves a missing or unsafe directory alone and never throws', {
 	skip: !posix,
 }, async (t) => {
@@ -151,6 +158,7 @@ test('the sweep leaves a missing or unsafe directory alone and never throws', {
 	await stat(image);
 });
 
+// @covers terminal-workspace: Desktop clipboard images are deleted after a day
 test('a write goes ahead when the sweep cannot delete an old image', async (t) => {
 	const root = await base(t);
 	const image = await writeDesktopClipboardImage(PNG, root);

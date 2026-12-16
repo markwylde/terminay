@@ -29,6 +29,16 @@ The header SHALL present exactly one Notifications control: an icon button named
 - **WHEN** more than 99 notifications are published
 - **THEN** the badge reads `99+` and its width still equals its height
 
+#### Scenario: A bot counts once
+
+- **WHEN** one terminal has finished unviewed activity and the bot Bird has three unacknowledged posts
+- **THEN** the badge reads `2`
+
+#### Scenario: A saved file counts in its window
+
+- **WHEN** one terminal needs attention and the user has just saved one attachment in this window
+- **THEN** the badge reads `2`
+
 #### Scenario: A notification within its settle period
 
 - **WHEN** a terminal finished unviewed two seconds ago
@@ -73,6 +83,21 @@ Opening the Notifications control SHALL show the list of notifications the serve
 - **WHEN** two attached servers each hold a terminal needing attention
 - **THEN** the list shows both rows, each naming its own server and project
 
+#### Scenario: Bot row among terminal rows
+
+- **WHEN** one terminal has finished unviewed activity and Bird has an unacknowledged post
+- **THEN** Bird's row is listed in the attention group, above the finished terminal row
+
+#### Scenario: Indicator settings off
+
+- **WHEN** **Show indicator for finished tabs** is off and Bird posts
+- **THEN** Bird's row is still listed and counted
+
+#### Scenario: Saved-file rows come last
+
+- **WHEN** a bot has posted, a terminal has finished unviewed, and the user saved two attachments
+- **THEN** the list shows the bot row, then the finished terminal row, then the two saved-file rows with the newer first
+
 #### Scenario: A row for a sent notification
 
 - **WHEN** an agent in `Terminal 1` of `Project 2` sent a notification titled `Review ready` with the body `Three files changed`, and it is published
@@ -106,6 +131,21 @@ Each notification row SHALL carry a dismiss control, and the list SHALL carry a 
 
 - **WHEN** there are no notifications
 - **THEN** no **Clear all** control is shown
+
+#### Scenario: Dismissing a bot row
+
+- **WHEN** a user dismisses Bird's row
+- **THEN** the row leaves the list, the badge drops by one, no tab opens or changes, and the list stays open
+
+#### Scenario: Clear all with bot rows on two servers
+
+- **WHEN** the list holds Bird's row from one attached server, Pixel's row from another, and one terminal row, and the user presses **Clear all**
+- **THEN** each bot's posts are acknowledged on its own server, the terminal is acknowledged, the badge hides, and the empty state shows
+
+#### Scenario: Clear all removes saved-file rows
+
+- **WHEN** the list holds a finished terminal row and two saved-file rows and the user activates **Clear all**
+- **THEN** every row leaves the list, the terminal is acknowledged on its server, the saved-file rows tell no server, and their host tokens are released
 
 #### Scenario: Dismissing a sent notification
 

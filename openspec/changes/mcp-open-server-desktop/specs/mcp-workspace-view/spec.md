@@ -109,7 +109,8 @@ Terminay SHALL expose these view tools, each acting on the agent's client:
   `grid`, `columns`, `rows`, or a single `tabs` stack, with equal sizes.
 - `focus_project` shows a project in scope.
 - `select_folder` shows a folder of a project in scope.
-- `open_file` opens a file viewer tab for a path inside the project's root.
+- `open_file` opens a file viewer tab for a file the agent names, as Opening a
+  file describes.
 - `open_desktop` opens a server desktop tab, as Opening the server desktop
   describes.
 - `close_tab` closes a tab as closing it by hand does, including that client's
@@ -141,8 +142,9 @@ distinguish a missing file from an unreadable one.
 
 #### Scenario: Path outside the root
 
-- **WHEN** an agent calls `open_file` with a path outside the project root
-- **THEN** the call fails and no tab opens
+- **WHEN** an agent calls `open_file` with the path of a readable file outside
+  the project root
+- **THEN** a read-only file viewer tab for it opens on the agent's client
 
 #### Scenario: Closing a desktop tab
 

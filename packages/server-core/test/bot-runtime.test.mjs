@@ -290,6 +290,7 @@ test('a failed or timed-out remember execution is not a recent failure', (t) => 
 	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
 	assert.deepEqual(context.recentFailures.map((f) => f.id), [failed.id]);
 });
+// @covers bot-message-log: The briefing says the user only sees chat
 test('the briefing says plainly that the user only sees chat', t => {
 	const r = setup(t);
 	const text = r.runtime.briefing(r.create().id);
@@ -301,6 +302,7 @@ test('the briefing says plainly that the user only sees chat', t => {
 const triggerExecution=(r)=>{const record=r.sessions.create(bot,{kind:'trigger',triggerId:'t'.repeat(24),triggerName:'Daily check',fireTime:Date.now()},{agentId:'fake',modelId:null,signIn:{kind:'none'},approvalMode:'autonomous',instructions:'',context:''});r.runtime.register(record.id);r.sessions.patch(record.id,{state:'running'});return r.sessions.get(record.id);};
 const replyLine=(briefing)=>briefing.split('\n').find((l)=>l.startsWith('Where to post:'));
 
+// @covers bot-message-log: Top-level is for news not tied to a message
 test('a briefing for a top-level user message says to reply in its thread with its id', t => {
 	const r = setup(t), me = r.create(bot, 'can you go and implement X');
 	const id = r.sessions.get(me.id).origin.messageId;
@@ -312,6 +314,7 @@ test('a briefing for a top-level user message says to reply in its thread with i
 	assert.doesNotMatch(r.runtime.briefing(me.id), /post top-level unless replying in a thread is clearly better/);
 });
 
+// @covers bot-message-log: Top-level is for news not tied to a message
 test('a briefing for a thread reply says to answer in that thread with the root id', t => {
 	const r = setup(t);
 	const root = r.messages.post(bot, 'user', 'Deploy please', null, 'root');
@@ -321,6 +324,7 @@ test('a briefing for a thread reply says to answer in that thread with the root 
 	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
 });
 
+// @covers bot-message-log: Top-level is for news not tied to a message
 test('a briefing without a trigger message allows top-level for unprompted news', t => {
 	const r = setup(t);
 	const line = replyLine(r.runtime.briefing(triggerExecution(r).id));
@@ -331,6 +335,7 @@ test('a briefing without a trigger message allows top-level for unprompted news'
 	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
 });
 
+// @covers bot-message-log: Executions name their reply thread
 test('execution summaries carry the thread their request is answered in', async t => {
 	const r = setup(t);
 	const top = r.create(bot, 'implement X');
@@ -348,12 +353,14 @@ test('execution summaries carry the thread their request is answered in', async 
 	assert.equal(others.find((o) => o.id === reply.id).replyThreadId, root.id);
 });
 
+// @covers bot-message-log: Top-level is for news not tied to a message
 test('chat_post says a reply to a user message goes in its thread', () => {
 	const description = BOT_RUNTIME_TOOLS.find((tool) => tool.name === 'chat_post').description;
 	assert.match(description, /reply to a user message goes in that message's thread/);
 	assert.match(description, /top-level only for news not tied to any message/);
 });
 
+// @covers bot-message-log: Follow-ups post in the request's thread
 test('a check-in on a chat request is told the thread to post in', t => {
 	const r = setup(t), watched = r.create(bot, 'implement X');
 	const request = r.sessions.get(watched.id).origin.messageId;
@@ -362,6 +369,8 @@ test('a check-in on a chat request is told the thread to post in', t => {
 	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`answers a user request in thread ${request}: post anything about it there with threadId "${request}"`));
 });
 
+// @covers bot-message-log: Follow-up triggers name the request's thread
+// @covers bot-message-log: Executions name their reply thread
 test('a briefing says a follow-up trigger names the request thread, and failures carry replyThreadId', t => {
 	const r = setup(t), failed = r.create(bot, 'implement X');
 	r.sessions.patch(failed.id, { state: 'failed', endedAt: Date.now(), reason: 'boom' });
@@ -371,6 +380,7 @@ test('a briefing says a follow-up trigger names the request thread, and failures
 	assert.equal(listed.replyThreadId, r.sessions.get(failed.id).origin.messageId);
 });
 
+// @covers bot-message-log: Executions name their reply thread
 test('replyThreadId is null once the request message is gone', async t => {
 	const r = setup(t), gone = r.create(bot, 'implement X'), me = r.create();
 	const gid = r.sessions.get(gone.id).origin.messageId;
@@ -378,6 +388,7 @@ test('replyThreadId is null once the request message is gone', async t => {
 	assert.equal((await r.runtime.call(me.id, 'sessions_get', { sessionId: gone.id })).replyThreadId, null);
 });
 
+// @covers bot-message-log: Follow-ups post in the request's thread
 test('a failure run whose failures share one request thread is told to post there', t => {
 	const r = setup(t), failed = r.create(bot, 'implement X');
 	const request = r.sessions.get(failed.id).origin.messageId;

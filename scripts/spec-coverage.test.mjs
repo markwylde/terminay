@@ -31,6 +31,7 @@ function run(root, args = []) {
 
 const specs = { bots: ['Bot creation', 'Bot deletion'] };
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('a declared requirement counts as covered and a listed one as a gap', (t) => {
 	const root = repo(t, {
 		specs,
@@ -42,6 +43,7 @@ test('a declared requirement counts as covered and a listed one as a gap', (t) =
 	assert.match(text, /1 \/ 2 +bots/u);
 });
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('a block-comment declaration counts', (t) => {
 	const root = repo(t, {
 		specs,
@@ -51,6 +53,7 @@ test('a block-comment declaration counts', (t) => {
 	assert.equal(run(root).status, 0);
 });
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('a declaration of an unknown requirement or capability fails and names its file', (t) => {
 	const root = repo(t, {
 		specs,
@@ -63,6 +66,7 @@ test('a declaration of an unknown requirement or capability fails and names its 
 	assert.match(text, /src\/a\.test\.ts:2: @covers names unknown capability "robots"/u);
 });
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('an uncovered requirement that is not listed fails', (t) => {
 	const root = repo(t, { specs, files: { 'e2e/bots.spec.ts': '// @covers bots: Bot creation\n' }, gaps: {} });
 	const { status, text } = run(root);
@@ -70,6 +74,7 @@ test('an uncovered requirement that is not listed fails', (t) => {
 	assert.match(text, /"bots: Bot deletion" has no test that declares it and is not in coverage-gaps\.json/u);
 });
 
+// @covers pull-request-ci: The coverage gap list only shrinks
 test('a listed gap that a test now covers fails until it is removed', (t) => {
 	const root = repo(t, {
 		specs,
@@ -81,6 +86,7 @@ test('a listed gap that a test now covers fails until it is removed', (t) => {
 	assert.match(text, /lists "bots: Bot creation", which a test now covers: remove it/u);
 });
 
+// @covers pull-request-ci: The coverage gap list only shrinks
 test('a gap entry for a requirement or capability that does not exist fails', (t) => {
 	const root = repo(t, { specs, gaps: { bots: ['Bot creation', 'Bot deletion', 'Gone'], gone: ['X'] } });
 	const { status, text } = run(root);
@@ -89,6 +95,7 @@ test('a gap entry for a requirement or capability that does not exist fails', (t
 	assert.match(text, /lists unknown capability "gone"/u);
 });
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('declarations outside test files do not count', (t) => {
 	const root = repo(t, { specs, files: { 'src/bots.ts': '// @covers bots: Bot creation\n' }, gaps: { bots: ['Bot deletion'] } });
 	assert.equal(run(root).status, 1);
@@ -101,6 +108,7 @@ test('--write-gaps lists exactly the uncovered requirements', (t) => {
 	assert.equal(run(root).status, 0);
 });
 
+// @covers pull-request-ci: Every requirement names its tests or is a listed gap
 test('only a comment line declares: a string that contains a tag does not', (t) => {
 	const root = repo(t, {
 		specs,
@@ -111,6 +119,7 @@ test('only a comment line declares: a string that contains a tag does not', (t) 
 	assert.equal(status, 0, text);
 });
 
+// @covers pull-request-ci: The coverage gap list only shrinks
 test('a capability may not list more gaps than the base did', async () => {
 	const { growthErrors } = await import('./spec-coverage.mjs');
 	const base = { alpha: ['One', 'Two'] };

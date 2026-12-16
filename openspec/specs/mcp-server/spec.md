@@ -8,7 +8,7 @@ Terminay provides a local Model Context Protocol server for terminal agents and 
 
 ### Requirement: Project-scoped MCP terminal control
 
-Terminay SHALL provide a local Model Context Protocol server for Claude Code, Codex, Cursor CLI, Gemini CLI, Grok, and OpenCode processes running inside Terminay terminals. An installed agent in a project terminal SHALL be able to inspect and control terminal tabs in its own project, and to rename, re-icon and recolour that project. It SHALL NOT be able to learn about or control other projects, workspace windows, servers or clients, or the server's settings. A process in a terminal of the automation terminal space SHALL instead hold the workspace scope defined for automation terminals. It SHALL NOT be able to learn about or control other servers, or any client except as the agent's client.
+Terminay SHALL provide a local Model Context Protocol server for Claude Code, Codex, Cursor CLI, Antigravity CLI, Grok, and OpenCode processes running inside Terminay terminals. An installed agent in a project terminal SHALL be able to inspect and control terminal tabs in its own project, and to rename, re-icon and recolour that project. It SHALL NOT be able to learn about or control other projects, workspace windows, servers or clients, or the server's settings. A process in a terminal of the automation terminal space SHALL instead hold the workspace scope defined for automation terminals. It SHALL NOT be able to learn about or control other servers, or any client except as the agent's client.
 
 #### Scenario: Agent lists terminals
 
@@ -46,7 +46,7 @@ MCP terminal control and agent status SHALL be independent product capabilities,
 
 ### Requirement: MCP product outcomes
 
-A user SHALL be able to install or remove the Terminay MCP registration for Claude Code, Codex, Cursor CLI, Gemini CLI, Grok, and OpenCode independently. Once installed, an agent launched normally inside a Terminay terminal SHALL be able to use Terminay tools without copying a socket path or token. MCP SHALL remain usable when no renderer is attached and across renderer reloads.
+A user SHALL be able to install or remove the Terminay MCP registration for Claude Code, Codex, Cursor CLI, Antigravity CLI, Grok, and OpenCode independently. Once installed, an agent launched normally inside a Terminay terminal SHALL be able to use Terminay tools without copying a socket path or token. MCP SHALL remain usable when no renderer is attached and across renderer reloads.
 
 #### Scenario: Agent uses tools without manual configuration
 
@@ -105,7 +105,7 @@ The control endpoint SHALL be local to the server machine. It SHALL NOT use WebR
 
 ### Requirement: Registration management surface
 
-Terminay SHALL expose an **Install Terminay MCP** action in Settings for the server a window shows, whether that server is Desktop's own or a standalone server. The targets SHALL be detected and installed on that server's machine, with that server's own MCP entry as the registered command. Its management surface SHALL list every MCP install target contributed by an enabled extension. The built-in agents extension contributes Claude Code, Codex, Cursor CLI, Gemini CLI, Grok, and OpenCode. For each target the surface SHALL:
+Terminay SHALL expose an **Install Terminay MCP** action in Settings for the server a window shows, whether that server is Desktop's own or a standalone server. The targets SHALL be detected and installed on that server's machine, with that server's own MCP entry as the registered command. Its management surface SHALL list every MCP install target contributed by an enabled extension. The built-in agents extension contributes Claude Code, Codex, Cursor CLI, Antigravity CLI, Grok, and OpenCode. For each target the surface SHALL:
 
 - show one of not installed, installed, changed, unavailable, or error
 - identify the provider-owned configuration scope being changed
@@ -194,29 +194,15 @@ CI SHALL run a Docker-isolated compatibility test with the supported agent CLIs 
 - **WHEN** the compatibility test runs
 - **THEN** it uses a container-only home directory and requires no provider credentials or host configuration access
 
-### Requirement: Per-client user-wide registration contracts
+#### Scenario: Antigravity CLI covered
 
-Terminay SHALL register each client in its supported user-wide scope so the adapter is available to agents launched from any Terminay project. Claude Code SHALL use the `terminay` entry in `mcpServers` in `~/.claude.json`. Codex SHALL use the `[mcp_servers.terminay]` table in `~/.codex/config.toml`, including an `env_vars` whitelist for the inherited `TERMINAY_CONTROL_SOCKET` and `TERMINAY_CONTROL_TOKEN` capability variables. Cursor CLI SHALL use the `terminay` entry in `mcpServers` in `~/.cursor/mcp.json`, shared with Cursor's user-level MCP configuration. Gemini CLI SHALL use the `terminay` entry in `mcpServers` in the user settings file `~/.gemini/settings.json`, retaining Gemini's normal per-tool confirmation policy. Grok SHALL use the `[mcp_servers.terminay]` table in `~/.grok/config.toml`, or `$GROK_HOME/config.toml` when that environment variable is set, without a Codex-style `env_vars` whitelist because Grok stdio MCP children inherit the terminal environment. OpenCode SHALL use the `terminay` local server in `mcp` in the active stable user configuration under `~/.config/opencode/`, using a command array and no trust or permission override.
+- **WHEN** the compatibility test runs
+- **THEN** it installs the current `agy` release, registers Terminay through the Antigravity CLI install target, and requires `agy mcp list` to exit successfully and report the `terminay` server as an enabled stdio server
 
-#### Scenario: Codex registration
+#### Scenario: Antigravity MCP child inherits the terminal environment
 
-- **WHEN** Terminay registers with Codex
-- **THEN** it writes the `[mcp_servers.terminay]` table in `~/.codex/config.toml` with an `env_vars` whitelist for `TERMINAY_CONTROL_SOCKET` and `TERMINAY_CONTROL_TOKEN`
-
-#### Scenario: Grok registration with GROK_HOME
-
-- **WHEN** `$GROK_HOME` is set
-- **THEN** Terminay writes the `[mcp_servers.terminay]` table in `$GROK_HOME/config.toml`
-
-#### Scenario: OpenCode registration
-
-- **WHEN** Terminay registers with OpenCode
-- **THEN** it writes the `terminay` local server in `mcp` under `~/.config/opencode/` using a command array and no trust or permission override
-
-#### Scenario: Gemini confirmation policy
-
-- **WHEN** Terminay registers with Gemini CLI
-- **THEN** the entry retains Gemini's normal per-tool confirmation policy
+- **WHEN** the compatibility test starts `agy` with a probe registered as its `terminay` server and a marker variable in agy's environment
+- **THEN** the probe records that the marker reached it, without signing in and without recording the variable's value
 
 ### Requirement: Ambiguous or unsupported provider configuration
 
@@ -1715,3 +1701,32 @@ Parts SHALL be accepted only from a capability with a calling terminal, and only
 
 - **WHEN** a window left model context for the agent and the agent then shows a large document
 - **THEN** the context is attached to the `show_window` result, not lost on a part
+
+### Requirement: User-wide registration contract for each client
+
+Terminay SHALL register each client in its supported user-wide scope so the adapter is available to agents launched from any Terminay project. Claude Code SHALL use the `terminay` entry in `mcpServers` in `~/.claude.json`. Codex SHALL use the `[mcp_servers.terminay]` table in `~/.codex/config.toml`, including an `env_vars` whitelist for the inherited `TERMINAY_CONTROL_SOCKET` and `TERMINAY_CONTROL_TOKEN` capability variables. Cursor CLI SHALL use the `terminay` entry in `mcpServers` in `~/.cursor/mcp.json`, shared with Cursor's user-level MCP configuration. Antigravity CLI SHALL use the `terminay` entry in `mcpServers` in its user-level MCP configuration `~/.gemini/config/mcp_config.json`, the file `agy mcp` manages, retaining Antigravity's normal tool permission policy and touching no other file under `~/.gemini/`. Grok SHALL use the `[mcp_servers.terminay]` table in `~/.grok/config.toml`, or `$GROK_HOME/config.toml` when that environment variable is set, without a Codex-style `env_vars` whitelist because Grok stdio MCP children inherit the terminal environment. OpenCode SHALL use the `terminay` local server in `mcp` in the active stable user configuration under `~/.config/opencode/`, using a command array and no trust or permission override.
+
+#### Scenario: Codex registration
+
+- **WHEN** Terminay registers with Codex
+- **THEN** it writes the `[mcp_servers.terminay]` table in `~/.codex/config.toml` with an `env_vars` whitelist for `TERMINAY_CONTROL_SOCKET` and `TERMINAY_CONTROL_TOKEN`
+
+#### Scenario: Grok registration with GROK_HOME
+
+- **WHEN** `$GROK_HOME` is set
+- **THEN** Terminay writes the `[mcp_servers.terminay]` table in `$GROK_HOME/config.toml`
+
+#### Scenario: OpenCode registration
+
+- **WHEN** Terminay registers with OpenCode
+- **THEN** it writes the `terminay` local server in `mcp` under `~/.config/opencode/` using a command array and no trust or permission override
+
+#### Scenario: Antigravity registration
+
+- **WHEN** Terminay registers with Antigravity CLI
+- **THEN** it writes the `terminay` entry in `mcpServers` in `~/.gemini/config/mcp_config.json`, `agy mcp list` reports it enabled, and no other file under `~/.gemini/` is created or changed
+
+#### Scenario: Antigravity permission policy
+
+- **WHEN** an agy session started in a Terminay terminal calls a Terminay tool
+- **THEN** agy applies its normal tool permission policy and Terminay's own MCP permission policy decides the operation

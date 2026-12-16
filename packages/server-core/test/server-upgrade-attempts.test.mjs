@@ -188,6 +188,7 @@ const ended = (machine, run, outcome, runStartedAt, extra = {}) => ({
 	...extra,
 });
 
+// @covers server-upgrade: An upgrade attempt has an identity the server owns
 test('a start creates, keeps, and publishes an attempt before the handover, one at a time', async (t) => {
 	const machine = host();
 	const { service, attempts } = machine.serve(t);
@@ -229,6 +230,7 @@ test('a start creates, keeps, and publishes an attempt before the handover, one 
 	assert.equal(machine.watching, 1);
 });
 
+// @covers server-upgrade: An upgrade attempt has an identity the server owns
 test('an attempt that cannot be kept is refused, and nothing is handed over', async (t) => {
 	const machine = host();
 	machine.saveError = new Error('EROFS');
@@ -257,6 +259,9 @@ test('a handover that fails leaves no attempt behind', async (t) => {
 	assert.equal(machine.watching, 0);
 });
 
+// @covers server-upgrade: The attempt reports its stage
+// @covers server-upgrade: An attempt ends on its own run's record
+// @covers server-upgrade: Attempts are published on their own surface
 test('the run that finds nothing to do ends the attempt at once, as unchanged', async (t) => {
 	// The sequence that left a phone on Installing: the helper ran, found the
 	// build already installed, and said nothing.
@@ -306,6 +311,7 @@ test('the run that finds nothing to do ends the attempt at once, as unchanged', 
 	assert.equal(JSON.parse(machine.kept).ending.kind, 'unchanged');
 });
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test("another run's records, and records from before the attempt, change nothing", async (t) => {
 	const machine = host();
 	const { service } = machine.serve(t);
@@ -340,6 +346,7 @@ test("another run's records, and records from before the attempt, change nothing
 	);
 });
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test('an ending read without its start record still binds by when its run began', async (t) => {
 	const machine = host();
 	const { service } = machine.serve(t);
@@ -355,6 +362,8 @@ test('an ending read without its start record still binds by when its run began'
 });
 
 // @covers server-upgrade: Upgrade status names real build versions
+// @covers server-upgrade: An upgrade attempt has an identity the server owns
+// @covers server-upgrade: The attempt reports its stage
 test('an upgrade that restarts the server is finished by the server it started', async (t) => {
 	const machine = host();
 	const first = machine.serve(t);
@@ -394,6 +403,8 @@ test('an upgrade that restarts the server is finished by the server it started',
 	assert.equal(machine.watching, 0);
 });
 
+// @covers server-upgrade: The attempt reports its stage
+// @covers server-upgrade: Every attempt reaches an ending by its deadlines
 test('a server restarted before the helper started keeps waiting on the same deadline', async (t) => {
 	const machine = host();
 	const first = machine.serve(t);
@@ -415,6 +426,7 @@ test('a server restarted before the helper started keeps waiting on the same dea
 	assert.match(ending.reason, /sudo terminay daemon upgrade --system/u);
 });
 
+// @covers server-upgrade: Every attempt reaches an ending by its deadlines
 test('an attempt that outlives its expiry ends as unknown, never as success, across restarts', async (t) => {
 	const machine = host();
 	const first = machine.serve(t);
@@ -451,6 +463,7 @@ test('an attempt that outlives its expiry ends as unknown, never as success, acr
 	assert.equal(late.service.attemptState.attempt.ending.kind, 'failed');
 });
 
+// @covers server-upgrade: Every attempt reaches an ending by its deadlines
 test('a spawned upgrader that exits without an ending ends the attempt as failed', async (t) => {
 	const machine = host();
 	machine.spawn = true;
@@ -479,6 +492,7 @@ test('a spawned upgrader that exits without an ending ends the attempt as failed
 	assert.ok(second.diagnostics.some((d) => d.kind === 'record-watch'));
 });
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test('a run already under way on the host refuses a start', async (t) => {
 	const machine = host();
 	machine.record = started(machine, 'operator', -60_000);
@@ -496,6 +510,7 @@ test('a run already under way on the host refuses a start', async (t) => {
 });
 
 // @covers server-upgrade: Upgrade status names real build versions
+// @covers server-upgrade: Builds are compared by revision
 test('builds are compared by revision', async (t) => {
 	const machine = host();
 	// The install record names another build: just restarted by an upgrade.
@@ -538,6 +553,7 @@ test('a kept attempt that is not one is ignored', async (t) => {
 	assert.ok(diagnostics.some((d) => d.kind === 'attempt-store'));
 });
 
+// @covers server-upgrade: An upgrade attempt has an identity the server owns
 test('the file store keeps an attempt in the data root, durably, and ignores garbage', async () => {
 	const dataRoot = await mkdtemp(join(tmpdir(), 'terminay-attempt-'));
 	try {
@@ -580,6 +596,7 @@ function legacyUpgrader(machine) {
 	};
 }
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test('an upgrader that keeps no run records is followed by its outcome', async (t) => {
 	const machine = host();
 	machine.spawn = true;
@@ -607,6 +624,7 @@ test('an upgrader that keeps no run records is followed by its outcome', async (
 	assert.equal(ending.to, '6.10.0-main.3494.canary');
 });
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test('a server restarted by an upgrader without run records ends the attempt on its outcome', async (t) => {
 	const machine = host();
 	const before = machine.serve(t, REV_A, { upgrader: legacyUpgrader(machine) });

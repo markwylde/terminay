@@ -29,21 +29,6 @@ The size, position, and maximised state of Settings SHALL be remembered per brow
 - **WHEN** a user moves the Edit Tab window, closes it, and opens it again
 - **THEN** it opens centred
 
-## REMOVED Requirements
-
-### Requirement: Management window geometry is remembered per browser
-
-**Reason**: Settings is the only management window, so geometry is no longer kept per window.
-**Migration**: Settings keeps its geometry under "Settings geometry is remembered per browser".
-
-## RENAMED Requirements
-
-- FROM: `### Requirement: Management windows are resized from edges and corners`
-- TO: `### Requirement: Settings is resized from edges and corners`
-
-- FROM: `### Requirement: Management windows maximise and restore`
-- TO: `### Requirement: Settings maximises and restores`
-
 ## MODIFIED Requirements
 
 ### Requirement: One frame for every in-page window
@@ -67,8 +52,13 @@ Every window or dialog that Terminay presents inside the page SHALL be drawn in 
 
 #### Scenario: A small dialog
 
-- **WHEN** the MCP install, remote pairing, worktree sign-in, or application update dialog opens
-- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other in-page window
+- **WHEN** the MCP install, remote pairing, worktree sign-in, shell profile editor, or application update dialog opens
+- **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other dialog
+
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame
 
 ### Requirement: Settings is resized from edges and corners
 
@@ -113,29 +103,29 @@ The title bar of Settings SHALL carry a maximise button beside the close button.
 - **WHEN** a user opens About Terminay
 - **THEN** its title bar shows a close button and no maximise button
 
-### Requirement: In-page windows are modal
+### Requirement: Dialogs are modal
 
-An open in-page window SHALL be modal. A dimmed backdrop SHALL cover the rest of the page, the page behind SHALL NOT receive pointer or keyboard input, and keyboard focus SHALL stay inside the window. Opening a window SHALL move focus into it. Pressing Escape, activating the close button, or pressing the backdrop SHALL close the window, and closing SHALL return focus to the element that had it before the window opened. While a window is carrying out work that must finish, it SHALL NOT close by any of the three. A press that begins inside the window and ends on the backdrop SHALL NOT close it. A dialog opened from inside a window SHALL be presented above that window, and only the topmost SHALL receive input and respond to Escape.
+A content-sized in-page window is a dialog and SHALL be modal: a dimmed backdrop covers the page, the page behind takes no input, and focus stays inside. Opening it SHALL move focus into it. Escape, its close button, or a press on the backdrop SHALL close it and return focus to where it was, except while its work must finish. A press that begins inside it and ends on the backdrop SHALL NOT close it. A dialog SHALL sit above every window, and only the topmost SHALL take input and Escape.
 
 #### Scenario: The page behind is inert
 
-- **WHEN** Settings is open and a user presses Tab repeatedly
-- **THEN** focus cycles through the controls of the Settings window and never reaches the workspace behind
+- **WHEN** About Terminay is open and a user presses Tab repeatedly
+- **THEN** focus cycles through the controls of the dialog and never reaches the workspace behind
 
 #### Scenario: Escape closes and focus returns
 
-- **WHEN** a user opens Settings from a menu and presses Escape
-- **THEN** the window closes and focus returns to the control that opened it
+- **WHEN** a user opens Edit Tab from a menu and presses Escape
+- **THEN** the dialog closes and focus returns to the control that opened it
 
 #### Scenario: Pressing the backdrop
 
-- **WHEN** a user presses the backdrop outside an open window
-- **THEN** the window closes
+- **WHEN** a user presses the backdrop outside an open dialog
+- **THEN** the dialog closes
 
 #### Scenario: A resize that ends outside the window
 
-- **WHEN** a user starts dragging a window's edge and releases the pointer over the backdrop
-- **THEN** the window stays open at its new size
+- **WHEN** a user starts a drag inside a dialog, on its title bar or on text they are selecting, and releases the pointer over the backdrop
+- **THEN** the dialog stays open
 
 #### Scenario: A window that is busy
 
@@ -144,6 +134,20 @@ An open in-page window SHALL be modal. A dimmed backdrop SHALL cover the rest of
 
 #### Scenario: A dialog over a window
 
-- **WHEN** the remote pairing dialog is opened from Remote Access in Settings and the user presses Escape
-- **THEN** the pairing dialog closes and Settings stays open
+- **WHEN** the remote pairing dialog is opened from the Settings window and the user presses Escape twice
+- **THEN** the first Escape closes the pairing dialog and the Settings window stays open after both
 
+## REMOVED Requirements
+
+### Requirement: Management window geometry is remembered per browser
+
+**Reason**: Settings is the only management window, so geometry is no longer kept per window.
+**Migration**: Settings keeps its geometry under "Settings geometry is remembered per browser".
+
+## RENAMED Requirements
+
+- FROM: `### Requirement: Management windows are resized from edges and corners`
+- TO: `### Requirement: Settings is resized from edges and corners`
+
+- FROM: `### Requirement: Management windows maximise and restore`
+- TO: `### Requirement: Settings maximises and restores`

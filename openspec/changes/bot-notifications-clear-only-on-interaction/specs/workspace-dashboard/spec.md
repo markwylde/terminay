@@ -9,11 +9,6 @@ The Home control, the Bots item, and a bot's sidebar row SHALL stop counting a b
 - **WHEN** Bird and Owl have unread posts and the user opens Bird's Chat from its sidebar row
 - **THEN** Bird's row shows no count, and the Bots item and the Home control show only Owl's posts
 
-#### Scenario: Chat already on screen
-
-- **WHEN** Bird's Chat is in front and Bird posts while the user does nothing
-- **THEN** Bird's row, the Bots item, and the Home control count Bird's post after the settle period
-
 #### Scenario: Sending a message
 
 - **WHEN** the user sends Bird a message
@@ -28,3 +23,8 @@ The Home control, the Bots item, and a bot's sidebar row SHALL stop counting a b
 
 - **WHEN** the user opens Bird's Chat from its sidebar row on another client
 - **THEN** this window's Bird row, Bots item, and Home control no longer count Bird's posts
+
+#### Scenario: Chat already on screen
+
+- **WHEN** Bird's Chat is in front and Bird posts while the user does nothing
+- **THEN** Bird's row, the Bots item, and the Home control count Bird's post after the settle period

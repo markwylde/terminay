@@ -407,12 +407,15 @@ async function gated(t, { hang, limits = {} } = {}) {
   return { host, agents, order, path };
 }
 
+// @covers extension-platform: Session source readiness
 test("a source's readiness reaches the broker after what it published and before its start resolves", async (t) => {
   const { host, order } = await gated(t);
   await host.startSessionSource("example.sources/agents", ["fixture"]);
   assert.deepEqual(order, ["publish", ["readiness", ["fixture"], []]]);
 });
 
+// @covers extension-platform: Session source start is retried
+// @covers extension-platform: Session source retry and host crash supervision
 test("a start that misses its deadline is cancelled in the child and starts again in the same child", async (t) => {
   const { host, order, path, agents } = await gated(t, { hang: true, limits: { invocationTimeoutMs: 400 } });
   await assert.rejects(host.startSessionSource("example.sources/agents", ["fixture"]), /timed out/);
@@ -427,6 +430,7 @@ test("a start that misses its deadline is cancelled in the child and starts agai
   assert.equal(host.status().state, "running");
 });
 
+// @covers extension-platform: Session source readiness
 test("a real source with a hung harness is live and names it, and undeclared harnesses are refused", async (t) => {
   const descriptor = sourceDescriptor(await fixture("example.sources", `
     export function activate(context) {
@@ -471,6 +475,7 @@ test("a real source with a hung harness is live and names it, and undeclared har
   assert.deepEqual([...status.failed], []);
 });
 
+// @covers extension-platform: Session source start is retried
 test("stopping during a hung start frees the source to start again at once", async (t) => {
   const { host, path, agents } = await gated(t, { hang: true });
   const first = host.startSessionSource("example.sources/agents", ["fixture"]);

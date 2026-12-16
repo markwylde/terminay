@@ -116,6 +116,9 @@ function clientOf(service) {
 	};
 }
 
+// @covers server-upgrade: An upgrade attempt has an identity the server owns
+// @covers server-upgrade: An attempt ends on its own run's record
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
 test('an attempt survives the restart its upgrade causes and ends on its own run', async (t) => {
 	const { host, serve } = await machine(t);
 	const before = serve(OLD);
@@ -184,6 +187,7 @@ test('an attempt survives the restart its upgrade causes and ends on its own run
 	assert.equal(last.id, kept.id);
 });
 
+// @covers server-upgrade: An attempt ends on its own run's record
 test('a run with nothing to install ends the attempt within moments, not at a deadline', async (t) => {
 	const { host, serve } = await machine(t);
 	// The restarted server once offered the build it already ran: rolling

@@ -99,6 +99,7 @@ test('virtual range follows rows of different heights', () => {
   })
 })
 
+// @covers file-viewer: Diff rows fit the pane
 test('long lines wrap to the number of lines the code column needs', () => {
   assert.equal(wrappedLineCount(0, 40), 1)
   assert.equal(wrappedLineCount(40, 40), 1)
@@ -116,6 +117,7 @@ test('line width counts tabs to their stop and wide characters as two cells', ()
   assert.equal(diffLineColumns('🙂'), 2)
 })
 
+// @covers file-viewer: Diff rows fit the pane
 test('side-by-side rows report both sides so the taller one sets the row', () => {
   const rows = buildSideBySideDiffRows([hunk])
   assert.deepEqual(diffRowColumns(rows[0]), [])

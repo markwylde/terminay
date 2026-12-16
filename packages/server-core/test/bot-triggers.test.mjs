@@ -806,6 +806,7 @@ test('timed Run now admits before effects and checks backlog limits before admis
 	assert.equal(observations.pending(r.bot.id).length, 1000);
 });
 
+// @covers bot-message-log: Runtime tool refusals explain the arguments
 test('runtime refusals name the wrong arguments and the accepted ones', async (t) => {
 	const r = await setup(t);
 	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');

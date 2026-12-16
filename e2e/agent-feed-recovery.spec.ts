@@ -101,6 +101,9 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 	await testInfo.attach(name, { path: file, contentType: 'image/png' });
 }
 
+// @covers extension-platform: Session source state in Extensions
+// @covers terminal-activity-signals: Unknown activity presentation
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('a lost agent feed reads as Reconnecting and unknown, and recovers by itself', async ({
 	appHarness,
 	createWorkspace,

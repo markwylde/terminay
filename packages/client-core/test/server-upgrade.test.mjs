@@ -260,6 +260,7 @@ const pending = {
 	stage: 'requested',
 };
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
 test('a server with attempts is followed by its attempt as well as its status', async () => {
 	assert.equal(
 		serverPublishesUpgradeAttempts(['server.upgrade', 'server.upgrade.attempts']),
@@ -293,6 +294,7 @@ test('a server with attempts is followed by its attempt as well as its status', 
 	client.close();
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
 test('a server without attempts is never sent a request id', async () => {
 	const server = attemptServer();
 	const client = new ServerUpgradeClient(server.transport);

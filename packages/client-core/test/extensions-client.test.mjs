@@ -77,6 +77,7 @@ test("a malformed session source is rejected rather than shown", async () => {
   );
 });
 
+// @covers extension-platform: Session source state in Extensions
 test("a session source's state reaches Settings, and an unknown state is left out", async () => {
   const read = async (extra) => {
     const catalogue = await clientFor({

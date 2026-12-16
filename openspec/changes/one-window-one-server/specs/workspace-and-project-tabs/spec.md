@@ -1,138 +1,3 @@
-## MODIFIED Requirements
-
-
-### Requirement: Compact bar presentation
-
-On a compact bar at phone width or 640px and below, the workspace chrome SHALL be a single row holding, in order: the application menu control where the host renders one, the file-explorer toggle, the dashboard control, the Command Bar control, a project-and-terminal breadcrumb that grows to fill the remaining width, and the connection control on the trailing edge. The Command Bar control SHALL open the Command Bar whichever view is selected, including Home and a window that holds no project. The breadcrumb SHALL name the active project and the active terminal, SHALL truncate the project name before the terminal title when space runs out, and SHALL open the unified switcher wherever it is pressed. The panel tab strip SHALL be absent on a compact workspace, for a project and for Home alike, and New project SHALL live in the switcher instead of as header `+` chrome. A pending application update SHALL stay visible on the row rather than being folded away. Above 640px the bar SHALL present the full project tab strip, its overflow switcher, the named connection control, and the panel tab strip.
-
-#### Scenario: Phone-width chrome
-- **WHEN** the project bar is at 640px or narrower
-- **THEN** the chrome is one row of application menu, file-explorer toggle, dashboard, Command Bar control, breadcrumb, and connection control, and the panel tab strip is absent
-
-#### Scenario: Opening the Command Bar by touch
-- **WHEN** a user presses the Command Bar control on a compact workspace with a project in front
-- **THEN** the Command Bar opens over that project, and no other menu opens
-
-#### Scenario: No project in front
-- **WHEN** Home is selected on a compact workspace and the window holds no project
-- **THEN** the Command Bar control is present and opens the Command Bar
-
-#### Scenario: Command Bar on Home
-- **WHEN** a user presses the Command Bar control on a compact workspace while Home is selected
-- **THEN** the Command Bar opens over Home
-
-#### Scenario: Breadcrumb names where the user is
-- **WHEN** a compact workspace has an active project and an active terminal
-- **THEN** the breadcrumb names that project and that terminal, truncating the project name first
-
-#### Scenario: Either breadcrumb segment opens the switcher
-- **WHEN** a user presses the project segment or the terminal segment of the breadcrumb
-- **THEN** the unified switcher opens, and no other menu opens
-
-#### Scenario: Compact All projects menu
-- **WHEN** the compact switcher opens
-- **THEN** it spans the window with compact rows listing every project of the window's server, and offers New project instead of header `+` chrome
-
-#### Scenario: A pending update stays visible
-- **WHEN** an application update is pending on a compact bar
-- **THEN** its control stays on the row, between the breadcrumb and the connection control
-
-#### Scenario: Wide bar is unchanged
-- **WHEN** the project bar is wider than 640px
-- **THEN** the full project tab strip, its overflow switcher, the named connection control, and the panel tab strip are present
-
-#### Scenario: Pixel takes the trailing place
-- **WHEN** the project bar is at 640px or narrower and the active server has Pixel on
-- **THEN** Pixel's dock is the trailing control of the row and the connection control is absent
-
-#### Scenario: Server trouble without the connection control
-- **WHEN** Pixel's dock takes the trailing place and the active server is unreachable
-- **THEN** the breadcrumb shows that the server is unreachable
-
-#### Scenario: Going Home from the switcher
-- **WHEN** a user opens the unified switcher on a compact workspace and presses its Home control
-- **THEN** Home is selected and the switcher closes
-
-### Requirement: Wide overflowing bar presentation
-
-On a wider bar the overflowing strip SHALL fill the space before `+` and the connection control, the switcher SHALL stay pinned to that right edge, and at least one extra tab SHALL continue behind it with the pill covering about half of that last tab, rather than leaving a hole or looking like a last tab-like button. The wide-bar switcher menu SHALL stay an anchored dropdown, and the active tab SHALL stay among the real tabs. When every tab fits, `+` SHALL still sit immediately after the last tab and the connection control SHALL stay trailing.
-
-#### Scenario: Wide bar overflowing
-- **WHEN** a wide project bar overflows
-- **THEN** the strip fills through to `+` and the connection control, the switcher stays on the right edge, at least one extra tab continues behind the pill covering about half of it, and the active project remains a real tab
-
-#### Scenario: Every tab fits
-- **WHEN** all project tabs fit the bar
-- **THEN** `+` sits immediately after the last tab and the connection control stays trailing
-
-### Requirement: Trailing chrome stays visible
-
-The project tab bar SHALL NEVER steal leading or trailing chrome. The sidebar toggle, the Home control, the new-project control, activity, and the connection control SHALL stay fully visible.
-
-#### Scenario: Crowded tab bar
-- **WHEN** many project tabs are open
-- **THEN** the sidebar toggle, the Home control, the new-project control, activity, and the connection control remain fully visible
-
-### Requirement: Compact switcher terminal creation shows the created terminal
-
-A terminal created from the compact switcher SHALL become the active terminal of its project: it SHALL be the terminal shown on screen, it SHALL receive terminal focus, and the switcher SHALL mark it as current the next time it opens. This SHALL hold for **New terminal**, which creates in the project in front, and for a project group's new-terminal control, which SHALL select that group's project first when it is not the project in front. The switcher SHALL dismiss when either create action is pressed. The terminal on screen and the switcher's current row SHALL never name different terminals after a create.
-
-#### Scenario: New terminal in the project in front
-- **WHEN** a user opens the compact switcher and presses New terminal
-- **THEN** the switcher dismisses, a terminal is created in the project in front, and that terminal replaces the previous one on screen and takes terminal focus
-
-#### Scenario: New terminal in a background project
-- **WHEN** a user presses the new-terminal control of a project group that is not the project in front
-- **THEN** that project becomes active and the created terminal is the terminal shown on screen
-
-#### Scenario: Switcher agrees with the screen
-- **WHEN** a user reopens the compact switcher after creating a terminal from it
-- **THEN** the row marked current is the created terminal, which is also the terminal on screen
-
-#### Scenario: New terminal in another folder of the project in front
-- **WHEN** a user presses the new-terminal control on a folder label that is not the selected folder of the project in front
-- **THEN** that folder becomes selected, the created terminal belongs to it, and it is the terminal shown on screen
-
-#### Scenario: New terminal in a folder of a background project
-- **WHEN** a user presses the new-terminal control on a folder label of a project that is not the project in front
-- **THEN** that project becomes active with that folder selected, and the created terminal belongs to that folder and is the terminal shown on screen
-
-### Requirement: Compact switcher filtering
-
-The switcher SHALL offer a text filter that matches terminal titles and project names. The filter SHALL start collapsed as a search control and SHALL expand into a field only when a user asks for it; nothing in the switcher SHALL take focus when it opens, so reaching a project or terminal never raises a software keyboard. Collapsing the filter SHALL clear it and restore the full grouped list. A filter SHALL keep a group whose project name matches, keep a terminal row whose title matches, and SHALL hide groups left with no rows. Clearing the filter SHALL restore the full grouped list. The filter SHALL NOT change which terminal is active.
-
-#### Scenario: The switcher opens without taking focus
-- **WHEN** the switcher opens
-- **THEN** the filter is a collapsed search control, no field holds focus, and no software keyboard is raised
-
-#### Scenario: Collapsing the filter restores the list
-- **WHEN** a user collapses an expanded filter that was narrowing the list
-- **THEN** the filter clears and every group returns
-
-#### Scenario: Filtering by terminal title
-- **WHEN** a user types text matching one terminal's title
-- **THEN** only that terminal's row and its enclosing project heading remain
-
-#### Scenario: Filtering by project name
-- **WHEN** a user types text matching a project name
-- **THEN** that project's group and all of its terminal rows remain
-
-#### Scenario: Filter matches nothing
-- **WHEN** the filter matches no terminal or project
-- **THEN** the switcher reports that nothing matches and still offers its create actions
-
-### Requirement: Compact switcher panel rows
-
-The compact switcher SHALL list every terminal, file, and folder panel of every project of the window's server, grouped by project. Each panel row SHALL name that panel and SHALL activate it when pressed, selecting that panel's project first when it is not the active one. A terminal row SHALL present that terminal's activity state and, where the window holds its live buffer, its most recent non-empty output line. A long press on a panel row SHALL open that panel's editor.
-
-#### Scenario: File and folder panels appear as rows
-- **WHEN** a project holds a terminal, a file panel, and a folder panel
-- **THEN** the switcher lists a row for each under that project
-
-#### Scenario: Activating a file in a background project
-- **WHEN** a user presses a file row belonging to a project that is not active
-- **THEN** that project becomes active and that file panel becomes the active panel
-
 ## ADDED Requirements
 
 ### Requirement: Project attributes and the tab strip
@@ -554,6 +419,164 @@ Only a dragged terminal tab SHALL be moved this way. A dragged file tab, folder 
 #### Scenario: Project bar is undisturbed by the drag
 - **WHEN** a terminal tab is dragged across the project bar and released without an eligible target
 - **THEN** the active project, the project tab order, and the set of native windows are unchanged
+
+## MODIFIED Requirements
+
+### Requirement: Compact bar presentation
+
+On a compact bar at phone width or 640px and below, the workspace chrome SHALL be a single row holding, in order: the application menu control where the host renders one, the file-explorer toggle, the Command Bar control, a title block that grows to fill the remaining width, the Home control, the Notifications control, and a trailing control. The trailing control SHALL be Pixel's dock while the active server has Pixel on, and the connection control otherwise. While Pixel's dock takes the trailing place, the title block SHALL show when the active server is unreachable or has a server upgrade available, and SHALL say so in its accessible name. The row SHALL carry no dashboard control other than the Home control. The Command Bar control SHALL open the Command Bar whichever view is selected, including Home and a window that holds no project. The title block SHALL name what is on screen as the compact title block requirement states and SHALL open the unified switcher wherever it is pressed. The panel tab strip SHALL be absent on a compact workspace, for a project and for Home alike, and New project SHALL live in the switcher instead of as header `+` chrome. A pending application update SHALL stay visible on the row rather than being folded away. Above 640px the bar SHALL present the full project tab strip, its overflow switcher, the named connection control, and the panel tab strip.
+
+#### Scenario: Phone-width chrome
+- **WHEN** the project bar is at 640px or narrower and Pixel is off
+- **THEN** the chrome is one row of application menu, file-explorer toggle, Command Bar control, title block, Home control, Notifications control, and connection control, and the panel tab strip is absent
+
+#### Scenario: Pixel takes the trailing place
+- **WHEN** the project bar is at 640px or narrower and the active server has Pixel on
+- **THEN** Pixel's dock is the trailing control of the row and the connection control is absent
+
+#### Scenario: Server trouble without the connection control
+- **WHEN** Pixel's dock takes the trailing place and the active server is unreachable
+- **THEN** the title block shows that the server is unreachable
+
+#### Scenario: Going Home from the switcher
+- **WHEN** a user opens the unified switcher on a compact workspace, selects Home in its rail, and chooses a Home section
+- **THEN** Home is selected and the switcher closes
+
+#### Scenario: Opening the Command Bar by touch
+- **WHEN** a user presses the Command Bar control on a compact workspace with a project in front
+- **THEN** the Command Bar opens over that project, and no other menu opens
+
+#### Scenario: No project in front
+- **WHEN** Home is selected on a compact workspace and the window holds no project
+- **THEN** the Command Bar control is present and opens the Command Bar
+
+#### Scenario: Command Bar on Home
+- **WHEN** a user presses the Command Bar control on a compact workspace while Home is selected
+- **THEN** the Command Bar opens over Home
+
+#### Scenario: Breadcrumb names where the user is
+- **WHEN** a compact workspace has an active project and an active terminal
+- **THEN** the title block names that terminal on its first line and that project and its selected folder on its second
+
+#### Scenario: Either breadcrumb segment opens the switcher
+- **WHEN** a user presses either line of the title block
+- **THEN** the unified switcher opens, and no other menu opens
+
+#### Scenario: Compact All projects menu
+- **WHEN** the compact switcher opens
+- **THEN** its rail lists every project of every attached connection listing every project of the window's server, and its create bar offers New project instead of header `+` chrome
+
+#### Scenario: A pending update stays visible
+- **WHEN** an application update is pending on a compact bar
+- **THEN** its control stays on the row, between the title block and the Notifications control
+
+#### Scenario: Wide bar is unchanged
+- **WHEN** the project bar is wider than 640px
+- **THEN** the full project tab strip, its overflow switcher, the named connection control, and the panel tab strip are present
+
+### Requirement: Wide overflowing bar presentation
+
+On a wider bar the overflowing strip SHALL fill the space before `+` and the connection control, the switcher SHALL stay pinned to that right edge, and at least one extra tab SHALL continue behind it with the pill covering about half of that last tab, rather than leaving a hole or looking like a last tab-like button. The wide-bar switcher menu SHALL stay an anchored dropdown, and the active tab SHALL stay among the real tabs. When every tab fits, `+` SHALL still sit immediately after the last tab and the connection control SHALL stay trailing.
+
+#### Scenario: Wide bar overflowing
+- **WHEN** a wide project bar overflows
+- **THEN** the strip fills through to `+` and the connection control, the switcher stays on the right edge, at least one extra tab continues behind the pill covering about half of it, and the active project remains a real tab
+
+#### Scenario: Every tab fits
+- **WHEN** all project tabs fit the bar
+- **THEN** `+` sits immediately after the last tab and the connection control stays trailing
+
+### Requirement: Trailing chrome stays visible
+
+The project tab bar SHALL NEVER steal leading or trailing chrome. The sidebar toggle, the Home control, the new-project control, activity, and the connection control SHALL stay fully visible.
+
+#### Scenario: Crowded tab bar
+- **WHEN** many project tabs are open
+- **THEN** the sidebar toggle, the Home control, the new-project control, activity, and the connection control remain fully visible
+
+### Requirement: Compact switcher terminal creation shows the created terminal
+
+A terminal created from the compact switcher SHALL become the active terminal of its project: it SHALL be the terminal shown on screen, it SHALL receive terminal focus, and the switcher SHALL mark it as current the next time it opens. This SHALL hold for **New terminal**, which creates in the project in front, and for a project group's new-terminal control, which SHALL select that group's project first when it is not the project in front. The switcher SHALL dismiss when either create action is pressed. The terminal on screen and the switcher's current row SHALL never name different terminals after a create.
+
+#### Scenario: New terminal in the project in front
+- **WHEN** a user opens the compact switcher and presses the main part of the split new-terminal control
+- **THEN** the switcher dismisses, a terminal is created in the selected folder of the project in front, and that terminal replaces the previous one on screen and takes terminal focus
+
+#### Scenario: New terminal in another folder of the project in front
+- **WHEN** a user chooses a launcher from the dropup aimed at a folder that is not the selected folder of the project in front
+- **THEN** that folder becomes selected, the created terminal belongs to it, and it is the terminal shown on screen
+
+#### Scenario: New terminal in a folder of a background project
+- **WHEN** a user chooses a new-terminal entry for a folder of a project that is not the project in front
+- **THEN** that project becomes active with that folder selected, and the created terminal belongs to that folder and is the terminal shown on screen
+
+#### Scenario: New terminal in a background project
+- **WHEN** a user presses the main part of the split new-terminal control while the panel presents a project on another server whose folders this window does not list
+- **THEN** that project becomes active and the created terminal is the terminal shown on screen
+
+#### Scenario: Switcher agrees with the screen
+- **WHEN** a user reopens the compact switcher after creating a terminal from it
+- **THEN** the row marked current is the created terminal, which is also the terminal on screen
+
+### Requirement: Compact switcher filtering
+
+The switcher SHALL offer a text filter that matches terminal titles and project names. The filter SHALL start collapsed as a search control and SHALL expand into a field only when a user asks for it; nothing in the switcher SHALL take focus when it opens, so reaching a project or terminal never raises a software keyboard. Collapsing the filter SHALL clear it and restore the full grouped list. A filter SHALL keep a group whose project name matches, keep a terminal row whose title matches, and SHALL hide groups left with no rows. Clearing the filter SHALL restore the full grouped list. The filter SHALL NOT change which terminal is active.
+
+#### Scenario: The switcher opens without taking focus
+- **WHEN** the switcher opens
+- **THEN** the filter is a collapsed search control, no field holds focus, and no software keyboard is raised
+
+#### Scenario: Collapsing the filter restores the list
+- **WHEN** a user collapses an expanded filter that was narrowing the list
+- **THEN** the filter clears and the panel presents the selected rail item again
+
+#### Scenario: Filtering by terminal title
+- **WHEN** a user types text matching one terminal's title
+- **THEN** only that terminal's row and its enclosing project heading remain
+
+#### Scenario: Filtering by project name
+- **WHEN** a user types text matching a project name
+- **THEN** every terminal and folder of that project is listed
+
+#### Scenario: Filtering by folder name
+- **WHEN** a user types text matching a folder's name
+- **THEN** that folder is listed with its project, followed by every panel it holds, and pressing the folder shows that folder
+
+#### Scenario: Filtering by connection name
+- **WHEN** two connections are attached and a user types text matching only the second connection's name
+- **THEN** every folder and panel of that connection's projects is listed, and nothing from the first connection
+
+#### Scenario: Filter result outside the selected rail item
+- **WHEN** Home is selected in the rail and a user filters and presses a terminal of project Docs
+- **THEN** Docs becomes active with that terminal on screen and the switcher dismisses
+
+#### Scenario: Filter matches nothing
+- **WHEN** the filter matches no terminal or project
+- **THEN** the switcher reports that nothing matches and still offers its create actions
+
+### Requirement: Compact switcher panel rows
+
+The compact switcher SHALL list every terminal, file, and folder panel of every project of the window's server, grouped by project. Each panel row SHALL name that panel and SHALL activate it when pressed, selecting that panel's project first when it is not the active one. A terminal row SHALL present that terminal's activity state and, where the window holds its live buffer, its most recent non-empty output line. A long press on a panel row SHALL open that panel's editor.
+
+#### Scenario: File and folder panels appear as rows
+- **WHEN** a project holds a terminal, a file panel, and a folder panel in one folder
+- **THEN** the tree lists a row for each under that folder
+
+#### Scenario: Activating a file in a background project
+- **WHEN** a user presses a file row belonging to a project that is not active
+- **THEN** that project becomes active and that file panel becomes the active panel
+
+#### Scenario: Workflow step replaces the preview
+- **WHEN** a terminal has an attached workflow whose third of five steps is running
+- **THEN** its row's second line names that step instead of the preview line
+
+#### Scenario: Dials line up
+- **WHEN** two terminals in different folders of the presented project each have an attached workflow
+- **THEN** both dials sit at the same horizontal position, immediately before each row's ⋯ control
+
+#### Scenario: No workflow, no dial column
+- **WHEN** a terminal has no attached workflow
+- **THEN** its row shows no dial and its title extends up to the row's ⋯ control
 
 ## REMOVED Requirements
 

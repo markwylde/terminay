@@ -50,30 +50,6 @@ The server SHALL publish its upgrade status to every attached client under the o
 - **WHEN** a client attaches to a server that does not declare `server.upgrade`
 - **THEN** the client shows no upgrade indication and sends no upgrade operation to it
 
-### Requirement: Any paired device may start an upgrade, and names nothing but the mode
-
-The server SHALL accept an upgrade request from any authenticated paired device. The request SHALL carry only the upgrade mode, which SHALL be one the server's status offers. It SHALL NOT carry a version, reference, URL, path, or flag, and the server SHALL reject a request that does. The server SHALL always upgrade to the release its own check resolved on its own channel, SHALL never move to an older release, and SHALL install a release in place only after its SHA-256 digest and Ed25519 signature verify. A request made while an upgrade is in progress, or when none is available, SHALL be rejected with a structured error and SHALL change nothing.
-
-#### Scenario: Paired device starts an upgrade
-
-- **WHEN** a paired device requests an upgrade in an offered mode while one is available
-- **THEN** the server begins the upgrade and publishes that it is in progress
-
-#### Scenario: Request names a version
-
-- **WHEN** an upgrade request carries a version, URL, or path
-- **THEN** the server rejects it and no upgrade begins
-
-#### Scenario: Unoffered mode
-
-- **WHEN** a request names the recreate mode on a server whose status does not offer it
-- **THEN** the server rejects it
-
-#### Scenario: Upgrade already running
-
-- **WHEN** a second device requests an upgrade while one is in progress
-- **THEN** the request is rejected and the running upgrade is unaffected
-
 ### Requirement: The upgrade runs outside the server it replaces
 
 The server SHALL carry out an upgrade by handing it to the upgrader shipped in its own release, running as a process that outlives the server. It SHALL NOT fetch an upgrader from a package registry and SHALL NOT require a system Node.js or npm. A user-scope service SHALL run the upgrader as its own account. A system-scope service SHALL request the upgrade through the root-owned upgrade helper and SHALL NOT gain privileges itself. A container server SHALL upgrade in place by default.
@@ -156,3 +132,44 @@ The server that is running after an upgrade attempt SHALL report its outcome in 
 
 - **WHEN** a device that did not start the upgrade attaches after it failed
 - **THEN** it sees the same failure outcome
+
+## MODIFIED Requirements
+
+### Requirement: Any paired device may start an upgrade, and names nothing but the mode
+
+The server SHALL accept an upgrade request from any authenticated paired device. The request SHALL carry the upgrade mode, which SHALL be one the server's status offers, and MAY carry `allowOlder: true`. It SHALL NOT carry a version, reference, URL, path, or any other flag, and the server SHALL reject a request that does. Without `allowOlder`, the server SHALL upgrade only to a release its own check resolved as newer on its own channel and SHALL never move to an older release. With `allowOlder`, the server SHALL install the latest release its own check resolved on its own channel even when that release is older than the running one. It SHALL reject the request when that release is the running one or the check resolved none. The server SHALL install a release in place only after its SHA-256 digest and Ed25519 signature verify. A request made while an upgrade is in progress, or when the release it asks for is unavailable, SHALL be rejected with a structured error and SHALL change nothing.
+
+#### Scenario: Paired device starts an upgrade
+
+- **WHEN** a paired device requests an upgrade in an offered mode while one is available
+- **THEN** the server begins the upgrade and publishes that it is in progress
+
+#### Scenario: Request names a version
+
+- **WHEN** an upgrade request carries a version, URL, or path
+- **THEN** the server rejects it and no upgrade begins
+
+#### Scenario: Install the channel's latest release when it is older
+
+- **WHEN** a `main` server is ahead of the newest `main` build and a paired device requests an in-place upgrade with `allowOlder`
+- **THEN** the server installs the newest `main` build after verifying it, and publishes that it is in progress
+
+#### Scenario: Older release without consent
+
+- **WHEN** the channel's latest release is older than the running one and a request omits `allowOlder`
+- **THEN** the server rejects it and no upgrade begins
+
+#### Scenario: Already the latest
+
+- **WHEN** a request carries `allowOlder` and the running release is the channel's latest
+- **THEN** the server rejects it and no upgrade begins
+
+#### Scenario: Unoffered mode
+
+- **WHEN** a request names the recreate mode on a server whose status does not offer it
+- **THEN** the server rejects it
+
+#### Scenario: Upgrade already running
+
+- **WHEN** a second device requests an upgrade while one is in progress
+- **THEN** the request is rejected and the running upgrade is unaffected

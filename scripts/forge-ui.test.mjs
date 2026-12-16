@@ -246,6 +246,8 @@ test('a partial failure still shows the items from the others', () => {
 
 // ── The collection frame (collection-pages-share-one-frame) ─────────────
 
+// @covers collection-pages: Collection pages share one frame
+// @covers collection-pages: Folding groups share one heading
 test('the bar under the header holds the filters that are on, and the search only once opened', () => {
 	const markup = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1), entry(2, {}, 'site')] })));
 	assert.match(markup, /class="tds-card tds-coll-bar"[^>]*aria-label="Search and filter pull requests"/u);
@@ -265,6 +267,8 @@ test('the bar under the header holds the filters that are on, and the search onl
 	assert.doesNotMatch(markup, /forge-group__head/u);
 });
 
+// @covers collection-pages: Header actions in one order
+// @covers collection-pages: Filter narrows, and shows what it narrowed
 test('the header holds Search, Filter with how many are on, and Display', () => {
 	const controls = (preferences, extra = {}) =>
 		viewHtml(
@@ -285,6 +289,7 @@ test('the header holds Search, Filter with how many are on, and Display', () => 
 	assert.doesNotMatch(none, /tds-filter-on/u);
 });
 
+// @covers collection-pages: Filter narrows, and shows what it narrowed
 test('Scope, State and Account each hold one choice, and none is All', () => {
 	const changes = [];
 	const accounts = [];
@@ -338,6 +343,7 @@ test('a project tab\'s repository shows as a chip that takes it off', () => {
 	assert.equal(cleared, 1);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue text filter
 test('the text filter narrows the loaded items in every view', () => {
 	const items = [
 		entry(1, { title: 'Fix WebSocket reconnect' }),
@@ -356,6 +362,7 @@ test('the text filter narrows the loaded items in every view', () => {
 	assert.deepEqual([...byAuthor.matchAll(/data-forge-row="(\d+)"/gu)].map((match) => match[1]), ['2']);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue text filter
 test('a filter that hides every loaded item says so, offers Clear filter, and keeps Load more', () => {
 	const markup = viewHtml(h(views.ForgeListPane, listProps({ items: [entry(1)], filterText: 'nothing like it', nextCursor: 'next' })));
 	assert.match(markup, /data-forge-empty="noFilterMatches"/u);
@@ -371,6 +378,7 @@ test('a filter that hides every loaded item says so, offers Clear filter, and ke
 	assert.doesNotMatch(none, /noFilterMatches/u);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue section views
 test('Grid shows a card per item, with its facts, and the selected card marked', () => {
 	const checks = { passed: 2, failed: 0, pending: 0, skipped: 0, total: 2 };
 	const items = [
@@ -413,6 +421,7 @@ test('Grid shows a card per item, with its facts, and the selected card marked',
 	assert.doesNotMatch(ungrouped, /data-forge-group=/u);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue section views
 test('pressing a card selects its item, as its row does', () => {
 	const selected = [];
 	const card = views.ForgeCard({
@@ -428,6 +437,9 @@ test('pressing a card selects its item, as its row does', () => {
 	assert.deepEqual(selected, [7]);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue section views
+// @covers collection-pages: The chosen view is remembered per page on the device
+// @covers pull-requests-and-issues: Pull request and issue text filter
 test('choosing Grid is remembered with the other preferences of its kind', () => {
 	const changes = [];
 	// The switch reports the whole preferences with the new view.

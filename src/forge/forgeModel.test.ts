@@ -81,6 +81,8 @@ test('Scope and State filter one at a time, and none on is All', () => {
 	);
 });
 
+// @covers pull-requests-and-issues: Pull request and issue section views
+// @covers collection-pages: The chosen view is remembered per page on the device
 test('the view is remembered per kind, and an unknown one falls back to List', () => {
 	assert.equal(readPreferences('pullRequest', '{"view":"grid"}').view, 'grid');
 	assert.equal(readPreferences('issue', '{"view":"list"}').view, 'list');
@@ -89,6 +91,7 @@ test('the view is remembered per kind, and an unknown one falls back to List', (
 	assert.equal(readPreferences('pullRequest', '{"scope":"all"}').view, 'list');
 });
 
+// @covers pull-requests-and-issues: Pull request and issue text filter
 test('the text filter matches title, number, author, repository and labels in any case', () => {
 	const items = [
 		entry(1, '2026-11-01T00:00:00Z', { title: 'Fix WebSocket reconnect' }),

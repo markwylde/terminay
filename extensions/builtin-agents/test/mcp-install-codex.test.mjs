@@ -24,7 +24,7 @@ const server = {
 	env: { ELECTRON_RUN_AS_NODE: '1' },
 };
 
-// @covers mcp-server: Per-client user-wide registration contracts
+// @covers mcp-server: User-wide registration contract for each client
 test('renderCodexBlock renders command, args, static env, and inherited capability variables', () => {
 	const block = renderCodexBlock(server);
 	assert.match(block, /^\[mcp_servers\.terminay\]$/m);
@@ -37,7 +37,7 @@ test('renderCodexBlock renders command, args, static env, and inherited capabili
 	assert.match(block, /env = \{ ELECTRON_RUN_AS_NODE = "1" \}/);
 });
 
-// @covers mcp-server: Per-client user-wide registration contracts
+// @covers mcp-server: User-wide registration contract for each client
 test('renderGrokBlock inherits the terminal environment and omits Codex env_vars', () => {
 	const block = renderGrokBlock(server);
 	assert.match(block, /^\[mcp_servers\.terminay\]$/m);

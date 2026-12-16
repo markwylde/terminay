@@ -112,25 +112,25 @@ The dedicated account SHALL have a real login shell — `/bin/bash` when present
 - **WHEN** the dedicated account is chosen
 - **THEN** a `terminay` system user and group exist, own the data root, and have a login shell
 
-#### Scenario: Existing dedicated account without a login shell
-
-- **WHEN** install or upgrade runs and the `terminay` account's shell is `/usr/sbin/nologin`
-- **THEN** its shell is set to `/bin/bash`, or `/bin/sh` when bash is absent, and the output says so
-
 #### Scenario: Named login user
 
 - **WHEN** `--run-as` names an existing login user
 - **THEN** the unit runs as that user, the data root is owned by that user, and the project root defaults to that user's home
 
-#### Scenario: Named user without a login shell
-
-- **WHEN** `--run-as` names an account whose shell is `/usr/sbin/nologin`
-- **THEN** install leaves the account unchanged and warns that its terminals cannot start a shell
-
 #### Scenario: Unknown user
 
 - **WHEN** `--run-as` names an account that does not exist
 - **THEN** the command fails before writing anything
+
+#### Scenario: Existing dedicated account without a login shell
+
+- **WHEN** install or upgrade runs and the `terminay` account's shell is `/usr/sbin/nologin`
+- **THEN** its shell is set to `/bin/bash`, or `/bin/sh` when bash is absent, and the output says so
+
+#### Scenario: Named user without a login shell
+
+- **WHEN** `--run-as` names an account whose shell is `/usr/sbin/nologin`
+- **THEN** install leaves the account unchanged and warns that its terminals cannot start a shell
 
 ### Requirement: Pairing from the terminal
 
@@ -142,11 +142,6 @@ A `daemon install` run on a terminal SHALL, once the server is ready, continue i
 
 - **WHEN** `daemon qr-code` runs and a device scans the code
 - **THEN** the device name and match code are shown and the operator's approval or denial is sent to the server
-
-#### Scenario: Install continues into pairing
-
-- **WHEN** `daemon install` completes on a terminal and the server is ready
-- **THEN** the pairing QR code is shown and the CLI waits for a device
 
 #### Scenario: Both modes are enabled
 
@@ -172,6 +167,11 @@ A `daemon install` run on a terminal SHALL, once the server is ready, continue i
 
 - **WHEN** the server is not running
 - **THEN** the command fails and suggests `daemon start`
+
+#### Scenario: Install continues into pairing
+
+- **WHEN** `daemon install` completes on a terminal and the server is ready
+- **THEN** the pairing QR code is shown and the CLI waits for a device
 
 ### Requirement: Container foreground operation is documented
 

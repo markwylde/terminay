@@ -29,6 +29,7 @@ function gate(isMac = false) {
 	};
 }
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('paste chords outside macOS', () => {
 	assert.equal(linux(key('v', { control: true })), true);
 	assert.equal(linux(key('V', { control: true, shift: true })), true);
@@ -38,6 +39,7 @@ test('paste chords outside macOS', () => {
 	assert.equal(linux(key('м', { control: true }, 'KeyV')), true);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('paste chords on macOS are Cmd+V, with or without Shift, and Ctrl+Shift+V', () => {
 	assert.equal(mac(key('v', { meta: true })), true);
 	assert.equal(mac(key('V', { meta: true, shift: true })), true);
@@ -46,6 +48,7 @@ test('paste chords on macOS are Cmd+V, with or without Shift, and Ctrl+Shift+V',
 	assert.equal(mac(key('Insert', { shift: true }, 'Insert')), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('other keys are not a paste', () => {
 	for (const check of [linux, mac]) {
 		assert.equal(check(key('v')), false);
@@ -63,6 +66,7 @@ test('other keys are not a paste', () => {
 	assert.equal(linux(key('Insert', { control: true }, 'Insert')), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('no gesture, no read', () => {
 	const { gate: g } = gate();
 	assert.equal(g.consume(), false);
@@ -72,6 +76,7 @@ test('no gesture, no read', () => {
 	assert.equal(g.consume(), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('a paste shortcut permits exactly one read', () => {
 	const { gate: g } = gate();
 	g.observeKey(key('v', { control: true, shift: true }));
@@ -79,6 +84,7 @@ test('a paste shortcut permits exactly one read', () => {
 	assert.equal(g.consume(), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('Ctrl+V on macOS grants nothing', () => {
 	const { gate: g } = gate(true);
 	g.observeKey(key('v', { control: true }));
@@ -87,6 +93,7 @@ test('Ctrl+V on macOS grants nothing', () => {
 	assert.equal(g.consume(), true);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('a grant lapses after its window', () => {
 	const { gate: g, advance } = gate();
 	g.observeKey(key('v', { control: true }));
@@ -97,6 +104,7 @@ test('a grant lapses after its window', () => {
 	assert.equal(g.consume(), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('an explicit grant, as Edit › Paste gives, permits one read', () => {
 	const { gate: g } = gate();
 	g.grant();
@@ -104,6 +112,7 @@ test('an explicit grant, as Edit › Paste gives, permits one read', () => {
 	assert.equal(g.consume(), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('the click after a right click permits one read', () => {
 	const { gate: g } = gate();
 	g.observeMouse({ type: 'mouseDown', button: 'right' });
@@ -126,6 +135,7 @@ test('a contextMenu event opens the menu too', () => {
 	assert.equal(g.consume(), true);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('Control-click opens the menu on macOS only', () => {
 	const { gate: onMac } = gate(true);
 	onMac.observeMouse({
@@ -201,6 +211,7 @@ test('clear forgets a pending grant and an open menu', () => {
 	assert.equal(g.consume(), false);
 });
 
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 test('grants are per document', () => {
 	const { gate: first } = gate();
 	const { gate: second } = gate();

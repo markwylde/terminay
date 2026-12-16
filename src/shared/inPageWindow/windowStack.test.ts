@@ -88,6 +88,7 @@ test('Escape never closes a window that is not a dialog', () => {
 	assert.equal(closed, 0);
 });
 
+// @covers in-page-windows: One management window of each kind
 test('a raised window comes above the other windows and stays under a dialog', () => {
 	const stack = createWindowStack();
 	const settings = { close() {} };

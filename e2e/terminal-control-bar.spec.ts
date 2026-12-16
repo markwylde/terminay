@@ -83,6 +83,7 @@ async function measure(page: Page, sessionId: string) {
 }
 
 // @covers terminal-workspace: Control bar and takeover presentation
+// @covers terminal-workspace: Compact control bar
 test('another device having control shows one compact line, and Take control takes it back', async ({
 	electronApp,
 	mainWindow,
@@ -166,6 +167,7 @@ test('another device having control shows one compact line, and Take control tak
 	await expect(bar).toHaveCount(0);
 });
 
+// @covers terminal-workspace: Compact control bar
 test('with touch the control bar is a 44px target on one line on a phone', async ({
 	electronApp,
 	mainWindow,

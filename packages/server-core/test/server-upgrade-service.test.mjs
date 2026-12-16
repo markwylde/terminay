@@ -660,6 +660,7 @@ test('starting an upgrade marks it in progress, tells clients, then hands it ove
 	assert.equal(upgrader.checks, checks);
 });
 
+// @covers server-upgrade: Any paired device may start an upgrade, and names nothing but the mode
 test('an upgrade is refused when unavailable, not self-serviceable, or in an unoffered mode', async (t) => {
 	const upgrader = fakeUpgrader([report()]);
 	const { service, published } = served(t, upgrader);
@@ -830,6 +831,7 @@ const ahead = (overrides = {}) =>
 		...overrides,
 	});
 
+// @covers server-upgrade: Status names the channel's latest release
 test("the status names the channel's latest release and whether it can be installed", async (t) => {
 	const upgrader = fakeUpgrader([ahead()]);
 	const { service } = served(t, upgrader);
@@ -865,6 +867,8 @@ test("the status names the channel's latest release and whether it can be instal
 	assert.equal(service.status.latest, undefined);
 });
 
+// @covers server-upgrade: Any paired device may start an upgrade, and names nothing but the mode
+// @covers server-upgrade: A container installs an older release in place only down to its image
 test('allowOlder installs the latest release in place and is refused otherwise', async (t) => {
 	const upgrader = fakeUpgrader([ahead()]);
 	const { service } = served(t, upgrader);

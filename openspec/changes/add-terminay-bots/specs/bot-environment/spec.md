@@ -121,24 +121,90 @@ The image SHALL carry a fingerprint of its inputs. Build progress and the build 
 - **WHEN** an image rebuild fails while installing a bot agent's native CLI
 - **THEN** the previous image is kept and the build log shows the failing step
 
+#### Scenario: Files the image is not built from
+
+- **WHEN** a file beside the Dockerfile that no COPY or ADD instruction reads changes
+- **THEN** the image fingerprint is unchanged and no container becomes out of date
+
+#### Scenario: Unreadable copy source
+
+- **WHEN** the Dockerfile copies a glob, an absolute path, a path outside the context, or uses the JSON or heredoc form
+- **THEN** the image plan fails and no image is built from it
+
 ### Requirement: Containers follow the current image
 
-A container whose fingerprint differs from the current image SHALL be updated as follows:
+A bot's container is out of date when it was made from a different image fingerprint, runs an image other than the current `terminay-bot:local`, or runs under a different AppArmor choice, than the server would give a new container now. Image IDs SHALL be compared with or without their `sha256:` prefix as the same ID. When the current fingerprint, image ID or AppArmor choice cannot be determined, including while no image exists, the container SHALL NOT be treated as out of date.
 
-- if it is stopped, it SHALL be recreated from the current image when it next starts;
-- if it is running, its bot SHALL show **Recreate to update**, and the container SHALL be recreated only when the user chooses to.
+An out-of-date container SHALL be updated as follows:
 
-Recreating a running bot whose session is running SHALL first ask the user to confirm, and SHALL then stop that session.
+- if it is stopped, it SHALL be recreated from the current image when it next starts, including by Restart;
+- if it is running and a run is about to start while that run is the bot's only running session and no shell or desktop is open (the desktop preview beside Chat does not count), the current image SHALL first be built if needed, and the container SHALL then be recreated from it before the run, without stopping that run and without asking for confirmation;
+- if that build fails, the bot SHALL keep its running container, the run SHALL proceed on it, and the failure SHALL be shown on the image;
+- otherwise it SHALL keep running, and its Environment › Overview SHALL show that an update is ready and installs before its next run, with **Update now**, which recreates the container when the user chooses to.
+
+Recreating a container SHALL create it with the bot's current resource limits, so a pending limits change is applied by any recreation. The update notice SHALL be derived from the bot's own container, never from whether the shared image is out of date. An image that is only out of date SHALL NOT be presented as a container engine problem. The engine status SHALL be shown above a bot's Chat and Configure panels only when the engine is unavailable or the image is missing or failed to build.
+
+When the user chooses Recreate or Update now for a running bot whose session is running, Terminay SHALL first ask the user to confirm, and SHALL then stop that session. Recreating SHALL succeed when one of the bot's containers is already being removed by the engine, and SHALL fail without creating a new container when an old one cannot be removed.
 
 #### Scenario: Rebuilt while stopped
 
 - **WHEN** the image is rebuilt while a bot is stopped and the bot then starts
 - **THEN** its container is recreated from the new image and its home is unchanged
 
+#### Scenario: Rebuilt while running and idle
+
+- **WHEN** the image is rebuilt while a bot is running with no shell or desktop open, and a run then starts
+- **THEN** its container is recreated from the new image before the run, its home is unchanged, and the run proceeds without being stopped or asking for confirmation
+
 #### Scenario: Rebuilt while running
 
-- **WHEN** the image is rebuilt while a bot is running
-- **THEN** the bot keeps running on its old container and shows Recreate to update
+- **WHEN** the image is rebuilt while a bot is running with its shell or desktop open, or with another run in progress
+- **THEN** the bot keeps running on its old container, its Overview shows that an update is ready with Update now, and no container engine card is shown
+
+#### Scenario: Chat open with its desktop preview
+
+- **WHEN** a user sends a message from a bot's Chat, whose context rail shows the desktop preview, while the bot's running container is out of date and no shell or desktop is open
+- **THEN** the container is recreated from the current image before the run, and the preview reconnects to the new container
+
+#### Scenario: Update build fails
+
+- **WHEN** an idle running bot's container is out of date, a run starts, and the image build fails
+- **THEN** the run proceeds on the old container, the bot is not marked failed, and the image shows its build failure
+
+#### Scenario: Another bot already rebuilt the image
+
+- **WHEN** one bot's start has rebuilt the shared image and a second bot is still running on a container from the old image
+- **THEN** the second bot's Overview still shows that an update is ready
+
+#### Scenario: AppArmor choice changed
+
+- **WHEN** the server's AppArmor choice for new containers changes while a bot runs on a container made under the old choice
+- **THEN** the bot's container is out of date and is updated as above
+
+#### Scenario: Restart applies an update
+
+- **WHEN** a user restarts a running bot whose container is out of date
+- **THEN** the container is stopped, recreated from the current image, and started, with its home unchanged
+
+#### Scenario: Pending limits applied by an update
+
+- **WHEN** a bot has a pending limits change and its container is recreated by an update
+- **THEN** the new container runs with the new limits and the pending-limits notice disappears
+
+#### Scenario: Recreate while Files is open
+
+- **WHEN** a user recreates a bot while its Files tab is open
+- **THEN** the Files helper is closed, the container is recreated from the current image, and no conflict is reported
+
+#### Scenario: Clean rebuild with the same fingerprint
+
+- **WHEN** a clean rebuild produces a new image with the same fingerprint, and an idle running bot then runs
+- **THEN** its container is recreated on the new image before the run, with its home unchanged
+
+#### Scenario: Image ID unknown
+
+- **WHEN** the engine cannot report the current image's ID
+- **THEN** no container is treated as out of date because of its image
 
 ### Requirement: Each bot has its own container, home, and network
 
@@ -172,6 +238,9 @@ A bot's environment SHALL be in one of these states: not created, building, star
 - **Idle stop.** A running bot SHALL be stopped after an idle period with no running or queued session, no open shell, and no viewed desktop. The idle period SHALL be settable per bot, SHALL default to 30 minutes, and SHALL also allow never.
 - **Starting on demand.** A session or trigger that needs a stopped container SHALL start it.
 - **Reconciliation.** The server SHALL reconcile each bot's recorded state with the engine at startup and whenever the engine reports a container event. Startup reconciliation SHALL NOT delay the server becoming ready. Bot triggers SHALL start only after it finishes, and a session requested before it finishes SHALL wait for it.
+- **Naming the start action.** While the environment is not created, Overview SHALL name its start action **Create environment** and SHALL also offer it in the Actions menu. After a failure it SHALL name the action **Try again**.
+- **Unavailable actions.** An Overview action that cannot run in the current state SHALL say why beside its name.
+- **Leftover name.** When the engine refuses the bot's container name, lists no container with it, and identifies storage that a removed container left behind under exactly that name, creation SHALL remove that storage by its own identifier and create the container once more. Nothing SHALL be removed by name, a name held by a listed container SHALL NOT be cleared, and a second refusal SHALL fail the start.
 
 #### Scenario: Idle stop
 
@@ -188,6 +257,21 @@ A bot's environment SHALL be in one of these states: not created, building, star
 - **WHEN** the container engine takes a minute to answer while Terminay Server starts
 - **THEN** the server becomes ready and opens projects and terminals without waiting for it, and the bots reconcile once the engine answers
 
+#### Scenario: Name held by leftover storage
+
+- **WHEN** a bot is not created and the engine refuses its container name without listing a container that has it, while holding leftover storage under that name
+- **THEN** that storage is removed by its identifier, the container is created, and the bot reaches running
+
+#### Scenario: Name refused with no leftover storage
+
+- **WHEN** the engine refuses the bot's container name and identifies no leftover storage under it
+- **THEN** nothing is removed, the start fails, and the bot reports a conflict with an existing container
+
+#### Scenario: Overview for a bot with no container
+
+- **WHEN** a user opens Environment › Overview for a bot that is not created
+- **THEN** the primary action reads Create environment, the Actions menu offers Create environment, and Restart and Recreate each say why they cannot run
+
 ### Requirement: Environment overview
 
 Environment › Overview SHALL show:
@@ -201,10 +285,27 @@ Environment › Overview SHALL show:
 
 It SHALL show CPU use, memory use, and home size as read when the Overview opened, with a **Refresh** action. It SHALL NOT sample them on a timer. It SHALL show the container's recent log, capped at its last 256 KiB, with injected secrets redacted.
 
+The Overview SHALL render from the container's state without waiting for CPU, memory, home size, the log, or an engine security probe. Until those figures are read, it SHALL show them as being read. A figure that could not be read SHALL be shown as unavailable, never as zero. Lifecycle changes SHALL re-read state only.
+
 #### Scenario: Refresh usage
 
 - **WHEN** a user chooses Refresh on a running bot's Overview
 - **THEN** CPU, memory, and home size are read again and shown with the time they were read
+
+#### Scenario: Overview renders before usage
+
+- **WHEN** a user opens a bot's Overview and measuring its home takes several seconds
+- **THEN** the state, image, limits, and lifecycle actions are shown at once, and home size shows as being read until it arrives
+
+#### Scenario: Usage cannot be read
+
+- **WHEN** the Overview's state is shown and reading usage then fails
+- **THEN** the state stays shown, the figures show as unavailable rather than being read, the failure is shown, and Refresh reads them again
+
+#### Scenario: Lifecycle change does not measure
+
+- **WHEN** a user starts or stops a bot from its Overview
+- **THEN** the Overview shows the new state without reading CPU, memory, home size, or the log
 
 ### Requirement: Files
 
@@ -230,6 +331,8 @@ Files SHALL never follow a symbolic link. It SHALL refuse any operation that wou
 
 A folder's contents SHALL update when they change, without the user reloading.
 
+Each entry's actions SHALL be offered in the app's context menu, with the same look as Terminay's other context menus. The menu SHALL open from a "More actions" button at the end of the entry's row, from right-clicking the row, and from the keyboard's context-menu key or Shift+F10 on the row. It SHALL list, as they apply to the entry: Open for a folder, Preview for a file, Download for a file or folder, Rename, and Delete in the danger style. A link or other special entry SHALL offer only Rename and Delete, and the parent-folder row SHALL offer no menu. Delete SHALL ask for confirmation before deleting. A credential link SHALL show as locked and offer no actions by any of these means. The menu SHALL be usable from the keyboard: opening it from the keyboard focuses its first item, the arrow keys move between enabled items, the focused item is visibly marked, and Escape closes it and returns focus to the row's button. An open menu or delete confirmation SHALL close when its entry leaves the listing or the user changes folder.
+
 #### Scenario: Upload while stopped
 
 - **WHEN** a user uploads a file to a stopped bot's home
@@ -245,14 +348,81 @@ A folder's contents SHALL update when they change, without the user reloading.
 - **WHEN** a user tries to delete `.codex` in a Codex bot's home
 - **THEN** the request is refused and `.codex` is unchanged
 
+#### Scenario: Row actions in a context menu
+
+- **WHEN** a user chooses the "More actions" button on a file's row
+- **THEN** the app's context menu opens with Preview, Download, Rename, and Delete, and the row shows no other action buttons
+
+#### Scenario: Right-click a row
+
+- **WHEN** a user right-clicks a folder's row
+- **THEN** the same context menu opens at the pointer with Open, Download, Rename, and Delete
+
+#### Scenario: Delete asks first
+
+- **WHEN** a user chooses Delete from a file's menu and then Cancel
+- **THEN** the file is still in the bot's home
+
+#### Scenario: Keyboard
+
+- **WHEN** a user focuses a row's "More actions" button, presses Enter, presses Down, and then Escape
+- **THEN** the menu opens with its first item focused, focus moves to the second item, and the menu closes with focus back on the button
+
+#### Scenario: Context-menu key
+
+- **WHEN** a user focuses a file's row and presses Shift+F10
+- **THEN** the context menu opens at the row with Preview focused
+
+#### Scenario: Credential link
+
+- **WHEN** a user right-clicks, or presses Shift+F10 on, a credential link's row
+- **THEN** no menu opens, and the row shows it as locked with no "More actions" button
+
+#### Scenario: Entry removed while its menu is open
+
+- **WHEN** a file is deleted from the bot's home while its row's menu is open
+- **THEN** the menu closes and the file's row is gone
+
 ### Requirement: Shell
 
-Environment › Shell SHALL open an interactive terminal in the bot's container, as the `bot` user, in `/home/bot`. Opening it SHALL start the container if it is stopped. The terminal SHALL render, resize, copy, and paste like a Terminay terminal. It SHALL count as activity for idle stop. Closing it SHALL end the shell process.
+Environment › Shell SHALL open an interactive terminal in the bot's container, as the `bot` user, in `/home/bot`, while the container runs. Opening it SHALL NOT start the container, and the server SHALL refuse a shell while the container is not running. The terminal SHALL render, resize, copy, and paste like a Terminay terminal. It SHALL count as activity for idle stop. Closing it SHALL end the shell process.
+
+The shell SHALL be a normal interactive terminal: it SHALL start with job control and print no job-control warning. Ctrl+C and Ctrl+Z SHALL reach the foreground job, including a command waiting at a password prompt, and never the session's supervisor. Ending the shell's session, by closing it or stopping the bot, SHALL also end its background jobs, including those started through `sudo`.
 
 #### Scenario: Open a shell
 
 - **WHEN** a user opens Shell on a running bot and types `whoami`
 - **THEN** the terminal prints `bot`
+
+#### Scenario: Shell on a stopped bot
+
+- **WHEN** a user opens Shell on a stopped bot
+- **THEN** the container stays stopped and no shell is opened
+
+#### Scenario: Machine stops before the shell opens
+
+- **WHEN** a client asks to open a shell just as the bot's container stops
+- **THEN** the server refuses it as the machine not being started, and does not start the container
+
+#### Scenario: Ctrl+C interrupts the foreground command
+
+- **WHEN** a user runs `sleep 100` in Shell and presses Ctrl+C
+- **THEN** `sleep` ends at once with status 130, the shell prompt returns, and the shell started without a job-control warning
+
+#### Scenario: Leaving a password prompt
+
+- **WHEN** a user runs `su` in Shell and presses Ctrl+C at its password prompt
+- **THEN** `su` ends and the shell prompt returns
+
+#### Scenario: Ctrl+Z stops the foreground job
+
+- **WHEN** a user runs `sleep 100` in Shell and presses Ctrl+Z
+- **THEN** the shell reports the job stopped and returns to the prompt, and the job can be resumed or killed with job-control commands
+
+#### Scenario: Background jobs end with the shell
+
+- **WHEN** a user starts `sleep 300 &` and `sudo sleep 300 &` in Shell and the shell's session is then ended
+- **THEN** neither `sleep` still runs
 
 ### Requirement: Shared engine proxy
 
@@ -285,15 +455,15 @@ The list SHALL say that workloads are attributed by the bot's engine proxy and t
 
 ### Requirement: Bot sign-in choice
 
-Each bot SHALL have a **Sign-in** setting in its Profile. It SHALL offer, from what the bot's agent declares:
+Each bot SHALL have a **Sign-in** setting on its Configure › Agent tab. It SHALL offer, from what the bot's agent declares:
 
 - one option for each declared credential secret, such as a sign-in token or an API key, whose value the user enters for that bot;
 - the agent's device sign-in, such as **Sign in with ChatGPT**, when the agent declares one.
 
 A bot SHALL sign in only with its own credential. Terminay SHALL NOT read, detect, mount, or copy any login of the server account. A new bot SHALL be **Not signed in** until the user chooses a sign-in. While a bot is not signed in:
 
-- its Profile and its agent status SHALL say Not signed in;
-- sending it a message, or a trigger firing for it, SHALL be refused with `unavailable` and a message that names Configure › Profile › Sign-in;
+- its Agent tab and its agent status SHALL say Not signed in;
+- sending it a message, or a trigger firing for it, SHALL be refused with `unavailable` and a message that names Configure › Agent › Sign-in;
 - no session SHALL be created and no agent SHALL start.
 
 A change of sign-in SHALL apply to sessions that start after it. A session SHALL record its sign-in. Each user message SHALL start a fresh execution using the current sign-in; earlier execution diagnostics SHALL retain their original sign-in metadata.
@@ -301,7 +471,7 @@ A change of sign-in SHALL apply to sessions that start after it. A session SHALL
 #### Scenario: New bot is not signed in
 
 - **WHEN** a user creates a bot and sends it a message before choosing a sign-in
-- **THEN** the message is refused with a reason that names Configure › Profile › Sign-in, and no session is created
+- **THEN** the message is refused with a reason that names Configure › Agent › Sign-in, and no session is created
 
 #### Scenario: Claude Code options
 
@@ -315,11 +485,12 @@ A change of sign-in SHALL apply to sessions that start after it. A session SHALL
 
 ### Requirement: Device sign-in runs in the bot's own container
 
-When the user chooses an agent's device sign-in, the server SHALL start the bot's container if it is stopped, and SHALL run the declared sign-in command in it as `bot`, with `HOME=/home/bot` and in `/home/bot`. The command SHALL run in a terminal shown in the Sign-in section, so the user sees its browser URL and either approves its device code in their browser or pastes the browser-returned authorization code into the terminal.
+When the user presses Sign in under an agent's device sign-in, the server SHALL start the bot's container if it is stopped, and SHALL run the declared sign-in command in it as `bot`, with `HOME=/home/bot` and in `/home/bot`. The command SHALL run in a terminal shown in the Sign-in card, so the user sees its browser URL and either approves its device code in their browser or pastes the browser-returned authorization code into the terminal.
 
 - **Config.** Before running the command, and before each session while the bot's sign-in is `device`, the host SHALL write the device sign-in's own bot config files in place of the agent's files of the same path.
 - **The login stays in the bot.** The login the command saves SHALL stay in the bot's home volume. Terminay SHALL NEVER read, copy, or display it, and SHALL NOT pass it to any other bot.
 - **Outcome.** When the command exits successfully, the bot's sign-in SHALL become `device`. When it fails, or the user closes the terminal first, the bot's sign-in SHALL be unchanged.
+- **Login check.** An agent's device sign-in MAY declare a status command that reports, offline, whether a login is in the bot's home. Before each session while the bot's sign-in is `device`, the server SHALL run it in the bot's container as `bot`, with `HOME=/home/bot`, and SHALL receive only its exit status. When it exits non-zero, the bot SHALL become Not signed in, and the session SHALL be refused with a reason that names Configure › Agent › Sign-in before the agent starts. When the check cannot run, the bot's sign-in SHALL be unchanged.
 - **Sign out.** Signing out SHALL run the declared sign-out command in the bot's container as `bot`, and SHALL set the bot to Not signed in only after successful sign-out.
 - **Deletion.** Deleting a bot with its home SHALL remove its login. Choosing another sign-in SHALL leave the saved login in the home until the user signs out.
 
@@ -343,13 +514,23 @@ When the user chooses an agent's device sign-in, the server SHALL start the bot'
 - **WHEN** the user signs a Codex bot out
 - **THEN** `codex logout` runs in that bot's container, and the bot is Not signed in
 
+#### Scenario: Device login removed from the home
+
+- **WHEN** a Codex bot signed in with ChatGPT has its home volume removed, and the user sends it a message
+- **THEN** the message is refused with a reason that names Configure › Agent › Sign-in, Codex is not started, and the bot is Not signed in
+
+#### Scenario: Recreate keeps the device login
+
+- **WHEN** a user recreates the container of a Codex bot signed in with ChatGPT
+- **THEN** its home volume is kept, and its next session runs signed in
+
 ### Requirement: Tokens are kept in the vault and injected without arguments
 
-A token SHALL be entered in a bot's Profile, and SHALL be kept in the server vault for that bot. Terminay SHALL pass a token only into the environment of the agent processes it starts for that bot. The server SHALL supply the value in the execution environment through the pinned local engine’s socket API; it SHALL NOT interpolate the value into a command or process argument.
+A token SHALL be entered in a bot's Agent tab, and SHALL be kept in the server vault for that bot. Terminay SHALL pass a token only into the environment of the agent processes it starts for that bot. The server SHALL supply the value in the execution environment through the pinned local engine’s socket API; it SHALL NOT interpolate the value into a command or process argument.
 
 Terminay SHALL NEVER put the value in process arguments, the container's configuration, the image, the volume, logs, diagnostics, or errors. It SHALL launch each agent with the declared bot config files and launch environment that keep the agent itself from writing the token to the bot's home or passing it to tool shells. The image SHALL provide `terminay-tool-shell`, which runs a command without the variables named in `TERMINAY_CREDENTIAL_VARIABLES`, and Terminay SHALL set that variable, for each agent it starts, to the names of the agent's declared credential variables, never their values. Copying a token to another bot SHALL be an explicit user action.
 
-The agent and anything it runs act as the same user, so they can read the token from the agent's own process. Profile and Settings SHALL say so where a token is entered.
+The agent and anything it runs act as the same user, so they can read the token from the agent's own process. The Agent tab and Settings SHALL say so where a token is entered.
 
 #### Scenario: Claude Code with a sign-in token
 
@@ -365,11 +546,22 @@ The agent and anything it runs act as the same user, so they can read the token 
 
 Environment › Desktop SHALL show the bot's desktop live, in either view-only or control mode. It SHALL open in view-only mode. The user SHALL be able to switch modes, open the desktop in its own window, and reconnect.
 
-- **Authentication.** The desktop's VNC service SHALL require a password. The server SHALL hold the password in its vault and SHALL deliver it at start through a root-only bootstrap. The desktop SHALL NOT start until the bootstrap completes, and a container that receives no bootstrap SHALL exit. The `bot` user SHALL NOT be able to read the password.
+- **Authentication.** The desktop's VNC service SHALL require a password. The server SHALL hold the password in its vault and SHALL deliver it at start through a root-only bootstrap. The desktop SHALL NOT start until the bootstrap completes, and a container that receives no bootstrap SHALL exit. Only root in the container SHALL be able to read the password.
 - **Transport.** The VNC service SHALL listen only on the container's own loopback. The server SHALL reach it through an engine `exec` stream into the container, and SHALL relay the desktop to the client through the Terminay connection, so no port is published and remote clients need no other port.
 - **Stream binding.** Each desktop stream SHALL be bound to the authorized client connection, the bot, the mode, and a stream generation. Changing the mode SHALL open a new stream.
-- **Allowlist.** The server SHALL forward only a bounded allowlist of client messages, and SHALL close the stream on any unknown or oversized message.
+- **Allowlist.** The server SHALL forward only a bounded allowlist of client messages, and SHALL close the stream on any unknown or oversized message. `ClientCutText` SHALL be admitted in its Latin-1 form and in its extended form. The payload of either form SHALL be at most 1 MiB, and an extended payload SHALL be at least its 4-byte flags.
 - **View-only enforcement.** In view-only mode, the server SHALL discard every keyboard, pointer, and clipboard message.
+- **Clipboard.** A Desktop host SHALL keep its clipboard text synchronized with the selected connected, visible control-mode desktop, independently of paste shortcuts:
+  - **Host to bot.** Starting sharing SHALL copy the host's current eligible text into the bot clipboard. Subsequent host copies SHALL update the bot clipboard, including copies made while another host application is focused. Synchronizing SHALL NOT press a paste key or insert text into an application.
+  - **Bot to host.** A bot clipboard change during the sharing session SHALL update the host clipboard, including while the Desktop window lacks focus. Highlighting PRIMARY alone SHALL NOT update the host clipboard.
+  - **Paste.** The bot's own context-menu Paste, Ctrl+V, Ctrl+Shift+V, and Shift+Insert SHALL use the synchronized clipboard, subject to the target application's bindings. On macOS, Cmd+V and Cmd+Shift+V SHALL also paste through the matching Linux chords. The complete chord SHALL be pressed regardless of host modifier release timing.
+  - **Ownership.** A host SHALL share with at most one bot desktop at a time: the most recently selected control desktop. Selecting another control desktop SHALL retire the prior session. Closing, disconnecting, hiding that desktop behind another view, or choosing view-only SHALL retire its sharing session. Merely switching focus to another host application SHALL NOT retire it. Sharing SHALL NOT fan clipboard text out to other bots or windows.
+  - **Ordering.** Changes SHALL be applied in observation order. Starting a sharing session SHALL use the host as the initial source; afterward the latest observed eligible change SHALL win. An echoed change SHALL NOT cause repeated clipboard writes. No result from a retired sharing session SHALL update either clipboard.
+  - **Limits.** Sharing SHALL transfer non-empty text only, at most 1 MiB of UTF-8 with host-to-bot line endings counted as CRLF and the terminating NUL counted. Bot-to-host text SHALL contain no control characters other than tab, LF, or CR. Copied files and images SHALL NOT be transferred. Too-large host text SHALL produce the desktop bar's paste-too-large notice. Clipboard contents SHALL NOT be persisted or logged.
+  - **Selections.** The server SHALL isolate PRIMARY on the running bot before admitting a control stream, including on an existing container.
+  - **Unicode.** Text SHALL retain characters outside Latin-1 when both endpoints support ExtendedClipboard.
+  - **View-only.** View-only streams, including thumbnails, SHALL neither read nor write either clipboard.
+  - **Browser hosts.** Where the host cannot provide clipboard synchronization, the focused control desktop SHALL accept the text of native paste events, keep the shortcut away from noVNC, and press the complete matching Linux chord. Unavailable continuous synchronization SHALL be presented honestly, without requesting ambient browser clipboard permission.
 - **Thumbnail.** The context rail's thumbnail SHALL be a view-only relay of the same desktop, shown only while the container runs. Activating it SHALL open Desktop.
 - **Idle stop.** Viewing the desktop SHALL count as activity for idle stop.
 
@@ -385,7 +577,7 @@ Environment › Desktop SHALL show the bot's desktop live, in either view-only o
 
 #### Scenario: Malformed traffic
 
-- **WHEN** a client sends an unknown RFB message type, or a `ClientCutText` longer than 1 MiB
+- **WHEN** a client sends an unknown RFB message type, or a `ClientCutText` whose payload is longer than 1 MiB in either form
 - **THEN** the server closes that desktop stream and the bot's desktop receives nothing
 
 #### Scenario: No bootstrap
@@ -397,3 +589,88 @@ Environment › Desktop SHALL show the bot's desktop live, in either view-only o
 
 - **WHEN** a process on the server machine, or in another bot, tries to connect to a bot's desktop
 - **THEN** there is no published port to connect to, and inside the bot's own container the VNC service still requires the password
+
+#### Scenario: Host copy supports context-menu paste
+
+- **WHEN** sharing is active and a user copies `i have copied this from my mac` in another Mac application, then right-clicks the bot browser's address bar
+- **THEN** Paste is available and choosing it inserts that text exactly once, without first pressing Cmd+V
+
+#### Scenario: Start sharing
+
+- **WHEN** a user enters control mode with eligible text already in the host clipboard
+- **THEN** the bot clipboard receives that text without inserting it into any application
+
+#### Scenario: Linux paste shortcut on a Mac host
+
+- **WHEN** a Mac user copies text while sharing is active, then presses Ctrl+V in the bot's browser address bar
+- **THEN** the browser pastes the synchronized text exactly once
+
+#### Scenario: Copy from the bot
+
+- **WHEN** a bot application copies `café ✓` while sharing is active
+- **THEN** the host clipboard holds that text, and its echo causes no further writes
+
+#### Scenario: Bot copies while the user is elsewhere
+
+- **WHEN** the Desktop window loses focus to another Mac application while its selected control desktop remains open and visible
+- **THEN** clipboard text continues to synchronize in both directions
+
+#### Scenario: Another desktop is selected
+
+- **WHEN** a user selects a different bot's control desktop, including in another window
+- **THEN** the old sharing session retires, the new desktop receives the current host text, and subsequent clipboard changes reach only the new desktop
+
+#### Scenario: Sharing ends
+
+- **WHEN** the desktop closes, disconnects, is hidden by another view, or changes to view-only
+- **THEN** clipboard observation and forwarding stop, and pending results from the retired session have no effect
+
+#### Scenario: Simultaneous changes
+
+- **WHEN** host and bot text changes are observed while a previous update is still awaiting completion
+- **THEN** writes are serialized in observation order and the latest observed eligible change wins without an echo loop
+
+#### Scenario: Paste on macOS
+
+- **WHEN** a user presses Cmd+Shift+V and releases Shift before the clipboard read completes
+- **THEN** the bot still receives the complete Ctrl+Shift+V chord without Alt or Super
+
+#### Scenario: Paste with text selected elsewhere
+
+- **WHEN** a browser host without continuous synchronization raises a native paste event on the focused control desktop, including with a stale selection elsewhere in Terminay
+- **THEN** its text reaches the bot and is pasted once, and keyboard focus returns to the desktop
+
+#### Scenario: Paste with nothing to paste
+
+- **WHEN** the clipboard contains no eligible text or only files or images
+- **THEN** no clipboard text or paste key is sent
+
+#### Scenario: Selection alone
+
+- **WHEN** a user highlights text in the bot without copying it
+- **THEN** the host clipboard remains unchanged
+
+#### Scenario: Control characters from the bot
+
+- **WHEN** bot clipboard text contains an escape character
+- **THEN** the host clipboard remains unchanged
+
+#### Scenario: View-only clipboard
+
+- **WHEN** a desktop is view-only or a thumbnail
+- **THEN** it neither reads nor writes either clipboard
+
+#### Scenario: Paste into the bot
+
+- **WHEN** a user copies text on the host during sharing and invokes Paste in a bot text field
+- **THEN** the copied text is inserted exactly once
+
+#### Scenario: Paste in Desktop
+
+- **WHEN** a Desktop user presses Cmd+V on macOS or the host paste shortcut on the focused control desktop
+- **THEN** the current host text is published and pasted once through a complete matching Linux chord
+
+#### Scenario: Paste too large
+
+- **WHEN** host text exceeds the sharing size limit
+- **THEN** it is not sent and the desktop bar reports that it is too large

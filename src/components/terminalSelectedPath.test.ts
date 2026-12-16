@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { selectedPathCandidate } from './terminalSelectedPath.ts';
 
+// @covers terminal-workspace: Offering Open in tab for a selected path
 test('offers absolute, relative, home and quoted paths', () => {
 	for (const text of [
 		'/tmp/terminay-drops/abc/shot.png',
@@ -19,10 +20,12 @@ test('offers absolute, relative, home and quoted paths', () => {
 	}
 });
 
+// @covers terminal-workspace: Offering Open in tab for a selected path
 test('keeps the selection as the server will read it, trimmed', () => {
 	assert.equal(selectedPathCandidate('  /tmp/a.png\t'), '/tmp/a.png');
 });
 
+// @covers terminal-workspace: Offering Open in tab for a selected path
 test('does not offer URLs, prose, several lines or empty text', () => {
 	for (const text of [
 		'https://example.com/a/b.png',

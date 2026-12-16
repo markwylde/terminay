@@ -417,12 +417,19 @@ ask to save, discard, or keep editing.
 #### Scenario: Editing applies to one server
 
 - **WHEN** the user changes a setting while a server is selected
-- **THEN** the change is committed on that server alone and no other attached server's settings change
+- **THEN** the change is committed on that server alone and no other attached
+  server's settings change
 
 #### Scenario: Selected connection is unavailable
 
 - **WHEN** the selected connection is offline or incompatible
-- **THEN** the surface reports that connection's state and sends it no settings operation
+- **THEN** the surface reports that connection's state and sends it no settings
+  operation
+
+#### Scenario: Import & Export ignores the selector
+
+- **WHEN** the user opens the Import & Export category with three servers attached
+- **THEN** it shows a column for each of the three servers whichever server the selector names, and the selector is not shown for that category
 
 #### Scenario: Import & Export spans servers
 
@@ -478,12 +485,12 @@ a Diagnostics category, and browser hosts SHALL omit it.
 - **WHEN** a user enables Performance logging under This Mac › Diagnostics
 - **THEN** the device-local preference is set and output is written only to the local Diagnostics folder
 
-#### Scenario: Server place
-
-- **WHEN** a user selects a server in Settings
-- **THEN** no Diagnostics category is listed
-
 #### Scenario: Browser host
 
 - **WHEN** Settings is opened in a browser host
 - **THEN** the Diagnostics category is not present
+
+#### Scenario: Server place
+
+- **WHEN** a user selects a server in Settings
+- **THEN** no Diagnostics category is listed

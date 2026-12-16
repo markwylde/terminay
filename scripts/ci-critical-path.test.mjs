@@ -31,6 +31,7 @@ const job = (name, start, end) => ({
 	completed_at: new Date(Date.UTC(2026, 0, 1, 0, 0, end)).toISOString(),
 });
 
+// @covers pull-request-ci: CI reports its critical path
 test('reads each job, its name pattern and what it needs, in every needs shape', () => {
 	assert.deepEqual(workflowJobs(WORKFLOW), [
 		{ key: 'changes', name: 'Detect changes', needs: [] },
@@ -41,6 +42,7 @@ test('reads each job, its name pattern and what it needs, in every needs shape',
 	]);
 });
 
+// @covers pull-request-ci: CI reports its critical path
 test('the path is the longest chain of execution, a matrix counting as its slowest instance, queueing left out', () => {
 	const jobs = [
 		job('Detect changes', 0, 10),
@@ -57,6 +59,7 @@ test('the path is the longest chain of execution, a matrix counting as its slowe
 	assert.deepEqual(path.chain.map((step) => step.job), ['Detect changes', 'Build image', 'E2E (2/3)']);
 });
 
+// @covers pull-request-ci: CI reports its critical path
 test('reaching the budget warns, and never fails', () => {
 	const under = formatReport({ seconds: 299, chain: [{ job: 'A', seconds: 299 }] });
 	assert.doesNotMatch(under, /::warning::/u);
@@ -64,6 +67,7 @@ test('reaching the budget warns, and never fails', () => {
 	assert.match(over, /::warning::The critical path took 300s, over the 300s budget: A -> B/u);
 });
 
+// @covers pull-request-ci: CI reports its critical path
 test('ci.yml has a critical-path report that needs every other job', () => {
 	const text = readFileSync(new URL('../.gitea/workflows/ci.yml', import.meta.url), 'utf8');
 	const jobs = workflowJobs(text);

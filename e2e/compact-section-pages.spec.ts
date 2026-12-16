@@ -134,6 +134,7 @@ async function openOnPhone(
 }
 
 // @covers recording: Deleting a recording offers Undo
+// @covers workspace-dashboard: Compact section tabs never scroll sideways
 test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings on a phone', async ({
 	appHarness,
 	mainWindow,

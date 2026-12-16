@@ -328,6 +328,7 @@ const fire = async (r) => {
 // --- The gate command, run by a real bash -------------------------------
 
 const bash = spawnSync('bash', ['--version']).status === 0;
+// @covers bot-triggers: Trigger gate
 test('the gate command runs exactly the named file', { skip: !bash }, (t) => {
 	const home = mkdtempSync(join(tmpdir(), 'gate-home-'));
 	t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -367,6 +368,7 @@ test('the gate command runs exactly the named file', { skip: !bash }, (t) => {
 	assert.ok(execFileSync('bash', ['-n', '-c', gateCommand(odd)]) !== undefined);
 });
 
+// @covers bot-triggers: Trigger gate
 test('gate paths are validated and normalised', () => {
 	assert.deepEqual(triggerGate(undefined), {});
 	assert.deepEqual(triggerGate(''), {});
@@ -395,6 +397,7 @@ test('UTF-8 cuts keep whole characters and drop a partial first line', () => {
 
 // --- Firings ---------------------------------------------------------------
 
+// @covers bot-triggers: Trigger gate
 test('a gate that prints nothing lets the firing start its session', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: './check.sh' }));
@@ -411,6 +414,8 @@ test('a gate that prints nothing lets the firing start its session', async (t) =
 });
 
 const daily = { kind: 'cron', cron: '* * * * *' };
+// @covers bot-triggers: Trigger gate
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a gate that prints text skips the firing without failing it', async (t) => {
 	const r = await setup(t, { bot: { investigateFailures: true } });
 	const trigger = r.triggers.create(
@@ -435,6 +440,7 @@ test('a gate that prints text skips the firing without failing it', async (t) =>
 	assert.deepEqual(healthOf(r, trigger), before);
 });
 
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a gated once trigger is still disabled', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: './check.sh' }));
@@ -451,6 +457,7 @@ test('a gated once trigger is still disabled', async (t) => {
 	);
 });
 
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a skipped reason is redacted, then collapsed, then cut to 512 bytes', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -467,6 +474,7 @@ test('a skipped reason is redacted, then collapsed, then cut to 512 bytes', asyn
 	assert.ok(!reason.includes('�'));
 });
 
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a skipped reason is just "gate" when redaction is unavailable', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -482,6 +490,7 @@ test('a skipped reason is just "gate" when redaction is unavailable', async (t) 
 	assert.equal(firing.reason, 'gate');
 });
 
+// @covers bot-triggers: Trigger gate
 test('Run now does not run the gate, and a trigger without a gate never runs one', async (t) => {
 	const r = await setup(t);
 	const gated = r.triggers.create(
@@ -559,6 +568,7 @@ for (const [label, gate, expect] of [
 		},
 	],
 ])
+	// @covers bot-triggers: A broken gate fails open
 	test(`a broken gate fails open: ${label}`, async (t) => {
 		const r = await setup(t, { bot: { investigateFailures: true } });
 		const trigger = r.triggers.create(
@@ -598,6 +608,7 @@ for (const [label, gate, expect] of [
 		);
 	});
 
+// @covers bot-triggers: A broken gate fails open
 test('a broken gate still fails the firing when the engine is unavailable', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -611,6 +622,7 @@ test('a broken gate still fails the firing when the engine is unavailable', asyn
 	assert.equal(firing.reason, 'container engine unavailable');
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('a verdict is kept while the firing waits, and a firing keeps the gate it had', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/old.sh' }));
@@ -634,6 +646,7 @@ test('a verdict is kept while the firing waits, and a firing keeps the gate it h
 	assert.equal(r.fake.state.gateRuns.length, 1);
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('disabling or deleting a trigger ends its gate and starts nothing', async (t) => {
 	for (const action of ['disable', 'delete']) {
 		const r = await setup(t);
@@ -652,6 +665,7 @@ test('disabling or deleting a trigger ends its gate and starts nothing', async (
 	}
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('a bot disabled during its gate runs the gate again when it is enabled', async (t) => {
 	const r = await setup(t);
 	r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -672,6 +686,7 @@ test('a bot disabled during its gate runs the gate again when it is enabled', as
 	assert.equal(r.turns.length, 1);
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('stopping the service ends a running gate without starting a session', async (t) => {
 	const r = await setup(t);
 	r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -707,6 +722,7 @@ test('a firing accepted while a gate runs is dispatched when it ends', async (t)
 	assert.equal(r.fake.state.gateRuns.length, runs);
 });
 
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a gated item is not reported again by its source', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(
@@ -741,6 +757,7 @@ test('a gated item is not reported again by its source', async (t) => {
 
 // --- Runtime trigger tools -------------------------------------------------
 
+// @covers bot-triggers: Runtime trigger tools explain the gate
 test('runtime trigger tools read and write the gate and explain it', async (t) => {
 	const r = await setup(t);
 	r.fake.state.gate = async () => ({ stdout: '', stderr: '', exitCode: 0 });
@@ -855,6 +872,7 @@ test('failed cleanup after a gate result fails open', async (t) => {
 	assert.ok(r.turns[0].text.includes('cleanup failed'));
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('a retained firing reuses its verdict without spinning on resource refusal', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -918,6 +936,7 @@ test('waiting for the user skips a firing before running its gate', async (t) =>
 	assert.equal(r.fake.state.gateRuns.length, 0);
 });
 
+// @covers bot-triggers: A gate gives one verdict for a firing
 test('a server restart reruns an unfinished gate from its durable firing', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(r.bot.id, draft({ gate: '/g.sh' }));
@@ -942,6 +961,7 @@ test('a server restart reruns an unfinished gate from its durable firing', async
 	);
 });
 
+// @covers bot-triggers: Trigger gate
 test('a file source firing uses its gate and keeps its observation', async (t) => {
 	const r = await setup(t);
 	const trigger = r.triggers.create(
@@ -965,6 +985,7 @@ test('a file source firing uses its gate and keeps its observation', async (t) =
 	assert.equal(r.fake.state.gateRuns.length, 1);
 });
 
+// @covers bot-triggers: Trigger gate
 test('distinct gated firings retain ordinary concurrent queue admission', async (t) => {
 	const r = await setup(t);
 	for (let n = 0; n < 4; n++) await r.service.send(r.bot.id, 'hold');

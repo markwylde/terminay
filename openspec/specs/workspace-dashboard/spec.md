@@ -208,7 +208,7 @@ The dashboard SHALL reflect workspace changes while it is shown. Creating, closi
 
 ### Requirement: Home sidebar sections
 
-While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull Requests**, and **Issues**. **Pull Requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull Requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
+While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull requests**, and **Issues**. **Pull requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
 
 Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that owns the Home tab in front, and SHALL show none as current when no Home tab is open. A tab opened from within a section SHALL count as belonging to that section; for example, a bot's tab belongs to Bots, an automation's tab to Automations, and a recording's replay to Recordings.
 
@@ -263,7 +263,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 - **WHEN** the Gitea extension is enabled with a forge source serving pull
   requests and issues
-- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
 
 #### Scenario: No forge source
 
@@ -274,7 +274,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 #### Scenario: Review count
 
 - **WHEN** two open pull requests request the user's review
-- **THEN** Pull Requests carries the count 2
+- **THEN** Pull requests carries the count 2
 
 ### Requirement: Home sidebar visibility
 
@@ -394,7 +394,7 @@ Closing the last project in the window that presents a workspace's first view SH
 
 ### Requirement: Dashboard view modes
 
-The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from a control in the dashboard header that names the current mode and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
+The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from Layout in the dashboard's Display panel, which names each mode, marks the current mode as pressed, and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
 
 - **List** SHALL present every project as a header row followed by its panels, one unwrapped line each.
 - **Board** SHALL present one column per canonical status group, in the reading order Idle, Working, Needs you, Done, followed by the Untracked column. Each column holds one card per agent, or per panel where no agent owns it, named with the project it belongs to. Board is a triage view and MAY omit a project that has nothing in a column.
@@ -432,6 +432,11 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 - **WHEN** no agent or panel in the workspace is in a status group
 - **THEN** that Board column is shown as empty rather than removed, and no project is claimed to be missing
 
+#### Scenario: Mode switch in Display
+
+- **WHEN** a user opens Display on the dashboard on a wide window
+- **THEN** Layout offers List, Board and Projects with the shown mode's button pressed
+
 ### Requirement: Dashboard agent detail
 
 A terminal under agent authority SHALL carry, on every view mode, the detail its project's agent sidebar carries for the same agent: the agent's resolved display name, its provider and model, the prompt it is working on, its canonical state, whether its result is unread, and how many subagents it has. That detail SHALL be resolved by the same rules the agent sidebar resolves it by, so one agent SHALL NEVER be named one thing in a project and another thing on the dashboard. A subagent SHALL NEVER be presented as a top-level agent; it SHALL be counted on, and reachable through, its root agent.
@@ -465,36 +470,41 @@ The dashboard SHALL read the agent projection of every attached connection, not 
 
 ### Requirement: Dashboard summary and filter
 
-The dashboard SHALL present a summary of the whole workspace — the number of panels and agents needing a person, working, done, and idle, and the number of untracked terminals — computed over every attached connection, with each contribution still belonging to exactly one server. An untracked terminal and its agent SHALL be counted only as untracked and SHALL NEVER be counted as needing a person, working, done, or idle. The untracked count MAY be omitted while it is zero. The dashboard SHALL also offer a filter input that narrows every view mode to the projects, panels, and agents whose project name, panel title, agent name, provider, model, or prompt text matches the entered text, case-insensitively. A project SHALL be kept when it matches or when anything it holds matches. While a filter is active the dashboard SHALL say so and SHALL offer to clear it, so an empty result is never mistaken for an empty workspace. The filter SHALL be transient: it SHALL NOT be remembered across reconnects and SHALL NOT be written to server-owned workspace state.
+The dashboard SHALL count the whole workspace — the panels and agents needing a person, working, done, and idle, and the untracked terminals — over every attached connection, with each contribution still belonging to exactly one server. An untracked terminal and its agent SHALL be counted only as untracked and SHALL NEVER be counted as needing a person, working, done, or idle. Those counts SHALL be given beside each status in the dashboard's Filter, where each status narrows every view mode to the panels and agents in it; an untracked count MAY be omitted while it is zero. The header SHALL name how many need a person when any do, as a link that turns that status on. The dashboard SHALL also offer a search that narrows every view mode to the projects, panels, and agents whose project name, panel title, agent name, provider, model, or prompt text matches the entered text, case-insensitively. A project SHALL be kept when it matches or when anything it holds matches. While a search or filter is active the dashboard SHALL say so and SHALL offer to clear it, so an empty result is never mistaken for an empty workspace. Search and filters SHALL be transient: they SHALL NOT be remembered across reconnects and SHALL NOT be written to server-owned workspace state.
 
 #### Scenario: Summary counts
 
-- **WHEN** the dashboard renders
+- **WHEN** a user opens the dashboard's Filter
 - **THEN** it states how many panels and agents need a person, are working, are done, and are idle across every attached connection, and how many terminals are untracked when any are
 
 #### Scenario: Untracked terminal in the summary
 
 - **WHEN** an untracked terminal is running a command
-- **THEN** the summary counts it as untracked and not as working
+- **THEN** the Filter counts it as untracked and not as working
 
 #### Scenario: Filtering
 
-- **WHEN** a user enters filter text
+- **WHEN** a user enters search text
 - **THEN** every view mode shows only the projects, panels, and agents matching it by name, title, provider, model, or prompt
 
 #### Scenario: Filter matches nothing
 
-- **WHEN** the filter text matches nothing
-- **THEN** the dashboard says the filter is active, offers to clear it, and does not present the workspace as empty
+- **WHEN** the search text matches nothing
+- **THEN** the dashboard says the search is active, offers to clear it, and does not present the workspace as empty
 
 #### Scenario: Filter is not remembered
 
-- **WHEN** a device with an active filter reopens the dashboard
-- **THEN** no filter is applied
+- **WHEN** a device with an active search or filter reopens the dashboard
+- **THEN** no search or filter is applied
+
+#### Scenario: Needs a person in the header
+
+- **WHEN** one agent needs a person
+- **THEN** the header reads "1 needs you", and pressing it shows only what needs a person, with a Needs you chip
 
 ### Requirement: Board grouping by project
 
-While the Board view is selected the dashboard SHALL offer a "Group by project" control in the dashboard header, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and, when more than one connection is attached, the server that owns it. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects on different servers SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
+While the Board view is selected the dashboard SHALL offer a "Group by project" switch in the dashboard's Display panel, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and, when more than one connection is attached, the server that owns it. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects on different servers SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
 
 Whether the Board is grouped SHALL be per-device presentation state, SHALL NEVER be written to server-owned workspace state, and SHALL be remembered across reconnects. That memory SHALL be a hint: when it cannot be read, or when device storage is unavailable, the Board SHALL be ungrouped and SHALL report no error.
 
@@ -911,17 +921,17 @@ When saving a layout change fails, the overview SHALL return to the layout the s
 
 ### Requirement: Workflows section lists the window's workflows
 
-The Workflows section SHALL show one column for every workflow attached to a terminal panel that the window's dashboard lists. While the section is not narrow, the columns SHALL form one horizontally scrolling row. A workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
+The Workflows section SHALL show every workflow attached to a terminal panel that the window's dashboard lists, in the section's chosen view. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. A workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
 
 #### Scenario: Workflows from two projects
 
 - **WHEN** project A has two terminals with workflows and project B has one
-- **THEN** the Workflows section shows three columns
+- **THEN** the Workflows section shows three workflows
 
 #### Scenario: Terminal the dashboard does not list
 
 - **WHEN** the server reports a workflow for a terminal session that no dashboard panel row holds
-- **THEN** no column is shown for it
+- **THEN** no workflow is shown for it
 
 ### Requirement: Workflow column content
 
@@ -1040,7 +1050,7 @@ A workflow whose folder has no pull request in its worktree properties SHALL sho
 
 ### Requirement: Workflow tone
 
-Each shown workflow SHALL have one tone, used by every status filter, count, mark, and sort in the section and by the sidebar count: **Needs you** when any step is `failed` or `needs_input`, or when the workflow could not be restored; otherwise **Running** when a step is `running`; otherwise **Done** when every step is `done`; otherwise **Idle**. A column whose tone is Needs you SHALL be marked as needing the user.
+Each shown workflow SHALL have one tone, used by every status filter, count, mark, and sort in the section and by the sidebar count: **Needs you** when any step is `failed` or `needs_input`, or when the workflow could not be restored; otherwise **Working** when a step is `running`; otherwise **Done** when every step is `done`; otherwise **Idle**. A column whose tone is Needs you SHALL be marked as needing the user.
 
 #### Scenario: A step needs the user
 
@@ -1154,11 +1164,11 @@ The section SHALL offer a text filter that shows only workflows whose title, nam
 
 ### Requirement: Workflows status filter
 
-The section SHALL offer status filters **Needs you**, **Running**, and **Done**, by tone. Any number MAY be selected; none selected SHALL mean every tone, and with any selected only workflows of a selected tone SHALL be shown. Each filter SHALL show how many workflows in the included projects have its tone, and SHALL expose whether it is selected to assistive technology.
+The section SHALL offer status filters **Needs you**, **Working**, and **Done**, by tone. Any number MAY be selected; none selected SHALL mean every tone, and with any selected only workflows of a selected tone SHALL be shown. Each filter SHALL show how many workflows in the included projects have its tone, and SHALL expose whether it is selected to assistive technology.
 
 #### Scenario: Two status filters
 
-- **WHEN** a user selects Needs you and Running
+- **WHEN** a user selects Needs you and Working
 - **THEN** workflows of those tones are shown, and Done and Idle workflows are not
 
 ### Requirement: Workflows project filter
@@ -1186,7 +1196,7 @@ The section SHALL offer a **Show finished** toggle, on by default, that hides wo
 
 ### Requirement: Workflows grouping
 
-The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Running, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
+The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Working, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
 
 #### Scenario: Grouping by project
 
@@ -1200,12 +1210,17 @@ The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By P
 
 ### Requirement: Workflows group layout
 
-While grouped and not narrow, the section SHALL offer to lay groups out **Side by side**, one after another in the one horizontally scrolling row, or as **Rows**, each group a row of its own that scrolls sideways independently, with the rows stacked and scrolling vertically.
+While grouped, not narrow, and showing Columns, the section SHALL offer to lay groups out **Side by side**, one after another in the one horizontally scrolling row, or as **Rows**, each group a row of its own that scrolls sideways independently, with the rows stacked and scrolling vertically. In Stack and List, groups SHALL be stacked one above another whatever the layout.
 
 #### Scenario: Project rows
 
-- **WHEN** a user groups by Project and chooses Rows while the section is not narrow
+- **WHEN** a user groups by Project and chooses Rows while the section shows Columns and is not narrow
 - **THEN** each project is a row of its own, and scrolling one row sideways does not move the others
+
+#### Scenario: Grouped Stack
+
+- **WHEN** a user groups by Project while the section shows Stack
+- **THEN** each project's heading is followed by its workflows' long cards, one above another
 
 ### Requirement: Folding a group
 
@@ -1218,7 +1233,7 @@ Each group SHALL offer a control that folds it to its header and a progress dial
 
 ### Requirement: Workflows sort
 
-The section SHALL offer four sorts. **Needs you first** SHALL order by tone (Needs you, Running, Idle, Done), then by most recent step time. **Recently updated** SHALL order by the latest start or end time of any step, newest first, with workflows that have none last. **Most progress** SHALL order by share of steps done, most first. **Name** SHALL order by the label shown, then workflow name, then terminal title.
+The section SHALL offer four sorts. **Needs you first** SHALL order by tone (Needs you, Working, Idle, Done), then by most recent step time. **Recently updated** SHALL order by the latest start or end time of any step, newest first, with workflows that have none last. **Most progress** SHALL order by share of steps done, most first. **Name** SHALL order by the label shown, then workflow name, then terminal title.
 
 #### Scenario: Needs you first
 
@@ -1246,12 +1261,12 @@ The section SHALL offer to show step notes **Full**, cut to **2 lines**, or for 
 
 ### Requirement: Workflows view is per-device and remembered
 
-The section's filters, grouping, layout, sort, density, toggles, and folded groups SHALL be per-device presentation state, NEVER written to server-owned state. A device SHALL restore them when the section is next shown, including after the client reloads. When device storage is unavailable or unreadable, the section SHALL use the defaults and report no error.
+The section's view, filters, grouping, layout, sort, density, toggles, and folded groups SHALL be per-device presentation state, NEVER written to server-owned state. A device SHALL restore them when the section is next shown, including after the client reloads. When device storage is unavailable or unreadable, or the stored view is not one the section offers, the section SHALL use the defaults and report no error.
 
 #### Scenario: Restored after reload
 
-- **WHEN** a user groups by Project in Rows and the client reloads
-- **THEN** the Workflows section is grouped by Project in Rows
+- **WHEN** a user switches to Columns, groups by Project in Rows, and the client reloads
+- **THEN** the Workflows section shows Columns, grouped by Project in Rows
 
 #### Scenario: Two devices
 
@@ -1265,12 +1280,12 @@ The section's filters, grouping, layout, sort, density, toggles, and folded grou
 
 ### Requirement: Reset view
 
-**Reset view** SHALL return every option to its default: no text, no status selected, every project included, no grouping, Side by side, Needs you first, Full notes, finished shown, normal width, and no group folded.
+**Reset view** SHALL return every option to its default: the Stack view, no text, no status selected, every project included, no grouping, Side by side, Needs you first, Full notes, finished shown, normal width, and no group folded.
 
 #### Scenario: Reset view
 
-- **WHEN** a user has filtered, grouped, and sorted the section and activates Reset view
-- **THEN** every option returns to its default and every workflow is shown
+- **WHEN** a user has switched to List, filtered, grouped, and sorted the section and activates Reset view
+- **THEN** every option returns to its default, the section shows Stack, and every workflow is shown
 
 ### Requirement: Workflows needing the user are counted on the sidebar
 
@@ -1402,12 +1417,17 @@ While narrow, columns SHALL be stacked one above another, each at the full width
 
 ### Requirement: Workflows toolbar on a narrow width
 
-While narrow, the toolbar SHALL show the full-width text filter and the status filter, and place the project filter, grouping, sort, notes, Show finished, and Reset view behind one **View options** control. The layout control and Narrow columns SHALL NOT be offered. Every option SHALL be reachable by scrolling the section. While not narrow, View options SHALL NOT be offered and every option SHALL be shown directly.
+While narrow, the section SHALL keep the same header controls as when wide, its actions wrapping under the title so that nothing scrolls sideways. Display SHALL then offer neither Layout, Groups nor Narrow columns, and the section SHALL show its Columns view, stacked as narrow requires, whatever view it remembers.
 
 #### Scenario: Toolbar on a phone
 
-- **WHEN** a phone shows the Workflows section
-- **THEN** the text filter and status filter are shown, grouping, sort, and notes are behind a collapsed View options control, and neither the layout control nor Narrow columns is offered
+- **WHEN** a 320 pixel wide pane shows the Workflows section
+- **THEN** Search, Filter and Display are shown within the header, nothing scrolls sideways, and Display offers neither Layout, Groups nor Narrow columns
+
+#### Scenario: Narrow and back
+
+- **WHEN** a section that remembers List is narrowed and then widened again
+- **THEN** it shows Columns while narrow and List again once wide
 
 ### Requirement: The View options control
 
@@ -1752,3 +1772,74 @@ On a Stack card's progress line, the time SHALL follow the current steps directl
 
 - **WHEN** a Stack card's progress line, with or without its project, is narrower than its steps and time together
 - **THEN** the steps are shortened with an ellipsis and the time is shown whole
+
+### Requirement: Compact section tabs never scroll sideways
+
+On a compact workspace a Home section's tabs SHALL be one line that never
+scrolls sideways, wraps or shrinks its labels. When the tabs and their counts
+do not fit the page's width, they SHALL be offered as one choice that names the
+selected tab and its count and opens the list of tabs. Choosing a tab SHALL do
+the same either way.
+
+#### Scenario: Tabs that fit
+
+- **WHEN** Workflows is open on a page 390 pixels wide and its four tabs fit
+- **THEN** the tabs are one row, and the arrow keys move along it
+
+#### Scenario: Tabs that do not fit
+
+- **WHEN** Tabs is open on a page 390 pixels wide and its tabs with their counts
+  are wider than the page
+- **THEN** one choice shows the selected tab and its count, and nothing on the
+  page scrolls sideways
+
+### Requirement: Workflows frame on a wide pane
+
+The Workflows section's header SHALL read its workflow count, then how many need the user when any do. Its controls SHALL be Search, Filter and Display. Filter SHALL hold Status (Needs you, Working, Done) with counts and, when the window has two or more projects, Project with each project's count. Display SHALL hold Layout (Stack, Columns, List), then Group and Sort, then Groups (side by side or as rows) and Notes as choices, Show finished and Narrow columns as switches, and Reset view once any option differs from its default. Groups, Notes and Narrow columns SHALL be dimmed, with "Applies to Columns" said under them, while Stack or List is shown. Each project kept by Filter SHALL be a chip reading "Project:" and its name.
+
+#### Scenario: Toolbar on a wide window
+
+- **WHEN** a wide window shows the Workflows section in Stack with nothing filtered
+- **THEN** the header holds Search, Filter and Display, no collection bar is drawn, and in Display Groups, Notes and Narrow columns say they apply to Columns
+
+### Requirement: Workflows views
+
+While not narrow, the Workflows section SHALL offer **Stack**, **Columns** and **List**, opening in Stack.
+
+- **Columns** SHALL show each workflow as the tall column the column content requirement describes.
+- **List** SHALL show one row per workflow under Workflow, Status, Progress, Current step and Elapsed headings. Its title opens the workflow's terminal.
+
+Every view SHALL show the workflows that the filters and Show finished leave, in the chosen sort and grouping. A workflow that cannot be restored SHALL say so in every view.
+
+#### Scenario: Workflows as a list
+- **WHEN** a user switches Workflows to List
+- **THEN** each workflow is one row with its status in words, its done and total steps, its current step and its elapsed time
+
+#### Scenario: Columns keeps the timeline
+- **WHEN** a user switches Workflows to Columns
+- **THEN** each workflow is a tall column with its brief and its vertical step timeline
+
+### Requirement: Workflows Stack view shows the workflow bar
+
+In Stack, each workflow SHALL be a full-width card. The card's title SHALL open the workflow's terminal, and the card SHALL show:
+
+- its status in words;
+- its title;
+- its template name;
+- its project when not grouped by Project;
+- its elapsed time;
+- the workflow bar that its terminal shows.
+
+Collapsed, the bar SHALL read as the terminal's collapsed strip does: the settled steps out of the total, the small step map, and the current steps in words. A control on the card SHALL expand the bar to the full step map of markers, short titles and times, and collapse it again. The full map SHALL scroll sideways inside the card when it is wider than the card. Expanding a card SHALL be transient: it SHALL change no other card, no terminal's workflow bar, and nothing stored. The card SHALL offer no step actions.
+
+#### Scenario: Stack shows the strip
+- **WHEN** the Stack view shows a workflow with 3 of 9 steps settled and step 4 running
+- **THEN** its card shows 3/9, the small step map and step 4's title, as the terminal's collapsed workflow bar does
+
+#### Scenario: Expanding one card
+- **WHEN** a user expands one workflow's bar in Stack
+- **THEN** that card shows every step's marker, short title and time, and the other cards stay collapsed
+
+#### Scenario: Expansion is not remembered
+- **WHEN** a user expands a card and the client reloads
+- **THEN** every card in Stack is collapsed and the terminal's own workflow bar is as it was

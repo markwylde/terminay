@@ -13,8 +13,8 @@ A bot tab's header SHALL show the bot's avatar with its activity dot and the bot
 
 #### Scenario: Switching modes
 
-- **WHEN** a user switches a bot tab from Chat to Configure
-- **THEN** the configure tabs are shown with Profile in front, and the context rail is hidden
+- **WHEN** a user in a bot tab chooses Bot settings from the bot menu
+- **THEN** the bot's settings are shown in their own tab, and the bot tab still shows the chat and its context rail
 
 #### Scenario: Unsent message kept
 
@@ -23,8 +23,18 @@ A bot tab's header SHALL show the bot's avatar with its activity dot and the bot
 
 #### Scenario: Bot deleted elsewhere
 
-- **WHEN** a bot is deleted from another device while its tab is open
-- **THEN** the tab closes and the device shows that the bot was deleted
+- **WHEN** a bot is deleted from another device while its bot tab and its bot settings tab are open
+- **THEN** both tabs close and the device shows that the bot was deleted
+
+#### Scenario: A new bot opens on Agent
+
+- **WHEN** a user creates a bot
+- **THEN** its bot settings tab opens with the Agent tab in front, showing its Sign-in
+
+#### Scenario: Signing in from Chat
+
+- **WHEN** a bot that is not signed in offers a way to sign in from Chat, and the user follows it
+- **THEN** the bot's settings tab comes forward on Agent
 
 #### Scenario: Narrow bot tab header
 

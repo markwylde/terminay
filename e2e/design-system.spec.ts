@@ -271,6 +271,8 @@ test('the kitchen sink entries under test are all of them', async ({
 for (const width of [320, 390, 599, 600, 960, 1440]) {
 	for (const touch of [false, true]) {
 		// @covers design-system: One left edge at every width
+		// @covers design-system: The card grid never scrolls sideways
+		// @covers design-system: Collection parts are shared
 		test(`every part starts on the edge at ${width}px with ${touch ? 'touch' : 'a mouse'}`, async ({
 			page,
 		}) => {
@@ -561,6 +563,7 @@ function dialogButtons(dialog: ReturnType<Page['getByRole']>) {
 }
 
 for (const width of [390, 960]) {
+	// @covers design-system: A dialog's buttons end on its verb
 	test(`a confirmation ends on its verb at the trailing edge, focused on Cancel, at ${width}px`, async ({
 		page,
 	}, testInfo) => {
@@ -579,6 +582,7 @@ for (const width of [390, 960]) {
 	});
 }
 
+// @covers design-system: A dialog's buttons end on its verb
 test('a dialog with three buttons ends on its action, and wraps at its trailing edge on a phone', async ({
 	page,
 }, testInfo) => {

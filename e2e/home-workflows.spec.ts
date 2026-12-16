@@ -212,6 +212,16 @@ const OPENSPEC = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'Open PR'
 
 // @covers workspace-dashboard: Show workflows command
 // @covers workspace-dashboard: Workflows section updates live
+// @covers collection-pages: Collection pages share one frame
+// @covers collection-pages: Search opens on demand
+// @covers collection-pages: Filter narrows, and shows what it narrowed
+// @covers collection-pages: The header names what needs the user
+// @covers collection-pages: Display holds how items are drawn
+// @covers collection-pages: The chosen view is remembered per page on the device
+// @covers collection-pages: Folding groups share one heading
+// @covers workspace-dashboard: Workflows frame on a wide pane
+// @covers workspace-dashboard: Workflows views
+// @covers workspace-dashboard: Workflows Stack view shows the workflow bar
 test('Home shows every workflow as columns, filters, groups and remembers its view, and counts what needs you', async ({
 	electronApp,
 	mainWindow,

@@ -172,6 +172,8 @@ async function asked(options) {
 	return f;
 }
 
+// @covers bot-background-wait: A waiting execution is asked whether it is done
+// @covers bot-background-wait: A background wait can be diagnosed
 test('a waiting execution is asked after five minutes, listing what holds it', async () => {
 	const f = await agent();
 	await f.tasks(['m1', 'local_bash', 'watch CI']);
@@ -191,6 +193,7 @@ test('a waiting execution is asked after five minutes, listing what holds it', a
 	assert.equal(f.process.stdin.writableEnded, false);
 });
 
+// @covers bot-background-wait: A waiting execution is asked whether it is done
 test('a new turn before five minutes restarts the wait', async () => {
 	const f = await agent();
 	await f.tasks(['m1']);
@@ -207,6 +210,7 @@ test('a new turn before five minutes restarts the wait', async () => {
 	assert.equal(f.asked().length, 1);
 });
 
+// @covers bot-background-wait: A waiting execution is asked whether it is done
 test('no check is sent while a permission request is unanswered', async () => {
 	const f = await agent({ mode: 'ask' });
 	await f.tasks(['a1', 'local_agent']);
@@ -223,6 +227,7 @@ test('no check is sent while a permission request is unanswered', async () => {
 	assert.equal(f.asked().length, 1);
 });
 
+// @covers bot-background-wait: A waiting execution is asked whether it is done
 test('nothing pending completes without a check', async () => {
 	const f = await agent();
 	await f.result();
@@ -233,6 +238,7 @@ test('nothing pending completes without a check', async () => {
 	assert.equal(f.state.settled, 'completed');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('not done keeps running and is asked again with a new line, for hours', async () => {
 	const f = await asked();
 	const first = f.nonceLine();
@@ -252,6 +258,7 @@ test('not done keeps running and is asked again with a new line, for hours', asy
 	assert.equal(f.state.settled, undefined);
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('a check that gets no turn is sent again', async () => {
 	const f = await agent();
 	await f.tasks(['m1']);
@@ -262,6 +269,7 @@ test('a check that gets no turn is sent again', async () => {
 	assert.equal(f.state.settled, undefined);
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('done stops subagents first, then late tasks, then closes input and completes', async () => {
 	const f = await agent();
 	const all = [['shell'], ['monitor'], ['agent', 'local_agent']];
@@ -282,6 +290,7 @@ test('done stops subagents first, then late tasks, then closes input and complet
 	assert.equal(f.time.timers.size, 0);
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('an old line, a quoted line, tool output and an errored turn do not count', async () => {
 	const f = await asked();
 	const old = f.nonceLine();
@@ -308,6 +317,7 @@ test('an old line, a quoted line, tool output and an errored turn do not count',
 });
 
 for (const order of ['before', 'during'])
+	// @covers bot-background-wait: A waiting execution is asked whether it is done
 	test(`a notification arriving ${order} a check keeps input open until both turns run`, async () => {
 		const f = await agent();
 		await f.tasks(['t1']);
@@ -331,6 +341,7 @@ for (const order of ['before', 'during'])
 		assert.equal(f.state.settled, 'completed');
 	});
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('work that ends by itself after a not-done answer needs no line', async () => {
 	const f = await asked();
 	await f.result('Waiting.');
@@ -342,6 +353,7 @@ test('work that ends by itself after a not-done answer needs no line', async () 
 	assert.equal(f.state.settled, 'completed');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('after done, later permissions are refused and later errors and exit status are ignored', async () => {
 	const f = await asked({ mode: 'ask' });
 	let prompted = 0;
@@ -363,6 +375,7 @@ test('after done, later permissions are refused and later errors and exit status
 	assert.equal(f.state.settled, 'completed');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('an error recorded before the done answer still fails, after stopping tasks', async () => {
 	const f = await agent();
 	await f.tasks(['m1']);
@@ -387,6 +400,7 @@ test('a background-ceiling report still fails an execution that said done', asyn
 	assert.equal(f.state.settled?.name, 'BotBackgroundStoppedError');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('an agent that does not exit is released after the shutdown bound', async () => {
 	const f = await asked();
 	await f.result(f.nonceLine());
@@ -396,6 +410,7 @@ test('an agent that does not exit is released after the shutdown bound', async (
 	assert.equal(f.state.settled, 'completed');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('cancel and failure end the wait and send nothing more', async () => {
 	for (const end of ['cancel', 'exit']) {
 		const f = await agent();
@@ -411,6 +426,7 @@ test('cancel and failure end the wait and send nothing more', async () => {
 	}
 });
 
+// @covers bot-background-wait: A background wait can be diagnosed
 test('the recorded items and the transcript check are redacted', async () => {
 	const credential = {
 		...noBotCredentials(),
@@ -484,6 +500,7 @@ test('a notification during a wait refreshes the recorded follow-up count', asyn
 });
 
 // ADR-0163: one follow-up for a chat session that ended without posting.
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('a finished turn with no post gets one follow-up before the session ends', async () => {
 	let asks = 0;
 	const f = await agent({
@@ -507,6 +524,7 @@ test('a finished turn with no post gets one follow-up before the session ends', 
 	assert.equal(f.state.settled, 'completed');
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up when it is not offered, or not wanted', async () => {
 	for (const options of [{}, { followUp: () => false }]) {
 		const f = await agent(options);
@@ -516,6 +534,7 @@ test('no follow-up when it is not offered, or not wanted', async () => {
 	}
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up while background work is pending, only once it ends', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.tasks(['m1']);
@@ -528,6 +547,7 @@ test('no follow-up while background work is pending, only once it ends', async (
 	assert.equal(f.followed().length, 1);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up after an accepted done answer', async () => {
 	const f = await asked({ followUp: () => true });
 	await f.result(f.nonceLine());
@@ -537,6 +557,7 @@ test('no follow-up after an accepted done answer', async () => {
 	assert.equal(f.process.stdin.writableEnded, true);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up for a failed turn', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.result('boom', { subtype: 'error_during_execution', is_error: true });
@@ -545,6 +566,7 @@ test('no follow-up for a failed turn', async () => {
 	assert.ok(f.state.settled instanceof Error);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('background work started in the follow-up turn is asked about, with no second follow-up', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.result();
@@ -589,6 +611,7 @@ test('a notification before the follow-up starts keeps its own turn', async () =
 	assert.equal(f.followed().length, 1);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('an error answering the follow-up does not fail the finished task', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.result();
@@ -619,6 +642,7 @@ test('a session that answered a check "waiting" still gets the follow-up at its 
 	assert.equal(f.followed().length, 1);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('a cancel during the follow-up turn ends it with no second follow-up', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.result();
@@ -632,6 +656,7 @@ test('a cancel during the follow-up turn ends it with no second follow-up', asyn
 	assert.equal(f.process.stdin.writableEnded, true);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('a Codex execution is never followed up', async () => {
 	const process = new EventEmitter();
 	Object.assign(process, {
@@ -665,6 +690,7 @@ test('a Codex execution is never followed up', async () => {
 	assert.equal(input, 'task\n');
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('the agent dying during the follow-up turn does not fail the finished task', async () => {
 	const f = await agent({ followUp: () => true });
 	await f.result();
@@ -696,6 +722,7 @@ const modelResponse = {
 	parent_tool_use_id: null,
 	message: { role: 'assistant', content: [{ type: 'text', text: '' }] },
 };
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('a notification a done check turn absorbs does not hold the session', async () => {
 	const f = await agent();
 	await f.tasks(['monitor']);
@@ -711,6 +738,7 @@ test('a notification a done check turn absorbs does not hold the session', async
 	await f.result('stopped the monitor, still finishing');
 	assert.equal(f.process.stdin.writableEnded, true);
 });
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('the wait state does not count a follow-up the turn absorbed', async () => {
 	const f = await agent();
 	await f.tasks(['sleep'], ['monitor']);

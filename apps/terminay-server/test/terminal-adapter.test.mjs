@@ -788,6 +788,7 @@ test("server terminal adapter renames through the workspace and never writes the
 
 // @covers mcp-server: Wait tool semantics
 // @covers mcp-server: Bounded waits
+// @covers terminal-activity-signals: Unknown activity presentation
 test("server terminal adapter waits on canonical activity transitions with bounded timeout", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({

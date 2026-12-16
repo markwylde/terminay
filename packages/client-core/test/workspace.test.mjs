@@ -171,6 +171,7 @@ test("workspace root update reports an older peer as precisely incompatible", as
   );
 });
 
+// @covers server-runtime-and-protocol: Clients present server storage failures as sent
 test("workspace root update passes a server storage failure through unchanged", async () => {
   const failure = new ClientError("unavailable", "The server's disk is full", { retryable: true, details: { reason: "storage_full" } });
   const workspace = new WorkspaceClient({ async command() { throw failure; } });
