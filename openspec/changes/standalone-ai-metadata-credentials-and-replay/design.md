@@ -67,8 +67,11 @@ is the service or a getter for it. For a target it reads the session
 snapshot, then calls `readRetainedOutput` with the target's full
 `TerminalIdentity` from the newest bytes. The read is capped to the retained
 span (`outputPosition - fromPosition`, at most a fixed source window), so it
-never exceeds the service's `maxReplayBytes`; an empty span returns empty
-context without a read. When the window starts after the first byte of the
+never exceeds the service's `maxReplayBytes`. Even an empty span is read, so
+the identity check runs on every request; output whose retained bytes were
+all evicted gives empty context marked truncated. The private normalizing
+buffer is sized at three bytes per raw byte, since decoding can grow an
+invalid byte into U+FFFD. When the window starts after the first byte of the
 stream, the bytes before the first safe start are dropped (after the first
 line feed or carriage return, or at the first ESC, whichever comes first;
 with none, only leading UTF-8 continuation bytes), so a cut escape sequence
