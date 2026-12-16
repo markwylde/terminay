@@ -24,13 +24,20 @@ import type {
 	AiMetadataRequest,
 	AiMetadataResult,
 	AiMetadataServiceOptions,
+	AiProviderCredentialResolver,
 	AiRequestStatusSnapshot,
 	DictationResult,
 	DictationServiceOptions,
 	DictationTranscribeRequest,
 } from './types.js';
 
-export interface AiServiceOptions extends AiMetadataServiceOptions {
+export interface AiServiceOptions
+	extends Omit<AiMetadataServiceOptions, 'credentialResolver'> {
+	/** Credentials for title and note generation only. Left unset, a CLI
+	 * provider runs with its own sign-in on the server machine. */
+	readonly metadataCredentialResolver?: AiProviderCredentialResolver;
+	/** Credentials for dictation only. Never reaches metadata generation. */
+	readonly dictationCredentialResolver?: AiProviderCredentialResolver;
 	readonly dictationProvider?: DictationServiceOptions['provider'];
 	readonly dictationSettings?: DictationServiceOptions['settings'];
 	readonly dictationRuntime?: Pick<
@@ -59,7 +66,23 @@ export class AiService {
 	constructor(options: AiServiceOptions) {
 		this.dictationRuntime = options.dictationRuntime;
 		this.dictationCredential = options.dictationCredential;
-		this.metadata = new AiMetadataService(options);
+		// Each focused service is given only its own options. A dictation
+		// resolver refuses every provider but its own (#1054).
+		this.metadata = new AiMetadataService({
+			serverId: options.serverId,
+			authority: options.authority,
+			replay: options.replay,
+			...(options.providers === undefined
+				? {}
+				: { providers: options.providers }),
+			...(options.metadataCredentialResolver === undefined
+				? {}
+				: { credentialResolver: options.metadataCredentialResolver }),
+			...(options.settings === undefined ? {} : { settings: options.settings }),
+			...(options.limits === undefined ? {} : { limits: options.limits }),
+			...(options.now === undefined ? {} : { now: options.now }),
+			...(options.logger === undefined ? {} : { logger: options.logger }),
+		});
 		this.dictation =
 			options.dictationProvider === undefined
 				? undefined
@@ -67,7 +90,7 @@ export class AiService {
 						serverId: options.serverId,
 						authority: options.authority,
 						provider: options.dictationProvider,
-						credentialResolver: options.credentialResolver,
+						credentialResolver: options.dictationCredentialResolver,
 						settings: options.dictationSettings,
 						limits: options.limits,
 						now: options.now,

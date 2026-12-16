@@ -2,6 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AiMetadataService,
+  AiService,
+  createDictationCredentials,
+  TerminalService,
+  terminalServiceReplaySource,
   AiServiceError,
   DictationService,
   ExactTerminalTargetRegistry,
@@ -399,5 +403,246 @@ test('AI and dictation resolve provider credentials only inside server callbacks
   await assert.rejects(
     credentials.withCredential('missing-provider', () => 'not reached'),
     (error) => error instanceof AiServiceError && error.code === 'provider_unavailable' && !String(error).includes('secret-sentinel'),
+  )
+})
+
+// Issue #1054: the dictation resolver refuses every provider but its own, so
+// metadata generation and model discovery must never be handed it.
+// @covers ai-tab-metadata: Identical generation behaviour on every server
+test('AiService keeps the dictation credential resolver away from metadata generation and model discovery', async () => {
+  const vault = {
+    status: () => ({ state: 'unlocked', entries: [{ id: 'dictation-openai-api-key' }] }),
+    withSecret: async (id, callback) => {
+      assert.equal(id, 'dictation-openai-api-key')
+      return callback(new Uint8Array(Buffer.from('dictation-secret-sentinel')))
+    },
+    put: async () => {}, replace: async () => {}, remove: async () => {},
+  }
+  const dictationCredentials = createDictationCredentials(vault)
+  await assert.rejects(
+    dictationCredentials.withCredential('codex', () => 'not reached'),
+    { code: 'invalid_request' },
+  )
+  const replay = new TerminalReplayRegistry()
+  replay.append(target.sessionId, 'build finished')
+  const seen = { generate: 'unset', listModels: 'unset' }
+  let dictationSecret = ''
+  const service = new AiService({
+    serverId,
+    authority: createTarget({ title: 'Terminal', note: '', writeInput: () => {} }),
+    replay,
+    dictationProvider: {
+      transcribe: async ({ withCredential }) => {
+        dictationSecret = await withCredential((secret) => Buffer.from(secret).toString())
+        return { text: 'spoken' }
+      },
+    },
+    dictationSettings: { enabled: true, provider: 'openai', model: 'test-transcribe' },
+    dictationCredentialResolver: dictationCredentials,
+    providers: {
+      codex: {
+        generate: async (request) => {
+          seen.generate = request.withCredential
+          return 'Build Finished'
+        },
+        listModels: async (request) => {
+          seen.listModels = request.withCredential
+          return [{ id: 'gpt-test', label: 'GPT Test' }]
+        },
+      },
+    },
+  })
+  const result = await service.generate({
+    requestId: 'request-1054',
+    clientId: 'client-a',
+    target,
+    targetType: 'title',
+    provider: 'codex',
+    model: 'test-model',
+  })
+  assert.equal(result.text, 'Build Finished')
+  assert.deepEqual(await service.listModels('codex'), [{ id: 'gpt-test', label: 'GPT Test' }])
+  // No metadata resolver: the CLI runs with its own sign-in.
+  assert.equal(seen.generate, undefined)
+  assert.equal(seen.listModels, undefined)
+  // Dictation still resolves its own credential.
+  const transcript = await service.transcribe({
+    requestId: 'dictation-1054',
+    clientId: 'client-a',
+    target,
+    mimeType: 'audio/webm',
+    audio: new Uint8Array([1]),
+  })
+  assert.equal(transcript.text, 'spoken')
+  assert.equal(dictationSecret, 'dictation-secret-sentinel')
+})
+
+test('AiService hands a metadata credential resolver to metadata generation only', async () => {
+  const replay = new TerminalReplayRegistry()
+  replay.append(target.sessionId, 'context')
+  const metadataResolver = {
+    withCredential: async (provider, callback) => {
+      assert.equal(provider, 'codex')
+      return callback(new Uint8Array(Buffer.from('metadata-secret')))
+    },
+  }
+  let metadataSecret = ''
+  let dictationCallback = 'unset'
+  const service = new AiService({
+    serverId,
+    authority: createTarget({ title: 'Terminal', note: '', writeInput: () => {} }),
+    replay,
+    metadataCredentialResolver: metadataResolver,
+    dictationProvider: {
+      transcribe: async ({ withCredential }) => {
+        dictationCallback = withCredential
+        return { text: 'spoken' }
+      },
+    },
+    dictationSettings: { enabled: true, provider: 'openai', model: 'test-transcribe' },
+    providers: {
+      codex: {
+        generate: async ({ withCredential }) => {
+          metadataSecret = await withCredential((secret) => Buffer.from(secret).toString())
+          return 'Titled'
+        },
+        listModels: async ({ withCredential }) => {
+          assert.equal(await withCredential((secret) => Buffer.from(secret).toString()), 'metadata-secret')
+          return [{ id: 'resolved-model' }]
+        },
+      },
+    },
+  })
+  const discovered = await service.listModels('codex')
+  assert.deepEqual(discovered, [{ id: 'resolved-model', label: 'resolved-model' }])
+  await service.generate({
+    requestId: 'request-metadata-resolver',
+    clientId: 'client-a',
+    target,
+    targetType: 'title',
+    provider: 'codex',
+    model: 'test-model',
+  })
+  assert.equal(metadataSecret, 'metadata-secret')
+  await service.transcribe({
+    requestId: 'dictation-metadata-resolver',
+    clientId: 'client-a',
+    target,
+    mimeType: 'audio/webm',
+    audio: new Uint8Array([1]),
+  })
+  assert.equal(dictationCallback, undefined)
+})
+
+function fakePty() {
+  const processes = []
+  return {
+    processes,
+    spawn() {
+      const dataListeners = new Set()
+      const process = {
+        pid: 9200 + processes.length,
+        write() {}, resize() {}, kill() {},
+        onData(listener) { dataListeners.add(listener); return () => dataListeners.delete(listener) },
+        onExit() { return () => {} },
+        emitData(text) { for (const listener of dataListeners) listener(new TextEncoder().encode(text)) },
+        emitBytes(bytes) { for (const listener of dataListeners) listener(bytes) },
+      }
+      processes.push(process)
+      return process
+    },
+  }
+}
+
+// @covers ai-tab-metadata: AI provider execution happens on the server machine
+test('the terminal service replay source reads the exact session’s retained output, normalized and bounded', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty })
+  t.after(() => terminal.shutdown())
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-a', cols: 80, rows: 24 })
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-b', cols: 80, rows: 24 })
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-quiet', cols: 80, rows: 24 })
+  pty.processes[0].emitData('\u001b[32mnpm test\u001b[0m\r\nall passed\r\n')
+  pty.processes[1].emitData('other terminal output')
+  const source = terminalServiceReplaySource(() => terminal)
+  const limits = { maxBytes: 1024, maxChars: 1024 }
+  const snapshot = await source.read(target, limits)
+  assert.match(snapshot.text, /npm test/)
+  assert.match(snapshot.text, /all passed/)
+  assert.equal(snapshot.text.includes('\u001b'), false)
+  assert.doesNotMatch(snapshot.text, /other terminal/)
+  assert.equal(snapshot.truncated, false)
+  const bounded = await source.read(target, { maxBytes: 8, maxChars: 8 })
+  assert.ok(bounded.bytes <= 8)
+  assert.equal(bounded.truncated, true)
+  const empty = { text: '', bytes: 0, truncated: false }
+  assert.deepEqual(await source.read({ ...target, sessionId: 'missing' }, limits), empty)
+  assert.deepEqual(await source.read({ ...target, sessionId: 'session-quiet' }, limits), empty)
+  // The terminal service checks the full identity again.
+  assert.throws(
+    () => source.read({ ...target, projectId: 'project-b' }, limits),
+    (error) => error?.code !== undefined,
+  )
+})
+
+test('a replay window that starts mid-sequence drops its partial first line', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty })
+  t.after(() => terminal.shutdown())
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-a', cols: 80, rows: 24 })
+  // 32 bytes from the end starts inside the colour sequence.
+  pty.processes[0].emitData('\u001b]0;window title\u0007\u001b[38;2;255;0;128mcolour\r\nlast line ok\r\n')
+  const source = terminalServiceReplaySource(terminal, { sourceBytes: 32 })
+  const snapshot = await source.read(target, { maxBytes: 1024, maxChars: 1024 })
+  assert.equal(snapshot.text.trim(), 'last line ok')
+  assert.equal(snapshot.truncated, true)
+})
+
+test('a replay window cut inside full-screen output with no line feed keeps its text', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty })
+  t.after(() => terminal.shutdown())
+  await terminal.createSession({ projectId: 'project-a', sessionId: 'session-a', cols: 80, rows: 24 })
+  // Cursor-addressed redraws: no line feed or carriage return anywhere.
+  pty.processes[0].emitData('\u001b[1;1Hheader text\u001b[2;1Hbuild 42% done\u001b[3;1Hready')
+  const source = terminalServiceReplaySource(terminal, { sourceBytes: 40 })
+  const snapshot = await source.read(target, { maxBytes: 1024, maxChars: 1024 })
+  assert.match(snapshot.text, /build 42% done/)
+  assert.match(snapshot.text, /ready/)
+  assert.doesNotMatch(snapshot.text, /\[\d/)
+  assert.equal(snapshot.truncated, true)
+})
+
+test('a replay window with no safe start, invalid bytes, or a small replay ring stays honest', async (t) => {
+  const pty = fakePty()
+  const terminal = new TerminalService({ serverId, ptyFactory: pty, maxReplayBytes: 64 })
+  t.after(() => terminal.shutdown())
+  for (const sessionId of ['session-a', 'session-b', 'session-c', 'session-d'])
+    await terminal.createSession({ projectId: 'project-a', sessionId, cols: 80, rows: 24 })
+  const limits = { maxBytes: 1024, maxChars: 1024 }
+  // One long plain line cut mid-line: the text is kept and marked truncated.
+  for (let chunk = 0; chunk < 10; chunk += 1) pty.processes[0].emitData('x'.repeat(10))
+  const plain = await terminalServiceReplaySource(terminal, { sourceBytes: 40 }).read(target, limits)
+  assert.equal(plain.text, 'x'.repeat(40))
+  assert.equal(plain.truncated, true)
+  // The default source window is larger than this ring: the read stays within it.
+  const ring = await terminalServiceReplaySource(terminal).read(target, limits)
+  assert.ok(ring.text.length <= 64 && ring.text.length > 0)
+  assert.equal(ring.truncated, true)
+  // Invalid UTF-8 decodes larger than its bytes without cutting real text.
+  pty.processes[1].emitBytes(new Uint8Array([0x73, 0x74, 0x61, 0x72, 0x74, 0x20, 0xff, 0xfe, 0x20, 0x65, 0x6e, 0x64]))
+  const invalid = await terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-b' }, limits)
+  assert.match(invalid.text, /^start .*end$/)
+  assert.equal(invalid.truncated, false)
+  // Output whose retained bytes were all evicted gives empty, truncated context.
+  pty.processes[3].emitData('y'.repeat(100))
+  assert.deepEqual(
+    await terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-d' }, limits),
+    { text: '', bytes: 0, truncated: true },
+  )
+  // A quiet session is still read by full identity.
+  assert.throws(
+    () => terminalServiceReplaySource(terminal).read({ ...target, sessionId: 'session-c', projectId: 'project-b' }, limits),
+    (error) => error?.code !== undefined,
   )
 })

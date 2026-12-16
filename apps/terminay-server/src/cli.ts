@@ -107,8 +107,8 @@ import {
 	sessionPlacement,
 	TerminalActivityService,
 	TerminalPathGrantRegistry,
-	TerminalReplayRegistry,
 	takeStateRecoveryNotices,
+	terminalServiceReplaySource,
 	WORKFLOW_RECORDS_DIRECTORY,
 	WorkflowTemplateRepository,
 	WorktreeInsightService,
@@ -1200,10 +1200,13 @@ async function createServerComposition(
 				});
 			},
 		},
-		replay: new TerminalReplayRegistry(),
+		// Context is the target terminal's own retained output (#1054).
+		replay: terminalServiceReplaySource(() => composition.terminal),
 		dictationProvider,
 		dictationRuntime: parakeetProvider,
-		credentialResolver: createDictationCredentials(vault.vault),
+		// Codex and Claude Code run with their own sign-in: metadata has no
+		// resolver, and the dictation one never reaches it.
+		dictationCredentialResolver: createDictationCredentials(vault.vault),
 		dictationCredential: createDictationCredentials(vault.vault),
 		dictationSettings: () => serverDictationSettings(settings.settings),
 		providers: selectAiProviders(
