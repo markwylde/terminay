@@ -514,3 +514,410 @@ test('an explicit pairing refusal stops the host backoff', async (t) => {
 		for (const endpoint of endpoints.entries) endpoint.close();
 	}
 });
+
+/** A reconnect that the server refuses for having too many windows until the
+ * test frees a slot, then answers with `replacement`. */
+function windowLimitedReconnect(replacement) {
+	const attempts = observed();
+	let full = true;
+	return {
+		attempts,
+		free: () => {
+			full = false;
+		},
+		reconnect: async () => {
+			attempts.push('attempt');
+			if (full)
+				throw Object.assign(
+					new Error('too many windows are connected to this server'),
+					{ code: 'window-limit' },
+				);
+			return replacement;
+		},
+	};
+}
+
+// @covers connections-and-client-hosts: Retry after a window-limit refusal tries again
+// The window is told "Too many windows connected to this server. Close another
+// window and retry." The user closes another window and presses Retry: that
+// Retry tries the server again instead of repeating the held refusal.
+test('Retry after a window-limit refusal tries the server again', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(14, endpoints, metadata);
+	const replacement = lane();
+	const server = windowLimitedReconnect(replacement);
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-8',
+		},
+		transport: lane(),
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		const { generation } = metadata[0];
+		assert.deepEqual(await requestRecovery(sender, generation, false), {
+			outcome: 'window-limit',
+		});
+		// A refusal is not retried behind the user's back, nor by the
+		// workspace's own liveness checks.
+		t.mock.timers.tick(100_000);
+		assert.deepEqual(await requestRecovery(sender, generation, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 1);
+
+		// Retry while the server is still full: one attempt, the same refusal,
+		// and nothing more on its own afterwards.
+		assert.deepEqual(await requestRecovery(sender, generation, true), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+		t.mock.timers.tick(100_000);
+		assert.deepEqual(await requestRecovery(sender, generation, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+
+		server.free();
+		assert.deepEqual(await requestRecovery(sender, generation, true), {
+			outcome: 'ready',
+			generation: generation + 1,
+		});
+		assert.equal(server.attempts.entries.length, 3);
+		assert.equal(endpoints.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// @covers connections-and-client-hosts: Retry after a window-limit refusal tries again
+// Reloading the window after a window-limit refusal is a fresh start too.
+test('reloading a window refused for the window limit tries the server again', async () => {
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(15, endpoints, metadata);
+	const replacement = lane();
+	const server = windowLimitedReconnect(replacement);
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-9',
+		},
+		transport: lane(),
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, false),
+			{ outcome: 'window-limit' },
+		);
+
+		server.free();
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		let pause;
+		await Promise.race([
+			server.attempts.reach(2),
+			new Promise((resolveWait) => {
+				pause = setTimeout(resolveWait, 1_000);
+			}),
+		]);
+		clearTimeout(pause);
+		assert.equal(server.attempts.entries.length, 2);
+		await replacement.reading;
+		assert.equal(endpoints.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// @covers connections-and-client-hosts: Retry after a window-limit refusal tries again
+// The window is reloaded while the server is still full. The reloaded document
+// has no endpoint yet: asking main tells it about the refusal at once, and its
+// Retry, once another window has closed, makes the attempt.
+test('a window reloaded while the server is still full learns the refusal and can Retry', async () => {
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(16, endpoints, metadata);
+	const replacement = lane();
+	const server = windowLimitedReconnect(replacement);
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-10',
+		},
+		transport: lane(),
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, false),
+			{ outcome: 'window-limit' },
+		);
+
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		// The reload's own attempt is refused too.
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+		// An old generation is still not this document's to recover.
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, true),
+			{ outcome: 'retired' },
+		);
+
+		server.free();
+		const result = await requestRecovery(sender, 0, true);
+		assert.deepEqual(result, {
+			outcome: 'ready',
+			generation: metadata[0].generation + 1,
+		});
+		assert.equal(server.attempts.entries.length, 3);
+		assert.equal(endpoints.entries.length, 2);
+		assert.equal(metadata[1].generation, result.generation);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// A document asking before its first endpoint is handed over is answered once
+// that endpoint is, and nothing is replaced.
+test('a document with no endpoint yet waits for the first one', async () => {
+	const endpoints = observed();
+	const sender = documentSender(17, endpoints);
+	let open;
+	const opening = new Promise((resolveOpen) => {
+		open = resolveOpen;
+	});
+	const first = lane();
+	first.open = () => opening;
+	let attempts = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-11',
+		},
+		transport: first,
+		reconnect: async () => {
+			attempts += 1;
+			return lane();
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		const answer = requestRecovery(sender, 0, false);
+		open();
+		assert.deepEqual(await answer, { outcome: 'ready', generation: 1 });
+		assert.equal(endpoints.entries.length, 1);
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'ready',
+			generation: 1,
+		});
+		assert.equal(attempts, 0);
+		assert.equal(endpoints.entries.length, 1);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// A reloaded document with no endpoint, while Desktop is pausing between
+// attempts at an unreachable server, hears why at once rather than waiting,
+// and its Retry skips the pause as Retry does everywhere else.
+test('a document with no endpoint during backoff hears the failure and Retry skips the pause', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(18, endpoints, metadata);
+	const replacement = lane();
+	let attempts = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-12',
+		},
+		transport: lane(),
+		reconnect: async () => {
+			attempts += 1;
+			if (attempts <= 2) throw new Error('unavailable');
+			return replacement;
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'unavailable',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'unavailable',
+		});
+		assert.equal(attempts, 1);
+
+		assert.deepEqual(await requestRecovery(sender, 0, true), {
+			outcome: 'unavailable',
+		});
+		assert.equal(attempts, 2);
+		const result = await requestRecovery(sender, 0, true);
+		assert.equal(result.outcome, 'ready');
+		assert.equal(attempts, 3);
+		assert.equal(endpoints.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// @covers connections-and-client-hosts: Retry after a window-limit refusal tries again
+// One reload is one attempt, even when the load reports starting twice.
+test('a reload that reports starting twice makes one attempt at a full server', async () => {
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(19, endpoints, metadata);
+	const server = windowLimitedReconnect(lane());
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-13',
+		},
+		transport: lane(),
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, false),
+			{ outcome: 'window-limit' },
+		);
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		await server.attempts.reach(2);
+		await new Promise((resolveTurn) => setImmediate(resolveTurn));
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// A document asking while its first lane is still opening is answered once
+// that lane settles: here the lane fails and the server refuses the window.
+test('a document asking while its first lane opens hears that lane refused', async () => {
+	const endpoints = observed();
+	const sender = documentSender(20, endpoints);
+	let fail;
+	const first = lane();
+	first.open = () =>
+		new Promise((_resolve, reject) => {
+			fail = reject;
+		});
+	const server = windowLimitedReconnect(lane());
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-14',
+		},
+		transport: first,
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await new Promise((resolveTurn) => setImmediate(resolveTurn));
+		const answer = requestRecovery(sender, 0, false);
+		fail(new Error('the lane closed'));
+		assert.deepEqual(await answer, { outcome: 'window-limit' });
+		assert.equal(server.attempts.entries.length, 1);
+		assert.equal(endpoints.entries.length, 0);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// Asking without an endpoint is still only for the window's own document, and
+// a pairing refusal stays held through it.
+test('a request without an endpoint is bound to the document and keeps a pairing refusal', async () => {
+	const endpoints = observed();
+	const sender = documentSender(21, endpoints);
+	let calls = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-15',
+		},
+		transport: lane(),
+		reconnect: async () => {
+			calls += 1;
+			throw Object.assign(new Error('the server refused the device'), {
+				code: 'pairing-required',
+			});
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(await requestRecovery(sender, 0, true, {}), {
+			outcome: 'retired',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, 'yes'), {
+			outcome: 'retired',
+		});
+		assert.equal(calls, 0);
+
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'pairing-required',
+		});
+		assert.deepEqual(await requestRecovery(sender, 0, true), {
+			outcome: 'pairing-required',
+		});
+		assert.equal(calls, 1);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});

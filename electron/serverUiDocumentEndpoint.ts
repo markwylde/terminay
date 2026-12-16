@@ -18,11 +18,13 @@ import type { DesktopBundleLaunch } from '../apps/terminay-desktop/src/main/serv
 
 import {
 	DESKTOP_REMOTE_SETUP_TIMEOUT_MS,
+	DESKTOP_REMOTE_UNCLAIMED,
 	RECOVER_REMOTE_ENDPOINT,
 	REMOTE_ENDPOINT_RECEIVED,
 	REMOTE_RESUME,
 	type DesktopRemoteRecoveryFailure,
 	type DesktopRemoteRecoveryResult,
+	type DesktopRemoteUnclaimedResult,
 } from './desktopRemoteRecoveryContract';
 
 type Diagnostic = (resource: string, message: string) => void;
@@ -33,7 +35,7 @@ type RemoteEndpoint = {
 		event: Electron.IpcMainInvokeEvent,
 		generation: unknown,
 		manual: unknown,
-	): Promise<DesktopRemoteRecoveryResult>;
+	): Promise<DesktopRemoteUnclaimedResult>;
 	acknowledge(event: Electron.IpcMainEvent, generation: unknown): void;
 	resume(): void;
 	setTestStall(active: boolean, onResume: boolean): void;
@@ -213,6 +215,10 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		  }
 		| undefined;
 	let lastFailure: DesktopRemoteRecoveryFailure | undefined;
+	// A reload releases a held window-limit refusal once per new document, so
+	// a load that reports starting twice still makes only one attempt.
+	let reloadReleasedHold = false;
+	let firstLane: Promise<unknown> = Promise.resolve();
 	let testStallOnResume = false;
 	let testStall: { signal: AbortController } | undefined;
 	let awaitingReceipt:
@@ -369,6 +375,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	const onDocumentReady = (event: Electron.IpcMainEvent) => {
 		if (event.sender !== sender || connectionClosed) return;
 		if (event.senderFrame && event.senderFrame !== sender.mainFrame) return;
+		if (!documentReady) reloadReleasedHold = false;
 		documentReady = true;
 		attach();
 	};
@@ -380,12 +387,21 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		awaitingReceipt = undefined;
 		documentFirstGeneration = generation + 1;
 		lifecycle.releaseDocument();
-		if (generation > 0) void recoverConnection('document-reload');
+		// A failure before the first handoff is reloaded from too, but not on
+		// the window's first load, whose lane has already made its attempt.
+		if (generation > 0 || (lastFailure !== undefined && documentEpoch > 1))
+			void recoverConnection('document-reload');
 	};
 	const endpoint: RemoteEndpoint = {
 		close: closeConnection,
 		acknowledge: onReceived,
 		async recover(event, requested, manual) {
+			if (
+				requested === DESKTOP_REMOTE_UNCLAIMED &&
+				typeof manual === 'boolean' &&
+				isBoundDocument(event)
+			)
+				return recoverUnclaimed(manual);
 			if (
 				!isBoundDocument(event) ||
 				typeof manual !== 'boolean' ||
@@ -400,8 +416,8 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 			const fresh = () =>
 				transportReady && attachedForDocument && generation > requested;
 			const heldFailure =
-				lastFailure !== undefined && (reconnectRetry === undefined || !manual)
-					? lastFailure
+				reconnectRetry === undefined || !manual
+					? heldFailureFor(reason)
 					: undefined;
 			const attempt =
 				existing?.id ??
@@ -453,6 +469,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	sender.on('did-start-loading', onDocumentLoadStart);
 	lifecycle.bind(
 		() => {
+			if (!documentReady) reloadReleasedHold = false;
 			documentReady = true;
 			attach();
 		},
@@ -483,6 +500,58 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		}
 	};
 
+	/** A document with no endpoint yet asks what became of its connection. It
+	 * learns a held refusal instead of waiting out the setup deadline, and its
+	 * Retry can make the attempt a reload made before it. */
+	async function recoverUnclaimed(
+		manual: boolean,
+	): Promise<DesktopRemoteUnclaimedResult> {
+		const reason = manual ? 'manual-retry' : 'workspace-recovery';
+		const document = documentEpoch;
+		const attached = () => transportReady && attachedForDocument;
+		// A first lane still opening settles before the document is answered,
+		// so it hears a refusal rather than waiting for a port that never comes.
+		if (transport !== undefined && !transportReady) await firstLane;
+		let outcome: DesktopRemoteRecoveryResult | undefined;
+		if (reconnecting !== undefined) outcome = await reconnecting.result;
+		else if (!attached()) {
+			// The same rules as a document that holds an endpoint: a held
+			// failure answers, unless this is a Retry it does not hold against;
+			// otherwise this document needs a lane, and an attempt makes one.
+			const held =
+				reconnectRetry === undefined || !manual
+					? heldFailureFor(reason)
+					: undefined;
+			if (transport === undefined && held !== undefined)
+				return { outcome: held };
+			if (transport === undefined || transportReady)
+				outcome = await recoverConnection(reason);
+		}
+		if (connectionClosed || document !== documentEpoch)
+			return { outcome: 'retired' };
+		if (attached()) return { outcome: 'ready', generation };
+		if (outcome !== undefined && outcome.outcome !== 'ready') return outcome;
+		if (transport === undefined && lastFailure !== undefined)
+			return { outcome: lastFailure };
+		return { outcome: 'pending' };
+	}
+
+	/** The failure that answers a request for `reason` without an attempt. A
+	 * window-limit refusal holds until the user retries or reloads: a window
+	 * may have closed since, and each of those actions makes one attempt. A
+	 * reload uses up its release, which a new document's readiness restores. */
+	function heldFailureFor(
+		reason: RemoteLaneReplacement,
+	): DesktopRemoteRecoveryFailure | undefined {
+		if (lastFailure !== 'window-limit') return lastFailure;
+		if (reason === 'manual-retry') return undefined;
+		if (reason === 'document-reload' && !reloadReleasedHold) {
+			reloadReleasedHold = true;
+			return undefined;
+		}
+		return lastFailure;
+	}
+
 	function recoverConnection(
 		reason: RemoteLaneReplacement,
 	): Promise<DesktopRemoteRecoveryResult> {
@@ -491,8 +560,9 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 			return Promise.resolve({ outcome: 'retired' });
 		}
 		if (reconnecting !== undefined) return reconnecting.result;
-		if (lastFailure !== undefined && reconnectRetry === undefined)
-			return Promise.resolve({ outcome: lastFailure });
+		const held =
+			reconnectRetry === undefined ? heldFailureFor(reason) : undefined;
+		if (held !== undefined) return Promise.resolve({ outcome: held });
 
 		clearTimeout(reconnectRetry);
 		reconnectRetry = undefined;
@@ -591,7 +661,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	}
 
 	const initial = options.transport;
-	void Promise.resolve()
+	firstLane = Promise.resolve()
 		.then(() => initial.open())
 		.then(() => {
 			if (transport !== initial) return;
@@ -606,7 +676,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 				'remote-transport',
 				boundedMessage(error),
 			);
-			void recoverConnection('transport-failed');
+			return recoverConnection('transport-failed');
 		});
 	return closeConnection;
 }
