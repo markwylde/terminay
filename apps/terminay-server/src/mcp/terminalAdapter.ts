@@ -25,6 +25,7 @@ import {
 	type WorkspaceRepository as WorkspaceRepositoryType,
 } from '@terminay/server-core';
 import {
+	CONTROL_MAX_WAIT_SECONDS,
 	ControlEndpointError,
 	type ControlRequestContext,
 } from './controlEndpoint.js';
@@ -107,7 +108,7 @@ const GLOBAL_WAIT_TIMERS: NonNullable<
 	clearTimeout: (handle) =>
 		clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
-const DEFAULT_MAX_WAIT_SECONDS = 15 * 60;
+const DEFAULT_MAX_WAIT_SECONDS = CONTROL_MAX_WAIT_SECONDS;
 
 /**
  * Bind MCP operations to the server-owned terminal and activity authorities.

@@ -16,6 +16,7 @@ import {
 	CONTROL_MAX_LARGE_FRAME_BYTES,
 	CONTROL_MAX_LARGE_RESPONSE_BYTES,
 	CONTROL_MAX_RESPONSE_BYTES,
+	CONTROL_MAX_WAIT_SECONDS,
 	CONTROL_PROTOCOL_VERSION,
 	type ControlError,
 	type ControlErrorCode,
@@ -62,7 +63,7 @@ const MAX_TEXT_BYTES = 64 * 1024;
 const MAX_TERMINAL_REF_CHARS = 256;
 const MAX_NAME_CHARS = 256;
 const MAX_CWD_CHARS = 4096;
-const MAX_WAIT_SECONDS = 60 * 60;
+const MAX_WAIT_SECONDS = CONTROL_MAX_WAIT_SECONDS;
 const MAX_IN_FLIGHT = 8;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const CONTROL_ERROR_CODES: ReadonlySet<ControlErrorCode> = new Set([
@@ -521,7 +522,8 @@ function registerTools(
 	server.registerTool(
 		'wait_for_idle',
 		{
-			description: 'Wait for canonical terminal inactivity.',
+			description:
+				`Wait for \`seconds\` of canonical terminal inactivity. The wait is bounded by \`timeout\` seconds, or ${MAX_WAIT_SECONDS} without one; when the bound elapses first it returns idle: false with timedOut: true rather than an error.`,
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 			inputSchema: {
 				terminal,
@@ -535,7 +537,7 @@ function registerTools(
 		'wait_for_command',
 		{
 			description:
-				'Wait for the next observed structured command completion. Check get_mcp_capabilities before use: some adapters cannot observe command completion. This tool does not correlate a completion with a run_command command_id.',
+				`Wait for the next observed structured command completion. Check get_mcp_capabilities before use: some adapters cannot observe command completion. This tool does not correlate a completion with a run_command command_id. The wait is bounded by \`timeout\` seconds, or ${MAX_WAIT_SECONDS} without one; when the bound elapses first it returns completed: false with timedOut: true rather than an error.`,
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 			inputSchema: { terminal, timeout },
 		},
@@ -544,7 +546,8 @@ function registerTools(
 	server.registerTool(
 		'wait_for_attention',
 		{
-			description: 'Wait for canonical terminal attention.',
+			description:
+				`Wait for canonical terminal attention. The wait is bounded by \`timeout\` seconds, or ${MAX_WAIT_SECONDS} without one; when the bound elapses first it returns attention: false with timedOut: true rather than an error.`,
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 			inputSchema: { terminal, timeout },
 		},
