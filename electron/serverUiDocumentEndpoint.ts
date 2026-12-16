@@ -18,11 +18,13 @@ import type { DesktopBundleLaunch } from '../apps/terminay-desktop/src/main/serv
 
 import {
 	DESKTOP_REMOTE_SETUP_TIMEOUT_MS,
+	DESKTOP_REMOTE_UNCLAIMED,
 	RECOVER_REMOTE_ENDPOINT,
 	REMOTE_ENDPOINT_RECEIVED,
 	REMOTE_RESUME,
 	type DesktopRemoteRecoveryFailure,
 	type DesktopRemoteRecoveryResult,
+	type DesktopRemoteUnclaimedResult,
 } from './desktopRemoteRecoveryContract';
 
 type Diagnostic = (resource: string, message: string) => void;
@@ -33,7 +35,7 @@ type RemoteEndpoint = {
 		event: Electron.IpcMainInvokeEvent,
 		generation: unknown,
 		manual: unknown,
-	): Promise<DesktopRemoteRecoveryResult>;
+	): Promise<DesktopRemoteUnclaimedResult>;
 	acknowledge(event: Electron.IpcMainEvent, generation: unknown): void;
 	resume(): void;
 	setTestStall(active: boolean, onResume: boolean): void;
@@ -380,12 +382,19 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		awaitingReceipt = undefined;
 		documentFirstGeneration = generation + 1;
 		lifecycle.releaseDocument();
-		if (generation > 0) void recoverConnection('document-reload');
+		if (generation > 0 || lastFailure !== undefined)
+			void recoverConnection('document-reload');
 	};
 	const endpoint: RemoteEndpoint = {
 		close: closeConnection,
 		acknowledge: onReceived,
 		async recover(event, requested, manual) {
+			if (
+				requested === DESKTOP_REMOTE_UNCLAIMED &&
+				typeof manual === 'boolean' &&
+				isBoundDocument(event)
+			)
+				return recoverUnclaimed(manual);
 			if (
 				!isBoundDocument(event) ||
 				typeof manual !== 'boolean' ||
@@ -482,6 +491,33 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 			void recoverConnection('transport-failed');
 		}
 	};
+
+	/** A document with no endpoint yet asks what became of its connection. It
+	 * learns a held refusal instead of waiting out the setup deadline, and its
+	 * Retry can make the attempt a reload made before it. */
+	async function recoverUnclaimed(
+		manual: boolean,
+	): Promise<DesktopRemoteUnclaimedResult> {
+		const reason = manual ? 'manual-retry' : 'workspace-recovery';
+		const document = documentEpoch;
+		const failed = () =>
+			transport === undefined &&
+			reconnecting === undefined &&
+			reconnectRetry === undefined &&
+			lastFailure !== undefined;
+		if (reconnecting !== undefined) await reconnecting.result;
+		else if (failed()) {
+			const held = heldFailureFor(reason);
+			if (held !== undefined) return { outcome: held };
+			await recoverConnection(reason);
+		}
+		if (connectionClosed || document !== documentEpoch)
+			return { outcome: 'retired' };
+		if (transportReady && attachedForDocument)
+			return { outcome: 'ready', generation };
+		if (failed() && lastFailure !== undefined) return { outcome: lastFailure };
+		return { outcome: 'pending' };
+	}
 
 	/** The failure that answers a request for `reason` without an attempt. A
 	 * window-limit refusal holds until the user retries or reloads: a window

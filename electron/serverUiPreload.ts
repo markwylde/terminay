@@ -17,11 +17,12 @@ import {
 	DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
 	DESKTOP_PAIRING_REQUIRED,
 	DESKTOP_REMOTE_SETUP_TIMEOUT_MS,
+	DESKTOP_REMOTE_UNCLAIMED,
 	RECOVER_REMOTE_ENDPOINT,
 	REMOTE_ENDPOINT_RECEIVED,
 	REMOTE_RESUME,
 	type DesktopRemoteRecoveryFailure,
-	type DesktopRemoteRecoveryResult,
+	type DesktopRemoteUnclaimedResult,
 } from './desktopRemoteRecoveryContract';
 
 const GET_CONTEXT = 'server-ui-host:get-context';
@@ -245,12 +246,12 @@ function remoteRecoveryError(outcome: DesktopRemoteRecoveryFailure): Error {
 async function askForRemoteRecovery(
 	generation: number,
 	manual: boolean,
-): Promise<DesktopRemoteRecoveryResult> {
+): Promise<DesktopRemoteUnclaimedResult> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	try {
 		return await Promise.race([
 			ipcRenderer.invoke(RECOVER_REMOTE_ENDPOINT, generation, manual),
-			new Promise<DesktopRemoteRecoveryResult>((resolve) => {
+			new Promise<DesktopRemoteUnclaimedResult>((resolve) => {
 				timer = setTimeout(
 					() => resolve({ outcome: 'timeout' }),
 					DESKTOP_REMOTE_SETUP_TIMEOUT_MS + DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
@@ -423,6 +424,8 @@ const bytes: ServerUiByteBridge = Object.freeze({
 			remoteRecovery = claimed;
 			try {
 				const result = await askForRemoteRecovery(claimed, manual);
+				if (result.outcome === 'pending')
+					throw remoteRecoveryError('endpoint-unavailable');
 				if (result.outcome !== 'ready')
 					throw remoteRecoveryError(result.outcome);
 				await waitForRemotePort(
@@ -433,7 +436,21 @@ const bytes: ServerUiByteBridge = Object.freeze({
 				remoteRecovery = undefined;
 			}
 		} else {
-			await waitForRemotePort(1, DESKTOP_REMOTE_SETUP_TIMEOUT_MS);
+			// No endpoint yet. Main knows whether one is coming: after a reload
+			// it may already hold a refusal, and Retry here makes the attempt.
+			// A window main has not bound yet just waits, as it always has.
+			const result = await askForRemoteRecovery(
+				DESKTOP_REMOTE_UNCLAIMED,
+				manual,
+			);
+			if (result.outcome === 'ready')
+				await waitForRemotePort(
+					result.generation,
+					DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
+				);
+			else if (result.outcome === 'pending' || result.outcome === 'retired')
+				await waitForRemotePort(1, DESKTOP_REMOTE_SETUP_TIMEOUT_MS);
+			else throw remoteRecoveryError(result.outcome);
 		}
 		const port = bytePort!;
 		remoteClaim = remoteGeneration;

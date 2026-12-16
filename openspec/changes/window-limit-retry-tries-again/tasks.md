@@ -10,5 +10,7 @@
 
 ## 3. Spec sync and checks
 
+- [x] 2.4 Let a document with no endpoint ask main with generation `0`: main answers a held refusal, makes a Retry's attempt, or says `pending`; the preload waits only on `pending` or `retired`. Verify with tests in `scripts/remote-endpoint-reconnect-retry.test.mjs` (reload while still full, first load waits) and `scripts/remote-preload-unclaimed-recovery.test.mjs`, each failing on the unchanged code.
+
 - [x] 3.1 Sync the delta into `openspec/specs/connections-and-client-hosts/spec.md`. Verify with `openspec validate --all` reporting no new failures and `node scripts/spec-coverage.mjs` passing.
-- [ ] 3.2 Run `node --test --test-force-exit --test-timeout=120000 scripts/remote-endpoint-reconnect-retry.test.mjs`, `npm run lint`, and `npx tsc --noEmit -p tsconfig.json`. Verify all pass.
+- [x] 3.2 Run `node --test --test-force-exit --test-timeout=120000 scripts/remote-endpoint-reconnect-retry.test.mjs scripts/remote-preload-unclaimed-recovery.test.mjs`, `npm run lint`, and `npx tsc --noEmit -p tsconfig.json` after building workspace packages. Verify all pass.

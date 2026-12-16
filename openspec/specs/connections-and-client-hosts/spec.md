@@ -260,7 +260,7 @@ Desktop SHALL answer each accepted attach request with its own channel, delivere
 
 ### Requirement: Retry after a window-limit refusal tries again
 
-When a server refuses a Desktop window's reconnect because the device already has as many windows connected as it allows, **Retry connection** in that window and a reload of that window's document SHALL each make one fresh connection attempt. Requests the workspace makes on its own SHALL NOT make one: they SHALL be answered with the refusal.
+When a server refuses a Desktop window's reconnect because the device already has as many windows connected as it allows, **Retry connection** in that window and a reload of that window's document SHALL each make one fresh connection attempt. Requests the workspace makes on its own SHALL NOT make one: they SHALL be answered with the refusal, including in a reloaded document that has not yet been given a connection.
 
 #### Scenario: Retry after another window closes
 
@@ -281,6 +281,11 @@ When a server refuses a Desktop window's reconnect because the device already ha
 
 - **WHEN** a window holds a too-many-windows refusal, another window on that server closes, and the window is reloaded
 - **THEN** Desktop makes one fresh attempt and the reloaded window reconnects
+
+#### Scenario: Reload while the server is still full
+
+- **WHEN** a window holds a too-many-windows refusal and is reloaded while the server still has no free window
+- **THEN** Desktop makes one fresh attempt, the reloaded window shows "Too many windows connected to this server" without waiting out the connection deadline, and pressing Retry there after another window closes makes one fresh attempt and reconnects
 
 ### Requirement: Connection window loading state and startup phase line
 

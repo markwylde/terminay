@@ -28,9 +28,15 @@ Alternative considered: clear `lastFailure` when another window on the same serv
 
 Alternative considered: arm the backoff timer for `window-limit`. That retries without the user and contradicts the window limit's own rule.
 
-**Boundary.** The change stays inside Desktop main's per-window binding (ADR-0047): it does not cross the preload/renderer boundary, does not change which document may ask for recovery (`isBoundDocument` and the generation checks are untouched), and admits nothing the server would not admit. The server still enforces the limit.
+**A document with no endpoint asks main instead of only waiting.** After a reload whose attempt is refused, the new document has never been handed an endpoint, so the preload had no generation to recover and only waited up to 90 seconds for a port, then reported that Desktop did not receive the connection; its Retry took the same wait and never reached main. The preload now asks main with the reserved generation `0` (`DESKTOP_REMOTE_UNCLAIMED`). Main answers from `recoverUnclaimed(manual)`: it joins an attempt in flight; a held failure answers directly unless `heldFailureFor('manual-retry')` releases it, in which case the Retry makes the attempt; an attached endpoint answers `ready` with its generation; anything else, including a retryable failure whose backoff timer is armed, answers `pending`, and the preload waits for the port exactly as before. The preload also waits on `retired`, which main answers when it has not bound the window yet, so the first load is unchanged. Generation `0` is never a real generation, so the claimed path's range check is untouched.
+
+Alternative considered: main pushes the refusal to the new document over a new IPC message. That adds a second channel the preload must order against the port handoff, and still leaves Retry without a way to reach main. One request answers both.
+
+A reload of a window that failed before its first handoff (`generation` still `0`) now also makes an attempt when a failure is held, rather than skipping recovery.
+
+**Boundary.** The change stays inside Desktop main's per-window binding (ADR-0047) and the existing preload IPC. Only the bound main frame can ask (`isBoundDocument` gates generation `0` too), the answer carries only an outcome and a generation, and nothing the server would not admit is admitted. The server still enforces the limit.
 
 ## Risks / Trade-offs
 
 - [A user can press Retry repeatedly against a full server] → Each press is one attempt, concurrent requests join the in-flight attempt, and the server refuses cheaply. No automatic loop is added.
-- [Reloading while the server is still full] → The reload's fresh attempt is refused again, but the reloaded document has no endpoint yet, so the preload waits for one until its setup deadline and then reports that Desktop did not receive the connection, rather than the window-limit message. This is how every reload after a refusal behaves today; this change does not make it worse. Surfacing the refusal to a document that has no endpoint needs a new main-to-preload message and is left to a follow-up.
+- [The first load now makes one extra request before waiting] → It is answered at once with `pending` or `retired` and the preload waits as before; nothing is replaced and no attempt is made.

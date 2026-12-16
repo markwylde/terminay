@@ -627,13 +627,121 @@ test('reloading a window refused for the window limit tries the server again', a
 		sender.emit('did-start-loading');
 		sender.mainFrameLoading = false;
 		ipcMain.emit('server-ui-host:document-ready', { sender });
+		let pause;
 		await Promise.race([
 			server.attempts.reach(2),
-			new Promise((resolveWait) => setTimeout(resolveWait, 1_000)),
+			new Promise((resolveWait) => {
+				pause = setTimeout(resolveWait, 1_000);
+			}),
 		]);
+		clearTimeout(pause);
 		assert.equal(server.attempts.entries.length, 2);
 		await replacement.reading;
 		assert.equal(endpoints.entries.length, 2);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// @covers connections-and-client-hosts: Retry after a window-limit refusal tries again
+// The window is reloaded while the server is still full. The reloaded document
+// has no endpoint yet: asking main tells it about the refusal at once, and its
+// Retry, once another window has closed, makes the attempt.
+test('a window reloaded while the server is still full learns the refusal and can Retry', async () => {
+	const endpoints = observed();
+	const metadata = [];
+	const sender = documentSender(16, endpoints, metadata);
+	const replacement = lane();
+	const server = windowLimitedReconnect(replacement);
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-10',
+		},
+		transport: lane(),
+		reconnect: server.reconnect,
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		await endpoints.reach(1);
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, false),
+			{ outcome: 'window-limit' },
+		);
+
+		sender.mainFrameLoading = true;
+		sender.emit('did-start-loading');
+		sender.mainFrameLoading = false;
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		// The reload's own attempt is refused too.
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'window-limit',
+		});
+		assert.equal(server.attempts.entries.length, 2);
+		// An old generation is still not this document's to recover.
+		assert.deepEqual(
+			await requestRecovery(sender, metadata[0].generation, true),
+			{ outcome: 'retired' },
+		);
+
+		server.free();
+		const result = await requestRecovery(sender, 0, true);
+		assert.deepEqual(result, {
+			outcome: 'ready',
+			generation: metadata[0].generation + 1,
+		});
+		assert.equal(server.attempts.entries.length, 3);
+		assert.equal(endpoints.entries.length, 2);
+		assert.equal(metadata[1].generation, result.generation);
+	} finally {
+		unbind();
+		for (const endpoint of endpoints.entries) endpoint.close();
+	}
+});
+
+// A document asking before its first endpoint is handed over is told to wait
+// for it, and nothing is replaced.
+test('a document with no endpoint yet waits for the first one', async () => {
+	const endpoints = observed();
+	const sender = documentSender(17, endpoints);
+	let open;
+	const opening = new Promise((resolveOpen) => {
+		open = resolveOpen;
+	});
+	const first = lane();
+	first.open = () => opening;
+	let attempts = 0;
+	const unbind = bindRemoteServerUiDocumentEndpoint({
+		sender,
+		launch: {
+			context: { serverId: 'remote' },
+			byteEndpointHandle: 'endpoint-11',
+		},
+		transport: first,
+		reconnect: async () => {
+			attempts += 1;
+			return lane();
+		},
+	});
+	try {
+		ipcMain.emit('server-ui-host:document-ready', { sender });
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'pending',
+		});
+		open();
+		await endpoints.reach(1);
+		assert.deepEqual(await requestRecovery(sender, 0, false), {
+			outcome: 'ready',
+			generation: 1,
+		});
+		assert.equal(attempts, 0);
+		assert.equal(endpoints.entries.length, 1);
 	} finally {
 		unbind();
 		for (const endpoint of endpoints.entries) endpoint.close();
