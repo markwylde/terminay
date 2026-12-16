@@ -387,3 +387,98 @@ function collectResponses(socket) {
   })
   return { next: () => queued.length > 0 ? Promise.resolve(queued.shift()) : new Promise((resolve) => waiters.push(resolve)) }
 }
+
+// @covers mcp-server: Bounded waits
+test("a wait longer than the ordinary request deadline is not cut off by it (#1059)", async () => {
+  const clock = manualClock()
+  const releases = new Map()
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: (request, { signal }) => new Promise((resolve) => {
+    releases.set(request.id, () => resolve({ ok: true, result: { waited: request.op } }))
+    signal.addEventListener("abort", () => resolve({ ok: false, error: { code: "cancelled", message: "aborted" } }), { once: true })
+  }) }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    const waits = [
+      ["wait_for_idle", { seconds: 180 }],
+      ["wait_for_command", { timeout: 600 }],
+      ["wait_for_attention", { timeout: 600 }],
+    ]
+    for (const [op, params] of waits)
+      socket.write(encodeControlMessage({ id: op, token: lease.token, version: CONTROL_PROTOCOL_VERSION, op, params }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Well past the ordinary 120 s deadline, short of the waits' own bound.
+    clock.advance(180_000)
+    for (const [op] of waits) releases.get(op)?.()
+    const seen = new Map()
+    for (let index = 0; index < waits.length; index += 1) {
+      const response = await responses.next()
+      seen.set(response.id, response)
+    }
+    for (const [op] of waits) {
+      const response = seen.get(op)
+      assert.equal(response.ok, true, `${op}: ${JSON.stringify(response)}`)
+      assert.deepEqual(response.result, { waited: op })
+    }
+    socket.destroy()
+  })
+})
+
+// @covers mcp-server: Bounded waits
+test("a wait whose adapter never answers ends with timeout at its bound plus the ordinary deadline", async () => {
+  const clock = manualClock()
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: (_request, { signal }) => new Promise((resolve) => {
+    signal.addEventListener("abort", () => resolve({ ok: false, error: { code: "cancelled", message: "aborted" } }), { once: true })
+  }) }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    socket.write(encodeControlMessage({ id: "bounded", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_attention", params: { timeout: 5 } }))
+    socket.write(encodeControlMessage({ id: "unbounded", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 30 } }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    clock.advance(5_000 + 120_000 - 1)
+    clock.advance(1)
+    const bounded = await responses.next()
+    assert.equal(bounded.id, "bounded")
+    assert.equal(bounded.error.code, "timeout")
+    // Without a timeout, the maximum wait of 900 s bounds it.
+    clock.advance(900_000 - 5_000 - 1)
+    clock.advance(1)
+    const unbounded = await responses.next()
+    assert.equal(unbounded.id, "unbounded")
+    assert.equal(unbounded.error.code, "timeout")
+    socket.destroy()
+  })
+})
+
+// @covers mcp-server: Bounded waits
+test("a wait approved after a held deadline keeps its own deadline, not the ordinary one", async () => {
+  const clock = manualClock()
+  let approve
+  let release
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: async (request, { signal, holdDeadline }) => {
+    // As the permission gate does while a user decides.
+    const resume = holdDeadline()
+    await new Promise((resolve) => { approve = resolve })
+    resume()
+    return await new Promise((resolve) => {
+      release = () => resolve({ ok: true, result: { waited: request.op } })
+      signal.addEventListener("abort", () => resolve({ ok: false, error: { code: "cancelled", message: "aborted" } }), { once: true })
+    })
+  } }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    socket.write(encodeControlMessage({ id: "held", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 200, timeout: 300 } }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    clock.advance(600_000)
+    approve()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    // Past the ordinary deadline after resuming, within the wait's own.
+    clock.advance(200_000)
+    release()
+    const response = await responses.next()
+    assert.equal(response.ok, true, JSON.stringify(response))
+    socket.destroy()
+  })
+})

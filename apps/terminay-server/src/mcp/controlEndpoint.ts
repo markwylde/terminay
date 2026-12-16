@@ -34,6 +34,43 @@ export const CONTROL_MAX_LARGE_RESPONSE_BYTES = 1536 * 1024;
 export const CONTROL_MAX_IN_FLIGHT_PER_CONNECTION = 8;
 export const CONTROL_MAX_IN_FLIGHT_TOTAL = 64;
 export const CONTROL_REQUEST_TIMEOUT_MS = 120_000;
+/**
+ * The longest any wait tool waits, in seconds. The MCP tool schema, the
+ * dispatcher, the terminal adapters and this endpoint all apply it.
+ */
+export const CONTROL_MAX_WAIT_SECONDS = 15 * 60;
+/** Operations that wait on terminal state for a caller-chosen bound. */
+export const CONTROL_WAIT_OPERATIONS: ReadonlySet<string> = new Set([
+	'wait_for_idle',
+	'wait_for_command',
+	'wait_for_attention',
+]);
+
+/**
+ * How long a request may stay in flight. A wait is bounded by its own
+ * `timeout` (or, without one, the maximum wait) and answers with its
+ * not-reached result when that elapses, so its deadline is that bound plus
+ * the ordinary deadline as a backstop. A `timeout` the dispatcher will reject
+ * at once, and every other operation, get the ordinary deadline.
+ */
+export function controlRequestDeadlineMs(
+	op: string,
+	params: Record<string, unknown>,
+	requestTimeoutMs: number,
+): number {
+	if (!CONTROL_WAIT_OPERATIONS.has(op)) return requestTimeoutMs;
+	const timeout = params.timeout;
+	if (timeout === undefined)
+		return CONTROL_MAX_WAIT_SECONDS * 1000 + requestTimeoutMs;
+	if (
+		typeof timeout !== 'number' ||
+		!Number.isFinite(timeout) ||
+		timeout <= 0 ||
+		timeout > CONTROL_MAX_WAIT_SECONDS
+	)
+		return requestTimeoutMs;
+	return Math.ceil(timeout * 1000) + requestTimeoutMs;
+}
 
 export const CONTROL_SOCKET_ENV = 'TERMINAY_CONTROL_SOCKET';
 export const CONTROL_TOKEN_ENV = 'TERMINAY_CONTROL_TOKEN';
@@ -1597,9 +1634,14 @@ export function createControlEndpoint(
 		inFlight.set(request.id, controller);
 		allControllers.set(controller, hashToken(request.token).toString('hex'));
 		if (counted) totalInFlight += 1;
+		const deadlineMs = controlRequestDeadlineMs(
+			request.op,
+			request.params,
+			requestTimeoutMs,
+		);
 		let timeout: unknown = timers.setTimeout(
 			() => controller.abort('timeout'),
-			requestTimeoutMs,
+			deadlineMs,
 		);
 		const holdDeadline = (): (() => void) => {
 			if (timeout !== undefined) timers.clearTimeout(timeout);
@@ -1610,7 +1652,7 @@ export function createControlEndpoint(
 				resumed = true;
 				timeout = timers.setTimeout(
 					() => controller.abort('timeout'),
-					requestTimeoutMs,
+					deadlineMs,
 				);
 			};
 		};

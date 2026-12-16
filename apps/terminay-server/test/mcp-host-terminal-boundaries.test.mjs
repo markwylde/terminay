@@ -417,3 +417,130 @@ test('a reference that only resembles a terminal in scope is not served', async 
 		},
 	);
 });
+
+// @covers mcp-server: Bounded waits
+test('wait_for_idle on a busy terminal returns idle: false once its timeout elapses (#1059)', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['busy', 'project-a', 'Busy'],
+		],
+		async ({ call, processes }) => {
+			// The terminal keeps printing, so 30 s of quiet never comes.
+			const chatter = setInterval(() => processes.busy.emitData('tick\n'), 20);
+			try {
+				const started = Date.now();
+				const pending = call('wait_for_idle', {
+					terminal: 'busy',
+					seconds: 30,
+					timeout: 0.2,
+				});
+				const unanswered = Symbol('unanswered');
+				const response = await Promise.race([
+					pending,
+					new Promise((resolve) => setTimeout(resolve, 3_000, unanswered)),
+				]);
+				assert.notEqual(
+					response,
+					unanswered,
+					'wait_for_idle was still blocked 3 s after its 0.2 s timeout',
+				);
+				assert.equal(response.ok, true, JSON.stringify(response));
+				assert.equal(response.result.terminal, 'busy');
+				assert.equal(response.result.idle, false);
+				assert.equal(response.result.timedOut, true);
+				assert.ok(Date.now() - started >= 150, 'it waited for its timeout');
+			} finally {
+				clearInterval(chatter);
+			}
+		},
+	);
+});
+
+// @covers mcp-server: Bounded waits
+test('wait_for_idle on a quiet terminal returns idle: true before its timeout', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['quiet', 'project-a', 'Quiet'],
+		],
+		async ({ call }) => {
+			const response = await call('wait_for_idle', {
+				terminal: 'quiet',
+				seconds: 0.05,
+				timeout: 5,
+			});
+			assert.equal(response.ok, true, JSON.stringify(response));
+			assert.deepEqual(response.result, {
+				terminal: 'quiet',
+				idle: true,
+				timedOut: false,
+			});
+		},
+	);
+});
+
+// @covers mcp-server: Bounded waits
+test('wait_for_idle with seconds equal to its timeout is idle on a quiet terminal', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['quiet', 'project-a', 'Quiet'],
+		],
+		async ({ call }) => {
+			for (let attempt = 0; attempt < 5; attempt += 1) {
+				const response = await call('wait_for_idle', {
+					terminal: 'quiet',
+					seconds: 0.05,
+					timeout: 0.05,
+				});
+				assert.equal(response.ok, true, JSON.stringify(response));
+				assert.equal(response.result.idle, true, `attempt ${attempt}`);
+				assert.equal(response.result.timedOut, false);
+			}
+		},
+	);
+});
+
+// @covers mcp-server: Bounded waits
+test('cancelling a pending wait_for_idle ends its inactivity wait instead of timing out', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['busy', 'project-a', 'Busy'],
+		],
+		async ({ server, env }) => {
+			const service = server.composition.terminal;
+			const original = service.waitForInactivity.bind(service);
+			let innerSignal;
+			const settled = [];
+			service.waitForInactivity = (session, ms, options) => {
+				innerSignal = options.signal;
+				return original(session, ms, options).then(
+					() => settled.push('resolved'),
+					(error) => {
+						settled.push('rejected');
+						throw error;
+					},
+				);
+			};
+			const socket = connect(env.TERMINAY_CONTROL_SOCKET);
+			await new Promise((resolve, reject) => {
+				socket.once('connect', resolve);
+				socket.once('error', reject);
+			});
+			socket.write(
+				`${JSON.stringify({ id: 'w', token: env.TERMINAY_CONTROL_TOKEN, version: 1, op: 'wait_for_idle', params: { terminal: 'busy', seconds: 30, timeout: 60 } })}\n`,
+			);
+			for (let i = 0; i < 100 && innerSignal === undefined; i += 1)
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			assert.ok(innerSignal, 'the inactivity wait started');
+			assert.equal(innerSignal.aborted, false);
+			socket.destroy();
+			for (let i = 0; i < 100 && settled.length === 0; i += 1)
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			assert.equal(innerSignal.aborted, true);
+			assert.deepEqual(settled, ['rejected']);
+		},
+	);
+});
