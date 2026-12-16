@@ -737,23 +737,18 @@ export class ForgeService {
 			.find((candidate) => candidate.projectId === projectId);
 		if (project === undefined) return [];
 		const claims = new Map<string, ForgeProjectClaim>();
-		const answered: Array<[string, ForgeRemote]> = [];
 		for (const entry of this.entries()) {
 			const sourceId = entry.contribution.id;
 			const settings = await this.settingsFor(entry.extensionId);
 			for (const remote of project.context.remotes) {
+				// While a failed claim waits to be asked again, it counts as
+				// unclaimed: a client never waits on a forge that did not answer.
+				if (this.claimRetries.has(claimKey(sourceId, remote))) continue;
 				const claim = await this.claimOf(sourceId, remote).catch(() => {
 					this.retryClaimLater(sourceId, remote);
 					return null;
 				});
 				if (claim === null) continue;
-				// Answered before its retry: other clients learn of it too.
-				const pending = this.claimRetries.get(claimKey(sourceId, remote));
-				if (pending !== undefined) {
-					clearTimeout(pending.timer);
-					this.claimRetries.delete(claimKey(sourceId, remote));
-					answered.push([sourceId, remote]);
-				}
 				const key = `${sourceId}\u0000${repositoryKey(claim)}`;
 				const existing = claims.get(key);
 				claims.set(key, {
@@ -767,8 +762,6 @@ export class ForgeService {
 				});
 			}
 		}
-		for (const [sourceId, remote] of answered)
-			this.claimAnswered(sourceId, remote);
 		return [...claims.values()];
 	}
 

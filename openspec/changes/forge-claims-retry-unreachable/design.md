@@ -74,9 +74,11 @@ an extension can still only answer or fail. No new data crosses to clients.
    source's `accountCache`, because the extension learns sign-in origins
    through `claim` and may have listed none while the forge was down. It then
    emits `{ reason: 'projects', projectId }` for every open project with that
-   remote. When a client's own `claims` request gets the repository first, the
-   pending retry is cancelled and the same change is emitted, so other clients
-   learn of it too.
+   remote. While a retry waits, `projectClaims` skips that remote instead of
+   asking inline. Otherwise every client request after the probe's
+   one-minute memory would wait up to the probe's 10-second timeout, per source,
+   on a host that never answers (an SSH alias, a firewalled host). Only the
+   retry asks, off the request path.
    *Alternative:* retry indefinitely at ten minutes. Rejected: it is a poll
    under ADR-0028 and would keep probing a plain SSH host forever.
    *Alternative:* expire failed claims and rely on clients asking. Rejected:

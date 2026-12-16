@@ -15,8 +15,8 @@ with a repository until the source's state is dropped.
 
 #### Scenario: A claim that failed
 
-- **WHEN** a source's claim for a project's remote fails and a client then asks
-  for that project's claims
+- **WHEN** a source's claim for a project's remote fails and, after the service
+  has stopped asking again on its own, a client asks for that project's claims
 - **THEN** the source is asked about that remote again
 
 ### Requirement: Unanswered claims are asked again
@@ -25,7 +25,9 @@ When a claim for a remote of an open project fails, the forge service SHALL ask
 it again without waiting for a client: after one minute, then after twice the
 previous delay up to ten minutes, for at most six asks. It SHALL stop once the
 claim answers, the remote no longer belongs to an open project, the source is
-no longer registered, or the service stops. When the claim answers with a
+no longer registered, or the service stops. While it waits to ask again, a
+client's request SHALL treat the remote as unclaimed without asking the source.
+When the claim answers with a
 repository, the service SHALL drop the source's cached accounts and tell
 clients that each project with that remote changed. A claim that later fails
 when a client asks starts the asks again.
@@ -42,6 +44,12 @@ when a client asks starts the asks again.
 - **WHEN** a claim keeps failing
 - **THEN** the service asks again after 1, 2, 4, 8, 10 and 10 minutes, and
   then not again until a client asks
+
+#### Scenario: Client asks while the forge is unreachable
+
+- **WHEN** a client asks for a project's claims while a failed claim for its
+  remote waits to be asked again
+- **THEN** the answer leaves that remote unclaimed and the source is not asked
 
 #### Scenario: Retried claim answers nothing
 
