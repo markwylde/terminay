@@ -17,6 +17,7 @@ import {
 } from 'node:fs'
 import { open, readdir } from 'node:fs/promises'
 import path from 'node:path'
+import { createRampSchedule, type RampSchedule } from '../../packages/server-core/src/activity/rampSchedule.ts'
 import { isStateReadError, loadRebuildableStateSync, writeFileDurablySync } from '../../packages/server-core/src/durableFile.ts'
 import { defaultTerminalSettings, resolveTerminalTheme } from '../../src/terminalSettings'
 import type { TerminalSettings, TerminalThemeSettings } from '../../src/types/settings'
@@ -100,6 +101,15 @@ type ActiveRecording = {
   sessionId: string
   startedAt: string
   stream: WriteStream
+  /** Writes the sidecar behind the shared ramp, never once per event
+   * (ADR-0044, ADR-0210). Disposed when the recording ends. */
+  sidecar?: RampSchedule
+}
+
+function unrefTimer(callback: () => void, milliseconds: number): ReturnType<typeof setTimeout> {
+  const timer = setTimeout(callback, milliseconds)
+  timer.unref?.()
+  return timer
 }
 
 /** Resolves once a cast stream has closed and flushed. A stream that already
@@ -366,6 +376,9 @@ export class TerminalRecordingService {
       startedAt,
       stream,
     }
+    active.sidecar = createRampSchedule(() => {
+      if (this.activeRecordings.get(sessionId) === active && !active.errorMessage) this.writeMetadata(active)
+    }, { schedule: unrefTimer })
     stream.on('error', (error) => this.markFailed(active, error))
     this.activeRecordings.set(sessionId, active)
     this.recordingPathsById.set(recordingId, castPath)
@@ -433,6 +446,7 @@ export class TerminalRecordingService {
       if (remaining.length > 0) this.appendOutput(sessionId, remaining)
     }
     if (!active.errorMessage && exitCode !== null) this.appendEvent(active, 'x', String(exitCode))
+    active.sidecar?.dispose()
     const endedAtMs = Date.now()
     active.metadata = {
       ...active.metadata,
@@ -495,7 +509,10 @@ export class TerminalRecordingService {
             // A sidecar never authorizes a path outside a retained root.
           }
         }
-        items.push(this.toListItem(parsed, castPath))
+        // An active recording's sidecar trails behind the ramp; list it with
+        // the live metadata instead.
+        const live = this.liveMetadata(parsed.recordingId)
+        items.push(this.toListItem(live ?? parsed, castPath))
       }
       for (const castPath of files.filter((candidate) => candidate.endsWith('.cast'))) {
         let canonical: string
@@ -618,7 +635,8 @@ export class TerminalRecordingService {
     active.eventCount += 1
     active.metadata.bytesWritten = active.bytesWritten
     active.metadata.eventCount = active.eventCount
-    this.writeMetadata(active)
+    active.sidecar?.request()
+    if (active.errorMessage) return
     this.emitState(active)
   }
 
@@ -855,12 +873,20 @@ export class TerminalRecordingService {
     }
   }
 
+  private liveMetadata(recordingId: string): PersistedRecordingMetadata | null {
+    for (const active of this.activeRecordings.values()) {
+      if (active.recordingId === recordingId && !active.errorMessage) return active.metadata
+    }
+    return null
+  }
+
   private markFailed(active: ActiveRecording, error: unknown): void {
     const priorFailure = this.failedStates.get(active.sessionId)
     if (priorFailure?.recordingId === active.recordingId) return
     if (this.activeRecordings.get(active.sessionId) === active) {
       this.activeRecordings.delete(active.sessionId)
     }
+    active.sidecar?.dispose()
     active.errorMessage = sanitizeError(error)
     const endedAtMs = Date.now()
     active.metadata = {

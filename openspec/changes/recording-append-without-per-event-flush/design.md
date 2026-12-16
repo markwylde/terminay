@@ -1,0 +1,31 @@
+## Context
+
+`RecordingService.appendData` (`packages/server-core/src/recordingService/service.ts`) runs once per PTY event, synchronously, at the routed terminal-stream boundary. For each event it called `NodeRecordingStorage.append`, which did `authorizeCastPath` (two `existsSync`, two `realpathSync`), `openSync(cast, 'a')`, `writeFileSync`, `fsyncSync` and `closeSync`, then `persistMetadata`, which rewrote the sidecar through `writeFileDurablySync` (open, write, `fsync`, close, rename, directory `fsync`). Terminay Desktop's `TerminalRecordingService.appendEvent` (`electron/recording/service.ts`) already writes the cast through an asynchronous `WriteStream`, but rewrote the sidecar durably on every event too. ADR-0044 requires work on the output path to be proportional to the event's bytes and to route anything costlier through the shared ramp; ADR-0088 says writers that save on every output event have to batch. Neither held.
+
+## Goals / Non-Goals
+
+**Goals:**
+- No `fsync`, no cast open and no sidecar rewrite per recorded event, on the server and on Desktop.
+- Keep events in order as complete NDJSON records, and keep synchronous failure detection on the server: a failed write marks the recording failed and leaves the PTY running.
+- A finalized recording's cast is on stable storage, as before.
+
+**Non-Goals:**
+- Moving the server's cast write off the event loop (`fs.promises` or a `WriteStream`). That would make write failure asynchronous and let state be published before its bytes are written; a buffered `write(2)` into the page cache costs microseconds and is not the stall the issue describes.
+- Writing the ramped sidecar with the async `writeFileDurably`. An in-flight async replace could land after finalize's synchronous one and put a `recording` state back over the final sidecar. The ramp bounds the synchronous replace to one per interval (at most one a second, then slower under sustained output).
+- Recounting `eventCount` from the cast during restart recovery. The cast size is already recomputed; an event count up to one ramp interval behind after an OS crash is accepted.
+
+## Decisions
+
+1. **One open descriptor per active recording, no per-event flush.** `createRecording` writes and flushes the header and keeps its descriptor in a `Map` keyed by the entry's cast path. `append` writes each event with one `writeSync` loop to completion, so a record is never split. A descriptor is opened only when none is held (for an injected or recovered entry), and only then is the path authorized; writing to a held descriptor needs no path lookup, which also keeps ADR-0020's per-call path resolution off this path. A write error closes the descriptor and throws `storage_failed` with its cause (ADR-0150). Alternatives considered: keep the per-event `fsync` but drop the open and close, rejected because the `fsync` is the disk wait; re-authorize the path on every append, rejected because the write goes to the descriptor, not the path, so it adds cost and no protection.
+2. **`flushWriter` and `closeWriter`.** Both are optional on `RecordingStorage` so injected storages keep working. `flushWriter` `fsync`s the held descriptor; `closeWriter` `fsync`s and closes it. `finalize` calls `closeWriter` before computing the final size and writing the final sidecar, and a flush failure there marks the recording failed. `markFailed` calls `closeWriter` best-effort (after a write error the descriptor is already closed without a flush). `delete` drops any held descriptor. `close()` flushes and closes every descriptor still held. Alternative considered: flush only at `close()`, rejected because a recording stopped long before shutdown would stay unflushed.
+3. **The sidecar, and on the server the cast flush, go through the shared ramp.** Each active recording owns a `createRampSchedule` (`packages/server-core/src/activity/rampSchedule.ts`) with `unref`'d timers. On the server its run calls `flushWriter` and then writes the sidecar; on Desktop it writes the sidecar (Desktop's cast is a `WriteStream` flushed when it ends). Every recorded event, and on the server an input event that records nothing, requests a run. `finalize` and `markFailed` dispose the ramp before their own immediate write, so it never outlives its recording (ADR-0028 decision 6) and never writes over a final sidecar. Explicit metadata changes (`updateSessionMetadata`, a policy change on `start`) still write at once: they are user actions, not output events. The ramp keeps wall-clock time: it paces the disk, not the recording's timestamps. Alternatives considered: a fixed periodic timer, rejected by ADR-0028; a trailing-only debounce, rejected because the ramp is the one shared schedule and its leading run keeps the sidecar current for a terminal that prints a line now and then.
+4. **Reads show live metadata.** On the server `filteredEntries` and `resolveEntry` (behind `getRecording`, replay and the adapter's authorization) replace the stored metadata of an active recording with its in-memory metadata. Desktop's `listRecordings` does the same. Alternative considered: flush the sidecar before every read, rejected because it puts a durable write on the read path and still races the next event.
+
+Boundaries: a descriptor is opened only on a path `authorizeCastPath` has accepted, inside the configured roots, as before, and is never exposed. Nothing crosses the project/window or terminal-session boundary, and no path reaches a client.
+
+## Risks / Trade-offs
+
+- [An OS crash or power loss loses events written since the last flush] → Bounded by the ramp interval on the server; accepted and recorded in ADR-0210. A process crash loses nothing, because written bytes are already in the kernel. Restart recovery still marks the recording interrupted and keeps every complete event.
+- [The sidecar on disk lags by up to one ramp interval (20 s under sustained output)] → Reads overlay live metadata; restart recovery takes the size from the cast.
+- [`finalize` and the ramp run still `fsync` synchronously] → Once per ramp interval and once at the end, not per event; the ramp's flush also keeps the data left for the final flush to one interval's worth.
+- [One descriptor per active recording] → Bounded by the number of recorded terminals; closed on every end path, including a write failure and shutdown.

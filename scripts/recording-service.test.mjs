@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { once } from 'node:events'
+import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -656,3 +657,41 @@ test('a terminal the quit ends is finalized interrupted (#771)', async () => {
     await rm(home, { force: true, recursive: true });
   }
 });
+
+// @covers recording: A recorded event is written without a disk flush
+test('a burst of recorded output does not rewrite the sidecar per chunk, and stop writes the final counts', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-recording-burst-'))
+  const root = join(home, 'recordings')
+  const chunks = 200
+  try {
+    const { options } = createHarness(home, root)
+    let sidecarWrites = 0
+    options.writeMetadataAtomically = (file, value) => {
+      sidecarWrites += 1
+      writeFileSync(file, JSON.stringify(value))
+    }
+    const service = new TerminalRecordingService(options)
+    const started = service.start('burst')
+    const active = service.activeRecordings.get('burst')
+    await once(active.stream, 'ready')
+    const before = sidecarWrites
+    for (let index = 0; index < chunks; index += 1) service.appendOutput('burst', `line ${index}\r\n`)
+    const during = sidecarWrites - before
+    console.log(`sidecar writes during ${chunks} output chunks: ${during}`)
+    assert.ok(during <= 1, `expected at most one sidecar write for the burst, saw ${during} for ${chunks} chunks`)
+
+    const listed = (await service.listRecordings()).find((item) => item.recordingId === started.recordingId)
+    assert.equal(listed.eventCount, chunks)
+
+    service.finalize('burst')
+    await once(active.stream, 'close')
+    const files = await findRecordingFiles(root, started.recordingId)
+    const metadata = JSON.parse(await readFile(files.metadata, 'utf8'))
+    assert.equal(metadata.recordingState, 'completed')
+    assert.equal(metadata.eventCount, chunks)
+    const events = (await readFile(files.cast, 'utf8')).trim().split('\n').slice(1)
+    assert.equal(events.length, chunks)
+  } finally {
+    await rm(home, { force: true, recursive: true })
+  }
+})

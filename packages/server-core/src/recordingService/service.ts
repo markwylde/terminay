@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
+import {
+	createRampSchedule,
+	type RampSchedule,
+} from '../activity/rampSchedule.js';
 import { NodeRecordingStorage } from './storage.js';
 import {
 	DEFAULT_RECORDING_ROOT,
@@ -43,6 +47,18 @@ interface ActiveRecording {
 	 * input; a server setting can narrow these, never widen them. */
 	declinedInput: boolean;
 	requestedDrop: boolean;
+	/** Writes the sidecar behind the shared ramp, never once per event
+	 * (ADR-0044, ADR-0210). Disposed when the recording ends. */
+	sidecar: RampSchedule;
+}
+
+function unrefTimer(
+	callback: () => void,
+	milliseconds: number,
+): ReturnType<typeof setTimeout> {
+	const timer = setTimeout(callback, milliseconds);
+	timer.unref?.();
+	return timer;
 }
 
 const SENSITIVE_OUTPUT_PATTERN =
@@ -399,6 +415,19 @@ export class RecordingService {
 			captureInput,
 			declinedInput: options.captureInput === false,
 			requestedDrop,
+			sidecar: createRampSchedule(
+				() => {
+					if (this.active.get(sessionId) !== active) return;
+					try {
+						this.storage.flushWriter?.(active.entry);
+					} catch {
+						this.markFailed(active);
+						return;
+					}
+					this.persistMetadata(active);
+				},
+				{ schedule: unrefTimer },
+			),
 		};
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
@@ -514,7 +543,7 @@ export class RecordingService {
 		};
 		const filtered = this.filterInput(active, data);
 		if (filtered.length > 0) this.appendData(sessionId, 'i', filtered);
-		else this.persistMetadata(active);
+		else active.sidecar.request();
 		if (data.includes('\r') || data.includes('\n'))
 			active.sensitiveInputUntilMs = 0;
 	}
@@ -603,6 +632,12 @@ export class RecordingService {
 			this.appendData(sessionId, 'x', String(exitCode));
 			if (this.active.get(sessionId) !== active)
 				return this.getState(sessionId);
+		}
+		active.sidecar.dispose();
+		try {
+			this.storage.closeWriter?.(active.entry);
+		} catch {
+			return this.markFailed(active);
 		}
 		const ended = this.options.now();
 		const finalCols = active.metadata.finalCols ?? active.metadata.cols;
@@ -907,7 +942,8 @@ export class RecordingService {
 					bytesWritten: active.metadata.bytesWritten + bytes,
 					castSize: active.metadata.castSize + bytes,
 				};
-				this.persistMetadata(active);
+				active.sidecar.request();
+				if (this.active.get(sessionId) !== active) return;
 				this.emitState(active);
 			} catch {
 				this.markFailed(active);
@@ -937,6 +973,12 @@ export class RecordingService {
 	}
 
 	private markFailed(active: ActiveRecording): RecordingState {
+		active.sidecar.dispose();
+		try {
+			this.storage.closeWriter?.(active.entry);
+		} catch {
+			/* the recording is failing already */
+		}
 		const state: RecordingState = {
 			sessionId: active.sessionId,
 			recordingId: active.metadata.recordingId,
@@ -972,64 +1014,70 @@ export class RecordingService {
 	private filteredEntries(
 		options: RecordingFilter,
 	): readonly RecordingStorageEntry[] {
-		const entries = this.storage.list().filter((entry) => {
-			const metadata = entry.metadata;
-			const search = options.search?.trim().toLocaleLowerCase();
-			if (search !== undefined && search.length > 0) {
-				// The working folder matches by the name clients are shown, never
-				// by its full path: search must not reveal the host's paths.
-				const haystack = [
-					metadata.title,
-					metadata.projectName,
-					baseName(metadata.cwd),
-					metadata.note,
-					metadata.startedAt,
-				]
-					.filter((value): value is string => value !== null)
-					.join(' ')
-					.toLocaleLowerCase();
-				if (!haystack.includes(search)) return false;
-			}
-			if (
-				options.recordingId !== undefined &&
-				metadata.recordingId !== options.recordingId
-			)
-				return false;
-			if (
-				options.visibleServerId !== undefined &&
-				metadata.serverId !== null &&
-				metadata.serverId !== options.visibleServerId
-			)
-				return false;
-			if (
-				options.projectId !== undefined &&
-				metadata.projectId !== options.projectId
-			)
-				return false;
-			if (
-				asLifecycle(options.state) !== undefined &&
-				metadata.recordingState !== options.state
-			)
-				return false;
-			if (
-				options.inputPresent !== undefined &&
-				metadata.capturedInput !== options.inputPresent
-			)
-				return false;
-			if (
-				options.startedAfter !== undefined &&
-				Date.parse(metadata.startedAt) <
-					Date.parse(asDate(options.startedAfter, new Date(0)).toISOString())
-			)
-				return false;
-			if (
-				options.startedBefore !== undefined &&
-				Date.parse(metadata.startedAt) >
-					Date.parse(asDate(options.startedBefore, new Date()).toISOString())
-			)
-				return false;
-			return true;
-		});
+		const entries = this.storage
+			.list()
+			.map((entry) => {
+				const metadata = this.liveMetadata(entry.metadata.recordingId);
+				return metadata === undefined ? entry : { ...entry, metadata };
+			})
+			.filter((entry) => {
+				const metadata = entry.metadata;
+				const search = options.search?.trim().toLocaleLowerCase();
+				if (search !== undefined && search.length > 0) {
+					// The working folder matches by the name clients are shown, never
+					// by its full path: search must not reveal the host's paths.
+					const haystack = [
+						metadata.title,
+						metadata.projectName,
+						baseName(metadata.cwd),
+						metadata.note,
+						metadata.startedAt,
+					]
+						.filter((value): value is string => value !== null)
+						.join(' ')
+						.toLocaleLowerCase();
+					if (!haystack.includes(search)) return false;
+				}
+				if (
+					options.recordingId !== undefined &&
+					metadata.recordingId !== options.recordingId
+				)
+					return false;
+				if (
+					options.visibleServerId !== undefined &&
+					metadata.serverId !== null &&
+					metadata.serverId !== options.visibleServerId
+				)
+					return false;
+				if (
+					options.projectId !== undefined &&
+					metadata.projectId !== options.projectId
+				)
+					return false;
+				if (
+					asLifecycle(options.state) !== undefined &&
+					metadata.recordingState !== options.state
+				)
+					return false;
+				if (
+					options.inputPresent !== undefined &&
+					metadata.capturedInput !== options.inputPresent
+				)
+					return false;
+				if (
+					options.startedAfter !== undefined &&
+					Date.parse(metadata.startedAt) <
+						Date.parse(asDate(options.startedAfter, new Date(0)).toISOString())
+				)
+					return false;
+				if (
+					options.startedBefore !== undefined &&
+					Date.parse(metadata.startedAt) >
+						Date.parse(asDate(options.startedBefore, new Date()).toISOString())
+				)
+					return false;
+				return true;
+			});
 		// Newest first, and one order for recordings that started in the same
 		// millisecond, so reading the pages in turn reaches each once.
 		return [...entries].sort(
@@ -1051,7 +1099,16 @@ export class RecordingService {
 			.find((candidate) => candidate.metadata.recordingId === recordingId);
 		if (entry === undefined)
 			throw new RecordingServiceError('not_found', 'Recording does not exist.');
-		return entry;
+		const live = this.liveMetadata(recordingId);
+		return live === undefined ? entry : { ...entry, metadata: live };
+	}
+
+	/** An active recording's sidecar trails behind the ramp; the server's
+	 * in-memory metadata is the truth while it runs (ADR-0210). */
+	private liveMetadata(recordingId: string): RecordingMetadata | undefined {
+		for (const active of this.active.values())
+			if (active.metadata.recordingId === recordingId) return active.metadata;
+		return undefined;
 	}
 
 	private toListItem(

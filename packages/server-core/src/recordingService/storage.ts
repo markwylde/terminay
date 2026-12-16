@@ -14,6 +14,7 @@ import {
 	rmSync,
 	statSync,
 	writeFileSync,
+	writeSync,
 } from 'node:fs';
 import path from 'node:path';
 import {
@@ -348,6 +349,10 @@ export class NodeRecordingStorage implements RecordingStorage {
 	 * partial set, which would drop the roots it holds (ADR-0173). */
 	private rootIndexUnread = false;
 	private readonly indexPath: string;
+	/** One append descriptor per active cast, keyed by the entry's cast path
+	 * and authorized once when opened. Events are written without a flush;
+	 * flushWriter and closeWriter flush (ADR-0210). */
+	private readonly writers = new Map<string, number>();
 	private readonly migrateStoredMetadata:
 		| ((metadata: RecordingMetadata) => RecordingMetadata)
 		| undefined;
@@ -440,8 +445,6 @@ export class NodeRecordingStorage implements RecordingStorage {
 				'utf8',
 			);
 			fsyncSync(descriptor);
-			closeSync(descriptor);
-			descriptor = undefined;
 			privateFile(castPath);
 		} catch (error) {
 			if (descriptor !== undefined) closeSync(descriptor);
@@ -458,27 +461,86 @@ export class NodeRecordingStorage implements RecordingStorage {
 		try {
 			this.writeMetadata(entry, metadata);
 		} catch (error) {
+			closeSync(descriptor as number);
 			rmSync(castPath, { force: true });
 			throw error;
 		}
+		// The header's descriptor stays open for the recording's events.
+		this.writers.set(castPath, descriptor as number);
 		return entry;
 	}
 
 	append(entry: RecordingStorageEntry, text: string): void {
-		const canonical = this.authorizeCastPath(entry.castPath);
-		let descriptor: number | undefined;
 		try {
-			descriptor = openSync(canonical, 'a', 0o600);
-			writeFileSync(descriptor, text, 'utf8');
-			fsyncSync(descriptor);
+			let descriptor = this.writers.get(entry.castPath);
+			if (descriptor === undefined) {
+				descriptor = openSync(
+					this.authorizeCastPath(entry.castPath),
+					'a',
+					0o600,
+				);
+				this.writers.set(entry.castPath, descriptor);
+			}
+			const bytes = Buffer.from(text, 'utf8');
+			let offset = 0;
+			while (offset < bytes.byteLength)
+				offset += writeSync(descriptor, bytes, offset);
 		} catch (error) {
+			this.dropWriter(entry.castPath);
+			if (error instanceof RecordingServiceError) throw error;
 			throw new RecordingServiceError(
 				'storage_failed',
 				error instanceof Error ? error.message : 'Unable to append recording.',
 				{ cause: error },
 			);
+		}
+	}
+
+	/** Flush the cast's appended events to stable storage, keeping it open. */
+	flushWriter(entry: RecordingStorageEntry): void {
+		const descriptor = this.writers.get(entry.castPath);
+		if (descriptor === undefined) return;
+		try {
+			fsyncSync(descriptor);
+		} catch (error) {
+			throw new RecordingServiceError(
+				'storage_failed',
+				error instanceof Error ? error.message : 'Unable to flush recording.',
+				{ cause: error },
+			);
+		}
+	}
+
+	/** Flush the cast's appended events to stable storage and close it. */
+	closeWriter(entry: RecordingStorageEntry): void {
+		const descriptor = this.writers.get(entry.castPath);
+		if (descriptor === undefined) return;
+		this.writers.delete(entry.castPath);
+		try {
+			fsyncSync(descriptor);
+		} catch (error) {
+			throw new RecordingServiceError(
+				'storage_failed',
+				error instanceof Error ? error.message : 'Unable to flush recording.',
+				{ cause: error },
+			);
 		} finally {
-			if (descriptor !== undefined) closeSync(descriptor);
+			try {
+				closeSync(descriptor);
+			} catch {
+				/* the descriptor is gone either way */
+			}
+		}
+	}
+
+	private dropWriter(canonical: string): void {
+		const descriptor = this.writers.get(canonical);
+		if (descriptor === undefined) return;
+		this.writers.delete(canonical);
+		try {
+			closeSync(descriptor);
+		} catch {
+			/* already failed; nothing more to release */
 		}
 	}
 
@@ -705,6 +767,8 @@ export class NodeRecordingStorage implements RecordingStorage {
 				'active_recording',
 				'Stop the active recording before deleting it.',
 			);
+		this.dropWriter(entry.castPath);
+		this.dropWriter(castPath);
 		try {
 			rmSync(castPath, { force: true });
 			rmSync(castPath.replace(/\.cast$/i, '.json'), { force: true });
@@ -740,7 +804,19 @@ export class NodeRecordingStorage implements RecordingStorage {
 	}
 
 	close(): void {
-		/* writes are synchronous; kept for lifecycle composition */
+		for (const [canonical, descriptor] of [...this.writers]) {
+			this.writers.delete(canonical);
+			try {
+				fsyncSync(descriptor);
+			} catch {
+				/* shutdown still closes every other cast */
+			}
+			try {
+				closeSync(descriptor);
+			} catch {
+				/* already closed */
+			}
+		}
 	}
 
 	private rootForNewRecording(): string {
@@ -767,12 +843,18 @@ export class NodeRecordingStorage implements RecordingStorage {
 		try {
 			// A corrupt index is set aside, never overwritten (ADR-0088); the
 			// recordings themselves are untouched and the roots re-register.
-			const object = loadRebuildableStateSync(this.indexPath, 'recording-roots', {
-				validate: (value) =>
-					typeof value === 'object' && value !== null && Array.isArray((value as { roots?: unknown }).roots)
-						? (value as { roots: unknown[] })
-						: undefined,
-			});
+			const object = loadRebuildableStateSync(
+				this.indexPath,
+				'recording-roots',
+				{
+					validate: (value) =>
+						typeof value === 'object' &&
+						value !== null &&
+						Array.isArray((value as { roots?: unknown }).roots)
+							? (value as { roots: unknown[] })
+							: undefined,
+				},
+			);
 			if (!Array.isArray(object?.roots)) return;
 			for (const root of object.roots)
 				if (typeof root === 'string' && path.isAbsolute(root))
