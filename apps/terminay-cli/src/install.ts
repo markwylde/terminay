@@ -5,6 +5,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readdir,
+	readFile,
 	readlink,
 	rename,
 	rm,
@@ -16,6 +17,7 @@ import { promisify } from 'node:util';
 import type { ReleaseTree } from './layout.js';
 import { stagedName } from './layout.js';
 import {
+	ARCHIVE_MANIFEST,
 	type ArchiveManifest,
 	type ExpectedRelease,
 	validateUnpackedArchive,
@@ -51,8 +53,11 @@ export async function installArchive(options: {
 	readonly archivePath: string;
 	readonly channel: ReleaseChannel;
 	readonly expected?: ExpectedRelease;
+	/** Tests only: stands in for `rename` when moving directories into place. */
+	readonly rename?: (from: string, to: string) => Promise<void>;
 }): Promise<InstalledVersion> {
 	const { layout, archivePath } = options;
+	const move = options.rename ?? rename;
 	await mkdir(layout.versionsDirectory, { recursive: true, mode: 0o755 });
 	const scratch = await mkdtemp(join(layout.versionsDirectory, '.staging-'));
 	try {
@@ -77,15 +82,72 @@ export async function installArchive(options: {
 			manifest.revision,
 		);
 		const directory = join(layout.versionsDirectory, name);
-		// Re-installing the same version replaces it, because the payload was
-		// just proven to match its signed manifest byte for byte.
-		await rm(directory, { recursive: true, force: true });
-		await rename(unpacked, directory);
-		await chmod(directory, 0o755);
+		// `directory` may be what `current` names and a server runs from, so it
+		// is never deleted in place. An intact copy of this very build is kept.
+		if (await isSameIntactBuild(directory, unpacked, manifest))
+			return Object.freeze({ directory, name, manifest });
+		await chmod(unpacked, 0o755);
+		const existing = await lstat(directory).catch(() => undefined);
+		if (existing === undefined) {
+			await move(unpacked, directory);
+			return Object.freeze({ directory, name, manifest });
+		}
+		// Anything else there is moved aside, not deleted: the gap is two
+		// renames rather than a recursive delete, and the old copy can go back
+		// if the new one cannot take its place. Scratch's cleanup deletes it.
+		const displaced = `${unpacked}.displaced`;
+		await move(directory, displaced);
+		try {
+			await move(unpacked, directory);
+		} catch (error) {
+			try {
+				await move(displaced, directory);
+			} catch (restoreError) {
+				throw new AggregateError(
+					[error, restoreError],
+					`could not move ${name} into place, nor put the previous copy back`,
+				);
+			}
+			throw error;
+		}
 		return Object.freeze({ directory, name, manifest });
 	} finally {
 		await rm(scratch, { recursive: true, force: true });
 	}
+}
+
+/**
+ * Whether `directory` already holds exactly the build just unpacked: a real
+ * directory, mode 0755, the same manifest byte for byte, every file still
+ * matching it, and each file's permissions as a fresh unpack gives them, so a
+ * lost execute bit counts as damage rather than as the same build.
+ */
+async function isSameIntactBuild(
+	directory: string,
+	unpacked: string,
+	manifest: ArchiveManifest,
+): Promise<boolean> {
+	const info = await lstat(directory).catch(() => undefined);
+	if (info === undefined || !info.isDirectory()) return false;
+	if ((info.mode & 0o777) !== 0o755) return false;
+	const [installed, fresh] = await Promise.all([
+		readFile(join(directory, ARCHIVE_MANIFEST)).catch(() => undefined),
+		readFile(join(unpacked, ARCHIVE_MANIFEST)),
+	]);
+	if (installed === undefined || !installed.equals(fresh)) return false;
+	try {
+		await validateUnpackedArchive(directory);
+	} catch {
+		return false;
+	}
+	for (const file of manifest.files) {
+		const [kept, wanted] = await Promise.all([
+			lstat(join(directory, file.path)),
+			lstat(join(unpacked, file.path)),
+		]);
+		if ((kept.mode & 0o7777) !== (wanted.mode & 0o7777)) return false;
+	}
+	return true;
 }
 
 /** Point `current` at a version. Written beside the link, then renamed over it. */
