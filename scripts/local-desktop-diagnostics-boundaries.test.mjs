@@ -220,21 +220,9 @@ test('Local server diagnostics are semantic and PTY data paths never call the si
 		main.slice(terminalEventStart, terminalEventEnd),
 		/desktopDiagnostics/u,
 	);
-	const acceptedWriteStart = main.indexOf('onAcceptedWrite:');
-	const acceptedResizeStart = main.indexOf(
-		'onAcceptedResize:',
-		acceptedWriteStart,
-	);
-	assert.doesNotMatch(
-		main.slice(acceptedWriteStart, acceptedResizeStart),
-		/desktopDiagnostics/u,
-	);
 	assert.doesNotMatch(authority, /desktopDiagnostics/u);
 	const fileFailureStart = main.indexOf('onFileOperationFailure:');
-	const fileFailureEnd = main.indexOf(
-		'// These callbacks run',
-		fileFailureStart,
-	);
+	const fileFailureEnd = main.indexOf('onGitObservation:', fileFailureStart);
 	assert.ok(fileFailureStart > 0 && fileFailureEnd > fileFailureStart);
 	const fileFailure = main.slice(fileFailureStart, fileFailureEnd);
 	assert.match(fileFailure, /operation: failure\.operation/u);

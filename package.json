@@ -117,7 +117,7 @@
 		"test:terminal-input": "node --test --test-force-exit --test-timeout=120000 scripts/terminal-input.test.mjs",
 		"test:parakeet-runtime": "node --test --test-force-exit --test-timeout=120000 scripts/parakeet-runtime.test.mjs",
 		"test:parakeet-real": "TERMINAY_TEST_REAL_PARAKEET=1 node scripts/parakeet-real-macos-smoke.mjs",
-		"test:recording-service": "node --test --test-force-exit --test-timeout=120000 scripts/recording-service.test.mjs",
+		"test:recording-service": "node --test --test-force-exit --test-timeout=120000 scripts/recording-service.test.mjs scripts/host-terminal-recording-policy.test.mjs",
 		"test:recording-replay": "node --test --test-force-exit --test-timeout=120000 scripts/recording-replay.test.mjs",
 		"test:vault-reference": "node --test --test-force-exit --test-timeout=120000 scripts/vault-reference.test.mjs",
 		"test:headless-vault": "npm run build --workspace @terminay/server-core && node --test --test-force-exit --test-timeout=120000 packages/server-core/test/headless-vault.test.mjs",

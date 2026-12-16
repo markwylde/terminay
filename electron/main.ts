@@ -121,8 +121,9 @@ import {
 } from '../packages/server-core/src/workflowService/templateRepository';
 import {
 	RecordingService,
-	recordingLifecycleForExitReason,
+	recordNewTerminalsFrom,
 	ServerRecordingAdapter,
+	startHostTerminalRecording,
 } from '../packages/server-core/src/recordingService/index';
 import { ServerSettingsRepository } from '../packages/server-core/src/settings/repository';
 import {
@@ -275,7 +276,6 @@ import {
 	bindMainWindowCloseConfirmation,
 	createCloseConfirmationDialog,
 } from './mainWindowCloseConfirmation';
-import { TerminalRecordingService } from './recording/service';
 import {
 	connectDesktopHostedRemote,
 	type DesktopHostedSignalOptions,
@@ -472,8 +472,8 @@ function reportNativeFolderError(error: unknown): void {
  * so an external edit is still picked up without a read per call.
  *
  * These live here, above every module-scope construction below, because the
- * first `readTerminalSettings()` runs while this module is still evaluating —
- * `TerminalRecordingService` calls it from its constructor. Declared further
+ * first `readTerminalSettings()` can run while this module is still
+ * evaluating. Declared further
  * down, the bundler hoists them as uninitialised bindings, the watch is armed
  * against them anyway, and the first event the app's own startup writes trips
  * over a value that is still `undefined`. */
@@ -1933,33 +1933,8 @@ const parakeetRuntime = new ParakeetRuntime({
 });
 warmAiTabMetadataProviderEnv();
 
-const recordingService = new TerminalRecordingService({
-	getHomePath: () => app.getPath('home'),
-	getLibraryIndexPath: () =>
-		path.join(app.getPath('userData'), 'recording-roots.json'),
-	getSettings: () => readTerminalSettings(),
-	onStateChanged: () => undefined,
-});
-
 function handleServerTerminalEvent(event: TerminalEvent): void {
-	if (event.type === 'output') {
-		try {
-			recordingService.appendOutputBytes(event.sessionId, event.bytes);
-		} catch {
-			/* recording is optional */
-		}
-		return;
-	}
-
-	if (event.type === 'exit') {
-		mcpHost?.onTerminalExit(event.sessionId);
-		recordingService.finalize(
-			event.sessionId,
-			event.exitCode,
-			event.signal,
-			recordingLifecycleForExitReason(event.metadata.reason),
-		);
-	}
+	if (event.type === 'exit') mcpHost?.onTerminalExit(event.sessionId);
 }
 
 const serverRecordingService = new RecordingService({
@@ -1969,6 +1944,10 @@ const serverRecordingService = new RecordingService({
 	libraryIndexPath: embeddedStorePaths.recordingLibrary,
 	migrateStoredMetadata: (metadata) =>
 		migrateLegacyEmbeddedRecordingServerId(metadata, embeddedServerId),
+	// Terminals the host opens for itself follow the server's own setting,
+	// read when each is created (`startIfEnabled`).
+	defaultRecordNewTerminals: () =>
+		recordNewTerminalsFrom(embeddedServerSettings.settings),
 });
 const serverRecordingAdapter = new ServerRecordingAdapter(
 	serverRecordingService,
@@ -2543,26 +2522,6 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				channel: 'lifecycle',
 			});
 		},
-		// These callbacks run only after the server has accepted the operation.
-		// Recording and remote bookkeeping must never be driven by renderer intent.
-		onAcceptedWrite: ({ sessionId, data }) => {
-			try {
-				recordingService.appendInput(
-					sessionId,
-					typeof data === 'string' ? data : new TextDecoder().decode(data),
-				);
-			} catch {
-				// Recording remains optional and cannot affect a committed PTY write.
-			}
-		},
-		onAcceptedResize: ({ sessionId, cols, rows }) => {
-			try {
-				recordingService.appendResize(sessionId, cols, rows);
-				recordingService.updateSessionMetadata(sessionId, { cols, rows });
-			} catch {
-				// Recording remains optional and cannot affect a committed PTY resize.
-			}
-		},
 	});
 	endStartupPhase('server-compose');
 	beginStartupPhase('workspace-init');
@@ -2732,7 +2691,7 @@ async function createServerOwnedTerminalSession(
 	profileId?: string,
 ): Promise<Awaited<ReturnType<ServerTerminalAuthority['create']>>> {
 	const id = randomUUID();
-	const settings = readTerminalSettings();
+	let recording = false;
 	try {
 		const session = await serverTerminalAuthority!.create({
 			sessionId: id,
@@ -2745,21 +2704,30 @@ async function createServerOwnedTerminalSession(
 			env: getTerminalSpawnEnv(),
 			cols: 80,
 			rows: 24,
+			// Started before the spawn, like an automation's, so the cast holds
+			// the shell's first output; exit finalizes it like any other.
+			beforeSpawn: (launch) => {
+				recording = startHostTerminalRecording(
+					serverRecordingService,
+					launch,
+					{
+						serverId: embeddedServerId,
+						project:
+							serverTerminalAuthority?.workspace.state.projects[projectId],
+					},
+				);
+			},
 		});
-		if (settings.recording.recordNewTerminals) {
-			try {
-				recordingService.start(id, {
-					cwd: session.cwd,
-					shell: session.shellPath ?? 'System default',
-				});
-			} catch {
-				// Recording storage failure never prevents the PTY from starting.
-			}
-		}
 		return session;
 	} catch (error) {
 		mcpHost?.revokeTerminal(id);
-		recordingService.finalize(id, null, null, 'failed');
+		if (recording) {
+			try {
+				serverRecordingService.finalize(id, null, null, 'failed');
+			} catch {
+				// Recording is optional and never masks why the terminal failed.
+			}
+		}
 		throw error;
 	}
 }
@@ -6255,7 +6223,7 @@ const handleBeforeQuit = createGracefulQuitHandler({
 			diagnostics: desktopDiagnostics,
 			endTerminals: endTerminalsOnQuit,
 			mcpHost,
-			recordings: recordingService,
+			recordings: null,
 			remoteExposure: desktopRemoteExposure,
 			terminalAuthority: serverTerminalAuthority,
 		}),
