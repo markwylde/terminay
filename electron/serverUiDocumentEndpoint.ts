@@ -215,6 +215,10 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		  }
 		| undefined;
 	let lastFailure: DesktopRemoteRecoveryFailure | undefined;
+	// A reload releases a held window-limit refusal once per new document, so
+	// a load that reports starting twice still makes only one attempt.
+	let reloadReleasedHold = false;
+	let firstLane: Promise<unknown> = Promise.resolve();
 	let testStallOnResume = false;
 	let testStall: { signal: AbortController } | undefined;
 	let awaitingReceipt:
@@ -371,6 +375,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	const onDocumentReady = (event: Electron.IpcMainEvent) => {
 		if (event.sender !== sender || connectionClosed) return;
 		if (event.senderFrame && event.senderFrame !== sender.mainFrame) return;
+		if (!documentReady) reloadReleasedHold = false;
 		documentReady = true;
 		attach();
 	};
@@ -462,6 +467,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	sender.on('did-start-loading', onDocumentLoadStart);
 	lifecycle.bind(
 		() => {
+			if (!documentReady) reloadReleasedHold = false;
 			documentReady = true;
 			attach();
 		},
@@ -501,6 +507,9 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 		const reason = manual ? 'manual-retry' : 'workspace-recovery';
 		const document = documentEpoch;
 		const attached = () => transportReady && attachedForDocument;
+		// A first lane still opening settles before the document is answered,
+		// so it hears a refusal rather than waiting for a port that never comes.
+		if (transport !== undefined && !transportReady) await firstLane;
 		if (reconnecting !== undefined) await reconnecting.result;
 		else if (!attached()) {
 			// The same rules as a document that holds an endpoint: a held
@@ -526,15 +535,17 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 
 	/** The failure that answers a request for `reason` without an attempt. A
 	 * window-limit refusal holds until the user retries or reloads: a window
-	 * may have closed since, and each of those actions makes one attempt. */
+	 * may have closed since, and each of those actions makes one attempt. A
+	 * reload uses up its release, which a new document's readiness restores. */
 	function heldFailureFor(
 		reason: RemoteLaneReplacement,
 	): DesktopRemoteRecoveryFailure | undefined {
-		if (
-			lastFailure === 'window-limit' &&
-			(reason === 'manual-retry' || reason === 'document-reload')
-		)
+		if (lastFailure !== 'window-limit') return lastFailure;
+		if (reason === 'manual-retry') return undefined;
+		if (reason === 'document-reload' && !reloadReleasedHold) {
+			reloadReleasedHold = true;
 			return undefined;
+		}
 		return lastFailure;
 	}
 
@@ -647,7 +658,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 	}
 
 	const initial = options.transport;
-	void Promise.resolve()
+	firstLane = Promise.resolve()
 		.then(() => initial.open())
 		.then(() => {
 			if (transport !== initial) return;
@@ -662,7 +673,7 @@ export function bindRemoteServerUiDocumentEndpoint(options: {
 				'remote-transport',
 				boundedMessage(error),
 			);
-			void recoverConnection('transport-failed');
+			return recoverConnection('transport-failed');
 		});
 	return closeConnection;
 }
