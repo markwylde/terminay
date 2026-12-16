@@ -215,3 +215,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0205](./0205-the-server-evicts-idle-file-sessions-and-ends-them-with-their-project.md) | The server evicts idle file sessions and ends them with their project | accepted | 2026-12-13 |
 | [0206](./0206-rich-editor-reports-are-edits-only-after-an-editing-gesture.md) | The rich editor's reports are edits only after an editing gesture | accepted | 2026-12-14 |
 | [0209](./0209-browser-bundle-storage-is-best-effort-and-pruned-per-session-origin.md) | Browser bundle storage is best-effort and pruned per session origin | accepted | 2026-12-15 |
+| [0210](./0210-a-recording-cast-is-flushed-when-it-ends-not-per-event.md) | A recording's cast is flushed to disk when it ends, not per event | accepted | 2026-12-16 |

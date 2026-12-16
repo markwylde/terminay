@@ -316,6 +316,11 @@ export interface RecordingStorage {
 		header: string,
 	): RecordingStorageEntry;
 	append(entry: RecordingStorageEntry, text: string): void;
+	/** Flush an active cast's appended events to stable storage and release
+	 * its writer. Called when the recording ends (ADR-0210). */
+	closeWriter?(entry: RecordingStorageEntry): void;
+	/** Flush an active cast's appended events without closing it. */
+	flushWriter?(entry: RecordingStorageEntry): void;
 	writeMetadata(
 		entry: RecordingStorageEntry,
 		metadata: RecordingMetadata,
