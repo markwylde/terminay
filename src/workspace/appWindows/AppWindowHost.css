@@ -242,12 +242,6 @@
   min-width: 0;
 }
 
-.app-window__send-progress {
-  flex: 1 1 80px;
-  min-width: 60px;
-  height: 6px;
-}
-
 .app-window__send button {
   padding: 5px 12px;
   font: inherit;
@@ -268,6 +262,17 @@
 
 .app-window__loading {
   flex: 1;
+}
+
+/* A large window's progress, or its stopped state, above what has arrived. */
+.app-window__load {
+  flex: none;
+  /* The window's own edge, the one its title bar keeps. */
+  --tds-g: 12px;
+}
+
+.app-window__load .tds-banner {
+  border-top: 0;
 }
 
 .app-window__notice {

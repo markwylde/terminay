@@ -8,8 +8,12 @@
  * switches. Only the client that controls a terminal runs its views.
  */
 
-import { formatSize } from '@terminay/design-system';
-import type { AppWindow, AppWindowClient } from '@terminay/client-core';
+import { Banner, Dark, formatSize, Progress, StatusDot } from '@terminay/design-system';
+import {
+	type AppWindow,
+	type AppWindowClient,
+	MAX_APP_WINDOW_CONTENT_PART_BYTES,
+} from '@terminay/client-core';
 import {
 	type MouseEvent as ReactMouseEvent,
 	type PointerEvent as ReactPointerEvent,
@@ -51,6 +55,11 @@ import { ViewRecorderLink } from './mirror/recorderLink.ts';
 import { AppViewBridge, type ViewHostContext } from './viewBridge';
 import { refuseUnlessFocused } from './viewFocus';
 import { buildViewDocument } from './viewDocument';
+import {
+	startWindowContentLoad,
+	type WindowContentLoad,
+	type WindowLoadState,
+} from './windowContentLoad.ts';
 import {
 	layoutAppWindows,
 	NARROW_PANE_WIDTH,
@@ -842,6 +851,11 @@ function AppWindowView(props: ViewProps): ReactElement {
 	// so the view being replaced is told before its frame is taken away.
 	const [activeKey, setActiveKey] = useState(documentKey);
 	const [failed, setFailed] = useState(false);
+	// A window larger than one part arrives in parts, and the person may stop it.
+	const [load, setLoad] = useState<WindowLoadState | undefined>(undefined);
+	const loadRef = useRef<WindowContentLoad<unknown> | null>(null);
+	// Pressing Load again starts the load once more.
+	const [loadAttempt, setLoadAttempt] = useState(0);
 	// The view's frame was removed by its proxy: the page tried to become another.
 	const [gone, setGone] = useState(false);
 
@@ -881,13 +895,24 @@ function AppWindowView(props: ViewProps): ReactElement {
 		}
 	}, []);
 
-	// Fetch the content, then start (or update) the view.
+	// Fetch the content, then start (or update) the view. A large window is read
+	// in parts, one at a time, so the rest of Terminay keeps working while it
+	// arrives; closing it, losing control or a new revision stops the reads.
 	useEffect(() => {
 		let cancelled = false;
-		void client
-			.content(appWindow.id)
-			.then((content) => {
-				if (cancelled) return;
+		setLoad(undefined);
+		const loading = startWindowContentLoad(
+			(options) => client.load(appWindow.id, options),
+			{ onState: setLoad, partBytes: MAX_APP_WINDOW_CONTENT_PART_BYTES },
+		);
+		loadRef.current = loading;
+		void loading.done
+			.then((outcome) => {
+				if (cancelled || outcome.kind === 'cancelled' || outcome.kind === 'stopped') return;
+				// The window ended, this client may not read it, or its content
+				// could not be carried. Say so; an empty box explains nothing.
+				if (outcome.kind === 'failed') throw outcome.error;
+				const content = outcome.value;
 				const kind = content.window.source.kind;
 				const built = buildViewDocument({
 					html: content.html,
@@ -1014,16 +1039,18 @@ function AppWindowView(props: ViewProps): ReactElement {
 				setAllow(built.allow);
 			})
 			.catch(() => {
-				// The window ended, this client may not read it, or its content
-				// could not be carried. Say so; an empty box explains nothing.
 				if (!cancelled && bridgeRef.current === null) setFailed(true);
 			});
 		return () => {
 			cancelled = true;
+			loading.cancel();
+			if (loadRef.current === loading) loadRef.current = null;
 		};
 		// The revision is what changes the content; the active key decides
 		// whether the view is new.
-	}, [client, appWindow.id, appWindow.contentRevision, activeKey, hostContext, asController, mirror, attachments]);
+	}, [client, appWindow.id, appWindow.contentRevision, activeKey, hostContext, asController, mirror, attachments, loadAttempt]);
+	const stopLoading = useCallback(() => loadRef.current?.stop(), []);
+	const loadAgain = useCallback(() => setLoadAttempt((attempt) => attempt + 1), []);
 
 	// A new document is a new view. The old view is told it is going, given a
 	// moment to hear it, and only then is its frame replaced.
@@ -1168,9 +1195,19 @@ function AppWindowView(props: ViewProps): ReactElement {
 				This window stopped because its page tried to leave or replace itself.
 			</p>
 		);
-	if (allow === undefined) return <div className="app-window__loading" aria-busy="true" />;
+	const loadBar =
+		load === undefined ? null : (
+			<WindowLoadBar load={load} onStop={stopLoading} onLoadAgain={loadAgain} />
+		);
+	if (allow === undefined)
+		return (
+			<div className="app-window__loading" aria-busy={load?.phase !== 'stopped'}>
+				{loadBar}
+			</div>
+		);
 	return (
 		<div className="app-window__view">
+			{loadBar}
 			<iframe
 				key={activeKey}
 				ref={frameRef}
@@ -1183,6 +1220,43 @@ function AppWindowView(props: ViewProps): ReactElement {
 			/>
 			{sending === undefined ? null : <AttachmentSendBar sending={sending} />}
 		</div>
+	);
+}
+
+/**
+ * The strip a large window shows while it arrives, and after the person
+ * stopped it. It is the workspace's own, outside the sandbox.
+ */
+function WindowLoadBar(props: {
+	load: WindowLoadState;
+	onStop: () => void;
+	onLoadAgain: () => void;
+}): ReactElement {
+	const { load, onStop, onLoadAgain } = props;
+	const sizes = `${formatSize(load.received)} of ${formatSize(load.total)}`;
+	return (
+		// The workspace has one dark palette, whatever the system's setting.
+		<Dark>
+		<div className="app-window__load">
+			{load.phase === 'loading' ? (
+				<Banner
+					title="Loading window"
+					detail={sizes}
+					progress={{ value: load.received, max: load.total, label: 'Loading window' }}
+					action={{ label: 'Stop', onPress: onStop }}
+					data={{ 'data-load': 'loading' }}
+				/>
+			) : (
+				<Banner
+					mark={<StatusDot status="stopped" />}
+					title="Loading stopped"
+					detail={`${sizes} arrived.`}
+					action={{ label: 'Load again', onPress: onLoadAgain }}
+					data={{ 'data-load': 'stopped' }}
+				/>
+			)}
+		</div>
+		</Dark>
 	);
 }
 
@@ -1238,7 +1312,7 @@ function AttachmentSendBar(props: { sending: AttachmentSend }): ReactElement {
 				Sending {files}: {formatSize(sending.sent)} of{' '}
 				{formatSize(sending.total)}
 			</span>
-			<progress className="app-window__send-progress" max={100} value={percent} />
+			<Progress value={percent} max={100} label={`Sending ${files}`} />
 			<button type="button" onClick={sending.cancel}>
 				Cancel
 			</button>

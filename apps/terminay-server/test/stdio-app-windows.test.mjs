@@ -105,31 +105,67 @@ test('show_window tells the agent how to build a window and hear back from it', 
 	);
 });
 
-// @covers mcp-server: App window tools
-test('show_window carries a large document and returns the handle; an oversized one never leaves the adapter', async () => {
-	await withAdapter(
-		(request) =>
-			request.op === 'show_window' ? ok({ window: 'win_1', title: request.params.title, state: 'open' }) : ok({ tools: [] }),
-		async ({ client, requests }) => {
-			const html = `<h1>Hello</h1>${'x'.repeat(200 * 1024)}`;
-			const shown = await client.callTool({ name: 'show_window', arguments: { title: 'Hello', html } });
-			assert.equal(shown.isError, undefined);
-			assert.match(text(shown)[0], /^show_window ok\n/);
-			assert.match(text(shown)[0], /"window":"win_1"/);
-			const sent = requests.find((request) => request.op === 'show_window');
-			assert.equal(sent.params.html.length, html.length);
-			const before = requests.length;
-			const refused = await client.callTool({ name: 'show_window', arguments: { title: 'Big', html: 'x'.repeat(512 * 1024 + 1) } });
-			assert.equal(refused.isError, true);
-			assert.equal(requests.length, before);
-			const blank = await client.callTool({ name: 'show_window', arguments: { title: '   ', html: '<p>x</p>' } });
-			assert.equal(blank.isError, true);
-			assert.equal(requests.length, before);
-		},
-	);
+/** A control server answer for the window tools that takes staged parts as the real one does. */
+function windowServer() {
+	let uploads = 0;
+	const parts = new Map();
+	const respond = (request) => {
+		if (request.op === 'stage_window_content') {
+			const upload = request.params.upload ?? `upl_${++uploads}`;
+			parts.set(upload, [...(parts.get(upload) ?? []), request.params.text]);
+			return ok({ upload, length: parts.get(upload).join('').length });
+		}
+		return request.op === 'show_window' ? ok({ window: 'win_1', title: request.params.title, state: 'open' }) : ok({ tools: [] });
+	};
+	return { respond, parts };
+}
+
+// @covers mcp-server: App window tools take content of any size
+test('show_window carries a document inline and returns the handle; a blank title never leaves the adapter', async () => {
+	const server = windowServer();
+	await withAdapter(server.respond, async ({ client, requests }) => {
+		const html = `<h1>Hello</h1>${'x'.repeat(200 * 1024)}`;
+		const shown = await client.callTool({ name: 'show_window', arguments: { title: 'Hello', html } });
+		assert.equal(shown.isError, undefined);
+		assert.match(text(shown)[0], /^show_window ok\n/);
+		assert.match(text(shown)[0], /"window":"win_1"/);
+		const sent = requests.find((request) => request.op === 'show_window');
+		assert.equal(sent.params.html.length, html.length);
+		assert.equal(requests.some((request) => request.op === 'stage_window_content'), false);
+		const before = requests.length;
+		const blank = await client.callTool({ name: 'show_window', arguments: { title: '   ', html: '<p>x</p>' } });
+		assert.equal(blank.isError, true);
+		assert.equal(requests.length, before);
+	});
 });
 
-// @covers mcp-server: show_window loads a document from a file and carries data
+// @covers mcp-server: show_window sends large content to the server in parts
+test('show_window sends a large document and data in parts, never splitting a character, and names them', async () => {
+	const server = windowServer();
+	await withAdapter(server.respond, async ({ client, requests }) => {
+		const part = 256 * 1024;
+		// A character outside the BMP straddles the first part's end.
+		const html = `${'a'.repeat(part - 1)}😀${'é'.repeat(part)}<p>end</p>`;
+		const data = { rows: 'd'.repeat(300 * 1024) };
+		const shown = await client.callTool({ name: 'show_window', arguments: { title: 'Large', html, data } });
+		assert.equal(shown.isError, undefined, text(shown).join('\n'));
+		const staged = requests.filter((request) => request.op === 'stage_window_content');
+		assert.ok(staged.length >= 4);
+		for (const request of staged) {
+			assert.ok(request.params.text.length <= part);
+			assert.ok(request.params.text.isWellFormed());
+		}
+		const sent = requests.find((request) => request.op === 'show_window');
+		assert.equal('html' in sent.params, false);
+		assert.equal('data' in sent.params, false);
+		assert.equal(server.parts.get(sent.params.html_upload).join(''), html);
+		assert.deepEqual(JSON.parse(server.parts.get(sent.params.data_upload).join('')), data);
+		// The parts were all sent before the window was asked for.
+		assert.equal(requests.at(-1).op, 'show_window');
+	});
+});
+
+// @covers mcp-server: show_window loads a document of any size from a file and carries data
 test('show_window reads html_file in the adapter and sends the document, never the path', async () => {
 	await withAdapter(
 		(request) =>
@@ -154,7 +190,7 @@ test('show_window reads html_file in the adapter and sends the document, never t
 	);
 });
 
-// @covers mcp-server: show_window loads a document from a file and carries data
+// @covers mcp-server: show_window loads a document of any size from a file and carries data
 test('show_window refuses a document it cannot read as one, before anything reaches the server', async () => {
 	await withAdapter(
 		(request) => (request.op === 'show_window' ? ok({ window: 'win_1', title: 'x', state: 'open' }) : ok({ tools: [] })),
@@ -162,8 +198,6 @@ test('show_window refuses a document it cannot read as one, before anything reac
 			const root = await mkdtemp(join(tmpdir(), 'terminay-window-document-'));
 			const secret = join(root, 'secret.html');
 			await writeFile(secret, 'TOP-SECRET-CONTENTS');
-			const big = join(root, 'big.html');
-			await writeFile(big, 'x'.repeat(512 * 1024 + 1));
 			const binary = join(root, 'binary.html');
 			await writeFile(binary, Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0xfe, 0xc3]));
 			const empty = join(root, 'empty.html');
@@ -182,7 +216,6 @@ test('show_window refuses a document it cannot read as one, before anything reac
 				[{ html_file: directory }, /^bad_request: html_file must be a regular file/],
 				[{ html_file: '/dev/null' }, /^bad_request: html_file must be a regular file/],
 				[{ html_file: pipe }, /^bad_request: html_file must be a regular file/],
-				[{ html_file: big }, /^bad_request: html_file must be at most 512 KiB/],
 				[{ html_file: binary }, /^bad_request: html_file must be UTF-8 text/],
 				[{ html_file: empty }, /^bad_request: html_file is empty/],
 			];
@@ -192,9 +225,6 @@ test('show_window refuses a document it cannot read as one, before anything reac
 				assert.match(text(refused)[0], expected);
 				assert.ok(!text(refused).join('\n').includes('TOP-SECRET-CONTENTS'));
 			}
-			// Data too large for a window never leaves the adapter either.
-			const oversized = await show({ html: '<p>x</p>', data: { text: 'd'.repeat(64 * 1024) } });
-			assert.equal(oversized.isError, true);
 			assert.equal(requests.filter((request) => request.op === 'show_window').length, 0);
 		},
 	);

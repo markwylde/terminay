@@ -53,10 +53,13 @@ export const APP_WINDOW_EVENTS = Object.freeze({
 /** Windows one terminal session may hold; one more is refused. */
 export const MAX_APP_WINDOWS_PER_SESSION = 8;
 export const MAX_APP_WINDOW_TITLE_CHARS = 80;
-/** An HTML document the agent wrote. */
-export const MAX_AGENT_WINDOW_HTML_BYTES = 512 * 1024;
-/** The JSON value an agent gives its document to read, serialised. */
-export const MAX_APP_WINDOW_DATA_BYTES = 64 * 1024;
+/**
+ * One ranged read of a window's content (ADR-0213). A document and its data
+ * have no size limit; they reach a client as parts of at most this many bytes.
+ */
+export const MAX_APP_WINDOW_CONTENT_PART_BYTES = 256 * 1024;
+/** A window's encoded content is let go this long after its last ranged read. */
+const CONTENT_BODY_IDLE_MS = 30_000;
 /** A UI resource read from a connected MCP server. */
 export const MAX_MCP_APP_RESOURCE_BYTES = 4 * 1024 * 1024;
 /** Text a view sends to the conversation or as model context. */
@@ -145,6 +148,8 @@ interface MutableWindow {
 	upload?: PendingUpload;
 	/** Responses too large for a command result, held until the view fetches them. */
 	responses?: Map<string, { readonly clientId: string; readonly bytes: Uint8Array }>;
+	/** The encoded content of one revision, kept while clients read it in parts. */
+	body?: { readonly revision: number; readonly bytes: Uint8Array; timer?: ReturnType<typeof setTimeout> };
 }
 
 interface PendingUpload {
@@ -415,6 +420,7 @@ export class AppWindowService {
 		else window.data = data;
 		window.state = 'open';
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 		return view(window);
 	}
@@ -426,6 +432,7 @@ export class AppWindowService {
 		if (window === undefined || window.terminalSessionId !== terminalSessionId)
 			return false;
 		void this.abandonUpload(window);
+		dropBody(window);
 		this.windows.delete(windowId);
 		this.publish();
 		return true;
@@ -448,6 +455,7 @@ export class AppWindowService {
 		if (window === undefined) return;
 		window.toolResult = result;
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 	}
 
@@ -457,6 +465,7 @@ export class AppWindowService {
 		if (window === undefined) return;
 		window.toolCancelled = reason.slice(0, 1024);
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 	}
 
@@ -488,6 +497,7 @@ export class AppWindowService {
 		if (owned.length === 0) return;
 		for (const window of owned) {
 			void this.abandonUpload(window);
+			dropBody(window);
 			this.windows.delete(window.id);
 		}
 		this.publish();
@@ -497,7 +507,10 @@ export class AppWindowService {
 	endAll(): void {
 		this.mirror?.endAll();
 		if (this.windows.size === 0) return;
-		for (const window of this.windows.values()) void this.abandonUpload(window);
+		for (const window of this.windows.values()) {
+			void this.abandonUpload(window);
+			dropBody(window);
+		}
 		this.windows.clear();
 		this.publish();
 	}
@@ -509,7 +522,10 @@ export class AppWindowService {
 	 */
 	async release(): Promise<void> {
 		this.mirror?.endAll();
-		for (const window of this.windows.values()) void this.abandonUpload(window);
+		for (const window of this.windows.values()) {
+			void this.abandonUpload(window);
+			dropBody(window);
+		}
 		this.windows.clear();
 		this.written.clear();
 		await this.flush();
@@ -634,31 +650,34 @@ export class AppWindowService {
 					request: QueryRequest,
 				): Promise<BinaryQueryHandlerResult> => {
 					const window = this.requested(request);
+					const result = {
+						window: view(window),
+						...(window.csp === undefined ? {} : { csp: window.csp }),
+						...(window.permissions === undefined
+							? {}
+							: { permissions: window.permissions }),
+					};
+					const range = contentRange(request.envelope.payload);
 					// The document and the tool data can each be far larger than a
 					// protocol envelope may be, so they travel together as the body.
+					if (range === undefined)
+						return { result: asJson(result), body: encodedContent(window) };
+					if (range.revision !== undefined && range.revision !== window.contentRevision)
+						throw protocolError('conflict', 'the window content has changed');
+					// Read in parts, one revision's bytes are encoded once and kept
+					// while they are being read (ADR-0213).
+					const bytes = this.contentBody(window);
+					if (range.offset > bytes.byteLength)
+						throw protocolError('validation', 'offset is past the end of the content');
 					return {
 						result: asJson({
-							window: view(window),
-							...(window.csp === undefined ? {} : { csp: window.csp }),
-							...(window.permissions === undefined
-								? {}
-								: { permissions: window.permissions }),
+							...result,
+							total: bytes.byteLength,
+							revision: window.contentRevision,
 						}),
-						body: encoder.encode(
-							JSON.stringify({
-								html: window.html,
-								...(window.data === undefined ? {} : { data: window.data }),
-								...(window.tool === undefined ? {} : { tool: window.tool }),
-								...(window.toolInput === undefined
-									? {}
-									: { toolInput: window.toolInput }),
-								...(window.toolResult === undefined
-									? {}
-									: { toolResult: window.toolResult }),
-								...(window.toolCancelled === undefined
-									? {}
-									: { toolCancelled: window.toolCancelled }),
-							}),
+						body: bytes.subarray(
+							range.offset,
+							Math.min(range.offset + range.length, bytes.byteLength),
 						),
 					};
 				},
@@ -949,6 +968,23 @@ export class AppWindowService {
 				[APP_WINDOW_OPERATIONS.viewResponse]: { scope: 'write' },
 			},
 		};
+	}
+
+	/** The window's encoded content for its current revision, kept until it is idle or changes. */
+	private contentBody(window: MutableWindow): Uint8Array {
+		let body = window.body;
+		if (body === undefined || body.revision !== window.contentRevision) {
+			if (body?.timer !== undefined) clearTimeout(body.timer);
+			body = { revision: window.contentRevision, bytes: encodedContent(window) };
+			window.body = body;
+		}
+		if (body.timer !== undefined) clearTimeout(body.timer);
+		const held = body;
+		held.timer = setTimeout(() => {
+			if (window.body === held) delete window.body;
+		}, CONTENT_BODY_IDLE_MS);
+		held.timer.unref?.();
+		return held.bytes;
 	}
 
 	private requested(request: QueryRequest | CommandRequest): MutableWindow {
@@ -1288,10 +1324,10 @@ function validTitle(value: string): string {
 function validHtml(value: string, source: AppWindowSource): string {
 	if (typeof value !== 'string' || value.length === 0)
 		throw new AppWindowError('window_invalid', 'A window needs an HTML document.');
-	const limit =
-		source.kind === 'agent'
-			? MAX_AGENT_WINDOW_HTML_BYTES
-			: MAX_MCP_APP_RESOURCE_BYTES;
+	// An agent's own document has no size limit (ADR-0213); a connected
+	// server's UI resource keeps its bound.
+	if (source.kind === 'agent') return value;
+	const limit = MAX_MCP_APP_RESOURCE_BYTES;
 	// A UTF-16 length over the limit is already too many bytes; otherwise count.
 	if (value.length > limit || byteLength(value) > limit)
 		throw new AppWindowError(
@@ -1311,14 +1347,6 @@ function validData(value: JsonValue | undefined): JsonValue | undefined {
 	}
 	if (serialised === undefined)
 		throw new AppWindowError('window_invalid', 'Window data must be a JSON value.');
-	if (
-		serialised.length > MAX_APP_WINDOW_DATA_BYTES ||
-		byteLength(serialised) > MAX_APP_WINDOW_DATA_BYTES
-	)
-		throw new AppWindowError(
-			'window_too_large',
-			`Window data is larger than ${MAX_APP_WINDOW_DATA_BYTES / 1024} KiB.`,
-		);
 	// Kept as the value it serialises to, so nothing shared with the caller remains.
 	return JSON.parse(serialised) as JsonValue;
 }
@@ -1407,4 +1435,50 @@ function record(value: unknown): Readonly<Record<string, unknown>> | undefined {
 
 function asJson(value: unknown): JsonValue {
 	return value as JsonValue;
+}
+
+/** Everything a view starts from, as the bytes a client reads. */
+function encodedContent(window: MutableWindow): Uint8Array {
+	return encoder.encode(
+		JSON.stringify({
+			html: window.html,
+			...(window.data === undefined ? {} : { data: window.data }),
+			...(window.tool === undefined ? {} : { tool: window.tool }),
+			...(window.toolInput === undefined ? {} : { toolInput: window.toolInput }),
+			...(window.toolResult === undefined ? {} : { toolResult: window.toolResult }),
+			...(window.toolCancelled === undefined
+				? {}
+				: { toolCancelled: window.toolCancelled }),
+		}),
+	);
+}
+
+/**
+ * The part of a window's content a ranged read asks for, or undefined for the
+ * whole of it. A request without `offset` is a whole read.
+ */
+function contentRange(
+	payload: unknown,
+): { readonly offset: number; readonly length: number; readonly revision?: number } | undefined {
+	const fields = record(payload);
+	if (fields?.offset === undefined) return undefined;
+	const { offset, length, revision } = fields;
+	if (!isCount(offset) || !isCount(length) || length > MAX_APP_WINDOW_CONTENT_PART_BYTES)
+		throw protocolError(
+			'validation',
+			`a content range is an offset and a length of 0 to ${MAX_APP_WINDOW_CONTENT_PART_BYTES} bytes`,
+		);
+	if (revision !== undefined && !isCount(revision))
+		throw protocolError('validation', 'revision is invalid');
+	return { offset, length, ...(revision === undefined ? {} : { revision }) };
+}
+
+function isCount(value: unknown): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Let a window's encoded content go: it changed, or the window ended. */
+function dropBody(window: MutableWindow): void {
+	if (window.body?.timer !== undefined) clearTimeout(window.body.timer);
+	delete window.body;
 }

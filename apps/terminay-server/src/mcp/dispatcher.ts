@@ -27,6 +27,7 @@ import {
 	parseCloseWindow,
 	parseListConnectedTools,
 	parseShowWindow,
+	parseStageWindowContent,
 } from './appWindowTools.js';
 import {
 	type AutomationControlAdapter,
@@ -414,6 +415,11 @@ export interface ServerControlHandlers {
 		context: ControlRequestContext,
 		signal: AbortSignal,
 	) => unknown | Promise<unknown>;
+	readonly stageWindowContent?: (
+		params: Record<string, unknown>,
+		context: ControlRequestContext,
+		signal: AbortSignal,
+	) => unknown | Promise<unknown>;
 	readonly updateTerminal?: OperationHandler;
 	readonly moveTerminalToProject?: OperationHandler;
 	readonly focusHome?: OperationHandler;
@@ -562,6 +568,9 @@ export const CONTROL_PERMISSION_GROUPS: Readonly<
 	// refuses when called.
 	list_connected_tools: undefined,
 	call_connected_tool: 'connectedServerTools',
+	// Never prompts (CONTROL_UNPROMPTED_OPERATIONS): the show_window that uses
+	// the parts is asked about.
+	stage_window_content: 'appWindows',
 });
 
 /** Typed parameter contracts for the server-owned MCP operation boundary. */
@@ -885,6 +894,7 @@ const DEFAULT_SCOPES: Readonly<
 	dismiss_notification: 'write',
 	list_connected_tools: 'read',
 	call_connected_tool: 'write',
+	stage_window_content: 'write',
 });
 
 const HANDLER_BY_OPERATION: Readonly<
@@ -973,6 +983,7 @@ const HANDLER_BY_OPERATION: Readonly<
 	dismiss_notification: 'dismissNotification',
 	list_connected_tools: 'listConnectedTools',
 	call_connected_tool: 'callConnectedTool',
+	stage_window_content: 'stageWindowContent',
 });
 
 /** Build the server-owned dispatcher consumed by the local socket. It never
@@ -1239,6 +1250,7 @@ export const CALLING_TERMINAL_OPERATIONS: ReadonlySet<ControlOperation> =
 		'close_window',
 		'list_windows',
 		'send_notification',
+		'stage_window_content',
 	]);
 
 /** Report the calling-terminal tools unavailable, whatever the host said. */
@@ -1699,6 +1711,21 @@ export function createTerminalControlAdapter(
 								? parsed
 								: appWindows.showWindow(parsed, context, signal);
 						}),
+					...(appWindows.stageWindowContent === undefined
+						? {}
+						: {
+								stageWindowContent: (
+									params: Record<string, unknown>,
+									context: ControlRequestContext,
+									signal: AbortSignal,
+								) =>
+									invoke(signal, () => {
+										const parsed = parseStageWindowContent(params);
+										return isAppWindowParamFailure(parsed)
+											? parsed
+											: appWindows.stageWindowContent?.(parsed, context, signal);
+									}),
+							}),
 					closeWindow: (params, context, signal) =>
 						invoke(signal, () => {
 							const parsed = parseCloseWindow(params);
@@ -1977,7 +2004,23 @@ export function createTerminalControlAdapter(
 			? {}
 			: { maxParamsBytes: options.maxParamsBytes }),
 	};
-	const dispatch = createServerControlDispatcher(dispatcherOptions);
+	const dispatchOnce = createServerControlDispatcher(dispatcherOptions);
+	const holdStagedContent = appWindows?.holdStagedContent;
+	// The parts a show_window names are kept for as long as it is dispatched:
+	// a wait on the user's approval must not let them expire (ADR-0213).
+	const dispatch: ControlDispatcher =
+		holdStagedContent === undefined
+			? dispatchOnce
+			: async (request, context) => {
+					if (request.op !== 'show_window' || !isRecord(request.params))
+						return dispatchOnce(request, context);
+					const release = holdStagedContent(request.params, context);
+					try {
+						return await dispatchOnce(request, context);
+					} finally {
+						release();
+					}
+				};
 	const takeModelContext = options.takeModelContext;
 	if (takeModelContext === undefined) return dispatch;
 	// Whatever a view asked the model to know rides on the next successful
@@ -1985,9 +2028,11 @@ export function createTerminalControlAdapter(
 	return async (request, context) => {
 		const outcome = await dispatch(request, context);
 		if (isControlFailure(outcome)) return outcome;
-		// Listing the connected tools is the adapter's own housekeeping: its
-		// answer never reaches the model, so context taken here would be lost.
-		if (request.op === 'list_connected_tools') return outcome;
+		// Listing the connected tools and carrying a window's parts are the
+		// adapter's own housekeeping: their answers never reach the model, so
+		// context taken here would be lost.
+		if (request.op === 'list_connected_tools' || request.op === 'stage_window_content')
+			return outcome;
 		// The adapter accepts a bounded amount, so only as many whole notes are
 		// taken as fit. The rest stay with their windows for the next result.
 		const notes = takeModelContext(context, MAX_MODEL_CONTEXT_BYTES - 1024);

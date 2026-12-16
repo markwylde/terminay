@@ -47,6 +47,7 @@ import {
 import { createAppControlAdapter } from './appControlAdapter.js';
 import { type AppControlAdapter } from './appControlTools.js';
 import { createAppWindowControlAdapter } from './appWindowAdapter.js';
+import { WindowContentStaging } from './windowContentStaging.js';
 import { type AppWindowControlAdapter } from './appWindowTools.js';
 import {
 	type AutomationControlAdapter,
@@ -571,6 +572,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		sync();
 	}
 
+	/**
+	 * Parts of large window documents on their way to show_window (ADR-0213).
+	 * One for the host: the window adapter below is made per request.
+	 */
+	const windowContentStaging = new WindowContentStaging();
+
 	/** The window tools, bound to whichever authority is composed when called. */
 	function createMcpAppWindowAdapter(): AppWindowControlAdapter {
 		const bound = (): AppWindowControlAdapter => {
@@ -580,11 +587,26 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					'unsupported_op',
 					'App windows are unavailable on this server.',
 				);
-			return createAppWindowControlAdapter({ windows, gateway: mcpGateway });
+			return createAppWindowControlAdapter({
+				windows,
+				gateway: mcpGateway,
+				staging: windowContentStaging,
+			});
 		};
 		return {
 			showWindow: (params, context, signal) =>
 				bound().showWindow(params, context, signal),
+			stageWindowContent: (params, context, signal) =>
+				bound().stageWindowContent?.(params, context, signal),
+			// Holding is housekeeping: where windows are unavailable, show_window
+			// itself says so.
+			holdStagedContent: (params, context) =>
+				windowContentStaging.hold(
+					{ terminalSessionId: context.terminalSessionId, projectId: context.projectId },
+					[params.html_upload, params.data_upload].filter(
+						(upload): upload is string => typeof upload === 'string',
+					),
+				),
 			closeWindow: (params, context, signal) =>
 				bound().closeWindow(params, context, signal),
 			listWindows: (context, signal) => bound().listWindows(context, signal),
@@ -2813,6 +2835,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			removeMcpGatewayBindings?.();
 			removeMcpGatewayBindings = undefined;
 			await stopMcpControlEndpoint();
+			windowContentStaging.clear();
 		},
 	};
 }

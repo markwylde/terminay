@@ -31,6 +31,27 @@ export const APP_WINDOW_EVENTS = Object.freeze({
   mirrorWanted: "app-windows.mirror.wanted",
 } as const);
 
+/**
+ * One ranged read of a window's content (ADR-0213). A window's document and data have no size limit; they are read
+ * as parts of at most this many bytes, one at a time, so the rest of the connection keeps flowing.
+ */
+export const MAX_APP_WINDOW_CONTENT_PART_BYTES = 256 * 1024;
+/** Times a load starts again because the window's content changed under it, before it gives up. */
+const MAX_CONTENT_RESTARTS = 3;
+
+export interface AppWindowLoadOptions {
+  readonly signal?: AbortSignal;
+  /** Called after each part arrives, with the bytes read so far and the content's total size. */
+  readonly onProgress?: (receivedBytes: number, totalBytes: number) => void;
+}
+
+/** What a client may need of a window without its document: the policy a view or a mirror runs under. */
+export interface AppWindowPolicy {
+  readonly window: AppWindow;
+  readonly csp?: AppWindowCsp;
+  readonly permissions?: Readonly<Record<string, JsonValue>>;
+}
+
 /** Feature capability of a server and client that carry files on a window message. */
 export const APP_WINDOW_ATTACHMENTS_CAPABILITY = "app-window-attachments.v1" as const;
 /** Files one message may carry. */
@@ -155,22 +176,73 @@ export class AppWindowClient {
 
   /** The document and tool data a view starts from. */
   async content(windowId: string, options: QueryOptions = {}): Promise<AppWindowContent> {
-    const { result, body } = await this.transport.queryWithBody<JsonValue>(APP_WINDOW_OPERATIONS.content, { windowId: boundedId(windowId) }, options);
+    return this.load(windowId, options.signal === undefined ? {} : { signal: options.signal });
+  }
+
+  /**
+   * The document and tool data a view starts from, read in parts of one content revision. A part of one revision is
+   * never joined to another: if the window changes during the load, it starts again. A server that answers with the
+   * whole content at once is read as it is.
+   */
+  async load(windowId: string, options: AppWindowLoadOptions = {}): Promise<AppWindowContent> {
+    const id = boundedId(windowId);
+    for (let restarts = 0; ; restarts += 1) {
+      try {
+        return await this.loadOnce(id, options);
+      } catch (error) {
+        if (!isConflict(error) || restarts >= MAX_CONTENT_RESTARTS || options.signal?.aborted === true) throw error;
+      }
+    }
+  }
+
+  /** A window's policy, without its document or data. */
+  async policy(windowId: string, options: QueryOptions = {}): Promise<AppWindowPolicy> {
+    const query = options.signal === undefined ? {} : { signal: options.signal };
+    // A server without ranged reads answers with the whole content; only its result is read.
+    const { result } = await this.transport.queryWithBody<JsonValue>(APP_WINDOW_OPERATIONS.content, { windowId: boundedId(windowId), offset: 0, length: 0 }, query);
     if (!isRecord(result)) throw new TypeError("app window content is invalid");
-    // The document and the tool data arrive together as the body: either may be larger than an envelope.
-    const data = parseBody(body);
-    if (!isRecord(data) || typeof data.html !== "string") throw new TypeError("app window content is invalid");
     return Object.freeze({
       window: validateWindow(result.window),
-      html: data.html,
-      ...(data.data === undefined ? {} : { data: data.data }),
       ...(result.csp === undefined ? {} : { csp: validateCsp(result.csp) }),
       ...(isRecord(result.permissions) ? { permissions: result.permissions } : {}),
-      ...(data.tool === undefined ? {} : { tool: data.tool }),
-      ...(data.toolInput === undefined ? {} : { toolInput: data.toolInput }),
-      ...(data.toolResult === undefined ? {} : { toolResult: data.toolResult }),
-      ...(typeof data.toolCancelled === "string" ? { toolCancelled: data.toolCancelled.slice(0, 1024) } : {}),
     });
+  }
+
+  private async loadOnce(id: string, options: AppWindowLoadOptions): Promise<AppWindowContent> {
+    const { signal, onProgress } = options;
+    const query = signal === undefined ? {} : { signal };
+    signal?.throwIfAborted();
+    const part = (offset: number, revision?: number) =>
+      this.transport.queryWithBody<JsonValue>(APP_WINDOW_OPERATIONS.content, { windowId: id, offset, length: MAX_APP_WINDOW_CONTENT_PART_BYTES, ...(revision === undefined ? {} : { revision }) }, query);
+    const first = await part(0);
+    signal?.throwIfAborted();
+    if (!isRecord(first.result)) throw new TypeError("app window content is invalid");
+    // A server without ranged reads sends the whole content and no size.
+    if (first.result.total === undefined) {
+      onProgress?.(first.body.byteLength, first.body.byteLength);
+      return contentOf(first.result, first.body);
+    }
+    const total = first.result.total;
+    const revision = first.result.revision;
+    if (!isCount(total) || !isCount(revision)) throw new TypeError("app window content is invalid");
+    const bytes = new Uint8Array(total);
+    let received = 0;
+    const take = (result: JsonValue, body: Uint8Array): void => {
+      // Every part is the next bytes of the same revision, as many as were asked for or as remain.
+      if (!isRecord(result) || result.total !== total || result.revision !== revision || body.byteLength !== Math.min(MAX_APP_WINDOW_CONTENT_PART_BYTES, total - received))
+        throw new TypeError("app window content part is invalid");
+      bytes.set(body, received);
+      received += body.byteLength;
+      onProgress?.(received, total);
+    };
+    take(first.result, first.body);
+    while (received < total) {
+      signal?.throwIfAborted();
+      const next = await part(received, revision);
+      signal?.throwIfAborted();
+      take(next.result, next.body);
+    }
+    return contentOf(first.result, bytes);
   }
 
   async setState(windowId: string, state: AppWindowState, options: CommandOptions = {}): Promise<void> {
@@ -387,6 +459,36 @@ function validateAttachments(value: readonly AppWindowAttachment[]): readonly Ap
       throw new TypeError("app window attachment is invalid");
     return { name: attachment.name, size: attachment.size };
   });
+}
+
+/** A window's content from a content answer's result and the document and tool data it carried as its body. */
+function contentOf(result: Record<string, JsonValue>, body: Uint8Array): AppWindowContent {
+  // The document and the tool data arrive together as the body: either may be larger than an envelope.
+  const data = parseBody(body);
+  if (!isRecord(data) || typeof data.html !== "string") throw new TypeError("app window content is invalid");
+  return Object.freeze({
+    window: validateWindow(result.window),
+    html: data.html,
+    ...(data.data === undefined ? {} : { data: data.data }),
+    ...(result.csp === undefined ? {} : { csp: validateCsp(result.csp) }),
+    ...(isRecord(result.permissions) ? { permissions: result.permissions } : {}),
+    ...(data.tool === undefined ? {} : { tool: data.tool }),
+    ...(data.toolInput === undefined ? {} : { toolInput: data.toolInput }),
+    ...(data.toolResult === undefined ? {} : { toolResult: data.toolResult }),
+    ...(typeof data.toolCancelled === "string" ? { toolCancelled: data.toolCancelled.slice(0, 1024) } : {}),
+  });
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** The window's content changed between two parts of one load. */
+function isConflict(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, cause } = error as { code?: unknown; cause?: unknown };
+  // A transport may wrap the server's error, keeping it as the cause.
+  return code === "conflict" || (typeof cause === "object" && cause !== null && (cause as { code?: unknown }).code === "conflict");
 }
 
 function parseBody(body: Uint8Array): JsonValue | undefined {

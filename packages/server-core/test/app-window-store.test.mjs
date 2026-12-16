@@ -189,6 +189,28 @@ test("a restart restores the windows of running sessions by the same id and disc
   assert.deepEqual(await files(directory), [`${minimised.id}.json`]);
 });
 
+// @covers terminal-app-windows: Window data
+test("a window far larger than a protocol message is restored whole after a restart", async () => {
+  const directory = await temporaryDirectory();
+  const before = service(directory).windows;
+  const html = `<img src="data:image/png;base64,${"A".repeat(3 * 1024 * 1024)}">`;
+  const data = { rows: "d".repeat(256 * 1024) };
+  const shown = before.open(agentWindow({ title: "Large", html, data }));
+  await before.release();
+
+  const { windows: after, errors } = service(directory);
+  await after.restore(running({ "session-1": "project-1" }));
+  assert.deepEqual(errors, []);
+  const response = await after.operations().queries["app-windows.content"]({
+    envelope: { payload: { windowId: shown.id } },
+    body: new Uint8Array(),
+    context: { clientId: "client-1", connectionId: "c1", authScope: "write", signal: new AbortController().signal },
+  });
+  const content = JSON.parse(new TextDecoder().decode(response.body));
+  assert.equal(content.html, html);
+  assert.deepEqual(content.data, data);
+});
+
 test("a new window after a restore never takes a restored window's id", async () => {
   const directory = await temporaryDirectory();
   const before = service(directory).windows;
@@ -228,7 +250,7 @@ test("a written record that carries more than a view starts from, or breaks a li
   const written = await readRecord(directory, window.id);
   const variants = {
     win_extra: { ...written, id: "win_extra", pendingContext: "secret" },
-    win_huge: { ...written, id: "win_huge", html: "x".repeat(600 * 1024) },
+    win_title: { ...written, id: "win_title", title: "t".repeat(81) },
     win_version: { ...written, id: "win_version", version: 99 },
     win_state: { ...written, id: "win_state", state: "maximised" },
     win_source: { ...written, id: "win_source", source: { kind: "agent", extra: true } },

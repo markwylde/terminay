@@ -123,7 +123,7 @@ const SPEC_GROUPS = {
 		'reorder_shell_profiles',
 		'set_default_shell_profile',
 	],
-	appWindows: ['show_window', 'close_window', 'list_windows'],
+	appWindows: ['show_window', 'close_window', 'list_windows', 'stage_window_content'],
 	notifications: [
 		'send_notification',
 		'list_notifications',

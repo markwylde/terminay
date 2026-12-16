@@ -24,10 +24,12 @@ const refused = (
 	code: 'bad_request' | 'not_found' = 'bad_request',
 ): WindowDocument => ({ ok: false, code, message });
 
-export async function readWindowDocument(
-	path: string,
-	maxBytes: number,
-): Promise<WindowDocument> {
+/**
+ * Read the document at `path`, of any size (ADR-0213). It is read from the
+ * file that was opened and checked, never opened again by path, so what was
+ * checked is what is read.
+ */
+export async function readWindowDocument(path: string): Promise<WindowDocument> {
 	if (path.length === 0 || path.includes('\0') || !isAbsolute(path))
 		return refused('html_file must be an absolute path');
 	let handle: FileHandle;
@@ -44,34 +46,26 @@ export async function readWindowDocument(
 		// Asked of the open file, so what was checked is what is read.
 		const stat = await handle.stat();
 		if (!stat.isFile()) return refused('html_file must be a regular file');
-		const tooLarge = refused(
-			`html_file must be at most ${Math.floor(maxBytes / 1024)} KiB`,
-		);
-		if (stat.size > maxBytes) return tooLarge;
-		// One byte more than allowed, to notice a file that grew after the check.
-		const buffer = Buffer.alloc(maxBytes + 1);
-		let length = 0;
-		while (length < buffer.byteLength) {
-			const { bytesRead } = await handle.read(
-				buffer,
-				length,
-				buffer.byteLength - length,
-				length,
-			);
-			if (bytesRead === 0) break;
-			length += bytesRead;
+		let bytes: Buffer;
+		try {
+			bytes = await handle.readFile();
+		} catch (error) {
+			return (error as NodeJS.ErrnoException).code === 'ERR_FS_FILE_TOO_LARGE'
+				? refused('html_file is too large to read')
+				: refused('html_file could not be read');
 		}
-		if (length > maxBytes) return tooLarge;
-		if (length === 0) return refused('html_file is empty');
+		if (bytes.byteLength === 0) return refused('html_file is empty');
 		try {
 			return {
 				ok: true,
-				html: new TextDecoder('utf-8', { fatal: true }).decode(
-					buffer.subarray(0, length),
-				),
+				html: new TextDecoder('utf-8', { fatal: true }).decode(bytes),
 			};
-		} catch {
-			return refused('html_file must be UTF-8 text');
+		} catch (error) {
+			// Text that is not UTF-8 is a TypeError; anything else is a file past
+			// the longest string JavaScript can hold.
+			return error instanceof TypeError
+				? refused('html_file must be UTF-8 text')
+				: refused('html_file is too large to read');
 		}
 	} catch {
 		return refused('html_file could not be read');

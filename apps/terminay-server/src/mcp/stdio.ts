@@ -46,8 +46,8 @@ import {
 	MCP_AUTOMATION_EVENT_KINDS,
 } from './automationTools.js';
 import {
-	fitsWindowData,
-	MAX_WINDOW_HTML_BYTES,
+	isJsonValue,
+	MAX_WINDOW_CONTENT_PART_CHARS,
 	MAX_WINDOW_TITLE_CHARS,
 } from './appWindowTools.js';
 import {
@@ -214,7 +214,10 @@ export async function createTerminayMcpSession(
 			};
 		}
 	};
-	registerTools(server, call);
+	// A window's large document travels to the server in parts (ADR-0213).
+	const stage: StageContent = async (params, signal) =>
+		(await client.request('stage_window_content', params, signal)).result;
+	registerTools(server, call, stage);
 	const stopWatchingConnectedTools = serveConnectedTools(server, client);
 	let closed = false;
 	const closeClient = (): void => {
@@ -240,6 +243,12 @@ export async function createTerminayMcpSession(
 	};
 }
 
+/** Send one part of a window's document or data; answers the server's result. */
+type StageContent = (
+	params: Record<string, unknown>,
+	signal?: AbortSignal,
+) => Promise<unknown>;
+
 function registerTools(
 	server: McpServer,
 	call: (
@@ -247,6 +256,7 @@ function registerTools(
 		params: Record<string, unknown>,
 		signal?: AbortSignal,
 	) => Promise<CallToolResult>,
+	stage: StageContent,
 ): void {
 	const terminal = boundedIdentifier();
 	const text = boundedText();
@@ -559,7 +569,7 @@ function registerTools(
 	registerSettingsTools(server, call);
 	registerMacroTools(server, call);
 	registerWorkflowTools(server, call);
-	registerWindowTools(server, call);
+	registerWindowTools(server, call, stage);
 	registerNotificationTools(server, call);
 }
 
@@ -1422,48 +1432,63 @@ function registerWindowTools(
 		params: Record<string, unknown>,
 		signal?: AbortSignal,
 	) => Promise<CallToolResult>,
+	stage: StageContent,
 ): void {
 	const handle = z.string().regex(ID_PATTERN);
 	server.registerTool(
 		'show_window',
 		{
-			description: `Show the user a Terminay window: a small floating window in the terminal you are running in, built from your own HTML. Use it whenever the user asks to see something in a Terminay window, and to show the user a file, an image or a preview, as well as when a picture, a form, a table, or a small tool communicates better than text: a chart, a diff viewer, a picker. It opens from a terminal; a chat or bot cannot open one. The document is a complete HTML page of at most 512 KiB, given either inline as html or as html_file, the absolute path of an HTML file on this machine; give exactly one. html_file takes only an HTML document, never an image: to show a local image, read it and embed it in the document as a data: URI (base64), or put a text file's contents in the page. To reuse one design, save it as a file and pass html_file with data, any JSON value up to 64 KiB, which the page reads as window.terminay.data before its own scripts run (undefined when none was given): that avoids writing the document out again. The file's contents are shown to the user and are not returned to you. Inline <script> and <style> work, and the page may load scripts, styles, images, and fonts from, and fetch, any https origin. It runs sandboxed: it has no access to the terminal, the filesystem, or cookies, and cannot keep data between runs, so put everything it needs in the document or in data. The window sizes itself to the content up to 60% of the terminal's height. Pass the handle of a window you opened to replace its content and data in place. To hear back from the user, call window.terminay.sendMessage("text") from a button the user presses: the text is typed into this terminal as the user's next message. It works only as the result of a click or key press in the window, once each time the window is open (sending minimises it), and the text must be plain text. The user can attach files to that message: pass the File objects they picked, from an <input type="file">, as window.terminay.sendMessage("text", { files }), up to 16; each is saved on this machine and its path is added to the message on its own "Attached: <path>" line for you to open. The page is never told the path. window.terminay.attachments is false where files cannot be sent. window.terminay.updateContext("text") quietly attaches text to your next tool result, window.terminay.openLink(url) opens an http(s) link in the user's browser when they click, and window.terminay.close() closes the window. Ordinary links work: one to "#id" scrolls, and one to a web page opens in the browser. The page cannot navigate itself or call document.write after it has loaded; a window that does is stopped. Returns the window's handle. ${APPROVAL_NOTE}`,
+			description: `Show the user a Terminay window: a small floating window in the terminal you are running in, built from your own HTML. Use it whenever the user asks to see something in a Terminay window, and to show the user a file, an image or a preview, as well as when a picture, a form, a table, or a small tool communicates better than text: a chart, a diff viewer, a picker. It opens from a terminal; a chat or bot cannot open one. The document is a complete HTML page, given either inline as html or as html_file, the absolute path of an HTML file on this machine; give exactly one. The document and its data have no size limit: a large window loads in the user's window with a progress bar, and this call returns as soon as the window exists. html_file takes only an HTML document, never an image: to show a local image, read it and embed it in the document as a data: URI (base64) at its full size and quality, or put a text file's contents in the page. To reuse one design, save it as a file and pass html_file with data, any JSON value, which the page reads as window.terminay.data before its own scripts run (undefined when none was given): that avoids writing the document out again. The file's contents are shown to the user and are not returned to you. Inline <script> and <style> work, and the page may load scripts, styles, images, and fonts from, and fetch, any https origin. It runs sandboxed: it has no access to the terminal, the filesystem, or cookies, and cannot keep data between runs, so put everything it needs in the document or in data. The window sizes itself to the content up to 60% of the terminal's height. Pass the handle of a window you opened to replace its content and data in place. To hear back from the user, call window.terminay.sendMessage("text") from a button the user presses: the text is typed into this terminal as the user's next message. It works only as the result of a click or key press in the window, once each time the window is open (sending minimises it), and the text must be plain text. The user can attach files to that message: pass the File objects they picked, from an <input type="file">, as window.terminay.sendMessage("text", { files }), up to 16; each is saved on this machine and its path is added to the message on its own "Attached: <path>" line for you to open. The page is never told the path. window.terminay.attachments is false where files cannot be sent. window.terminay.updateContext("text") quietly attaches text to your next tool result, window.terminay.openLink(url) opens an http(s) link in the user's browser when they click, and window.terminay.close() closes the window. Ordinary links work: one to "#id" scrolls, and one to a web page opens in the browser. The page cannot navigate itself or call document.write after it has loaded; a window that does is stopped. Returns the window's handle. ${APPROVAL_NOTE}`,
 			inputSchema: {
 				title: z
 					.string()
 					.min(1)
 					.max(MAX_WINDOW_TITLE_CHARS)
 					.refine((value) => value.trim().length > 0, 'title must not be blank'),
-				html: z
-					.string()
-					.min(1)
-					.refine(
-						(value) => Buffer.byteLength(value, 'utf8') <= MAX_WINDOW_HTML_BYTES,
-						'html must be at most 512 KiB',
-					)
-					.optional(),
+				html: z.string().min(1).optional(),
 				html_file: z.string().min(1).max(MAX_CWD_CHARS).optional(),
 				data: z
 					.unknown()
 					.refine(
-						(value) => value === undefined || fitsWindowData(value),
-						'data must be a JSON value of at most 64 KiB',
+						(value) => value === undefined || isJsonValue(value),
+						'data must be a JSON value',
 					)
 					.optional(),
 				window: handle.optional(),
 			},
 		},
-		async ({ html_file: htmlFile, ...params }, extra) => {
-			if ((params.html === undefined) === (htmlFile === undefined))
+		async ({ html_file: htmlFile, html: inline, data, ...params }, extra) => {
+			if ((inline === undefined) === (htmlFile === undefined))
 				return toolFailure('bad_request', 'give exactly one of html and html_file');
-			if (htmlFile === undefined)
-				return call('show_window', params, extra.signal);
-			// Read here, in the agent's own process tree: the server is sent the
-			// document and never the path (ADR-0045).
-			const document = await readWindowDocument(htmlFile, MAX_WINDOW_HTML_BYTES);
-			return document.ok
-				? call('show_window', { ...params, html: document.html }, extra.signal)
-				: toolFailure(document.code, document.message);
+			let html = inline;
+			if (htmlFile !== undefined) {
+				// Read here, in the agent's own process tree: the server is sent the
+				// document and never the path (ADR-0045).
+				const document = await readWindowDocument(htmlFile);
+				if (!document.ok) return toolFailure(document.code, document.message);
+				html = document.html;
+			}
+			if (html === undefined)
+				return toolFailure('bad_request', 'give exactly one of html and html_file');
+			// A document or data too long for one control request goes ahead in
+			// parts, one request each, and the window names them (ADR-0213).
+			const serialised = data === undefined ? undefined : JSON.stringify(data);
+			try {
+				const document =
+					html.length > MAX_WINDOW_CONTENT_PART_CHARS
+						? { html_upload: await stageText(stage, html, extra.signal) }
+						: { html };
+				const windowData =
+					data === undefined
+						? {}
+						: serialised !== undefined && serialised.length > MAX_WINDOW_CONTENT_PART_CHARS
+							? { data_upload: await stageText(stage, serialised, extra.signal) }
+							: { data };
+				return call('show_window', { ...params, ...document, ...windowData }, extra.signal);
+			} catch (error) {
+				const typed = toMcpControlError(error);
+				return toolFailure(typed.code, typed.message);
+			}
 		},
 	);
 	server.registerTool(
@@ -1649,6 +1674,36 @@ function serveConnectedTools(
 }
 
 const CONNECTED_TOOL_NAME = /^[a-z0-9][a-z0-9-]{0,62}__[A-Za-z0-9_.-]{1,128}$/u;
+
+/**
+ * Send `text` to the server as consecutive parts of at most
+ * MAX_WINDOW_CONTENT_PART_CHARS code units, and answer the upload's handle. A
+ * part never ends inside a surrogate pair, so each part is well-formed text.
+ */
+async function stageText(
+	stage: StageContent,
+	text: string,
+	signal?: AbortSignal,
+): Promise<string> {
+	let upload: string | undefined;
+	for (let start = 0; start < text.length; ) {
+		let end = Math.min(start + MAX_WINDOW_CONTENT_PART_CHARS, text.length);
+		const last = text.charCodeAt(end - 1);
+		if (end < text.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+		const result = await stage(
+			{ ...(upload === undefined ? {} : { upload }), text: text.slice(start, end) },
+			signal,
+		);
+		const handle = isRecord(result) ? result.upload : undefined;
+		if (typeof handle !== 'string')
+			throw new ServerMcpControlError({ code: 'internal', message: 'The server did not take the window content.' });
+		upload = handle;
+		start = end;
+	}
+	if (upload === undefined)
+		throw new ServerMcpControlError({ code: 'bad_request', message: 'The window content is empty.' });
+	return upload;
+}
 
 function frameLimit(operation: ControlOperation): number {
 	return CONTROL_LARGE_FRAME_OPERATIONS.has(operation)

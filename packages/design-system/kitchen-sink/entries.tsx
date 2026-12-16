@@ -20,6 +20,7 @@ import {
 	Avatar,
 	Banner,
 	Body,
+	Progress,
 	Button,
 	CardGrid,
 	CardPart,
@@ -1048,6 +1049,21 @@ function StatesDemo() {
 			<Section title="Loading">
 				<Placeholder rows={3} two mark waitingFor="Waiting for build-server." />
 			</Section>
+			<Section title="Progress">
+				<Banner
+					title="Loading window"
+					detail="1.2 MB of 3 MB"
+					progress={{ value: 1.2, max: 3, label: 'Loading window' }}
+					action={{ label: 'Stop', onPress: nothing }}
+				/>
+				<Progress value={2} max={3} label="Sending 2 files" />
+				<Banner
+					mark={<StatusDot status="stopped" />}
+					title="Loading stopped"
+					detail="1.2 MB of 3 MB arrived."
+					action={{ label: 'Load again', onPress: nothing }}
+				/>
+			</Section>
 		</Page>
 	);
 }
@@ -1323,7 +1339,7 @@ export const entries: Entry[] = [
 	{ id: 'launch', title: 'Launch page', group: 'Pages', components: ['Launch', 'Shortcut'], Demo: LaunchDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
 	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },
-	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder'], Demo: StatesDemo },
+	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder', 'Progress'], Demo: StatesDemo },
 	{ id: 'terminals', title: 'Terminals', group: 'Content', components: ['LostStrip', 'KeyStrip', 'SplitPane', 'Divider'], Demo: TerminalDemo, ruled: false },
 	{ id: 'content', title: 'Long content', group: 'Content', components: ['Code', 'Log', 'Diff', 'Table', 'Text'], Demo: ContentDemo },
 	{ id: 'chat', title: 'Chat', group: 'Content', components: ['Message', 'Composer'], Demo: ChatDemo },

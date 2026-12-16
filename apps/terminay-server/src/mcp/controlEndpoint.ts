@@ -25,9 +25,9 @@ export const CONTROL_MAX_RESPONSE_BYTES = 256 * 1024;
  * may exceed the ordinary frame and response bounds, up to these ceilings.
  */
 /**
- * Enough for the largest document an agent may show however its JSON encoding
- * escapes it: a control character becomes six bytes, so 512 KiB can become
- * 3 MiB, plus the rest of the request.
+ * Enough for one part of a window document (256 Ki code units, ADR-0213)
+ * however its JSON encoding escapes it: a control character becomes six bytes,
+ * plus the rest of the request. A larger document travels in parts.
  */
 export const CONTROL_MAX_LARGE_FRAME_BYTES = 3328 * 1024;
 export const CONTROL_MAX_LARGE_RESPONSE_BYTES = 1536 * 1024;
@@ -164,6 +164,7 @@ export const CONTROL_OPERATIONS = [
 	'dismiss_notification',
 	'list_connected_tools',
 	'call_connected_tool',
+	'stage_window_content',
 ] as const;
 
 /**
@@ -176,6 +177,16 @@ export const MAX_MODEL_CONTEXT_BYTES = 64 * 1024;
 export const CONTROL_INTERNAL_OPERATIONS: ReadonlySet<string> = new Set([
 	'list_connected_tools',
 	'call_connected_tool',
+	// Carries a large window document to show_window in parts (ADR-0213).
+	'stage_window_content',
+]);
+/**
+ * Operations in a permission group that never ask the user: Never allow
+ * refuses them, and anything else lets them through. Each only prepares an
+ * operation of the same group that is asked about as usual.
+ */
+export const CONTROL_UNPROMPTED_OPERATIONS: ReadonlySet<string> = new Set([
+	'stage_window_content',
 ]);
 /** The operations that are Terminay's own MCP tools, in registration order. */
 export const CONTROL_TOOL_OPERATIONS: readonly ControlOperation[] =
@@ -185,6 +196,7 @@ export const CONTROL_TOOL_OPERATIONS: readonly ControlOperation[] =
 export const CONTROL_LARGE_FRAME_OPERATIONS: ReadonlySet<string> = new Set([
 	'show_window',
 	'call_connected_tool',
+	'stage_window_content',
 ]);
 /** Operations whose response may be large. */
 export const CONTROL_LARGE_RESPONSE_OPERATIONS: ReadonlySet<string> = new Set([

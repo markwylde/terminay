@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { Browser, FrameLocator, Locator, Page } from '@playwright/test';
+import type { Browser, FrameLocator, Locator, Page, TestInfo } from '@playwright/test';
 import { expect} from '@playwright/test';
 import { test } from './support/isolated-test';
 import { build } from 'esbuild';
@@ -99,6 +99,7 @@ type HarnessWindow = Window & {
 		setPaneSize(width: number, height: number): void;
 		setBottomBar(height: number): void;
 		setUploadHeld(value: boolean): void;
+		setContentPace(pace: { partMs: number; heldAfter?: number } | undefined): void;
 		windows(): { id: string; title: string; state: string }[];
 	};
 };
@@ -588,6 +589,7 @@ async function twoClients(browser: Browser, observerViewport = { width: 1100, he
 
 // @covers terminal-app-windows: A mirror is read-only
 // @covers terminal-app-windows: Observers see a live mirror of a view
+// @covers terminal-app-windows: A mirror reads a window's policy without its document
 test('an observer sees the controlling client’s view live, read-only, and only while it watches', async ({ browser }) => {
 	const { context, controller, join } = await twoClients(browser);
 	try {
@@ -611,6 +613,9 @@ test('an observer sees the controlling client’s view live, read-only, and only
 		// The observer runs no view of its own, and says what it is showing.
 		await expect(mirrored.locator('.app-window__frame')).toHaveCount(0);
 		await expect(mirrored.locator('.app-window__mirror-bar')).toContainText('Mirror, view only');
+		// The mirror read the view's policy, never its document.
+		expect(await named(observer, 'policy')).toEqual([['policy', id]]);
+		expect(await named(observer, 'content')).toHaveLength(0);
 		expect((await mirrorLog(controller))[0]).toMatchObject({ direction: 'out', kind: 'snapshot', seq: 0 });
 
 		// What the person in control does appears without the observer doing anything.
@@ -1176,4 +1181,86 @@ test('files are not sent without a gesture, nor on a connection that does not ca
 	await expect(view(window).locator('#state')).toHaveText('failed: Attachments are unavailable');
 	expect(await named(page, 'sendAttachments')).toEqual([]);
 	expect(await named(page, 'sendMessage')).toEqual([]);
+});
+
+/** A page of about 3 MB: an image inlined at its full size, as an agent sends a screenshot. */
+const LARGE_IMAGE_PAGE = (() => {
+	// A 1x1 PNG, then padding to make the document large: the view must still show the image.
+	const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+	return `<!doctype html><img id="image" alt="generated" width="320" height="180" style="background:#3a6ea5" src="data:image/png;base64,${pixel}"><p id="ready">image page</p><!--${'x'.repeat(3 * 1024 * 1024)}-->`;
+})();
+
+async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	const file = testInfo.outputPath('screenshots', `${name}.png`);
+	await page.screenshot({ path: file });
+	await testInfo.attach(name, { path: file, contentType: 'image/png' });
+}
+
+const pace = (page: Page, value: { partMs: number; heldAfter?: number } | undefined) =>
+	page.evaluate((next) => (window as unknown as HarnessWindow).harness.setContentPace(next), value);
+
+// @covers terminal-app-windows: A loading window shows its progress and can be stopped
+test('a large window shows its progress while it arrives, and Stop leaves it stopped with the workspace usable', async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1100, height: 760 });
+	await open(page);
+	await pace(page, { partMs: 120, heldAfter: 5 });
+	await add(page, { title: 'Large', html: LARGE_IMAGE_PAGE });
+	const large = card(page, 'Large');
+	const loading = large.locator('[data-load="loading"]');
+	await expect(loading).toBeVisible();
+	await expect(loading).toContainText('Loading window');
+	await expect(loading).toContainText(/ of 3(\.\d)? MB/);
+	await expect(loading.getByRole('progressbar', { name: 'Loading window' })).toBeVisible();
+	await shot(page, testInfo, 'large-window-loading');
+
+	// Stop: no further part is read, and the window says how much arrived.
+	await loading.getByRole('button', { name: 'Stop' }).click();
+	const stopped = large.locator('[data-load="stopped"]');
+	await expect(stopped).toContainText('Loading stopped');
+	await expect(stopped).toContainText(/arrived\./);
+	const parts = (await named(page, 'part')).length;
+	await page.waitForTimeout(400);
+	expect((await named(page, 'part')).length).toBe(parts);
+	await expect(large.locator('.app-window__frame')).toHaveCount(0);
+	await shot(page, testInfo, 'large-window-stopped');
+
+	// The rest of the workspace still works: another window opens and runs.
+	await add(page, { title: 'Small', html: '<p id="v">small</p>' });
+	await expect(view(card(page, 'Small')).locator('#v')).toHaveText('small');
+
+	// Load again reads it all, and the whole page shows.
+	await pace(page, { partMs: 10 });
+	await large.locator('.app-window__header').click();
+	await expect(large).toHaveAttribute('data-placement', 'window');
+	await large.getByRole('button', { name: 'Load again' }).click();
+	await expect(view(large).locator('#ready')).toHaveText('image page');
+	await expect(large.locator('[data-load]')).toHaveCount(0);
+	const image = view(large).locator('#image');
+	await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).complete && (element as HTMLImageElement).naturalWidth > 0)).toBe(true);
+	await shot(page, testInfo, 'large-window-shown');
+});
+
+test('a window that arrives quickly shows no progress', async ({ page }) => {
+	await page.setViewportSize({ width: 1100, height: 760 });
+	await open(page);
+	await add(page, { title: 'Quick', html: LARGE_IMAGE_PAGE });
+	const quick = card(page, 'Quick');
+	await expect(view(quick).locator('#ready')).toHaveText('image page');
+	expect((await named(page, 'part')).length).toBeGreaterThan(10);
+	await expect(quick.locator('[data-load]')).toHaveCount(0);
+});
+
+// @covers terminal-app-windows: A loading window shows its progress and can be stopped
+test('new content for a stopped window clears the stopped state and loads', async ({ page }) => {
+	await page.setViewportSize({ width: 1100, height: 760 });
+	await open(page);
+	await pace(page, { partMs: 120, heldAfter: 4 });
+	const id = await add(page, { title: 'Replaced', html: LARGE_IMAGE_PAGE });
+	const replaced = card(page, 'Replaced');
+	await replaced.locator('[data-load="loading"]').getByRole('button', { name: 'Stop' }).click();
+	await expect(replaced.locator('[data-load="stopped"]')).toBeVisible();
+	await pace(page, undefined);
+	await page.evaluate((windowId) => (window as unknown as HarnessWindow).harness.replaceWindow(windowId, '<p id="v">second</p>'), id);
+	await expect(view(replaced).locator('#v')).toHaveText('second');
+	await expect(replaced.locator('[data-load]')).toHaveCount(0);
 });

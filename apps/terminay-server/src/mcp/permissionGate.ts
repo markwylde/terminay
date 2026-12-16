@@ -4,10 +4,11 @@ import {
 	type McpApprovalService,
 	type McpPermissionGroup,
 } from '@terminay/server-core';
-import type {
-	ControlError,
-	ControlOperation,
-	ControlRequestContext,
+import {
+	CONTROL_UNPROMPTED_OPERATIONS,
+	type ControlError,
+	type ControlOperation,
+	type ControlRequestContext,
 } from './controlEndpoint.js';
 import type { ControlPermissionGate } from './dispatcher.js';
 
@@ -60,7 +61,9 @@ export function createMcpPermissionGate(
 			// Turning on a bot's Terminay MCP access is the user's standing
 			// approval: Ask runs without a prompt, and only Never Allow still
 			// refuses. A bot never creates an approval or a grant (ADR-0100).
-			if (context.bot !== undefined)
+			// An operation that only prepares another of its group is treated
+			// the same way: the one it prepares is asked about (ADR-0213).
+			if (context.bot !== undefined || CONTROL_UNPROMPTED_OPERATIONS.has(request.op))
 				return policy === 'deny'
 					? {
 							ok: false,
