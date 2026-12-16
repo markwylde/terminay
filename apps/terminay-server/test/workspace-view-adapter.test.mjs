@@ -369,6 +369,20 @@ test('open_file that the server refuses asks the window nothing', async () => {
 	assert.equal(fx.requests.length, 0);
 });
 
+// @covers mcp-workspace-view: A file that cannot load is not opened
+test('open_file keeps a refusal from another copy of server-core as not_found', async () => {
+	// A bundled server can load the class twice, so instanceof alone fails.
+	const check = openCheck(() => {
+		const refusal = new Error('No readable file exists at that path.');
+		refusal.name = 'OpenFileRefusal';
+		refusal.code = 'not_found';
+		throw refusal;
+	});
+	const fx = await fixture(check);
+	await rejects(fx.view.openFile({ path: 'missing.md' }, context(), new AbortController().signal), 'not_found');
+	assert.equal(fx.requests.length, 0);
+});
+
 // @covers mcp-workspace-view: Opening a file
 test('open_file with no window examines no path', async () => {
 	const check = openCheck(() => ({ path: 'README.md' }));

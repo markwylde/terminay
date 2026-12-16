@@ -572,8 +572,15 @@ export function createWorkspaceViewAdapter(
 					sessionId: context.terminalSessionId,
 				});
 			} catch (error) {
-				if (error instanceof OpenFileRefusal)
-					throw new ControlEndpointError(error.code, error.message);
+				// By name as well: the bundled server may hold a second copy of
+				// the class.
+				if (
+					error instanceof OpenFileRefusal ||
+					(error as { name?: unknown } | null)?.name === 'OpenFileRefusal'
+				) {
+					const refusal = error as OpenFileRefusal;
+					throw new ControlEndpointError(refusal.code, refusal.message);
+				}
 				throw viewError(error);
 			}
 			// The grant goes to the window, the same one it was issued to; the
