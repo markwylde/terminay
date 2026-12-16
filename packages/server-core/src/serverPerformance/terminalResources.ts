@@ -1,5 +1,6 @@
-/** Per-terminal resource sampling for terminals backed by the embedded Local
- * server.
+/** Per-terminal resource sampling for a server's terminals. Desktop main uses
+ * it for the embedded Local server and every server uses it for its own
+ * (ADR-0211).
  *
  * It reads the shell pid the in-process authority already reports and walks
  * that pid's descendants with the platform's own process table. A session with
@@ -214,17 +215,25 @@ export function createProcessTableReader(
 	return undefined;
 }
 
-/** Collect a pid and all of its descendants from a parent-pid index. */
-function descendantsOf(
-	root: number,
+/** Index a process table by parent pid, once per table read. */
+function childrenByParentOf(
 	table: ReadonlyMap<number, ProcessTableEntry>,
-): ProcessTableEntry[] {
+): ReadonlyMap<number, readonly number[]> {
 	const childrenByParent = new Map<number, number[]>();
 	for (const entry of table.values()) {
 		const siblings = childrenByParent.get(entry.ppid);
 		if (siblings === undefined) childrenByParent.set(entry.ppid, [entry.pid]);
 		else siblings.push(entry.pid);
 	}
+	return childrenByParent;
+}
+
+/** Collect a pid and all of its descendants from a parent-pid index. */
+function descendantsOf(
+	root: number,
+	table: ReadonlyMap<number, ProcessTableEntry>,
+	childrenByParent: ReadonlyMap<number, readonly number[]>,
+): ProcessTableEntry[] {
 	const collected: ProcessTableEntry[] = [];
 	const seen = new Set<number>();
 	const pending = [root];
@@ -294,6 +303,8 @@ export class TerminalResourceSampler {
 			}
 		}
 
+		const childrenByParent =
+			table === undefined ? undefined : childrenByParentOf(table);
 		for (const session of sessions) {
 			live.add(session.sessionId);
 			if (session.status !== 'running') {
@@ -306,6 +317,7 @@ export class TerminalResourceSampler {
 			if (
 				session.pid === undefined ||
 				table === undefined ||
+				childrenByParent === undefined ||
 				!table.has(session.pid)
 			) {
 				outcomes[session.sessionId] = {
@@ -318,6 +330,7 @@ export class TerminalResourceSampler {
 				session.sessionId,
 				session.pid,
 				table,
+				childrenByParent,
 				at,
 			);
 		}
@@ -336,9 +349,10 @@ export class TerminalResourceSampler {
 		sessionId: string,
 		pid: number,
 		table: ReadonlyMap<number, ProcessTableEntry>,
+		childrenByParent: ReadonlyMap<number, readonly number[]>,
 		at: number,
 	): TerminalResourceUsage {
-		const tree = descendantsOf(pid, table);
+		const tree = descendantsOf(pid, table, childrenByParent);
 		let cpuPercent = 0;
 		let rssBytes = 0;
 		let readBytes = 0;

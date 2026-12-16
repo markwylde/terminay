@@ -216,3 +216,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0206](./0206-rich-editor-reports-are-edits-only-after-an-editing-gesture.md) | The rich editor's reports are edits only after an editing gesture | accepted | 2026-12-14 |
 | [0209](./0209-browser-bundle-storage-is-best-effort-and-pruned-per-session-origin.md) | Browser bundle storage is best-effort and pruned per session origin | accepted | 2026-12-15 |
 | [0210](./0210-a-recording-cast-is-flushed-when-it-ends-not-per-event.md) | A recording's cast is flushed to disk when it ends, not per event | accepted | 2026-12-16 |
+| [0211](./0211-a-server-measures-its-own-performance-on-request.md) | A server measures its own performance on request; Desktop's snapshot stays Local-only | accepted | 2026-12-16 |

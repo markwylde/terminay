@@ -644,7 +644,7 @@ export function ConnectedWebRendererWorkspace({
 						}
 					/>
 				) : (
-					<PerformanceLogWindow />
+					<PerformanceLogWindow serverClient={terminalClientContext.applicationClient} />
 				)}
 			</TerminalSettingsClientProvider>
 		);

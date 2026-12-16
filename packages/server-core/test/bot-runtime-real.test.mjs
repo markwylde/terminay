@@ -104,7 +104,7 @@ async function container(work) {
 				image,
 				'infinity',
 			],
-			{ stdio: 'ignore' },
+			{ stdio: ['ignore', 'ignore', 'inherit'] },
 		);
 		const driver = engine.driver;
 		assert.equal(
@@ -728,7 +728,7 @@ test('real Claude memory canary: after prepareSession a fresh session quotes a l
 				image,
 				'infinity',
 			],
-			{ stdio: 'ignore' },
+			{ stdio: ['ignore', 'ignore', 'inherit'] },
 		);
 		environment = new BotEnvironmentService(serverId, {
 			engine: async () => driver,
