@@ -168,7 +168,7 @@ export function createAppControlAdapter(
 		if (options.view === undefined)
 			throw new ControlEndpointError(
 				'renderer_unavailable',
-				'This host cannot show anything in a Terminay window.',
+				'This host has no Terminay view to show this in. To show the user something in a Terminay window, use show_window from a terminal.',
 			);
 		return requestAgentView(
 			options.view,

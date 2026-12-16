@@ -714,10 +714,10 @@ export async function requestAgentView(
 		throw new ControlEndpointError(
 			'renderer_unavailable',
 			context.bot !== undefined
-				? 'No Terminay window is open, so there is no view to read or change.'
+				? 'No Terminay view is open, so there is nothing to read or change.'
 				: context.chat === undefined
-					? 'No Terminay window is showing your terminal, so there is no view to read or change.'
-					: 'No Terminay window has sent this chat a message since it connected, so there is no view to read or change.',
+					? 'No Terminay view is showing your terminal, so there is nothing to read or change. To show the user something in a Terminay window, use show_window from a terminal.'
+					: 'No Terminay view has sent this chat a message since it connected, so there is nothing to read or change.',
 		);
 	let reply: JsonValue;
 	try {
@@ -734,7 +734,7 @@ export async function requestAgentView(
 	if (!isRecord(reply))
 		throw new ControlEndpointError(
 			'internal',
-			'The Terminay window gave an invalid answer.',
+			'The Terminay view gave an invalid answer.',
 		);
 	return reply;
 }
@@ -951,7 +951,7 @@ function tabNotFound(): ControlEndpointError {
 function invalidLayout(): ControlEndpointError {
 	return new ControlEndpointError(
 		'internal',
-		'The Terminay window described an invalid layout.',
+		'The Terminay view described an invalid layout.',
 	);
 }
 

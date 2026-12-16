@@ -313,3 +313,90 @@ test('the agent is told when the set of connected tools changes, through one hel
 		},
 	);
 });
+
+const WORKSPACE_WINDOW_TOOLS = [
+	'list_workspace_windows',
+	'open_workspace_window',
+	'rename_workspace_window',
+	'close_workspace_window',
+];
+const APP_WINDOW_TOOLS = new Set(['show_window', 'close_window', 'list_windows']);
+
+/** Terminay's own tools, each with its description, from the real stdio adapter. */
+async function withDescriptions(run) {
+	await withAdapter(
+		(request) => (request.op === 'list_connected_tools' ? ok({ tools: [] }) : ok({})),
+		async ({ client }) => {
+			const { tools } = await client.listTools();
+			const describe = (name) => {
+				const tool = tools.find((candidate) => candidate.name === name);
+				assert.ok(tool, `${name} is listed`);
+				return tool.description ?? '';
+			};
+			await run({ tools, describe });
+		},
+	);
+}
+
+// @covers mcp-server: show_window offers the Terminay window
+test('show_window offers a Terminay window for files, images and previews', async () => {
+	await withDescriptions(async ({ describe }) => {
+		const show = describe('show_window');
+		assert.match(show, /^Show the user a Terminay window\b/);
+		assert.match(show, /asks to see something in a Terminay window/);
+		assert.match(show, /show the user a file, an image or a preview/);
+		assert.match(show, /data: URI/);
+		assert.match(show, /html_file takes only an HTML document/);
+		assert.match(show, /opens from a terminal/);
+		for (const name of ['close_window', 'list_windows']) {
+			assert.match(describe(name), /Terminay windows that show_window or an MCP App opens/, name);
+		}
+	});
+});
+
+// @covers mcp-server: Terminay's other tools point to show_window
+test("Terminay's other tools point to show_window and keep the phrase for it", async () => {
+	await withDescriptions(async ({ tools, describe }) => {
+		const openFile = describe('open_file');
+		assert.match(openFile, /viewer tab/);
+		assert.match(openFile, /floating preview/);
+		assert.match(openFile, /show_window/);
+		for (const name of WORKSPACE_WINDOW_TOOLS) {
+			assert.match(describe(name), /group of projects/, name);
+			assert.match(describe(name), /not a Terminay window/, name);
+			assert.match(describe(name), /show_window/, name);
+		}
+		assert.match(openFile, /show_window, which opens from a terminal/);
+		for (const name of WORKSPACE_WINDOW_TOOLS) {
+			assert.match(describe(name), /use show_window from a terminal/, name);
+		}
+		assert.match(describe('create_project'), /the workspace window named by window/);
+		for (const name of [
+			'open_terminal',
+			'focus_terminal',
+			'split_terminal',
+			'get_layout',
+			'focus_tab',
+			'move_tab',
+			'resize_pane',
+			'arrange_tabs',
+			'focus_project',
+			'focus_home',
+			'select_folder',
+			'open_file',
+			'open_desktop',
+			'close_tab',
+		]) {
+			assert.match(describe(name), /the Terminay view you are talking from/, name);
+		}
+		// Only the app window tools use the user's phrase for what they open.
+		for (const tool of tools) {
+			if (APP_WINDOW_TOOLS.has(tool.name)) continue;
+			assert.doesNotMatch(
+				(tool.description ?? '').replace(/not a Terminay window/giu, ''),
+				/Terminay windows?\b/iu,
+				tool.name,
+			);
+		}
+	});
+});

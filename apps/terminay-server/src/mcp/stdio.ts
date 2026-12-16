@@ -400,7 +400,7 @@ function registerTools(
 		'open_terminal',
 		{
 			description:
-				'Open exactly one new terminal. With split, the new terminal is placed in a new pane on that side of beside (a tab id or terminal handle; by default your own terminal) in the Terminay window you are talking from, and opens in that tab\'s project. With focus: true it is brought to the front there; without it, what the user is looking at does not change. From an automation terminal or a chat with no beside, it opens in the automation space unless project names a project handle from list_projects, list_terminals or get_layout; handles last only until the server restarts, so do not store them. The result reports placed and the window\'s layout afterwards; placed: false says why it could not be placed. Call once per terminal you want.',
+				'Open exactly one new terminal. With split, the new terminal is placed in a new pane on that side of beside (a tab id or terminal handle; by default your own terminal) in the Terminay view you are talking from, and opens in that tab\'s project. With focus: true it is brought to the front there; without it, what the user is looking at does not change. From an automation terminal or a chat with no beside, it opens in the automation space unless project names a project handle from list_projects, list_terminals or get_layout; handles last only until the server restarts, so do not store them. The result reports placed and the window\'s layout afterwards; placed: false says why it could not be placed. Call once per terminal you want.',
 			inputSchema: {
 				name: name.optional(),
 				cwd: cwd.optional(),
@@ -462,7 +462,7 @@ function registerTools(
 		'focus_terminal',
 		{
 			description:
-				'Show a terminal in the Terminay window you are talking from: its project, its folder, and its tab in front. Other windows and devices are not changed. Returns the layout afterwards.',
+				'Show a terminal in the Terminay view you are talking from: its project, its folder, and its tab in front. Other views and devices are not changed. Returns the layout afterwards.',
 			inputSchema: { terminal },
 		},
 		async ({ terminal: target }, extra) =>
@@ -508,7 +508,7 @@ function registerTools(
 		'split_terminal',
 		{
 			description:
-				'Open exactly ONE new terminal in a new pane on the given side of terminal, in the Terminay window you are talking from. To get four panes, call it three times (or open terminals and call arrange_tabs with grid). focus: true brings the new terminal to the front. Returns the new terminal handle, placed, and the window\'s layout afterwards; check it rather than assuming.',
+				'Open exactly ONE new terminal in a new pane on the given side of terminal, in the Terminay view you are talking from. To get four panes, call it three times (or open terminals and call arrange_tabs with grid). focus: true brings the new terminal to the front. Returns the new terminal handle, placed, and the window\'s layout afterwards; check it rather than assuming.',
 			inputSchema: {
 				terminal,
 				direction,
@@ -561,7 +561,7 @@ function registerTools(
 }
 
 const VIEW_NOTE =
-	'It acts on the Terminay window you are talking from (the one showing your terminal, or the one that sent this chat its last message) and on no other window or device. It fails with renderer_unavailable when no such window is open.';
+	'It acts on the Terminay view you are talking from (the desktop window or browser tab showing your terminal, or the one that sent this chat its last message) and on no other view or device. It fails with renderer_unavailable when no such view is open.';
 const LAYOUT_NOTE =
 	'The result carries layout: the window\'s view afterwards, as get_layout describes it.';
 
@@ -701,7 +701,7 @@ function registerWorkspaceViewTools(
 	server.registerTool(
 		'open_file',
 		{
-			description: `Open a file in a viewer tab for the user, by a path inside the project's folder (relative to it, or absolute). You do not receive its content; read files yourself if you need them. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
+			description: `Open a file in a viewer tab for the user, by a path inside the project's folder (relative to it, or absolute). You do not receive its content; read files yourself if you need them. For a floating preview of a file or image in the terminal instead of a tab, use show_window, which opens from a terminal. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
 			inputSchema: { path: z.string().min(1).max(4096), project: project.optional() },
 		},
 		async (params, extra) => call('open_file', params, extra.signal),
@@ -774,7 +774,7 @@ function registerAppControlTools(
 	server.registerTool(
 		'create_project',
 		{
-			description: `Create a project, started at once, and open its first terminal. root ~ starts it in the home folder with no root folder; any other root becomes its folder and, without a name, names it. It goes into window, or else the window you are talking from, as a background tab: nothing on screen changes and the user keeps what they were looking at. Call focus_project with the returned handle only if the user asks to see it. Returns its project handle and first terminal. Nothing here lists or browses folders. ${WORKSPACE_REACH_NOTE}`,
+			description: `Create a project, started at once, and open its first terminal. root ~ starts it in the home folder with no root folder; any other root becomes its folder and, without a name, names it. It goes into the workspace window named by window, or else the one you are talking from, as a background tab: nothing on screen changes and the user keeps what they were looking at. Call focus_project with the returned handle only if the user asks to see it. Returns its project handle and first terminal. Nothing here lists or browses folders. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: {
 				root,
 				name: name.optional(),
@@ -825,7 +825,7 @@ function registerAppControlTools(
 	server.registerTool(
 		'list_workspace_windows',
 		{
-			description: `List workspace windows: each window's opaque handle, its name, and its projects' handles in order. A workspace window is the server's group of projects, not an app window shown in a terminal. ${WORKSPACE_REACH_NOTE}`,
+			description: `List workspace windows: each window's opaque handle, its name, and its projects' handles in order. A workspace window is a group of projects in the Terminay app, not a Terminay window; to show the user something in one, use show_window from a terminal. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
@@ -834,7 +834,7 @@ function registerAppControlTools(
 	server.registerTool(
 		'open_workspace_window',
 		{
-			description: `Create a workspace window, optionally named and holding projects moved into it, and present it where you are talking from: a new window on Desktop, or the shown view in a browser. presented says whether it was. ${WORKSPACE_REACH_NOTE}`,
+			description: `Create a workspace window, optionally named and holding projects moved into it, and present it where you are talking from: a new window on Desktop, or the shown view in a browser. presented says whether it was. A workspace window is a group of projects in the Terminay app, not a Terminay window; to show the user something in one, use show_window from a terminal. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: {
 				name: name.optional(),
 				projects: z.array(project).max(32).optional(),
@@ -845,7 +845,7 @@ function registerAppControlTools(
 	server.registerTool(
 		'rename_workspace_window',
 		{
-			description: `Rename a workspace window. ${WORKSPACE_REACH_NOTE}`,
+			description: `Rename a workspace window. A workspace window is a group of projects in the Terminay app, not a Terminay window; to show the user something in one, use show_window from a terminal. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: { window, name },
 		},
 		async (params, extra) =>
@@ -854,7 +854,7 @@ function registerAppControlTools(
 	server.registerTool(
 		'close_workspace_window',
 		{
-			description: `Delete a workspace window. It must hold no projects (move or close them first) and must not be the last window. ${WORKSPACE_REACH_NOTE}`,
+			description: `Delete a workspace window. It must hold no projects (move or close them first) and must not be the last window. A workspace window is a group of projects in the Terminay app, not a Terminay window; to show the user something in one, use show_window from a terminal. ${WORKSPACE_REACH_NOTE}`,
 			inputSchema: { window },
 		},
 		async (params, extra) =>
@@ -1424,7 +1424,7 @@ function registerWindowTools(
 	server.registerTool(
 		'show_window',
 		{
-			description: `Show the user an interactive window in the terminal you are running in, built from your own HTML. Use it when a picture, a form, a table, or a small tool communicates better than text: a chart, a diff viewer, a picker, a preview. The document is a complete HTML page, given either inline as html or as html_file, the absolute path of an HTML file on this machine; give exactly one. To reuse one design, save it as a file and pass html_file with data, any JSON value up to 64 KiB, which the page reads as window.terminay.data before its own scripts run (undefined when none was given): that avoids writing the document out again. The file's contents are shown to the user and are not returned to you. Inline <script> and <style> work, and the page may load scripts, styles, images, and fonts from, and fetch, any https origin. It runs sandboxed: it has no access to the terminal, the filesystem, or cookies, and cannot keep data between runs, so put everything it needs in the document or in data. The window sizes itself to the content up to 60% of the terminal's height. Pass the handle of a window you opened to replace its content and data in place. To hear back from the user, call window.terminay.sendMessage("text") from a button the user presses: the text is typed into this terminal as the user's next message. It works only as the result of a click or key press in the window, once each time the window is open (sending minimises it), and the text must be plain text. The user can attach files to that message: pass the File objects they picked, from an <input type="file">, as window.terminay.sendMessage("text", { files }), up to 16; each is saved on this machine and its path is added to the message on its own "Attached: <path>" line for you to open. The page is never told the path. window.terminay.attachments is false where files cannot be sent. window.terminay.updateContext("text") quietly attaches text to your next tool result, window.terminay.openLink(url) opens an http(s) link in the user's browser when they click, and window.terminay.close() closes the window. Ordinary links work: one to "#id" scrolls, and one to a web page opens in the browser. The page cannot navigate itself or call document.write after it has loaded; a window that does is stopped. Returns the window's handle. ${APPROVAL_NOTE}`,
+			description: `Show the user a Terminay window: a small floating window in the terminal you are running in, built from your own HTML. Use it whenever the user asks to see something in a Terminay window, and to show the user a file, an image or a preview, as well as when a picture, a form, a table, or a small tool communicates better than text: a chart, a diff viewer, a picker. It opens from a terminal; a chat or bot cannot open one. The document is a complete HTML page of at most 512 KiB, given either inline as html or as html_file, the absolute path of an HTML file on this machine; give exactly one. html_file takes only an HTML document, never an image: to show a local image, read it and embed it in the document as a data: URI (base64), or put a text file's contents in the page. To reuse one design, save it as a file and pass html_file with data, any JSON value up to 64 KiB, which the page reads as window.terminay.data before its own scripts run (undefined when none was given): that avoids writing the document out again. The file's contents are shown to the user and are not returned to you. Inline <script> and <style> work, and the page may load scripts, styles, images, and fonts from, and fetch, any https origin. It runs sandboxed: it has no access to the terminal, the filesystem, or cookies, and cannot keep data between runs, so put everything it needs in the document or in data. The window sizes itself to the content up to 60% of the terminal's height. Pass the handle of a window you opened to replace its content and data in place. To hear back from the user, call window.terminay.sendMessage("text") from a button the user presses: the text is typed into this terminal as the user's next message. It works only as the result of a click or key press in the window, once each time the window is open (sending minimises it), and the text must be plain text. The user can attach files to that message: pass the File objects they picked, from an <input type="file">, as window.terminay.sendMessage("text", { files }), up to 16; each is saved on this machine and its path is added to the message on its own "Attached: <path>" line for you to open. The page is never told the path. window.terminay.attachments is false where files cannot be sent. window.terminay.updateContext("text") quietly attaches text to your next tool result, window.terminay.openLink(url) opens an http(s) link in the user's browser when they click, and window.terminay.close() closes the window. Ordinary links work: one to "#id" scrolls, and one to a web page opens in the browser. The page cannot navigate itself or call document.write after it has loaded; a window that does is stopped. Returns the window's handle. ${APPROVAL_NOTE}`,
 			inputSchema: {
 				title: z
 					.string()
@@ -1466,7 +1466,7 @@ function registerWindowTools(
 	server.registerTool(
 		'close_window',
 		{
-			description: `Close one window in the terminal you are running in, by the handle show_window or list_windows returned. ${APPROVAL_NOTE}`,
+			description: `Close one of the Terminay windows that show_window or an MCP App opens in the terminal you are running in, by the handle show_window or list_windows returned. ${APPROVAL_NOTE}`,
 			inputSchema: { window: handle },
 		},
 		async (params, extra) => call('close_window', params, extra.signal),
@@ -1475,7 +1475,7 @@ function registerWindowTools(
 		'list_windows',
 		{
 			description:
-				'List the windows in the terminal you are running in, each with its handle, title, source, and whether it is open or minimised.',
+				'List the Terminay windows that show_window or an MCP App opens in the terminal you are running in, each with its handle, title, source, and whether it is open or minimised.',
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
