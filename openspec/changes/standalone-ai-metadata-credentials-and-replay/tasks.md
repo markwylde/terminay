@@ -18,4 +18,3 @@
 
 - [x] 4.1 Tag test 1.1 with `@covers ai-tab-metadata: Identical generation behaviour on every server` and `@covers ai-tab-metadata: AI provider execution happens on the server machine`, and remove both from `openspec/coverage-gaps.json`. Verified by `node scripts/spec-coverage.mjs` exiting 0.
 - [x] 4.2 Run `npm run lint`, the typechecks in 2.2, the `@terminay/server-core` AI and dictation tests and the standalone server test above (all bounded `node --test --test-force-exit --test-timeout=120000`), `openspec validate standalone-ai-metadata-credentials-and-replay --strict` and `openspec validate --specs`. Verified by all passing; `openspec validate --all` failures in unrelated pre-existing changes are out of scope.
-- [ ] 4.3 After the pull request merges, archive the change in its own pull request so the delta folds into `openspec/specs/ai-tab-metadata/spec.md`. Verified by `openspec validate --specs` on that branch.
