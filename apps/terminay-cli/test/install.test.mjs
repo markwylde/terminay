@@ -685,8 +685,101 @@ test('when the verified copy cannot be moved in, the displaced copy is put back'
 	});
 });
 
+async function reinstallReplaces(layout, home, damage) {
+	const fixture = await buildArchiveFixture({ directory: home });
+	const first = await installArchive({
+		layout,
+		archivePath: fixture.archivePath,
+		channel: 'tag',
+	});
+	await activate(layout, first.name);
+	const before = await inodes(first.directory);
+	await damage(first.directory);
+	await installArchive({
+		layout,
+		archivePath: fixture.archivePath,
+		channel: 'tag',
+	});
+	const after = await inodes(first.directory);
+	assert.notEqual(after.directory, before.directory, 'the copy was kept');
+	assert.equal((await stat(first.directory)).mode & 0o777, 0o755);
+	await validateUnpackedArchive(first.directory, {});
+	assert.deepEqual(await readdir(layout.versionsDirectory), [first.name]);
+	return first;
+}
+
 // @covers daemon-cli: Installing a version already present never deletes it in place
-test('extra group bits from a looser umask do not make an intact copy look damaged', async () => {
+test('a group- or world-writable or setuid file makes a reinstall replace the copy', async () => {
+	for (const mode of [0o775, 0o757, 0o4755]) {
+		await withPrefix(async (layout, home) => {
+			const first = await reinstallReplaces(layout, home, (directory) =>
+				chmod(join(directory, 'bin/terminay-server'), mode),
+			);
+			assert.equal(
+				(await stat(join(first.directory, 'bin/terminay-server'))).mode &
+					0o7022,
+				0,
+			);
+		});
+	}
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('a file or directory the service account can no longer read makes a reinstall replace the copy', async () => {
+	const previous = process.umask(0o022);
+	try {
+		await withPrefix((layout, home) =>
+			reinstallReplaces(layout, home, (directory) =>
+				chmod(join(directory, 'ui-placeholder'), 0o600),
+			),
+		);
+		await withPrefix((layout, home) =>
+			reinstallReplaces(layout, home, (directory) =>
+				chmod(join(directory, 'server'), 0o700),
+			),
+		);
+	} finally {
+		process.umask(previous);
+	}
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('a version directory with the wrong mode, an extra empty directory, or a link in its place is replaced', async () => {
+	await withPrefix((layout, home) =>
+		reinstallReplaces(layout, home, (directory) => chmod(directory, 0o700)),
+	);
+	await withPrefix((layout, home) =>
+		reinstallReplaces(layout, home, (directory) =>
+			mkdir(join(directory, 'unexpected')),
+		),
+	);
+	await withPrefix(async (layout, home) => {
+		const fixture = await buildArchiveFixture({ directory: home });
+		const first = await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+		// An intact copy elsewhere, reached through a link at versions/<name>.
+		const elsewhere = join(home, 'elsewhere');
+		await rename(first.directory, elsewhere);
+		await symlink(elsewhere, first.directory);
+
+		await installArchive({
+			layout,
+			archivePath: fixture.archivePath,
+			channel: 'tag',
+		});
+
+		assert.ok((await lstat(first.directory)).isDirectory());
+		await validateUnpackedArchive(first.directory, {});
+		// The link was moved aside and removed, not what it pointed at.
+		await validateUnpackedArchive(elsewhere, {});
+	});
+});
+
+// @covers daemon-cli: Installing a version already present never deletes it in place
+test('when the existing copy cannot be moved aside, it stays in place and nothing is left behind', async () => {
 	await withPrefix(async (layout, home) => {
 		const fixture = await buildArchiveFixture({ directory: home });
 		const first = await installArchive({
@@ -695,17 +788,23 @@ test('extra group bits from a looser umask do not make an intact copy look damag
 			channel: 'tag',
 		});
 		await activate(layout, first.name);
-		await chmod(join(first.directory, 'bin/terminay-server'), 0o775);
-		await chmod(join(first.directory, 'ui-placeholder'), 0o664);
+		await writeFile(join(first.directory, 'ui-placeholder'), 'tampered\n');
 		const before = await inodes(first.directory);
 
-		await installArchive({
-			layout,
-			archivePath: fixture.archivePath,
-			channel: 'tag',
-		});
+		await assert.rejects(
+			installArchive({
+				layout,
+				archivePath: fixture.archivePath,
+				channel: 'tag',
+				rename: async () => {
+					throw new Error('simulated rename failure');
+				},
+			}),
+			/simulated rename failure/u,
+		);
 
 		assert.deepEqual(await inodes(first.directory), before);
+		assert.deepEqual(await readdir(layout.versionsDirectory), [first.name]);
 	});
 });
 
@@ -796,6 +895,7 @@ test('when neither the new copy nor the old one can be moved into place, the old
 		);
 
 		assert.ok(error instanceof AggregateError);
+		assert.match(error.message, /simulated failure 2.*simulated failure 3/u);
 		const kept = /it is at (\S+)$/u.exec(error.message)?.[1];
 		assert.ok(kept, error.message);
 		assert.equal((await stat(join(kept, 'bin/terminay-server'))).ino, launcher);

@@ -85,7 +85,7 @@ export async function installArchive(options: {
 		const directory = join(layout.versionsDirectory, name);
 		// `directory` may be what `current` names and a server runs from, so it
 		// is never deleted in place. An intact copy of this very build is kept.
-		if (await isSameIntactBuild(directory, unpacked, manifest))
+		if (await isSameIntactBuild(directory, unpacked))
 			return Object.freeze({ directory, name, manifest });
 		await chmod(unpacked, 0o755);
 		const existing = await lstat(directory).catch(() => undefined);
@@ -106,9 +106,10 @@ export async function installArchive(options: {
 			} catch (restoreError) {
 				// The displaced copy is now the only one: keep it where it is.
 				keepScratch = true;
+				await rm(unpacked, { recursive: true, force: true }).catch(() => {});
 				throw new AggregateError(
 					[error, restoreError],
-					`could not move ${name} into place, nor put the previous copy back; it is at ${displaced}`,
+					`could not move ${name} into place (${reasonOf(error)}), nor put the previous copy back (${reasonOf(restoreError)}); it is at ${displaced}`,
 				);
 			}
 			throw error;
@@ -121,62 +122,65 @@ export async function installArchive(options: {
 
 /**
  * Whether `directory` already holds exactly the build just unpacked: a real
- * `0755` directory with the same manifest byte for byte, every listed file
- * matching it with the owner read and execute bits it records (a lost execute
- * bit is damage; the group and other bits a umask adds or strips are not, as
- * a fresh unpack under that umask would differ the same way), and nothing
- * else in the tree: no unlisted file and no symbolic link at any depth.
+ * `0755` directory whose tree has the same entries as the fresh unpack, entry
+ * for entry, with no symbolic link at any depth; each entry keeping at least
+ * the read and execute bits the fresh unpack has (so a lost execute bit, or a
+ * file the service account can no longer read, is damage) and no group or
+ * other write bit and no setuid, setgid or sticky bit; the same manifest byte
+ * for byte; and every listed file matching it.
  */
 async function isSameIntactBuild(
 	directory: string,
 	unpacked: string,
-	manifest: ArchiveManifest,
 ): Promise<boolean> {
-	const info = await lstat(directory).catch(() => undefined);
-	if (info === undefined || !info.isDirectory()) return false;
-	if ((info.mode & 0o777) !== 0o755) return false;
-	const [installed, fresh] = await Promise.all([
-		readFile(join(directory, ARCHIVE_MANIFEST)).catch(() => undefined),
-		readFile(join(unpacked, ARCHIVE_MANIFEST)),
-	]);
-	if (installed === undefined || !installed.equals(fresh)) return false;
-	const listed = new Map(
-		manifest.files.map((file) => [file.path, Number.parseInt(file.mode, 8)]),
-	);
-	if (!(await holdsOnlyListedFiles(directory, '', listed))) return false;
 	try {
+		const info = await lstat(directory);
+		if (!info.isDirectory() || (info.mode & 0o777) !== 0o755) return false;
+		if (!(await sameTree(directory, unpacked, ''))) return false;
+		const [installed, fresh] = await Promise.all([
+			readFile(join(directory, ARCHIVE_MANIFEST)),
+			readFile(join(unpacked, ARCHIVE_MANIFEST)),
+		]);
+		if (!installed.equals(fresh)) return false;
 		await validateUnpackedArchive(directory);
+		return true;
 	} catch {
 		return false;
 	}
-	for (const [path, recorded] of listed) {
-		const kept = (await lstat(join(directory, path))).mode;
-		if ((kept & recorded & 0o500) !== (recorded & 0o500)) return false;
+}
+
+/** Walks both trees without following links and compares them entry by entry. */
+async function sameTree(
+	kept: string,
+	fresh: string,
+	relative: string,
+): Promise<boolean> {
+	const [keptEntries, freshEntries] = await Promise.all([
+		readdir(join(kept, relative)),
+		readdir(join(fresh, relative)),
+	]);
+	if (keptEntries.length !== freshEntries.length) return false;
+	const names = new Set(freshEntries);
+	for (const name of keptEntries) {
+		if (!names.has(name)) return false;
+		const path = join(relative, name);
+		const [have, want] = await Promise.all([
+			lstat(join(kept, path)),
+			lstat(join(fresh, path)),
+		]);
+		if (have.isSymbolicLink() || want.isSymbolicLink()) return false;
+		if (have.isDirectory() !== want.isDirectory()) return false;
+		if (!have.isDirectory() && !(have.isFile() && want.isFile())) return false;
+		if ((have.mode & 0o7022) !== 0) return false;
+		if ((have.mode & want.mode & 0o555) !== (want.mode & 0o555)) return false;
+		if (have.isDirectory() && !(await sameTree(kept, fresh, path)))
+			return false;
 	}
 	return true;
 }
 
-/** Walks without following links: directories, listed files and the manifest only. */
-async function holdsOnlyListedFiles(
-	root: string,
-	relative: string,
-	listed: ReadonlyMap<string, number>,
-): Promise<boolean> {
-	const entries = await readdir(join(root, relative), {
-		withFileTypes: true,
-	}).catch(() => undefined);
-	if (entries === undefined) return false;
-	for (const entry of entries) {
-		const path = relative === '' ? entry.name : `${relative}/${entry.name}`;
-		if (entry.isDirectory()) {
-			if (!(await holdsOnlyListedFiles(root, path, listed))) return false;
-		} else if (!entry.isFile()) {
-			return false;
-		} else if (!listed.has(path) && path !== ARCHIVE_MANIFEST) {
-			return false;
-		}
-	}
-	return true;
+function reasonOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** Point `current` at a version. Written beside the link, then renamed over it. */
