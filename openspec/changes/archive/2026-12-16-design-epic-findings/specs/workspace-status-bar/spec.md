@@ -2,7 +2,7 @@
 
 ### Requirement: Status bar visibility preference
 
-Whether the status bar is shown SHALL be a device-local preference that persists across restarts, held separately for the regular layout and the compact chrome layout. The regular layout preference SHALL default to shown and the compact chrome layout preference SHALL default to hidden. The **Show Status Bar** command SHALL toggle the preference for the layout currently in effect, and every menu that offers the command with a check mark in a workspace document SHALL show whether the status bar is currently shown in that document. Hiding the status bar SHALL give its height back to the workspace content.
+Whether the status bar is shown SHALL be a device-local preference that persists across restarts, held separately for the regular layout and the compact chrome layout. The regular layout preference SHALL default to shown and the compact chrome layout preference SHALL default to hidden. The **Show status bar** command SHALL toggle the preference for the layout currently in effect, and every menu that offers the command with a check mark in a workspace document SHALL show whether the status bar is currently shown in that document. Hiding the status bar SHALL give its height back to the workspace content.
 
 #### Scenario: Default
 
@@ -22,4 +22,4 @@ Whether the status bar is shown SHALL be a device-local preference that persists
 #### Scenario: Menu reflects compact default
 
 - **WHEN** the browser host renders in the compact chrome layout with no saved compact preference
-- **THEN** the View menu shows **Show Status Bar** unchecked
+- **THEN** the View menu shows **Show status bar** unchecked

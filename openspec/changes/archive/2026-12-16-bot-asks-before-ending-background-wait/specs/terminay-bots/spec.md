@@ -2,7 +2,7 @@
 
 ### Requirement: Claude bot approvals survive background work
 
-The server SHALL keep a Claude Code bot execution's approval channel available while background work continues and while the agent handles its wake-up. Tool requests after a wake-up SHALL follow the execution's approval mode and existing runtime authority.
+The server SHALL keep a Claude Code bot execution's approval channel available while background work continues and while the agent handles its wake-up, until the server closes the agent's input: when nothing is pending, or after the agent says it is done in answer to a done check (`bot-background-wait`). A request made after such an answer SHALL be refused. Tool requests after a wake-up SHALL follow the execution's approval mode and existing runtime authority.
 
 #### Scenario: Background work continues after an interim result
 - **WHEN** a Claude Code bot reports a result while background work continues

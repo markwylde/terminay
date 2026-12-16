@@ -79,7 +79,7 @@ The runtime SHALL implement:
 - `status(signal)`: returns ready, or not signed in with a bounded detail;
 - `launch(request, signal)`: receives the chosen model id, or Default. It returns a bounded non-secret launch environment. Native command arguments and model selection SHALL be assembled by the host.
 
-The host SHALL validate and bound every result, and SHALL cache `models` per activation. A call that times out, throws, or returns an invalid result SHALL report the agent as unavailable and SHALL fence it: while fenced, `models` and `launch` SHALL report unavailable without calling the runtime, and the cached models SHALL be discarded. The host SHALL call `status` on the runtime even while the agent is fenced, and a valid `status` answer SHALL lift the fence. A call that fails after a later `status` answered SHALL NOT fence the agent, and a failed `models` call SHALL NOT be cached. No failure SHALL leave the agent unavailable for the rest of an activation. The extension SHALL NOT start, stop, or speak to the agent process.
+The host SHALL validate and bound every result, and SHALL cache `models` per activation. A call that times out or throws SHALL leave the agent shown as unavailable. The extension SHALL NOT start, stop, or speak to the agent process.
 
 #### Scenario: Models listed
 

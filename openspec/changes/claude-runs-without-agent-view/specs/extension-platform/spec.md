@@ -25,6 +25,11 @@ The host SHALL include a command default in the registry only while its extensio
 - **WHEN** a command default's `resolve` returns the argument `exec`
 - **THEN** the host treats it as does not apply
 
+#### Scenario: Extension disabled
+
+- **WHEN** the extension that contributes a command default is disabled
+- **THEN** the command default leaves the registry and new terminals no longer receive it
+
 #### Scenario: Resolution reports environment only
 
 - **WHEN** a command default's `resolve` reports that it applies with the environment `CLAUDE_CODE_DISABLE_AGENT_VIEW=1` and no arguments
@@ -39,8 +44,3 @@ The host SHALL include a command default in the registry only while its extensio
 
 - **WHEN** a command default's `resolve` reports that it applies with neither arguments nor environment
 - **THEN** the host treats it as does not apply
-
-#### Scenario: Extension disabled
-
-- **WHEN** the extension that contributes a command default is disabled
-- **THEN** the command default leaves the registry and new terminals no longer receive it

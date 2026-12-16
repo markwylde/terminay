@@ -82,7 +82,7 @@ The PTY host MAY report whether the foreground process differs from the spawned 
 
 ### Requirement: OSC 133 and OSC 633 command tracking
 
-`ESC ] 133 ; A ST` marks prompt start, `; B` command-line editing, `; C` command executing, and `; D [; exit] ST` command finished. `OSC 633` subcommands `A`, `B`, `C`, and `D` SHALL be aliases and other `633` subcommands SHALL be ignored. `C` without a later `D` or `A` means working; `D` ends working and MAY include an exit code. A `D` immediately after `B` without a `C` SHALL be treated as an aborted command and its exit code SHALL be ignored. Exit codes SHALL be retained for control APIs but SHALL NOT add a separate failed colour to terminal tabs.
+`ESC ] 133 ; A ST` marks prompt start, `; B` command-line editing, `; C` command executing, and `; D [; exit] ST` command finished. `OSC 633` subcommands `A`, `B`, `C`, and `D` SHALL be aliases and other `633` subcommands SHALL be ignored. `C` without a later `D` or `A` means working, except that a command producing no output is unknown while agent observation is unsettled; `D` ends working and MAY include an exit code. A `D` immediately after `B` without a `C` SHALL be treated as an aborted command and its exit code SHALL be ignored. Exit codes SHALL be retained for control APIs but SHALL NOT add a separate failed colour to terminal tabs.
 
 #### Scenario: Command executes and finishes
 
@@ -106,7 +106,7 @@ The PTY host MAY report whether the foreground process differs from the spawned 
 
 ### Requirement: Interpreter claim disables the raw-output timer
 
-An interpreter that claims a session SHALL disable the raw-output timer for that session, preventing continuously repainting TUIs from oscillating between working and finished.
+An interpreter that claims a session SHALL disable the raw-output timer for that session, preventing continuously repainting TUIs from oscillating between working and finished. While agent observation is unsettled, recent output SHALL still tell a claimed session with a running command from an unknown one; it SHALL NOT make a session with no running command working.
 
 #### Scenario: Repainting TUI
 

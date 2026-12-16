@@ -2,7 +2,7 @@
 
 ### Requirement: Containers follow the current image
 
-A bot's container is out of date when it was made from a different image fingerprint, or under a different AppArmor choice, than the server would give a new container now. When the current fingerprint or AppArmor choice cannot be determined, the container SHALL NOT be treated as out of date.
+A bot's container is out of date when it was made from a different image fingerprint, runs an image other than the current `terminay-bot:local`, or runs under a different AppArmor choice, than the server would give a new container now. Image IDs SHALL be compared with or without their `sha256:` prefix as the same ID. When the current fingerprint, image ID or AppArmor choice cannot be determined, including while no image exists, the container SHALL NOT be treated as out of date.
 
 An out-of-date container SHALL be updated as follows:
 

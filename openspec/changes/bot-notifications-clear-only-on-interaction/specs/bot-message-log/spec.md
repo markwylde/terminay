@@ -36,6 +36,16 @@ Being on screen SHALL NOT acknowledge. A Chat that is visible because the window
 - **WHEN** a user is viewing Bird's Chat and Bird posts, and the user does nothing
 - **THEN** Bird's notification is published after the settle period
 
+#### Scenario: Hidden window
+
+- **WHEN** Bird's tab is in Chat in a window that is hidden, and Bird posts
+- **THEN** the post is not acknowledged and Bird's notification is published
+
+#### Scenario: Dismissal races a post
+
+- **WHEN** a user dismisses Bird's notification covering sequence 7 while Bird posts at sequence 8
+- **THEN** sequence 8 remains unacknowledged and Bird holds a notification for it
+
 #### Scenario: Acting on a visible Chat
 
 - **WHEN** Bird's notification is published while its Chat is visible, and the user clicks into the Chat or types in its composer
@@ -46,17 +56,7 @@ Being on screen SHALL NOT acknowledge. A Chat that is visible because the window
 - **WHEN** Bird posts while Bird's Chat is in front in a window the user has left for another application, and the user returns to that window
 - **THEN** Bird's notification remains until the user acts in Bird's tab
 
-#### Scenario: Hidden window
-
-- **WHEN** Bird's tab is in Chat in a window that is hidden, and Bird posts
-- **THEN** the post is not acknowledged and Bird's notification is published
-
 #### Scenario: Configure
 
 - **WHEN** Bird's tab shows Configure and the user clicks among its triggers while Bird holds a notification
 - **THEN** the notification remains
-
-#### Scenario: Dismissal races a post
-
-- **WHEN** a user dismisses Bird's notification covering sequence 7 while Bird posts at sequence 8
-- **THEN** sequence 8 remains unacknowledged and Bird holds a notification for it

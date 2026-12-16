@@ -102,7 +102,7 @@ draw that width within its own bounds.
 
 ### Requirement: Home Pull Requests section
 
-The Home **Pull Requests** section SHALL present a header naming the section
+The Home **Pull requests** section SHALL present a header naming the section
 with a count of shown pull requests, repositories, and accounts, and a toolbar
 with a text filter, scope chips **Needs my review**, **Mine**, **Involved**, and
 **All**, each with its count of open pull requests, a **State** control of

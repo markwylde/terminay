@@ -122,7 +122,7 @@ Opening the Notifications control SHALL show the list of notifications of the wi
 
 ### Requirement: Server-owned authorization and client subscription
 
-Terminal and project authorization, canonical validation, ordering, snapshots, acknowledgement, project scoping, and terminal binding SHALL live in Terminay Server. Session detection SHALL live in separately hosted extensions and reach the server only as session-source snapshots through the public Extension API. Connected clients SHALL subscribe to the same ordered reduced snapshot and SHALL NOT read provider files or create competing agent state. A client that holds several connections SHALL subscribe once per connection and SHALL keep each server's ordered reduced snapshot separate. It SHALL NEVER merge two servers' snapshots into one ordered stream, and SHALL NEVER acknowledge an entry through a connection other than the one that published it.
+Terminal and project authorization, canonical validation, ordering, snapshots, acknowledgement, project scoping, and terminal binding SHALL live in Terminay Server. Session detection SHALL live in separately hosted extensions and reach the server only as session-source snapshots through the public Extension API. Connected clients SHALL subscribe to the same ordered reduced snapshot and SHALL NOT read provider files or create competing agent state. A client SHALL subscribe once per connection, and a window SHALL hold that one subscription to its own server. A server's ordered reduced snapshot SHALL NEVER be merged with another server's into one ordered stream, and an entry SHALL NEVER be acknowledged through a connection other than the one that published it.
 
 #### Scenario: Client rendering agent state
 
@@ -141,7 +141,7 @@ Terminal and project authorization, canonical validation, ordering, snapshots, a
 
 ### Requirement: Dismissing notifications
 
-Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a terminal notification SHALL acknowledge that terminal on its own server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every attached client. Dismissing a bot notification SHALL acknowledge that bot's posts on its own server without opening its tab, so that the notification clears on every attached client. Dismissing a saved-file notification SHALL remove it from its window and release its host token, and SHALL tell no server. **Clear all** SHALL do the same for every listed notification on every attached connection and every saved-file notification of the window. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
+Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a notification SHALL acknowledge that terminal on the window's server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every client connected to that server. **Clear all** SHALL do the same for every listed notification. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
 
 #### Scenario: Dismissing one notification
 

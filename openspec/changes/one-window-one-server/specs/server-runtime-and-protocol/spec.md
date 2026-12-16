@@ -1,3 +1,52 @@
+## MODIFIED Requirements
+
+### Requirement: Servers bundle their own workspace UI
+
+Every server SHALL bundle the complete responsive Terminay workspace UI built from the same source as the desktop experience, together with the application-protocol client matching that server. A browser connection SHALL run the UI version shipped with the server it opened, which is the one server that session shows, rather than an independently deployed workspace build.
+
+#### Scenario: Connecting to a server
+
+- **WHEN** a browser host opens a server
+- **THEN** it runs that server's bundled workspace UI and matching application-protocol client
+
+#### Scenario: Direct session URL
+
+- **WHEN** a user opens a server's session URL directly
+- **THEN** the exact UI bundle shipped by that server is installed and run
+
+### Requirement: Bundle manifest declarations govern launch
+
+The WebRTC archive metadata SHALL declare its supported application-protocol version range, the server capabilities its client requires and those it treats as optional, its bundle format, its supported host-bridge range, and its required and optional host capabilities. The host SHALL validate the bundle format, host-bridge range, and host capabilities, and SHALL NOT use browser brand, user agent, or numeric browser or Chromium runtime-version ranges. The declared protocol range and server capabilities SHALL be evaluated by the bundle's client during the hello of the window's connection rather than by the host. Optional native capabilities SHALL NOT become requirements merely because the bundle runs inside Desktop.
+
+#### Scenario: Bundle running in Desktop
+
+- **WHEN** a bundle declaring optional native capabilities runs inside Desktop
+- **THEN** those optional capabilities remain optional
+
+#### Scenario: Host-bridge range mismatch
+
+- **WHEN** the host bridge version falls outside the archive's supported range
+- **THEN** launch fails before the workspace starts
+
+#### Scenario: Declared server contract is negotiated, not gated by the host
+
+- **WHEN** the manifest declares a protocol range and required server capabilities
+- **THEN** the bundle's client evaluates them during the hello of the window's connection and the host does not
+
+### Requirement: Contract and bootstrap failure reporting
+
+An invalid protocol or capability contract SHALL be reported for the window's connection with a clear error before that connection's application traffic begins, and the message SHALL name whether the window's server or the client's bundle must be upgraded. The error SHALL be a state of the whole window. Bootstrap failure SHALL identify the failing session-origin contract without exposing endpoint credentials, pairing fragments, or renderer state.
+
+#### Scenario: Invalid capability contract
+
+- **WHEN** a capability contract fails validation for a window's connection
+- **THEN** a clear error naming the side that must be upgraded is reported in that window before the connection's application traffic begins
+
+#### Scenario: Bootstrap failure message
+
+- **WHEN** bootstrap fails
+- **THEN** the message identifies the failing session-origin contract and exposes no endpoint credentials, pairing fragments, or renderer state
+
 ## ADDED Requirements
 
 ### Requirement: Host supplies one byte transport and a presentation bridge
@@ -71,55 +120,6 @@ Desktop SHALL obtain the workspace bundle from its pinned embedded-server artifa
 
 - **WHEN** Desktop launches a window
 - **THEN** the bundle comes from the pinned embedded-server artifact and is verified through the declared contract, with no network listener opened
-
-## MODIFIED Requirements
-
-### Requirement: Servers bundle their own workspace UI
-
-Every server SHALL bundle the complete responsive Terminay workspace UI built from the same source as the desktop experience, together with the application-protocol client matching that server. A browser connection SHALL run the UI version shipped with the server it opened, which is that session's primary connection, rather than an independently deployed workspace build.
-
-#### Scenario: Connecting to a server
-
-- **WHEN** a browser host opens a server as its primary connection
-- **THEN** it runs that server's bundled workspace UI and matching application-protocol client
-
-#### Scenario: Direct session URL
-
-- **WHEN** a user opens a server's session URL directly
-- **THEN** the exact UI bundle shipped by that server is installed and run
-
-### Requirement: Bundle manifest declarations govern launch
-
-The WebRTC archive metadata SHALL declare its supported application-protocol version range, the server capabilities its client requires and those it treats as optional, its bundle format, its supported host-bridge range, and its required and optional host capabilities. The host SHALL validate the bundle format, host-bridge range, and host capabilities, and SHALL NOT use browser brand, user agent, or numeric browser or Chromium runtime-version ranges. The declared protocol range and server capabilities SHALL be evaluated by the bundle's client during the hello for each connection rather than by the host. Optional native capabilities SHALL NOT become requirements merely because the bundle runs inside Desktop.
-
-#### Scenario: Bundle running in Desktop
-
-- **WHEN** a bundle declaring optional native capabilities runs inside Desktop
-- **THEN** those optional capabilities remain optional
-
-#### Scenario: Host-bridge range mismatch
-
-- **WHEN** the host bridge version falls outside the archive's supported range
-- **THEN** launch fails before the workspace starts
-
-#### Scenario: Declared server contract is negotiated, not gated by the host
-
-- **WHEN** the manifest declares a protocol range and required server capabilities
-- **THEN** the bundle's client evaluates them during the hello of the window's connection and the host does not
-
-### Requirement: Contract and bootstrap failure reporting
-
-An invalid protocol or capability contract SHALL be reported for the window's connection with a clear error before that connection's application traffic begins, and the message SHALL name whether the window's server or the client's bundle must be upgraded. The error SHALL be a state of the whole window. Bootstrap failure SHALL identify the failing session-origin contract without exposing endpoint credentials, pairing fragments, or renderer state.
-
-#### Scenario: Invalid capability contract
-
-- **WHEN** a capability contract fails validation for a window's connection
-- **THEN** a clear error naming the side that must be upgraded is reported in that window before the connection's application traffic begins
-
-#### Scenario: Bootstrap failure message
-
-- **WHEN** bootstrap fails
-- **THEN** the message identifies the failing session-origin contract and exposes no endpoint credentials, pairing fragments, or renderer state
 
 ## REMOVED Requirements
 

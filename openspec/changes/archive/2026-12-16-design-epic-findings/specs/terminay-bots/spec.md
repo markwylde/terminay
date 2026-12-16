@@ -55,11 +55,11 @@ either width.
 
 ### Requirement: Bots rail in a narrow window
 
-When its page is under 600 pixels wide, the Bots section's rail SHALL be
-stacked under the bot cards at full width, and a bot tab's context rail SHALL
-be hidden. The page's own width SHALL decide, whatever the window's is. Neither
-SHALL have a resize separator or anything to reach with Tab for resizing. The
-chosen width SHALL be unchanged.
+When the page the Bots section or a bot tab is drawn on is narrower than 600
+pixels, the Bots section's rail SHALL be stacked under the bot cards at full
+width, and a bot tab's context rail SHALL be hidden. Neither SHALL have a
+resize separator or anything to reach with Tab for resizing. The chosen width
+SHALL be unchanged.
 
 #### Scenario: A narrow window on the Bots section
 
@@ -68,8 +68,7 @@ chosen width SHALL be unchanged.
 
 #### Scenario: A narrow window on a bot tab
 
-- **WHEN** a bot tab's page is 560 pixels wide and the user opens it in Chat
-  mode
+- **WHEN** a bot tab in Chat mode is drawn on a page 560 pixels wide
 - **THEN** the context rail is not shown and there is no resize separator
 
 #### Scenario: A narrow bot tab in a wide window
@@ -88,7 +87,7 @@ resize separator. The chosen width SHALL be unchanged.
 
 #### Scenario: Thread panel over the chat
 
-- **WHEN** a bot tab is 800 pixels wide and the user opens a thread
+- **WHEN** a bot tab is 560 pixels wide and the user opens a thread
 - **THEN** the panel covers the chat and there is no resize separator
 
 #### Scenario: Narrow window on Sessions

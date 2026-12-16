@@ -2,7 +2,7 @@
 
 ### Requirement: Terminal close protection
 
-Closing an idle terminal SHALL proceed immediately. Closing a terminal SHALL evaluate foreground-process state only for that terminal's exact session; activity, output, agent work, or process observation in another terminal SHALL NOT delay it. Closing a terminal whose PTY has a non-shell foreground process SHALL ask whether to **Close Terminal** or **Keep Running** before terminating it. A silent interactive process SHALL remain busy even when it has helper children, and a unique running command SHALL NOT be required. Close protection SHALL obtain a bounded fresh observation for that session. If the sample cannot complete, Terminay SHALL still close immediately unless a committed or partial sample already identified a non-shell foreground process; missing observation SHALL NOT be treated as a running process.
+Closing an idle terminal SHALL proceed immediately. Closing a terminal SHALL evaluate foreground-process state only for that terminal's exact session; activity, output, agent work, or process observation in another terminal SHALL NOT delay it. Closing a terminal whose PTY has a non-shell foreground process SHALL ask whether to **Close terminal** or **Keep running** before terminating it. A silent interactive process SHALL remain busy even when it has helper children, and a unique running command SHALL NOT be required. Close protection SHALL obtain a bounded fresh observation for that session. If the sample cannot complete, Terminay SHALL still close immediately unless a committed or partial sample already identified a non-shell foreground process; missing observation SHALL NOT be treated as a running process.
 
 #### Scenario: Idle terminal
 - **WHEN** a terminal at its shell prompt is closed
@@ -26,7 +26,7 @@ Closing an idle terminal SHALL proceed immediately. Closing a terminal SHALL eva
 
 ### Requirement: Project close protection
 
-Closing a project SHALL proceed immediately when all of its terminals are at their shell prompts. If one or more project terminals have non-shell foreground processes, Terminay SHALL report the affected terminal count and ask whether to **Close Project** or **Keep Running**. Moving a project or terminal between views SHALL NOT be a close and SHALL NEVER trigger this warning.
+Closing a project SHALL proceed immediately when all of its terminals are at their shell prompts. If one or more project terminals have non-shell foreground processes, Terminay SHALL report the affected terminal count and ask whether to **Close project** or **Keep running**. Moving a project or terminal between views SHALL NOT be a close and SHALL NEVER trigger this warning.
 
 #### Scenario: All terminals idle
 - **WHEN** a project whose terminals are all at their shell prompts is closed
@@ -42,7 +42,7 @@ Closing a project SHALL proceed immediately when all of its terminals are at the
 
 ### Requirement: Window close protection
 
-Closing a native project-host window SHALL use the same bounded fresh foreground-process observation for terminals in that window's workspace view. Activity snapshots SHALL NOT be sufficient, because a command that has already started may not yet be committed as `foregroundBusy`. If one or more of those terminals have a non-shell foreground process, Terminay SHALL ask whether to **Close Window** or **Keep Running**; the final project-host window SHALL use **Quit Terminay** instead. If the sample cannot complete, the window SHALL close immediately unless a committed or partial sample already identified a non-shell foreground process.
+Closing a native project-host window SHALL use the same bounded fresh foreground-process observation for terminals in that window's workspace view. Activity snapshots SHALL NOT be sufficient, because a command that has already started may not yet be committed as `foregroundBusy`. If one or more of those terminals have a non-shell foreground process, Terminay SHALL ask whether to **Close window** or **Keep running**; the final project-host window SHALL use **Quit Terminay** instead. If the sample cannot complete, the window SHALL close immediately unless a committed or partial sample already identified a non-shell foreground process.
 
 #### Scenario: Busy terminal in a window
 - **WHEN** a project-host window with a busy terminal is closed while other windows remain
@@ -58,7 +58,7 @@ Closing a native project-host window SHALL use the same bounded fresh foreground
 
 ### Requirement: Compact switcher closing
 
-Closing from the compact switcher SHALL go through the same paths and close protection as the wide workspace. A panel row SHALL be closable from its row menu and, in edit mode, from its close control. A project SHALL be closable in edit mode from its close control in the rail. A folder SHALL be removable from its ⋯ menu and, in edit mode, from its close control, which SHALL offer the action the folder context menu offers for that folder: Delete worktree for a linked folder and Delete folder for a plain folder, each with its existing confirmation; General SHALL offer no removal. Closing a panel or a project SHALL leave the switcher open. Removing a folder, like every folder action other than a new terminal, SHALL dismiss the switcher and run with that folder's project and folder in front, so its confirmation is shown over the workspace it affects. Closing the last panel in a project SHALL close the project. Close protection SHALL still ask whether to **Close Terminal** or **Keep Running** when that terminal's PTY has a non-shell foreground process, and SHALL still ask whether to **Close Project** or **Keep Running** when a project has such a terminal.
+Closing from the compact switcher SHALL go through the same paths and close protection as the wide workspace. A panel row SHALL be closable from its row menu and, in edit mode, from its close control. A project SHALL be closable in edit mode from its close control in the rail. A folder SHALL be removable from its ⋯ menu and, in edit mode, from its close control, which SHALL offer the action the folder context menu offers for that folder: Delete worktree for a linked folder and Delete folder for a plain folder, each with its existing confirmation; General SHALL offer no removal. Closing a panel or a project SHALL leave the switcher open. Removing a folder, like every folder action other than a new terminal, SHALL dismiss the switcher and run with that folder's project and folder in front, so its confirmation is shown over the workspace it affects. Closing the last panel in a project SHALL close the project. Close protection SHALL still ask whether to **Close terminal** or **Keep running** when that terminal's PTY has a non-shell foreground process, and SHALL still ask whether to **Close project** or **Keep running** when a project has such a terminal.
 
 #### Scenario: Closing a terminal from the switcher
 - **WHEN** a user long-presses a terminal row and chooses Close

@@ -68,7 +68,7 @@ The E2E suite SHALL distribute tests across the shard count CI configures, using
 
 #### Scenario: No empty shard
 
-- **WHEN** the suite is planned for eighteen shards
+- **WHEN** the suite is planned for the configured shard count
 - **THEN** every shard has work and every selected test belongs to exactly one shard
 
 #### Scenario: A heavy test's shard is dealt fewer tests

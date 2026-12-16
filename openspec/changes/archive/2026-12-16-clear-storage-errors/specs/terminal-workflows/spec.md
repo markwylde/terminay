@@ -2,7 +2,7 @@
 
 ### Requirement: Workflow records are durable canonical state
 
-A workflow SHALL be persisted as canonical state under the server's data root in one file per terminal session, named by the session's identity and holding that session's workflow or none. Each change, including replacing one workflow with another and removing one, SHALL be a single durable replacement of that file keeping the previous committed copy, so that a session never has two committed workflows and never loses one without its replacement. A change SHALL be acknowledged to its caller, and published to clients, only after it is durably written. A change whose write fails SHALL leave the workflow as it was and SHALL fail the request that made it with `internal`. On restore, a workflow file that cannot be read, parsed, or validated SHALL be set aside with a corrupt marker and the previous committed copy used. When neither copy is valid, the terminal whose session the file names SHALL show that its workflow could not be restored and offer to remove it, that state SHALL persist across restarts until the user removes it, and the server SHALL NOT invent steps or statuses.
+A workflow SHALL be persisted as canonical state under the server's data root in one file per terminal session, named by the session's identity and holding that session's workflow or none. Each change, including replacing one workflow with another and removing one, SHALL be a single durable replacement of that file keeping the previous committed copy, so that a session never has two committed workflows and never loses one without its replacement. A change SHALL be acknowledged to its caller, and published to clients, only after it is durably written. A change whose write fails SHALL leave the workflow as it was and SHALL fail the request that made it. A client protocol command whose write the server's storage refused SHALL fail with that server storage failure; every other failed write, and every failed write requested through an MCP tool, SHALL fail with `internal`. On restore, a workflow file that cannot be read, parsed, or validated SHALL be set aside with a corrupt marker and the previous committed copy used. When neither copy is valid, the terminal whose session the file names SHALL show that its workflow could not be restored and offer to remove it, that state SHALL persist across restarts until the user removes it, and the server SHALL NOT invent steps or statuses.
 
 #### Scenario: Acknowledged update survives a crash
 
@@ -11,7 +11,7 @@ A workflow SHALL be persisted as canonical state under the server's data root in
 
 #### Scenario: Failed write
 
-- **WHEN** writing a step update fails
+- **WHEN** an MCP tool's step update cannot be written
 - **THEN** the call fails with `internal` and the step keeps its earlier status
 
 #### Scenario: Corrupt workflow file

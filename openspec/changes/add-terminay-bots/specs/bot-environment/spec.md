@@ -104,7 +104,7 @@ The desktop SHALL open Chromium automatically on its own display when it starts,
 
 On Linux, the image's `bot` user SHALL have the user and group ids of the server account.
 
-The image SHALL carry a fingerprint of its inputs: the browser seccomp profile, the Dockerfile, its `.dockerignore`, the build-context files its COPY and ADD instructions read (contents and executable bit), the agent installs, and the `bot` user and group ids. Other files beside the Dockerfile SHALL NOT change the fingerprint. A COPY or ADD source the server cannot resolve to literal context paths SHALL fail the image plan rather than be left out of the fingerprint. Build progress and the build log SHALL be shown. A failed build SHALL keep the previous image and SHALL show the step that failed.
+The image SHALL carry a fingerprint of its inputs. Build progress and the build log SHALL be shown. A failed build SHALL keep the previous image and SHALL show the step that failed.
 
 #### Scenario: First start
 
@@ -133,7 +133,7 @@ The image SHALL carry a fingerprint of its inputs: the browser seccomp profile, 
 
 ### Requirement: Containers follow the current image
 
-A bot's container is out of date when it was made from a different image fingerprint, or under a different AppArmor choice, than the server would give a new container now. When the current fingerprint or AppArmor choice cannot be determined, the container SHALL NOT be treated as out of date.
+A bot's container is out of date when it was made from a different image fingerprint, runs an image other than the current `terminay-bot:local`, or runs under a different AppArmor choice, than the server would give a new container now. Image IDs SHALL be compared with or without their `sha256:` prefix as the same ID. When the current fingerprint, image ID or AppArmor choice cannot be determined, including while no image exists, the container SHALL NOT be treated as out of date.
 
 An out-of-date container SHALL be updated as follows:
 

@@ -379,17 +379,17 @@ The header SHALL display a connections control naming the window's server label 
 
 #### Scenario: Exposure icon reflects state
 
-- **WHEN** the active tab's server is exposed
+- **WHEN** the window's server is exposed
 - **THEN** the header control shows the server label and chevron with no exposure icon, and the workspace status bar dot reflects the exposure state
 
 #### Scenario: Connection pill hidden at zero
 
-- **WHEN** the active tab's server has any number of active remote connections, including zero
+- **WHEN** the window's server has any number of active remote connections, including zero
 - **THEN** the header control shows no count pill, and the workspace status bar carries the connection count
 
 #### Scenario: Accessible name carries the state
 
-- **WHEN** the active tab's server is not exposed
+- **WHEN** the window's server is not exposed
 - **THEN** the header control's accessible name states that it is offline
 
 #### Scenario: Label never shows the session hostname
@@ -399,7 +399,7 @@ The header SHALL display a connections control naming the window's server label 
 
 ### Requirement: Native window reload preserves binding
 
-Reloading a native window SHALL preserve the exact server it is bound to. Desktop SHALL discard the document-scoped byte channel, reconnect the remembered profile with its OS-protected credential where the server is remote, and transfer a fresh channel to the new document. A reload SHALL never change which server a window shows merely because a renderer transport was destroyed with the previous document.
+Reloading a native window SHALL preserve the exact server it is bound to. A reload is a load of the window's main frame; a frame loading inside the window's document, such as an app window's view, SHALL NOT be treated as a reload and SHALL leave every channel the document holds open. Desktop SHALL discard the document-scoped byte channel, reconnect the remembered profile with its OS-protected credential where the server is remote, and transfer a fresh channel to the new document. A reload SHALL never change which server a window shows merely because a renderer transport was destroyed with the previous document.
 
 #### Scenario: Remote window reload stays remote
 
@@ -443,7 +443,7 @@ A failed connection SHALL be a state of the whole window: the window stays bound
 
 ### Requirement: Desktop enrollment is a closed host action
 
-On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perform device enrollment, store the device private key in its credential compartment, verify the selected server bundle, and replace the current document's byte lane only after the authenticated remote transport is ready. The renderer SHALL receive no pairing fragment and no private key.
+On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perform device enrollment, store the device private key in its credential compartment, and save the server's profile. Once the authenticated remote transport is ready, Electron SHALL switch the workspace window from which Remote Control was opened to the new server. The Remote Control window SHALL remain Remote Control and SHALL list the new server. The renderer SHALL receive no pairing fragment and no private key.
 
 #### Scenario: Byte lane swaps only when ready
 
@@ -468,7 +468,7 @@ On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perf
 
 ### Requirement: Bounded host bridge surface
 
-The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, and explicitly declared OS integration. The `connections` capability SHALL list connection profiles with status, open a connection and return an opaque byte endpoint, close a connection, and let the renderer subscribe to connection status, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive a `TerminayClient` byte endpoint per connection and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
+The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
 
 #### Scenario: Bridge exposes no Electron internals
 
@@ -492,7 +492,7 @@ The bridge surface SHALL be limited to semantic window and view focus, route pre
 
 ### Requirement: One responsive workspace implementation
 
-The product SHALL have one full responsive workspace UI implementation: each server bundles it; Desktop loads it from its pinned embedded-server artifact and runs it for every connection; a browser session loads it through its primary connection's session origin and the existing verified asset flow; and it works standalone when the session URL is opened directly. Stable session origins SHALL run the server's exact bundled responsive UI.
+The product SHALL have one full responsive workspace UI implementation: each server bundles it; Desktop loads it from its pinned embedded-server artifact and runs it for every window; a browser session loads it through its server's session origin and the existing verified asset flow; and it works standalone when the session URL is opened directly. Stable session origins SHALL run the server's exact bundled responsive UI.
 
 #### Scenario: Direct session URL renders the workspace
 
@@ -539,7 +539,7 @@ Desktop persistence SHALL be a closed allowlist of sanitized profiles, protected
 
 ### Requirement: Desktop bundle commitment from the packaged artifact
 
-Desktop SHALL commit a native window only after the bundle inventory read from its pinned embedded-server artifact has been verified, its host compatibility requirements accepted, and the window's primary binding reserved. The artifact SHALL be read directly, without a public listener and without a network fetch. An incomplete or invalid inventory SHALL leave the window uncommitted with a typed diagnostic.
+Desktop SHALL commit a native window only after the bundle inventory read from its pinned embedded-server artifact has been verified, its host compatibility requirements accepted, and the window's server binding reserved. The artifact SHALL be read directly, without a public listener and without a network fetch. An incomplete or invalid inventory SHALL leave the window uncommitted with a typed diagnostic.
 
 #### Scenario: Verification precedes window commitment
 

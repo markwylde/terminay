@@ -74,7 +74,7 @@ The Macros category SHALL hold edits to every macro and to the category list as 
 
 ### Requirement: Field detection from steps
 
-The macro editor in Settings SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
+The macro editor in Settings SHALL detect inputs from the script as it is edited: `{{Field}}` placeholders and common Eta identifiers inside template tags in text, and single-brace fields such as `{Delay}` in wait durations. A macro definition SHALL be normalized under the same brace rule, so a single-brace run in a type step never becomes an input. A detected name that has no input SHALL gain one immediately, with a label derived from the name, the text type, and required set. Inputs SHALL be edited in a labelled table of name, label shown when run, type, default, and required. An input the user has not edited SHALL be removed when the script no longer references it. An input the user has edited SHALL be preserved when the script no longer references it, SHALL be marked as unused, and SHALL be removable by the user. Explicit inputs SHALL be preserved on save even when no step references them.
 
 #### Scenario: Syncing fields from steps
 
@@ -108,7 +108,7 @@ The macro editor in Settings SHALL detect inputs from the script as it is edited
 
 ### Requirement: Macro script editor
 
-The Macros window SHALL edit a macro as one script document. Text in the document SHALL be the text typed into the terminal, and each non-text step — a key press, a fixed wait, a wait until the terminal is quiet, and selecting the current line — SHALL appear as a token placed in the document. The order of text and tokens in the document SHALL be the order in which the saved steps run: each run of text between tokens is one `type` step and each token is one step of its own kind. A token SHALL expose its own setting in place: the key for a key press, and the duration in seconds for either wait.
+The macro editor in Settings SHALL edit a macro as one script document. Text in the document SHALL be the text typed into the terminal, and each non-text step — a key press, a fixed wait, a wait until the terminal is quiet, and selecting the current line — SHALL appear as a token placed in the document. The order of text and tokens in the document SHALL be the order in which the saved steps run: each run of text between tokens is one `type` step and each token is one step of its own kind. A token SHALL expose its own setting in place: the key for a key press, and the duration in seconds for either wait.
 
 Typing `/` at the start of a line SHALL open a menu of the steps that can be inserted, narrowed by the characters typed after the slash, operable with the arrow keys, and confirmed with Enter or Tab. Choosing an entry SHALL replace that line with the token. When the characters typed after the slash match no step, or the user presses Escape, the menu SHALL close and the line SHALL remain literal text. The same steps SHALL also be insertable from controls beside the editor without using the keyboard, and one of those controls SHALL insert an input placeholder. A token SHALL be removable from the token itself and by pressing Backspace at the start of the text that follows it.
 
@@ -146,7 +146,7 @@ The editor SHALL highlight `{{Field}}` placeholders and Eta tags in the text. Wh
 
 ### Requirement: Unsupported steps are preserved and never run
 
-A macro step whose type is not one the server executes SHALL be preserved in the stored definition as an unsupported step and SHALL NOT prevent the macro library from loading or the macro from being saved. A run of a macro that contains an unsupported step SHALL be rejected as an invalid macro before any byte is written to the target terminal, with an error that names the macro. The Macros window SHALL show an unsupported step in the script as a token that says it cannot run and that the user can remove; removing every unsupported step SHALL make the macro runnable.
+A macro step whose type is not one the server executes SHALL be preserved in the stored definition as an unsupported step and SHALL NOT prevent the macro library from loading or the macro from being saved. A run of a macro that contains an unsupported step SHALL be rejected as an invalid macro before any byte is written to the target terminal, with an error that names the macro. The macro editor in Settings SHALL show an unsupported step in the script as a token that says it cannot run and that the user can remove; removing every unsupported step SHALL make the macro runnable.
 
 #### Scenario: Loading a library with an unsupported step
 
@@ -165,7 +165,7 @@ A macro step whose type is not one the server executes SHALL be preserved in the
 
 ### Requirement: Macro categories
 
-A macro SHALL belong to at most one category. Categories SHALL be an ordered list of unique, non-empty names owned by the selected Terminay Server as part of revisioned macro state, and a category SHALL persist while it holds no macro. The Macros window SHALL let the user create a category, rename it, remove it, assign a macro to a category or to none from the macro's editor, and move a macro into a category by dragging it onto that category. Renaming a category SHALL keep its macros in it. Removing a category SHALL keep its macros and leave them without a category. Dragging a macro onto another macro SHALL place it immediately before that macro and in that macro's category, and macro order SHALL be saved. Each category SHALL offer a drag handle, and dragging a category SHALL move it above the category it is dropped on the upper half of and below the one it is dropped on the lower half of; the handle SHALL also move the category one place with Alt+Arrow Up and Alt+Arrow Down. Category order SHALL be saved, and macros without a category SHALL always be listed after every category.
+A macro SHALL belong to at most one category. Categories SHALL be an ordered list of unique, non-empty names owned by the selected Terminay Server as part of revisioned macro state, and a category SHALL persist while it holds no macro. The Macros category of Settings SHALL let the user create a category, rename it, remove it, assign a macro to a category or to none from the macro's editor, and move a macro into a category by dragging it onto that category. Renaming a category SHALL keep its macros in it. Removing a category SHALL keep its macros and leave them without a category. Dragging a macro onto another macro SHALL place it immediately before that macro and in that macro's category, and macro order SHALL be saved. Each category SHALL offer a drag handle, and dragging a category SHALL move it above the category it is dropped on the upper half of and below the one it is dropped on the lower half of; the handle SHALL also move the category one place with Alt+Arrow Up and Alt+Arrow Down. Category order SHALL be saved, and macros without a category SHALL always be listed after every category.
 
 A macro whose stored category is not in the category list SHALL be treated as having no category. A macro state command that carries no category list SHALL leave the stored category list unchanged.
 
@@ -182,7 +182,7 @@ A macro whose stored category is not in the category list SHALL be treated as ha
 #### Scenario: Reordering categories by dragging
 
 - **WHEN** the user drags the third category onto the upper half of the first and saves
-- **THEN** it is the first category in the library after the window is reopened
+- **THEN** it is the first category in the library after Settings is reopened
 
 #### Scenario: Reordering a category from the keyboard
 
@@ -197,7 +197,7 @@ A macro whose stored category is not in the category list SHALL be treated as ha
 #### Scenario: An empty category persists
 
 - **WHEN** the user creates a category, assigns nothing to it, and saves
-- **THEN** the category is still listed after the window is reopened
+- **THEN** the category is still listed after Settings is reopened
 
 #### Scenario: A command without categories
 

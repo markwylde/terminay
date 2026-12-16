@@ -83,11 +83,11 @@ A grant tab SHALL NOT offer Diff or the Documentation, task and live MDX present
 
 ### Requirement: Path validation against project scope
 
-The server SHALL validate the path against the exact project and the final canonical filesystem scope before performing any file operation. The only file outside that scope a client can reach is the one named by a terminal-path read grant, and only through the read operations that grant allows.
+The server SHALL validate the path against the canonical root of the project the request names and the final canonical filesystem scope before performing any file operation. It SHALL NOT resolve the project by searching open project roots, so a project nested inside another, or two projects sharing one root, never change which project validates the path. A project whose canonical root is the filesystem root (`/`) SHALL contain every path. The only file outside that scope a client can reach is the one named by a terminal-path read grant, and only through the read operations that grant allows.
 
 #### Scenario: Path outside the project scope
 
-- **WHEN** a client requests a path that resolves outside the exact project's canonical scope without a grant
+- **WHEN** a client requests a path that resolves outside the exact project's canonical scope
 - **THEN** the request is rejected
 
 #### Scenario: A file in a project nested inside another
@@ -112,7 +112,7 @@ The server SHALL validate the path against the exact project and the final canon
 
 ### Requirement: File security boundaries
 
-Filesystem operations SHALL use canonical server-side path validation at the final operation boundary. Symlinks, worktrees, case rules, deleted roots, and replacements SHALL be revalidated rather than trusted from an earlier client response. Preview rendering SHALL be sandboxed. Markdown, image, PDF, and text previews SHALL NOT execute file-provided script. An HTML preview SHALL execute file-provided script only inside an opaque-origin frame that has no Terminay authority and no network access. File contents and paths SHALL never pass through the hosted signaling service. Protocol responses SHALL be bounded and SHALL reveal no data outside the authorized project scope. Save, reload, delete-related, and conflict actions SHALL reject stale or cross-server identities.
+Filesystem operations SHALL use canonical server-side path validation at the final operation boundary. Symlinks, worktrees, case rules, deleted roots, and replacements SHALL be revalidated rather than trusted from an earlier client response. Preview rendering SHALL be sandboxed. Markdown, image, PDF, and text previews SHALL NOT execute file-provided script. An HTML preview SHALL execute file-provided script only inside an opaque-origin frame that has no Terminay authority and no network access. File contents and paths SHALL never pass through the hosted signaling service. Protocol responses SHALL be bounded and SHALL reveal no data outside the authorized project scope, except the content and metadata of a file named by a terminal-path read grant held by the requesting connection. Save, reload, delete-related, and conflict actions SHALL reject stale or cross-server identities.
 
 #### Scenario: Revalidation at the operation boundary
 

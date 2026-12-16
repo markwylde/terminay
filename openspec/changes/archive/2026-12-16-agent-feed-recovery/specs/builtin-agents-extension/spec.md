@@ -28,7 +28,7 @@ The extension SHALL report a harness pending until its `ready` fires and failed 
 
 ### Requirement: Detection is delegated to all-your-agents
 
-The built-in agents extension (`com.terminay.builtin-agents`, package `terminay-builtin-agents`) SHALL detect sessions only through `@markwylde/all-your-agents`. It SHALL pin an exact library version and run one library instance built from the library's built-in providers. It SHALL contain no journal parser, process matcher, status inference, or timer-driven check of its own. The extension SHALL start the library when its session source starts, SHALL stop it when the source is cancelled, and SHALL NOT poll.
+The built-in agents extension (`com.terminay.builtin-agents`, package `terminay-builtin-agents`) SHALL detect sessions only through `@markwylde/all-your-agents`. It SHALL pin an exact library version and run one library instance per enabled harness, each built from that harness's built-in provider. It SHALL contain no journal parser, process matcher, status inference, or timer-driven check of its own. The extension SHALL launch the library when its session source starts, SHALL resolve that start without waiting for any harness to catch up, SHALL stop every instance when the source is cancelled, and SHALL NOT poll.
 
 #### Scenario: Status comes from the library
 
@@ -82,11 +82,13 @@ The extension SHALL publish only live library sessions: those with a `pid`. Each
 - the library session id and the mapped harness
 - `pid` and `cwd`
 - the effective title and `model`
-- `status` and `waitingFor`, except that a library `waiting` whose `waitingFor` is `shell` or `monitor` — a turn that ended while background work it started will wake the session — SHALL be `running` with no `waitingFor`, because no user input is requested
+- `status` and `waitingFor`, except that a library `waiting` whose `waitingFor` is `shell`, `monitor`, `task`, or `subagent` — a turn that ended while background work it started is still running — SHALL be `running` with no `waitingFor`, because no user input is requested
 - the current tool name, the last-turn outcome and end time, and the bounded `activity.error`
 - the session's subagents, each with its id, parent id, type, title, and status
 
-`session:create`, `session:open`, `session:status`, `session:update`, `session:activity`, `subagent:start`, and `subagent:end` SHALL publish an upsert. `session:close` SHALL publish a removal. Catch-up events SHALL be collected and published as one reset when `ready` fires. Transcript, event-stream, and raw record content SHALL never be published. A library `error` event SHALL be reported as a typed extension diagnostic without paths or conversation content, and SHALL NOT stop the source.
+The last-turn end time SHALL be published in whole epoch milliseconds: a library end time with a fractional part SHALL be rounded down to the millisecond. An end time that is not a finite number, or that rounds down to a value below zero or above the largest safe integer, SHALL be omitted from the snapshot rather than published, so that no library timestamp can make the host refuse a publication.
+
+`session:create`, `session:open`, `session:status`, `session:update`, `session:activity`, `subagent:start`, and `subagent:end` SHALL publish an upsert. `session:close` SHALL publish a removal. The source SHALL publish one empty reset when it starts. A harness's catch-up events SHALL be collected, and the live sessions they leave published as upserts when that harness's `ready` fires. Transcript, event-stream, and raw record content SHALL never be published. A library `error` event SHALL be reported as a typed extension diagnostic without paths or conversation content, and SHALL NOT stop the source.
 
 #### Scenario: Catch-up at start
 

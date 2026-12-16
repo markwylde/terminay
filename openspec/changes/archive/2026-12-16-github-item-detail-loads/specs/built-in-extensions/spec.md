@@ -11,9 +11,11 @@ repository; and `user:` or `org:` per owner. For scope `all` with no
 repositories or owners, it SHALL search the account's own login and every
 organisation it belongs to, as its declared `owners` reach says. User text SHALL be passed only as a quoted search
 term. Pull request summaries SHALL include the head commit's check rollup,
-mapped as the worktree insight source maps it. When GitHub reports its rate
-limit exhausted, the source SHALL make no request to that origin before the
-reset time.
+mapped as the worktree insight source maps it. Detail SHALL come from one
+GraphQL request for the item that GitHub accepts, carrying the item's comment
+count and its most recent comments within the forge item model's bounds. When
+GitHub reports its rate limit exhausted, the source SHALL make no request to
+that origin before the reset time.
 
 #### Scenario: Involved pull requests
 

@@ -104,7 +104,7 @@ The dashboard SHALL count the whole workspace — the panels and agents needing 
 
 #### Scenario: Summary counts
 
-- **WHEN** the dashboard renders
+- **WHEN** a user opens the dashboard's Filter
 - **THEN** it states how many panels and agents need a person, are working, are done, and are idle across every attached connection, and how many terminals are untracked when any are
 
 #### Scenario: Untracked terminal in the summary
@@ -114,7 +114,7 @@ The dashboard SHALL count the whole workspace — the panels and agents needing 
 
 #### Scenario: Filtering
 
-- **WHEN** a user enters filter text
+- **WHEN** a user enters search text
 - **THEN** every view mode shows only the projects, panels, and agents matching it by name, title, provider, model, or prompt
 
 #### Scenario: Filter matches nothing
@@ -169,12 +169,12 @@ The Workflows section SHALL show every workflow attached to a terminal panel tha
 #### Scenario: Workflows from two projects
 
 - **WHEN** project A has two terminals with workflows and project B has one
-- **THEN** the Workflows section shows three columns
+- **THEN** the Workflows section shows three workflows
 
 #### Scenario: Terminal the dashboard does not list
 
 - **WHEN** the server reports a workflow for a terminal session that no dashboard panel row holds
-- **THEN** no column is shown for it
+- **THEN** no workflow is shown for it
 
 ### Requirement: Workflows group layout
 

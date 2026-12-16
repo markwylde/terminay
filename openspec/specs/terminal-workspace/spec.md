@@ -94,7 +94,7 @@ Clipboard text larger than one bounded chunk SHALL be sent in ordered, bounded c
 
 ### Requirement: Desktop clipboard preference order
 
-On Desktop, a user-initiated paste into a terminal whose server is this machine's own Local server SHALL prefer copied file paths, then text, then convert an image-only clipboard item into a PNG in Terminay's temporary clipboard directory and insert its shell-escaped path. Clipboard images and their temporary paths SHALL be read and created only by Electron.
+On Desktop, a user-initiated paste into a terminal whose server is this machine's own Local server SHALL prefer copied file paths, then text, then convert an image-only clipboard item into a PNG in Desktop's private clipboard directory and insert its shell-escaped path. Clipboard images and their paths SHALL be read and created only by Electron.
 
 On Desktop, a user-initiated paste into a terminal whose server is not Local SHALL NOT insert a path from this machine. It SHALL prefer copied files, copying each to the terminal's server exactly as a dropped file is copied, with the same progress indicator and Stop control, and inserting the shell-escaped server paths once every file has arrived; then text, pasted as text; then an image-only clipboard, materialised on the server into the server-owned clipboard directory with its shell-escaped server path inserted. Electron SHALL read the copied files and SHALL give the renderer only their names, sizes and bounded parts of their contents, never their local paths. A copied folder, or a server that cannot receive files, SHALL produce a visible failure message and insert nothing.
 
@@ -186,11 +186,11 @@ A browser may refuse a programmatic clipboard read outright, and a terminal offe
 
 ### Requirement: Terminal zoom scope
 
-Desktop Zoom in, Zoom out, and Reset zoom SHALL change the terminal font size and Documentation editor text size only and SHALL publish a `terminal.zoom` host event. They SHALL NOT zoom the surrounding UI.
+Desktop Zoom in, Zoom out, and Reset zoom SHALL change one app-wide content zoom level and SHALL publish it as a `terminal.zoom` host event. That level SHALL change workspace terminal font size, Documentation editor text size, and bot chat text size. They SHALL NOT zoom the surrounding UI.
 
 #### Scenario: Zoom invoked
 
-- **WHEN** the user invokes Desktop Zoom In, Zoom Out, or Reset Zoom
+- **WHEN** the user invokes Desktop Zoom in, Zoom out, or Reset zoom
 - **THEN** the terminal font size, Documentation text size, and bot chat text size change and a `terminal.zoom` host event is published
 - **AND** the surrounding UI is not zoomed
 
@@ -336,7 +336,7 @@ While files upload, the terminal SHALL show the upload's progress with a Stop co
 
 ### Requirement: Tab identity, styling, and actions
 
-A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit Active Tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
+A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit active tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
 
 #### Scenario: Opening the tab editor
 
@@ -842,7 +842,7 @@ Reloading a renderer, including a cache-ignoring Force reload, SHALL hydrate eac
 
 #### Scenario: Force Reload
 
-- **WHEN** a renderer is reloaded, including a cache-ignoring Force Reload
+- **WHEN** a renderer is reloaded, including a cache-ignoring Force reload
 - **THEN** each still-running session hydrates from its checkpoint and the restored surface becomes the interactive presentation owner
 - **AND** input and live output resume immediately without a stale attachment silently discarding keystrokes
 
@@ -975,7 +975,7 @@ A terminal's note SHALL be part of the server-owned terminal panel. Adding, edit
 
 A touch held stationary over the xterm surface for one second SHALL enter text selection for the remainder of that gesture: the word under the touch SHALL be selected, subsequent movement SHALL extend the selection, and xterm's panning SHALL be suppressed until the touch is released. A touch that travels beyond the movement threshold before the hold elapses SHALL remain a pan and SHALL NOT be translated or suppressed. A gesture that entered text selection SHALL NOT focus the terminal on release and SHALL NOT cause a software keyboard to be presented. A selection made this way SHALL offer a copy affordance, since a touch device cannot reach the terminal context menu.
 
-Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
+Hold-to-select SHALL be governed by an **Edit > Enable text selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
 
 #### Scenario: Holding to select
 
@@ -1002,12 +1002,12 @@ Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle t
 
 #### Scenario: Text selection disabled
 
-- **WHEN** Enable Text Selection is off and a user holds stationary over the terminal
+- **WHEN** Enable text selection is off and a user holds stationary over the terminal
 - **THEN** no selection is made and the touch behaves exactly as it would without the feature
 
 #### Scenario: The preference is per device
 
-- **WHEN** a device changes Enable Text Selection
+- **WHEN** a device changes Enable text selection
 - **THEN** the choice is remembered for that device only and no other device attached to the workspace is affected
 
 ### Requirement: A terminal's tab shows the live title fact
@@ -1261,7 +1261,7 @@ The terminal search bar, the approval strip, the notices for input, paste, drop 
 Edit project tab, Edit terminal tab and Install Terminay MCP SHALL be named cards of shared fields, choices, switches and rows, with one primary button first. The Performance log SHALL be a page of named cards that keeps its tables.
 
 #### Scenario: Editing a terminal tab
-- **WHEN** a user opens Edit Terminal Tab
+- **WHEN** a user opens Edit terminal tab
 - **THEN** Name, Icon, the hue and Track activity are rows of one card, Track activity is a switch, and Save comes before Cancel
 
 ### Requirement: Content zoom leaves chrome alone

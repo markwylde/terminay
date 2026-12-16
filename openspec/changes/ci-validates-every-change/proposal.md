@@ -7,7 +7,7 @@ A reviewer who opens `openspec/specs/` to learn what Terminay does reads a contr
 - A new always-run CI job, "Validate every OpenSpec change" (`openspec-all`), runs `openspec validate --all` on every run of the CI workflow (every pull request, and every push to `main`), under a hard five-minute limit. It fails when any main specification or active change fails validation.
 - The job joins the change detector and the specification checks in the always-run set: it waits on no other job, needs no install, build or Docker, and is never skipped on a docs-only change. The critical-path job waits on it like every other job.
 - The docs-only gate's contract test exempts the new job and asserts that it is unconditional, five minutes long and runs `validate --all`.
-- ADR-0214 records the decision and supersedes ADR-0171 in part: a docs-only change now runs two always-run jobs, and CI validates every active change, not only those a change adds.
+- ADR-0214 records the decision and supersedes ADR-0171 in part: a docs-only change now runs three always-run jobs (the change detector, the specification checks and the every-change validation), and CI validates every active change, not only those a change adds.
 
 ## Capabilities
 

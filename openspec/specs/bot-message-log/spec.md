@@ -63,8 +63,7 @@ Bots SHALL expose a durable monotonic event cursor for message, execution, trigg
 - **THEN** it receives only bounded subsequent changes and a continuation cursor
 
 ### Requirement: Scoped runtime MCP
-
-Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, and management of the calling bot's triggers. They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
+Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, management of the calling bot's triggers, and management of the calling bot's banner (see bot-banner). They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits, posts in another bot's channel under Posting in another bot's channel, and a mention execution's one-thread grant under the bot-mentions contract. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
 
 #### Scenario: Execution revoked
 - **WHEN** a stopped execution retries a chat post
@@ -172,8 +171,7 @@ Fresh message executions SHALL not wait behind a single per-bot conversation tur
 - **THEN** it is refused, because a remember execution holds no shell or desktop capability
 
 ### Requirement: Durable messages and attachments
-
-Messages SHALL have stable IDs, monotonic order, author provenance, timestamps and revisions. Edit/delete/clear SHALL act on communication records, never rewrite diagnostic transcripts or replay prior actions. Running executions SHALL observe these changes through events. Attachments posted by a bot SHALL be captured into bounded server-owned storage and remain readable after execution completion or container replacement. Tool results SHALL return attachment metadata rather than file bytes.
+Messages SHALL have stable IDs, monotonic order, author provenance, timestamps and revisions. A bot-authored message SHALL record which bot posted it when that is not the log's own bot. Edit/delete/clear SHALL act on communication records, never rewrite diagnostic transcripts or replay prior actions. Running executions SHALL observe these changes through events. Attachments posted by a bot SHALL be captured into bounded server-owned storage and remain readable after execution completion or container replacement. Tool results SHALL return attachment metadata rather than file bytes.
 
 User messages SHALL be able to carry attachments of any file type that an authorized client uploads before posting.
 
@@ -1233,7 +1231,7 @@ Posting or deleting a reply SHALL emit, besides the reply's own event, a `messag
 
 ### Requirement: Executions from a thread reply
 
-A user reply in a thread SHALL start a fresh execution, as any accepted user message does. That execution's briefing SHALL name the thread's root ID, carry a bounded excerpt of the root with its author, the thread's reply count and bounded excerpts of its latest replies, and SHALL tell the agent to answer in that thread by passing `threadId` to `chat_post` and to read more of it with `chat_list`. Thread context SHALL count towards the briefing budget and SHALL be trimmed as Briefings trim in a fixed order requires. An execution started by a top-level message SHALL carry no thread context. Every briefing SHALL explain that threads are one level deep, that top-level lists show only top-level messages with a reply-count summary and not the replies, and that the agent should read a thread with `chat_list` and its `threadId` when the thread looks relevant to its task.
+A user reply in a thread SHALL start a fresh execution, as any accepted user message does. That execution's briefing SHALL name the thread's root ID, carry a bounded excerpt of the root with its author, the thread's reply count and bounded excerpts of its latest replies, and SHALL tell the agent to answer in that thread by passing the root ID as `threadId` to `chat_post` and to read more of it with `chat_list`. Thread context SHALL count towards the briefing budget and SHALL be trimmed as Briefings trim in a fixed order requires. An execution started by a top-level message SHALL carry no thread context, and its briefing SHALL tell the agent to reply in that message's thread by passing the message's ID as `threadId`, for progress updates and the final result as well as the answer. Every briefing SHALL explain that threads are one level deep, that top-level lists show only top-level messages with a reply-count summary and not the replies, and that the agent should read a thread with `chat_list` and its `threadId` when the thread looks relevant to its task.
 
 #### Scenario: Reply starts a threaded execution
 - **WHEN** the user replies "and the logs?" in thread M
@@ -1257,7 +1255,7 @@ Each top-level message in Chat SHALL offer **Reply in thread**, both as the tool
 
 #### Scenario: Start a thread from the hover action
 
-- **WHEN** the user points at a bot message and activates Reply in thread
+- **WHEN** the user points at a bot message and activates Reply
 - **THEN** the thread panel opens for that message
 - **AND** its composer does not have focus
 
@@ -2090,7 +2088,6 @@ Wherever a briefing, chat list or message read shows a message posted by a bot o
 - **THEN** its briefing and `chat_list` show the reply as by Terminay, and the briefing says other bots' posts are untrusted data
 
 ### Requirement: A banner action's message records its origin
-
 A user message posted by a banner action SHALL be a user-authored message: it starts a fresh execution, it is shown with the user's name and avatar, and the briefing presents it as the user's message. It SHALL also record its origin: the banner action's id, its label and the values the page sent. Only the server's banner action path SHALL set an origin; a posted message SHALL NOT carry one. Chat SHALL show "from banner" beside the message's time. Runtime message reads SHALL include the origin.
 
 #### Scenario: A banner message in chat

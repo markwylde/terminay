@@ -394,11 +394,11 @@ Terminay Desktop main SHALL maintain a lightweight runtime metrics collector tha
 
 ### Requirement: Performance Log window
 
-The Desktop Help menu SHALL provide **Performance log**, which opens or focuses a native auxiliary window in the same presentation family as Settings, Macros, and Recordings, bound to the embedded Local profile. The window SHALL present the startup phase timeline as a proportional breakdown whose phases can be expanded to their recorded sub-phases, the live process and event-loop samples, and a per-terminal table of CPU, memory, and disk that names sessions from the workspace state the window already holds. The window SHALL make the phase that dominated startup identifiable without reading a log file. Opening it SHALL NOT enable the opt-in performance-logging collector, and its content SHALL remain available while that collector is off.
+The Desktop Help menu SHALL provide **Performance log**, which opens or focuses a native auxiliary window in the same presentation family as Settings, Macros, and Recordings, bound to the profile of the window it was opened from. For the embedded Local profile the window SHALL present the startup phase timeline as a proportional breakdown whose phases can be expanded to their recorded sub-phases, the live process and event-loop samples, and a per-terminal table of CPU, memory, and disk that names sessions from the workspace state the window already holds. The window SHALL make the phase that dominated startup identifiable without reading a log file. Opening it SHALL NOT enable the opt-in performance-logging collector, and its content SHALL remain available while that collector is off.
 
 #### Scenario: Opening from the Help menu
 
-- **WHEN** the user chooses **Performance Log**
+- **WHEN** the user chooses **Performance log**
 - **THEN** a native auxiliary window opens, or the existing one is focused
 - **AND** the opt-in performance-logging collector is not enabled
 
@@ -599,7 +599,7 @@ The Desktop Help menu SHALL provide **Performance log**, which opens or focuses 
 
 #### Scenario: Clearing diagnostics
 
-- **WHEN** the user confirms **Clear Diagnostics…**
+- **WHEN** the user confirms **Clear diagnostics…**
 - **THEN** closed managed logs, crash artifacts, and performance traces are removed and the current application log is rotated
 - **AND** only the fact that a clear occurred is recorded, and unrecognized files are not deleted
 

@@ -407,7 +407,7 @@ ask to save, discard, or keep editing.
 #### Scenario: Default selection
 
 - **WHEN** the user opens Settings while a project of an attached server is active
-- **THEN** the server selector starts on that server and shows its settings
+- **THEN** that server's tile is selected and its settings are shown
 
 #### Scenario: Switching servers
 
@@ -482,7 +482,7 @@ a Diagnostics category, and browser hosts SHALL omit it.
 
 #### Scenario: Desktop diagnostics toggle
 
-- **WHEN** a user enables Performance logging in Desktop Settings
+- **WHEN** a user enables Performance logging under This Mac › Diagnostics
 - **THEN** the device-local preference is set and output is written only to the local Diagnostics folder
 
 #### Scenario: Browser host

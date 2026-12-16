@@ -52,7 +52,7 @@ A collection card SHALL show its mark, title, detail lines and status in words, 
 
 ### Requirement: Places show counts and views show which is chosen
 
-A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
+A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A view switch SHALL be one group of such buttons, labelled with what it arranges. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
 
 #### Scenario: A counted tab
 - **WHEN** a place holding 12 things is shown as a tab

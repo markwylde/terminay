@@ -208,7 +208,7 @@ The dashboard SHALL reflect workspace changes while it is shown. Creating, closi
 
 ### Requirement: Home sidebar sections
 
-While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull Requests**, and **Issues**. **Pull Requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull Requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
+While Home is selected, the workspace SHALL offer a Home sidebar that lists these sections, in this order: **Home**, **Tabs**, **Bots**, **Automations**, **Workflows**, **Recordings**, **Pull requests**, and **Issues**. **Pull requests** SHALL be listed only while at least one enabled forge source serves pull requests with its Pull requests on Home setting on, and **Issues** only while one serves issues with its Issues on Home setting on. Both SHALL be hidden from a client whose authorization is bound to a project. **Pull requests** SHALL carry a count of open pull requests that request the user's review, and **Issues** a count of open issues assigned to the user, each drawn in the neutral badge tone and omitted when zero or unknown.
 
 Activating a section SHALL open it as a Home tab, or bring its tab to the front where one is already open, so that no section is ever open twice. The sidebar SHALL show as current the section that owns the Home tab in front, and SHALL show none as current when no Home tab is open. A tab opened from within a section SHALL count as belonging to that section; for example, a bot's tab belongs to Bots, an automation's tab to Automations, and a recording's replay to Recordings.
 
@@ -263,7 +263,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 - **WHEN** the Gitea extension is enabled with a forge source serving pull
   requests and issues
-- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
 
 #### Scenario: No forge source
 
@@ -274,7 +274,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 #### Scenario: Review count
 
 - **WHEN** two open pull requests request the user's review
-- **THEN** Pull Requests carries the count 2
+- **THEN** Pull requests carries the count 2
 
 ### Requirement: Home sidebar visibility
 
@@ -474,7 +474,7 @@ The dashboard SHALL count the whole workspace — the panels and agents needing 
 
 #### Scenario: Summary counts
 
-- **WHEN** the dashboard renders
+- **WHEN** a user opens the dashboard's Filter
 - **THEN** it states how many panels and agents need a person, are working, are done, and are idle across every attached connection, and how many terminals are untracked when any are
 
 #### Scenario: Untracked terminal in the summary
@@ -484,7 +484,7 @@ The dashboard SHALL count the whole workspace — the panels and agents needing 
 
 #### Scenario: Filtering
 
-- **WHEN** a user enters filter text
+- **WHEN** a user enters search text
 - **THEN** every view mode shows only the projects, panels, and agents matching it by name, title, provider, model, or prompt
 
 #### Scenario: Filter matches nothing
@@ -926,12 +926,12 @@ The Workflows section SHALL show every workflow attached to a terminal panel tha
 #### Scenario: Workflows from two projects
 
 - **WHEN** project A has two terminals with workflows and project B has one
-- **THEN** the Workflows section shows three columns
+- **THEN** the Workflows section shows three workflows
 
 #### Scenario: Terminal the dashboard does not list
 
 - **WHEN** the server reports a workflow for a terminal session that no dashboard panel row holds
-- **THEN** no column is shown for it
+- **THEN** no workflow is shown for it
 
 ### Requirement: Workflow column content
 
@@ -1050,7 +1050,7 @@ A workflow whose folder has no pull request in its worktree properties SHALL sho
 
 ### Requirement: Workflow tone
 
-Each shown workflow SHALL have one tone, used by every status filter, count, mark, and sort in the section and by the sidebar count: **Needs you** when any step is `failed` or `needs_input`, or when the workflow could not be restored; otherwise **Running** when a step is `running`; otherwise **Done** when every step is `done`; otherwise **Idle**. A column whose tone is Needs you SHALL be marked as needing the user.
+Each shown workflow SHALL have one tone, used by every status filter, count, mark, and sort in the section and by the sidebar count: **Needs you** when any step is `failed` or `needs_input`, or when the workflow could not be restored; otherwise **Working** when a step is `running`; otherwise **Done** when every step is `done`; otherwise **Idle**. A column whose tone is Needs you SHALL be marked as needing the user.
 
 #### Scenario: A step needs the user
 
@@ -1168,7 +1168,7 @@ The section SHALL offer status filters **Needs you**, **Working**, and **Done**,
 
 #### Scenario: Two status filters
 
-- **WHEN** a user selects Needs you and Running
+- **WHEN** a user selects Needs you and Working
 - **THEN** workflows of those tones are shown, and Done and Idle workflows are not
 
 ### Requirement: Workflows project filter
@@ -1196,7 +1196,7 @@ The section SHALL offer a **Show finished** toggle, on by default, that hides wo
 
 ### Requirement: Workflows grouping
 
-The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Running, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
+The section SHALL offer grouping by **None**, **Project**, or **Workflow**. By Project, each project's workflows SHALL form one group named by the project; by Workflow, workflows sharing a name SHALL form one group named by it. Each group SHALL state how many workflows it holds and how many have each of the Needs you, Working, and Done tones. Groups SHALL be ordered by their first workflow under the chosen sort. A column SHALL NOT repeat the project or workflow name its group shows, except as its label.
 
 #### Scenario: Grouping by project
 

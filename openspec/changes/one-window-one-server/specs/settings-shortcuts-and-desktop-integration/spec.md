@@ -10,7 +10,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: Searching the Command Bar
 
-- **WHEN** a user searches the Command Bar
+- **WHEN** a user searches the Command bar
 - **THEN** built-in commands and saved macros are returned with their user-configured shortcuts shown
 
 #### Scenario: Command requiring an active panel
@@ -50,7 +50,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: Opening with nothing typed
 
-- **WHEN** a user opens the Command Bar and has typed nothing
+- **WHEN** a user opens the Command bar and has typed nothing
 - **THEN** commands, macros, and, while a terminal is active, workflow templates are listed and no places are
 
 #### Scenario: Opening on Home
@@ -60,7 +60,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: No project in the window
 
-- **WHEN** a user opens the Command Bar in a window that holds no project
+- **WHEN** a user opens the Command bar in a window that holds no project
 - **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
 
 #### Scenario: Searching for a workflow
@@ -84,7 +84,7 @@ The shared terminal-settings hook SHALL read and observe server settings through
 
 #### Scenario: Settings authority missing
 
-- **WHEN** the selected server's settings authority is unavailable
+- **WHEN** the window's server's settings authority is unavailable
 - **THEN** the condition is reported as unavailable and no device-local fallback is used
 
 #### Scenario: Another connection is not a fallback

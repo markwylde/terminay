@@ -65,7 +65,7 @@ A permitted bot SHALL be able to list the other bots on its server, and for anot
 
 ### Requirement: Inspection is strictly read-only
 
-Inspection tools SHALL NOT post, stop, steer, replace, run, change or acknowledge anything on another bot, and SHALL NOT reach its files, memories, inbox, events, shell or desktop. An inspection call SHALL record no action in any message log.
+Inspection tools SHALL NOT post, stop, steer, replace, run, change or acknowledge anything on another bot, and SHALL NOT reach its files, memories, inbox, events, shell or desktop. An inspection call SHALL record no action in any message log. Posting in another bot's channel SHALL be possible only through `chat_post`, under the bot-message-log and bot-mentions contracts, never through an inspection tool.
 
 #### Scenario: Reading changes nothing
 

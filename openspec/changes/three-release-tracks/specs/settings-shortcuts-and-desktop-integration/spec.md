@@ -1,54 +1,3 @@
-## MODIFIED Requirements
-
-### Requirement: Release notes for an available update
-
-When an update is available, the user SHALL be able to open a **What's new**
-dialog from the update action. On the stable channel, the dialog SHALL list the
-release notes of every stable release newer than the installed version, up to
-and including the available one, newest first, each headed by its version and
-linking to its release page. On the Nightly and Canary channels, it SHALL show
-the notes published with the available build and SHALL name the build's track.
-Release notes SHALL be rendered from Markdown into sanitized HTML with no
-script, no inline event handlers, no remote resource loads, and links that open
-in the system browser.
-
-#### Scenario: Several releases behind
-
-- **WHEN** the installed version is two stable releases behind the available
-  one
-- **THEN** What's new shows both releases' notes, newest first
-
-#### Scenario: Canary build available
-
-- **WHEN** a Canary installation is offered a canary build
-- **THEN** What's new shows the notes published with that build and names it a
-  canary build
-
-#### Scenario: Notes cannot be fetched
-
-- **WHEN** the release notes cannot be retrieved
-- **THEN** the dialog says so and links to the release page, and the update
-  can still be installed
-
-### Requirement: Updates declare the oldest system they run on
-
-Every macOS update metadata file Terminay publishes, on every channel, SHALL declare the oldest macOS the update runs on, as the Darwin kernel version electron-updater compares with the running system. Publication SHALL fail when that declaration is missing or differs from the supported matrix's macOS floor. A Desktop running on a system below an update's declared floor SHALL keep its installed version, SHALL NOT download or install that update, and SHALL NOT show an update action for it.
-
-#### Scenario: Mac below the floor
-
-- **WHEN** a Desktop on a Mac older than the update's declared floor checks for updates
-- **THEN** it does not download or install that update and keeps running its installed version
-
-#### Scenario: Mac at or above the floor
-
-- **WHEN** a Desktop on a supported macOS checks for an update that declares the floor
-- **THEN** it updates as it would for any other update
-
-#### Scenario: Metadata without the floor
-
-- **WHEN** a stable, nightly or canary job produces macOS update metadata without the floor, or with a different floor
-- **THEN** publication fails before the metadata becomes visible to installed clients
-
 ## ADDED Requirements
 
 ### Requirement: Update channel selection
@@ -162,6 +111,57 @@ only when neither can be read.
 - **WHEN** neither source can be read
 - **THEN** the check is reported as failed without disrupting the workspace and
   is retried at the next check
+
+## MODIFIED Requirements
+
+### Requirement: Release notes for an available update
+
+When an update is available, the user SHALL be able to open a **What's new**
+dialog from the update action. On the stable channel, the dialog SHALL list the
+release notes of every stable release newer than the installed version, up to
+and including the available one, newest first, each headed by its version and
+linking to its release page. On the Nightly and Canary channels, it SHALL show
+the notes published with the available build and SHALL name the build's track.
+Release notes SHALL be rendered from Markdown into sanitized HTML with no
+script, no inline event handlers, no remote resource loads, and links that open
+in the system browser.
+
+#### Scenario: Several releases behind
+
+- **WHEN** the installed version is two stable releases behind the available
+  one
+- **THEN** What's new shows both releases' notes, newest first
+
+#### Scenario: Notes cannot be fetched
+
+- **WHEN** the release notes cannot be retrieved
+- **THEN** the dialog says so and links to the release page, and the update
+  can still be installed
+
+#### Scenario: Canary build available
+
+- **WHEN** a Canary installation is offered a canary build
+- **THEN** What's new shows the notes published with that build and names it a
+  canary build
+
+### Requirement: Updates declare the oldest system they run on
+
+Every macOS update metadata file Terminay publishes, on every channel, SHALL declare the oldest macOS the update runs on, as the Darwin kernel version electron-updater compares with the running system. Publication SHALL fail when that declaration is missing or differs from the supported matrix's macOS floor. A Desktop running on a system below an update's declared floor SHALL keep its installed version, SHALL NOT download or install that update, and SHALL NOT show an update action for it.
+
+#### Scenario: Mac below the floor
+
+- **WHEN** a Desktop on a Mac older than the update's declared floor checks for updates
+- **THEN** it does not download or install that update and keeps running its installed version
+
+#### Scenario: Mac at or above the floor
+
+- **WHEN** a Desktop on a supported macOS checks for an update that declares the floor
+- **THEN** it updates as it would for any other update
+
+#### Scenario: Metadata without the floor
+
+- **WHEN** a stable, nightly or canary job produces macOS update metadata without the floor, or with a different floor
+- **THEN** publication fails before the metadata becomes visible to installed clients
 
 ## REMOVED Requirements
 

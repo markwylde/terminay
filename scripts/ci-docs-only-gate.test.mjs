@@ -79,7 +79,7 @@ test("every active OpenSpec change is validated on every change, within five min
   assert.match(all,
     /node scripts\/run-ci-command\.mjs \d+ npx --yes --fetch-retries=3 [^\n]*@fission-ai\/openspec@\d+\.\d+\.\d+ validate --all --no-interactive$/mu);
   const bound = Number(all.match(/run-ci-command\.mjs (\d+) /u)[1]);
-  assert.ok(bound < 5 * 60_000, "the command's own bound ends it before the job's limit");
+  assert.ok(bound > 0 && bound < 5 * 60_000, "the command's own bound ends it before the job's limit");
   assert.doesNotMatch(all, /npm ci|install-ci-dependencies|docker |fetch-depth: 0/u,
     "the validation needs no install, build, Docker or history");
 });

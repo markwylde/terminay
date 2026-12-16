@@ -76,12 +76,6 @@ The file viewer SHALL provide Preview, Text, HEX, and Diff modes, Tasks for Mark
 - **WHEN** a user switches between Document, Preview, Text, HEX, and Diff while a draft exists
 - **THEN** the draft is retained
 
-#### Scenario: Leaving Document with a pending autosave
-
-- **WHEN** a user switches from Document to Text before the autosave debounce elapses
-- **THEN** the pending autosave flushes before Text is shown
-- **AND** Text keeps explicit save
-
 #### Scenario: Requested mode unavailable
 
 - **WHEN** a requested mode is unavailable for the file
@@ -98,19 +92,15 @@ The file viewer SHALL provide Preview, Text, HEX, and Diff modes, Tasks for Mark
 - **WHEN** a user attempts to edit in Preview or Diff
 - **THEN** the mode accepts no edits
 
+#### Scenario: Leaving Document with a pending autosave
+
+- **WHEN** a user switches from Document to Text before the autosave debounce elapses
+- **THEN** the pending autosave flushes before Text is shown
+- **AND** Text keeps explicit save
+
 ### Requirement: Default view by file type
 
 A file panel SHALL open in the view that suits the file's server-published classification, unless the open request names a view or a custom extension default applies. Markdown (`.md`) and MDX (`.mdx`) files SHALL open in Document. Text, including text recognised only by its content, SHALL open in Text. Other Markdown, images, and PDFs with a safe preview SHALL open in Preview. Binary data with no safe preview SHALL open in HEX. A custom extension default that names a view the file cannot show SHALL give way to the file's default view.
-
-#### Scenario: Markdown file
-
-- **WHEN** a user opens `README.md`
-- **THEN** Document is the selected view
-
-#### Scenario: MDX file
-
-- **WHEN** a user opens an `.mdx` file
-- **THEN** Document is the selected view
 
 #### Scenario: Source file
 
@@ -132,6 +122,16 @@ A file panel SHALL open in the view that suits the file's server-published class
 - **WHEN** a user opens a file whose content is binary and has no safe preview
 - **THEN** HEX is the selected view
 
+#### Scenario: Markdown file
+
+- **WHEN** a user opens `README.md`
+- **THEN** Document is the selected view
+
+#### Scenario: MDX file
+
+- **WHEN** a user opens an `.mdx` file
+- **THEN** Document is the selected view
+
 ### Requirement: View switcher follows file type
 
 The view switcher SHALL list as tabs only the views that can show the file, ordered with the default view's family first: Text, Preview, Diff for text; Document, Preview, Tasks, Text, Diff for Markdown (`.md`) and MDX (`.mdx`); Preview, Tasks, Text, Diff for other Markdown; Preview, HEX for a previewable image or PDF; HEX for other binary data. A view that can show the file but is not listed as a tab SHALL be reachable from a More views menu beside the tabs; HEX is such a view for every text file. A view chosen from that menu SHALL appear as a tab for as long as it is selected. Diff SHALL remain listed for a text file with nothing to compare, disabled, with the reason available from the tab. Views that cannot show the file SHALL NOT be listed.
@@ -141,11 +141,6 @@ The view switcher SHALL list as tabs only the views that can show the file, orde
 - **WHEN** a source file with a safe preview is open
 - **THEN** the switcher lists Text, Preview, and Diff
 - **AND** HEX is offered from the More views menu
-
-#### Scenario: Markdown file tabs
-
-- **WHEN** a Git-tracked `.md` file is open
-- **THEN** the switcher lists Document, Preview, Tasks, Text, and Diff, in that order, with Document selected
 
 #### Scenario: Choosing HEX for a text file
 
@@ -162,6 +157,11 @@ The view switcher SHALL list as tabs only the views that can show the file, orde
 
 - **WHEN** a text file that Git does not track is open
 - **THEN** Diff is listed, cannot be selected, and gives its reason
+
+#### Scenario: Markdown file tabs
+
+- **WHEN** a Git-tracked `.md` file is open
+- **THEN** the switcher lists Document, Preview, Tasks, Text, and Diff, in that order, with Document selected
 
 ## REMOVED Requirements
 

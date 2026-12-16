@@ -4,19 +4,15 @@
 
 Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly one permission group, fixed in the server's operation table:
 
-- **Read Terminals**: `list_terminals`, `read_terminal`, `search_terminal`, `get_terminal_status`, `get_layout`, `wait_for_idle`, `wait_for_command`, `wait_for_attention`, `get_workflow`, `list_workflow_templates`, and `get_workflow_template`.
-- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, `update_terminal`, `move_terminal_to_project`, `split_terminal`, `focus_tab`, `move_tab`, `resize_pane`, `arrange_tabs`, `focus_project`, `focus_home`, `select_folder`, `create_folder`, `rename_folder`, `delete_folder`, `reorder_folders`, `move_tab_to_folder`, `open_file`, `close_tab`, `list_macros`, `run_macro`, `cancel_macro`, `create_workflow`, `update_workflow_step`, and `set_workflow_title`.
-- **Workflow Templates**: `create_workflow_template`, `update_workflow_template`, and `delete_workflow_template`.
+- **Read Terminals**: `list_terminals`, `read_terminal`, `search_terminal`, `get_terminal_status`, `wait_for_idle`, `wait_for_command`, and `wait_for_attention`.
+- **Full Terminal Management**: `open_terminal`, `close_terminal`, `write_terminal`, `run_command`, `focus_terminal`, `rename_terminal`, `split_terminal`, and `set_workflow_title`.
 - **Read Automations**: `list_automations`, `get_automation`, and `list_automation_runs`.
-- **Full Automation Management**: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, `stop_automation_run`, `remove_automation_run`, `prune_automation_runs`, and `dismiss_missed_runs`.
-- **Projects & Windows**: `list_projects`, `list_recent_folders`, `create_project`, `update_project`, `move_project`, `close_project`, `list_workspace_windows`, `open_workspace_window`, `rename_workspace_window`, and `close_workspace_window`.
-- **Read Settings**: `get_settings` and `list_shell_profiles`.
-- **Change Settings**: `update_settings`, `save_shell_profile`, `delete_shell_profile`, `reorder_shell_profiles`, and `set_default_shell_profile`.
+- **Full Automation Management**: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, and `stop_automation_run`.
 - **App Windows**: `show_window`, `close_window`, and `list_windows`, and the opening of a window for a connected server's tool that declares a UI.
-- **Notifications**: `send_notification`, `list_notifications`, and `dismiss_notification`.
+- **Notifications**: `send_notification` and `dismiss_notification`.
 - **Connected Server Tools**: every tool offered by a connected MCP server, whether called by the agent or by that server's own view.
 
-`get_mcp_capabilities` SHALL belong to no group and SHALL always be permitted after capability validation. An operation's group SHALL NEVER depend on its parameters, the caller, or its scope. Whether the caller's reach may use an operation SHALL be decided separately from its group, and before the policy is evaluated, so that a call outside the caller's reach never asks. A call to a connected server's tool that declares a UI SHALL be evaluated under Connected Server Tools to run and, separately, under App Windows to show its view. Where App Windows does not permit it, the tool SHALL still run and no window SHALL open.
+`get_mcp_capabilities` SHALL belong to no group and SHALL always be permitted after capability validation. An operation's group SHALL NEVER depend on its parameters, the caller, or its scope. A call to a connected server's tool that declares a UI SHALL be evaluated under Connected Server Tools to run and, separately, under App Windows to show its view; where App Windows does not permit it, the tool SHALL still run and no window SHALL open.
 
 #### Scenario: Running a command
 
@@ -66,7 +62,7 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 #### Scenario: Renaming a project from either reach
 
 - **WHEN** a project-reach agent and a workspace-reach agent each call `update_project`
-- **THEN** the server evaluates both under Projects & Windows
+- **THEN** the server evaluates both under Projects & windows
 
 #### Scenario: Out-of-reach call never asks
 
@@ -110,21 +106,21 @@ Settings > AI > Terminay MCP SHALL list the seven permission groups and the Wind
 #### Scenario: Fresh settings
 
 - **WHEN** a server starts with no stored MCP permission settings
-- **THEN** both terminal groups, Read Automations, App Windows, Notifications, Connected Server Tools, and Window Messages are Always Allow, and Full Automation Management is Ask Permission
+- **THEN** both terminal groups, Read automations, Projects & windows, Read settings, App windows, Notifications, Notifications, Connected server tools, and Window messages are Always allow, and Full automation management, Workflow templates, and Change settings are Ask permission
 
 #### Scenario: Changed from a browser client
 
-- **WHEN** a user sets Full Terminal Management to Ask Permission from a browser client
+- **WHEN** a user sets Full terminal management to Ask permission from a browser client
 - **THEN** the desktop client's settings show the same value and the next terminal-management call from any terminal on that server asks
 
 #### Scenario: App Windows set to Ask Permission
 
-- **WHEN** a user sets App Windows to Ask Permission and an agent calls `show_window`
+- **WHEN** a user sets App windows to Ask permission and an agent calls `show_window`
 - **THEN** the calling terminal's pane shows an approval prompt stating the window's title, and no window opens until the user allows it
 
 #### Scenario: Notifications set to Ask Permission
 
-- **WHEN** a user sets Notifications to Ask Permission and an agent calls `send_notification`
+- **WHEN** a user sets Notifications to Ask permission and an agent calls `send_notification`
 - **THEN** the calling terminal's pane shows an approval prompt stating the notification's title and body, and no notification is added until the user allows it
 
 #### Scenario: Notifications set to Never Allow

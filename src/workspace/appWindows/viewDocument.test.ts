@@ -348,7 +348,7 @@ test('the banner kit paints the page in the card colour and pads it to the strip
 	const { readFileSync } = await import('node:fs');
 	const css = readFileSync(new URL('../bots/bots.css', import.meta.url), 'utf8');
 	const rule = (selector: string): string =>
-		new RegExp(`^${selector.replace('.', '\\.')} \\{([^}]*)\\}`, 'mu').exec(css)?.[1] ?? '';
+		new RegExp(`^${selector.replaceAll('.', '\\.')} \\{([^}]*)\\}`, 'mu').exec(css)?.[1] ?? '';
 	// The card and the page behind the frame are one colour.
 	assert.match(rule('.bots-banner'), /background: var\(--tds-row\);/u);
 	assert.match(rule('.bots-banner__frame'), /background: transparent;/u);

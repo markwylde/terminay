@@ -33,7 +33,7 @@ The size, position, and maximised state of Settings SHALL be remembered per brow
 
 ### Requirement: One frame for every in-page window
 
-Every window or dialog Terminay presents inside the page SHALL be drawn in one shared frame: a title bar with the title and a close button at its trailing end, above a body. The frame SHALL supply border, radius, shadow and backdrop; content SHALL NOT draw a second frame, title or close control. This covers Settings, the Performance log, About, Edit Tab, Edit Project, MCP install, remote pairing, worktree sign-in, the shell profile editor and the application update dialog.
+Every window or dialog that Terminay presents inside the page SHALL be drawn in one shared frame: a title bar that shows the window's title and a close button at its trailing end, above a body that holds the window's content. The frame SHALL supply the border, corner radius, shadow, and backdrop, and a window's content SHALL NOT draw a second frame, a second title, or its own close control. This applies to Settings, About, Edit Tab, Edit Project, MCP install, remote pairing, worktree sign-in, and the application update dialog. Confirmation prompts, the Command Bar, and the compact switcher are not in-page windows.
 
 #### Scenario: Settings in a browser
 

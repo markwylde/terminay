@@ -51,7 +51,6 @@ A row's text SHALL stay on the edge while its background reaches past it: to bot
 - **THEN** its fill and bar start 12px before its text, and its text has not moved
 
 ### Requirement: Menus and choices are one shape with their button
-
 Every menu, choice, dropdown or popover that a button opens SHALL be drawn by the package's popup, anchored to that button. Under 600px of window it SHALL open as a titled sheet at the bottom. From 600px of window it SHALL open joined to its button, as one fill and outline. Escape, Back, Close and pressing outside SHALL dismiss it and return focus to its button. A menu opened by right-click or long press opens at the pointer instead.
 
 #### Scenario: Keyboard use
@@ -199,7 +198,7 @@ The package SHALL offer a surface that keeps the dark palette whatever the syste
 
 ### Requirement: Places show counts and views show which is chosen
 
-A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
+A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A view switch SHALL be one group of such buttons, labelled with what it arranges. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
 
 #### Scenario: A counted tab
 - **WHEN** a place holding 12 things is shown as a tab
@@ -268,11 +267,10 @@ The lost strip SHALL accept one more sentence after "Reconnecting.", for the lat
 - **THEN** it reads "Offline since 12:04. Reconnecting. The server did not answer."
 
 ### Requirement: The popup is a shared part
-
 The package SHALL export the popup that menus, choices and every other button-anchored popover are built on: a panel joined to its button as one shape, and a titled sheet at the bottom under 600px of window. It SHALL hold any content, not only menu items. It SHALL hold focus while open, close on Escape or a press outside, and return focus to its button. The kitchen sink SHALL show it.
 
 #### Scenario: A popup under a button
-- **WHEN** a button opens a popup in a pane at least 600px wide
+- **WHEN** a button opens a popup in a window at least 600px wide
 - **THEN** the popup is joined to the button with no gap, and Escape closes it and returns focus to the button
 
 #### Scenario: A popup holding a card
@@ -462,7 +460,6 @@ A dialog is a content-sized overlay with a backdrop that holds focus until it is
 - **THEN** Save comes first and starts on the ruler
 
 ### Requirement: A button's panel bleeds into it, with no caret
-
 From 600px of window, a panel opened from a button SHALL meet the button's edge with no gap, continue one side of the button, and square the button's joined corners, the button taking the panel's fill. It SHALL NOT draw a caret, arrow or pointer at its button, and SHALL NOT float apart from it. When it does not fit below, it SHALL open above, joined at the button's top edge.
 
 #### Scenario: A popover from a header button bleeds into it
@@ -482,7 +479,6 @@ From 600px of window, a panel opened from a button SHALL meet the button's edge 
 - **THEN** the button is marked joined to that panel
 
 ### Requirement: The rules forbid carets and checks enforce it
-
 The design rules, the visual guide and the agent skill SHALL state that a panel opened from a button bleeds into it, is built on the shared popup, and never uses a caret or arrow pointing at it. The design system's rules test SHALL fail when a product stylesheet gives a `::before` or `::after` a caret's shape, and the end-to-end suite SHALL check that each button-opened panel it opens is joined to its button.
 
 #### Scenario: A caret is caught
@@ -494,7 +490,6 @@ The design rules, the visual guide and the agent skill SHALL state that a panel 
 - **THEN** the test fails, naming the panel
 
 ### Requirement: One popup at a time, unless opened from inside one
-
 Only one popup SHALL be open at a time, except that a popup opened from a button inside an open popup stacks on it. Escape and a press outside SHALL close the topmost first. A menu the operating system draws, such as the native application menu, is outside the package.
 
 #### Scenario: A menu inside a popover
@@ -506,7 +501,6 @@ Only one popup SHALL be open at a time, except that a popup opened from a button
 - **THEN** the first closes and only the second is open
 
 ### Requirement: A popup holding a panel keeps the keyboard in the panel
-
 A popup holding a panel rather than menu items SHALL keep Tab and Shift+Tab inside the panel, cycling among its controls, and SHALL let shortcut chords with Ctrl, Alt or Meta reach the window.
 
 #### Scenario: Tab inside a card

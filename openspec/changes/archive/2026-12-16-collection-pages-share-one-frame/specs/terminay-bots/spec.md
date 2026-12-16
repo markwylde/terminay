@@ -116,8 +116,7 @@ When the page a bot tab is drawn on is narrower than 600 pixels, its context rai
 
 #### Scenario: A narrow window on a bot tab
 
-- **WHEN** a bot tab's page is 560 pixels wide and the user opens it in Chat
-  mode
+- **WHEN** a bot tab in Chat mode is drawn on a page 560 pixels wide
 - **THEN** the context rail is not shown and there is no resize separator
 
 #### Scenario: A narrow bot tab in a wide window

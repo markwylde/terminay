@@ -2,7 +2,7 @@
 
 ### Requirement: Tab identity, styling, and actions
 
-A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit Active Tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
+A tab SHALL be renameable and styleable with colour, emoji, terminal-theme controls, and an optional note. Double-clicking the tab or long-pressing it SHALL open that editor. The editor SHALL stay reachable at a width where no tab strip is drawn: a long press on the active terminal's row in the compact switcher SHALL open it, and the **Edit active tab** command SHALL open it for the terminal in front. Tab context actions SHALL expose terminal-specific actions such as recording and moving the tab to another project.
 
 #### Scenario: Opening the tab editor
 
@@ -28,7 +28,7 @@ A tab SHALL be renameable and styleable with colour, emoji, terminal-theme contr
 
 A touch held stationary over the xterm surface for one second SHALL enter text selection for the remainder of that gesture: the word under the touch SHALL be selected, subsequent movement SHALL extend the selection, and xterm's panning SHALL be suppressed until the touch is released. A touch that travels beyond the movement threshold before the hold elapses SHALL remain a pan and SHALL NOT be translated or suppressed. A gesture that entered text selection SHALL NOT focus the terminal on release and SHALL NOT cause a software keyboard to be presented. A selection made this way SHALL offer a copy affordance, since a touch device cannot reach the terminal context menu.
 
-Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
+Hold-to-select SHALL be governed by an **Edit > Enable text selection** toggle that is enabled by default and remembered per device. The preference SHALL NOT travel between devices or reach host settings. While it is disabled, a hold SHALL behave exactly as a touch that never held.
 
 #### Scenario: Holding to select
 
@@ -55,21 +55,21 @@ Hold-to-select SHALL be governed by an **Edit > Enable Text Selection** toggle t
 
 #### Scenario: Text selection disabled
 
-- **WHEN** Enable Text Selection is off and a user holds stationary over the terminal
+- **WHEN** Enable text selection is off and a user holds stationary over the terminal
 - **THEN** no selection is made and the touch behaves exactly as it would without the feature
 
 #### Scenario: The preference is per device
 
-- **WHEN** a device changes Enable Text Selection
+- **WHEN** a device changes Enable text selection
 - **THEN** the choice is remembered for that device only and no other device attached to the workspace is affected
 
 ### Requirement: Terminal zoom scope
 
-Desktop Zoom in, Zoom out, and Reset zoom SHALL change the terminal font size and Documentation editor text size only and SHALL publish a `terminal.zoom` host event. They SHALL NOT zoom the surrounding UI.
+Desktop Zoom in, Zoom out, and Reset zoom SHALL change one app-wide content zoom level and SHALL publish it as a `terminal.zoom` host event. That level SHALL change workspace terminal font size, Documentation editor text size, and bot chat text size. They SHALL NOT zoom the surrounding UI.
 
 #### Scenario: Zoom invoked
 
-- **WHEN** the user invokes Desktop Zoom In, Zoom Out, or Reset Zoom
+- **WHEN** the user invokes Desktop Zoom in, Zoom out, or Reset zoom
 - **THEN** the terminal font size, Documentation text size, and bot chat text size change and a `terminal.zoom` host event is published
 - **AND** the surrounding UI is not zoomed
 
@@ -79,7 +79,7 @@ Reloading a renderer, including a cache-ignoring Force reload, SHALL hydrate eac
 
 #### Scenario: Force Reload
 
-- **WHEN** a renderer is reloaded, including a cache-ignoring Force Reload
+- **WHEN** a renderer is reloaded, including a cache-ignoring Force reload
 - **THEN** each still-running session hydrates from its checkpoint and the restored surface becomes the interactive presentation owner
 - **AND** input and live output resume immediately without a stale attachment silently discarding keystrokes
 
@@ -88,5 +88,5 @@ Reloading a renderer, including a cache-ignoring Force reload, SHALL hydrate eac
 Edit project tab, Edit terminal tab and Install Terminay MCP SHALL be named cards of shared fields, choices, switches and rows, with one primary button first. The Performance log SHALL be a page of named cards that keeps its tables.
 
 #### Scenario: Editing a terminal tab
-- **WHEN** a user opens Edit Terminal Tab
+- **WHEN** a user opens Edit terminal tab
 - **THEN** Name, Icon, the hue and Track activity are rows of one card, Track activity is a switch, and Save comes before Cancel

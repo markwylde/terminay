@@ -40,9 +40,11 @@ A panel off screen SHALL attach when the workspace projection reports its sessio
 
 ### Requirement: Post-reconnect restoration
 
-After reconnecting, the client SHALL reload the authoritative workspace snapshot, resubscribe feature projections from confirmed revisions, and reattach each mounted terminal from its confirmed position or a fresh checkpoint. Recovery SHALL use bounded retry with backoff and SHALL remain active until it succeeds, the user selects another connection, or the window closes. A failed recovery SHALL be visible and actionable and the application SHALL NOT remain silently mounted with disposed terminal clients.
+After reconnecting, the client SHALL reload the authoritative workspace snapshot, resubscribe feature projections from confirmed revisions, and reattach each mounted terminal that holds an attachment from its confirmed position or a fresh checkpoint. A mounted terminal that holds no attachment because it is off screen SHALL NOT be reattached by recovery; it SHALL resume when it next comes on screen. Recovery SHALL use bounded retry with backoff and SHALL remain active until it succeeds, the user selects another connection, or the window closes. A failed recovery SHALL be visible and actionable and the application SHALL NOT remain silently mounted with disposed terminal clients.
 
 A terminal whose resume from its rendered position is refused because that position is no longer within the server's retained replay window SHALL treat the refusal as a recoverable discontinuity: it SHALL request a fresh presentation through the same bounded, deadlined recovery used for a congestion skip, SHALL keep its last completed display visible meanwhile, and SHALL end hydrated at the live head. The refusal SHALL NOT be presented as a terminal error while a fresh presentation has not yet been attempted.
+
+The server SHALL also refuse a resume, in the same way, when the output since the rendered position is larger than the bounded initial replay a fresh presentation may carry. An attach reply SHALL never be larger than the protocol can send, so a display that fell behind SHALL NOT receive a protocol-limit error, and a Retry from the same position SHALL NOT fail the same way again.
 
 #### Scenario: Reconnection completes
 

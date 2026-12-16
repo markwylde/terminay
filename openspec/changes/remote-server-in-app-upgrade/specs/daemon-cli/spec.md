@@ -1,70 +1,3 @@
-## MODIFIED Requirements
-
-### Requirement: System-scope upgrade helper
-
-For a system-scope install, `daemon install` and `daemon upgrade` SHALL write two root-owned systemd unit pairs beside the service unit. Each pair is a path unit that watches one request file the run-as account can write, and a oneshot service started by that path unit that runs the installed CLI as root. The upgrade pair SHALL run `daemon upgrade --system` with no reference and no other argument, and SHALL never downgrade. The install-latest pair SHALL watch a different request file and SHALL run `daemon upgrade --system --allow-downgrade` with no reference and no other argument, so it installs the newest signed release on the installed channel whether or not it is older. Each oneshot service SHALL execute only files under the root-owned install prefix and SHALL NOT read its request file's contents. `daemon uninstall` SHALL remove every helper unit. A user-scope install SHALL have no helper.
-
-`daemon upgrade` SHALL add any missing helper unit to a system-scope install.
-
-#### Scenario: Helper installed
-
-- **WHEN** a system-scope install completes
-- **THEN** both path units are enabled and active, and every helper unit is owned by root and not writable by the run-as account
-
-#### Scenario: Request triggers a fixed upgrade
-
-- **WHEN** the run-as account writes the upgrade request file
-- **THEN** the oneshot service runs `daemon upgrade --system` on the installed channel as root
-
-#### Scenario: Install-latest request installs an older release
-
-- **WHEN** the run-as account writes the install-latest request file and the newest release on the installed channel is older than the running one
-- **THEN** the oneshot service runs `daemon upgrade --system --allow-downgrade` as root and that release is installed
-
-#### Scenario: Request contents are ignored
-
-- **WHEN** either request file contains a reference, a flag, or a path
-- **THEN** the upgrade that runs is that pair's fixed upgrade, to the same release, as with an empty file
-
-#### Scenario: Upgrade adds a missing helper
-
-- **WHEN** `daemon upgrade --system` runs as root against an install with no install-latest units
-- **THEN** every helper unit exists and both path units are active afterwards
-
-#### Scenario: Uninstall removes the helper
-
-- **WHEN** `daemon uninstall --system` runs
-- **THEN** no helper unit remains
-
-### Requirement: Upgrade and rollback
-
-`daemon upgrade [ref]` with no reference SHALL follow the installed channel: a `main` install upgrades to the newest `main` revision, a tagged install to the newest tag, and a source install requires an explicit reference. The CLI SHALL refuse an upgrade that would move to an older version unless `--allow-downgrade` is given. Upgrade SHALL verify and stage the new version beside the current one, stop the unit, switch `current`, start the unit, and wait for readiness; on failure it SHALL switch `current` back to the previous version, start it, and exit non-zero. The CLI SHALL NOT read or write server state in the data root during upgrade. After a successful upgrade exactly one previous version SHALL be retained and older versions removed.
-
-#### Scenario: Follow the main channel
-
-- **WHEN** a `main` install runs `daemon upgrade` and the `main` prerelease has a newer revision
-- **THEN** that revision is installed and activated
-
-#### Scenario: Refused downgrade
-
-- **WHEN** the resolved version is older than the active one and `--allow-downgrade` is absent
-- **THEN** the command fails and names both versions
-
-#### Scenario: Readiness failure rolls back
-
-- **WHEN** the upgraded server does not report ready within the timeout
-- **THEN** `current` points back at the previous version, that version is started, and the command exits non-zero
-
-#### Scenario: Retention
-
-- **WHEN** an upgrade succeeds
-- **THEN** the previous version remains under `versions/` and any older versions are removed
-
-#### Scenario: Server state is untouched
-
-- **WHEN** an upgrade succeeds or rolls back
-- **THEN** the server's database, vault, identity, and recordings in the data root are byte-for-byte what they were, apart from what the running server itself wrote
-
 ## ADDED Requirements
 
 ### Requirement: The server archive carries the CLI
@@ -118,3 +51,70 @@ Every `daemon upgrade` that moves, or attempts to move, the active version SHALL
 
 - **WHEN** an upgrade rolls back
 - **THEN** the record names the attempted version, the restored version, and the reason
+
+## MODIFIED Requirements
+
+### Requirement: Upgrade and rollback
+
+`daemon upgrade [ref]` with no reference SHALL follow the installed channel: a `main` install upgrades to the newest `main` revision, a tagged install to the newest tag, and a source install requires an explicit reference. The CLI SHALL refuse an upgrade that would move to an older version unless `--allow-downgrade` is given. Upgrade SHALL verify and stage the new version beside the current one, stop the unit, switch `current`, start the unit, and wait for readiness; on failure it SHALL switch `current` back to the previous version, start it, and exit non-zero. The CLI SHALL NOT read or write server state in the data root during upgrade. After a successful upgrade exactly one previous version SHALL be retained and older versions removed.
+
+#### Scenario: Follow the main channel
+
+- **WHEN** a `main` install runs `daemon upgrade` and the `main` prerelease has a newer revision
+- **THEN** that revision is installed and activated
+
+#### Scenario: Refused downgrade
+
+- **WHEN** the resolved version is older than the active one and `--allow-downgrade` is absent
+- **THEN** the command fails and names both versions
+
+#### Scenario: Readiness failure rolls back
+
+- **WHEN** the upgraded server does not report ready within the timeout
+- **THEN** `current` points back at the previous version, that version is started, and the command exits non-zero
+
+#### Scenario: Retention
+
+- **WHEN** an upgrade succeeds
+- **THEN** the previous version remains under `versions/` and any older versions are removed
+
+#### Scenario: Server state is untouched
+
+- **WHEN** an upgrade succeeds or rolls back
+- **THEN** the server's database, vault, identity, and recordings in the data root are byte-for-byte what they were, apart from what the running server itself wrote
+
+### Requirement: System-scope upgrade helper
+
+For a system-scope install, `daemon install` and `daemon upgrade` SHALL write two root-owned systemd units beside the service unit: a path unit that watches one request file the run-as account can write, and a oneshot service, started by that path unit, that runs the installed CLI's `daemon upgrade --system` as root with no reference and no other argument. The oneshot service SHALL execute only files under the root-owned install prefix and SHALL NOT read the request file's contents. The helper SHALL never downgrade. `daemon uninstall` SHALL remove both units. A user-scope install SHALL have no helper.
+
+`daemon upgrade` SHALL add the helper to a system-scope install that lacks it.
+
+#### Scenario: Helper installed
+
+- **WHEN** a system-scope install completes
+- **THEN** the path unit is enabled and active, and both units are owned by root and not writable by the run-as account
+
+#### Scenario: Request triggers a fixed upgrade
+
+- **WHEN** the run-as account writes the request file
+- **THEN** the oneshot service runs `daemon upgrade --system` on the installed channel as root
+
+#### Scenario: Install-latest request installs an older release
+
+- **WHEN** the run-as account writes the install-latest request file and the newest release on the installed channel is older than the running one
+- **THEN** the oneshot service runs `daemon upgrade --system --allow-downgrade` as root and that release is installed
+
+#### Scenario: Request contents are ignored
+
+- **WHEN** the request file contains a reference, a flag, or a path
+- **THEN** the upgrade that runs is the same channel upgrade, to the same release, as with an empty file
+
+#### Scenario: Upgrade adds a missing helper
+
+- **WHEN** `daemon upgrade --system` runs as root against an install with no helper units
+- **THEN** both units exist and the path unit is active afterwards
+
+#### Scenario: Uninstall removes the helper
+
+- **WHEN** `daemon uninstall --system` runs
+- **THEN** neither helper unit remains

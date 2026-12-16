@@ -53,7 +53,7 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 
 - **WHEN** the Gitea extension is enabled with a forge source serving pull
   requests and issues
-- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
 
 #### Scenario: No forge source
 
@@ -64,7 +64,7 @@ While Home is selected the workspace SHALL offer a Home sidebar that lists exact
 #### Scenario: Review count
 
 - **WHEN** two open pull requests request the user's review
-- **THEN** Pull Requests carries the count 2
+- **THEN** Pull requests carries the count 2
 
 ### Requirement: Home with no tabs open
 
@@ -87,7 +87,7 @@ When every Home tab is closed, Home SHALL show an empty state that names the fou
 
 ### Requirement: Home tabs
 
-Home SHALL present its content as tabs in a tab strip of its own, drawn where a project draws its panel tab strip and managed the same way: a user SHALL be able to open several Home tabs, bring any to the front, close any, reorder them by dragging, and arrange them side by side or stacked by dragging a tab to an edge. Each Home tab SHALL carry a title naming what it shows and a close control. Closing a Home tab SHALL close only that tab and SHALL NEVER close, stop, or delete the project, automation, run, or terminal it shows. Home tabs SHALL NOT be movable into a project, and project panels SHALL NOT be movable into Home.
+Home SHALL present its content as tabs in a tab strip of its own, drawn where a project draws its panel tab strip and managed the same way: a user SHALL be able to open several Home tabs, bring any to the front, close any, reorder them by dragging, and arrange them side by side or stacked by dragging a tab to an edge. Each Home tab SHALL carry a title naming what it shows and a close control. Closing a Home tab SHALL close only that tab and SHALL NEVER close, stop, or delete the project, automation, run, recording, or terminal it shows. Home tabs SHALL NOT be movable into a project, and project panels SHALL NOT be movable into Home.
 
 #### Scenario: Two tabs side by side
 

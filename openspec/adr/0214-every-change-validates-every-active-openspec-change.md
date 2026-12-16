@@ -6,7 +6,7 @@ Supersedes: ADR-0171 (the specification checks being the only job a docs-only ch
 
 ## Context
 
-ADR-0171 had the specification checks validate the main specifications and only the active changes a change adds, so that a pull request is never failed for another change's stale deltas. A MODIFIED requirement replaces the whole main block when its change is archived. When a later change gives that requirement new scenarios, the open change can no longer be archived without dropping them, and nothing reports it. By #1073, `openspec validate --all` failed on `main` for nineteen changes, and forty fully implemented changes sat unarchived, so the main specifications lagged the shipped product.
+ADR-0171 had the specification checks validate the main specifications and only the active changes a change adds, so that a pull request is never failed for another change's stale deltas. A MODIFIED requirement replaces the whole main block when its change is archived. When a later change gives that requirement new scenarios, the open change can no longer be archived without dropping them, and nothing reports it. By #1073, `openspec validate --all` failed on `main` for nineteen changes, and more than forty fully implemented changes sat unarchived, so the main specifications lagged the shipped product.
 
 ## Decision
 

@@ -149,7 +149,7 @@ Settings SHALL lay out every column on one spacing scale. The sidebar, the list 
 
 ### Requirement: Application menu presentation
 
-Native menus, macOS and Linux integration, external links, reveal actions, and application lifecycle SHALL be coordinated by Electron. Browser hosts SHALL provide a visible in-page menu bar for File, Edit, View, and Help so shared commands remain discoverable without native application menus. Host capability negotiation SHALL select exactly one application-menu presentation: Desktop SHALL use its native menu and the shared renderer SHALL NOT render the browser menu bar, while browser hosts SHALL render the in-page menu. On macOS, project controls SHALL respect the native title-bar and traffic-light inset and SHALL NOT overlap either native chrome or an in-page menu.
+Native menus, macOS and Linux integration, external links, reveal actions, and application lifecycle SHALL be coordinated by Electron. Browser hosts SHALL provide a visible in-page menu bar for Terminay, Edit, View, and Help so shared commands remain discoverable without native application menus. Host capability negotiation SHALL select exactly one application-menu presentation: Desktop SHALL use its native menu and the shared renderer SHALL NOT render the browser menu bar, while browser hosts SHALL render the in-page menu. On macOS, project controls SHALL respect the native title-bar and traffic-light inset and SHALL NOT overlap either native chrome or an in-page menu.
 
 #### Scenario: Desktop workspace menus
 
@@ -168,7 +168,7 @@ Native menus, macOS and Linux integration, external links, reveal actions, and a
 
 ### Requirement: Semantic secondary-route presentation
 
-The server-bundled UI SHALL request semantic secondary-route presentation. When its negotiated `nativeWindows` capability is present, Desktop SHALL open dedicated native windows for settings — including its Extensions section — macros, and recordings, and SHALL use modal editing only for tab and project editing. Browser hosts and compatible Desktop shells without that capability SHALL present the same routes in-page with route or editing semantics appropriate to the viewport.
+The server-bundled UI SHALL request semantic secondary-route presentation. When its negotiated `nativeWindows` capability is present, Desktop SHALL open Settings, including its Remote Access, Macros, and Extensions categories, as a dedicated native window. Desktop SHALL use modal editing only for tab and project editing. Browser hosts and compatible Desktop shells without that capability SHALL present the same routes in-page with route or editing semantics appropriate to the viewport.
 
 #### Scenario: Desktop with native windows
 
@@ -182,7 +182,7 @@ The server-bundled UI SHALL request semantic secondary-route presentation. When 
 
 ### Requirement: Native menu bar only on project windows
 
-On Windows and Linux, Terminay Desktop SHALL attach the native application menu only to project-host workspace windows. On Linux a project-host window SHALL show it as a menu bar. On Windows, where Terminay draws the title bar, a project-host window SHALL reach the same menu from its title-bar menu button and from a bare Alt press. Every other Desktop window SHALL have no native menu. That includes auxiliary settings, macros, recordings and edit windows, terminal pop-out windows, and transient helper windows. This SHALL hold for the whole life of each window, including after the application menu is rebuilt because settings or keyboard shortcuts changed. A window with no menu SHALL still dispatch configured application keyboard shortcuts and the terminal copy accelerator. On macOS, the single global application menu SHALL be unchanged.
+On Windows and Linux, Terminay Desktop SHALL attach the native application menu bar only to project-host workspace windows. Every other Desktop window SHALL have no native menu bar, including auxiliary Settings, Performance Log, and edit windows, terminal pop-out windows, and transient helper windows. This SHALL hold for the whole life of each window, including after the application menu is rebuilt because settings or keyboard shortcuts changed. A window with no menu bar SHALL still dispatch configured application keyboard shortcuts and the terminal copy accelerator. On macOS, the single global application menu SHALL be unchanged.
 
 #### Scenario: Project window shows the menu bar
 
@@ -202,7 +202,7 @@ On Windows and Linux, Terminay Desktop SHALL attach the native application menu 
 #### Scenario: Other secondary windows have no menu bar
 
 - **WHEN** a Performance Log, edit-tab or terminal pop-out window opens on Windows or Linux
-- **THEN** it has no native menu bar
+- **THEN** it has no native menu bar and no menu button
 
 #### Scenario: Menu rebuild does not re-attach the bar
 
@@ -217,7 +217,7 @@ On Windows and Linux, Terminay Desktop SHALL attach the native application menu 
 #### Scenario: macOS global menu
 
 - **WHEN** any Terminay window is focused on macOS
-- **THEN** the single global application menu is shown as before
+- **THEN** the single global application menu is shown
 
 ### Requirement: Server-authoritative file and macro definitions
 
@@ -230,7 +230,7 @@ File-panel diff-layout changes SHALL use the same settings command facade and SH
 
 #### Scenario: Macro settings client surface
 
-- **WHEN** the Macros window is given its selected-server client on any host
+- **WHEN** the Macros category of Settings is given its selected-server client on any host
 - **THEN** the client reads, replaces, resets, and observes macro definitions and categories, and exposes no operation that reads, saves, or deletes a secret
 
 ### Requirement: Web route parity for menu and editing actions

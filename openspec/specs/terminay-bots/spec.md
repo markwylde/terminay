@@ -846,8 +846,8 @@ Further rules:
 - **Capability-bound callers refused.** A caller bound by capability, such as an MCP token or a caller bound to a project or a session, SHALL be refused for every bot operation.
 - **Revocation is immediate.** When a client loses authority, the server SHALL immediately close every bot subscription, shell, and desktop stream that client holds.
 - **No inference.** The server SHALL revalidate authority on every request, and SHALL NEVER infer it from UI focus or renderer state.
-- **Workspace MCP callers.** No terminal, agent-chat or bot-execution MCP capability SHALL create, read, change, or prompt a bot. A bot execution’s own authenticated runtime tools SHALL be restricted to that bot under the bot-message-log contract, except for the read-only inspection tools that a bot with Inspect other bots on can use under the bot-inspection contract.
-- **Inspect other bots.** Only a user with bot authority SHALL be able to change this setting, through a bot save. No MCP capability SHALL change it.
+- **Workspace MCP callers.** No terminal, agent-chat or bot-execution MCP capability SHALL create, read, change, or prompt a bot. A bot execution’s own authenticated runtime tools SHALL be restricted to that bot under the bot-message-log contract, except for: the read-only inspection tools that a bot whose Other bots setting is Can read them or Can read them and post can use under the bot-inspection contract; posts in another bot's channel by a bot whose Other bots setting is Can read them and post; and the one-thread grant of a mention execution under the bot-mentions contract. A post in another bot's channel SHALL NOT start, steer or stop any execution.
+- **Other bots.** Only a user with bot authority SHALL be able to change this setting, through a bot save. No MCP capability SHALL change it.
 - **Terminay MCP access.** Only a bot whose Terminay MCP access is on SHALL receive a Terminay MCP capability, and only for its live executions, under the mcp-server bot execution capability contracts. Turning the setting off SHALL revoke the capability of every live execution of that bot before the save completes, and those executions SHALL keep running with their runtime tools only. Deleting the bot SHALL revoke them before anything else the delete does.
 
 #### Scenario: Client without terminal authority
@@ -952,8 +952,7 @@ When the page a bot tab is drawn on is narrower than 600 pixels, its context rai
 
 #### Scenario: A narrow window on a bot tab
 
-- **WHEN** a bot tab's page is 560 pixels wide and the user opens it in Chat
-  mode
+- **WHEN** a bot tab in Chat mode is drawn on a page 560 pixels wide
 - **THEN** the context rail is not shown and there is no resize separator
 
 #### Scenario: A narrow bot tab in a wide window
@@ -1106,7 +1105,7 @@ resize separator. The chosen width SHALL be unchanged.
 
 #### Scenario: Thread panel over the chat
 
-- **WHEN** a bot tab is 800 pixels wide and the user opens a thread
+- **WHEN** a bot tab is 560 pixels wide and the user opens a thread
 - **THEN** the panel covers the chat and there is no resize separator
 
 #### Scenario: Narrow window on Sessions
@@ -1209,7 +1208,7 @@ Bot instructions SHALL direct agents to the desktop-owned application launcher f
 
 ### Requirement: Claude bot approvals survive background work
 
-The server SHALL keep a Claude Code bot execution's approval channel available while background work continues and while the agent handles its wake-up. Tool requests after a wake-up SHALL follow the execution's approval mode and existing runtime authority.
+The server SHALL keep a Claude Code bot execution's approval channel available while background work continues and while the agent handles its wake-up, until the server closes the agent's input: when nothing is pending, or after the agent says it is done in answer to a done check (`bot-background-wait`). A request made after such an answer SHALL be refused. Tool requests after a wake-up SHALL follow the execution's approval mode and existing runtime authority.
 
 #### Scenario: Background work continues after an interim result
 - **WHEN** a Claude Code bot reports a result while background work continues
@@ -1389,7 +1388,7 @@ Terminay SHALL never read the whole of an index larger than it needs: what reach
 
 ### Requirement: Remembering rules
 
-When Remember rules is on and available for the bot's agent, then each time the server accepts a user-authored chat message for a bot, whether top-level or a thread reply, it SHALL queue one remember execution for that message. It SHALL NOT queue one for a trigger firing, a Run now, a failure or check-in execution, a bot post, an action entry, an edit of an existing message, or a retry of a message whose execution failed to start.
+When Remember rules is on and available for the bot's agent, then each time the server accepts a user-authored chat message for a bot, whether top-level or a thread reply, it SHALL queue one remember execution for that message. It SHALL NOT queue one for a trigger firing, a Run now, a failure or check-in execution, a bot post, an action entry, a message posted by a banner action (whose words the bot wrote, see bot-banner), an edit of an existing message, or a retry of a message whose execution failed to start.
 
 A remember execution SHALL run side by side with the message's reply execution. Neither SHALL wait for the other, and the reply execution SHALL be dispatched exactly as it would be with Remember rules off. A remember execution SHALL be given:
 

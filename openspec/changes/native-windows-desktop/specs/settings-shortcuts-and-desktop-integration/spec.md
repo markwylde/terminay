@@ -1,3 +1,26 @@
+## ADDED Requirements
+
+### Requirement: Windows update metadata is published with the installer
+
+A tag release that carries a Windows installer SHALL also carry `latest.yml`,
+which names that installer, its size, and its SHA-512 digest. The `main`
+prerelease SHALL carry `beta.yml` for its Windows installer in the same way.
+Each metadata file SHALL be attached only after its installer and blockmap have
+been uploaded, and with the same ordering guarantee as the macOS and Linux
+metadata files.
+
+#### Scenario: Stable Windows client checks
+
+- **WHEN** a Windows build on the stable channel checks for updates after a
+  tag release
+- **THEN** it reads `latest.yml` from that release and finds the new installer
+
+#### Scenario: Interrupted upload
+
+- **WHEN** a release run fails after uploading the Windows installer and
+  before attaching `latest.yml`
+- **THEN** no Windows client is offered the incomplete release
+
 ## MODIFIED Requirements
 
 ### Requirement: Update availability checks
@@ -47,15 +70,15 @@ install into the directory the running application was installed in, and it
 SHALL NOT end terminals held by a session holder.
 
 The title-bar action for a downloaded update SHALL read **Restart to update**
-and name the version. Choosing it SHALL quit Terminay through the normal quit
-path, install the update, and relaunch. A downloaded update that has not been
+and name the version. Choosing it SHALL quit Terminay without the application close confirmation,
+keep retained terminal sessions running, install the update, and relaunch. A downloaded update that has not been
 installed SHALL be installed when the user next quits Terminay.
 
 #### Scenario: Restart to update
 
 - **WHEN** the user chooses Restart to update
-- **THEN** Terminay quits through its normal quit path, including any
-  confirmation that path requires
+- **THEN** Terminay quits without the application close confirmation, keeping
+  retained terminal sessions running
 - **AND** relaunches as the downloaded version
 
 #### Scenario: Update installed on quit
@@ -76,26 +99,3 @@ installed SHALL be installed when the user next quits Terminay.
 - **THEN** the installer replaces the installation without a User Account
   Control prompt, Terminay relaunches as the new version, and the same
   terminals are still running with their output intact
-
-## ADDED Requirements
-
-### Requirement: Windows update metadata is published with the installer
-
-A tag release that carries a Windows installer SHALL also carry `latest.yml`,
-which names that installer, its size, and its SHA-512 digest. The `main`
-prerelease SHALL carry `beta.yml` for its Windows installer in the same way.
-Each metadata file SHALL be attached only after its installer and blockmap have
-been uploaded, and with the same ordering guarantee as the macOS and Linux
-metadata files.
-
-#### Scenario: Stable Windows client checks
-
-- **WHEN** a Windows build on the stable channel checks for updates after a
-  tag release
-- **THEN** it reads `latest.yml` from that release and finds the new installer
-
-#### Scenario: Interrupted upload
-
-- **WHEN** a release run fails after uploading the Windows installer and
-  before attaching `latest.yml`
-- **THEN** no Windows client is offered the incomplete release

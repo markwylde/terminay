@@ -6,7 +6,7 @@
 
 #### Scenario: Invoking the command
 
-- **WHEN** a user invokes **Show Dashboard**
+- **WHEN** a user invokes **Show dashboard**
 - **THEN** the focused workspace view selects the Home dashboard
 
 #### Scenario: Default accelerator
@@ -21,15 +21,15 @@
 
 ### Requirement: Command Bar contents
 
-The Command Bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show Dashboard**, SHALL remain available when no panel or project is active.
+The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show dashboard**, SHALL remain available when no panel or project is active.
 
-Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command Bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
+Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
 
-The Command Bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
+The Command bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
 
 #### Scenario: Searching the Command Bar
 
-- **WHEN** a user searches the Command Bar
+- **WHEN** a user searches the Command bar
 - **THEN** built-in commands and saved macros are returned with their user-configured shortcuts shown
 
 #### Scenario: Command requiring an active panel
@@ -69,7 +69,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: Opening with nothing typed
 
-- **WHEN** a user opens the Command Bar and has typed nothing
+- **WHEN** a user opens the Command bar and has typed nothing
 - **THEN** commands, macros, and, while a terminal is active, workflow templates are listed and no places are
 
 #### Scenario: Opening on Home
@@ -79,7 +79,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: No project in the window
 
-- **WHEN** a user opens the Command Bar in a window that holds no project
+- **WHEN** a user opens the Command bar in a window that holds no project
 - **THEN** it opens, lists view-scoped commands and places, and lists no command that requires a project
 
 #### Scenario: Searching for a workflow
@@ -93,7 +93,7 @@ File and the Command bar SHALL expose **Create a new terminal tab**, **Create a 
 
 #### Scenario: Opening Remote Control on Desktop
 
-- **WHEN** a user invokes **Remote Control** on Desktop
+- **WHEN** a user invokes **Remote control** on Desktop
 - **THEN** the connection-management window opens or is focused
 
 #### Scenario: Opening Extensions
@@ -108,7 +108,7 @@ File and the Command bar SHALL expose **Create a new terminal tab**, **Create a 
 
 ### Requirement: Application close confirmation
 
-Closing Terminay SHALL proceed immediately when every terminal is at its shell prompt. If any terminal in any open project has a non-shell foreground process, Desktop SHALL report the affected terminal count and ask whether to **Quit Terminay** or **Keep Running**. **Keep Running** SHALL be the default and cancel action. One accepted quit SHALL NOT ask about running terminals again; only unsaved Settings edits may still be asked about.
+Closing Terminay SHALL proceed immediately when every terminal is at its shell prompt. If any terminal in any open project has a non-shell foreground process, Desktop SHALL report the affected terminal count and ask whether to **Quit Terminay** or **Keep running**. **Keep running** SHALL be the default and cancel action. One accepted quit SHALL NOT ask about running terminals again; only unsaved Settings edits may still be asked about.
 
 #### Scenario: Idle application closes
 
@@ -163,31 +163,31 @@ Closing Terminay SHALL proceed immediately when every terminal is at its shell p
 
 #### Scenario: A host with no keyboard
 - **WHEN** a workspace is presented on a host that cannot send `CmdOrCtrl+L`
-- **THEN** a chrome control opens the Command Bar without any keystroke
+- **THEN** a chrome control opens the Command bar without any keystroke
 
 ### Requirement: Editing commands
 
 Tab editing and project editing SHALL be first-class application commands. **Edit active tab** SHALL open the editor for the terminal, file, or folder tab in front, and **Edit active project** SHALL open the editor for the project in front. Both SHALL be searchable in the Command bar, SHALL appear in the Desktop application menu and in the browser host's in-page menu, and SHALL be rebindable in the shortcut settings surface like every other command, with no default accelerator. Each SHALL open the same editor its direct gesture opens, in the current host's auxiliary-route presentation, so an editor is never reachable by gesture alone.
 
 #### Scenario: Editing the tab in front
-- **WHEN** a user invokes **Edit Active Tab** with a tab in front
+- **WHEN** a user invokes **Edit active tab** with a tab in front
 - **THEN** that tab's editor opens, the same editor a double-click or long-press on it opens
 
 #### Scenario: Editing the project in front
-- **WHEN** a user invokes **Edit Active Project** with a project in front
+- **WHEN** a user invokes **Edit active project** with a project in front
 - **THEN** that project's editor opens, the same editor a long press on its switcher heading opens
 
 #### Scenario: Nothing in front
-- **WHEN** a user invokes **Edit Active Tab** with no tab in front
+- **WHEN** a user invokes **Edit active tab** with no tab in front
 - **THEN** no editor opens and the workspace reports that a tab must be open first
 
 #### Scenario: Searchable in the Command Bar
-- **WHEN** a user searches the Command Bar for either command
+- **WHEN** a user searches the Command bar for either command
 - **THEN** it is returned with its user-configured shortcut shown
 
 ### Requirement: Manual update check
 
-The desktop Help menu SHALL offer **Check for Updates…**. Choosing it SHALL
+The desktop Help menu SHALL offer **Check for updates**. Choosing it SHALL
 check the selected update channel immediately, regardless of when the last
 check ran, and SHALL report the outcome in a native dialog once the check
 settles. A manual check SHALL follow the same download, verification, and
@@ -206,7 +206,7 @@ scheduled pacing; a renderer SHALL NOT.
 #### Scenario: Newer release found shortly after a scheduled check
 
 - **WHEN** a scheduled check ran a minute ago and the user chooses Check for
-  Updates… after a newer release was published
+  updates after a newer release was published
 - **THEN** the release feed is checked again immediately
 - **AND** a dialog names the newer version and says it is downloading
 - **AND** the title-bar update action appears once the download is verified,
@@ -226,6 +226,6 @@ scheduled pacing; a renderer SHALL NOT.
 
 #### Scenario: Check already running
 
-- **WHEN** the user chooses Check for Updates… while a check is in flight
+- **WHEN** the user chooses Check for updates while a check is in flight
 - **THEN** no second check starts and the dialog reports the running check's
   outcome

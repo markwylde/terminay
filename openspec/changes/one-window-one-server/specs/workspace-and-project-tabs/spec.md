@@ -464,7 +464,7 @@ On a compact bar at phone width or 640px and below, the workspace chrome SHALL b
 
 #### Scenario: Compact All projects menu
 - **WHEN** the compact switcher opens
-- **THEN** it spans the window with compact rows listing every project of the window's server, and offers New project instead of header `+` chrome
+- **THEN** its rail lists every project of every attached connection listing every project of the window's server, and its create bar offers New project instead of header `+` chrome
 
 #### Scenario: A pending update stays visible
 - **WHEN** an application update is pending on a compact bar
@@ -496,7 +496,7 @@ The project tab bar SHALL NEVER steal leading or trailing chrome. The sidebar to
 
 ### Requirement: Compact switcher terminal creation shows the created terminal
 
-A terminal created from the compact switcher SHALL become the active terminal of its project: it SHALL be the terminal shown on screen, it SHALL receive terminal focus, and the switcher SHALL mark it as current the next time it opens. This SHALL hold for the create bar's split new-terminal control and for every entry of the launcher dropup, which create in the folder the dropup targets; for a folder's new-terminal entries in its ⋯ menu; and for a project whose folders this window does not list, which SHALL select that project on its own server first. Creating in a folder that is not selected, or in a project that is not in front, SHALL select that folder and its project first. The switcher SHALL dismiss when any create action is chosen. The terminal on screen and the switcher's current row SHALL never name different terminals after a create.
+A terminal created from the compact switcher SHALL become the active terminal of its project: it SHALL be the terminal shown on screen, it SHALL receive terminal focus, and the switcher SHALL mark it as current the next time it opens. This SHALL hold for **New terminal**, which creates in the project in front, and for a project group's new-terminal control, which SHALL select that group's project first when it is not the project in front. The switcher SHALL dismiss when either create action is pressed. The terminal on screen and the switcher's current row SHALL never name different terminals after a create.
 
 #### Scenario: New terminal in the project in front
 - **WHEN** a user opens the compact switcher and presses the main part of the split new-terminal control
@@ -512,7 +512,7 @@ A terminal created from the compact switcher SHALL become the active terminal of
 
 #### Scenario: New terminal in a background project
 - **WHEN** a user presses the main part of the split new-terminal control while the panel presents a project on another server whose folders this window does not list
-- **THEN** that project becomes active on its own server and the created terminal is the terminal shown on screen
+- **THEN** that project becomes active and the created terminal is the terminal shown on screen
 
 #### Scenario: Switcher agrees with the screen
 - **WHEN** a user reopens the compact switcher after creating a terminal from it
@@ -551,7 +551,7 @@ The switcher SHALL offer a text filter that matches terminal titles and project 
 - **THEN** Docs becomes active with that terminal on screen and the switcher dismisses
 
 #### Scenario: Filter matches nothing
-- **WHEN** the filter matches no terminal, folder, project, or connection
+- **WHEN** the filter matches no terminal or project
 - **THEN** the switcher reports that nothing matches and still offers its create actions
 
 ### Requirement: Compact switcher panel rows

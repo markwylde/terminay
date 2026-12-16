@@ -61,7 +61,7 @@ The extension SHALL publish only live library sessions: those with a `pid`. Each
 - the library session id and the mapped harness
 - `pid` and `cwd`
 - the effective title and `model`
-- `status` and `waitingFor`, except that a library `waiting` whose `waitingFor` is `shell` or `monitor` — a turn that ended while background work it started will wake the session — SHALL be `running` with no `waitingFor`, because no user input is requested
+- `status` and `waitingFor`, except that a library `waiting` whose `waitingFor` is `shell`, `monitor`, `task`, or `subagent` — a turn that ended while background work it started is still running — SHALL be `running` with no `waitingFor`, because no user input is requested
 - the current tool name, the last-turn outcome and end time, and the bounded `activity.error`
 - the session's subagents, each with its id, parent id, type, title, and status
 

@@ -1244,7 +1244,7 @@ Desktop **Settings › Remote access** SHALL present **App server** and **Sessio
 
 #### Scenario: Invalid value in Settings
 
-- **WHEN** a developer enters a Session Server without `<session>` in its leftmost label
+- **WHEN** a developer enters a Session server without `<session>` in its leftmost label
 - **THEN** the field shows the validation message and the previous valid pair stays in effect
 
 ### Requirement: Device trust carries across a replaced exposure

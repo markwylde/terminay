@@ -52,7 +52,7 @@ The header SHALL display a connections control naming the active tab's server la
 
 ### Requirement: Connection menu contents
 
-The connection menu SHALL list every attached connection with its label and status — connected, offline, reconnecting, unauthenticated, degraded, or incompatible — and SHALL offer **Attach** for a remembered connection that is not attached and **Detach** for one that is. On Desktop it SHALL list every remembered connection as a single line with **Local** first, where **Local** is always the attached primary. On a framed `app.terminay.com` session it SHALL list the framed primary and its attached connections, and SHALL NOT be a switcher for the manager's other saved profiles, because the manager owns the saved-profile list outside the iframe. The menu SHALL contain a manage control on the Connections heading that opens the same **Remote Control** surface as File → Remote Control; **Expose this server…** for a chosen attached server when the current device is allowed to manage that server's exposure; **Create pairing link** while that server is exposed; live **Active Connections** per attached server for every connected browser or Desktop peer, with empty copy using the same inset as other menu rows; retry and forget or revoke actions with distinct language inside Remote Control; and **Switch connections** only when the browser session can return to the `app.terminay.com` manager.
+The connection menu SHALL list every attached connection with its label and status — connected, offline, reconnecting, unauthenticated, degraded, or incompatible — and SHALL offer **Attach** for a remembered connection that is not attached and **Detach** for one that is. On Desktop it SHALL list every remembered connection as a single line with **Local** first, where **Local** is always the attached primary. On a framed `app.terminay.com` session it SHALL list the framed primary and its attached connections, and SHALL NOT be a switcher for the manager's other saved profiles, because the manager owns the saved-profile list outside the iframe. The menu SHALL contain a manage control on the Connections heading that opens the same **Remote control** surface as File → Remote control; **Expose this server…** for a chosen attached server when the current device is allowed to manage that server's exposure; **Create pairing link** while that server is exposed; live **Active connections** per attached server for every connected browser or Desktop peer, with empty copy using the same inset as other menu rows; retry and forget or revoke actions with distinct language inside Remote control; and **Switch connections** only when the browser session can return to the `app.terminay.com` manager.
 
 #### Scenario: Desktop menu lists remembered profiles
 
@@ -118,7 +118,7 @@ The shared UI package SHALL expose a route registry for workspace, connections, 
 
 ### Requirement: File menu grouping
 
-File SHALL group workspace creation separately from management surfaces: **Create a new terminal tab** and **Create a new project** first, then **Remote Control**, **Extensions**, **Macros**, **Recordings**, and **Settings**.
+File SHALL group workspace creation separately from management surfaces: **Create a new terminal tab** and **Create a new project** first, then **Remote control**, **Extensions**, **Macros**, **Recordings**, and **Settings**.
 
 #### Scenario: Creation actions precede management surfaces
 
@@ -150,7 +150,7 @@ File SHALL group workspace creation separately from management surfaces: **Creat
 
 #### Scenario: Dialog hides the session hostname
 
-- **WHEN** the Pair Device dialog is open
+- **WHEN** the Pair device dialog is open
 - **THEN** it shows the one-time pairing link and copy control and not the session-origin hostname
 
 #### Scenario: Same dialog from both entry points

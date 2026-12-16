@@ -2,7 +2,7 @@
 
 ### Requirement: Unread threads band
 
-While one or more threads among the messages Chat has loaded are marked new on this device, the chat SHALL show a band pinned to the top of its message area, visible however far the transcript is scrolled. The band SHALL say how many such threads there are ("1 thread with new replies", "3 threads with new replies") and SHALL offer Open, which opens the earliest of those threads in the thread panel and brings its message into view, and Mark all read, which does what Clear all unreads does. Opening a thread by any means SHALL stop it being marked new on this device. The band SHALL be announced politely to assistive technology when it appears or its count changes, and SHALL go when no such thread is left.
+While one or more threads among the messages Chat has loaded are marked new on this device, the chat SHALL show a band pinned to the top of its message area, flush with the area's top edge and as wide as it, visible however far the transcript is scrolled, with no transcript showing above it. The band SHALL say how many such threads there are ("1 thread with new replies", "3 threads with new replies"), and those words SHALL be its only control: pressing them SHALL open the earliest of those threads in the thread panel and bring its message into view. The band SHALL offer no other action; clearing every unread is in the bot's menu. Opening a thread by any means SHALL stop it being marked new on this device. The band SHALL be announced politely to assistive technology when it appears or its count changes, and SHALL go when no such thread is left.
 
 #### Scenario: Two threads with new replies
 
@@ -11,7 +11,7 @@ While one or more threads among the messages Chat has loaded are marked new on t
 
 #### Scenario: Opening the next thread
 
-- **WHEN** the user presses Open on the band
+- **WHEN** the user presses the words "2 threads with new replies" on the band
 - **THEN** the earlier of the two threads opens beside the chat, its reply bar is no longer marked new, and the band says "1 thread with new replies"
 
 #### Scenario: A reply read as it arrives

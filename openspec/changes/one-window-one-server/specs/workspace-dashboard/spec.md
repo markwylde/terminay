@@ -64,27 +64,9 @@ The dashboard SHALL read the agent projection of the window's server and of no o
 
 ### Requirement: Home overview section
 
-The Home section SHALL present a set of overview widgets derived from the same workspace inventory, agent state, connection state, automation state, bot state, workflow state, and notifications that the rest of the workspace uses, so that no count ever reads differently here than elsewhere. The widget catalogue SHALL be:
+The Home section SHALL present a set of overview widgets derived from the same workspace inventory, agent state, connection state, and automation state that the rest of the workspace uses, so that no count ever reads differently here than elsewhere. It SHALL present: the number of open projects; the number of open tabs, with how many are terminals; agents counted by canonical state group (Needs you, Working, Done, Idle); remote connections and connected devices; active automations with the next scheduled run; and the most recent automation runs with their outcome. Each count SHALL cover the window's server and no other, and no widget SHALL name a server. While the window's server is unavailable, its counts SHALL be shown as unavailable rather than as zero. Widgets SHALL update live while shown.
 
-- **Quick actions**: New project, New bot, New automation, Open Command Bar, and Settings. Each SHALL do exactly what the command of the same name in Home's Command Bar does.
-- **Needs you**: every agent in Needs you, every bot session waiting on the user, and every workflow that has a step needing input or failed.
-- **Agents**: agents counted by canonical state group (Needs you, Working, Done, Idle) as a ring with a labelled legend.
-- **Workflows**: the workflows attached to running terminals.
-- **Bots**: each bot's activity and environment, and the next trigger firing.
-- **Run history**: the most recent automation runs, with their success rate.
-- **Pull requests**: the pull requests of the folders that hold panels.
-- **Notifications**: the notifications the Notifications control lists, each of which can be opened or dismissed.
-- **Projects**: each open project with its colour, emoji, and per-status counts.
-- **Bot sessions**: the most recent bot sessions across bots, with their state.
-- **Bookmarks**: the most recently made bookmarks of bot messages and threads across bots.
-- **Automations**: active automations with the next scheduled run.
-- **Recordings**: the most recent recordings of the server the window is working in.
-- **Tabs**: the number of open tabs, with how many are terminals.
-- **Connections**: remote connections and connected devices.
-
-With more than one connection attached, each count SHALL cover every attached connection, and every automation and bot widget SHALL name the server that owns each item it lists. The Workflows and Pull requests widgets and the workflow part of Needs you SHALL cover only the server whose panels the window holds, and SHALL name each other attached server as not counted. A connection that is unavailable SHALL be shown as unavailable rather than counted as zero. Every widget except Recordings SHALL update live while shown. A status colour SHALL always be accompanied by a label or an accessible name. An item SHALL be identified by its server together with its own id, so that equal ids on two servers are never confused.
-
-Activating a widget item SHALL take the user to the place that holds its detail: the project and agent widgets SHALL open the Tabs section; an agent, workflow, terminal or bot notification, or pull request SHALL activate its panel in its project; a saved-file notification SHALL do nothing, and its own actions SHALL behave as in the Notifications control; a bot or bot session SHALL open that bot's tab; a bookmark SHALL open that bookmark as Opening a bookmark sets out (bot-bookmarks); an automation SHALL open that automation's tab; a run SHALL open that run's tab; a recording SHALL open its replay tab; and the offer to create an automation SHALL open a new automation tab. Each SHALL bring an already open tab to the front rather than opening a second. A target SHALL be resolved when it is activated, so activating an item whose target has gone does nothing. Dismissing a notification SHALL do exactly what dismissing it from the Notifications control does.
+Activating a widget SHALL take the user to the place that holds its detail: the project and agent widgets SHALL open the Tabs section, an automation SHALL open that automation's tab, a run SHALL open that run's tab, and the offer to create an automation SHALL open a new automation tab. Each SHALL bring an already open tab to the front rather than opening a second.
 
 #### Scenario: Counts reflect the workspace
 
@@ -142,7 +124,7 @@ The dashboard SHALL present a summary of the whole workspace of the window's ser
 
 #### Scenario: Filtering
 
-- **WHEN** a user enters filter text
+- **WHEN** a user enters search text
 - **THEN** every view mode shows only the projects, panels, and agents matching it by name, title, provider, model, or prompt
 
 #### Scenario: Filter matches nothing
@@ -162,7 +144,7 @@ The dashboard SHALL present a summary of the whole workspace of the window's ser
 
 ### Requirement: Board grouping by project
 
-While the Board view is selected the dashboard SHALL offer a "Group by project" switch in the dashboard's Display panel, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and, when more than one connection is attached, the server that owns it. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects on different servers SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
+While the Board view is selected the dashboard SHALL offer a "Group by project" switch in the dashboard's Display panel, reachable by keyboard and stating whether grouping is on. The control SHALL NOT be offered in the List or Projects view. With grouping on, the Board SHALL keep its columns in the same order as the ungrouped Board — Idle, Working, Needs you, Done, and Untracked — and SHALL band them into one lane per project, in the window's tab order, each lane naming its project and no server. The Untracked column's collapsed state SHALL apply to it in every lane. A lane SHALL hold exactly the cards the ungrouped Board presents for that project, each under the column the ungrouped Board places it in: grouping SHALL NEVER add, remove, or re-classify a card. Two projects SHALL NEVER share a lane. A project with nothing in any column MAY be given no lane. Activating a lane's heading SHALL activate that project.
 
 Whether the Board is grouped SHALL be per-device presentation state, SHALL NEVER be written to server-owned workspace state, and SHALL be remembered across reconnects. That memory SHALL be a hint: when it cannot be read, or when device storage is unavailable, the Board SHALL be ungrouped and SHALL report no error.
 
@@ -192,7 +174,7 @@ Whether the Board is grouped SHALL be per-device presentation state, SHALL NEVER
 
 ### Requirement: Home tab arrangement is per-device and remembered
 
-The Home tabs open on a device, their order, their arrangement, and which is in front SHALL be per-device presentation state and SHALL NEVER be written to server-owned workspace state. A device SHALL remember them and SHALL restore them when the workspace is next opened. That memory SHALL be a hint: a remembered tab whose automation, run, terminal, or connection no longer exists SHALL be left out; an attachment preview tab SHALL NOT be remembered; unsaved edits SHALL NOT be remembered, so a remembered new automation tab is left out and a remembered editor reopens showing the saved automation; and when the memory cannot be read, or device storage is unavailable, Home SHALL open with the Home section's tab alone and SHALL report no error. A device with nothing remembered SHALL open Home with the Home section's tab alone.
+The Home tabs open on a device, their order, their arrangement, and which is in front SHALL be per-device presentation state and SHALL NEVER be written to server-owned workspace state. A device SHALL remember them and SHALL restore them when the workspace is next opened. That memory SHALL be a hint: a remembered tab whose automation, run, or terminal does not exist on the window's server SHALL be left out; an attachment preview tab SHALL NOT be remembered; unsaved edits SHALL NOT be remembered, so a remembered new automation tab is left out and a remembered editor reopens showing the saved automation; and when the memory cannot be read, or device storage is unavailable, Home SHALL open with the Home section's tab alone and SHALL report no error. A device with nothing remembered SHALL open Home with the Home section's tab alone.
 
 #### Scenario: Restored on relaunch
 

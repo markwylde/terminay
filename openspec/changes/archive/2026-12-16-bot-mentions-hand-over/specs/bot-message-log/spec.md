@@ -46,8 +46,7 @@ Wherever a briefing, chat list or message read shows a message posted by a bot o
 ## MODIFIED Requirements
 
 ### Requirement: Scoped runtime MCP
-
-Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, and management of the calling bot's triggers. They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
+Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, and management of the calling bot's triggers. They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits, posts in another bot's channel under Posting in another bot's channel, and a mention execution's one-thread grant under the bot-mentions contract. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
 
 #### Scenario: Execution revoked
 - **WHEN** a stopped execution retries a chat post
@@ -58,8 +57,7 @@ Runtime tools SHALL be bound to a live server-authenticated bot and execution. T
 - **THEN** the command or tool is refused because the execution capability is no longer live
 
 ### Requirement: Durable messages and attachments
-
-Messages SHALL have stable IDs, monotonic order, author provenance, timestamps and revisions. Edit/delete/clear SHALL act on communication records, never rewrite diagnostic transcripts or replay prior actions. Running executions SHALL observe these changes through events. Attachments posted by a bot SHALL be captured into bounded server-owned storage and remain readable after execution completion or container replacement. Tool results SHALL return attachment metadata rather than file bytes.
+Messages SHALL have stable IDs, monotonic order, author provenance, timestamps and revisions. A bot-authored message SHALL record which bot posted it when that is not the log's own bot. Edit/delete/clear SHALL act on communication records, never rewrite diagnostic transcripts or replay prior actions. Running executions SHALL observe these changes through events. Attachments posted by a bot SHALL be captured into bounded server-owned storage and remain readable after execution completion or container replacement. Tool results SHALL return attachment metadata rather than file bytes.
 
 User messages SHALL be able to carry attachments of any file type that an authorized client uploads before posting.
 

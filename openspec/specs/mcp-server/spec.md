@@ -105,7 +105,7 @@ The control endpoint SHALL be local to the server machine. It SHALL NOT use WebR
 
 ### Requirement: Registration management surface
 
-Terminay SHALL expose an **Install Terminay MCP** action in Settings for the server a window shows, whether that server is Desktop's own or a standalone server. The targets SHALL be detected and installed on that server's machine, with that server's own MCP entry as the registered command. Its management surface SHALL list every MCP install target contributed by an enabled extension. The built-in agents extension contributes Claude Code, Codex, Cursor CLI, Gemini CLI, Grok, and OpenCode. For each target the surface SHALL:
+Terminay SHALL expose an **Install Terminay MCP** action in Settings for the server a window shows, whether that server is Desktop's own or a standalone server. The targets SHALL be detected and installed on that server's machine, with that server's own MCP entry as the registered command. Its management surface SHALL list every MCP install target contributed by an enabled extension. The built-in agents extension contributes Claude Code, Codex, Cursor CLI, Antigravity CLI, Grok, and OpenCode. For each target the surface SHALL:
 
 - show one of not installed, installed, changed, unavailable, or error
 - identify the provider-owned configuration scope being changed

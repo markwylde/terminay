@@ -506,7 +506,7 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 
 - **WHEN** the Gitea extension is enabled with a forge source serving pull
   requests and issues
-- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+- **THEN** the sidebar lists Pull requests and Issues after Recordings
 
 #### Scenario: No forge source
 
@@ -517,11 +517,11 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 #### Scenario: Review count
 
 - **WHEN** two open pull requests request the user's review
-- **THEN** Pull Requests carries the count 2
+- **THEN** Pull requests carries the count 2
 
 ### Requirement: Home with no tabs open
 
-When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available. The empty state SHALL be a launch page headed Home whose card says nothing is open, lists the sections as rows that each open their section, and ends with Search and its shortcut.
+When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available on a workspace wider than the compact breakpoint; on a compact workspace the switcher's Home panel SHALL remain available instead.
 
 #### Scenario: Closing the last tab
 
@@ -552,6 +552,11 @@ While narrow on a window wider than the compact breakpoint, the toolbar SHALL sh
 - **WHEN** a section that remembers List is narrowed and then widened again
 - **THEN** it shows Columns while narrow and List again once wide
 
+#### Scenario: Toolbar in a narrow tab
+
+- **WHEN** a Workflows tab 500 pixels wide is shown in a window wider than the compact breakpoint
+- **THEN** the text filter and status filter are shown, grouping, sort, and notes are behind a collapsed View options control, and neither the layout control nor Narrow columns is offered
+
 #### Scenario: A phone shows the compact page
 
 - **WHEN** a phone shows the Workflows section
@@ -563,7 +568,7 @@ The narrow Workflows toolbar's View options control SHALL be offered only in a n
 
 #### Scenario: Opening View options
 
-- **WHEN** a user on a phone activates View options
+- **WHEN** a user in a narrow Workflows tab activates View options
 - **THEN** it reports itself expanded and shows the project filter, grouping, sort, notes, and Show finished
 
 #### Scenario: A changed view on a phone
@@ -611,7 +616,7 @@ On a workspace wider than the compact breakpoint, in the List view every row SHA
 
 ### Requirement: Tabs section is the workspace dashboard
 
-The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
+The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. On a compact workspace it SHALL present the same projects, panels, agents, untracked terminals, and terminals outside the window's projects as a compact section page, as the compact Tabs requirements state. A project with no panels SHALL show under All as its group header with a note that it has no tabs. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
 
 #### Scenario: Tabs shows the dashboard
 
@@ -630,7 +635,7 @@ The Tabs section SHALL present the workspace dashboard — its rows, view modes,
 
 ### Requirement: Dashboard view modes
 
-The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from Layout in the dashboard's Display panel, which names each mode, marks the current mode as pressed, and is reachable by keyboard. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
+The dashboard SHALL offer exactly three view modes over one model — List, Board, and Projects — selectable from Layout in the dashboard's Display panel, which names each mode, marks the current mode as pressed, and is reachable by keyboard. On a compact workspace it SHALL offer only List and Projects, from the View options sheet, and SHALL show a remembered Board as List without changing what is remembered. Every mode SHALL present the same facts, differing only in arrangement: a status, count, or name SHALL NEVER read one way in one mode and another way in another.
 
 - **List** SHALL present every project as a header row followed by its panels, one unwrapped line each.
 - **Board** SHALL present one column per canonical status group, in the reading order Idle, Working, Needs you, Done, followed by the Untracked column. Each column holds one card per agent, or per panel where no agent owns it, named with the project it belongs to. Board is a triage view and MAY omit a project that has nothing in a column.
@@ -675,7 +680,7 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 
 ### Requirement: Workflow column content
 
-Each column, and on a compact workspace each workflow's detail page, SHALL show the workflow's label as its heading, its project, name, and terminal title as the workflow's label requirement allows, steps done out of total, the time since its first step started or that it is finished, the brief holding the opening prompt, and each step's marker, time, and note as the expanded workflow panel shows them. Every `running`, `failed`, or `needs_input` step SHALL be highlighted. All workflow text SHALL be rendered as plain text.
+Each column, and on a compact workspace each workflow's detail page, SHALL show the workflow's label as its heading, its project, name, and terminal title as the workflow's label requirement allows, steps done out of total, the time since its first step started or that it is finished, the brief holding the opening prompt, and each step's marker, time, and note as the expanded vertical workflow panel shows them, in the same arrangement and brackets. Every `running`, `failed`, or `needs_input` step SHALL be highlighted. All workflow text SHALL be rendered as plain text.
 
 #### Scenario: Running step
 
@@ -716,6 +721,16 @@ While narrow on a window wider than the compact breakpoint, columns SHALL be sta
 - **WHEN** a device that remembers grouping by Project, in either Side by side or Rows, shows the section on a phone
 - **THEN** each project's group is stacked above the next with its columns stacked inside it
 
+#### Scenario: Narrow tab on a desktop
+
+- **WHEN** a 560-pixel Workflows tab on a wide desktop window shows two workflows
+- **THEN** the two columns are stacked, each as wide as the section, and the section scrolls vertically with no sideways scrolling
+
+#### Scenario: Long workflow in a narrow tab
+
+- **WHEN** a narrow Workflows tab on a wide window shows a workflow with more steps than fit
+- **THEN** scrolling the section reaches its last step, and its step list does not scroll by itself
+
 #### Scenario: Grouped in a narrow tab
 
 - **WHEN** a device that remembers grouping by Project shows a narrow Workflows tab on a wide window
@@ -723,7 +738,7 @@ While narrow on a window wider than the compact breakpoint, columns SHALL be sta
 
 ### Requirement: Workflows density
 
-The section SHALL offer to show step notes **Full**, cut to **2 lines**, or for **Current only**, which shows the notes of every `running`, `failed`, or `needs_input` step and no other; and, while the section is not narrow, a **Narrow columns** toggle. Neither SHALL change which workflows are shown.
+The section SHALL offer to show step notes **Full**, cut to **2 lines**, or for **Current only**, which shows the notes of every `running`, `failed`, or `needs_input` step and no other; and, while the section is not narrow, a **Narrow columns** toggle. Neither SHALL change which workflows are shown. On a compact workspace neither SHALL be offered, and the detail page SHALL show every step's note in full.
 
 #### Scenario: Current only
 

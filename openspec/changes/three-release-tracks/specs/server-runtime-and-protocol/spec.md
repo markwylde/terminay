@@ -19,12 +19,6 @@ Release packaging SHALL publish, for every tagged release, one self-contained se
 - **WHEN** the bundled Node binary or `node-pty` addon does not match the archive's declared architecture
 - **THEN** publication fails
 
-#### Scenario: Rolling canary prerelease
-
-- **WHEN** commits are pushed to `main`
-- **THEN** the canary prerelease is rebuilt with archives whose manifests record the pushed head
-- **AND** the nightly prerelease's archives are unchanged
-
 #### Scenario: Rolling main prerelease
 
 - **WHEN** a Nightly build is published
@@ -34,6 +28,12 @@ Release packaging SHALL publish, for every tagged release, one self-contained se
 
 - **WHEN** a native release job records probe evidence
 - **THEN** the evidence binds the probed bytes to the checked-out commit and proves the worktree clean
+
+#### Scenario: Rolling canary prerelease
+
+- **WHEN** commits are pushed to `main`
+- **THEN** the canary prerelease is rebuilt with archives whose manifests record the pushed head
+- **AND** the nightly prerelease's archives are unchanged
 
 ### Requirement: Deterministic artifact manifest verification
 

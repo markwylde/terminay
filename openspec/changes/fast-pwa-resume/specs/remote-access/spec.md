@@ -1,3 +1,41 @@
+## ADDED Requirements
+
+### Requirement: Connection timing metrics
+
+A server SHALL record connection timing samples only while its **Record connection timings** setting (`remoteAccess.connectionMetrics`, off by default) is on. A server that can record them SHALL advertise `connection.metrics.v1` in its hello. A workspace client connected to such a server SHALL send one sample after each first connect, each recovery, and each answered resume probe. A sample SHALL contain only:
+
+- the kind (`connect`, `recover`, or `resume-alive`) and trigger (`initial`, `resume-probe`, `heartbeat`, `transport-closed`, or `manual`);
+- the host kind (`browser` or `desktop`);
+- integer millisecond durations: how long the document was hidden, from resume to loss detection, the resume probe round trip, the host's signaling, ICE, lane, device-authentication and application-authentication steps where the host reports them, the transport open, the hello, the workspace sync, and the total from loss or start to ready;
+- the number of attempts and a failure class from a fixed set.
+
+A sample SHALL NOT contain a client, device, session or server id, a hostname, an address, or any workspace content. The server SHALL validate each field against its fixed key and bounds and SHALL drop anything else. It SHALL keep at most the newest 2,000 samples in its data root and SHALL skip a corrupt line on read. A summary SHALL report the sample count, the time range, and the count, mean, p50, p95 and maximum of each duration, overall and per trigger, plus the most recent samples. Settings > Remote SHALL show the summary under the setting and SHALL be able to clear the samples.
+
+#### Scenario: Recording is off by default
+
+- **WHEN** a client recovers a connection on a server whose setting has never been turned on
+- **THEN** no sample is stored
+
+#### Scenario: A recovery is recorded
+
+- **WHEN** the setting is on and the PWA recovers after a resume probe misses
+- **THEN** one `recover` sample with trigger `resume-probe` is stored, carrying the hidden duration, detection time, step durations, and total
+
+#### Scenario: Unknown fields are dropped
+
+- **WHEN** a client sends a sample with an extra field or a string where a duration belongs
+- **THEN** the extra field is not stored and the invalid duration is omitted
+
+#### Scenario: Samples stay bounded
+
+- **WHEN** more than 2,500 samples have been recorded
+- **THEN** the store keeps the newest 2,000
+
+#### Scenario: Summary in Settings
+
+- **WHEN** the user opens Settings > Remote with samples recorded
+- **THEN** the summary shows the count and p50 and p95 totals per trigger, and **Clear** removes every sample
+
 ## MODIFIED Requirements
 
 ### Requirement: Heartbeat liveness
@@ -39,16 +77,6 @@ Framed PWA resume SHALL use the same reconnect operation. Hiding, freezing, or r
 - **THEN** the framed session reconnects or shows a bounded retryable error
 - **AND** it does not remain on an indefinite loading mark
 
-#### Scenario: Silently dead generation is replaced on return
-
-- **WHEN** the session's lanes stop delivering without closing while the document is suspended, and the document is then resumed
-- **THEN** a replacement generation is live within a few seconds of the resume, without reloading the document
-
-#### Scenario: Unreachable STUN does not delay the handshake
-
-- **WHEN** the server's configured STUN server cannot be reached from one of its local addresses
-- **THEN** the server's offer is sent and the browser's answer is applied without waiting for that STUN query to time out
-
 #### Scenario: Reload enters the session bootstrap
 
 - **WHEN** a browser refresh or iOS iframe restore occurs
@@ -59,40 +87,12 @@ Framed PWA resume SHALL use the same reconnect operation. Hiding, freezing, or r
 - **WHEN** the framed session requests a vaulted credential
 - **THEN** the request completes or fails visibly inside the host timeout
 
-## ADDED Requirements
+#### Scenario: Silently dead generation is replaced on return
 
-### Requirement: Connection timing metrics
+- **WHEN** the session's lanes stop delivering without closing while the document is suspended, and the document is then resumed
+- **THEN** a replacement generation is live within a few seconds of the resume, without reloading the document
 
-A server SHALL record connection timing samples only while its **Record connection timings** setting (`remoteAccess.connectionMetrics`, off by default) is on. A server that can record them SHALL advertise `connection.metrics.v1` in its hello. A workspace client connected to such a server SHALL send one sample after each first connect, each recovery, and each answered resume probe. A sample SHALL contain only:
+#### Scenario: Unreachable STUN does not delay the handshake
 
-- the kind (`connect`, `recover`, or `resume-alive`) and trigger (`initial`, `resume-probe`, `heartbeat`, `transport-closed`, or `manual`);
-- the host kind (`browser` or `desktop`);
-- integer millisecond durations: how long the document was hidden, from resume to loss detection, the resume probe round trip, the host's signaling, ICE, lane, device-authentication and application-authentication steps where the host reports them, the transport open, the hello, the workspace sync, and the total from loss or start to ready;
-- the number of attempts and a failure class from a fixed set.
-
-A sample SHALL NOT contain a client, device, session or server id, a hostname, an address, or any workspace content. The server SHALL validate each field against its fixed key and bounds and SHALL drop anything else. It SHALL keep at most the newest 2,000 samples in its data root and SHALL skip a corrupt line on read. A summary SHALL report the sample count, the time range, and the count, mean, p50, p95 and maximum of each duration, overall and per trigger, plus the most recent samples. Settings > Remote SHALL show the summary under the setting and SHALL be able to clear the samples.
-
-#### Scenario: Recording is off by default
-
-- **WHEN** a client recovers a connection on a server whose setting has never been turned on
-- **THEN** no sample is stored
-
-#### Scenario: A recovery is recorded
-
-- **WHEN** the setting is on and the PWA recovers after a resume probe misses
-- **THEN** one `recover` sample with trigger `resume-probe` is stored, carrying the hidden duration, detection time, step durations, and total
-
-#### Scenario: Unknown fields are dropped
-
-- **WHEN** a client sends a sample with an extra field or a string where a duration belongs
-- **THEN** the extra field is not stored and the invalid duration is omitted
-
-#### Scenario: Samples stay bounded
-
-- **WHEN** more than 2,500 samples have been recorded
-- **THEN** the store keeps the newest 2,000
-
-#### Scenario: Summary in Settings
-
-- **WHEN** the user opens Settings > Remote with samples recorded
-- **THEN** the summary shows the count and p50 and p95 totals per trigger, and **Clear** removes every sample
+- **WHEN** the server's configured STUN server cannot be reached from one of its local addresses
+- **THEN** the server's offer is sent and the browser's answer is applied without waiting for that STUN query to time out

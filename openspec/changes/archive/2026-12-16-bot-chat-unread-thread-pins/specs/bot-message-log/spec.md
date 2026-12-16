@@ -22,7 +22,7 @@ Each top-level message in Chat SHALL offer **Reply in thread**, both as the tool
 
 #### Scenario: Start a thread from the hover action
 
-- **WHEN** the user points at a bot message and activates Reply in thread
+- **WHEN** the user points at a bot message and activates Reply
 - **THEN** the thread panel opens for that message
 - **AND** its composer does not have focus
 
