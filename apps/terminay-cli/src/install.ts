@@ -5,6 +5,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readdir,
+	readFile,
 	readlink,
 	rename,
 	rm,
@@ -16,6 +17,7 @@ import { promisify } from 'node:util';
 import type { ReleaseTree } from './layout.js';
 import { stagedName } from './layout.js';
 import {
+	ARCHIVE_MANIFEST,
 	type ArchiveManifest,
 	type ExpectedRelease,
 	validateUnpackedArchive,
@@ -51,10 +53,14 @@ export async function installArchive(options: {
 	readonly archivePath: string;
 	readonly channel: ReleaseChannel;
 	readonly expected?: ExpectedRelease;
+	/** Tests only: stands in for `rename` when moving directories into place. */
+	readonly rename?: (from: string, to: string) => Promise<void>;
 }): Promise<InstalledVersion> {
 	const { layout, archivePath } = options;
+	const move = options.rename ?? rename;
 	await mkdir(layout.versionsDirectory, { recursive: true, mode: 0o755 });
 	const scratch = await mkdtemp(join(layout.versionsDirectory, '.staging-'));
+	let keepScratch = false;
 	try {
 		await execFileAsync('tar', ['-xzf', archivePath, '-C', scratch], {
 			maxBuffer: 8 * 1024 * 1024,
@@ -77,15 +83,104 @@ export async function installArchive(options: {
 			manifest.revision,
 		);
 		const directory = join(layout.versionsDirectory, name);
-		// Re-installing the same version replaces it, because the payload was
-		// just proven to match its signed manifest byte for byte.
-		await rm(directory, { recursive: true, force: true });
-		await rename(unpacked, directory);
-		await chmod(directory, 0o755);
+		// `directory` may be what `current` names and a server runs from, so it
+		// is never deleted in place. An intact copy of this very build is kept.
+		if (await isSameIntactBuild(directory, unpacked))
+			return Object.freeze({ directory, name, manifest });
+		await chmod(unpacked, 0o755);
+		const existing = await lstat(directory).catch(() => undefined);
+		if (existing === undefined) {
+			await move(unpacked, directory);
+			return Object.freeze({ directory, name, manifest });
+		}
+		// Anything else there is moved aside, not deleted: the gap is two
+		// renames rather than a recursive delete, and the old copy can go back
+		// if the new one cannot take its place. Scratch's cleanup deletes it.
+		const displaced = `${unpacked}.displaced`;
+		await move(directory, displaced);
+		try {
+			await move(unpacked, directory);
+		} catch (error) {
+			try {
+				await move(displaced, directory);
+			} catch (restoreError) {
+				// The displaced copy is now the only one: keep it where it is.
+				keepScratch = true;
+				await rm(unpacked, { recursive: true, force: true }).catch(() => {});
+				throw new AggregateError(
+					[error, restoreError],
+					`could not move ${name} into place (${reasonOf(error)}), nor put the previous copy back (${reasonOf(restoreError)}); it is at ${displaced}`,
+				);
+			}
+			throw error;
+		}
 		return Object.freeze({ directory, name, manifest });
 	} finally {
-		await rm(scratch, { recursive: true, force: true });
+		if (!keepScratch) await rm(scratch, { recursive: true, force: true });
 	}
+}
+
+/**
+ * Whether `directory` already holds exactly the build just unpacked: a real
+ * `0755` directory whose tree has the same entries as the fresh unpack, entry
+ * for entry, with no symbolic link at any depth; each entry keeping at least
+ * the read and execute bits the fresh unpack has (so a lost execute bit, or a
+ * file the service account can no longer read, is damage) and no group or
+ * other write bit and no setuid, setgid or sticky bit; the same manifest byte
+ * for byte; and every listed file matching it.
+ */
+async function isSameIntactBuild(
+	directory: string,
+	unpacked: string,
+): Promise<boolean> {
+	try {
+		const info = await lstat(directory);
+		if (!info.isDirectory() || (info.mode & 0o777) !== 0o755) return false;
+		if (!(await sameTree(directory, unpacked, ''))) return false;
+		const [installed, fresh] = await Promise.all([
+			readFile(join(directory, ARCHIVE_MANIFEST)),
+			readFile(join(unpacked, ARCHIVE_MANIFEST)),
+		]);
+		if (!installed.equals(fresh)) return false;
+		await validateUnpackedArchive(directory);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/** Walks both trees without following links and compares them entry by entry. */
+async function sameTree(
+	kept: string,
+	fresh: string,
+	relative: string,
+): Promise<boolean> {
+	const [keptEntries, freshEntries] = await Promise.all([
+		readdir(join(kept, relative)),
+		readdir(join(fresh, relative)),
+	]);
+	if (keptEntries.length !== freshEntries.length) return false;
+	const names = new Set(freshEntries);
+	for (const name of keptEntries) {
+		if (!names.has(name)) return false;
+		const path = join(relative, name);
+		const [have, want] = await Promise.all([
+			lstat(join(kept, path)),
+			lstat(join(fresh, path)),
+		]);
+		if (have.isSymbolicLink() || want.isSymbolicLink()) return false;
+		if (have.isDirectory() !== want.isDirectory()) return false;
+		if (!have.isDirectory() && !(have.isFile() && want.isFile())) return false;
+		if ((have.mode & 0o7022) !== 0) return false;
+		if ((have.mode & want.mode & 0o555) !== (want.mode & 0o555)) return false;
+		if (have.isDirectory() && !(await sameTree(kept, fresh, path)))
+			return false;
+	}
+	return true;
+}
+
+function reasonOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
 }
 
 /** Point `current` at a version. Written beside the link, then renamed over it. */
