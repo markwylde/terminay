@@ -12,6 +12,7 @@ import {
 	ControlFrameDecoder,
 	CONTROL_MAX_RESPONSE_BYTES,
 	encodeControlMessage,
+	CONTROL_MAX_WAIT_SECONDS,
 } from '../dist/mcp/controlEndpoint.js';
 import {
 	createTerminayMcpSession,
@@ -312,6 +313,21 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 		assert.ok(!(closeTool?.inputSchema?.required ?? []).includes('keep_tab'));
 		assert.match(closeTool?.description ?? '', /remove its tab/i);
 		assert.match(closeTool?.description ?? '', /keep_tab: true/);
+		// One maximum wait: the schema advertises exactly what the dispatcher
+		// and the endpoint accept.
+		for (const name of ['wait_for_idle', 'wait_for_command', 'wait_for_attention']) {
+			const waitSchema = tools.tools.find((tool) => tool.name === name)?.inputSchema;
+			assert.equal(waitSchema?.properties?.timeout?.maximum, CONTROL_MAX_WAIT_SECONDS, name);
+			const description = tools.tools.find((tool) => tool.name === name)?.description ?? '';
+			assert.match(description, /timedOut: true/, name);
+			assert.match(description, new RegExp(String(CONTROL_MAX_WAIT_SECONDS)), name);
+		}
+		assert.equal(
+			tools.tools.find((tool) => tool.name === 'wait_for_idle')?.inputSchema?.properties
+				?.seconds?.maximum,
+			CONTROL_MAX_WAIT_SECONDS,
+		);
+		assert.equal(CONTROL_MAX_WAIT_SECONDS, 900);
 		const result = await client.callTool({
 			name: 'list_terminals',
 			arguments: {},

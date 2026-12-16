@@ -33,7 +33,49 @@ export const CONTROL_MAX_LARGE_FRAME_BYTES = 3328 * 1024;
 export const CONTROL_MAX_LARGE_RESPONSE_BYTES = 1536 * 1024;
 export const CONTROL_MAX_IN_FLIGHT_PER_CONNECTION = 8;
 export const CONTROL_MAX_IN_FLIGHT_TOTAL = 64;
+/**
+ * Waits hold a request for up to the maximum wait, so they draw on a pool of
+ * their own: however many are pending, ordinary operations keep their slots.
+ */
+export const CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL = 32;
 export const CONTROL_REQUEST_TIMEOUT_MS = 120_000;
+/**
+ * The longest any wait tool waits, in seconds. The MCP tool schema, the
+ * dispatcher, the terminal adapters and this endpoint all apply it.
+ */
+export const CONTROL_MAX_WAIT_SECONDS = 15 * 60;
+/** Operations that wait on terminal state for a caller-chosen bound. */
+export const CONTROL_WAIT_OPERATIONS: ReadonlySet<string> = new Set([
+	'wait_for_idle',
+	'wait_for_command',
+	'wait_for_attention',
+]);
+
+/**
+ * How long a request may stay in flight. A wait is bounded by its own
+ * `timeout` (or, without one, the maximum wait) and answers with its
+ * not-reached result when that elapses, so its deadline is that bound plus
+ * the ordinary deadline as a backstop. A `timeout` the dispatcher will reject
+ * at once, and every other operation, get the ordinary deadline.
+ */
+export function controlRequestDeadlineMs(
+	op: string,
+	params: Record<string, unknown>,
+	requestTimeoutMs: number,
+): number {
+	if (!CONTROL_WAIT_OPERATIONS.has(op)) return requestTimeoutMs;
+	const timeout = params.timeout;
+	if (timeout === undefined)
+		return CONTROL_MAX_WAIT_SECONDS * 1000 + requestTimeoutMs;
+	if (
+		typeof timeout !== 'number' ||
+		!Number.isFinite(timeout) ||
+		timeout <= 0 ||
+		timeout > CONTROL_MAX_WAIT_SECONDS
+	)
+		return requestTimeoutMs;
+	return Math.ceil(timeout * 1000) + requestTimeoutMs;
+}
 
 export const CONTROL_SOCKET_ENV = 'TERMINAY_CONTROL_SOCKET';
 export const CONTROL_TOKEN_ENV = 'TERMINAY_CONTROL_TOKEN';
@@ -465,6 +507,8 @@ export interface ControlEndpointLimits {
 	readonly maxLargeResponseBytes: number;
 	readonly maxInFlightPerConnection: number;
 	readonly maxInFlightTotal: number;
+	/** How many waits may be pending across all connections. */
+	readonly maxWaitsInFlightTotal: number;
 	readonly requestTimeoutMs: number;
 	/** Maximum queued bytes tolerated for a client which is not reading. */
 	readonly maxQueuedResponseBytes: number;
@@ -1468,6 +1512,8 @@ export function createControlEndpoint(
 		options.maxInFlightPerConnection ?? CONTROL_MAX_IN_FLIGHT_PER_CONNECTION;
 	const maxInFlightTotal =
 		options.maxInFlightTotal ?? CONTROL_MAX_IN_FLIGHT_TOTAL;
+	const maxWaitsInFlightTotal =
+		options.maxWaitsInFlightTotal ?? CONTROL_MAX_WAITS_IN_FLIGHT_TOTAL;
 	const requestTimeoutMs =
 		options.requestTimeoutMs ?? CONTROL_REQUEST_TIMEOUT_MS;
 	const timers = options.timers ?? GLOBAL_CONTROL_TIMERS;
@@ -1489,6 +1535,7 @@ export function createControlEndpoint(
 	assertPositiveLimit(maxResponseBytes, 'maxResponseBytes');
 	assertPositiveLimit(maxInFlightPerConnection, 'maxInFlightPerConnection');
 	assertPositiveLimit(maxInFlightTotal, 'maxInFlightTotal');
+	assertPositiveLimit(maxWaitsInFlightTotal, 'maxWaitsInFlightTotal');
 	assertPositiveLimit(requestTimeoutMs, 'requestTimeoutMs');
 	assertPositiveLimit(maxQueuedResponseBytes, 'maxQueuedResponseBytes');
 	const operationScopes = {
@@ -1499,6 +1546,7 @@ export function createControlEndpoint(
 	let listening = false;
 	let nextConnectionId = 0;
 	let totalInFlight = 0;
+	let waitsInFlight = 0;
 	const connections = new Set<Socket>();
 	const allControllers = new Map<AbortController, string>();
 	let removeRevocationListener: (() => void) | undefined;
@@ -1591,10 +1639,25 @@ export function createControlEndpoint(
 		}
 		// A held watch for tool-list changes is one per agent and does no
 		// work; it is bounded per connection but not counted against the server.
-		const counted = !(
-			request.op === 'list_connected_tools' &&
-			typeof request.params.after === 'string'
-		);
+		// A wait is held up to the maximum wait, so it is counted in the
+		// waits' own pool and never takes an ordinary operation's slot.
+		const wait = CONTROL_WAIT_OPERATIONS.has(request.op);
+		const counted =
+			!wait &&
+			!(
+				request.op === 'list_connected_tools' &&
+				typeof request.params.after === 'string'
+			);
+		if (wait && waitsInFlight >= maxWaitsInFlightTotal) {
+			writeResponse(
+				socket,
+				responseForError(request.id, {
+					code: 'limit_exceeded',
+					message: 'The control wait concurrency limit was exceeded.',
+				}),
+			);
+			return;
+		}
 		if (counted && totalInFlight >= maxInFlightTotal) {
 			writeResponse(
 				socket,
@@ -1609,9 +1672,15 @@ export function createControlEndpoint(
 		inFlight.set(request.id, controller);
 		allControllers.set(controller, hashToken(request.token).toString('hex'));
 		if (counted) totalInFlight += 1;
+		if (wait) waitsInFlight += 1;
+		const deadlineMs = controlRequestDeadlineMs(
+			request.op,
+			request.params,
+			requestTimeoutMs,
+		);
 		let timeout: unknown = timers.setTimeout(
 			() => controller.abort('timeout'),
-			requestTimeoutMs,
+			deadlineMs,
 		);
 		const holdDeadline = (): (() => void) => {
 			if (timeout !== undefined) timers.clearTimeout(timeout);
@@ -1622,7 +1691,7 @@ export function createControlEndpoint(
 				resumed = true;
 				timeout = timers.setTimeout(
 					() => controller.abort('timeout'),
-					requestTimeoutMs,
+					deadlineMs,
 				);
 			};
 		};
@@ -1735,6 +1804,7 @@ export function createControlEndpoint(
 			inFlight.delete(request.id);
 			allControllers.delete(controller);
 			if (counted) totalInFlight -= 1;
+			if (wait) waitsInFlight -= 1;
 		}
 	}
 

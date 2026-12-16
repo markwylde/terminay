@@ -88,6 +88,7 @@ import type {
 import {
 	CONTROL_LARGE_FRAME_OPERATIONS,
 	CONTROL_MAX_LARGE_FRAME_BYTES,
+	CONTROL_MAX_WAIT_SECONDS,
 	ControlEndpointError,
 	hasNoCallingTerminal,
 	MAX_MODEL_CONTEXT_BYTES,
@@ -1295,7 +1296,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 const DEFAULT_MAX_TEXT_BYTES = 64 * 1024;
-const DEFAULT_MAX_WAIT_SECONDS = 15 * 60;
+const DEFAULT_MAX_WAIT_SECONDS = CONTROL_MAX_WAIT_SECONDS;
 export const DEFAULT_READ_MAX_BYTES = 16 * 1024;
 export const MAX_READ_MAX_BYTES = 64 * 1024;
 export const DEFAULT_SEARCH_CONTEXT_LINES = 2;

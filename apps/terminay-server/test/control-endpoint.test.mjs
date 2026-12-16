@@ -15,6 +15,7 @@ const {
   createControlEndpoint,
   encodeControlMessage,
 } = await import("../dist/index.js")
+const endpointModule = await import("../dist/index.js")
 
 /**
  * Request deadlines that come due only as the test moves this clock: `advance`
@@ -387,3 +388,169 @@ function collectResponses(socket) {
   })
   return { next: () => queued.length > 0 ? Promise.resolve(queued.shift()) : new Promise((resolve) => waiters.push(resolve)) }
 }
+
+/**
+ * A dispatcher whose operations stay pending until released. `arrived(id)`
+ * resolves once that request has reached it, with its signal and release.
+ */
+function pendingDispatch(answer = (request) => ({ ok: true, result: { waited: request.op } })) {
+  const pending = new Map()
+  const waiters = new Map()
+  const entry = (id) => {
+    if (!waiters.has(id)) {
+      let resolve
+      const promise = new Promise((r) => { resolve = r })
+      waiters.set(id, { promise, resolve })
+    }
+    return waiters.get(id)
+  }
+  return {
+    arrived: (id) => entry(id).promise,
+    pending,
+    dispatch: (request, context) => new Promise((resolve) => {
+      const call = { signal: context.signal, context, release: () => resolve(answer(request)) }
+      pending.set(request.id, call)
+      context.signal.addEventListener("abort", () => resolve({ ok: false, error: { code: "cancelled", message: "aborted" } }), { once: true })
+      entry(request.id).resolve(call)
+    }),
+  }
+}
+
+// @covers mcp-server: Bounded waits
+test("a wait longer than the ordinary request deadline is not cut off by it (#1059)", async () => {
+  const clock = manualClock()
+  const backend = pendingDispatch()
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: backend.dispatch }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    const waits = [
+      ["wait_for_idle", { seconds: 180 }],
+      ["wait_for_command", { timeout: 600 }],
+      ["wait_for_attention", { timeout: 600 }],
+    ]
+    for (const [op, params] of waits)
+      socket.write(encodeControlMessage({ id: op, token: lease.token, version: CONTROL_PROTOCOL_VERSION, op, params }))
+    const calls = await Promise.all(waits.map(([op]) => backend.arrived(op)))
+    // Well past the ordinary 120 s deadline, short of the waits' own bound.
+    clock.advance(180_000)
+    for (const call of calls) call.release()
+    const seen = new Map()
+    for (let index = 0; index < waits.length; index += 1) {
+      const response = await responses.next()
+      seen.set(response.id, response)
+    }
+    for (const [op] of waits) {
+      const response = seen.get(op)
+      assert.equal(response.ok, true, `${op}: ${JSON.stringify(response)}`)
+      assert.deepEqual(response.result, { waited: op })
+    }
+    socket.destroy()
+  })
+})
+
+// @covers mcp-server: Bounded waits
+test("a wait whose adapter never answers ends with timeout at its bound plus the ordinary deadline, not before", async () => {
+  const clock = manualClock()
+  const backend = pendingDispatch()
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: backend.dispatch }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    socket.write(encodeControlMessage({ id: "bounded", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_attention", params: { timeout: 5 } }))
+    socket.write(encodeControlMessage({ id: "unbounded", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 30 } }))
+    const bounded = await backend.arrived("bounded")
+    const unbounded = await backend.arrived("unbounded")
+    clock.advance(5_000 + 120_000 - 1)
+    assert.equal(bounded.signal.aborted, false, "not before its bound plus the ordinary deadline")
+    clock.advance(1)
+    assert.equal(bounded.signal.aborted, true)
+    const first = await responses.next()
+    assert.equal(first.id, "bounded")
+    assert.equal(first.error.code, "timeout")
+    // Without a timeout, the maximum wait of 900 s bounds it.
+    clock.advance(900_000 - 5_000 - 1)
+    assert.equal(unbounded.signal.aborted, false, "not before the maximum wait plus the ordinary deadline")
+    clock.advance(1)
+    assert.equal(unbounded.signal.aborted, true)
+    const second = await responses.next()
+    assert.equal(second.id, "unbounded")
+    assert.equal(second.error.code, "timeout")
+    socket.destroy()
+  })
+})
+
+// @covers mcp-server: Bounded waits
+test("a wait's request deadline follows its timeout, and a timeout the dispatcher rejects keeps the ordinary one", () => {
+  const { controlRequestDeadlineMs, CONTROL_MAX_WAIT_SECONDS } = endpointModule
+  const ordinary = 120_000
+  assert.equal(controlRequestDeadlineMs("list_terminals", { timeout: 600 }, ordinary), ordinary)
+  assert.equal(controlRequestDeadlineMs("wait_for_idle", { seconds: 1 }, ordinary), CONTROL_MAX_WAIT_SECONDS * 1000 + ordinary)
+  assert.equal(controlRequestDeadlineMs("wait_for_command", { timeout: 600 }, ordinary), 600_000 + ordinary)
+  assert.equal(controlRequestDeadlineMs("wait_for_attention", { timeout: 0.0015 }, ordinary), 2 + ordinary)
+  assert.equal(controlRequestDeadlineMs("wait_for_idle", { timeout: CONTROL_MAX_WAIT_SECONDS }, ordinary), CONTROL_MAX_WAIT_SECONDS * 1000 + ordinary)
+  for (const timeout of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, CONTROL_MAX_WAIT_SECONDS + 1, "60", null])
+    assert.equal(controlRequestDeadlineMs("wait_for_idle", { timeout }, ordinary), ordinary, String(timeout))
+})
+
+// @covers mcp-server: Bounded waits
+test("a wait approved after a held deadline keeps its own deadline, not the ordinary one", async () => {
+  const clock = manualClock()
+  let approve
+  const approving = new Promise((resolve) => { approve = resolve })
+  let asked
+  const asking = new Promise((resolve) => { asked = resolve })
+  const backend = pendingDispatch()
+  await withEndpoint({ requestTimeoutMs: 120_000, timers: clock, dispatch: async (request, context) => {
+    // As the permission gate does while a user decides.
+    const resume = context.holdDeadline()
+    asked()
+    await approving
+    resume()
+    return await backend.dispatch(request, context)
+  } }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const socket = await openSocket(socketPath)
+    const responses = collectResponses(socket)
+    socket.write(encodeControlMessage({ id: "held", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 200, timeout: 300 } }))
+    await asking
+    clock.advance(600_000)
+    approve()
+    const call = await backend.arrived("held")
+    // Past the ordinary deadline after resuming, within the wait's own.
+    clock.advance(200_000)
+    assert.equal(call.signal.aborted, false)
+    call.release()
+    const response = await responses.next()
+    assert.equal(response.ok, true, JSON.stringify(response))
+    socket.destroy()
+  })
+})
+
+// @covers mcp-server: Bounded waits
+test("pending waits draw on their own pool and never take an ordinary operation's slot", async () => {
+  const backend = pendingDispatch()
+  await withEndpoint({ maxInFlightTotal: 1, maxWaitsInFlightTotal: 1, dispatch: (request, context) => request.op === "list_terminals"
+    ? { ok: true, result: { terminals: [] } }
+    : backend.dispatch(request, context) }, async ({ socketPath, capabilities }) => {
+    const lease = capabilities.mint("caller", "project-a")
+    const waiter = await openSocket(socketPath)
+    const waits = collectResponses(waiter)
+    waiter.write(encodeControlMessage({ id: "wait-1", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_idle", params: { seconds: 600 } }))
+    const first = await backend.arrived("wait-1")
+    // The wait holds the only wait slot, and the ordinary slot stays free.
+    const listed = await request(socketPath, { id: "list", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "list_terminals", params: {} })
+    assert.equal(listed.ok, true, JSON.stringify(listed))
+    const refused = await request(socketPath, { id: "wait-2", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_attention", params: { timeout: 600 } })
+    assert.equal(refused.error.code, "limit_exceeded")
+    first.release()
+    assert.equal((await waits.next()).ok, true)
+    // The finished wait gave its slot back.
+    waiter.write(encodeControlMessage({ id: "wait-3", token: lease.token, version: CONTROL_PROTOCOL_VERSION, op: "wait_for_command", params: { timeout: 600 } }))
+    ;(await backend.arrived("wait-3")).release()
+    const third = await waits.next()
+    assert.equal(third.id, "wait-3")
+    assert.equal(third.ok, true, JSON.stringify(third))
+    waiter.destroy()
+  })
+})

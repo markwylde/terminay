@@ -787,6 +787,7 @@ test("server terminal adapter renames through the workspace and never writes the
 });
 
 // @covers mcp-server: Wait tool semantics
+// @covers mcp-server: Bounded waits
 test("server terminal adapter waits on canonical activity transitions with bounded timeout", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
@@ -1155,3 +1156,27 @@ test("close_terminal's edge cases: no tab, out of scope, a failed end, and a tab
   assert.match(pinned.error.message, /ended, but its tab could not be removed/);
   assert.ok((await workspace.load()).panels["panel-pinned"]);
 });
+
+// @covers mcp-server: Bounded waits
+test("a wait bound above the shared maximum is rejected before the adapter waits", async () => {
+  const { CONTROL_MAX_WAIT_SECONDS } = await import("../dist/index.js")
+  let waited = 0
+  const wait = () => { waited += 1; return { idle: true } }
+  const dispatch = createTerminalControlAdapter({ adapter: { waitForIdle: wait, waitForCommand: wait, waitForAttention: wait } })
+  const request = (op, params) => dispatch({ id: op, version: 1, op, params }, { ...context(), requestId: op })
+  const over = CONTROL_MAX_WAIT_SECONDS + 1
+  for (const [op, params] of [
+    ["wait_for_idle", { terminal: "caller", seconds: 1, timeout: over }],
+    ["wait_for_idle", { terminal: "caller", seconds: over }],
+    ["wait_for_command", { terminal: "caller", timeout: over }],
+    ["wait_for_attention", { terminal: "caller", timeout: over }],
+  ]) {
+    const result = await request(op, params)
+    assert.equal(result.ok, false, `${op} ${JSON.stringify(params)}`)
+    assert.equal(result.error.code, "bad_request")
+  }
+  assert.equal(waited, 0)
+  // The maximum itself is accepted.
+  const atMax = await request("wait_for_attention", { terminal: "caller", timeout: CONTROL_MAX_WAIT_SECONDS })
+  assert.deepEqual(atMax, { idle: true })
+})

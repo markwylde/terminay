@@ -57,6 +57,7 @@ import { type BotActionDeps, withBotActions } from './botActions.js';
 import { createBotTerminayMcpHost } from './botTerminayMcp.js';
 import { ConnectedServerGateway } from './connectedServers.js';
 import {
+	CONTROL_MAX_WAIT_SECONDS,
 	CONTROL_SOCKET_ENV,
 	CONTROL_TOKEN_ENV,
 	CONTROL_TOOL_OPERATIONS,
@@ -1301,12 +1302,39 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			},
 			waitForIdle: async (params, context, signal) => {
 				const target = terminal(context, params.terminal);
-				await requireMcpServer().service.waitForInactivity(
-					target.id,
-					params.seconds * 1000,
-					{ authorization: mcpAuthorization(target.projectId), signal },
-				);
-				return { terminal: target.id, idle: true };
+				// The wait ends at its timeout, or the maximum wait, with
+				// idle: false; the endpoint's deadline for it lies beyond that.
+				const bound = params.timeout ?? CONTROL_MAX_WAIT_SECONDS;
+				const inner = new AbortController();
+				const forward = (): void => inner.abort(signal.reason);
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				let turn: ReturnType<typeof setImmediate> | undefined;
+				try {
+					if (signal.aborted) forward();
+					else signal.addEventListener('abort', forward, { once: true });
+					// Started before the timeout's timer, so a quiet period due at
+					// the same instant (seconds equal to timeout) is armed first.
+					const quiet = requireMcpServer()
+						.service.waitForInactivity(target.id, params.seconds * 1000, {
+							authorization: mcpAuthorization(target.projectId),
+							signal: inner.signal,
+						})
+						.then(() => true as const);
+					const elapsed = new Promise<false>((resolve) => {
+						// Yield a turn first, so that quiet period still wins the tie.
+						timer = setTimeout(() => {
+							turn = setImmediate(() => resolve(false));
+						}, bound * 1000);
+					});
+					const idle = await Promise.race([quiet, elapsed]);
+					return { terminal: target.id, idle, timedOut: !idle };
+				} finally {
+					clearTimeout(timer);
+					if (turn !== undefined) clearImmediate(turn);
+					signal.removeEventListener('abort', forward);
+					// Ends the inactivity wait the timeout won against.
+					if (!inner.signal.aborted) inner.abort('timeout');
+				}
 			},
 			waitForCommand: () => {
 				throw new ControlEndpointError(
