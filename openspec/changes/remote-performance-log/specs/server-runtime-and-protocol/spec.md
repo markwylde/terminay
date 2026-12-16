@@ -2,7 +2,7 @@
 
 ### Requirement: Server performance snapshot
 
-Every Terminay Server SHALL advertise the `server-performance.v1` capability and answer its `server-performance.snapshot` query for any authenticated connection with read scope. The server SHALL measure only when asked, over one bounded window of at most one second, SHALL share one measurement between concurrent requests, and SHALL NOT sample on a timer between requests. CPU percent SHALL be a percent of one CPU over that window.
+Every Terminay Server SHALL advertise the `server-performance.v1` capability and answer its `server-performance.snapshot` query for any authenticated connection with read scope. The server SHALL measure only when asked, measuring its own process over one window of at most one second and reading the process table before and after it under a bounded deadline, SHALL share one measurement between concurrent requests, and SHALL NOT sample on a timer between requests. CPU percent SHALL be a percent of one CPU over that window.
 
 #### Scenario: Snapshot contents
 
@@ -43,4 +43,9 @@ Every Terminay Server SHALL advertise the `server-performance.v1` capability and
 #### Scenario: Automation space withheld
 
 - **WHEN** a connection that did not negotiate automations queries the snapshot
-- **THEN** sessions in the automation space are not listed
+- **THEN** sessions in the automation space are not listed, take no place in the bound, and are not counted as left out
+
+#### Scenario: Credential bound to a project or session
+
+- **WHEN** a connection whose credential is bound to one project or one terminal session queries the snapshot
+- **THEN** it lists only that project's sessions or that one session, as the terminal listing would

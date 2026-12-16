@@ -60,7 +60,8 @@ test('a server Performance log shows the server and its terminals, measured on o
 
 	// Measured once on open; time passing alone asks for nothing more.
 	expect(await queries(page)).toBe(1);
-	await page.clock.runFor(5 * 60_000);
+	// Five minutes and one 15 s re-render after the answer arrived.
+	await page.clock.runFor(5 * 60_000 + 15_000);
 	expect(await queries(page)).toBe(1);
 	// The label ages honestly without measuring again.
 	await expect(server).toContainText('Measured 5m ago');
@@ -88,8 +89,10 @@ test('a failed first measurement shows no values and offers Refresh', async ({
 	await open(page, 'fail');
 	await expect(page.getByText('This server could not be measured.', { exact: false })).toBeVisible();
 	await expect(page.locator('.perf-card')).toHaveCount(0);
+	// One Refresh, in the header.
 	const refreshes = page.getByRole('button', { name: 'Refresh' });
-	await refreshes.last().click();
+	await expect(refreshes).toHaveCount(1);
+	await refreshes.click();
 	await expect.poll(() => queries(page)).toBe(2);
 });
 
@@ -107,4 +110,58 @@ test('a failed Refresh keeps the earlier values and says they could not be measu
 		page.locator('.perf-section').filter({ hasText: 'Terminals' }).locator('tbody tr'),
 	).toHaveCount(3);
 	await page.screenshot({ path: testInfo.outputPath('performance-server-refresh-failed.png') });
+});
+
+// @covers local-desktop-diagnostics: Performance Log for a remote server
+test('a window that opens before its connection waits, then measures once', async ({ page }) => {
+	await open(page, 'late');
+	await expect(page.getByRole('status', { name: 'Connecting to this server' })).toBeVisible();
+	expect(await queries(page)).toBe(0);
+	await page.evaluate(() => (window as unknown as { negotiate: () => void }).negotiate());
+	await expect(page.locator('.perf-card')).toHaveCount(3);
+	expect(await queries(page)).toBe(1);
+});
+
+// @covers local-desktop-diagnostics: Performance Log for a remote server
+test('a server without disk counters or event-loop delay, and with terminals left out, says so', async ({
+	page,
+}) => {
+	await open(page, 'sparse');
+	const server = page.locator('.perf-section').filter({ hasText: 'This server' });
+	await expect(server.locator('.perf-card').nth(2)).toContainText('—');
+	const terminals = page.locator('.perf-section').filter({ hasText: 'Terminals' });
+	await expect(terminals.locator('thead th')).toHaveCount(3);
+	await expect(terminals).toContainText('Per-terminal disk activity is not available on this platform.');
+	await expect(terminals).toContainText('3 more terminals are not listed.');
+});
+
+// @covers local-desktop-diagnostics: Performance Log for a remote server
+test('a malformed answer is shown as a failed measurement, never as values', async ({ page }) => {
+	await open(page, 'malformed');
+	await expect(page.getByText('This server could not be measured.', { exact: false })).toBeVisible();
+	await expect(page.locator('.perf-card')).toHaveCount(0);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Auxiliary windows reserve the macOS traffic-light band only while it is shown
+test('under the macOS traffic lights the server header drags the window but its Refresh still clicks', async ({
+	page,
+}, testInfo) => {
+	await open(page, 'ok');
+	await page.evaluate(() => {
+		const main = document.createElement('main');
+		main.className = 'connected-web-native-auxiliary';
+		main.dataset.nativeTitlebar = 'mac';
+		const root = document.getElementById('root');
+		root?.parentElement?.insertBefore(main, root);
+		if (root) main.appendChild(root);
+	});
+	const header = page.locator('.perf-window .tds-hd');
+	await expect(header).toHaveCSS('-webkit-app-region', 'drag');
+	await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCSS('-webkit-app-region', 'no-drag');
+	const title = await header.locator('.tds-hd-title').boundingBox();
+	expect(title?.y ?? 0).toBeGreaterThanOrEqual(28);
+	await page.screenshot({
+		path: testInfo.outputPath('performance-server-mac-header.png'),
+		clip: { x: 0, y: 0, width: 1180, height: 160 },
+	});
 });

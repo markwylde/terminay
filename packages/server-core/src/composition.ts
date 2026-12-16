@@ -1611,8 +1611,13 @@ export function createServerCoreComposition(
 						const root =
 							folderId === undefined || options.folderRoots === undefined
 								? project.root
-								: (await options.folderRoots.resolve(projectId, folderId, signal))
-										.root;
+								: (
+										await options.folderRoots.resolve(
+											projectId,
+											folderId,
+											signal,
+										)
+									).root;
 						return root === undefined || root === null || root === ''
 							? null
 							: await realpath(root).catch(() => null);
@@ -1898,8 +1903,18 @@ export function createServerCoreComposition(
 	});
 	const hostStats = options.hostStats ?? new HostStatsService({ eventJournal });
 	// Measures this server only when a client asks; it holds no timer.
+	// Its rows are filtered per connection before the row cap, so the
+	// automation space neither takes rows nor shows in the omitted count.
 	const serverPerformance = new ServerPerformanceService({
 		listSessions: () => terminal.listSessions(),
+		...(automationSpace === undefined
+			? {}
+			: {
+					hiddenFor: (request) =>
+						automationSpace.visibility.hiddenFor(
+							request.context.clientCapabilities,
+						),
+				}),
 	});
 	const activityOperations =
 		options.activity === undefined

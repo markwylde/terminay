@@ -8,7 +8,7 @@ import {
 	type ServerPerformanceSnapshot,
 	type ServerPerformanceTerminal,
 } from '@terminay/protocol';
-import type { OperationRegistries } from '../types.js';
+import type { OperationRegistries, QueryRequest } from '../types.js';
 import {
 	type SampledTerminalSession,
 	TerminalResourceSampler,
@@ -25,8 +25,18 @@ export type ProcessMeasurer = (
 	windowMs: number,
 ) => Promise<ServerPerformanceProcess>;
 
+/** Terminals one connection may not see (ADR-0030's automation space). */
+export interface ServerPerformanceHiddenIds {
+	readonly projectIds: ReadonlySet<string>;
+	readonly sessionIds: ReadonlySet<string>;
+}
+
 export interface ServerPerformanceServiceOptions {
 	readonly listSessions: () => readonly ServerPerformanceSession[];
+	/** Terminals withheld from this request's connection, if any. */
+	readonly hiddenFor?: (
+		request: QueryRequest,
+	) => ServerPerformanceHiddenIds | undefined;
 	readonly terminals?: Pick<TerminalResourceSampler, 'sample'>;
 	readonly measureProcess?: ProcessMeasurer;
 	readonly now?: () => number;
@@ -95,10 +105,12 @@ export class ServerPerformanceService {
 	private readonly now: () => number;
 	private readonly maxSessions: number;
 	private readonly measureMs: number;
-	private inFlight: Promise<ServerPerformanceSnapshot> | undefined;
+	private readonly hiddenFor: ServerPerformanceServiceOptions['hiddenFor'];
+	private inFlight: Promise<Measurement> | undefined;
 
 	constructor(options: ServerPerformanceServiceOptions) {
 		this.listSessions = options.listSessions;
+		this.hiddenFor = options.hiddenFor;
 		this.terminalSampler = options.terminals;
 		this.measureProcess = options.measureProcess ?? measureThisProcess;
 		this.now = options.now ?? (() => Date.now());
@@ -106,8 +118,9 @@ export class ServerPerformanceService {
 		this.measureMs = options.measureMs ?? SERVER_PERFORMANCE_MEASURE_MS;
 	}
 
-	/** One measurement, shared by every request that arrives while it runs. */
-	snapshot(): Promise<ServerPerformanceSnapshot> {
+	/** One measurement of the process and every terminal, shared by every
+	 * request that arrives while it runs. */
+	private measurement(): Promise<Measurement> {
 		if (this.inFlight !== undefined) return this.inFlight;
 		const measurement = this.measure().finally(() => {
 			if (this.inFlight === measurement) this.inFlight = undefined;
@@ -116,51 +129,113 @@ export class ServerPerformanceService {
 		return measurement;
 	}
 
-	private async measure(): Promise<ServerPerformanceSnapshot> {
-		const all = this.listSessions();
-		const shown = all.slice(0, this.maxSessions);
+	/** The snapshot one connection sees: only the terminals it may list,
+	 * capped after that filter so hidden terminals neither take a row nor
+	 * show in the omitted count. */
+	async snapshot(request?: QueryRequest): Promise<ServerPerformanceSnapshot> {
+		const measured = await this.measurement();
+		const visible = this.visibilityFor(request);
+		const shown: ServerPerformanceSession[] = [];
+		let visibleCount = 0;
+		for (const session of measured.sessions) {
+			if (!visible(session)) continue;
+			visibleCount += 1;
+			if (shown.length < this.maxSessions) shown.push(session);
+		}
+		return {
+			at: measured.at,
+			process: measured.process,
+			terminals: {
+				diskAvailable: measured.terminals.diskAvailable,
+				sessions: shown.map((session) =>
+					terminalRow(session, measured.terminals),
+				),
+				omitted: visibleCount - shown.length,
+			},
+		};
+	}
+
+	/** One request's view, worked out once: the same boundary terminal.list
+	 * draws (a credential bound to one project or one session sees only that
+	 * project or session), then the automation space (ADR-0030). */
+	private visibilityFor(
+		request: QueryRequest | undefined,
+	): (session: ServerPerformanceSession) => boolean {
+		if (request === undefined) return () => true;
+		const claims = request.context.claims;
+		const claimed =
+			typeof claims === 'object' && claims !== null && !Array.isArray(claims)
+				? claims
+				: undefined;
+		const projectId =
+			typeof claimed?.projectId === 'string' ? claimed.projectId : undefined;
+		const sessionId =
+			typeof claimed?.sessionId === 'string' ? claimed.sessionId : undefined;
+		const hidden = this.hiddenFor?.(request);
+		return (session) =>
+			(projectId === undefined || session.projectId === projectId) &&
+			(sessionId === undefined || session.sessionId === sessionId) &&
+			(hidden === undefined ||
+				(!hidden.projectIds.has(session.projectId) &&
+					!hidden.sessionIds.has(session.sessionId)));
+	}
+
+	private async measure(): Promise<Measurement> {
+		const sessions = this.listSessions();
 		// The sampler keeps the previous answer's disk counters as the baseline
 		// for its rates, so it lives as long as the service.
 		this.terminalSampler ??= new TerminalResourceSampler();
-		const sampled = shown.map((session) => ({
-			sessionId: session.sessionId,
-			status: session.status,
-			...(session.pid === undefined ? {} : { pid: session.pid }),
-		}));
+		const sampled = sessions.map(sampledSession);
 		// Read the process table at both ends of the window. The Linux reader
 		// derives CPU from tick deltas against its previous read and the disk
 		// rates use the previous read's counters, so the second read describes
 		// the window itself, even on the first request.
 		await this.terminalSampler.sample(sampled);
 		const processUsage = await this.measureProcess(this.measureMs);
-		const terminals = await this.terminalSampler.sample(sampled);
+		// Read the sessions again: one that ended during the window reports
+		// not running rather than unreadable, and one that started is listed.
+		const after = this.listSessions();
+		const terminals = await this.terminalSampler.sample(
+			after.map(sampledSession),
+		);
 		return {
 			at: this.now(),
 			process: processUsage,
-			terminals: {
-				diskAvailable: terminals.diskAvailable,
-				sessions: shown.map((session) =>
-					terminalRow(session, terminals),
-				),
-				omitted: all.length - shown.length,
-			},
+			sessions: after,
+			terminals,
 		};
 	}
 
 	operations(): OperationRegistries {
 		return {
 			queries: {
-				[SERVER_PERFORMANCE_OPERATIONS.snapshot]: async () =>
-					(await this.snapshot()) as unknown as JsonValue,
+				[SERVER_PERFORMANCE_OPERATIONS.snapshot]: async (request) =>
+					(await this.snapshot(request)) as unknown as JsonValue,
 			},
 			commands: {},
 			policies: {
-				// The rows name only sessions and projects a read client can
-				// already list.
+				// Rows are filtered to the terminals this connection may list.
 				[SERVER_PERFORMANCE_OPERATIONS.snapshot]: { scope: 'read' },
 			},
 		};
 	}
+}
+
+interface Measurement {
+	readonly at: number;
+	readonly process: ServerPerformanceProcess;
+	readonly sessions: readonly ServerPerformanceSession[];
+	readonly terminals: TerminalResourceSnapshot;
+}
+
+function sampledSession(
+	session: ServerPerformanceSession,
+): SampledTerminalSession {
+	return {
+		sessionId: session.sessionId,
+		status: session.status,
+		...(session.pid === undefined ? {} : { pid: session.pid }),
+	};
 }
 
 function terminalRow(

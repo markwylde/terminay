@@ -324,8 +324,11 @@ function StartupBreakdown({
 /** Each terminal's process tree: the same table for Local and for a server. */
 function TerminalsSection({
 	terminals,
+	omitted = 0,
 }: {
 	readonly terminals: PerformanceSnapshot['terminals'];
+	/** Terminals the server measured but left out of its bounded list. */
+	readonly omitted?: number;
 }) {
 	return (
 		<PerfSection title="Terminals">
@@ -403,6 +406,11 @@ function TerminalsSection({
 				{terminals.diskAvailable ? null : (
 					<CardPart help="Per-terminal disk activity is not available on this platform." />
 				)}
+				{omitted > 0 ? (
+					<CardPart
+						help={`${omitted} more terminal${omitted === 1 ? ' is' : 's are'} not listed.`}
+					/>
+				) : null}
 			</Form>
 		</PerfSection>
 	);
@@ -444,8 +452,12 @@ function ServerPerformanceLog({
 }) {
 	// The window may open before its connection is ready; what the server
 	// offers is known once it has negotiated.
+	const subscribe = useCallback(
+		(listener: () => void) => client.onStateChange(listener),
+		[client],
+	);
 	const capabilities = useSyncExternalStore(
-		(listener) => client.onStateChange(listener),
+		subscribe,
 		() => client.snapshot.negotiated?.capabilities,
 	);
 	const negotiated = capabilities !== undefined;
@@ -454,31 +466,39 @@ function ServerPerformanceLog({
 	const [measurement, setMeasurement] = useState<ServerMeasurement>({
 		state: 'measuring',
 	});
-	const mounted = useRef(true);
+	// Only the latest request may set state: an answer to an earlier request,
+	// or to a previous connection, is dropped.
+	const latest = useRef(0);
 	const now = useNow(15_000);
 
 	const measure = useCallback(async () => {
+		latest.current += 1;
+		const request = latest.current;
 		setMeasurement((current) => ({ state: 'measuring', last: current.last }));
 		try {
 			const response = await client.query(
 				SERVER_PERFORMANCE_OPERATIONS.snapshot,
 				{},
 			);
-			if (!mounted.current) return;
+			if (latest.current !== request) return;
 			const snapshot = parseServerPerformanceSnapshot(response.result);
 			if (snapshot === null) throw new Error('malformed performance snapshot');
-			setMeasurement({ state: 'measured', last: snapshot });
+			// Age is shown against this window's clock, so time it from when
+			// the answer arrived; the server's clock may differ from ours.
+			setMeasurement({
+				state: 'measured',
+				last: { ...snapshot, at: Date.now() },
+			});
 		} catch {
-			if (!mounted.current) return;
+			if (latest.current !== request) return;
 			setMeasurement((current) => ({ state: 'failed', last: current.last }));
 		}
 	}, [client]);
 
 	useEffect(() => {
-		mounted.current = true;
 		if (supported) void measure();
 		return () => {
-			mounted.current = false;
+			latest.current += 1;
 		};
 	}, [measure, supported]);
 
@@ -530,10 +550,7 @@ function ServerPerformanceLog({
 					<PerfSection title="This server">
 						<Form card label="This server">
 							{measurement.state === 'failed' ? (
-								<EmptyState
-									text="This server could not be measured. Its terminals are unaffected."
-									action={{ label: 'Refresh', onPress: () => void measure() }}
-								/>
+								<EmptyState text="This server could not be measured. Its terminals are unaffected. Refresh to try again." />
 							) : (
 								<Placeholder rows={3} waitingFor="Measuring this server" />
 							)}
@@ -577,13 +594,7 @@ function ServerPerformanceLog({
 						/>
 					</Form>
 				</PerfSection>
-				<TerminalsSection terminals={terminals} />
-				{terminals.omitted > 0 ? (
-					<p className="perf-omitted">
-						{terminals.omitted} more terminal
-						{terminals.omitted === 1 ? ' is' : 's are'} not listed.
-					</p>
-				) : null}
+				<TerminalsSection terminals={terminals} omitted={terminals.omitted} />
 			</Page>
 		</div>
 	);

@@ -824,6 +824,11 @@ When the Performance Log window is bound to a remote profile, or presented by a 
 - **WHEN** the user chooses **Refresh**
 - **THEN** the server is measured again and the shown values and their age are replaced
 
+#### Scenario: Server clock differs
+
+- **WHEN** the server's clock differs from the window's
+- **THEN** the age shown is timed from when the window received the measurement, so a fresh measurement reads as just measured
+
 #### Scenario: No timer
 
 - **WHEN** a remote Performance Log stays open without the user choosing **Refresh**

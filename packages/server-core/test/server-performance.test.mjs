@@ -125,7 +125,7 @@ test('concurrent requests share one measurement, and a later request measures ag
 	const table = reader();
 	const performance = service({ measures, table });
 	const [first, second] = await Promise.all([performance.snapshot(), performance.snapshot()]);
-	assert.equal(first, second);
+	assert.deepEqual(first, second);
 	assert.equal(measures.length, 1);
 	assert.equal(table.reads, 2);
 	await performance.snapshot();
@@ -171,6 +171,65 @@ test('the session list is bounded and says how many were left out', async () => 
 	const snapshot = await service({ sessions, maxSessions: 3 }).snapshot();
 	assert.equal(snapshot.terminals.sessions.length, 3);
 	assert.equal(snapshot.terminals.omitted, 2);
+});
+
+function request(claims, clientCapabilities = []) {
+	return { context: { authScope: 'read', claims, clientCapabilities }, envelope: { payload: {} } };
+}
+
+const query = (performance, req) =>
+	performance.operations().queries[SERVER_PERFORMANCE_OPERATIONS.snapshot](req);
+
+// @covers server-runtime-and-protocol: Server performance snapshot
+test('a credential bound to one project or one session sees only that project or session', async () => {
+	const performance = service();
+	const ids = (snapshot) => snapshot.terminals.sessions.map((row) => row.sessionId);
+	assert.deepEqual(ids(await query(performance, request(undefined))), ['s1', 's2', 's3']);
+	const project = await query(performance, request({ projectId: 'p2' }));
+	assert.deepEqual(ids(project), ['s3']);
+	assert.equal(project.terminals.omitted, 0);
+	assert.deepEqual(ids(await query(performance, request({ sessionId: 's2' }))), ['s2']);
+	assert.deepEqual(ids(await query(performance, request({ projectId: 'p1', sessionId: 's3' }))), []);
+});
+
+// @covers server-runtime-and-protocol: Server performance snapshot
+test('hidden terminals are left out before the row cap and are not counted as omitted', async () => {
+	const sessions = [
+		...Array.from({ length: 4 }, (_, index) => ({ sessionId: `auto${index}`, projectId: 'automations', status: 'exited' })),
+		...Array.from({ length: 3 }, (_, index) => ({ sessionId: `u${index}`, projectId: 'p', status: 'exited' })),
+	];
+	const performance = service({
+		sessions,
+		maxSessions: 2,
+		hiddenFor: (req) =>
+			req.context.clientCapabilities.includes('automations.v1')
+				? undefined
+				: { projectIds: new Set(['automations']), sessionIds: new Set() },
+	});
+	const withheld = await query(performance, request(undefined));
+	assert.deepEqual(withheld.terminals.sessions.map((row) => row.sessionId), ['u0', 'u1']);
+	assert.equal(withheld.terminals.omitted, 1);
+	const full = await query(performance, request(undefined, ['automations.v1']));
+	assert.equal(full.terminals.sessions.length, 2);
+	assert.equal(full.terminals.omitted, 5);
+});
+
+// @covers server-runtime-and-protocol: Server performance snapshot
+test('a terminal that ends during the window is reported not running, not unreadable', async () => {
+	let ended = false;
+	const performance = service({
+		listSessions: () => [
+			ended
+				? { sessionId: 's1', projectId: 'p1', status: 'exited' }
+				: { sessionId: 's1', projectId: 'p1', status: 'running', pid: 100 },
+		],
+		measureProcess: async () => {
+			ended = true;
+			return PROCESS;
+		},
+	});
+	const snapshot = await performance.snapshot();
+	assert.deepEqual(snapshot.terminals.sessions[0].usage, { available: false, reason: 'not-running' });
 });
 
 test('the process measurement reads this process over the window it was given', async () => {
