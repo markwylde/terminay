@@ -64,7 +64,7 @@ export interface WorkspaceViewAdapterOptions {
 		readonly path: string;
 		readonly target: WorkspaceViewTarget;
 		readonly sessionId: string;
-	}) => Promise<OpenFileTarget>;
+	}) => Promise<OpenFileTarget & { readonly target?: WorkspaceViewTarget }>;
 }
 
 /** A tab as the client is asked to find it. */
@@ -563,7 +563,7 @@ export function createWorkspaceViewAdapter(
 						'Your Terminay window is not showing a project. Name one with project.',
 					);
 			}
-			let file: OpenFileTarget;
+			let file: OpenFileTarget & { readonly target?: WorkspaceViewTarget };
 			try {
 				file = await options.openFile({
 					projectId,
@@ -574,7 +574,7 @@ export function createWorkspaceViewAdapter(
 			} catch (error) {
 				if (error instanceof OpenFileRefusal)
 					throw new ControlEndpointError(error.code, error.message);
-				throw error;
+				throw viewError(error);
 			}
 			// The grant goes to the window, the same one it was issued to; the
 			// agent is told only the tab. A grant a failed open leaves behind is
@@ -591,7 +591,7 @@ export function createWorkspaceViewAdapter(
 				projectId,
 				signal,
 				opened,
-				target,
+				file.target ?? target,
 			);
 		},
 		openDesktop: async (params, context, signal) => {

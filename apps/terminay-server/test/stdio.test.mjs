@@ -246,6 +246,11 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 		assert.match(createProjectTool?.description ?? '', /background/u);
 		assert.match(createProjectTool?.description ?? '', /focus_project/u);
 		assert.doesNotMatch(createProjectTool?.description ?? '', /shown says/u);
+		// open_file shows any readable file, and says when it opens nothing.
+		const openFileTool = tools.tools.find((tool) => tool.name === 'open_file');
+		assert.match(openFileTool?.description ?? '', /images included/u);
+		assert.match(openFileTool?.description ?? '', /read-only/u);
+		assert.match(openFileTool?.description ?? '', /not_found, opening nothing/u);
 		const readTool = tools.tools.find((tool) => tool.name === 'read_terminal');
 		const readSchema = readTool?.inputSchema;
 		const searchTool = tools.tools.find((tool) => tool.name === 'search_terminal');

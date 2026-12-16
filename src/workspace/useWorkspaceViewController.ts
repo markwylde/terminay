@@ -310,9 +310,18 @@ async function apply<Workspace extends WorkspaceViewWorkspace>(
 				throw new ViewRefusal('unavailable', 'This window has no project open.');
 			requireHeld(window, projectId);
 			const folderId = window.selectedFolderId(projectId);
-			const workspace = folderId === undefined ? undefined : window.workspace(projectId, folderId);
-			if (workspace === undefined)
+			if (folderId === undefined)
 				throw new ViewRefusal('unavailable', 'That project is not open in this window.');
+			// A folder still mounting cannot hold a tab; a grant handed to it
+			// then would be given back, and a grant is shared by every tab of
+			// this window that shows the file.
+			const workspace = await wait(
+				() => {
+					const shown = window.workspace(projectId, folderId);
+					return shown?.isReady() === true ? shown : undefined;
+				},
+				'That project is not open in this window.',
+			);
 			const path = typeof params.path === 'string' ? params.path : '';
 			// A grant is the server's: it checked the file and issued it for
 			// this window, read-only (ADR-0212).

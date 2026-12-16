@@ -122,6 +122,7 @@ import {
 	OpenFileRefusal,
 	type OpenFileTarget,
 	resolveOpenFile,
+	WorkspaceViewError,
 	type WorkspaceViewTarget,
 	WorkspaceViewRelay,
 } from './workspaceView/index.js';
@@ -670,7 +671,7 @@ export interface ServerCoreComposition {
 			readonly path: string;
 			readonly target: WorkspaceViewTarget;
 			readonly sessionId: string;
-		}) => Promise<OpenFileTarget>;
+		}) => Promise<OpenFileTarget & { readonly target: WorkspaceViewTarget }>;
 	};
 	/** The server desktop, when this server offers one (a standalone server). */
 	readonly serverDesktop?: ServerDesktopService;
@@ -1518,29 +1519,36 @@ export function createServerCoreComposition(
 			readonly path: string;
 			readonly target: WorkspaceViewTarget;
 			readonly sessionId: string;
-		}): Promise<OpenFileTarget> => {
+		}): Promise<OpenFileTarget & { readonly target: WorkspaceViewTarget }> => {
+			// One connection for the check, the grant and the open, so a grant
+			// never lands on one window while the tab opens on another. A
+			// window bound to another project is never handed a grant for this
+			// one, and no path is examined for it.
 			const connectionId = workspaceViewRelay.connectionFor(request.target);
-			const project = options.workspace?.state.projects[request.projectId];
-			// A window bound to another project is never handed a grant for
-			// this one, and is told nothing about the path.
 			if (
 				connectionId === undefined ||
-				project === undefined ||
 				!workspaceViewRelay.admits(connectionId, request.projectId)
 			)
+				throw new WorkspaceViewError(
+					'unavailable',
+					'No Terminay window is available to show this. Open the project in a Terminay window and try again.',
+				);
+			const project = options.workspace?.state.projects[request.projectId];
+			if (project === undefined)
 				throw new OpenFileRefusal('not_found', OPEN_FILE_NOT_FOUND);
-			return resolveOpenFile({
-				projectId: request.projectId,
+			const target = { clientId: request.target.clientId, connectionId };
+			const file = await resolveOpenFile({				projectId: request.projectId,
 				path: request.path,
 				projectRoot:
 					project.rootOrigin === 'none' || !project.root ? null : project.root,
-				owner: { clientId: request.target.clientId, connectionId },
+				owner: target,
 				ownerCanWrite: workspaceViewRelay.canWrite(connectionId),
 				sessionId: request.sessionId,
 				...(options.terminalPathGrants === undefined
 					? {}
 					: { grants: options.terminalPathGrants }),
 			});
+			return { ...file, target };
 		},
 	};
 	const removeAppWindowExitObserver = terminal.onEvent((event) => {

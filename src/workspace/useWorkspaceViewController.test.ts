@@ -488,14 +488,16 @@ function fileWindow(answer: (path: string, grantId: string | undefined) => strin
 	const fake = desktopWindow();
 	const opened: { path: string; grantId?: string }[] = [];
 	const base = fake.window.workspace();
+	const state = { ready: true };
 	fake.window.workspace = () => ({
 		...base,
+		isReady: () => state.ready,
 		openFileTab: async (path: string, options?: { grantId?: string }) => {
 			opened.push({ path, ...(options?.grantId === undefined ? {} : { grantId: options.grantId }) });
 			return answer(path, options?.grantId);
 		},
 	});
-	return { window: fake.window, opened };
+	return { window: fake.window, opened, state };
 }
 
 async function openFileOn(window: unknown, params: Record<string, unknown>) {
@@ -525,4 +527,17 @@ test('an openFile request is refused as outside the folder only when it carries 
 	const granted = await openFileOn(fake.window, { path: '/elsewhere/notes.md', grantId: 'grant-1' });
 	assert.equal(granted.refused?.code, 'unavailable');
 	assert.doesNotMatch(granted.refused?.message ?? '', /not inside/);
+});
+
+// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
+test('an openFile request waits for a folder still mounting before it opens the tab', async () => {
+	const fake = fileWindow((_path, grantId) => (grantId === undefined ? undefined : 'file-1'));
+	fake.state.ready = false;
+	const pending = openFileOn(fake.window, { path: '/elsewhere/image.png', grantId: 'grant-1' });
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	// Nothing is handed a grant it would have to give back.
+	assert.deepEqual(fake.opened, []);
+	fake.state.ready = true;
+	assert.equal((await pending).served?.tab, 'file-1');
+	assert.equal(fake.opened.length, 1);
 });

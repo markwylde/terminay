@@ -32,8 +32,9 @@ export const OPEN_FILE_NEEDS_WRITE =
 
 /** What the agent's window is asked to open. */
 export interface OpenFileTarget {
-	/** The path the window opens: the agent's own for a file inside the
-	 * project's root, the canonical one for a file read through a grant. */
+	/** The absolute path the window opens: the file under the root as the
+	 * workspace records it, or the canonical path of a file read through a
+	 * grant. */
 	readonly path: string;
 	readonly grantId?: string;
 }
@@ -70,7 +71,8 @@ export async function resolveOpenFile(
 	const path = platform === 'win32' ? nodePath.win32 : nodePath.posix;
 	const fs = options.fs ?? NODE_SELECTED_PATH_FILESYSTEM;
 	const notFound = () => new OpenFileRefusal('not_found', OPEN_FILE_NOT_FOUND);
-	const requested = options.path.trim();
+	// The path as given: a file name may begin or end with a space.
+	const requested = options.path;
 	if (requested.length === 0 || /[\0\r\n]/u.test(requested)) throw notFound();
 
 	const root =

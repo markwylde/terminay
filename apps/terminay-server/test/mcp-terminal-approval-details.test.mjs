@@ -304,6 +304,17 @@ test('a malformed write or open is refused before anyone is asked', async () => 
 	});
 });
 
+// @covers mcp-workspace-view: Opening a file
+test('open_file asks with the file it would open', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		const prompt = await promptFor(approvals, env, 'open_file', {
+			path: '/srv/renders/frame.png',
+		});
+		assert.equal(prompt.summary, 'open a file in a viewer tab');
+		assert.deepEqual(prompt.details, [['File', '/srv/renders/frame.png']]);
+	});
+});
+
 // @covers mcp-permissions: Terminal open approval details
 test('open_terminal asks with the shell profile and project it would use', async () => {
 	await withAskingHost(

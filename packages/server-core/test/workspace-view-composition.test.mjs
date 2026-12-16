@@ -188,6 +188,25 @@ test("a window bound to another project is never asked about this one", async ()
   }
 });
 
+// @covers mcp-workspace-view: A file outside the root opens through a read-only grant
+test("open_file examines no path and issues no grant for a window bound to another project, or for no window", async () => {
+  const server = await composed();
+  try {
+    const bound = await server.connect("bound-window", { attach: false });
+    const asked = [];
+    await serve(bound.client, "bound", asked);
+    const { openFile } = server.composition.workspaceView;
+    for (const target of [{ clientId: "bound-window" }, { clientId: "no-such-window" }])
+      await assert.rejects(
+        openFile({ projectId: "project-a", path: "/etc/hosts", target, sessionId: identity.sessionId }),
+        (error) => error.code === "unavailable" && error.name !== "OpenFileRefusal",
+      );
+    assert.deepEqual(asked, []);
+  } finally {
+    await server.close();
+  }
+});
+
 // @covers mcp-workspace-view: The agent's client
 test("a bot with no window that messaged it acts on the most recently attached window", async () => {
   const server = await composed();
