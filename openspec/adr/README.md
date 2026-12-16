@@ -71,7 +71,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0042](./0042-file-previews-that-run-script-use-the-app-view-sandbox.md) | A file preview that runs file-provided script uses the app-view sandbox, with resources inlined by the workspace and no network | accepted | 2026-10-07 |
 | [0043](./0043-a-terminal-changes-project-by-retiring-its-identity.md) | A terminal changes project by retiring its identity and binding a new one | accepted | 2026-10-07 |
 | [0044](./0044-output-path-work-is-proportional-to-the-output-event.md) | Work on the terminal output path is proportional to the output event | accepted | 2026-10-07 |
-| [0045](./0045-the-mcp-adapter-may-read-a-document-the-agent-names.md) | The MCP adapter may read a document the agent names, to show the user; the server never opens it | accepted (superseded by 0212 in part) | 2026-10-07 |
+| [0045](./0045-the-mcp-adapter-may-read-a-document-the-agent-names.md) | The MCP adapter may read a document the agent names, to show the user; the server never opens it | accepted (superseded by 0212 and 0213 in part) | 2026-10-07 |
 | [0046](./0046-window-attachments-are-an-unbounded-streamed-scratch-write.md) | Window message attachments are a streamed scratch write with no size limit, and Terminay does not remove them | accepted | 2026-10-07 |
 | [0047](./0047-a-window-is-one-server-running-the-host-bundle.md) | A window is bound to one server; Desktop runs its packaged bundle for it, with compatibility negotiated by the protocol | accepted, supersedes 0018 | 2026-10-07 |
 | [0048](./0048-a-connection-belongs-to-a-window-and-authority-to-a-device.md) | A live connection belongs to a client window; authority belongs to the device | accepted | 2026-10-07 |
@@ -218,3 +218,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0210](./0210-a-recording-cast-is-flushed-when-it-ends-not-per-event.md) | A recording's cast is flushed to disk when it ends, not per event | accepted | 2026-12-16 |
 | [0211](./0211-a-server-measures-its-own-performance-on-request.md) | A server measures its own performance on request; Desktop's snapshot stays Local-only | accepted | 2026-12-16 |
 | [0212](./0212-open-file-shows-a-file-outside-the-project-through-a-single-file-grant.md) | `open_file` shows a file outside the project through a single-file grant | accepted, supersedes 0160 in part and 0045 in part | 2026-12-16 |
+| [0213](./0213-window-content-has-no-size-limit-and-moves-in-parts.md) | Window content has no size limit and moves in parts on every hop | accepted, supersedes 0045 in part | 2026-12-16 |
