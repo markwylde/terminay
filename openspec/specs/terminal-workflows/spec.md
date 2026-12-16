@@ -180,6 +180,11 @@ A workflow SHALL be persisted as canonical state under the server's data root in
 - **WHEN** the server is killed at any point while replacing a terminal's workflow W1 with W2
 - **THEN** after restart that terminal has exactly one workflow, W1 or W2
 
+#### Scenario: Client write refused by storage
+
+- **WHEN** a client's workflow command cannot be written because the disk is full
+- **THEN** the command fails with reason `storage_full`, the workflow is unchanged and no workflow change is published
+
 ### Requirement: Step status rules
 
 A step's status SHALL be one of `not_started`, `running`, `done`, `failed`, `needs_input`, or `skipped`. `skipped` SHALL record that a step was deliberately not carried out. A step SHALL be settled when it is `done` or `skipped`, and active when it is `running` or `needs_input`. Any number of steps MAY be active at once. A step SHALL start when it moves to `running` or `needs_input` from a status that is not active, or to `done` from `not_started`. Starting a step while any step it waits on is not settled SHALL fail with `step_blocked`, which names every such step's id, and change nothing. Dependencies SHALL constrain only starting: any other change of status SHALL be allowed, so a step already under way can move between `running` and `needs_input` and finish even when a step it waits on has since been reopened. A note SHALL be one line of at most 200 characters. An update that carries a note SHALL replace the step's note, an empty note SHALL clear it, and an update without a note SHALL keep it. A workflow SHALL be unfinished while any step is not settled, and finished when every step is settled. Wherever Terminay counts a workflow's steps done, shows its progress, or decides whether it is finished, a skipped step SHALL count as done.

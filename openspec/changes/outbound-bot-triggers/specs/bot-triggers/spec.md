@@ -23,6 +23,11 @@ A firing SHALL start a new session of its bot, with the prompt as its first mess
 - **WHEN** a disabled trigger's schedule comes due
 - **THEN** no source check or automatic session starts
 
+#### Scenario: Gate edited after a firing occurred
+
+- **WHEN** a trigger fires, and its gate is changed before that firing has started its session
+- **THEN** that firing is decided by the gate the trigger had when it fired
+
 ### Requirement: Schedule triggers
 
 A time trigger SHALL be once at a date and time, every N elapsed minutes where N is at least 1, or a standard five-field cron expression. The editor SHALL describe it in plain words and preview its next five firings before saving. Unparseable schedules, schedules that never match, and intervals below 60,000 ms SHALL be refused. Periodic HTTP and command sources SHALL also accept intervals of at least 60,000 ms, independently of automation interval validation.
@@ -82,6 +87,11 @@ All workers SHALL be bounded, lifecycle-owned and cancellable independently of A
 - **WHEN** an event trigger's session starts
 - **THEN** its context contains only its bounded selected source data and metadata, with no injected token or request authentication headers
 
+#### Scenario: Agent needs input in a project
+
+- **WHEN** an agent in any project enters `waiting` and a bot has an enabled Agent needs input trigger
+- **THEN** a session of that bot starts with the trigger's prompt followed by the event's subject terminal title, project title, and agent provider
+
 ### Requirement: Busy, overlapping, and missed firings
 
 Distinct events from one trigger SHALL be allowed to wait concurrently and SHALL enter the bot's existing bounded work admission; the reserved user-message coordination slot SHALL remain reserved. Each accepted event SHALL have a durable identity and at most one automatically created session. Queue saturation SHALL defer a durably retained event rather than mark it seen and discard it. The server SHALL retain at most 1,000 pending trigger events or 16 MiB of pending context per bot, whichever is reached first, and SHALL stop accepting further observations on exhaustion, visibly mark the affected source blocked and report the recovery limitation. It SHALL never silently evict pending events or remembered identities.
@@ -107,6 +117,21 @@ Disabling or deleting a trigger SHALL cancel its undelivered pending events, rec
 
 - **WHEN** a source cannot run because the container engine is unavailable
 - **THEN** its health names that failure and its last successful observation remains intact
+
+#### Scenario: Second firing while pending
+
+- **WHEN** an every-5-minutes trigger comes due again while its previous firing is still queued
+- **THEN** the new firing is recorded as skipped because the bot is busy
+
+#### Scenario: Next firing while a retry waits
+
+- **WHEN** an every-5-minutes trigger comes due while its previous execution is waiting for a startup retry
+- **THEN** the waiting execution ends as failed, replaced by the next firing, and the new firing starts a fresh execution
+
+#### Scenario: Server was off
+
+- **WHEN** the server starts after a daily trigger's due time has passed
+- **THEN** no session starts for that firing and the trigger shows one missed firing
 
 ### Requirement: Triggers tab
 

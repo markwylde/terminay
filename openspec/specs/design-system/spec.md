@@ -51,7 +51,8 @@ A row's text SHALL stay on the edge while its background reaches past it: to bot
 - **THEN** its fill and bar start 12px before its text, and its text has not moved
 
 ### Requirement: Menus and choices are one shape with their button
-Under 600px of window, a menu or choice SHALL open as a titled sheet at the bottom. From 600px it SHALL open joined to its button, as one fill and outline. Only one SHALL be open at a time. Escape, Back, Close and pressing outside SHALL dismiss it and return focus to its button.
+
+Every menu, choice, dropdown or popover that a button opens SHALL be drawn by the package's popup, anchored to that button. Under 600px of window it SHALL open as a titled sheet at the bottom. From 600px of window it SHALL open joined to its button, as one fill and outline. Escape, Back, Close and pressing outside SHALL dismiss it and return focus to its button. A menu opened by right-click or long press opens at the pointer instead.
 
 #### Scenario: Keyboard use
 - **WHEN** a menu is open and the arrow keys, Home, End, Enter or a letter is pressed
@@ -60,6 +61,14 @@ Under 600px of window, a menu or choice SHALL open as a titled sheet at the bott
 #### Scenario: Long choice
 - **WHEN** a choice has more than seven options
 - **THEN** its list has a search field, and Escape clears the search before it closes the list
+
+#### Scenario: A right-click menu
+- **WHEN** a row is right-clicked
+- **THEN** its menu opens at the pointer, since no button opened it
+
+#### Scenario: A header popover on a narrow window
+- **WHEN** the notifications, connection or desktop button is pressed in a window under 600px wide
+- **THEN** its panel opens as a titled sheet at the bottom, and closing it returns focus to the button
 
 ### Requirement: Text fields line up with their labels
 Field text SHALL start directly under its label at every width. A field's line SHALL have at least 3:1 contrast with the page. An error SHALL replace the line and put its message on the edge, tied to the field for assistive technology.
@@ -83,11 +92,15 @@ Formatters SHALL write sizes with 1,024-byte units, past times as now, minutes, 
 - **THEN** it is written as "now", "4m", "13h" and "6d ago"
 
 ### Requirement: Confirmation starts on the safe answer
-A confirmation SHALL name the thing and its loss, put the verb on its button, start focus on Cancel, and keep focus inside it until dismissed.
+A confirmation SHALL name the thing and its loss, put the verb on its button, and place Cancel before the verb at the trailing edge. It SHALL start focus on Cancel and keep focus inside it until dismissed.
 
 #### Scenario: Confirmation opens from a menu
 - **WHEN** a menu item opens a confirmation
 - **THEN** the menu has closed, Cancel has focus, and Escape cancels it
+
+#### Scenario: Order of the answers
+- **WHEN** a confirmation is shown
+- **THEN** its buttons are Cancel and then the verb, in that order, with Cancel focused
 
 ### Requirement: A kitchen sink shows every component
 One command SHALL open a kitchen sink that shows every exported component in its states, at a chosen width, with a touch setting and rulers, and that contains the rules.
@@ -130,11 +143,11 @@ A product screen SHALL ask before a destructive or irreversible action only thro
 
 #### Scenario: Deleting a file
 - **WHEN** the user deletes `build.log` from the file explorer
-- **THEN** a dialog titled "Delete build.log?" opens with focus on Cancel and a "Delete" button
+- **THEN** a dialog titled "Delete build.log?" opens with focus on Cancel and a "Delete" button after it
 
 #### Scenario: Closing a busy terminal
 - **WHEN** the user closes a terminal with a running process
-- **THEN** a dialog titled "Close this terminal?" says the process ends, with a "Close" button
+- **THEN** a dialog titled "Close this terminal?" says the process ends, with Cancel and then a red "Close" button at its trailing edge
 
 #### Scenario: Declining
 - **WHEN** the user presses Cancel or Escape
@@ -185,6 +198,7 @@ The package SHALL offer a surface that keeps the dark palette whatever the syste
 - **THEN** it uses the light palette
 
 ### Requirement: Places show counts and views show which is chosen
+
 A tab SHALL be able to show how many things its place holds, after its name. A button that switches between a few views of the same thing SHALL say which view is shown, to sight and to assistive technology. A menu SHALL be able to mark one item of a set as the chosen one, with a tick and its checked state, and SHALL start focus on that item.
 
 #### Scenario: A counted tab
@@ -198,6 +212,10 @@ A tab SHALL be able to show how many things its place holds, after its name. A b
 #### Scenario: A chosen menu item
 - **WHEN** a menu offering Chat and Configure opens while Chat is shown
 - **THEN** Chat is checked, ends in a tick, and has focus
+
+#### Scenario: A view switch
+- **WHEN** a view switch labelled View offers Grid and List and Grid is shown
+- **THEN** assistive technology reads a View group with Grid pressed and List not pressed
 
 ### Requirement: A long text area in a card is under its label
 A field of several lines in a card SHALL sit under its label at the card's full width, at every width, whether or not it has help. In a narrow pane a one-line field with no help SHALL also sit under its label.
@@ -250,11 +268,20 @@ The lost strip SHALL accept one more sentence after "Reconnecting.", for the lat
 - **THEN** it reads "Offline since 12:04. Reconnecting. The server did not answer."
 
 ### Requirement: The popup is a shared part
-The package SHALL export the popup that menus and choices are built on: a panel joined to its button as one shape, and a titled sheet at the bottom under 600px. It SHALL hold focus while open, close on Escape or a press outside, and return focus to its button. The kitchen sink SHALL show it.
+
+The package SHALL export the popup that menus, choices and every other button-anchored popover are built on: a panel joined to its button as one shape, and a titled sheet at the bottom under 600px of window. It SHALL hold any content, not only menu items. It SHALL hold focus while open, close on Escape or a press outside, and return focus to its button. The kitchen sink SHALL show it.
 
 #### Scenario: A popup under a button
 - **WHEN** a button opens a popup in a pane at least 600px wide
 - **THEN** the popup is joined to the button with no gap, and Escape closes it and returns focus to the button
+
+#### Scenario: A popup holding a card
+- **WHEN** a button opens a popover that holds a card, a list with its own buttons, or a form rather than menu items
+- **THEN** it is the same joined popup, and its content keeps its own controls
+
+#### Scenario: A popup follows its button into another window
+- **WHEN** a panel has been moved into another window and a button in it opens a popup
+- **THEN** the popup opens in that window, joined to the button
 
 ### Requirement: A choice in a dialog opens over the dialog
 A choice inside a dialog SHALL open its options as every choice does, drawn over the dialog: joined to its box from 600px of window, a titled sheet with Close under 600px. Opening, using or closing the options SHALL NOT change the dialog's size or position.
@@ -398,3 +425,153 @@ The trailing edge SHALL be measured as the leading edge is: 16px in from the rig
 #### Scenario: A part one pixel off is caught
 - **WHEN** the kitchen sink is shown at 960px with its card grid, a header or a settings card moved one pixel
 - **THEN** the trailing-edge measurement reports it
+
+### Requirement: A dialog's buttons end on its verb
+A dialog is a content-sized overlay with a backdrop that holds focus until it is answered or dismissed. Its buttons SHALL sit together at the trailing edge of the dialog's content, at every width. The action SHALL be the last button: the dialog's primary or filled danger button, the one the dialog exists to offer. The way back (such as Cancel, Later or Deny) SHALL come immediately before it. Any other buttons SHALL come before the way back, in the order they had. A dialog with a single button SHALL put it at the trailing edge. A dialog's buttons SHALL keep their own width, and when they do not fit on one line they SHALL wrap onto further lines that also end at the trailing edge, with the action still last. A page, form, card, row or banner that is not a dialog, and a strip docked inside a pane with no backdrop, SHALL keep its primary button first, on the ruler.
+
+#### Scenario: A confirmation in a wide window
+- **WHEN** a confirmation opens in a window at least 600px wide
+- **THEN** Cancel sits immediately before the verb, the verb is the last button, and the verb's trailing edge lines up with the trailing edge of the dialog's content box
+
+#### Scenario: A confirmation on a phone
+- **WHEN** a confirmation opens as a sheet in a window under 600px wide
+- **THEN** Cancel comes first, the verb comes last, and the pair sits at the sheet's trailing edge
+
+#### Scenario: A product dialog with its own form
+- **WHEN** a product dialog asks for input and offers Cancel and a primary action
+- **THEN** Cancel comes first and the primary action is the last button, at the trailing edge
+
+#### Scenario: A dialog with three buttons
+- **WHEN** the update dialog offers Restart to update, Later and Open release page
+- **THEN** they read Open release page, Later, Restart to update, at the trailing edge
+
+#### Scenario: Long labels on a phone
+- **WHEN** a dialog's buttons are too wide for one line of a 390px sheet
+- **THEN** they wrap, every line ends at the sheet's trailing content edge, and the action is still the last button
+
+#### Scenario: A notice with one button
+- **WHEN** the missed runs notice opens with only Dismiss
+- **THEN** Dismiss sits at the trailing edge
+
+#### Scenario: A strip with no backdrop
+- **WHEN** an app window shows its send strip with Don't send and Send
+- **THEN** the strip is not a dialog and its buttons keep their page order
+
+#### Scenario: A form on a page
+- **WHEN** a form on a page offers Save and Cancel
+- **THEN** Save comes first and starts on the ruler
+
+### Requirement: A button's panel bleeds into it, with no caret
+
+From 600px of window, a panel opened from a button SHALL meet the button's edge with no gap, continue one side of the button, and square the button's joined corners, the button taking the panel's fill. It SHALL NOT draw a caret, arrow or pointer at its button, and SHALL NOT float apart from it. When it does not fit below, it SHALL open above, joined at the button's top edge.
+
+#### Scenario: A popover from a header button bleeds into it
+- **WHEN** the notifications, connection or desktop button in the window header is pressed in a window at least 600px wide
+- **THEN** its panel's top edge is on the button's bottom edge, one side is in line with one side of the button, the button's lower corners are square, and no caret or arrow is drawn
+
+#### Scenario: A ⋯ menu bleeds into its button
+- **WHEN** the ⋯ button of a folder row or of the workflow panel is pressed in a window at least 600px wide
+- **THEN** its menu opens joined to that button with no gap and no caret, not at the point that was clicked
+
+#### Scenario: A menu near the bottom opens upwards, still joined
+- **WHEN** a button near the bottom of the window opens a menu that does not fit below it
+- **THEN** the menu opens above, its bottom edge on the button's top edge, and the button's upper corners are square
+
+#### Scenario: Every open button is joined
+- **WHEN** any button that opens a panel has it open in a window at least 600px wide
+- **THEN** the button is marked joined to that panel
+
+### Requirement: The rules forbid carets and checks enforce it
+
+The design rules, the visual guide and the agent skill SHALL state that a panel opened from a button bleeds into it, is built on the shared popup, and never uses a caret or arrow pointing at it. The design system's rules test SHALL fail when a product stylesheet gives a `::before` or `::after` a caret's shape, and the end-to-end suite SHALL check that each button-opened panel it opens is joined to its button.
+
+#### Scenario: A caret is caught
+- **WHEN** a product stylesheet adds a `::before` or `::after` rotated 45 degrees or drawn as a border triangle on a menu, popover, dropdown or open-state selector
+- **THEN** the rules test fails and names the file and selector
+
+#### Scenario: A detached panel is caught
+- **WHEN** an end-to-end test opens a panel from a button and the panel floats apart from it or the button is not marked joined
+- **THEN** the test fails, naming the panel
+
+### Requirement: One popup at a time, unless opened from inside one
+
+Only one popup SHALL be open at a time, except that a popup opened from a button inside an open popup stacks on it. Escape and a press outside SHALL close the topmost first. A menu the operating system draws, such as the native application menu, is outside the package.
+
+#### Scenario: A menu inside a popover
+- **WHEN** a popover is open and a button inside it opens a menu
+- **THEN** the menu opens joined to that button with the popover still open, and Escape closes the menu first and then the popover
+
+#### Scenario: Another button's popup replaces the open one
+- **WHEN** a popup is open and a button outside it opens another
+- **THEN** the first closes and only the second is open
+
+### Requirement: A popup holding a panel keeps the keyboard in the panel
+
+A popup holding a panel rather than menu items SHALL keep Tab and Shift+Tab inside the panel, cycling among its controls, and SHALL let shortcut chords with Ctrl, Alt or Meta reach the window.
+
+#### Scenario: Tab inside a card
+- **WHEN** a popover holding several buttons is open and Tab is pressed on its last control
+- **THEN** focus moves to its first control and the popover stays open
+
+#### Scenario: A shortcut while a popover is open
+- **WHEN** a popover is open and a window shortcut with Ctrl, Alt or Meta is pressed
+- **THEN** the window's shortcut runs
+
+### Requirement: A pinned notice is flush and its words lead
+A notice pinned over a scrolling list SHALL sit flush against the top of the list's visible area, with no gap through which the list shows above it, and SHALL span the list's full width at every scroll position and width. When the notice leads to one place, the notice's own words SHALL be its control, and it SHALL NOT carry a separate Open button. An action that only repeats one in the page's menu SHALL NOT be shown beside it.
+
+#### Scenario: Scrolled part way
+- **WHEN** a list with a pinned notice is scrolled part way down
+- **THEN** the notice's top edge meets the top of the list's visible area and no list content shows above it
+
+#### Scenario: A notice that leads somewhere
+- **WHEN** a pinned notice says what is waiting and pressing it would show that
+- **THEN** its words are the one button, and no Open or second action sits beside them
+
+### Requirement: Collection parts are shared
+
+The design system SHALL provide the parts collection pages are built from, each with a kitchen sink entry:
+
+- a **search toggle**: the bare Search button for a page header, opened also by `/`;
+- a **filter panel**: a button named Filter, saying how many choices are on, that opens a panel joined to it of named groups of counted choices;
+- a **display panel**: a button named Display that opens a panel joined to it, Layout first;
+- a **view switch** of pressed-or-not buttons, each with a word and an icon, for Layout;
+- a **collection bar**: a card under the header holding the open search and a removable chip for each filter that is on;
+- a **collection count** for a page header: how many, then what needs the user as a link;
+- a **group heading**;
+- a **card grid**;
+- a **collection card**.
+
+A collection bar with no open search and no filter on SHALL NOT be drawn.
+
+#### Scenario: View switch states
+- **WHEN** the kitchen sink shows a view switch offering Grid and List with List shown
+- **THEN** List is pressed, Grid is not, and each button has a word and an icon
+
+#### Scenario: Collection bar on the edge
+- **WHEN** a collection bar with its search open and one chip is drawn in a pane 960 pixels wide
+- **THEN** the search icon and the first chip start on the 24 pixel edge, and the search text starts on the label line 28 pixels later
+
+#### Scenario: Nothing to show
+- **WHEN** a collection bar has no open search and no chips
+- **THEN** nothing is drawn
+
+#### Scenario: Filter says how many are on
+- **WHEN** two choices are on in a filter panel
+- **THEN** its button reads Filter, then 2
+
+### Requirement: The card grid never scrolls sideways
+
+The card grid SHALL fill its pane's width with cards of at least 280 pixels. When the pane is narrower than that, it SHALL show one card as wide as the pane. It SHALL never make the page scroll sideways.
+
+#### Scenario: A 320 pixel window
+- **WHEN** a card grid is drawn on a 320 pixel wide window
+- **THEN** each card is as wide as the pane and nothing scrolls sideways
+
+### Requirement: A collection card keeps its own controls apart
+
+A collection card SHALL show its mark, title, detail lines and status in words, and MAY end in controls of its own. When the card has a press, pressing its title SHALL activate it. Pressing one of its own controls SHALL NOT activate the card.
+
+#### Scenario: A switch on a card
+- **WHEN** a user turns off a card's own switch
+- **THEN** the switch changes and the card's press does not happen

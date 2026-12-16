@@ -193,6 +193,7 @@ test('3.1 notes are text, never markup', () => {
 });
 
 // @covers workspace-dashboard: Workflows status filter
+// @covers collection-pages: Filter narrows, and shows what it narrowed
 test('3.1 a status filter shows as a removable chip and on the Filter button', () => {
 	const html = render({ initialView: view({ statuses: ['alert'] }) });
 	assert.match(html, /aria-label="Remove filter: Needs you" data-workflows-home-chip="status:alert"/);
@@ -205,6 +206,7 @@ test('3.1 a status filter shows as a removable chip and on the Filter button', (
 	assert.match(two, /class="tds-chip-clear">Clear</);
 });
 
+// @covers workspace-dashboard: Workflows frame on a wide pane
 test('3.1 projects left out show as chips naming the projects kept', () => {
 	const html = render({ initialView: view({ excludedProjects: ['s:b'] }) });
 	assert.match(html, /aria-label="Remove filter: Project: Alpha" data-workflows-home-chip="project:Alpha"/);
@@ -411,6 +413,9 @@ test('the Workflows and Needs you widgets lead with the label, then the step', a
 
 // collection-pages-share-one-frame: the frame, and the Stack, Columns and List views.
 
+// @covers workspace-dashboard: Workflows frame on a wide pane
+// @covers collection-pages: Collection pages share one frame
+// @covers collection-pages: Header actions in one order
 test('the header holds the count and Search, Filter and Display; nothing stands under it until used', () => {
 	const html = render({ initialView: view({ view: 'stack' }) });
 	const header = html.slice(html.indexOf('class="tds-hd"'), html.indexOf('</div>', html.indexOf('tds-hd-actions')));
@@ -429,6 +434,8 @@ test('the header holds the count and Search, Filter and Display; nothing stands 
 	assert.doesNotMatch(calm, /data-workflows-home-alert/);
 });
 
+// @covers workspace-dashboard: Workflows frame on a wide pane
+// @covers collection-pages: Display holds how items are drawn
 test('Display dims Layout, Notes and Narrow columns off Columns, saying they apply to Columns', () => {
 	const display = (overrides) =>
 		renderToStaticMarkup(
@@ -455,6 +462,7 @@ test('Display dims Layout, Notes and Narrow columns off Columns, saying they app
 });
 
 // @covers workspace-dashboard: A Stack card's progress line
+// @covers workspace-dashboard: Workflows Stack view shows the workflow bar
 test('Stack: a long card per workflow with its status, title, template, project, time and the collapsed strip', () => {
 	const html = render({ initialView: view({ view: 'stack' }) });
 	assert.match(html, /data-workflows-home-layout="stack"/);
@@ -480,6 +488,7 @@ test('Stack: a long card per workflow with its status, title, template, project,
 	assert.match(html, /Beta · <\/span><span class="workflow-strip-now"[^>]*>Finished<\/span><span class="workflows-home__elapsed"> · finished in 30m<\/span>/);
 });
 
+// @covers workspace-dashboard: Workflows Stack view shows the workflow bar
 test('Stack: expanding one card shows its full map in a sideways box, read-only, and no other card', () => {
 	const html = render({ initialView: view({ view: 'stack' }), initialExpanded: ['s:session-a1'] });
 	assert.equal(count(html, 'data-workflows-home-map'), 1);
@@ -505,6 +514,7 @@ test('Stack: grouped by project, each group is headed and its cards drop the pro
 	assert.match(html, /<span class="workflows-home__where"><span class="workflow-strip-now"[^>]*>[\s\S]*?<\/span><span class="workflows-home__elapsed"> · 20m elapsed<\/span>/);
 });
 
+// @covers workspace-dashboard: Workflows views
 test('List: one row per workflow under its headings, the title opening the terminal', () => {
 	const html = render({ initialView: view({ view: 'list' }) });
 	assert.match(html, /data-workflows-home-layout="list"/);
@@ -519,6 +529,7 @@ test('List: one row per workflow under its headings, the title opening the termi
 	assert.ok(filtered.indexOf('list-row="release"') < filtered.indexOf('list-row="claude · pairing"'));
 });
 
+// @covers workspace-dashboard: Workflows views
 test('an unrestorable workflow says so in Stack and in List', () => {
 	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [{ sessionId: 'session-t', state: 'unrestorable' }]);
 	const stack = render({ rows: broken, initialView: view({ view: 'stack' }) });

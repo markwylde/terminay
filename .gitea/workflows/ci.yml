@@ -37,7 +37,8 @@ concurrency:
 jobs:
   # ADR-0171: decide first whether the change touches code. On a change that
   # touches only docs and specs, every job below except the specification
-  # checks is skipped by its condition, so it reports skipped, not missing.
+  # checks and the every-change OpenSpec validation (ADR-0214) is skipped by
+  # its condition, so it reports skipped, not missing.
   # Anything uncertain counts as code.
   changes:
     name: Detect docs-only changes
@@ -137,6 +138,38 @@ jobs:
           else
             node scripts/spec-coverage.mjs
           fi
+
+  # ADR-0214: validate the main specifications and every active OpenSpec
+  # change together, on every change. A change that gives a main requirement
+  # new scenarios can leave another open change's MODIFIED block stale; this
+  # job names it on the pull request that causes it. It reads nothing from the
+  # change detector, so it waits on no job and is never skipped.
+  openspec-all:
+    name: Validate every OpenSpec change
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Validate the main specifications and every active change
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        run: |
+          node scripts/run-ci-command.mjs 180000 npx --yes --fetch-retries=3 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 @fission-ai/openspec@2.2.0 validate --all --no-interactive
 
   e2e-image:
     name: Build E2E image
@@ -1498,6 +1531,7 @@ jobs:
     needs:
       - changes
       - spec-checks
+      - openspec-all
       - e2e-image
       - linux-artifacts
       - linux-appimage

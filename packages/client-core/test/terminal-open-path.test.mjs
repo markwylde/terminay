@@ -28,6 +28,7 @@ function terminalTransport(reply) {
 	};
 }
 
+// @covers terminal-workspace: Authorising a selected-path request
 test('openPath sends only the selected text, the terminal identity and the folder', async () => {
 	const { calls, transport } = terminalTransport(() => ({
 		commandId: 'c1',
@@ -46,6 +47,7 @@ test('openPath sends only the selected text, the terminal identity and the folde
 	assert.equal(TERMINAL_OPEN_PATH_CAPABILITY, 'terminal-open-path.v1');
 });
 
+// @covers terminal-workspace: Opening the resolved file
 test('openPath returns an in-folder path without a grant', async () => {
 	const { transport } = terminalTransport(() => ({
 		commandId: 'c1',
@@ -59,6 +61,7 @@ test('openPath returns an in-folder path without a grant', async () => {
 	});
 });
 
+// @covers terminal-workspace: Opening the resolved file
 test('openPath turns a refusal into a typed error with the server reason', async () => {
 	const { transport } = terminalTransport(() => ({
 		commandId: 'c1',

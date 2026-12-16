@@ -531,6 +531,16 @@ A terminal whose resume from its rendered position is refused because that posit
 - **WHEN** a terminal reattaches after a transport loss during which the shell printed more than the server retains, so its rendered position is behind the replay window
 - **THEN** the server refuses the resume, the terminal requests a fresh presentation through bounded recovery, the same terminal session comes back hydrated with one panel, and new output streams afterwards
 
+#### Scenario: Missed output is larger than an attach reply carries
+
+- **WHEN** a terminal resumes from its rendered position and the shell has since printed more than the bounded initial replay, though still within the replay window
+- **THEN** the server refuses the resume with a presentation-unavailable result rather than a protocol-limit error, the terminal recovers onto a fresh presentation from the live head, and every later resume or Retry from that position is refused the same way rather than failing
+
+#### Scenario: Missed output fits an attach reply
+
+- **WHEN** a terminal resumes from its rendered position and the output since then is within the bounded initial replay
+- **THEN** the server replays exactly that missed output in the reply
+
 ### Requirement: Single recovery controller and input safety
 
 Automatic recovery and a terminal-panel retry SHALL invoke the same stable, connection-scoped recovery controller. Retry SHALL NOT call a callback captured from a retired renderer generation and SHALL NOT call attach or resume on the failed client. Once a terminal write has an uncertain outcome, including a write sent through an attachment that has since been replaced, later queued input SHALL be discarded and the panel SHALL accept no more input until a replacement client has hydrated and reattached the terminal. Recovery UI SHALL clear only after a post-recovery command can traverse the replacement endpoint.

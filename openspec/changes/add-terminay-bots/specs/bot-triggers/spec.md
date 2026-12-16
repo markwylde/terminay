@@ -23,6 +23,11 @@ A trigger that fires SHALL start a new session of its bot, with the prompt as th
 - **WHEN** a disabled trigger's schedule comes due
 - **THEN** no session starts
 
+#### Scenario: Gate edited after a firing occurred
+
+- **WHEN** a trigger fires, and its gate is changed before that firing has started its session
+- **THEN** that firing is decided by the gate the trigger had when it fired
+
 ### Requirement: Schedule triggers
 
 A schedule trigger SHALL be one of the following:
@@ -105,6 +110,11 @@ The session SHALL receive the event's context as a bounded block after the promp
 
 - **WHEN** a trigger fires while the container engine is not running
 - **THEN** the firing is recorded as failed, with engine not running as the reason
+
+#### Scenario: Next firing while a retry waits
+
+- **WHEN** an every-5-minutes trigger comes due while its previous execution is waiting for a startup retry
+- **THEN** the waiting execution ends as failed, replaced by the next firing, and the new firing starts a fresh execution
 
 ### Requirement: Triggers tab
 

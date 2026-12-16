@@ -278,6 +278,10 @@ const cardIds = (page) =>
 
 // @covers terminay-bots: Bots section
 // @covers terminay-bots: The Bots section shows a card for each bot
+// @covers collection-pages: Collection pages share one frame
+// @covers collection-pages: Filter narrows, and shows what it narrowed
+// @covers collection-pages: Search opens on demand
+// @covers terminay-bots: The Bots section speaks of the engine only when it needs attention
 test('the dashboard shows each bot as a card, and filters them', async () => {
 	const page = await open(FLEET);
 	try {
@@ -356,6 +360,7 @@ test('the dashboard shows each bot as a card, and filters them', async () => {
 	}
 });
 
+// @covers collection-pages: The header names what needs the user
 test('the header names what needs you, and pressing it shows just those bots', async () => {
 	const page = await open(FLEET);
 	try {
@@ -377,6 +382,8 @@ test('the header names what needs you, and pressing it shows just those bots', a
 	}
 });
 
+// @covers collection-pages: One view vocabulary
+// @covers terminay-bots: Bots section views
 test('List shows each bot as a row under its headings, with the same filters', async () => {
 	const page = await open(FLEET);
 	try {
@@ -480,6 +487,8 @@ test('List shows each bot as a row under its headings, with the same filters', a
 	}
 });
 
+// @covers collection-pages: The chosen view is remembered per page on the device
+// @covers terminay-bots: Bots section views
 test('the Bots view is remembered, and an unknown one opens Grid', async () => {
 	const remembered = await open({
 		...FLEET,
@@ -572,6 +581,7 @@ const ENGINE_DOWN = {
 	image: { state: 'missing', fingerprint: null, builtAt: null, error: null },
 };
 
+// @covers terminay-bots: The Bots section speaks of the engine only when it needs attention
 test('an engine problem shows as a banner on the dashboard that opens Settings', async () => {
 	const page = await open({ ...FLEET, engine: ENGINE_DOWN });
 	try {
@@ -616,6 +626,7 @@ test('an engine problem shows as a banner on the dashboard that opens Settings',
 	}
 });
 
+// @covers terminay-bots: Container engine in Settings
 test('Settings › Bots shows the engine, its containers and image, with Check again', async () => {
 	const page = await open({ ...FLEET, view: 'engine' });
 	try {
@@ -4266,6 +4277,8 @@ const engineCommands = (page, op) =>
 		op,
 	);
 
+// @covers bot-container-engine: The engine summary names the socket in use
+// @covers bot-container-engine: Rebuilding the bot image
 test('Settings › Bots names the socket in use, and Rebuild image asks before building from scratch', async () => {
 	const page = await open({ ...FLEET, view: 'engine' });
 	try {
@@ -4297,6 +4310,7 @@ test('Settings › Bots names the socket in use, and Rebuild image asks before b
 	}
 });
 
+// @covers bot-container-engine: Deleting the bot image
 test('Delete image asks first, and a refusal is said on the summary', async () => {
 	const refusal =
 		'A bot container still uses the image, so it cannot be deleted. Rebuild image replaces it instead.';
@@ -4324,6 +4338,7 @@ test('Delete image asks first, and a refusal is said on the summary', async () =
 	}
 });
 
+// @covers bot-container-engine: Rebuilding the bot image
 test('no image offers Build image, not Rebuild or Delete', async () => {
 	const page = await open({
 		...FLEET,
@@ -4362,6 +4377,7 @@ test('no image offers Build image, not Rebuild or Delete', async () => {
 	}
 });
 
+// @covers bot-container-engine: Deleting the bot image
 test('a deleted image is said as not built, and its ready notice goes with it', async () => {
 	const page = await open({
 		...FLEET,
@@ -4442,6 +4458,8 @@ test('after a failed build the full summary stays, with its other actions', asyn
 	}
 });
 
+// @covers bot-container-engine: A socket the user names
+// @covers bot-container-engine: A named socket is pinned like a discovered one
 test('Use another socket says a refusal under its field, and asks before switching engines', async () => {
 	const page = await open({ ...FLEET, view: 'engine' });
 	try {
@@ -4482,6 +4500,7 @@ test('Use another socket says a refusal under its field, and asks before switchi
 	}
 });
 
+// @covers bot-container-engine: The engine summary names the socket in use
 test('on a phone the engine summary, its socket and its socket field fit without scrolling sideways', async () => {
 	const page = await open(
 		{
@@ -4533,6 +4552,7 @@ test('on a phone the engine summary, its socket and its socket field fit without
 	}
 });
 
+// @covers bot-container-engine: The engine summary names the socket in use
 test('a stopped pinned engine still names its whole socket, without scrolling sideways', async () => {
 	const address = `unix:///Users/ada/.local/share/containers/podman/machine/${'podman-machine-default-'.repeat(3)}api.sock`;
 	const page = await open(
@@ -4578,6 +4598,7 @@ test('a stopped pinned engine still names its whole socket, without scrolling si
 	}
 });
 
+// @covers bot-container-engine: Engine controls need bot authority
 test('a bot’s compact engine card offers none of the engine controls', async () => {
 	const source = await readFile(
 		new URL('../src/workspace/bots/BotEngineSummary.tsx', import.meta.url),
@@ -6894,6 +6915,7 @@ test('the trigger editor offers Startup retries and When the bot needs you, with
 	}
 });
 
+// @covers bot-triggers: Gate field in the trigger editor
 test('the trigger editor saves a gate for any source and explains it', async () => {
 	const page = await configure('triggers');
 	try {
@@ -6933,6 +6955,8 @@ test('the trigger editor saves a gate for any source and explains it', async () 
 	}
 });
 
+// @covers bot-triggers: Gate field in the trigger editor
+// @covers bot-triggers: Gated firings are skipped, not failed
 test('a gated firing shows its reason, and the gate reopens in the editor', async () => {
 	const page = await configure('triggers', {
 		extraTriggers: [
@@ -7797,6 +7821,10 @@ const pinBoxes = (page, to) =>
 		);
 	}, to);
 
+// @covers terminay-bots: Unread thread pins
+// @covers terminay-bots: A stuck pin says which message
+// @covers terminay-bots: Unread thread count is announced
+// @covers design-system: A pinned notice is flush and its words lead
 test('each thread with new replies pins its reply bar to the edge its root is past, and settles under the root in view', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -7873,6 +7901,9 @@ test('each thread with new replies pins its reply bar to the edge its root is pa
 	}
 });
 
+// @covers terminay-bots: Pressing an unread thread pin
+// @covers terminay-bots: Unread thread count is announced
+// @covers design-system: A pinned notice is flush and its words lead
 test('pressing a stuck pin opens its thread and brings its root clear of the pins still stuck', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -7916,6 +7947,7 @@ test('pressing a stuck pin opens its thread and brings its root clear of the pin
 	}
 });
 
+// @covers terminay-bots: Pressing an unread thread pin
 test('pressing a bottom pin brings its root and reply bar above the pin still stuck below', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -7955,6 +7987,8 @@ test('pressing a bottom pin brings its root and reply bar above the pin still st
 	}
 });
 
+// @covers terminay-bots: Pressing an unread thread pin
+// @covers terminay-bots: Message fill, selection and focus ring
 test('opening a thread from the message menu, or clearing unreads, takes its pin away', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -7989,6 +8023,8 @@ test('opening a thread from the message menu, or clearing unreads, takes its pin
 	}
 });
 
+// @covers terminay-bots: A stuck pin says which message
+// @covers terminay-bots: The toolbar's actions
 test('a stuck pin for a bot root that is only an image names the bot and reads Image', async () => {
 	const rows = [
 		{
@@ -8029,6 +8065,7 @@ test('a stuck pin for a bot root that is only an image names the bot and reads I
 	}
 });
 
+// @covers bot-message-log: A reply bar says whether it is new
 test('a read reply bar is quiet and a new one is accent, bold and says new', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -8063,6 +8100,9 @@ test('a read reply bar is quiet and a new one is accent, bold and says new', asy
 	}
 });
 
+// @covers terminay-bots: Message hover toolbar
+// @covers terminay-bots: The toolbar's actions
+// @covers terminay-bots: A message's avatar sits on its header line
 test('a message shows its toolbar as a tab on its top edge on hover, and More opens its menu joined to it', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -8141,6 +8181,8 @@ test('a message shows its toolbar as a tab on its top edge on hover, and More op
 	}
 });
 
+// @covers terminay-bots: Message hover toolbar
+// @covers terminay-bots: Message fill, selection and focus ring
 test('the toolbar sits inside a message with no room above it, and hides while text is dragged', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -8182,6 +8224,7 @@ test('the toolbar sits inside a message with no room above it, and hides while t
 	}
 });
 
+// @covers terminay-bots: Message hover toolbar
 test('keyboard focus on a message shows its toolbar, which Tab reaches next', async () => {
 	const page = await open(pinnedThreads());
 	try {
@@ -8220,6 +8263,7 @@ test('keyboard focus on a message shows its toolbar, which Tab reaches next', as
 });
 
 // @covers bot-message-log: Quote in the message menu
+// @covers terminay-bots: The toolbar's actions
 test('a thread reply offers Quote and More, Quote takes the selection, and a reply with no text offers no Quote', async () => {
 	const page = await open(
 		TAB({
@@ -8299,6 +8343,8 @@ test('a thread reply offers Quote and More, Quote takes the selection, and a rep
 	}
 });
 
+// @covers terminay-bots: The toolbar on touch
+// @covers terminay-bots: A message's avatar sits on its header line
 test('on a touch screen every message shows More at the end of its header line, and pins are a touch target tall', async () => {
 	const page = await open(
 		pinnedThreads(),
@@ -8337,6 +8383,8 @@ test('on a touch screen every message shows More at the end of its header line, 
 	}
 });
 
+// @covers terminay-bots: Message fill, selection and focus ring
+// @covers terminay-bots: Your messages hang as a tinted row
 test('a message shows the ring only for keyboard focus, and the user row is tinted with a person avatar', async () => {
 	const page = await open(pinnedThreads());
 	try {

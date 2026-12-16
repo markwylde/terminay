@@ -368,6 +368,7 @@ test('composed Bots server: engine, image, message, Files, Shell, tokens and rev
 	await revoked.close();
 });
 
+// @covers bot-container-engine: Engine controls need bot authority
 test('every composed operation family refuses restricted clients; a second device sees queue ids and cancels', {
 	timeout: 30000,
 }, async (t) => {

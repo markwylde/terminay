@@ -322,6 +322,7 @@ test('each status shape gives the menu row its own content', () => {
 	assert.equal(upgradeAvailableSuffix(undefined), '');
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the outcome of a watched upgrade is told once, across the reconnect', () => {
 	const timers = fakeTimers();
 	const board = new ServerUpgradeBoard(timers);
@@ -443,6 +444,7 @@ test('a client that attaches after the outcome is not told about an upgrade it n
 	assert.equal(board.snapshot.notices.length, 0);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('a server that does not come back by the deadline is reported once', () => {
 	const timers = fakeTimers();
 	const board = new ServerUpgradeBoard(timers);
@@ -732,6 +734,8 @@ test('memory is bounded, and storage that fails costs only the telling', () => {
 	});
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
+// @covers connections-and-client-hosts: Install the latest release on a server's channel
 test('nothing is sent until asked, and a refusal is put into words', async () => {
 	const sent: string[] = [];
 	const refusing = (reason: string) => ({
@@ -810,6 +814,7 @@ test('nothing is sent until asked, and a refusal is put into words', async () =>
 	);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('in place is preselected, and each mode says what it costs', () => {
 	assert.equal(preselectedUpgradeMode(['in-place', 'recreate']), 'in-place');
 	assert.equal(preselectedUpgradeMode(['recreate', 'in-place']), 'in-place');
@@ -855,6 +860,7 @@ function startedAndRestarting(timers = fakeTimers()) {
 	return { board, timers };
 }
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('a started upgrade is a ticklist from install, through the restart, to running', () => {
 	const timers = fakeTimers();
 	const board = new ServerUpgradeBoard(timers);
@@ -904,6 +910,7 @@ test('a started upgrade is a ticklist from install, through the restart, to runn
 	assert.equal(board.snapshot.notices.length, 1);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the recreate mode names its third step', () => {
 	const board = new ServerUpgradeBoard(fakeTimers());
 	board.sync([source('vps', fakeClient(status(AVAILABLE)))]);
@@ -914,6 +921,8 @@ test('the recreate mode names its third step', () => {
 	);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('every ending of a followed upgrade is a final ticklist state', () => {
 	// Rolled back.
 	{
@@ -1013,6 +1022,7 @@ test('an upgrader that finishes without a restart moves straight to running', ()
 	assert.equal(ticks(board), 'done done done done');
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('another device follows from the status, and keeps nothing once it ends', () => {
 	const board = new ServerUpgradeBoard(fakeTimers());
 	const before = fakeClient(status(AVAILABLE));
@@ -1040,6 +1050,7 @@ test('a status that says it began before the reply makes one ticklist, this devi
 	assert.equal(board.snapshot.progress[0]?.initiatedHere, true);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('nothing puts the ticklist away before the upgrade ends', () => {
 	const board = new ServerUpgradeBoard(fakeTimers());
 	const before = fakeClient(status(AVAILABLE));
@@ -1058,6 +1069,7 @@ test('nothing puts the ticklist away before the upgrade ends', () => {
 	assert.equal(board.snapshot.progress.length, 0);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('a reload mid-upgrade restores this device’s ticklist with its target and mode', () => {
 	const storage = fakeStorage();
 	const first = new ServerUpgradeBoard({
@@ -1135,6 +1147,7 @@ test('a restarted server that says it is still upgrading does not move the start
 	assert.equal(ticks(board, 'vps'), 'done done done done');
 });
 
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('an outcome already seen still ends a followed upgrade by the version it runs', () => {
 	const storage = fakeStorage();
 	storage.setItem(
@@ -1213,6 +1226,7 @@ test('a server that moves version without a restart or an outcome is upgraded', 
 	assert.equal(board.snapshot.progress[0]?.outcome, 'success');
 });
 
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('a followed upgrade can never wait for ever once the server is back', () => {
 	const timers = fakeTimers();
 	const board = new ServerUpgradeBoard(timers);
@@ -1292,6 +1306,8 @@ const endedAttempt = (
 const stepStates = (board: ServerUpgradeBoard) =>
 	board.snapshot.progress[0]?.steps.map((step) => `${step.id}:${step.state}`);
 
+// @covers connections-and-client-hosts: The card's steps come from the attempt
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test('the attempt that finds nothing to install ends the ticklist at once', async () => {
 	// What left a phone on Installing: the helper ran, found the build already
 	// installed, and the card waited for an ending nobody would send.
@@ -1335,6 +1351,8 @@ test('the attempt that finds nothing to install ends the ticklist at once', asyn
 	assert.equal(board.snapshot.notices.length, 1);
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test('a reply lost to the restart loses nothing: the attempt is found by its request id', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1374,6 +1392,8 @@ test('a reply lost to the restart loses nothing: the attempt is found by its req
 	);
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
+// @covers connections-and-client-hosts: The card's steps come from the attempt
 test('a reload while the restarted server finishes keeps the same attempt', () => {
 	const storage = fakeStorage();
 	const first = new ServerUpgradeBoard({
@@ -1409,6 +1429,7 @@ test('a reload while the restarted server finishes keeps the same attempt', () =
 	assert.equal(second.snapshot.notices.length, 1);
 });
 
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test("another attempt's ending does not end the one followed", async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1428,6 +1449,7 @@ test("another attempt's ending does not end the one followed", async () => {
 	assert.equal(board.snapshot.notices.length, 0);
 });
 
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test('an upgrader that never starts fails the first step, with what to run', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1453,6 +1475,7 @@ test('an upgrader that never starts fails the first step, with what to run', asy
 	assert.match(view?.steps[0]?.detail ?? '', /sudo terminay daemon upgrade --system/u);
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
 test('a late reply for an attempt that has ended changes nothing', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1498,6 +1521,8 @@ test('a refused start leaves nothing followed, and says why', async () => {
 	assert.deepEqual(board.snapshot.progress, []);
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
+// @covers connections-and-client-hosts: Install the latest release on a server's channel
 test('Install latest goes through the board with its consent and request id', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1530,6 +1555,7 @@ test('Install latest goes through the board with its consent and request id', as
 	assert.equal(other.snapshot.progress[0]?.initiatedHere, true);
 });
 
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('a server that comes back without attempts is followed by the old rules', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1566,6 +1592,7 @@ test('a server that comes back without attempts is followed by the old rules', a
 	);
 });
 
+// @covers connections-and-client-hosts: The progress card follows one attempt by id
 test('another device follows a pending attempt it reads, and opens nothing for an ending', () => {
 	const board = new ServerUpgradeBoard({ ...fakeTimers() });
 	const client = attemptClient();
@@ -1590,6 +1617,7 @@ test('another device follows a pending attempt it reads, and opens nothing for a
 	assert.equal(board.snapshot.notices.length, 1);
 });
 
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test('a rolled-back attempt fails the last step with its reason', async () => {
 	const board = new ServerUpgradeBoard({
 		...fakeTimers(),
@@ -1619,6 +1647,7 @@ test('a rolled-back attempt fails the last step with its reason', async () => {
 	);
 });
 
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
 test('an attempt server that does not come back fails the restart once', async () => {
 	const timers = fakeTimers();
 	const board = new ServerUpgradeBoard({ ...timers, randomId: () => 'req-1' });
@@ -1640,6 +1669,7 @@ test('an attempt server that does not come back fails the restart once', async (
 	assert.equal(board.snapshot.notices.length, 1);
 });
 
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('an upgrade begun on a server without attempts ends when it comes back publishing them', async () => {
 	// Pop: the release that ran the upgrade predated attempts, the one it
 	// installed publishes them, and it has no attempt to publish.
@@ -1691,6 +1721,7 @@ test('an upgrade begun on a server without attempts ends when it comes back publ
 	assert.equal(board.snapshot.progress[0]?.steps[1]?.state, 'running');
 });
 
+// @covers connections-and-client-hosts: Following an upgrade on a server without attempts
 test('an upgrade followed from an old server still ends when it returns publishing attempts but no outcome', async () => {
 	// A server that comes back on a new build, publishing attempts, but
 	// whose status names no outcome: the old rules still end it.

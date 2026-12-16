@@ -321,3 +321,14 @@ test('the CI and flake-hunt matrices run exactly the shards the plan is checked 
 		assert.ok(text.includes(`--shard=\${{ matrix.shard }}/${E2E_SHARDS}`), `${workflow} passes /${E2E_SHARDS}`);
 	}
 });
+
+// @covers pull-request-ci: A scheduled flake hunt finds intermittent failures
+test('the flake hunt runs the whole suite daily, three times over, with no retries, and fails on any failure', async () => {
+	const { readFileSync } = await import('node:fs');
+	const text = readFileSync(new URL('../.gitea/workflows/flake-hunt.yml', import.meta.url), 'utf8');
+	assert.match(text, /^ {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"$/mu, 'it runs at least once a day');
+	assert.match(text, /TERMINAY_E2E_REPEAT_EACH: \$\{\{ inputs\.repeat_each \|\| '3' \}\}/u, 'a scheduled run repeats each test three times');
+	assert.match(text, /--repeat-each="\$TERMINAY_E2E_REPEAT_EACH" --retries=0/u, 'no repetition is retried');
+	assert.match(text, /^ {6}fail-fast: false$/mu, 'every shard runs to the end');
+	assert.doesNotMatch(text, /continue-on-error/u, 'a failed repetition fails the run');
+});

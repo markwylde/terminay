@@ -80,6 +80,9 @@ test.describe('opening a selected path from the terminal', () => {
     await rm(outside, { force: true, recursive: true })
   })
 
+  // @covers terminal-workspace: Opening the resolved file
+  // @covers file-viewer: Read-only file tabs
+  // @covers file-viewer: Grant tab presentation
   test('a file outside the project opens read-only, once', async ({ createWorkspace, mainWindow }, testInfo) => {
     const workspace = await createWorkspace({ name: 'open-path-outside', seed: { files: { 'notes.txt': 'inside\n' } } })
     await setProjectRoot(mainWindow, workspace.rootDir)
@@ -107,6 +110,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(mainWindow.locator('[data-file-panel-grant="read-only"]')).toHaveCount(1)
   })
 
+  // @covers file-viewer: Read-only file tabs
   test('a text file outside the project cannot be edited', async ({ createWorkspace, mainWindow }) => {
     const workspace = await createWorkspace({ name: 'open-path-readonly-text' })
     await setProjectRoot(mainWindow, workspace.rootDir)
@@ -123,6 +127,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
   })
 
+  // @covers file-viewer: Grant tab presentation
   test('a Markdown file outside the project opens in Preview with no Documentation editor', async ({ createWorkspace, mainWindow }, testInfo) => {
     const workspace = await createWorkspace({ name: 'open-path-markdown' })
     await setProjectRoot(mainWindow, workspace.rootDir)
@@ -146,6 +151,7 @@ test.describe('opening a selected path from the terminal', () => {
     await mainWindow.screenshot({ path: testInfo.outputPath('read-only-markdown-tab.png') })
   })
 
+  // @covers terminal-workspace: Opening the resolved file
   test('a relative path inside the project opens the editable tab', async ({ createWorkspace, mainWindow }, testInfo) => {
     const workspace = await createWorkspace({ name: 'open-path-inside', seed: { files: { 'notes.txt': 'hello from the project\n' } } })
     await setProjectRoot(mainWindow, workspace.rootDir)
@@ -159,6 +165,7 @@ test.describe('opening a selected path from the terminal', () => {
     await mainWindow.screenshot({ path: testInfo.outputPath('editable-project-tab.png') })
   })
 
+  // @covers terminal-workspace: Opening the resolved file
   test('a path that is not a file shows a notice and opens nothing', async ({ createWorkspace, mainWindow }, testInfo) => {
     const workspace = await createWorkspace({ name: 'open-path-missing' })
     await setProjectRoot(mainWindow, workspace.rootDir)
@@ -176,6 +183,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(notice).toHaveCount(0)
   })
 
+  // @covers terminal-workspace: Offering Open in tab for a selected path
   test('prose is not offered as a path', async ({ createWorkspace, mainWindow }) => {
     const workspace = await createWorkspace({ name: 'open-path-prose' })
     await setProjectRoot(mainWindow, workspace.rootDir)

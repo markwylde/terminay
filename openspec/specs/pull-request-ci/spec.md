@@ -54,7 +54,7 @@ The E2E image SHALL include the browser-shell fixture's committed Vite dependenc
 
 ### Requirement: Balanced E2E shards
 
-The E2E suite SHALL distribute tests across eighteen shards using recorded durations where available and deterministic fallback estimates for new tests. Tests sharing setup SHALL remain together. Every selected test SHALL run in exactly one shard. The plan SHALL validate real test identities against the runner's selection semantics. Unrepresentable titles SHALL be diagnosed explicitly rather than silently omitting coverage.
+The E2E suite SHALL distribute tests across the shard count CI configures, using recorded durations where available and deterministic fallback estimates for new tests. Tests sharing setup SHALL remain together. Every selected test SHALL run in exactly one shard. The plan SHALL validate real test identities against the runner's selection semantics. Unrepresentable titles SHALL be diagnosed explicitly rather than silently omitting coverage. The configured shard count SHALL be large enough that no shard's estimated duration exceeds 120 seconds; a contract test run in pull-request CI SHALL plan the suite and fail, naming the shard and its estimate, when one does.
 
 #### Scenario: Duration-balanced assignment
 
@@ -95,6 +95,11 @@ The E2E suite SHALL distribute tests across eighteen shards using recorded durat
 
 - **WHEN** a shard contains a test that rebuilds shared native modules
 - **THEN** it uses one worker and its assigned load accounts for that reduced capacity
+
+#### Scenario: The suite outgrows its shards
+
+- **WHEN** added tests raise a shard's estimated duration above 120 seconds
+- **THEN** the shard-budget contract test fails and names that shard and its estimate
 
 ### Requirement: Per-test timing in CI logs
 
@@ -173,9 +178,9 @@ CI SHALL reuse build outputs within a run where consumers require identical inpu
 
 #### Scenario: Independent Linux verification consumers
 
-- **WHEN** one Linux producer has built revision-matched standalone and AppImage artifacts inside the supported floor environment
-- **THEN** the floor verification and systemd restart checks depend directly on that producer and may run in parallel
-- **AND** each consumer verifies transferred digests before execution and final readiness still requires both checks
+- **WHEN** the standalone archive and the AppImage are each built for the run's revision inside the supported floor environment, by separate producer jobs that run in parallel
+- **THEN** the systemd restart and Desktop setup checks depend only on the archive producer, the floor verification depends on both producers, and each consumer verifies transferred digests before execution
+- **AND** final readiness still requires every one of those checks
 
 ### Requirement: Critical-path timing evidence
 
@@ -269,12 +274,12 @@ A push to `main` SHALL count as docs-only only when the newest earlier commit th
 
 ### Requirement: Docs-only changes skip the heavy jobs
 
-On a docs-only change every build, packaging, image, end-to-end and test job other than the specification checks SHALL be skipped by a job condition, so that its commit status reports skipped rather than missing. The pull-request trigger SHALL NOT filter by path. On a change that touches code, every job SHALL run.
+On a docs-only change every build, packaging, image, end-to-end and test job other than the specification checks and the every-change validation SHALL be skipped by a job condition, so that its commit status reports skipped rather than missing. The pull-request trigger SHALL NOT filter by path. On a change that touches code, every job SHALL run.
 
 #### Scenario: A docs-only pull request
 
 - **WHEN** a pull request is docs-only
-- **THEN** the change detector and the specification checks report success, and every other check, including each E2E shard and the macOS smoke, reports skipped
+- **THEN** the change detector, the specification checks and the every-change validation report success, and every other check, including each E2E shard and the macOS smoke, reports skipped
 
 #### Scenario: A code pull request
 
@@ -305,14 +310,48 @@ CI SHALL run one specification-checks job on every pull request and push, whatev
 - **WHEN** a pull request changes code
 - **THEN** the specification-checks job runs beside the heavy jobs
 
+### Requirement: Every active change validates on every change
+
+CI SHALL run an every-change validation job on every run of the CI workflow, whatever the change touched, that validates the main specifications and every active change together (`openspec validate --all`). The job SHALL wait on no other job and SHALL fail when any main specification or any active change fails validation, including a change the pull request does not touch. It SHALL need no dependency install, build or Docker, SHALL have a hard five-minute limit, and its one download, the OpenSpec CLI, SHALL retry transient registry failures.
+
+#### Scenario: A change leaves another change's delta stale
+
+- **WHEN** a pull request gives a main requirement a scenario that an untouched active change's MODIFIED block of that requirement omits
+- **THEN** the every-change validation job fails and names that change
+
+#### Scenario: A main specification is invalid
+
+- **WHEN** a pull request leaves a main specification with a requirement that has no scenario
+- **THEN** the every-change validation job fails
+
+#### Scenario: A docs-only change
+
+- **WHEN** a pull request changes only `.md` files under `openspec/`
+- **THEN** the every-change validation job runs and is not skipped
+
+#### Scenario: Every change is valid
+
+- **WHEN** every main specification and every active change validates
+- **THEN** the every-change validation job succeeds
+
+#### Scenario: Validation stalls
+
+- **WHEN** the OpenSpec CLI download or validation stops making progress
+- **THEN** the job fails within five minutes rather than waiting on
+
 ### Requirement: The docs-only gate is guarded by a contract test
 
-A contract test SHALL fail when any job other than the change detector and the specification checks lacks the dependency on the change detector or the docs-only job condition, when the specification checks job is conditional, when the pull-request trigger filters by path, or when the docs-only rules accept any path outside the allowed Markdown, YAML and image files.
+A contract test SHALL fail when any job other than the change detector, the specification checks and the every-change validation lacks the dependency on the change detector or the docs-only job condition, when the specification checks or every-change validation job is conditional, when the pull-request trigger filters by path, or when the docs-only rules accept any path outside the allowed Markdown, YAML and image files.
 
 #### Scenario: A new job without the gate
 
 - **WHEN** a job is added to the CI workflow without `needs: changes` and the docs-only condition
 - **THEN** the contract test fails and names the job
+
+#### Scenario: An always-run job made conditional
+
+- **WHEN** the specification checks or the every-change validation job gains a job condition
+- **THEN** the contract test fails
 
 #### Scenario: The allow-list grows
 
@@ -576,3 +615,83 @@ Each CI job that runs script tests SHALL have a time limit of five minutes, SHAL
 
 - **WHEN** a test in a script-test job never finishes
 - **THEN** its per-test timeout fails it, and the job fails within its five-minute limit
+
+### Requirement: E2E tests pass on the first attempt
+
+The E2E suite SHALL run with no test retries, in CI and locally. A test that fails on its only attempt SHALL fail its shard. A test SHALL NOT retry its own assertions or actions in a loop to absorb a race. It MAY wait for the state its next step requires.
+
+#### Scenario: A test fails once
+
+- **WHEN** an E2E test fails on its first attempt in CI
+- **THEN** its shard fails, and no retry runs
+
+#### Scenario: The configuration allows no retries
+
+- **WHEN** the Playwright configuration is loaded with or without `CI` set
+- **THEN** its retry count is zero
+
+### Requirement: A scheduled flake hunt finds intermittent failures
+
+A scheduled workflow SHALL run the complete E2E suite on `main` at least once a day, repeating every test three times with no retries, sharded like pull-request CI. It SHALL fail when any repetition of any test fails, and SHALL list each such test with the number of repetitions it failed.
+
+#### Scenario: A rare flake
+
+- **WHEN** one of three repetitions of a test fails in the scheduled run
+- **THEN** the run fails and lists that test with one failed repetition
+
+#### Scenario: A stable suite
+
+- **WHEN** every repetition of every test passes
+- **THEN** the scheduled run succeeds
+
+### Requirement: Every requirement names its tests or is a listed gap
+
+A test file SHALL declare each main-specification requirement it verifies with a comment of the form `@covers <capability>: <Requirement title>`, naming the requirement as its `### Requirement:` heading reads. A requirement is covered when at least one test file under `e2e/`, `scripts/`, `src/`, `electron/`, `packages/`, `apps/` or `extensions/` declares it. Every requirement that is not covered SHALL be listed under its capability in `openspec/coverage-gaps.json`. A checker run by the specification-checks job SHALL fail, naming each offender, when a declaration names a capability or requirement that does not exist, and when a requirement is neither covered nor listed. The checker SHALL need no dependency install or build.
+
+#### Scenario: A covered requirement
+
+- **WHEN** `e2e/bots.spec.ts` contains `@covers terminay-bots: Bot creation` and `terminay-bots` has that requirement
+- **THEN** the checker counts the requirement as covered
+
+#### Scenario: A stale declaration
+
+- **WHEN** a requirement is renamed and a test still declares its old title
+- **THEN** the checker fails and names the file and the unknown title
+
+#### Scenario: A new requirement without a test
+
+- **WHEN** a change adds a requirement to a main specification, no test declares it, and the gap list does not list it
+- **THEN** the checker fails and names the requirement
+
+### Requirement: The coverage gap list only shrinks
+
+The checker SHALL fail, naming the entry, when `openspec/coverage-gaps.json` lists a requirement that a test declares, or a requirement or capability that does not exist. On a pull request it SHALL also fail when a capability lists more gaps than the base branch's list does. It SHALL print the number of covered and uncovered requirements per capability.
+
+#### Scenario: A gap gets a test
+
+- **WHEN** a test is added that declares a requirement the gap list still lists
+- **THEN** the checker fails until the entry is removed
+
+#### Scenario: A new requirement is listed instead of tested
+
+- **WHEN** a pull request adds a requirement and lists it in the gap list rather than adding a test
+- **THEN** the checker fails, naming the capability and the requirement
+
+#### Scenario: A removed requirement stays listed
+
+- **WHEN** the gap list names a requirement that no specification has
+- **THEN** the checker fails and names the entry
+
+### Requirement: CI reports its critical path
+
+Every pull-request and `main` CI run SHALL end with a report job that runs after every other job, whatever their results. It SHALL compute the run's queue-excluded execution critical path from the jobs' start and completion times and the workflow's job dependencies, print that path, its jobs and their durations, and compare it with 300 seconds. A path of 300 seconds or more SHALL produce a warning, not a failure.
+
+#### Scenario: A run within budget
+
+- **WHEN** every job has finished and the longest dependency chain's summed execution time is 260 seconds
+- **THEN** the report prints that chain and says it is within the 300-second budget
+
+#### Scenario: A run over budget
+
+- **WHEN** the longest chain's summed execution time is 340 seconds
+- **THEN** the report warns, names the chain and its slowest job, and the run's result is unchanged

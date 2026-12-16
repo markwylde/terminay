@@ -49,6 +49,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		}, secret);
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('a page script cannot read the clipboard without a paste', async ({
 		mainWindow,
 	}) => {
@@ -74,6 +75,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		expect(reads.upload).toMatch(/^refused: /);
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('the paste shortcut still pastes, once', async ({
 		electronApp,
 		mainWindow,
@@ -92,6 +94,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		await mainWindow.keyboard.press('Control+C');
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('Shift+Insert still pastes', async ({ electronApp, mainWindow }) => {
 		test.skip(
 			process.platform === 'darwin',
@@ -108,6 +111,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		await mainWindow.keyboard.press('Control+C');
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('the Edit menu Paste still pastes', async ({
 		electronApp,
 		mainWindow,
@@ -123,6 +127,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		await mainWindow.keyboard.press('Control+C');
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('a paste key the platform does not paste with grants nothing', async ({
 		electronApp,
 		mainWindow,
@@ -133,6 +138,7 @@ test.describe('Desktop clipboard reads need a paste gesture', () => {
 		expect(await pageReadsClipboard(mainWindow)).toMatch(/^refused: /);
 	});
 
+	// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
 	test('Paste from the terminal context menu still pastes', async ({
 		electronApp,
 		mainWindow,

@@ -166,6 +166,7 @@ test("a mutation retried from another window of the same device is the same muta
   assert.equal(confirms, 1);
 });
 
+// @covers extension-platform: Session source state in Extensions
 test("an enabled extension's session sources carry what the server is doing with them", async () => {
   const extensionId = "com.terminay.builtin-agents";
   const id = `${extensionId}/agents`;
@@ -190,6 +191,7 @@ test("an enabled extension's session sources carry what the server is doing with
   assert.equal((await read()).status, undefined);
 });
 
+// @covers extension-platform: Session source state in Extensions
 test("a source changing state tells every client its extensions list changed", () => {
   let changed;
   let status = { state: "starting", pending: [], failed: [] };

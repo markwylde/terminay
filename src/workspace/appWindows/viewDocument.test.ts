@@ -224,6 +224,7 @@ test('a previewed project file gets the policy first, its own link handling, and
 	assert.ok(built.html.endsWith('<body>hi</body></html>'));
 });
 
+// @covers bot-banner: The banner page has no network
 test('a banner may reach nothing, as a previewed file may not', () => {
 	const policy = viewContentSecurityPolicy({ kind: 'banner' });
 	assert.equal(policy, viewContentSecurityPolicy({ kind: 'file' }));
@@ -236,6 +237,11 @@ test('a banner may reach nothing, as a previewed file may not', () => {
 	assert.equal(viewAllowAttribute({ kind: 'banner' }, { camera: {} }), '');
 });
 
+// @covers bot-banner: The banner page runs in the app-view sandbox
+// @covers bot-banner: The banner page has no network
+// @covers bot-banner: The banner page talks only through its script interface
+// @covers bot-banner: Every banner page starts with Terminay's kit
+// @covers bot-banner: The banner's content height is measured from its body
 test('a banner gets the policy first, its bootstrap before its content, and no mirror loader', () => {
 	const built = buildViewDocument({
 		html: '<!doctype html><h1>Next train</h1><script>window.terminay.onData(() => {})</script>',
@@ -272,6 +278,8 @@ test('a banner gets the policy first, its bootstrap before its content, and no m
 	assert.ok(built.html.includes('if (!/^https?:\\/\\//i.test(raw)) return;'));
 });
 
+// @covers bot-banner: The banner page reads the bot's data
+// @covers bot-banner: The banner page talks only through its script interface
 test('the banner bootstrap runs: frozen data, onData with a frozen copy, act and openLink as requests', async () => {
 	const built = buildViewDocument({ html: '<p>x</p>', source: { kind: 'banner' }, data: { n: 1 } });
 	const script = /<script>(\{const terminayData=[\s\S]*?)<\/script>/u.exec(built.html)?.[1];
@@ -333,4 +341,21 @@ test('the banner bootstrap runs: frozen data, onData with a frozen copy, act and
 	assert.deepEqual(link?.params, { url: 'https://example.com/' });
 	deliver(parent, { jsonrpc: '2.0', id: link?.id, result: {} });
 	assert.deepEqual(await opened, {});
+});
+
+// @covers bot-banner: The banner page is painted as part of its card
+test('the banner kit paints the page in the card colour and pads it to the strip edge', async () => {
+	const { readFileSync } = await import('node:fs');
+	const css = readFileSync(new URL('../bots/bots.css', import.meta.url), 'utf8');
+	const rule = (selector: string): string =>
+		new RegExp(`^${selector.replace('.', '\\.')} \\{([^}]*)\\}`, 'mu').exec(css)?.[1] ?? '';
+	// The card and the page behind the frame are one colour.
+	assert.match(rule('.bots-banner'), /background: var\(--tds-row\);/u);
+	assert.match(rule('.bots-banner__frame'), /background: transparent;/u);
+	assert.ok(BOT_BANNER_KIT_CSS.includes(':where(html){background:var(--tds-row)}'), 'the page is painted in the card colour');
+	// The page's body is padded to the edge the strip uses.
+	const stripInline = /padding: \S+ (var\(--tds-g\));/u.exec(rule('.bots-banner__strip'))?.[1];
+	assert.equal(stripInline, 'var(--tds-g)');
+	assert.match(BOT_BANNER_KIT_CSS, /:where\(body\)\{[^}]*padding:\S+ var\(--tds-g\)/u);
+	assert.match(BOT_BANNER_KIT_CSS, /--tds-row:#1f2227/u);
 });

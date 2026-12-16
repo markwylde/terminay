@@ -196,6 +196,7 @@ function withSource(extra, rest = {}) {
 	};
 }
 
+// @covers extension-platform: Session source state in Extensions
 test('an installed extension is On only while its sources are live', () => {
 	for (const [extra, rest, expected] of [
 		[{}, {}, { status: 'On', tone: 'ok' }],
@@ -209,6 +210,7 @@ test('an installed extension is On only while its sources are live', () => {
 		assert.deepEqual(extensionListStatus(withSource(extra, rest)), expected);
 });
 
+// @covers extension-platform: Session source state in Extensions
 test('a live source names only the harnesses that are not live', () => {
 	const rowOf = (html, id) =>
 		html

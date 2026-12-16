@@ -152,6 +152,7 @@ function productStylesheets() {
 	return walk(src);
 }
 
+// @covers design-system: The rules forbid carets and checks enforce it
 test('no panel a button opens draws a caret pointing back at it (rule 27)', () => {
 	const found = [];
 	for (const [path, css] of productStylesheets()) {

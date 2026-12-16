@@ -74,6 +74,7 @@ WantedBy=multi-user.target
 	);
 });
 
+// @covers daemon-cli: Service restarts and upgrades keep terminal sessions
 test('stopping the unit signals the server only, so held terminals keep running', () => {
 	for (const scope of ['system', 'user']) {
 		const unit = renderUnit({
@@ -89,6 +90,7 @@ test('stopping the unit signals the server only, so held terminals keep running'
 	}
 });
 
+// @covers daemon-cli: Service restarts and upgrades keep terminal sessions
 test('an older unit gains the kill mode once, and a kill mode already chosen stands', () => {
 	const older = renderUnit({
 		sharedTmpSafe: true,
@@ -377,6 +379,7 @@ test('an install without the renderer directory would serve a placeholder', asyn
 	);
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('the upgrade helper is a path unit that starts one fixed, root-owned command', () => {
 	const layout = installLayout('system');
 	assert.equal(
@@ -414,6 +417,7 @@ StandardError=journal
 	);
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('the helper service takes nothing from the request: no reference, no flag, no file', () => {
 	const layout = installLayout('system');
 	const service = renderUpgradeServiceUnit(layout);
@@ -460,6 +464,7 @@ test('the request file is outside the data root and outside what root executes',
 	);
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('a user-scope install has no upgrade helper', () => {
 	const layout = installLayout('user', '/home/ada');
 	assert.equal(layout.upgradeHelper, undefined);
@@ -467,6 +472,7 @@ test('a user-scope install has no upgrade helper', () => {
 	assert.throws(() => renderUpgradeServiceUnit(layout), /system-scope/u);
 });
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('a release that may share /tmp runs without PrivateTmp, and an older one keeps it', () => {
 	for (const scope of ['system', 'user']) {
 		const base = {
@@ -487,6 +493,7 @@ test('a release that may share /tmp runs without PrivateTmp, and an older one ke
 	}
 });
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('a unit is changed only when its PrivateTmp does not match the release', () => {
 	const base = {
 		layout: installLayout('system'),

@@ -204,6 +204,7 @@ test("example package tests pass against the published SDK", async (t) => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+// @covers extension-platform: Session source readiness
 test("readiness replaces the last report, is bounded to declared harnesses, and is never required", async () => {
   const declared = manifest.contributes.agentSessionSources.find(({ id }) => id === sourceId).harnesses.map(({ id }) => id);
   const [first] = declared;
@@ -287,6 +288,7 @@ test("the harness replays terminal program status to a late subscription by the 
   await harness.dispose();
 });
 
+// @covers extension-platform: Session source readiness
 test("readiness reports and publications keep the order the source made them in", async () => {
   const seen = [];
   let publisher;
@@ -303,6 +305,7 @@ test("readiness reports and publications keep the order the source made them in"
   await harness.dispose();
 });
 
+// @covers extension-platform: Session source readiness
 test("readiness ignores declared harnesses switched off, including reports in flight", async () => {
   let publisher;
   const declared = manifest.contributes.agentSessionSources.find(({ id }) => id === sourceId).harnesses.map(({ id }) => id);

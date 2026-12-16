@@ -264,6 +264,7 @@ test('config, list and exact keys withhold every secret field', async (t) => {
 });
 
 // @covers bot-inspection: Inspection returns no secret fields
+// @covers bot-triggers: Runtime trigger tools explain the gate
 test('triggers withhold commands, URLs, headers and paths and redact the prompt', async (t) => {
 	const r = setup(t);
 	const me = r.run(r.reader.id);

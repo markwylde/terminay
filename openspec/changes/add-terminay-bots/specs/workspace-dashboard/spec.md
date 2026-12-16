@@ -48,6 +48,28 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 - **WHEN** a user brings a recording's replay tab to the front
 - **THEN** the sidebar shows Recordings as current
 
+#### Scenario: Workflows sits between Automations and Recordings
+
+- **WHEN** a user selects Home
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and Recordings in that order
+
+#### Scenario: Forge sections follow forge sources
+
+- **WHEN** the Gitea extension is enabled with a forge source serving pull
+  requests and issues
+- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+
+#### Scenario: No forge source
+
+- **WHEN** no enabled extension contributes a forge source
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and
+  Recordings and nothing after them
+
+#### Scenario: Review count
+
+- **WHEN** two open pull requests request the user's review
+- **THEN** Pull Requests carries the count 2
+
 ### Requirement: Home with no tabs open
 
 When every Home tab is closed, Home SHALL show an empty state that names the five sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available.
@@ -61,3 +83,8 @@ When every Home tab is closed, Home SHALL show an empty state that names the fiv
 
 - **WHEN** a user activates Automations in the empty state
 - **THEN** the Automations tab opens in front
+
+#### Scenario: Home with no tabs in a wide window
+
+- **WHEN** a user closes every Home tab in a window 1440px wide with the Home sidebar shown
+- **THEN** the sections are rows in one column centred in Home's pane, at most 640px wide

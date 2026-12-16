@@ -69,6 +69,7 @@ async function createProject(facade, projectId) {
 	});
 }
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test('a write the data root refuses is named to the client', {
 	timeout: 90000,
 	// Permissions do not refuse root, and Windows ignores the mode.

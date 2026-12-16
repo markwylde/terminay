@@ -1200,7 +1200,7 @@ Desktop SHALL continue observing WebRTC peer, ICE, and required data-channel sta
 
 ### Requirement: Configured hosted endpoints
 
-Hosted access SHALL use an **App Server** (manager origin, default `https://app.terminay.com`) and a **Session Server** (origin template with `<session>` once in its leftmost label, default `https://<session>.terminay.com`). A session origin SHALL be the template filled with the session id, and an id SHALL be recovered only by matching the template. No component SHALL derive one endpoint from the other or assume `app.` or `terminay.com`.
+Hosted access SHALL use an **App server** (manager origin, default `https://app.terminay.com`) and a **Session server** (origin template with `<session>` once in its leftmost label, default `https://<session>.terminay.com`). A session origin SHALL be the template filled with the session id, and an id SHALL be recovered only by matching the template. No component SHALL derive one endpoint from the other or assume `app.` or `terminay.com`.
 
 #### Scenario: Production defaults
 
@@ -1209,7 +1209,7 @@ Hosted access SHALL use an **App Server** (manager origin, default `https://app.
 
 #### Scenario: Preview endpoints
 
-- **WHEN** the App Server is `https://app-pr123.dev.terminay.com` and the Session Server is `https://<session>-pr123.dev.terminay.com`
+- **WHEN** the App server is `https://app-pr123.dev.terminay.com` and the Session server is `https://<session>-pr123.dev.terminay.com`
 - **THEN** the hosted pairing link is on `https://app-pr123.dev.terminay.com`
 - **AND** the stable session origin is `https://<session-id>-pr123.dev.terminay.com`
 - **AND** a client parsing that link with the same endpoints recovers the same session id
@@ -1235,11 +1235,11 @@ Every session SHALL run at its own origin, because a Terminay Server is untruste
 
 ### Requirement: Desktop presents the hosted endpoints
 
-Desktop **Settings › Remote Access** SHALL present **App Server** and **Session Server** as two fields that default to the production values and SHALL show the validation message when a value is rejected. The embedded server SHALL use the saved pair for every hosted pairing link and session origin it advertises.
+Desktop **Settings › Remote access** SHALL present **App server** and **Session server** as two fields that default to the production values and SHALL show the validation message when a value is rejected. The embedded server SHALL use the saved pair for every hosted pairing link and session origin it advertises.
 
 #### Scenario: Developer points Desktop at a preview
 
-- **WHEN** a developer sets App Server `https://app-pr123.dev.terminay.com` and Session Server `https://<session>-pr123.dev.terminay.com` and creates a pairing link
+- **WHEN** a developer sets App server `https://app-pr123.dev.terminay.com` and Session server `https://<session>-pr123.dev.terminay.com` and creates a pairing link
 - **THEN** the link opens the preview manager, which frames the session at `https://<session-id>-pr123.dev.terminay.com`
 
 #### Scenario: Invalid value in Settings

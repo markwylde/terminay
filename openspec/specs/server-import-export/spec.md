@@ -16,13 +16,13 @@ command.
 
 #### Scenario: Opening from the application menu
 
-- **WHEN** a Desktop user chooses Terminay, **Import & Export…**
-- **THEN** the Settings window opens or is focused with the Import & Export category selected
+- **WHEN** a Desktop user chooses Terminay, **Import & export**
+- **THEN** the Settings window opens or is focused with the Import & export category selected
 
 #### Scenario: Browser host
 
 - **WHEN** Settings renders on a browser host
-- **THEN** it has no Import & Export category and the Command Bar offers no Import & Export command
+- **THEN** it has no Import & export category and the Command bar offers no Import & export command
 
 ### Requirement: Sync matrix of items across attached servers
 

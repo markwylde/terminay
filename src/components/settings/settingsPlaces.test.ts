@@ -119,6 +119,7 @@ test('categories of this Mac on Desktop', () => {
 	]);
 });
 
+// @covers terminay-bots: Container engine in Settings
 test('categories of this device in a browser', () => {
 	assert.deepEqual(groupedIds('device', false), [
 		['General', ['appearance', 'theme', 'keyboard', 'accessibility', 'ai']],
@@ -127,6 +128,7 @@ test('categories of this device in a browser', () => {
 	]);
 });
 
+// @covers terminay-bots: Container engine in Settings
 test('categories of a server, on any host', () => {
 	const expected = [
 		['General', ['files', 'ai']],

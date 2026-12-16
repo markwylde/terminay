@@ -173,6 +173,7 @@ test('a malformed status is refused', () => {
 		);
 });
 
+// @covers server-upgrade: Any paired device may start an upgrade, and names nothing but the mode
 test('a start request names a mode and nothing else', () => {
 	assert.deepEqual(parseServerUpgradeStartRequest({ mode: 'in-place' }), {
 		mode: 'in-place',
@@ -219,6 +220,7 @@ test('a start request names a mode and nothing else', () => {
 		);
 });
 
+// @covers server-upgrade: Status names the channel's latest release
 test("a status may name the channel's latest release, whichever way it orders", () => {
 	const base = {
 		version: '5.3.0-main.40.nightly',
@@ -267,6 +269,7 @@ const attempt = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers server-upgrade: Attempts are published on their own surface
 test('an attempt is accepted exactly as a server publishes it', () => {
 	assert.deepEqual(parseServerUpgradeAttemptState({ attempt: null }), {
 		attempt: null,
@@ -347,6 +350,7 @@ test('a malformed attempt is refused', () => {
 	}
 });
 
+// @covers server-upgrade: Attempts are published on their own surface
 test('a released client reads every status a server with attempts publishes', () => {
 	// The status keeps its shape: attempts travel on their own surface, so a
 	// client that predates them never meets a field it would refuse.

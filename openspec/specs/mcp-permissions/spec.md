@@ -26,42 +26,42 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 #### Scenario: Running a command
 
 - **WHEN** an agent calls `run_command`
-- **THEN** the server evaluates it under Full Terminal Management
+- **THEN** the server evaluates it under Full terminal management
 
 #### Scenario: Running an automation now
 
 - **WHEN** an agent calls `run_automation`
-- **THEN** the server evaluates it under Full Automation Management
+- **THEN** the server evaluates it under Full automation management
 
 #### Scenario: Capability discovery
 
-- **WHEN** every permission group is set to Never Allow and an agent calls `get_mcp_capabilities`
+- **WHEN** every permission group is set to Never allow and an agent calls `get_mcp_capabilities`
 - **THEN** the call succeeds
 
 #### Scenario: Showing a window
 
 - **WHEN** an agent calls `show_window`
-- **THEN** the server evaluates it under App Windows
+- **THEN** the server evaluates it under App windows
 
 #### Scenario: Calling a connected server's tool
 
 - **WHEN** an agent calls `diagrams__draw`
-- **THEN** the server evaluates it under Connected Server Tools
+- **THEN** the server evaluates it under Connected server tools
 
 #### Scenario: Windows denied, tools allowed
 
-- **WHEN** App Windows is Never Allow, Connected Server Tools is Always Allow, and an agent calls a connected tool that declares a UI
+- **WHEN** App windows is Never allow, Connected server tools is Always allow, and an agent calls a connected tool that declares a UI
 - **THEN** the tool runs and returns its result, and no window opens
 
 #### Scenario: Reading the layout
 
 - **WHEN** an agent calls `get_layout`
-- **THEN** the server evaluates it under Read Terminals
+- **THEN** the server evaluates it under Read terminals
 
 #### Scenario: Arranging tabs
 
 - **WHEN** an agent calls `arrange_tabs`
-- **THEN** the server evaluates it under Full Terminal Management
+- **THEN** the server evaluates it under Full terminal management
 
 #### Scenario: Sending a notification
 
@@ -75,47 +75,47 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 
 #### Scenario: Out-of-reach call never asks
 
-- **WHEN** Change Settings is Ask Permission and an agent in a project terminal calls `update_settings`
+- **WHEN** Change settings is Ask permission and an agent in a project terminal calls `update_settings`
 - **THEN** the call fails with `out_of_scope` and no approval prompt appears
 
 #### Scenario: Reading a workflow
 
 - **WHEN** an agent calls `get_workflow`
-- **THEN** the server evaluates it under Read Terminals
+- **THEN** the server evaluates it under Read terminals
 
 #### Scenario: Reporting a workflow step
 
 - **WHEN** an agent calls `update_workflow_step`
-- **THEN** the server evaluates it under Full Terminal Management
+- **THEN** the server evaluates it under Full terminal management
 
 #### Scenario: Reading a workflow template
 
 - **WHEN** an agent calls `get_workflow_template`
-- **THEN** the server evaluates it under Read Terminals
+- **THEN** the server evaluates it under Read terminals
 
 #### Scenario: Saving a workflow template
 
 - **WHEN** an agent calls `create_workflow_template`
-- **THEN** the server evaluates it under Workflow Templates
+- **THEN** the server evaluates it under Workflow templates
 
 #### Scenario: Starting a workflow from a template
 
 - **WHEN** an agent calls `create_workflow` with a `template_id`
-- **THEN** the server evaluates it under Full Terminal Management only
+- **THEN** the server evaluates it under Full terminal management only
 
 #### Scenario: Titling a workflow
 
 - **WHEN** an agent calls `set_workflow_title`
-- **THEN** the server evaluates it under Full Terminal Management
+- **THEN** the server evaluates it under Full terminal management
 
 ### Requirement: MCP permission policy settings
 
-Settings > AI > Terminay MCP SHALL list the eleven permission groups and the Window Messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask Permission**, **Always Allow**, or **Never Allow**. The defaults SHALL be Ask Permission for Full Automation Management, Workflow Templates, and Change Settings, and Always Allow for every other group and for Window Messages. The policies SHALL be server-owned settings of the server that owns the MCP endpoint. They SHALL be the same for every project, terminal and chat on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients. They SHALL be changeable only from Settings, never through MCP.
+Settings > AI > Terminay MCP SHALL list the eleven permission groups and the Window messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask permission**, **Always allow**, or **Never allow**. The defaults SHALL be Ask permission for Full automation management, Workflow templates, and Change settings, and Always allow for every other group and for Window messages. The policies SHALL be server-owned settings of the server that owns the MCP endpoint. They SHALL be the same for every project, terminal and chat on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients. They SHALL be changeable only from Settings, never through MCP.
 
 #### Scenario: Fresh settings
 
 - **WHEN** a server starts with no stored MCP permission settings
-- **THEN** both terminal groups, Read Automations, Projects & Windows, Read Settings, App Windows, Notifications, Connected Server Tools, and Window Messages are Always Allow, and Full Automation Management, Workflow Templates, and Change Settings are Ask Permission
+- **THEN** both terminal groups, Read automations, Projects & windows, Read settings, App windows, Notifications, Connected server tools, and Window messages are Always allow, and Full automation management, Workflow templates, and Change settings are Ask permission
 
 #### Scenario: Changed from a browser client
 
@@ -134,7 +134,7 @@ Settings > AI > Terminay MCP SHALL list the eleven permission groups and the Win
 
 #### Scenario: Notifications set to Never Allow
 
-- **WHEN** a user sets Notifications to Never Allow and an agent calls `send_notification`
+- **WHEN** a user sets Notifications to Never allow and an agent calls `send_notification`
 - **THEN** the call is refused and no notification is added
 
 #### Scenario: Changing a setting asks by default
@@ -324,7 +324,7 @@ Every ending other than a decision SHALL refuse the operation without side effec
 
 ### Requirement: Window Messages policy
 
-A message that an app window sends for the conversation SHALL be evaluated on the server under a **Window Messages** policy before anything is written to the terminal. The policy SHALL be Ask Permission, Always Allow, or Never Allow, SHALL default to Always Allow, and SHALL be a server-owned setting listed with the MCP permission groups. Under Ask Permission the request SHALL create a pending approval shown inline in the owning terminal's pane, stating the window's title and the complete text to be typed, with Allow one time, Allow this session, and Decline; a session grant SHALL cover later messages from windows of that terminal. Under Never Allow the view SHALL receive a refusal and nothing SHALL be written.
+A message that an app window sends for the conversation SHALL be evaluated on the server under a **Window messages** policy before anything is written to the terminal. The policy SHALL be Ask permission, Always allow, or Never allow, SHALL default to Always allow, and SHALL be a server-owned setting listed with the MCP permission groups. Under Ask permission the request SHALL create a pending approval shown inline in the owning terminal's pane, stating the window's title and the complete text to be typed, with Allow one time, Allow this session, and Decline; a session grant SHALL cover later messages from windows of that terminal. Under Never allow the view SHALL receive a refusal and nothing SHALL be written.
 
 #### Scenario: Default
 
@@ -333,7 +333,7 @@ A message that an app window sends for the conversation SHALL be evaluated on th
 
 #### Scenario: Ask Permission
 
-- **WHEN** Window Messages is Ask Permission and the window "Deploy configurator" in Terminal 1 sends "Deploy api to eu-west-1"
+- **WHEN** Window messages is Ask permission and the window "Deploy configurator" in Terminal 1 sends "Deploy api to eu-west-1"
 - **THEN** Terminal 1's pane shows a prompt naming the window and the full text, and nothing is typed until the user allows it
 
 #### Scenario: Never Allow

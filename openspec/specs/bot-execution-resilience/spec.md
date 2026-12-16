@@ -206,5 +206,15 @@ A `needs-human` report for a trigger that has no blocker SHALL record one, with 
 
 #### Scenario: Chat execution needs a human
 
-- **WHEN** a chat execution reports `needs-human` without naming a trigger
-- **THEN** one bot message with the reason and action is posted and no trigger changes
+- **WHEN** a chat execution started by top-level message M reports `needs-human` without naming a trigger
+- **THEN** one bot message with the reason and action is posted in M's thread and no trigger changes
+
+#### Scenario: Check-in needs a human
+
+- **WHEN** a check-in for an execution started by top-level message M reports `needs-human` without naming a trigger
+- **THEN** the bot message is posted in M's thread
+
+#### Scenario: Request thread deleted before the post
+
+- **WHEN** the request message is deleted while a `needs-human` post for its thread is being made
+- **THEN** the message is posted top-level instead and the report succeeds

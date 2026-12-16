@@ -33,6 +33,12 @@ Reloading a native window SHALL preserve the exact server it is bound to. Deskto
 - **WHEN** a window showing a remote server is reloaded
 - **THEN** that profile reconnects with its OS-protected credential and a fresh channel is transferred to the new document
 
+#### Scenario: A frame loading inside a remote window keeps its channel
+
+- **WHEN** an app window's view loads inside a window attached to a remote server
+- **THEN** the window keeps its channel and its session stays connected
+- **AND** switching away and back, reloading, or relaunching Desktop reconnects to a working session
+
 ### Requirement: Connection failure behaviour
 
 A failed connection SHALL be a state of the whole window: the window stays bound to its server and presents that server's connection state in place of a usable workspace. Offline, reconnecting, unauthenticated, and incompatible states SHALL each be shown, SHALL preserve the profile and device identity, and SHALL offer Retry through that server's session origin reconnect operation. Connection errors SHALL remain visible and terminal input SHALL remain disabled until the new client, subscriptions, workspace, and mounted terminal attachments have hydrated successfully. While a Desktop window's server is unavailable, the window SHALL still offer switching to every other remembered server: from the connection menu while the workspace is shown, and from the connection state itself once that state replaces the workspace. A server whose workspace format this Terminay cannot read SHALL be presented as incompatible, naming the side to update, and SHALL NOT be retried automatically. Missing or revoked device identity SHALL request a fresh pairing URL for that server. If the host shell cannot safely load the workspace bundle, it SHALL show a typed diagnostic and leave the window unopened.

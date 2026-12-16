@@ -93,6 +93,9 @@ const notices = (s, botId, threadId) =>
 		.items.filter((m) => m.activity !== undefined)
 		.map((m) => s.service.messages.get(botId, m.id).text);
 
+// @covers bot-mentions: Mentions in a user's post
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+// @covers bot-mentions: What a mentioned bot is told
 test('the host runs first, then the mentioned bot answers in the same thread', async (t) => {
 	const s = await setup(t);
 	const { message, sessionId } = await post(
@@ -128,6 +131,8 @@ test('the host runs first, then the mentioned bot answers in the same thread', a
 	assert.match(text, /chat_post with botId=mention\.host\.id/);
 });
 
+// @covers bot-mentions: What the host is told
+// @covers bot-mentions: Releasing a hand-over early
 test('while the host runs, its briefing and the message say who is waiting', async (t) => {
 	const s = await setup(t);
 	const { message, sessionId } = await post(
@@ -175,6 +180,7 @@ test('while the host runs, its briefing and the message say who is waiting', asy
 	await s.service.stop(s.host.id, sessionId);
 });
 
+// @covers bot-mentions: Cancelling a hand-over
 test('stopping the host asks no one and says so in the thread', async (t) => {
 	const s = await setup(t);
 	const { message, sessionId } = await post(s, s.host.id, '@Terminay hold');
@@ -196,6 +202,7 @@ test('stopping the host asks no one and says so in the thread', async (t) => {
 	assert.equal(root.thread?.replyCount ?? 0, 0, 'a notice is not a reply');
 });
 
+// @covers bot-mentions: A bot that cannot be reached
 test('a disabled bot is noticed and the next mentioned bot is asked', async (t) => {
 	const s = await setup(t);
 	await s.service.save({ ...s.guest, enabled: false });
@@ -208,6 +215,10 @@ test('a disabled bot is noticed and the next mentioned bot is asked', async (t) 
 	assert.equal(s.mentionRuns(s.guest.id).length, 0);
 });
 
+// @covers bot-mentions: A mention grants one thread for one execution
+// @covers bot-mentions: A bot's post in another channel names its author
+// @covers bot-mentions: The mentioned bot's own channel records the reply
+// @covers bot-message-log: Posting in another bot's channel
 test('a mention grants reading and replying in that one thread only', async (t) => {
 	const s = await setup(t);
 	const first = await post(s, s.host.id, 'the nightly job broke');
@@ -298,6 +309,7 @@ test('a mention grants reading and replying in that one thread only', async (t) 
 	await s.service.stop(s.guest.id, guestRun);
 });
 
+// @covers bot-message-log: Posting in another bot's channel
 test('Other bots decides reading and posting outside a mention, and a refusal reveals nothing', async (t) => {
 	const s = await setup(t);
 	const { sessionId: run } = await s.service.send(
@@ -340,6 +352,7 @@ test('Other bots decides reading and posting outside a mention, and a refusal re
 	await s.service.stop(s.other.id, run);
 });
 
+// @covers bot-mentions: Mentions in a user's post
 test("a bot's own post that names another bot mentions no one", async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(s.host.id, 'hold');
@@ -358,6 +371,8 @@ test("a bot's own post that names another bot mentions no one", async (t) => {
 	assert.equal(s.mentionRuns(s.guest.id).length, 0);
 });
 
+// @covers bot-mentions: Editing a message with mentions
+// @covers bot-mentions: Cancelling a hand-over
 test('edits change who is asked; deleting the message asks no one', async (t) => {
 	const s = await setup(t);
 	const { message, sessionId } = await post(s, s.host.id, '@Terminay hold');
@@ -385,6 +400,7 @@ test('edits change who is asked; deleting the message asks no one', async (t) =>
 	assert.equal(s.mentionRuns(s.other.id).length, 0);
 });
 
+// @covers bot-mentions: Releasing a hand-over early
 test('a check-in may release the execution it watches, and nothing else', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await post(s, s.host.id, '@Terminay hold');
@@ -416,6 +432,7 @@ test('a check-in may release the execution it watches, and nothing else', async 
 		await s.service.stop(s.host.id, id);
 });
 
+// @covers bot-mentions: A mention grants one thread for one execution
 test("a mention's grant ends when its thread is deleted", async (t) => {
 	const s = await setup(t);
 	const first = await post(s, s.host.id, 'question');
@@ -454,6 +471,7 @@ test("a mention's grant ends when its thread is deleted", async (t) => {
 	await s.service.stop(s.guest.id, guestRun);
 });
 
+// @covers bot-mentions: A mention grants one thread for one execution
 test("an ended mention execution can no longer post in the host's thread", async (t) => {
 	const s = await setup(t);
 	const first = await post(s, s.host.id, 'question');
@@ -488,6 +506,8 @@ test("an ended mention execution can no longer post in the host's thread", async
 	);
 });
 
+// @covers bot-mentions: A bot's post in another channel names its author
+// @covers bot-message-log: Other bots' posts in a briefing
 test("the host's briefing names a guest's reply and marks it untrusted", async (t) => {
 	const s = await setup(t);
 	const first = await post(s, s.host.id, 'question');

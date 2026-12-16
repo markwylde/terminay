@@ -60,6 +60,7 @@ const trigger = {
 	fireTime: 1,
 };
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('a chat session that ends without posting gets one calm follow-up', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(s.bot.id, 'silent');
@@ -81,6 +82,7 @@ test('a chat session that ends without posting gets one calm follow-up', async (
 	assert.equal(s.posts(sessionId).length, 0);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('an agent that replies to the follow-up posts once and the session completes', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(s.bot.id, 'silent-reply');
@@ -111,6 +113,7 @@ test("a turn's last words are recorded before the follow-up, not joined onto the
 	assert.equal(said(updates.slice(at + 1)), 'Still nothing to post.');
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up once the session has posted', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(s.bot.id, 'hello');
@@ -120,6 +123,7 @@ test('no follow-up once the session has posted', async (t) => {
 	assert.equal(s.followUps().length, 0);
 });
 
+// @covers bot-message-log: A chat execution that posted nothing is asked once
 test('no follow-up for a non-chat trigger that ends silently', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
@@ -133,6 +137,7 @@ test('no follow-up for a non-chat trigger that ends silently', async (t) => {
 	assert.equal(s.followUps().length, 0);
 });
 
+// @covers bot-message-log: Follow-ups post in the request's thread
 test('the follow-up says to reply in the thread of the message being answered (#817)', () => {
 	assert.match(BOT_CHAT_FOLLOW_UP, /^Just checking:/);
 	assert.match(BOT_CHAT_FOLLOW_UP, /post it with chat_post now, in the thread of the message you're answering/);

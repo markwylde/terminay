@@ -82,6 +82,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 - **WHEN** a package declares a bot agent contribution
 - **THEN** it is a supported contribution kind and validation accepts it
 
+#### Scenario: Forge source contribution
+
+- **WHEN** a package declares a forge source contribution
+- **THEN** it is a supported contribution kind and validation accepts it
+
 ### Requirement: Contribution arrays
 
 `contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
@@ -125,4 +130,9 @@ The public API SHALL support session sources, MCP install targets, language serv
 #### Scenario: Bot-agent-only package
 
 - **WHEN** a package contributes one or more bot agents and nothing else
+- **THEN** it passes contribution validation
+
+#### Scenario: Forge-source-only package
+
+- **WHEN** a package contributes one or more forge sources and nothing else
 - **THEN** it passes contribution validation

@@ -76,6 +76,11 @@ Every terminal path SHALL revoke tools and confirm supervised process cleanup be
 - **WHEN** the server restarts during a native execution
 - **THEN** its session's processes are cleaned up, pending permissions are cancelled, and the record becomes interrupted without resuming the CLI
 
+#### Scenario: Agent is ended after saying it is done
+
+- **WHEN** an agent whose done answer was accepted does not exit and its process group is ended
+- **THEN** the execution is completed, subject to the usual cleanup rules
+
 ### Requirement: Remember executions are launched without tools
 
 A remember execution (see terminay-bots, Remembering rules) SHALL run as a native CLI execution of the bot's own agent and sign-in, inside the bot's container as `bot` in `/home/bot`, under the same session supervisor, redaction, process cleanup and credential rules as any other execution. It SHALL differ from a work execution in these ways:
@@ -189,3 +194,22 @@ A work execution SHALL set the bot's approval mode on the command line, so a def
 
 - **WHEN** a bot in Ask me mode has `"allow": ["Bash(git status)"]` in its settings and runs `git status`
 - **THEN** the command runs without a pending permission record
+
+### Requirement: Claude Code work executions offer the Artifact tool by default
+
+A Claude Code work execution SHALL start with `CLAUDE_CODE_ARTIFACT=1` in its environment, so Claude Code offers its Artifact tool in the non-interactive launch. The value SHALL be a default under the bot's own configuration, never one of Terminay's pinned launch settings. A remember execution SHALL NOT receive it.
+
+#### Scenario: A bot is asked to make an artifact
+
+- **WHEN** a Claude Code bot signed in to an account that supports artifacts starts a work execution
+- **THEN** the execution's tools include Claude Code's Artifact tool
+
+#### Scenario: The bot's settings turn artifacts off
+
+- **WHEN** the bot's `~/.claude/settings.json` sets `env.CLAUDE_CODE_ARTIFACT` to `0`
+- **THEN** the bot's setting holds, because Terminay's `--settings` does not pin the variable
+
+#### Scenario: Remember and Codex launches
+
+- **WHEN** a remember execution, or a Codex execution, starts
+- **THEN** its environment has no `CLAUDE_CODE_ARTIFACT`

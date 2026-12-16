@@ -133,3 +133,8 @@ The advertised address SHALL be a literal IPv4 or IPv6 address and a port, never
 
 - **WHEN** the advertised address is not a literal address and port, or its port cannot be bound
 - **THEN** the server refuses to start and names the advertised address in the failure
+
+#### Scenario: An unspecified or malformed IPv6 advertised address fails at startup
+
+- **WHEN** the advertised address is `[::]:51000`, `0.0.0.0:51000`, or a bracketed string that is not an IPv6 address such as `[1:2:3:4:5:6:7:8:9]:51000`
+- **THEN** the server refuses to start and names the advertised address in the failure

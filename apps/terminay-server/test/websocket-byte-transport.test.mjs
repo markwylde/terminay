@@ -84,6 +84,7 @@ class FakeSocket extends EventEmitter {
 	}
 }
 
+// @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
 test('server WebSocket transport closes the socket when the close reason is longer than 123 UTF-8 bytes', async (t) => {
 	const { WebSocket, WebSocketServer } = await import('ws');
 	const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });

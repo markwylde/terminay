@@ -18,6 +18,7 @@ function unsettled({ signal = busy } = {}) {
 	return reducer;
 }
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('a quiet foreground process is unknown while observation is unsettled', () => {
 	const snapshot = unsettled().get(S);
 	assert.equal(snapshot.status, 'idle');
@@ -26,6 +27,7 @@ test('a quiet foreground process is unknown while observation is unsettled', () 
 	assert.equal(snapshot.acknowledged, true);
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('a quiet executing command is unknown while unsettled', () => {
 	const reducer = unsettled({
 		signal: { kind: 'command', phase: 'executing' },
@@ -35,6 +37,7 @@ test('a quiet executing command is unknown while unsettled', () => {
 	assert.equal(reducer.get(S).acknowledged, true);
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('output makes an unknown terminal working until the window passes', () => {
 	for (const signal of [busy, { kind: 'command', phase: 'executing' }]) {
 		const reducer = unsettled({ signal });
@@ -47,6 +50,7 @@ test('output makes an unknown terminal working until the window passes', () => {
 	}
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('progress makes it working, and typing echo and resize redraw do not', () => {
 	const reducer = unsettled();
 	reducer.applySignal(S, { kind: 'userInput' }, { now: 5_000 });
@@ -59,6 +63,7 @@ test('progress makes it working, and typing echo and resize redraw do not', () =
 	assert.equal(reducer.get(S).status, 'working');
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('a claimed session that prints after its command ended stays idle', () => {
 	const reducer = unsettled({ signal: { kind: 'command', phase: 'executing' } });
 	reducer.applySignal(S, { kind: 'command', phase: 'finished', exitCode: 0 }, { now: 5_000 });
@@ -68,6 +73,7 @@ test('a claimed session that prints after its command ended stays idle', () => {
 	assert.equal(reducer.get(S).acknowledged, false);
 });
 
+// @covers terminal-activity-signals: Unknown activity presentation
 test('attention stays visible on an unknown terminal', () => {
 	const reducer = unsettled();
 	reducer.applySignal(S, { kind: 'bell' }, { now: 5_000 });
@@ -76,6 +82,8 @@ test('attention stays visible on an unknown terminal', () => {
 	assert.equal(reducer.get(S).acknowledged, false);
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('settling with no agent restores working, and keeps acknowledgement', () => {
 	const reducer = unsettled();
 	const events = reducer.setObservationSettled(true, 9_000);
@@ -85,6 +93,7 @@ test('settling with no agent restores working, and keeps acknowledgement', () =>
 	assert.deepEqual(reducer.setObservationSettled(true, 9_001), []);
 });
 
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('an agent reported idle then settled is never working in between', () => {
 	const reducer = unsettled();
 	const seen = [];
@@ -100,6 +109,8 @@ test('an agent reported idle then settled is never working in between', () => {
 	assert.equal(reducer.get(S).acknowledged, true);
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('losing a working agent makes its terminal unknown, not finished', () => {
 	const reducer = createTerminalActivityReducer({ now: () => 0 });
 	reducer.applySignal(S, busy, { now: 1 });
@@ -125,6 +136,7 @@ test('losing a working agent makes its terminal unknown, not finished', () => {
 	assert.equal(reducer.get(S).status, 'working');
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('the shell returning to the foreground ends unknown', () => {
 	const reducer = unsettled();
 	reducer.applySignal(S, idleShell, { now: 5_000 });
@@ -132,6 +144,7 @@ test('the shell returning to the foreground ends unknown', () => {
 	assert.equal(reducer.get(S).uncertain, undefined);
 });
 
+// @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
 test('the service schedules the end of the output window by itself', () => {
 	let now = 0;
 	const timers = [];

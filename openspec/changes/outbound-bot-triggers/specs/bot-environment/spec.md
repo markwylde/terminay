@@ -40,3 +40,18 @@ A bot's environment SHALL be in one of these states: not created, building, star
 
 - **WHEN** a user stops an enabled bot container and its next check becomes due
 - **THEN** the check can start that container again, while Disable bot would have prevented that wake
+
+#### Scenario: Name held by leftover storage
+
+- **WHEN** a bot is not created and the engine refuses its container name without listing a container that has it, while holding leftover storage under that name
+- **THEN** that storage is removed by its identifier, the container is created, and the bot reaches running
+
+#### Scenario: Name refused with no leftover storage
+
+- **WHEN** the engine refuses the bot's container name and identifies no leftover storage under it
+- **THEN** nothing is removed, the start fails, and the bot reports a conflict with an existing container
+
+#### Scenario: Overview for a bot with no container
+
+- **WHEN** a user opens Environment › Overview for a bot that is not created
+- **THEN** the primary action reads Create environment, the Actions menu offers Create environment, and Restart and Recreate each say why they cannot run

@@ -6,12 +6,13 @@ import test from "node:test";
  * A change that touches only specifications or documentation must not wait on,
  * or fail on, the build, packaging, image and E2E jobs. Every such job is
  * gated on the `changes` job, so on a docs-only change it reports skipped
- * rather than missing; only the specification checks always run.
+ * rather than missing; only the specification checks and the every-change
+ * OpenSpec validation always run.
  */
 
 const ci = await readFile(new URL("../.gitea/workflows/ci.yml", import.meta.url), "utf8");
 const DOCS_ONLY_IF = "if: needs.changes.outputs.code == 'true'";
-const ALWAYS_RUN = new Set(["changes", "spec-checks"]);
+const ALWAYS_RUN = new Set(["changes", "spec-checks", "openspec-all"]);
 
 function jobs(workflow) {
   const section = workflow.slice(workflow.indexOf("\njobs:\n") + "\njobs:\n".length);
@@ -61,6 +62,26 @@ test("the specification checks run on every change", () => {
   assert.match(specChecks, /node --test --test-force-exit --test-timeout=120000/u);
   assert.doesNotMatch(specChecks, /npm ci|install-ci-dependencies|docker /u,
     "the specification checks need no install, build or Docker");
+});
+
+// @covers pull-request-ci: Every active change validates on every change
+test("every active OpenSpec change is validated on every change, within five minutes", () => {
+  const all = jobs(ci).get("openspec-all");
+  assert.ok(all, "CI must declare an openspec-all job");
+  assert.deepEqual(needsOf(all), [], "it waits on no other job");
+  assert.deepEqual(jobIfs(all), [], "it is never skipped, docs-only changes included");
+  assert.match(all, /^ {4}timeout-minutes: 5$/mu);
+  assert.match(all, /^ {6}TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5$/mu);
+  assert.doesNotMatch(all, /continue-on-error/u, "a failed validation fails the job");
+  const pinned = (body) => body.match(/@fission-ai\/openspec@(\d+\.\d+\.\d+)/u)?.[1];
+  assert.ok(pinned(all), "the OpenSpec CLI version is pinned");
+  assert.equal(pinned(all), pinned(jobs(ci).get("spec-checks")), "both jobs run the same OpenSpec CLI");
+  assert.match(all,
+    /node scripts\/run-ci-command\.mjs \d+ npx --yes --fetch-retries=3 [^\n]*@fission-ai\/openspec@\d+\.\d+\.\d+ validate --all --no-interactive$/mu);
+  const bound = Number(all.match(/run-ci-command\.mjs (\d+) /u)[1]);
+  assert.ok(bound < 5 * 60_000, "the command's own bound ends it before the job's limit");
+  assert.doesNotMatch(all, /npm ci|install-ci-dependencies|docker |fetch-depth: 0/u,
+    "the validation needs no install, build, Docker or history");
 });
 
 test("every job id is seen, whatever its spelling", () => {

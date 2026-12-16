@@ -49,8 +49,9 @@ export function classifyChangedPaths(paths) {
 
 /**
  * The OpenSpec changes a diff adds: active (not archived) change directories
- * whose every changed file is new. Editing an existing change does not count,
- * so a PR is never failed for another change's stale deltas.
+ * whose every changed file is new. Editing an existing change does not count.
+ * Every active change, stale deltas included, is validated by the separate
+ * openspec-all job (ADR-0214).
  */
 export function addedActiveChanges(entries) {
 	const statuses = new Map();

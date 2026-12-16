@@ -168,7 +168,7 @@ test('a management window is resized from edges and corners down to its minimum'
 	await expect(frame.locator('[data-in-page-window-resize="nw"]')).toHaveCSS('cursor', 'nwse-resize');
 });
 
-// @covers in-page-windows: In-page windows are modal
+// @covers in-page-windows: Management windows leave the page usable
 test('a resize that ends outside the window leaves it open', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'settings');
@@ -219,7 +219,7 @@ test('a content-sized window has no maximise or resize and reopens centred', asy
 	expect(await boxOf(await openWindow(page, 'about'))).toEqual(centred);
 });
 
-// @covers in-page-windows: In-page windows are modal
+// @covers in-page-windows: Dialogs are modal
 test('a dialog keeps the keyboard, closes on Escape, and returns focus', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'about');
@@ -289,6 +289,7 @@ test('closing a management window returns focus to where the user was', async ({
 	await expect(page.locator('[data-workspace-field]')).toBeFocused();
 });
 
+// @covers in-page-windows: One management window of each kind
 test('there is one window of each kind, and asking again brings it forward', async ({ page }) => {
 	await openHarness(page);
 	const settings = await openWindow(page, 'settings');
@@ -324,7 +325,7 @@ test('a window that focuses its own field keeps that focus', async ({ page }) =>
 	await expect(frame.getByRole('textbox', { name: 'Name' })).toBeFocused();
 });
 
-// @covers in-page-windows: In-page windows are modal
+// @covers in-page-windows: Dialogs are modal
 test('pressing the backdrop closes a dialog', async ({ page }) => {
 	await openHarness(page);
 	const frame = await openWindow(page, 'about');
@@ -332,7 +333,8 @@ test('pressing the backdrop closes a dialog', async ({ page }) => {
 	await expect(frame).toHaveCount(0);
 });
 
-// @covers in-page-windows: In-page windows are modal
+// @covers in-page-windows: Dialogs are modal
+// @covers in-page-windows: One management window of each kind
 test('a dialog opened from a window stacks above it and one Escape closes one', async ({ page }) => {
 	await openHarness(page);
 	const settings = await openWindow(page, 'settings');

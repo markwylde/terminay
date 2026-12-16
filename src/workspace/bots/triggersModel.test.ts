@@ -246,6 +246,7 @@ test('failure settings default to 3 and pause, and round-trip through the form',
 	assert.equal(back.onNeedsHuman, 'keep-running');
 });
 
+// @covers bot-triggers: Gate field in the trigger editor
 test('the gate is optional, trimmed, and round-trips through the form', () => {
 	const form = emptyTriggerForm(0);
 	assert.equal(form.gate, '');

@@ -75,6 +75,31 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **WHEN** an agent calls `set_workflow_title`
 - **THEN** the server evaluates it under Full Terminal Management
 
+#### Scenario: Reading a workflow
+
+- **WHEN** an agent calls `get_workflow`
+- **THEN** the server evaluates it under Read terminals
+
+#### Scenario: Reporting a workflow step
+
+- **WHEN** an agent calls `update_workflow_step`
+- **THEN** the server evaluates it under Full terminal management
+
+#### Scenario: Reading a workflow template
+
+- **WHEN** an agent calls `get_workflow_template`
+- **THEN** the server evaluates it under Read terminals
+
+#### Scenario: Saving a workflow template
+
+- **WHEN** an agent calls `create_workflow_template`
+- **THEN** the server evaluates it under Workflow templates
+
+#### Scenario: Starting a workflow from a template
+
+- **WHEN** an agent calls `create_workflow` with a `template_id`
+- **THEN** the server evaluates it under Full terminal management only
+
 ### Requirement: MCP permission policy settings
 
 Settings > AI > Terminay MCP SHALL list the seven permission groups and the Window Messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask Permission**, **Always Allow**, or **Never Allow**. The defaults SHALL be Always Allow for Read Terminals, Full Terminal Management, Read Automations, App Windows, Notifications, Connected Server Tools, and Window Messages, and Ask Permission for Full Automation Management. The policies SHALL be server-owned settings of the server that owns the MCP endpoint, SHALL be the same for every project and terminal on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients.
@@ -113,3 +138,8 @@ Settings > AI > Terminay MCP SHALL list the seven permission groups and the Wind
 
 - **WHEN** a Home terminal's agent calls `create_project` on a fresh server
 - **THEN** the project is created without an approval prompt
+
+#### Scenario: Saving a template asks by default
+
+- **WHEN** an agent in a project terminal calls `create_workflow_template` on a fresh server
+- **THEN** the calling terminal's pane shows an approval prompt naming the template and its step titles, and no template is saved until a user allows it

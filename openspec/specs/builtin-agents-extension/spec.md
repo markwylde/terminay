@@ -17,7 +17,7 @@ The built-in agents extension (`com.terminay.builtin-agents`, package `terminay-
 #### Scenario: Source cancelled
 
 - **WHEN** agent status is switched off or the extension is disabled
-- **THEN** the library instance is stopped and every file and process watch it held is released
+- **THEN** every library instance is stopped and every file and process watch it held is released
 
 ### Requirement: Supported harnesses
 
@@ -32,17 +32,17 @@ The extension SHALL declare one session source with six harnesses. Each harness 
 | Antigravity | `antigravity-cli` |
 | OpenCode | `opencode` |
 
-The library SHALL be started with only the providers whose harness is switched on. A change to the enabled set SHALL stop the library, restart it with the new provider set, and publish a reset of the live sessions. A session for a provider the extension does not map SHALL NOT be published.
+The library SHALL be started with only the providers whose harness is switched on. A change to the enabled set SHALL stop only the harnesses switched off, removing their sessions, and launch only the enabled harnesses that are not running. A session for a provider the extension does not map SHALL NOT be published.
 
 #### Scenario: Only enabled harnesses run
 
 - **WHEN** Grok is switched off
-- **THEN** the library runs without the Grok provider and no Grok session is published
+- **THEN** no Grok provider runs and no Grok session is published
 
 #### Scenario: Harness switched back on
 
 - **WHEN** Grok is switched back on
-- **THEN** the library restarts with the Grok provider and live Grok sessions are published in a reset
+- **THEN** the Grok provider is launched, live Grok sessions are published, and other harnesses' sessions are unchanged
 
 #### Scenario: Antigravity session observed
 
@@ -69,8 +69,8 @@ The extension SHALL publish only live library sessions: those with a `pid`. Each
 
 #### Scenario: Catch-up at start
 
-- **WHEN** the library starts with three live sessions and then emits `ready`
-- **THEN** the extension publishes one reset containing those three sessions
+- **WHEN** a harness starts with three live sessions and then emits `ready`
+- **THEN** the extension publishes those three sessions
 
 #### Scenario: Session waits on a background shell
 
@@ -92,6 +92,36 @@ The extension SHALL publish only live library sessions: those with a `pid`. Each
 - **WHEN** the library emits a provider error
 - **THEN** a typed diagnostic is recorded and other sessions continue to be published
 
+#### Scenario: Antigravity session waits on background work
+
+- **WHEN** the library reports an Antigravity session `waiting` with `waitingFor` `task` or `subagent`
+- **THEN** the extension publishes it as `running` with no `waitingFor`
+
+#### Scenario: Antigravity session asks for approval
+
+- **WHEN** the library reports an Antigravity session `waiting` with `waitingFor` `approval`
+- **THEN** the extension publishes it as `waiting` with `waitingFor` `approval`
+
+#### Scenario: Sub-millisecond turn end time
+
+- **WHEN** the library reports a live Antigravity session whose last turn ended at `1795772970190.7083`
+- **THEN** the extension publishes its last-turn end time as `1795772970190`
+- **AND** the host accepts the publication
+
+#### Scenario: Sub-millisecond end time in the catch-up reset
+
+- **WHEN** the catch-up reset holds a Claude Code session and an Antigravity session whose last turn ended at a fractional millisecond
+- **THEN** the host accepts the reset and both sessions are published
+
+#### Scenario: Unusable turn end time
+
+- **WHEN** the library reports a last-turn end time that is `NaN`, infinite, negative, or larger than the largest safe integer
+- **THEN** the extension publishes the session without a last-turn end time
+
+#### Scenario: Session closes during catch-up
+- **WHEN** a session opens and closes before its harness's `ready`
+- **THEN** it is not published
+
 ### Requirement: Process-exit detection
 
 The extension SHALL ship the library's optional native process-watch dependency so a session is closed as soon as its process exits on platforms where that dependency loads. Where it cannot load, the extension SHALL keep running on the library's file-change re-validation, and SHALL report the degraded mode once as a diagnostic.
@@ -108,7 +138,7 @@ The extension SHALL ship the library's optional native process-watch dependency 
 
 ### Requirement: Built-in MCP install targets
 
-The extension SHALL contribute MCP install targets for Claude Code, Codex, Cursor CLI, Gemini CLI, Grok, and OpenCode. Each target SHALL implement that client's user-wide registration contract, installation safety, and ambiguous-configuration rules exactly as the MCP server capability specifies, using the MCP server command the host supplies. The targets SHALL write configuration atomically. They SHALL NOT depend on the session source or on any harness switch.
+The extension SHALL contribute MCP install targets for Claude Code, Codex, Cursor CLI, Antigravity CLI, Grok, and OpenCode. Each target SHALL implement that client's user-wide registration contract, installation safety, and ambiguous-configuration rules exactly as the MCP server capability specifies, using the MCP server command the host supplies. The targets SHALL write configuration atomically. They SHALL NOT depend on the session source or on any harness switch.
 
 #### Scenario: Harness switched off
 
@@ -119,6 +149,11 @@ The extension SHALL contribute MCP install targets for Claude Code, Codex, Curso
 
 - **WHEN** a target installs the registration
 - **THEN** the `terminay` entry it writes carries the executable, arguments, and environment the host supplied and nothing else
+
+#### Scenario: Antigravity target independent of its harness
+
+- **WHEN** the Antigravity harness is switched off
+- **THEN** the Antigravity CLI MCP install target still reports status and can install and uninstall
 
 ### Requirement: Built-in chat providers
 
@@ -351,3 +386,27 @@ The extension SHALL locate `opencode` on the server's PATH, the login shell's PA
 
 - **WHEN** the opencode executable is replaced with a different build
 - **THEN** the next resolution runs `--help` again before reporting whether the default applies
+
+### Requirement: Harnesses become live independently
+
+The extension SHALL report a harness pending until its `ready` fires and failed when its launch or its provider's start fails. A harness that is slow, hung, or failed SHALL NOT delay, remove, or restart another harness's sessions. A harness SHALL have at most one library instance in flight: it SHALL NOT be launched again until its previous instance has stopped, and that wait SHALL NOT delay another harness. Receiving the enabled set again SHALL relaunch an enabled harness that is not running.
+
+#### Scenario: Antigravity never becomes ready
+- **WHEN** Antigravity hangs during start and Claude Code becomes ready
+- **THEN** Claude Code sessions and their later changes are published and Antigravity stays pending
+
+#### Scenario: Harness fails to start
+- **WHEN** Grok's provider fails during start
+- **THEN** Grok is reported failed, the other harnesses stay live, and receiving the enabled set again relaunches only Grok
+
+#### Scenario: Harness stops after publishing
+- **WHEN** a live harness's library instance is stopped or fails as a whole
+- **THEN** its sessions are removed and it is pending or failed, and an event from the old instance is ignored
+
+#### Scenario: Provider error while live
+- **WHEN** a live harness emits a provider error
+- **THEN** a diagnostic is recorded and the harness stays live
+
+#### Scenario: Restart while a start is in flight
+- **WHEN** the source is cancelled and started again while Antigravity is still starting
+- **THEN** Claude Code becomes live again at once and no second Antigravity instance runs until the first has stopped

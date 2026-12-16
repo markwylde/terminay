@@ -95,6 +95,7 @@ const watchLease = (lease) => (options) => {
 };
 const transcript = (s, id) => JSON.stringify(s.sessions.get(id).updates);
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('done completes the session only after its process group is gone', async (t) => {
 	const releasedAtKill = [];
 	const lease = { released: false };
@@ -140,6 +141,7 @@ test('done completes the session only after its process group is gone', async (t
 	await assert.rejects(s.service.runtime.call(sessionId, 'chat_list', {}));
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('unconfirmed cleanup after done keeps the outcome and holds the lease', async (t) => {
 	t.mock.method(console, 'error', () => {});
 	const lease = { released: false };
@@ -159,6 +161,7 @@ test('unconfirmed cleanup after done keeps the outcome and holds the lease', asy
 	assert.equal(lease.released, false);
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('a user stop while it shuts down records the session as stopped', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
@@ -173,6 +176,7 @@ test('a user stop while it shuts down records the session as stopped', async (t)
 	assert.equal(s.record(sessionId).state, 'stopped');
 });
 
+// @covers bot-background-wait: Only the agent's answer ends a waiting execution
 test('not done keeps running and is asked again; stop ends the checks', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
@@ -203,6 +207,8 @@ test('not done keeps running and is asked again; stop ends the checks', async (t
 	);
 });
 
+// @covers bot-background-wait: A waiting execution is asked whether it is done
+// @covers bot-background-wait: A background wait can be diagnosed
 test('a check-in left waiting is asked too, and can diagnose a held session', async (t) => {
 	const s = await setup(t);
 	const watched = await s.service.send(
@@ -242,6 +248,7 @@ test('a check-in left waiting is asked too, and can diagnose a held session', as
 	await s.ended(watched.sessionId);
 });
 
+// @covers bot-background-wait: Executions are told to stop their background work
 test('the cleanup rule names every kind of background work', async (t) => {
 	for (const word of ['shells', 'Monitors', 'wakeups', 'subagents'])
 		assert.match(BOT_CLEANUP_NOTE, new RegExp(word));
@@ -252,6 +259,7 @@ test('the cleanup rule names every kind of background work', async (t) => {
 	assert.equal(s.record(sessionId).backgroundWait, undefined);
 });
 
+// @covers bot-background-wait: A background wait can be diagnosed
 test('sessions_get fits long, escaped and multibyte items in its budget', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
@@ -286,6 +294,7 @@ test('sessions_get fits long, escaped and multibyte items in its budget', async 
 	await s.ended(sessionId);
 });
 
+// @covers bot-background-wait: A background wait can be diagnosed
 test('the record round-trips, may be absent, and is bounded', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(

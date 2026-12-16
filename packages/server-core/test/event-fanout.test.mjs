@@ -261,6 +261,7 @@ test('failure of a consumer or error reporter cannot prevent delivery to others'
 	fanout.stop();
 });
 
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('becoming or ceasing to be unknown fires nothing; evidence ending while unknown does', () => {
 	const { fanout, activity } = setup();
 	const { events } = collect(fanout, 'idle');
@@ -294,6 +295,7 @@ test('becoming or ceasing to be unknown fires nothing; evidence ending while unk
 	assert.equal(events.length, 3);
 });
 
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('losing an agent observer without foreground evidence fires no idle trigger', () => {
 	const { fanout, activity } = setup();
 	const { events } = collect(fanout, 'observer-loss');

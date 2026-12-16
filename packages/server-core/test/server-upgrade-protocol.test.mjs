@@ -261,6 +261,7 @@ test('the release check is owned by attached clients over the wire', async (t) =
 	assert.equal(intervals.size, 0, 'the poll outlived the last client');
 });
 
+// @covers server-upgrade: Any paired device may start an upgrade, and names nothing but the mode
 test('a paired device starts the upgrade and every device sees it in progress', async (t) => {
 	const upgrader = fakeUpgrader(report());
 	const { connect, start } = await served(t, { upgrader });
@@ -287,6 +288,7 @@ test('a paired device starts the upgrade and every device sees it in progress', 
 	assert.equal(upgrader.handovers.length, 1);
 });
 
+// @covers server-upgrade: Attempts are published on their own surface
 test('an attempt-aware device follows its attempt by request id, and every device sees it', async (t) => {
 	const upgrader = fakeUpgrader(report());
 	const { connect, start } = await served(t, { upgrader });
@@ -327,6 +329,7 @@ test('an attempt-aware device follows its attempt by request id, and every devic
 	);
 });
 
+// @covers server-upgrade: Any paired device may start an upgrade, and names nothing but the mode
 test('a request that names anything but an offered mode is rejected and starts nothing', async (t) => {
 	const upgrader = fakeUpgrader(report());
 	const { connect, start } = await served(t, { upgrader });

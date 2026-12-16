@@ -95,3 +95,28 @@ same repository.
 - **WHEN** a restored project's persisted root is missing on the server
 - **THEN** it stays represented with its recoverable error and receives no
   replacement terminal until repaired
+
+#### Scenario: Retained sessions survive a restart
+
+- **WHEN** a server restarts and a project's session was retained by its holder
+- **THEN** that session is adopted with its panel, and the project receives no
+  additional replacement terminal
+
+#### Scenario: A restored project's files are reachable after a restart
+
+- **WHEN** a standalone server or Desktop restarts with a restored project whose
+  root is valid, and a client lists that project's folder in Explorer
+- **THEN** the listing succeeds, and the server does not refuse it as outside the
+  authorized project
+- **AND** reading a file in that project and querying its Git status also succeed
+
+#### Scenario: Repairing a restored project's missing root
+
+- **WHEN** a restored project's root was missing at start and its root is then
+  updated to an existing directory
+- **THEN** that project's file operations succeed
+
+#### Scenario: A restored project awaiting its start choice
+
+- **WHEN** a server restarts with a restored project awaiting its start choice
+- **THEN** the server starts and the project still awaits its start choice

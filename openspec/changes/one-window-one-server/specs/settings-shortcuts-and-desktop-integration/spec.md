@@ -53,6 +53,26 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 - **WHEN** a user searches the Command Bar for the name of a project that exists only on a server the window is not showing
 - **THEN** no place is returned for it
 
+#### Scenario: Finding a bot
+
+- **WHEN** a user types part of a bot's name into the Command Bar, whether the bot is on or turned off
+- **THEN** the bot is listed under **Bots**, after agents and before automations, with its agent as its detail once the agent is known
+
+#### Scenario: Opening a bot from the Command Bar
+
+- **WHEN** a user chooses a bot place while a project is in front
+- **THEN** the Command Bar closes, Home is selected, and that bot's chat tab is in front
+
+#### Scenario: Opening a bot whose tab is already open
+
+- **WHEN** a user chooses a bot place from the Command Bar over Home while that bot's chat tab is already open behind another Home tab
+- **THEN** that existing tab comes to the front and no second tab for the bot is opened
+
+#### Scenario: Searching for a workflow
+
+- **WHEN** a user types part of a workflow template's name into the Command bar while a terminal is active
+- **THEN** that template is listed in its category's workflow group
+
 ### Requirement: Server settings client boundary
 
 The shared terminal-settings hook SHALL read and observe server settings through the transport-neutral `SettingsClient` of the window's connection. The host bridge SHALL NOT answer or translate server settings operations. Shared components SHALL NOT subscribe to preload events directly. No terminal-settings preload global or snapshot adapter SHALL exist, and a missing settings authority on the window's server SHALL be reported as unavailable rather than falling back to device-local settings or to another server.

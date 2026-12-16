@@ -133,6 +133,16 @@ Every line and row SHALL be a single unwrapped line, and a name, label, branch, 
 - **WHEN** a terminal title, a branch name, or a linked folder's label is longer than the tree is wide
 - **THEN** the line stays one line and the text is truncated with an ellipsis
 
+#### Scenario: Git activity moves nothing
+
+- **WHEN** General shows a title line and a branch line and no facts line, and a pull of its worktree that changes none of its facts starts and then settles
+- **THEN** General's header band keeps the same height throughout, and every row and folder beneath it stays where it was
+
+#### Scenario: Facts that change during the activity
+
+- **WHEN** a pull of a linked folder's worktree is in progress and the folder's facts change, for example its change size chip goes away
+- **THEN** its facts line follows the new facts as it would without the pull, and the pull icon stays in the place of its branch icon
+
 ### Requirement: The selected folder is a device choice
 
 Which folder is selected in a project SHALL be local to each device, like the active panel. It SHALL NOT be sent to the server and SHALL NOT affect another device viewing the same project. A device with no remembered choice for a project SHALL select General.
@@ -276,6 +286,16 @@ In a project whose root is inside a Git repository, every worktree of that repos
 
 - **WHEN** the directory of a worktree is deleted while Git still registers the worktree
 - **THEN** its folder remains with its terminals, is marked missing, its Files and Changes panes say the directory is missing without reporting an error, and Delete worktree removes Git's record
+
+#### Scenario: Worktree renamed through Terminay while the server is reading its worktrees
+
+- **WHEN** a detached-HEAD worktree whose folder holds a running terminal is renamed through Terminay while the server is already reading the project's worktree listing
+- **THEN** the same folder is linked to the worktree's new path with the terminal still in it, the terminal is not moved to General, and no folder exists for the old path
+
+#### Scenario: A worktree added while Terminay moves another
+
+- **WHEN** a worktree is added from a shell while Terminay is renaming another worktree of the same project
+- **THEN** once the rename has finished, the added worktree has its linked folder
 
 ### Requirement: Linked folder presentation
 
@@ -510,3 +530,8 @@ On a compact workspace the Folders tree SHALL NOT be presented as a column. The 
 
 - **WHEN** a project with General and one linked folder is shown at phone width
 - **THEN** no Folders column is present, and the switcher lists both folders with their terminals
+
+#### Scenario: Deleting a worktree at phone width
+
+- **WHEN** a user opens a linked folder's ⋯ menu in the switcher and chooses Delete worktree
+- **THEN** the same confirmation and deletion run as from the Folders tree's context menu

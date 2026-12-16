@@ -222,6 +222,7 @@ const failing = (until) => (attempt) => {
 	if (attempt <= until) throw new Error(`start ${attempt} timed out`);
 };
 
+// @covers extension-platform: Session source start is retried
 test('a failed start is stopped, then retried until it is live', async () => {
 	const f = await recovery({ start: failing(1) });
 	await f.publish();
@@ -235,6 +236,7 @@ test('a failed start is stopped, then retried until it is live', async () => {
 	assert.equal(f.timers.pending.size, 0);
 });
 
+// @covers extension-platform: Session source start is retried
 test('a teardown that never finishes does not hold up the retry', async () => {
 	const f = await recovery({ start: failing(1) });
 	f.hosts.stopSessionSource = () => new Promise(() => {});
@@ -243,6 +245,7 @@ test('a teardown that never finishes does not hold up the retry', async () => {
 	assert.equal(f.supervisor.sourceStatus(sourceId).state, 'live');
 });
 
+// @covers extension-platform: Session source start is retried
 test('retry delays double to 60 seconds and end after 20 retries', async () => {
 	const f = await recovery({ start: failing(Number.POSITIVE_INFINITY) });
 	await f.publish();
@@ -264,6 +267,7 @@ test('retry delays double to 60 seconds and end after 20 retries', async () => {
 	assert.equal(f.timers.pending.size, 1);
 });
 
+// @covers extension-platform: Session source start is retried
 test('switching a harness restarts a spent budget', async () => {
 	const f = await recovery({ start: failing(21) });
 	await f.publish();
@@ -274,6 +278,7 @@ test('switching a harness restarts a spent budget', async () => {
 	assert.deepEqual(f.hosts.calls.at(-1), ['start', sourceId, ['claude-code']]);
 });
 
+// @covers extension-platform: Session source start is retried
 test('switching agent status off cancels a scheduled retry', async () => {
 	const f = await recovery({ start: failing(1) });
 	await f.publish();
@@ -284,6 +289,7 @@ test('switching agent status off cancels a scheduled retry', async () => {
 	assert.equal(f.settled.at(-1), true);
 });
 
+// @covers extension-platform: Session source start is retried
 test('disposing cancels a scheduled retry', async () => {
 	const f = await recovery({ start: failing(1) });
 	await f.publish();
@@ -291,6 +297,7 @@ test('disposing cancels a scheduled retry', async () => {
 	assert.equal(f.timers.pending.size, 0);
 });
 
+// @covers extension-platform: Session source retry and host crash supervision
 test('the host leaving cancels a retry and stays unsettled; returning starts it', async () => {
 	const f = await recovery({ start: failing(1) });
 	await f.publish();
@@ -303,6 +310,7 @@ test('the host leaving cancels a retry and stays unsettled; returning starts it'
 	assert.equal(f.settled.at(-1), true);
 });
 
+// @covers extension-platform: Session source retry and host crash supervision
 test('a crashed or quarantined host is unsettled; a disabled one is settled', async () => {
 	const f = await recovery();
 	await f.publish();
@@ -319,6 +327,7 @@ test('a crashed or quarantined host is unsettled; a disabled one is settled', as
 	assert.equal(f.settled.at(-1), true);
 });
 
+// @covers extension-platform: Session source start is retried
 test('a source that ends while its host still runs is started again', async () => {
 	const f = await recovery();
 	await f.publish();
@@ -329,6 +338,7 @@ test('a source that ends while its host still runs is started again', async () =
 	assert.equal(f.supervisor.sourceStatus(sourceId).state, 'live');
 });
 
+// @covers extension-platform: Session source start is retried
 test('a late result from an abandoned attempt changes nothing', async () => {
 	const results = [];
 	const f = await recovery({
@@ -359,6 +369,7 @@ test('a hung start never delays switching agent status off', async () => {
 	assert.equal(f.settled.at(-1), true);
 });
 
+// @covers extension-platform: Session source readiness
 test('a pending harness is unsettled until reported ready', async () => {
 	const f = await recovery();
 	await f.publish();
@@ -369,6 +380,7 @@ test('a pending harness is unsettled until reported ready', async () => {
 	assert.equal(f.settled.at(-1), true);
 });
 
+// @covers extension-platform: Session source readiness
 test('a report made during start is applied before the start result', async () => {
 	let begin;
 	const f = await recovery({ start: () => new Promise((r) => { begin = r; }) });
@@ -380,6 +392,7 @@ test('a report made during start is applied before the start result', async () =
 	assert.equal(f.settled.includes(true), false);
 });
 
+// @covers extension-platform: Session source readiness
 test('an invalid readiness report is rejected whole', async () => {
 	const f = await recovery();
 	await f.publish();
@@ -395,6 +408,7 @@ test('an invalid readiness report is rejected whole', async () => {
 	assert.deepEqual(f.supervisor.sourceStatus(sourceId).pending, ['grok']);
 });
 
+// @covers extension-platform: Session source readiness
 test('a harness switched off is neither pending nor failed', async () => {
 	const f = await recovery();
 	await f.publish();
@@ -404,6 +418,7 @@ test('a harness switched off is neither pending nor failed', async () => {
 	assert.deepEqual(f.supervisor.sourceStatus(sourceId).pending, ['claude-code']);
 });
 
+// @covers extension-platform: Failed harnesses are retried
 test('a failed harness is relaunched with growing delays that flapping does not reset', async () => {
 	const f = await recovery();
 	await f.publish();

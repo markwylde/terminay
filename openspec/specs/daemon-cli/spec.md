@@ -345,7 +345,7 @@ In system scope the CLI SHALL let the operator choose the account the server and
 
 ### Requirement: Service unit and configuration
 
-The CLI SHALL write an environment file readable only by the run-as account and a systemd unit whose `ExecStart` runs `<prefix>/current/bin/terminay-server`, restarts on failure, stops with `SIGTERM` within a bounded timeout, and carries `NoNewPrivileges=true` and `PrivateTmp=true`. The environment file SHALL set a stable server id defaulting to the machine hostname, the data root, the project root, `TERMINAY_EXPOSE` defaulting to `hosted,direct`, the App Server and Session Server defaulting to the production values, a direct origin derived from the machine's primary address and the chosen port, agent integration enabled, AI providers disabled, and a loopback-only health endpoint. The CLI SHALL never write a vault passphrase, device key, or pairing material into the environment file or unit.
+The CLI SHALL write an environment file readable only by the run-as account and a systemd unit whose `ExecStart` runs `<prefix>/current/bin/terminay-server`, restarts on failure, stops with `SIGTERM` sent to the server process only (`KillMode=process`) within a bounded timeout, and carries `NoNewPrivileges=true`. Whether it carries `PrivateTmp=true` SHALL follow the release it starts, as "The unit's temporary-directory setting follows the active release" requires. The environment file SHALL set a stable server id defaulting to the machine hostname, the data root, the project root, `TERMINAY_EXPOSE` defaulting to `hosted,direct`, the App Server and Session Server defaulting to the production values, a direct origin derived from the machine's primary address and the chosen port, agent integration enabled, AI providers disabled, and a loopback-only health endpoint. The CLI SHALL never write a vault passphrase, device key, or pairing material into the environment file or unit.
 
 Install SHALL leave the running service on the configuration it just wrote. A service that is already running SHALL be restarted, because enabling a unit that is already active changes nothing and would leave the operator testing the previous configuration against the new output.
 
@@ -359,11 +359,6 @@ Install SHALL leave the running service on the configuration it just wrote. A se
 - **WHEN** `daemon install` runs on a machine whose service is already running and writes a different advertised address
 - **THEN** the service is restarted and the running server carries the new address
 
-#### Scenario: Hosted endpoints are written
-
-- **WHEN** `daemon install` runs with `--app-server` and `--session-server`
-- **THEN** the environment file sets `TERMINAY_APP_SERVER` and `TERMINAY_SESSION_SERVER` to those values
-
 #### Scenario: Secrets stay out of configuration
 
 - **WHEN** the environment file and unit are written
@@ -373,6 +368,16 @@ Install SHALL leave the running service on the configuration it just wrote. A se
 
 - **WHEN** the server is upgraded or reinstalled over the same data root
 - **THEN** the server id in the environment file is unchanged
+
+#### Scenario: Terminals share the host's temporary directory
+
+- **WHEN** the service is installed and a terminal runs `touch /tmp/terminay-probe`
+- **THEN** the file exists in the host's `/tmp` as seen by a process of the same account outside the service
+
+#### Scenario: Hosted endpoints are written
+
+- **WHEN** `daemon install` runs with `--app-server` and `--session-server`
+- **THEN** the environment file sets `TERMINAY_APP_SERVER` and `TERMINAY_SESSION_SERVER` to those values
 
 ### Requirement: The service environment names the renderer directory the server reads
 
@@ -661,3 +666,197 @@ When `GITHUB_TOKEN` is set to a non-empty value, the CLI SHALL send it as a bear
 
 - **WHEN** `GITHUB_TOKEN` is unset or empty
 - **THEN** no request carries an `authorization` header, including requests to `api.github.com`
+
+### Requirement: System-scope upgrade helper
+
+For a system-scope install, `daemon install` and `daemon upgrade` SHALL write two root-owned systemd unit pairs beside the service unit. Each pair is a path unit that watches one request file the run-as account can write, and a oneshot service started by that path unit that runs the installed CLI as root. The upgrade pair SHALL run `daemon upgrade --system` with no reference and no other argument, and SHALL never downgrade. The install-latest pair SHALL watch a different request file and SHALL run `daemon upgrade --system --allow-downgrade` with no reference and no other argument, so it installs the newest signed release on the installed channel whether or not it is older. Each oneshot service SHALL execute only files under the root-owned install prefix and SHALL NOT read its request file's contents. `daemon uninstall` SHALL remove every helper unit. A user-scope install SHALL have no helper.
+
+`daemon upgrade` SHALL add any missing helper unit to a system-scope install.
+
+#### Scenario: Helper installed
+
+- **WHEN** a system-scope install completes
+- **THEN** both path units are enabled and active, and every helper unit is owned by root and not writable by the run-as account
+
+#### Scenario: Request triggers a fixed upgrade
+
+- **WHEN** the run-as account writes the upgrade request file
+- **THEN** the oneshot service runs `daemon upgrade --system` on the installed channel as root
+
+#### Scenario: Install-latest request installs an older release
+
+- **WHEN** the run-as account writes the install-latest request file and the newest release on the installed channel is older than the running one
+- **THEN** the oneshot service runs `daemon upgrade --system --allow-downgrade` as root and that release is installed
+
+#### Scenario: Request contents are ignored
+
+- **WHEN** either request file contains a reference, a flag, or a path
+- **THEN** the upgrade that runs is that pair's fixed upgrade, to the same release, as with an empty file
+
+#### Scenario: Upgrade adds a missing helper
+
+- **WHEN** `daemon upgrade --system` runs as root against an install with no install-latest units
+- **THEN** every helper unit exists and both path units are active afterwards
+
+#### Scenario: Uninstall removes the helper
+
+- **WHEN** `daemon uninstall --system` runs
+- **THEN** no helper unit remains
+
+### Requirement: Upgrade check reports the channel's latest release
+
+`daemon upgrade --check` SHALL report, beside `available`, the newest release on the installed channel as `latest`, whether it is newer than, the same as, or older than the installed release, and how it orders against the installed release. A `source` install SHALL report no latest release.
+
+#### Scenario: Installed build is ahead of the channel
+
+- **WHEN** a `main` install is newer than the newest `main` build the check can read
+- **THEN** the report has no `available` release and a `latest` release ordered as older
+
+#### Scenario: Installed build is the latest
+
+- **WHEN** a tagged install of `5.2.0` checks and the newest tagged release is `5.2.0`
+- **THEN** the report's `latest` is `5.2.0`, ordered as the same
+
+### Requirement: Upgrade runs are serialised on the install
+
+Every `daemon upgrade` run that may change the install SHALL hold an exclusive install-wide lock from before it records its start until after it records its ending. That covers in place, recreating a container, and installing the channel's latest. A lock whose holder is no longer running SHALL be taken over. A run that finds the lock held by a running process SHALL exit non-zero, saying another upgrade is running, and SHALL write no record. `daemon upgrade --check` is read-only: it SHALL take no lock and write no record.
+
+#### Scenario: Two runs at once
+
+- **WHEN** the helper's run starts while an operator's `daemon upgrade` holds the lock
+- **THEN** the helper's run exits non-zero without writing the record, and the operator's run's records are untouched
+
+#### Scenario: Holder died
+
+- **WHEN** a run finds a lock left by a process that is no longer running
+- **THEN** it takes the lock and proceeds
+
+### Requirement: Every upgrade run is recorded under its run id
+
+Every run that takes the lock SHALL choose a run id. It SHALL record a start, carrying that id and the running release, before it resolves the channel. It SHALL replace the start with exactly one ending carrying the same id before it releases the lock:
+
+- succeeded, after the new release reports ready;
+- rolled back, when the previous release was restored;
+- unchanged, when the installed build was already current;
+- failed, when the run stopped before changing the active release.
+
+Records SHALL name releases by channel, version, and full revision. A failure after the new release is ready SHALL NOT replace a success already recorded. A run that is killed leaves its start record in place. Records SHALL be written atomically, stay readable by the account the server runs as, and contain no secret, device record, or workspace data. The root helper SHALL keep ignoring the request file's contents.
+
+#### Scenario: Already current through the helper
+
+- **WHEN** the helper runs `daemon upgrade --system` and the installed build is the channel's newest
+- **THEN** the record holds a start and then an unchanged ending with the same run id naming the running release, and the command exits zero
+
+#### Scenario: Channel unreachable
+
+- **WHEN** `daemon upgrade` cannot resolve its channel
+- **THEN** the record holds a failed ending with the reason, the active release is unchanged, and the command exits non-zero
+
+#### Scenario: Bookkeeping fails after success
+
+- **WHEN** the new release reports ready and pruning old versions then fails
+- **THEN** the record keeps the succeeded ending
+
+### Requirement: A recreate records its ending after the health verdict
+
+`daemon upgrade --recreate` and its helper SHALL record a container recreate's ending only after the replacement container's health verdict. The ending SHALL be succeeded when the replacement became healthy, and rolled back when the previous container was restored.
+
+#### Scenario: Replacement starts and then fails health
+
+- **WHEN** the replacement container starts its server and then fails its health check
+- **THEN** no succeeded ending is ever recorded for the run, and the record ends rolled back
+
+### Requirement: The unit's temporary-directory setting follows the active release
+
+A release whose manifest declares that it keeps scratch files safe in a shared temporary directory SHALL run under a unit without `PrivateTmp=`. Any other release SHALL run under a unit with `PrivateTmp=true`. `daemon upgrade` SHALL change the unit only between stopping the service and starting the new release. When the upgrade rolls back, it SHALL restore the unit's previous bytes. It SHALL say when it changed the unit, and a unit that already matches SHALL be left byte-for-byte unchanged.
+
+#### Scenario: Upgrade to a safe release
+
+- **WHEN** `daemon upgrade` moves an install whose unit contains `PrivateTmp=true` to a release that declares shared-temporary-directory safety
+- **THEN** after the stop, the unit loses its `PrivateTmp=` line, systemd is reloaded, the new release starts, and the output says the unit was updated
+
+#### Scenario: Rollback restores the unit
+
+- **WHEN** that upgrade fails readiness and rolls back
+- **THEN** the unit's bytes are exactly as they were before the upgrade
+
+#### Scenario: Downgrade to an unsafe release
+
+- **WHEN** `daemon upgrade --allow-downgrade` moves to a release whose manifest lacks the declaration
+- **THEN** the unit carries `PrivateTmp=true` when that release starts
+
+### Requirement: Upgrade repairs the unit even when nothing is upgraded
+
+`daemon upgrade` SHALL compare the unit with what the active release requires before it checks the channel or resolves a release. When the unit does not match and no upgrade follows, whether the install is already current, has no channel to follow, or cannot reach the release server, the command SHALL rewrite the unit, reload systemd, restart the service once, and wait for readiness. It SHALL then report the original outcome.
+
+#### Scenario: Already current but the unit is faulty
+
+- **WHEN** `daemon upgrade` runs on an install already on the newest release, whose release is safe but whose unit contains `PrivateTmp=true`
+- **THEN** the line is removed, the service is restarted once, and the command exits zero
+
+#### Scenario: Offline
+
+- **WHEN** `daemon upgrade` cannot reach the release server and the unit does not match the active release
+- **THEN** the unit is repaired and the service restarted once, and the command then reports that it could not reach the release server
+
+#### Scenario: Source install
+
+- **WHEN** `daemon upgrade` runs with no reference on a source install whose unit does not match
+- **THEN** the unit is repaired, and the command then reports that a source install needs an explicit reference
+
+### Requirement: A server started under a private temporary directory requests its own repair
+
+A standalone server whose release declares shared-temporary-directory safety SHALL detect at start-up when its `/tmp` is a systemd private temporary directory. On a system-scope install, once the upgrade helper's service is no longer running, the server SHALL request the repair through the helper, at most once per boot. Otherwise, the server SHALL report in its diagnostics and in `daemon status` that the unit must be repaired with `terminay daemon upgrade`.
+
+#### Scenario: Upgraded by an older CLI
+
+- **WHEN** a release from before this requirement upgrades a system-scope install to a release that declares safety, leaving `PrivateTmp=true` in the unit
+- **THEN** after the older upgrade's helper run ends, the new server requests the repair, the unit loses its `PrivateTmp=` line, the service restarts once, and a terminal opened afterwards can `mkdir` in `/tmp`
+
+#### Scenario: Helper still running
+
+- **WHEN** the server detects the private temporary directory while the upgrade helper's service is still active
+- **THEN** the server waits until that service is inactive before requesting the repair, so the request is not lost
+
+#### Scenario: User-scope install with a private temporary directory
+
+- **WHEN** a user-scope server starts under a systemd private temporary directory
+- **THEN** `daemon status` and the server diagnostics say the unit must be repaired with `terminay daemon upgrade`
+
+#### Scenario: Normal start
+
+- **WHEN** a server starts with the host's shared `/tmp`
+- **THEN** no repair is requested and nothing is reported
+
+### Requirement: Service restarts and upgrades keep terminal sessions
+
+Stopping, restarting, or upgrading the service SHALL NOT end terminal sessions. The service unit SHALL be written so that stopping the server process leaves the session holder and its shells running. `daemon upgrade` and a rollback after a failed upgrade SHALL each leave every session that was running before the command running and reattached afterwards. A stopped service's sessions SHALL end when the server's unattached limit passes.
+
+#### Scenario: Upgrade with running sessions
+
+- **WHEN** `daemon upgrade` succeeds on a server with running terminal sessions
+- **THEN** those sessions are running and attached to the upgraded server
+
+#### Scenario: Rollback with running sessions
+
+- **WHEN** an upgrade fails readiness and rolls back
+- **THEN** the sessions that were running before the upgrade are running and attached to the previous version
+
+#### Scenario: Service restarted
+
+- **WHEN** the service is restarted by the service manager
+- **THEN** no terminal session ends
+
+#### Scenario: Service stopped and left stopped
+
+- **WHEN** the service is stopped and not started again within the unattached limit
+- **THEN** its terminal sessions end and no session holder remains
+
+### Requirement: Uninstall ends terminal sessions
+
+`daemon uninstall` SHALL end every terminal session of the server and leave no session holder running before it removes the installation.
+
+#### Scenario: Uninstall with running sessions
+
+- **WHEN** `daemon uninstall` runs on a server with running terminal sessions
+- **THEN** every session ends and no session holder process remains

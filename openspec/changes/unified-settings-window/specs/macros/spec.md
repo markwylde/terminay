@@ -109,6 +109,11 @@ The macro editor in Settings SHALL detect inputs from the script as it is edited
 - **WHEN** a macro with an explicitly defined field that no step references is saved
 - **THEN** that field is preserved
 
+#### Scenario: Single braces in typed text are not inputs
+
+- **WHEN** a type step holds shell text such as `echo ${HOME} | awk '{print $1}'`
+- **THEN** no input is created for `HOME` or `print $1`
+
 ### Requirement: Macro script editor
 
 The macro editor in Settings SHALL edit a macro as one script document. Text in the document SHALL be the text typed into the terminal, and each non-text step — a key press, a fixed wait, a wait until the terminal is quiet, and selecting the current line — SHALL appear as a token placed in the document. The order of text and tokens in the document SHALL be the order in which the saved steps run: each run of text between tokens is one `type` step and each token is one step of its own kind. A token SHALL expose its own setting in place: the key for a key press, and the duration in seconds for either wait.
@@ -244,4 +249,3 @@ The Command Bar SHALL present saved macros in one group per category, titled wit
 
 - **WHEN** the user types a query that matches macros in one category only
 - **THEN** only that category's group is shown among the macro groups
-

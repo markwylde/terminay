@@ -549,6 +549,7 @@ for (const channel of ['nightly', 'canary']) {
 		]);
 	});
 
+	// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 	test(`a ${channel} install returning to stable keeps prereleases and downgrades off`, async () => {
 		const h = harness({ currentVersion: `1.3.0-main.3300.${channel}`, channel });
 		await h.appUpdater.check();
@@ -938,6 +939,7 @@ function downgradeAware(version) {
 	};
 }
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('a check records the channel latest even when it is older than the running build', async () => {
 	const h = trackHarness({
 		channel: 'stable',
@@ -951,6 +953,7 @@ test('a check records the channel latest even when it is older than the running 
 	assert.equal(h.updater.downgradeDuringCheck, false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('a nightly check records the higher of its prerelease and stable as the channel latest', async () => {
 	const h = trackHarness({
 		currentVersion: '5.8.0-main.3290.nightly',
@@ -962,6 +965,7 @@ test('a nightly check records the higher of its prerelease and stable as the cha
 	assert.deepEqual(status.channelLatest, { version: '5.8.0', source: 'stable', order: 'newer' });
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('a development or notice-only build reports no channel latest', async () => {
 	const dev = harness({ currentVersion: '0.0.0' });
 	assert.equal((await dev.appUpdater.check()).channelLatest, null);
@@ -977,6 +981,7 @@ test('a development or notice-only build reports no channel latest', async () =>
 	await assert.rejects(notice.appUpdater.installLatest('6.2.4'), /cannot install updates in place/u);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('install latest downgrades to stable, restarts, and leaves later checks forward-only', async () => {
 	const restarts = [];
 	const h = trackHarness({
@@ -1005,6 +1010,7 @@ test('install latest downgrades to stable, restarts, and leaves later checks for
 	assert.equal(h.updater.downgradeDuringCheck, false);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('install latest on nightly takes a newer stable release', async () => {
 	const h = trackHarness({
 		currentVersion: '5.8.0-main.3290.nightly',
@@ -1018,6 +1024,7 @@ test('install latest on nightly takes a newer stable release', async () => {
 	assert.equal(status.latestVersion, '5.8.0');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('install latest refuses when the channel moved or the running build is the latest', async () => {
 	const moved = trackHarness({
 		channel: 'stable',
@@ -1034,6 +1041,7 @@ test('install latest refuses when the channel moved or the running build is the 
 	assert.equal(same.updater.checks, 0);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('a failed install-latest download does not restart and withdraws the downgrade', async () => {
 	const restarts = [];
 	const h = trackHarness({

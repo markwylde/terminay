@@ -34,6 +34,7 @@ const DATA_ROOT = "/srv/terminay/data";
 const IN_ROOT = "The server does not have permission to access its data folder";
 const ELSEWHERE = "The server does not have permission to access that file or folder";
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("each storage condition has its code, message, reason and retryability", () => {
   const cases = [
     ["ENOSPC", "unavailable", "The server's disk is full", "storage_full", true],
@@ -46,11 +47,13 @@ test("each storage condition has its code, message, reason and retryability", ()
     assert.deepEqual(storageFailure(systemError(code)), { code: expected, message, details: { reason }, retryable });
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("every step of a durable save is recognised", () => {
   for (const syscall of ["mkdir", "open", "write", "fsync", "fdatasync", "close", "read", "copyfile", "rename", "unlink", "rm"])
     assert.equal(storageFailure(systemError("ENOSPC", syscall))?.details.reason, "storage_full", syscall);
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("only a refused path inside the data root names the data folder", () => {
   const message = (extra) => storageFailure(systemError("EACCES", "open", extra), DATA_ROOT).message;
   assert.equal(message({ path: `${DATA_ROOT}/workspace.v3.json` }), IN_ROOT);
@@ -62,6 +65,7 @@ test("only a refused path inside the data root names the data folder", () => {
   assert.equal(message({}), ELSEWHERE);
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("refusals that are not filesystem storage failures are left alone", () => {
   for (const [code, syscall] of [["ENOSPC", "watch"], ["EPERM", "kill"], ["EACCES", "spawn /bin/sh"], ["EACCES", "listen"], ["ENOENT", "open"]])
     assert.equal(storageFailure(systemError(code, syscall)), undefined, `${code} ${syscall}`);
@@ -69,6 +73,7 @@ test("refusals that are not filesystem storage failures are left alone", () => {
     assert.equal(storageFailure(value), undefined);
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("the cause chain is searched, bounded and safe against cycles", () => {
   const wrapped = (depth) => {
     let error = systemError("ENOSPC");
@@ -102,6 +107,7 @@ function request(type, operation, connectionId = operation) {
   };
 }
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("the dispatcher names storage failures for commands only and keeps paths private", async (t) => {
   const logged = t.mock.method(console, "error", () => {});
   const failing = () => { throw new Error("wrapper", { cause: systemError("EACCES", "open", { path: `${DATA_ROOT}/secret.json` }) }); };
@@ -165,6 +171,8 @@ async function createProjectWhileSaveFails(fail, options = {}) {
   }
 }
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
+// @covers server-runtime-and-protocol: Clients present server storage failures as sent
 test("creating a project on a full disk reaches the client as sent and commits nothing", async (t) => {
   t.mock.method(console, "error", () => {});
   const { error, events, unchanged } = await createProjectWhileSaveFails(() => { throw systemError("ENOSPC"); });
@@ -185,6 +193,7 @@ test("the composition hands its data root to the dispatcher", async (t) => {
   assert.equal(error.message, IN_ROOT);
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("a file save on a full disk fails the command and keeps the draft", async (t) => {
   t.mock.method(console, "error", () => {});
   const path = "/project/notes.txt";
@@ -227,6 +236,7 @@ test("a file save on a full disk fails the command and keeps the draft", async (
   assert.equal(other.result.error.code, "write_failed");
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("a workflow write the storage refused reaches the dispatcher unconverted", async (t) => {
   t.mock.method(console, "error", () => {});
   const directory = mkdtempSync(join(tmpdir(), "terminay-storage-workflow-"));
@@ -326,6 +336,7 @@ test("a recording delete the storage refused keeps its cause", {
   }
 });
 
+// @covers server-runtime-and-protocol: Server storage failures are named to the client
 test("a terminal start the storage refused keeps its cause", async (t) => {
   t.mock.method(console, "error", () => {});
   const service = new TerminalService({

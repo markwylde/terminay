@@ -35,6 +35,7 @@ async function withTree(run) {
 const code = (expected) => (error) =>
 	error instanceof TerminalServiceError && error.code === expected;
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('a selected path resolves the way the shell would name it', async () => {
 	await withTree(async (root) => {
 		const cwd = join(root, 'project', 'src');
@@ -56,6 +57,7 @@ test('a selected path resolves the way the shell would name it', async () => {
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('a line suffix is dropped only when the whole text names nothing', async () => {
 	await withTree(async (root) => {
 		const cwd = join(root, 'project');
@@ -67,6 +69,7 @@ test('a line suffix is dropped only when the whole text names nothing', async ()
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('symlinks resolve to their canonical target', async () => {
 	await withTree(async (root) => {
 		assert.equal(
@@ -76,6 +79,7 @@ test('symlinks resolve to their canonical target', async () => {
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('only a readable regular file is accepted', async () => {
 	await withTree(async (root) => {
 		const cwd = join(root, 'project');
@@ -99,6 +103,7 @@ test('only a readable regular file is accepted', async () => {
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('Windows selections only lose surrounding double quotes', () => {
 	assert.deepEqual(selectedPathCandidates('"C:\\a b\\c.txt"', 'win32'), [
 		'C:\\a b\\c.txt',
@@ -109,6 +114,7 @@ test('Windows selections only lose surrounding double quotes', () => {
 
 const owner = { clientId: 'client-a', connectionId: 'connection-a' };
 
+// @covers file-viewer: Terminal-path read grants
 test('a connection gets one grant per file and project, and only it can use it', async () => {
 	await withTree(async (root) => {
 		const grants = new TerminalPathGrantRegistry({ serverId: 'server-a' });
@@ -132,6 +138,7 @@ test('a connection gets one grant per file and project, and only it can use it',
 	});
 });
 
+// @covers file-viewer: Reads a grant allows
 test('a grant whose file is replaced by a symlink no longer reads', async () => {
 	await withTree(async (root) => {
 		const grants = new TerminalPathGrantRegistry({ serverId: 'server-a' });
@@ -146,6 +153,8 @@ test('a grant whose file is replaced by a symlink no longer reads', async () => 
 	});
 });
 
+// @covers file-viewer: Terminal-path read grants
+// @covers file-viewer: Releasing terminal-path read grants
 test('grants are bounded per connection and released by owner, connection, project and session', async () => {
 	let next = 0;
 	const grants = new TerminalPathGrantRegistry({
@@ -181,6 +190,7 @@ test('grants are bounded per connection and released by owner, connection, proje
 	assert.equal(grants.size, 0);
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('a line suffix never hides why the file itself cannot open', async () => {
 	await withTree(async (root) => {
 		const cwd = join(root, 'project');
@@ -194,6 +204,7 @@ test('a line suffix never hides why the file itself cannot open', async () => {
 	});
 });
 
+// @covers terminal-workspace: Server resolution of a selected path
 test('a file directly in a filesystem root resolves inside that root', async () => {
 	const storage = {
 		realpath: (path) => path,

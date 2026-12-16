@@ -24,6 +24,7 @@ async function withPrefix(run) {
 	}
 }
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('every record kind round-trips with its run and releases', async () => {
 	await withPrefix(async ({ resultPath }) => {
 		for (const outcome of [
@@ -73,6 +74,7 @@ test('concurrent writes never share a temporary file and leave none behind', asy
 	});
 });
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('a run records its start, exactly one ending, and releases the lock', async () => {
 	await withPrefix(async ({ prefix, resultPath }) => {
 		const run = await UpgradeRun.begin({ resultPath, from: FROM });
@@ -94,6 +96,7 @@ test('a run records its start, exactly one ending, and releases the lock', async
 	});
 });
 
+// @covers daemon-cli: Upgrade runs are serialised on the install
 test('a held lock refuses a second run and records nothing', async () => {
 	await withPrefix(async ({ resultPath }) => {
 		const first = await UpgradeRun.begin({ resultPath, from: FROM });
@@ -110,6 +113,7 @@ test('a held lock refuses a second run and records nothing', async () => {
 	});
 });
 
+// @covers daemon-cli: Upgrade runs are serialised on the install
 test("a lock whose holder is gone is taken over", async () => {
 	await withPrefix(async ({ prefix, resultPath }) => {
 		await writeFile(join(prefix, UPGRADE_LOCK), JSON.stringify({ pid: 424242 }));

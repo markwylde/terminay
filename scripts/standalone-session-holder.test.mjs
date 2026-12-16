@@ -235,6 +235,7 @@ function terminalSessions(dataRoot) {
 	return Object.values(state.terminalSessions ?? {});
 }
 
+// @covers daemon-cli: Service restarts and upgrades keep terminal sessions
 test('a standalone server restarts onto the terminal it already had', { skip }, async (t) => {
 	const dataRoot = realpathSync(mkdtempSync(join(tmpdir(), 'th-')));
 	let server;
@@ -328,6 +329,7 @@ test('a standalone server restarts onto the terminal it already had', { skip }, 
 	assert.deepEqual(JSON.parse(again.stdout), { holders: 0, sessions: 0, remaining: 0, desktop: 'none' });
 });
 
+// @covers daemon-cli: Uninstall ends terminal sessions
 test('end-sessions refuses to take terminals away from a running server', { skip }, async (t) => {
 	const dataRoot = realpathSync(mkdtempSync(join(tmpdir(), 'th-')));
 	let server;
@@ -361,6 +363,7 @@ test('end-sessions refuses to take terminals away from a running server', { skip
  * Everything it started must go away on its own, except the session holder and
  * the shells it holds, which are meant to stay.
  */
+// @covers daemon-cli: Service restarts and upgrades keep terminal sessions
 test('a killed server leaves nothing behind but the session holder and its shells', { skip }, async (t) => {
 	const dataRoot = realpathSync(mkdtempSync(join(tmpdir(), 'th-')));
 	let server;

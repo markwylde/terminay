@@ -39,6 +39,16 @@ The header SHALL present exactly one Notifications control: an icon button named
 - **WHEN** an agent's sent notification is published for a terminal that has no other notification
 - **THEN** the header badge counts it as one
 
+#### Scenario: A bot counts once
+
+- **WHEN** one terminal has finished unviewed activity and the bot Bird has three unacknowledged posts
+- **THEN** the badge reads `2`
+
+#### Scenario: A saved file counts in its window
+
+- **WHEN** one terminal needs attention and the user has just saved one attachment in this window
+- **THEN** the badge reads `2`
+
 ### Requirement: Notifications list
 
 Opening the Notifications control SHALL show the list of notifications the server has published, attention before finished, newest first within each, each row keyed by its server and project. A row SHALL read as a notification: its status dot, a headline saying what happened in that terminal (an agent finishing, waiting, or blocked; a command finishing; a terminal needing attention), the terminal's title and its project, and how long ago it happened when that time is known. A row for a notification a process sent SHALL show that notification's title as its headline, or its body where it has no title, followed by its body, and SHALL still name the terminal and project it belongs to; such a row SHALL be ordered with attention rows. Working terminals SHALL NOT appear in the list. When there are no notifications the list SHALL show an empty state reading that there are no notifications. Activating a row SHALL select that terminal on its own server, as selecting its tab does, and close the list. The list's contents SHALL be governed by the **Show indicator for active tabs** and **Show indicator for finished tabs** settings.
@@ -78,6 +88,21 @@ Opening the Notifications control SHALL show the list of notifications the serve
 - **WHEN** an agent in `Terminal 1` of `Project 2` sent a notification titled `Review ready` with the body `Three files changed`, and it is published
 - **THEN** its row reads `Review ready` and `Three files changed`, and names `Terminal 1` and `Project 2`
 
+#### Scenario: Bot row among terminal rows
+
+- **WHEN** one terminal has finished unviewed activity and Bird has an unacknowledged post
+- **THEN** Bird's row is listed in the attention group, above the finished terminal row
+
+#### Scenario: Indicator settings off
+
+- **WHEN** **Show indicator for finished tabs** is off and Bird posts
+- **THEN** Bird's row is still listed and counted
+
+#### Scenario: Saved-file rows come last
+
+- **WHEN** a bot has posted, a terminal has finished unviewed, and the user saved two attachments
+- **THEN** the list shows the bot row, then the finished terminal row, then the two saved-file rows with the newer first
+
 ### Requirement: Dismissing notifications
 
 Each notification row SHALL carry a dismiss control, and the list SHALL carry a **Clear all** control whenever at least one notification is listed. Dismissing a notification that came from terminal activity SHALL acknowledge that terminal on its own server exactly as selecting its tab does, without selecting the terminal or activating its project, so that its terminal tab dot, its project dot, and the header number clear together on every attached client. Dismissing a notification a process sent SHALL remove that notification on its own server for every attached client and SHALL leave that terminal's other notifications in place. **Clear all** SHALL remove every listed notification on every attached connection. **Clear all** SHALL NOT affect working terminals, whose tab and project dots remain. The list SHALL stay open after a dismissal.
@@ -111,3 +136,18 @@ Each notification row SHALL carry a dismiss control, and the list SHALL carry a 
 
 - **WHEN** a terminal has an agent-finished notification and a notification an agent sent, and the user dismisses the sent one
 - **THEN** only that row leaves the list and the header number drops by one
+
+#### Scenario: Dismissing a bot row
+
+- **WHEN** a user dismisses Bird's row
+- **THEN** the row leaves the list, the badge drops by one, no tab opens or changes, and the list stays open
+
+#### Scenario: Clear all with bot rows on two servers
+
+- **WHEN** the list holds Bird's row from one attached server, Pixel's row from another, and one terminal row, and the user presses **Clear all**
+- **THEN** each bot's posts are acknowledged on its own server, the terminal is acknowledged, the badge hides, and the empty state shows
+
+#### Scenario: Clear all removes saved-file rows
+
+- **WHEN** the list holds a finished terminal row and two saved-file rows and the user activates **Clear all**
+- **THEN** every row leaves the list, the terminal is acknowledged on its server, the saved-file rows tell no server, and their host tokens are released

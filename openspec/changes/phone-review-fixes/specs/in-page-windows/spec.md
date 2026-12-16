@@ -28,3 +28,8 @@ Every window or dialog that Terminay presents inside the page SHALL be drawn in 
 
 - **WHEN** a section's View options sheet opens on a phone
 - **THEN** it is drawn as a sheet from the bottom edge with the top of the page still visible, without filling the viewport and without move, resize, or maximise affordances
+
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame

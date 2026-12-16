@@ -97,7 +97,7 @@ Whether the status bar is shown SHALL be a device-local preference that persists
 
 #### Scenario: Showing the status bar at phone width
 
-- **WHEN** the workspace renders in the compact chrome layout with the status bar hidden and the user chooses **Show Status Bar**
+- **WHEN** the workspace renders in the compact chrome layout with the status bar hidden and the user chooses **Show status bar**
 - **THEN** the status bar is shown and the View menu shows the command as checked
 
 #### Scenario: Menu reflects compact default

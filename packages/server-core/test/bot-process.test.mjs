@@ -232,6 +232,7 @@ test('the background ceiling setting reaches the launched agent', async (t) => {
 	await owner.close('end');
 });
 
+// @covers bot-cli-runtime: Claude Code work executions offer the Artifact tool by default
 test('a remember process launches Claude with every tool off, no MCP servers and its own model', async (t) => {
 	const { BotAgentProcess } = await import('../dist/botService/index.js');
 	const { agent, credential } = await import('./fixtures/bot-test-runtime.mjs');

@@ -434,6 +434,11 @@ ask to save, discard, or keep editing.
 - **WHEN** the user has unsaved macro edits and selects another tile
 - **THEN** Settings asks to save, discard, or keep editing before switching
 
+#### Scenario: Import & Export ignores the selector
+
+- **WHEN** the user opens the Import & Export category with three servers attached
+- **THEN** it shows a column for each of the three servers whichever server the selector names, and the selector is not shown for that category
+
 ### Requirement: Settings list column
 
 Settings SHALL present a category whose content is a collection as three

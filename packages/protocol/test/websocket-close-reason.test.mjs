@@ -12,6 +12,7 @@ test("webSocketCloseReason keeps a reason that already fits", () => {
   assert.equal(webSocketCloseReason(exact), exact);
 });
 
+// @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
 test("webSocketCloseReason cuts ASCII, 2-, 3- and 4-byte characters to 123 bytes on a code-point boundary", () => {
   for (const [char, width] of [["a", 1], ["é", 2], ["€", 3], ["😀", 4]]) {
     const message = char.repeat(200);
@@ -23,6 +24,7 @@ test("webSocketCloseReason cuts ASCII, 2-, 3- and 4-byte characters to 123 bytes
   }
 });
 
+// @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
 test("webSocketCloseReason does not split a surrogate pair at the boundary", () => {
   const message = `${"a".repeat(121)}😀tail`;
   assert.equal(webSocketCloseReason(message), "a".repeat(121));

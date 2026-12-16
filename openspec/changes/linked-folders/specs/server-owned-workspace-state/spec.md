@@ -74,6 +74,11 @@ and resync.
 - **WHEN** a project awaits a start choice and a fresh client connects
 - **THEN** that client shows the project's start chooser and the server's recent project folders
 
+#### Scenario: A running terminal's workflow is kept
+
+- **WHEN** the server restarts while a terminal session that has a workflow keeps running
+- **THEN** the server publishes that session's workflow again from what it persisted
+
 ### Requirement: Excluded from the persistence contract
 
 The persistence contract MUST NOT include unbounded terminal scrollback, live

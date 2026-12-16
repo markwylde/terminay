@@ -1110,6 +1110,7 @@ test('uninstall removes the service and versions but keeps the data root', async
 	);
 });
 
+// @covers daemon-cli: Uninstall ends terminal sessions
 test('uninstall ends terminal sessions after stopping the service and before removing the server', async () => {
 	await withMachine(
 		{
@@ -1215,6 +1216,7 @@ test('uninstall still completes when the installed server cannot end sessions', 
 	);
 });
 
+// @covers daemon-cli: Service restarts and upgrades keep terminal sessions
 test('upgrade repairs a unit written before terminals outlived the server, before it stops it', async () => {
 	await withMachine(
 		{
@@ -2315,6 +2317,7 @@ async function withSystemInstall(run) {
 	});
 }
 
+// @covers daemon-cli: System-scope upgrade helper
 test('a system-scope install writes the upgrade helper and arms it', async () => {
 	await withSystemInstall(async ({ layout, fake }) => {
 		const helper = layout.upgradeHelper;
@@ -2363,6 +2366,7 @@ test('a user-scope install has no upgrade helper', async () => {
 	);
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('a system-scope upgrade run as root adds a helper that is missing', async () => {
 	await withSystemInstall(
 		async ({ layout, fake, context, upgradeDependencies, lines }) => {
@@ -2466,6 +2470,7 @@ test('an upgrade that is not root, or is the helper itself, leaves the helper un
 	);
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('uninstall removes the helper units and the request directory', async () => {
 	await withSystemInstall(async ({ layout, fake, context }) => {
 		const helper = layout.upgradeHelper;
@@ -2625,6 +2630,7 @@ test('uninstall removes the profile file and never unloads it', async () => {
 	});
 });
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('a successful upgrade records where it moved from and to', async () => {
 	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
 		assert.equal(await readUpgradeOutcome(layout.resultPath), undefined);
@@ -2666,6 +2672,7 @@ test('a successful upgrade records where it moved from and to', async () => {
 	});
 });
 
+// @covers daemon-cli: Upgrade runs are serialised on the install
 test('a run refused by a held lock changes nothing and records nothing', async () => {
 	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
 		await writeFile(
@@ -2685,6 +2692,7 @@ test('a run refused by a held lock changes nothing and records nothing', async (
 	});
 });
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('a channel that cannot be reached is recorded as a failure that changed nothing', async () => {
 	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
 		await assert.rejects(async () =>
@@ -2704,6 +2712,7 @@ test('a channel that cannot be reached is recorded as a failure that changed not
 	});
 });
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('a rollback records the attempted version, the restored one, and the reason', async () => {
 	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
 		// No health server answers on this port, so readiness never arrives.
@@ -2757,6 +2766,7 @@ test('each attempt replaces the record of the one before', async () => {
 	);
 });
 
+// @covers daemon-cli: Every upgrade run is recorded under its run id
 test('an upgrade with nothing to do records that it changed nothing, and one that cannot be staged says nothing moved', async () => {
 	await withSystemInstall(
 		async ({ layout, context, upgradeDependencies, releases }) => {
@@ -3230,6 +3240,7 @@ async function breakUnit(layout) {
 	return good;
 }
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('install writes PrivateTmp only for a release that has not declared it may share /tmp', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3261,6 +3272,7 @@ test('install writes PrivateTmp only for a release that has not declared it may 
 	);
 });
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('upgrading to a release that may share /tmp drops PrivateTmp between the stop and the start', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3297,6 +3309,7 @@ test('upgrading to a release that may share /tmp drops PrivateTmp between the st
 	);
 });
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('a rollback puts the unit back exactly as it was', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3325,6 +3338,7 @@ test('a rollback puts the unit back exactly as it was', async () => {
 	);
 });
 
+// @covers daemon-cli: The unit's temporary-directory setting follows the active release
 test('a downgrade to a release that has not declared it puts PrivateTmp back', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3354,6 +3368,7 @@ test('a downgrade to a release that has not declared it puts PrivateTmp back', a
 	);
 });
 
+// @covers daemon-cli: Upgrade repairs the unit even when nothing is upgraded
 test('an install already current repairs a faulty unit, restarts once, and records that it changed nothing', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3387,6 +3402,7 @@ test('an install already current repairs a faulty unit, restarts once, and recor
 	);
 });
 
+// @covers daemon-cli: Upgrade repairs the unit even when nothing is upgraded
 test('a faulty unit is repaired when the release server cannot be reached, and the failure is still reported', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3422,6 +3438,7 @@ test('a faulty unit is repaired when the release server cannot be reached, and t
 	);
 });
 
+// @covers daemon-cli: Upgrade repairs the unit even when nothing is upgraded
 test('a source install with a faulty unit is repaired before it is told it needs a reference', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3529,6 +3546,7 @@ test('an upgrade adds the isolation directives before it stops the unit, and a r
 	);
 });
 
+// @covers daemon-cli: Upgrade repairs the unit even when nothing is upgraded
 test('a unit that already matches its release is not touched by an upgrade with nothing to do', async () => {
 	await withMachine(
 		{ releases: UNSAFE_THEN_SAFE },
@@ -3555,6 +3573,7 @@ test('a unit that already matches its release is not touched by an upgrade with 
 	);
 });
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('status says when the server runs under a private /tmp, and what is being done about it', async () => {
 	for (const [unitRepair, expected] of [
 		['requested', /^unit {9}repair requested from the upgrade helper/mu],

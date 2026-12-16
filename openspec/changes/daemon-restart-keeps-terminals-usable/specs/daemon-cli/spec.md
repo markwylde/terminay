@@ -2,7 +2,7 @@
 
 ### Requirement: Service unit and configuration
 
-The CLI SHALL write an environment file readable only by the run-as account and a systemd unit whose `ExecStart` runs `<prefix>/current/bin/terminay-server`, restarts on failure, stops with `SIGTERM` within a bounded timeout, and carries `NoNewPrivileges=true`. The unit SHALL NOT carry `PrivateTmp=` or any other directive that gives the service a filesystem view systemd tears down when the service stops. The environment file SHALL set a stable server id defaulting to the machine hostname, the data root, the project root, `TERMINAY_EXPOSE` defaulting to `hosted,direct`, the hosted domain, a direct origin derived from the machine's primary address and the chosen port, agent integration enabled, AI providers disabled, and a loopback-only health endpoint. The CLI SHALL never write a vault passphrase, device key, or pairing material into the environment file or unit.
+The CLI SHALL write an environment file readable only by the run-as account and a systemd unit whose `ExecStart` runs `<prefix>/current/bin/terminay-server`, restarts on failure, stops with `SIGTERM` sent to the server process only (`KillMode=process`) within a bounded timeout, and carries `NoNewPrivileges=true`. Whether it carries `PrivateTmp=true` SHALL follow the release it starts, as "The unit's temporary-directory setting follows the active release" requires. The environment file SHALL set a stable server id defaulting to the machine hostname, the data root, the project root, `TERMINAY_EXPOSE` defaulting to `hosted,direct`, the App Server and Session Server defaulting to the production values, a direct origin derived from the machine's primary address and the chosen port, agent integration enabled, AI providers disabled, and a loopback-only health endpoint. The CLI SHALL never write a vault passphrase, device key, or pairing material into the environment file or unit.
 
 Install SHALL leave the running service on the configuration it just wrote. A service that is already running SHALL be restarted, because enabling a unit that is already active changes nothing and would leave the operator testing the previous configuration against the new output.
 
@@ -30,6 +30,11 @@ Install SHALL leave the running service on the configuration it just wrote. A se
 
 - **WHEN** the service is installed and a terminal runs `touch /tmp/terminay-probe`
 - **THEN** the file exists in the host's `/tmp` as seen by a process of the same account outside the service
+
+#### Scenario: Hosted endpoints are written
+
+- **WHEN** `daemon install` runs with `--app-server` and `--session-server`
+- **THEN** the environment file sets `TERMINAY_APP_SERVER` and `TERMINAY_SESSION_SERVER` to those values
 
 ## ADDED Requirements
 

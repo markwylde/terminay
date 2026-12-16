@@ -697,6 +697,7 @@ test('a Claude work launch pins Terminay settings over the bot settings, with no
 	assert.ok(!remember.includes('--settings'));
 });
 
+// @covers bot-cli-runtime: Claude Code work executions offer the Artifact tool by default
 test('only a Claude Code work launch defaults its Artifact tool on (issue #107)', async () => {
 	const { nativeDefaultEnvironment } = await import('../dist/botService/native.js');
 	assert.deepEqual(nativeDefaultEnvironment('claude-code-cli', 'work'), {
@@ -725,6 +726,7 @@ const modelResponse = (parent = null, type = 'text') => ({
 	message: { role: 'assistant', content: [{ type, text: '' }] },
 });
 for (const status of ['completed', 'failed'])
+	// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 	test(`a ${status} notification a tool result and model call carry ends with the turn`, async () => {
 		const f = fixture('autonomous');
 		const { turn } = await start(f);
@@ -741,6 +743,7 @@ for (const status of ['completed', 'failed'])
 		f.process.emit('close', 0);
 		await turn;
 	});
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('a foreground command notification ends with the turn', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -754,6 +757,7 @@ test('a foreground command notification ends with the turn', async () => {
 	f.process.emit('close', 0);
 	await turn;
 });
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('a subagent and the work it waited on end with the turn', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -776,6 +780,7 @@ test('a subagent and the work it waited on end with the turn', async () => {
 	f.process.emit('close', 0);
 	await turn;
 });
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('a notification during the last model call still waits for its turn', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);
@@ -795,6 +800,7 @@ test('a notification during the last model call still waits for its turn', async
 	f.process.emit('close', 0);
 	await turn;
 });
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 for (const [name, carrier] of [
 	['only a tool result', [toolResult()]],
 	['only a subagent', [toolResult('agent'), modelResponse('agent')]],
@@ -819,6 +825,7 @@ for (const [name, carrier] of [
 		f.process.emit('close', 0);
 		await turn.catch(() => {});
 	});
+// @covers terminay-bots: Only a notification that starts a turn holds a Claude bot open
 test('a carried notification does not discount one the last model call got', async () => {
 	const f = fixture('autonomous');
 	const { turn } = await start(f);

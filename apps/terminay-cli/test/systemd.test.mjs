@@ -114,6 +114,7 @@ test('the upgrade helper units are enabled, started, stopped, and removed by nam
 	});
 });
 
+// @covers daemon-cli: System-scope upgrade helper
 test('installing the helper hands only the request directory to the run-as account', async () => {
 	const { mkdtemp, readFile, rm, stat } = await import('node:fs/promises');
 	const { tmpdir } = await import('node:os');

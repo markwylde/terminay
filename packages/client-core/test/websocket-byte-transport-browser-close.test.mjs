@@ -26,6 +26,7 @@ for (const [reasonCode, expectedCode] of [
   ["unavailable", 4013],
   ["normal", 1000],
 ]) {
+  // @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
   test(`close({ code: '${reasonCode}' }) closes a browser WebSocket with ${expectedCode}`, async (t) => {
     const server = await startServer(t);
     const transport = await openTransport(server);
@@ -40,6 +41,7 @@ for (const [reasonCode, expectedCode] of [
   });
 }
 
+// @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
 test("an invalid frame from the server closes the browser WebSocket as a protocol error", async (t) => {
   const server = await startServer(t);
   const transport = await openTransport(server);
@@ -52,6 +54,7 @@ test("an invalid frame from the server closes the browser WebSocket as a protoco
   assert.equal(transport.state, "closed");
 });
 
+// @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
 test("a failed send closes the browser WebSocket as unavailable", async (t) => {
   const server = await startServer(t);
   const transport = await openTransport(server, (socket) => {
@@ -72,6 +75,7 @@ for (const [label, message] of [
   ["2-byte characters", "é".repeat(120)],
   ["surrogate pairs", "😀".repeat(60)],
 ]) {
+  // @covers server-runtime-and-protocol: Closing a WebSocket transport always closes its socket
   test(`a close reason longer than 123 UTF-8 bytes (${label}) still closes the browser WebSocket`, async (t) => {
     const server = await startServer(t);
     const transport = await openTransport(server);

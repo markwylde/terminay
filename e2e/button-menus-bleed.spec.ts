@@ -51,6 +51,8 @@ async function wide(electronApp: import('@playwright/test').ElectronApplication)
 }
 
 // @covers design-system: Menus and choices are one shape with their button
+// @covers design-system: A button's panel bleeds into it, with no caret
+// @covers design-system: The rules forbid carets and checks enforce it
 test('the header notifications and connection menus bleed into their buttons', async ({
 	electronApp,
 	mainWindow,
@@ -72,6 +74,8 @@ test('the header notifications and connection menus bleed into their buttons', a
 	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
 });
 
+// @covers design-system: A button's panel bleeds into it, with no caret
+// @covers design-system: The rules forbid carets and checks enforce it
 test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
 	await wide(electronApp);
 	const actions = mainWindow.getByRole('button', { name: /^Actions for / }).first();
@@ -82,6 +86,7 @@ test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainW
 	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
 });
 
+// @covers design-system: A button's panel bleeds into it, with no caret
 test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electronApp, mainWindow }, testInfo) => {
 	await wide(electronApp);
 	const actions = mainWindow.getByRole('button', { name: 'Tabs actions' });
@@ -91,6 +96,8 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
 });
 
+// @covers design-system: A button's panel bleeds into it, with no caret
+// @covers design-system: The rules forbid carets and checks enforce it
 test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
 	test.setTimeout(120_000);
 	await wide(electronApp);
@@ -115,6 +122,8 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 });
 
 // @covers design-system: The popup is a shared part
+// @covers design-system: One popup at a time, unless opened from inside one
+// @covers design-system: A popup holding a panel keeps the keyboard in the panel
 test('a header popover keeps Tab inside, lets chords through, and gives way to another', async ({
 	electronApp,
 	mainWindow,

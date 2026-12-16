@@ -68,6 +68,7 @@ test('selecting each update channel starts a check on that channel', async ({
 	await settingsWindow.close();
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('a development build shows Install latest disabled, and the host refuses it', async ({
 	appHarness,
 	mainWindow,

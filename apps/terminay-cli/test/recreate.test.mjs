@@ -803,6 +803,7 @@ test('recreate replaces the container with one of the same configuration on the 
 	);
 });
 
+// @covers daemon-cli: A recreate records its ending after the health verdict
 test('a replacement that is not healthy is removed and the old container started again', async () => {
 	await withEngine(
 		{
@@ -830,6 +831,7 @@ test('a replacement that is not healthy is removed and the old container started
 	);
 });
 
+// @covers daemon-cli: A recreate records its ending after the health verdict
 test('no success is recorded while the replacement is still being judged', async () => {
 	const seen = [];
 	let resultPath;

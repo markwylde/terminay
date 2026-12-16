@@ -19,6 +19,40 @@ The server SHALL admit four work executions and one reserved user-message coordi
 - **WHEN** one trigger discovers three new items while the bot's execution queue is full
 - **THEN** each event remains pending durably and is admitted separately as work capacity becomes available
 
+#### Scenario: Check-in while work capacity is full
+
+- **WHEN** four work executions and a reserved-slot execution run, and one of them reaches a 15-minute mark
+- **THEN** its check-in runs in the check-in slot
+
+#### Scenario: Stuck check-in does not block a user message
+
+- **WHEN** four work executions run, a check-in is stuck in the check-in slot, and a user posts a correction
+- **THEN** the correction is admitted into the reserved coordination slot
+
+#### Scenario: Remember pass never takes work capacity
+
+- **WHEN** four work executions and a reserved-slot execution run and a user posts a message
+- **THEN** the message's remember execution runs in the remember slot, and the message's reply execution waits for a work slot as it would without remembering
+
+#### Scenario: Remember pass has no shell or desktop
+
+- **WHEN** a remember execution is running
+- **THEN** it holds no capability for the bot's shell or desktop, and a shell or desktop request made with its identity is refused
+
+#### Scenario: Remember passes wait for one another
+
+- **WHEN** a user posts three messages within a second
+- **THEN** their three remember executions run one after another in the remember slot, in the order the messages were posted, and none of them occupies a work, coordination or check-in slot
+
+#### Scenario: Reserved slot is returned
+
+- **WHEN** four work executions and a reserved-slot execution run, and one work execution ends
+- **THEN** the reserved-slot execution moves into the freed work slot, and a further user message is admitted into the reserved slot immediately
+
+#### Scenario: Unrelated work overlaps
+
+- **WHEN** a trigger execution is running shell commands and a user posts an unrelated request
+- **THEN** the new execution runs its own shell commands while the trigger execution keeps running, and neither is refused for the other's activity
 
 ## ADDED Requirements
 

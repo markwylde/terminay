@@ -502,6 +502,23 @@ The Home sidebar SHALL NOT show any project's Explorer, Documentation, Agents, o
 - **WHEN** a user selects Home
 - **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and Recordings in that order
 
+#### Scenario: Forge sections follow forge sources
+
+- **WHEN** the Gitea extension is enabled with a forge source serving pull
+  requests and issues
+- **THEN** the sidebar lists Pull Requests and Issues after Recordings
+
+#### Scenario: No forge source
+
+- **WHEN** no enabled extension contributes a forge source
+- **THEN** the sidebar lists Home, Tabs, Bots, Automations, Workflows, and
+  Recordings and nothing after them
+
+#### Scenario: Review count
+
+- **WHEN** two open pull requests request the user's review
+- **THEN** Pull Requests carries the count 2
+
 ### Requirement: Home with no tabs open
 
 When every Home tab is closed, Home SHALL show an empty state that names the six sections and opens the one a user activates. Home SHALL remain the selected view, and the Home sidebar SHALL remain available on a workspace wider than the compact breakpoint; on a compact workspace the switcher's Home panel SHALL remain available instead.
@@ -516,6 +533,11 @@ When every Home tab is closed, Home SHALL show an empty state that names the six
 - **WHEN** a user activates Automations in the empty state
 - **THEN** the Automations tab opens in front
 
+#### Scenario: Home with no tabs in a wide window
+
+- **WHEN** a user closes every Home tab in a window 1440px wide with the Home sidebar shown
+- **THEN** the sections are rows in one column centred in Home's pane, at most 640px wide
+
 ### Requirement: Workflows toolbar on a narrow width
 
 While narrow on a window wider than the compact breakpoint, the toolbar SHALL show the full-width text filter and the status filter. It SHALL place the project filter, grouping, sort, notes, Show finished, and Reset view behind one **View options** control. The layout control and Narrow columns SHALL NOT be offered. Every option SHALL be reachable by scrolling the section. While not narrow, View options SHALL NOT be offered and every option SHALL be shown directly. On a compact workspace the section SHALL be a compact section page instead, as the compact Workflows requirement states.
@@ -529,6 +551,16 @@ While narrow on a window wider than the compact breakpoint, the toolbar SHALL sh
 
 - **WHEN** a phone shows the Workflows section
 - **THEN** it shows the compact section page with status tabs, and no narrow toolbar
+
+#### Scenario: Toolbar on a phone
+
+- **WHEN** a 320 pixel wide pane shows the Workflows section
+- **THEN** Search, Filter and Display are shown within the header, nothing scrolls sideways, and Display offers neither Layout, Groups nor Narrow columns
+
+#### Scenario: Narrow and back
+
+- **WHEN** a section that remembers List is narrowed and then widened again
+- **THEN** it shows Columns while narrow and List again once wide
 
 ### Requirement: The View options control
 
@@ -548,6 +580,11 @@ The narrow Workflows toolbar's View options control SHALL be offered only in a n
 
 - **WHEN** View options is expanded in a narrow Workflows tab too short to show every option
 - **THEN** scrolling the section reaches every option, including Reset view
+
+#### Scenario: A changed view on a phone
+
+- **WHEN** a user on a phone has grouped by Project and View options is collapsed
+- **THEN** View options says the view differs from the default
 
 ### Requirement: Touch-sized controls on a narrow width
 
@@ -636,6 +673,11 @@ The selected mode SHALL be per-device presentation state, SHALL NEVER be written
 - **WHEN** no agent or panel in the workspace is in a status group
 - **THEN** that Board column is shown as empty rather than removed, and no project is claimed to be missing
 
+#### Scenario: Mode switch in Display
+
+- **WHEN** a user opens Display on the dashboard on a wide window
+- **THEN** Layout offers List, Board and Projects with the shown mode's button pressed
+
 ### Requirement: Workflow column content
 
 Each column, and on a compact workspace each workflow's detail page, SHALL show the workflow's label as its heading, its project, name, and terminal title as the workflow's label requirement allows, steps done out of total, the time since its first step started or that it is finished, the brief holding the opening prompt, and each step's marker, time, and note as the expanded workflow panel shows them. Every `running`, `failed`, or `needs_input` step SHALL be highlighted. All workflow text SHALL be rendered as plain text.
@@ -655,6 +697,11 @@ Each column, and on a compact workspace each workflow's detail page, SHALL show 
 - **WHEN** a step's note is `<img src=x onerror=alert(1)>`
 - **THEN** the column shows those characters and nothing else happens
 
+#### Scenario: Parallel steps in a column
+
+- **WHEN** a workflow's "Codex review" and "Spec review" each wait only on "Propose"
+- **THEN** its column shows them as two tracks of a bracket after "Propose"
+
 ### Requirement: Stacked workflows on a narrow width
 
 While narrow on a window wider than the compact breakpoint, columns SHALL be stacked one above another, each at the full width of the section, and groups SHALL be stacked one above another with each group's columns stacked inside it, whatever the stored layout. The section SHALL have exactly one scroll area, which scrolls vertically and holds the header, toolbar, and every column; it SHALL NEVER scroll sideways, and no column or step list SHALL scroll on its own. On a compact workspace the section SHALL show rows and detail pages instead, as the compact Workflows requirements state.
@@ -672,6 +719,21 @@ While narrow on a window wider than the compact breakpoint, columns SHALL be sta
 #### Scenario: Grouped in a narrow tab
 
 - **WHEN** a device that remembers grouping by Project shows a narrow Workflows tab on a wide window
+- **THEN** each project's group is stacked above the next with its columns stacked inside it
+
+#### Scenario: Two workflows on a phone
+
+- **WHEN** a phone shows the Workflows section with two workflows
+- **THEN** the two columns are stacked, each as wide as the section, and the section scrolls vertically with no sideways scrolling
+
+#### Scenario: Long workflow on a phone
+
+- **WHEN** a phone shows a workflow with more steps than fit on screen
+- **THEN** scrolling the section reaches its last step, and its step list does not scroll by itself
+
+#### Scenario: Grouped on a phone
+
+- **WHEN** a device that remembers grouping by Project, in either Side by side or Rows, shows the section on a phone
 - **THEN** each project's group is stacked above the next with its columns stacked inside it
 
 ### Requirement: Workflows density

@@ -38,6 +38,16 @@ Activating a widget SHALL take the user to the place that holds its detail: the 
 - **WHEN** one window shows a server with two agents that need the user and another window shows a server with none
 - **THEN** the second window's overview shows zero agents in Needs you
 
+#### Scenario: Two servers
+
+- **WHEN** a window holds the panels of server A and is also attached to server B, and both have a bot with the same id
+- **THEN** the Bots widget lists both bots, each named with its server, and the Workflows widget lists only server A's workflows and names B as not counted
+
+#### Scenario: A target that has gone
+
+- **WHEN** a user activates a workflow row whose terminal closed after the row was shown
+- **THEN** nothing is activated and Home stays as it was
+
 ### Requirement: Dashboard summary and filter
 
 The dashboard SHALL present a summary of the whole workspace of the window's server — the number of panels and agents needing a person, working, done, and idle — and SHALL count nothing that belongs to another server. The dashboard SHALL also offer a filter input that narrows every view mode to the projects, panels, and agents whose project name, panel title, agent name, provider, model, or prompt text matches the entered text, case-insensitively. A project SHALL be kept when it matches or when anything it holds matches. While a filter is active the dashboard SHALL say so and SHALL offer to clear it, so an empty result is never mistaken for an empty workspace. The filter SHALL be transient: it SHALL NOT be remembered across reconnects and SHALL NOT be written to server-owned workspace state.
@@ -66,6 +76,11 @@ The dashboard SHALL present a summary of the whole workspace of the window's ser
 
 - **WHEN** an untracked terminal is running a command
 - **THEN** the summary counts it as untracked and not as working
+
+#### Scenario: Needs a person in the header
+
+- **WHEN** one agent needs a person
+- **THEN** the header reads "1 needs you", and pressing it shows only what needs a person, with a Needs you chip
 
 ### Requirement: Board grouping by project
 
@@ -120,6 +135,11 @@ The Home tabs open on a device, their order, their arrangement, and which is in 
 
 - **WHEN** device storage is unavailable, full, or disabled
 - **THEN** Home opens with the Home section's tab alone and no error is reported
+
+#### Scenario: Attachment previews are not restored
+
+- **WHEN** a device restarts with an attachment preview tab and a bot tab open
+- **THEN** Home restores the bot tab and not the attachment preview tab
 
 ## ADDED Requirements
 

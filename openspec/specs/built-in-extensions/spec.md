@@ -943,6 +943,19 @@ reset time.
 - **THEN** it is searched as a quoted term and does not add a repository
   qualifier
 
+#### Scenario: Pull request detail
+
+- **WHEN** Terminay opens a GitHub pull request that has 14 comments
+- **THEN** GitHub answers the detail request with the pull request rather than
+  errors, and the detail shows a comment count of 14, the body, and its 10 most
+  recent comments
+
+#### Scenario: Issue detail
+
+- **WHEN** Terminay opens a GitHub issue that has 3 comments
+- **THEN** GitHub answers the detail request with the issue rather than errors,
+  and the detail shows a comment count of 3, the body, and those 3 comments
+
 ### Requirement: Agent launchers declare initial prompts
 
 The built-in agents extension SHALL declare `initialPrompt: "positional"` on its

@@ -67,6 +67,7 @@ test("the CLI prints a summary from a report file", async () => {
 	assert.match(stdout, /^Slowest 3 of 3 tests/u);
 });
 
+// @covers pull-request-ci: A scheduled flake hunt finds intermittent failures
 test("lists each test that failed in any repetition once, with its failed count", async () => {
 	const { formatFailedTests } = await import("./summarize-e2e-timings.mjs");
 	const row = (status) => ({ title: "Bots › picks", file: "bots.spec.ts", line: 9, duration: 1, attempts: 1, status });

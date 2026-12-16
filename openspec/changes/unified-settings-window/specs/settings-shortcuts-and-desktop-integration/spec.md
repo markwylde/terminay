@@ -288,3 +288,8 @@ The Settings surface SHALL carry a server selector listing every attached connec
 
 - **WHEN** the selected connection is offline or incompatible
 - **THEN** the surface reports that connection's state and sends it no settings operation
+
+#### Scenario: Import & Export ignores the selector
+
+- **WHEN** the user opens the Import & Export category with three servers attached
+- **THEN** it shows a column for each of the three servers whichever server the selector names, and the selector is not shown for that category

@@ -395,6 +395,7 @@ test('panel colour follows the tab appearance rules', () => {
 	);
 });
 
+// @covers terminal-activity-signals: Unknown activity presentation
 test('an unknown terminal is neutral, counts nowhere, and honours its settings', () => {
 	const entryFor = (params) =>
 		build([

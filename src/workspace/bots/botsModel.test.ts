@@ -734,6 +734,7 @@ test('bot avatar style defaults to critter unless explicitly character', () => {
 	assert.equal(botAvatarStyle({ avatarStyle: 'character' }), 'character');
 });
 
+// @covers bot-background-wait: A background wait can be diagnosed
 test('a held session says what holds it, what was asked and how it answered', () => {
 	const time = (at: number) => `T${at}`;
 	assert.equal(backgroundWaitView({ state: 'running' }, time), null);

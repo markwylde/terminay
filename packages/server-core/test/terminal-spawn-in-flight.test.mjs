@@ -97,6 +97,7 @@ function isServiceError(code) {
 	};
 }
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('a resolved spawn still in flight when shutdown runs is killed when it lands', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -124,6 +125,7 @@ test('a resolved spawn still in flight when shutdown runs is killed when it land
 	assert.equal(terminals.listSessions().length, 0);
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('a spawn still in flight when shutdown runs is killed when it lands', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -151,6 +153,7 @@ test('a spawn still in flight when shutdown runs is killed when it lands', async
 	await assert.rejects(creating, isServiceError('service_shutdown'));
 });
 
+// @covers server-runtime-and-protocol: A terminal still starting holds its place
 test('creates that overlap cannot pass the session limit together', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty, { maxSessions: 1 });
@@ -177,6 +180,7 @@ test('creates that overlap cannot pass the session limit together', async () => 
 	await terminals.shutdown();
 });
 
+// @covers server-runtime-and-protocol: A terminal still starting holds its place
 test('creates that overlap cannot claim the same session id', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -202,6 +206,7 @@ test('creates that overlap cannot claim the same session id', async () => {
 	await terminals.shutdown();
 });
 
+// @covers server-runtime-and-protocol: A terminal still starting holds its place
 test('a resolved spawn that fails releases its reserved place', async () => {
 	let fail = true;
 	const pty = deferredPtyFactory();
@@ -231,6 +236,7 @@ test('a resolved spawn that fails releases its reserved place', async () => {
 	await terminals.shutdown();
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('shutdown waits only a bounded time, and a spawn landing later is still killed', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -248,6 +254,7 @@ test('shutdown waits only a bounded time, and a spawn landing later is still kil
 	assert.equal(terminals.listSessions().length, 0);
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('an ending shutdown kills running terminals without waiting for spawns first', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -275,6 +282,7 @@ test('an ending shutdown kills running terminals without waiting for spawns firs
 	assert.equal(pty.ptys[1].killed, true);
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('a detaching shutdown does not wait, and a spawn landing after it is killed', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -305,6 +313,7 @@ test('a detaching shutdown does not wait, and a spawn landing after it is killed
 	);
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('ending terminals and then detaching still kills a spawn landing after both', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -336,6 +345,7 @@ function heldProcess() {
 	};
 }
 
+// @covers server-runtime-and-protocol: A terminal still starting holds its place
 test('adopting a session cannot take the place or id of one still starting', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty, { maxSessions: 1 });
@@ -360,6 +370,7 @@ test('adopting a session cannot take the place or id of one still starting', asy
 	await terminals.shutdown();
 });
 
+// @covers server-runtime-and-protocol: A terminal still starting holds its place
 test('restoring an ended session cannot take the id of one still starting', async () => {
 	const pty = deferredPtyFactory();
 	const terminals = service(pty);
@@ -437,6 +448,7 @@ test('a spawn still in flight at a detaching shutdown releases what was prepared
 	assert.deepEqual(released, ['s1']);
 });
 
+// @covers server-runtime-and-protocol: Shutdown ends a terminal that is still starting
 test('a spawn that fails after shutdown began rejects with service_shutdown', async () => {
 	let reject;
 	const terminals = new TerminalService({

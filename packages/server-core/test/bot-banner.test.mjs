@@ -43,6 +43,8 @@ function stores(t) {
 const set = (banners, revision, key, extra = {}) =>
 	banners.set(bot, { content: page, summary: '<b>07:42</b>', ...extra }, revision, key);
 
+// @covers bot-banner: A bot has at most one banner
+// @covers bot-banner: The banner is stored durably
 test('a banner is set, read, reloaded after a restart, and kept when chat is cleared', (t) => {
 	const s = stores(t);
 	assert.deepEqual(s.banners.get(bot), { banner: null, revision: 0 });
@@ -71,6 +73,9 @@ test('a change records banner.changed in the message events', (t) => {
 	assert.equal(event.revision, 1);
 });
 
+// @covers bot-banner: A bot has at most one banner
+// @covers bot-banner: Banner revisions only increase
+// @covers bot-banner: Updating the banner's data and summary
 test('data and summary change the revision but not the content revision', (t) => {
 	const s = stores(t);
 	set(s.banners, 0, 'a');
@@ -88,6 +93,7 @@ test('data and summary change the revision but not the content revision', (t) =>
 	assert.throws(() => s.banners.data(bot, {}, 5, 'f'), (e) => e.code === 'validation');
 });
 
+// @covers bot-banner: Banner revisions only increase
 test('revisions keep increasing across a clear', (t) => {
 	const s = stores(t);
 	for (let r = 0; r < 7; r++) set(s.banners, r, `k${r}`);
@@ -100,6 +106,7 @@ test('revisions keep increasing across a clear', (t) => {
 	assert.equal(set(s.banners, 8, 'again').revision, 9);
 });
 
+// @covers bot-banner: Banner writes are revision-checked and idempotent
 test('writes check the key first, then the revision', (t) => {
 	const s = stores(t);
 	const first = set(s.banners, 0, 'a');
@@ -114,12 +121,15 @@ test('writes check the key first, then the revision', (t) => {
 	assert.deepEqual(s.banners.get(bot).banner.data, 1);
 });
 
+// @covers bot-banner: Updating the banner's data and summary
 test('data and clear need a banner', (t) => {
 	const s = stores(t);
 	assert.throws(() => s.banners.data(bot, { data: 1 }, 0, 'a'), (e) => e.code === 'not_found');
 	assert.throws(() => s.banners.clear(bot, 0, 'b'), (e) => e.code === 'not_found');
 });
 
+// @covers bot-banner: Banner size limits
+// @covers bot-banner: Declared actions
 test('limits are refused and leave the banner unchanged', (t) => {
 	const s = stores(t);
 	set(s.banners, 0, 'a');
@@ -157,6 +167,7 @@ test('the banner stands when its event cannot be recorded', (t) => {
 	assert.equal(banners.get(bot).banner.revision, 1);
 });
 
+// @covers bot-banner: The server keeps fit reports in memory
 test('fit reports are kept per layout in memory, and dropped with a new page', (t) => {
 	const s = stores(t);
 	set(s.banners, 0, 'a');
@@ -180,6 +191,7 @@ test('fit reports are kept per layout in memory, and dropped with a new page', (
 	assert.equal(s.banners.fitReports(bot).length, 1);
 });
 
+// @covers bot-banner: The banner is stored durably
 test('deleting the bot removes its banner', (t) => {
 	const s = stores(t);
 	set(s.banners, 0, 'a');
@@ -189,6 +201,8 @@ test('deleting the bot removes its banner', (t) => {
 	assert.equal(s.open().get(bot).banner, null);
 });
 
+// @covers bot-banner: Declared actions
+// @covers bot-banner: Action values are filled in as text
 test('placeholders are filled once, and other braces stay as written', () => {
 	assert.equal(fillBannerMessage('Solve {issue}', { issue: '{other}' }), 'Solve {other}');
 	assert.equal(fillBannerMessage('Solve #{issue}', { issue: 879 }), 'Solve #879');
@@ -197,6 +211,7 @@ test('placeholders are filled once, and other braces stay as written', () => {
 	assert.throws(() => fillBannerMessage('Solve {issue}', {}), (e) => e.code === 'validation');
 });
 
+// @covers bot-banner: The server checks every banner action
 test('values are short text or numbers without control characters', () => {
 	assert.deepEqual(bannerValues({ a: 'x', b: 2 }), { a: 'x', b: 2 });
 	for (const bad of [
@@ -282,6 +297,8 @@ test('the banner tools are offered', () => {
 		assert.ok(names.includes(name), name);
 });
 
+// @covers bot-banner: Setting the banner
+// @covers bot-banner: Reading the banner
 test('banner_set reads the page from a file in the container', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -321,6 +338,8 @@ test('banner_set reads the page from a file in the container', async (t) => {
 	assert.equal(r.banners.get(bot).banner.revision, 1);
 });
 
+// @covers bot-banner: Reading the banner
+// @covers bot-banner: Reading the banner in parts
 test('the largest legal banner reads back under the 8 KiB response bound', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -364,6 +383,8 @@ test('the largest legal banner reads back under the 8 KiB response bound', async
 	}
 });
 
+// @covers bot-banner: Updating the banner's data and summary
+// @covers bot-banner: Banner writes are revision-checked and idempotent
 test('banner tools refuse a stopped execution and a missing banner', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -384,6 +405,9 @@ test('banner tools refuse a stopped execution and a missing banner', async (t) =
 	assert.equal(r.banners.get(bot).banner, null);
 });
 
+// @covers bot-banner: Briefings explain the banner
+// @covers bot-banner: Briefings explain banner updates and actions
+// @covers bot-banner: The bot can read a style guide for its banner
 test('the briefing note covers the space, summary, data, actions and fit', () => {
 	for (const part of [
 		'400 px',
@@ -404,6 +428,8 @@ test('the briefing note covers the space, summary, data, actions and fit', () =>
 		assert.ok(BOT_BANNER_NOTE.includes(part), part);
 });
 
+// @covers bot-banner: The bot can read a style guide for its banner
+// @covers bot-banner: Every banner page starts with Terminay's kit
 test('banner_get gives the style guide, with or without a banner, naming every kit class', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -478,6 +504,9 @@ async function serviceSetup(t) {
 	return { r, s, bot: created, prompts, quiet, userMessages };
 }
 
+// @covers bot-banner: Banner actions post messages as the user
+// @covers bot-banner: Briefings explain the banner
+// @covers bot-message-log: A banner action's message records its origin
 test('a banner action posts its message as the user, starts a session, and is not remembered', async (t) => {
 	const { s, bot: b, prompts, quiet, userMessages } = await serviceSetup(t);
 	const { messageId } = await s.postBannerAction(b.id, {
@@ -510,6 +539,7 @@ test('a banner action posts its message as the user, starts a session, and is no
 	assert.equal(userMessages().length, 1);
 });
 
+// @covers bot-banner: The server checks every banner action
 test('refused banner actions post nothing', async (t) => {
 	const { s, bot: b, userMessages } = await serviceSetup(t);
 	const act = (input) =>
@@ -530,6 +560,7 @@ test('refused banner actions post nothing', async (t) => {
 	assert.equal(userMessages().length, 0);
 });
 
+// @covers bot-banner: The server checks every banner action
 test('an action after banner_data is accepted; one after banner_set is stale', async (t) => {
 	const { s, bot: b, quiet } = await serviceSetup(t);
 	s.banners.data(b.id, { data: { n: 2 } }, 1, 'data');
@@ -552,6 +583,9 @@ test('an action after banner_data is accepted; one after banner_set is stale', a
 	);
 });
 
+// @covers bot-banner: Banner access follows bot authority
+// @covers bot-banner: The workspace reports how the banner fits
+// @covers bot-message-log: A banner action's message records its origin
 test('banner operations follow bot authority, and a post cannot carry an origin', async (t) => {
 	const { s, bot: b, quiet } = await serviceSetup(t);
 	const { createBotMessageOperations } = await import('../dist/botService/messageProtocol.js');
@@ -616,6 +650,7 @@ test('banner operations follow bot authority, and a post cannot carry an origin'
 	assert.equal(summary.origin.actionId, 'solve', 'chat_list summaries carry the origin');
 });
 
+// @covers bot-banner: The server checks every banner action
 test('a banner_set that lands while an action waits on redaction refuses the action', async (t) => {
 	const { s, bot: b, userMessages } = await serviceSetup(t);
 	const redact = s.redactMessage.bind(s);
@@ -648,6 +683,7 @@ test('a banner_set that lands while an action waits on redaction refuses the act
 	assert.equal(userMessages().length, 0);
 });
 
+// @covers bot-message-log: A banner action's message records its origin
 test('an action labelled in emoji posts, and its origin reaches the briefing', async (t) => {
 	const { s, bot: b, prompts, quiet } = await serviceSetup(t);
 	const label = '🛒'.repeat(80);
@@ -673,6 +709,8 @@ test('an action labelled in emoji posts, and its origin reaches the briefing', a
 	assert.ok(briefing.text.includes('"origin":{"kind":"banner","actionId":"shop"'));
 });
 
+// @covers bot-banner: Banner size limits
+// @covers bot-banner: Declared actions
 test('summaries, labels and messages refuse control characters', (t) => {
 	const s = stores(t);
 	for (const [extra, key] of [
@@ -687,6 +725,7 @@ test('summaries, labels and messages refuse control characters', (t) => {
 	assert.equal(ok.revision, 1);
 });
 
+// @covers bot-banner: Reading the banner in parts
 test('the overview of the widest legal banner fits, and its summary is read in parts', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -713,6 +752,7 @@ test('the overview of the widest legal banner fits, and its summary is read in p
 	assert.equal(part.nextCursor, null);
 });
 
+// @covers bot-banner: Banner writes are revision-checked and idempotent
 test('a retried banner_set returns its result after the file is gone', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -727,6 +767,7 @@ test('a retried banner_set returns its result after the file is gone', async (t)
 	);
 });
 
+// @covers bot-banner: Banner writes are revision-checked and idempotent
 test('a stopped execution cannot change data or clear the banner', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();
@@ -738,6 +779,7 @@ test('a stopped execution cannot change data or clear the banner', async (t) => 
 	assert.equal(r.banners.get(bot).banner.revision, 1);
 });
 
+// @covers bot-banner: Banner access follows bot authority
 test('act and fit are refused without bot authority', async (t) => {
 	const { s, bot: b, userMessages } = await serviceSetup(t);
 	const { createBotMessageOperations } = await import('../dist/botService/messageProtocol.js');
@@ -768,6 +810,7 @@ test('act and fit are refused without bot authority', async (t) => {
 	assert.deepEqual(s.banners.fitReports(b.id), []);
 });
 
+// @covers bot-banner: Banner actions post messages as the user
 test('a banner action that names another bot hands nothing over to it', async (t) => {
 	const { r, s, bot: b, quiet } = await serviceSetup(t);
 	await r.service.save({
@@ -867,6 +910,7 @@ test('banner_set and banner_data redact injected token values before storing the
 	assert.equal(r.leases.released, 5);
 });
 
+// @covers bot-banner: Banner size limits
 test('a banner page over the cap is refused before it is decoded or redacted', async (t) => {
 	const r = runtimeSetup(t);
 	const me = r.create();

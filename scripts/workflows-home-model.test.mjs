@@ -314,6 +314,8 @@ test('2.1 reset is the default view', () => {
 	});
 });
 
+// @covers workspace-dashboard: Workflows views
+// @covers collection-pages: The chosen view is remembered per page on the device
 test('2.2 the view is stack by default, kept when known, and unknown falls back', () => {
 	assert.equal(DEFAULT_WORKFLOWS_HOME_VIEW.view, 'stack');
 	for (const known of ['stack', 'columns', 'list'])

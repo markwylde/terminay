@@ -70,6 +70,11 @@ Every window or dialog that Terminay presents inside the page SHALL be drawn in 
 - **WHEN** the MCP install, remote pairing, worktree sign-in, or application update dialog opens
 - **THEN** it appears in the shared frame, identical in title bar, border, radius, shadow, and backdrop to every other in-page window
 
+#### Scenario: Not a window
+
+- **WHEN** a confirmation prompt, the Command Bar, or the compact switcher opens
+- **THEN** it is not drawn in the window frame
+
 ### Requirement: Settings is resized from edges and corners
 
 Settings SHALL be resizable by dragging any edge or corner. The edge opposite the one dragged SHALL stay where it is. Settings SHALL NOT become smaller than 480 px wide or 320 px high, and SHALL NOT be resized beyond the viewport. The pointer SHALL show the matching resize cursor over each edge and corner. About, Edit Tab, Edit Project, and the small dialogs SHALL take the size of their content and SHALL offer no resize affordance.
@@ -146,4 +151,3 @@ An open in-page window SHALL be modal. A dimmed backdrop SHALL cover the rest of
 
 - **WHEN** the remote pairing dialog is opened from Remote Access in Settings and the user presses Escape
 - **THEN** the pairing dialog closes and Settings stays open
-

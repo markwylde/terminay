@@ -180,6 +180,7 @@ test('device version lines cover every updater state', () => {
 	assert.equal(current[1].note, 'Up to date · checked today');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('device install latest covers every state and warns only for an older build', () => {
 	const base = {
 		currentVersion: '6.3.0-main.3300.nightly',
@@ -212,6 +213,7 @@ test('device install latest covers every state and warns only for an older build
 	assert.equal(lines[1].note, 'Older than this build · checked today');
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
 test('the install latest row and confirmation say what they install and warn on a downgrade', async () => {
 	const pages = await bundle('src/components/settings/UpdatesPages.tsx', 'updates-pages-2.cjs');
 	const older = { label: 'Install latest on Stable', version: '6.2.4', downgrade: true, enabled: true };
@@ -249,6 +251,7 @@ test('the install latest row and confirmation say what they install and warn on 
 	assert.match(disabled, /Not checked yet/);
 });
 
+// @covers connections-and-client-hosts: Install the latest release on a server's channel
 test("a server ahead of its channel offers Install latest, and Local never does", () => {
 	const ahead = {
 		version: '5.3.0-main.40.nightly',

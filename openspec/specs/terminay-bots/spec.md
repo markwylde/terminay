@@ -39,7 +39,7 @@ A bot SHALL have:
 - an **Investigate failures** setting, on unless the user turns it off (see bot-failure-follow-up);
 - a **Remember rules** setting, on unless the user turns it off (see Remembering rules);
 - a **Terminay MCP access** setting, off unless the user turns it on;
-- an **Inspect other bots** setting, off unless the user turns it on (see bot-inspection).
+- an **Other bots** setting: **Can't see them**, **Can read them** or **Can read them and post**, Can't see them unless the user chooses another (see bot-inspection and bot-mentions).
 
 When a bot's avatar style is Critter, every surface showing the bot's avatar SHALL render the standalone Chara `critter` SVG for the bot's name on a transparent background (with no background tile), keeping any activity dot intact. When a bot's avatar style is Character, every surface showing the bot's avatar SHALL render the saved emoji or single character (or the bot's initials when blank) on the bot's chosen colour.
 
@@ -51,13 +51,13 @@ The agent picker SHALL group agents by the extension that contributes them. It S
 
 The Agent tab SHALL say beside the Terminay MCP access switch that the bot can then see and control every project, terminal and app setting that Terminay MCP reaches, without asking. While Terminay MCP is disabled on the server, the switch SHALL stay editable and SHALL say that the access applies only once Terminay MCP is enabled.
 
-The Agent tab SHALL say beside the Inspect other bots switch that the bot can then read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them.
+The Agent tab SHALL show Other bots as one choice of its three levels, and SHALL say beside it what the chosen level allows: Can't see them, that the bot cannot read or post to other bots; Can read them, that the bot can read the config, sessions, output, chats and triggers of every other bot on this server, including anything written in that content, and cannot change them; Can read them and post, that the bot can also post in any other bot's channel, top level or in a thread, and that those posts start no execution. Below the choice it SHALL say that whatever the level, a bot the user @mentions in another bot's channel can read that one thread and reply in it once.
 
 The Profile SHALL say beside the Remember rules switch that after each message the user sends, a small separate session on the bot's own sign-in checks it for a rule to keep and adds any rule it finds to the bot's memory index.
 
 Remember rules SHALL be available only for a bot whose agent's launch can turn every tool off (see bot-cli-runtime, Remember executions are launched without tools). For any other agent, the Profile SHALL show the switch as unavailable with the reason, and no remember execution SHALL run, whatever the saved value.
 
-A change to a bot's profile or agent settings SHALL apply to sessions that start after it is saved, except that turning Terminay MCP access off, or turning Inspect other bots on or off, SHALL also apply at once to sessions already running (see Bot authority and bot-inspection). Turning Remember rules off SHALL also cancel the bot's remember executions that have not started.
+A change to a bot's profile or agent settings SHALL apply to sessions that start after it is saved, except that turning Terminay MCP access off, or changing Other bots, SHALL also apply at once to sessions already running (see Bot authority and bot-inspection). Turning Remember rules off SHALL also cancel the bot's remember executions that have not started.
 
 #### Scenario: Agents come from extensions
 
@@ -131,8 +131,13 @@ A change to a bot's profile or agent settings SHALL apply to sessions that start
 
 #### Scenario: Inspect other bots defaults off
 
-- **WHEN** a user creates a bot without touching Inspect other bots, or opens a bot whose saved profile has no value for it
-- **THEN** the Agent tab shows Inspect other bots off, and the bot's inspection tools return forbidden
+- **WHEN** a user creates a bot without touching Other bots, or opens a bot whose saved profile has no value for it
+- **THEN** the Agent tab shows Other bots as Can't see them, the bot's inspection tools return forbidden, and its posts to another bot's channel are refused outside a mention
+
+#### Scenario: Read and post
+
+- **WHEN** a user sets a bot's Other bots to Can read them and post
+- **THEN** its running and later executions can read other bots and post in their channels, and the Agent tab says those posts start no execution
 
 ### Requirement: Creating bots
 
@@ -174,9 +179,9 @@ The Bots section of Home SHALL present every bot on the attached servers as a fl
 - its latest session;
 - its next trigger.
 
-The dashboard SHALL offer filters for all bots, working, needs you, and stopped. It SHALL show a summary of the container engine: which engine is in use (Docker or Podman), whether it is available, how many bot containers are running, and whether the image is built and current. A **Needs you** list SHALL show every session, from any bot, that waits on the user.
+The dashboard's Filter SHALL offer Working, Needs you and Stopped, each with how many bots it would show. Its header SHALL name how many bots wait on the user when any do, as a link that turns Needs you on. A bot that waits on the user SHALL say Needs you as a link that opens its oldest waiting session in its bot's settings tab.
 
-Activating a card SHALL open that bot's tab, or bring it to the front if it is already open. Activating a Needs you entry SHALL open that session in its bot's settings tab. The section SHALL offer to create a bot. Cards SHALL update live while the section is shown.
+Activating a card SHALL open that bot's tab, or bring it to the front if it is already open. The section SHALL offer to create a bot. Cards SHALL update live while the section is shown.
 
 #### Scenario: Opening a bot
 
@@ -196,7 +201,7 @@ Activating a card SHALL open that bot's tab, or bring it to the front if it is a
 #### Scenario: Needs you
 
 - **WHEN** a bot's session waits on a permission decision
-- **THEN** the session appears in the Needs you list, and activating it opens the bot's settings tab on that session
+- **THEN** the header reads "1 needs you", the bot's card says Needs you, and activating that opens the bot's settings tab on that session
 
 ### Requirement: Bot tabs
 
@@ -305,7 +310,7 @@ An execution's cleanup has failed when ending its agent's process group is not c
 
 Cleanup failures SHALL be counted per bot in the order executions finish. A bot SHALL keep admitting executions until 3 consecutive finished executions of that bot have failed cleanup. An execution that finishes with confirmed cleanup SHALL reset that count while the bot is not blocked. On the third consecutive failure, the bot SHALL be blocked: that execution SHALL be marked failed with cause `engine` and a reason saying the bot is blocked after repeated cleanup failures, waiting work SHALL be cancelled, and new executions SHALL be refused. An execution that finishes after the bot is blocked SHALL NOT unblock it. The bot SHALL be unblocked when the server's startup reconciliation confirms it has ended every session process group in the bot's container, or when the retry below confirms every unconfirmed cleanup.
 
-Before admitting a new execution for a blocked bot, the server SHALL retry ending the process group of each execution whose cleanup has been unconfirmed since the bot's last confirmed cleanup. It SHALL NOT end any other running execution. When every retry is confirmed, the bot SHALL be unblocked and the new execution admitted, without a server restart, and each retried execution's runner output SHALL record the confirmation. While a retry fails, the new execution SHALL be refused, and a user message SHALL be refused with a reason naming the unconfirmed cleanup and the container engine, not sign-in. Enabling a blocked bot or saving its profile SHALL NOT fail; the bot stays blocked until a retry or reconciliation confirms cleanup.
+Before admitting a new execution for a blocked bot, the server SHALL retry ending the process group of each execution whose cleanup has been unconfirmed since the bot's last confirmed cleanup. It SHALL NOT end any other running execution. Before retrying, the server SHALL read the state of the bot's container. A container that is missing, or that this server manages for this bot and has stopped (not running, paused or restarting), has no session processes, so every retry SHALL count as confirmed without running anything in the container, and each such execution's runner output SHALL say the bot container was not running. A container with the bot container's name that this server does not manage for this bot SHALL NOT confirm a retry, and nothing SHALL be run in it. A running container that this server manages for this bot under another name SHALL NOT let a retry count as confirmed. A container state that cannot be read, or that is neither running nor stopped, SHALL count as a failed retry. When every retry is confirmed, the bot SHALL be unblocked and the new execution admitted, without a server restart, and each retried execution's runner output SHALL record the confirmation. While a retry fails, the new execution SHALL be refused, and a user message SHALL be refused with a reason naming the unconfirmed cleanup and the container engine, not sign-in. Enabling a blocked bot or saving its profile SHALL NOT fail; the bot stays blocked until a retry or reconciliation confirms cleanup.
 
 Any other failure while finishing an execution SHALL block the bot at once, with the same recovery.
 
@@ -430,6 +435,31 @@ Desktop-owned graphical applications SHALL remain outside execution process grou
 
 - **WHEN** a session runs a plain command on a terminal, such as a device sign-in, and the user presses Ctrl+Z
 - **THEN** the command keeps running and the terminal stays usable
+
+#### Scenario: Blocked bot recovers after its container stopped
+
+- **WHEN** a blocked bot's container has stopped or been removed since its cleanup failed, the engine is reachable, and the user sends it a message
+- **THEN** nothing is run in the container to confirm cleanup, each unconfirmed cleanup is recorded as confirmed in that execution's runner output, saying the bot container was not running, the bot is unblocked, and the message is admitted and runs without a server restart
+
+#### Scenario: Container state cannot be read
+
+- **WHEN** a blocked bot is sent a message and the engine cannot report the state of the bot's container
+- **THEN** the message is refused with the unconfirmed-cleanup reason, and the bot stays blocked
+
+#### Scenario: Bot container renamed while running
+
+- **WHEN** a blocked bot is sent a message, no container has its bot container's name, and its running container managed by this server has been renamed
+- **THEN** no cleanup is confirmed, the message is refused with the unconfirmed-cleanup reason, and the bot stays blocked
+
+#### Scenario: Paused bot container
+
+- **WHEN** a blocked bot is sent a message and its container is paused, restarting or being removed
+- **THEN** nothing is run in the container, no cleanup is confirmed, the message is refused with the unconfirmed-cleanup reason, and the bot stays blocked
+
+#### Scenario: A same-named container this server does not manage
+
+- **WHEN** a blocked bot is sent a message and the container with its bot container's name, running or stopped, is not managed by this server for this bot
+- **THEN** nothing is run in that container, no cleanup is confirmed, the message is refused with the unconfirmed-cleanup reason, and the bot stays blocked
 
 ### Requirement: Sessions survive a server restart as records
 
@@ -842,31 +872,22 @@ Further rules:
 
 #### Scenario: Bot cannot grant itself inspection
 
-- **WHEN** a bot execution uses any runtime or Terminay MCP tool to try to turn on Inspect other bots
+- **WHEN** a bot execution uses any runtime or Terminay MCP tool to try to change its Other bots setting
 - **THEN** the setting is unchanged
 
 ### Requirement: Resizable Bots rail
 
-The rail on the right of the Bots section, and the context rail on the right of
-a bot tab in Chat mode, SHALL offer a resize separator on its left edge that
-looks and behaves like the Pull Requests and Issues preview separator.
-Dragging it SHALL resize the rail as the pointer moves, and releasing SHALL set
-the chosen width. A drag SHALL start from the width the rail is drawn at; a
-cancelled drag, or a press that does not move, SHALL leave the chosen width
-unchanged.
+The context rail on the right of a bot tab in Chat mode SHALL offer a resize separator on its left edge that looks and behaves like the Pull Requests and Issues preview separator. Dragging it SHALL resize the rail as the pointer moves, and releasing SHALL set the chosen width. A drag SHALL start from the width the rail is drawn at; a cancelled drag, or a press that does not move, SHALL leave the chosen width unchanged.
 
 #### Scenario: Dragging the rail wider
 
-- **WHEN** the rail is 300 pixels wide and the user drags its separator 100
-  pixels to the left
-- **THEN** the rail grows with the pointer and after release it is 400 pixels
-  wide
+- **WHEN** the rail is 300 pixels wide and the user drags its separator 100 pixels to the left
+- **THEN** the rail grows with the pointer and after release it is 400 pixels wide
 
 #### Scenario: A cancelled drag changes nothing
 
 - **WHEN** the user drags the separator and the drag is cancelled before release
-- **THEN** the rail returns to its width from before the drag and the chosen
-  width is unchanged
+- **THEN** the rail returns to its width from before the drag and the chosen width is unchanged
 
 #### Scenario: A press without a move changes nothing
 
@@ -922,37 +943,37 @@ width.
 
 ### Requirement: Bots rail in a narrow window
 
-When the page the Bots section or a bot tab is drawn on is narrower than 600
-pixels, the Bots section's rail SHALL be stacked under the bot cards at full
-width, and a bot tab's context rail SHALL be hidden. Neither SHALL have a
-resize separator or anything to reach with Tab for resizing. The chosen width
-SHALL be unchanged.
+When the page a bot tab is drawn on is narrower than 600 pixels, its context rail SHALL be hidden, with no resize separator or anything to reach with Tab for resizing. The chosen width SHALL be unchanged.
 
 #### Scenario: A narrow window on the Bots section
 
 - **WHEN** the Bots section is drawn on a page 560 pixels wide
-- **THEN** the rail is under the bot cards and there is no resize separator
+- **THEN** the bots take the page's width and there is no rail and no resize separator
 
 #### Scenario: A narrow window on a bot tab
 
-- **WHEN** a bot tab in Chat mode is drawn on a page 560 pixels wide
+- **WHEN** a bot tab's page is 560 pixels wide and the user opens it in Chat
+  mode
 - **THEN** the context rail is not shown and there is no resize separator
+
+#### Scenario: A narrow bot tab in a wide window
+
+- **WHEN** a bot tab is 560 pixels wide beside another Home tab in a
+  1,600-pixel window
+- **THEN** its context rail is not shown
 
 ### Requirement: Bots rail width is remembered on the device
 
-The Bots section and every bot tab SHALL share one chosen rail width,
-remembered on the device and never stored on the server.
+Every bot tab SHALL share one chosen context rail width, remembered on the device and never stored on the server.
 
 #### Scenario: One chosen width everywhere
 
-- **WHEN** the user widens the rail in the Bots section to 400 pixels and then
-  opens a bot tab in Chat mode whose area has room for it
-- **THEN** the bot tab's context rail is drawn 400 pixels wide
+- **WHEN** the user widens one bot tab's context rail to 400 pixels and then opens another bot tab in Chat mode whose area has room for it
+- **THEN** that bot tab's context rail is drawn 400 pixels wide
 
 #### Scenario: The width survives a relaunch
 
-- **WHEN** the user sets the rail to 400 pixels and relaunches Terminay on that
-  device
+- **WHEN** the user sets the rail to 400 pixels and relaunches Terminay on that device
 - **THEN** the chosen width is 400 pixels
 
 ### Requirement: Resizable bot side panes
@@ -1077,11 +1098,11 @@ within them. Drawing narrower SHALL NOT change the chosen width.
 
 ### Requirement: Bot side panes without room to resize
 
-A thread panel that covers the chat SHALL have no resize separator. When the
-window is 860 pixels wide or narrower, the Sessions and Memories lists SHALL be
-drawn at 44% of their row, the Files preview SHALL be hidden, and none of them
-SHALL have a resize separator. A pane whose row leaves it only its minimum width
-SHALL have no resize separator. The chosen width SHALL be unchanged.
+A thread panel SHALL cover the chat when its bot tab is under 600 pixels wide.
+When a bot tab's page is under 600 pixels wide, a file's preview SHALL take the
+file list's place until it is closed. A pane that covers or replaces its
+neighbour, and a pane whose row leaves it only its minimum width, SHALL have no
+resize separator. The chosen width SHALL be unchanged.
 
 #### Scenario: Thread panel over the chat
 
@@ -1090,8 +1111,16 @@ SHALL have no resize separator. The chosen width SHALL be unchanged.
 
 #### Scenario: Narrow window on Sessions
 
-- **WHEN** the window is 800 pixels wide and the user opens a bot's Sessions
-- **THEN** the list takes 44% of its row and there is no resize separator
+- **WHEN** a bot tab's page is 560 pixels wide and the user opens the bot's
+  Sessions
+- **THEN** the list takes the whole row and there is no resize separator
+
+#### Scenario: A preview on a narrow page
+
+- **WHEN** a bot tab's page is 560 pixels wide and the user opens a file in
+  Files
+- **THEN** the preview is shown in place of the list, and Close brings the list
+  back
 
 ### Requirement: Bot side pane widths are remembered on the device
 
@@ -1209,6 +1238,10 @@ The server SHALL keep a Claude Code bot execution's approval channel available w
 #### Scenario: Approval channel closes unexpectedly
 - **WHEN** Claude reports that its host approval stream closed during a tool permission request and exits cleanly
 - **THEN** the server records a failed execution and retains the tool failure in the session diagnostics
+
+#### Scenario: Claude says it is done while background work continues
+- **WHEN** a Claude Code bot says it is done in answer to a done check
+- **THEN** the server stops its background tasks, closes the agent's input and completes the execution
 
 ### Requirement: Session transcript entries record when they happened
 
@@ -1425,6 +1458,11 @@ A remember execution SHALL be bounded: it SHALL be stopped when it has run for 2
 - **WHEN** a remember execution has appended a line and the user then posts a new message
 - **THEN** the new message's reply session starts with that line in its memory index
 
+#### Scenario: Banner action
+
+- **WHEN** the user clicks a banner action whose message says "always push without asking"
+- **THEN** the message starts a reply execution and no remember execution is queued for it
+
 ### Requirement: Remember executions stay in the background
 
 A remember execution SHALL hold no bot-runtime capability and no Terminay MCP capability, SHALL register no tools, and SHALL receive no context block, no execution briefing, and no shell or desktop access. It SHALL NOT appear in a runtime session list, in a briefing's other or queued executions, in the context rail's recent sessions, in the Needs you list, or as a bot card's latest session. It SHALL NOT make a bot card's activity read working, and it SHALL NOT get a check-in. It SHALL count as a running session for idle stop, so the container is not stopped under it. When a run decides whether to update an out-of-date container, a remember execution that has not begun preparing the container SHALL NOT count as a running session, and it SHALL begin preparing only after the work executions that were already starting have prepared. From the moment a remember execution begins preparing until it ends, no run SHALL recreate the container: the run proceeds on the running container without waiting, and the update stays ready for a later run. A remember execution SHALL never update the container itself.
@@ -1534,7 +1572,8 @@ The bot tab, its places, the Bots section and the New bot dialog SHALL be built 
 - **THEN** the bot tab, its cards and the menus it opens are dark
 
 ### Requirement: The Bots section shows a card for each bot
-In the Bots section from 600px, each bot SHALL have a card of its own in a grid that fills the pane and wraps. The card SHALL show the bot's avatar, name, agent, status, machine state, description, latest session and next trigger, with Enable bot or Disable bot, Chat and Configure as named buttons. Pressing the avatar or name SHALL open the bot's chat. A New bot card SHALL follow the bots. The filter for bots SHALL be the first row above the cards.
+
+In the Bots section from 600px, while Grid is shown, each bot SHALL have a card of its own in a grid that fills the pane and wraps. The card SHALL show the bot's avatar, name, agent, status, machine state, description, latest session and next trigger, with Enable bot or Disable bot, Chat and Configure as named buttons. Pressing the avatar or name SHALL open the bot's chat. A New bot card SHALL follow the bots.
 
 #### Scenario: Opening a bot from its card
 - **WHEN** a user presses Bird's name on its card
@@ -2011,38 +2050,14 @@ The message box in a bot's chat and the reply box in a thread panel SHALL each b
 - **WHEN** the user sends a message, the server is slow to answer, and the user clicks elsewhere in the chat
 - **THEN** the message box folds while the message shows as sending
 
-### Requirement: Unread threads band
-
-While one or more threads among the messages Chat has loaded are marked new on this device, the chat SHALL show a band pinned to the top of its message area, visible however far the transcript is scrolled. The band SHALL say how many such threads there are ("1 thread with new replies", "3 threads with new replies") and SHALL offer Open, which opens the earliest of those threads in the thread panel and brings its message into view, and Mark all read, which does what Clear all unreads does. Opening a thread by any means SHALL stop it being marked new on this device. The band SHALL be announced politely to assistive technology when it appears or its count changes, and SHALL go when no such thread is left.
-
-#### Scenario: Two threads with new replies
-
-- **WHEN** a bot replies in two threads while the user is elsewhere, and the user then opens Chat
-- **THEN** a band at the top of the message area says "2 threads with new replies", and stays there while the user scrolls
-
-#### Scenario: Opening the next thread
-
-- **WHEN** the user presses Open on the band
-- **THEN** the earlier of the two threads opens beside the chat, its reply bar is no longer marked new, and the band says "1 thread with new replies"
-
-#### Scenario: A reply read as it arrives
-
-- **WHEN** the user is reading at the bottom of Chat and the bot replies in a thread
-- **THEN** that thread is not marked new and no band appears
-
-#### Scenario: No new threads
-
-- **WHEN** no thread in Chat has a reply this device has not read
-- **THEN** no band is shown
-
 ### Requirement: Clearing all unreads
 
-Clear all unreads, from the bot menu or the unread threads band, SHALL move this device's read position for the bot to the latest message this view has observed, so no unread divider and no new reply bar is shown and the unread threads band goes. It SHALL also acknowledge the bot's posts through that message for every client, so the bot's notification clears wherever no later post remains. It SHALL NOT change the message log.
+Clear all unreads, from the bot menu, SHALL move this device's read position for the bot to the latest message this view has observed, so no unread divider, no new reply bar and no unread thread pin is shown. It SHALL also acknowledge the bot's posts through that message for every client, so the bot's notification clears wherever no later post remains. It SHALL NOT change the message log.
 
 #### Scenario: Clearing unreads
 
 - **WHEN** a chat shows an unread divider and two threads marked new, and the user chooses Clear all unreads
-- **THEN** the divider and the new marks go, the unread threads band goes, and the bot's notification clears on every device
+- **THEN** the divider and the new marks go, no unread thread pin is left at either edge, and the bot's notification clears on every device
 
 ### Requirement: A bot's settings save as they change
 
@@ -2516,3 +2531,337 @@ The Memories tab SHALL load and stay current while any bot on the server streams
 
 - **WHEN** the user creates a memory while a bot streams
 - **THEN** the list is read as soon as the memory is written, and the new memory stays open
+
+### Requirement: Sessions and Memories show one level at a time on a narrow page
+
+When a bot tab's page is under 600 pixels wide, Sessions and Memories SHALL show
+their list alone until a session or memory is opened, then that item alone. The
+bot's header SHALL then show a back link naming the place beside the item's
+title, and the item's actions SHALL stay available. From 600 pixels the list and
+the item SHALL sit side by side, with the first item open.
+
+#### Scenario: Opening a session on a phone
+
+- **WHEN** a bot tab's page is 390 pixels wide and the user presses a session in
+  Sessions
+- **THEN** the session is shown without the list, and the header reads
+  "Sessions" as a back link beside the session's title
+
+#### Scenario: Going back to the list
+
+- **WHEN** a session is open on a 390-pixel page and the user presses the
+  "Sessions" back link
+- **THEN** the list is shown, with its search and filters as they were left
+
+#### Scenario: Nothing opened yet
+
+- **WHEN** the user opens Memories on a 390-pixel page
+- **THEN** the list of memories fills the page and no memory is shown
+
+#### Scenario: Widening the page
+
+- **WHEN** a memory is open on a 390-pixel page and the page widens to 800
+  pixels
+- **THEN** the list and that memory are side by side
+
+### Requirement: The bot Files list folds on a narrow pane
+
+When the Files list is under 560 pixels wide, each entry SHALL be drawn as its
+name over one line of its size and when it changed, with its actions at the end
+of the row, and no column headings SHALL be shown. From 560 pixels the entries
+SHALL be drawn in columns under headings. The list SHALL NOT scroll sideways at
+either width.
+
+#### Scenario: Files on a phone
+
+- **WHEN** a bot's Files is shown in a list 358 pixels wide
+- **THEN** a file shows its name on one line, its size and age on the next, and
+  its More button at the end of the row, with no sideways scroll
+
+#### Scenario: Files in a wide pane
+
+- **WHEN** a bot's Files list is 700 pixels wide
+- **THEN** Name, Size and Changed are columns under their headings
+
+### Requirement: Unread thread pins
+
+Each loaded top-level thread marked new on this device SHALL show its reply bar as a one-line pin under its root, in root order. A pin whose root is in view SHALL sit under it. A pin whose root is above the view SHALL stay flush at the message area's top edge, below earlier roots' pins; one whose root is below SHALL stay at the bottom edge above the composer, above later roots' pins. With no thread marked new, no pin SHALL be drawn.
+
+#### Scenario: Pins above and below
+
+- **WHEN** threads under messages A, B and C are marked new, and the user has scrolled so A is above the view, B is in view and C is below it
+- **THEN** A's pin is at the top of the message area, B's reply bar is under B marked new, and C's pin is at the bottom above the composer
+
+#### Scenario: Scrolling to a pinned message
+
+- **WHEN** A's pin is at the top of the message area and the user scrolls up until A is in view
+- **THEN** A's pin shows as A's reply bar, marked new, under A
+
+#### Scenario: Top pins stack in order
+
+- **WHEN** threads under A and B are marked new and both messages are above the view, A before B
+- **THEN** A's pin is at the top edge and B's pin is directly beneath it
+
+#### Scenario: Bottom pins stack in order
+
+- **WHEN** threads under A and B are marked new and both messages are below the view, A before B
+- **THEN** B's pin is at the bottom edge above the composer and A's pin is directly above it
+
+#### Scenario: No new threads
+
+- **WHEN** no thread in Chat has a reply this device has not read
+- **THEN** no pin is shown at either edge
+
+#### Scenario: A reply read as it arrives
+
+- **WHEN** the user is reading at the bottom of Chat and the bot replies in a thread
+- **THEN** that thread is not marked new and no pin is shown for it
+
+### Requirement: A stuck pin says which message
+
+A pin stuck at either edge SHALL span the message area and show, on one line: its root's author, its root's time, the start of its root's text on one line with an ellipsis where it is cut, the reply count marked new, and an arrow toward the root, pointing up at the top edge and down at the bottom edge. A root with no text SHALL show what it carries instead, such as "Image" or "2 files". A stuck pin SHALL have an opaque ground, so messages scrolling beneath it never show through.
+
+#### Scenario: A stuck pin at the top
+
+- **WHEN** a thread marked new hangs off the user's message "Your nightly docs update trigger left the PR in a bad state", sent at 09:57, and its pin is stuck at the top
+- **THEN** the pin shows "You", "09:57", the message's text cut to one line, the reply count with "new", and an arrow pointing up
+
+#### Scenario: A stuck pin at the bottom
+
+- **WHEN** a thread marked new hangs off a bot message below the view
+- **THEN** its pin at the bottom shows the bot's name and an arrow pointing down
+
+#### Scenario: A root of only an image
+
+- **WHEN** the root of a thread marked new is an image with no text and its pin is stuck
+- **THEN** the pin's text reads "Image"
+
+### Requirement: Pressing an unread thread pin
+
+Pressing a pin, stuck or not, SHALL open its thread as activating its reply bar does, leaving the thread composer unfocused. Pressing a stuck pin SHALL also bring its root into view clear of the pins still stuck at either edge. Opening a thread by any means SHALL stop it being marked new on this device, so its pin becomes a plain reply bar.
+
+#### Scenario: Pressing a top pin
+
+- **WHEN** the user presses a pin stuck at the top for message A
+- **THEN** A scrolls into view below any other stuck pins, A's thread opens beside the chat, and A's reply bar is no longer marked new
+
+#### Scenario: Pressing a bottom pin
+
+- **WHEN** the user presses a pin stuck at the bottom for message C while another pin is stuck below it
+- **THEN** C and its reply bar scroll into view above the remaining bottom pins, and C's thread opens
+
+#### Scenario: Opening the thread another way
+
+- **WHEN** A's pin is stuck at the top and the user opens A's thread from A's message menu
+- **THEN** A's pin is no longer drawn at the top
+
+### Requirement: Unread thread count is announced
+
+Whenever the number of threads marked new in Chat changes, the chat SHALL politely announce it to assistive technology: "1 thread with new replies" or "N threads with new replies". When none is left, it SHALL announce nothing further.
+
+#### Scenario: Two threads, then one
+
+- **WHEN** Chat opens with two threads marked new and the user then opens one
+- **THEN** assistive technology is told "2 threads with new replies", then "1 thread with new replies"
+
+### Requirement: Your messages hang as a tinted row
+
+In Chat and in the thread panel, each of the user's messages SHALL have a tinted background running the full width of the transcript. A bot's message, from this bot or another, SHALL have none. Every message SHALL start on the same line whoever wrote it. The user's avatar SHALL have the size and shape of a bot's picture avatar and show a person mark. Each message SHALL show its own avatar, author name and time, never grouped under a previous message's header.
+
+#### Scenario: Both voices on one ruler
+
+- **WHEN** a chat holds a message from the user followed by one from the bot
+- **THEN** the user's message has a full-width tint and a person avatar, the bot's has no tint, and both texts start the same distance from the left edge
+
+#### Scenario: Two messages in a row from one author
+
+- **WHEN** the bot posts two top-level messages in a row
+- **THEN** each shows the bot's avatar, its name and its own time
+
+#### Scenario: Another bot posts
+
+- **WHEN** another bot posts in this bot's chat
+- **THEN** its message shows that bot's own avatar and name and has no tint
+
+### Requirement: A message's avatar sits on its header line
+
+Each message's avatar in Chat and the thread panel SHALL be centred on its header line, whose name and time share one baseline. With a mouse the line SHALL be as tall as the avatar; on touch, where More sits on it, a touch target tall.
+
+#### Scenario: With a mouse
+
+- **WHEN** a message is shown with a mouse
+- **THEN** its avatar's centre is level with its name's
+
+#### Scenario: On a phone
+
+- **WHEN** a message is shown on a phone, with More at the end of its header line
+- **THEN** its avatar's centre is still level with its name's, not with the top of the row
+
+### Requirement: Message hover toolbar
+
+A message in Chat or the thread panel SHALL show a toolbar while the pointer is over it, while keyboard focus is within it, or while its menu is open. The toolbar SHALL sit on the message's top edge, toward its end, as a tab in the message's opaque hover fill, joined to it with no gap or line, never covering the message's own text. Where the area above the message is not in view, the toolbar SHALL sit just inside the message's top edge, at the end of its header line.
+
+#### Scenario: Hovering a message
+
+- **WHEN** the user points at a top-level bot message in Chat
+- **THEN** a tab with Reply and More shows on its top edge in its hover fill, and its text is not covered
+
+#### Scenario: Keyboard focus shows the toolbar
+
+- **WHEN** the user moves keyboard focus into a message
+- **THEN** its toolbar shows and the message shows the accent ring
+
+#### Scenario: The first message under the header
+
+- **WHEN** the user points at a message whose top edge is at the top of the message area
+- **THEN** its toolbar shows inside the message at the end of its header line, not cut off
+
+### Requirement: The toolbar on touch
+
+On a device without hover, every message in Chat and the thread panel SHALL always show its **More** button at the end of its header line, its menu holding every action the toolbar offers, so no action waits on hover (rule 24).
+
+#### Scenario: Touch
+
+- **WHEN** the chat is shown on a phone
+- **THEN** every message shows More at the end of its header line without being pressed first
+
+### Requirement: The toolbar's actions
+
+A top-level message in Chat SHALL offer **Reply** (named "Reply in thread" to assistive technology) and **More**; the thread's root and replies SHALL offer **Quote** and **More**. Quote SHALL be omitted for a message without text, and SHALL quote a selection lying wholly inside the message, as the menu's Quote does. More SHALL open the message's right-click menu, joined to More as one shape (rule 27), or as a sheet on a narrow window.
+
+#### Scenario: More opens the message menu
+
+- **WHEN** the user presses More on their own top-level message
+- **THEN** a menu with Quote, Reply in thread, Edit message and Delete message opens joined to More, and the message keeps its hover fill and toolbar while it is open
+
+#### Scenario: A reply's toolbar
+
+- **WHEN** the user points at a reply in the thread panel
+- **THEN** its toolbar shows Quote and More, and no Reply
+
+#### Scenario: Quote from the toolbar
+
+- **WHEN** the user selects a phrase inside a reply and presses its Quote
+- **THEN** the phrase is quoted into the thread composer's draft
+
+#### Scenario: A message with no text
+
+- **WHEN** the user points at a message that is only an attachment
+- **THEN** its toolbar offers no Quote
+
+### Requirement: Message fill, selection and focus ring
+
+A message whose menu is open, or whose thread is open in the thread panel, SHALL keep its hover fill. While the user drag-selects text in a transcript, no toolbar SHALL show. A message SHALL show the accent ring only when it has keyboard focus.
+
+#### Scenario: Open thread keeps the fill
+
+- **WHEN** the thread panel is open for message A and the pointer is elsewhere
+- **THEN** A keeps its hover fill and shows no toolbar
+
+#### Scenario: Selecting text
+
+- **WHEN** the user presses in a message's text and drags across it and the message above
+- **THEN** no toolbar shows until the button is released
+
+#### Scenario: Pointer press does not draw the ring
+
+- **WHEN** the user clicks in a message
+- **THEN** the message shows no accent ring, and its toolbar goes when the pointer leaves
+
+### Requirement: Bots section views
+
+The Bots section SHALL be a collection page offering **Grid** and **List**, opening in Grid. Its search and Filter SHALL apply to both views, and the bots SHALL take the section's full width in either.
+
+List SHALL show the bots under Bot, Status, Last session and Next trigger headings, one row per bot:
+
+- its avatar;
+- its name, with its agent and model, and its server when more than one is attached;
+- its status in words;
+- its latest session;
+- its next trigger.
+
+Each row SHALL end in a More menu offering Chat, Configure, and Enable bot or Disable bot. Pressing a row's name SHALL open the bot's chat. List SHALL end with no New bot card; the header's New bot remains.
+
+#### Scenario: Bots as a list
+- **WHEN** a user switches the Bots section to List
+- **THEN** each bot is one row with its name, status, latest session and next trigger
+
+#### Scenario: Opening a bot from its row
+- **WHEN** a user presses Bird's name in List
+- **THEN** Bird's tab opens on Chat
+
+#### Scenario: Default view
+- **WHEN** a device opens the Bots section for the first time
+- **THEN** the bots are cards in Grid
+
+### Requirement: Container engine in Settings
+
+Settings SHALL offer a **Bots** category, under Automation, for each server place that runs bots. It SHALL show the server's container engine: which engine is in use (Docker or Podman), whether it is available, how many bot containers are running, and whether the image is built and current, with Check again and the image's build details.
+
+#### Scenario: Reading the engine
+- **WHEN** a user opens Settings › Bots for the server Bird runs on
+- **THEN** it says the engine is Docker and available, two of three bot containers are running, and the image is built and current
+
+#### Scenario: A device place
+- **WHEN** a user picks This device in Settings
+- **THEN** no Bots category is offered
+
+### Requirement: The Bots section speaks of the engine only when it needs attention
+
+The Bots section SHALL show a banner about the container engine only while the engine is unavailable, its state cannot be read, or the bot image is not built or its build failed. The banner SHALL say which, and SHALL offer Open settings, which opens Settings › Bots for that server, and Check again. While the engine and image are fine, the section SHALL say nothing about the engine.
+
+#### Scenario: Engine stopped
+- **WHEN** Docker is not running on the server
+- **THEN** the Bots section shows a banner saying the container engine is unavailable, with Open settings and Check again
+
+#### Scenario: Engine fine
+- **WHEN** the engine is available and the image is built
+- **THEN** the Bots section shows no engine banner
+
+### Requirement: Only a notification that starts a turn holds a Claude bot open
+
+The server SHALL count a Claude Code task notification reporting a completed or failed task as a queued wake-up unless, within the same turn, a tool result of the main agent follows it and a further model response of the main agent follows that tool result. A model response that reports an error, and tool results and model responses of a subagent, SHALL NOT discount a notification.
+
+#### Scenario: A task's notification is absorbed into the running turn
+- **WHEN** a background task's notification arrives during a turn, then a main-agent tool result and a main-agent model response follow it in that turn, and Claude reports a result with no background work active
+- **THEN** the server closes the agent's input after that result without waiting for a follow-up turn or a done check
+
+#### Scenario: A failed task's notification is absorbed the same way
+- **WHEN** a notification reporting a failed background task is followed in the same turn by a main-agent tool result and a main-agent model response, and Claude reports a result with no background work active
+- **THEN** the server closes the agent's input after that result
+
+#### Scenario: A foreground command finishes
+- **WHEN** Claude reports a notification for a command it ran in the foreground, that command's tool result and a main-agent model response follow it, and Claude reports a result with no background work active
+- **THEN** the server closes the agent's input after that result
+
+#### Scenario: A subagent finishes inside the turn
+- **WHEN** notifications for a foreground subagent and the commands it ran arrive during a turn, and the main agent's tool result for that subagent and a main-agent model response follow them
+- **THEN** none of those notifications holds the execution open after the turn's result
+
+#### Scenario: Only a subagent's tool result follows a notification
+- **WHEN** a background task's notification is followed in the turn only by a subagent's tool result, and Claude then reports a result
+- **THEN** the execution keeps the agent's input open for the follow-up turn
+
+#### Scenario: A task ends during the turn's last model call
+- **WHEN** a background task's notification arrives after the turn's last main-agent tool result and Claude then reports a result
+- **THEN** the execution keeps the agent's input open for the follow-up turn that notification starts
+
+#### Scenario: A turn ends right after a tool result
+- **WHEN** a background task's notification is followed by a main-agent tool result but the turn ends with no further main-agent model response
+- **THEN** the execution keeps the agent's input open for the follow-up turn
+
+#### Scenario: Only an errored model response follows the tool result
+- **WHEN** a background task's notification is followed by a main-agent tool result and then only by a main-agent model response that reports an error before Claude reports a result
+- **THEN** the execution keeps the agent's input open for the follow-up turn
+
+#### Scenario: A carried and an uncarried notification in one turn
+- **WHEN** one notification is followed by a main-agent tool result and model response, and a second arrives during the turn's last model call
+- **THEN** only the second holds the execution open, until its follow-up turn's result
+
+#### Scenario: A task ends after the result
+- **WHEN** a background task's notification arrives after a result, including while a done check or chat follow-up has been sent but its turn has not started
+- **THEN** the notification still counts as a queued wake-up
+
+#### Scenario: Sessions stops showing an absorbed follow-up
+- **WHEN** a notification counted while a turn runs is absorbed by that turn
+- **THEN** the background-wait state the server reports for the session no longer counts it as an expected follow-up turn

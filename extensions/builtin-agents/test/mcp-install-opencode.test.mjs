@@ -27,7 +27,7 @@ const expectedEntry = {
 	environment: server.env,
 };
 
-// @covers mcp-server: Per-client user-wide registration contracts
+// @covers mcp-server: User-wide registration contract for each client
 test('OpenCode creates a stable mcp.terminay entry and preserves unrelated configuration', async () => {
 	await withHome(async (home) => {
 		const path = getOpenCodeConfigPath(home);

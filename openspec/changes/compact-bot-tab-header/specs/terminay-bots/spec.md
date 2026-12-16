@@ -55,3 +55,13 @@ A bot tab's header SHALL show the bot's avatar with its activity dot and the bot
 
 - **WHEN** a bot's name is longer than its header has room for
 - **THEN** the name ends in an ellipsis and does not overlap any other header control
+
+#### Scenario: A new bot opens on Agent
+
+- **WHEN** a user creates a bot
+- **THEN** its bot settings tab opens with the Agent tab in front, showing its Sign-in
+
+#### Scenario: Signing in from Chat
+
+- **WHEN** a bot that is not signed in offers a way to sign in from Chat, and the user follows it
+- **THEN** the bot's settings tab comes forward on Agent

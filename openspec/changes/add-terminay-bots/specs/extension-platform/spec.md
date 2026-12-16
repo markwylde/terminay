@@ -91,6 +91,16 @@ The host SHALL validate and bound every result, and SHALL cache `models` per act
 - **WHEN** the extension contributing a bot's agent has crashed and is in backoff
 - **THEN** the agent is shown as unavailable, and its bots start no new session until the extension is running again
 
+#### Scenario: One call misses its deadline
+
+- **WHEN** a bot agent's `status` call misses its deadline once and the next `status` call answers ready
+- **THEN** the first check reports the agent unavailable and the second reports it ready, without the extension being restarted
+
+#### Scenario: A failure fences models and launch
+
+- **WHEN** a bot agent's `status` call fails
+- **THEN** its `models` and `launch` report unavailable without calling the runtime until a later `status` call answers, after which models are asked for again
+
 ### Requirement: The host runs bot agents through native CLI drivers
 
 The host SHALL execute supported native drivers inside the owning bot container as `bot` under its session supervisor, never on the host account or through a shell. It SHALL select the declared model, supply bounded execution input and scoped MCP, normalize diagnostics and approvals, and confirm process cleanup. Each user message SHALL start a fresh execution; historical diagnostics SHALL remain readable without continuation. The extension SHALL have no part in process control. The bot CLI runtime contract defines detailed lifecycle and credential behaviour.
@@ -172,6 +182,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 - **WHEN** a package declares a bot agent contribution
 - **THEN** it is a supported contribution kind and validation accepts it
 
+#### Scenario: Forge source contribution
+
+- **WHEN** a package declares a forge source contribution
+- **THEN** it is a supported contribution kind and validation accepts it
+
 ### Requirement: Contribution arrays
 
 `contributes.agentSessionSources`, `contributes.mcpInstallTargets`, `contributes.languageServers`, `contributes.worktreeInsights`, `contributes.agentChatProviders`, `contributes.terminalLaunchers`, and `contributes.terminalCommandDefaults` SHALL be the supported contribution arrays, and at least one supported contribution SHALL be required.
@@ -215,6 +230,11 @@ The public API SHALL support session sources, MCP install targets, language serv
 #### Scenario: Bot-agent-only package
 
 - **WHEN** a package contributes one or more bot agents and nothing else
+- **THEN** it passes contribution validation
+
+#### Scenario: Forge-source-only package
+
+- **WHEN** a package contributes one or more forge sources and nothing else
 - **THEN** it passes contribution validation
 
 ### Requirement: Host-owned behaviours excluded from extension authorship

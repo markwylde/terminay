@@ -596,6 +596,7 @@ test('a harness that is switched off is dropped by the host and refused afterwar
 	);
 });
 
+// @covers extension-platform: Failed harnesses are retried
 test('a batch caught by a harness switch keeps the other harnesses', async () => {
 	const { bridge, publish, entries } = await fixture();
 	bridge.setEnabledHarnesses(sourceId, ['claude-code']);
@@ -779,6 +780,7 @@ test('the host still refuses a fractional turn end time', async () => {
 	);
 });
 
+// @covers terminal-activity-signals: Becoming or ceasing to be unknown reports nothing
 test('a terminal adopted after a restart settles on its idle agent without reporting anything', async () => {
 	const { activity, agents, terminal, publish } = await fixture({
 		parents: { 500: 100, 100: 1 },

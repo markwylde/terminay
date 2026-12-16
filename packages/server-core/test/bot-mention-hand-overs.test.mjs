@@ -66,6 +66,7 @@ function setup(t, root = mkdtempSync(join(tmpdir(), 'bot-mentions-'))) {
 	return { root, host, handOvers, end, hostRuns };
 }
 
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
 test('the host goes first, then each mentioned bot in order, one after another', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -104,6 +105,7 @@ test('the host goes first, then each mentioned bot in order, one after another',
 	assert.equal(s.host.notices.length, 0);
 });
 
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
 test('a host whose dispatch failed hands over at once', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -116,6 +118,8 @@ test('a host whose dispatch failed hands over at once', async (t) => {
 	);
 });
 
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+// @covers bot-mentions: A bot that cannot be reached
 test('an unreachable or failing bot is noticed in the thread and the next one is asked', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -136,6 +140,7 @@ test('an unreachable or failing bot is noticed in the thread and the next one is
 	);
 });
 
+// @covers bot-mentions: A bot that cannot be reached
 test('mentions past the limit are noticed once the hand-over ends', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -149,6 +154,7 @@ test('mentions past the limit are noticed once the hand-over ends', async (t) =>
 	);
 });
 
+// @covers bot-mentions: Cancelling a hand-over
 test('a stopped host asks no one and says so in the thread', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -166,6 +172,7 @@ test('a stopped host asks no one and says so in the thread', async (t) => {
 	assert.deepEqual(s.handOvers.waiting(HOST, MSG), []);
 });
 
+// @covers bot-mentions: Cancelling a hand-over
 test('a deleted message, a cleared channel or a deleted host ends its hand-over', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -184,6 +191,7 @@ test('a deleted message, a cleared channel or a deleted host ends its hand-over'
 	assert.deepEqual(s.handOvers.waiting(HOST, MSG), []);
 });
 
+// @covers bot-mentions: Releasing a hand-over early
 test('release lets the next bot start while the holder keeps running, once', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -209,6 +217,7 @@ test('release lets the next bot start while the holder keeps running, once', asy
 	);
 });
 
+// @covers bot-mentions: Editing a message with mentions
 test('an edit drops bots not yet asked, adds new ones, and never asks a bot twice', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -228,6 +237,7 @@ test('an edit drops bots not yet asked, adds new ones, and never asks a bot twic
 	);
 });
 
+// @covers bot-mentions: Hand-overs survive a restart
 test('a restart neither repeats a dispatched bot nor skips an undispatched one', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();
@@ -265,6 +275,7 @@ test('a restart neither repeats a dispatched bot nor skips an undispatched one',
 	);
 });
 
+// @covers bot-mentions: Hand-overs survive a restart
 test('a reservation whose execution never started is started under the same ID', async (t) => {
 	const s = setup(t);
 	await s.handOvers.reconcile();

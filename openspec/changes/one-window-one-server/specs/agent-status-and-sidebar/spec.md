@@ -53,6 +53,21 @@ Each notification row SHALL carry a dismiss control, and the list SHALL carry a 
 - **WHEN** two windows show different servers, each lists a notification, and the user presses **Clear all** in one
 - **THEN** only that window's server's notifications are acknowledged and the other window's list is unchanged
 
+#### Scenario: Dismissing a bot row
+
+- **WHEN** a user dismisses Bird's row
+- **THEN** the row leaves the list, the badge drops by one, no tab opens or changes, and the list stays open
+
+#### Scenario: Clear all with bot rows on two servers
+
+- **WHEN** the list holds Bird's row from one attached server, Pixel's row from another, and one terminal row, and the user presses **Clear all**
+- **THEN** each bot's posts are acknowledged on its own server, the terminal is acknowledged, the badge hides, and the empty state shows
+
+#### Scenario: Clear all removes saved-file rows
+
+- **WHEN** the list holds a finished terminal row and two saved-file rows and the user activates **Clear all**
+- **THEN** every row leaves the list, the terminal is acknowledged on its server, the saved-file rows tell no server, and their host tokens are released
+
 ## ADDED Requirements
 
 ### Requirement: Agents pane shows the current project's agents

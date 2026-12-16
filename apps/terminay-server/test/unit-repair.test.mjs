@@ -17,6 +17,7 @@ import {
 const fixture = (name) =>
 	readFile(new URL(`fixtures/mountinfo/${name}`, import.meta.url), 'utf8');
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('a /tmp bound from a systemd private directory is detected, and a host /tmp is not', async () => {
 	assert.equal(detectPrivateTmp(await fixture('private-tmp.txt')), true);
 	assert.equal(detectPrivateTmp(await fixture('shared-tmp.txt')), false);
@@ -95,6 +96,7 @@ async function harness(
 	};
 }
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('an idle helper is asked at once, with an owner-only request file', async (t) => {
 	const h = await harness(t);
 	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'requested');
@@ -107,6 +109,7 @@ test('an idle helper is asked at once, with an owner-only request file', async (
 	assert.equal(record.bootId, 'boot-1');
 });
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('a running helper is waited for, and asked only once it has finished', async (t) => {
 	const h = await harness(t, { helper: [true, true, true, false] });
 	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'requested');
@@ -135,6 +138,7 @@ test('a helper that never finishes is not asked, and the operator is told what t
 	assert.match(h.diagnostics.at(-1), /terminay daemon upgrade/u);
 });
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('the request is made at most once per boot', async (t) => {
 	const h = await harness(t);
 	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'requested');
@@ -153,6 +157,7 @@ test('the request is made at most once per boot', async (t) => {
 	);
 });
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('with no helper to ask, as for a user-scope install, the operator is told what to run', async (t) => {
 	const h = await harness(t, { requestFile: false });
 	assert.equal(await requestUnitRepairIfNeeded(h.dependencies), 'needed');
@@ -163,6 +168,7 @@ test('with no helper to ask, as for a user-scope install, the operator is told w
 	);
 });
 
+// @covers daemon-cli: A server started under a private temporary directory requests its own repair
 test('a server under the host /tmp does nothing', async (t) => {
 	const h = await harness(t);
 	assert.equal(

@@ -59,3 +59,13 @@ Dismissing a notification that came from terminal activity SHALL acknowledge its
 
 - **WHEN** an agent calls `send_notification` with a body over 280 characters
 - **THEN** the call fails with a bounded error and no notification is added
+
+#### Scenario: Bot notifications are not listed
+
+- **WHEN** the bot Bird's notification is published and a workspace-reach caller calls `list_notifications`
+- **THEN** the result holds no entry for Bird
+
+#### Scenario: A bot notification's id is not a handle
+
+- **WHEN** a workspace-reach caller passes the id of Bird's notification to `dismiss_notification`
+- **THEN** the call fails as not found and Bird's notification remains

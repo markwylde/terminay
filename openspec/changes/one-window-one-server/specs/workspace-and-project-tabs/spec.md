@@ -121,6 +121,18 @@ The switcher SHALL offer a text filter that matches terminal titles and project 
 - **WHEN** the filter matches no terminal or project
 - **THEN** the switcher reports that nothing matches and still offers its create actions
 
+#### Scenario: Filtering by folder name
+- **WHEN** a user types text matching a folder's name
+- **THEN** that folder is listed with its project, followed by every panel it holds, and pressing the folder shows that folder
+
+#### Scenario: Filtering by connection name
+- **WHEN** two connections are attached and a user types text matching only the second connection's name
+- **THEN** every folder and panel of that connection's projects is listed, and nothing from the first connection
+
+#### Scenario: Filter result outside the selected rail item
+- **WHEN** Home is selected in the rail and a user filters and presses a terminal of project Docs
+- **THEN** Docs becomes active with that terminal on screen and the switcher dismisses
+
 ### Requirement: Compact switcher panel rows
 
 The compact switcher SHALL list every terminal, file, and folder panel of every project of the window's server, grouped by project. Each panel row SHALL name that panel and SHALL activate it when pressed, selecting that panel's project first when it is not the active one. A terminal row SHALL present that terminal's activity state and, where the window holds its live buffer, its most recent non-empty output line. A long press on a panel row SHALL open that panel's editor.
@@ -132,6 +144,18 @@ The compact switcher SHALL list every terminal, file, and folder panel of every 
 #### Scenario: Activating a file in a background project
 - **WHEN** a user presses a file row belonging to a project that is not active
 - **THEN** that project becomes active and that file panel becomes the active panel
+
+#### Scenario: Workflow step replaces the preview
+- **WHEN** a terminal has an attached workflow whose third of five steps is running
+- **THEN** its row's second line names that step instead of the preview line
+
+#### Scenario: Dials line up
+- **WHEN** two terminals in different folders of the presented project each have an attached workflow
+- **THEN** both dials sit at the same horizontal position, immediately before each row's ⋯ control
+
+#### Scenario: No workflow, no dial column
+- **WHEN** a terminal has no attached workflow
+- **THEN** its row shows no dial and its title extends up to the row's ⋯ control
 
 ## ADDED Requirements
 

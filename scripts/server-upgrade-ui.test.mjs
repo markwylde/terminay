@@ -177,6 +177,7 @@ function progress(overrides = {}) {
 	};
 }
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the ticklist is a status region that says each step and its state in words', () => {
 	const markup = renderToStaticMarkup(
 		React.createElement(ServerUpgradeProgress, {
@@ -255,6 +256,7 @@ test('the ticklist draws no version line when a version is unknown', () => {
 	assert.doesNotMatch(markup, /server-upgrade-progress__versions/);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the ticklist has no dismiss action while it runs and Close once it has ended', () => {
 	const running = renderToStaticMarkup(
 		React.createElement(ServerUpgradeProgress, {
@@ -338,6 +340,7 @@ const confirmation = (overrides = {}) => ({
 	...overrides,
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the confirmation names both versions and the brief disconnect', () => {
 	const markup = renderToStaticMarkup(
 		React.createElement(ServerUpgradeConfirmation, confirmation()),
@@ -353,6 +356,7 @@ test('the confirmation names both versions and the brief disconnect', () => {
 	assert.doesNotMatch(markup, /Recreate the container/);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('nothing is sent before Upgrade is pressed, and cancelling sends nothing', () => {
 	const calls = [];
 	const tree = ServerUpgradeConfirmation(
@@ -373,6 +377,7 @@ test('nothing is sent before Upgrade is pressed, and cancelling sends nothing', 
 	assert.deepEqual(calls, ['cancel', 'confirm']);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('a container with the socket offers both modes with in place preselected', () => {
 	const both = { modes: ['in-place', 'recreate'], recreateEndsTerminals: true };
 	const selected = [];
@@ -412,6 +417,7 @@ test('a container with the socket offers both modes with in place preselected', 
 	assert.doesNotMatch(recreate, /keep running/);
 });
 
+// @covers connections-and-client-hosts: Confirming and following a server upgrade
 test('the confirmation cannot start what is already running, or what cannot be reached', () => {
 	const primary = (props) =>
 		find(

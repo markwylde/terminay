@@ -592,6 +592,10 @@ test.describe('Home: Bots', () => {
 		).toHaveCount(0);
 	});
 
+	// @covers bot-container-engine: The engine summary names the socket in use
+	// @covers bot-container-engine: A socket the user names
+	// @covers bot-container-engine: Rebuilding the bot image
+	// @covers bot-container-engine: Deleting the bot image
 	test('the engine settings name their socket, rebuild from scratch, delete the image and refuse a remote socket', async ({
 		mainWindow,
 		tempDir,
@@ -772,6 +776,8 @@ test.describe('Home: Bots', () => {
 		await expect(readyNotice(other!)).toHaveCount(0);
 	});
 
+	// @covers collection-pages: The chosen view is remembered per page on the device
+	// @covers terminay-bots: Bots section views
 	test('Bots switches between Grid and List and keeps the choice across a reload', async ({
 		electronApp,
 		mainWindow,
@@ -1940,6 +1946,8 @@ test.describe('Home: Bots', () => {
 	// @covers terminay-bots: Bot side pane width from the keyboard
 	// @covers terminay-bots: Bot side pane widths are remembered on the device
 	// @covers terminay-bots: Resizable bot side panes
+	// @covers terminay-bots: Sessions and Memories show one level at a time on a narrow page
+	// @covers terminay-bots: The bot Files list folds on a narrow pane
 	test('a bot tab’s side panes resize: thread panel, Sessions and Memories lists, Files preview', async ({
 		electronApp,
 		mainWindow,
@@ -2722,6 +2730,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers terminay-bots: The Bots section speaks of the engine only when it needs attention
 	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', async ({
 		electronApp,
 		mainWindow,
@@ -3263,6 +3272,10 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-mentions: Picking a bot to mention
+	// @covers bot-mentions: Mentions are shown in the message
+	// @covers bot-mentions: Mentioned bots run after the host, one at a time
+	// @covers bot-mentions: A bot's post in another channel names its author
 	test("an @mentioned bot answers in the host's thread after the host", async ({
 		mainWindow,
 		tempDir,
@@ -4815,6 +4828,11 @@ test.describe('Home: Bots', () => {
 		).toHaveCount(2);
 	});
 
+	// @covers terminay-bots: Unread thread pins
+	// @covers terminay-bots: Unread thread count is announced
+	// @covers terminay-bots: Message hover toolbar
+	// @covers terminay-bots: Your messages hang as a tinted row
+	// @covers bot-message-log: A reply bar says whether it is new
 	test('a thread answered while away shows a new reply bar that opening makes plain, and each message has a toolbar on its top edge', async ({
 		mainWindow,
 		tempDir,
@@ -5493,6 +5511,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-triggers: Gate field in the trigger editor
 	test('a trigger keeps the gate it is saved with, and clearing the field removes it', async ({
 		mainWindow,
 		tempDir,
@@ -8304,6 +8323,14 @@ const BANNER_EXAMPLES = {
 </div>`,
 };
 
+// @covers bot-banner: The banner sits under the bot tab header
+// @covers bot-banner: The banner is a card across the tab
+// @covers bot-banner: Every banner page starts with Terminay's kit
+// @covers bot-banner: The banner's height follows its content up to a cap
+// @covers bot-banner: The user collapses the banner to its summary
+// @covers bot-banner: Collapsed state is remembered on the device
+// @covers bot-banner: Banner actions post messages as the user
+// @covers bot-message-log: A banner action's message records its origin
 test('a bot banner shows under the header, collapses to its summary, and its action posts as the user', async ({
 	mainWindow,
 	tempDir,
@@ -8434,6 +8461,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await mainWindow.setViewportSize({ width: 1280, height: 850 });
 });
 
+// @covers bot-banner: The banner is a card across the tab
 test('bot banners for three more kinds of bot look like part of Terminay', async ({
 	mainWindow,
 	tempDir,

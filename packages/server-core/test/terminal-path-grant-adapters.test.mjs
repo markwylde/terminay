@@ -94,6 +94,7 @@ async function withAdapters(run) {
 
 const result = (response) => response.envelope ?? response;
 
+// @covers file-viewer: Reads a grant allows
 test('a grant reads its own file through every allowed content operation', async () => {
 	await withAdapters(async ({ grant, query }) => {
 		const scoped = { projectId: 'project-a', grantId: grant.grantId, path: 'notes.md' };
@@ -120,6 +121,8 @@ test('a grant reads its own file through every allowed content operation', async
 	});
 });
 
+// @covers file-viewer: Terminal-path read grants
+// @covers file-viewer: Operations that refuse a grant
 test('a grant reaches no other file, connection, project or operation', async () => {
 	await withAdapters(async ({ grant, query, command }) => {
 		const refused = (response) => {
@@ -142,6 +145,7 @@ test('a grant reaches no other file, connection, project or operation', async ()
 	});
 });
 
+// @covers file-viewer: Releasing terminal-path read grants
 test('a grant stops reading once released', async () => {
 	await withAdapters(async ({ grant, grants, query }) => {
 		grants.release(owner, 'project-a', grant.grantId);
@@ -150,6 +154,7 @@ test('a grant stops reading once released', async () => {
 	});
 });
 
+// @covers file-viewer: Operations that refuse a grant
 test('every file, Git and language operation outside the allow-list refuses a grant before it runs', async () => {
 	const ran = [];
 	const names = [
@@ -179,6 +184,7 @@ test('every file, Git and language operation outside the allow-list refuses a gr
 	assert.equal(ran.filter((name) => !TERMINAL_PATH_GRANT_READ_OPERATIONS.includes(name)).length, names.length - TERMINAL_PATH_GRANT_READ_OPERATIONS.filter((name) => names.includes(name)).length);
 });
 
+// @covers file-viewer: Reads a grant allows
 test('a project with no root folder still reads through a grant', async () => {
 	const registries = refuseRootlessProjectOperations(
 		{
