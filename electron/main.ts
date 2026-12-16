@@ -102,6 +102,7 @@ import {
 import {
 	readClipboardFilePaths,
 	readTerminalClipboardPaste,
+	type TerminalClipboardPaste,
 } from './terminalClipboardPaste';
 import { singleInstanceRefusalMessage } from './singleInstanceRefusal';
 import { prepareHolderRuntime, pruneHolderRuntimes } from './sessionHolderRuntime';
@@ -808,7 +809,7 @@ async function readClipboardImagePath(
  * terminal's shell (ADR-0190). */
 async function readTerminalClipboard(
 	pathQuoting: TerminalPathQuoting,
-): Promise<string> {
+): Promise<TerminalClipboardPaste> {
 	const items = await clipboard.read();
 	return readTerminalClipboardPaste(
 		{

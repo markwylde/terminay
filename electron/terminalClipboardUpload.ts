@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { open, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasTerminalControlCharacters } from '@terminay/protocol';
 
 /**
  * A Desktop paste into a terminal whose server is not this machine's Local
@@ -19,29 +20,36 @@ export type TerminalClipboardForUpload =
 			files: readonly Readonly<{ name: string; size: number }>[];
 	  }>
 	| Readonly<{ kind: 'folder' }>
+	/** A copied path holds a control character: nothing is named or pasted (#1137). */
+	| Readonly<{ kind: 'refused' }>
 	| Readonly<{ kind: 'text'; text: string }>
 	| Readonly<{ kind: 'image'; bytes: Uint8Array; mimeType: 'image/png' }>
 	| Readonly<{ kind: 'empty' }>;
 
-/** Absolute paths named by a `text/uri-list`, or null unless every entry is a local file URL. */
-export function clipboardUriListFilePaths(value: string): string[] | null {
+/**
+ * Absolute paths named by a `text/uri-list`, `refused` when any holds a control
+ * character, or null unless every entry is a local file URL.
+ */
+export function clipboardUriListFilePaths(value: string): string[] | 'refused' | null {
 	const entries = value
 		.split(/\r?\n/)
 		.map((entry) => entry.trim())
 		.filter((entry) => entry.length > 0 && !entry.startsWith('#'));
 	if (entries.length === 0) return null;
-	const paths: string[] = [];
-	for (const entry of entries) {
+	const paths: (string | null)[] = entries.map((entry) => {
 		if (!/^file:\/\//i.test(entry)) return null;
 		try {
 			const filePath = fileURLToPath(entry);
-			if (filePath.includes('\0') || !path.isAbsolute(filePath)) return null;
-			paths.push(filePath);
+			return path.isAbsolute(filePath) ? filePath : null;
 		} catch {
 			return null;
 		}
-	}
-	return paths;
+	});
+	// A copied file holding a control character refuses the paste, whatever
+	// else the list names, so it never falls back to the clipboard's text.
+	if (paths.some((filePath) => filePath !== null && hasTerminalControlCharacters(filePath)))
+		return 'refused';
+	return paths.every((filePath): filePath is string => filePath !== null) ? paths : null;
 }
 
 export type TerminalClipboardUploadSources = Readonly<{
@@ -57,6 +65,9 @@ export class TerminalClipboardUploadReader {
 		this.#snapshot = undefined;
 		const uriList = await sources.readUriList();
 		const paths = uriList === null ? null : clipboardUriListFilePaths(uriList);
+		// Refused before any file is stat-ed or named, and never falls back to
+		// the clipboard's text or image.
+		if (paths === 'refused') return { kind: 'refused' };
 		if (paths !== null) {
 			const files: { name: string; size: number }[] = [];
 			for (const filePath of paths) {

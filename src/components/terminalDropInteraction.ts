@@ -1,4 +1,4 @@
-import { quoteTerminalPath, type TerminalPathQuoting } from '@terminay/protocol'
+import { hasTerminalControlCharacters, quoteTerminalPath, type TerminalPathQuoting } from '@terminay/protocol'
 
 /**
  * Terminal drop handling deliberately distinguishes portable text/path drops
@@ -28,12 +28,7 @@ export type TerminalDroppedFileUploader = (
   readPart: (file: number, offset: number, length: number) => Promise<Uint8Array>,
 ) => Promise<readonly string[]>
 
-function hasControlCharacters(value: string): boolean {
-  return Array.from(value).some(character => {
-    const codePoint = character.codePointAt(0) ?? 0
-    return codePoint <= 31 || codePoint === 127
-  })
-}
+const hasControlCharacters = hasTerminalControlCharacters
 
 /**
  * Quote a path for the terminal's shell (ADR-0190). `quoting` is what the

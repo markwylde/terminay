@@ -285,6 +285,10 @@ test("server UI host honours only a known path quoting from the renderer, and De
   );
   const main = await readFile(new URL("../electron/main.ts", import.meta.url), "utf8");
   assert.doesNotMatch(main, /function shellEscapePath/);
-  assert.match(main, /filePaths\.map\(\(path\) => quoteTerminalPath\(path, pathQuoting\)\)/);
-  assert.match(main, /quoteTerminalPath\(imagePath, pathQuoting\)/);
+  // The Local paste is resolved in its own module: quoted for the shell, and
+  // refused before quoting when a copied path holds a control character (#1137).
+  assert.match(main, /return readTerminalClipboardPaste\(\s*\{[\s\S]*?\},\s*pathQuoting,?\s*\)/);
+  const paste = await readFile(new URL("../electron/terminalClipboardPaste.ts", import.meta.url), "utf8");
+  assert.match(paste, /if \(filePaths\.some\(hasTerminalControlCharacters\)\) return REFUSED;\s*return filePaths\s*\.map\(\(path\) => quoteTerminalPath\(path, pathQuoting\)\)/);
+  assert.match(paste, /quoteTerminalPath\(imagePath, pathQuoting\)/);
 });

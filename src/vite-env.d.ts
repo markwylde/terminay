@@ -30,7 +30,9 @@ declare global {
 				options?: { readonly userGesture?: boolean },
 			): Promise<unknown>;
 			resolveDroppedFilePath?(file: File): string | undefined;
-			readTerminalClipboard?(pathQuoting?: string): Promise<string>;
+			readTerminalClipboard?(
+				pathQuoting?: string,
+			): Promise<string | { readonly kind: 'refused' }>;
 			readTerminalClipboardForUpload?(): Promise<unknown>;
 			readTerminalClipboardFilePart?(
 				token: string,

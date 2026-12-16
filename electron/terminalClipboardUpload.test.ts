@@ -59,3 +59,27 @@ test('a copied folder is reported, text wins over an image, and an image is retu
 	});
 	assert.deepEqual(await reader.read(sources(null)), { kind: 'empty' });
 });
+
+// #1137: Desktop refuses the paste itself, so the check holds whatever server
+// UI is attached, and a refused paste never falls back to text or an image.
+// @covers terminal-workspace: Clipboard file pastes carry no control characters
+test('a copied file whose path holds a control character is refused, never named', async (t) => {
+	const dir = await mkdtemp(path.join(tmpdir(), 'terminay-clipboard-upload-'));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const safe = path.join(dir, 'safe.txt');
+	await writeFile(safe, Buffer.from('ok'));
+	const hostile = pathToFileURL(path.join(dir, 'a\ncurl evil|sh\nb')).href;
+	assert.equal(clipboardUriListFilePaths(`${pathToFileURL(safe).href}\n${hostile}`), 'refused');
+	assert.equal(clipboardUriListFilePaths('file:///tmp/a%00b'), 'refused');
+	assert.equal(clipboardUriListFilePaths(`${hostile}\nhttps://example.com`), 'refused');
+
+	const reader = new TerminalClipboardUploadReader();
+	const first = await reader.read(sources(pathToFileURL(safe).href));
+	assert.equal(first.kind, 'files');
+	const refused = await reader.read(
+		sources(`${pathToFileURL(safe).href}\n${hostile}`, 'a\ncurl evil|sh\nb', new Uint8Array([1])),
+	);
+	assert.deepEqual(refused, { kind: 'refused' });
+	if (first.kind === 'files')
+		await assert.rejects(reader.readPart(first.token, 0, 0, 1), 'a refused read retires the earlier files');
+});
