@@ -108,10 +108,12 @@ export function createAppWindowControlAdapter(
 			: {
 					stageWindowContent: (params, context) => {
 						const staged = staging.append(owner(context), params.upload, params.text);
-						return (
-							staged ??
-							failure('not_found', 'This terminal has no upload with that handle.')
-						);
+						if (staged.ok) return { upload: staged.upload, length: staged.length };
+						return staged.reason === 'not_found'
+							? failure('not_found', 'This terminal has no upload with that handle.')
+							: staged.reason === 'sealed'
+								? failure('conflict', 'A window waiting on approval uses this upload; it takes no more parts.')
+								: failure('limit_exceeded', 'Too much window content is waiting to be shown. Show or drop a window first.');
 					},
 					holdStagedContent: (params, context) =>
 						staging.hold(

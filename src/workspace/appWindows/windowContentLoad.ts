@@ -33,6 +33,8 @@ export interface WindowContentLoadOptions {
 	/** How long a load runs before its progress shows. */
 	readonly delayMs?: number;
 	readonly now?: () => number;
+	/** Run `run` after `ms`; answers how to cancel it. */
+	readonly after?: (ms: number, run: () => void) => () => void;
 }
 
 export interface WindowContentLoad<T> {
@@ -58,12 +60,37 @@ export function startWindowContentLoad<T>(
 	let cancelled = false;
 	let shown: WindowLoadState | undefined;
 	let latest = { received: 0, total: 0 };
+	// A load that stalls before its delay is over still shows its progress
+	// once the delay is over, so the person can see it and stop it.
+	const after =
+		options.after ??
+		((ms: number, run: () => void) => {
+			const timer = setTimeout(run, ms);
+			return () => clearTimeout(timer);
+		});
+	let cancelReveal: (() => void) | undefined;
+	const revealLater = (): void => {
+		if (cancelReveal !== undefined) return;
+		cancelReveal = after(Math.max(0, delayMs - (now() - started)), () => {
+			if (!finished && latest.total > partBytes && latest.received < latest.total)
+				show({ phase: 'loading', ...latest });
+		});
+	};
+	let finished = false;
 	const show = (next: WindowLoadState | undefined): void => {
 		if (cancelled || next === shown) return;
 		shown = next;
 		onState(next);
 	};
 	const done = (async (): Promise<WindowLoadOutcome<T>> => {
+		try {
+			return await settle();
+		} finally {
+			finished = true;
+			cancelReveal?.();
+		}
+	})();
+	async function settle(): Promise<WindowLoadOutcome<T>> {
 		try {
 			const value = await read({
 				signal: controller.signal,
@@ -73,6 +100,7 @@ export function startWindowContentLoad<T>(
 					if (received >= total) show(undefined);
 					else if (now() - started >= delayMs)
 						show({ phase: 'loading', received, total });
+					else revealLater();
 				},
 			});
 			if (cancelled) return { kind: 'cancelled' };
@@ -87,7 +115,7 @@ export function startWindowContentLoad<T>(
 			show(undefined);
 			return { kind: 'failed', error };
 		}
-	})();
+	}
 	return {
 		done,
 		stop: () => {

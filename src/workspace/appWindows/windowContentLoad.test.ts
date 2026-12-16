@@ -108,3 +108,26 @@ test('a cancelled load reports nothing more, and a failed one clears its bar', a
 	assert.equal(outcome.kind, 'failed');
 	assert.deepEqual(states, [{ phase: 'loading', received: PART, total: 4 * PART }, undefined]);
 });
+
+test('a load that stalls before its delay is over shows its progress once the delay is over', async () => {
+	const states: (WindowLoadState | undefined)[] = [];
+	const timers: { ms: number; run: () => void }[] = [];
+	const held = heldRead(4 * PART);
+	const load = startWindowContentLoad(held.read, {
+		onState: (state) => states.push(state),
+		partBytes: PART,
+		now: () => 100,
+		after: (ms, run) => {
+			timers.push({ ms, run });
+			return () => {};
+		},
+	});
+	// The first part arrives at once, and then nothing more comes.
+	await held.next();
+	assert.deepEqual(states, []);
+	assert.equal(timers.length, 1);
+	timers[0].run();
+	assert.deepEqual(states, [{ phase: 'loading', received: PART, total: 4 * PART }]);
+	load.stop();
+	assert.deepEqual(await load.done, { kind: 'stopped' });
+});

@@ -2807,6 +2807,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			removeMcpGatewayBindings?.();
 			removeMcpGatewayBindings = undefined;
 			await stopMcpControlEndpoint();
+			windowContentStaging.clear();
 		},
 	};
 }

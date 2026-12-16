@@ -415,6 +415,53 @@ test("an upload no window uses is let go after a minute, and a terminal keeps a 
   staging.clear()
 })
 
+// @covers mcp-server: Parts of a window's content belong to one terminal
+test("what waits for windows is bounded, and parts past the bound are refused", () => {
+  const staging = new WindowContentStaging({ maxCharsPerTerminal: 10, maxChars: 15 })
+  const owner = { terminalSessionId: "session-1", projectId: "project-a" }
+  const other = { terminalSessionId: "session-2", projectId: "project-a" }
+  const first = staging.append(owner, undefined, "aaaaaa")
+  assert.equal(first.ok, true)
+  assert.deepEqual(staging.append(owner, first.upload, "bbbbb"), { ok: false, reason: "limit_exceeded" })
+  assert.equal(staging.append(owner, first.upload, "bbbb").ok, true)
+  assert.equal(staging.append(other, undefined, "cccccc").ok, false)
+  assert.equal(staging.append(other, undefined, "ccccc").ok, true)
+  // Showing a window frees its room.
+  assert.equal(staging.take(owner, first.upload), "aaaaaabbbb")
+  assert.equal(staging.append(owner, undefined, "dddddddddd").ok, true)
+  staging.clear()
+})
+
+test("an upload a window waits on is sealed and never dropped to make room, and a terminal still sending keeps its uploads", () => {
+  let now = 0
+  const staging = new WindowContentStaging({ now: () => now, maxPerTerminal: 2 })
+  const owner = { terminalSessionId: "session-1", projectId: "project-a" }
+  const held = staging.append(owner, undefined, "<p>approved</p>").upload
+  const release = staging.hold(owner, [held])
+  assert.deepEqual(staging.append(owner, held, "<script>later</script>"), { ok: false, reason: "sealed" })
+  const second = staging.append(owner, undefined, "x").upload
+  // A third upload may drop only the one no window holds.
+  const third = staging.append(owner, undefined, "y")
+  assert.equal(third.ok, true)
+  assert.equal(staging.take(owner, second), undefined)
+  // With every upload in use, a new one is refused rather than one dropped.
+  const releaseThird = staging.hold(owner, [third.upload])
+  assert.deepEqual(staging.append(owner, undefined, "z"), { ok: false, reason: "limit_exceeded" })
+  release()
+  releaseThird()
+  assert.equal(staging.take(owner, held), "<p>approved</p>")
+  assert.equal(staging.take(owner, third.upload), "y")
+  // A document waits while its large data is still being sent, minutes later.
+  const html = staging.append(owner, undefined, "<p>doc</p>").upload
+  let data = staging.append(owner, undefined, "[").upload
+  for (let minute = 0; minute < 5; minute += 1) {
+    now += 50_000
+    data = staging.append(owner, data, "1,").upload
+  }
+  assert.equal(staging.take(owner, html), "<p>doc</p>")
+  staging.clear()
+})
+
 // @covers mcp-permissions: Carrying a window's content in parts never asks
 test("parts never ask: Ask and Allow take them without a prompt, and Never allow refuses them", async () => {
   for (const policy of ["ask", "allow"]) {
@@ -460,4 +507,13 @@ test("the adapter's parts do not use up a view's context", async () => {
   assert.equal("modelContext" in staged, false)
   const next = await call("list_windows")
   assert.equal(next.modelContext, 'Context from the open window "Picker":\nselection: blue')
+})
+
+// @covers mcp-server: Parts of a window's content belong to one terminal
+test("a chat or bot has no terminal to stage window content for", async () => {
+  const { staging, call } = setup()
+  const chat = context({ terminalSessionId: "chat:c1", chat: { chatId: "c1" } })
+  const result = await call("stage_window_content", { text: "<p>x</p>" }, chat)
+  assert.equal(result.error.code, "unsupported_op")
+  assert.equal(staging.size, 0)
 })

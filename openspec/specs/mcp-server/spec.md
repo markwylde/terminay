@@ -1610,7 +1610,17 @@ The stdio adapter SHALL send a document or serialised `data` larger than 256 Ki 
 
 ### Requirement: Parts of a window's content belong to one terminal
 
-Parts SHALL be accepted only from a capability with a calling terminal, and only from one whose App windows permission is not Never allow; sending a part SHALL NOT ask the user anything, and the `show_window` request that uses the parts SHALL be subject to the App windows permission as any other. Parts SHALL be usable only by a `show_window` request from the same terminal in the same project, SHALL be used at most once, and a part SHALL be appended only to parts its own terminal sent. Parts that no request uses SHALL be discarded 60 seconds after their last part, except while a `show_window` request naming them waits for the user's approval, and a terminal SHALL hold at most four unfinished sets of parts, the oldest being discarded first. Sending a part SHALL NOT consume model context a window left for the agent.
+Parts SHALL be accepted only from a capability with a calling terminal, and only from one whose App windows permission is not Never allow; sending a part SHALL NOT ask the user anything, and the `show_window` request that uses the parts SHALL be subject to the App windows permission as any other. Parts SHALL be usable only by a `show_window` request from the same terminal in the same project, SHALL be used at most once, and a part SHALL be appended only to parts its own terminal sent. Parts that no request uses SHALL be discarded 60 seconds after their terminal last sent a part, except while a `show_window` request naming them waits for the user's approval; such parts SHALL take no further part. A terminal SHALL hold at most four sets of parts: past that its oldest set no request waits on SHALL be discarded, and when every set is in use the new part SHALL be refused with `limit_exceeded`. What one terminal and the whole server keep waiting SHALL be bounded, and a part past either bound SHALL be refused with `limit_exceeded`. Sending a part SHALL NOT consume model context a window left for the agent.
+
+#### Scenario: Parts waiting on approval
+
+- **WHEN** a `show_window` request naming a set of parts waits for the user's approval, and its terminal sends more parts to that set and starts four more sets
+- **THEN** the added parts are refused, the set is kept, and the window the user approves shows exactly what they were asked about
+
+#### Scenario: Too much waiting
+
+- **WHEN** a terminal sends parts past what it may keep waiting
+- **THEN** the part is refused with `limit_exceeded` and the parts already kept are unchanged
 
 #### Scenario: No calling terminal
 

@@ -24,8 +24,12 @@ ADR-0045 bounded the adapter's file read to the size of an inline document.
    `show_window` request. Staged parts belong to the sending terminal and
    project, are used once, and expire, but never while the `show_window` naming
    them waits for approval. Staging is in the App windows group but never
-   prompts: Never allow refuses it, and `show_window` is gated as before. The
-   path still never reaches the server.
+   prompts: Never allow refuses it, and `show_window` is gated as before.
+   Because staging never asks, what it keeps is bounded per terminal and per
+   server, and a part past the bound is refused; this bounds what may wait
+   unseen, not the size of a window. Parts a `show_window` waits on are sealed,
+   so the user approves exactly what is shown. The path still never reaches the
+   server.
 3. **Server → client in ranged parts.** `app-windows.content` reads a byte range
    of at most 256 KiB of a pinned content revision. Clients read one part at a
    time, so other traffic interleaves, and show progress with a Stop that

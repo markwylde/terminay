@@ -1249,3 +1249,18 @@ test('a window that arrives quickly shows no progress', async ({ page }) => {
 	expect((await named(page, 'part')).length).toBeGreaterThan(10);
 	await expect(quick.locator('[data-load]')).toHaveCount(0);
 });
+
+// @covers terminal-app-windows: A loading window shows its progress and can be stopped
+test('new content for a stopped window clears the stopped state and loads', async ({ page }) => {
+	await page.setViewportSize({ width: 1100, height: 760 });
+	await open(page);
+	await pace(page, { partMs: 120, heldAfter: 4 });
+	const id = await add(page, { title: 'Replaced', html: LARGE_IMAGE_PAGE });
+	const replaced = card(page, 'Replaced');
+	await replaced.locator('[data-load="loading"]').getByRole('button', { name: 'Stop' }).click();
+	await expect(replaced.locator('[data-load="stopped"]')).toBeVisible();
+	await pace(page, undefined);
+	await page.evaluate((windowId) => (window as unknown as HarnessWindow).harness.replaceWindow(windowId, '<p id="v">second</p>'), id);
+	await expect(view(replaced).locator('#v')).toHaveText('second');
+	await expect(replaced.locator('[data-load]')).toHaveCount(0);
+});

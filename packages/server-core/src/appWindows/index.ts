@@ -420,6 +420,7 @@ export class AppWindowService {
 		else window.data = data;
 		window.state = 'open';
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 		return view(window);
 	}
@@ -431,6 +432,7 @@ export class AppWindowService {
 		if (window === undefined || window.terminalSessionId !== terminalSessionId)
 			return false;
 		void this.abandonUpload(window);
+		dropBody(window);
 		this.windows.delete(windowId);
 		this.publish();
 		return true;
@@ -453,6 +455,7 @@ export class AppWindowService {
 		if (window === undefined) return;
 		window.toolResult = result;
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 	}
 
@@ -462,6 +465,7 @@ export class AppWindowService {
 		if (window === undefined) return;
 		window.toolCancelled = reason.slice(0, 1024);
 		window.contentRevision += 1;
+		dropBody(window);
 		this.publish();
 	}
 
@@ -493,6 +497,7 @@ export class AppWindowService {
 		if (owned.length === 0) return;
 		for (const window of owned) {
 			void this.abandonUpload(window);
+			dropBody(window);
 			this.windows.delete(window.id);
 		}
 		this.publish();
@@ -502,7 +507,10 @@ export class AppWindowService {
 	endAll(): void {
 		this.mirror?.endAll();
 		if (this.windows.size === 0) return;
-		for (const window of this.windows.values()) void this.abandonUpload(window);
+		for (const window of this.windows.values()) {
+			void this.abandonUpload(window);
+			dropBody(window);
+		}
 		this.windows.clear();
 		this.publish();
 	}
@@ -514,7 +522,10 @@ export class AppWindowService {
 	 */
 	async release(): Promise<void> {
 		this.mirror?.endAll();
-		for (const window of this.windows.values()) void this.abandonUpload(window);
+		for (const window of this.windows.values()) {
+			void this.abandonUpload(window);
+			dropBody(window);
+		}
 		this.windows.clear();
 		this.written.clear();
 		await this.flush();
@@ -1464,4 +1475,10 @@ function contentRange(
 
 function isCount(value: unknown): value is number {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Let a window's encoded content go: it changed, or the window ended. */
+function dropBody(window: MutableWindow): void {
+	if (window.body?.timer !== undefined) clearTimeout(window.body.timer);
+	delete window.body;
 }

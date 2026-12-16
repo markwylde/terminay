@@ -97,8 +97,13 @@ must exist and belong to the caller's terminal and project, else `not_found`.
   MCP host, next to the window store, and handed to each per-request adapter.
   Entries are keyed by upload id and hold their terminal session id and project
   id; `show_window` resolves them only for the same pair, so a project move
-  makes them unreachable. An entry is consumed once, expires 60 s after its last
-  part, and a terminal holds at most four (oldest dropped).
+  makes them unreachable. An entry is consumed once and expires 60 s after its
+  terminal last sent a part (any part, so a document waits while its data
+  follows). A terminal holds at most four; past that its oldest entry nothing
+  holds is dropped, and if every one is held the new part is refused. Because
+  staging never asks, what waits is bounded: 256 Mi code units a terminal and
+  512 Mi for the server, past which a part is refused with `limit_exceeded`.
+  A held entry is sealed, so the user approves exactly what will be shown.
 - **Approval wait:** the terminal control adapter wraps dispatch; for a
   `show_window` naming uploads it *holds* them (no expiry) for the duration of
   the dispatch, then releases them, restarting their 60 s clock. A prompt that

@@ -215,6 +215,7 @@ export class AppWindowClient {
     const part = (offset: number, revision?: number) =>
       this.transport.queryWithBody<JsonValue>(APP_WINDOW_OPERATIONS.content, { windowId: id, offset, length: MAX_APP_WINDOW_CONTENT_PART_BYTES, ...(revision === undefined ? {} : { revision }) }, query);
     const first = await part(0);
+    signal?.throwIfAborted();
     if (!isRecord(first.result)) throw new TypeError("app window content is invalid");
     // A server without ranged reads sends the whole content and no size.
     if (first.result.total === undefined) {
