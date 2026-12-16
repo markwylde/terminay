@@ -71,4 +71,7 @@ test('CI cache restore fails closed on mismatched identities and never changes t
 	const publication = driver.indexOf('publishBotCiImageCache(cache, image, runDocker)');
 	assert.ok(publication > driver.indexOf('TERMINAY_BOT_MCP_SMOKE_IMAGE='), 'cache publication follows the final real MCP suite');
 	assert.match(driver, /--test-force-exit.*--test-timeout=120000/u);
+	const pinned = driver.indexOf("'--name', pin, '--entrypoint', '/bin/sleep', image, 'infinity'");
+	assert.ok(pinned > 0 && pinned < driver.indexOf('TERMINAY_BOT_MCP_SMOKE_IMAGE='), 'a running container holds the image under test for the whole suite');
+	assert.match(driver, /finally \{\n\ttry \{\n\t\trunDocker\(\['rm', '--force', pin\]/u, 'the pin is removed before the image');
 });
