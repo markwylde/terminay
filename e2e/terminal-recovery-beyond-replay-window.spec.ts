@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { submitTerminalCommand } from './support/terminal';
+import { pressInTerminal } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
 
 /**
@@ -133,14 +134,18 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 	});
 
 	// Live output after the fresh presentation: stop the flood and print again.
-	await panel.locator('.xterm-helper-textarea').focus();
-	await mainWindow.keyboard.press('Control+C');
-	await submitTerminalCommand(
-		mainWindow,
-		`printf 'replay-window-recovered\\n'`,
-		panel,
-	);
-	await expect(rows).toContainText('replay-window-recovered', {
-		timeout: 15_000,
-	});
+	// Ctrl+C only reaches the shell once the recovered panel owns window focus,
+	// and an interrupt that lands mid-pipeline can be swallowed by the loop, so
+	// repeat it until the shell is back at a prompt and runs the next command.
+	await expect(async () => {
+		await pressInTerminal('Control+C', panel);
+		await submitTerminalCommand(
+			mainWindow,
+			`printf 'replay-window-%s\\n' recovered`,
+			panel,
+		);
+		await expect(rows).toContainText('replay-window-recovered', {
+			timeout: 5_000,
+		});
+	}).toPass({ timeout: 30_000 });
 });

@@ -18,6 +18,28 @@ export async function typeInTerminal(
 	data: string,
 	panel: Locator,
 ): Promise<void> {
+	const input = await focusTerminalInput(panel);
+	const command = data.replace(/[\r\n]+$/u, '');
+	// xterm receives terminal bytes from keyboard events.  `insertText` only
+	// dispatches a DOM text-input event, which can leave punctuation-heavy shell
+	// commands half-rendered but never delivered to the PTY. Pace synthetic
+	// keystrokes so xterm's event handler and the asynchronous server-input queue
+	// observe each byte before the next one (and, crucially, before Enter).
+	if (command.length > 0) await input.pressSequentially(command, { delay: 2 });
+	if (command.length !== data.length) await input.press('Enter');
+}
+
+/** Press a key (e.g. Control+C) in a terminal once its input owns focus. */
+export async function pressInTerminal(
+	key: string,
+	panel: Locator,
+): Promise<void> {
+	const input = await focusTerminalInput(panel);
+	await input.press(key);
+}
+
+/** Wait until the panel is the interactive, hydrated presentation and its input owns window focus. */
+async function focusTerminalInput(panel: Locator): Promise<Locator> {
 	await expect(panel).toBeVisible();
 	// Keys typed while the terminal is still attaching are held and delivered
 	// once it holds the presentation, but a terminal that another attachment
@@ -40,14 +62,7 @@ export async function typeInTerminal(
 		return document.hasFocus() && document.activeElement === element;
 	})).toBe(true);
 
-	const command = data.replace(/[\r\n]+$/u, '');
-	// xterm receives terminal bytes from keyboard events.  `insertText` only
-	// dispatches a DOM text-input event, which can leave punctuation-heavy shell
-	// commands half-rendered but never delivered to the PTY. Pace synthetic
-	// keystrokes so xterm's event handler and the asynchronous server-input queue
-	// observe each byte before the next one (and, crucially, before Enter).
-	if (command.length > 0) await input.pressSequentially(command, { delay: 2 });
-	if (command.length !== data.length) await input.press('Enter');
+	return input;
 }
 
 /** Run a command at the shell prompt of the terminal on screen. */
