@@ -26,6 +26,8 @@ import {
 	encodeControlMessage,
 	MAX_MODEL_CONTEXT_BYTES,
 } from './controlEndpoint.js';
+import { isDesktopControlOperation } from './desktopControlTools.js';
+import { registerDesktopControlTools } from './desktopControlStdio.js';
 import {
 	DEFAULT_READ_MAX_BYTES,
 	DEFAULT_SEARCH_CONTEXT_LINES,
@@ -191,6 +193,12 @@ export async function createTerminayMcpSession(
 	) => {
 		try {
 			const reply = await client.request(operation, params, signal);
+			// A desktop tool's screenshot travels as image content, not as
+			// base64 inside the JSON text (ADR-0216).
+			if (isDesktopControlOperation(operation)) {
+				const content = desktopToolContent(reply.result);
+				return { ...content, content: [...content.content, ...contextBlocks(reply)] };
+			}
 			const text = boundedResultText(operation, reply.result);
 			return {
 				content: [{ type: 'text' as const, text }, ...contextBlocks(reply)],
@@ -722,7 +730,7 @@ function registerWorkspaceViewTools(
 	server.registerTool(
 		'open_desktop',
 		{
-			description: `Open the server's desktop (the graphical session programs on this server draw on) in a tab for the user, in a project's shown folder, or beside a tab (right, left, above, below, or into its pane with center). Use the returned tab id with move_tab, arrange_tabs, resize_pane and close_tab. You never see the desktop. The result's desktop_state says whether it is running; when it is not ready, tell the user desktop_note, because you cannot turn it on or set it up. Unavailable on a server without a desktop. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
+			description: `Open the server's desktop (the graphical session programs on this server draw on) in a tab for the user, in a project's shown folder, or beside a tab (right, left, above, below, or into its pane with center). Use the returned tab id with move_tab, arrange_tabs, resize_pane and close_tab. To see or use it yourself, call desktop_screenshot, desktop_windows and desktop_act. The result's desktop_state says whether it is running; when it is not ready, tell the user desktop_note, because you cannot turn it on or set it up. Unavailable on a server without a desktop. ${VIEW_NOTE} ${LAYOUT_NOTE}`,
 			inputSchema: {
 				project: project.optional(),
 				beside: tab.optional(),
@@ -732,6 +740,7 @@ function registerWorkspaceViewTools(
 		},
 		async (params, extra) => call('open_desktop', params, extra.signal),
 	);
+	registerDesktopControlTools(server, call);
 	server.registerTool(
 		'close_tab',
 		{
@@ -1802,6 +1811,30 @@ function assertStdioOptions(options: ServerMcpStdioOptions): void {
 			options.version.length > 128)
 	)
 		throw new TypeError('MCP version is invalid');
+}
+
+/** A desktop tool's `{text, image?, failed?}` as MCP content: the text, then
+ * the PNG; a batch that stopped partway is an error result. */
+function desktopToolContent(result: unknown): CallToolResult {
+	const value =
+		typeof result === 'object' && result !== null
+			? (result as { text?: unknown; image?: unknown; failed?: unknown })
+			: {};
+	const image =
+		typeof value.image === 'object' &&
+		value.image !== null &&
+		typeof (value.image as { data?: unknown }).data === 'string'
+			? (value.image as { data: string })
+			: undefined;
+	return {
+		...(value.failed === true ? { isError: true } : {}),
+		content: [
+			{ type: 'text' as const, text: typeof value.text === 'string' ? value.text : '' },
+			...(image === undefined
+				? []
+				: [{ type: 'image' as const, data: image.data, mimeType: 'image/png' }]),
+		],
+	};
 }
 
 function boundedResultText(

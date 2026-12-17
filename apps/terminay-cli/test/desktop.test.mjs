@@ -26,6 +26,7 @@ import {
 	DESKTOP_SETUP_HELPER_ENVIRONMENT,
 	HELPER_MINIMUM_RUN_MS,
 	missingDesktopBrowsers,
+	missingDesktopControlPrograms,
 	missingDesktopPrograms,
 	packageManagerEnvironment,
 	parseAptStatusLine,
@@ -650,6 +651,34 @@ test('setup installs the browsers, and a desktop set up without them gets them f
 	);
 	const status = await readDesktopSetupStatus(hollow.statusDirectory);
 	assert.match(status.outcome.reason, /still missing: chromium\./u);
+});
+
+test('setup installs the desktop control programs, and a desktop set up without them gets them from a second run', async (t) => {
+	for (const name of ['xdotool', 'wmctrl'])
+		assert.ok(DESKTOP_PACKAGES.includes(name), name);
+	// x11-apps needs man-db, whose timer setup must not enable.
+	assert.equal(DESKTOP_PACKAGES.includes('x11-apps'), false);
+	assert.deepEqual(
+		await missingDesktopControlPrograms({
+			executable: async (path) => !path.endsWith('/xdotool') && !path.endsWith('/wmctrl'),
+		}),
+		['xdotool', 'wmctrl'],
+	);
+	// They are not the desktop's own programs: a desktop without them is set up.
+	assert.deepEqual(
+		await missingDesktopPrograms({
+			executable: async (path) => !/xdotool|wmctrl/u.test(path),
+			list: async () => ['seccomp.so'],
+		}),
+		[],
+	);
+	// Everything else is there: the run still installs instead of exiting early.
+	const m = await machine(t);
+	const marker = join(m.root, 'installed');
+	m.host.executable = async (path) => existsSync(marker) || !/xdotool/u.test(path);
+	m.host.list = async () => ['seccomp.so'];
+	assert.equal(await runDesktopInstall([], m.write, m.host), DESKTOP_INSTALL_EXIT.ok);
+	assert.match(m.fake.invocations().at(-1), /^apt-get install .* xdotool wmctrl chromium /u);
 });
 
 test('the server names the same packages setup installs', async () => {

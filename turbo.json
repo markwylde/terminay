@@ -32,6 +32,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docker/terminay-bot/session/**",
+        "$TURBO_ROOT$/docker/terminay-bot/bin/terminay-desktop-control.py",
         "$TURBO_ROOT$/scripts/stage-desktop-session.mjs"
       ],
       "outputs": [

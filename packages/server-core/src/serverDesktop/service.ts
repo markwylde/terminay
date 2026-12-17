@@ -28,6 +28,7 @@ import {
 	unixSocketConnector,
 } from '@terminay/remote-desktop/server';
 import {
+	DESKTOP_CONTROL_SCRIPT,
 	DESKTOP_SESSION_SCRIPT,
 	DISPLAY_LAUNCHER_SCRIPT,
 	desktopSessionDirectory,
@@ -63,6 +64,19 @@ import {
 	type ServerDesktopHostFacts,
 	type ServerDesktopProgram,
 } from './support.js';
+
+/**
+ * What the server's MCP desktop tools need to act on the running desktop
+ * (ADR-0216): the display, its authority cookie, the system Python the
+ * desktop itself uses, and the shared desktop control program. It is never
+ * sent to a client or an agent.
+ */
+export interface ServerDesktopControlTarget {
+	readonly display: number;
+	readonly environment: { readonly DISPLAY: string; readonly XAUTHORITY: string };
+	readonly python: string;
+	readonly program: string;
+}
 
 /** Where setup has got to. */
 export interface ServerDesktopSetupProgress {
@@ -154,6 +168,9 @@ export class ServerDesktopService {
 	private readonly facts: ServerDesktopHostFacts;
 	private readonly launcher: string;
 	private readonly sessionScript: string;
+	private readonly controlProgram: string;
+	/** The system Python the last examination found. */
+	private python: string | undefined;
 	private readonly gate = new DesktopInputGate();
 	private readonly streams = new Map<string, Stream>();
 	private holder: DesktopHolderClient | undefined;
@@ -178,6 +195,7 @@ export class ServerDesktopService {
 		const assets = desktopSessionDirectory();
 		this.launcher = join(assets, DISPLAY_LAUNCHER_SCRIPT);
 		this.sessionScript = join(assets, DESKTOP_SESSION_SCRIPT);
+		this.controlProgram = join(assets, DESKTOP_CONTROL_SCRIPT);
 		this.facts = options.facts ?? hostFacts(this.launcher);
 	}
 
@@ -203,6 +221,29 @@ export class ServerDesktopService {
 		if (state?.phase !== 'running' || state.display === undefined)
 			return undefined;
 		return { DISPLAY: `:${state.display}`, XAUTHORITY: this.paths.cookie };
+	}
+
+	/**
+	 * The running desktop for the MCP desktop tools, or `undefined` when none
+	 * runs. Unlike `displayEnvironment`, a display of the server's own does
+	 * not hide it: the tools act on the desktop `open_desktop` shows. It never
+	 * examines the host or starts anything.
+	 */
+	controlTarget(): ServerDesktopControlTarget | undefined {
+		const state = this.holder?.alive ? this.holder.state : undefined;
+		if (
+			state?.phase !== 'running' ||
+			state.display === undefined ||
+			this.python === undefined ||
+			this.latest?.state !== 'ready'
+		)
+			return undefined;
+		return {
+			display: state.display,
+			environment: { DISPLAY: `:${state.display}`, XAUTHORITY: this.paths.cookie },
+			python: this.python,
+			program: this.controlProgram,
+		};
 	}
 
 	/** Re-examine the host, bring the holder to what the state calls for, and
@@ -262,6 +303,7 @@ export class ServerDesktopService {
 		}
 		// The programs are there, whoever installed them.
 		this.failure = undefined;
+		this.python = support.programs.python;
 		if (await this.isOff()) {
 			await this.stopHolder();
 			return { state: 'off' };

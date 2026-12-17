@@ -12,6 +12,7 @@
  * re-home hooks). `bind(server)` then attaches the composed server, restores
  * saved capabilities, binds settings and the gateway, and starts the endpoint.
  */
+import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -80,6 +81,8 @@ import {
 	createTerminalControlAdapter,
 	type TerminalControlAdapter,
 } from './dispatcher.js';
+import { createDesktopControlAdapter } from './desktopControlAdapter.js';
+import { describeDesktopRequest } from './desktopControlTools.js';
 import { createMacroControlAdapter } from './macroAdapter.js';
 import { type MacroControlAdapter } from './macroTools.js';
 import {
@@ -455,6 +458,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				appWindows: createMcpAppWindowAdapter(),
 				notifications: createMcpNotificationAdapter(),
 				workspaceView: createMcpWorkspaceViewAdapter(),
+				desktop: createMcpDesktopAdapter(),
 				appControl: createMcpAppControlAdapter(),
 				settings: createMcpSettingsAdapter(),
 				macros: createMcpMacroAdapter(),
@@ -671,6 +675,19 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			anchorFor: (r, c, s) => bound().anchorFor(r, c, s),
 			placeTerminal: (p, c, s) => bound().placeTerminal(p, c, s),
 		};
+	}
+
+	/** The server desktop tools (ADR-0216), bound to whichever authority is
+	 * composed when called. They act only on a desktop that runs now; asking
+	 * never starts, sets up or examines one. */
+	function createMcpDesktopAdapter() {
+		const desktop = () => boundServer?.composition.serverDesktop;
+		return createDesktopControlAdapter({
+			hasDesktop: () => desktop() !== undefined,
+			target: () => desktop()?.controlTarget(),
+			status: () => desktop()?.status,
+			home: homedir(),
+		});
 	}
 
 	// Opaque workspace window handles (ADR-0072), one codec like the project
@@ -2101,6 +2118,10 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			case 'list_notifications':
 			case 'dismiss_notification':
 				return describeNotificationRequest(op, params);
+			case 'desktop_screenshot':
+			case 'desktop_windows':
+			case 'desktop_act':
+				return describeDesktopRequest(op, params);
 			case 'remove_automation_run':
 				return requireAutomationMcp().describe({
 					kind: 'removeRun',

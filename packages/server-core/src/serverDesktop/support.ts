@@ -28,6 +28,11 @@ export const SERVER_DESKTOP_PACKAGES: readonly string[] = Object.freeze([
 	'adwaita-icon-theme',
 	'python3',
 	'python3-seccomp',
+	// For the MCP desktop tools (ADR-0216): input and windows. Screenshots
+	// use libX11 directly, so x11-apps (and the man-db timer it brings) is not
+	// installed.
+	'xdotool',
+	'wmctrl',
 	'chromium',
 	'firefox-esr',
 ]);

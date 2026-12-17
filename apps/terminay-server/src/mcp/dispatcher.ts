@@ -1,5 +1,16 @@
 import type { McpPermissionGroup, TerminalKey } from '@terminay/server-core';
 import {
+	DESKTOP_CONTROL_OPERATIONS,
+	type DesktopControlAdapter,
+	isDesktopControlOperation,
+	isDesktopParamFailure,
+	NO_DESKTOP_ENVIRONMENT,
+	parseDesktopAct,
+	parseDesktopScreenshot,
+	parseDesktopWindows,
+	validateDesktopRequest,
+} from './desktopControlTools.js';
+import {
 	APP_CONTROL_OPERATIONS,
 	type AppControlAdapter,
 	isAppControlParamFailure,
@@ -248,12 +259,18 @@ export interface ServerControlHandlers {
 		context: ControlRequestContext,
 		signal: AbortSignal,
 	) => unknown | Promise<unknown>;
+	readonly desktopScreenshot?: OperationHandler;
+	readonly desktopWindows?: OperationHandler;
+	readonly desktopAct?: OperationHandler;
 	/**
 	 * Whether this host can offer an operation now, decided before the
 	 * permission policy so an unavailable one never asks. Absent: every bound
 	 * operation is available.
 	 */
 	readonly operationAvailable?: (op: ControlOperation) => boolean;
+	/** Why an operation `operationAvailable` refuses is unavailable, for the
+	 * refusal's message. Absent or undefined: a generic message. */
+	readonly unavailableReason?: (op: ControlOperation) => string | undefined;
 	/**
 	 * Refuse a malformed request before anyone is asked to allow it, so an
 	 * approval prompt only ever describes parameters that were validated. The
@@ -515,6 +532,9 @@ export const CONTROL_PERMISSION_GROUPS: Readonly<
 	move_tab_to_folder: 'terminalsManage',
 	open_file: 'terminalsManage',
 	open_desktop: 'terminalsManage',
+	desktop_screenshot: 'serverDesktop',
+	desktop_windows: 'serverDesktop',
+	desktop_act: 'serverDesktop',
 	close_tab: 'terminalsManage',
 	list_automations: 'automationsRead',
 	get_automation: 'automationsRead',
@@ -789,6 +809,9 @@ export interface TerminalControlAdapterOptions {
 	readonly macros?: MacroControlAdapter;
 	/** The workflow tools (ADR-0097); without it they are unavailable. */
 	readonly workflows?: WorkflowControlAdapter;
+	/** The server desktop tools (ADR-0216); without it there is no desktop
+	 * environment and they are unavailable. */
+	readonly desktop?: DesktopControlAdapter;
 	/**
 	 * The view of the client the agent is talking from (ADR-0070). With it,
 	 * `split_terminal`, `open_terminal`'s `split` and `focus`, and
@@ -843,6 +866,9 @@ const DEFAULT_SCOPES: Readonly<
 	move_tab_to_folder: 'write',
 	open_file: 'write',
 	open_desktop: 'write',
+	desktop_screenshot: 'read',
+	desktop_windows: 'write',
+	desktop_act: 'write',
 	close_tab: 'write',
 	list_automations: 'read',
 	get_automation: 'read',
@@ -929,6 +955,9 @@ const HANDLER_BY_OPERATION: Readonly<
 	move_tab_to_folder: 'moveTabToFolder',
 	open_file: 'openFile',
 	open_desktop: 'openDesktop',
+	desktop_screenshot: 'desktopScreenshot',
+	desktop_windows: 'desktopWindows',
+	desktop_act: 'desktopAct',
 	close_tab: 'closeTab',
 	wait_for_idle: 'waitForIdle',
 	wait_for_command: 'waitForCommand',
@@ -1047,6 +1076,10 @@ export function createServerControlDispatcher(
 		// cannot make never asks the user (ADR-0072).
 		const outOfReach = reachRefusal(request.op, params, context);
 		if (outOfReach !== undefined) return outOfReach;
+		// A bot drives its own desktop with its own tools; the server desktop
+		// is not its to see, and it learns nothing of its state (ADR-0216).
+		if (context.bot !== undefined && isDesktopControlOperation(request.op))
+			return BOT_DESKTOP_REFUSAL(request.op);
 		// A chat or bot execution has no terminal for a window to open in or a
 		// notification to be held for, so those tools are unavailable to it
 		// (ADR-0068, ADR-0100).
@@ -1070,7 +1103,11 @@ export function createServerControlDispatcher(
 				ok: false,
 				error: {
 					code: 'unsupported_op',
-					message: `control operation ${request.op} is unavailable`,
+					message:
+						(handler === undefined
+							? undefined
+							: options.handlers.unavailableReason?.(request.op)) ??
+						`control operation ${request.op} is unavailable`,
 				},
 			};
 		}
@@ -1126,9 +1163,13 @@ export function createServerControlDispatcher(
 						context.reach === 'workspace' ||
 						!WORKSPACE_REACH_OPERATIONS.has(tool),
 				);
+				const forCaller =
+					context.bot === undefined
+						? reported
+						: withAvailability(reported, (tool) => !isDesktopControlOperation(tool));
 				return hasNoCallingTerminal(context)
-					? withoutCallingTerminalTools(reported)
-					: reported;
+					? withoutCallingTerminalTools(forCaller)
+					: forCaller;
 			}
 			const listHandler = options.handlers.listTerminals;
 			if (listHandler === undefined)
@@ -1242,6 +1283,16 @@ function withAvailability(
 	return patch(reported);
 }
 
+function BOT_DESKTOP_REFUSAL(op: ControlOperation): ControlFailure {
+	return {
+		ok: false,
+		error: {
+			code: 'unsupported_op',
+			message: `${op} is not available to a bot. A bot uses its own desktop tools.`,
+		},
+	};
+}
+
 /** Operations that act for, or in, the calling terminal itself. Listing and
  * dismissing notifications are addressed by reach, so a chat may use them. */
 export const CALLING_TERMINAL_OPERATIONS: ReadonlySet<ControlOperation> =
@@ -1346,11 +1397,35 @@ export function createTerminalControlAdapter(
 			return false;
 		}
 	};
+	/** Whether a server desktop runs for the desktop tools (ADR-0216). It
+	 * never starts or examines one. */
+	const desktopRunning = (): boolean => {
+		try {
+			return options.desktop?.available() === true;
+		} catch {
+			return false;
+		}
+	};
+	const desktopUnavailableReason = (): string => {
+		try {
+			return options.desktop?.unavailableReason() ?? NO_DESKTOP_ENVIRONMENT;
+		} catch {
+			return NO_DESKTOP_ENVIRONMENT;
+		}
+	};
 	const handlers: ServerControlHandlers = {
-		operationAvailable: (op) => op !== 'open_desktop' || desktopOffered(),
+		operationAvailable: (op) =>
+			op === 'open_desktop'
+				? desktopOffered()
+				: isDesktopControlOperation(op)
+					? desktopRunning()
+					: true,
+		unavailableReason: (op) =>
+			isDesktopControlOperation(op) ? desktopUnavailableReason() : undefined,
 		// A terminal write or open is described in full in its approval, so it
 		// is parsed before anyone is asked.
 		validateBeforeAsking: (op, params) => {
+			if (isDesktopControlOperation(op)) return validateDesktopRequest(op, params);
 			const parsed =
 				op === 'write_terminal'
 					? parseWriteTerminal(params, maxTextBytes)
@@ -1387,6 +1462,7 @@ export function createTerminalControlAdapter(
 										? ['move_terminal_to_project']
 										: []),
 									...(desktopOffered() ? [] : ['open_desktop']),
+									...(desktopRunning() ? [] : DESKTOP_CONTROL_OPERATIONS),
 								]),
 							),
 						),
@@ -1788,6 +1864,30 @@ export function createTerminalControlAdapter(
 					? noView()
 					: run(workspaceView, parsed as P, context, signal);
 			});
+	const desktop = options.desktop;
+	const desktopHandler =
+		<P>(
+			parse: (params: Record<string, unknown>) => P | ControlFailure,
+			run: (
+				adapter: DesktopControlAdapter,
+				params: P,
+				context: ControlRequestContext,
+				signal: AbortSignal,
+			) => unknown | Promise<unknown>,
+		): OperationHandler =>
+		(params, context, signal) =>
+			invoke(signal, () => {
+				const parsed = parse(params);
+				if (isDesktopParamFailure(parsed)) return parsed;
+				return desktop === undefined
+					? { ok: false, error: { code: 'unsupported_op', message: NO_DESKTOP_ENVIRONMENT } }
+					: run(desktop, parsed as P, context, signal);
+			});
+	const desktopHandlers: Partial<ServerControlHandlers> = {
+		desktopScreenshot: desktopHandler(parseDesktopScreenshot, (d, p, c, s) => d.screenshot(p, c, s)),
+		desktopWindows: desktopHandler(parseDesktopWindows, (d, p, c, s) => d.windows(p, c, s)),
+		desktopAct: desktopHandler(parseDesktopAct, (d, p, c, s) => d.act(p, c, s)),
+	};
 	const workspaceViewHandlers: Partial<ServerControlHandlers> = {
 		getLayout: viewHandler(parseGetLayout, (view, p, c, s) => view.getLayout(p, c, s)),
 		focusTab: viewHandler(parseFocusTab, (view, p, c, s) => view.focusTab(p, c, s)),
@@ -1989,6 +2089,7 @@ export function createTerminalControlAdapter(
 			...appWindowHandlers,
 			...notificationHandlers,
 			...workspaceViewHandlers,
+			...desktopHandlers,
 			...appControlHandlers,
 			...settingsHandlers,
 			...macroHandlers,

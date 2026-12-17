@@ -410,6 +410,10 @@ test("activity notes for Terminay calls use titles and the agent's own input", a
   assert.equal(describeChatMcpCall("write_terminal", { terminal: "t_unknown", text: "yes" }, titles), "Typing into a terminal");
   assert.equal(describeChatMcpCall("get_mcp_capabilities", {}, titles), undefined);
   assert.equal(describeChatMcpCall("open_desktop", {}, titles), "Opening the server desktop");
+  assert.equal(describeChatMcpCall("desktop_screenshot", {}, titles), "Looking at the server desktop");
+  assert.equal(describeChatMcpCall("desktop_windows", {}, titles), "Listing the server desktop’s windows");
+  assert.equal(describeChatMcpCall("desktop_windows", { action: "close", windowId: "0x1" }, titles), "Arranging a window on the server desktop");
+  assert.equal(describeChatMcpCall("desktop_act", { actions: [] }, titles), "Using the server desktop");
   assert.equal(describeChatMcpCall("set_workflow_title", { terminal: "t_build", title: "x" }, titles), "Titling the workflow of build");
   assert.equal(describeChatMcpCall("create_workflow_template", { name: "Review" }, titles), "Saving a workflow template");
   assert.equal(describeChatMcpCall("delete_workflow_template", { template_id: "tpl-1" }, titles), "Deleting a workflow template");

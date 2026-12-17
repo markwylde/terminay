@@ -53,6 +53,7 @@ test("defaults keep terminal tools frictionless and ask before managing automati
     appWindows: "allow",
     notifications: "allow",
     connectedServerTools: "allow",
+    serverDesktop: "ask",
     windowMessages: "allow",
   });
   assert.deepEqual({ ...mcpPermissionsFromSettings({ terminayMcp: { enabled: true } }) }, { ...DEFAULT_MCP_PERMISSIONS });

@@ -4,7 +4,7 @@
 //
 // The session script itself is kept in the bot image's build context, which
 // has to be complete as it stands in the repository, and is copied from
-// there: one file, used by both desktops.
+// there: one file, used by both desktops. So is the desktop control program.
 import { chmod, cp, mkdir, readdir, rm } from 'node:fs/promises';
 
 const target = new URL(
@@ -18,4 +18,9 @@ for (const source of [
 	'../packages/remote-desktop/session/',
 ])
 	await cp(new URL(source, import.meta.url), target, { recursive: true });
+// The desktop control program, shared with the bot image the same way (ADR-0216).
+await cp(
+	new URL('../docker/terminay-bot/bin/terminay-desktop-control.py', import.meta.url),
+	new URL('terminay-desktop-control.py', target),
+);
 for (const name of await readdir(target)) await chmod(new URL(name, target), 0o755);

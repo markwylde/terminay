@@ -9,16 +9,24 @@ loopback CDP endpoint. Sharing the CDP port means the worker's tokenized CDP pro
 with no extra port or route.
 
 Input is a fixed action vocabulary executed as xdotool/wmctrl argument vectors, never a
-shell. Screenshots are xwd captures encoded to PNG in-process (stdlib only).
+shell. Screenshots are xwd captures, or a direct libX11 XGetImage where xwd is not
+installed, encoded to PNG in-process (stdlib only).
+
+With --once it answers exactly one request read from stdin as JSON
+({"method", "route", "params", "body"}) and writes {"status", "payload"} to stdout,
+opening no listener. The Terminay server runs it this way, once per call, for the
+server desktop's MCP tools (ADR-0216).
 """
 
 import argparse
 import asyncio
 import base64
+import ctypes
 import json
 import os
 import re
 import shutil
+import signal
 import struct
 import sys
 import time
@@ -43,6 +51,16 @@ URL_SCHEMES = ("http://", "https://", "about:", "file://")
 WINDOW_ID = re.compile(r"^0x[0-9a-fA-F]{1,8}$")
 WINDOW_ACTIONS = {"focus", "close", "move", "maximize", "restore"}
 MAX_ZOOM = 4
+# xdotool type --delay 12 takes 12 ms a character; leave room for a slow display.
+TYPE_DELAY_SEC = 0.012
+# The programs the desktop tools run, and the Debian packages that provide them.
+CONTROL_PROGRAMS = (("xdotool", "xdotool"), ("wmctrl", "wmctrl"))
+# Screenshots use xwd when it is installed and libX11 directly when it is not:
+# xwd ships only in x11-apps, which needs man-db, and the server desktop's
+# install must not enable man-db's timer (ADR-0216).
+CAPTURE_PROGRAM = ("xwd", "x11-apps")
+LIBX11 = "libX11.so.6"
+
 
 
 class ActionError(Exception):
@@ -71,7 +89,36 @@ def _has_point(action):
     return action.get("x") is not None or action.get("y") is not None
 
 
-def plan_actions(actions, screen):
+def command_timeout(args):
+    """How long one xdotool command may take: typing scales with its text."""
+    if args and args[0] == "type":
+        return COMMAND_TIMEOUT_SEC + len(args[-1]) * TYPE_DELAY_SEC * 2
+    return COMMAND_TIMEOUT_SEC
+
+
+# Modifier keys a cut-short key or type command could leave held down.
+MODIFIER_KEYS = ("Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R", "Super_L", "Super_R", "ISO_Level3_Shift")
+# Time kept back at a deadline for the screenshot and reply after the last action.
+DEADLINE_RESERVE_SEC = 5
+
+
+def estimated_seconds(group):
+    """About how long one planned action takes, to stop a batch before it would
+    run past its deadline rather than be killed partway through an action."""
+    total = 0.0
+    for kind, value in group:
+        if kind == "sleep":
+            total += value
+        elif kind == "xdotool" and value and value[0] == "type":
+            total += len(value[-1]) * TYPE_DELAY_SEC + 0.3
+        elif kind == "launch":
+            total += 1.0
+        else:
+            total += 0.3
+    return total
+
+
+def plan_actions(actions, screen, can_launch=True):
     """Validate an action batch and translate it into steps.
 
     Each step is ("xdotool", [args...]), ("move", (x, y)), ("sleep", seconds) or
@@ -155,6 +202,8 @@ def plan_actions(actions, screen):
                     raise ActionError(f"waits may total at most {MAX_TOTAL_WAIT_MS} ms per batch")
                 steps.append([("sleep", ms / 1000)])
             elif kind == "launch":
+                if not can_launch:
+                    raise ActionError("launch is not available on this desktop; start programs from your terminal")
                 app = action.get("app")
                 if app not in APPS:
                     raise ActionError("app must be terminal or browser")
@@ -205,18 +254,7 @@ def xwd_to_rgb(data):
     def shift_of(mask):
         return (mask & -mask).bit_length() - 1
 
-    def byte_index(mask):
-        index = shift_of(mask) // 8
-        return index if byte_order == 0 else pixel_bytes - 1 - index
-
-    ri, gi, bi = byte_index(red_mask), byte_index(green_mask), byte_index(blue_mask)
-    row_bytes = width * pixel_bytes
-    if bytes_per_line != row_bytes:
-        pixels = b"".join(pixels[row * bytes_per_line:row * bytes_per_line + row_bytes] for row in range(height))
-    rgb = bytearray(width * height * 3)
-    rgb[0::3] = pixels[ri::pixel_bytes]
-    rgb[1::3] = pixels[gi::pixel_bytes]
-    rgb[2::3] = pixels[bi::pixel_bytes]
+    rgb = pixels_to_rgb(pixels, width, height, bits_per_pixel, bytes_per_line, byte_order, (red_mask, green_mask, blue_mask))
     if visual_class == DIRECT_COLOR and len(colormap) == ncolors * 12:
         # DirectColor pixels index a per-channel colormap (Xtigervnc's default
         # visual); it is usually the identity ramp, but honour it when it isn't.
@@ -231,6 +269,97 @@ def xwd_to_rgb(data):
         rgb[1::3] = bytes(rgb[1::3]).translate(tables[1])
         rgb[2::3] = bytes(rgb[2::3]).translate(tables[2])
     return width, height, bytes(rgb)
+
+
+def pixels_to_rgb(pixels, width, height, bits_per_pixel, bytes_per_line, byte_order, masks):
+    """TrueColor ZPixmap rows (24 or 32 bits a pixel, any row stride) to packed RGB.
+    byte_order is the image's: 0 for LSBFirst, 1 for MSBFirst."""
+    if bits_per_pixel not in (24, 32) or width <= 0 or height <= 0:
+        raise ValueError(f"unsupported pixel format {bits_per_pixel}bpp")
+    pixel_bytes = bits_per_pixel // 8
+    row_bytes = width * pixel_bytes
+    if bytes_per_line < row_bytes or len(pixels) < bytes_per_line * height:
+        raise ValueError("pixel data truncated")
+
+    def byte_index(mask):
+        index = ((mask & -mask).bit_length() - 1) // 8
+        return index if byte_order == 0 else pixel_bytes - 1 - index
+
+    ri, gi, bi = (byte_index(mask) for mask in masks)
+    if bytes_per_line != row_bytes:
+        pixels = b"".join(pixels[row * bytes_per_line:row * bytes_per_line + row_bytes] for row in range(height))
+    rgb = bytearray(width * height * 3)
+    rgb[0::3] = pixels[ri:width * height * pixel_bytes:pixel_bytes]
+    rgb[1::3] = pixels[gi:width * height * pixel_bytes:pixel_bytes]
+    rgb[2::3] = pixels[bi:width * height * pixel_bytes:pixel_bytes]
+    return rgb
+
+
+class _XImage(ctypes.Structure):
+    # The leading fields of Xlib's XImage, which are all this reads.
+    _fields_ = [
+        ("width", ctypes.c_int), ("height", ctypes.c_int), ("xoffset", ctypes.c_int), ("format", ctypes.c_int),
+        ("data", ctypes.c_void_p), ("byte_order", ctypes.c_int), ("bitmap_unit", ctypes.c_int),
+        ("bitmap_bit_order", ctypes.c_int), ("bitmap_pad", ctypes.c_int), ("depth", ctypes.c_int),
+        ("bytes_per_line", ctypes.c_int), ("bits_per_pixel", ctypes.c_int),
+        ("red_mask", ctypes.c_ulong), ("green_mask", ctypes.c_ulong), ("blue_mask", ctypes.c_ulong),
+    ]
+
+
+_X_ERROR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
+
+def load_libx11():
+    """libX11, or None when it is not installed."""
+    try:
+        lib = ctypes.CDLL(LIBX11)
+    except OSError:
+        return None
+    lib.XOpenDisplay.restype = ctypes.c_void_p
+    lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    lib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    lib.XDefaultScreen.argtypes = [ctypes.c_void_p]
+    lib.XRootWindow.restype = ctypes.c_ulong
+    lib.XRootWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XGetImage.restype = ctypes.POINTER(_XImage)
+    lib.XGetImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                              ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
+    lib.XDestroyImage.argtypes = [ctypes.POINTER(_XImage)]
+    lib.XSetErrorHandler.argtypes = [_X_ERROR_HANDLER]
+    lib.XSetErrorHandler.restype = ctypes.c_void_p
+    return lib
+
+
+def xlib_capture(lib, display):
+    """The root window as (width, height, rgb), read with XGetImage."""
+    # Xlib's default handler exits the process on a protocol error.
+    handler = _X_ERROR_HANDLER(lambda _display, _event: 0)
+    lib.XSetErrorHandler(handler)
+    connection = lib.XOpenDisplay(display.encode())
+    if not connection:
+        raise ActionError("could not connect to the display to take a screenshot")
+    try:
+        screen = lib.XDefaultScreen(connection)
+        root = lib.XRootWindow(connection, screen)
+        width = lib.XDisplayWidth(connection, screen)
+        height = lib.XDisplayHeight(connection, screen)
+        all_planes, z_pixmap = 0xFFFFFFFF, 2
+        image = lib.XGetImage(connection, root, 0, 0, width, height, all_planes, z_pixmap)
+        if not image:
+            raise ActionError("the display did not return a screenshot")
+        try:
+            fields = image.contents
+            size = fields.bytes_per_line * fields.height
+            pixels = ctypes.string_at(fields.data, size)
+            rgb = pixels_to_rgb(pixels, fields.width, fields.height, fields.bits_per_pixel, fields.bytes_per_line,
+                                fields.byte_order, (fields.red_mask, fields.green_mask, fields.blue_mask))
+            return fields.width, fields.height, bytes(rgb)
+        finally:
+            lib.XDestroyImage(image)
+    finally:
+        lib.XCloseDisplay(connection)
 
 
 def encode_png(width, height, rgb):
@@ -282,6 +411,42 @@ def scale_rgb(rgb, width, height, scale):
     return b"".join(rows)
 
 
+def subsample_rgb(rgb, width, height, step):
+    """Keep every step-th pixel of every step-th row."""
+    stride = width * 3
+    out_width, out_height = (width + step - 1) // step, (height + step - 1) // step
+    rows = []
+    for row in range(0, height, step):
+        line = rgb[row * stride:(row + 1) * stride]
+        out = bytearray(out_width * 3)
+        out[0::3] = line[0::3 * step][:out_width]
+        out[1::3] = line[1::3 * step][:out_width]
+        out[2::3] = line[2::3 * step][:out_width]
+        rows.append(bytes(out))
+    return out_width, out_height, b"".join(rows)
+
+
+def fit_png(rgb, width, height, scale, max_bytes=None):
+    """Encode a crop at the given zoom, shrinking until the PNG fits max_bytes.
+
+    A zoomed region gives up its enlargement first; then the image is halved
+    until it fits. Returns (png, width, height, scale), where scale is image
+    pixels per screen pixel (below 1 once halved)."""
+    zoom = scale
+    while True:
+        png_width, png_height = width * zoom, height * zoom
+        png = encode_png(png_width, png_height, scale_rgb(rgb, width, height, zoom))
+        if max_bytes is None or len(png) <= max_bytes or zoom == 1:
+            break
+        zoom -= 1
+    step = 1
+    while max_bytes is not None and len(png) > max_bytes and min(png_width, png_height) > 1:
+        step *= 2
+        png_width, png_height, small = subsample_rgb(rgb, width, height, step)
+        png = encode_png(png_width, png_height, small)
+    return png, png_width, png_height, (zoom if step == 1 else 1 / step)
+
+
 def parse_region(params, screen):
     """Read x/y/width/height query parameters into a validated, clipped region."""
     try:
@@ -290,6 +455,8 @@ def parse_region(params, screen):
         raise ActionError("a region needs whole-number x, y, width and height") from None
     if region["width"] < 1 or region["height"] < 1:
         raise ActionError("region width and height must be at least 1")
+    if region["x"] < 0 or region["y"] < 0:
+        raise ActionError("region x and y must not be negative")
     clipped = clip_region(region, screen)
     if clipped is None:
         raise ActionError("region is outside the screen")
@@ -343,11 +510,50 @@ def plan_window_action(body, windows, screen):
 
 
 class Desktop:
-    def __init__(self, display, launcher):
+    def __init__(self, display, launcher, max_png_bytes=None, deadline=None):
         self.display = display
         self.launcher = launcher
+        self.max_png_bytes = max_png_bytes
+        # A time.monotonic() after which no action starts (--once --deadline-sec).
+        self.deadline = deadline
         self.lock = asyncio.Lock()
         self.env = dict(os.environ, DISPLAY=display)
+
+    def missing_programs(self):
+        """The control programs not on PATH, each with the package that provides it."""
+        path = self.env.get("PATH")
+        missing = [(program, package) for program, package in CONTROL_PROGRAMS if not shutil.which(program, path=path)]
+        if not self.has_xwd() and self.libx11() is None:
+            missing.append(CAPTURE_PROGRAM)
+        return missing
+
+    def has_xwd(self):
+        return shutil.which(CAPTURE_PROGRAM[0], path=self.env.get("PATH")) is not None
+
+    def libx11(self):
+        if not hasattr(self, "_libx11"):
+            self._libx11 = load_libx11()
+        return self._libx11
+
+    async def capture(self):
+        """The whole screen as (width, height, rgb): xwd when installed, else libX11."""
+        if self.has_xwd():
+            return xwd_to_rgb(await self.run(["xwd", "-root", "-silent", "-display", self.display]))
+        lib = self.libx11()
+        if lib is None:
+            raise ActionError("neither xwd nor libX11 is installed, so a screenshot cannot be taken")
+        return await asyncio.get_running_loop().run_in_executor(None, xlib_capture, lib, self.display)
+
+    async def release_buttons(self):
+        """Let go of every mouse button and modifier key, as when a call is cut
+        short mid-drag or between a key's press and its release."""
+        commands = [["xdotool", "mouseup", button] for button in ("1", "2", "3")]
+        commands.append(["xdotool", "keyup", "--", *MODIFIER_KEYS])
+        for argv in commands:
+            try:
+                await self.run(argv, 2)
+            except Exception:  # noqa: BLE001 - best effort while ending
+                pass
 
     async def run(self, argv, timeout=COMMAND_TIMEOUT_SEC):
         process = await asyncio.create_subprocess_exec(
@@ -405,18 +611,16 @@ class Desktop:
 
     async def windows(self):
         """Top-level application windows: the window manager's client list, with geometry and focus."""
-        if not shutil.which("wmctrl", path=self.env.get("PATH")):
-            raise RuntimeError("wmctrl is not installed on this desktop; the machine needs to be rebootstrapped")
         windows = parse_window_list((await self.run(["wmctrl", "-lp"])).decode("utf-8", "replace"))
         active = (await self.text(["xdotool", "getactivewindow"])).strip()
-        active_id = hex(int(active)) if active.isdigit() else None
+        active_id = int(active) if active.isdigit() else None
         for window in windows:
             # Window-manager geometry from wmctrl is frame-relative; xdotool reports
             # the client's absolute position, which is what clicks and crops need.
             geometry = await self.shell_values(["xdotool", "getwindowgeometry", "--shell", str(int(window["id"], 16))])
             window["x"], window["y"] = geometry.get("X", 0), geometry.get("Y", 0)
             window["width"], window["height"] = geometry.get("WIDTH", 0), geometry.get("HEIGHT", 0)
-            window["focused"] = window["id"] == active_id
+            window["focused"] = int(window["id"], 16) == active_id
         return windows
 
     async def window_action(self, body):
@@ -429,11 +633,12 @@ class Desktop:
 
     async def screenshot(self, window_id=None, region=None):
         """Whole screen by default; one window by id; or a region enlarged to be readable."""
-        dump = await self.run(["xwd", "-root", "-silent", "-display", self.display])
-        screen_width, screen_height, rgb = xwd_to_rgb(dump)
+        screen_width, screen_height, rgb = await self.capture()
         screen = (screen_width, screen_height)
         result = {"screenWidth": screen_width, "screenHeight": screen_height}
         crop, scale = None, 1
+        if window_id is not None and region is not None:
+            raise ActionError("pass either window or region, not both")
         if window_id is not None:
             match = next((window for window in await self.windows() if window["id"] == window_id.lower()), None)
             if match is None:
@@ -443,13 +648,20 @@ class Desktop:
                 raise ActionError("that window is not on screen (it may be minimized)")
             result["window"] = {"id": match["id"], "title": match["title"]}
         elif region is not None:
-            crop = region
+            # Clipped again to the captured image: the screen may have changed
+            # size since the region was checked.
+            crop = clip_region(region, screen)
+            if crop is None:
+                raise ActionError("region is outside the screen")
             scale = zoom_scale(crop, screen)
         if crop is None:
-            width, height = screen
+            crop = {"x": 0, "y": 0, "width": screen_width, "height": screen_height}
+            whole = True
         else:
-            rgb = scale_rgb(crop_rgb(rgb, screen_width, crop), crop["width"], crop["height"], scale)
-            width, height = crop["width"] * scale, crop["height"] * scale
+            rgb = crop_rgb(rgb, screen_width, crop)
+            whole = False
+        png, width, height, scale = fit_png(rgb, crop["width"], crop["height"], scale, self.max_png_bytes)
+        if not whole or scale != 1:
             result["origin"] = {"x": crop["x"], "y": crop["y"]}
             result["scale"] = scale
         pointer = await self.pointer()
@@ -459,29 +671,39 @@ class Desktop:
             "height": height,
             "cursor": {"x": pointer[0], "y": pointer[1]} if pointer else None,
             "activeWindow": title or None,
-            "png": base64.b64encode(encode_png(width, height, rgb)).decode("ascii"),
+            "png": base64.b64encode(png).decode("ascii"),
         })
         return result
 
     async def act(self, actions, want_screenshot):
         async with self.lock:
             screen = await self.screen_size()
-            steps = plan_actions(actions, screen)
+            steps = plan_actions(actions, screen, can_launch=self.launcher is not None)
             completed = 0
             error = None
             for group in steps:
+                if self.deadline is not None and time.monotonic() + estimated_seconds(group) + DEADLINE_RESERVE_SEC > self.deadline:
+                    error = f"actions[{completed}]: not started, because the batch would run past the call's time limit; send the rest in another call"
+                    break
                 try:
                     for kind, value in group:
                         if kind == "xdotool":
-                            await self.run(["xdotool", *value])
+                            await self.run(["xdotool", *value], command_timeout(value))
                         elif kind == "move":
                             await self.move_pointer(*value)
                         elif kind == "sleep":
                             await asyncio.sleep(value)
                         elif kind == "launch":
                             await self.launch(value)
+                except asyncio.CancelledError:
+                    # Cut short (SIGTERM in --once, or the HTTP client went away):
+                    # let go of anything the batch was holding down.
+                    await self.release_buttons()
+                    raise
                 except Exception as failure:  # report progress, keep the screenshot
                     error = f"actions[{completed}]: {failure}"
+                    # A drag that failed partway may have left its button down.
+                    await self.release_buttons()
                     break
                 completed += 1
             result = {"ok": error is None, "completed": completed, "total": len(steps)}
@@ -498,7 +720,7 @@ class Desktop:
 
 def http_response(status, payload):
     body = json.dumps(payload).encode("utf-8")
-    reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed", 413: "Payload Too Large", 500: "Internal Server Error", 502: "Bad Gateway"}.get(status, "OK")
+    reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 424: "Failed Dependency", 405: "Method Not Allowed", 413: "Payload Too Large", 500: "Internal Server Error", 502: "Bad Gateway"}.get(status, "OK")
     head = (
         f"HTTP/1.1 {status} {reason}\r\n"
         "Content-Type: application/json\r\n"
@@ -559,41 +781,76 @@ async def execution_action(reader, headers, operation):
         await asyncio.gather(task, disconnected, return_exceptions=True)
 
 
+async def dispatch(desktop, method, route, params, body, guard=None):
+    """Answer one desktop request: (status, payload). Shared by HTTP and --once.
+
+    params is parse_qs-shaped ({name: [value]}); body is the decoded JSON object for
+    POST routes. guard wraps the input-producing operations (HTTP cancels them when
+    the private client disconnects)."""
+    guard = guard or (lambda operation: operation)
+    try:
+        if route == "health" and method == "GET":
+            return 200, {"ok": True}
+        if route not in ("screenshot", "act", "windows"):
+            return 404, {"error": "not found"}
+        if (route, method) not in (("screenshot", "GET"), ("act", "POST"), ("windows", "GET"), ("windows", "POST")):
+            return 405, {"error": "method not allowed"}
+        check = getattr(desktop, "missing_programs", None)
+        missing = check() if check is not None else []
+        if missing:
+            names = ", ".join(program for program, _ in missing)
+            packages = " ".join(sorted({package for _, package in missing}))
+            return 424, {"error": f"The desktop control programs are not installed ({names}). Install the packages: {packages}."}
+        if route == "screenshot":
+            async with desktop.lock:
+                window_id = params.get("window", [None])[0]
+                region = None
+                if any(name in params for name in ("x", "y", "width", "height")):
+                    if window_id is not None:
+                        raise ActionError("pass either window or region, not both")
+                    region = parse_region(params, await desktop.screen_size())
+                return 200, await desktop.screenshot(window_id=window_id, region=region)
+        if route == "act":
+            if not isinstance(body, dict):
+                raise ActionError("a JSON body is required")
+            return 200, await guard(desktop.act(body.get("actions"), body.get("screenshot", True) is not False))
+        if method == "GET":
+            async with desktop.lock:
+                return 200, {"ok": True, "windows": await desktop.windows()}
+        if not isinstance(body, dict):
+            raise ActionError("a JSON body is required")
+        return 200, await guard(desktop.window_action(body))
+    except ActionError as error:
+        return 400, {"error": str(error)}
+    except PayloadTooLarge:
+        return 413, {"error": "request body too large"}
+    except (ValueError, json.JSONDecodeError) as error:
+        return 400, {"error": f"invalid request: {error}"}
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:  # noqa: BLE001 - surface the failure to the agent
+        return 500, {"error": str(error)}
+
+
 async def handle_desktop(desktop, method, path, headers, reader):
     route, _, query = path.partition("?")
     route = route[len(PREFIX):]
     params = urllib.parse.parse_qs(query)
-    try:
-        if route == "health" and method == "GET":
-            return http_response(200, {"ok": True})
-        if route == "screenshot" and method == "GET":
-            async with desktop.lock:
-                window_id = params.get("window", [None])[0]
-                region = None
-                if window_id is None and any(name in params for name in ("x", "y", "width", "height")):
-                    region = parse_region(params, await desktop.screen_size())
-                return http_response(200, await desktop.screenshot(window_id=window_id, region=region))
-        if route == "act" and method == "POST":
+    body = None
+    if method == "POST" and route in ("act", "windows"):
+        try:
             body = await read_json_body(headers, reader)
-            result = await execution_action(reader, headers, desktop.act(body.get("actions"), body.get("screenshot", True) is not False))
-            return http_response(200, result)
-        if route == "windows" and method == "GET":
-            async with desktop.lock:
-                return http_response(200, {"ok": True, "windows": await desktop.windows()})
-        if route == "windows" and method == "POST":
-            body = await read_json_body(headers, reader)
-            return http_response(200, await execution_action(reader, headers, desktop.window_action(body)))
-        if route in ("health", "screenshot", "act", "windows"):
-            return http_response(405, {"error": "method not allowed"})
-        return http_response(404, {"error": "not found"})
-    except ActionError as error:
-        return http_response(400, {"error": str(error)})
-    except PayloadTooLarge:
-        return http_response(413, {"error": "request body too large"})
-    except (ValueError, json.JSONDecodeError) as error:
-        return http_response(400, {"error": f"invalid request: {error}"})
-    except Exception as error:  # noqa: BLE001 - surface the failure to the agent
-        return http_response(500, {"error": str(error)})
+        except ActionError as error:
+            return http_response(400, {"error": str(error)})
+        except PayloadTooLarge:
+            return http_response(413, {"error": "request body too large"})
+        except (ValueError, json.JSONDecodeError) as error:
+            return http_response(400, {"error": f"invalid request: {error}"})
+    status, payload = await dispatch(
+        desktop, method, route, params, body,
+        guard=lambda operation: execution_action(reader, headers, operation),
+    )
+    return http_response(status, payload)
 
 
 async def pipe(reader, writer):
@@ -654,7 +911,7 @@ async def handle_connection(desktop, cdp_port, reader, writer):
 
 
 async def serve(args):
-    desktop = Desktop(args.display, args.launcher)
+    desktop = Desktop(args.display, args.launcher, args.max_png_bytes)
     server = await asyncio.start_server(
         lambda r, w: handle_connection(desktop, args.cdp_port, r, w),
         host=args.host, port=args.listen_port, limit=MAX_HEADER_BYTES,
@@ -663,17 +920,66 @@ async def serve(args):
         await server.serve_forever()
 
 
+def once_params(raw):
+    """--once params as parse_qs gives them: {name: [value]}."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ActionError("params must be an object")
+    return {str(name): [str(value)] for name, value in raw.items() if value is not None}
+
+
+async def run_once(args, text, desktop=None):
+    """Answer one request and return (status, payload); (None, None) when ended by SIGTERM."""
+    deadline = time.monotonic() + args.deadline_sec if getattr(args, "deadline_sec", None) else None
+    desktop = desktop or Desktop(args.display, args.launcher, args.max_png_bytes, deadline)
+    task = asyncio.current_task()
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    try:
+        try:
+            request = json.loads(text)
+            if not isinstance(request, dict):
+                raise ValueError("request must be a JSON object")
+            params = once_params(request.get("params"))
+        except (ValueError, ActionError) as error:
+            return 400, {"error": f"invalid request: {error}"}
+        return await dispatch(
+            desktop, str(request.get("method", "GET")).upper(), str(request.get("route", "")),
+            params, request.get("body"),
+        )
+    except asyncio.CancelledError:
+        # Desktop.act has already let go of what its batch held; a cancelled
+        # screenshot or window call leaves the user's own buttons alone.
+        return None, None
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--listen-port", type=int, required=True)
+    parser.add_argument("--once", action="store_true", help="answer one request from stdin and exit")
+    parser.add_argument("--listen-port", type=int)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--cdp-port", type=int, default=9222)
     parser.add_argument("--display", default=os.environ.get("DISPLAY", ":1"))
-    parser.add_argument("--launcher", required=True)
+    parser.add_argument("--launcher")
+    parser.add_argument("--max-png-bytes", type=int)
+    parser.add_argument("--deadline-sec", type=float, help="with --once: start no action that would end after this many seconds")
     args = parser.parse_args(argv)
+    if args.once:
+        status, payload = asyncio.run(run_once(args, sys.stdin.read()))
+        if status is None:
+            return 143
+        sys.stdout.write(json.dumps({"status": status, "payload": payload}))
+        sys.stdout.flush()
+        return 0
+    if args.listen_port is None or args.launcher is None:
+        parser.error("--listen-port and --launcher are required without --once")
     print(f"terminay-desktop-control listening on {args.host}:{args.listen_port} (cdp {args.cdp_port}, display {args.display}) at {time.strftime('%Y-%m-%dT%H:%M:%S')}", file=sys.stderr, flush=True)
     asyncio.run(serve(args))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

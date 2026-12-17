@@ -44,6 +44,11 @@ export const DESKTOP_PACKAGES: readonly string[] = Object.freeze([
 	'adwaita-icon-theme',
 	'python3',
 	'python3-seccomp',
+	// For the MCP desktop tools (ADR-0216): input and windows. Screenshots
+	// use libX11 directly, so x11-apps (and the man-db timer it brings) is not
+	// installed.
+	'xdotool',
+	'wmctrl',
 	'chromium',
 	'firefox-esr',
 ]);
@@ -70,6 +75,16 @@ export const DESKTOP_PROGRAMS: readonly (readonly string[])[] = Object.freeze([
 export const DESKTOP_BROWSERS: readonly (readonly string[])[] = Object.freeze([
 	['chromium'],
 	['firefox-esr', 'firefox'],
+]);
+
+/**
+ * The programs the server desktop's MCP tools run (ADR-0216). Like the
+ * browsers, the desktop runs without them, so a host that lacks one is still
+ * set up, and setup run again adds it.
+ */
+export const DESKTOP_CONTROL_PROGRAMS: readonly (readonly string[])[] = Object.freeze([
+	['xdotool'],
+	['wmctrl'],
 ]);
 
 const PROGRAM_DIRECTORIES = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'] as const;
@@ -232,6 +247,24 @@ export function missingDesktopBrowsers(
 	return missingPrograms(host, DESKTOP_BROWSERS);
 }
 
+/** The desktop control programs setup installs that are not there. */
+export function missingDesktopControlPrograms(
+	host: Pick<DesktopInstallHost, 'executable'>,
+): Promise<readonly string[]> {
+	return missingPrograms(host, DESKTOP_CONTROL_PROGRAMS);
+}
+
+/** What setup installs beside the desktop itself and is not there: the
+ * browsers and the control programs. The desktop runs without them. */
+export async function missingDesktopExtras(
+	host: Pick<DesktopInstallHost, 'executable'>,
+): Promise<readonly string[]> {
+	return [
+		...(await missingDesktopBrowsers(host)),
+		...(await missingDesktopControlPrograms(host)),
+	];
+}
+
 /** Everything setup installs that is not there: what decides whether a run
  * has anything to do. */
 export async function missingDesktopInstall(
@@ -239,7 +272,7 @@ export async function missingDesktopInstall(
 ): Promise<readonly string[]> {
 	return [
 		...(await missingDesktopPrograms(host)),
-		...(await missingDesktopBrowsers(host)),
+		...(await missingDesktopExtras(host)),
 	];
 }
 

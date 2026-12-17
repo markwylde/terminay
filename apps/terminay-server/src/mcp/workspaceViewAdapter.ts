@@ -96,7 +96,7 @@ export const DESKTOP_STATES = Object.freeze([
 export type DesktopState = (typeof DESKTOP_STATES)[number];
 
 /** What the agent can tell the user, for each state but `ready`. */
-const DESKTOP_NOTES: Readonly<Record<Exclude<DesktopState, 'ready'>, string>> = {
+export const DESKTOP_NOTES: Readonly<Record<Exclude<DesktopState, 'ready'>, string>> = {
 	off: 'The server desktop is turned off. Ask the user to choose Turn on in the desktop tab.',
 	'needs-setup':
 		'The server desktop is not set up yet. Ask the user to set it up from the desktop tab.',

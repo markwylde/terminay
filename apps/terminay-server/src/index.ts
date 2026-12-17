@@ -33,6 +33,8 @@ export * from './mcp/windowContentStaging.js';
 export * from './mcp/notificationTools.js';
 export * from './mcp/workspaceViewTools.js';
 export * from './mcp/workspaceViewAdapter.js';
+export * from './mcp/desktopControlTools.js';
+export * from './mcp/desktopControlAdapter.js';
 export * from './mcp/notificationAdapter.js';
 export * from './mcp/connectedServers.js';
 export * from './mcp/controlEndpoint.js';

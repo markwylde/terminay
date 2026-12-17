@@ -3,8 +3,11 @@ import importlib.util
 import json
 import os
 import struct
+import subprocess
+import shutil
 import sys
 sys.dont_write_bytecode = True
+import time
 import unittest
 import zlib
 
@@ -346,6 +349,8 @@ class RouterTest(unittest.IsolatedAsyncioTestCase):
             return SCREEN
 
         control.Desktop.screen_size = fixed_size
+        original_missing = control.Desktop.missing_programs
+        control.Desktop.missing_programs = lambda _self: []
         try:
             response = await self.request(
                 b"POST /terminay-desktop/act HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
@@ -353,6 +358,7 @@ class RouterTest(unittest.IsolatedAsyncioTestCase):
             )
         finally:
             control.Desktop.screen_size = original
+            control.Desktop.missing_programs = original_missing
         self.assertIn(b"400 Bad Request", response)
         self.assertIn(b"actions[0]: keys must be", response)
 
@@ -382,5 +388,339 @@ class ExecutionDisconnectTests(unittest.IsolatedAsyncioTestCase):
             server.close()
             await server.wait_closed()
 
+
+class OnceArgs:
+    display = ":9"
+    launcher = None
+    max_png_bytes = None
+
+
+class StubDesktop:
+    def __init__(self, hang=False):
+        self.lock = asyncio.Lock()
+        self.hang = hang
+        self.released = False
+        self.started = asyncio.Event()
+        self.launcher = None
+
+    def missing_programs(self):
+        return []
+
+    async def screen_size(self):
+        return SCREEN
+
+    async def screenshot(self, window_id=None, region=None):
+        return {"window": window_id, "region": region}
+
+    async def act(self, actions, screenshot):
+        self.started.set()
+        if self.hang:
+            await asyncio.Event().wait()
+        return {"ok": True, "completed": len(actions), "total": len(actions)}
+
+    async def windows(self):
+        return []
+
+    async def release_buttons(self):
+        self.released = True
+
+
+class OnceModeTest(unittest.IsolatedAsyncioTestCase):
+    async def once(self, request, desktop=None):
+        text = request if isinstance(request, str) else json.dumps(request)
+        return await control.run_once(OnceArgs(), text, desktop or StubDesktop())
+
+    async def test_screenshot_round_trip(self):
+        status, payload = await self.once({"method": "GET", "route": "screenshot", "params": {"window": "0x01"}})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["window"], "0x01")
+
+    async def test_region_is_parsed(self):
+        status, payload = await self.once({"route": "screenshot", "params": {"x": 1, "y": 2, "width": 3, "height": 4}})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["region"], {"x": 1, "y": 2, "width": 3, "height": 4})
+
+    async def test_window_and_region_together_are_refused(self):
+        status, payload = await self.once({"route": "screenshot", "params": {"window": "0x01", "x": 0, "y": 0, "width": 2, "height": 2}})
+        self.assertEqual(status, 400)
+        self.assertIn("either window or region", payload["error"])
+
+    async def test_negative_region_is_refused(self):
+        status, _ = await self.once({"route": "screenshot", "params": {"x": -1, "y": 0, "width": 2, "height": 2}})
+        self.assertEqual(status, 400)
+
+    async def test_unknown_route_and_method(self):
+        self.assertEqual((await self.once({"route": "nope"}))[0], 404)
+        self.assertEqual((await self.once({"method": "POST", "route": "screenshot"}))[0], 405)
+
+    async def test_malformed_request(self):
+        self.assertEqual((await self.once("[1]"))[0], 400)
+        self.assertEqual((await self.once("not json"))[0], 400)
+        self.assertEqual((await self.once({"route": "screenshot", "params": [1]}))[0], 400)
+        self.assertEqual((await self.once({"method": "POST", "route": "act"}))[0], 400)
+
+    async def test_invalid_action_is_refused_by_the_real_planner(self):
+        desktop = control.Desktop(":9", None)
+        desktop.missing_programs = lambda: []
+
+        async def fixed_size():
+            return SCREEN
+
+        desktop.screen_size = fixed_size
+        status, payload = await self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "launch", "app": "terminal"}]}}, desktop)
+        self.assertEqual(status, 400)
+        self.assertIn("launch is not available", payload["error"])
+
+    async def test_missing_programs_are_named(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        desktop._libx11 = None
+        status, payload = await self.once({"route": "windows"}, desktop)
+        self.assertEqual(status, 424)
+        self.assertIn("xdotool", payload["error"])
+        self.assertIn("x11-apps", payload["error"])
+
+    async def test_libx11_stands_in_for_xwd(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        desktop._libx11 = object()
+        names = [program for program, _ in desktop.missing_programs()]
+        self.assertEqual(names, ["xdotool", "wmctrl"])
+
+    async def test_health_needs_no_programs(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        self.assertEqual((await self.once({"route": "health"}, desktop))[0], 200)
+
+    async def test_a_cancelled_batch_releases_what_it_held(self):
+        desktop = RecordingDesktop()
+        task = asyncio.ensure_future(self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "wait", "ms": 5000}]}}, desktop))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        self.assertEqual(await task, (None, None))
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+
+    async def test_a_cancelled_screenshot_leaves_the_buttons_alone(self):
+        desktop = StubDesktop()
+
+        async def hang(window_id=None, region=None):
+            desktop.started.set()
+            await asyncio.Event().wait()
+
+        desktop.screenshot = hang
+        task = asyncio.ensure_future(self.once({"route": "screenshot"}, desktop))
+        await asyncio.wait_for(desktop.started.wait(), 1)
+        task.cancel()
+        self.assertEqual(await task, (None, None))
+        self.assertFalse(desktop.released)
+
+
+class OnceArgumentsTest(unittest.TestCase):
+    def test_listener_needs_port_and_launcher(self):
+        with self.assertRaises(SystemExit):
+            control.main(["--display", ":9"])
+
+    def test_launch_refused_without_launcher(self):
+        with self.assertRaises(control.ActionError):
+            control.plan_actions([{"type": "launch", "app": "browser"}], SCREEN, can_launch=False)
+        self.assertTrue(control.plan_actions([{"type": "launch", "app": "browser"}], SCREEN))
+
+
+class TypingTimeoutTest(unittest.TestCase):
+    def test_long_text_gets_time_to_type(self):
+        steps = control.plan_actions([{"type": "type", "text": "x" * 5000}], SCREEN)
+        args = xdotool_args(steps)[0]
+        self.assertGreater(control.command_timeout(args), 5000 * 0.012)
+        self.assertEqual(control.command_timeout(["key", "Return"]), control.COMMAND_TIMEOUT_SEC)
+
+
+def noise(width, height):
+    return bytes((i * 7919 + (i // 3) * 104729) % 251 for i in range(width * height * 3))
+
+
+class FitPngTest(unittest.TestCase):
+    def test_whole_screen_is_halved_to_fit(self):
+        rgb = noise(64, 48)
+        full, _, _, _ = control.fit_png(rgb, 64, 48, 1)
+        png, width, height, scale = control.fit_png(rgb, 64, 48, 1, len(full) // 2)
+        self.assertLessEqual(len(png), len(full) // 2)
+        self.assertLess(scale, 1)
+        self.assertEqual((width, height), (int(64 * scale), int(48 * scale)))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_region_gives_up_zoom_first(self):
+        rgb = noise(20, 10)
+        at_four, _, _, _ = control.fit_png(rgb, 20, 10, 4)
+        png, width, height, scale = control.fit_png(rgb, 20, 10, 4, len(at_four) - 1)
+        self.assertGreaterEqual(scale, 1)
+        self.assertLess(scale, 4)
+        self.assertEqual((width, height), (20 * scale, 10 * scale))
+
+    def test_unbounded_keeps_the_zoom(self):
+        _, width, height, scale = control.fit_png(noise(5, 5), 5, 5, 3)
+        self.assertEqual((width, height, scale), (15, 15, 3))
+
+    def test_subsample_keeps_every_other_pixel(self):
+        rgb = bytes([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3])  # 4x1
+        width, height, out = control.subsample_rgb(rgb, 4, 1, 2)
+        self.assertEqual((width, height, out), (2, 1, bytes([0, 0, 0, 2, 2, 2])))
+
+
+class RecordingDesktop(control.Desktop):
+    """A real Desktop whose commands are recorded instead of run."""
+
+    def __init__(self, deadline=None, outputs=None):
+        super().__init__(":9", None, None, deadline)
+        self.commands = []
+        self.outputs = outputs or {}
+
+    def missing_programs(self):
+        return []
+
+    async def run(self, argv, timeout=control.COMMAND_TIMEOUT_SEC):
+        self.commands.append(list(argv))
+        return self.outputs.get(argv[0], b"")
+
+    async def screen_size(self):
+        return SCREEN
+
+    async def move_pointer(self, x, y):
+        self.commands.append(["move", x, y])
+
+
+class DeadlineAndReleaseTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_batch_stops_before_an_action_that_would_pass_the_deadline(self):
+        desktop = RecordingDesktop(deadline=time.monotonic() + 10)
+        result = await desktop.act([
+            {"type": "key", "keys": "Return"},
+            {"type": "type", "text": "x" * 5000},
+            {"type": "key", "keys": "Escape"},
+        ], False)
+        self.assertFalse(result["ok"])
+        self.assertEqual((result["completed"], result["total"]), (1, 3))
+        self.assertIn("actions[1]: not started", result["error"])
+        self.assertFalse(any(command[:2] == ["xdotool", "type"] for command in desktop.commands))
+
+    async def test_without_a_deadline_every_action_runs(self):
+        desktop = RecordingDesktop()
+        result = await desktop.act([{"type": "type", "text": "x" * 5000}], False)
+        self.assertEqual(result, {"ok": True, "completed": 1, "total": 1})
+
+    async def test_a_failed_drag_releases_its_button(self):
+        desktop = RecordingDesktop()
+
+        async def fail_moving(x, y):
+            if desktop.commands and desktop.commands[-1][:2] == ["xdotool", "mousedown"]:
+                raise RuntimeError("the display went away")
+            desktop.commands.append(["move", x, y])
+
+        desktop.move_pointer = fail_moving
+        result = await desktop.act([{"type": "drag", "fromX": 1, "fromY": 1, "toX": 50, "toY": 50}], False)
+        self.assertFalse(result["ok"])
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+
+    async def test_release_lets_go_of_buttons_and_modifiers(self):
+        desktop = RecordingDesktop()
+        await desktop.release_buttons()
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+        keyup = next(command for command in desktop.commands if command[1] == "keyup")
+        for key in ("Control_L", "Shift_L", "Alt_L", "Super_L"):
+            self.assertIn(key, keyup)
+
+    async def test_the_focused_window_matches_its_zero_padded_id(self):
+        desktop = RecordingDesktop(outputs={
+            "wmctrl": b"0x01800003  0 42   host Terminal\n0x02000001  0 43   host Firefox\n",
+            "xdotool": b"25165827\n",
+        })
+
+        async def no_geometry(_argv):
+            return {}
+
+        desktop.shell_values = no_geometry
+        windows = await desktop.windows()
+        self.assertEqual([window["focused"] for window in windows], [True, False])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaptureTest(unittest.IsolatedAsyncioTestCase):
+    """Screenshots use xwd when installed and libX11's XGetImage when not."""
+
+    def test_pixels_to_rgb_reads_32_and_24_bit_rows_with_padding(self):
+        masks = (0xFF0000, 0x00FF00, 0x0000FF)
+        # Two pixels, LSBFirst 32-bit (B, G, R, X), rows padded to 12 bytes.
+        row = bytes([3, 2, 1, 0, 6, 5, 4, 0]) + b"\xee" * 4
+        self.assertEqual(bytes(control.pixels_to_rgb(row * 2, 2, 2, 32, 12, 0, masks)), bytes([1, 2, 3, 4, 5, 6]) * 2)
+        # MSBFirst 32-bit (X, R, G, B).
+        row = bytes([0, 1, 2, 3, 0, 4, 5, 6])
+        self.assertEqual(bytes(control.pixels_to_rgb(row, 2, 1, 32, 8, 1, masks)), bytes([1, 2, 3, 4, 5, 6]))
+        # Packed 24-bit LSBFirst in a row padded to width * 4.
+        row = bytes([3, 2, 1, 6, 5, 4]) + b"\x00\x00"
+        self.assertEqual(bytes(control.pixels_to_rgb(row, 2, 1, 24, 8, 0, masks)), bytes([1, 2, 3, 4, 5, 6]))
+        with self.assertRaises(ValueError):
+            control.pixels_to_rgb(b"\x00" * 4, 2, 1, 32, 8, 0, masks)
+        with self.assertRaises(ValueError):
+            control.pixels_to_rgb(b"\x00" * 8, 2, 1, 16, 8, 0, masks)
+
+    async def test_xwd_is_used_when_installed(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: True
+        ran = []
+
+        async def run(argv, **_):
+            ran.append(argv)
+            return xwd_dump(3, 2, ScreenshotTest.PIXELS)
+
+        desktop.run = run
+        width, height, _ = await desktop.capture()
+        self.assertEqual((width, height), (3, 2))
+        self.assertEqual(ran[0][0], "xwd")
+
+    async def test_libx11_is_used_without_xwd(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: False
+        lib = object()
+        desktop._libx11 = lib
+        seen = []
+        original = control.xlib_capture
+
+        def fake(passed, display):
+            seen.append((passed, display))
+            return 1, 1, b"\x01\x02\x03"
+
+        control.xlib_capture = fake
+        try:
+            self.assertEqual(await desktop.capture(), (1, 1, b"\x01\x02\x03"))
+        finally:
+            control.xlib_capture = original
+        self.assertEqual(seen, [(lib, ":9")])
+
+    async def test_no_capture_method_is_an_action_error(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: False
+        desktop._libx11 = None
+        with self.assertRaises(control.ActionError):
+            await desktop.capture()
+
+    @unittest.skipUnless(shutil.which("Xvfb") and control.load_libx11(), "needs Xvfb and libX11")
+    def test_xgetimage_reads_a_real_display(self):
+        display = ":%d" % (90 + os.getpid() % 50)
+        server = subprocess.Popen(["Xvfb", display, "-screen", "0", "64x48x24", "-nolisten", "tcp"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            lib = control.load_libx11()
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    width, height, rgb = control.xlib_capture(lib, display)
+                    break
+                except control.ActionError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.1)
+            self.assertEqual((width, height, len(rgb)), (64, 48, 64 * 48 * 3))
+        finally:
+            server.terminate()
+            server.wait(timeout=10)

@@ -2,7 +2,7 @@
 
 ### Requirement: An agent can put the desktop in front of the user
 
-An MCP agent SHALL be able to open a desktop tab on the client it is talking from, through the MCP workspace view's `open_desktop`, and SHALL learn the desktop's state in the result. This SHALL be the only desktop fact an MCP principal receives. An MCP principal SHALL still be refused every desktop operation, and the tab SHALL open its stream on its own client's connection under this capability's authority, as a tab the user opens does.
+An MCP agent SHALL be able to open a desktop tab on the client it is talking from, through the MCP workspace view's `open_desktop`, and SHALL learn the desktop's state in the result. Beyond the server desktop tools the MCP desktop control capability defines, this SHALL be the only desktop fact an MCP principal receives. An MCP principal SHALL still be refused every desktop operation of this capability, and the tab SHALL open its stream on its own client's connection under this capability's authority, as a tab the user opens does.
 
 #### Scenario: Agent opens the desktop
 

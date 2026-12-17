@@ -11,7 +11,7 @@ import {
 } from '../context.js';
 import {
 	defaultDesktopInstallHost,
-	missingDesktopBrowsers,
+	missingDesktopExtras,
 	missingDesktopPrograms,
 	osReleaseId,
 } from '../desktop.js';
@@ -80,7 +80,7 @@ function defaultDesktopFacts(): DesktopFacts {
 			host.platform === 'linux' &&
 			osReleaseId(await host.osRelease()) === 'debian',
 		missing: () => missingDesktopPrograms(host),
-		missingBrowsers: () => missingDesktopBrowsers(host),
+		missingBrowsers: () => missingDesktopExtras(host),
 		readable: (path) =>
 			access(path, constants.R_OK).then(
 				() => true,
@@ -158,13 +158,13 @@ async function desktopCheck(
 			skipped: true,
 			detail: `not set up: missing ${missing.join(', ')}${helper}; to set it up: sudo terminay daemon desktop install`,
 		};
-	// The desktop runs without a browser, so a missing one is said and is not
-	// a failure.
+	// The desktop runs without a browser or the MCP desktop tools' programs,
+	// so a missing one is said and is not a failure.
 	const browsers = (await facts.missingBrowsers?.()) ?? [];
 	const present =
 		browsers.length === 0
 			? 'set up, every program present'
-			: `set up, without ${browsers.join(' and ')} (sudo terminay daemon desktop install adds ${browsers.length === 1 ? 'it' : 'them'})`;
+			: `set up, without ${listOf(browsers)} (sudo terminay daemon desktop install adds ${browsers.length === 1 ? 'it' : 'them'})`;
 	const servers = (await facts.processes()).filter((process) =>
 		isTerminayDisplayServer(process.argv),
 	);
@@ -418,4 +418,11 @@ export async function runDoctor(
 	const ok = checks.every((check) => check.ok || check.skipped === true);
 	context.write(ok ? 'Everything checks out.' : 'Some checks failed.');
 	return Object.freeze({ ok, checks });
+}
+
+/** a, b and c */
+function listOf(names: readonly string[]): string {
+	return names.length <= 2
+		? names.join(' and ')
+		: `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
