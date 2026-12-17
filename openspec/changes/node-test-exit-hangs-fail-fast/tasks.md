@@ -1,6 +1,6 @@
 ## 1. Remove the trigger in bot-sources.test.mjs
 
-- [x] 1.1 Rewrite the input of "stderr is bounded while read and a partial first line is dropped". Write 48 filler blocks of about 64 KiB (`String.prototype.repeat`), then 200 distinct numbered lines in five chunks, each smaller than the 4 KiB tail, ending `línea 119999 — ünïcödé\n`. Keep the existing assertions. Add an exact expected-tail assertion, and assert that the 4 KiB cut falls mid-line. Verify: `npx turbo run build --filter=@terminay/server-core...`, then `timeout 120 node --test --test-force-exit --test-timeout=120000 packages/server-core/test/bot-sources.test.mjs` passes.
+- [x] 1.1 Rewrite the input of "stderr is bounded while read and a partial first line is dropped". Write 48 filler blocks of about 68 KiB (`String.prototype.repeat`), then 200 distinct numbered lines in five chunks, each smaller than the 4 KiB tail, ending `línea 119999 — ünïcödé\n`. Keep the existing assertions. Add an exact expected-tail assertion, and assert that the 4 KiB cut falls mid-line. Verify: `npx turbo run build --filter=@terminay/server-core...`, then `timeout 120 node --test --test-force-exit --test-timeout=120000 packages/server-core/test/bot-sources.test.mjs` passes.
 
 ## 2. Exit watchdog
 
@@ -18,4 +18,4 @@
 
 ## 4. Evidence
 
-- [ ] 4.1 Re-run the reproduction loop from design.md (10 iterations × 3 parallel full server-core suites, each under `timeout 240`) on the changed code. Compare it with the unchanged-code run. Verify: no run exits 124, and no `bot-sources.test.mjs` process outlives 90 s. Record before and after under "Reproduction" in the PR description.
+- [x] 4.1 Re-run the reproduction loop from design.md (10 iterations × 3 parallel full server-core suites, each under `timeout 240`) on the changed code. Compare it with the unchanged-code run. Verify: no run exits 124, and no `bot-sources.test.mjs` process outlives 90 s. Record before and after under "Reproduction" in the PR description.
