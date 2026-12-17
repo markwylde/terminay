@@ -19,4 +19,4 @@
 ## 4. Pull request and CI
 
 - [x] 4.1 Commit, push the branch to origin (Gitea), and open the PR with `tea` and `Closes #1245`, with the before and after test output under "Reproduction". Verified: the PR is listed with the expected head.
-- [ ] 4.2 Wait for every Gitea Actions status on the PR head SHA to be `success` or `skipped`. Verified: `~/work/terminay-bin/pr-wait-ci.sh <pr>` reports the status list green. The change is archived afterwards in its own pull request, once this one is merged.
+- [x] 4.2 Wait for every Gitea Actions status on the PR head SHA to be `success` or `skipped`. Verified: `~/work/terminay-bin/pr-wait-ci.sh <pr>` reports the status list green. The change is archived afterwards in its own pull request, once this one is merged.
