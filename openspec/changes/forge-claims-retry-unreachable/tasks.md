@@ -20,7 +20,7 @@
 ## 4. Specs and ADR
 
 - [x] 4.1 Sync the delta specs into `openspec/specs/forge-sources/spec.md` and `openspec/specs/built-in-extensions/spec.md`, in the same PR as the code, as AGENTS.md requires. Verify: `openspec validate --specs` passes for both.
-- [x] 4.2 Add ADR-0216 to `openspec/adr/README.md`. Verify: the index lists 0216.
+- [x] 4.2 Add ADR-0217 to `openspec/adr/README.md`. Verify: the index lists 0217.
 
 ## 5. Verification
 

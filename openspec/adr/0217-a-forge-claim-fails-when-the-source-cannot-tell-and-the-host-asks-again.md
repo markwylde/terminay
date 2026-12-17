@@ -1,4 +1,4 @@
-# ADR-0216: A forge claim fails when the source cannot tell, and the host asks again
+# ADR-0217: A forge claim fails when the source cannot tell, and the host asks again
 
 Status: accepted
 Date: 2026-12-16

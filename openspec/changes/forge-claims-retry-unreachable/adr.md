@@ -16,7 +16,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0216-a-forge-claim-fails-when-the-source-cannot-tell-and-the-host-asks-again.md - claim gains a failure outcome; host owns bounded backoff retries and drops "nothing" after the cache window
+- openspec/adr/0217-a-forge-claim-fails-when-the-source-cannot-tell-and-the-host-asks-again.md - claim gains a failure outcome; host owns bounded backoff retries and drops "nothing" after the cache window
 
 ## Notes
 

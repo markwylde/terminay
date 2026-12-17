@@ -39,7 +39,7 @@ import { queryResultHeaderBytes } from '../queryResultSize.js';
 export const FORGE_CACHE_MS = 60_000;
 /**
  * The waits before each new ask of a claim that failed: a retry after a
- * failure bounded by attempt count, not a poll (ADR-0028 §3, ADR-0216).
+ * failure bounded by attempt count, not a poll (ADR-0028 §3, ADR-0217).
  */
 export const FORGE_CLAIM_RETRY_DELAYS_MS: readonly number[] = [
 	60_000, 120_000, 240_000, 480_000, 600_000, 600_000,
@@ -629,7 +629,7 @@ export class ForgeService {
 
 	/**
 	 * A repository claim is kept until the source's state is dropped; "not
-	 * mine" only for the cache window; a failure not at all (ADR-0216).
+	 * mine" only for the cache window; a failure not at all (ADR-0217).
 	 */
 	private claimOf(
 		sourceId: string,
