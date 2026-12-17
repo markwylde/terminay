@@ -54,8 +54,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node ../../scripts/stage-bot-image.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --import \"$PWD/../../scripts/test-exit-watchdog.mjs\" --test --test-force-exit --test-timeout=120000 --test-concurrency=6 test/*.test.mjs",
-    "test:ci": "node --import \"$PWD/../../scripts/test-exit-watchdog.mjs\" --test --test-force-exit --test-timeout=120000 --test-concurrency=6 test/*.test.mjs"
+    "test": "npm run build && node --import ../../scripts/test-exit-watchdog.mjs --test --test-force-exit --test-timeout=120000 --test-concurrency=6 test/*.test.mjs",
+    "test:ci": "node --import ../../scripts/test-exit-watchdog.mjs --test --test-force-exit --test-timeout=120000 --test-concurrency=6 test/*.test.mjs"
   },
   "devDependencies": {
     "@terminay/client-core": "1.0.0",

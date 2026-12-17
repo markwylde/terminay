@@ -58,7 +58,10 @@ export function graceSeconds(env = process.env) {
 export const WATCH_SCRIPT = `pid=$1
 grace=$2
 timeout "$grace" cat >/dev/null
-[ "$?" = 124 ] || exit 0
+status=$?
+# 0: the pipe closed because the process exited. 126/127: no usable timeout.
+# Anything else is the deadline (GNU timeout: 124; BusyBox: 143).
+case $status in 0 | 126 | 127) exit 0 ;; esac
 {
 	echo "test-exit-watchdog: pid $pid did not finish exiting within $grace s; killing it (#1297)"
 	echo "  command: $(tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null)"

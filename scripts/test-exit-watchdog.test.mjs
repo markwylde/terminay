@@ -116,12 +116,12 @@ test('processes a test forks never load the watchdog', linuxOnly, async (t) => {
 });
 
 // @covers pull-request-ci: A server-core test file that hangs while exiting fails fast
-test('server-core test scripts preload the watchdog by absolute path', () => {
+test('server-core test scripts preload the watchdog', () => {
 	const { scripts } = JSON.parse(readFileSync(SERVER_CORE_MANIFEST, 'utf8'));
 	for (const name of ['test', 'test:ci']) {
 		assert.match(
 			scripts[name],
-			/node --import "\$PWD\/\.\.\/\.\.\/scripts\/test-exit-watchdog\.mjs" --test --test-force-exit /,
+			/node --import \.\.\/\.\.\/scripts\/test-exit-watchdog\.mjs --test --test-force-exit /,
 			name,
 		);
 	}

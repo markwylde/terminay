@@ -21,7 +21,7 @@ None.
 ## Impact
 
 - `packages/server-core/test/bot-sources.test.mjs`: one test writes its input in large chunks; it keeps its assertions and adds an exact-tail check.
-- `packages/server-core/package.json`: `test` and `test:ci` add `--import "$PWD/../../scripts/test-exit-watchdog.mjs"`.
+- `packages/server-core/package.json`: `test` and `test:ci` add `--import ../../scripts/test-exit-watchdog.mjs`.
 - `scripts/test-exit-watchdog.mjs` (new) and `scripts/test-exit-watchdog.test.mjs` (new; listed in `test:scripts`).
 - `openspec/specs/pull-request-ci/spec.md` gains the new requirement, synced in the same PR; ADR-0215 and its evidence are added.
 - No product code, protocol or Electron boundary changes. CI workflow files are unchanged.
