@@ -104,6 +104,22 @@ function applied(snapshot, record) {
 
 const ids = (collection) => Object.keys(collection ?? {}).sort();
 
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test("a tab set on one device not to move to its worktrees is set so on another", async () => {
+  await served(async ({ connect, store }) => {
+    const here = await connect("desk");
+    const there = await connect("phone");
+    const before = await there.snapshot();
+    await here.client.command(WORKSPACE_OPERATIONS.command, { command: { type: "panel.update", panelId: "panel-a1", patch: { movesToCreatedWorktree: false } } }, { commandId: "stay" });
+    const event = await there.event(store.state.revision);
+    assert.equal(applied(before, parseWorkspaceChangeRecordDto(event.record)).panels["panel-a1"].movesToCreatedWorktree, false);
+    assert.equal((await there.snapshot()).panels["panel-a1"].movesToCreatedWorktree, false);
+    // The boundary every client crosses refuses anything but a yes or a no.
+    await assert.rejects(here.client.command(WORKSPACE_OPERATIONS.command, { command: { type: "panel.update", panelId: "panel-a1", patch: { movesToCreatedWorktree: "no" } } }, { commandId: "bad" }));
+    assert.equal((await there.snapshot()).panels["panel-a1"].movesToCreatedWorktree, false);
+  });
+});
+
 test("the change event carries the commit's record, and it is enough to advance", async () => {
   await served(async ({ connect, commit }) => {
     const peer = await connect("capable");

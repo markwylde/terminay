@@ -333,8 +333,7 @@
 	],
 	"terminal-workspace": [
 		"Ownership fits and publishes the viewport",
-		"Coalesced resize submission",
-		"Tab dialogs and tool windows are cards of shared parts"
+		"Coalesced resize submission"
 	],
 	"terminay-bots": [
 		"Bots screens are built from shared parts in cards",

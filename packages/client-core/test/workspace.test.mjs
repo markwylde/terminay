@@ -218,6 +218,17 @@ test("workspace facade sends a bounded terminal note and rejects an invalid one 
   assert.equal(calls.length, 3);
 });
 
+test("workspace facade sends whether a tab moves to a worktree it creates, and only as a boolean", async () => {
+  const calls = [];
+  const workspace = new WorkspaceClient({
+    async command(operation, payload) { calls.push([operation, payload]); return { result: null }; },
+  });
+  await workspace.updatePanel({ panelId: "panel-a", patch: { movesToCreatedWorktree: false } });
+  assert.deepEqual(calls.map(([, payload]) => payload.command.patch), [{ movesToCreatedWorktree: false }]);
+  await assert.rejects(workspace.updatePanel({ panelId: "panel-a", patch: { movesToCreatedWorktree: "no" } }), /panel movesToCreatedWorktree is invalid/);
+  assert.equal(calls.length, 1);
+});
+
 test("workspace facade sends folder commands and rejects unbounded ones before transport", async () => {
   const calls = [];
   const workspace = new WorkspaceClient({

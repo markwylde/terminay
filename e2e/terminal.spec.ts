@@ -11,7 +11,9 @@ import {
 import {
 	cancelEditWindow,
 	contextMenuItem,
+	fileExplorerItem,
 	longPress,
+	openFileExplorer,
 	openTerminalEditWindow,
 	setProjectRoot,
 	submitEditWindow,
@@ -286,6 +288,62 @@ test.describe('terminal behavior', () => {
 		await activity.click();
 		await expect(activity).not.toBeChecked();
 		await cancelEditWindow(editWindow);
+	});
+
+	// @covers terminal-workspace: Tab dialogs and tool windows are cards of shared parts
+	test('Edit terminal tab is one card of rows with Save last, and a file tab has no worktree switch', async ({
+		createWorkspace,
+		mainWindow,
+	}, testInfo) => {
+		const moves = 'Move tab to worktree it creates';
+		const card = mainWindow.getByRole('form', { name: 'Edit terminal tab' });
+		const dialog = mainWindow.getByRole('dialog').filter({ has: card });
+		await openTerminalEditWindow(mainWindow);
+		await expect(card.getByLabel('Name', { exact: true })).toBeVisible();
+		await expect(card.getByLabel('Tab icon')).toBeVisible();
+		await expect(card.getByRole('slider', { name: 'Tab theme hue' })).toBeVisible();
+		await expect(card.getByRole('switch')).toHaveText(['Track activity', moves]);
+		await expect(settingsSwitch(mainWindow, moves)).toBeChecked();
+		await expect(dialog.locator('.tds-dialog-actions button')).toHaveText([
+			'Cancel',
+			'Save',
+		]);
+		// The window is held dark, so it looks the same under a light system.
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await mainWindow.emulateMedia({ colorScheme });
+			await dialog.screenshot({
+				animations: 'disabled',
+				path: testInfo.outputPath(`edit-terminal-tab-${colorScheme}.png`),
+			});
+		}
+		await mainWindow.emulateMedia({ colorScheme: null });
+		await settingsSwitch(mainWindow, moves).click();
+		await dialog.screenshot({
+			animations: 'disabled',
+			path: testInfo.outputPath('edit-terminal-tab-stays.png'),
+		});
+		await cancelEditWindow(mainWindow);
+
+		// A file tab opens the same window. It creates no worktrees.
+		const workspace = await createWorkspace({
+			name: 'edit-file-tab',
+			seed: { files: { 'notes.txt': 'hello\n' } },
+		});
+		await setProjectRoot(mainWindow, workspace.rootDir);
+		await openFileExplorer(mainWindow);
+		await fileExplorerItem(mainWindow, 'notes.txt').dblclick();
+		const fileTab = mainWindow
+			.locator('.project-workspace--active .terminal-tab-content')
+			.filter({ hasText: 'notes.txt' });
+		await fileTab.dblclick();
+		await expect(card.getByRole('switch')).toHaveText(['Track activity']);
+		await card.getByLabel('Name', { exact: true }).fill('Field notes');
+		await submitEditWindow(mainWindow);
+		await expect(
+			mainWindow
+				.locator('.project-workspace--active .terminal-tab-content')
+				.filter({ hasText: 'Field notes' }),
+		).toHaveCount(1);
 	});
 
 	test('keeps the terminal clear of the status bar', async ({ mainWindow }) => {

@@ -4044,8 +4044,15 @@ const ProjectWorkspace = memo(forwardRef<
 			[publishWorkspaceInventory, terminalClientContext],
 		);
 
+		// A save of the worktree choice, until this window's snapshot shows it.
+		const worktreeChoiceSaveRef = useRef<Promise<void> | null>(null);
+
 		const openTerminalEditWindow = useCallback(
 			async (panelId: string) => {
+				// The editor closes before its save arrives back. Opened again at
+				// once it would show the earlier choice, and turning that round
+				// would look like no change.
+				if (worktreeChoiceSaveRef.current) await worktreeChoiceSaveRef.current;
 				const api = dockviewApiRef.current;
 				if (!api) {
 					return;
@@ -4057,12 +4064,19 @@ const ProjectWorkspace = memo(forwardRef<
 				}
 
 				const sessionId = panel.params?.sessionId ?? null;
-				const titleDraft = terminalTitleDraft(
+				const canonicalPanel =
 					terminalClientContext?.workspaceSnapshotStore?.snapshot?.panels[
 						panelId
-					],
+					];
+				const titleDraft = terminalTitleDraft(
+					canonicalPanel,
 					panel.title ?? 'Tab',
 				);
+				// File and folder tabs open this editor too; only a terminal
+				// creates worktrees.
+				const movesToCreatedWorktree = sessionId
+					? canonicalPanel?.movesToCreatedWorktree !== false
+					: undefined;
 
 				try {
 					const result = await auxiliaryRoutes.editTerminalTab({
@@ -4076,6 +4090,9 @@ const ProjectWorkspace = memo(forwardRef<
 							inheritsProjectColor:
 								panel.params?.inheritsProjectColor ??
 								panel.params?.color === project.color,
+							...(movesToCreatedWorktree === undefined
+								? {}
+								: { movesToCreatedWorktree }),
 							projectColor: project.color,
 							...titleDraft,
 						},
@@ -4094,8 +4111,15 @@ const ProjectWorkspace = memo(forwardRef<
 					const nextEmoji = result.emoji.trim();
 					const nextColor = result.color;
 					const workspaceStore = terminalClientContext?.workspaceSnapshotStore;
-					if (workspaceStore !== undefined) {
-						await workspaceStore.updatePanel({
+					const nextMoves = result.movesToCreatedWorktree;
+					const movesChanged = nextMoves !== movesToCreatedWorktree;
+					// A file or folder tab may be this window's alone. The server has
+					// no such panel to update, and the edit is applied below.
+					if (
+						workspaceStore !== undefined &&
+						(sessionId || canonicalPanel !== undefined)
+					) {
+						const saved = workspaceStore.updatePanel({
 							panelId,
 							patch: {
 								title: patchTitle,
@@ -4103,8 +4127,34 @@ const ProjectWorkspace = memo(forwardRef<
 								color: nextColor,
 								inheritsProjectColor: result.inheritsProjectColor,
 								activityIndicatorsEnabled: result.activityIndicatorsEnabled,
+								// Sent only when changed here, so saving another edit
+								// never writes back a choice another device has since
+								// changed.
+								...(movesChanged ? { movesToCreatedWorktree: nextMoves } : {}),
 							},
 						});
+						if (movesChanged) {
+							const shown = saved
+								.then(() =>
+									workspaceStore.waitForSnapshot(({ panels }) => {
+										const current = panels[panelId];
+										return (
+											current === undefined ||
+											(current.movesToCreatedWorktree !== false) === nextMoves
+										);
+									}),
+								)
+								.then(
+									() => undefined,
+									() => undefined,
+								)
+								.finally(() => {
+									if (worktreeChoiceSaveRef.current === shown)
+										worktreeChoiceSaveRef.current = null;
+								});
+							worktreeChoiceSaveRef.current = shown;
+						}
+						await saved;
 					}
 
 					// The title stream may already have delivered the resolved title

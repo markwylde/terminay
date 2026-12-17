@@ -40,3 +40,18 @@ test("a previous-version repository is preserved and reported unreadable", async
   assert.equal(commits, 0);
   assert.deepEqual(persisted, previous);
 });
+
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test("a terminal's choice not to move to its worktrees is there after a restart", async () => {
+  let persisted;
+  const backend = { async load() { return persisted === undefined ? undefined : JSON.parse(persisted); }, async commit(state) { persisted = JSON.stringify(state); } };
+  const repository = new WorkspaceRepository(backend, "server-a");
+  const viewId = (await repository.load()).viewOrder[0];
+  for (const [commandId, command] of [
+    ["project", { type: "project.create", projectId: "project-a", viewId, root: "/tmp/a", name: "A" }],
+    ["terminal", { type: "terminal.createPanel", projectId: "project-a", sessionId: "session-a", panelId: "panel-a", createdAt: 1 }],
+    ["stay", { type: "panel.update", panelId: "panel-a", patch: { movesToCreatedWorktree: false } }],
+  ]) assert.equal((await repository.apply({ commandId, command })).ok, true);
+  const restarted = new WorkspaceRepository(backend, "server-a");
+  assert.equal((await restarted.load()).panels["panel-a"].movesToCreatedWorktree, false);
+});

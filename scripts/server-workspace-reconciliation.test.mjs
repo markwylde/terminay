@@ -331,6 +331,19 @@ test('a snapshot is accepted only with valid folders', () => {
 	assert.throws(broken((state, general) => { state.folders[general].captureOffer = { panelId: 'panel-missing' }; }), /invalid workspace folder/);
 });
 
+test('whether a tab moves to a worktree it creates is read for terminals only, and only as a boolean', () => {
+	const parse = (patch) => {
+		const candidate = structuredClone(snapshot());
+		Object.assign(candidate.panels['panel-a'], patch);
+		return parseServerWorkspaceSnapshot(candidate, 'server-a').panels['panel-a'];
+	};
+	assert.equal(parse({}).movesToCreatedWorktree, undefined);
+	assert.equal(parse({ movesToCreatedWorktree: false }).movesToCreatedWorktree, false);
+	assert.throws(() => parse({ movesToCreatedWorktree: 'no' }), /invalid workspace panel/);
+	for (const type of ['file', 'folder'])
+		assert.throws(() => parse({ type, movesToCreatedWorktree: false }), /invalid workspace panel/);
+});
+
 test('General is accepted anywhere in a project\'s folder order, and exactly one is required', () => {
 	const withSide = (mutate = () => {}) => {
 		const state = structuredClone(snapshot());

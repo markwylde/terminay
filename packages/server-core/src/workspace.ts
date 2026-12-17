@@ -117,6 +117,10 @@ export interface TerminalPanel extends PanelBase {
 	 * never advances it. Server-assigned; a client patch can never set it.
 	 * Absent means 0. */
 	readonly metadataRevision?: number;
+	/** Whether a worktree this terminal creates may take the terminal into its
+	 * folder. Absent means it may; false means it is neither moved nor offered
+	 * the move. */
+	readonly movesToCreatedWorktree?: boolean;
 }
 export interface FilePanel extends PanelBase {
 	readonly type: 'file';
@@ -416,6 +420,9 @@ export function canonicalizeWorkspaceState(
 				...(panel.metadataRevision === undefined
 					? {}
 					: { metadataRevision: panel.metadataRevision }),
+				...(panel.movesToCreatedWorktree === undefined
+					? {}
+					: { movesToCreatedWorktree: panel.movesToCreatedWorktree }),
 			};
 		else if (panel.type === 'file')
 			panels[id] = {
@@ -1077,6 +1084,13 @@ export function validateWorkspace(state: WorkspaceState): void {
 			state.terminalSessions[panel.sessionId]?.projectId !== panel.projectId
 		)
 			throw new TypeError('terminal panel/session ownership mismatch');
+		const moves = (panel as { movesToCreatedWorktree?: unknown })
+			.movesToCreatedWorktree;
+		if (
+			moves !== undefined &&
+			(panel.type !== 'terminal' || typeof moves !== 'boolean')
+		)
+			throw new TypeError('panel worktree move choice is invalid');
 		if (panel.type === 'terminal') {
 			if (panel.note !== undefined) assertPanelNote(panel.note);
 			for (const source of [panel.defaultTitle, panel.namedTitle])

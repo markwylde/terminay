@@ -84,6 +84,8 @@ export interface PanelUpdateRequest {
 		color?: string;
 		inheritsProjectColor?: boolean;
 		activityIndicatorsEnabled?: boolean;
+		/** Terminal panels only; the server refuses it on any other. */
+		movesToCreatedWorktree?: boolean;
 		presentation?: 'file-viewer' | 'documentation';
 		/** A terminal's note; `null` removes it. */
 		note?: string | null;
@@ -569,6 +571,7 @@ export class WorkspaceClient {
 		for (const key of [
 			'inheritsProjectColor',
 			'activityIndicatorsEnabled',
+			'movesToCreatedWorktree',
 		] as const) {
 			const value = request.patch[key];
 			if (value !== undefined) {

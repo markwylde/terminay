@@ -12,6 +12,7 @@ test('edit tab form body is host-neutral shared route UI', async () => {
   assert.match(source, /Edit terminal tab/)
   assert.match(source, /Inherit project colour/)
   assert.match(source, /Track activity/)
+  assert.match(source, /Move tab to worktree it creates/)
   assert.match(source, /aria-label=\{state\.kind === 'project' \? 'Project theme hue' : 'Tab theme hue'\}/)
   assert.match(source, /aria-valuetext=\{`\$\{hueValue\} degrees`\}/)
   assert.match(source, /onSubmit: \(result: SharedEditTabResult\) => Promise<void>/)

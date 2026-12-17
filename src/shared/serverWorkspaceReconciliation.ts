@@ -15,6 +15,9 @@ export type ServerWorkspacePanel = Readonly<{
 	color?: string;
 	inheritsProjectColor?: boolean;
 	activityIndicatorsEnabled?: boolean;
+	/** Terminals only. False keeps the terminal out of the folder of a worktree
+	 * it creates; absent means it may move. */
+	movesToCreatedWorktree?: boolean;
 	sessionId?: string;
 	cwd?: string;
 	path?: string;
@@ -428,6 +431,9 @@ export function parseServerWorkspaceSnapshot(
 				typeof panel.inheritsProjectColor !== 'boolean') ||
 			(panel.activityIndicatorsEnabled !== undefined &&
 				typeof panel.activityIndicatorsEnabled !== 'boolean') ||
+			(panel.movesToCreatedWorktree !== undefined &&
+				(panel.type !== 'terminal' ||
+					typeof panel.movesToCreatedWorktree !== 'boolean')) ||
 			(panel.type === 'terminal' &&
 				(panel.sessionId === undefined ||
 					snapshot.terminalSessions[panel.sessionId]?.projectId !==
