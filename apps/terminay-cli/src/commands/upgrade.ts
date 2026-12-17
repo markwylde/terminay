@@ -38,6 +38,7 @@ import {
 } from '../plan.js';
 import { hostArchitecture } from '../platform.js';
 import type { ResolvedRef } from '../resolve.js';
+import { installResourceGrants } from '../resourceGrants.js';
 import { buildFromSource } from '../source.js';
 import {
 	unitForRelease,
@@ -80,6 +81,8 @@ export interface UpgradeDependencies {
 	readonly env?: Readonly<Record<string, string | undefined>>;
 	/** Where the bot AppArmor profile goes. Overridden by tests. */
 	readonly appArmor?: AppArmorHost;
+	/** The host's memory. Overridden by tests. */
+	readonly memoryBytes?: number;
 	/**
 	 * Runs the new release's `daemon host-setup` after the switch. Overridden
 	 * by tests; the default executes `<release>/bin/terminay`.
@@ -347,6 +350,15 @@ async function upgradeRelease(
 			await installBotAppArmorProfile(dependencies.appArmor),
 			write,
 		);
+	// So are the server's memory and disk priority (ADR-0218). A release that
+	// is switched to below writes its own from its host setup.
+	await installResourceGrants({
+		layout,
+		systemd,
+		write,
+		uid: dependencies.uid,
+		memoryBytes: dependencies.memoryBytes,
+	});
 	// An account created before it was given a login shell is corrected on
 	// the upgrade that reaches it; the helper's oneshot runs as root too.
 	if ((dependencies.uid ?? process.getuid?.()) === 0)

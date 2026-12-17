@@ -12,6 +12,7 @@ import {
   effectiveMemoryMax,
   holderPlacement,
   joinWorkloadGroup,
+  memoryProtectionGranted,
   nodeServiceCgroupFs,
   ownOomScore,
   parseSessionsMemoryHigh,
@@ -57,6 +58,8 @@ function fakeHost(t, { own = `${SERVICE}/server`, memTotalKb = 24 * 1024 * 1024,
       "cgroup.events": "populated 0\nfrozen 0\n",
       "cgroup.controllers": existsSync(parentControl) ? readFileSync(parentControl, "utf8") : "",
       "memory.max": "max\n",
+      "memory.low": "0\n",
+      "memory.min": "0\n",
     };
     for (const [name, value] of Object.entries({ ...defaults, ...files })) writeFileSync(join(dir, name), value);
   };
@@ -225,6 +228,7 @@ test("prepare adopts strays, enables each controller, and builds the layout", (t
     [`${SERVICE}/cgroup.subtree_control`, "+cpu"],
     [`${SERVICE}/cgroup.subtree_control`, "+memory"],
     [`${SERVICE}/cgroup.subtree_control`, "+pids"],
+    [`${SERVICE}/cgroup.subtree_control`, "+io"],
     [`${SERVICE}/workload/cgroup.subtree_control`, "+cpu"],
     [`${SERVICE}/workload/cgroup.subtree_control`, "+memory"],
     [`${SERVICE}/workload/cgroup.subtree_control`, "+pids"],
@@ -235,6 +239,9 @@ test("prepare adopts strays, enables each controller, and builds the layout", (t
     [`${SERVICE}/holders/cpu.weight`, String(CORE_CPU_WEIGHT)],
     [`${SERVICE}/workload/cpu.weight`, String(WORKLOAD_CPU_WEIGHT)],
     [`${SERVICE}/workload/memory.high`, String(4 * GiB)],
+    // 10% and 5% of the same 5 GiB.
+    [`${SERVICE}/server/memory.low`, String(GiB / 2)],
+    [`${SERVICE}/holders/memory.low`, String(GiB / 4)],
   ]);
   // In the service group itself, only membership and subtree control.
   for (const [path] of fake.writes) {
@@ -610,4 +617,122 @@ test("the server-desktop holder gives up the server's protection before starting
   const hook = 'import { readFileSync } from "node:fs"; process.on("exit", () => process.stdout.write("score " + readFileSync("/proc/self/oom_score_adj", "utf8").trim()));';
   const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, new URL("../dist/serverDesktop/holderEntry.js", import.meta.url).pathname], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
   assert.match(result.stdout, /score 0$/);
+});
+
+/** A process as `/proc/<pid>` shows it, with an out-of-memory score. */
+function runs(fake, pid, argv, score = -500) {
+  mkdirSync(join(fake.proc, String(pid)), { recursive: true });
+  writeFileSync(join(fake.proc, String(pid), "cmdline"), argv.map((arg) => `${arg}\0`).join(""));
+  writeFileSync(join(fake.proc, String(pid), "oom_score_adj"), `${score}\n`);
+}
+const HOLDER = ["/opt/terminay/versions/stable-1/bin/node", "/opt/terminay/versions/stable-1/server/dist/sessionHolderEntry.js"];
+const score = (fake, pid) => Number(readFileSync(join(fake.proc, String(pid), "oom_score_adj"), "utf8"));
+const prepare = (fake, memoryHighValue) => prepareServiceCgroups(detectServiceCgroup(fake.host), { memoryHighValue, host: fake.host });
+
+// @covers server-resource-isolation: Only session holders stay in the holders group
+test("prepare moves strays out of holders/ and leaves the session holders (#1224)", (t) => {
+  const fake = delegated(t);
+  // What a server from before #1225 left: two holders, a shell and its work.
+  fake.group(`${SERVICE}/holders`, { "cgroup.procs": "50\n51\n60\n61\n62\n" });
+  runs(fake, 50, HOLDER);
+  runs(fake, 51, HOLDER);
+  runs(fake, 60, ["-bash"]);
+  runs(fake, 61, ["claude"], 300);
+  // Naming the holder's file is not being a holder.
+  runs(fake, 62, ["vim", HOLDER[1]]);
+  const prepared = prepare(fake);
+  assert.equal(read(fake, `${SERVICE}/holders/cgroup.procs`), "50\n51", "only session holders stay in holders/");
+  assert.equal(read(fake, `${SERVICE}/workload/strays/cgroup.procs`), "60\n61\n62");
+  assert.deepEqual(prepared.strays, [60, 61, 62]);
+  assert.deepEqual(prepared.failures, []);
+  assert.deepEqual([50, 51, 60, 61, 62].map((pid) => score(fake, pid)), [-500, -500, 0, 300, 0], "strays lose the holders' protection, and keep a raised score");
+
+  // While one lives the group stays; once empty, the next start removes it.
+  assert.deepEqual(prepare(fake).strays, []);
+  assert.ok(existsSync(join(fake.mount, SERVICE, "workload/strays")));
+  writeFileSync(join(fake.mount, SERVICE, "workload/strays/cgroup.procs"), "");
+  prepare(fake);
+  assert.ok(!existsSync(join(fake.mount, SERVICE, "workload/strays")));
+});
+
+// @covers server-resource-isolation: Only session holders stay in the holders group
+test("a process in holders/ that cannot be identified or moved stays, and the rest still move", (t) => {
+  const fake = delegated(t);
+  fake.group(`${SERVICE}/holders`, { "cgroup.procs": "70\n71\n72\n73\n" });
+  // 70 has no /proc entry; 71 is a zombie or a kernel thread, with none to read.
+  runs(fake, 71, []);
+  runs(fake, 72, ["sleep", "9"]);
+  runs(fake, 73, ["sleep", "9"]);
+  fake.fs.failOn = (path, data) => path.endsWith("/strays/cgroup.procs") && data === "72";
+  // A child forked as its parent is moved inherits the parent's score then.
+  const write = fake.fs.writeFile;
+  let atMove;
+  fake.fs.writeFile = (path, data) => {
+    if (path.endsWith("/strays/cgroup.procs") && data === "73") atMove = score(fake, 73);
+    write(path, data);
+  };
+  const prepared = prepare(fake);
+  assert.equal(read(fake, `${SERVICE}/holders/cgroup.procs`), "70\n71\n72");
+  assert.deepEqual(prepared.strays, [73]);
+  assert.equal(atMove, 0, "the protection is gone before the move");
+  assert.deepEqual(prepared.failures.map(({ path, code }) => [path.slice(fake.mount.length), code]), [[`${SERVICE}/workload/strays/cgroup.procs`, "EACCES"]], "reported once");
+});
+
+// @covers server-resource-isolation: The server and holders keep their memory under pressure
+test("prepare protects the memory of the server and its holders (#1224)", (t) => {
+  const lows = (fake) => Object.fromEntries(["server", "holders", "workload"].map((group) => [group, read(fake, `${SERVICE}/${group}/memory.low`)]));
+  const large = delegated(t, { memTotalKb: 24 * 1024 * 1024 });
+  prepare(large);
+  assert.deepEqual(lows(large), { server: String(GiB), holders: String(GiB / 2), workload: "0" });
+
+  // The unit's own limit counts, not only the host's memory.
+  const limited = delegated(t, {}, { "memory.max": String(2 * GiB) });
+  prepare(limited);
+  assert.deepEqual(lows(limited), { server: String(Math.floor(GiB / 5)), holders: String(Math.floor(GiB / 10)), workload: "0" });
+
+  const unknown = delegated(t);
+  rmSync(join(unknown.proc, "meminfo"));
+  assert.equal(prepare(unknown).memoryProtected, false);
+  assert.ok(!unknown.writes.some(([path]) => path.endsWith("memory.low")));
+});
+
+// @covers server-resource-isolation: The startup log says whether memory protection is granted
+test("memory protection is granted only when every level above the server grants it", (t) => {
+  const protectedWith = ({ slice, service, fail }) => {
+    const fake = delegated(t, {}, service);
+    fake.group("/system.slice", { "cgroup.subtree_control": "cpu io memory pids\n", ...slice });
+    if (fail) fake.fs.failOn = (path) => path.endsWith("server/memory.low");
+    return prepare(fake).memoryProtected;
+  };
+  const granted = { "memory.low": "1610612736\n" };
+  assert.equal(protectedWith({ slice: granted, service: granted }), true);
+  assert.equal(protectedWith({ slice: { "memory.low": "max\n" }, service: { "memory.min": "4096\n" } }), true);
+  assert.equal(protectedWith({ slice: {}, service: granted }), false, "system.slice grants none");
+  assert.equal(protectedWith({ slice: granted, service: {} }), false, "the service grants none");
+  assert.equal(protectedWith({ slice: granted, service: granted, fail: true }), false, "the server's own did not take");
+  const bare = fakeHost(t);
+  assert.equal(memoryProtectionGranted(bare.host, join(bare.mount, "gone")), false, "unreadable is not granted");
+});
+
+// @covers server-resource-isolation: The server and holders get disk time ahead of the workload
+test("io is weighted for the server and holders when it is delegated, and not missed when it is not", (t) => {
+  const weights = { "io.weight": "default 100\n", "io.bfq.weight": "default 100\n" };
+  const fake = delegated(t);
+  for (const name of ["server", "holders", "workload"])
+    fake.group(`${SERVICE}/${name}`, { ...weights, ...(name === "server" ? { "cgroup.procs": `${PID}\n` } : {}) });
+  const prepared = prepare(fake);
+  assert.deepEqual(prepared.failures, []);
+  assert.deepEqual(prepared.controllers, ["cpu", "memory", "pids"], "io is not passed on below the workload");
+  assert.deepEqual(fake.writes.filter(([path]) => /\/io\./.test(path)), [
+    [`${SERVICE}/server/io.weight`, "1000"],
+    [`${SERVICE}/server/io.bfq.weight`, "1000"],
+    [`${SERVICE}/holders/io.weight`, "1000"],
+    [`${SERVICE}/holders/io.bfq.weight`, "1000"],
+  ]);
+  assert.ok(!fake.writes.some(([path, data]) => data === "+io" && path !== `${SERVICE}/cgroup.subtree_control`));
+
+  const without = delegated(t);
+  writeFileSync(join(without.mount, "system.slice/cgroup.subtree_control"), "cpu memory pids\n");
+  assert.deepEqual(prepare(without).failures, []);
+  assert.ok(!without.writes.some(([path, data]) => data === "+io" || /\/io\./.test(path)));
 });

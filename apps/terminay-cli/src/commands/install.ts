@@ -53,6 +53,7 @@ import {
 	type PromptStreams,
 } from '../prompt.js';
 import { type ResolvedRef, resolveRef } from '../resolve.js';
+import { installResourceGrants } from '../resourceGrants.js';
 import { approvalSocketPath, sendAsUser } from '../socket.js';
 import { buildFromSource } from '../source.js';
 import { createSystemd } from '../systemd.js';
@@ -159,6 +160,8 @@ export interface InstallDependencies {
 	readonly pair?: (context: CommandContext) => Promise<unknown>;
 	/** Where the bot AppArmor profile goes. Overridden by tests. */
 	readonly appArmor?: AppArmorHost;
+	/** The host's memory. Overridden by tests. */
+	readonly memoryBytes?: number;
 }
 
 /** The install ran again as root, through `sudo`, and this is how it ended. */
@@ -412,6 +415,13 @@ export async function runInstall(
 	const systemd = createSystemd({
 		scope,
 		...(dependencies.env === undefined ? {} : { env: dependencies.env }),
+	});
+	await installResourceGrants({
+		layout,
+		systemd,
+		write,
+		uid,
+		memoryBytes: dependencies.memoryBytes,
 	});
 	await systemd.daemonReload();
 	if (scope === 'user') await systemd.enableLinger(selection.runAs);

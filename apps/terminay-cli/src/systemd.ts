@@ -75,6 +75,18 @@ export function createSystemd(options: SystemdOptions) {
 	};
 	return {
 		daemonReload: () => expect(['daemon-reload']),
+		/** Whether systemd has yet to read a change to any of these units' files. */
+		needsDaemonReload: async (units: readonly string[]) =>
+			/^yes$/mu.test(
+				(
+					await systemctl([
+						'show',
+						'--property=NeedDaemonReload',
+						'--value',
+						...units,
+					])
+				).stdout,
+			),
 		enableNow: () => expect(['enable', '--now', UNIT_NAME]),
 		enable: () => expect(['enable', UNIT_NAME]),
 		disable: () => systemctl(['disable', UNIT_NAME]),

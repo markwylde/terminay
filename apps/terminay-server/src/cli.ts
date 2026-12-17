@@ -2639,7 +2639,9 @@ function prepareResourceIsolation(
 		...(prepared.unmovable.length === 0
 			? {}
 			: { unmovable: prepared.unmovable }),
+		strays: prepared.strays.length,
 		workloadMemoryHigh: prepared.sessionsMemoryHigh,
+		memoryProtection: prepared.memoryProtected ? 'granted' : 'not granted',
 		resetScore,
 		...(prepared.failures.length === 0 ? {} : { failures: prepared.failures }),
 	});

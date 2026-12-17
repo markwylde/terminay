@@ -10,7 +10,7 @@ import {
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { invokingUser } from '../dist/account.js';
@@ -2458,6 +2458,8 @@ test('an upgrade that is not root, or is the helper itself, leaves the helper un
 				calls.filter(
 					(line) =>
 						line.startsWith('systemctl') &&
+						// Only a question, which changes nothing.
+						!line.startsWith('systemctl show ') &&
 						!line.endsWith('terminay-desktop-setup.path'),
 				),
 				[
@@ -2581,6 +2583,73 @@ test('a root upgrade loads the profile even with nothing to do, and runs the new
 			assert.equal(hostSetups.length, 1, 'no switch, no release host setup');
 		},
 	);
+});
+
+// @covers daemon-cli: System install grants the server memory and disk priority
+// @covers daemon-cli: Uninstall removes the resource grants
+test('a system install, upgrade and uninstall write, keep and remove the resource grants', async () => {
+	await withSystemInstall(
+		async ({ layout, fake, lines, context, upgradeDependencies }) => {
+			const grants = [
+				`${layout.unitPath}.d/00-terminay.conf`,
+				join(dirname(layout.unitPath), 'system.slice.d/00-terminay.conf'),
+			];
+			const written = async () =>
+				Promise.all(
+					grants.map((path) => readFile(path, 'utf8').catch(() => undefined)),
+				);
+			const installed = await written();
+			for (const text of installed) assert.match(text, /^MemoryLow=\d+$/mu);
+			const calls = fake.invocations();
+			assert.ok(
+				calls.indexOf('systemctl daemon-reload') <
+					calls.findIndex((call) => /enable --now terminay-server/u.test(call)),
+				'systemd has read them before the service starts',
+			);
+
+			// An install from before the grants gains them, whatever is newer.
+			for (const path of grants) await rm(path);
+			await runUpgrade(undefined, OPTIONS, await context(), {
+				...upgradeDependencies,
+				uid: 1000,
+			}).catch(() => undefined);
+			assert.deepEqual(
+				await written(),
+				[undefined, undefined],
+				'not without root',
+			);
+			await runUpgrade(undefined, OPTIONS, await context(), upgradeDependencies);
+			assert.deepEqual(await written(), installed);
+			assert.ok(lines.some((line) => /Reserved memory/u.test(line)));
+
+			await runUninstall(
+				{ ...OPTIONS, purge: false, yes: true },
+				await context(),
+				undefined,
+				fakeAppArmorHost(),
+			);
+			assert.deepEqual(await written(), [undefined, undefined]);
+		},
+	);
+});
+
+// @covers daemon-cli: Resource grants yield to the operator and never block a command
+test('a rollback keeps the resource grants', async () => {
+	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
+		await pointHealthAtFixture(layout, 1);
+		await assert.rejects(
+			runUpgrade(undefined, OPTIONS, await context(), {
+				...upgradeDependencies,
+				readinessTimeoutMs: 200,
+			}),
+			/did not become ready/u,
+		);
+		assert.equal(await activeVersion(layout), '4.1.0');
+		assert.match(
+			await readFile(`${layout.unitPath}.d/00-terminay.conf`, 'utf8'),
+			/^MemoryLow=/mu,
+		);
+	});
 });
 
 test('a failed release host setup is a warning, and the upgrade completes', async () => {

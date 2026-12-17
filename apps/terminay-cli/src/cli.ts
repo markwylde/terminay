@@ -39,6 +39,7 @@ import {
 import { installLayout } from './layout.js';
 import { ManifestError } from './manifest.js';
 import { assertSupportedHost, UnsupportedHostError } from './platform.js';
+import { installResourceGrants } from './resourceGrants.js';
 import { SocketError } from './socket.js';
 import { createSystemd } from './systemd.js';
 import { VerificationError } from './verify.js';
@@ -70,9 +71,12 @@ async function main(argv: readonly string[]): Promise<number> {
 	if (argv[0] === 'daemon' && argv[1] === HOST_SETUP_COMMAND) {
 		const exit = await runHostSetup(argv.slice(2), write);
 		if (exit !== 0) return exit;
+		const layout = installLayout('system');
+		const systemd = createSystemd({ scope: 'system' });
+		await installResourceGrants({ layout, systemd, write });
 		await installDesktopSetupHelperFromRecord(
-			installLayout('system'),
-			createSystemd({ scope: 'system' }),
+			layout,
+			systemd,
 		).catch((error: unknown) => {
 			write(
 				`Warning: the desktop setup helper could not be installed (${error instanceof Error ? error.message : String(error)}). The server desktop can still be set up with \`sudo terminay daemon desktop install\`.`,
