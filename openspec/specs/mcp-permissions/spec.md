@@ -20,6 +20,7 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **App windows**: `show_window`, `close_window`, and `list_windows`, and the opening of a window for a connected server's tool that declares a UI.
 - **Notifications**: `send_notification`, `list_notifications`, and `dismiss_notification`.
 - **Connected server tools**: every tool offered by a connected MCP server, whether called by the agent or by that server's own view.
+- **Server desktop**: `desktop_screenshot`, `desktop_windows`, and `desktop_act`.
 
 `get_mcp_capabilities` SHALL belong to no group and SHALL always be permitted after capability validation. An operation's group SHALL NEVER depend on its parameters, the caller, or its scope. Whether the caller's reach may use an operation SHALL be decided separately from its group, and before the policy is evaluated, so that a call outside the caller's reach never asks. A call to a connected server's tool that declares a UI SHALL be evaluated under Connected server tools to run and, separately, under App windows to show its view. Where App windows does not permit it, the tool SHALL still run and no window SHALL open.
 
@@ -108,14 +109,19 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **WHEN** an agent calls `set_workflow_title`
 - **THEN** the server evaluates it under Full terminal management
 
+#### Scenario: Acting on the server desktop
+
+- **WHEN** an agent calls `desktop_act`
+- **THEN** the server evaluates it under Server desktop
+
 ### Requirement: MCP permission policy settings
 
-Settings > AI > Terminay MCP SHALL list the eleven permission groups and the Window messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask permission**, **Always allow**, or **Never allow**. The defaults SHALL be Ask permission for Full automation management, Workflow templates, and Change settings, and Always allow for every other group and for Window messages. The policies SHALL be server-owned settings of the server that owns the MCP endpoint. They SHALL be the same for every project, terminal and chat on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients. They SHALL be changeable only from Settings, never through MCP.
+Settings > AI > Terminay MCP SHALL list the twelve permission groups and the Window messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask permission**, **Always allow**, or **Never allow**. The defaults SHALL be Ask permission for Full automation management, Workflow templates, Change settings, and Server desktop, and Always allow for every other group and for Window messages. The policies SHALL be server-owned settings of the server that owns the MCP endpoint. They SHALL be the same for every project, terminal and chat on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients. They SHALL be changeable only from Settings, never through MCP.
 
 #### Scenario: Fresh settings
 
 - **WHEN** a server starts with no stored MCP permission settings
-- **THEN** both terminal groups, Read automations, Projects & windows, Read settings, App windows, Notifications, Connected server tools, and Window messages are Always allow, and Full automation management, Workflow templates, and Change settings are Ask permission
+- **THEN** both terminal groups, Read automations, Projects & windows, Read settings, App windows, Notifications, Connected server tools, and Window messages are Always allow, and Full automation management, Workflow templates, Change settings, and Server desktop are Ask permission
 
 #### Scenario: Changed from a browser client
 
@@ -151,6 +157,11 @@ Settings > AI > Terminay MCP SHALL list the eleven permission groups and the Win
 
 - **WHEN** an agent in a project terminal calls `create_workflow_template` on a fresh server
 - **THEN** the calling terminal's pane shows an approval prompt naming the template and its step titles, and no template is saved until a user allows it
+
+#### Scenario: Server desktop asks by default
+
+- **WHEN** an agent in a terminal calls `desktop_screenshot` on a fresh server whose desktop runs
+- **THEN** the calling terminal's pane shows an approval prompt, and nothing is captured until a user allows it
 
 ### Requirement: Server-side permission enforcement
 

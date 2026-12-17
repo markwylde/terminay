@@ -3,6 +3,7 @@ import { pickOption, settingsChoice, settingsField } from './support/settings';
 
 // The server desktop tools' permission group (ADR-0216): its own row in
 // Settings > AI > Terminay MCP, asking by default and saying what it reaches.
+// @covers mcp-desktop-control: Server desktop permission group
 test('Settings lists the Server desktop permission, asking by default and naming what it reaches', async ({
 	mainWindow,
 	appHarness,

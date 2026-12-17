@@ -11,6 +11,7 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **App Windows**: `show_window`, `close_window`, and `list_windows`, and the opening of a window for a connected server's tool that declares a UI.
 - **Notifications**: `send_notification` and `dismiss_notification`.
 - **Connected Server Tools**: every tool offered by a connected MCP server, whether called by the agent or by that server's own view.
+- **Server Desktop**: `desktop_screenshot`, `desktop_windows`, and `desktop_act`.
 
 `get_mcp_capabilities` SHALL belong to no group and SHALL always be permitted after capability validation. An operation's group SHALL NEVER depend on its parameters, the caller, or its scope. A call to a connected server's tool that declares a UI SHALL be evaluated under Connected Server Tools to run and, separately, under App Windows to show its view; where App Windows does not permit it, the tool SHALL still run and no window SHALL open.
 
@@ -99,6 +100,11 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **WHEN** an agent calls `set_workflow_title`
 - **THEN** the server evaluates it under Full terminal management
 
+#### Scenario: Acting on the server desktop
+
+- **WHEN** an agent calls `desktop_act`
+- **THEN** the server evaluates it under Server desktop
+
 ### Requirement: MCP permission policy settings
 
 Settings > AI > Terminay MCP SHALL list the seven permission groups and the Window Messages policy under the **Enable Terminay MCP server** switch, each with a choice of **Ask Permission**, **Always Allow**, or **Never Allow**. The defaults SHALL be Always Allow for Read Terminals, Full Terminal Management, Read Automations, App Windows, Notifications, Connected Server Tools, and Window Messages, and Ask Permission for Full Automation Management. The policies SHALL be server-owned settings of the server that owns the MCP endpoint, SHALL be the same for every project and terminal on that server, and SHALL be shown and changed identically from desktop, web, and mobile clients.
@@ -142,3 +148,8 @@ Settings > AI > Terminay MCP SHALL list the seven permission groups and the Wind
 
 - **WHEN** an agent in a project terminal calls `create_workflow_template` on a fresh server
 - **THEN** the calling terminal's pane shows an approval prompt naming the template and its step titles, and no template is saved until a user allows it
+
+#### Scenario: Server desktop asks by default
+
+- **WHEN** an agent in a terminal calls `desktop_screenshot` on a fresh server whose desktop runs
+- **THEN** the calling terminal's pane shows an approval prompt, and nothing is captured until a user allows it

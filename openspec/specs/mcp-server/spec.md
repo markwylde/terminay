@@ -779,6 +779,8 @@ Terminay's own MCP tools SHALL expose only the following:
 
 - terminal control;
 - the agent's own client's view of projects in scope;
+- whether the server desktop is running, through `open_desktop`;
+- the running server desktop's screen, windows and input, through the server desktop tools under their own permission group, to every caller except a bot execution;
 - automation management, macros and notifications;
 - the calling terminal's app windows;
 - for a workspace-reach caller, the app-level control the MCP app control capability defines.
@@ -791,7 +793,8 @@ The following SHALL remain outside Terminay's own tool surface, for every caller
 - stored credentials;
 - recordings and recording settings;
 - extension administration, device pairing, server upgrade and Remote Access;
-- arbitrary native-window management.
+- arbitrary native-window management of the user's own device;
+- every other desktop operation: status reads beyond the state, turning the desktop on or off, setup, taking control, the desktop stream and its clipboard.
 
 No tool SHALL let a caller change what it, or any other caller, is permitted to do.
 
@@ -833,6 +836,16 @@ Every request SHALL revalidate its capability against canonical terminal, projec
 
 - **WHEN** an agent calls an automation-management tool
 - **THEN** the server evaluates the MCP permission policy for it before any automation changes
+
+#### Scenario: Agent opens the server desktop
+
+- **WHEN** an agent calls `open_desktop`
+- **THEN** it receives the tab id, the layout and the desktop's state, and no frame, clipboard content, input or failure detail of the desktop
+
+#### Scenario: Agent reads the server desktop
+
+- **WHEN** an agent in a terminal calls `desktop_screenshot` while the server desktop runs and the user allows it
+- **THEN** it receives an image of the desktop, and never the display's address, authority cookie, or the desktop's failure detail
 
 ### Requirement: MCP failure behaviour
 
@@ -1262,7 +1275,7 @@ Dismissing a notification that came from terminal activity SHALL acknowledge its
 
 ### Requirement: Bot execution capability
 
-The server SHALL mint exactly one Terminay MCP capability for each execution of a bot whose Terminay MCP access is on, while Terminay MCP is enabled on the server. Only the server's bot service SHALL obtain it, deciding from the bot's current record when the execution's runtime starts. The capability SHALL have no calling terminal and workspace scope, and SHALL grant the same tools, addressing rules and reach as a workspace-reach chat. `open_terminal` without a project handle SHALL create the terminal in the automation terminal space. Tools that need a calling terminal SHALL return `unsupported_op` without side effects.
+The server SHALL mint exactly one Terminay MCP capability for each execution of a bot whose Terminay MCP access is on, while Terminay MCP is enabled on the server. Only the server's bot service SHALL obtain it, deciding from the bot's current record when the execution's runtime starts. The capability SHALL have no calling terminal and workspace scope, and SHALL grant the same tools, addressing rules and reach as a workspace-reach chat. `open_terminal` without a project handle SHALL create the terminal in the automation terminal space. Tools that need a calling terminal SHALL return `unsupported_op` without side effects. The server desktop tools (`desktop_screenshot`, `desktop_windows`, `desktop_act`) SHALL return `unsupported_op` without side effects too, because a bot drives its own desktop.
 
 When the capability or its delivery can't be set up, the execution SHALL start without a `terminay` server, SHALL say so in Runner output, and SHALL leave no capability or relay behind.
 
@@ -1385,6 +1398,11 @@ Revocation SHALL cancel the execution's in-flight Terminay MCP requests and SHAL
 
 - **WHEN** a bot execution holding a capability ends
 - **THEN** its capability is revoked, and a later request presenting its relay secret fails without revealing any scope
+
+#### Scenario: Bot asks for the server desktop
+
+- **WHEN** a bot execution calls `desktop_screenshot`
+- **THEN** it fails with `unsupported_op` and nothing is captured
 
 ### Requirement: The OpenCode registration never holds a terminal's capability
 

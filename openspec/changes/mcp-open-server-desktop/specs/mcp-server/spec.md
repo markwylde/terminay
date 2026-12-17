@@ -68,3 +68,8 @@ Every request SHALL revalidate its capability against canonical terminal, projec
 
 - **WHEN** an agent calls `open_desktop`
 - **THEN** it receives the tab id, the layout and the desktop's state, and no frame, clipboard content, input or failure detail of the desktop
+
+#### Scenario: Agent reads the server desktop
+
+- **WHEN** an agent in a terminal calls `desktop_screenshot` while the server desktop runs and the user allows it
+- **THEN** it receives an image of the desktop, and never the display's address, authority cookie, or the desktop's failure detail

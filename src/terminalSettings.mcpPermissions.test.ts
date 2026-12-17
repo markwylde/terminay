@@ -72,6 +72,7 @@ test('Settings > AI > Terminay MCP lists the twelve permission groups and Window
 });
 
 // @covers mcp-permissions: MCP permission policy settings
+// @covers mcp-desktop-control: Server desktop permission group
 test('the twelve groups default to Always allow except the three that change automations, settings, and workflow templates, and the server desktop', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
