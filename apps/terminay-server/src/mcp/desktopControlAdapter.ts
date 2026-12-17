@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import type { ControlError, ControlRequestContext } from './controlEndpoint.js';
 import {
 	actResult,
+	NO_DESKTOP_ENVIRONMENT,
 	type DesktopActParams,
 	type DesktopControlAdapter,
 	type DesktopScreenshotParams,
@@ -11,6 +12,7 @@ import {
 	windowsResult,
 } from './desktopControlTools.js';
 import { DESKTOP_NOTES, desktopStateOf } from './workspaceViewAdapter.js';
+
 
 /**
  * Runs the server desktop tools (ADR-0215) through the bot desktop's control
@@ -68,7 +70,6 @@ const KILL_GRACE_MS = 2_000;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES = 2_000;
 
-export const NO_DESKTOP_ENVIRONMENT = 'There is no desktop environment on this server.';
 
 export function noDesktopReason(
 	hasDesktop: boolean,

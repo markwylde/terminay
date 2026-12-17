@@ -1,10 +1,10 @@
 import type { McpPermissionGroup, TerminalKey } from '@terminay/server-core';
-import { NO_DESKTOP_ENVIRONMENT } from './desktopControlAdapter.js';
 import {
 	DESKTOP_CONTROL_OPERATIONS,
 	type DesktopControlAdapter,
 	isDesktopControlOperation,
 	isDesktopParamFailure,
+	NO_DESKTOP_ENVIRONMENT,
 	parseDesktopAct,
 	parseDesktopScreenshot,
 	parseDesktopWindows,

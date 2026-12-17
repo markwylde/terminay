@@ -21,6 +21,9 @@ export function isDesktopControlOperation(op: string): op is DesktopControlOpera
 	return (DESKTOP_CONTROL_OPERATIONS as readonly string[]).includes(op);
 }
 
+/** The refusal where the server has no desktop at all. */
+export const NO_DESKTOP_ENVIRONMENT = 'There is no desktop environment on this server.';
+
 export const MAX_DESKTOP_ACTIONS = 50;
 export const MAX_DESKTOP_TYPE_CHARS = 5000;
 export const MAX_DESKTOP_WAIT_MS = 10_000;
