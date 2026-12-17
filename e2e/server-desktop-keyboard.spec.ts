@@ -6,11 +6,9 @@ import {
 } from './support/shared-web-shell-fixture';
 
 /**
- * Typing on the server desktop from a touch device. Verifies server-desktop:
- * "A Keyboard button on touch devices" and "Typing on the desktop from a touch
- * device"; they become `@covers` declarations once the capability has a main
- * spec. A headless browser shows no keyboard, so what stands for it is focus
- * on the field the keyboard edits, and the keys the desktop receives.
+ * Typing on the server desktop from a touch device. A headless browser shows no
+ * keyboard, so what stands for it is focus on the field the keyboard edits, and
+ * the keys the desktop receives.
  */
 
 declare global {
@@ -116,6 +114,8 @@ async function shoot(page: Page, name: string) {
 	await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 
+// @covers server-desktop: A Keyboard button on touch devices
+// @covers server-desktop: Typing on the desktop from a touch device
 test('Keyboard raises and lowers the keyboard, and what was typed is forgotten', async ({
 	browser,
 }) => {
@@ -134,6 +134,7 @@ test('Keyboard raises and lowers the keyboard, and what was typed is forgotten',
 	await page.context().close();
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('text in any script, corrections and the other keys reach the desktop', async ({
 	browser,
 }) => {
@@ -182,6 +183,7 @@ test('text in any script, corrections and the other keys reach the desktop', asy
 	await page.context().close();
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('tapping the desktop clicks there and keeps the keyboard up', async ({
 	browser,
 }) => {
@@ -200,6 +202,7 @@ test('tapping the desktop clicks there and keeps the keyboard up', async ({
 	await page.context().close();
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('pasting sends the clipboard to the desktop and keeps the keyboard up', async ({
 	browser,
 }) => {
@@ -259,6 +262,7 @@ test('pasting sends the clipboard to the desktop and keeps the keyboard up', asy
 	await page.context().close();
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('moving the caret or a shortcut in the field changes nothing on the desktop', async ({
 	browser,
 }) => {
@@ -290,6 +294,7 @@ test('moving the caret or a shortcut in the field changes nothing on the desktop
 	await page.context().close();
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('a keyboard the device dismisses is lowered, and the next tap raises it', async ({
 	browser,
 }) => {
@@ -310,6 +315,7 @@ test('a keyboard the device dismisses is lowered, and the next tap raises it', a
 	await page.context().close();
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('losing the desktop in any way lowers the keyboard', async ({ browser }) => {
 	const page = await open(browser);
 
@@ -353,6 +359,7 @@ test('losing the desktop in any way lowers the keyboard', async ({ browser }) =>
 	await page.context().close();
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('a tab that shows a copy has no Keyboard button', async ({ browser }) => {
 	const page = await open(browser, PHONE, '?copy');
 	await expect(page.locator('[data-server-desktop-tab]')).toHaveCount(2);
@@ -373,6 +380,7 @@ test('a tab that shows a copy has no Keyboard button', async ({ browser }) => {
 	await page.context().close();
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('the button goes when a mouse becomes the primary pointer', async ({
 	browser,
 }) => {
@@ -387,6 +395,7 @@ test('the button goes when a mouse becomes the primary pointer', async ({
 	await page.context().close();
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 for (const width of [320, 390, 820])
 	test(`the bar fits a touch screen ${width}px wide`, async ({ browser }) => {
 		const page = await open(browser, {
@@ -423,6 +432,7 @@ for (const width of [320, 390, 820])
 		await page.context().close();
 	});
 
+// @covers server-desktop: A Keyboard button on touch devices
 for (const colorScheme of ['light', 'dark'] as const)
 	test(`with the system ${colorScheme}, the bar on a phone and with a mouse`, async ({
 		browser,

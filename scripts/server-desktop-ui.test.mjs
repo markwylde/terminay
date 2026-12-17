@@ -293,6 +293,7 @@ test('a controlling bar says how the clipboard is shared', () => {
 	assert.doesNotMatch(html(React.createElement(ServerDesktopBar, bar({ mode: 'view-only', sharing: 'active' }))), /data-server-desktop-sharing/);
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('Keyboard sits after the control button and before the clipboard and the menu, pressed while raised', () => {
 	let toggles = 0;
 	const typing = { sharing: 'active', onToggleKeyboard: () => toggles++ };
@@ -314,6 +315,7 @@ test('Keyboard sits after the control button and before the clipboard and the me
 	}
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('there is no Keyboard where none is offered, while only viewing, or in the dropdown', () => {
 	const offered = { onToggleKeyboard: noop };
 	for (const props of [bar(), bar({ ...offered, mode: 'view-only' }), bar({ ...offered, compact: true })])
