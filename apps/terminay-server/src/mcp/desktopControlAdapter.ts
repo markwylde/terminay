@@ -130,7 +130,7 @@ export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
 						XAUTHORITY: target.environment.XAUTHORITY,
 						HOME: home,
 						PATH: '/usr/bin:/bin',
-					},
+					} as unknown as NodeJS.ProcessEnv,
 					stdio: ['pipe', 'pipe', 'pipe'],
 					shell: false,
 				},
