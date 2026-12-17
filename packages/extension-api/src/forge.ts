@@ -151,7 +151,12 @@ export interface ForgeSourceContribution {
 export interface ForgeSourceRuntime {
 	/** The accounts the source can act as, at most one per origin. */
 	accounts(signal: AbortSignal): Promise<ForgeAccount[]>;
-	/** The repository a remote maps to on one of the source's origins, if any. */
+	/**
+	 * The repository a remote maps to on one of the source's origins; `null`
+	 * when the remote is not on this source's forge. Reject when the source
+	 * cannot tell, such as when the forge could not be reached: Terminay then
+	 * asks again later instead of treating the remote as unclaimed.
+	 */
 	claim(
 		remote: ForgeRemote,
 		signal: AbortSignal,

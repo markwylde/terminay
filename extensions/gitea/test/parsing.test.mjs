@@ -199,7 +199,10 @@ test('the probe says no to non-Gitea servers and unknown when unreachable', asyn
 		undefined,
 	);
 	assert.equal(calls, 1);
-	now = 10 * 60_000;
+	now = 44_999;
+	await unreachable.isGitea('https://down.example', signal);
+	assert.equal(calls, 1);
+	now = 45_000;
 	await unreachable.isGitea('https://down.example', signal);
 	assert.equal(calls, 2);
 });

@@ -285,7 +285,10 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 		async claim(remote, signal) {
 			const parsed = parseRemoteUrl(remote.url);
 			if (parsed === undefined) return null;
-			if ((await options.probe.isGitHub(parsed.origin, signal)) !== true) return null;
+			const isGitHub = await options.probe.isGitHub(parsed.origin, signal);
+			// Unreachable is not "not GitHub": fail, so Terminay asks again later.
+			if (isGitHub === undefined) throw new Error(`could not reach ${parsed.origin} to tell whether it is GitHub`);
+			if (!isGitHub) return null;
 			knownOrigins.add(parsed.origin);
 			return { origin: parsed.origin, owner: parsed.owner, name: parsed.repo };
 		},

@@ -19,8 +19,11 @@ export type FetchLike = (
 }>;
 
 const PROBE_TIMEOUT_MS = 10_000;
-/** A probe that could not reach the server is retried after this long. */
-const FAILURE_RETRY_MS = 10 * 60_000;
+/**
+ * A probe that could not reach the server is asked again after this long:
+ * under the host's first claim retry (one minute), so that retry probes.
+ */
+const FAILURE_RETRY_MS = 45_000;
 
 export interface GitHubProbe {
 	/**
@@ -35,7 +38,7 @@ export interface GitHubProbe {
  * Enterprise Server when `/api/v3/meta`, asked without credentials, carries
  * the `x-github-enterprise-version` header (sent even on a private-mode 401)
  * or an `installed_version`. An answer holds for the process lifetime; an
- * unreachable server is asked again after ten minutes.
+ * unreachable server is asked again after 45 seconds.
  */
 export function createGitHubProbe(options: {
 	fetch: FetchLike;
