@@ -598,3 +598,45 @@ test('on and off is its own record, not a setting: no operation but enable and d
 	await f.command(op.enable, a);
 	assert.equal(existsSync(serverDesktopOffRecord(f.root)), false);
 });
+
+test('the MCP desktop tools get a control target only while the desktop runs, and asking starts nothing', async (t) => {
+	const f = await fixture(t);
+	// Before any examination: nothing, and nothing is examined or started.
+	assert.equal(f.service.controlTarget(), undefined);
+	assert.equal(f.adoptions, 0);
+	await f.service.start();
+	// The host has none of xdotool, wmctrl or xwd, and the desktop is still ready.
+	assert.equal(f.service.status.state, 'ready');
+	const target = f.service.controlTarget();
+	assert.deepEqual(target.environment, {
+		DISPLAY: ':765',
+		XAUTHORITY: path.join(f.root, 'd', 'Xauthority'),
+	});
+	assert.equal(target.display, 765);
+	assert.equal(target.python, '/usr/bin/python3');
+	assert.match(target.program, /session-assets\/terminay-desktop-control\.py$/u);
+	assert.equal(existsSync(target.program), true);
+	// Off: no target, and asking again does not turn it back on.
+	await f.command(op.disable, f.context('a'), {});
+	assert.equal(f.service.controlTarget(), undefined);
+	assert.equal(f.service.controlTarget(), undefined);
+	assert.equal(f.adoptions, 1);
+	assert.equal(f.service.status.state, 'off');
+});
+
+test('a failed or starting desktop gives no control target', async (t) => {
+	const failed = await fixture(t, { holderFails: 'no display' });
+	await failed.service.start();
+	assert.equal(failed.service.status.state, 'failed');
+	assert.equal(failed.service.controlTarget(), undefined);
+	const starting = await fixture(t, { holderState: { phase: 'starting', generation: 1 } });
+	await starting.service.start();
+	assert.equal(starting.service.controlTarget(), undefined);
+});
+
+test('a server with a display of its own still gives the MCP tools the desktop it shows', async (t) => {
+	const f = await fixture(t, { env: { DISPLAY: ':0', PATH: '/usr/bin' } });
+	await f.service.start();
+	assert.equal(f.service.displayEnvironment(), undefined);
+	assert.equal(f.service.controlTarget().environment.DISPLAY, ':765');
+});

@@ -113,6 +113,9 @@ export const CONTROL_OPERATIONS = [
 	'move_tab_to_folder',
 	'open_file',
 	'open_desktop',
+	'desktop_screenshot',
+	'desktop_windows',
+	'desktop_act',
 	'close_tab',
 	'list_automations',
 	'get_automation',
@@ -202,6 +205,10 @@ export const CONTROL_LARGE_FRAME_OPERATIONS: ReadonlySet<string> = new Set([
 export const CONTROL_LARGE_RESPONSE_OPERATIONS: ReadonlySet<string> = new Set([
 	'list_connected_tools',
 	'call_connected_tool',
+	// A screenshot rides on the reply (ADR-0215).
+	'desktop_screenshot',
+	'desktop_windows',
+	'desktop_act',
 ]);
 
 export type ControlOperation = (typeof CONTROL_OPERATIONS)[number];

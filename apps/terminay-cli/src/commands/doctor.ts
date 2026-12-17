@@ -11,7 +11,7 @@ import {
 } from '../context.js';
 import {
 	defaultDesktopInstallHost,
-	missingDesktopBrowsers,
+	missingDesktopExtras,
 	missingDesktopPrograms,
 	osReleaseId,
 } from '../desktop.js';
@@ -80,7 +80,7 @@ function defaultDesktopFacts(): DesktopFacts {
 			host.platform === 'linux' &&
 			osReleaseId(await host.osRelease()) === 'debian',
 		missing: () => missingDesktopPrograms(host),
-		missingBrowsers: () => missingDesktopBrowsers(host),
+		missingBrowsers: () => missingDesktopExtras(host),
 		readable: (path) =>
 			access(path, constants.R_OK).then(
 				() => true,

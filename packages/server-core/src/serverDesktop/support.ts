@@ -28,6 +28,10 @@ export const SERVER_DESKTOP_PACKAGES: readonly string[] = Object.freeze([
 	'adwaita-icon-theme',
 	'python3',
 	'python3-seccomp',
+	// For the MCP desktop tools (ADR-0215): input, windows, screenshots.
+	'xdotool',
+	'wmctrl',
+	'x11-apps',
 	'chromium',
 	'firefox-esr',
 ]);

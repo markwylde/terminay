@@ -346,6 +346,8 @@ class RouterTest(unittest.IsolatedAsyncioTestCase):
             return SCREEN
 
         control.Desktop.screen_size = fixed_size
+        original_missing = control.Desktop.missing_programs
+        control.Desktop.missing_programs = lambda _self: []
         try:
             response = await self.request(
                 b"POST /terminay-desktop/act HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
@@ -353,6 +355,7 @@ class RouterTest(unittest.IsolatedAsyncioTestCase):
             )
         finally:
             control.Desktop.screen_size = original
+            control.Desktop.missing_programs = original_missing
         self.assertIn(b"400 Bad Request", response)
         self.assertIn(b"actions[0]: keys must be", response)
 
@@ -381,6 +384,162 @@ class ExecutionDisconnectTests(unittest.IsolatedAsyncioTestCase):
         finally:
             server.close()
             await server.wait_closed()
+
+
+class OnceArgs:
+    display = ":9"
+    launcher = None
+    max_png_bytes = None
+
+
+class StubDesktop:
+    def __init__(self, hang=False):
+        self.lock = asyncio.Lock()
+        self.hang = hang
+        self.released = False
+        self.started = asyncio.Event()
+        self.launcher = None
+
+    def missing_programs(self):
+        return []
+
+    async def screen_size(self):
+        return SCREEN
+
+    async def screenshot(self, window_id=None, region=None):
+        return {"window": window_id, "region": region}
+
+    async def act(self, actions, screenshot):
+        self.started.set()
+        if self.hang:
+            await asyncio.Event().wait()
+        return {"ok": True, "completed": len(actions), "total": len(actions)}
+
+    async def windows(self):
+        return []
+
+    async def release_buttons(self):
+        self.released = True
+
+
+class OnceModeTest(unittest.IsolatedAsyncioTestCase):
+    async def once(self, request, desktop=None):
+        text = request if isinstance(request, str) else json.dumps(request)
+        return await control.run_once(OnceArgs(), text, desktop or StubDesktop())
+
+    async def test_screenshot_round_trip(self):
+        status, payload = await self.once({"method": "GET", "route": "screenshot", "params": {"window": "0x01"}})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["window"], "0x01")
+
+    async def test_region_is_parsed(self):
+        status, payload = await self.once({"route": "screenshot", "params": {"x": 1, "y": 2, "width": 3, "height": 4}})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["region"], {"x": 1, "y": 2, "width": 3, "height": 4})
+
+    async def test_window_and_region_together_are_refused(self):
+        status, payload = await self.once({"route": "screenshot", "params": {"window": "0x01", "x": 0, "y": 0, "width": 2, "height": 2}})
+        self.assertEqual(status, 400)
+        self.assertIn("either window or region", payload["error"])
+
+    async def test_negative_region_is_refused(self):
+        status, _ = await self.once({"route": "screenshot", "params": {"x": -1, "y": 0, "width": 2, "height": 2}})
+        self.assertEqual(status, 400)
+
+    async def test_unknown_route_and_method(self):
+        self.assertEqual((await self.once({"route": "nope"}))[0], 404)
+        self.assertEqual((await self.once({"method": "POST", "route": "screenshot"}))[0], 405)
+
+    async def test_malformed_request(self):
+        self.assertEqual((await self.once("[1]"))[0], 400)
+        self.assertEqual((await self.once("not json"))[0], 400)
+        self.assertEqual((await self.once({"route": "screenshot", "params": [1]}))[0], 400)
+        self.assertEqual((await self.once({"method": "POST", "route": "act"}))[0], 400)
+
+    async def test_invalid_action_is_refused_by_the_real_planner(self):
+        desktop = control.Desktop(":9", None)
+        desktop.missing_programs = lambda: []
+
+        async def fixed_size():
+            return SCREEN
+
+        desktop.screen_size = fixed_size
+        status, payload = await self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "launch", "app": "terminal"}]}}, desktop)
+        self.assertEqual(status, 400)
+        self.assertIn("launch is not available", payload["error"])
+
+    async def test_missing_programs_are_named(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        status, payload = await self.once({"route": "windows"}, desktop)
+        self.assertEqual(status, 424)
+        self.assertIn("xdotool", payload["error"])
+        self.assertIn("x11-apps", payload["error"])
+
+    async def test_health_needs_no_programs(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        self.assertEqual((await self.once({"route": "health"}, desktop))[0], 200)
+
+    async def test_cancel_releases_buttons(self):
+        desktop = StubDesktop(hang=True)
+        task = asyncio.ensure_future(self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "wait", "ms": 1}]}}, desktop))
+        await asyncio.wait_for(desktop.started.wait(), 1)
+        task.cancel()
+        self.assertEqual(await task, (None, None))
+        self.assertTrue(desktop.released)
+
+
+class OnceArgumentsTest(unittest.TestCase):
+    def test_listener_needs_port_and_launcher(self):
+        with self.assertRaises(SystemExit):
+            control.main(["--display", ":9"])
+
+    def test_launch_refused_without_launcher(self):
+        with self.assertRaises(control.ActionError):
+            control.plan_actions([{"type": "launch", "app": "browser"}], SCREEN, can_launch=False)
+        self.assertTrue(control.plan_actions([{"type": "launch", "app": "browser"}], SCREEN))
+
+
+class TypingTimeoutTest(unittest.TestCase):
+    def test_long_text_gets_time_to_type(self):
+        steps = control.plan_actions([{"type": "type", "text": "x" * 5000}], SCREEN)
+        args = xdotool_args(steps)[0]
+        self.assertGreater(control.command_timeout(args), 5000 * 0.012)
+        self.assertEqual(control.command_timeout(["key", "Return"]), control.COMMAND_TIMEOUT_SEC)
+
+
+def noise(width, height):
+    return bytes((i * 7919 + (i // 3) * 104729) % 251 for i in range(width * height * 3))
+
+
+class FitPngTest(unittest.TestCase):
+    def test_whole_screen_is_halved_to_fit(self):
+        rgb = noise(64, 48)
+        full, _, _, _ = control.fit_png(rgb, 64, 48, 1)
+        png, width, height, scale = control.fit_png(rgb, 64, 48, 1, len(full) // 2)
+        self.assertLessEqual(len(png), len(full) // 2)
+        self.assertLess(scale, 1)
+        self.assertEqual((width, height), (int(64 * scale), int(48 * scale)))
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_region_gives_up_zoom_first(self):
+        rgb = noise(20, 10)
+        at_four, _, _, _ = control.fit_png(rgb, 20, 10, 4)
+        png, width, height, scale = control.fit_png(rgb, 20, 10, 4, len(at_four) - 1)
+        self.assertGreaterEqual(scale, 1)
+        self.assertLess(scale, 4)
+        self.assertEqual((width, height), (20 * scale, 10 * scale))
+
+    def test_unbounded_keeps_the_zoom(self):
+        _, width, height, scale = control.fit_png(noise(5, 5), 5, 5, 3)
+        self.assertEqual((width, height, scale), (15, 15, 3))
+
+    def test_subsample_keeps_every_other_pixel(self):
+        rgb = bytes([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3])  # 4x1
+        width, height, out = control.subsample_rgb(rgb, 4, 1, 2)
+        self.assertEqual((width, height, out), (2, 1, bytes([0, 0, 0, 2, 2, 2])))
+
 
 if __name__ == "__main__":
     unittest.main()

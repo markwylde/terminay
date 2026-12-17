@@ -120,6 +120,7 @@ test("every operation but capability discovery has exactly one fixed permission 
   assert.deepEqual(byGroup.workflowTemplates.sort(), [
     "create_workflow_template", "delete_workflow_template", "update_workflow_template",
   ])
+  assert.deepEqual(byGroup.serverDesktop.sort(), ["desktop_act", "desktop_screenshot", "desktop_windows"])
   assert.deepEqual(byGroup.terminalsManage.sort(), [
     "arrange_tabs", "cancel_macro", "close_tab", "close_terminal", "create_folder", "create_workflow", "delete_folder",
     "focus_home", "focus_project", "focus_tab", "focus_terminal", "list_macros", "move_tab",

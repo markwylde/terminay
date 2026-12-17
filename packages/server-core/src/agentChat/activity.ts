@@ -87,6 +87,14 @@ export function describeChatMcpCall(
 			return 'Opening a file';
 		case 'open_desktop':
 			return 'Opening the server desktop';
+		case 'desktop_screenshot':
+			return 'Looking at the server desktop';
+		case 'desktop_windows':
+			return params.action === undefined || params.action === 'list'
+				? 'Listing the server desktop’s windows'
+				: 'Arranging a window on the server desktop';
+		case 'desktop_act':
+			return 'Using the server desktop';
 		case 'close_tab':
 			return 'Closing a tab';
 		case 'wait_for_idle':

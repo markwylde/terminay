@@ -130,6 +130,7 @@ const SPEC_GROUPS = {
 		'dismiss_notification',
 	],
 	connectedServerTools: ['call_connected_tool'],
+	serverDesktop: ['desktop_screenshot', 'desktop_windows', 'desktop_act'],
 	workflowTemplates: [
 		'create_workflow_template',
 		'update_workflow_template',

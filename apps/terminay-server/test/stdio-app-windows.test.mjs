@@ -430,3 +430,46 @@ test("Terminay's other tools point to show_window and keep the phrase for it", a
 		}
 	});
 });
+
+test('a desktop tool returns its screenshot as image content, and a stopped batch as an error', async () => {
+	const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
+	await withAdapter(
+		(request) => {
+			if (request.op === 'list_connected_tools') return ok({ tools: [] });
+			if (request.op === 'desktop_screenshot')
+				return ok({ text: 'Screen 4x2.', image: { data: png, mimeType: 'image/png' } });
+			if (request.op === 'desktop_act')
+				return ok({ text: 'Stopped after 1 of 2 actions: gone.', image: { data: png, mimeType: 'image/png' }, failed: true });
+			return ok({ text: 'No app windows are open.' });
+		},
+		async ({ client, requests }) => {
+			const shot = await client.callTool({ name: 'desktop_screenshot', arguments: {} });
+			assert.equal(shot.isError, undefined);
+			assert.deepEqual(shot.content, [
+				{ type: 'text', text: 'Screen 4x2.' },
+				{ type: 'image', data: png, mimeType: 'image/png' },
+			]);
+			// The base64 is not repeated as text.
+			assert.equal(JSON.stringify(shot.content[0]).includes(png), false);
+			const act = await client.callTool({
+				name: 'desktop_act',
+				arguments: { actions: [{ type: 'click', x: 1, y: 2 }, { type: 'key', keys: 'Return' }] },
+			});
+			assert.equal(act.isError, true);
+			assert.equal(act.content[0].text, 'Stopped after 1 of 2 actions: gone.');
+			assert.equal(act.content[1].type, 'image');
+			assert.deepEqual(requests.find((request) => request.op === 'desktop_act').params, {
+				actions: [{ type: 'click', x: 1, y: 2 }, { type: 'key', keys: 'Return' }],
+			});
+			const windows = await client.callTool({ name: 'desktop_windows', arguments: {} });
+			assert.deepEqual(windows.content, [{ type: 'text', text: 'No app windows are open.' }]);
+			// Neither a file path nor a launch reaches the server.
+			const launch = await client.callTool({ name: 'desktop_act', arguments: { actions: [{ type: 'launch', app: 'terminal' }] } });
+			assert.equal(launch.isError, true);
+			const tools = (await client.listTools()).tools;
+			const screenshot = tools.find((tool) => tool.name === 'desktop_screenshot');
+			assert.equal('savePath' in screenshot.inputSchema.properties, false);
+			assert.match(tools.find((tool) => tool.name === 'open_desktop').description, /desktop_screenshot/u);
+		},
+	);
+});

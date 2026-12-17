@@ -175,6 +175,8 @@ export type TerminayMcpPermissions = {
 	notifications: TerminayMcpPermissionPolicy;
 	/** Using the tools of user-connected MCP servers. */
 	connectedServerTools: TerminayMcpPermissionPolicy;
+	/** Seeing and controlling the server's shared desktop. */
+	serverDesktop: TerminayMcpPermissionPolicy;
 	/** A window typing a message into its terminal. */
 	windowMessages: TerminayMcpPermissionPolicy;
 };

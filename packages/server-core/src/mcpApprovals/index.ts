@@ -29,6 +29,8 @@ export const MCP_PERMISSION_GROUPS = [
 	'appWindows',
 	'notifications',
 	'connectedServerTools',
+	// Seeing and driving the server desktop (ADR-0215).
+	'serverDesktop',
 	// Not an agent operation: a message a window types into its terminal. It
 	// shares the policy table, grants, and approval prompt of the groups.
 	'windowMessages',
@@ -52,6 +54,7 @@ export const DEFAULT_MCP_PERMISSIONS: McpPermissionPolicies = Object.freeze({
 	appWindows: 'allow',
 	notifications: 'allow',
 	connectedServerTools: 'allow',
+	serverDesktop: 'ask',
 	windowMessages: 'allow',
 });
 
@@ -69,6 +72,7 @@ export const MCP_PERMISSION_GROUP_LABELS: Readonly<
 	appWindows: 'App windows',
 	notifications: 'Notifications',
 	connectedServerTools: 'Connected server tools',
+	serverDesktop: 'Server desktop',
 	windowMessages: 'Window messages',
 });
 

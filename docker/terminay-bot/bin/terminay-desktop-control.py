@@ -10,6 +10,11 @@ with no extra port or route.
 
 Input is a fixed action vocabulary executed as xdotool/wmctrl argument vectors, never a
 shell. Screenshots are xwd captures encoded to PNG in-process (stdlib only).
+
+With --once it answers exactly one request read from stdin as JSON
+({"method", "route", "params", "body"}) and writes {"status", "payload"} to stdout,
+opening no listener. The Terminay server runs it this way, once per call, for the
+server desktop's MCP tools (ADR-0215).
 """
 
 import argparse
@@ -19,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import struct
 import sys
 import time
@@ -43,6 +49,10 @@ URL_SCHEMES = ("http://", "https://", "about:", "file://")
 WINDOW_ID = re.compile(r"^0x[0-9a-fA-F]{1,8}$")
 WINDOW_ACTIONS = {"focus", "close", "move", "maximize", "restore"}
 MAX_ZOOM = 4
+# xdotool type --delay 12 takes 12 ms a character; leave room for a slow display.
+TYPE_DELAY_SEC = 0.012
+# The programs the desktop tools run, and the Debian packages that provide them.
+CONTROL_PROGRAMS = (("xdotool", "xdotool"), ("wmctrl", "wmctrl"), ("xwd", "x11-apps"))
 
 
 class ActionError(Exception):
@@ -71,7 +81,14 @@ def _has_point(action):
     return action.get("x") is not None or action.get("y") is not None
 
 
-def plan_actions(actions, screen):
+def command_timeout(args):
+    """How long one xdotool command may take: typing scales with its text."""
+    if args and args[0] == "type":
+        return COMMAND_TIMEOUT_SEC + len(args[-1]) * TYPE_DELAY_SEC * 2
+    return COMMAND_TIMEOUT_SEC
+
+
+def plan_actions(actions, screen, can_launch=True):
     """Validate an action batch and translate it into steps.
 
     Each step is ("xdotool", [args...]), ("move", (x, y)), ("sleep", seconds) or
@@ -155,6 +172,8 @@ def plan_actions(actions, screen):
                     raise ActionError(f"waits may total at most {MAX_TOTAL_WAIT_MS} ms per batch")
                 steps.append([("sleep", ms / 1000)])
             elif kind == "launch":
+                if not can_launch:
+                    raise ActionError("launch is not available on this desktop; start programs from your terminal")
                 app = action.get("app")
                 if app not in APPS:
                     raise ActionError("app must be terminal or browser")
@@ -282,6 +301,42 @@ def scale_rgb(rgb, width, height, scale):
     return b"".join(rows)
 
 
+def subsample_rgb(rgb, width, height, step):
+    """Keep every step-th pixel of every step-th row."""
+    stride = width * 3
+    out_width, out_height = (width + step - 1) // step, (height + step - 1) // step
+    rows = []
+    for row in range(0, height, step):
+        line = rgb[row * stride:(row + 1) * stride]
+        out = bytearray(out_width * 3)
+        out[0::3] = line[0::3 * step][:out_width]
+        out[1::3] = line[1::3 * step][:out_width]
+        out[2::3] = line[2::3 * step][:out_width]
+        rows.append(bytes(out))
+    return out_width, out_height, b"".join(rows)
+
+
+def fit_png(rgb, width, height, scale, max_bytes=None):
+    """Encode a crop at the given zoom, shrinking until the PNG fits max_bytes.
+
+    A zoomed region gives up its enlargement first; then the image is halved
+    until it fits. Returns (png, width, height, scale), where scale is image
+    pixels per screen pixel (below 1 once halved)."""
+    zoom = scale
+    while True:
+        png_width, png_height = width * zoom, height * zoom
+        png = encode_png(png_width, png_height, scale_rgb(rgb, width, height, zoom))
+        if max_bytes is None or len(png) <= max_bytes or zoom == 1:
+            break
+        zoom -= 1
+    step = 1
+    while max_bytes is not None and len(png) > max_bytes and min(png_width, png_height) > 1:
+        step *= 2
+        png_width, png_height, small = subsample_rgb(rgb, width, height, step)
+        png = encode_png(png_width, png_height, small)
+    return png, png_width, png_height, (zoom if step == 1 else 1 / step)
+
+
 def parse_region(params, screen):
     """Read x/y/width/height query parameters into a validated, clipped region."""
     try:
@@ -290,6 +345,8 @@ def parse_region(params, screen):
         raise ActionError("a region needs whole-number x, y, width and height") from None
     if region["width"] < 1 or region["height"] < 1:
         raise ActionError("region width and height must be at least 1")
+    if region["x"] < 0 or region["y"] < 0:
+        raise ActionError("region x and y must not be negative")
     clipped = clip_region(region, screen)
     if clipped is None:
         raise ActionError("region is outside the screen")
@@ -343,11 +400,25 @@ def plan_window_action(body, windows, screen):
 
 
 class Desktop:
-    def __init__(self, display, launcher):
+    def __init__(self, display, launcher, max_png_bytes=None):
         self.display = display
         self.launcher = launcher
+        self.max_png_bytes = max_png_bytes
         self.lock = asyncio.Lock()
         self.env = dict(os.environ, DISPLAY=display)
+
+    def missing_programs(self):
+        """The control programs not on PATH, each with the package that provides it."""
+        path = self.env.get("PATH")
+        return [(program, package) for program, package in CONTROL_PROGRAMS if not shutil.which(program, path=path)]
+
+    async def release_buttons(self):
+        """Let go of every mouse button, as when a call is cut short mid-drag."""
+        for button in ("1", "2", "3"):
+            try:
+                await self.run(["xdotool", "mouseup", button], 2)
+            except Exception:  # noqa: BLE001 - best effort while ending
+                pass
 
     async def run(self, argv, timeout=COMMAND_TIMEOUT_SEC):
         process = await asyncio.create_subprocess_exec(
@@ -405,8 +476,6 @@ class Desktop:
 
     async def windows(self):
         """Top-level application windows: the window manager's client list, with geometry and focus."""
-        if not shutil.which("wmctrl", path=self.env.get("PATH")):
-            raise RuntimeError("wmctrl is not installed on this desktop; the machine needs to be rebootstrapped")
         windows = parse_window_list((await self.run(["wmctrl", "-lp"])).decode("utf-8", "replace"))
         active = (await self.text(["xdotool", "getactivewindow"])).strip()
         active_id = hex(int(active)) if active.isdigit() else None
@@ -434,6 +503,8 @@ class Desktop:
         screen = (screen_width, screen_height)
         result = {"screenWidth": screen_width, "screenHeight": screen_height}
         crop, scale = None, 1
+        if window_id is not None and region is not None:
+            raise ActionError("pass either window or region, not both")
         if window_id is not None:
             match = next((window for window in await self.windows() if window["id"] == window_id.lower()), None)
             if match is None:
@@ -446,10 +517,13 @@ class Desktop:
             crop = region
             scale = zoom_scale(crop, screen)
         if crop is None:
-            width, height = screen
+            crop = {"x": 0, "y": 0, "width": screen_width, "height": screen_height}
+            whole = True
         else:
-            rgb = scale_rgb(crop_rgb(rgb, screen_width, crop), crop["width"], crop["height"], scale)
-            width, height = crop["width"] * scale, crop["height"] * scale
+            rgb = crop_rgb(rgb, screen_width, crop)
+            whole = False
+        png, width, height, scale = fit_png(rgb, crop["width"], crop["height"], scale, self.max_png_bytes)
+        if not whole or scale != 1:
             result["origin"] = {"x": crop["x"], "y": crop["y"]}
             result["scale"] = scale
         pointer = await self.pointer()
@@ -459,21 +533,21 @@ class Desktop:
             "height": height,
             "cursor": {"x": pointer[0], "y": pointer[1]} if pointer else None,
             "activeWindow": title or None,
-            "png": base64.b64encode(encode_png(width, height, rgb)).decode("ascii"),
+            "png": base64.b64encode(png).decode("ascii"),
         })
         return result
 
     async def act(self, actions, want_screenshot):
         async with self.lock:
             screen = await self.screen_size()
-            steps = plan_actions(actions, screen)
+            steps = plan_actions(actions, screen, can_launch=self.launcher is not None)
             completed = 0
             error = None
             for group in steps:
                 try:
                     for kind, value in group:
                         if kind == "xdotool":
-                            await self.run(["xdotool", *value])
+                            await self.run(["xdotool", *value], command_timeout(value))
                         elif kind == "move":
                             await self.move_pointer(*value)
                         elif kind == "sleep":
@@ -498,7 +572,7 @@ class Desktop:
 
 def http_response(status, payload):
     body = json.dumps(payload).encode("utf-8")
-    reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed", 413: "Payload Too Large", 500: "Internal Server Error", 502: "Bad Gateway"}.get(status, "OK")
+    reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 424: "Failed Dependency", 405: "Method Not Allowed", 413: "Payload Too Large", 500: "Internal Server Error", 502: "Bad Gateway"}.get(status, "OK")
     head = (
         f"HTTP/1.1 {status} {reason}\r\n"
         "Content-Type: application/json\r\n"
@@ -559,41 +633,76 @@ async def execution_action(reader, headers, operation):
         await asyncio.gather(task, disconnected, return_exceptions=True)
 
 
+async def dispatch(desktop, method, route, params, body, guard=None):
+    """Answer one desktop request: (status, payload). Shared by HTTP and --once.
+
+    params is parse_qs-shaped ({name: [value]}); body is the decoded JSON object for
+    POST routes. guard wraps the input-producing operations (HTTP cancels them when
+    the private client disconnects)."""
+    guard = guard or (lambda operation: operation)
+    try:
+        if route == "health" and method == "GET":
+            return 200, {"ok": True}
+        if route not in ("screenshot", "act", "windows"):
+            return 404, {"error": "not found"}
+        if (route, method) not in (("screenshot", "GET"), ("act", "POST"), ("windows", "GET"), ("windows", "POST")):
+            return 405, {"error": "method not allowed"}
+        check = getattr(desktop, "missing_programs", None)
+        missing = check() if check is not None else []
+        if missing:
+            names = ", ".join(program for program, _ in missing)
+            packages = " ".join(sorted({package for _, package in missing}))
+            return 424, {"error": f"The desktop control programs are not installed ({names}). Install the packages: {packages}."}
+        if route == "screenshot":
+            async with desktop.lock:
+                window_id = params.get("window", [None])[0]
+                region = None
+                if any(name in params for name in ("x", "y", "width", "height")):
+                    if window_id is not None:
+                        raise ActionError("pass either window or region, not both")
+                    region = parse_region(params, await desktop.screen_size())
+                return 200, await desktop.screenshot(window_id=window_id, region=region)
+        if route == "act":
+            if not isinstance(body, dict):
+                raise ActionError("a JSON body is required")
+            return 200, await guard(desktop.act(body.get("actions"), body.get("screenshot", True) is not False))
+        if method == "GET":
+            async with desktop.lock:
+                return 200, {"ok": True, "windows": await desktop.windows()}
+        if not isinstance(body, dict):
+            raise ActionError("a JSON body is required")
+        return 200, await guard(desktop.window_action(body))
+    except ActionError as error:
+        return 400, {"error": str(error)}
+    except PayloadTooLarge:
+        return 413, {"error": "request body too large"}
+    except (ValueError, json.JSONDecodeError) as error:
+        return 400, {"error": f"invalid request: {error}"}
+    except asyncio.CancelledError:
+        raise
+    except Exception as error:  # noqa: BLE001 - surface the failure to the agent
+        return 500, {"error": str(error)}
+
+
 async def handle_desktop(desktop, method, path, headers, reader):
     route, _, query = path.partition("?")
     route = route[len(PREFIX):]
     params = urllib.parse.parse_qs(query)
-    try:
-        if route == "health" and method == "GET":
-            return http_response(200, {"ok": True})
-        if route == "screenshot" and method == "GET":
-            async with desktop.lock:
-                window_id = params.get("window", [None])[0]
-                region = None
-                if window_id is None and any(name in params for name in ("x", "y", "width", "height")):
-                    region = parse_region(params, await desktop.screen_size())
-                return http_response(200, await desktop.screenshot(window_id=window_id, region=region))
-        if route == "act" and method == "POST":
+    body = None
+    if method == "POST" and route in ("act", "windows"):
+        try:
             body = await read_json_body(headers, reader)
-            result = await execution_action(reader, headers, desktop.act(body.get("actions"), body.get("screenshot", True) is not False))
-            return http_response(200, result)
-        if route == "windows" and method == "GET":
-            async with desktop.lock:
-                return http_response(200, {"ok": True, "windows": await desktop.windows()})
-        if route == "windows" and method == "POST":
-            body = await read_json_body(headers, reader)
-            return http_response(200, await execution_action(reader, headers, desktop.window_action(body)))
-        if route in ("health", "screenshot", "act", "windows"):
-            return http_response(405, {"error": "method not allowed"})
-        return http_response(404, {"error": "not found"})
-    except ActionError as error:
-        return http_response(400, {"error": str(error)})
-    except PayloadTooLarge:
-        return http_response(413, {"error": "request body too large"})
-    except (ValueError, json.JSONDecodeError) as error:
-        return http_response(400, {"error": f"invalid request: {error}"})
-    except Exception as error:  # noqa: BLE001 - surface the failure to the agent
-        return http_response(500, {"error": str(error)})
+        except ActionError as error:
+            return http_response(400, {"error": str(error)})
+        except PayloadTooLarge:
+            return http_response(413, {"error": "request body too large"})
+        except (ValueError, json.JSONDecodeError) as error:
+            return http_response(400, {"error": f"invalid request: {error}"})
+    status, payload = await dispatch(
+        desktop, method, route, params, body,
+        guard=lambda operation: execution_action(reader, headers, operation),
+    )
+    return http_response(status, payload)
 
 
 async def pipe(reader, writer):
@@ -663,17 +772,63 @@ async def serve(args):
         await server.serve_forever()
 
 
+def once_params(raw):
+    """--once params as parse_qs gives them: {name: [value]}."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ActionError("params must be an object")
+    return {str(name): [str(value)] for name, value in raw.items() if value is not None}
+
+
+async def run_once(args, text, desktop=None):
+    """Answer one request and return (status, payload); (None, None) when ended by SIGTERM."""
+    desktop = desktop or Desktop(args.display, args.launcher, args.max_png_bytes)
+    task = asyncio.current_task()
+    loop = asyncio.get_running_loop()
+    loop.add_signal_handler(signal.SIGTERM, task.cancel)
+    try:
+        try:
+            request = json.loads(text)
+            if not isinstance(request, dict):
+                raise ValueError("request must be a JSON object")
+            params = once_params(request.get("params"))
+        except (ValueError, ActionError) as error:
+            return 400, {"error": f"invalid request: {error}"}
+        return await dispatch(
+            desktop, str(request.get("method", "GET")).upper(), str(request.get("route", "")),
+            params, request.get("body"),
+        )
+    except asyncio.CancelledError:
+        await desktop.release_buttons()
+        return None, None
+    finally:
+        loop.remove_signal_handler(signal.SIGTERM)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--listen-port", type=int, required=True)
+    parser.add_argument("--once", action="store_true", help="answer one request from stdin and exit")
+    parser.add_argument("--listen-port", type=int)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--cdp-port", type=int, default=9222)
     parser.add_argument("--display", default=os.environ.get("DISPLAY", ":1"))
-    parser.add_argument("--launcher", required=True)
+    parser.add_argument("--launcher")
+    parser.add_argument("--max-png-bytes", type=int)
     args = parser.parse_args(argv)
+    if args.once:
+        status, payload = asyncio.run(run_once(args, sys.stdin.read()))
+        if status is None:
+            return 143
+        sys.stdout.write(json.dumps({"status": status, "payload": payload}))
+        sys.stdout.flush()
+        return 0
+    if args.listen_port is None or args.launcher is None:
+        parser.error("--listen-port and --launcher are required without --once")
     print(f"terminay-desktop-control listening on {args.host}:{args.listen_port} (cdp {args.cdp_port}, display {args.display}) at {time.strftime('%Y-%m-%dT%H:%M:%S')}", file=sys.stderr, flush=True)
     asyncio.run(serve(args))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

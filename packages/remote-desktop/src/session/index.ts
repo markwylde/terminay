@@ -22,3 +22,11 @@ export const DESKTOP_SESSION_SCRIPT = 'terminay-desktop-session';
  * `--probe` in place of a program checks that the restriction holds here.
  */
 export const DISPLAY_LAUNCHER_SCRIPT = 'terminay-display-launcher';
+
+/**
+ * The desktop control program both desktops share: screenshots, window
+ * management and input. The bot desktop serves it over HTTP; the server runs
+ * it once per call as `python3 -I <program> --once`, with the request on stdin
+ * (ADR-0215).
+ */
+export const DESKTOP_CONTROL_SCRIPT = 'terminay-desktop-control.py';

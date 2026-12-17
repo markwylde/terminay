@@ -79,6 +79,7 @@ export const DEFAULT_SERVER_SETTINGS: SettingsObject = {
 			appWindows: 'allow',
 			notifications: 'allow',
 			connectedServerTools: 'allow',
+			serverDesktop: 'ask',
 			windowMessages: 'allow',
 		},
 	},

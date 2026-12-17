@@ -455,6 +455,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 			appWindows: 'allow',
 			notifications: 'allow',
 			connectedServerTools: 'allow',
+			serverDesktop: 'ask',
 			windowMessages: 'allow',
 		},
 	},
@@ -1031,6 +1032,17 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 				input: 'select',
 				options: TERMINAY_MCP_PERMISSION_OPTIONS,
 				keywords: ['mcp', 'permission', 'approval', 'ask', 'allow', 'deny', 'agent', 'window', 'app'],
+			}),
+			makeField({
+				key: 'terminayMcp.permissions.serverDesktop',
+				label: 'Server desktop',
+				description:
+					"See and control this server's desktop: screenshots, windows, mouse and keyboard. The desktop is shared, so this reaches every project's windows and any signed-in browser page.",
+				sectionId: 'terminay-mcp',
+				categoryId: 'ai',
+				input: 'select',
+				options: TERMINAY_MCP_PERMISSION_OPTIONS,
+				keywords: ['mcp', 'permission', 'approval', 'ask', 'allow', 'deny', 'agent', 'desktop', 'screenshot', 'mouse', 'keyboard'],
 			}),
 			makeField({
 				key: 'terminayMcp.permissions.windowMessages',
@@ -2727,6 +2739,7 @@ function normalizeTerminayMcpPermissions(value: unknown): TerminayMcpPermissions
 		appWindows: policy('appWindows'),
 		notifications: policy('notifications'),
 		connectedServerTools: policy('connectedServerTools'),
+		serverDesktop: policy('serverDesktop'),
 		windowMessages: policy('windowMessages'),
 	};
 }

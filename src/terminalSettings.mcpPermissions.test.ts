@@ -19,6 +19,7 @@ test('MCP permissions default to frictionless terminals and asking before managi
 		appWindows: 'allow',
 		notifications: 'allow',
 		connectedServerTools: 'allow',
+		serverDesktop: 'ask',
 		windowMessages: 'allow',
 	});
 	// A stored setting from before permissions existed gains the defaults.
@@ -40,12 +41,13 @@ test('MCP permissions default to frictionless terminals and asking before managi
 		appWindows: 'ask',
 		notifications: 'deny',
 		connectedServerTools: 'allow',
+		serverDesktop: 'ask',
 		windowMessages: 'deny',
 	});
 });
 
 // @covers mcp-permissions: MCP permission policy settings
-test('Settings > AI > Terminay MCP lists the eleven permission groups and Window messages with three choices each', () => {
+test('Settings > AI > Terminay MCP lists the twelve permission groups and Window messages with three choices each', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
 	const rows = section.fields
@@ -64,25 +66,27 @@ test('Settings > AI > Terminay MCP lists the eleven permission groups and Window
 		['App windows', 'select', choices],
 		['Notifications', 'select', choices],
 		['Connected server tools', 'select', choices],
+		['Server desktop', 'select', choices],
 		['Window messages', 'select', choices],
 	]);
 });
 
 // @covers mcp-permissions: MCP permission policy settings
-test('the eleven groups default to Always allow except the three that change automations, settings, and workflow templates', () => {
+test('the twelve groups default to Always allow except the three that change automations, settings, and workflow templates, and the server desktop', () => {
 	const section = terminalSettingsSections.find((candidate) => candidate.id === 'terminay-mcp');
 	assert.ok(section);
 	const permissions = defaultTerminalSettings.terminayMcp.permissions as Record<string, string>;
 	const defaults = section.fields
 		.filter((field) => field.key.startsWith('terminayMcp.permissions.') && field.key !== 'terminayMcp.permissions.windowMessages')
 		.map((field) => [field.label, permissions[field.key.slice('terminayMcp.permissions.'.length)]]);
-	assert.equal(defaults.length, 11);
+	assert.equal(defaults.length, 12);
 	assert.deepEqual(
 		defaults.filter(([, policy]) => policy !== 'allow'),
 		[
 			['Full automation management', 'ask'],
 			['Change settings', 'ask'],
 			['Workflow templates', 'ask'],
+			['Server desktop', 'ask'],
 		],
 	);
 });

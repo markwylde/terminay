@@ -10,6 +10,9 @@ import type {
  * The Terminay MCP operations a bot execution's call is recorded for in its
  * chat (ADR-0134). An explicit list: a new operation records nothing until it
  * is added here with its wording.
+ *
+ * The server desktop tools are deliberately absent: a bot execution is refused
+ * them before they run (ADR-0215), so there is nothing to record.
  */
 export const BOT_ACTION_OPERATIONS: ReadonlySet<string> = new Set([
 	'open_terminal',
