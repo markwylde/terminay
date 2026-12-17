@@ -8,13 +8,17 @@ import { isHolderSessionId } from '../sessionHolder/paths.js';
  * Under systemd with `Delegate=` and `DelegateSubgroup=server`, the service's
  * cgroup v2 subtree belongs to the service user, and the server lays it out:
  *
- *   <service>/server                   the server                 weight 1000
- *   <service>/holders                  session holders            weight 1000
- *   <service>/adopted                  strays found at start      removed once empty
+ *   <service>/server                   the server                 weight 1000, memory.low
+ *   <service>/holders                  session holders            weight 1000, memory.low
+ *   <service>/adopted                  found in <service> at start   removed once empty
  *   <service>/workload                 everything else            weight 100, memory.high
  *   <service>/workload/sessions/<id>   one terminal's processes
+ *   <service>/workload/strays          found in holders/ at start    removed once empty
  *   <service>/workload/extensions      extension hosts
  *   <service>/workload/desktop         the server-desktop holder
+ *
+ * The kernel honours `memory.low` against the rest of the host only when every
+ * group above grants some too. The installer does that (ADR-0218).
  *
  * Independently of that, a server protected from the out-of-memory killer
  * hands no protection on: everything but its session holders runs at 0.
@@ -31,6 +35,7 @@ export const SERVICE_CGROUP_LEAVES = Object.freeze({
 	sessions: 'sessions',
 	extensions: 'extensions',
 	desktop: 'desktop',
+	strays: 'strays',
 });
 
 export type WorkloadGroupName = 'extensions' | 'desktop';
@@ -39,7 +44,16 @@ export const SESSIONS_MEMORY_HIGH_ENV = 'TERMINAY_SESSIONS_MEMORY_HIGH';
 export const CORE_CPU_WEIGHT = 1000;
 export const WORKLOAD_CPU_WEIGHT = 100;
 export const DEFAULT_WORKLOAD_MEMORY_HIGH_PERCENT = 80;
+/** IO weight of the server and holders; the workload keeps the kernel's 100. */
+export const CORE_IO_WEIGHT = 1000;
+/** Protected memory: a share of what is available, up to a cap (ADR-0218). */
+const SERVER_MEMORY_LOW = { percent: 10, max: 1024 ** 3 } as const;
+const HOLDERS_MEMORY_LOW = { percent: 5, max: 512 * 1024 ** 2 } as const;
 const CONTROLLERS = ['cpu', 'memory', 'pids'] as const;
+/** blk-iocost's weight and BFQ's. A kernel can have both; each serves its own disks. */
+const IO_WEIGHT_FILES = ['io.weight', 'io.bfq.weight'] as const;
+/** The file every release starts a session holder from, as `node <entry>`. */
+const SESSION_HOLDER_ENTRY = 'sessionHolderEntry.js';
 const ADOPTION_PASSES = 5;
 const SWEEP_MIN_AGE_MS = 60_000;
 /** Names the kernel uses for control files: never a session's group. */
@@ -336,6 +350,7 @@ export interface ServiceCgroupLayout {
 	readonly sessions: string;
 	readonly extensions: string;
 	readonly desktop: string;
+	readonly strays: string;
 }
 
 export function layoutOf(root: string): ServiceCgroupLayout {
@@ -349,6 +364,7 @@ export function layoutOf(root: string): ServiceCgroupLayout {
 		sessions: join(workload, SERVICE_CGROUP_LEAVES.sessions),
 		extensions: join(workload, SERVICE_CGROUP_LEAVES.extensions),
 		desktop: join(workload, SERVICE_CGROUP_LEAVES.desktop),
+		strays: join(workload, SERVICE_CGROUP_LEAVES.strays),
 	};
 }
 
@@ -364,9 +380,13 @@ export interface PreparedServiceCgroups {
 	readonly adopted: readonly number[];
 	/** PIDs still in the service group itself, which keep controllers off. */
 	readonly unmovable: readonly number[];
+	/** PIDs moved from `holders/` into `workload/strays/`. */
+	readonly strays: readonly number[];
 	/** Controllers enabled for the workload. */
 	readonly controllers: readonly string[];
 	readonly sessionsMemoryHigh: number | 'max';
+	/** Whether the server's memory is protected against the rest of the host. */
+	readonly memoryProtected: boolean;
 	/** Writes that did not take. Each is logged; none stops the server. */
 	readonly failures: readonly ServiceCgroupFailure[];
 }
@@ -419,6 +439,64 @@ function offered(host: ServiceCgroupHost, group: string): Set<string> {
 		);
 	} catch {
 		return new Set();
+	}
+}
+
+/** Whether every group from `group` up to, not including, the mount grants protection. */
+export function memoryProtectionGranted(
+	host: ServiceCgroupHost,
+	group: string,
+): boolean {
+	const grants = (current: string) =>
+		['memory.low', 'memory.min'].some((file) => {
+			try {
+				const value = host.fs.readFile(join(current, file)).trim();
+				return value !== '' && value !== '0';
+			} catch {
+				return false;
+			}
+		});
+	for (
+		let current = group;
+		current.startsWith(host.mount) && current !== host.mount;
+		current = dirname(current)
+	)
+		if (!grants(current)) return false;
+	return true;
+}
+
+/**
+ * Whether a process in `holders/` does not belong there: positively something
+ * other than `node <...>/sessionHolderEntry.js`. One that cannot be read is
+ * not called a stray, because a holder moved by mistake would be drained.
+ */
+function isStray(host: ServiceCgroupHost, pid: number): boolean {
+	let argv: string[];
+	try {
+		argv = host.fs
+			.readFile(join(host.proc, String(pid), 'cmdline'))
+			.replace(/\0$/u, '')
+			.split('\0');
+	} catch {
+		return false;
+	}
+	const [runtime = '', entry = ''] = argv;
+	if (runtime === '') return false;
+	return !(
+		argv.length === 2 &&
+		basename(runtime).startsWith('node') &&
+		basename(entry) === SESSION_HOLDER_ENTRY
+	);
+}
+
+/** Take back a protection from the out-of-memory killer that `pid` inherited. */
+function dropInheritedProtection(host: ServiceCgroupHost, pid: number): void {
+	try {
+		const score = host.fs.readFile(join(host.proc, String(pid), 'oom_score_adj'));
+		// A raised score is the process's own choice, as browsers make for tabs.
+		if (Number(score) < 0) resetOomScore(pid, host);
+	} catch {
+		// It has ended.
 	}
 }
 
@@ -481,22 +559,28 @@ export function prepareServiceCgroups(
 	// own, so anything still in the service group moves down first. A shell
 	// may fork while it is moved, so a few passes are made. Moving a process
 	// does not signal it.
-	const adopted: number[] = [];
-	let strays = pidsIn(host, layout.root);
-	for (let pass = 0; pass < ADOPTION_PASSES && strays.length > 0; pass += 1) {
-		if (pass === 0) attempt(layout.adopted, () => host.fs.mkdir(layout.adopted));
-		for (const pid of strays) {
-			try {
-				host.fs.writeFile(join(layout.adopted, 'cgroup.procs'), String(pid));
-				adopted.push(pid);
-			} catch (error) {
-				if (pass === ADOPTION_PASSES - 1)
-					failures.push(failureOf(join(layout.adopted, 'cgroup.procs'), error));
+	const moveAll = (find: () => number[], target: string) => {
+		const moved: number[] = [];
+		let left = find();
+		for (let pass = 0; pass < ADOPTION_PASSES && left.length > 0; pass += 1) {
+			if (pass === 0) attempt(target, () => host.fs.mkdir(target));
+			for (const pid of left) {
+				try {
+					host.fs.writeFile(join(target, 'cgroup.procs'), String(pid));
+					moved.push(pid);
+				} catch (error) {
+					if (pass === ADOPTION_PASSES - 1)
+						failures.push(failureOf(join(target, 'cgroup.procs'), error));
+				}
 			}
+			left = find();
 		}
-		strays = pidsIn(host, layout.root);
-	}
-	const unmovable = strays;
+		return { moved, left };
+	};
+	const { moved: adopted, left: unmovable } = moveAll(
+		() => pidsIn(host, layout.root),
+		layout.adopted,
+	);
 
 	for (const group of [layout.holders, layout.workload])
 		attempt(group, () => host.fs.mkdir(group));
@@ -523,6 +607,10 @@ export function prepareServiceCgroups(
 		return enabled;
 	};
 	const controllers = enable(layout.root);
+	// Optional, and only for the direct children: without it nothing is amiss.
+	const io =
+		offered(host, layout.root).has('io') &&
+		enable(layout.root, ['io']).length > 0;
 	for (const group of [layout.sessions, layout.extensions, layout.desktop])
 		attempt(group, () => host.fs.mkdir(group));
 	const workloadControllers =
@@ -535,10 +623,32 @@ export function prepareServiceCgroups(
 		write(layout.holders, 'cpu.weight', String(CORE_CPU_WEIGHT));
 		write(layout.workload, 'cpu.weight', String(WORKLOAD_CPU_WEIGHT));
 	}
-	if (controllers.includes('memory'))
+	let memoryLowSet = false;
+	if (controllers.includes('memory')) {
 		write(layout.workload, 'memory.high', String(sessionsMemoryHigh));
+		if (known.length > 0) {
+			const low = ({ percent, max }: { percent: number; max: number }) =>
+				String(Math.min(max, Math.floor((Math.min(...known) * percent) / 100)));
+			memoryLowSet = write(layout.server, 'memory.low', low(SERVER_MEMORY_LOW));
+			write(layout.holders, 'memory.low', low(HOLDERS_MEMORY_LOW));
+		}
+	}
+	if (io)
+		for (const group of [layout.server, layout.holders])
+			for (const file of IO_WEIGHT_FILES)
+				if (host.fs.exists(join(group, file)))
+					write(group, file, String(CORE_IO_WEIGHT));
+
+	// Only session holders belong in holders/. Anything else there would run at
+	// their priority, outside the workload's throttle, for as long as it lives.
+	const { moved: strays } = moveAll(
+		() => pidsIn(host, layout.holders).filter((pid) => isStray(host, pid)),
+		layout.strays,
+	);
+	for (const pid of strays) dropInheritedProtection(host, pid);
 
 	removeIfEmpty(host, layout.adopted);
+	removeIfEmpty(host, layout.strays);
 	sessionPlacement({ sessionsGroup: layout.sessions, resetScore: false }, host).sweep(
 		new Set(),
 		options.now,
@@ -547,8 +657,11 @@ export function prepareServiceCgroups(
 		layout,
 		adopted,
 		unmovable,
+		strays,
 		controllers,
 		sessionsMemoryHigh,
+		memoryProtected:
+			memoryLowSet && memoryProtectionGranted(host, layout.root),
 		failures,
 	};
 }

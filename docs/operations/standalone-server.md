@@ -1025,6 +1025,7 @@ runaway test suite cannot take every terminal down with it.
   | `workload/sessions/<id>/` | one terminal's processes | below `workload/` |
   | `workload/extensions/` | extension hosts | below `workload/` |
   | `workload/desktop/` | the server desktop | below `workload/` |
+  | `workload/strays/` | anything but a session holder found in `holders/` at start, until it exits | below `workload/` |
   | `workload/` | all of the above | 100, with `memory.high` |
   | `adopted/` | processes found in the top-level group at start, until they exit | — |
 
@@ -1036,9 +1037,26 @@ runaway test suite cannot take every terminal down with it.
 - `CPUWeight=1000`: under contention the unit gets a larger share than an
   ordinary service or container. Inside it, the server and holders outweigh
   the workload ten to one; the workload still uses every CPU they leave idle.
+- **Protected memory** (system units): the server sets `memory.low` on `server/`
+  (10% of memory, at most 1 GiB) and `holders/` (5%, at most 512 MiB), so the
+  kernel reclaims other memory first and the server does not wait for its own
+  pages to come back from disk. The kernel honours this only when every group
+  above grants some too, so Terminay also writes two drop-ins under
+  `/etc/systemd/system`: `terminay-server.service.d/00-terminay.conf` and
+  `system.slice.d/00-terminay.conf`. Each sets `MemoryLow=` to 15% of memory, at
+  most 1.5 GiB. It is a preference, not a reservation: nothing is killed for it.
+- **Disk priority** (system units): the same service drop-in sets
+  `IOWeight=1000` and delegates `io`, and the server weights itself and its
+  holders ten to one over the workload. The kernel honours IO weights only with
+  the `bfq` scheduler or a configured `blk-iocost`. With `none` or
+  `mq-deadline`, common on virtual machines, they change nothing
+  (`cat /sys/block/*/queue/scheduler`).
 
 `terminay daemon install` writes these directives and `terminay daemon upgrade`
-adds any that are missing, keeping values you set. A server whose unit lacks
+adds any that are missing, keeping values you set. The drop-ins are written by
+both and removed by `terminay daemon uninstall`. To change one of their values,
+set it in your own drop-in, such as the `override.conf` that `systemctl edit`
+makes, which sorts after ours. A server whose unit lacks
 `OOMPolicy=continue` or delegation asks the upgrade helper to repair it, once
 per boot. On systemd before 254, which ignores `DelegateSubgroup=`, and in a
 container, the server runs without the layout and logs why; the policy and the
@@ -1052,7 +1070,14 @@ journalctl -u terminay-server.service | grep 'resource isolation'
 G=/sys/fs/cgroup/system.slice/terminay-server.service
 cat $G/server/cpu.weight $G/workload/cpu.weight $G/workload/memory.high
 cat /proc/$(systemctl show -p MainPID --value terminay-server.service)/oom_score_adj
+cat $G/../memory.low $G/memory.low $G/server/memory.low   # none may be 0
 ```
+
+The `resource isolation` line names `"memoryProtection":"granted"` when every
+level grants it. `not granted` on a system install means the drop-ins are
+missing or overridden: run `sudo terminay daemon upgrade`, then
+`sudo systemctl restart terminay-server`. `strays` counts the processes moved out of
+`holders/` at that start.
 
 The host matters too:
 

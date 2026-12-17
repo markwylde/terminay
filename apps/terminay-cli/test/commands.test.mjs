@@ -10,7 +10,7 @@ import {
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { invokingUser } from '../dist/account.js';
@@ -2579,6 +2579,50 @@ test('a root upgrade loads the profile even with nothing to do, and runs the new
 			assert.equal(again.upToDate, true);
 			assert.equal(loads(appArmor).length, 3, 'nothing to do still loads');
 			assert.equal(hostSetups.length, 1, 'no switch, no release host setup');
+		},
+	);
+});
+
+// @covers daemon-cli: System install grants the server memory and disk priority
+// @covers daemon-cli: Uninstall removes the resource grants
+test('a system install, upgrade and uninstall write, keep and remove the resource grants', async () => {
+	await withSystemInstall(
+		async ({ layout, fake, lines, context, upgradeDependencies }) => {
+			const grants = [
+				`${layout.unitPath}.d/00-terminay.conf`,
+				join(dirname(layout.unitPath), 'system.slice.d/00-terminay.conf'),
+			];
+			const written = async () =>
+				Promise.all(
+					grants.map((path) => readFile(path, 'utf8').catch(() => undefined)),
+				);
+			const installed = await written();
+			for (const text of installed) assert.match(text, /^MemoryLow=\d+$/mu);
+			const calls = fake.invocations();
+			assert.ok(
+				calls.indexOf('systemctl daemon-reload') <
+					calls.findIndex((call) => /enable --now terminay-server/u.test(call)),
+				'systemd has read them before the service starts',
+			);
+
+			// An install from before the grants gains them, whatever is newer.
+			await rm(grants[0]);
+			await runUpgrade(undefined, OPTIONS, await context(), {
+				...upgradeDependencies,
+				uid: 1000,
+			}).catch(() => undefined);
+			assert.equal((await written())[0], undefined, 'not without root');
+			await runUpgrade(undefined, OPTIONS, await context(), upgradeDependencies);
+			assert.deepEqual(await written(), installed);
+			assert.ok(lines.some((line) => /Reserved memory/u.test(line)));
+
+			await runUninstall(
+				{ ...OPTIONS, purge: false, yes: true },
+				await context(),
+				undefined,
+				fakeAppArmorHost(),
+			);
+			assert.deepEqual(await written(), [undefined, undefined]);
 		},
 	);
 });
