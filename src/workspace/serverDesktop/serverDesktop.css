@@ -32,6 +32,13 @@
 	box-sizing: border-box;
 }
 
+/* With the Keyboard button a phone's bar is full: it sits closer, and wraps
+   rather than leave the screen when text is enlarged. */
+.server-desktop__bar--typing {
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
 .server-desktop__grow {
 	flex: 1;
 }
@@ -105,7 +112,7 @@
 	color: #8fd5a6;
 }
 
-.server-desktop button,
+.server-desktop button:where(:not(.tds-button)),
 .server-desktop__state button {
 	display: inline-flex;
 	flex: none;
@@ -122,18 +129,18 @@
 	cursor: pointer;
 }
 
-.server-desktop button:hover:not(:disabled),
+.server-desktop button:where(:not(.tds-button)):hover:not(:disabled),
 .server-desktop__state button:hover:not(:disabled) {
 	background: rgba(255, 255, 255, 0.1);
 }
 
-.server-desktop button:disabled,
+.server-desktop button:where(:not(.tds-button)):disabled,
 .server-desktop__state button:disabled {
 	opacity: 0.5;
 	cursor: default;
 }
 
-.server-desktop button:focus-visible,
+.server-desktop button:where(:not(.tds-button)):focus-visible,
 .server-desktop__state button:focus-visible {
 	outline: 2px solid #5b9dff;
 	outline-offset: 1px;
@@ -301,6 +308,24 @@
 	padding: 0;
 	border: 0;
 	opacity: 0;
+	resize: none;
+	pointer-events: none;
+	caret-color: transparent;
+}
+
+/* The field a touch device's keyboard edits; see softKeyboard.ts. Its text is
+   16px so that iOS does not zoom in on it. */
+.server-desktop-vnc__keyboard {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	border: 0;
+	opacity: 0;
+	font-size: 16px;
+	white-space: pre;
 	resize: none;
 	pointer-events: none;
 	caret-color: transparent;
@@ -520,7 +545,7 @@
 }
 
 @media (max-width: 640px) {
-	.server-desktop button,
+	.server-desktop button:where(:not(.tds-button)),
 	.server-desktop__state button {
 		min-height: 40px;
 	}

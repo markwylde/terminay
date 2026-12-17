@@ -430,6 +430,12 @@ export function ServerDesktopTabView({
 			{back}
 			<ServerDesktopBar
 				{...barProps(hub, menu)}
+				{...(holdsViewer && hub.keyboard !== 'unavailable'
+					? {
+							keyboardRaised: hub.keyboard === 'raised',
+							onToggleKeyboard: hub.toggleKeyboard,
+						}
+					: {})}
 				moveTargets={targets}
 				onMove={(target) => {
 					menu.setOpen(false);

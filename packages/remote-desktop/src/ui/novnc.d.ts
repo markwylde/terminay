@@ -14,7 +14,7 @@ declare module '@novnc/novnc' {
 		showDotCursor: boolean;
 		background: string;
 		disconnect(): void;
-		focus(): void;
+		focus(options?: FocusOptions): void;
 		/** Sends `text` to the server's clipboard (ExtendedClipboard when offered). */
 		clipboardPasteFrom(text: string): void;
 		/** Presses and releases, or with `down` only presses or releases. */

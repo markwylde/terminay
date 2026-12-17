@@ -8,14 +8,18 @@
  */
 
 import RFB from '@novnc/novnc';
-import { useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { RfbStreamChannel } from '../client/rfbChannel.js';
 import { attachDesktopClipboard } from './desktopClipboard.js';
 import {
 	attachDesktopClipboardSharing,
 	type DesktopClipboardSharing,
 } from './desktopClipboardSharing.js';
-
+import {
+	attachSoftKeyboard,
+	type SoftKeyboard,
+	type SoftKeyboardState,
+} from './softKeyboard.js';
 import {
 	type RemoteDesktopMode,
 	type RemoteDesktopStream,
@@ -48,6 +52,15 @@ export interface RemoteDesktopClassNames {
 	readonly pasteCatcher: string;
 }
 
+/** Typing with a touch device's own keyboard, for an owner that offers it. */
+export interface RemoteDesktopKeyboard {
+	/** The hidden text field the device's keyboard edits. */
+	readonly className: string;
+	/** Filled with the keyboard of the desktop on screen. */
+	readonly control: RefObject<SoftKeyboard | null>;
+	readonly onState: (state: SoftKeyboardState) => void;
+}
+
 let generation = 0;
 
 export function RemoteDesktopCanvas({
@@ -61,6 +74,7 @@ export function RemoteDesktopCanvas({
 	describeFailure,
 	rootAttributes,
 	resize = false,
+	keyboard,
 	onState,
 	onPasteTooLarge,
 	onSharing,
@@ -86,6 +100,9 @@ export function RemoteDesktopCanvas({
 	/** Ask the desktop to take the size of this element while this client
 	 * controls it. A viewer, and a desktop that refuses, is scaled to fit. */
 	resize?: boolean;
+	/** Offer the device's on-screen keyboard while this client controls the
+	 * desktop. Left out, there is none. */
+	keyboard?: RemoteDesktopKeyboard;
 	onState?: (state: RemoteDesktopState, error?: string) => void;
 	onPasteTooLarge?: () => void;
 	onSharing?: (state: RemoteDesktopSharingState) => void;
@@ -105,6 +122,8 @@ export function RemoteDesktopCanvas({
 	tooLarge.current = onPasteTooLarge;
 	const sharingReport = useRef(onSharing);
 	sharingReport.current = onSharing;
+	const keyboardHost = useRef(keyboard);
+	keyboardHost.current = keyboard;
 	const resizes = useRef(resize);
 	resizes.current = resize;
 	// The thumbnail is always view-only. Otherwise each mode is its own
@@ -131,6 +150,11 @@ export function RemoteDesktopCanvas({
 			layer.shown = true;
 			el.style.visibility = 'visible';
 			for (const old of others()) retire(layers.current, old);
+			const typing = keyboardHost.current;
+			if (layer.keyboard !== undefined && typing !== undefined) {
+				typing.control.current = layer.keyboard;
+				layer.keyboard.offer();
+			}
 			report.current?.('open');
 		};
 		if (layers.current.length === 1) report.current?.('connecting');
@@ -195,6 +219,14 @@ export function RemoteDesktopCanvas({
 					catcher.autocomplete = 'off';
 					catcher.spellcheck = false;
 					el.appendChild(catcher);
+					if (keyboardHost.current !== undefined)
+						layer.keyboard = attachSoftKeyboard(el, rfb, {
+							className: keyboardHost.current.className,
+							onState: (next) => keyboardHost.current?.onState(next),
+							dismissalKeepsFocus: !/mac|iphone|ipad|ipod/i.test(
+								navigator.platform,
+							),
+						});
 					layer.detachClipboard = attachDesktopClipboard(el, rfb, {
 						sharingOwnsClipboard: () =>
 							sharing !== undefined && sharingState !== 'unavailable',
@@ -207,11 +239,18 @@ export function RemoteDesktopCanvas({
 						onPasteTooLarge: () => tooLarge.current?.(),
 						pasteRoot: document,
 						readHostText: clipboardHost.current.readText(),
+						typingInField: () => layer.keyboard?.raised() === true,
+						onPaste: () => layer.keyboard?.startAgain(),
 						catcher: {
-							focus: () => catcher.focus({ preventScroll: true }),
+							focus: () => {
+								// The on-screen keyboard stays up through a paste.
+								layer.keyboard?.lend();
+								catcher.focus({ preventScroll: true });
+							},
 							restore: () => {
 								catcher.value = '';
-								if (document.activeElement === catcher) rfb.focus();
+								const here = document.activeElement === catcher;
+								if (!layer.keyboard?.endLoan(here) && here) rfb.focus();
 							},
 						},
 					});
@@ -220,6 +259,7 @@ export function RemoteDesktopCanvas({
 				rfb.addEventListener('connect', () => setTimeout(show, 150));
 				rfb.addEventListener('disconnect', () => {
 					if (layer.retired) return;
+					detachKeyboard(layer, keyboardHost.current);
 					retire(layers.current, layer);
 					if (layers.current.length === 0) report.current?.('closed');
 				});
@@ -236,6 +276,7 @@ export function RemoteDesktopCanvas({
 			// until its replacement connects, or until the canvas unmounts.
 			layer.detachSharing?.();
 			layer.detachClipboard?.();
+			detachKeyboard(layer, keyboardHost.current);
 			if (!layer.shown) retire(layers.current, layer);
 		};
 	}, [streamKey, streamMode, thumbnail, attempt]);
@@ -274,8 +315,19 @@ type DesktopLayer = {
 	channel?: RfbStreamChannel;
 	detachClipboard?: () => void;
 	detachSharing?: () => void;
+	keyboard?: SoftKeyboard;
 	sharing?: ReturnType<typeof attachDesktopClipboardSharing>;
 };
+
+/** Lower a layer's keyboard for good, and let go of it. */
+function detachKeyboard(
+	layer: DesktopLayer,
+	owner: RemoteDesktopKeyboard | undefined,
+): void {
+	layer.keyboard?.detach();
+	if (owner !== undefined && owner.control.current === layer.keyboard)
+		owner.control.current = null;
+}
 
 function retire(list: DesktopLayer[], layer: DesktopLayer): void {
 	if (layer.retired) return;
@@ -284,6 +336,7 @@ function retire(list: DesktopLayer[], layer: DesktopLayer): void {
 	if (at >= 0) list.splice(at, 1);
 	layer.detachClipboard?.();
 	layer.detachSharing?.();
+	layer.keyboard?.detach();
 	try {
 		layer.rfb?.disconnect();
 	} catch {

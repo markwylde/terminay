@@ -185,6 +185,13 @@ export type DesktopClipboardEnvironment = Readonly<{
 	 * would otherwise take the event. `restore` returns focus to the desktop.
 	 */
 	catcher: Readonly<{ focus: () => void; restore: () => void }>;
+	/**
+	 * Whether keys go to the text field of the on-screen keyboard. Modifiers
+	 * pressed there never reach the bot, so a paste must not hold them in it.
+	 */
+	typingInField?: () => boolean;
+	/** A paste was sent. */
+	onPaste?: () => void;
 	/** Bounds how long focus waits on the catcher for a paste that never comes. */
 	setTimer?: (callback: () => void, ms: number) => () => void;
 	/**
@@ -242,8 +249,10 @@ export function attachDesktopClipboard(
 		rfb.clipboardPasteFrom(text);
 		// The modifiers held now, not at keydown: one released meanwhile has
 		// already been released in the bot.
-		for (const step of pasteChordKeys(chord, held, env.isMac))
+		const pressed = env.typingInField?.() ? [] : held;
+		for (const step of pasteChordKeys(chord, pressed, env.isMac))
 			rfb.sendKey(step.keysym, step.code, step.down);
+		env.onPaste?.();
 	};
 	const keydown = (event: Event) => {
 		const e = event as KeyLike;
