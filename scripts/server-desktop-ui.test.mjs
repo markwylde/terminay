@@ -292,3 +292,28 @@ test('a controlling bar says how the clipboard is shared', () => {
 	// A viewer shares nothing, so says nothing.
 	assert.doesNotMatch(html(React.createElement(ServerDesktopBar, bar({ mode: 'view-only', sharing: 'active' }))), /data-server-desktop-sharing/);
 });
+
+test('Keyboard sits after the control button and before the clipboard and the menu, pressed while raised', () => {
+	let toggles = 0;
+	const typing = { sharing: 'active', onToggleKeyboard: () => toggles++ };
+	const markup = html(React.createElement(ServerDesktopBar, bar(typing)));
+	const order = ['data-server-desktop-action="release-control"', 'data-server-desktop-action="keyboard"', 'data-server-desktop-sharing="active"', 'data-server-desktop-menu-button="true"'];
+	const places = order.map((part) => markup.indexOf(part));
+	assert.ok(places.every((place) => place >= 0));
+	assert.deepEqual(places, [...places].sort((a, b) => a - b));
+	assert.match(markup, /aria-pressed="false"[^>]*>(?:(?!<\/button>).)*<svg(?:(?!<\/button>).)*Keyboard<\/button>/);
+	assert.match(html(React.createElement(ServerDesktopBar, bar({ ...typing, keyboardRaised: true }))), /aria-pressed="true"[^>]*>(?:(?!<\/button>).)*Keyboard<\/button>/);
+	const [button] = action(ServerDesktopBar(bar(typing)), 'keyboard');
+	button.props.onClick({});
+	assert.equal(toggles, 1);
+	// Pressing it must leave focus on the field the keyboard edits.
+	let prevented = false;
+	button.props.onMouseDown({ preventDefault: () => (prevented = true) });
+	assert.equal(prevented, true);
+});
+
+test('there is no Keyboard where none is offered, while only viewing, or in the dropdown', () => {
+	const offered = { onToggleKeyboard: noop };
+	for (const props of [bar(), bar({ ...offered, mode: 'view-only' }), bar({ ...offered, compact: true })])
+		assert.doesNotMatch(html(React.createElement(ServerDesktopBar, props)), /Keyboard/);
+});

@@ -29,6 +29,8 @@ import {
 	type RemoteDesktopClassNames,
 	type RemoteDesktopSharingState,
 	type RemoteDesktopStream,
+	type SoftKeyboard,
+	type SoftKeyboardState,
 } from '@terminay/remote-desktop/ui';
 import {
 	createContext,
@@ -53,6 +55,21 @@ const classNames: RemoteDesktopClassNames = {
 	layer: 'server-desktop-vnc__layer',
 	pasteCatcher: 'server-desktop-vnc__paste-catcher',
 };
+
+const TOUCH_POINTER = '(pointer: coarse)';
+
+/** Whether the primary pointer is touch, followed: a tablet can gain a mouse. */
+function useTouchPointer(): boolean {
+	const [touch, setTouch] = useState(() => matchMedia(TOUCH_POINTER).matches);
+	useEffect(() => {
+		const query = matchMedia(TOUCH_POINTER);
+		const follow = () => setTouch(query.matches);
+		follow();
+		query.addEventListener('change', follow);
+		return () => query.removeEventListener('change', follow);
+	}, []);
+	return touch;
+}
 
 export function failureText(error: unknown): string {
 	const refusal = serverDesktopRefusal(error);
@@ -206,6 +223,11 @@ export type ServerDesktopHubValue = Readonly<{
 	failure: string | undefined;
 	notice: string | undefined;
 	sharing: RemoteDesktopSharingState;
+	/** The device's own keyboard; unavailable unless this is a touch device
+	 * and this window controls a connected desktop. */
+	keyboard: SoftKeyboardState;
+	/** Raise or lower it. Call from the user's own tap. */
+	toggleKeyboard: () => void;
 	confirmingTurnOff: Readonly<{ windows?: number }> | undefined;
 	/** The place that holds the viewer, if a tab does. */
 	primaryId: string | undefined;
@@ -403,6 +425,20 @@ export function ServerDesktopHubProvider({
 		return () => clearTimeout(clear);
 	}, [notice]);
 
+	// --- The device's keyboard --------------------------------------------
+	const touch = useTouchPointer();
+	const [keyboardState, setKeyboardState] =
+		useState<SoftKeyboardState>('unavailable');
+	const keyboard = touch ? keyboardState : 'unavailable';
+	const keyboardControl = useRef<SoftKeyboard | null>(null);
+	const toggleKeyboard = useCallback(() => {
+		if (keyboardState === 'raised') keyboardControl.current?.lower(true);
+		else keyboardControl.current?.raise();
+	}, [keyboardState]);
+	// It belongs to the tab it was raised in, and to touch: a change of either
+	// lowers it.
+	useEffect(() => () => keyboardControl.current?.lower(), [primaryId, touch]);
+
 	const { run } = desktop;
 	const turnOff = useCallback(
 		(confirmed: boolean) => {
@@ -454,6 +490,8 @@ export function ServerDesktopHubProvider({
 						failure,
 						notice,
 						sharing,
+						keyboard,
+						toggleKeyboard,
 						confirmingTurnOff: confirming,
 						primaryId,
 						setup: () => void desktop.run(() => client.setup()),
@@ -482,6 +520,8 @@ export function ServerDesktopHubProvider({
 			failure,
 			notice,
 			sharing,
+			keyboard,
+			toggleKeyboard,
 			confirming,
 			primaryId,
 			reopen,
@@ -508,6 +548,11 @@ export function ServerDesktopHubProvider({
 							resize={primaryId !== undefined}
 							clipboard={desktopClipboardHost}
 							classNames={classNames}
+							keyboard={{
+								className: 'server-desktop-vnc__keyboard',
+								control: keyboardControl,
+								onState: setKeyboardState,
+							}}
 							describeFailure={failureText}
 							rootAttributes={{ 'data-server-desktop-canvas': mode ?? 'none' }}
 							onState={(next, why) => {

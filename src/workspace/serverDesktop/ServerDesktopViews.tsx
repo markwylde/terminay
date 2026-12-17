@@ -9,6 +9,7 @@ import type {
 	ServerDesktopMode,
 	ServerDesktopStatus,
 } from '@terminay/client-core';
+import { Button, Dark } from '@terminay/design-system';
 import {
 	Check,
 	ClipboardCheck,
@@ -16,6 +17,7 @@ import {
 	Copy,
 	Eye,
 	House,
+	Keyboard,
 	Monitor,
 	MonitorOff,
 	MonitorX,
@@ -366,6 +368,8 @@ export function ServerDesktopBar({
 	busy,
 	notice,
 	sharing,
+	keyboardRaised = false,
+	onToggleKeyboard,
 	menuOpen = false,
 	compact = false,
 	leading,
@@ -392,6 +396,10 @@ export function ServerDesktopBar({
 	notice?: string;
 	/** Shown only while this window controls an open desktop. */
 	sharing?: ServerDesktopSharing;
+	keyboardRaised?: boolean;
+	/** Raise or lower the device's keyboard. Given only by the tab that holds
+	 * the live viewer, on a touch device that controls the desktop. */
+	onToggleKeyboard?: () => void;
 	menuOpen?: boolean;
 	/** The dropdown's bar: no status text, which its heading shows. */
 	compact?: boolean;
@@ -418,6 +426,7 @@ export function ServerDesktopBar({
 	onCancelTurnOff: () => void;
 }>) {
 	const controls = mode === 'control';
+	const typing = controls && !compact && onToggleKeyboard !== undefined;
 	const clipboard =
 		controls && state === 'open' && sharing !== undefined
 			? SHARING_TEXT[sharing]
@@ -425,7 +434,7 @@ export function ServerDesktopBar({
 	return (
 		<>
 			<div
-				className={`server-desktop__bar${compact ? ' server-desktop__bar--compact' : ''}`}
+				className={`server-desktop__bar${compact ? ' server-desktop__bar--compact' : ''}${typing ? ' server-desktop__bar--typing' : ''}`}
 				data-server-desktop-mode={mode ?? 'none'}
 			>
 				{leading}
@@ -478,6 +487,21 @@ export function ServerDesktopBar({
 					</span>
 				)}
 				<span className="server-desktop__grow" />
+				{typing ? (
+					<Dark>
+						<Button
+							icon={Keyboard}
+							pressed={keyboardRaised}
+							// Pressing it must not take focus from the keyboard's field,
+							// or lowering would lower and raise it again.
+							onMouseDown={(event) => event.preventDefault()}
+							onClick={onToggleKeyboard}
+							data-server-desktop-action="keyboard"
+						>
+							Keyboard
+						</Button>
+					</Dark>
+				) : null}
 				{clipboard === undefined || compact ? null : (
 					<span
 						className="server-desktop__clipboard"
