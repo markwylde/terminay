@@ -1,4 +1,5 @@
-import { execSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import type { ElectronApplication } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { folderGroup, folderTerminals } from './support/folders';
 import { submitTerminalCommand } from './support/terminal';
@@ -13,20 +14,50 @@ import { setProjectRoot } from './support/ui';
  * in the folder whose shell runs the fake by its path, with no arguments.
  */
 
-/** Every running copy of the fake, as its full command line. */
-function fakeClaudeCommandLines(): string[] {
+/** The parent of a process, or 0 once it has exited. */
+function parentPid(pid: number): number {
 	try {
-		return execSync('ps -eo args')
-			.toString()
-			.split('\n')
-			.filter((line) => line.includes('fake-claude-chat.mjs'));
+		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+		// "pid (comm) state ppid ...": comm may itself hold spaces and parentheses.
+		return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
 	} catch {
-		return [];
+		return 0;
 	}
+}
+
+/**
+ * Every running copy of the fake that descends from this test's app, as its
+ * full command line. Other E2E workers run the fake too (Pixel starts it with
+ * arguments), so a container-wide `ps` would see their copies. The working
+ * directory cannot tell them apart: the new terminal inherits that of the app's
+ * first one, which opened in the home directory before the test set a root.
+ */
+function fakeClaudeCommandLines(electronApp: ElectronApplication): string[] {
+	const appPid = electronApp.process().pid;
+	if (appPid === undefined) throw new Error('The app has no process id.');
+	const lines: string[] = [];
+	for (const entry of readdirSync('/proc')) {
+		if (!/^\d+$/u.test(entry)) continue;
+		let args: string;
+		try {
+			args = readFileSync(`/proc/${entry}/cmdline`, 'utf8')
+				.split('\0')
+				.filter(Boolean)
+				.join(' ');
+		} catch {
+			continue; // The process exited while it was read.
+		}
+		if (!args.includes('fake-claude-chat.mjs')) continue;
+		let ancestor = parentPid(Number(entry));
+		while (ancestor > 1 && ancestor !== appPid) ancestor = parentPid(ancestor);
+		if (ancestor === appPid) lines.push(args);
+	}
+	return lines;
 }
 
 test("a folder's New terminal row starts an installed agent bare, offers only installed agents, and keeps the shell when the agent quits", async ({
 	createWorkspace,
+	electronApp,
 	mainWindow,
 }) => {
 	test.setTimeout(90_000);
@@ -64,7 +95,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	await expect
 		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 20_000 })
 		.toContain('"subtype":"init"');
-	const running = fakeClaudeCommandLines();
+	const running = fakeClaudeCommandLines(electronApp);
 	expect(running.length).toBeGreaterThan(0);
 	for (const line of running)
 		expect(line.trim().endsWith('fake-claude-chat.mjs')).toBe(true);
@@ -72,7 +103,9 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	// Ending the agent's input ends the agent; the shell stays.
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.press('Control+D');
-	await expect.poll(() => fakeClaudeCommandLines().length, { timeout: 15_000 }).toBe(0);
+	await expect
+		.poll(() => fakeClaudeCommandLines(electronApp).length, { timeout: 15_000 })
+		.toBe(0);
 	// The shell computes the answer, so seeing it is not just the echo of typing.
 	await submitTerminalCommand(mainWindow, 'echo launcher-shell-$((40 + 2))', panel);
 	await expect

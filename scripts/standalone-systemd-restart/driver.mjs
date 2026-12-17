@@ -353,12 +353,16 @@ async function scenarioB() {
 	if (NEGATIVE) systemctl('stop', 'terminay-upgrade.path');
 
 	// An older upgrader's oneshot still running its readiness wait: the
-	// server must not write its request until this has finished.
+	// server must not write its request until this has finished. The driver
+	// releases it once the server under the private /tmp is observed; a fixed
+	// sleep let a slow start outlast the hold and repair the unit first.
 	const dropIn = `/etc/systemd/system/${HELPER}.d`;
+	const release = '/run/terminay-hold-release';
+	rmSync(release, { force: true });
 	mkdirSync(dropIn, { recursive: true });
 	writeFileSync(
 		`${dropIn}/zz-hold.conf`,
-		`[Service]\nExecStart=\nExecStart=/bin/sh -c 'sleep 10; rm -f ${dropIn}/zz-hold.conf; systemctl daemon-reload'\n`,
+		`[Service]\nExecStart=\nExecStart=/bin/sh -c 'timeout 120 sh -c \"until [ -e ${release} ]; do sleep 0.1; done\"; sleep 2; rm -f ${dropIn}/zz-hold.conf; systemctl daemon-reload'\n`,
 	);
 	systemctl('daemon-reload');
 	systemctl('start', '--no-block', HELPER);
@@ -373,6 +377,7 @@ async function scenarioB() {
 	const firstServer = mainPid();
 	const s1 = await until('S1 under the private /tmp', () => terminalShells()[0], 30_000);
 	assert.match(readFileSync(`/proc/${firstServer}/mountinfo`, 'utf8'), /systemd-private-/u);
+	writeFileSync(release, '');
 
 	// The helper finishes; only then may the request appear.
 	await until('the held helper to finish', () => systemctl('is-active', HELPER) !== 'activating' && systemctl('is-active', HELPER) !== 'active', 60_000);
