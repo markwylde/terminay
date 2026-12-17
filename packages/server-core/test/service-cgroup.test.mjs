@@ -611,3 +611,35 @@ test("the server-desktop holder gives up the server's protection before starting
   const result = spawnSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(hook)}`, new URL("../dist/serverDesktop/holderEntry.js", import.meta.url).pathname], { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"] });
   assert.match(result.stdout, /score 0$/);
 });
+
+/** A process as `/proc/<pid>/cmdline` shows it. */
+function runs(fake, pid, ...argv) {
+  mkdirSync(join(fake.proc, String(pid)), { recursive: true });
+  writeFileSync(join(fake.proc, String(pid), "cmdline"), argv.map((arg) => `${arg}\0`).join(""));
+  writeFileSync(join(fake.proc, String(pid), "oom_score_adj"), "-500\n");
+}
+const HOLDER = ["/opt/terminay/versions/stable-1/bin/node", "/opt/terminay/versions/stable-1/server/dist/sessionHolderEntry.js"];
+
+// @covers server-resource-isolation: Only session holders stay in the holders group
+test("prepare moves strays out of holders/ and leaves the session holders (#1224)", (t) => {
+  const fake = delegated(t);
+  // What a server from before #1225 left: two holders, a shell and its work.
+  fake.group(`${SERVICE}/holders`, { "cgroup.procs": "50\n51\n60\n61\n62\n" });
+  runs(fake, 50, ...HOLDER);
+  runs(fake, 51, ...HOLDER);
+  runs(fake, 60, "-bash");
+  runs(fake, 61, "claude");
+  // Naming the holder's file is not being a holder.
+  runs(fake, 62, "vim", HOLDER[1]);
+  prepareServiceCgroups(detectServiceCgroup(fake.host), { memoryHighValue: undefined, host: fake.host });
+  assert.equal(read(fake, `${SERVICE}/holders/cgroup.procs`), "50\n51", "only session holders stay in holders/");
+  assert.equal(read(fake, `${SERVICE}/workload/strays/cgroup.procs`), "60\n61\n62");
+});
+
+// @covers server-resource-isolation: The server and holders keep their memory under pressure
+test("prepare protects the memory of the server and its holders (#1224)", (t) => {
+  const fake = delegated(t, { memTotalKb: 24 * 1024 * 1024 });
+  prepareServiceCgroups(detectServiceCgroup(fake.host), { memoryHighValue: undefined, host: fake.host });
+  const low = (group) => (existsSync(join(fake.mount, SERVICE, group, "memory.low")) ? read(fake, `${SERVICE}/${group}/memory.low`) : "unset");
+  assert.deepEqual({ server: low("server"), holders: low("holders"), workload: low("workload") }, { server: String(GiB), holders: String(GiB / 2), workload: "unset" });
+});

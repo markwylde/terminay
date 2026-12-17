@@ -223,3 +223,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0215](./0215-test-file-processes-that-hang-while-exiting-are-killed-by-an-out-of-process-watchdog.md) | Test-file processes that hang while exiting are killed by an out-of-process watchdog | accepted | 2026-12-17 |
 | [0216](./0216-an-mcp-agent-sees-and-drives-the-server-desktop-through-its-own-permission-group.md) | An MCP agent sees and drives the server desktop through desktop tools under their own permission group | accepted, supersedes 0161, 0146, 0072, 0098, 0100 and 0102 in part | 2026-12-17 |
 | [0217](./0217-a-forge-claim-fails-when-the-source-cannot-tell-and-the-host-asks-again.md) | A forge claim fails when the source cannot tell, and the host asks again (bounded) | accepted | 2026-12-16 |
+| [0218](./0218-the-servers-memory-is-protected-by-a-grant-at-every-level-above-it.md) | The server's memory is protected by a grant at every level above it | accepted | 2026-12-17 |
