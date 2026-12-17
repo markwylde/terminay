@@ -10,11 +10,11 @@ Three gaps remain on a live server:
 
 ## What Changes
 
-- At startup the server moves every process in `holders/` that is not a session holder into `workload/strays/`, without signalling it.
+- At startup the server moves every process in `holders/` that is not a session holder into `workload/strays/`, without signalling it, and takes back the out-of-memory protection it may have inherited.
 - The server sets `memory.low` on `server/` and `holders/`.
 - A system-scope install grants that protection from above, with one drop-in for the service and one for `system.slice`. Without both, the kernel scales the server's own `memory.low` to nothing. `daemon install`, `daemon upgrade` and the per-release host setup write the drop-ins, and `daemon uninstall` removes them.
 - The service drop-in also delegates `io`, and the server weights `server/` and `holders/` ahead of the workload for disk time.
-- The server's startup log says whether its memory protection is granted.
+- The server's startup log counts the strays it moved and says whether its memory protection is granted.
 
 ## Capabilities
 
@@ -33,4 +33,4 @@ None.
 - `apps/terminay-cli/src/`: a new `resourceGrants.ts`, called from install, upgrade, host setup and uninstall.
 - `docs/operations/standalone-server.md`.
 - The host gains two root-owned files under `/etc/systemd/system`. The `system.slice` one reserves at most 1.5 GiB, and at most 15% of memory, for system services as a best-effort protection.
-- An existing server gets all of this on its next upgrade, with no extra restart.
+- An existing system-scope server gets all of this on its next upgrade, with no extra restart, when its CLI already runs host setup (ADR-0120); an older one gets it on the upgrade after.

@@ -26,3 +26,16 @@ A 12-CPU, 24 GiB virtual machine without swap, running the server under ADR-0194
 - `server/memory.stat` counted 90,409,262 `workingset_refault_file`: file pages evicted and then needed again.
 - `holders/` held 59 processes, of which one was a session holder.
 - The only disk used the `none` scheduler and `blk-iocost` was not configured, so IO weights have no effect there.
+
+## systemd applies the grants without a reboot
+
+In a throwaway Debian 12 container with systemd 252 as PID 1 and a service unit with `Delegate=cpu memory pids`, the two drop-ins were written while the service ran, then removed:
+
+```
+before: unit low 0 slice low 0 controllers: cpu memory pids
+after reload: unit low 1610612736 slice low 1610612736
+after restart: unit low 1610612736 slice low 1610612736 controllers: cpu io memory pids
+removed: unit low 0 slice low 0
+```
+
+`daemon-reload` is enough for `MemoryLow=` on both levels, including the live `system.slice`. `Delegate=io` is merged into the unit's list and takes effect when the service next starts.
