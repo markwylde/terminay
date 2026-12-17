@@ -46,6 +46,8 @@ export type DesktopProgramRunner = (
 	target: DesktopControlTarget,
 	request: DesktopProgramRequest,
 	signal: AbortSignal,
+	/** How long the program may run before it is stopped. */
+	timeoutMs: number,
 ) => Promise<DesktopProgramReply>;
 
 export interface DesktopControlAdapterOptions {
@@ -59,13 +61,24 @@ export interface DesktopControlAdapterOptions {
 	readonly run?: DesktopProgramRunner;
 	/** Home for the program's environment. */
 	readonly home?: string;
+	/** Clock and budgets; tests shorten them. */
+	readonly now?: () => number;
+	readonly callTimeoutMs?: number;
+	readonly minRunMs?: number;
 }
 
 /** The PNG budget given to the program: under the large reply limit once
  * base64 and the text beside it are added. */
 export const DESKTOP_MAX_PNG_BYTES = 1024 * 1024;
-/** Under the control request's 120 s limit, so the call says `timeout`. */
+/** Under the control request's 120 s limit, so the call says `timeout`. The
+ * budget starts when the call reaches the desktop adapter, so time spent
+ * waiting behind another caller's call counts against it. */
 export const DESKTOP_CALL_TIMEOUT_MS = 100_000;
+/** Below this much budget left, a queued call is refused rather than started. */
+export const DESKTOP_MIN_RUN_MS = 15_000;
+/** Time the program keeps back from its deadline to stop a batch, take the
+ * screenshot and answer, before the runner would stop it. */
+const PROGRAM_DEADLINE_MARGIN_MS = 8_000;
 const KILL_GRACE_MS = 2_000;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const MAX_ERROR_BYTES = 2_000;
@@ -97,6 +110,16 @@ function fail(code: ControlError['code'], message: string): {
 	return { ok: false, error: { code, message: message.slice(0, MAX_ERROR_BYTES) } };
 }
 
+/** A failure message with the display's address and authority path taken
+ * out: the agent never learns them (ADR-0215). */
+export function scrubDesktopMessage(message: string, target: DesktopControlTarget): string {
+	const display = target.environment.DISPLAY;
+	return message
+		.split(target.environment.XAUTHORITY)
+		.join('the display authority')
+		.replace(new RegExp(`(?<![\\w.])${display.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?:\\.\\d+)?(?!\\d)`, 'gu'), 'the desktop display');
+}
+
 function payloadError(payload: unknown): string {
 	return typeof payload === 'object' &&
 		payload !== null &&
@@ -106,8 +129,12 @@ function payloadError(payload: unknown): string {
 }
 
 /** The default runner: `python -I -B program --once`, request on stdin. */
-export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
-	return (target, request, signal) =>
+export function createDesktopProgramRunner(
+	home = '/',
+	options: { readonly killGraceMs?: number } = {},
+): DesktopProgramRunner {
+	const killGraceMs = options.killGraceMs ?? KILL_GRACE_MS;
+	return (target, request, signal, timeoutMs) =>
 		new Promise<DesktopProgramReply>((resolve, reject) => {
 			if (signal.aborted) {
 				reject(new DesktopCallError('cancelled', 'The desktop call was cancelled.'));
@@ -124,6 +151,8 @@ export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
 					target.environment.DISPLAY,
 					'--max-png-bytes',
 					String(DESKTOP_MAX_PNG_BYTES),
+					'--deadline-sec',
+					String(Math.max(1, (timeoutMs - PROGRAM_DEADLINE_MARGIN_MS) / 1000)),
 				],
 				{
 					env: {
@@ -134,8 +163,18 @@ export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
 					} as unknown as NodeJS.ProcessEnv,
 					stdio: ['pipe', 'pipe', 'pipe'],
 					shell: false,
+					// Its own process group, so stopping it stops the xdotool or
+					// xwd it is waiting on too, and nothing is left running.
+					detached: true,
 				},
 			);
+			const signalGroup = (name: NodeJS.Signals) => {
+				try {
+					if (child.pid !== undefined) process.kill(-child.pid, name);
+				} catch {
+					child.kill(name);
+				}
+			};
 			const stdout: Buffer[] = [];
 			let stdoutBytes = 0;
 			let stderr = '';
@@ -144,13 +183,13 @@ export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
 			const stop = (why: 'cancelled' | 'timeout' | 'overflow') => {
 				if (ending !== undefined) return;
 				ending = why;
-				child.kill('SIGTERM');
-				killTimer = setTimeout(() => child.kill('SIGKILL'), KILL_GRACE_MS);
+				signalGroup('SIGTERM');
+				killTimer = setTimeout(() => signalGroup('SIGKILL'), killGraceMs);
 				killTimer.unref?.();
 			};
 			const onAbort = () => stop('cancelled');
 			signal.addEventListener('abort', onAbort, { once: true });
-			const deadline = setTimeout(() => stop('timeout'), DESKTOP_CALL_TIMEOUT_MS);
+			const deadline = setTimeout(() => stop('timeout'), timeoutMs);
 			deadline.unref?.();
 			child.stdout.on('data', (chunk: Buffer) => {
 				stdoutBytes += chunk.length;
@@ -168,6 +207,8 @@ export function createDesktopProgramRunner(home = '/'): DesktopProgramRunner {
 			});
 			child.on('close', (code) => {
 				clearTimeout(deadline);
+				// Whatever the program started dies with it.
+				if (ending !== undefined) signalGroup('SIGKILL');
 				if (killTimer !== undefined) clearTimeout(killTimer);
 				signal.removeEventListener('abort', onAbort);
 				if (ending === 'cancelled') {
@@ -209,6 +250,9 @@ export function createDesktopControlAdapter(
 	options: DesktopControlAdapterOptions,
 ): DesktopControlAdapter {
 	const run = options.run ?? createDesktopProgramRunner(options.home);
+	const now = options.now ?? Date.now;
+	const callTimeoutMs = options.callTimeoutMs ?? DESKTOP_CALL_TIMEOUT_MS;
+	const minRunMs = options.minRunMs ?? DESKTOP_MIN_RUN_MS;
 	let queue: Promise<unknown> = Promise.resolve();
 	const hasDesktop = () => {
 		try {
@@ -228,21 +272,31 @@ export function createDesktopControlAdapter(
 		signal: AbortSignal,
 		format: (payload: unknown) => DesktopToolResult,
 	): Promise<unknown> => {
+		const arrived = now();
 		const turn = queue.then(async () => {
 			if (signal.aborted) return fail('cancelled', 'The desktop call was cancelled.');
 			const target = hasDesktop() ? options.target() : undefined;
 			if (target === undefined) return fail('unsupported_op', unavailableReason());
+			const left = callTimeoutMs - (now() - arrived);
+			if (left < minRunMs)
+				return fail(
+					'timeout',
+					'The server desktop was busy with another call for too long, and this one was not started. Try it again.',
+				);
 			try {
-				const reply = await run(target, request, signal);
+				const reply = await run(target, request, signal, left);
 				if (reply.status === 200) return format(reply.payload);
-				const message = payloadError(reply.payload);
+				const message = scrubDesktopMessage(payloadError(reply.payload), target);
 				if (reply.status === 400 || reply.status === 404 || reply.status === 413)
 					return fail(reply.status === 413 ? 'limit_exceeded' : 'bad_request', message);
 				if (reply.status === 424) return fail('unsupported_op', message);
 				return fail('internal', message);
 			} catch (error) {
-				if (error instanceof DesktopCallError) return fail(error.code, error.message);
-				return fail('internal', error instanceof Error ? error.message : String(error));
+				const message = error instanceof Error ? error.message : String(error);
+				return fail(
+					error instanceof DesktopCallError ? error.code : 'internal',
+					scrubDesktopMessage(message, target),
+				);
 			}
 		});
 		queue = turn.catch(() => undefined);

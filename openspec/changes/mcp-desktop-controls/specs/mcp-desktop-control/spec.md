@@ -115,7 +115,7 @@ A `desktop_act` batch SHALL hold 1 to 50 actions, each `type` at most 5000 chara
 
 ### Requirement: A batch that stops partway says so
 
-When an action fails while running, `desktop_act` SHALL stop, report the call as an error, and say how many actions completed and why it stopped. It SHALL still carry the fresh screenshot unless `screenshot` is `false`. Ending a call early, by the caller cancelling or the time limit, SHALL release any mouse button the batch was holding down.
+When an action fails while running, or the next action would not finish within the call's time limit, `desktop_act` SHALL stop before going further, report the call as an error, and say how many actions completed and why it stopped. It SHALL still carry the fresh screenshot unless `screenshot` is `false`. A batch that stops on a failure, or is ended early by the caller cancelling or the time limit, SHALL release the mouse buttons and modifier keys it may have been holding down. Ending a screenshot or window call early SHALL NOT release anything.
 
 #### Scenario: Window closes mid-batch
 
@@ -126,6 +126,11 @@ When an action fails while running, `desktop_act` SHALL stop, report the call as
 
 - **WHEN** the caller cancels a `desktop_act` call while its drag holds the left button down
 - **THEN** the call ends and the left button is released
+
+#### Scenario: A batch longer than the time limit
+
+- **WHEN** a batch's first action is a short key press and its second types 5000 characters, and the call has too little time left to type them
+- **THEN** the result is an error saying 1 of the actions completed and the next was not started, with a screenshot, and no part of the text is typed
 
 ### Requirement: Desktop tools need a running desktop
 
@@ -166,7 +171,7 @@ No desktop tool SHALL start, turn on, set up, or re-examine the server desktop, 
 
 ### Requirement: Desktop tool calls are bounded
 
-Each desktop tool call SHALL finish, fail, or be cancelled within the control request's time limit. One that cannot finish SHALL fail with `timeout` rather than hang, and cancelling the call SHALL stop its work. Calls from all callers SHALL run one at a time, so two batches never interleave their input.
+Each desktop tool call SHALL finish, fail, or be cancelled within the control request's time limit, counting time spent waiting for another caller's call. One that cannot finish SHALL fail with `timeout` rather than hang, one that waited too long to start SHALL fail with `timeout` without running, and cancelling the call SHALL stop its work and every process it started. Calls from all callers SHALL run one at a time, so two batches never interleave their input.
 
 #### Scenario: Stuck display
 
@@ -177,6 +182,11 @@ Each desktop tool call SHALL finish, fail, or be cancelled within the control re
 
 - **WHEN** two agents each call `desktop_act` with a typing batch at the same moment
 - **THEN** one batch's text is typed in full before the other's begins
+
+#### Scenario: Waiting too long behind another call
+
+- **WHEN** an agent's call waits behind another call until too little of its time limit is left
+- **THEN** it fails with `timeout`, saying the desktop was busy, and nothing of it runs
 
 ### Requirement: Missing control programs are named
 
@@ -241,12 +251,17 @@ A terminal at project or workspace reach, and a chat, SHALL be able to use the d
 
 ### Requirement: Desktop approvals describe the call
 
-The approval prompt for a desktop tool SHALL describe what would run: the window or region for a screenshot; the window action, window and geometry for `desktop_windows`; and each action of a `desktop_act` batch in order, with typed text shown in full and its control characters named as keys. A malformed call SHALL be refused with `bad_request` before anyone is asked, unless the policy is Never allow, which refuses with `permission_denied`.
+The approval prompt for a desktop tool SHALL describe what would run: the window or region for a screenshot; the window action, window and geometry for `desktop_windows`; and each action of a `desktop_act` batch in order, with typed text shown in full, its line breaks and tabs named as the keys they press, and every control, invisible or reordering character (such as a bidi override) shown by its code point, so the prompt never reads differently from what is typed. A malformed call SHALL be refused with `bad_request` before anyone is asked, unless the policy is Never allow, which refuses with `permission_denied`.
 
 #### Scenario: Batch in the prompt
 
 - **WHEN** an agent calls `desktop_act` with a click at 100,200 and a `type` of `hunter2\n` under Ask permission
 - **THEN** the prompt lists the click with its coordinates and the typed text with the newline named as Enter
+
+#### Scenario: Hidden characters are named
+
+- **WHEN** an agent's `type` text contains a right-to-left override
+- **THEN** the prompt shows it as `[U+202E]` and the text around it in typed order
 
 #### Scenario: Malformed batch never asks
 
@@ -269,7 +284,7 @@ A bot execution's Terminay MCP calls SHALL be refused `desktop_screenshot`, `des
 
 ### Requirement: Desktop tools act without a listener
 
-The server SHALL perform each desktop tool call by running the bot desktop's control program once, as the server account, with the system Python in isolated mode, an environment holding only the display, its authority cookie and a fixed search path, and the request on its input. No desktop tool SHALL open a network or socket listener. The display's address and cookie SHALL NOT be returned to the agent. The program SHALL ship with the desktop session files.
+The server SHALL perform each desktop tool call by running the bot desktop's control program once, as the server account, with the system Python in isolated mode, an environment holding only the display, its authority cookie and a fixed search path, and the request on its input. No desktop tool SHALL open a network or socket listener. The display's address and cookie SHALL NOT be returned to the agent, including inside an error message from the program. The program SHALL ship with the desktop session files.
 
 #### Scenario: A call leaves nothing listening
 

@@ -333,15 +333,20 @@ export function validateDesktopRequest(
 // --- Approval wording --------------------------------------------------------
 
 /** Typed text as it acts: a line break named as the Enter it presses, a tab
- * as Tab, and any other control character shown by its picture. */
+ * as Tab, a C0 control by its picture, and any character that is invisible or
+ * reorders the text around it (C1 controls, format characters such as bidi
+ * overrides and zero-width joiners, line and paragraph separators) by its code
+ * point, so the prompt never reads differently from what is typed. */
 function visible(text: string): string {
 	return [...text.replace(/\r\n/gu, '\n')]
 		.map((character) => {
-			const code = character.charCodeAt(0);
+			const code = character.codePointAt(0) ?? 0;
 			if (character === '\n' || character === '\r') return '[Enter]\n';
 			if (character === '\t') return '[Tab]';
-			if (code === 0x7f) return '\u2421';
 			if (code < 0x20) return String.fromCharCode(0x2400 + code);
+			if (code === 0x7f) return '\u2421';
+			if (/^[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}]$/u.test(character))
+				return `[U+${code.toString(16).toUpperCase().padStart(4, '0')}]`;
 			return character;
 		})
 		.join('');
@@ -365,8 +370,13 @@ export function describeDesktopAction(action: Readonly<Record<string, unknown>>)
 			return `Double-click at ${action.x},${action.y}`;
 		case 'right_click':
 			return `Right-click at ${action.x},${action.y}`;
-		case 'drag':
-			return `Drag from ${action.fromX},${action.fromY} to ${action.toX},${action.toY}`;
+		case 'drag': {
+			const button =
+				typeof action.button === 'string' && action.button !== 'left'
+					? ` with the ${action.button} button`
+					: '';
+			return `Drag from ${action.fromX},${action.fromY} to ${action.toX},${action.toY}${button}`;
+		}
 		case 'scroll':
 			return `Scroll ${action.direction} ${typeof action.amount === 'number' ? action.amount : 3} ${point(action)}`;
 		case 'type': {
@@ -477,7 +487,8 @@ export function describeShot(shot: Shot): string {
 			: shot.origin.x === 0 &&
 					shot.origin.y === 0 &&
 					scale < 1 &&
-					Math.round(shot.width / scale) >= shot.screenWidth - 1
+					Math.round(shot.width / scale) >= shot.screenWidth - 1 &&
+					Math.round(shot.height / scale) >= shot.screenHeight - 1
 				? 'Whole screen'
 				: 'Region';
 		parts.push(`${what} at ${shot.origin.x},${shot.origin.y} of the ${shot.screenWidth}x${shot.screenHeight} screen`);

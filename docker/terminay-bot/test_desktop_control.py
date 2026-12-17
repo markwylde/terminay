@@ -5,6 +5,7 @@ import os
 import struct
 import sys
 sys.dont_write_bytecode = True
+import time
 import unittest
 import zlib
 
@@ -481,13 +482,27 @@ class OnceModeTest(unittest.IsolatedAsyncioTestCase):
         desktop.env["PATH"] = "/nonexistent"
         self.assertEqual((await self.once({"route": "health"}, desktop))[0], 200)
 
-    async def test_cancel_releases_buttons(self):
-        desktop = StubDesktop(hang=True)
-        task = asyncio.ensure_future(self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "wait", "ms": 1}]}}, desktop))
+    async def test_a_cancelled_batch_releases_what_it_held(self):
+        desktop = RecordingDesktop()
+        task = asyncio.ensure_future(self.once({"method": "POST", "route": "act", "body": {"actions": [{"type": "wait", "ms": 5000}]}}, desktop))
+        await asyncio.sleep(0.05)
+        task.cancel()
+        self.assertEqual(await task, (None, None))
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+
+    async def test_a_cancelled_screenshot_leaves_the_buttons_alone(self):
+        desktop = StubDesktop()
+
+        async def hang(window_id=None, region=None):
+            desktop.started.set()
+            await asyncio.Event().wait()
+
+        desktop.screenshot = hang
+        task = asyncio.ensure_future(self.once({"route": "screenshot"}, desktop))
         await asyncio.wait_for(desktop.started.wait(), 1)
         task.cancel()
         self.assertEqual(await task, (None, None))
-        self.assertTrue(desktop.released)
+        self.assertFalse(desktop.released)
 
 
 class OnceArgumentsTest(unittest.TestCase):
@@ -539,6 +554,81 @@ class FitPngTest(unittest.TestCase):
         rgb = bytes([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3])  # 4x1
         width, height, out = control.subsample_rgb(rgb, 4, 1, 2)
         self.assertEqual((width, height, out), (2, 1, bytes([0, 0, 0, 2, 2, 2])))
+
+
+class RecordingDesktop(control.Desktop):
+    """A real Desktop whose commands are recorded instead of run."""
+
+    def __init__(self, deadline=None, outputs=None):
+        super().__init__(":9", None, None, deadline)
+        self.commands = []
+        self.outputs = outputs or {}
+
+    def missing_programs(self):
+        return []
+
+    async def run(self, argv, timeout=control.COMMAND_TIMEOUT_SEC):
+        self.commands.append(list(argv))
+        return self.outputs.get(argv[0], b"")
+
+    async def screen_size(self):
+        return SCREEN
+
+    async def move_pointer(self, x, y):
+        self.commands.append(["move", x, y])
+
+
+class DeadlineAndReleaseTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_batch_stops_before_an_action_that_would_pass_the_deadline(self):
+        desktop = RecordingDesktop(deadline=time.monotonic() + 10)
+        result = await desktop.act([
+            {"type": "key", "keys": "Return"},
+            {"type": "type", "text": "x" * 5000},
+            {"type": "key", "keys": "Escape"},
+        ], False)
+        self.assertFalse(result["ok"])
+        self.assertEqual((result["completed"], result["total"]), (1, 3))
+        self.assertIn("actions[1]: not started", result["error"])
+        self.assertFalse(any(command[:2] == ["xdotool", "type"] for command in desktop.commands))
+
+    async def test_without_a_deadline_every_action_runs(self):
+        desktop = RecordingDesktop()
+        result = await desktop.act([{"type": "type", "text": "x" * 5000}], False)
+        self.assertEqual(result, {"ok": True, "completed": 1, "total": 1})
+
+    async def test_a_failed_drag_releases_its_button(self):
+        desktop = RecordingDesktop()
+
+        async def fail_moving(x, y):
+            if desktop.commands and desktop.commands[-1][:2] == ["xdotool", "mousedown"]:
+                raise RuntimeError("the display went away")
+            desktop.commands.append(["move", x, y])
+
+        desktop.move_pointer = fail_moving
+        result = await desktop.act([{"type": "drag", "fromX": 1, "fromY": 1, "toX": 50, "toY": 50}], False)
+        self.assertFalse(result["ok"])
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+
+    async def test_release_lets_go_of_buttons_and_modifiers(self):
+        desktop = RecordingDesktop()
+        await desktop.release_buttons()
+        self.assertIn(["xdotool", "mouseup", "1"], desktop.commands)
+        keyup = next(command for command in desktop.commands if command[1] == "keyup")
+        for key in ("Control_L", "Shift_L", "Alt_L", "Super_L"):
+            self.assertIn(key, keyup)
+
+    async def test_the_focused_window_matches_its_zero_padded_id(self):
+        desktop = RecordingDesktop(outputs={
+            "wmctrl": b"0x01800003  0 42   host Terminal\n0x02000001  0 43   host Firefox\n",
+            "xdotool": b"25165827\n",
+        })
+
+        async def no_geometry(_argv):
+            return {}
+
+        desktop.shell_values = no_geometry
+        windows = await desktop.windows()
+        self.assertEqual([window["focused"] for window in windows], [True, False])
 
 
 if __name__ == "__main__":

@@ -437,7 +437,7 @@ test('a desktop tool returns its screenshot as image content, and a stopped batc
 		(request) => {
 			if (request.op === 'list_connected_tools') return ok({ tools: [] });
 			if (request.op === 'desktop_screenshot')
-				return ok({ text: 'Screen 4x2.', image: { data: png, mimeType: 'image/png' } });
+				return ok({ text: 'Screen 4x2.', image: { data: png, mimeType: 'image/png' } }, { modelContext: 'Context from the open window' });
 			if (request.op === 'desktop_act')
 				return ok({ text: 'Stopped after 1 of 2 actions: gone.', image: { data: png, mimeType: 'image/png' }, failed: true });
 			return ok({ text: 'No app windows are open.' });
@@ -445,10 +445,13 @@ test('a desktop tool returns its screenshot as image content, and a stopped batc
 		async ({ client, requests }) => {
 			const shot = await client.callTool({ name: 'desktop_screenshot', arguments: {} });
 			assert.equal(shot.isError, undefined);
-			assert.deepEqual(shot.content, [
+			assert.deepEqual(shot.content.slice(0, 2), [
 				{ type: 'text', text: 'Screen 4x2.' },
 				{ type: 'image', data: png, mimeType: 'image/png' },
 			]);
+			// What a window left for the model rides along, as on any other result.
+			assert.equal(shot.content.length, 3);
+			assert.match(shot.content[2].text, /Context from the open window/u);
 			// The base64 is not repeated as text.
 			assert.equal(JSON.stringify(shot.content[0]).includes(png), false);
 			const act = await client.callTool({
@@ -466,8 +469,12 @@ test('a desktop tool returns its screenshot as image content, and a stopped batc
 			// Neither a file path nor a launch reaches the server.
 			const launch = await client.callTool({ name: 'desktop_act', arguments: { actions: [{ type: 'launch', app: 'terminal' }] } });
 			assert.equal(launch.isError, true);
+			// An argument the tool does not take reaches the server, which refuses it.
+			await client.callTool({ name: 'desktop_screenshot', arguments: { savePath: '/tmp/x.png' } });
+			assert.deepEqual(requests.findLast((request) => request.op === 'desktop_screenshot').params, { savePath: '/tmp/x.png' });
 			const tools = (await client.listTools()).tools;
 			const screenshot = tools.find((tool) => tool.name === 'desktop_screenshot');
+			assert.equal(screenshot.annotations.readOnlyHint, true);
 			assert.equal('savePath' in screenshot.inputSchema.properties, false);
 			assert.match(tools.find((tool) => tool.name === 'open_desktop').description, /desktop_screenshot/u);
 		},

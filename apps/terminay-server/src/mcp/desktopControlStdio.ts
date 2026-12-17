@@ -10,6 +10,13 @@ import {
 	MAX_DESKTOP_WAIT_MS,
 } from './desktopControlTools.js';
 
+/** As stdio's read-only tools: a screenshot changes nothing. */
+const READ_ONLY_TOOL_ANNOTATIONS = Object.freeze({
+	readOnlyHint: true,
+	destructiveHint: false,
+	openWorldHint: false,
+});
+
 type Call = (
 	operation: ControlOperation,
 	params: Record<string, unknown>,
@@ -35,7 +42,10 @@ export function registerDesktopControlTools(server: McpServer, call: Call): void
 				'Pass window (an id from desktop_windows) to capture only that window, or region {x,y,width,height} in screen pixels to zoom in on a small area: it is enlarged up to 4x so small text is readable. When the image is cropped or scaled the text gives its origin and scale; the screen point for image pixel (px,py) is (origin.x + px/scale, origin.y + py/scale). A very large screen comes back at a scale below 1.',
 				`The image is returned to you and never written to a file. ${SHARED_NOTE}`,
 			].join('\n\n'),
-			inputSchema: {
+			annotations: READ_ONLY_TOOL_ANNOTATIONS,
+			// Loose, so an argument the tool does not take (such as a file path)
+			// reaches the server and is refused there, after the policy.
+			inputSchema: z.looseObject({
 				window: windowId.optional(),
 				region: z
 					.object({
@@ -44,10 +54,9 @@ export function registerDesktopControlTools(server: McpServer, call: Call): void
 						width: z.number().int().min(1),
 						height: z.number().int().min(1),
 					})
-					.strict()
 					.optional()
 					.describe('Capture and enlarge this area of the screen, in screen pixels.'),
-			},
+			}),
 		},
 		async (params, extra) => call('desktop_screenshot', params, extra.signal),
 	);
@@ -59,14 +68,14 @@ export function registerDesktopControlTools(server: McpServer, call: Call): void
 				'focus raises a window and gives it keyboard focus (do this before typing into it); close asks it to close the way its close button would; move {x?,y?,width?,height?} moves and/or resizes it; maximize and restore toggle full-screen size. Each returns the list afterwards.',
 				`Window ids change when apps restart, so list again rather than reusing old ids. ${SHARED_NOTE}`,
 			].join('\n\n'),
-			inputSchema: {
+			inputSchema: z.looseObject({
 				action: z.enum(DESKTOP_WINDOW_ACTIONS).optional(),
 				windowId: windowId.optional(),
 				x: z.number().int().min(0).optional(),
 				y: z.number().int().min(0).optional(),
 				width: z.number().int().min(1).optional(),
 				height: z.number().int().min(1).optional(),
-			},
+			}),
 		},
 		async (params, extra) => call('desktop_windows', params, extra.signal),
 	);
@@ -79,10 +88,10 @@ export function registerDesktopControlTools(server: McpServer, call: Call): void
 				`Action types: move {x,y}; click {x?,y?,button?: left|middle|right, count?: 1-3}; double_click {x,y}; right_click {x,y}; drag {fromX,fromY,toX,toY}; scroll {x?,y?,direction: up|down|left|right, amount?: 1-25}; type {text} (at most ${MAX_DESKTOP_TYPE_CHARS} characters; \\n presses Enter); key {keys} using xdotool key names joined with + and separated by spaces, e.g. "ctrl+t", "ctrl+l", "Return", "Escape", "alt+Tab"; wait {ms <= ${MAX_DESKTOP_WAIT_MS}}, 30000 in all. The whole batch is checked before any action runs. If an action fails, the batch stops and the result is an error saying how many completed.`,
 				`If you need the user, for example to enter a password, ask them instead of guessing. ${SHARED_NOTE}`,
 			].join('\n\n'),
-			inputSchema: {
+			inputSchema: z.looseObject({
 				actions: z
 					.array(
-						z.object({
+						z.looseObject({
 							type: z.enum(DESKTOP_ACTION_TYPES),
 							x: z.number().optional(),
 							y: z.number().optional(),
@@ -105,7 +114,7 @@ export function registerDesktopControlTools(server: McpServer, call: Call): void
 					.boolean()
 					.optional()
 					.describe('Return a screenshot after the actions (default true).'),
-			},
+			}),
 		},
 		async (params, extra) => call('desktop_act', params, extra.signal),
 	);

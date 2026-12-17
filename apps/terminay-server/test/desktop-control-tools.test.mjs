@@ -462,9 +462,13 @@ process.stdin.on('end', () => {
 });`,
 	);
 	const run = createDesktopProgramRunner('/home/u');
-	const reply = await run({ ...TARGET, python: file }, { method: 'GET', route: 'windows' }, new AbortController().signal);
+	const reply = await run({ ...TARGET, python: file }, { method: 'GET', route: 'windows' }, new AbortController().signal, 10_000);
 	assert.equal(reply.status, 200);
-	assert.deepEqual(reply.payload.argv, ['-I', '-B', TARGET.program, '--once', '--display', ':765', '--max-png-bytes', String(1024 * 1024)]);
+	assert.deepEqual(reply.payload.argv, [
+		'-I', '-B', TARGET.program, '--once', '--display', ':765', '--max-png-bytes', String(1024 * 1024),
+		// The program stops a batch with time left to answer.
+		'--deadline-sec', '2',
+	]);
 	assert.deepEqual(reply.payload.env, {
 		DISPLAY: ':765',
 		XAUTHORITY: TARGET.environment.XAUTHORITY,
@@ -484,7 +488,7 @@ test('cancelling a call stops its program', async (t) => {
 setInterval(() => {}, 1000);`.replace("require('node:fs')", "process.getBuiltinModule('node:fs')"),
 	);
 	const controller = new AbortController();
-	const pending = createDesktopProgramRunner()({ ...TARGET, python: file }, { method: 'POST', route: 'act', body: {} }, controller.signal);
+	const pending = createDesktopProgramRunner()({ ...TARGET, python: file }, { method: 'POST', route: 'act', body: {} }, controller.signal, 10_000);
 	await tick(200);
 	controller.abort();
 	await assert.rejects(pending, (error) => error.code === 'cancelled');
@@ -494,12 +498,12 @@ setInterval(() => {}, 1000);`.replace("require('node:fs')", "process.getBuiltinM
 test('a program that cannot start or answers nonsense fails as internal, never hangs', async (t) => {
 	const run = createDesktopProgramRunner();
 	await assert.rejects(
-		run({ ...TARGET, python: '/nonexistent/python3' }, { method: 'GET', route: 'windows' }, new AbortController().signal),
+		run({ ...TARGET, python: '/nonexistent/python3' }, { method: 'GET', route: 'windows' }, new AbortController().signal, 10_000),
 		(error) => error.code === 'internal',
 	);
 	const { file } = await fakePython(t, `console.error('Traceback: boom'); process.exit(1);`);
 	await assert.rejects(
-		run({ ...TARGET, python: file }, { method: 'GET', route: 'windows' }, new AbortController().signal),
+		run({ ...TARGET, python: file }, { method: 'GET', route: 'windows' }, new AbortController().signal, 10_000),
 		(error) => error.code === 'internal' && /boom/u.test(error.message),
 	);
 });
@@ -508,10 +512,154 @@ test('the shipped control program answers a one-shot request with the system Pyt
 	const program = path.join(desktopSessionDirectory(), DESKTOP_CONTROL_SCRIPT);
 	const run = createDesktopProgramRunner();
 	const target = { ...TARGET, environment: { DISPLAY: ':0', XAUTHORITY: '/nonexistent' }, program };
-	const missing = await run(target, { method: 'GET', route: 'nope' }, new AbortController().signal);
+	const missing = await run(target, { method: 'GET', route: 'nope' }, new AbortController().signal, 10_000);
 	assert.equal(missing.status, 404);
 	// Without a display, or without the control programs, it says so and exits.
-	const windows = await run(target, { method: 'GET', route: 'windows' }, new AbortController().signal);
+	const windows = await run(target, { method: 'GET', route: 'windows' }, new AbortController().signal, 10_000);
 	assert.ok([424, 500].includes(windows.status), JSON.stringify(windows));
 	assert.equal(typeof windows.payload.error, 'string');
+});
+
+test('a program that never answers fails with timeout and leaves nothing running', async (t) => {
+	const pidFile = path.join(tmpdir(), `desktop-runner-child-${process.pid}-${Date.now()}`);
+	t.after(() => rm(pidFile, { force: true }));
+	// It ignores SIGTERM, and waits on a child of its own as xwd on a hung
+	// display would.
+	const { file } = await fakePython(
+		t,
+		`const { spawn } = process.getBuiltinModule('node:child_process');
+const fs = process.getBuiltinModule('node:fs');
+process.on('SIGTERM', () => {});
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+setInterval(() => {}, 1000);`,
+	);
+	const run = createDesktopProgramRunner('/', { killGraceMs: 100 });
+	const started = Date.now();
+	await assert.rejects(
+		run({ ...TARGET, python: file }, { method: 'GET', route: 'screenshot' }, new AbortController().signal, 500),
+		(error) => error.code === 'timeout',
+	);
+	assert.ok(Date.now() - started < 5000);
+	const grandchild = Number(await readFile(pidFile, 'utf8'));
+	await tick(100);
+	assert.throws(() => process.kill(grandchild, 0), (error) => error.code === 'ESRCH', 'the program\'s own child is gone');
+});
+
+test('time waiting behind another call counts against a call, which is refused rather than started late', async () => {
+	let clock = 0;
+	let release;
+	const runs = [];
+	const adapter = createDesktopControlAdapter({
+		hasDesktop: () => true,
+		target: () => TARGET,
+		status: () => ({ state: 'ready' }),
+		now: () => clock,
+		callTimeoutMs: 100_000,
+		minRunMs: 15_000,
+		run: async (_target, request, _signal, timeoutMs) => {
+			runs.push(timeoutMs);
+			if (runs.length === 1) await new Promise((resolve) => { release = resolve; });
+			return { status: 200, payload: { ok: true, completed: 1, total: 1 } };
+		},
+	});
+	const call = dispatcherFor(adapter);
+	const first = call('desktop_act', { actions: [{ type: 'wait', ms: 1 }], screenshot: false });
+	const second = call('desktop_act', { actions: [{ type: 'wait', ms: 1 }], screenshot: false });
+	const third = call('desktop_act', { actions: [{ type: 'wait', ms: 1 }], screenshot: false });
+	await tick();
+	assert.deepEqual(runs, [100_000]);
+	clock = 90_000;
+	release();
+	const results = await Promise.all([first, second, third]);
+	assert.equal(results[0].text, 'Completed 1 of 1 actions.');
+	assert.equal(results[1].error.code, 'timeout');
+	assert.match(results[1].error.message, /busy with another call/u);
+	assert.equal(results[2].error.code, 'timeout');
+	assert.deepEqual(runs, [100_000], 'the late calls never ran');
+	// A call that waited a little gets what is left.
+	clock = 0;
+	const fx = createDesktopControlAdapter({
+		hasDesktop: () => true,
+		target: () => TARGET,
+		status: () => ({ state: 'ready' }),
+		now: () => clock,
+		run: async (_t, _r, _s, timeoutMs) => {
+			runs.push(timeoutMs);
+			return { status: 200, payload: { ok: true, windows: [] } };
+		},
+	});
+	await dispatcherFor(fx)('desktop_windows', {});
+	assert.equal(runs.at(-1), 100_000);
+});
+
+test('the display address and authority path never reach the agent', async () => {
+	const fx = desktopFixture({
+		reply: () => ({
+			status: 500,
+			payload: { error: `xwd: unable to open display ':765.0' with ${TARGET.environment.XAUTHORITY}` },
+		}),
+	});
+	const result = await dispatcherFor(fx.adapter)('desktop_screenshot', {});
+	assert.equal(result.error.code, 'internal');
+	assert.equal(result.error.message, "xwd: unable to open display 'the desktop display' with the display authority");
+	const thrown = createDesktopControlAdapter({
+		hasDesktop: () => true,
+		target: () => TARGET,
+		status: () => ({ state: 'ready' }),
+		run: async () => {
+			throw new Error('cannot reach :765');
+		},
+	});
+	assert.equal((await dispatcherFor(thrown)('desktop_windows', {})).error.message, 'cannot reach the desktop display');
+});
+
+test('Never allow refuses every desktop call, well-formed or not, without asking', async () => {
+	const policies = { ...DEFAULT_MCP_PERMISSIONS, serverDesktop: 'deny' };
+	const approvals = new McpApprovalService({ policies });
+	const gate = createMcpPermissionGate({
+		approvals,
+		describe: async (request) => ({ agent: 'An agent', terminalTitle: 't', ...describeDesktopRequest(request.op, request.params) }),
+	});
+	const fx = desktopFixture();
+	const call = dispatcherFor(fx.adapter, gate);
+	for (const params of [{ actions: [{ type: 'key', keys: 'Return' }] }, { actions: [] }]) {
+		const result = await call('desktop_act', params);
+		assert.equal(result.error.code, 'permission_denied', JSON.stringify(params));
+	}
+	assert.equal((await call('desktop_screenshot', {})).error.code, 'permission_denied');
+	assert.deepEqual(approvals.list(), []);
+	assert.equal(fx.state.calls.length, 0);
+});
+
+test('Allow this session lets that terminal call again without asking; another terminal still asks', async () => {
+	const { approvals, gate } = askingGate();
+	const fx = desktopFixture({
+		reply: () => ({ status: 200, payload: { width: 1, height: 1, screenWidth: 1, screenHeight: 1, png: PNG } }),
+	});
+	const call = dispatcherFor(fx.adapter, gate);
+	const first = call('desktop_screenshot', {});
+	await tick();
+	approvals.decide(approvals.list()[0].id, 'session');
+	assert.equal((await first).image.data, PNG);
+	assert.equal((await call('desktop_screenshot', {})).image.data, PNG);
+	assert.deepEqual(approvals.list(), []);
+	const other = call('desktop_windows', {}, context({ terminalSessionId: 'other' }));
+	await tick();
+	assert.equal(approvals.list().length, 1);
+	approvals.decide(approvals.list()[0].id, 'decline');
+	assert.equal((await other).ok, false);
+});
+
+test('the approval names characters that would read differently from what is typed', () => {
+	const prompt = describeDesktopRequest('desktop_act', {
+		actions: [
+			{ type: 'type', text: 'echo ok\u202Ehs.\u200B\u0085x\u2028' },
+			{ type: 'drag', fromX: 1, fromY: 2, toX: 3, toY: 4, button: 'right' },
+		],
+	});
+	assert.equal(
+		prompt.details[0].value,
+		'1. Type:\necho ok[U+202E]hs.[U+200B][U+0085]x[U+2028]\n2. Drag from 1,2 to 3,4 with the right button',
+	);
 });

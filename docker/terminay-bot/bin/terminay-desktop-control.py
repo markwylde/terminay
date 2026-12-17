@@ -88,6 +88,28 @@ def command_timeout(args):
     return COMMAND_TIMEOUT_SEC
 
 
+# Modifier keys a cut-short key or type command could leave held down.
+MODIFIER_KEYS = ("Shift_L", "Shift_R", "Control_L", "Control_R", "Alt_L", "Alt_R", "Super_L", "Super_R", "ISO_Level3_Shift")
+# Time kept back at a deadline for the screenshot and reply after the last action.
+DEADLINE_RESERVE_SEC = 5
+
+
+def estimated_seconds(group):
+    """About how long one planned action takes, to stop a batch before it would
+    run past its deadline rather than be killed partway through an action."""
+    total = 0.0
+    for kind, value in group:
+        if kind == "sleep":
+            total += value
+        elif kind == "xdotool" and value and value[0] == "type":
+            total += len(value[-1]) * TYPE_DELAY_SEC + 0.3
+        elif kind == "launch":
+            total += 1.0
+        else:
+            total += 0.3
+    return total
+
+
 def plan_actions(actions, screen, can_launch=True):
     """Validate an action batch and translate it into steps.
 
@@ -400,10 +422,12 @@ def plan_window_action(body, windows, screen):
 
 
 class Desktop:
-    def __init__(self, display, launcher, max_png_bytes=None):
+    def __init__(self, display, launcher, max_png_bytes=None, deadline=None):
         self.display = display
         self.launcher = launcher
         self.max_png_bytes = max_png_bytes
+        # A time.monotonic() after which no action starts (--once --deadline-sec).
+        self.deadline = deadline
         self.lock = asyncio.Lock()
         self.env = dict(os.environ, DISPLAY=display)
 
@@ -413,10 +437,13 @@ class Desktop:
         return [(program, package) for program, package in CONTROL_PROGRAMS if not shutil.which(program, path=path)]
 
     async def release_buttons(self):
-        """Let go of every mouse button, as when a call is cut short mid-drag."""
-        for button in ("1", "2", "3"):
+        """Let go of every mouse button and modifier key, as when a call is cut
+        short mid-drag or between a key's press and its release."""
+        commands = [["xdotool", "mouseup", button] for button in ("1", "2", "3")]
+        commands.append(["xdotool", "keyup", "--", *MODIFIER_KEYS])
+        for argv in commands:
             try:
-                await self.run(["xdotool", "mouseup", button], 2)
+                await self.run(argv, 2)
             except Exception:  # noqa: BLE001 - best effort while ending
                 pass
 
@@ -478,14 +505,14 @@ class Desktop:
         """Top-level application windows: the window manager's client list, with geometry and focus."""
         windows = parse_window_list((await self.run(["wmctrl", "-lp"])).decode("utf-8", "replace"))
         active = (await self.text(["xdotool", "getactivewindow"])).strip()
-        active_id = hex(int(active)) if active.isdigit() else None
+        active_id = int(active) if active.isdigit() else None
         for window in windows:
             # Window-manager geometry from wmctrl is frame-relative; xdotool reports
             # the client's absolute position, which is what clicks and crops need.
             geometry = await self.shell_values(["xdotool", "getwindowgeometry", "--shell", str(int(window["id"], 16))])
             window["x"], window["y"] = geometry.get("X", 0), geometry.get("Y", 0)
             window["width"], window["height"] = geometry.get("WIDTH", 0), geometry.get("HEIGHT", 0)
-            window["focused"] = window["id"] == active_id
+            window["focused"] = int(window["id"], 16) == active_id
         return windows
 
     async def window_action(self, body):
@@ -514,7 +541,11 @@ class Desktop:
                 raise ActionError("that window is not on screen (it may be minimized)")
             result["window"] = {"id": match["id"], "title": match["title"]}
         elif region is not None:
-            crop = region
+            # Clipped again to the captured image: the screen may have changed
+            # size since the region was checked.
+            crop = clip_region(region, screen)
+            if crop is None:
+                raise ActionError("region is outside the screen")
             scale = zoom_scale(crop, screen)
         if crop is None:
             crop = {"x": 0, "y": 0, "width": screen_width, "height": screen_height}
@@ -544,6 +575,9 @@ class Desktop:
             completed = 0
             error = None
             for group in steps:
+                if self.deadline is not None and time.monotonic() + estimated_seconds(group) + DEADLINE_RESERVE_SEC > self.deadline:
+                    error = f"actions[{completed}]: not started, because the batch would run past the call's time limit; send the rest in another call"
+                    break
                 try:
                     for kind, value in group:
                         if kind == "xdotool":
@@ -554,8 +588,15 @@ class Desktop:
                             await asyncio.sleep(value)
                         elif kind == "launch":
                             await self.launch(value)
+                except asyncio.CancelledError:
+                    # Cut short (SIGTERM in --once, or the HTTP client went away):
+                    # let go of anything the batch was holding down.
+                    await self.release_buttons()
+                    raise
                 except Exception as failure:  # report progress, keep the screenshot
                     error = f"actions[{completed}]: {failure}"
+                    # A drag that failed partway may have left its button down.
+                    await self.release_buttons()
                     break
                 completed += 1
             result = {"ok": error is None, "completed": completed, "total": len(steps)}
@@ -763,7 +804,7 @@ async def handle_connection(desktop, cdp_port, reader, writer):
 
 
 async def serve(args):
-    desktop = Desktop(args.display, args.launcher)
+    desktop = Desktop(args.display, args.launcher, args.max_png_bytes)
     server = await asyncio.start_server(
         lambda r, w: handle_connection(desktop, args.cdp_port, r, w),
         host=args.host, port=args.listen_port, limit=MAX_HEADER_BYTES,
@@ -783,7 +824,8 @@ def once_params(raw):
 
 async def run_once(args, text, desktop=None):
     """Answer one request and return (status, payload); (None, None) when ended by SIGTERM."""
-    desktop = desktop or Desktop(args.display, args.launcher, args.max_png_bytes)
+    deadline = time.monotonic() + args.deadline_sec if getattr(args, "deadline_sec", None) else None
+    desktop = desktop or Desktop(args.display, args.launcher, args.max_png_bytes, deadline)
     task = asyncio.current_task()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
@@ -800,7 +842,8 @@ async def run_once(args, text, desktop=None):
             params, request.get("body"),
         )
     except asyncio.CancelledError:
-        await desktop.release_buttons()
+        # Desktop.act has already let go of what its batch held; a cancelled
+        # screenshot or window call leaves the user's own buttons alone.
         return None, None
     finally:
         loop.remove_signal_handler(signal.SIGTERM)
@@ -815,6 +858,7 @@ def main(argv=None):
     parser.add_argument("--display", default=os.environ.get("DISPLAY", ":1"))
     parser.add_argument("--launcher")
     parser.add_argument("--max-png-bytes", type=int)
+    parser.add_argument("--deadline-sec", type=float, help="with --once: start no action that would end after this many seconds")
     args = parser.parse_args(argv)
     if args.once:
         status, payload = asyncio.run(run_once(args, sys.stdin.read()))

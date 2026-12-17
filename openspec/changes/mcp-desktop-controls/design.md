@@ -39,7 +39,9 @@ Constraints:
 - A per-call preflight finds `xdotool`, `wmctrl` and `xwd` on `PATH` and answers 424 naming the missing ones and their packages, instead of the helpers swallowing `FileNotFoundError` into zero geometry or a guessed screen size. The bot's "rebootstrapped" wording becomes the same generic message.
 - `type` gets a timeout scaled to its length (12 ms a character plus margin), so 5000 characters finish.
 - `--max-png-bytes` bounds every capture: a region lowers its zoom first, then any image is subsampled by 2 until it fits, reported as `scale` (below 1 when subsampled) with its origin.
-- In `--once`, SIGTERM releases mouse buttons 1 to 3 (`xdotool mouseup`) before exiting, so a cancelled drag never leaves a button down.
+- A batch that fails or is cancelled releases mouse buttons 1 to 3 and the modifier keys (`xdotool mouseup`, `keyup`), so a cut-short drag or key chord never leaves anything held. A cancelled screenshot or window call releases nothing, so it never drops a button the user holds.
+- `--deadline-sec` makes `act` stop before an action whose estimated run (typing at 12 ms a character, waits as given) would pass the deadline less a reserve for the screenshot, reporting completed and total, so a long batch is never killed halfway through typing.
+- A region is clipped again to the captured image, in case the screen changed size.
 - `launch` without `--launcher` is an `ActionError`.
 
 The server spawns `<python> -I -B <assets>/terminay-desktop-control.py --once --display :N --max-png-bytes M` with no shell, `python` the absolute path the desktop service resolved, and an environment of only `DISPLAY`, `XAUTHORITY`, `HOME` and `PATH=/usr/bin:/bin`.
@@ -60,7 +62,7 @@ Alternatives:
 
 `desktopControlTools.ts` parses and bounds parameters (window id pattern, region integers ≥ 0, window action and geometry, batch shape and limits, numbers accepted for coordinates as the bot schema does, `launch` and unknown fields refused). These run in `validateBeforeAsking`, so a malformed call never asks; checks that need the live screen (bounds, current window ids) run in the program after approval.
 
-`desktopControlAdapter.ts` takes `target()` and a `run(request, signal)` seam. The default runner serialises calls through one promise queue, spawns the program, sends SIGTERM on abort or after 100 s (under the 120 s control deadline) and SIGKILL 2 s later. It maps 400 to `bad_request`, 424 to `unsupported_op` with the install hint, the timeout to `timeout`, and anything else to `internal` with the program's message. A result is `{ text, image?, failed? }`: `failed` marks a batch that stopped partway.
+`desktopControlAdapter.ts` takes `target()` and a `run(request, signal)` seam. The default runner serialises calls through one promise queue. Each call's 100 s budget (under the 120 s control deadline) starts when it reaches the adapter, so queue time counts; a call with under 15 s left is refused with `timeout` unstarted. The runner spawns the program in its own process group with `--deadline-sec` 8 s inside what is left, sends SIGTERM to the group on abort or at the budget and SIGKILL 2 s later, so the xdotool or xwd it waits on dies with it. Failure messages have the display address and authority path replaced before they reach the agent. It maps 400 to `bad_request`, 424 to `unsupported_op` with the install hint, the timeout to `timeout`, and anything else to `internal` with the program's message. A result is `{ text, image?, failed? }`: `failed` marks a batch that stopped partway.
 
 ### 4. Refusals before the policy, with a reason
 
@@ -76,11 +78,11 @@ The desktop is one server-wide trust domain (ADR-0146 decision 4), and a project
 
 ### 7. A new permission group, ask by default
 
-`serverDesktop` ("Server desktop") joins `MCP_PERMISSION_GROUPS` with default `ask`, the server settings defaults and normalisation, and a row in Settings > AI > Terminay MCP whose description says it covers the shared desktop, every project's windows and signed-in pages. Scopes: `desktop_screenshot` read, `desktop_windows` and `desktop_act` write. Approval details list the window or region, the window action and geometry, or each action with typed text in a code block and control characters named as keys (as terminal writes do). Chat activity wording describes the three calls.
+`serverDesktop` ("Server desktop") joins `MCP_PERMISSION_GROUPS` with default `ask`, the server settings defaults and normalisation, and a row in Settings > AI > Terminay MCP whose description says it covers the shared desktop, every project's windows and signed-in pages. Scopes: `desktop_screenshot` read, `desktop_windows` and `desktop_act` write. Approval details list the window or region, the window action and geometry, or each action with typed text in a code block, line breaks and tabs named as keys, and control, format (bidi, zero-width), separator and unassigned characters shown as `[U+XXXX]`. Chat activity wording describes the three calls.
 
 ### 8. Images travel as MCP image content
 
-The three ops join `CONTROL_LARGE_RESPONSE_OPERATIONS` (1.5 MiB). The PNG budget passed to the program is 1 MiB, leaving room for base64. In `stdio.ts` a desktop result becomes `[text, image?]` content, with `isError: true` when `failed`, instead of the `<op> ok\n<json>` envelope, so the base64 is not repeated as text.
+The three ops join `CONTROL_LARGE_RESPONSE_OPERATIONS` (1.5 MiB). The PNG budget passed to the program is 1 MiB, leaving room for base64. In `stdio.ts` a desktop result becomes `[text, image?]` content, followed by any window model context, with `isError: true` when `failed`, instead of the `<op> ok\n<json>` envelope, so the base64 is not repeated as text. The tool schemas are loose objects: an argument the tool does not take, such as `savePath`, reaches the server and is refused there with `bad_request`, after the policy.
 
 ### 9. Setup installs the control programs
 
