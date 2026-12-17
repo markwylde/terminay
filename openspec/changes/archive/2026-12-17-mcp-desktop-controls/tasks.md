@@ -34,10 +34,10 @@
 
 ## 5. Settings E2E and verification
 
-- [ ] 5.1 Extend an existing settings E2E to show the Server desktop row with Ask permission selected, and capture a screenshot. Verified by `npm run test:e2e -- <spec>` passing in Docker.
-- [ ] 5.2 Build dependencies (`npx turbo run build --filter=<package>...`), then run `openspec validate --all`, lint, typecheck, the affected workspace suites with `--test-force-exit --test-timeout=120000`, and the Python unit tests. Verified by all passing; every PR status is then read back green or skipped.
+- [x] 5.1 Extend an existing settings E2E to show the Server desktop row with Ask permission selected, and capture a screenshot. Verified by `npm run test:e2e -- <spec>` passing in Docker.
+- [x] 5.2 Build dependencies (`npx turbo run build --filter=<package>...`), then run `openspec validate --all`, lint, typecheck, the affected workspace suites with `--test-force-exit --test-timeout=120000`, and the Python unit tests. Verified by all passing; every PR status is then read back green or skipped.
 
 ## 6. Archive
 
-- [ ] 6.1 At archive, add `// @covers mcp-desktop-control: <Requirement title>` to the tests above for every requirement, and `@covers` tags for the modified `mcp-server` and `mcp-permissions` requirements where missing. Verified by `node scripts/spec-coverage.mjs` passing.
-- [ ] 6.2 At archive, check that the main `mcp-server`, `mcp-permissions` and (once `add-server-desktop` archives) `server-desktop` specs name the desktop tools coherently with `mcp-open-server-desktop`'s additions, whichever archived first. Verified by grepping the main specs after archive.
+- [x] 6.1 At archive, add `// @covers mcp-desktop-control: <Requirement title>` to the tests above for every requirement, and `@covers` tags for the modified `mcp-server` and `mcp-permissions` requirements where missing. Verified by `node scripts/spec-coverage.mjs` passing.
+- [x] 6.2 At archive, check that the main `mcp-server`, `mcp-permissions` and (once `add-server-desktop` archives) `server-desktop` specs name the desktop tools coherently with `mcp-open-server-desktop`'s additions, whichever archived first. Verified by grepping the main specs after archive.

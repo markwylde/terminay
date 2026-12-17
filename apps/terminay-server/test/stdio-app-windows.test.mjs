@@ -431,6 +431,8 @@ test("Terminay's other tools point to show_window and keep the phrase for it", a
 	});
 });
 
+// @covers mcp-desktop-control: Server desktop screenshot tool
+// @covers mcp-desktop-control: Server desktop act tool
 test('a desktop tool returns its screenshot as image content, and a stopped batch as an error', async () => {
 	const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
 	await withAdapter(

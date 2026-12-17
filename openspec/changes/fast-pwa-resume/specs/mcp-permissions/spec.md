@@ -15,6 +15,7 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 - **App windows**: `show_window`, `close_window`, and `list_windows`, and the opening of a window for a connected server's tool that declares a UI.
 - **Notifications**: `send_notification`, `list_notifications`, and `dismiss_notification`.
 - **Connected server tools**: every tool offered by a connected MCP server, whether called by the agent or by that server's own view.
+- **Server desktop**: `desktop_screenshot`, `desktop_windows`, and `desktop_act`.
 
 `get_mcp_capabilities` SHALL belong to no group and SHALL always be permitted after capability validation. An operation's group SHALL NEVER depend on its parameters, the caller, or its scope. Whether the caller's reach may use an operation SHALL be decided separately from its group, and before the policy is evaluated, so that a call outside the caller's reach never asks. A call to a connected server's tool that declares a UI SHALL be evaluated under Connected server tools to run and, separately, under App windows to show its view. Where App windows does not permit it, the tool SHALL still run and no window SHALL open.
 
@@ -107,3 +108,8 @@ Every MCP operation other than `get_mcp_capabilities` SHALL belong to exactly on
 
 - **WHEN** an agent calls `get_connection_metrics`
 - **THEN** the server evaluates it under Read Settings
+
+#### Scenario: Acting on the server desktop
+
+- **WHEN** an agent calls `desktop_act`
+- **THEN** the server evaluates it under Server desktop

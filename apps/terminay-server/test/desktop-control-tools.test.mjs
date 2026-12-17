@@ -111,6 +111,8 @@ const tick = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // --- Permission group, scope and reply size ----------------------------------
 
+// @covers mcp-desktop-control: Screenshots fit the reply
+// @covers mcp-desktop-control: Server desktop permission group
 test('the desktop tools are the Server desktop group, ask by default, and carry large replies', () => {
 	for (const op of DESKTOP_OPS) {
 		assert.equal(CONTROL_PERMISSION_GROUPS[op], 'serverDesktop', op);
@@ -129,6 +131,7 @@ test('the desktop tools are the Server desktop group, ask by default, and carry 
 
 // --- No desktop environment ---------------------------------------------------
 
+// @covers mcp-desktop-control: Desktop tools need a running desktop
 test('without a desktop environment every desktop tool fails at once with unsupported_op, and never asks', async () => {
 	const { approvals, gate } = askingGate();
 	for (const desktop of [undefined, desktopFixture({ hasDesktop: false }).adapter]) {
@@ -145,6 +148,8 @@ test('without a desktop environment every desktop tool fails at once with unsupp
 	assert.deepEqual(approvals.list(), []);
 });
 
+// @covers mcp-desktop-control: Desktop tools need a running desktop
+// @covers mcp-desktop-control: The refusal names only the desktop's state
 test('a desktop that is not running is refused by its state, with no reason, command or display', async () => {
 	const { approvals, gate } = askingGate();
 	const fx = desktopFixture({ running: false });
@@ -163,6 +168,7 @@ test('a desktop that is not running is refused by its state, with no reason, com
 	assert.equal(fx.state.calls.length, 0, 'nothing ran');
 });
 
+// @covers mcp-desktop-control: Desktop tools need a running desktop
 test('a desktop that stops while an approval is pending is refused after the approval', async () => {
 	const { approvals, gate } = askingGate();
 	const fx = desktopFixture();
@@ -182,6 +188,7 @@ test('a desktop that stops while an approval is pending is refused after the app
 
 // --- Bots ---------------------------------------------------------------------
 
+// @covers mcp-desktop-control: Bot executions do not get the server desktop tools
 test('a bot execution is refused the desktop tools, the same way whatever the desktop state', async () => {
 	const { approvals, gate } = askingGate();
 	const fx = desktopFixture();
@@ -204,6 +211,7 @@ test('a bot execution is refused the desktop tools, the same way whatever the de
 
 // --- Capability reporting -------------------------------------------------------
 
+// @covers mcp-desktop-control: Desktop tools in capability reporting
 test('get_mcp_capabilities reports the desktop tools available only while the desktop runs', async () => {
 	const fx = desktopFixture();
 	const report = async (desktop, ctx = context()) => {
@@ -227,6 +235,7 @@ test('get_mcp_capabilities reports the desktop tools available only while the de
 
 // --- Reach ------------------------------------------------------------------------
 
+// @covers mcp-desktop-control: Desktop tools reach every terminal and chat
 test('a project terminal and a chat reach the desktop tools', async () => {
 	const fx = desktopFixture({
 		reply: () => ({
@@ -245,6 +254,8 @@ test('a project terminal and a chat reach the desktop tools', async () => {
 
 // --- Arguments and approval wording ----------------------------------------------
 
+// @covers mcp-desktop-control: Screenshot arguments are checked
+// @covers mcp-desktop-control: Act batches are checked before they run
 test('malformed desktop calls are refused with bad_request before anyone is asked', async () => {
 	const { approvals, gate } = askingGate();
 	const fx = desktopFixture();
@@ -282,6 +293,7 @@ test('malformed desktop calls are refused with bad_request before anyone is aske
 	assert.equal(fx.state.calls.length, 0);
 });
 
+// @covers mcp-desktop-control: Desktop approvals describe the call
 test('a desktop_act approval lists each action, with typed text in full and line breaks as Enter', async () => {
 	const { approvals, gate, described } = askingGate();
 	const fx = desktopFixture({ reply: () => ({ status: 200, payload: { ok: true, completed: 2, total: 2 } }) });
@@ -312,6 +324,7 @@ test('a desktop_act approval lists each action, with typed text in full and line
 	});
 });
 
+// @covers mcp-desktop-control: Desktop approvals describe the call
 test('screenshot and window approvals name what is captured or changed', () => {
 	assert.equal(describeDesktopRequest('desktop_screenshot', {}).details[0].value, 'The whole screen');
 	assert.equal(describeDesktopRequest('desktop_screenshot', { window: '0x01' }).details[0].value, 'Window 0x01');
@@ -334,6 +347,8 @@ test('screenshot and window approvals name what is captured or changed', () => {
 
 // --- Results ------------------------------------------------------------------------
 
+// @covers mcp-desktop-control: Server desktop screenshot tool
+// @covers mcp-desktop-control: Screenshots fit the reply
 test('screenshot text gives origin and scale for crops and for reduced captures', () => {
 	assert.equal(
 		describeShot({ width: 800, height: 400, screenWidth: 1280, screenHeight: 800, origin: { x: 100, y: 100 }, scale: 4, png: PNG }),
@@ -349,6 +364,8 @@ test('screenshot text gives origin and scale for crops and for reduced captures'
 	);
 });
 
+// @covers mcp-desktop-control: Server desktop act tool
+// @covers mcp-desktop-control: A batch that stops partway says so
 test('a batch that stops partway is an error result that says how far it got, with its screenshot', async () => {
 	const fx = desktopFixture({
 		reply: () => ({
@@ -368,6 +385,8 @@ test('a batch that stops partway is an error result that says how far it got, wi
 	assert.equal(result.image.data, PNG);
 });
 
+// @covers mcp-desktop-control: Server desktop windows tool
+// @covers mcp-desktop-control: Window actions
 test('window actions send the geometry given and return the list afterwards', async () => {
 	const fx = desktopFixture({
 		reply: () => ({
@@ -387,6 +406,7 @@ test('window actions send the geometry given and return the list afterwards', as
 	assert.deepEqual(fx.state.calls[1].request, { method: 'GET', route: 'windows' });
 });
 
+// @covers mcp-desktop-control: Missing control programs are named
 test('program answers map to control errors, and missing programs are named', async () => {
 	const answers = [
 		[400, 'actions[2]: x is outside the screen', 'bad_request'],
@@ -402,6 +422,7 @@ test('program answers map to control errors, and missing programs are named', as
 	}
 });
 
+// @covers mcp-desktop-control: Desktop tool calls are bounded
 test('calls from every caller run one at a time', async () => {
 	const order = [];
 	let release;
@@ -423,6 +444,7 @@ test('calls from every caller run one at a time', async () => {
 	assert.deepEqual(order, ['start first', 'end first', 'start second', 'end second']);
 });
 
+// @covers mcp-desktop-control: Desktop tools never start the desktop
 test('asking about the desktop never starts or examines it', async () => {
 	let examined = 0;
 	const adapter = createDesktopControlAdapter({
@@ -452,6 +474,7 @@ async function fakePython(t, body) {
 	return { directory, file };
 }
 
+// @covers mcp-desktop-control: Desktop tools act without a listener
 test('the runner runs the program once, isolated, with only the display in its environment', async (t) => {
 	const { directory, file } = await fakePython(
 		t,
@@ -508,6 +531,8 @@ test('a program that cannot start or answers nonsense fails as internal, never h
 	);
 });
 
+// @covers mcp-desktop-control: Missing control programs are named
+// @covers mcp-desktop-control: Desktop tools act without a listener
 test('the shipped control program answers a one-shot request with the system Python', async () => {
 	const program = path.join(desktopSessionDirectory(), DESKTOP_CONTROL_SCRIPT);
 	const run = createDesktopProgramRunner();
@@ -520,6 +545,7 @@ test('the shipped control program answers a one-shot request with the system Pyt
 	assert.equal(typeof windows.payload.error, 'string');
 });
 
+// @covers mcp-desktop-control: Desktop tool calls are bounded
 test('a program that never answers fails with timeout and leaves nothing running', async (t) => {
 	const pidFile = path.join(tmpdir(), `desktop-runner-child-${process.pid}-${Date.now()}`);
 	t.after(() => rm(pidFile, { force: true }));
@@ -546,6 +572,7 @@ setInterval(() => {}, 1000);`,
 	assert.throws(() => process.kill(grandchild, 0), (error) => error.code === 'ESRCH', 'the program\'s own child is gone');
 });
 
+// @covers mcp-desktop-control: Desktop tool calls are bounded
 test('time waiting behind another call counts against a call, which is refused rather than started late', async () => {
 	let clock = 0;
 	let release;
@@ -593,6 +620,7 @@ test('time waiting behind another call counts against a call, which is refused r
 	assert.equal(runs.at(-1), 100_000);
 });
 
+// @covers mcp-desktop-control: The refusal names only the desktop's state
 test('the display address and authority path never reach the agent', async () => {
 	const fx = desktopFixture({
 		reply: () => ({
@@ -614,6 +642,7 @@ test('the display address and authority path never reach the agent', async () =>
 	assert.equal((await dispatcherFor(thrown)('desktop_windows', {})).error.message, 'cannot reach the desktop display');
 });
 
+// @covers mcp-desktop-control: Server desktop permission group
 test('Never allow refuses every desktop call, well-formed or not, without asking', async () => {
 	const policies = { ...DEFAULT_MCP_PERMISSIONS, serverDesktop: 'deny' };
 	const approvals = new McpApprovalService({ policies });
@@ -632,6 +661,7 @@ test('Never allow refuses every desktop call, well-formed or not, without asking
 	assert.equal(fx.state.calls.length, 0);
 });
 
+// @covers mcp-desktop-control: Server desktop permission group
 test('Allow this session lets that terminal call again without asking; another terminal still asks', async () => {
 	const { approvals, gate } = askingGate();
 	const fx = desktopFixture({
@@ -651,6 +681,7 @@ test('Allow this session lets that terminal call again without asking; another t
 	assert.equal((await other).ok, false);
 });
 
+// @covers mcp-desktop-control: Desktop approvals describe the call
 test('the approval names characters that would read differently from what is typed', () => {
 	const prompt = describeDesktopRequest('desktop_act', {
 		actions: [

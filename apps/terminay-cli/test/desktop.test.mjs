@@ -653,6 +653,7 @@ test('setup installs the browsers, and a desktop set up without them gets them f
 	assert.match(status.outcome.reason, /still missing: chromium\./u);
 });
 
+// @covers mcp-desktop-control: Desktop setup installs the control programs
 test('setup installs the desktop control programs, and a desktop set up without them gets them from a second run', async (t) => {
 	for (const name of ['xdotool', 'wmctrl'])
 		assert.ok(DESKTOP_PACKAGES.includes(name), name);

@@ -599,6 +599,7 @@ test('on and off is its own record, not a setting: no operation but enable and d
 	assert.equal(existsSync(serverDesktopOffRecord(f.root)), false);
 });
 
+// @covers mcp-desktop-control: Desktop tools never start the desktop
 test('the MCP desktop tools get a control target only while the desktop runs, and asking starts nothing', async (t) => {
 	const f = await fixture(t);
 	// Before any examination: nothing, and nothing is examined or started.
