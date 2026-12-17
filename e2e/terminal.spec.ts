@@ -312,12 +312,14 @@ test.describe('terminal behavior', () => {
 		for (const colorScheme of ['light', 'dark'] as const) {
 			await mainWindow.emulateMedia({ colorScheme });
 			await dialog.screenshot({
+				animations: 'disabled',
 				path: testInfo.outputPath(`edit-terminal-tab-${colorScheme}.png`),
 			});
 		}
 		await mainWindow.emulateMedia({ colorScheme: null });
 		await settingsSwitch(mainWindow, moves).click();
 		await dialog.screenshot({
+			animations: 'disabled',
 			path: testInfo.outputPath('edit-terminal-tab-stays.png'),
 		});
 		await cancelEditWindow(mainWindow);
