@@ -9,6 +9,7 @@ When something in a terminal tab creates a Git worktree, the tab moves into that
 - Only terminal tabs have the switch. File, folder and project tabs do not show it.
 - The choice belongs to the tab: it is stored with the tab on the server, so it holds on every device, after a restart, and when the tab moves to another folder, project or window.
 - The server-wide **Move terminals into new worktree folders** setting is unchanged. For a tab whose switch is on, it still decides between moving the tab and offering the move.
+- Saving the same window for a file or folder tab opened from the sidebar now works. It failed before, because the server was asked to update a tab that exists only in the window.
 
 ## Capabilities
 

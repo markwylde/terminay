@@ -340,7 +340,8 @@ test('whether a tab moves to a worktree it creates is read for terminals only, a
 	assert.equal(parse({}).movesToCreatedWorktree, undefined);
 	assert.equal(parse({ movesToCreatedWorktree: false }).movesToCreatedWorktree, false);
 	assert.throws(() => parse({ movesToCreatedWorktree: 'no' }), /invalid workspace panel/);
-	assert.throws(() => parse({ type: 'file', movesToCreatedWorktree: false }), /invalid workspace panel/);
+	for (const type of ['file', 'folder'])
+		assert.throws(() => parse({ type, movesToCreatedWorktree: false }), /invalid workspace panel/);
 });
 
 test('General is accepted anywhere in a project\'s folder order, and exactly one is required', () => {

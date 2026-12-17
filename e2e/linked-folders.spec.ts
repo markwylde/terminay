@@ -1669,6 +1669,11 @@ test('a tab set not to move stays where it is when it creates a worktree, and mo
 	await expect(movesSwitch).toBeChecked();
 	await movesSwitch.click();
 	await submitEditWindow(mainWindow);
+	// Opened again at once, the editor shows what was just saved, so the save
+	// has reached the server before anything below depends on it.
+	await openTerminalEditWindow(mainWindow);
+	await expect(movesSwitch).not.toBeChecked();
+	await cancelEditWindow(mainWindow);
 
 	await expect(terminalPanelForSession(mainWindow, sessionId)).toBeVisible();
 	await run(mainWindow, 'git worktree add ../stay-one -b stay-one');
@@ -1695,6 +1700,9 @@ test('a tab set not to move stays where it is when it creates a worktree, and mo
 	await expect(movesSwitch).not.toBeChecked();
 	await movesSwitch.click();
 	await submitEditWindow(mainWindow);
+	await openTerminalEditWindow(mainWindow);
+	await expect(movesSwitch).toBeChecked();
+	await cancelEditWindow(mainWindow);
 	await expect(terminalRowIn(mainWindow, 'General', sessionId)).toHaveCount(1);
 
 	await run(mainWindow, 'git worktree add ../stay-two -b stay-two');

@@ -315,6 +315,7 @@ test.describe('terminal behavior', () => {
 				path: testInfo.outputPath(`edit-terminal-tab-${colorScheme}.png`),
 			});
 		}
+		await mainWindow.emulateMedia({ colorScheme: null });
 		await settingsSwitch(mainWindow, moves).click();
 		await dialog.screenshot({
 			path: testInfo.outputPath('edit-terminal-tab-stays.png'),

@@ -117,12 +117,14 @@ test('a terminal keeps its choice to stay out of worktree folders, and nothing e
   assert.equal(store.state.panels['panel-a'].projectId, 'project-b')
   assert.equal(moves(), false)
 
-  // A file tab has no such choice, however it is asked to take one.
-  const file = { id: 'panel-file', projectId: 'project-a', type: 'file', path: '/tmp/a/x', createdAt: 1 }
-  sequence += 1
-  assert.equal(store.apply({ commandId: `moves-${sequence}`, command: { type: 'panel.create', panel: { ...file, movesToCreatedWorktree: false } } }).ok, false)
-  host({ type: 'panel.create', panel: file })
-  assert.equal(update(store, { movesToCreatedWorktree: false }, 'panel-file').ok, false)
+  // A file or folder tab has no such choice, however it is asked to take one.
+  for (const type of ['file', 'folder']) {
+    const panel = { id: `panel-${type}`, projectId: 'project-a', type, path: '/tmp/a/x', createdAt: 1 }
+    sequence += 1
+    assert.equal(store.apply({ commandId: `moves-${sequence}`, command: { type: 'panel.create', panel: { ...panel, movesToCreatedWorktree: false } } }).ok, false)
+    host({ type: 'panel.create', panel })
+    assert.equal(update(store, { movesToCreatedWorktree: false }, panel.id).ok, false)
+  }
 
   const stored = structuredClone(store.state)
   stored.panels['panel-a'].movesToCreatedWorktree = 'no'
