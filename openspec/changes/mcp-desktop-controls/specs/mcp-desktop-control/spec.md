@@ -190,7 +190,7 @@ Each desktop tool call SHALL finish, fail, or be cancelled within the control re
 
 ### Requirement: Missing control programs are named
 
-When the desktop runs but `xdotool`, `wmctrl` or `xwd` is not installed, every desktop tool SHALL fail with `unsupported_op` and a message naming the missing programs and the packages that provide them. It SHALL NOT return partial or guessed results, and SHALL NOT install anything.
+When the desktop runs but `xdotool` or `wmctrl` is not installed, or neither `xwd` nor libX11 is there to take a screenshot, every desktop tool SHALL fail with `unsupported_op` and a message naming the missing programs and the packages that provide them. It SHALL NOT return partial or guessed results, and SHALL NOT install anything.
 
 #### Scenario: xdotool missing
 
@@ -293,12 +293,13 @@ The server SHALL perform each desktop tool call by running the bot desktop's con
 
 ### Requirement: Desktop setup installs the control programs
 
-Server desktop setup SHALL install `xdotool`, `wmctrl` and `x11-apps` with the desktop's other packages, and SHALL treat them as missing when they are absent on a host whose desktop is otherwise installed, as it does the browsers. The desktop SHALL run without them, so their absence SHALL NOT make the desktop need setup.
+Server desktop setup SHALL install `xdotool` and `wmctrl` with the desktop's other packages, and SHALL treat them as missing when they are absent on a host whose desktop is otherwise installed, as it does the browsers. The desktop SHALL run without them, so their absence SHALL NOT make the desktop need setup. Screenshots SHALL be read from the display through libX11, which the desktop already installs, so setup SHALL NOT install `x11-apps`: it needs `man-db`, whose timer setup must not enable.
 
 #### Scenario: Fresh setup
 
 - **WHEN** the user sets up the server desktop on a host without it
-- **THEN** setup installs `xdotool`, `wmctrl` and `x11-apps` with the desktop packages
+- **THEN** setup installs `xdotool` and `wmctrl` with the desktop packages
+- **AND** it installs neither `x11-apps` nor `man-db`, and enables no unit
 
 #### Scenario: Re-running setup on an earlier desktop
 

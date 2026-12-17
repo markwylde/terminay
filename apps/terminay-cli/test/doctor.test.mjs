@@ -246,7 +246,7 @@ test('a desktop that is set up passes, running or not', async (t) => {
 	// Nor without the MCP desktop tools' programs.
 	const noControl = await machine(t, {
 		desktopMissing: [],
-		browsersMissing: ['xdotool', 'wmctrl', 'xwd'],
+		browsersMissing: ['chromium', 'xdotool', 'wmctrl'],
 	});
 	assert.deepEqual(
 		(await runDoctor(noControl.context, noControl.dependencies)).checks.at(-1),
@@ -254,7 +254,7 @@ test('a desktop that is set up passes, running or not', async (t) => {
 			name: 'desktop',
 			ok: true,
 			detail:
-				'set up, without xdotool, wmctrl and xwd (sudo terminay daemon desktop install adds them); setup helper installed; no desktop is running',
+				'set up, without chromium, xdotool and wmctrl (sudo terminay daemon desktop install adds them); setup helper installed; no desktop is running',
 		},
 	);
 	const running = await machine(t, {

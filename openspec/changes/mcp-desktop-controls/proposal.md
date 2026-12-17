@@ -10,11 +10,11 @@ Bots already have eyes and hands on their own desktop: `desktop_screenshot`, `de
   - `desktop_screenshot`: the whole screen, one window, or a region enlarged up to 4x, as an image with the screen size, pointer position and active window title.
   - `desktop_windows`: list the application windows, or focus, close, move/resize, maximize or restore one.
   - `desktop_act`: a batch of pointer, click, drag, scroll, type, key and wait actions, followed by a fresh screenshot unless `screenshot: false`.
-- The work is done by the bot's desktop control program, run once per call by the server as the server account against the running desktop's display. Its action planning, window parsing and xwd-to-PNG encoding are shared, not copied. No listener is started (ADR-0145 decision 7 stands).
+- The work is done by the bot's desktop control program, run once per call by the server as the server account against the running desktop's display. Its action planning, window parsing and PNG encoding are shared, not copied. No listener is started (ADR-0145 decision 7 stands).
 - When the server has no desktop, or it is not running, every desktop tool fails at once with `unsupported_op` and a message saying there is no desktop environment, before any permission prompt. No tool starts, turns on, or sets up the desktop. `get_mcp_capabilities` reports the tools unavailable then.
 - A new MCP permission group, **Server desktop**, holds the three tools. Its default is **Ask permission**. It appears in Settings > AI > Terminay MCP with the other groups.
 - Bot executions are refused the tools (`unsupported_op`) and see them unavailable: a bot has its own desktop and its own tools of the same names. So the tools are not added to `BOT_ACTION_OPERATIONS`, and a bot's chat records nothing for them.
-- Server desktop setup also installs `xdotool`, `wmctrl` and `x11-apps` (for `xwd`), and running the install again adds them to a desktop set up earlier. Without them the tools fail with a message naming the packages.
+- Server desktop setup also installs `xdotool` and `wmctrl`, and running the install again adds them to a desktop set up earlier. Without them the tools fail with a message naming the packages.
 - Any terminal or chat may use the tools, at project or workspace reach: the desktop is server-wide and a terminal's agent can already reach it through X11. The asking group is the control.
 - Screenshots are never written to files (no `savePath`), and a refusal names only the desktop's coarse state, never its failure detail.
 - `browser_save` is not offered: the server desktop's browsers run without a debugging port, and adding one would expose every signed-in session to any local process.

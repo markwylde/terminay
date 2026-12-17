@@ -2,7 +2,7 @@
 
 The server desktop (ADR-0145, ADR-0146) is one Xtigervnc display the server supervises through a holder process. `ServerDesktopService` knows its state and, while it runs, its display number, the owner-only X authority cookie, and the resolved system `python3`. Clients see it through an RFB relay over their own Terminay connection. MCP agents can only open a tab for it (`open_desktop`, ADR-0161) and learn its coarse state.
 
-Bots have desktop tools. `terminay-desktop-mcp.mjs` is a stdio MCP server in the bot container that speaks HTTP to `terminay-desktop-control.py`, a listener sharing Chromium's CDP port. The Python program holds the real work: action validation and planning into xdotool argument vectors, `wmctrl -lp` parsing, window actions, and xwd capture decoded and encoded to PNG with only the standard library.
+Bots have desktop tools. `terminay-desktop-mcp.mjs` is a stdio MCP server in the bot container that speaks HTTP to `terminay-desktop-control.py`, a listener sharing Chromium's CDP port. The Python program holds the real work: action validation and planning into xdotool argument vectors, `wmctrl -lp` parsing, window actions, and xwd capture decoded and encoded to PNG with only the standard library. Where `xwd` is not installed it reads the root window with libX11's `XGetImage` through `ctypes` instead, so the server desktop does not need `x11-apps`.
 
 Constraints:
 
@@ -36,7 +36,7 @@ Constraints:
 `terminay-desktop-control.py` gains `--once`. It reads one JSON request `{method, route, params, body}` on stdin, runs it through a `dispatch()` shared with the HTTP handler, writes `{status, payload}` on stdout and exits. `--listen-port` and `--launcher` are required only without `--once`. Changes that also improve the bot service:
 
 - `dispatch()` rejects `window` with `region`.
-- A per-call preflight finds `xdotool`, `wmctrl` and `xwd` on `PATH` and answers 424 naming the missing ones and their packages, instead of the helpers swallowing `FileNotFoundError` into zero geometry or a guessed screen size. The bot's "rebootstrapped" wording becomes the same generic message.
+- A per-call preflight finds `xdotool` and `wmctrl` on `PATH`, and `xwd` or libX11 for screenshots, and answers 424 naming the missing ones and their packages, instead of the helpers swallowing `FileNotFoundError` into zero geometry or a guessed screen size. The bot's "rebootstrapped" wording becomes the same generic message.
 - `type` gets a timeout scaled to its length (12 ms a character plus margin), so 5000 characters finish.
 - `--max-png-bytes` bounds every capture: a region lowers its zoom first, then any image is subsampled by 2 until it fits, reported as `scale` (below 1 when subsampled) with its origin.
 - A batch that fails or is cancelled releases mouse buttons 1 to 3 and the modifier keys (`xdotool mouseup`, `keyup`), so a cut-short drag or key chord never leaves anything held. A cancelled screenshot or window call releases nothing, so it never drops a button the user holds.
@@ -62,7 +62,7 @@ Alternatives:
 
 `desktopControlTools.ts` parses and bounds parameters (window id pattern, region integers ≥ 0, window action and geometry, batch shape and limits, numbers accepted for coordinates as the bot schema does, `launch` and unknown fields refused). These run in `validateBeforeAsking`, so a malformed call never asks; checks that need the live screen (bounds, current window ids) run in the program after approval.
 
-`desktopControlAdapter.ts` takes `target()` and a `run(request, signal)` seam. The default runner serialises calls through one promise queue. Each call's 100 s budget (under the 120 s control deadline) starts when it reaches the adapter, so queue time counts; a call with under 15 s left is refused with `timeout` unstarted. The runner spawns the program in its own process group with `--deadline-sec` 8 s inside what is left, sends SIGTERM to the group on abort or at the budget and SIGKILL 2 s later, so the xdotool or xwd it waits on dies with it. Failure messages have the display address and authority path replaced before they reach the agent. It maps 400 to `bad_request`, 424 to `unsupported_op` with the install hint, the timeout to `timeout`, and anything else to `internal` with the program's message. A result is `{ text, image?, failed? }`: `failed` marks a batch that stopped partway.
+`desktopControlAdapter.ts` takes `target()` and a `run(request, signal)` seam. The default runner serialises calls through one promise queue. Each call's 100 s budget (under the 120 s control deadline) starts when it reaches the adapter, so queue time counts; a call with under 15 s left is refused with `timeout` unstarted. The runner spawns the program in its own process group with `--deadline-sec` 8 s inside what is left, sends SIGTERM to the group on abort or at the budget and SIGKILL 2 s later, so the xdotool it waits on dies with it. Failure messages have the display address and authority path replaced before they reach the agent. It maps 400 to `bad_request`, 424 to `unsupported_op` with the install hint, the timeout to `timeout`, and anything else to `internal` with the program's message. A result is `{ text, image?, failed? }`: `failed` marks a batch that stopped partway.
 
 ### 4. Refusals before the policy, with a reason
 
@@ -86,7 +86,7 @@ The three ops join `CONTROL_LARGE_RESPONSE_OPERATIONS` (1.5 MiB). The PNG budget
 
 ### 9. Setup installs the control programs
 
-`xdotool`, `wmctrl` and `x11-apps` join the CLI's `DESKTOP_PACKAGES` and the server's `SERVER_DESKTOP_PACKAGES` (kept equal by an existing test). A new `DESKTOP_CONTROL_PROGRAMS` list is checked beside `DESKTOP_BROWSERS` in `missingDesktopInstall()` and `terminay doctor`, so running the install again on an older desktop adds them. They are not in `REQUIRED_PROGRAMS`, so an existing desktop does not fall back to needs-setup.
+`xdotool` and `wmctrl` join the CLI's `DESKTOP_PACKAGES` and the server's `SERVER_DESKTOP_PACKAGES` (kept equal by an existing test). A new `DESKTOP_CONTROL_PROGRAMS` list is checked beside `DESKTOP_BROWSERS` in `missingDesktopInstall()` and `terminay doctor`, so running the install again on an older desktop adds them. They are not in `REQUIRED_PROGRAMS`, so an existing desktop does not fall back to needs-setup. `x11-apps` is left out: its hard dependency `man-db` enables `man-db.timer`, and desktop setup must enable no unit (the systemd setup test checks this). Screenshots read the display through libX11 instead, which Xtigervnc and xdotool already pull in; the bot image keeps `xwd`.
 
 ### 10. Specs and other changes
 
@@ -97,9 +97,9 @@ The behaviour lives in the new `mcp-desktop-control` capability. The `mcp-server
 - [An agent sees whatever is on the shared desktop, including other projects' windows and signed-in pages] → Ask by default, the Settings row says so, Never allow is available; ADR-0215 records it.
 - [A screenshot exceeds the reply budget] → zoom lowered then subsampled in the program, scale reported.
 - [The user and the agent drive the pointer at once] → the descriptions say to screenshot before acting again; calls are serialised between agents.
-- [Hosts set up earlier lack xdotool/wmctrl/xwd] → a clear error naming the packages; running the install again adds them.
+- [Hosts set up earlier lack xdotool/wmctrl] → a clear error naming the packages; running the install again adds them.
 - [Out-of-screen coordinates or stale window ids are only caught after approval] → the program refuses them with `bad_request` before any input.
-- [Python startup per call] → about 50 ms beside an xwd capture.
+- [Python startup per call] → about 50 ms beside a screen capture.
 
 ## Migration Plan
 

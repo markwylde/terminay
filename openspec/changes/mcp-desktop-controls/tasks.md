@@ -2,7 +2,7 @@
 
 - [x] 1.1 Refactor `docker/terminay-bot/bin/terminay-desktop-control.py` so the HTTP handler and a new `--once` mode share one `dispatch(desktop, method, route, params, body)` returning `(status, payload)`; `--once` reads one JSON request on stdin, writes `{status, payload}` on stdout and exits 0; `--listen-port` and `--launcher` are required only without `--once`. Verified by `python3 -B -m unittest discover -s docker/terminay-bot -p 'test_desktop_*.py'` passing, with new tests for a `--once` round trip with a stubbed `Desktop`, a 400 for a bad action, a 404 route, and the argument rules.
 - [x] 1.2 `dispatch()` rejects `window` with `region`; without a launcher, `plan_actions` refuses `launch`. Verified by unit tests.
-- [x] 1.3 Preflight `xdotool`, `wmctrl`, `xwd` on each desktop request: missing ones answer 424 naming programs and packages, replacing the bot-only "rebootstrapped" message. Verified by a unit test with an empty `PATH`.
+- [x] 1.3 Preflight `xdotool`, `wmctrl`, and `xwd` or libX11, on each desktop request: missing ones answer 424 naming programs and packages, replacing the bot-only "rebootstrapped" message. Verified by a unit test with an empty `PATH`.
 - [x] 1.4 Scale the `type` command's timeout with its length. Verified by a unit test that the planned step's timeout covers 5000 characters at 12 ms each.
 - [x] 1.5 `--max-png-bytes`: lower a region's zoom first, then subsample any capture by 2 until it fits, reporting `scale` and origin. Verified by unit tests on synthetic RGB for whole screen (scale 0.5) and a region (zoom lowered).
 - [x] 1.6 In `--once`, SIGTERM releases mouse buttons 1 to 3 before exiting. Verified by a unit test of the handler with a recording `Desktop`.
@@ -11,7 +11,7 @@
 ## 2. Server desktop service and setup
 
 - [x] 2.1 Add `ServerDesktopService.controlTarget()` returning `{ display, environment, python, program }` only while the holder runs a display, ignoring the server's own `DISPLAY`, never examining the host. Verified by service tests: running holder answers; off, failed, not-yet-examined and no holder answer `undefined`; no examination is triggered.
-- [x] 2.2 Add `xdotool`, `wmctrl`, `x11-apps` to `SERVER_DESKTOP_PACKAGES` and the CLI's `DESKTOP_PACKAGES`; add `DESKTOP_CONTROL_PROGRAMS` (`xdotool`, `wmctrl`, `xwd`) checked beside `DESKTOP_BROWSERS` in `missingDesktopInstall()` and reported by `terminay doctor`. Verified by `apps/terminay-cli/test/desktop.test.mjs` (lists equal; a host missing only `xdotool` is not up to date and installs) and a server support test that such a host is not `needs-setup`.
+- [x] 2.2 Add `xdotool`, `wmctrl` to `SERVER_DESKTOP_PACKAGES` and the CLI's `DESKTOP_PACKAGES` (not `x11-apps`, whose `man-db` enables a timer); add `DESKTOP_CONTROL_PROGRAMS` (`xdotool`, `wmctrl`) checked beside `DESKTOP_BROWSERS` in `missingDesktopInstall()` and reported by `terminay doctor`. Verified by `apps/terminay-cli/test/desktop.test.mjs` (lists equal; a host missing only `xdotool` is not up to date and installs) and a server support test that such a host is not `needs-setup`.
 
 ## 3. Permission group and settings
 
@@ -29,9 +29,11 @@
 - [x] 4.8 Chat activity wording for the three tools in `packages/server-core/src/agentChat/activity.ts`, and Pixel's instruction mentions them. Verified by `agent-chat-service.test.mjs` wording cases.
 - [x] 4.9 Keep the ops out of `BOT_ACTION_OPERATIONS` with a comment saying why. Verified by a bot-actions test asserting none of them is recorded.
 
+- [x] 4.10 Fold in the code reviews: window model context kept on desktop results; a batch stops before passing its deadline; queue time counts against a call; modifiers released on a cut-short batch, buttons left alone on a cancelled screenshot; focus matched by numeric id; region re-clipped; invisible characters named in approvals; process group killed; display address scrubbed; loose schemas forward unknown arguments; Turbo input for the program. Verified by the Python and `desktop-control-tools` / `stdio-app-windows` tests for each.
+- [x] 4.11 Capture screenshots with libX11's `XGetImage` through `ctypes` when `xwd` is not installed, and drop `x11-apps` from setup so it enables no unit. Verified by the Python `CaptureTest` (pixel formats, which path is chosen, a real Xvfb capture) and the `Desktop setup under systemd` CI job.
+
 ## 5. Settings E2E and verification
 
-- [x] 4.10 Fold in the code reviews: window model context kept on desktop results; a batch stops before passing its deadline; queue time counts against a call; modifiers released on a cut-short batch, buttons left alone on a cancelled screenshot; focus matched by numeric id; region re-clipped; invisible characters named in approvals; process group killed; display address scrubbed; loose schemas forward unknown arguments; Turbo input for the program. Verified by the Python and `desktop-control-tools` / `stdio-app-windows` tests for each.
 - [ ] 5.1 Extend an existing settings E2E to show the Server desktop row with Ask permission selected, and capture a screenshot. Verified by `npm run test:e2e -- <spec>` passing in Docker.
 - [ ] 5.2 Build dependencies (`npx turbo run build --filter=<package>...`), then run `openspec validate --all`, lint, typecheck, the affected workspace suites with `--test-force-exit --test-timeout=120000`, and the Python unit tests. Verified by all passing; every PR status is then read back green or skipped.
 

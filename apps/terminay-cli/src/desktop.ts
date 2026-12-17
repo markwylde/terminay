@@ -44,10 +44,11 @@ export const DESKTOP_PACKAGES: readonly string[] = Object.freeze([
 	'adwaita-icon-theme',
 	'python3',
 	'python3-seccomp',
-	// For the MCP desktop tools (ADR-0215): input, windows, screenshots.
+	// For the MCP desktop tools (ADR-0215): input and windows. Screenshots
+	// use libX11 directly, so x11-apps (and the man-db timer it brings) is not
+	// installed.
 	'xdotool',
 	'wmctrl',
-	'x11-apps',
 	'chromium',
 	'firefox-esr',
 ]);
@@ -84,7 +85,6 @@ export const DESKTOP_BROWSERS: readonly (readonly string[])[] = Object.freeze([
 export const DESKTOP_CONTROL_PROGRAMS: readonly (readonly string[])[] = Object.freeze([
 	['xdotool'],
 	['wmctrl'],
-	['xwd'],
 ]);
 
 const PROGRAM_DIRECTORIES = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'] as const;

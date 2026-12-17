@@ -654,18 +654,20 @@ test('setup installs the browsers, and a desktop set up without them gets them f
 });
 
 test('setup installs the desktop control programs, and a desktop set up without them gets them from a second run', async (t) => {
-	for (const name of ['xdotool', 'wmctrl', 'x11-apps'])
+	for (const name of ['xdotool', 'wmctrl'])
 		assert.ok(DESKTOP_PACKAGES.includes(name), name);
+	// x11-apps needs man-db, whose timer setup must not enable.
+	assert.equal(DESKTOP_PACKAGES.includes('x11-apps'), false);
 	assert.deepEqual(
 		await missingDesktopControlPrograms({
-			executable: async (path) => !path.endsWith('/xdotool') && !path.endsWith('/xwd'),
+			executable: async (path) => !path.endsWith('/xdotool') && !path.endsWith('/wmctrl'),
 		}),
-		['xdotool', 'xwd'],
+		['xdotool', 'wmctrl'],
 	);
 	// They are not the desktop's own programs: a desktop without them is set up.
 	assert.deepEqual(
 		await missingDesktopPrograms({
-			executable: async (path) => !/xdotool|wmctrl|xwd/u.test(path),
+			executable: async (path) => !/xdotool|wmctrl/u.test(path),
 			list: async () => ['seccomp.so'],
 		}),
 		[],
@@ -676,7 +678,7 @@ test('setup installs the desktop control programs, and a desktop set up without 
 	m.host.executable = async (path) => existsSync(marker) || !/xdotool/u.test(path);
 	m.host.list = async () => ['seccomp.so'];
 	assert.equal(await runDesktopInstall([], m.write, m.host), DESKTOP_INSTALL_EXIT.ok);
-	assert.match(m.fake.invocations().at(-1), /^apt-get install .* xdotool wmctrl x11-apps /u);
+	assert.match(m.fake.invocations().at(-1), /^apt-get install .* xdotool wmctrl chromium /u);
 });
 
 test('the server names the same packages setup installs', async () => {

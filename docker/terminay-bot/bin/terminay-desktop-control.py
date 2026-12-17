@@ -9,7 +9,8 @@ loopback CDP endpoint. Sharing the CDP port means the worker's tokenized CDP pro
 with no extra port or route.
 
 Input is a fixed action vocabulary executed as xdotool/wmctrl argument vectors, never a
-shell. Screenshots are xwd captures encoded to PNG in-process (stdlib only).
+shell. Screenshots are xwd captures, or a direct libX11 XGetImage where xwd is not
+installed, encoded to PNG in-process (stdlib only).
 
 With --once it answers exactly one request read from stdin as JSON
 ({"method", "route", "params", "body"}) and writes {"status", "payload"} to stdout,
@@ -20,6 +21,7 @@ server desktop's MCP tools (ADR-0215).
 import argparse
 import asyncio
 import base64
+import ctypes
 import json
 import os
 import re
@@ -52,7 +54,13 @@ MAX_ZOOM = 4
 # xdotool type --delay 12 takes 12 ms a character; leave room for a slow display.
 TYPE_DELAY_SEC = 0.012
 # The programs the desktop tools run, and the Debian packages that provide them.
-CONTROL_PROGRAMS = (("xdotool", "xdotool"), ("wmctrl", "wmctrl"), ("xwd", "x11-apps"))
+CONTROL_PROGRAMS = (("xdotool", "xdotool"), ("wmctrl", "wmctrl"))
+# Screenshots use xwd when it is installed and libX11 directly when it is not:
+# xwd ships only in x11-apps, which needs man-db, and the server desktop's
+# install must not enable man-db's timer (ADR-0215).
+CAPTURE_PROGRAM = ("xwd", "x11-apps")
+LIBX11 = "libX11.so.6"
+
 
 
 class ActionError(Exception):
@@ -246,18 +254,7 @@ def xwd_to_rgb(data):
     def shift_of(mask):
         return (mask & -mask).bit_length() - 1
 
-    def byte_index(mask):
-        index = shift_of(mask) // 8
-        return index if byte_order == 0 else pixel_bytes - 1 - index
-
-    ri, gi, bi = byte_index(red_mask), byte_index(green_mask), byte_index(blue_mask)
-    row_bytes = width * pixel_bytes
-    if bytes_per_line != row_bytes:
-        pixels = b"".join(pixels[row * bytes_per_line:row * bytes_per_line + row_bytes] for row in range(height))
-    rgb = bytearray(width * height * 3)
-    rgb[0::3] = pixels[ri::pixel_bytes]
-    rgb[1::3] = pixels[gi::pixel_bytes]
-    rgb[2::3] = pixels[bi::pixel_bytes]
+    rgb = pixels_to_rgb(pixels, width, height, bits_per_pixel, bytes_per_line, byte_order, (red_mask, green_mask, blue_mask))
     if visual_class == DIRECT_COLOR and len(colormap) == ncolors * 12:
         # DirectColor pixels index a per-channel colormap (Xtigervnc's default
         # visual); it is usually the identity ramp, but honour it when it isn't.
@@ -272,6 +269,97 @@ def xwd_to_rgb(data):
         rgb[1::3] = bytes(rgb[1::3]).translate(tables[1])
         rgb[2::3] = bytes(rgb[2::3]).translate(tables[2])
     return width, height, bytes(rgb)
+
+
+def pixels_to_rgb(pixels, width, height, bits_per_pixel, bytes_per_line, byte_order, masks):
+    """TrueColor ZPixmap rows (24 or 32 bits a pixel, any row stride) to packed RGB.
+    byte_order is the image's: 0 for LSBFirst, 1 for MSBFirst."""
+    if bits_per_pixel not in (24, 32) or width <= 0 or height <= 0:
+        raise ValueError(f"unsupported pixel format {bits_per_pixel}bpp")
+    pixel_bytes = bits_per_pixel // 8
+    row_bytes = width * pixel_bytes
+    if bytes_per_line < row_bytes or len(pixels) < bytes_per_line * height:
+        raise ValueError("pixel data truncated")
+
+    def byte_index(mask):
+        index = ((mask & -mask).bit_length() - 1) // 8
+        return index if byte_order == 0 else pixel_bytes - 1 - index
+
+    ri, gi, bi = (byte_index(mask) for mask in masks)
+    if bytes_per_line != row_bytes:
+        pixels = b"".join(pixels[row * bytes_per_line:row * bytes_per_line + row_bytes] for row in range(height))
+    rgb = bytearray(width * height * 3)
+    rgb[0::3] = pixels[ri:width * height * pixel_bytes:pixel_bytes]
+    rgb[1::3] = pixels[gi:width * height * pixel_bytes:pixel_bytes]
+    rgb[2::3] = pixels[bi:width * height * pixel_bytes:pixel_bytes]
+    return rgb
+
+
+class _XImage(ctypes.Structure):
+    # The leading fields of Xlib's XImage, which are all this reads.
+    _fields_ = [
+        ("width", ctypes.c_int), ("height", ctypes.c_int), ("xoffset", ctypes.c_int), ("format", ctypes.c_int),
+        ("data", ctypes.c_void_p), ("byte_order", ctypes.c_int), ("bitmap_unit", ctypes.c_int),
+        ("bitmap_bit_order", ctypes.c_int), ("bitmap_pad", ctypes.c_int), ("depth", ctypes.c_int),
+        ("bytes_per_line", ctypes.c_int), ("bits_per_pixel", ctypes.c_int),
+        ("red_mask", ctypes.c_ulong), ("green_mask", ctypes.c_ulong), ("blue_mask", ctypes.c_ulong),
+    ]
+
+
+_X_ERROR_HANDLER = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+
+
+def load_libx11():
+    """libX11, or None when it is not installed."""
+    try:
+        lib = ctypes.CDLL(LIBX11)
+    except OSError:
+        return None
+    lib.XOpenDisplay.restype = ctypes.c_void_p
+    lib.XOpenDisplay.argtypes = [ctypes.c_char_p]
+    lib.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    lib.XDefaultScreen.argtypes = [ctypes.c_void_p]
+    lib.XRootWindow.restype = ctypes.c_ulong
+    lib.XRootWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XDisplayWidth.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XDisplayHeight.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.XGetImage.restype = ctypes.POINTER(_XImage)
+    lib.XGetImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                              ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
+    lib.XDestroyImage.argtypes = [ctypes.POINTER(_XImage)]
+    lib.XSetErrorHandler.argtypes = [_X_ERROR_HANDLER]
+    lib.XSetErrorHandler.restype = ctypes.c_void_p
+    return lib
+
+
+def xlib_capture(lib, display):
+    """The root window as (width, height, rgb), read with XGetImage."""
+    # Xlib's default handler exits the process on a protocol error.
+    handler = _X_ERROR_HANDLER(lambda _display, _event: 0)
+    lib.XSetErrorHandler(handler)
+    connection = lib.XOpenDisplay(display.encode())
+    if not connection:
+        raise ActionError("could not connect to the display to take a screenshot")
+    try:
+        screen = lib.XDefaultScreen(connection)
+        root = lib.XRootWindow(connection, screen)
+        width = lib.XDisplayWidth(connection, screen)
+        height = lib.XDisplayHeight(connection, screen)
+        all_planes, z_pixmap = 0xFFFFFFFF, 2
+        image = lib.XGetImage(connection, root, 0, 0, width, height, all_planes, z_pixmap)
+        if not image:
+            raise ActionError("the display did not return a screenshot")
+        try:
+            fields = image.contents
+            size = fields.bytes_per_line * fields.height
+            pixels = ctypes.string_at(fields.data, size)
+            rgb = pixels_to_rgb(pixels, fields.width, fields.height, fields.bits_per_pixel, fields.bytes_per_line,
+                                fields.byte_order, (fields.red_mask, fields.green_mask, fields.blue_mask))
+            return fields.width, fields.height, bytes(rgb)
+        finally:
+            lib.XDestroyImage(image)
+    finally:
+        lib.XCloseDisplay(connection)
 
 
 def encode_png(width, height, rgb):
@@ -434,7 +522,27 @@ class Desktop:
     def missing_programs(self):
         """The control programs not on PATH, each with the package that provides it."""
         path = self.env.get("PATH")
-        return [(program, package) for program, package in CONTROL_PROGRAMS if not shutil.which(program, path=path)]
+        missing = [(program, package) for program, package in CONTROL_PROGRAMS if not shutil.which(program, path=path)]
+        if not self.has_xwd() and self.libx11() is None:
+            missing.append(CAPTURE_PROGRAM)
+        return missing
+
+    def has_xwd(self):
+        return shutil.which(CAPTURE_PROGRAM[0], path=self.env.get("PATH")) is not None
+
+    def libx11(self):
+        if not hasattr(self, "_libx11"):
+            self._libx11 = load_libx11()
+        return self._libx11
+
+    async def capture(self):
+        """The whole screen as (width, height, rgb): xwd when installed, else libX11."""
+        if self.has_xwd():
+            return xwd_to_rgb(await self.run(["xwd", "-root", "-silent", "-display", self.display]))
+        lib = self.libx11()
+        if lib is None:
+            raise ActionError("neither xwd nor libX11 is installed, so a screenshot cannot be taken")
+        return await asyncio.get_running_loop().run_in_executor(None, xlib_capture, lib, self.display)
 
     async def release_buttons(self):
         """Let go of every mouse button and modifier key, as when a call is cut
@@ -525,8 +633,7 @@ class Desktop:
 
     async def screenshot(self, window_id=None, region=None):
         """Whole screen by default; one window by id; or a region enlarged to be readable."""
-        dump = await self.run(["xwd", "-root", "-silent", "-display", self.display])
-        screen_width, screen_height, rgb = xwd_to_rgb(dump)
+        screen_width, screen_height, rgb = await self.capture()
         screen = (screen_width, screen_height)
         result = {"screenWidth": screen_width, "screenHeight": screen_height}
         crop, scale = None, 1

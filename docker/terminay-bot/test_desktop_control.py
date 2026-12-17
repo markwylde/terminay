@@ -3,6 +3,8 @@ import importlib.util
 import json
 import os
 import struct
+import subprocess
+import shutil
 import sys
 sys.dont_write_bytecode = True
 import time
@@ -472,10 +474,18 @@ class OnceModeTest(unittest.IsolatedAsyncioTestCase):
     async def test_missing_programs_are_named(self):
         desktop = control.Desktop(":9", None)
         desktop.env["PATH"] = "/nonexistent"
+        desktop._libx11 = None
         status, payload = await self.once({"route": "windows"}, desktop)
         self.assertEqual(status, 424)
         self.assertIn("xdotool", payload["error"])
         self.assertIn("x11-apps", payload["error"])
+
+    async def test_libx11_stands_in_for_xwd(self):
+        desktop = control.Desktop(":9", None)
+        desktop.env["PATH"] = "/nonexistent"
+        desktop._libx11 = object()
+        names = [program for program, _ in desktop.missing_programs()]
+        self.assertEqual(names, ["xdotool", "wmctrl"])
 
     async def test_health_needs_no_programs(self):
         desktop = control.Desktop(":9", None)
@@ -633,3 +643,84 @@ class DeadlineAndReleaseTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CaptureTest(unittest.IsolatedAsyncioTestCase):
+    """Screenshots use xwd when installed and libX11's XGetImage when not."""
+
+    def test_pixels_to_rgb_reads_32_and_24_bit_rows_with_padding(self):
+        masks = (0xFF0000, 0x00FF00, 0x0000FF)
+        # Two pixels, LSBFirst 32-bit (B, G, R, X), rows padded to 12 bytes.
+        row = bytes([3, 2, 1, 0, 6, 5, 4, 0]) + b"\xee" * 4
+        self.assertEqual(bytes(control.pixels_to_rgb(row * 2, 2, 2, 32, 12, 0, masks)), bytes([1, 2, 3, 4, 5, 6]) * 2)
+        # MSBFirst 32-bit (X, R, G, B).
+        row = bytes([0, 1, 2, 3, 0, 4, 5, 6])
+        self.assertEqual(bytes(control.pixels_to_rgb(row, 2, 1, 32, 8, 1, masks)), bytes([1, 2, 3, 4, 5, 6]))
+        # Packed 24-bit LSBFirst in a row padded to width * 4.
+        row = bytes([3, 2, 1, 6, 5, 4]) + b"\x00\x00"
+        self.assertEqual(bytes(control.pixels_to_rgb(row, 2, 1, 24, 8, 0, masks)), bytes([1, 2, 3, 4, 5, 6]))
+        with self.assertRaises(ValueError):
+            control.pixels_to_rgb(b"\x00" * 4, 2, 1, 32, 8, 0, masks)
+        with self.assertRaises(ValueError):
+            control.pixels_to_rgb(b"\x00" * 8, 2, 1, 16, 8, 0, masks)
+
+    async def test_xwd_is_used_when_installed(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: True
+        ran = []
+
+        async def run(argv, **_):
+            ran.append(argv)
+            return xwd_dump(3, 2, ScreenshotTest.PIXELS)
+
+        desktop.run = run
+        width, height, _ = await desktop.capture()
+        self.assertEqual((width, height), (3, 2))
+        self.assertEqual(ran[0][0], "xwd")
+
+    async def test_libx11_is_used_without_xwd(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: False
+        lib = object()
+        desktop._libx11 = lib
+        seen = []
+        original = control.xlib_capture
+
+        def fake(passed, display):
+            seen.append((passed, display))
+            return 1, 1, b"\x01\x02\x03"
+
+        control.xlib_capture = fake
+        try:
+            self.assertEqual(await desktop.capture(), (1, 1, b"\x01\x02\x03"))
+        finally:
+            control.xlib_capture = original
+        self.assertEqual(seen, [(lib, ":9")])
+
+    async def test_no_capture_method_is_an_action_error(self):
+        desktop = control.Desktop(":9", None)
+        desktop.has_xwd = lambda: False
+        desktop._libx11 = None
+        with self.assertRaises(control.ActionError):
+            await desktop.capture()
+
+    @unittest.skipUnless(shutil.which("Xvfb") and control.load_libx11(), "needs Xvfb and libX11")
+    def test_xgetimage_reads_a_real_display(self):
+        display = ":%d" % (90 + os.getpid() % 50)
+        server = subprocess.Popen(["Xvfb", display, "-screen", "0", "64x48x24", "-nolisten", "tcp"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            lib = control.load_libx11()
+            deadline = time.monotonic() + 10
+            while True:
+                try:
+                    width, height, rgb = control.xlib_capture(lib, display)
+                    break
+                except control.ActionError:
+                    if time.monotonic() > deadline:
+                        raise
+                    time.sleep(0.1)
+            self.assertEqual((width, height, len(rgb)), (64, 48, 64 * 48 * 3))
+        finally:
+            server.terminate()
+            server.wait(timeout=10)

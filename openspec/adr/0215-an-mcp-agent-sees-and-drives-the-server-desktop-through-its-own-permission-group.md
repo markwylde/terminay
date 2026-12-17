@@ -25,7 +25,7 @@ ADR-0146 decision 2 and ADR-0161 decision 2 refuse every frame and input event t
 
 - **Keep refusing frames and input.** Agents fall back to raw X11 from the shell, which the user is never asked about.
 - **A control listener on a unix socket.** It is the helper ADR-0145 decision 7 excludes, and needs supervising.
-- **Port the control program to TypeScript.** A second implementation of xwd decoding, window parsing and action planning that would drift from the bots'.
+- **Port the control program to TypeScript.** A second implementation of screen capture, window parsing and action planning that would drift from the bots'.
 - **Workspace reach only.** Nearly every agent runs in a project terminal, which is where the motivating request came from, and that agent already reaches the display through X11.
 - **Put the tools in Full terminal management.** That group allows by default, and seeing a signed-in browser is a different grant.
 - **Offer `browser_save`.** It needs a browser debugging port, which would expose every signed-in session to any local process.
@@ -34,5 +34,6 @@ ADR-0146 decision 2 and ADR-0161 decision 2 refuse every frame and input event t
 
 - An allowed agent sees everything on the shared desktop, including other projects' windows and signed-in pages, and can type into them. The default asks each time unless the user grants the session.
 - Hosts whose desktop was set up earlier lack the control programs until the user installs them; the tools say which.
+- Setup installs `xdotool` and `wmctrl` but not `x11-apps`, whose `man-db` would enable a timer. Screenshots on the server desktop read the display through libX11; the bot image keeps `xwd`.
 - `desktop_act` injects input beside any controlling client's RFB stream. Both act on one display; the user sees the agent's pointer move.
 - A future desktop MCP capability is weighed against ADR-0146 and this ADR; anything beyond these three tools needs a new decision.
