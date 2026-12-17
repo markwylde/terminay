@@ -6,7 +6,8 @@ Terminay's own MCP tools SHALL expose only the following:
 
 - terminal control;
 - the agent's own client's view of projects in scope;
-- whether the server desktop is running, as the one fact about the desktop an agent receives;
+- whether the server desktop is running, through `open_desktop`;
+- the running server desktop's screen, windows and input, through the server desktop tools under their own permission group, to every caller except a bot execution;
 - automation management, macros and notifications;
 - the calling terminal's app windows;
 - for a workspace-reach caller, the app-level control the MCP app control capability defines.
@@ -19,7 +20,8 @@ The following SHALL remain outside Terminay's own tool surface, for every caller
 - stored credentials;
 - recordings and recording settings;
 - extension administration, device pairing, server upgrade and Remote Access;
-- arbitrary native-window management.
+- arbitrary native-window management of the user's own device;
+- every other desktop operation: status reads beyond the state, turning the desktop on or off, setup, taking control, the desktop stream and its clipboard.
 
 No tool SHALL let a caller change what it, or any other caller, is permitted to do.
 

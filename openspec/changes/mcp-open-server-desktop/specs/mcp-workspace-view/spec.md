@@ -73,7 +73,7 @@ The result of `open_desktop` SHALL carry the server desktop's state as the serve
 
 ### Requirement: An agent learns nothing else about the desktop
 
-The state SHALL be the only fact about the desktop an agent receives: no failure detail, command, display number, controller, frame, clipboard content or input. `open_desktop` itself SHALL NEVER turn the desktop on or off, start its setup, or ask the host to examine it again. The tab it opens SHALL behave as a tab the user opened by hand: like one, it takes control on the window's own connection when nobody holds it.
+The state SHALL be the only fact about the desktop `open_desktop` gives an agent: no failure detail, command, display number, controller, frame, clipboard content or input. `open_desktop` itself SHALL NEVER turn the desktop on or off, start its setup, or ask the host to examine it again. The tab it opens SHALL behave as a tab the user opened by hand: like one, it takes control on the window's own connection when nobody holds it.
 
 #### Scenario: Desktop failed to start
 
