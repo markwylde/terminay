@@ -33,12 +33,19 @@ const HARNESS = `
 	// subscription id, holding the project-relative resource it is for.
 	const liveWatches = new Map();
 	const liveSubscriptions = new Map();
+	const listeners = new Map();
+	// Deliver a watch event to every live subscription for a resource.
+	window.emitWatchEvent = (resource, kind) => {
+		for (const entry of [...listeners.values()])
+			if (entry.resource === resource) entry.listener({ resource, kind });
+	};
 	window.calls = calls;
 	window.liveWatches = () => [...liveWatches.values()].sort();
 	window.liveSubscriptions = () => [...liveSubscriptions.values()].sort();
 	window.failSubscribeFor = null;
 	window.holdSubscribeFor = null;
 	window.holdStartFor = null;
+	window.failStartFor = null;
 	// When set, a held subscription for this resource fails once released.
 	window.failHeldSubscribeFor = null;
 	// The directories (relative to the tab's folder) the next task scans report
@@ -96,6 +103,7 @@ const HARNESS = `
 		async startWatch(projectId, resource) {
 			calls.startWatch += 1;
 			if (!validResource(resource)) throw new TypeError('resource is invalid');
+			if (resource === window.failStartFor) throw new Error('the watch could not start');
 			const subscriptionId = 'watch-' + calls.startWatch;
 			if (resource === window.holdStartFor) await holdFor('start:' + resource);
 			liveWatches.set(subscriptionId, resource);
@@ -104,8 +112,11 @@ const HARNESS = `
 		async stopWatch(subscriptionId) {
 			calls.stopWatch += 1;
 			liveWatches.delete(subscriptionId);
+			// The reply is lost after the server stopped the watch: the tab must
+			// not surface that as an unhandled rejection.
+			throw new Error('the stop reply was lost');
 		},
-		async subscribeWatch(handle) {
+		async subscribeWatch(handle, listener) {
 			calls.subscribeWatch += 1;
 			if (handle.resource === window.failSubscribeFor)
 				throw new Error('the watch subscription was refused');
@@ -115,15 +126,23 @@ const HARNESS = `
 				if (failAfterHold) throw new Error('the watch subscription was refused');
 			}
 			liveSubscriptions.set(handle.subscriptionId, handle.resource);
+			listeners.set(handle.subscriptionId, { resource: handle.resource, listener });
 			return () => {
+				listeners.delete(handle.subscriptionId);
 				calls.unsubscribe += 1;
 				liveSubscriptions.delete(handle.subscriptionId);
 			};
 		},
 	};
 
+	// The shortest refresh interval, so a rescan loop paced by it would show
+	// within the tests' waits.
+	const settings = {
+		...defaultTerminalSettings,
+		fileViewer: { ...defaultTerminalSettings.fileViewer, refreshIntervalSeconds: 1 },
+	};
 	const settingsClient = {
-		get: async () => defaultTerminalSettings,
+		get: async () => settings,
 		update: async (settings) => settings,
 		reset: async () => defaultTerminalSettings,
 		onChanged: () => () => {},
@@ -322,8 +341,9 @@ test('a task-view watch whose subscription keeps failing is stopped and rescanne
 		await showView('tasks');
 		// The refused watch earns one catch-up rescan.
 		await until(() => window.calls.taskScans >= 2);
-		// Give a loop, if there were one, time to show itself.
-		await page.waitForTimeout(1500);
+		// Give a loop, if there were one, time to show itself: more than two
+		// refresh intervals.
+		await page.waitForTimeout(2500);
 		assert.equal(
 			(await calls()).taskScans,
 			2,
@@ -359,4 +379,49 @@ test('a subscription that fails after a rescan superseded it is stopped and sche
 			});
 		},
 	);
+});
+
+// @covers file-explorer-and-folder-tabs: A superseded or failed task-view watch attempt leaves no watch running
+test('a watch the server reports unavailable is rescanned once, not polled', async () => {
+	await harness(async ({ calls, live, page, settled, showView, until }) => {
+		await showView('tasks');
+		await until(() => window.calls.subscribeWatch >= 2);
+		const loaded = await settled();
+		await page.evaluate(() => window.emitWatchEvent('a', 'unavailable'));
+		// The catch-up rescan restarts both watches.
+		await until(
+			(before) =>
+				window.calls.taskScans >= before.taskScans + 1 &&
+				window.calls.subscribeWatch >= before.subscribeWatch + 2,
+			loaded,
+		);
+		// The server reports `a` unavailable again on its new watch.
+		await page.evaluate(() => window.emitWatchEvent('a', 'unavailable'));
+		await page.waitForTimeout(2500);
+		assert.equal(
+			(await calls()).taskScans,
+			loaded.taskScans + 1,
+			'an unavailable watch earns one catch-up rescan',
+		);
+		assert.deepEqual(await live(), {
+			watches: ['', 'a'],
+			subscriptions: ['', 'a'],
+		});
+	});
+});
+
+// @covers file-explorer-and-folder-tabs: A superseded or failed task-view watch attempt leaves no watch running
+test('a task-view watch that cannot start is rescanned once and leaves nothing to stop', async () => {
+	await harness(async ({ calls, live, page, set, showView, until }) => {
+		await set('failStartFor', 'a');
+		await showView('tasks');
+		await until(() => window.calls.taskScans >= 2);
+		await page.waitForTimeout(2500);
+		assert.equal(
+			(await calls()).taskScans,
+			2,
+			'a watch that cannot start must not rescan on every round',
+		);
+		assert.deepEqual(await live(), { watches: [''], subscriptions: [''] });
+	});
 });

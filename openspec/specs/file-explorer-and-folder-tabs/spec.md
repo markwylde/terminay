@@ -129,6 +129,12 @@ SHALL NOT be rescanned on a timer.
 - **THEN** each watch started for it is stopped
 - **AND** the Folder tab rescans its tasks once, not repeatedly
 
+#### Scenario: The server reports a task-view watch unavailable
+
+- **WHEN** the server reports a task directory's watch unavailable, again after
+  every rescan
+- **THEN** the Folder tab rescans its tasks once, not repeatedly
+
 #### Scenario: A subscription fails after its attempt was superseded
 
 - **WHEN** a task directory's watch subscription fails after a rescan

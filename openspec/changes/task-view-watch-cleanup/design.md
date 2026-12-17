@@ -55,6 +55,10 @@ started and stopped for the tab's own project.
 - Keeping watches across rescans that report the same directories (the effect
   still restarts its watches on every rescan; that churn is pre-existing and is
   not a leak once each restart stops what it started).
+- An `unavailable` event the server publishes before the client has
+  subscribed is not delivered to that subscription, so such a directory gets no
+  catch-up rescan. Recovering it needs a cursor read after subscribing; the
+  Explorer has the same gap, and it is not a leak.
 - Sharing one watch-lifecycle helper between the Explorer and the Folder tab:
   the two effects differ in fallback and per-directory refresh, and the fix is a
   few lines in each.
@@ -70,10 +74,13 @@ started and stopped for the tab's own project.
    handle failed, and a second mechanism diverges from the Explorer's shape.
 2. **One catch-up rescan per unavailable directory, held in a ref.** A
    `useRef<Set<string>>` records directories whose watch could not be
-   established. The `catch` schedules a rescan only when the attempt is not
-   disposed and the directory is not already in the set, then adds it; a
-   successful subscription removes it, so a directory that later recovers and
-   fails again gets one more catch-up. Same rule as the Explorer's
+   established: the subscription failed, or the server reported the watch
+   `unavailable` (the host watcher could not be armed). Either path schedules a
+   rescan only when the attempt is not disposed and the directory is not
+   already in the set, then adds it. The set is never cleared by a later
+   successful subscription: every rescan restarts every watch, so clearing it
+   there would let a watch that is reported unavailable right after it
+   subscribes earn a rescan every round. Same rule as the Explorer's
    `unavailableWatchFallbacksRef`. *Alternative:* hoist `lastRefreshAt` into a
    ref so the throttle spans runs — that bounds the loop to one rescan per
    interval but is still sampling, which ADR-0028 forbids.
@@ -101,6 +108,9 @@ started and stopped for the tab's own project.
   its one catch-up] → Intended by ADR-0028: unobservable means on demand. The
   Refresh action still rescans, and an event from any other watched directory
   still rescans the whole view.
+- [A directory whose watch was unavailable once and later recovers gets no
+  second catch-up if it fails again] → Its live watch still drives rescans while
+  it works; only the extra catch-up is withheld.
 - [The unavailable set outlives a folder change in the same tab] → Its keys are
   absolute directory paths, so a different folder's directories are distinct; a
   stale entry only suppresses one catch-up rescan.

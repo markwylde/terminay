@@ -1654,6 +1654,14 @@ function CanonicalFolderPanel(
 		const unavailableWatches = unavailableTaskWatchesRef.current;
 		const cleanups: Array<() => void> = [];
 		for (const directoryPath of watchedDirectories) {
+			// A directory whose watch cannot be established, whether the
+			// subscription fails or the server reports the watch unavailable, gets
+			// one catch-up rescan for the life of the tab.
+			const markUnavailable = () => {
+				if (disposed || unavailableWatches.has(directoryPath)) return;
+				unavailableWatches.add(directoryPath);
+				scheduleRefresh();
+			};
 			void (async () => {
 				let handle: FileWatchHandle | undefined;
 				try {
@@ -1670,7 +1678,10 @@ function CanonicalFolderPanel(
 					const startedHandle = handle;
 					const unsubscribe = await fileObservationClient.subscribeWatch(
 						startedHandle,
-						scheduleRefresh,
+						(event) => {
+							if (event.kind === 'unavailable') markUnavailable();
+							else scheduleRefresh();
+						},
 						scheduleRefresh,
 					);
 					// The run was cleaned up while this watch was still being
@@ -1681,7 +1692,6 @@ function CanonicalFolderPanel(
 						stopWatch(startedHandle.subscriptionId);
 						return;
 					}
-					unavailableWatches.delete(directoryPath);
 					cleanups.push(() => {
 						unsubscribe();
 						stopWatch(startedHandle.subscriptionId);
@@ -1690,10 +1700,7 @@ function CanonicalFolderPanel(
 					// A watch that was started but never subscribed is still running
 					// on the server; stop it.
 					if (handle !== undefined) stopWatch(handle.subscriptionId);
-					if (!disposed && !unavailableWatches.has(directoryPath)) {
-						unavailableWatches.add(directoryPath);
-						scheduleRefresh();
-					}
+					markUnavailable();
 				}
 			})();
 		}
