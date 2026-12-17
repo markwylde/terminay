@@ -1,6 +1,7 @@
 import type {
 	FileObservationClient,
 	FileViewerClient,
+	FileWatchHandle,
 	FolderMarkdownTaskFile,
 	FolderMarkdownTaskItem,
 	FolderMarkdownTaskSection,
@@ -1249,6 +1250,10 @@ function CanonicalFolderPanel(
 	});
 	const previousFocusRef = useRef<boolean | null>(null);
 	const treeLoadRequestRef = useRef(0);
+	// Task directories whose watch could not be established. Each gets one
+	// catch-up rescan; after that its changes arrive when the person refreshes,
+	// never on a timer (ADR-0028).
+	const unavailableTaskWatchesRef = useRef<Set<string>>(new Set());
 	const [pathDraft, setPathDraft] = useState<string | null>(null);
 	const pathInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -1618,8 +1623,11 @@ function CanonicalFolderPanel(
 		let refreshTimeoutId: number | null = null;
 		let lastRefreshAt = 0;
 
+		let disposed = false;
 		const scheduleRefresh = () => {
-			if (refreshTimeoutId !== null) {
+			// A run that was cleaned up has already cleared its timer; arming a
+			// new one would rescan a view that moved on.
+			if (disposed || refreshTimeoutId !== null) {
 				return;
 			}
 
@@ -1636,29 +1644,59 @@ function CanonicalFolderPanel(
 			}, delay);
 		};
 
-		let disposed = false;
+		const fileObservationClient = terminalClientContext.fileObservationClient;
+		// A stop issued from cleanup has nobody to report a failure to.
+		const stopWatch = (subscriptionId: string) => {
+			void fileObservationClient
+				.stopWatch(subscriptionId)
+				.catch(() => undefined);
+		};
+		const unavailableWatches = unavailableTaskWatchesRef.current;
 		const cleanups: Array<() => void> = [];
-		void Promise.all(
-			watchedDirectories.map(async (directoryPath) => {
-				const handle = await terminalClientContext.fileObservationClient.startWatch(
-					projectId,
-					toRelativePath(projectRootPath, directoryPath),
-				);
-				if (disposed) {
-					await terminalClientContext.fileObservationClient.stopWatch(handle.subscriptionId);
-					return;
+		for (const directoryPath of watchedDirectories) {
+			void (async () => {
+				let handle: FileWatchHandle | undefined;
+				try {
+					const resource = toRelativePath(projectRootPath, directoryPath);
+					handle = await fileObservationClient.startWatch(
+						projectId,
+						// The file-observation contract names the project root ''.
+						resource === '.' ? '' : resource,
+					);
+					if (disposed) {
+						stopWatch(handle.subscriptionId);
+						return;
+					}
+					const startedHandle = handle;
+					const unsubscribe = await fileObservationClient.subscribeWatch(
+						startedHandle,
+						scheduleRefresh,
+						scheduleRefresh,
+					);
+					// The run was cleaned up while this watch was still being
+					// subscribed, so the cleanup that would stop it has already run:
+					// release it now or it stays alive until the client disconnects.
+					if (disposed) {
+						unsubscribe();
+						stopWatch(startedHandle.subscriptionId);
+						return;
+					}
+					unavailableWatches.delete(directoryPath);
+					cleanups.push(() => {
+						unsubscribe();
+						stopWatch(startedHandle.subscriptionId);
+					});
+				} catch {
+					// A watch that was started but never subscribed is still running
+					// on the server; stop it.
+					if (handle !== undefined) stopWatch(handle.subscriptionId);
+					if (!disposed && !unavailableWatches.has(directoryPath)) {
+						unavailableWatches.add(directoryPath);
+						scheduleRefresh();
+					}
 				}
-				const unsubscribe = await terminalClientContext.fileObservationClient.subscribeWatch(
-					handle,
-					scheduleRefresh,
-					scheduleRefresh,
-				);
-				cleanups.push(() => {
-					unsubscribe();
-					void terminalClientContext.fileObservationClient.stopWatch(handle.subscriptionId);
-				});
-			}),
-		).catch(scheduleRefresh);
+			})();
+		}
 		return () => {
 			disposed = true;
 			for (const cleanup of cleanups) cleanup();
