@@ -1,27 +1,60 @@
 ## ADDED Requirements
 
-### Requirement: Typing on the desktop from a touch device
+### Requirement: A Keyboard button on touch devices
 
-On a device whose primary pointer is touch, a desktop tab SHALL show a Keyboard button while it holds the live viewer, its window controls the desktop and the desktop is connected. The button SHALL carry an icon and the word Keyboard, SHALL be at least 44 pixels high, and SHALL come after the control button and before the clipboard state and the menu. On a device whose primary pointer is a mouse, in a view-only tab, in a tab that shows a copy, and in the dropdown there SHALL be no such button.
+On a device whose primary pointer is touch, the bar of a desktop tab SHALL show a Keyboard button while the tab holds the live viewer and its window controls a connected desktop. The button SHALL carry an icon and the word Keyboard, SHALL be at least 44 pixels high, and SHALL sit at the end of the bar, before the clipboard state and the menu. Nowhere else SHALL show it.
 
-Activating the button SHALL raise the device's keyboard and show the button pressed. Activating it again, or dismissing the keyboard by the device's own means, SHALL lower the keyboard and show the button not pressed. Tapping the desktop SHALL act on the desktop and leave the keyboard as it was. The keyboard SHALL be lowered when the window gives up or loses control, when the desktop disconnects or reconnects, and when the tab leaves the screen. It SHALL NOT be raised again until the user asks.
-
-While the keyboard is raised, the desktop SHALL receive:
-
-- the text the user enters, in any script, including text the device inserts in place of what was typed, so that the program on the desktop ends with the same text;
-- Backspace, also when the user has entered nothing since the keyboard was raised;
-- Enter, Tab, Escape and the arrow keys.
-
-Text entered for the desktop SHALL NOT be stored or logged, and SHALL NOT act as a Terminay shortcut.
+Activating the button SHALL raise the device's keyboard and show the button pressed. Activating it again, or dismissing the keyboard by the device's own means, SHALL lower the keyboard and show the button not pressed. The keyboard SHALL also be lowered when the window gives up or loses control, when the desktop disconnects or reconnects, when the tab leaves the screen or stops holding the live viewer, and when the primary pointer stops being touch. It SHALL then stay lowered until the user asks for it.
 
 #### Scenario: Raising and lowering
 
 - **WHEN** a user on a phone who controls the desktop taps Keyboard, and then taps it again
 - **THEN** the keyboard is raised and the button is pressed after the first tap, and the keyboard is lowered and the button is not pressed after the second
 
+#### Scenario: Narrow phone
+
+- **WHEN** the bar with the Keyboard button is shown 320 pixels wide
+- **THEN** every control in it is on screen, and the Keyboard button is at least 44 pixels high and comes before the clipboard state and the menu
+
+#### Scenario: Keyboard dismissed by the device
+
+- **WHEN** the user dismisses the keyboard with the device's own control, whether or not the device also moves focus
+- **THEN** the button is not pressed, and the next tap on it raises the keyboard
+
+#### Scenario: Giving up control
+
+- **WHEN** the keyboard is raised and the user gives up control
+- **THEN** the keyboard is lowered, the button is gone, and further typing does not reach the desktop
+
+#### Scenario: Control taken by another device
+
+- **WHEN** the keyboard is raised and another device takes control
+- **THEN** the keyboard is lowered and the button is gone
+
+#### Scenario: Desktop reconnects
+
+- **WHEN** the desktop disconnects while the keyboard is raised, and the user reconnects it
+- **THEN** the keyboard is lowered by the disconnection, and the button returns not pressed
+
+#### Scenario: Leaving the tab
+
+- **WHEN** the keyboard is raised and the user shows another tab, then returns to the desktop tab
+- **THEN** the keyboard is lowered and the button is not pressed
+
+#### Scenario: No button
+
+- **WHEN** a user's primary pointer is a mouse, or their window only views the desktop, or the place is a tab showing a copy or the dropdown
+- **THEN** there is no Keyboard button
+
+### Requirement: Typing on the desktop from a touch device
+
+While the keyboard is raised, the desktop SHALL receive the text the user enters, in any script, including text the device inserts in place of what was typed, so that a program on the desktop ends with the same text. It SHALL also receive Backspace, including when the user has entered nothing since the keyboard was raised, and Enter, Tab, Escape and the arrow keys.
+
+Tapping the desktop SHALL act on the desktop and leave the keyboard raised. Pasting SHALL follow the clipboard rules of a controlling window and leave the keyboard raised. Terminay SHALL NOT store or log what is typed, and SHALL NOT keep it once the keyboard is lowered.
+
 #### Scenario: Typing text
 
-- **WHEN** the keyboard is raised and the user types `Héllo €`
+- **WHEN** the keyboard is raised and the user types `Héllo €😀`
 - **THEN** the desktop receives those characters in order
 
 #### Scenario: Correction
@@ -37,24 +70,14 @@ Text entered for the desktop SHALL NOT be stored or logged, and SHALL NOT act as
 #### Scenario: Keys that are not text
 
 - **WHEN** the keyboard is raised and the user presses Enter, Tab, Escape and Left Arrow
-- **THEN** the desktop receives each of them once, and focus stays with the desktop
+- **THEN** the desktop receives each of them once, and the keyboard stays raised
 
 #### Scenario: Tapping the desktop
 
 - **WHEN** the keyboard is raised and the user taps the desktop
 - **THEN** the desktop receives the click, the keyboard stays raised, and what is typed next reaches the desktop
 
-#### Scenario: Keyboard dismissed by the device
+#### Scenario: Lowering forgets the text
 
-- **WHEN** the user dismisses the keyboard with the device's own control
-- **THEN** the button is not pressed, and the next tap on it raises the keyboard
-
-#### Scenario: Giving up control
-
-- **WHEN** the keyboard is raised and the user gives up control
-- **THEN** the keyboard is lowered, the button is gone, and further typing does not reach the desktop
-
-#### Scenario: Mouse
-
-- **WHEN** a user whose primary pointer is a mouse controls the desktop
-- **THEN** the bar shows no Keyboard button
+- **WHEN** the user types on the desktop and lowers the keyboard
+- **THEN** the text is no longer held anywhere in the page

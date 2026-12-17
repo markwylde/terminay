@@ -8,7 +8,7 @@ On a phone or tablet a user can take control of the server desktop and tap in it
 - Tapping it raises the device's keyboard, and the button shows pressed. Tapping it again lowers it. Dismissing the keyboard any other way does the same.
 - Text, corrections the keyboard makes, Backspace, Enter, Tab, Escape and the arrow keys go to the desktop.
 - Tapping the desktop keeps the keyboard up.
-- Giving up control, losing it, or disconnecting lowers the keyboard.
+- Giving up control, losing it, or disconnecting lowers the keyboard, as does leaving the tab.
 - With a mouse as the primary pointer nothing changes.
 
 Not included: on-screen Ctrl, Alt, Super or function keys, the bot desktop, and any change to how the desktop is sized.
@@ -23,7 +23,7 @@ None.
 
 ### Modified Capabilities
 
-- `server-desktop`: adds a requirement for typing from a touch device. The capability's spec is introduced by the unarchived change `add-server-desktop`, so that change archives first and this one after it.
+- `server-desktop`: adds requirements for a Keyboard button on touch devices and for typing with it. The capability's spec is introduced by the unarchived change `add-server-desktop`, so that change archives first and this one after it.
 
 ## Impact
 
