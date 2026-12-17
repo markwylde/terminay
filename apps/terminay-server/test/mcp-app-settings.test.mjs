@@ -171,6 +171,7 @@ test('the reachable settings are exactly the allow-list, and none of the exclude
 	}
 	for (const path of [
 		'terminayMcp.permissions.automationsManage',
+		'terminayMcp.permissions.serverDesktop',
 		'terminayMcp.enabled',
 		'dictation.microphoneDeviceId',
 		'dictation.apiKey',
@@ -247,6 +248,7 @@ test('update_settings refuses the MCP policy and the Enable switch, naming them'
 	const f = await fixture();
 	for (const path of [
 		'terminayMcp.permissions.automationsManage',
+		'terminayMcp.permissions.serverDesktop',
 		'terminayMcp.enabled',
 		'terminayMcp',
 	]) {
