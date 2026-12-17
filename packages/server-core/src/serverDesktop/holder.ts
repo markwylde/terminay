@@ -189,10 +189,14 @@ export function pathAppears(
 	});
 }
 
+/** Resolves once a child has ended. One that could not be started at all never
+ * emits 'exit', only 'error'; left unhandled, that error would end the holder
+ * and leave its display server running with nothing to stop it. */
 function exited(child: ChildProcess): Promise<void> {
 	return new Promise((resolve) => {
 		if (child.exitCode !== null || child.signalCode !== null) resolve();
 		else child.once('exit', () => resolve());
+		child.once('error', () => resolve());
 	});
 }
 
@@ -639,6 +643,14 @@ export class DesktopHolder {
 				exited(session).then(() => 'session' as const),
 			]);
 			if (which === 'display' || this.stopping) return;
+			if (session.pid === undefined)
+				// It never started, and trying again would not change that. The
+				// system names the shell even when it is the home that is missing.
+				throw new Error(
+					existsSync(this.options.home)
+						? `The desktop session did not start: ${this.options.programs.shell} could not be run.`
+						: `The desktop session did not start: the home directory ${this.options.home} does not exist.`,
+				);
 			// The session ended on its own: clear what is left of it and start
 			// another on the same display. Programs keep their windows.
 			await end(session, true);

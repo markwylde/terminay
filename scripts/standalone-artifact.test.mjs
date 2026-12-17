@@ -14,6 +14,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import {
+	removeRootAfter,
+	startStandaloneServer,
+} from '../apps/terminay-server/test/fixtures/standalone-server.mjs';
+import {
 	inspectStandaloneArtifact,
 	validateStandaloneArtifact,
 	writeStandaloneArtifactManifest,
@@ -335,226 +339,212 @@ test('standalone artifact inspection rejects missing, changed, and extra executa
 	}
 });
 
-test('the actual packed standalone artifact is byte-reproducible and its CLI starts from the extracted payload', async () => {
+test('the actual packed standalone artifact is byte-reproducible and its CLI starts from the extracted payload', async (t) => {
 	const root = await mkdtemp(join(tmpdir(), 'terminay-packed-artifact-'));
-	try {
-		const first = join(root, 'first');
-		const second = join(root, 'second');
-		const extracted = join(root, 'extracted');
-		await mkdir(first);
-		await mkdir(second);
-		await mkdir(extracted);
+	removeRootAfter(t, root);
+	const first = join(root, 'first');
+	const second = join(root, 'second');
+	const extracted = join(root, 'extracted');
+	await mkdir(first);
+	await mkdir(second);
+	await mkdir(extracted);
 
-		const packArguments = [
-			'pack',
-			'--workspace',
-			'@terminay/server',
-			'--json',
-			'--pack-destination',
-		];
-		const firstPack = normalizePackResult(JSON.parse(
-			(
-				await run('npm', [...packArguments, first], {
-					cwd: new URL('.', repositoryRoot).pathname,
-				})
-			).stdout,
-		));
-		const secondPack = normalizePackResult(JSON.parse(
-			(
-				await run('npm', [...packArguments, second], {
-					cwd: new URL('.', repositoryRoot).pathname,
-				})
-			).stdout,
-		));
-		assert.equal(firstPack.length, 1);
-		assert.equal(secondPack.length, 1);
-		assert.deepEqual(secondPack[0].files, firstPack[0].files);
-		assert.equal(secondPack[0].integrity, firstPack[0].integrity);
+	const packArguments = [
+		'pack',
+		'--workspace',
+		'@terminay/server',
+		'--json',
+		'--pack-destination',
+	];
+	const firstPack = normalizePackResult(JSON.parse(
+		(
+			await run('npm', [...packArguments, first], {
+				cwd: new URL('.', repositoryRoot).pathname,
+			})
+		).stdout,
+	));
+	const secondPack = normalizePackResult(JSON.parse(
+		(
+			await run('npm', [...packArguments, second], {
+				cwd: new URL('.', repositoryRoot).pathname,
+			})
+		).stdout,
+	));
+	assert.equal(firstPack.length, 1);
+	assert.equal(secondPack.length, 1);
+	assert.deepEqual(secondPack[0].files, firstPack[0].files);
+	assert.equal(secondPack[0].integrity, firstPack[0].integrity);
 
-		const archiveName = firstPack[0].filename;
-		const firstArchive = join(first, archiveName);
-		const secondArchive = join(second, archiveName);
-		assert.deepEqual(
-			await readFile(secondArchive),
-			await readFile(firstArchive),
-		);
-		const paths = new Set(firstPack[0].files.map((entry) => entry.path));
-		for (const required of [
-			'package.json',
-			'dist/cli.js',
-			'dist/index.js',
-			'dist/release-integrity.json',
-		]) {
-			assert.ok(
-				paths.has(required),
-				`packed artifact must contain ${required}`,
-			);
-		}
+	const archiveName = firstPack[0].filename;
+	const firstArchive = join(first, archiveName);
+	const secondArchive = join(second, archiveName);
+	assert.deepEqual(
+		await readFile(secondArchive),
+		await readFile(firstArchive),
+	);
+	const paths = new Set(firstPack[0].files.map((entry) => entry.path));
+	for (const required of [
+		'package.json',
+		'dist/cli.js',
+		'dist/index.js',
+		'dist/release-integrity.json',
+	]) {
 		assert.ok(
-			![...paths].some(
-				(path) =>
-					path === 'src' ||
-					path.startsWith('src/') ||
-					path.includes('electron'),
-			),
-			'packed standalone artifact must not contain source or Electron payload',
+			paths.has(required),
+			`packed artifact must contain ${required}`,
 		);
-
-		await run('tar', ['-xzf', firstArchive, '-C', extracted]);
-		const packageRoot = join(extracted, 'package');
-		const repositoryPath = new URL('.', repositoryRoot).pathname;
-		await stageProductionDependencyClosure({
-			destinationModules: join(packageRoot, 'node_modules'),
-			runtimeModules: join(repositoryPath, 'node_modules'),
-			workspacePackages: {
-				'@terminay/server-core': join(repositoryPath, 'packages/server-core'),
-				'@terminay/protocol': join(repositoryPath, 'packages/protocol'),
-			},
-			rootPackages: [
-				'@terminay/server-core',
-				'@terminay/protocol',
-				'@modelcontextprotocol/sdk',
-				'node-pty',
-				'selfsigned',
-				'ws',
-				'zod',
-			],
-		});
-		await assertNoSymlinks(packageRoot);
-		const packageJson = JSON.parse(
-			await readFile(join(packageRoot, 'package.json'), 'utf8'),
-		);
-		const cli = await run(
-			process.execPath,
-			[join(packageRoot, packageJson.bin['terminay-server']), '--version'],
-			{ cwd: packageRoot },
-		);
-		assert.equal(cli.stdout, `${packageJson.version}\n`);
-		assert.equal(cli.stderr, '');
-
-		// Pairing is a lookup, not a mint: the packed CLI asks the running server
-		// through the owner-only socket in its data root. With no server there,
-		// it must fail visibly and print no pairing material at all.
-		const pairing = await runExpectingFailure(
-			process.execPath,
-			[
-				join(packageRoot, packageJson.bin['terminay-server']),
-				'--pairing',
-				'--server-id',
-				'packed-pairing',
-				'--data-root',
-				join(root, 'pairing-data'),
-			],
-			{
-				cwd: packageRoot,
-				env: {
-					...process.env,
-					TERMINAY_SERVER_VERSION: packageJson.version,
-				},
-			},
-		);
-		assert.notEqual(pairing.code, 0);
-		assert.equal(pairing.stdout, '');
-		assert.match(pairing.stderr, /no running server accepts approvals at this data root/u);
-		assert.equal(pairing.stderr.includes('pairingToken'), false);
-
-		// The packed standalone runtime must execute the same server-owned
-		// provider CLI adapter as the development and Desktop layouts. Import it
-		// from the extracted production closure and run a bounded child process;
-		// this must not resolve a workspace adapter or Electron-owned path.
-		const serverCore = await import(
-			pathToFileURL(
-				join(
-					packageRoot,
-					'node_modules',
-					'@terminay',
-					'server-core',
-					'dist',
-					'index.js',
-				),
-			).href
-		);
-		const providers = serverCore.createServerAiProviderAdapters({
-			cwd: packageRoot,
-			environment: { PATH: process.env.PATH ?? '' },
-			commands: {
-				codex: {
-					command: process.execPath,
-					listArgs: () => [
-						'-e',
-						"process.stdout.write('packed-standalone-provider-cli')",
-					],
-					parseModels: (stdout) => [
-						{ id: stdout.trim(), label: 'Packed standalone provider CLI' },
-					],
-				},
-			},
-		});
-		assert.deepEqual(
-			await providers.codex.listModels({
-				provider: 'codex',
-				signal: new AbortController().signal,
-				maxOutputBytes: 1024,
-			}),
-			[
-				{
-					id: 'packed-standalone-provider-cli',
-					label: 'Packed standalone provider CLI',
-				},
-			],
-		);
-
-		// This starts the extracted package in foreground mode with no inherited
-		// workspace node_modules. Startup creates the default terminal session,
-		// exercising the packaged node-pty binding rather than merely resolving
-		// the CLI module graph. Agent observation must not create or modify any
-		// provider configuration in the isolated HOME.
-		const dataRoot = join(root, 'data');
-		const artifactHome = join(root, 'artifact-home');
-		const foreground = spawn(
-			process.execPath,
-			[
-				join(packageRoot, packageJson.bin['terminay-server']),
-				'--server-id',
-				'packed-artifact',
-				'--data-root',
-				dataRoot,
-				'--project-root',
-				packageRoot,
-				'--endpoint',
-				'disabled',
-			],
-			{
-				cwd: packageRoot,
-				env: {
-					...process.env,
-					HOME: artifactHome,
-					TERMINAY_AGENT_INTEGRATION: 'enabled',
-					TERMINAY_SERVER_VERSION: packageJson.version,
-				},
-				stdio: ['ignore', 'pipe', 'pipe'],
-			},
-		);
-		foreground.stdout.setEncoding('utf8');
-		foreground.stderr.setEncoding('utf8');
-		let foregroundStderr = '';
-		foreground.stderr.on('data', (chunk) => {
-			foregroundStderr += chunk;
-		});
-		try {
-			const readiness = await readForegroundReadiness(foreground);
-			assert.equal(readiness.ready, true, foregroundStderr);
-			assert.equal(readiness.serverId, 'packed-artifact');
-			assert.equal(readiness.protocolEndpoint, null);
-			await assert.rejects(() => lstat(join(artifactHome, '.codex')), (error) => error?.code === 'ENOENT');
-			await assert.rejects(() => lstat(join(artifactHome, '.claude')), (error) => error?.code === 'ENOENT');
-			await assert.rejects(() => lstat(join(artifactHome, '.terminay')), (error) => error?.code === 'ENOENT');
-		} finally {
-			await stopForeground(foreground);
-		}
-	} finally {
-		await rm(root, { recursive: true, force: true });
 	}
+	assert.ok(
+		![...paths].some(
+			(path) =>
+				path === 'src' ||
+				path.startsWith('src/') ||
+				path.includes('electron'),
+		),
+		'packed standalone artifact must not contain source or Electron payload',
+	);
+
+	await run('tar', ['-xzf', firstArchive, '-C', extracted]);
+	const packageRoot = join(extracted, 'package');
+	const repositoryPath = new URL('.', repositoryRoot).pathname;
+	await stageProductionDependencyClosure({
+		destinationModules: join(packageRoot, 'node_modules'),
+		runtimeModules: join(repositoryPath, 'node_modules'),
+		workspacePackages: {
+			'@terminay/server-core': join(repositoryPath, 'packages/server-core'),
+			'@terminay/protocol': join(repositoryPath, 'packages/protocol'),
+		},
+		rootPackages: [
+			'@terminay/server-core',
+			'@terminay/protocol',
+			'@modelcontextprotocol/sdk',
+			'node-pty',
+			'selfsigned',
+			'ws',
+			'zod',
+		],
+	});
+	await assertNoSymlinks(packageRoot);
+	const packageJson = JSON.parse(
+		await readFile(join(packageRoot, 'package.json'), 'utf8'),
+	);
+	const cli = await run(
+		process.execPath,
+		[join(packageRoot, packageJson.bin['terminay-server']), '--version'],
+		{ cwd: packageRoot },
+	);
+	assert.equal(cli.stdout, `${packageJson.version}\n`);
+	assert.equal(cli.stderr, '');
+
+	// Pairing is a lookup, not a mint: the packed CLI asks the running server
+	// through the owner-only socket in its data root. With no server there,
+	// it must fail visibly and print no pairing material at all.
+	const pairing = await runExpectingFailure(
+		process.execPath,
+		[
+			join(packageRoot, packageJson.bin['terminay-server']),
+			'--pairing',
+			'--server-id',
+			'packed-pairing',
+			'--data-root',
+			join(root, 'pairing-data'),
+		],
+		{
+			cwd: packageRoot,
+			env: {
+				...process.env,
+				TERMINAY_SERVER_VERSION: packageJson.version,
+			},
+		},
+	);
+	assert.notEqual(pairing.code, 0);
+	assert.equal(pairing.stdout, '');
+	assert.match(pairing.stderr, /no running server accepts approvals at this data root/u);
+	assert.equal(pairing.stderr.includes('pairingToken'), false);
+
+	// The packed standalone runtime must execute the same server-owned
+	// provider CLI adapter as the development and Desktop layouts. Import it
+	// from the extracted production closure and run a bounded child process;
+	// this must not resolve a workspace adapter or Electron-owned path.
+	const serverCore = await import(
+		pathToFileURL(
+			join(
+				packageRoot,
+				'node_modules',
+				'@terminay',
+				'server-core',
+				'dist',
+				'index.js',
+			),
+		).href
+	);
+	const providers = serverCore.createServerAiProviderAdapters({
+		cwd: packageRoot,
+		environment: { PATH: process.env.PATH ?? '' },
+		commands: {
+			codex: {
+				command: process.execPath,
+				listArgs: () => [
+					'-e',
+					"process.stdout.write('packed-standalone-provider-cli')",
+				],
+				parseModels: (stdout) => [
+					{ id: stdout.trim(), label: 'Packed standalone provider CLI' },
+				],
+			},
+		},
+	});
+	assert.deepEqual(
+		await providers.codex.listModels({
+			provider: 'codex',
+			signal: new AbortController().signal,
+			maxOutputBytes: 1024,
+		}),
+		[
+			{
+				id: 'packed-standalone-provider-cli',
+				label: 'Packed standalone provider CLI',
+			},
+		],
+	);
+
+	// This starts the extracted package in foreground mode with no inherited
+	// workspace node_modules. Startup creates the default terminal session,
+	// exercising the packaged node-pty binding rather than merely resolving
+	// the CLI module graph. Agent observation must not create or modify any
+	// provider configuration in the isolated HOME.
+	const dataRoot = join(root, 'data');
+	const artifactHome = join(root, 'artifact-home');
+	await mkdir(artifactHome);
+	const server = await startStandaloneServer(t, {
+		root,
+		entry: join(packageRoot, packageJson.bin['terminay-server']),
+		cwd: packageRoot,
+		passphrase: null,
+		args: [
+			'--server-id',
+			'packed-artifact',
+			'--data-root',
+			dataRoot,
+			'--project-root',
+			packageRoot,
+			'--endpoint',
+			'disabled',
+		],
+		env: {
+			HOME: artifactHome,
+			// System programs only: the server asks an installed agent CLI what it
+			// supports, and that CLI then writes its own configuration to HOME.
+			PATH: '/usr/bin:/bin',
+			TERMINAY_AGENT_INTEGRATION: 'enabled',
+			TERMINAY_SERVER_VERSION: packageJson.version,
+		},
+	});
+	assert.equal(server.ready.ready, true, server.stderr());
+	assert.equal(server.ready.serverId, 'packed-artifact');
+	assert.equal(server.ready.protocolEndpoint, null);
+	for (const name of ['.codex', '.claude', '.terminay'])
+		await assert.rejects(() => lstat(join(artifactHome, name)), { code: 'ENOENT' }, name);
 });
 
 function normalizePackResult(value) {
@@ -575,58 +565,4 @@ async function assertNoSymlinks(root) {
 		);
 		if (details.isDirectory()) await assertNoSymlinks(path);
 	}
-}
-
-function readForegroundReadiness(child) {
-	return new Promise((resolve, reject) => {
-		let output = '';
-		let errors = '';
-		const timeout = setTimeout(
-			() =>
-				reject(
-					new Error(`packed foreground server did not become ready: ${output}`),
-				),
-			15_000,
-		);
-		const onExit = (code) => {
-			clearTimeout(timeout);
-			reject(
-				new Error(
-					`packed foreground server exited before readiness (${code}): ${output}${errors}`,
-				),
-			);
-		};
-		child.once('exit', onExit);
-		child.stderr.on('data', (chunk) => {
-			errors += chunk;
-		});
-		child.stdout.on('data', (chunk) => {
-			output += chunk;
-			const lineEnd = output.indexOf('\n');
-			if (lineEnd === -1) return;
-			clearTimeout(timeout);
-			child.off('exit', onExit);
-			try {
-				resolve(JSON.parse(output.slice(0, lineEnd)));
-			} catch (error) {
-				reject(error);
-			}
-		});
-	});
-}
-
-function stopForeground(child) {
-	if (child.exitCode !== null || child.signalCode !== null)
-		return Promise.resolve();
-	return new Promise((resolve) => {
-		const timeout = setTimeout(() => {
-			child.kill('SIGKILL');
-			resolve();
-		}, 10_000);
-		child.once('exit', () => {
-			clearTimeout(timeout);
-			resolve();
-		});
-		child.kill('SIGTERM');
-	});
 }
