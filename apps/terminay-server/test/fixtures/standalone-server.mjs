@@ -204,8 +204,8 @@ export function standaloneStartArgs({
 }
 
 /**
- * Spawn `node dist/cli.js ...args` (or `entry`) for a test. `root` is the
- * test's temporary directory: it is removed after test `t` (when given) and,
+ * Spawn `node dist/cli.js ...args` (or `entry`, in `cwd`) for a test. `root`
+ * is the test's temporary directory: it is removed after test `t` (when given) and,
  * whatever happens, when this process ends. `passphrase` is written to
  * descriptor 3; pass `null` for a server started without `--vault-unlock-fd`.
  *
@@ -226,11 +226,12 @@ export function spawnStandaloneServer(
 		passphrase = 'test-vault-passphrase',
 		stopGraceMs = STOP_GRACE_MS,
 		entry = ENTRY,
+		cwd = serverRoot,
 	},
 ) {
 	trackRoot(root);
 	const child = spawn(process.execPath, [entry, ...args], {
-		cwd: serverRoot,
+		cwd,
 		// Its own process group, so it and everything it starts that stays in
 		// the group can be ended together.
 		detached: true,
