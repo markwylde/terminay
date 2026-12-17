@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { readdirSync, readFileSync, readlinkSync, realpathSync } from 'node:fs';
 import { expect, test } from './fixtures';
 import { folderGroup, folderTerminals } from './support/folders';
 import { submitTerminalCommand } from './support/terminal';
@@ -13,16 +13,26 @@ import { setProjectRoot } from './support/ui';
  * in the folder whose shell runs the fake by its path, with no arguments.
  */
 
-/** Every running copy of the fake, as its full command line. */
-function fakeClaudeCommandLines(): string[] {
-	try {
-		return execSync('ps -eo args')
-			.toString()
-			.split('\n')
-			.filter((line) => line.includes('fake-claude-chat.mjs'));
-	} catch {
-		return [];
+/**
+ * Every running copy of the fake started in this test's workspace, as its full
+ * command line. Other E2E workers run the fake too (Pixel starts it with
+ * arguments), so a container-wide `ps` would see their copies.
+ */
+function fakeClaudeCommandLines(rootDir: string): string[] {
+	const root = realpathSync(rootDir);
+	const lines: string[] = [];
+	for (const pid of readdirSync('/proc')) {
+		if (!/^\d+$/u.test(pid)) continue;
+		try {
+			const args = readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+			if (!args.includes('fake-claude-chat.mjs')) continue;
+			const cwd = readlinkSync(`/proc/${pid}/cwd`);
+			if (cwd === root || cwd.startsWith(`${root}/`)) lines.push(args);
+		} catch {
+			// The process exited while it was read.
+		}
 	}
+	return lines;
 }
 
 test("a folder's New terminal row starts an installed agent bare, offers only installed agents, and keeps the shell when the agent quits", async ({
@@ -64,7 +74,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	await expect
 		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 20_000 })
 		.toContain('"subtype":"init"');
-	const running = fakeClaudeCommandLines();
+	const running = fakeClaudeCommandLines(workspace.rootDir);
 	expect(running.length).toBeGreaterThan(0);
 	for (const line of running)
 		expect(line.trim().endsWith('fake-claude-chat.mjs')).toBe(true);
@@ -72,7 +82,9 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	// Ending the agent's input ends the agent; the shell stays.
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.press('Control+D');
-	await expect.poll(() => fakeClaudeCommandLines().length, { timeout: 15_000 }).toBe(0);
+	await expect
+		.poll(() => fakeClaudeCommandLines(workspace.rootDir).length, { timeout: 15_000 })
+		.toBe(0);
 	// The shell computes the answer, so seeing it is not just the echo of typing.
 	await submitTerminalCommand(mainWindow, 'echo launcher-shell-$((40 + 2))', panel);
 	await expect
