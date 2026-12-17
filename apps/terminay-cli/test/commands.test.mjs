@@ -2458,6 +2458,8 @@ test('an upgrade that is not root, or is the helper itself, leaves the helper un
 				calls.filter(
 					(line) =>
 						line.startsWith('systemctl') &&
+						// Only a question, which changes nothing.
+						!line.startsWith('systemctl show ') &&
 						!line.endsWith('terminay-desktop-setup.path'),
 				),
 				[
@@ -2606,12 +2608,16 @@ test('a system install, upgrade and uninstall write, keep and remove the resourc
 			);
 
 			// An install from before the grants gains them, whatever is newer.
-			await rm(grants[0]);
+			for (const path of grants) await rm(path);
 			await runUpgrade(undefined, OPTIONS, await context(), {
 				...upgradeDependencies,
 				uid: 1000,
 			}).catch(() => undefined);
-			assert.equal((await written())[0], undefined, 'not without root');
+			assert.deepEqual(
+				await written(),
+				[undefined, undefined],
+				'not without root',
+			);
 			await runUpgrade(undefined, OPTIONS, await context(), upgradeDependencies);
 			assert.deepEqual(await written(), installed);
 			assert.ok(lines.some((line) => /Reserved memory/u.test(line)));
@@ -2625,6 +2631,25 @@ test('a system install, upgrade and uninstall write, keep and remove the resourc
 			assert.deepEqual(await written(), [undefined, undefined]);
 		},
 	);
+});
+
+// @covers daemon-cli: Resource grants yield to the operator and never block a command
+test('a rollback keeps the resource grants', async () => {
+	await withSystemInstall(async ({ layout, context, upgradeDependencies }) => {
+		await pointHealthAtFixture(layout, 1);
+		await assert.rejects(
+			runUpgrade(undefined, OPTIONS, await context(), {
+				...upgradeDependencies,
+				readinessTimeoutMs: 200,
+			}),
+			/did not become ready/u,
+		);
+		assert.equal(await activeVersion(layout), '4.1.0');
+		assert.match(
+			await readFile(`${layout.unitPath}.d/00-terminay.conf`, 'utf8'),
+			/^MemoryLow=/mu,
+		);
+	});
 });
 
 test('a failed release host setup is a warning, and the upgrade completes', async () => {

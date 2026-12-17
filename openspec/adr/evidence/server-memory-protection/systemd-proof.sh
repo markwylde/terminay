@@ -56,6 +56,7 @@ for p in $HOLDER $STRAY; do echo -500 > /proc/$p/oom_score_adj; echo $p > $G/hol
 echo "before: holder $(where $HOLDER) stray $(where $STRAY)"
 /node /repo/apps/terminay-cli/dist/cli.js daemon host-setup
 systemctl restart terminay-server; sleep 15
+systemctl show --property=NeedDaemonReload --value terminay-server.service system.slice | tr "\n" " " | sed "s/^/systemd still to reload: /"; echo
 echo "after: holder $(where $HOLDER) score $(cat /proc/$HOLDER/oom_score_adj), stray $(where $STRAY) score $(cat /proc/$STRAY/oom_score_adj)"
 isolation
 for f in memory.low io.weight; do echo "$f: slice $(cat $G/../$f 2>/dev/null) service $(cat $G/$f) server $(cat $G/server/$f) holders $(cat $G/holders/$f) workload $(cat $G/workload/$f)"; done

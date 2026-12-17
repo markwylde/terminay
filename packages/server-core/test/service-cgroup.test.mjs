@@ -664,9 +664,17 @@ test("a process in holders/ that cannot be identified or moved stays, and the re
   runs(fake, 72, ["sleep", "9"]);
   runs(fake, 73, ["sleep", "9"]);
   fake.fs.failOn = (path, data) => path.endsWith("/strays/cgroup.procs") && data === "72";
+  // A child forked as its parent is moved inherits the parent's score then.
+  const write = fake.fs.writeFile;
+  let atMove;
+  fake.fs.writeFile = (path, data) => {
+    if (path.endsWith("/strays/cgroup.procs") && data === "73") atMove = score(fake, 73);
+    write(path, data);
+  };
   const prepared = prepare(fake);
   assert.equal(read(fake, `${SERVICE}/holders/cgroup.procs`), "70\n71\n72");
   assert.deepEqual(prepared.strays, [73]);
+  assert.equal(atMove, 0, "the protection is gone before the move");
   assert.deepEqual(prepared.failures.map(({ path, code }) => [path.slice(fake.mount.length), code]), [[`${SERVICE}/workload/strays/cgroup.procs`, "EACCES"]], "reported once");
 });
 

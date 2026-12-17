@@ -631,7 +631,7 @@ Each `MemoryLow=` SHALL be 15% of the host's memory in whole bytes, and at most 
 
 ### Requirement: Resource grants yield to the operator and never block a command
 
-The drop-ins SHALL leave out `MemoryLow=` or `IOWeight=` where the service unit, or the operator's own `system.slice` file, sets it. They SHALL carry `Delegate=io` only when the unit delegates a list of controllers that names `cpu` and not `io`. A drop-in with nothing to set SHALL NOT exist. A failure to write a drop-in, or to reload systemd for one, SHALL be a warning and SHALL NOT fail the command. A rollback SHALL keep the drop-ins.
+The drop-ins SHALL leave out `MemoryLow=` or `IOWeight=` where the service unit, or the operator's own `system.slice` file, sets it. They SHALL carry `Delegate=io` only when the unit delegates a list of controllers that names `cpu` and not `io`. A drop-in with nothing to set SHALL NOT exist. A failure to write a drop-in, or to reload systemd for one, SHALL be a warning and SHALL NOT fail the command, and the next run SHALL try again. A rollback SHALL keep the drop-ins.
 
 #### Scenario: An operator's own values
 
@@ -648,14 +648,29 @@ The drop-ins SHALL leave out `MemoryLow=` or `IOWeight=` where the service unit,
 - **WHEN** writing a drop-in or reloading systemd for it fails during `daemon upgrade`
 - **THEN** the command prints a warning and the upgrade completes
 
+#### Scenario: An earlier reload failed
+
+- **WHEN** `daemon upgrade` runs while both drop-ins are right but systemd has not read them
+- **THEN** systemd is reloaded
+
+#### Scenario: A unit without delegation
+
+- **WHEN** host setup runs on a machine whose unit has no `Delegate=`
+- **THEN** the service drop-in has none either, and the server still asks for the unit to be repaired
+
 ### Requirement: Uninstall removes the resource grants
 
-`daemon uninstall` SHALL remove both drop-ins Terminay wrote, and SHALL leave every other file in their directories.
+`daemon uninstall` SHALL remove both drop-ins Terminay wrote, and SHALL leave every other file in their directories. One that cannot be removed SHALL be a warning naming its path, and the uninstall SHALL complete.
 
 #### Scenario: Uninstall beside an operator's drop-in
 
 - **WHEN** `daemon uninstall` runs on a system-scope install whose `system.slice.d` also holds an operator's drop-in
 - **THEN** neither `00-terminay.conf` exists, and the operator's drop-in does
+
+#### Scenario: A drop-in cannot be removed
+
+- **WHEN** removing one drop-in fails during `daemon uninstall`
+- **THEN** the command prints a warning naming it, removes the other, and completes
 
 ### Requirement: Identity reset runs as the run-as account
 

@@ -456,11 +456,8 @@ export function memoryProtectionGranted(
 				return false;
 			}
 		});
-	for (
-		let current = group;
-		current.startsWith(host.mount) && current !== host.mount;
-		current = dirname(current)
-	)
+	if (!group.startsWith(`${host.mount}/`)) return false;
+	for (let current = group; current !== host.mount; current = dirname(current))
 		if (!grants(current)) return false;
 	return true;
 }
@@ -559,12 +556,17 @@ export function prepareServiceCgroups(
 	// own, so anything still in the service group moves down first. A shell
 	// may fork while it is moved, so a few passes are made. Moving a process
 	// does not signal it.
-	const moveAll = (find: () => number[], target: string) => {
+	const moveAll = (
+		find: () => number[],
+		target: string,
+		beforeMove: (pid: number) => void = () => undefined,
+	) => {
 		const moved: number[] = [];
 		let left = find();
 		for (let pass = 0; pass < ADOPTION_PASSES && left.length > 0; pass += 1) {
 			if (pass === 0) attempt(target, () => host.fs.mkdir(target));
 			for (const pid of left) {
+				beforeMove(pid);
 				try {
 					host.fs.writeFile(join(target, 'cgroup.procs'), String(pid));
 					moved.push(pid);
@@ -644,8 +646,10 @@ export function prepareServiceCgroups(
 	const { moved: strays } = moveAll(
 		() => pidsIn(host, layout.holders).filter((pid) => isStray(host, pid)),
 		layout.strays,
+		// First, so a child it forks once moved inherits none: that child would
+		// never be looked at again.
+		(pid) => dropInheritedProtection(host, pid),
 	);
-	for (const pid of strays) dropInheritedProtection(host, pid);
 
 	removeIfEmpty(host, layout.adopted);
 	removeIfEmpty(host, layout.strays);

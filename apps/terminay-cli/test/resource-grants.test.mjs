@@ -23,11 +23,16 @@ async function machine(t, { unit = UNIT, scope = 'system', memoryBytes = 24 * Gi
 	await mkdir(dirname(layout.unitPath), { recursive: true });
 	if (unit !== undefined && unit !== null) await writeFile(layout.unitPath, unit);
 	const units = dirname(layout.unitPath);
-	const state = { reloads: 0, lines: [], failReload: false };
+	const state = { reloads: 0, lines: [], failReload: false, stale: false };
 	const systemd = {
 		daemonReload: async () => {
 			state.reloads += 1;
 			if (state.failReload) throw new Error('reload refused');
+			state.stale = false;
+		},
+		needsDaemonReload: async (units) => {
+			assert.deepEqual(units, ['terminay-server.service', 'system.slice']);
+			return state.stale;
 		},
 	};
 	return {
@@ -46,7 +51,9 @@ const settings = async (path) =>
 // @covers daemon-cli: System install grants the server memory and disk priority
 test('root at system scope writes both drop-ins once and reloads systemd', async (t) => {
 	const host = await machine(t);
-	await host.install();
+	const umask = process.umask(0o077);
+	await host.install().finally(() => process.umask(umask));
+	assert.equal((await stat(dirname(host.slice))).mode & 0o777, 0o755, "whatever root's umask");
 	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryLow=1610612736', 'IOWeight=1000', 'Delegate=io']);
 	assert.deepEqual(await settings(host.slice), ['[Slice]', 'MemoryLow=1610612736']);
 	assert.equal((await stat(host.slice)).mode & 0o777, 0o644);
@@ -86,13 +93,19 @@ test('what the operator set is left out, and io is only added to a list that has
 	assert.doesNotMatch(service(`${UNIT}MemoryLow=2G\n`), /^MemoryLow=/mu);
 	assert.match(service(`${UNIT}#MemoryLow=2G\n`), /^MemoryLow=/mu, 'a comment sets nothing');
 	assert.doesNotMatch(service(`${UNIT}IOWeight=50\n`), /^IOWeight=/mu);
+	assert.equal(service('[Service]\nMemoryLow = 2G\n IOWeight\t= 50\n'), '', 'systemd allows spaces around =');
 	for (const [delegate, adds] of [
 		['Delegate=cpu memory pids', true],
 		['Delegate=cpu io memory pids', false],
+		['Delegate = cpu memory pids', true],
 		['Delegate=cpuset memory', false],
 		['Delegate=yes', false],
 		['Delegate=no', false],
 		['Delegate=cpu memory pids\nDelegate=no', false],
+		['Delegate=io\nDelegate=cpu memory pids', false],
+		['Delegate=yes\nDelegate=cpu', false],
+		['Delegate=io\nDelegate=\nDelegate=cpu memory', true],
+		['Delegate=cpu memory pids\nDelegate=memory', true],
 		['', false],
 	])
 		assert.equal(/^Delegate=io$/mu.test(service(`[Service]\n${delegate}\n`)), adds, delegate);
@@ -108,12 +121,19 @@ test('a slice file the operator adds later takes our drop-in away', async (t) =>
 	await host.install();
 	assert.deepEqual(await readdir(host.units), ['system.slice', 'terminay-server.service', 'terminay-server.service.d']);
 	assert.equal(host.state.reloads, 2);
+
+	// An empty one is something too.
+	await mkdir(dirname(host.slice));
+	await writeFile(host.slice, '');
+	await host.install();
+	assert.equal((await readdir(host.units)).includes('system.slice.d'), false);
 });
 
-test('a unit this run is about to repair already gets io', async (t) => {
-	const host = await machine(t, { unit: '[Service]\nKillSignal=SIGTERM\n' });
+// @covers daemon-cli: Resource grants yield to the operator and never block a command
+test('a unit without delegation is not given a partial one, which would hide it from repair', async (t) => {
+	const host = await machine(t, { unit: '[Service]\nKillMode=process\n' });
 	await host.install();
-	assert.ok((await settings(host.service)).includes('Delegate=io'));
+	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryLow=1610612736', 'IOWeight=1000']);
 });
 
 // @covers daemon-cli: Resource grants yield to the operator and never block a command
@@ -122,11 +142,17 @@ test('a drop-in that cannot be written, or a reload that fails, is a warning', a
 	await writeFile(dirname(blocked.service), 'a file where the directory goes');
 	await blocked.install();
 	assert.match(blocked.state.lines.join('\n'), /^Warning: memory and disk priority/u);
+	assert.equal(blocked.state.reloads, 1, 'the slice drop-in that was written is loaded');
 
 	const unloaded = await machine(t);
 	unloaded.state.failReload = true;
 	await unloaded.install();
 	assert.match(unloaded.state.lines.join('\n'), /^Warning: .*reload refused/u);
+
+	// The next run finds the files right, and systemd still without them.
+	Object.assign(unloaded.state, { failReload: false, stale: true });
+	await unloaded.install();
+	assert.equal(unloaded.state.reloads, 2);
 });
 
 // @covers daemon-cli: Uninstall removes the resource grants
@@ -134,8 +160,21 @@ test('removal takes our files only', async (t) => {
 	const host = await machine(t);
 	await host.install();
 	await writeFile(join(dirname(host.slice), 'mine.conf'), '[Slice]\nCPUWeight=200\n');
-	await removeResourceGrants(host.layout);
+	await removeResourceGrants(host.layout, assert.fail);
 	assert.deepEqual(await readdir(dirname(host.slice)), ['mine.conf']);
 	assert.deepEqual(await readdir(host.units), ['system.slice.d', 'terminay-server.service'], 'our empty directory goes too');
-	await removeResourceGrants(host.layout);
+	await removeResourceGrants(host.layout, assert.fail);
+});
+
+// @covers daemon-cli: Uninstall removes the resource grants
+test('a drop-in that cannot be removed is named, and the other still goes', async (t) => {
+	const host = await machine(t);
+	await host.install();
+	await rm(dirname(host.service), { recursive: true });
+	await writeFile(dirname(host.service), 'a file where the directory goes');
+	const lines = [];
+	await removeResourceGrants(host.layout, (line) => lines.push(line));
+	assert.equal(lines.length, 1);
+	assert.ok(lines[0].startsWith(`Warning: ${host.service} could not be removed`));
+	assert.equal((await readdir(host.units)).includes('system.slice.d'), false);
 });

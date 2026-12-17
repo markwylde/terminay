@@ -64,6 +64,27 @@ test('is-active answers the question rather than throwing', async () => {
 	);
 });
 
+test('a pending reload is reported when any of the units has one', async () => {
+	for (const [output, expected] of [
+		['no\\n\\nyes\\n', true],
+		['no\\n\\nno\\n', false],
+		['', false],
+	])
+		await withFakeSystemd(
+			{ systemctl: `printf '${output}'` },
+			async (fake) => {
+				const systemd = createSystemd({ scope: 'system', env: fake.env() });
+				assert.equal(
+					await systemd.needsDaemonReload(['a.service', 'b.slice']),
+					expected,
+				);
+				assert.deepEqual(fake.invocations(), [
+					'systemctl show --property=NeedDaemonReload --value a.service b.slice',
+				]);
+			},
+		);
+});
+
 test('a failing systemctl call reports what systemd said', async () => {
 	await withFakeSystemd(
 		{ systemctl: 'echo "Unit not found." >&2; exit 5' },

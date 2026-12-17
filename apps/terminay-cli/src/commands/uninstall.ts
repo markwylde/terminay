@@ -73,7 +73,7 @@ export async function runUninstall(
 	});
 	await systemd.disable();
 	await rm(layout.unitPath, { force: true });
-	await removeResourceGrants(layout);
+	await removeResourceGrants(layout, write);
 	// The upgrade helper goes with the service it upgrades: a watch left armed
 	// would start an upgrader that is about to be removed.
 	// The desktop-setup helper first: it shares the upgrade helper's request

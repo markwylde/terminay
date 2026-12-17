@@ -14,7 +14,7 @@
 ## 3. Installer
 
 - [x] 3.1 Add `apps/terminay-cli/src/resourceGrants.ts`: render, write and remove the two drop-ins. Verified by unit tests for content, caps, a small host, operator values, `Delegate=` forms, an unchanged run, a write failure and a reload failure.
-- [x] 3.2 Call it from install, upgrade, host setup and uninstall at system scope. Verified by command tests on the faked system install, by a user-scope install and a non-root upgrade writing neither, and by an uninstall that keeps an operator's drop-in.
+- [x] 3.2 Call it from install, upgrade, host setup and uninstall at system scope. Verified by command tests on the faked system install for install, upgrade with and without root, rollback and uninstall; by unit tests for user scope and an operator's drop-in kept; and, for host setup, by 4.3.
 
 ## 4. Evidence and documentation
 
