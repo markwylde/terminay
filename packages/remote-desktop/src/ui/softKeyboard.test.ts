@@ -67,7 +67,16 @@ test('a correction is the Backspaces and characters that make it', () => {
 	assert.equal(typed(edits('hi', 'hi ', 'hi. ').keys), 'hi. ');
 	// An emoji is one character, changed or removed.
 	assert.equal(typed(edits('😀', '😁').keys), '😁');
-	assert.deepEqual(edits('😀', '').keys.slice(1), [BACKSPACE]);
+	for (const emoji of ['😀', '❤️', '👍🏽', '🇬🇧', '👨‍👩‍👧‍👦', '1️⃣']) {
+		const { keys } = edits(emoji, '');
+		assert.deepEqual(
+			keys.filter((key) => key === BACKSPACE),
+			[BACKSPACE],
+			emoji,
+		);
+		assert.deepEqual(keys.slice(0, -1), keysyms(emoji));
+	}
+	assert.deepEqual(edits('👍🏽', '👍🏿').keys.slice(2), [BACKSPACE, ...keysyms('👍🏿')]);
 	// A change in the middle keeps what follows it.
 	assert.equal(typed(edits('one two', 'one, two').keys), 'one, two');
 });
@@ -113,26 +122,33 @@ test('a field that has grown long starts again', () => {
 
 test('a keyboard that goes away without a blur is noticed', () => {
 	const size = (width: number, height: number, scale = 1) => ({ width, height, scale });
-	const opens = watchKeyboardGone(size(390, 740));
-	assert.equal(opens(size(390, 420)), false);
-	assert.equal(opens(size(390, 470)), false, 'a suggestion bar is not a keyboard');
-	assert.equal(opens(size(390, 740)), true);
+	const later = 5_000;
+	const opens = watchKeyboardGone(size(390, 740), 0);
+	assert.equal(opens(size(390, 420), 300), false);
+	assert.equal(opens(size(390, 470), later), false, 'a suggestion bar is not a keyboard');
+	assert.equal(opens(size(390, 740), later), true);
 
 	// Another field already had the keyboard open.
-	assert.equal(watchKeyboardGone(size(390, 420))(size(390, 740)), true);
+	assert.equal(watchKeyboardGone(size(390, 420), 0)(size(390, 740), later), true);
+
+	// An earlier keyboard is still closing when this one is raised.
+	const overlapping = watchKeyboardGone(size(390, 420), 0);
+	assert.equal(overlapping(size(390, 740), 200), false);
+	assert.equal(overlapping(size(390, 420), 500), false);
+	assert.equal(overlapping(size(390, 740), later), true);
 
 	// No keyboard was ever seen, as with a hardware one.
-	const never = watchKeyboardGone(size(390, 740));
-	assert.equal(never(size(390, 690)), false);
-	assert.equal(never(size(390, 740)), false);
+	const never = watchKeyboardGone(size(390, 740), 0);
+	assert.equal(never(size(390, 690), later), false);
+	assert.equal(never(size(390, 740), later), false);
 
 	// Turning the device measures again, and still notices afterwards.
-	const turned = watchKeyboardGone(size(740, 180));
-	assert.equal(turned(size(390, 420)), false);
-	assert.equal(turned(size(390, 740)), true);
+	const turned = watchKeyboardGone(size(740, 180), 0);
+	assert.equal(turned(size(390, 420), later), false);
+	assert.equal(turned(size(390, 740), later), true);
 
 	// Pinching in and out changes the viewport, not the keyboard.
-	const pinched = watchKeyboardGone(size(390, 420));
-	assert.equal(pinched(size(195, 210, 2)), false);
-	assert.equal(pinched(size(390, 420)), false);
+	const pinched = watchKeyboardGone(size(390, 420), 0);
+	assert.equal(pinched(size(195, 210, 2), later), false);
+	assert.equal(pinched(size(390, 420), later), false);
 });

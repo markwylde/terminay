@@ -307,9 +307,11 @@ test('Keyboard sits after the control button and before the clipboard and the me
 	button.props.onClick({});
 	assert.equal(toggles, 1);
 	// Pressing it must leave focus on the field the keyboard edits.
-	let prevented = false;
-	button.props.onMouseDown({ preventDefault: () => (prevented = true) });
-	assert.equal(prevented, true);
+	for (const press of ['onPointerDown', 'onMouseDown']) {
+		let prevented = false;
+		button.props[press]({ preventDefault: () => (prevented = true) });
+		assert.equal(prevented, true, press);
+	}
 });
 
 test('there is no Keyboard where none is offered, while only viewing, or in the dropdown', () => {

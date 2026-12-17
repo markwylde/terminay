@@ -7,8 +7,12 @@
 export type StandInDesktop = Readonly<{
 	/** Keysyms pressed, in order. */
 	keys: number[];
+	/** Keysyms held down now. */
+	held: () => number[];
 	/** Clicks, as the desktop's own coordinates. */
 	clicks: Array<readonly [number, number]>;
+	/** Text put on the desktop's clipboard. */
+	pastes: string[];
 	/** What the desktop's text box holds. */
 	text: () => string;
 	open: () => DesktopStream;
@@ -28,6 +32,8 @@ const RETURN = 0xff0d;
 export function standInDesktop(width: number, height: number): StandInDesktop {
 	const keys: number[] = [];
 	const clicks: Array<readonly [number, number]> = [];
+	const pastes: string[] = [];
+	const down = new Set<number>();
 	let text = '';
 	let end: (() => void) | undefined;
 
@@ -82,6 +88,8 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 		};
 		const press = (keysym: number) => {
 			keys.push(keysym);
+			// A chord types nothing.
+			if (down.has(0xffe3)) return;
 			if (keysym === BACKSPACE) text = Array.from(text).slice(0, -1).join('');
 			else if (keysym === RETURN) text += '\n';
 			else if (keysym < 0xff00) text += String.fromCodePoint(keysym);
@@ -120,12 +128,23 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 			if (type === 3) {
 				asked = true;
 				update();
-			} else if (type === 4 && view.getUint8(1) === 1) press(view.getUint32(4));
-			else if (type === 5) {
-				const down = (view.getUint8(1) & 1) === 1;
-				if (down && !button) clicks.push([view.getUint16(2), view.getUint16(4)]);
-				button = down;
+			} else if (type === 4) {
+				const keysym = view.getUint32(4);
+				if (view.getUint8(1) === 1) {
+					down.add(keysym);
+					press(keysym);
+				} else down.delete(keysym);
 			}
+			else if (type === 5) {
+				const pressed = (view.getUint8(1) & 1) === 1;
+				if (pressed && !button) clicks.push([view.getUint16(2), view.getUint16(4)]);
+				button = pressed;
+			} else if (type === 6)
+				pastes.push(
+					new TextDecoder().decode(
+						new Uint8Array(view.buffer, view.byteOffset + 8, length - 8),
+					),
+				);
 			return length;
 		};
 		const clientInit = () => {
@@ -187,5 +206,5 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 			close: async () => finish(),
 		};
 	};
-	return { keys, clicks, text: () => text, open, drop: () => end?.() };
+	return { keys, held: () => [...down], clicks, pastes, text: () => text, open, drop: () => end?.() };
 }

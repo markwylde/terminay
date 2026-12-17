@@ -494,6 +494,7 @@ export function ServerDesktopBar({
 							pressed={keyboardRaised}
 							// Pressing it must not take focus from the keyboard's field,
 							// or lowering would lower and raise it again.
+							onPointerDown={(event) => event.preventDefault()}
 							onMouseDown={(event) => event.preventDefault()}
 							onClick={onToggleKeyboard}
 							data-server-desktop-action="keyboard"

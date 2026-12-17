@@ -223,6 +223,9 @@ export function RemoteDesktopCanvas({
 						layer.keyboard = attachSoftKeyboard(el, rfb, {
 							className: keyboardHost.current.className,
 							onState: (next) => keyboardHost.current?.onState(next),
+							dismissalKeepsFocus: !/mac|iphone|ipad|ipod/i.test(
+								navigator.platform,
+							),
 						});
 					layer.detachClipboard = attachDesktopClipboard(el, rfb, {
 						sharingOwnsClipboard: () =>
@@ -236,6 +239,8 @@ export function RemoteDesktopCanvas({
 						onPasteTooLarge: () => tooLarge.current?.(),
 						pasteRoot: document,
 						readHostText: clipboardHost.current.readText(),
+						typingInField: () => layer.keyboard?.raised() === true,
+						onPaste: () => layer.keyboard?.startAgain(),
 						catcher: {
 							focus: () => {
 								// The on-screen keyboard stays up through a paste.
@@ -254,6 +259,7 @@ export function RemoteDesktopCanvas({
 				rfb.addEventListener('connect', () => setTimeout(show, 150));
 				rfb.addEventListener('disconnect', () => {
 					if (layer.retired) return;
+					detachKeyboard(layer, keyboardHost.current);
 					retire(layers.current, layer);
 					if (layers.current.length === 0) report.current?.('closed');
 				});
@@ -270,7 +276,7 @@ export function RemoteDesktopCanvas({
 			// until its replacement connects, or until the canvas unmounts.
 			layer.detachSharing?.();
 			layer.detachClipboard?.();
-			layer.keyboard?.detach();
+			detachKeyboard(layer, keyboardHost.current);
 			if (!layer.shown) retire(layers.current, layer);
 		};
 	}, [streamKey, streamMode, thumbnail, attempt]);
@@ -312,6 +318,16 @@ type DesktopLayer = {
 	keyboard?: SoftKeyboard;
 	sharing?: ReturnType<typeof attachDesktopClipboardSharing>;
 };
+
+/** Lower a layer's keyboard for good, and let go of it. */
+function detachKeyboard(
+	layer: DesktopLayer,
+	owner: RemoteDesktopKeyboard | undefined,
+): void {
+	layer.keyboard?.detach();
+	if (owner !== undefined && owner.control.current === layer.keyboard)
+		owner.control.current = null;
+}
 
 function retire(list: DesktopLayer[], layer: DesktopLayer): void {
 	if (layer.retired) return;

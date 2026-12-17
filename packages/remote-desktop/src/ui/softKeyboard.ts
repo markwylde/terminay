@@ -19,6 +19,11 @@ const XK = {
 	Up: 0xff52,
 	Right: 0xff53,
 	Down: 0xff54,
+	Home: 0xff50,
+	End: 0xff57,
+	PageUp: 0xff55,
+	PageDown: 0xff56,
+	Delete: 0xffff,
 } as const;
 
 /** Keys that are not text, by their `KeyboardEvent.key`. */
@@ -29,6 +34,17 @@ const KEYS: Readonly<Record<string, number>> = {
 	ArrowUp: XK.Up,
 	ArrowRight: XK.Right,
 	ArrowDown: XK.Down,
+	Home: XK.Home,
+	End: XK.End,
+	PageUp: XK.PageUp,
+	PageDown: XK.PageDown,
+	Delete: XK.Delete,
+	// Some versions of iOS give their internal names.
+	UIKeyInputEscape: XK.Escape,
+	UIKeyInputLeftArrow: XK.Left,
+	UIKeyInputUpArrow: XK.Up,
+	UIKeyInputRightArrow: XK.Right,
+	UIKeyInputDownArrow: XK.Down,
 };
 
 /**
@@ -45,6 +61,17 @@ export type FieldText = Readonly<{ text: string; run: number }>;
 
 export const FRESH_FIELD: FieldText = { text: FRESH_TEXT, run: RUN_LENGTH };
 
+/**
+ * What one Backspace removes: an emoji is one, however many code points make
+ * it, and anything else is one code point.
+ */
+const CHARACTER =
+	/\p{RI}{2}|[0-9#*]\uFE0F?\u20E3|\p{ExtPict}(?:\p{EMod}|\uFE0F|[\u{E0020}-\u{E007F}])*(?:\u200D\p{ExtPict}(?:\p{EMod}|\uFE0F)*)*|[\s\S]/gu;
+
+function characters(text: string): string[] {
+	return text.match(CHARACTER) ?? [];
+}
+
 /** The keysym that types a character, or undefined for one that types none. */
 export function characterKeysym(character: string): number | undefined {
 	const code = character.codePointAt(0);
@@ -60,9 +87,8 @@ export function editKeys(
 	before: FieldText,
 	after: string,
 ): { readonly keys: readonly number[]; readonly field: FieldText } {
-	// By code point, so that an emoji is one character and one Backspace.
-	const was = Array.from(before.text);
-	const now = Array.from(after);
+	const was = characters(before.text);
+	const now = characters(after);
 	let same = 0;
 	while (same < was.length && same < now.length && was[same] === now[same])
 		same++;
@@ -74,8 +100,8 @@ export function editKeys(
 	// also inserts is the device tidying up, not a Backspace.
 	if (run < before.run && typed.length === 0) backspaces++;
 	const keys: number[] = new Array(backspaces).fill(XK.BackSpace);
-	for (const character of typed) {
-		const keysym = characterKeysym(character);
+	for (const codePoint of typed.join('')) {
+		const keysym = characterKeysym(codePoint);
 		if (keysym !== undefined) keys.push(keysym);
 	}
 	return { keys, field: { text: after, run } };
@@ -86,7 +112,7 @@ export function fieldIsSpent(field: FieldText): boolean {
 	return (
 		field.run < RUN_LOW ||
 		field.text.length > FIELD_LIMIT ||
-		field.text.includes('\n')
+		/[\n\t]/.test(field.text)
 	);
 }
 
@@ -99,23 +125,30 @@ export type ViewportSize = Readonly<{
 /** How much the viewport must grow for its keyboard to have gone. */
 const KEYBOARD_HEIGHT = 150;
 const WIDTH_CHANGE = 80;
+/** How long a keyboard, or the one before it, may take to move. */
+const SETTLING_MS = 1_000;
 
 /**
  * Tells when the keyboard went away without taking focus, as Android's Back
  * does. Returns a function to call with each size of the visual viewport; it
  * says true when the viewport has grown by a keyboard's height from the
  * smallest it has been. Zooming does not count, and turning the device starts
- * again.
+ * again, as does anything in the first second: an earlier keyboard may still
+ * be on its way out.
  */
 export function watchKeyboardGone(
 	start: ViewportSize,
-): (size: ViewportSize) => boolean {
+	startedAt: number,
+): (size: ViewportSize, at: number) => boolean {
 	let width = start.width * start.scale;
 	let lowest = start.height * start.scale;
-	return (size) => {
+	return (size, at) => {
 		const nextWidth = size.width * size.scale;
 		const height = size.height * size.scale;
-		if (Math.abs(nextWidth - width) > WIDTH_CHANGE) {
+		if (
+			at - startedAt < SETTLING_MS ||
+			Math.abs(nextWidth - width) > WIDTH_CHANGE
+		) {
 			width = nextWidth;
 			lowest = height;
 			return false;
@@ -139,6 +172,10 @@ export interface SoftKeyboardRfb {
 }
 
 export interface SoftKeyboard {
+	/** Whether keys go to the field rather than to the desktop's canvas. */
+	raised(): boolean;
+	/** The desktop's text changed some other way, such as by a paste. */
+	startAgain(): void;
 	/** Say the desktop is on screen, so the keyboard can be raised. */
 	offer(): void;
 	/** Call from the user's own tap: iOS raises a keyboard for nothing else. */
@@ -160,6 +197,9 @@ export function attachSoftKeyboard(
 	options: Readonly<{
 		className: string;
 		onState: (state: SoftKeyboardState) => void;
+		/** The device may put its keyboard away and leave focus where it was.
+		 * iOS never does, and its floating keyboard would look as if it had. */
+		dismissalKeepsFocus: boolean;
 	}>,
 ): SoftKeyboard {
 	const field = document.createElement('textarea');
@@ -173,9 +213,10 @@ export function attachSoftKeyboard(
 	let state: SoftKeyboardState = 'unavailable';
 	let held = FRESH_FIELD;
 	let lent = false;
+	let raising = false;
 	let detached = false;
-	let keyboardGone: ((size: ViewportSize) => boolean) | undefined;
-	const viewport = window.visualViewport;
+	let keyboardGone: ReturnType<typeof watchKeyboardGone> | undefined;
+	const viewport = options.dismissalKeepsFocus ? window.visualViewport : null;
 
 	const report = (next: SoftKeyboardState) => {
 		if (state === next) return;
@@ -202,21 +243,27 @@ export function attachSoftKeyboard(
 		rfb.focusOnClick = true;
 		field.setAttribute('aria-hidden', 'true');
 		field.removeAttribute('aria-label');
-		report('lowered');
 		field.value = '';
 		held = FRESH_FIELD;
+		report('lowered');
 		// The device may have put the keyboard away and left focus here, where
 		// a later tap could not raise it again.
 		if (document.activeElement === field) field.blur();
 	};
 
 	const onFocus = () => {
-		if (state !== 'lowered') return;
+		if (state === 'raised') return;
+		// Only the user's own tap raises it, not a menu that closes and returns
+		// focus to where it found it.
+		if (!raising) {
+			field.blur();
+			return;
+		}
 		field.removeAttribute('aria-hidden');
 		field.setAttribute('aria-label', 'Type on the desktop');
 		// The desktop must not take focus from the field when it is tapped.
 		rfb.focusOnClick = false;
-		if (viewport) keyboardGone = watchKeyboardGone(viewport);
+		if (viewport) keyboardGone = watchKeyboardGone(viewport, performance.now());
 		startAgain();
 		report('raised');
 	};
@@ -229,8 +276,15 @@ export function attachSoftKeyboard(
 	const onKeyDown = (event: KeyboardEvent) => {
 		event.stopPropagation();
 		// 229: the device's keyboard is handling this key itself.
-		if (event.isComposing || event.keyCode === 229) return;
-		if (event.ctrlKey || event.altKey || event.metaKey) return;
+		if (state !== 'raised' || event.isComposing || event.keyCode === 229)
+			return;
+		// A shortcut would select, cut or undo in the field, and the desktop
+		// would be sent the difference. Ctrl with Alt types characters.
+		if (event.metaKey || (event.ctrlKey && !event.altKey)) {
+			event.preventDefault();
+			return;
+		}
+		if (event.altKey) return;
 		const keysym = KEYS[event.key];
 		if (keysym === undefined) return;
 		event.preventDefault();
@@ -247,7 +301,15 @@ export function attachSoftKeyboard(
 		if (state === 'raised') event.preventDefault();
 	};
 	const onViewport = () => {
-		if (viewport && keyboardGone?.(viewport)) lowered();
+		if (viewport && keyboardGone?.(viewport, performance.now())) lowered();
+	};
+	// A device can move the caret, such as by dragging on the space bar. Among
+	// the spaces, what is typed would push them along as if they were text.
+	const onSelection = () => {
+		if (state !== 'raised' || document.activeElement !== field) return;
+		const end = field.value.length;
+		const start = field.selectionStart;
+		if (start < Math.min(held.run, end)) field.setSelectionRange(end, end);
 	};
 
 	field.addEventListener('focus', onFocus);
@@ -259,13 +321,21 @@ export function attachSoftKeyboard(
 	layer.addEventListener('pointerdown', onPointerDown, { capture: true });
 	layer.addEventListener('mousedown', onMouseDown, { capture: true });
 	viewport?.addEventListener('resize', onViewport);
+	document.addEventListener('selectionchange', onSelection);
 
 	return {
+		raised: () => state === 'raised',
+		startAgain: () => {
+			if (state === 'raised') startAgain();
+		},
 		offer: () => {
 			if (!detached && state === 'unavailable') report('lowered');
 		},
 		raise: () => {
-			if (state === 'lowered') field.focus({ preventScroll: true });
+			if (state !== 'lowered') return;
+			raising = true;
+			field.focus({ preventScroll: true });
+			raising = false;
 		},
 		lower: (focusDesktop = false) => {
 			if (state !== 'raised') return;
@@ -292,6 +362,7 @@ export function attachSoftKeyboard(
 			});
 			layer.removeEventListener('mousedown', onMouseDown, { capture: true });
 			viewport?.removeEventListener('resize', onViewport);
+			document.removeEventListener('selectionchange', onSelection);
 			field.remove();
 		},
 	};

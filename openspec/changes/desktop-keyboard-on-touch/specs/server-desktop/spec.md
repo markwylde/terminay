@@ -48,7 +48,7 @@ Activating the button SHALL raise the device's keyboard and show the button pres
 
 ### Requirement: Typing on the desktop from a touch device
 
-While the keyboard is raised, the desktop SHALL receive the text the user enters, in any script, including text the device inserts in place of what was typed, so that a program on the desktop ends with the same text. It SHALL also receive Backspace, including when the user has entered nothing since the keyboard was raised, and Enter, Tab, Escape and the arrow keys.
+While the keyboard is raised, the desktop SHALL receive the text the user enters, in any script, including text the device inserts in place of what was typed, so that a program on the desktop ends with the same text. It SHALL also receive Backspace, including when the user has entered nothing since the keyboard was raised, and Enter, Tab, Escape, Delete and the keys that move the caret. No key SHALL be left held on the desktop.
 
 Tapping the desktop SHALL act on the desktop and leave the keyboard raised. Pasting SHALL follow the clipboard rules of a controlling window and leave the keyboard raised. Terminay SHALL NOT store or log what is typed, and SHALL NOT keep it once the keyboard is lowered.
 
@@ -76,6 +76,16 @@ Tapping the desktop SHALL act on the desktop and leave the keyboard raised. Past
 
 - **WHEN** the keyboard is raised and the user taps the desktop
 - **THEN** the desktop receives the click, the keyboard stays raised, and what is typed next reaches the desktop
+
+#### Scenario: Pasting
+
+- **WHEN** the keyboard is raised, and the user pastes with a hardware keyboard's shortcut or the device's own Paste
+- **THEN** the desktop receives the pasted text, no modifier stays held there, the keyboard stays raised, and a later correction does not reach the pasted text
+
+#### Scenario: Shortcut the desktop is not sent
+
+- **WHEN** the keyboard is raised and the user presses Ctrl+A on a hardware keyboard and then Backspace
+- **THEN** the desktop receives one Backspace
 
 #### Scenario: Lowering forgets the text
 

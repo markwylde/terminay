@@ -13,6 +13,12 @@ import {
  * on the field the keyboard edits, and the keys the desktop receives.
  */
 
+declare global {
+	interface Window {
+		setPrimaryPointer: (touch: boolean) => void;
+	}
+}
+
 const PAGE = '/e2e/fixtures/server-desktop-keyboard.html';
 const KEY = {
 	Backspace: 0xff08,
@@ -52,6 +58,17 @@ async function open(
 			scale: 1,
 		});
 		Object.defineProperty(window, 'visualViewport', { value: viewport });
+		// A pointer query the test can answer, as plugging in a mouse does.
+		const real = window.matchMedia.bind(window);
+		const pointer = real('(pointer: coarse)');
+		let touch = pointer.matches;
+		Object.defineProperty(pointer, 'matches', { get: () => touch });
+		window.matchMedia = (query) =>
+			query === '(pointer: coarse)' ? pointer : real(query);
+		window.setPrimaryPointer = (next) => {
+			touch = next;
+			pointer.dispatchEvent(new Event('change'));
+		};
 	});
 	await page.goto(`${fixture.origin}${PAGE}${query}`, {
 		waitUntil: 'commit',
@@ -82,6 +99,13 @@ async function raise(page: Page) {
 async function expectLowered(page: Page) {
 	await expect(button(page)).toHaveAttribute('aria-pressed', 'false');
 	await expect(field(page)).not.toBeFocused();
+}
+/** Focus that returns to the field by itself does not raise the keyboard. */
+async function expectRaisedOnlyByTap(page: Page) {
+	await button(page).tap();
+	await expectLowered(page);
+	await field(page).evaluate((element: HTMLElement) => element.focus());
+	await expectLowered(page);
 }
 /** Put a screenshot with the results, for the pull request. */
 async function shoot(page: Page, name: string) {
@@ -176,6 +200,96 @@ test('tapping the desktop clicks there and keeps the keyboard up', async ({
 	await page.context().close();
 });
 
+test('pasting sends the clipboard to the desktop and keeps the keyboard up', async ({
+	browser,
+}) => {
+	const page = await open(browser);
+	await raise(page);
+	const paste = () =>
+		page.evaluate(() => {
+			const clipboardData = new DataTransfer();
+			clipboardData.setData('text/plain', 'pasted');
+			document.activeElement?.dispatchEvent(
+				new ClipboardEvent('paste', {
+					clipboardData,
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+	const pastes = () => page.evaluate(() => window.standIn.pastes);
+
+	// The keyboard's own Paste edits the field directly.
+	await paste();
+	await expect.poll(pastes).toEqual(['pasted']);
+	await expect(field(page)).toBeFocused();
+
+	// A paste shortcut borrows focus for an instant, and gives it back.
+	await page.keyboard.down('Control');
+	await field(page).dispatchEvent('keydown', {
+		key: 'v',
+		code: 'KeyV',
+		ctrlKey: true,
+	});
+	await expect(page.locator('.server-desktop-vnc__paste-catcher')).toBeFocused();
+	await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
+	await paste();
+	await page.keyboard.up('Control');
+	await expect.poll(pastes).toEqual(['pasted', 'pasted']);
+	await expect(field(page)).toBeFocused();
+	await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
+
+	// One that never brings a paste gives it back too.
+	await field(page).dispatchEvent('keydown', {
+		key: 'v',
+		code: 'KeyV',
+		ctrlKey: true,
+	});
+	await expect(field(page)).toBeFocused({ timeout: 5_000 });
+	await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
+
+	// The shortcut's modifier is not left held on the desktop, and what was
+	// typed before a paste is out of a later correction's reach.
+	expect(await page.evaluate(() => window.standIn.held())).toEqual([]);
+	await page.keyboard.insertText('teh');
+	await expect.poll(() => text(page)).toBe('teh');
+	await paste();
+	await expect.poll(async () => (await pastes()).length).toBe(3);
+	expect((await field(page).inputValue()).trim()).toBe('');
+	await page.context().close();
+});
+
+test('moving the caret or a shortcut in the field changes nothing on the desktop', async ({
+	browser,
+}) => {
+	const page = await open(browser);
+	await raise(page);
+	await page.keyboard.insertText('hello');
+	await expect.poll(() => text(page)).toBe('hello');
+
+	// Dragging on the space bar can take the caret back among the spaces.
+	await field(page).evaluate((element: HTMLTextAreaElement) =>
+		element.setSelectionRange(30, 30),
+	);
+	await expect
+		.poll(() =>
+			field(page).evaluate(
+				(element: HTMLTextAreaElement) =>
+					element.selectionStart === element.value.length,
+			),
+		)
+		.toBe(true);
+	await page.keyboard.insertText('a');
+	await expect.poll(() => text(page)).toBe('helloa');
+
+	// Select all, then Backspace, is one Backspace.
+	await page.keyboard.press('Control+a');
+	await page.keyboard.press('Backspace');
+	await expect.poll(() => text(page)).toBe('hello');
+	expect(await page.evaluate(() => window.standIn.held())).toEqual([]);
+	await page.context().close();
+});
+
 test('a keyboard the device dismisses is lowered, and the next tap raises it', async ({
 	browser,
 }) => {
@@ -186,11 +300,13 @@ test('a keyboard the device dismisses is lowered, and the next tap raises it', a
 	await expectLowered(page);
 	// Android: Back leaves focus where it was.
 	await raise(page);
+	await page.waitForTimeout(1_100); // Past the time a keyboard takes to move.
 	await resizeViewport(page, 420);
 	await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
 	await resizeViewport(page, 740);
 	await expectLowered(page);
 	await raise(page);
+	await expectRaisedOnlyByTap(page);
 	await page.context().close();
 });
 
@@ -209,6 +325,12 @@ test('losing the desktop in any way lowers the keyboard', async ({ browser }) =>
 	await page.evaluate(() => window.standIn.drop());
 	await expect(button(page)).toHaveCount(0);
 	await page.locator('[data-server-desktop-action="overlay-reconnect"]').tap();
+	await expectLowered(page);
+
+	// Reconnecting a desktop that is still there.
+	await raise(page);
+	await page.getByRole('button', { name: 'Desktop options' }).tap();
+	await page.getByRole('menuitem', { name: 'Reconnect' }).tap();
 	await expectLowered(page);
 
 	// Giving up control: what is typed goes nowhere.
@@ -240,6 +362,28 @@ test('a tab that shows a copy has no Keyboard button', async ({ browser }) => {
 			.locator('[data-server-desktop-live="true"]')
 			.getByRole('button', { name: 'Keyboard', exact: true }),
 	).toHaveCount(1);
+
+	// Using the copy moves the viewer there, and the keyboard stays behind.
+	await raise(page);
+	await page.locator('[data-server-desktop-mirror="true"]').tap();
+	await expect(
+		page.locator('[data-server-desktop-tab="two"]'),
+	).toHaveAttribute('data-server-desktop-live', 'true');
+	await expectLowered(page);
+	await page.context().close();
+});
+
+test('the button goes when a mouse becomes the primary pointer', async ({
+	browser,
+}) => {
+	const page = await open(browser);
+	await raise(page);
+	// Emulation cannot swap the pointer, so the query's own answer is changed.
+	await page.evaluate(() => window.setPrimaryPointer(false));
+	await expect(button(page)).toHaveCount(0);
+	await expect(field(page)).not.toBeFocused();
+	await page.evaluate(() => window.setPrimaryPointer(true));
+	await expectLowered(page);
 	await page.context().close();
 });
 
