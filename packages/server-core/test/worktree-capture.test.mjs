@@ -284,6 +284,57 @@ test("with the setting off the folder offers the move and nothing moves", () => 
   assert.deepEqual(workspace.state.folders[folderId].captureOffer, { panelId: "panel-a" });
 });
 
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test("a terminal whose tab is set to stay is neither moved nor offered, whatever the setting", () => {
+  for (const automatic of [true, false]) {
+    const { workspace, capture, captured, reports, appeared, linkedFolder, general } = captureFixture({ automatic });
+    const choose = (moves) => assert.equal(workspace.apply({ commandId: `choose-${++serial}`, command: { type: "panel.update", panelId: "panel-a", patch: { movesToCreatedWorktree: moves } } }).ok, true);
+    choose(false);
+    const folderId = linkedFolder("panel-a");
+    capture.capture({ ...appeared, folderId, panelId: "panel-a" });
+    assert.equal(workspace.state.panels["panel-a"].folderId, general());
+    assert.deepEqual(workspace.state.folders[folderId].panelIds, []);
+    assert.equal(workspace.state.folders[folderId].captureOffer, undefined);
+    // The worktree is still known to be this terminal's, which is what tags its row.
+    assert.equal(workspace.state.folders[folderId].createdByPanelId, "panel-a");
+    assert.deepEqual(captured, []);
+    assert.deepEqual(reports.map((report) => report.outcome), ["opted-out"]);
+
+    // Turning it back on moves nothing by itself; the next worktree does.
+    choose(true);
+    assert.equal(workspace.state.panels["panel-a"].folderId, general());
+    capture.capture({ ...appeared, folderId, panelId: "panel-a" });
+    assert.equal(reports.at(-1).outcome, automatic ? "moved" : "offered");
+
+    // Turned off again, what was done or offered stands.
+    const { folderId: placed } = workspace.state.panels["panel-a"];
+    const { captureOffer } = workspace.state.folders[folderId];
+    choose(false);
+    assert.equal(workspace.state.panels["panel-a"].folderId, placed);
+    assert.deepEqual(workspace.state.folders[folderId].captureOffer, captureOffer);
+  }
+});
+
+test("one tab set to stay does not keep another from moving, and a tab outside General stays in its folder", () => {
+  const { workspace, capture, appeared, linkedFolder } = captureFixture();
+  const apply = (command) => {
+    const applied = workspace.apply({ commandId: `stay-${++serial}`, command });
+    assert.equal(applied.ok, true);
+    return applied;
+  };
+  const side = apply({ type: "folder.create", projectId: "project-a", name: "Side" }).event.changedIds.find((id) => workspace.state.folders[id]?.name === "Side");
+  apply({ type: "panel.moveToFolder", panelId: "panel-a", folderId: side });
+  apply({ type: "panel.update", panelId: "panel-a", patch: { movesToCreatedWorktree: false } });
+  const folderId = linkedFolder("panel-a");
+  capture.capture({ ...appeared, folderId, panelId: "panel-a" });
+  assert.equal(workspace.state.panels["panel-a"].folderId, side);
+  capture.capture({ ...appeared, folderId, panelId: "panel-b" });
+  assert.equal(workspace.state.panels["panel-b"].folderId, folderId);
+  // A person may still put it there.
+  apply({ type: "panel.moveToFolder", panelId: "panel-a", folderId });
+  assert.equal(workspace.state.panels["panel-a"].folderId, folderId);
+});
+
 test("each decision is reported with what was weighed, and never a path or directory name", async () => {
   const { capture, reports, appeared, advance, linkedFolder } = captureFixture();
   capture.noteWorktreeAdd({ sessionId: "session-a", directoryName: "feature" });

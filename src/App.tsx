@@ -4057,12 +4057,19 @@ const ProjectWorkspace = memo(forwardRef<
 				}
 
 				const sessionId = panel.params?.sessionId ?? null;
-				const titleDraft = terminalTitleDraft(
+				const canonicalPanel =
 					terminalClientContext?.workspaceSnapshotStore?.snapshot?.panels[
 						panelId
-					],
+					];
+				const titleDraft = terminalTitleDraft(
+					canonicalPanel,
 					panel.title ?? 'Tab',
 				);
+				// File and folder tabs open this editor too; only a terminal
+				// creates worktrees.
+				const movesToCreatedWorktree = sessionId
+					? canonicalPanel?.movesToCreatedWorktree !== false
+					: undefined;
 
 				try {
 					const result = await auxiliaryRoutes.editTerminalTab({
@@ -4076,6 +4083,9 @@ const ProjectWorkspace = memo(forwardRef<
 							inheritsProjectColor:
 								panel.params?.inheritsProjectColor ??
 								panel.params?.color === project.color,
+							...(movesToCreatedWorktree === undefined
+								? {}
+								: { movesToCreatedWorktree }),
 							projectColor: project.color,
 							...titleDraft,
 						},
@@ -4103,6 +4113,14 @@ const ProjectWorkspace = memo(forwardRef<
 								color: nextColor,
 								inheritsProjectColor: result.inheritsProjectColor,
 								activityIndicatorsEnabled: result.activityIndicatorsEnabled,
+								// Sent only when changed here, so saving another edit
+								// never writes back a choice another device has since
+								// changed.
+								...(result.movesToCreatedWorktree === movesToCreatedWorktree
+									? {}
+									: {
+											movesToCreatedWorktree: result.movesToCreatedWorktree,
+										}),
 							},
 						});
 					}

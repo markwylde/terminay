@@ -644,6 +644,9 @@ export type TerminalEditWindowDraft = {
 	color: string;
 	emoji: string;
 	inheritsProjectColor: boolean;
+	/** Whether a worktree the tab creates may move the tab into its folder.
+	 * Absent for a file or folder tab, which this window edits too. */
+	movesToCreatedWorktree?: boolean;
 	projectColor: string;
 	/** The name someone gave the tab; empty when it has none. */
 	title: string;

@@ -89,6 +89,46 @@ test('stored state with an oversized note fails validation', () => {
   assert.throws(() => validateWorkspace(state), /note is invalid/)
 })
 
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test('a terminal keeps its choice to stay out of worktree folders, and nothing else can carry one', () => {
+  const store = createStore()
+  const moves = () => store.state.panels['panel-a'].movesToCreatedWorktree
+  assert.equal(moves(), undefined)
+  assert.equal(update(store, { movesToCreatedWorktree: false }).ok, true)
+  assert.equal(moves(), false)
+  // It is neither a name nor a note.
+  assert.equal(revision(store), 0)
+  for (const value of ['no', 0, null]) assert.equal(update(store, { movesToCreatedWorktree: value }).ok, false)
+  assert.equal(moves(), false)
+
+  // Storing and loading the workspace keeps it, as moving the terminal does.
+  assert.equal(canonicalizeWorkspaceState(structuredClone(store.state)).panels['panel-a'].movesToCreatedWorktree, false)
+  const host = (command) => {
+    sequence += 1
+    const applied = store.apply({ commandId: `moves-${sequence}`, command })
+    assert.equal(applied.ok, true, applied.ok ? '' : applied.conflict.message)
+    return applied
+  }
+  const side = host({ type: 'folder.create', projectId: 'project-a', name: 'Side' }).event.changedIds.find((id) => store.state.folders[id]?.name === 'Side')
+  host({ type: 'panel.moveToFolder', panelId: 'panel-a', folderId: side })
+  assert.equal(moves(), false)
+  host({ type: 'project.create', projectId: 'project-b', viewId: store.state.viewOrder[0], root: '/tmp/b', name: 'B' })
+  host({ type: 'panel.move', panelId: 'panel-a', targetProjectId: 'project-b' })
+  assert.equal(store.state.panels['panel-a'].projectId, 'project-b')
+  assert.equal(moves(), false)
+
+  // A file tab has no such choice, however it is asked to take one.
+  const file = { id: 'panel-file', projectId: 'project-a', type: 'file', path: '/tmp/a/x', createdAt: 1 }
+  sequence += 1
+  assert.equal(store.apply({ commandId: `moves-${sequence}`, command: { type: 'panel.create', panel: { ...file, movesToCreatedWorktree: false } } }).ok, false)
+  host({ type: 'panel.create', panel: file })
+  assert.equal(update(store, { movesToCreatedWorktree: false }, 'panel-file').ok, false)
+
+  const stored = structuredClone(store.state)
+  stored.panels['panel-a'].movesToCreatedWorktree = 'no'
+  assert.throws(() => validateWorkspace(stored), /worktree move choice is invalid/)
+})
+
 // @covers terminal-workspace: Server-owned terminal note
 test('the workspace protocol bounds a note the same way', async () => {
   const store = createStore()

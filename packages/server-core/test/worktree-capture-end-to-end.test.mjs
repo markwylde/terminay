@@ -157,6 +157,22 @@ test("with the setting off the folder appears with an offer and the terminal sta
   assert.deepEqual(captured, []);
 });
 
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test("a terminal whose tab is set to stay gets its worktree's folder with no offer, and stays put", async (t) => {
+  const { workspace, captured, linked, reconciled, addWorktree, general } = await fixture(t);
+  assert.equal(workspace.apply({ commandId: "stay", command: { type: "panel.update", panelId: "panel-a", patch: { movesToCreatedWorktree: false } } }).ok, true);
+  await addWorktree("session-a", "feature");
+  await reconciled();
+  assert.equal(linked().length, 1);
+  const folder = linked()[0];
+  // The terminal was recognised as the creator, so staying was a decision.
+  assert.equal(folder.createdByPanelId, "panel-a");
+  assert.equal(folder.captureOffer, undefined);
+  assert.deepEqual(folder.panelIds, []);
+  assert.equal(workspace.state.panels["panel-a"].folderId, general());
+  assert.deepEqual(captured, []);
+});
+
 test("a worktree added outside every terminal gets an empty folder and moves nobody", async (t) => {
   const { workspace, captured, linked, reconciled, addWorktree, general } = await fixture(t);
   await addWorktree(null, "outside");

@@ -159,7 +159,9 @@ export type WorktreeCaptureReport =
 				| 'no-panel'
 				| 'no-folder'
 				| 'other-project'
-				| 'already-there';
+				| 'already-there'
+				/** The terminal's own tab is set not to move (issue #1314). */
+				| 'opted-out';
 	  };
 
 /** Where the Git command socket lives (ADR-0069). */
@@ -602,7 +604,8 @@ export class WorktreeCapture {
 		return panelId;
 	}
 
-	/** Move the creating terminal into the new folder, or offer to. */
+	/** Move the creating terminal into the new folder, or offer to, unless its
+	 * tab is set to stay where it is. */
 	capture(appeared: WorktreeAppeared & { readonly panelId: string }): void {
 		const state = this.options.workspace();
 		const panel = state.panels[appeared.panelId];
@@ -630,6 +633,12 @@ export class WorktreeCapture {
 							: undefined;
 		if (skipped !== undefined || panel === undefined || folder === undefined) {
 			decided(skipped ?? 'no-panel');
+			return;
+		}
+		// The tab's own answer comes before the server setting: it has said no,
+		// so it is not asked by an offer either.
+		if (panel.type === 'terminal' && panel.movesToCreatedWorktree === false) {
+			decided('opted-out');
 			return;
 		}
 		if (!this.options.moveAutomatically()) {

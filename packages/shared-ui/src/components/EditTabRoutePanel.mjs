@@ -64,12 +64,17 @@ function createDraft(kind, draft, disabled) {
   if (typeof draft.activityIndicatorsEnabled !== 'boolean' || typeof draft.inheritsProjectColor !== 'boolean') {
     throw new TypeError('The terminal edit-tab toggles must be boolean')
   }
+  // Absent for a file or folder tab, which this contract describes too.
+  if (draft.movesToCreatedWorktree !== undefined && typeof draft.movesToCreatedWorktree !== 'boolean') {
+    throw new TypeError('The terminal edit-tab toggles must be boolean')
+  }
   const projectColour = safeColour(draft.projectColor, 'project colour')
   return Object.freeze({
     ...base,
     projectColour,
     inheritsProjectColor: draft.inheritsProjectColor,
     activityIndicatorsEnabled: Object.freeze({ id: 'edit-tab-activity-indicators', role: 'switch', label: 'Track activity', checked: draft.activityIndicatorsEnabled, disabled }),
+    ...(draft.movesToCreatedWorktree === undefined ? {} : { movesToCreatedWorktree: Object.freeze({ id: 'edit-tab-moves-to-created-worktree', role: 'switch', label: 'Move tab to worktree it creates', checked: draft.movesToCreatedWorktree, disabled }) }),
     inheritProjectColourAction: Object.freeze({ id: 'inherit-project-colour', label: 'Inherit project colour', disabled, minTouchTargetPx: EDIT_TAB_ROUTE_TOUCH_TARGET_PX }),
   })
 }

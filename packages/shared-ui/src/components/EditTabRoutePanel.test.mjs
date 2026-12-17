@@ -16,6 +16,10 @@ test('edit-tab route panel provides one bounded project and terminal contract at
   assert.equal(narrowTerminal.form.fields.projectColour, '#228b66')
   assert.deepEqual(narrowTerminal.form.fields.inheritProjectColourAction, { id: 'inherit-project-colour', label: 'Inherit project colour', disabled: false, minTouchTargetPx: EDIT_TAB_ROUTE_TOUCH_TARGET_PX })
   assert.deepEqual(narrowTerminal.form.fields.activityIndicatorsEnabled, { id: 'edit-tab-activity-indicators', role: 'switch', label: 'Track activity', checked: true, disabled: false })
+  // A file or folder tab is described without the switch.
+  assert.equal('movesToCreatedWorktree' in narrowTerminal.form.fields, false)
+  const staying = createEditTabRoutePanel({ targetId: 'panel:shell', kind: 'terminal', draft: { ...terminalDraft, movesToCreatedWorktree: false }, status: 'ready', layout: 'narrow' })
+  assert.deepEqual(staying.form.fields.movesToCreatedWorktree, { id: 'edit-tab-moves-to-created-worktree', role: 'switch', label: 'Move tab to worktree it creates', checked: false, disabled: false })
 })
 
 test('edit-tab route panel exposes accessible loading, saving, unavailable, forbidden and retryable states', () => {
@@ -37,5 +41,6 @@ test('edit-tab route panel rejects unsafe identity, drafts, colours, and incompa
   assert.throws(() => createEditTabRoutePanel({ targetId: 'project:docs', kind: 'project', draft: { ...projectDraft, title: 'x'.repeat(MAX_EDIT_TAB_TITLE_LENGTH + 1) }, status: 'ready', layout: 'wide' }), /safe bounded text/u)
   assert.throws(() => createEditTabRoutePanel({ targetId: 'project:docs', kind: 'project', draft: { ...projectDraft, color: 'red' }, status: 'ready', layout: 'wide' }), /hex colour/u)
   assert.throws(() => createEditTabRoutePanel({ targetId: 'panel:shell', kind: 'terminal', draft: { ...terminalDraft, activityIndicatorsEnabled: 'yes' }, status: 'ready', layout: 'wide' }), /must be boolean/u)
+  assert.throws(() => createEditTabRoutePanel({ targetId: 'panel:shell', kind: 'terminal', draft: { ...terminalDraft, movesToCreatedWorktree: 'yes' }, status: 'ready', layout: 'wide' }), /must be boolean/u)
   assert.throws(() => createEditTabRoutePanel({ targetId: 'project:docs', kind: 'file', draft: projectDraft, status: 'ready', layout: 'wide' }), /project or terminal/u)
 })

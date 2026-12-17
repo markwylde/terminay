@@ -50,9 +50,12 @@ import {
 	terminalPanelForSession,
 } from './support/terminal-session';
 import {
+	cancelEditWindow,
 	contextMenuItem,
 	openFileExplorer,
+	openTerminalEditWindow,
 	setProjectRoot,
+	submitEditWindow,
 } from './support/ui';
 import type { FixtureWorkspace, WorkspaceOptions } from './support/workspace';
 
@@ -1637,6 +1640,69 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	await expect(terminalRowIn(mainWindow, 'cap-two', sessionId)).toHaveCount(1);
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(0);
 	await expect(offered.locator('.folders-tree__offer')).toHaveCount(0);
+});
+
+// @covers project-folders: A tab can opt out of moving to a worktree it creates
+test('a tab set not to move stays where it is when it creates a worktree, and moves again once set back', async ({
+	createWorkspace,
+	mainWindow,
+}) => {
+	const repo = await repository(createWorkspace, 'lf-stay');
+	await setProjectRoot(mainWindow, repo.root);
+	await expect(
+		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
+	).toHaveText('main', { timeout: 10_000 });
+	const sessionId = await activeTerminalSessionId(mainWindow);
+	await run(mainWindow, `cd "${repo.root}"`);
+
+	const movesSwitch = settingsSwitch(
+		mainWindow,
+		'Move tab to worktree it creates',
+	);
+	// On until someone says otherwise, and Cancel says nothing.
+	await openTerminalEditWindow(mainWindow);
+	await expect(movesSwitch).toBeChecked();
+	await movesSwitch.click();
+	await expect(movesSwitch).not.toBeChecked();
+	await cancelEditWindow(mainWindow);
+	await openTerminalEditWindow(mainWindow);
+	await expect(movesSwitch).toBeChecked();
+	await movesSwitch.click();
+	await submitEditWindow(mainWindow);
+
+	await expect(terminalPanelForSession(mainWindow, sessionId)).toBeVisible();
+	await run(mainWindow, 'git worktree add ../stay-one -b stay-one');
+	await expect(folderRow(mainWindow, 'stay-one')).toBeVisible({
+		timeout: 15_000,
+	});
+	// The tag says the server knows whose worktree it is, and so has decided.
+	await expect(
+		terminalRowOf(mainWindow, sessionId).locator('.folders-tree__tag'),
+	).toHaveText('stay-one');
+	await expect(terminalRowIn(mainWindow, 'General', sessionId)).toHaveCount(1);
+	await expect(folderTerminals(mainWindow, 'stay-one')).toHaveCount(0);
+	await expect(
+		folderGroup(mainWindow, 'stay-one').locator('.folders-tree__offer'),
+	).toHaveCount(0);
+	await expect(folderRow(mainWindow, 'General')).toHaveClass(
+		/folders-tree__row--selected/,
+	);
+
+	// The choice is the server's: a reload reads it back.
+	await mainWindow.reload();
+	await expect(terminalPanelForSession(mainWindow, sessionId)).toBeVisible();
+	await openTerminalEditWindow(mainWindow);
+	await expect(movesSwitch).not.toBeChecked();
+	await movesSwitch.click();
+	await submitEditWindow(mainWindow);
+	await expect(terminalRowIn(mainWindow, 'General', sessionId)).toHaveCount(1);
+
+	await run(mainWindow, 'git worktree add ../stay-two -b stay-two');
+	await expect(terminalRowIn(mainWindow, 'stay-two', sessionId)).toHaveCount(
+		1,
+		{ timeout: 15_000 },
+	);
+	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(0);
 });
 
 // @covers project-folders: Every worktree has a folder

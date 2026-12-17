@@ -62,6 +62,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
   const [inheritsProjectColor, setInheritsProjectColor] = useState(state.kind === 'terminal' ? state.draft.inheritsProjectColor : false)
   const [projectColor] = useState(state.kind === 'terminal' ? state.draft.projectColor : '#717b85')
   const [activityIndicatorsEnabled, setActivityIndicatorsEnabled] = useState(state.kind === 'terminal' ? state.draft.activityIndicatorsEnabled : true)
+  const [movesToCreatedWorktree, setMovesToCreatedWorktree] = useState(state.kind === 'terminal' ? state.draft.movesToCreatedWorktree : undefined)
   const [isSaving, setIsSaving] = useState(false)
   const titleInputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
 
@@ -83,7 +84,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
     try {
       await onSubmit(state.kind === 'project'
         ? { color, defaultShellProfileId, emoji: takeSingleEditTabCharacter(emoji), rootFolder, title }
-        : { activityIndicatorsEnabled, color, emoji: takeSingleEditTabCharacter(emoji), inheritsProjectColor, projectColor, title })
+        : { activityIndicatorsEnabled, color, emoji: takeSingleEditTabCharacter(emoji), inheritsProjectColor, ...(movesToCreatedWorktree === undefined ? {} : { movesToCreatedWorktree }), projectColor, title })
     } finally { setIsSaving(false) }
     return undefined
   }
@@ -110,6 +111,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
           {state.kind === 'project' ? <Field label="Root folder" mono value={rootFolder} onChange={setRootFolder} placeholder="Enter folder path" /> : null}
           {state.kind === 'project' ? <Choice label="Default shell profile" value={defaultShellProfileId ?? ''} onChange={(value) => setDefaultShellProfileId(value || null)} options={[{ value: '', label: 'Use server default' }, ...state.draft.shellProfileOptions.map((profile) => ({ value: profile.id, label: profile.name, ...(profile.available ? {} : { off: 'Unavailable' }) }))]} help="Applies to new terminals in this project. Existing terminals do not change." /> : null}
           {state.kind === 'terminal' ? <SwitchRow label="Track activity" detail="Show this tab's activity on its tab, its project, the sidebar, Home, notifications, and your phone. Turn off for long-running commands you don't need to watch." checked={activityIndicatorsEnabled} onChange={setActivityIndicatorsEnabled} /> : null}
+          {movesToCreatedWorktree !== undefined ? <SwitchRow label="Move tab to worktree it creates" detail="When something in this tab creates a Git worktree, move the tab into that worktree's folder. Turn off to keep the tab where it is." checked={movesToCreatedWorktree} onChange={setMovesToCreatedWorktree} /> : null}
         </Form>
       </Section>
       <Section title="Preview">
