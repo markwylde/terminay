@@ -29,8 +29,10 @@ test('the driver judges every terminal from its own shell output, through the re
 	assert.match(driver, /localArchivePath: ARCHIVE/u);
 	assert.match(driver, /systemctl\('restart', UNIT\)/u);
 	assert.match(driver, /'terminay-upgrade\.service'/u);
-	// B waits for an older upgrader's oneshot, and the request must follow it.
-	assert.match(driver, /sleep 10; rm -f/u);
+	// B holds an older upgrader's oneshot until the driver has seen the server
+	// under its private /tmp, and the request must follow the oneshot.
+	assert.match(driver, /until \[ -e \$\{release\} \]; do sleep 0\.1; done/u);
+	assert.match(driver, /\/systemd-private-\/u\);\s*writeFileSync\(release, ''\);/u);
 	assert.match(driver, /the request was written while the helper was still running/u);
 	// C repairs with the release host unreachable.
 	assert.match(driver, /127\.0\.0\.1 api\.github\.com/u);
