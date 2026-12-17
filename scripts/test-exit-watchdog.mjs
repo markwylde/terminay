@@ -53,9 +53,10 @@ export function graceSeconds(env = process.env) {
 }
 
 // $1 is the pid, $2 the grace period. stdin is a pipe whose only writer is the
-// watched process, so `cat` ends when that process ends. No `set -e`: a failing
+// watched process, so `cat` ends when that process ends. `set +e`: a failing
 // diagnostic must never skip the kill.
-export const WATCH_SCRIPT = `pid=$1
+export const WATCH_SCRIPT = `set +e
+pid=$1
 grace=$2
 timeout "$grace" cat >/dev/null
 status=$?
@@ -65,27 +66,36 @@ case $status in 0 | 126 | 127) exit 0 ;; esac
 {
 	echo "test-exit-watchdog: pid $pid did not finish exiting within $grace s; killing it (#1297)"
 	echo "  command: $(tr '\\0' ' ' < /proc/$pid/cmdline 2>/dev/null)"
-	for task in /proc/$pid/task/*; do
+	[ -d "/proc/$pid" ] && for task in /proc/$pid/task/*; do
 		echo "  thread $(cat "$task/comm" 2>/dev/null) state=$(sed -n 's/^State:[[:space:]]*\\([A-Z]\\).*/\\1/p' "$task/status" 2>/dev/null) wchan=$(cat "$task/wchan" 2>/dev/null)"
 	done
 	if command -v gdb >/dev/null 2>&1; then
 		echo "  native stack (gdb):"
-		timeout 20 gdb -p "$pid" -batch -ex 'thread apply all bt 40' 2>&1 | sed 's/^/  /'
+		timeout -k 5 20 gdb -p "$pid" -batch -ex 'thread apply all bt 40' 2>&1 | sed 's/^/  /'
 	else
 		echo "  (no gdb on this runner: native stacks unavailable)"
 	fi
 } >&2
-kill -KILL "$pid"
+kill -KILL "$pid" 2>/dev/null
 `;
+
+/**
+ * The shell's environment, fixed when the watchdog loads. A test that changes
+ * PATH, or exports shell options such as errexit, cannot disarm it.
+ */
+export function watchEnvironment(env = process.env) {
+	return { PATH: env.PATH || '/usr/local/bin:/usr/bin:/bin', LC_ALL: 'C' };
+}
 
 function arm() {
 	const grace = String(graceSeconds());
+	const env = watchEnvironment();
 	process.once('exit', () => {
 		try {
 			spawn(
 				'/bin/sh',
 				['-c', WATCH_SCRIPT, 'test-exit-watchdog', String(process.pid), grace],
-				{ detached: true, stdio: ['pipe', 'ignore', 'inherit'] },
+				{ detached: true, env, stdio: ['pipe', 'ignore', 'inherit'] },
 			).unref();
 		} catch {
 			// Watching is best-effort; never change how a test file exits.

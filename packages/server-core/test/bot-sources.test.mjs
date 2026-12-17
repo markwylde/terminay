@@ -558,9 +558,16 @@ test('stderr is bounded while read and a partial first line is dropped', async (
 	// compile running as the file exited, which deadlocks Node's
 	// process.exit() (#1297).
 	const filler = 'línea 0 — ünïcödé\n'.repeat(2800);
-	let last = '';
-	for (let i = 119_800; i < 120_000; i++) last += `línea ${i} — ünïcödé\n`;
-	const chunks = [...Array(48).fill(filler), last];
+	// The last 200 lines go in five writes of 40, so the retained 4 KiB tail
+	// is assembled from several chunks.
+	const last = [];
+	for (let start = 119_800; start < 120_000; start += 40) {
+		let chunk = '';
+		for (let i = start; i < start + 40; i++) chunk += `línea ${i} — ünïcödé\n`;
+		last.push(chunk);
+	}
+	assert.ok(Buffer.byteLength(last.at(-1)) < STDERR_TAIL_BYTES);
+	const chunks = [...Array(48).fill(filler), ...last];
 	const written = Buffer.from(chunks.join(''));
 	assert.ok(written.length > 3_000_000, `wrote ${written.length} bytes`);
 	const raw = written.subarray(written.length - STDERR_TAIL_BYTES);

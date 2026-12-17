@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import {
+	DEFAULT_GRACE_SECONDS,
+	graceSeconds,
+	watchEnvironment,
+	withoutWatchdog,
+} from './test-exit-watchdog.mjs';
 
 const WATCHDOG = fileURLToPath(
 	new URL('./test-exit-watchdog.mjs', import.meta.url),
@@ -44,13 +58,20 @@ test('a forked child from another directory starts without the watchdog', async 
 `,
 };
 
-/** Runs `node --test` on one fixture with the watchdog preloaded, bounded at 30 s. */
-async function runFixture(t, name) {
+/**
+ * Runs `node --test` on one fixture with the watchdog preloaded. The nested
+ * runner gets its own process group, which is killed at 45 s or when the test
+ * ends, so a failure never leaves a blocked fixture behind.
+ */
+async function runFixture(t, name, { path = process.env.PATH } = {}) {
 	const dir = mkdtempSync(join(tmpdir(), 'test-exit-watchdog-'));
-	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	for (const [file, body] of Object.entries(FIXTURES))
 		writeFileSync(join(dir, file), body);
-	const env = { ...process.env, TERMINAY_TEST_EXIT_GRACE_SECONDS: '2' };
+	const env = {
+		...process.env,
+		PATH: path,
+		TERMINAY_TEST_EXIT_GRACE_SECONDS: '2',
+	};
 	// The outer runner's marker would make the nested runner act as a test file.
 	delete env.NODE_TEST_CONTEXT;
 	const started = Date.now();
@@ -64,15 +85,37 @@ async function runFixture(t, name) {
 			'--test-timeout=60000',
 			name,
 		],
-		{ cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] },
+		{ cwd: dir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] },
 	);
+	const killGroup = () => {
+		try {
+			process.kill(-child.pid, 'SIGKILL');
+		} catch {}
+	};
+	t.after(() => {
+		killGroup();
+		rmSync(dir, { recursive: true, force: true });
+	});
 	let output = '';
 	child.stdout.on('data', (chunk) => (output += chunk));
 	child.stderr.on('data', (chunk) => (output += chunk));
-	const bound = setTimeout(() => child.kill('SIGKILL'), 30_000);
+	const bound = setTimeout(killGroup, 45_000);
 	const code = await new Promise((resolve) => child.once('close', resolve));
 	clearTimeout(bound);
 	return { code, output, ms: Date.now() - started };
+}
+
+/** A PATH holding only what the watchdog shell needs, and no gdb. */
+function pathWithoutGdb(t) {
+	const bin = mkdtempSync(join(tmpdir(), 'test-exit-watchdog-bin-'));
+	t.after(() => rmSync(bin, { recursive: true, force: true }));
+	for (const tool of ['timeout', 'cat', 'tr', 'sed']) {
+		const target = ['/usr/bin', '/bin']
+			.map((dir) => join(dir, tool))
+			.find((file) => existsSync(file));
+		if (target) symlinkSync(target, join(bin, tool));
+	}
+	return bin;
 }
 
 // @covers pull-request-ci: A server-core test file that hangs while exiting fails fast
@@ -82,7 +125,8 @@ test(
 	async (t) => {
 		const { code, output, ms } = await runFixture(t, 'hang.test.mjs');
 		assert.notEqual(code, 0, output);
-		assert.ok(ms < 20_000, `took ${ms} ms`);
+		// 2 s grace, plus up to 25 s for a gdb attach.
+		assert.ok(ms < 40_000, `took ${ms} ms`);
 		assert.match(
 			output,
 			/test-exit-watchdog: pid \d+ did not finish exiting within 2 s/,
@@ -90,6 +134,22 @@ test(
 		assert.match(output, /thread MainThread state=[A-Z] wchan=\S+/);
 		assert.match(output, /command: .*hang\.test\.mjs/);
 		assert.match(output, /native stack \(gdb\):|no gdb on this runner/);
+		assert.match(output, /✖ hang\.test\.mjs/);
+	},
+);
+
+// @covers pull-request-ci: A server-core test file that hangs while exiting fails fast
+test(
+	'without a debugger the threads are still listed and the file is still killed',
+	linuxOnly,
+	async (t) => {
+		const { code, output, ms } = await runFixture(t, 'hang.test.mjs', {
+			path: pathWithoutGdb(t),
+		});
+		assert.notEqual(code, 0, output);
+		assert.ok(ms < 20_000, `took ${ms} ms`);
+		assert.match(output, /thread MainThread state=[A-Z] wchan=\S+/);
+		assert.match(output, /no gdb on this runner/);
 		assert.match(output, /✖ hang\.test\.mjs/);
 	},
 );
@@ -125,4 +185,43 @@ test('server-core test scripts preload the watchdog', () => {
 			name,
 		);
 	}
+});
+
+test('the preload flag is removed in every spelling, and nothing else', () => {
+	assert.deepEqual(
+		withoutWatchdog(
+			[
+				'--import',
+				WATCHDOG,
+				`--import=${WATCHDOG}`,
+				'--require',
+				'../../scripts/test-exit-watchdog.mjs',
+				'--import',
+				`file://${WATCHDOG}`,
+				'--import',
+				'./other.mjs',
+				'--test-force-exit',
+			],
+			WATCHDOG,
+		),
+		['--import', './other.mjs', '--test-force-exit'],
+	);
+});
+
+test('the grace period accepts only a positive integer', () => {
+	assert.equal(graceSeconds({}), DEFAULT_GRACE_SECONDS);
+	assert.equal(graceSeconds({ TERMINAY_TEST_EXIT_GRACE_SECONDS: '2' }), 2);
+	for (const bad of ['0', '-1', '1.5', '100000', '2; reboot', ' 2'])
+		assert.equal(
+			graceSeconds({ TERMINAY_TEST_EXIT_GRACE_SECONDS: bad }),
+			DEFAULT_GRACE_SECONDS,
+			bad,
+		);
+});
+
+test('the watching shell gets a fixed, minimal environment', () => {
+	assert.deepEqual(
+		watchEnvironment({ PATH: '/x', SHELLOPTS: 'errexit', SECRET: 'y' }),
+		{ PATH: '/x', LC_ALL: 'C' },
+	);
 });

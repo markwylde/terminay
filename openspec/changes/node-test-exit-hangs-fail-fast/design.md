@@ -36,7 +36,7 @@ V8Worker    MaglevConcurrentDispatcher::JobTask::Run -> MaglevCompiler::Compile
 
 ### Rewrite the stderr test's input, not its assertions
 
-The test writes 48 identical filler blocks of about 64 KiB each, built with `String.prototype.repeat`. It then writes one final chunk of 200 distinct numbered lines, ending with `línea 119999 — ünïcödé\n`. It still delivers about 3 MiB of multibyte text and still checks the 4 KiB bound, the dropped partial first line and the last line. It now also computes the exact tail it expects from the bytes it wrote. It asserts that the 4 KiB cut falls mid-line, so the partial-line drop is really exercised. With about 50 writes instead of 120,000, neither the test nor the runner's stderr handler becomes hot enough for Maglev to compile, and far less garbage is allocated.
+The test writes 48 identical filler blocks of about 64 KiB each, built with `String.prototype.repeat`. It then writes 200 distinct numbered lines in five chunks of 40, ending with `línea 119999 — ünïcödé\n`. Each of those chunks is smaller than the 4 KiB tail, so the tail is assembled across writes. It still delivers about 3 MiB of multibyte text and still checks the 4 KiB bound, the dropped partial first line and the last line. It now also computes the exact tail it expects from the bytes it wrote. It asserts that the 4 KiB cut falls mid-line, so the partial-line drop is really exercised. With about 50 writes instead of 120,000, neither the test nor the runner's stderr handler becomes hot enough for Maglev to compile, and far less garbage is allocated.
 
 *Alternatives:* V8 flags such as `--no-maglev`, `--concurrent-maglev-max-threads`, or `--single-threaded` for the test processes. These were rejected. They hide the trigger for every file, change JIT behaviour away from production, and still leave a hang possible through TurboFan.
 
@@ -52,9 +52,9 @@ The shell runs `timeout "$grace" cat >/dev/null`. When the test process dies, fo
 
 - the pid;
 - each thread's `comm`, state and `wchan` from `/proc/<pid>/task`;
-- `timeout 20 gdb -p "$pid" -batch -ex "thread apply all bt"`, when `gdb` exists. If `gdb` fails, stalls or is refused, the shell carries on.
+- `timeout -k 5 20 gdb -p "$pid" -batch -ex "thread apply all bt 40"`, when `gdb` exists. If `gdb` fails, stalls, ignores `SIGTERM` or is refused, the shell carries on within 25 s.
 
-It then sends `SIGKILL`. The shell does not use `set -e`, so no failing diagnostic step can skip the kill. The test runner reports a file whose process died on a signal as failed, so the run fails with the file named. The grace period is 30 seconds. `TERMINAY_TEST_EXIT_GRACE_SECONDS`, a positive integer validated in Node and passed as a positional argument, overrides it for the watchdog's own test. Turbo does not pass that variable through, so CI always uses 30 s. A normal exit takes milliseconds after `process.exit()`.
+It then sends `SIGKILL`. The shell starts with `set +e`, so no failing diagnostic step can skip the kill. It runs with a minimal environment (`PATH`, captured when the watchdog loads, and `LC_ALL=C`). A test that changes `PATH`, or exports shell options such as `errexit`, therefore cannot disarm it. The test runner reports a file whose process died on a signal as failed, so the run fails with the file named. The grace period is 30 seconds. `TERMINAY_TEST_EXIT_GRACE_SECONDS`, a positive integer validated in Node and passed as a positional argument, overrides it for the watchdog's own test. Turbo does not pass that variable through, so CI always uses 30 s. A normal exit takes milliseconds after `process.exit()`.
 
 *Why a separate process:* once the main thread is blocked in native code, nothing inside the process can run JavaScript. Worker threads have already been stopped by then, and timers and signal handlers never fire. Only another process can observe and end the hang.
 
