@@ -15,7 +15,7 @@ import { DESKTOP_NOTES, desktopStateOf } from './workspaceViewAdapter.js';
 
 
 /**
- * Runs the server desktop tools (ADR-0215) through the bot desktop's control
+ * Runs the server desktop tools (ADR-0216) through the bot desktop's control
  * program, once per call: no listener, no long-lived helper. Calls from every
  * caller run one at a time, so two batches never interleave their input.
  */
@@ -111,7 +111,7 @@ function fail(code: ControlError['code'], message: string): {
 }
 
 /** A failure message with the display's address and authority path taken
- * out: the agent never learns them (ADR-0215). */
+ * out: the agent never learns them (ADR-0216). */
 export function scrubDesktopMessage(message: string, target: DesktopControlTarget): string {
 	const display = target.environment.DISPLAY;
 	return message

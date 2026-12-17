@@ -2,7 +2,7 @@ import type { McpApprovalDetail } from '@terminay/server-core';
 import type { ControlError, ControlRequestContext } from './controlEndpoint.js';
 
 /**
- * The server desktop tools (ADR-0215): `desktop_screenshot`,
+ * The server desktop tools (ADR-0216): `desktop_screenshot`,
  * `desktop_windows` and `desktop_act`. They act on the server desktop that
  * `open_desktop` shows, through the bot desktop's control program run once
  * per call. Parameters are checked here, before anyone is asked to allow the

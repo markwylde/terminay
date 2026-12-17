@@ -809,7 +809,7 @@ export interface TerminalControlAdapterOptions {
 	readonly macros?: MacroControlAdapter;
 	/** The workflow tools (ADR-0097); without it they are unavailable. */
 	readonly workflows?: WorkflowControlAdapter;
-	/** The server desktop tools (ADR-0215); without it there is no desktop
+	/** The server desktop tools (ADR-0216); without it there is no desktop
 	 * environment and they are unavailable. */
 	readonly desktop?: DesktopControlAdapter;
 	/**
@@ -1077,7 +1077,7 @@ export function createServerControlDispatcher(
 		const outOfReach = reachRefusal(request.op, params, context);
 		if (outOfReach !== undefined) return outOfReach;
 		// A bot drives its own desktop with its own tools; the server desktop
-		// is not its to see, and it learns nothing of its state (ADR-0215).
+		// is not its to see, and it learns nothing of its state (ADR-0216).
 		if (context.bot !== undefined && isDesktopControlOperation(request.op))
 			return BOT_DESKTOP_REFUSAL(request.op);
 		// A chat or bot execution has no terminal for a window to open in or a
@@ -1397,7 +1397,7 @@ export function createTerminalControlAdapter(
 			return false;
 		}
 	};
-	/** Whether a server desktop runs for the desktop tools (ADR-0215). It
+	/** Whether a server desktop runs for the desktop tools (ADR-0216). It
 	 * never starts or examines one. */
 	const desktopRunning = (): boolean => {
 		try {

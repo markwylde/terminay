@@ -194,7 +194,7 @@ export async function createTerminayMcpSession(
 		try {
 			const reply = await client.request(operation, params, signal);
 			// A desktop tool's screenshot travels as image content, not as
-			// base64 inside the JSON text (ADR-0215).
+			// base64 inside the JSON text (ADR-0216).
 			if (isDesktopControlOperation(operation)) {
 				const content = desktopToolContent(reply.result);
 				return { ...content, content: [...content.content, ...contextBlocks(reply)] };

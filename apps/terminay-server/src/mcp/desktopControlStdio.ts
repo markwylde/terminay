@@ -31,7 +31,7 @@ const windowId = z
 	.regex(/^0x[0-9a-fA-F]{1,8}$/u)
 	.describe('A window id from desktop_windows, for example 0x01800003.');
 
-/** The server desktop tools (ADR-0215), with the bot desktop tools' inputs
+/** The server desktop tools (ADR-0216), with the bot desktop tools' inputs
  * less what the server desktop has no use for: no savePath, no launch. */
 export function registerDesktopControlTools(server: McpServer, call: Call): void {
 	server.registerTool(

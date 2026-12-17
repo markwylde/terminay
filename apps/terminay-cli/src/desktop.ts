@@ -44,7 +44,7 @@ export const DESKTOP_PACKAGES: readonly string[] = Object.freeze([
 	'adwaita-icon-theme',
 	'python3',
 	'python3-seccomp',
-	// For the MCP desktop tools (ADR-0215): input and windows. Screenshots
+	// For the MCP desktop tools (ADR-0216): input and windows. Screenshots
 	// use libX11 directly, so x11-apps (and the man-db timer it brings) is not
 	// installed.
 	'xdotool',
@@ -78,7 +78,7 @@ export const DESKTOP_BROWSERS: readonly (readonly string[])[] = Object.freeze([
 ]);
 
 /**
- * The programs the server desktop's MCP tools run (ADR-0215). Like the
+ * The programs the server desktop's MCP tools run (ADR-0216). Like the
  * browsers, the desktop runs without them, so a host that lacks one is still
  * set up, and setup run again adds it.
  */

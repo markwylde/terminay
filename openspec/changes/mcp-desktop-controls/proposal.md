@@ -18,7 +18,7 @@ Bots already have eyes and hands on their own desktop: `desktop_screenshot`, `de
 - Any terminal or chat may use the tools, at project or workspace reach: the desktop is server-wide and a terminal's agent can already reach it through X11. The asking group is the control.
 - Screenshots are never written to files (no `savePath`), and a refusal names only the desktop's coarse state, never its failure detail.
 - `browser_save` is not offered: the server desktop's browsers run without a debugging port, and adding one would expose every signed-in session to any local process.
-- New ADR-0215 supersedes ADR-0161, ADR-0146, ADR-0072, ADR-0098, ADR-0100 and ADR-0102 in part. An MCP caller that is not a bot execution, at either reach, may see and drive the server desktop through these tools, under their own permission group.
+- New ADR-0216 supersedes ADR-0161, ADR-0146, ADR-0072, ADR-0098, ADR-0100 and ADR-0102 in part. An MCP caller that is not a bot execution, at either reach, may see and drive the server desktop through these tools, under their own permission group.
 
 ## Capabilities
 
@@ -44,4 +44,4 @@ The unarchived `mcp-open-server-desktop` change's deltas, which say the desktop'
 - `apps/terminay-server/src/mcp/`: tool parsing and adapter (new `desktopControlTools.ts`, `desktopControlAdapter.ts`), dispatcher tables, availability and bot refusal, control endpoint operation list and large-response set, stdio tool registration with image results, host wiring, terminal adapter capability list, and approval wording.
 - Tests: Python unit tests for the one-shot mode, adapter and parser tests including the no-desktop path, dispatcher permission/availability/bot tests, stdio tool-list and image-result tests, settings tests, and an E2E screenshot of the new settings row.
 - Tool descriptions: `open_desktop` no longer says the agent never sees the desktop.
-- `openspec/adr/README.md`: the ADR-0215 row.
+- `openspec/adr/README.md`: the ADR-0216 row.

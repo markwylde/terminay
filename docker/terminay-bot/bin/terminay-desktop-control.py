@@ -15,7 +15,7 @@ installed, encoded to PNG in-process (stdlib only).
 With --once it answers exactly one request read from stdin as JSON
 ({"method", "route", "params", "body"}) and writes {"status", "payload"} to stdout,
 opening no listener. The Terminay server runs it this way, once per call, for the
-server desktop's MCP tools (ADR-0215).
+server desktop's MCP tools (ADR-0216).
 """
 
 import argparse
@@ -57,7 +57,7 @@ TYPE_DELAY_SEC = 0.012
 CONTROL_PROGRAMS = (("xdotool", "xdotool"), ("wmctrl", "wmctrl"))
 # Screenshots use xwd when it is installed and libX11 directly when it is not:
 # xwd ships only in x11-apps, which needs man-db, and the server desktop's
-# install must not enable man-db's timer (ADR-0215).
+# install must not enable man-db's timer (ADR-0216).
 CAPTURE_PROGRAM = ("xwd", "x11-apps")
 LIBX11 = "libX11.so.6"
 

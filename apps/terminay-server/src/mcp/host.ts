@@ -677,7 +677,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		};
 	}
 
-	/** The server desktop tools (ADR-0215), bound to whichever authority is
+	/** The server desktop tools (ADR-0216), bound to whichever authority is
 	 * composed when called. They act only on a desktop that runs now; asking
 	 * never starts, sets up or examines one. */
 	function createMcpDesktopAdapter() {

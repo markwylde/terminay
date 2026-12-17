@@ -70,11 +70,11 @@ Order in the dispatcher: a bot caller is refused first (same message whatever th
 
 ### 5. Bots are refused, not recorded
 
-A `context.bot` caller is refused the three ops with `unsupported_op`, and capabilities mark them unavailable for it. Bots already have same-named tools for their own desktop, and a container reaching the server's display would be new reach. They stay out of `BOT_ACTION_OPERATIONS`; a test pins that. This narrows ADR-0100 decision 1 and ADR-0102, recorded in ADR-0215.
+A `context.bot` caller is refused the three ops with `unsupported_op`, and capabilities mark them unavailable for it. Bots already have same-named tools for their own desktop, and a container reaching the server's display would be new reach. They stay out of `BOT_ACTION_OPERATIONS`; a test pins that. This narrows ADR-0100 decision 1 and ADR-0102, recorded in ADR-0216.
 
 ### 6. Any terminal or chat, any reach
 
-The desktop is one server-wide trust domain (ADR-0146 decision 4), and a project terminal's agent can already drive it through X11 (decision 5). Restricting to workspace reach would refuse the agent that asked in the issue while leaving its shell access untouched. ADR-0215 supersedes ADR-0072 decision 2 and ADR-0098 in part for this.
+The desktop is one server-wide trust domain (ADR-0146 decision 4), and a project terminal's agent can already drive it through X11 (decision 5). Restricting to workspace reach would refuse the agent that asked in the issue while leaving its shell access untouched. ADR-0216 supersedes ADR-0072 decision 2 and ADR-0098 in part for this.
 
 ### 7. A new permission group, ask by default
 
@@ -94,7 +94,7 @@ The behaviour lives in the new `mcp-desktop-control` capability. The `mcp-server
 
 ## Risks / Trade-offs
 
-- [An agent sees whatever is on the shared desktop, including other projects' windows and signed-in pages] → Ask by default, the Settings row says so, Never allow is available; ADR-0215 records it.
+- [An agent sees whatever is on the shared desktop, including other projects' windows and signed-in pages] → Ask by default, the Settings row says so, Never allow is available; ADR-0216 records it.
 - [A screenshot exceeds the reply budget] → zoom lowered then subsampled in the program, scale reported.
 - [The user and the agent drive the pointer at once] → the descriptions say to screenshot before acting again; calls are serialised between agents.
 - [Hosts set up earlier lack xdotool/wmctrl] → a clear error naming the packages; running the install again adds them.
@@ -107,4 +107,4 @@ No stored state changes. The new setting defaults to ask through normalisation. 
 
 ## Open Questions
 
-None. ADR-0215 records the supersessions.
+None. ADR-0216 records the supersessions.

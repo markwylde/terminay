@@ -1,4 +1,4 @@
-# ADR-0215: An MCP agent sees and drives the server desktop through desktop tools under their own permission group
+# ADR-0216: An MCP agent sees and drives the server desktop through desktop tools under their own permission group
 
 Status: accepted, supersedes ADR-0161, ADR-0146, ADR-0072, ADR-0098, ADR-0100 and ADR-0102 in part
 Date: 2026-12-17

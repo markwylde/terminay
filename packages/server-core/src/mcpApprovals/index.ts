@@ -29,7 +29,7 @@ export const MCP_PERMISSION_GROUPS = [
 	'appWindows',
 	'notifications',
 	'connectedServerTools',
-	// Seeing and driving the server desktop (ADR-0215).
+	// Seeing and driving the server desktop (ADR-0216).
 	'serverDesktop',
 	// Not an agent operation: a message a window types into its terminal. It
 	// shares the policy table, grants, and approval prompt of the groups.

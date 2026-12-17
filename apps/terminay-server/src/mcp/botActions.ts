@@ -12,7 +12,7 @@ import type {
  * is added here with its wording.
  *
  * The server desktop tools are deliberately absent: a bot execution is refused
- * them before they run (ADR-0215), so there is nothing to record.
+ * them before they run (ADR-0216), so there is nothing to record.
  */
 export const BOT_ACTION_OPERATIONS: ReadonlySet<string> = new Set([
 	'open_terminal',

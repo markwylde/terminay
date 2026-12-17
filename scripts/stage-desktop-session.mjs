@@ -18,7 +18,7 @@ for (const source of [
 	'../packages/remote-desktop/session/',
 ])
 	await cp(new URL(source, import.meta.url), target, { recursive: true });
-// The desktop control program, shared with the bot image the same way (ADR-0215).
+// The desktop control program, shared with the bot image the same way (ADR-0216).
 await cp(
 	new URL('../docker/terminay-bot/bin/terminay-desktop-control.py', import.meta.url),
 	new URL('terminay-desktop-control.py', target),

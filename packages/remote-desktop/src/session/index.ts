@@ -27,6 +27,6 @@ export const DISPLAY_LAUNCHER_SCRIPT = 'terminay-display-launcher';
  * The desktop control program both desktops share: screenshots, window
  * management and input. The bot desktop serves it over HTTP; the server runs
  * it once per call as `python3 -I <program> --once`, with the request on stdin
- * (ADR-0215).
+ * (ADR-0216).
  */
 export const DESKTOP_CONTROL_SCRIPT = 'terminay-desktop-control.py';

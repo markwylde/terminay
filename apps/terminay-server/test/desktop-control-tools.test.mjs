@@ -23,7 +23,7 @@ import {
 } from '../dist/index.js';
 
 /**
- * The server desktop tools (ADR-0215): the dispatcher's gating, the adapter's
+ * The server desktop tools (ADR-0216): the dispatcher's gating, the adapter's
  * runner and refusals, and what the approval and the agent are told. The
  * control program itself is tested by docker/terminay-bot/test_desktop_control.py.
  */

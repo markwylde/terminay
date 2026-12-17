@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures';
 import { pickOption, settingsChoice, settingsField } from './support/settings';
 
-// The server desktop tools' permission group (ADR-0215): its own row in
+// The server desktop tools' permission group (ADR-0216): its own row in
 // Settings > AI > Terminay MCP, asking by default and saying what it reaches.
 test('Settings lists the Server desktop permission, asking by default and naming what it reaches', async ({
 	mainWindow,

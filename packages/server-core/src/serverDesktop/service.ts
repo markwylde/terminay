@@ -67,7 +67,7 @@ import {
 
 /**
  * What the server's MCP desktop tools need to act on the running desktop
- * (ADR-0215): the display, its authority cookie, the system Python the
+ * (ADR-0216): the display, its authority cookie, the system Python the
  * desktop itself uses, and the shared desktop control program. It is never
  * sent to a client or an agent.
  */
