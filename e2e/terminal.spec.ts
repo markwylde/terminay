@@ -301,7 +301,7 @@ test.describe('terminal behavior', () => {
 		await openTerminalEditWindow(mainWindow);
 		await expect(card.getByLabel('Name', { exact: true })).toBeVisible();
 		await expect(card.getByLabel('Tab icon')).toBeVisible();
-		await expect(card.getByLabel('Tab theme hue')).toBeVisible();
+		await expect(card.getByRole('slider', { name: 'Tab theme hue' })).toBeVisible();
 		await expect(card.getByRole('switch')).toHaveText(['Track activity', moves]);
 		await expect(settingsSwitch(mainWindow, moves)).toBeChecked();
 		await expect(dialog.locator('.tds-dialog-actions button')).toHaveText([
