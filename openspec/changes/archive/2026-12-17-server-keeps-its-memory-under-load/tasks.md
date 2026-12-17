@@ -26,4 +26,4 @@
 
 - [x] 5.1 Sync the delta specs into `openspec/specs/`, and tag a test with `@covers` for each added requirement. Verified by `node scripts/spec-coverage.mjs`.
 - [x] 5.2 `openspec validate --all`, `node scripts/spec-coverage.mjs`, Biome, typecheck and the affected suites pass. Verified by their output.
-- [ ] 5.3 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.
+- [x] 5.3 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.

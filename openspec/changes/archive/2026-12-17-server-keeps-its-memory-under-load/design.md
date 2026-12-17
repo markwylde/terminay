@@ -2,7 +2,7 @@
 
 ADR-0194 gives the server a delegated control group: `server/` and `holders/` at CPU weight 1000, `workload/` at 100 with `memory.high`. `prepareServiceCgroups()` lays it out at each start. Strays in the service's top-level group go to `adopted/`, but nothing looks inside `holders/`.
 
-`memory.low` is hierarchical. The kernel limits a group's effective protection to its share of its parent's, down from the root's direct children. Measured in a bounded container, with a 400 MiB limit standing in for the host and a sibling service reading 900 MiB ([evidence](../../adr/evidence/server-memory-protection/README.md)):
+`memory.low` is hierarchical. The kernel limits a group's effective protection to its share of its parent's, down from the root's direct children. Measured in a bounded container, with a 400 MiB limit standing in for the host and a sibling service reading 900 MiB ([evidence](../../../adr/evidence/server-memory-protection/README.md)):
 
 | `memory.low` set on | server's file memory, before → after |
 | --- | --- |
