@@ -9,10 +9,6 @@ import {
 	watchKeyboardGone,
 } from './softKeyboard.ts';
 
-// Verifies server-desktop: Typing on the desktop from a touch device, and the
-// dismissal rule of A Keyboard button on touch devices. They become `@covers`
-// declarations once the capability has a main spec.
-
 const BACKSPACE = 0xff08;
 const RETURN = 0xff0d;
 const keysyms = (text: string) =>
@@ -42,6 +38,7 @@ function edits(...texts: string[]): { keys: number[]; field: FieldText } {
 	return { keys, field };
 }
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('characters become X11 keysyms, and control characters become none', () => {
 	assert.equal(characterKeysym('a'), 0x61);
 	assert.equal(characterKeysym('é'), 0xe9);
@@ -54,11 +51,13 @@ test('characters become X11 keysyms, and control characters become none', () => 
 	assert.equal(characterKeysym(''), undefined);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('typed text arrives in order, one character at a time or all at once', () => {
 	assert.deepEqual(edits('H', 'Hé', 'Hé €😀').keys, keysyms('Hé €😀'));
 	assert.deepEqual(edits('a\nb\nc').keys, [0x61, RETURN, 0x62, RETURN, 0x63]);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('a correction is the Backspaces and characters that make it', () => {
 	const { keys } = edits('t', 'te', 'teh', 'the');
 	assert.deepEqual(keys.slice(3), [BACKSPACE, BACKSPACE, 0x68, 0x65]);
@@ -81,16 +80,19 @@ test('a correction is the Backspaces and characters that make it', () => {
 	assert.equal(typed(edits('one two', 'one, two').keys), 'one, two');
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('composition ends with the composed text', () => {
 	assert.equal(typed(edits('n', 'ni', '你', '你好').keys), '你好');
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('Enter follows the correction it commits', () => {
 	const { keys, field } = edits('teh', 'the\n');
 	assert.equal(typed(keys), 'the\n');
 	assert.equal(fieldIsSpent(field), true);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('Backspace before any typing is sent each time, until the run needs a refill', () => {
 	let field = FRESH_FIELD;
 	for (let press = 1; press <= 3; press++) {
@@ -102,6 +104,7 @@ test('Backspace before any typing is sent each time, until the run needs a refil
 	assert.equal(fieldIsSpent(editKeys(field, '  ').field), true);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('a deletion that reaches the run counts the run once', () => {
 	const { field } = edits('hello');
 	assert.equal(editKeys(field, '').keys.length, 6);
@@ -110,16 +113,19 @@ test('a deletion that reaches the run counts the run once', () => {
 	assert.deepEqual(edits(' ', '').keys, [0x20, BACKSPACE]);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('a device that trims the run while inserting sends no Backspace', () => {
 	const edit = editKeys(FRESH_FIELD, `${FRESH_FIELD.text.slice(0, -1)}a`);
 	assert.deepEqual(edit.keys, [0x61]);
 });
 
+// @covers server-desktop: Typing on the desktop from a touch device
 test('a field that has grown long starts again', () => {
 	assert.equal(fieldIsSpent(edits('short').field), false);
 	assert.equal(fieldIsSpent(edits('x'.repeat(2_000)).field), true);
 });
 
+// @covers server-desktop: A Keyboard button on touch devices
 test('a keyboard that goes away without a blur is noticed', () => {
 	const size = (width: number, height: number, scale = 1) => ({ width, height, scale });
 	const later = 5_000;
