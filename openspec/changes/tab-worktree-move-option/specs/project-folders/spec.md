@@ -2,7 +2,7 @@
 
 ### Requirement: A tab can opt out of moving to a worktree it creates
 
-Each terminal tab SHALL carry a **Move tab to worktree it creates** switch, offered in that tab's Edit terminal tab window and on by default. The switch SHALL be per tab, SHALL be stored with the tab in server-owned workspace state, and SHALL travel with the tab when it moves between folders, projects or windows. Only a terminal tab SHALL carry it.
+Each terminal tab SHALL carry a **Move tab to worktree it creates** switch, offered in that tab's Edit terminal tab window and on by default. It SHALL be stored with the tab in server-owned workspace state and SHALL travel with the tab when it moves between folders, projects or windows. A tab that is not a terminal SHALL NOT show the switch, and the server SHALL refuse to store it on one.
 
 With the switch off, a worktree created by that terminal SHALL still get its folder and SHALL still be attributed to that terminal, but the server SHALL neither move the terminal nor record an offer to move it, whatever the **Move terminals into new worktree folders** setting says. With the switch on, that setting SHALL decide between moving the terminal and offering the move. Changing the switch SHALL affect worktrees that appear afterwards only, and SHALL NOT limit any folder move a user makes.
 
@@ -15,6 +15,11 @@ With the switch off, a worktree created by that terminal SHALL still get its fol
 
 - **WHEN** a user turns the switch off for a General terminal, saves, and something in that terminal runs `git worktree add`
 - **THEN** the worktree's folder appears with no terminals and no offer, and the terminal stays in General with a tag naming the worktree
+
+#### Scenario: A tab outside General stays in its folder
+
+- **WHEN** a terminal in a folder other than General has the switch off and creates a worktree
+- **THEN** the terminal stays in the folder it was in
 
 #### Scenario: Other tabs still move
 
@@ -31,9 +36,29 @@ With the switch off, a worktree created by that terminal SHALL still get its fol
 - **WHEN** a user turns the switch back on after that terminal created a worktree with it off
 - **THEN** the terminal stays where it is, and moves into the folder of the next worktree it creates
 
+#### Scenario: Turning the switch off changes nothing already done
+
+- **WHEN** a user turns the switch off for a terminal that was moved into a linked folder, or that a folder already offers to move
+- **THEN** the terminal stays where it is and the offer stays until it is answered
+
+#### Scenario: Cancelling the window
+
+- **WHEN** a user changes the switch and chooses Cancel
+- **THEN** the tab keeps the choice it had
+
+#### Scenario: Another device
+
+- **WHEN** a user turns the switch off on one device and opens Edit terminal tab for that tab on another
+- **THEN** the switch is off there
+
+#### Scenario: A file or folder tab
+
+- **WHEN** a user opens the editor of a file tab or a folder tab, changes its name, and saves
+- **THEN** the switch is not shown and the new name is saved
+
 #### Scenario: The choice is kept
 
-- **WHEN** a terminal whose switch is off is moved to another project, or the server restarts
+- **WHEN** a terminal whose switch is off is moved to another folder or project, or the server restarts
 - **THEN** its switch is still off
 
 #### Scenario: Moving the tab by hand
