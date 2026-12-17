@@ -14,6 +14,7 @@ import test from 'node:test';
 import {
 	containerSourceRunner,
 	SourceRunError,
+	STDERR_TAIL_BYTES,
 } from '../dist/botService/sourceRunner.js';
 import {
 	BotSourceStore,
@@ -552,10 +553,22 @@ test('failed cleanup keeps the run error and marks it not cleaned', async () => 
 
 // @covers bot-triggers: Source run reasons include bounded redacted diagnostics
 test('stderr is bounded while read and a partial first line is dropped', async () => {
+	// About 3 MiB of multibyte stderr in a few large writes. 120,000 one-line
+	// writes made this a hot allocation loop that left a concurrent Maglev
+	// compile running as the file exited, which deadlocks Node's
+	// process.exit() (#1297).
+	const filler = 'línea 0 — ünïcödé\n'.repeat(2800);
+	let last = '';
+	for (let i = 119_800; i < 120_000; i++) last += `línea ${i} — ünïcödé\n`;
+	const chunks = [...Array(48).fill(filler), last];
+	const written = Buffer.from(chunks.join(''));
+	assert.ok(written.length > 3_000_000, `wrote ${written.length} bytes`);
+	const raw = written.subarray(written.length - STDERR_TAIL_BYTES);
+	// The 4 KiB cut lands mid-line, so the partial-line drop is exercised.
+	assert.notEqual(written[written.length - STDERR_TAIL_BYTES - 1], 10);
+	const expected = raw.subarray(raw.indexOf(10) + 1).toString('utf8');
 	const error = await runEnding((child) => {
-		// About 3 MiB of multibyte stderr.
-		for (let i = 0; i < 120_000; i++)
-			child.stderr.write(`línea ${i} — ünïcödé\n`);
+		for (const chunk of chunks) child.stderr.write(chunk);
 		child.stdout.end();
 		child.emit('exit', 1, null);
 	});
@@ -563,6 +576,7 @@ test('stderr is bounded while read and a partial first line is dropped', async (
 	assert.ok(bytes > 0 && bytes <= 4096, `stderr tail is ${bytes} bytes`);
 	assert.match(error.diagnostics.stderr, /^línea \d+ — ünïcödé\n/);
 	assert.match(error.diagnostics.stderr, /línea 119999/);
+	assert.equal(error.diagnostics.stderr, expected);
 });
 
 test('source opening reserves activity until a failed environment start finishes', async () => {

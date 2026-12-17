@@ -220,3 +220,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0212](./0212-open-file-shows-a-file-outside-the-project-through-a-single-file-grant.md) | `open_file` shows a file outside the project through a single-file grant | accepted, supersedes 0160 in part and 0045 in part | 2026-12-16 |
 | [0213](./0213-window-content-has-no-size-limit-and-moves-in-parts.md) | Window content has no size limit and moves in parts on every hop | accepted, supersedes 0045 in part | 2026-12-16 |
 | [0214](./0214-every-change-validates-every-active-openspec-change.md) | Every change validates every active OpenSpec change | accepted, supersedes 0171 in part | 2026-12-16 |
+| [0215](./0215-test-file-processes-that-hang-while-exiting-are-killed-by-an-out-of-process-watchdog.md) | Test-file processes that hang while exiting are killed by an out-of-process watchdog | accepted | 2026-12-17 |
