@@ -30,6 +30,13 @@ function tabsOf(list: HTMLElement): HTMLElement[] {
 	);
 }
 
+function panelOf(tab: HTMLElement | undefined, api: DockviewApi) {
+	const id = tab
+		?.querySelector('[data-terminay-home-tab]')
+		?.getAttribute('data-terminay-home-tab');
+	return id == null ? undefined : api.getPanel(id);
+}
+
 function fitRow(list: HTMLElement, api: DockviewApi): void {
 	if (list.scrollLeft !== 0) list.scrollLeft = 0;
 	const tabs = tabsOf(list);
@@ -45,20 +52,96 @@ function fitRow(list: HTMLElement, api: DockviewApi): void {
 		tabs.map((tab) => tab.getBoundingClientRect()),
 		activeIndex,
 	);
+	let changed = false;
 	tabs.forEach((tab, index) => {
 		const overflowed = fit.shown[index] === false;
-		if (tab.hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE) !== overflowed)
-			tab.toggleAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE, overflowed);
+		if (tab.hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE) === overflowed) return;
+		tab.toggleAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE, overflowed);
+		changed = true;
 	});
+	// Dockview rebuilds its menu when the row resizes or its tabs come and go,
+	// not when one tab grows (a longer title) and pushes another out.
+	if (changed) panelOf(tabs[0], api)?.group.model.header.refreshOverflow();
+	// Keep the row's one keyboard stop on a tab it shows.
+	const stop = tabs.find((tab) => tab.tabIndex === 0);
+	if (stop === undefined || stop.hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE)) {
+		const shownStop =
+			tabs[activeIndex] !== undefined &&
+			!tabs[activeIndex].hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE)
+				? tabs[activeIndex]
+				: tabs.find((tab) => !tab.hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE));
+		if (shownStop !== undefined)
+			for (const tab of tabs) tab.tabIndex = tab === shownStop ? 0 : -1;
+	}
 	if (fit.moveActiveTo === undefined) return;
-	const id = tabs[activeIndex]
-		?.querySelector('[data-terminay-home-tab]')
-		?.getAttribute('data-terminay-home-tab');
-	const panel = id == null ? undefined : api.getPanel(id);
+	const panel = panelOf(tabs[activeIndex], api);
 	if (panel === undefined) return;
-	// Dockview moves a panel by taking it out of its group, which brings a
-	// neighbour to the front, and putting it back; it must come back in front.
+	// Dockview moves a panel by taking it out of its group and putting it
+	// back, which makes its group the active one and can drop focus from what
+	// the person is typing in. Both are put back as they were.
+	const activeBefore = api.activePanel;
+	const focused = document.activeElement;
 	panel.api.moveTo({ group: panel.group, index: fit.moveActiveTo });
+	if (activeBefore !== undefined && activeBefore !== panel)
+		activeBefore.api.setActive();
+	// Dockview puts the panel's content back a frame later, too.
+	const refocus = () => {
+		if (
+			focused instanceof HTMLElement &&
+			focused !== document.body &&
+			focused.isConnected &&
+			document.activeElement !== focused
+		)
+			focused.focus({ preventScroll: true });
+	};
+	refocus();
+	window.requestAnimationFrame(refocus);
+}
+
+/**
+ * Arrow keys, Home and End move focus along a row's tabs. Dockview's own
+ * handling counts the tabs the row leaves undrawn, and would put focus on one
+ * that cannot take it; this walks only the tabs the row shows.
+ */
+function onTabKey(event: KeyboardEvent): void {
+	const target = event.target;
+	if (!(target instanceof HTMLElement) || !target.classList.contains('dv-tab'))
+		return;
+	const list = target.parentElement;
+	if (list === null || !list.matches(TAB_LIST)) return;
+	const tabs = tabsOf(list);
+	const shown = tabs.filter(
+		(tab) => !tab.hasAttribute(HOME_TAB_OVERFLOWED_ATTRIBUTE),
+	);
+	const index = shown.indexOf(target);
+	if (index === -1 || shown.length === 0) return;
+	const next =
+		event.key === 'ArrowRight'
+			? shown[Math.min(index + 1, shown.length - 1)]
+			: event.key === 'ArrowLeft'
+				? shown[Math.max(index - 1, 0)]
+				: event.key === 'Home'
+					? shown[0]
+					: event.key === 'End'
+						? shown[shown.length - 1]
+						: undefined;
+	if (next === undefined) return;
+	event.preventDefault();
+	event.stopPropagation();
+	for (const tab of tabs) tab.tabIndex = tab === next ? 0 : -1;
+	next.focus();
+}
+
+/**
+ * Dockview turns a wheel over the tab row into scrolling it, even where the
+ * row cannot scroll on its own; the wheel stops at Home instead.
+ */
+function onWheel(event: WheelEvent): void {
+	if (
+		event.target instanceof Element &&
+		event.target.closest('.dv-tabs-and-actions-container') !== null
+	)
+		event.stopPropagation();
 }
 
 /** Watches every tab row under `root`. Returns what stops watching. */
@@ -117,6 +200,8 @@ export function watchHomeTabRows(
 		schedule();
 	};
 	root.addEventListener('scroll', onScroll, true);
+	root.addEventListener('keydown', onTabKey, true);
+	root.addEventListener('wheel', onWheel, true);
 	schedule();
 
 	return () => {
@@ -125,5 +210,7 @@ export function watchHomeTabRows(
 		changes.disconnect();
 		for (const event of events) event.dispose();
 		root.removeEventListener('scroll', onScroll, true);
+		root.removeEventListener('keydown', onTabKey, true);
+		root.removeEventListener('wheel', onWheel, true);
 	};
 }

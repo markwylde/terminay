@@ -19,17 +19,15 @@ export type HomeTabStripFit = Readonly<{
 	moveActiveTo?: number;
 }>;
 
-/** Sub-pixel layout rounds; a tab within this of the edge still fits. */
-const TOLERANCE = 0.5;
-
 export function fitHomeTabStrip(
 	row: HomeTabSpan,
 	tabs: readonly HomeTabSpan[],
 	activeIndex: number,
 ): HomeTabStripFit {
 	const shown = tabs.map(
-		(tab) =>
-			tab.left >= row.left - TOLERANCE && tab.right <= row.right + TOLERANCE,
+		// Exactly as Dockview decides what its overflow menu holds, so the two
+		// always agree.
+		(tab) => tab.left >= row.left && tab.right <= row.right,
 	);
 	if (activeIndex < 0 || activeIndex >= tabs.length || shown[activeIndex])
 		return { shown };

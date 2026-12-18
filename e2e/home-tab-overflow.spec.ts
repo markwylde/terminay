@@ -62,6 +62,10 @@ async function resize(
 		},
 		{ width, height },
 	);
+	// The window's frame, if any, takes a little of its width.
+	await expect
+		.poll(() => page.evaluate(() => window.innerWidth))
+		.toBeGreaterThan(width - 64);
 	await expect
 		.poll(() => page.evaluate(() => window.innerWidth))
 		.toBeLessThanOrEqual(width);
@@ -86,6 +90,7 @@ async function openEverySection(page: Page): Promise<Section[]> {
 }
 
 type RowState = Readonly<{
+	overflowX: string;
 	scrollbarHeight: number;
 	scrollLeft: number;
 	shown: readonly string[];
@@ -126,6 +131,7 @@ function readRow(page: Page): Promise<RowState> {
 			else shown.push(id);
 		}
 		return {
+			overflowX: getComputedStyle(row).overflowX,
 			// A horizontal scrollbar takes its height out of the row's client box.
 			scrollbarHeight: row.offsetHeight - row.clientHeight,
 			scrollLeft: row.scrollLeft,
@@ -136,23 +142,43 @@ function readRow(page: Page): Promise<RowState> {
 	});
 }
 
-async function expectTidyRow(page: Page): Promise<RowState> {
-	// The row is fitted on the frame after its tabs change.
+/** The number the overflow control shows; 0 when there is no control. */
+async function menuCount(page: Page): Promise<number> {
+	if ((await overflowButton(page).count()) === 0) return 0;
+	const text = (await overflowButton(page).textContent()) ?? '';
+	return Number(text.replace(/\D/g, '') || '0');
+}
+
+/**
+ * The row once it has been fitted, a frame after its tabs change: nothing
+ * scrolls or is cut, the menu counts exactly the tabs the row leaves out,
+ * and `front`, when named, is one the row shows.
+ */
+async function expectTidyRow(page: Page, front?: string): Promise<RowState> {
+	const settled = async () => {
+		const row = await readRow(page);
+		return (
+			row.scrollbarHeight === 0 &&
+			row.scrollLeft === 0 &&
+			row.clipped.length === 0 &&
+			(front === undefined || row.shown.includes(front)) &&
+			(await menuCount(page)) === row.hidden.length
+		);
+	};
 	await expect
-		.poll(async () => {
-			const row = await readRow(page);
-			return (
-				row.scrollbarHeight === 0 &&
-				row.scrollLeft === 0 &&
-				row.clipped.length === 0
-			);
-		})
+		.poll(settled)
 		.toBe(true)
 		.catch(() => undefined);
 	const state = await readRow(page);
+	expect(state.overflowX, 'the tab row cannot scroll').toBe('hidden');
 	expect(state.scrollbarHeight, 'the tab row draws no scrollbar').toBe(0);
 	expect(state.scrollLeft, 'the tab row is not scrolled').toBe(0);
 	expect(state.clipped, 'no tab is cut by the row edge').toEqual([]);
+	if (front !== undefined)
+		expect(state.shown, 'the tab in front is in the row').toContain(front);
+	expect(await menuCount(page), 'the menu counts the tabs left out').toBe(
+		state.hidden.length,
+	);
 	return state;
 }
 
@@ -195,8 +221,7 @@ test.describe('Home tab strip overflow', () => {
 			'data-terminay-home-tab-panel',
 			chosen,
 		);
-		const after = await expectTidyRow(mainWindow);
-		expect(after.shown).toContain(chosen);
+		await expectTidyRow(mainWindow, chosen);
 		await expect(stripChips(mainWindow)).toHaveCount(offered.length);
 
 		// Room for everything: every tab is in the row and the menu is gone.
@@ -231,7 +256,7 @@ test.describe('Home tab strip overflow', () => {
 			'data-terminay-home-tab-panel',
 			waiting ?? '',
 		);
-		expect((await expectTidyRow(mainWindow)).shown).toContain(waiting);
+		await expectTidyRow(mainWindow, waiting);
 		await expect(stripChips(mainWindow)).toHaveCount(offered.length);
 
 		// Every section again, in reverse: still one tab each.
@@ -274,9 +299,30 @@ test.describe('Home tab strip overflow', () => {
 		).toHaveCount(1);
 		await expect(stripChips(mainWindow)).toHaveCount(offered.length + 1);
 		// Opened into a full row, the draft is in front and shown whole.
-		expect((await expectTidyRow(mainWindow)).shown).toContain(
-			await frontHomeTabId(mainWindow),
+		const draftId = await frontHomeTabId(mainWindow);
+		await expectTidyRow(mainWindow, draftId);
+
+		// A longer title widens the draft's tab: the row and its menu still
+		// agree on which tabs it shows, and the draft stays in the row.
+		await name().fill('A much longer automation name than before');
+		await expectTidyRow(mainWindow, draftId);
+		await expect(name()).toBeFocused();
+
+		// The keyboard walks only the tabs the row shows.
+		const frontChip = mainWindow.locator(
+			`[data-terminay-home-tabs] .dv-tabs-container .dv-tab:has([data-terminay-home-tab="${draftId}"])`,
 		);
+		await frontChip.focus();
+		await mainWindow.keyboard.press('End');
+		const focusedShown = await mainWindow.evaluate(() => {
+			const tab = document.activeElement;
+			return (
+				tab instanceof HTMLElement &&
+				tab.classList.contains('dv-tab') &&
+				!tab.hasAttribute('data-terminay-home-tab-overflowed')
+			);
+		});
+		expect(focusedShown, 'End focuses a tab the row shows').toBe(true);
 	});
 
 	for (const scheme of ['dark', 'light'] as const) {
@@ -298,6 +344,7 @@ test.describe('Home tab strip overflow', () => {
 			};
 			await resize(mainWindow, electronApp, 1280, 873);
 			await openEverySection(mainWindow);
+			await expectTidyRow(mainWindow);
 			await shot('home-tabs-1280');
 			if (await overflowButton(mainWindow).isVisible()) {
 				await overflowButton(mainWindow).click();

@@ -38,9 +38,25 @@ test('a tab in front that does not fit takes the slot of the last tab shown', ()
 });
 
 // @covers workspace-dashboard: Home tab strip never scrolls
-test('half a pixel of rounding at the edge still fits', () => {
-	const fit = fitHomeTabStrip(row, [{ left: -0.4, right: 500.4 }], 0);
-	assert.deepEqual(fit.shown, [true]);
+test('a tab fits up to the edge exactly, and not a fraction past it', () => {
+	const fit = fitHomeTabStrip(
+		row,
+		[
+			{ left: 0, right: 250 },
+			{ left: 250, right: 500 },
+			{ left: 500, right: 500.25 },
+		],
+		0,
+	);
+	assert.deepEqual(fit.shown, [true, true, false]);
+});
+
+// @covers workspace-dashboard: Home tab strip never scrolls
+test('a tab in front still too wide for the slot it took moves one slot earlier', () => {
+	// It took slot 3 last time; still cut, so slot 2 is next.
+	const fit = fitHomeTabStrip(row, laidOut([120, 120, 120, 200, 120]), 3);
+	assert.deepEqual(fit.shown, [true, true, true, false, false]);
+	assert.equal(fit.moveActiveTo, 2);
 });
 
 // @covers workspace-dashboard: Home tab strip never scrolls

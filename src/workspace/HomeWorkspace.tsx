@@ -769,6 +769,8 @@ export const HomeWorkspace = forwardRef<
 					const openDraft = blank
 						? blankDraftIdsRef.current.get(target.serverId)
 						: undefined;
+					// Before the tab host is ready, a draft asked for is still queued.
+					if (openDraft !== undefined && apiRef.current === null) return;
 					const draftPanel =
 						openDraft === undefined
 							? undefined
