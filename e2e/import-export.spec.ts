@@ -384,6 +384,9 @@ test('Settings rows use the sidebar names and cells name the server that holds t
 	await expect(cell(appearance, fileName)).toContainText(`In ${fileName}`);
 	await expect(cell(appearance, fileName).locator('.import-export__cell')).toHaveAttribute('title', `In ${fileName}`);
 	await expect(cell(appearance, 'Local')).toContainText('differs');
+	// A screen reader hears each column's name once.
+	await expect(cell(appearance, fileName).locator('.tds-sr')).toHaveCount(0);
+	await expect(cell(appearance, 'Local').locator('.tds-sr')).toHaveText('Local: ');
 	const fit = await cell(appearance, fileName).evaluate((element) => {
 		const words = element.querySelector('.import-export__words') as HTMLElement;
 		const outer = element.getBoundingClientRect();

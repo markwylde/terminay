@@ -60,3 +60,8 @@ write still goes through each server's own client (ADR-0111).
   issue asks for it, and the header can be scrolled away from at phone width.
 - A category id added without a label would show raw. → A test holds every
   portable category to a sidebar label.
+- The Appearance item holds the tab indicator settings, which the sidebar draws
+  under Interaction for a server (`SECTION_PLACEMENT`). → Left as it is: the
+  issue names the row Appearance, and moving fields between items would change
+  what existing bundle files hold and which of them are accepted. Regrouping is
+  a separate change.

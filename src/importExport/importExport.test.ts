@@ -808,6 +808,9 @@ test('a cell with nothing to compare names its server or file (#1333)', async ()
 	assert.deepEqual(words('local', 'macro:build'), ['duplicate name', 'On vms', 'In setup.json']);
 	assert.deepEqual(words('file', 'macro:both'), ['same', 'same', 'In setup.json']);
 
+	for (const column of cols)
+		assert.equal(cellText('present', column).glyph, cellText('same', column).glyph);
+
 	const compared: [CellState, string][] = [
 		['same', 'same'],
 		['differs', 'differs'],
