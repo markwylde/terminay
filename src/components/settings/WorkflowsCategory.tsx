@@ -66,8 +66,8 @@ export function workflowListItems(editor: Pick<WorkflowEditor, 'draft' | 'unsave
 }
 
 /**
- * The Workflows category of Settings: the selected server's templates in the
- * list column and the selected template in the detail. The change set lives
+ * The Workflows category of Settings: the selected server's templates as its
+ * list, and the opened template in its place. The change set lives
  * in the editor the caller owns.
  */
 export function WorkflowsCategory({
@@ -227,6 +227,7 @@ export function WorkflowsCategory({
     detail,
     detailTitle: selected?.name || 'Workflows',
     ...(saveControls === undefined ? {} : { detailActions: saveControls }),
+    itemOpen: unavailable !== undefined || !isReady || selected !== null,
   })
 }
 

@@ -233,6 +233,8 @@ export function SharedConnectionsRouteBody({
 	const [showPair, setShowPair] = useState(presentation === 'pairing');
 	// In Settings, the open server or the Add server page is gone: show the list again.
 	const [returnToList, setReturnToList] = useState(false);
+	const showingPair = useRef(showPair);
+	showingPair.current = showPair;
 	const [pairingUrl, setPairingUrl] = useState('');
 	const activePairingAttempt = useRef<string | null>(null);
 	const cancelledPairingAttempts = useRef(new Set<string>());
@@ -243,6 +245,12 @@ export function SharedConnectionsRouteBody({
 		(HTMLInputElement & HTMLTextAreaElement) | null
 	>(null);
 	const exposureId = REMOTE_ACCESS_EXPOSURE_ID;
+	// A server opened from outside the list (search, a link) is what shows,
+	// even if Add server was left by its back link rather than Cancel.
+	const requestedId = settings?.selectedId;
+	useEffect(() => {
+		if (requestedId !== undefined) setShowPair(false);
+	}, [requestedId]);
 	// Connect a server, or an Add server command, asks for the form.
 	const addRequest = settings?.addRequest;
 	useEffect(() => {
@@ -325,13 +333,14 @@ export function SharedConnectionsRouteBody({
 		const selected = confirm;
 		const profile = selected.row.profile;
 		setConfirm(undefined);
-		if (selected.action === 'forget') setReturnToList(true);
 		void mutate(
 			selected.action,
 			async () => {
 				if (profile === undefined) {
 					if (selected.action !== 'forget') return false;
 					await onForgetServer?.(selected.row.id);
+					setReturnToList(true);
+					return undefined;
 				} else if (selected.action === 'revoke') {
 					await onRevoke?.(profile);
 					profileStore?.revoke(profile.id, true);
@@ -339,6 +348,8 @@ export function SharedConnectionsRouteBody({
 					await onForget?.(profile);
 					profileStore?.forget(profile.id, true);
 				}
+				// Forgotten, the open server is gone: show the list.
+				if (selected.action === 'forget') setReturnToList(true);
 			},
 			selected.action === 'revoke'
 				? 'Server access revoked.'
@@ -630,8 +641,9 @@ export function SharedConnectionsRouteBody({
 				if (cancelledPairingAttempts.current.delete(attemptId))
 					return false;
 				setPairingUrl('');
+				// Back to the list only if the person is still on Add server.
+				if (showingPair.current) setReturnToList(true);
 				setShowPair(false);
-				setReturnToList(true);
 				onServersChanged?.();
 			},
 			'Server added.',
@@ -1142,11 +1154,15 @@ export function SharedConnectionsRouteBody({
 		) : undefined;
 		// Nothing to list: one empty state is the whole section (rule 42).
 		const empty =
-			!exposureAvailable && visibleConnections.length === 0 ? (
+			// Only once the list has loaded: loading, failure and an
+			// unavailable host each say so instead.
+			!exposureAvailable &&
+			(state === 'ready' || state === 'empty') &&
+			visibleConnections.length === 0 ? (
 				<div data-shared-route-body="connections">
 					{settingsNotices}
 					<Form card label="Saved servers">
-						<EmptyState text="No saved servers yet. Add a server with its pairing link, and return here to open it whenever you need it." />
+						<EmptyState text="No saved servers yet. Add one with Add server… and its pairing link, then return here to open it whenever you need it." />
 					</Form>
 				</div>
 			) : undefined;

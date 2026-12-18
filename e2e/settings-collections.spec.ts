@@ -112,6 +112,16 @@ test('Settings › Workflows: New workflow in the header opens the new workflow,
 	await expect(settingsBack(settings)).toHaveText('Workflows');
 	await expect(pagePane(settings).locator('.settings-list-column')).toBeHidden();
 	await expect(collectionColumns(settings)).toHaveCount(1);
+
+	// Back on the list, the unsaved new workflow is listed and can be saved or
+	// discarded there; discarding it leaves the one empty state again.
+	await settingsBack(settings).click();
+	await expect(settingsPageTitle(settings)).toHaveText('Workflows');
+	await expect(pagePane(settings).locator('.settings-list-column')).toBeVisible();
+	await expect(headerActions(settings).getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+	await headerActions(settings).getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(emptyMessages(settings)).toHaveCount(1);
+	await expect(collectionColumns(settings)).toHaveCount(0);
 	await settings.close();
 });
 
@@ -147,6 +157,14 @@ test('Settings › Macros keeps unsaved changes in view on its list, and deletin
 	await expect(list.getByRole('button', { name: 'Update OS', exact: true })).toHaveCount(0);
 	await header.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect(list.getByRole('button', { name: 'Update OS', exact: true })).toBeVisible();
+
+	// Discarding a new macro takes it away too: the list shows, not an empty page.
+	await header.getByRole('button', { name: 'New macro', exact: true }).click();
+	await settings.getByLabel('Macro name').fill('Thrown away');
+	await header.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(settingsPageTitle(settings)).toHaveText('Macros');
+	await expect(list).toBeVisible();
+	await expect(list.getByRole('button', { name: /^Thrown away/u })).toHaveCount(0);
 	await settings.close();
 });
 

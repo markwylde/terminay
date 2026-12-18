@@ -34,7 +34,7 @@ export function ExtensionSettingsSection({
 	serverName: string;
 	harnessSwitches?: Readonly<Record<string, boolean>>;
 	onHarnessSwitchChange?: (key: string, enabled: boolean) => void;
-	/** Presents the extensions as a Settings collection: the list column and one detail. */
+	/** Presents the extensions as a Settings collection: the list, or one opened extension in its place. */
 	collection?: Readonly<{
 		selectedId?: string;
 		onSelect: (id: string) => void;
@@ -44,6 +44,8 @@ export function ExtensionSettingsSection({
 	}>;
 }>) {
 	const [extensions, setExtensions] = useState<readonly ExtensionSummaryDto[]>([]);
+	// Until the first list arrives, an extension named by the URL is not yet known.
+	const [listed, setListed] = useState(false);
 	const [revision, setRevision] = useState(0);
 	const [authorityLabel, setAuthorityLabel] = useState(serverName);
 	const [busy, setBusy] = useState(false);
@@ -88,6 +90,7 @@ export function ExtensionSettingsSection({
 		try {
 			const snapshot = await client.list();
 			setExtensions(snapshot.extensions);
+			setListed(true);
 			setRevision(snapshot.revision);
 			setAuthorityLabel(snapshot.authorityLabel);
 		} catch (cause) {
@@ -215,10 +218,16 @@ export function ExtensionSettingsSection({
 		];
 		const selected = extensions.find((extension) => extension.id === selectedId);
 		return collection.render({
+			// An extension that was open and is gone (uninstalled) shows the list.
+			itemOpen:
+				!listed ||
+				collection.selectedId === EXTENSIONS_INSTALL_ID ||
+				selectedId !== EXTENSIONS_INSTALL_ID,
 			listActions: <InstallExtensionButton onPress={() => collection.onSelect(EXTENSIONS_INSTALL_ID)} />,
 			list: (
 				<SettingsListColumn title="Extensions">
 					{errorBanner}
+					{statusLines}
 					<SettingsListSections
 						label="Extensions"
 						sections={sections.filter((section) => section.items.length > 0 || section.emptyNote !== undefined)}

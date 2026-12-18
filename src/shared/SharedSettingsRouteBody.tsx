@@ -86,6 +86,11 @@ export interface SharedSettingsRouteBodyProps {
   readonly detailTitle?: ReactNode
   /** An open item's own controls, in the page header while it is shown. */
   readonly detailActions?: ReactNode
+  /**
+   * False when there is no item to show: the open item was deleted, discarded
+   * or removed elsewhere. The list shows again instead of an empty item page.
+   */
+  readonly itemOpen?: boolean
   /** The page is built from design-system parts, which hold the edge themselves. */
   readonly ownEdge?: boolean
   readonly contentRef?: Ref<HTMLDivElement>
@@ -182,6 +187,7 @@ export function SharedSettingsRouteBody({
   listEmpty,
   detailTitle,
   detailActions,
+  itemOpen,
   ownEdge,
   contentRef,
   children,
@@ -208,6 +214,23 @@ export function SharedSettingsRouteBody({
   useEffect(() => {
     if (stage === 'sidebar' && pageWide) setStage('list')
   }, [pageWide, stage, setStage])
+  // The open item is gone, however it went: show the list, not an empty page.
+  useEffect(() => {
+    if (hasList && stage === 'detail' && itemOpen === false) setStage('list')
+  }, [hasList, itemOpen, stage, setStage])
+  // The collection fills the pane under its header. A header with many
+  // actions wraps on a phone, so the collection starts where the header ends.
+  const collectionRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const collection = collectionRef.current
+    const header = collection?.closest('.tds-pane')?.querySelector<HTMLElement>(':scope > .tds-header')
+    if (collection == null || header == null || typeof ResizeObserver === 'undefined') return
+    const place = () => collection.style.setProperty('top', `${header.offsetHeight}px`)
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(header)
+    return () => observer.disconnect()
+  })
   const shownStage: SettingsNarrowStage = !hasList && stage === 'list' ? 'detail' : stage
 
   const navigation = useMemo<SettingsShellNavigation>(
@@ -289,7 +312,7 @@ export function SharedSettingsRouteBody({
   // empty collection is one empty state, with no list and no item (rule 42).
   const insideItem = hasList && stage === 'detail'
   const page = hasList ? (
-    <div className="settings-collection" data-settings-collection={insideItem ? 'item' : listEmpty === undefined ? 'list' : 'empty'}>
+    <div ref={collectionRef} className="settings-collection" data-settings-collection={insideItem ? 'item' : listEmpty === undefined ? 'list' : 'empty'}>
       {insideItem ? null : (
         <>
           {banner}
@@ -331,10 +354,11 @@ export function SharedSettingsRouteBody({
   const resultsAtIndex = atIndex && standsAlone && searching
   const actions = (
     <>
-      {hasList ? (insideItem ? detailActions : listActions) : null}
+      {/* First, so an empty status adds no gap at the header's end (rule 3). */}
       <span className="settings-status" role="status">
         {status}
       </span>
+      {hasList ? (insideItem ? detailActions : listActions) : null}
       {onResetAll === undefined ? null : (
         <MenuButton
           icon="more"
@@ -413,6 +437,8 @@ export type SettingsCategoryParts = Readonly<{
   detailTitle: ReactNode
   /** The open item's controls, drawn in the page header while it is shown. */
   detailActions?: ReactNode
+  /** False when there is no item to show, so the list shows instead. */
+  itemOpen?: boolean
 }>
 
 export interface SettingsListItem {

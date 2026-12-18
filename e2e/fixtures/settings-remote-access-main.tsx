@@ -65,7 +65,7 @@ function Fixture() {
 				),
 				selectedId,
 				onSelect: setSelectedId,
-				render: ({ list, detail, detailTitle }) => (
+				render: ({ list, listActions, empty, detail, detailTitle, detailActions }) => (
 					<SharedSettingsRouteBody
 						query=""
 						categories={[{ id: 'remote', label: 'Remote access' }]}
@@ -94,7 +94,10 @@ function Fixture() {
 							</label>
 						}
 						listColumn={list}
+						{...(listActions === undefined ? {} : { listActions })}
+						{...(empty === undefined ? {} : { listEmpty: empty })}
 						detailTitle={detailTitle}
+						{...(detailActions === undefined ? {} : { detailActions })}
 						ownEdge
 					>
 						{detail}

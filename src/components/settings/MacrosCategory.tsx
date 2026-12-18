@@ -48,8 +48,8 @@ function NewMacroButton({ disabled, onCreate }: Readonly<{ disabled: boolean; on
 const NEW_CATEGORY = '\u0000new'
 
 /**
- * The Macros category of Settings: the library in the list column and the
- * selected macro's script, inputs and preview in the detail.
+ * The Macros category of Settings: the library as its list, and the opened
+ * macro's script, inputs and preview in its place.
  *
  * The pending change set lives in the editor the caller owns, so this view can
  * come and go with the category without losing edits.
@@ -81,7 +81,6 @@ export function MacrosCategory({
     updateField,
   } = editor
   const confirm = useConfirm()
-  const { showList } = useSettingsShellNavigation()
   const [isNamingCategory, setIsNamingCategory] = useState(false)
   const titleInput = useRef<HTMLInputElement | null>(null)
 
@@ -171,11 +170,7 @@ export function MacrosCategory({
   )
 
   // No question: the macro is only deleted on save, and Discard brings it back.
-  // The deleted macro was open, so the list shows again.
-  const deleteMacro = () => {
-    editor.deleteSelectedMacro()
-    showList()
-  }
+  const deleteMacro = () => editor.deleteSelectedMacro()
 
   const resetMacros = async () => {
     const yes = await confirm({
@@ -290,9 +285,7 @@ export function MacrosCategory({
                 detail="It is deleted when you save. Until then, Discard brings it back."
                 wrap
                 action={
-                  <Button kind="danger" onClick={deleteMacro}>
-                    Delete
-                  </Button>
+                  <DeleteAndShowList onDelete={deleteMacro} />
                 }
               />
               <Row
@@ -338,5 +331,25 @@ export function MacrosCategory({
     detail,
     detailTitle: selectedMacro?.title || 'Macros',
     detailActions: saveControls,
+    itemOpen: !isReady || selectedMacro !== null,
   })
+}
+
+/**
+ * Deletes the open macro. It was the item shown, so the list shows again.
+ * Drawn inside the item, where the Settings shell's navigation is provided.
+ */
+function DeleteAndShowList({ onDelete }: Readonly<{ onDelete: () => void }>) {
+  const { showList } = useSettingsShellNavigation()
+  return (
+    <Button
+      kind="danger"
+      onClick={() => {
+        onDelete()
+        showList()
+      }}
+    >
+      Delete
+    </Button>
+  )
 }

@@ -219,6 +219,11 @@ async function pairAndLand(
 	await expectShowing(mainWindow, serverHost);
 	await mainWindow.keyboard.press('Escape');
 	if (rename === undefined) return serverHost;
+	// Paired, Servers shows its list again: open the new server from it.
+	await manager
+		.getByRole('navigation', { name: 'Servers' })
+		.locator('.settings-list-item', { hasText: serverHost })
+		.click();
 	await manager.getByRole('button', { name: 'Rename', exact: true }).click();
 	const form = manager.getByRole('form', { name: 'Rename connection' });
 	await form.getByLabel('Connection name').fill(rename);

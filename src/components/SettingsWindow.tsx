@@ -2892,6 +2892,9 @@ export function SettingsWindow({
 						...(parts.detailActions === undefined
 							? {}
 							: { detailActions: parts.detailActions }),
+						...(parts.itemOpen === undefined
+							? {}
+							: { itemOpen: parts.itemOpen }),
 					})}
 			{...(page?.ownEdge ? { ownEdge: true } : {})}
 			contentRef={contentRef}
