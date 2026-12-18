@@ -16,5 +16,5 @@
 ## 4. Verify
 
 - [x] 4.1 Remove "Header server control presentation" from `openspec/coverage-gaps.json`; sync delta specs into `openspec/specs/` (the change is archived after merge in its own PR). Verify: `openspec validate --all` and `node scripts/spec-coverage.mjs` pass.
-- [ ] 4.2 Verify: `npm run lint`, `npx tsc` (the app typecheck), `npm run typecheck:workspaces`, `npm run check:ui` and `npm run smoke` pass; E2E 1.1 and `e2e/electron-connection-manager.spec.ts` pass through `npm run test:e2e`, with before/after output and screenshots recorded for the PR.
+- [x] 4.2 Verify: `npm run lint`, `npx tsc` (the app typecheck), `npm run typecheck:workspaces`, `npm run check:ui` and `npm run smoke` pass; E2E 1.1 and `e2e/electron-connection-manager.spec.ts` pass through `npm run test:e2e`, with before/after output and screenshots recorded for the PR.
 - [ ] 4.3 Verify: every pull request commit status read back with `~/work/terminay-bin/pr-wait-ci.sh` is `success` or `skipped`.
