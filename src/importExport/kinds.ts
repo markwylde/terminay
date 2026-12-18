@@ -5,7 +5,7 @@
  * review read, so a concurrent edit is refused rather than overwritten.
  */
 
-import { terminalSettingsSections } from '../terminalSettings.ts';
+import { terminalSettingsCategories, terminalSettingsSections } from '../terminalSettings.ts';
 import {
 	classifyError,
 	errorMessage,
@@ -302,6 +302,16 @@ export const PORTABLE_SETTINGS_CATEGORIES = Object.freeze([
 ] as const);
 
 export type PortableSettingsCategory = (typeof PORTABLE_SETTINGS_CATEGORIES)[number];
+
+/**
+ * The name an item is shown by. A settings category's own name is its category
+ * id, which matches it between servers and in bundles; people see the name the
+ * Settings sidebar gives it.
+ */
+export function itemDisplayName(kind: ItemKind, name: string): string {
+	if (kind !== 'settingsCategory') return name;
+	return terminalSettingsCategories.find((category) => category.id === name)?.label ?? name;
+}
 
 /** Every field key the Settings window draws under a category. */
 export function settingsCategoryKeys(categoryId: string): readonly string[] {

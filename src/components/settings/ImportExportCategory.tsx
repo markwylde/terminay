@@ -28,8 +28,8 @@ import {
 import { reviewWarnings } from '../../importExport/kinds';
 import {
 	buildMatrix,
-	CELL_STATE_TEXT,
 	type CellState,
+	cellText,
 	filterRows,
 	kindCounts,
 	type MatrixColumn,
@@ -85,15 +85,23 @@ type View =
 			results: readonly ApplyResult[];
 	  }>;
 
-function Cell({ state }: Readonly<{ state: CellState }>) {
-	const text = CELL_STATE_TEXT[state];
+function Cell({ state, column }: Readonly<{ state: CellState; column: MatrixColumn }>) {
+	const text = cellText(state, column);
+	// These words name the column already, and a long name is cut to fit.
+	const namesColumn = state === 'present';
 	return (
-		<span className={`import-export__cell import-export__cell--${state}`}>
-			<span aria-hidden="true" className="import-export__glyph">
-				{text.glyph}
+		<>
+			{namesColumn ? null : <span className="tds-sr">{column.label}: </span>}
+			<span
+				className={`import-export__cell import-export__cell--${state}`}
+				title={namesColumn ? text.words : undefined}
+			>
+				<span aria-hidden="true" className="import-export__glyph">
+					{text.glyph}
+				</span>
+				<span className="import-export__words">{text.words}</span>
 			</span>
-			{text.word}
-		</span>
+		</>
 	);
 }
 
@@ -697,7 +705,7 @@ function MatrixRowView({
 				<input
 					type="checkbox"
 					className="import-export__tick"
-					aria-label={`Select ${row.name}`}
+					aria-label={`Select ${row.label}`}
 					checked={selected}
 					disabled={!selectable}
 					title={
@@ -711,7 +719,7 @@ function MatrixRowView({
 				/>
 			</div>
 			<div className="import-export__name">
-				<span className="import-export__name-text">{row.name}</span>
+				<span className="import-export__name-text">{row.label}</span>
 				{note && <span className="import-export__badge">{note}</span>}
 			</div>
 			{columns.map((column) => (
@@ -720,8 +728,7 @@ function MatrixRowView({
 					className={`import-export__state${column.id === sourceId ? ' import-export__source-cell' : ''}`}
 					data-column={column.label}
 				>
-					<span className="tds-sr">{column.label}: </span>
-					<Cell state={row.cells[column.id]?.state ?? 'notReady'} />
+					<Cell state={row.cells[column.id]?.state ?? 'notReady'} column={column} />
 				</div>
 			))}
 		</div>
@@ -837,7 +844,7 @@ function ReviewNode({
 		>
 			<Row
 				wrap
-				title={node.name}
+				title={node.label}
 				detail={
 					<>
 						{ITEM_KIND_LABELS[node.kind].one} · {status}
@@ -876,7 +883,7 @@ function ReviewNode({
 			)}
 			{node.status === 'clash' && (
 				<Choice
-					label={`What happens to ${node.name}`}
+					label={`What happens to ${node.label}`}
 					help={`It already exists on ${labelOf(node.targetId)}.`}
 					value={decision ?? null}
 					options={node.choices.map((choice) => ({
@@ -927,7 +934,7 @@ function ResultsView({
 									data-testid={`import-export-result-${result.kind}-${result.name}`}
 									data-outcome={result.outcome}
 									wrap
-									title={result.name}
+									title={result.label}
 									detail={
 										<>
 											{ITEM_KIND_LABELS[result.kind].one}
