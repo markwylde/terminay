@@ -14,4 +14,4 @@
 - [x] 3.1 Update the existing E2E test's "present" assertion, tag the tests with `@covers` and sync the delta into `openspec/specs/server-import-export/spec.md` - verified by `node scripts/spec-coverage.mjs` and `openspec validate --all`
 - [x] 3.2 With workspace dependencies built, `npm run lint`, `npx tsc --noEmit`, `npm run check:ui`, `npm run test:ui-adherence` and `npm run test:import-export` pass - verified by their output
 - [x] 3.3 `timeout 2400 npm run test:e2e -- e2e/import-export.spec.ts` passes - verified by its output
-- [ ] 3.4 Screenshots of Import & export at 1280 and 390 wide, before and after, in the pull request - verified by viewing it
+- [x] 3.4 Screenshots of Import & export at 1280 and 390 wide, before and after, in the pull request - verified by viewing it
