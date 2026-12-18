@@ -647,7 +647,12 @@ test('Add connection in the Servers panel dismisses the switcher and opens the c
 		await drawer.getByRole('button', { name: 'Add connection' }).click();
 	});
 	await expect(drawerOf(mainWindow)).toHaveCount(0);
-	await expect(manager.locator('.settings-content')).toBeVisible();
+	// The connection manager is Settings at Servers: its list, or the one empty
+	// state while there are no saved servers.
+	await expect(manager.locator('[data-settings-collection]')).toBeVisible();
+	await expect(
+		manager.getByRole('button', { name: 'Add server…', exact: true }),
+	).toBeVisible();
 	await manager.close();
 });
 
