@@ -17,3 +17,4 @@
 
 - [x] 4.1 Sync the delta specs into `openspec/specs/workspace-dashboard` and `openspec/specs/automations` (spec-coverage reads the main specs). Verify: `openspec validate --all` and `node scripts/spec-coverage.mjs` pass.
 - [x] 4.2 Lint, typecheck and the Home unit tests pass; the new E2E passes through `npm run test:e2e`, with before/after output and screenshots recorded for the PR.
+- [x] 4.3 Pull request CI statuses all `success` or `skipped`: PR #1346, all success on 3bb22299c
