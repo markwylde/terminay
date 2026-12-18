@@ -3809,6 +3809,9 @@ const ProjectWorkspace = memo(forwardRef<
 			profileMenuRequestRef.current += 1;
 			setProfileMenu(null);
 			const toTerminal = profileMenuFromCommandBarRef.current;
+			// A menu in a popped-out window leaves focus to that window.
+			const owner = profileMenuAnchorRef.current?.ownerDocument ?? document;
+			if (owner !== document) return;
 			window.requestAnimationFrame(() => {
 				const now = document.activeElement;
 				if (toTerminal || !now || now === document.body) focusActiveTerminal();
@@ -3848,7 +3851,10 @@ const ProjectWorkspace = memo(forwardRef<
 				try {
 					const catalogue = await shellProfilesClient.catalogue();
 					if (request !== profileMenuRequestRef.current) return;
-					profileMenuAnchorRef.current = chevron?.isConnected ? chevron : null;
+					// A chevron hidden with its tab strip (the compact chrome) has no
+					// box to grow out of.
+					profileMenuAnchorRef.current =
+						chevron?.isConnected && chevron.getClientRects().length > 0 ? chevron : null;
 					profileMenuFromCommandBarRef.current = !from;
 					const box = workspaceRef.current?.getBoundingClientRect();
 					setProfileMenu({
@@ -3876,16 +3882,25 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 		const profileMenuIsOpen = profileMenu !== null;
 		useEffect(() => {
+			// A project put behind another closes its menu and drops a load in flight.
+			if (isActive) return;
+			profileMenuRequestRef.current += 1;
+			setProfileMenu(null);
+		}, [isActive]);
+		useEffect(() => {
 			if (!profileMenuIsOpen) return;
 			// Opened from the Command Bar, the terminal takes focus back as the
 			// bar closes; the menu takes it once it has drawn, unless the person
 			// has already moved within it.
 			const frame = window.requestAnimationFrame(() => {
-				const menu = document.querySelector<HTMLElement>(
-					'[role="menu"][aria-label="New terminal with profile"]',
-				);
-				if (!menu || menu.contains(document.activeElement)) return;
-				menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+				const owner = profileMenuAnchorRef.current?.ownerDocument ?? document;
+				const surface = owner
+					.querySelector('[role="menu"][aria-label="New terminal with profile"]')
+					?.closest<HTMLElement>('.tds-menu, .tds-sheet');
+				if (!surface || surface.contains(owner.activeElement)) return;
+				surface
+					.querySelector<HTMLElement>('.tds-find-input, [role="menuitem"]')
+					?.focus();
 			});
 			return () => window.cancelAnimationFrame(frame);
 		}, [profileMenuIsOpen]);
@@ -3895,7 +3910,8 @@ const ProjectWorkspace = memo(forwardRef<
 			// closes rather than jumping to the corner.
 			const subscription = dockviewApiRef.current?.onDidLayoutChange(() => {
 				const anchor = profileMenuAnchorRef.current;
-				if (anchor && !anchor.isConnected) closeProfileMenu();
+				if (anchor && (!anchor.isConnected || anchor.getClientRects().length === 0))
+					closeProfileMenu();
 			});
 			return () => subscription?.dispose();
 		}, [closeProfileMenu, profileMenu]);
@@ -5958,7 +5974,12 @@ const ProjectWorkspace = memo(forwardRef<
 				api.layout(clientWidth, clientHeight);
 			}
 
-			if (isMacroLauncherOpen || macroToRun || isTerminalSwitcherOpen) {
+			if (
+				isMacroLauncherOpen ||
+				macroToRun ||
+				isTerminalSwitcherOpen ||
+				profileMenuOpenRef.current
+			) {
 				return;
 			}
 

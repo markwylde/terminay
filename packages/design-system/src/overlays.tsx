@@ -184,13 +184,24 @@ export function Popup({
 			closeRef.current();
 		};
 		gap?.addEventListener('pointerdown', onGapPress);
+		// The button can move without the window changing, as when a tab beside
+		// it is renamed: follow it, so the two stay one shape.
+		let last = anchor?.current?.getBoundingClientRect();
+		let frame = view.requestAnimationFrame(function follow() {
+			const now = anchor?.current?.getBoundingClientRect();
+			if (now && last && (now.left !== last.left || now.top !== last.top || now.width !== last.width || now.height !== last.height))
+				measure();
+			last = now;
+			frame = view.requestAnimationFrame(follow);
+		});
 		return () => {
+			view.cancelAnimationFrame(frame);
 			view.removeEventListener('resize', measure);
 			view.removeEventListener('scroll', measure, true);
 			sized?.disconnect();
 			gap?.removeEventListener('pointerdown', onGapPress);
 		};
-	}, [open, measure, elsewhere, through]);
+	}, [open, measure, elsewhere, through, anchor]);
 
 	const join: Join | null = !open ? null : narrow ? 'sheet' : place?.join === 'top' ? 'top' : 'bottom';
 	const tell = useRef(onJoin);

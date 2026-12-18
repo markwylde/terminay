@@ -18,7 +18,7 @@ The tab strip's **+** and chevron are plain DOM buttons that `useTerminalDockvie
 - **The chosen group is made active first.** The server places a new terminal beside the active panel (`addTerminal` passes no group to it), so choosing a profile activates the chevron's group's panel before creating.
 - **The workspace is dark.** The menu is wrapped in `Dark`, as the server `+` popup is, so on a light system it and the joined chevron stay dark with the workspace (rule 2). Settings › Shell follows the system.
 - **Focus.** `Popup` focuses the first item on open and gives focus back to what had it. Opened from the Command Bar, that element is gone by the time the catalogue arrives; then the menu's close focuses the active terminal, as the dialog did.
-- **One request at a time.** A press while the catalogue loads is ignored for a new request, and a response that arrives after the menu was dismissed or reopened is dropped.
+- **Only the latest request counts.** Each open asks for the catalogue; a response that arrives after the menu was dismissed, reopened, or its project put behind another is dropped. A project put behind another closes its menu.
 - **The anchor can go.** If dockview rebuilds the header while the menu is open, the menu closes (the caller checks `isConnected` on layout change) rather than jumping.
 - **Source words live in one renderer module.** `shellProfileSourceLabel(source: string)` in `src/components/shellProfileSource.ts` returns plain words or nothing, and nothing for an id it does not know, so no raw id is ever echoed. The renderer's catalogue types carry `source` as a string; nothing is imported from `server-core`.
   - account → "Your account's shell"; environment → "From your SHELL setting"; etc-shells → "Found in /etc/shells"; fallback, powershell, comspec and git-bash → "Found in a standard location"; wsl → "Windows Subsystem for Linux"; migrated → "From your earlier shell settings".
@@ -32,3 +32,9 @@ No architectural or security boundary is crossed: the change is renderer-only, a
 
 - [Search in `Menu` changes a long `MenuButton` menu elsewhere] → only menus over seven items change, and that is what rule 29 asks for.
 - [`scripts/probe-windows-desktop.mjs` drives the dialog by class] → it is moved to the menu in this change.
+
+## Review follow-ups
+
+- A chevron hidden with its tab strip (compact chrome runs to a 640px strip, while the popup is a sheet only under a 600px window) has no box, so it counts as no chevron and the menu opens at the top of the workspace.
+- `Popup` follows its anchor each frame while open, so a tab renamed beside the chevron does not leave the menu behind.
+- With a search field, the field keeps focus; Enter picks the first usable item as drawn (deleting items last); a popped-out window keeps its own focus when the menu closes; a project put behind another closes its menu.

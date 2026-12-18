@@ -29,10 +29,11 @@ The chevron beside **New terminal tab** in a project's panel tab strip SHALL ope
 - **WHEN** the user runs **New terminal with profile…** in a window under 600px wide, which shows no tab strip
 - **THEN** the menu opens as a titled sheet at the bottom with Close
 
-#### Scenario: A project with no open panel
+#### Scenario: No chevron to grow from
 
-- **WHEN** the user runs **New terminal with profile…** in a project that has no panel group and so no chevron
-- **THEN** the menu opens at the top of the workspace
+- **WHEN** the user runs **New terminal with profile…** in a window 600px or wider whose tab strip is hidden by compact chrome, or in a project with no panel group
+- **THEN** the menu opens at the top of the workspace, joined to nothing
+- **AND** it follows the chevron if the chevron moves while the menu is open
 
 #### Scenario: Many profiles
 

@@ -473,8 +473,26 @@ test.describe('shell profiles', () => {
 		expect(rowTexts.map((row) => row.detail)).toContain('Found in /etc/shells');
 		expect(rowTexts.map((row) => row.detail)).toContain("Your account's shell");
 
+		// On a light system the menu stays dark with the workspace (rule 2).
+		await mainWindow.emulateMedia({ colorScheme: 'light' });
+		await expect(mainWindow.locator('.tds-menu')).toHaveCSS(
+			'background-color',
+			'rgb(38, 42, 49)',
+		);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('screenshots', 'profile-menu-1280-light-system.png'),
+		});
+		await mainWindow.emulateMedia({ colorScheme: 'dark' });
+
+		// Escape closes it and gives the chevron its focus back.
+		await mainWindow.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
+		await expect(button).toBeFocused();
+
 		// A second press on the chevron closes its menu. The press lands on the
 		// popup's scrim, which covers the chevron while the menu is open.
+		await button.click();
+		await expect(menu).toBeVisible();
 		await button.click({ force: true });
 		await expect(menu).toHaveCount(0);
 
@@ -484,6 +502,60 @@ test.describe('shell profiles', () => {
 		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(
 			existingTabCount + 1,
 		);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test('right-clicking New terminal tab opens the same menu from the chevron', async ({
+		mainWindow,
+	}) => {
+		await mainWindow
+			.locator('.project-workspace--active')
+			.getByRole('button', { name: 'New terminal tab' })
+			.first()
+			.click({ button: 'right' });
+		await expectBleedsIntoButton(
+			chevron(mainWindow),
+			profileMenu(mainWindow),
+			'profile menu from a right-click on New terminal tab',
+		);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test('with more than seven profiles the menu searches, under group headings', async ({
+		appHarness,
+		mainWindow,
+	}) => {
+		const settingsWindow = await openShellSettings(appHarness, mainWindow);
+		for (const name of ['Work one', 'Work two', 'Work three', 'Work four', 'Work five'])
+			await createProfile(settingsWindow, name);
+		await settingsWindow.close();
+
+		await chevron(mainWindow).click();
+		const menu = profileMenu(mainWindow);
+		const search = mainWindow.getByRole('searchbox', {
+			name: 'Search new terminal with profile',
+		});
+		// The search field keeps focus once the menu has drawn.
+		await expect(search).toBeFocused();
+		await mainWindow.waitForTimeout(200);
+		await expect(search).toBeFocused();
+		await expect(mainWindow.locator('.tds-menu .tds-group')).toHaveText([
+			'System default',
+			'Discovered on this server',
+			'Custom profiles',
+		]);
+		await search.fill('/etc/shells');
+		await expect(menu.getByRole('menuitem')).not.toHaveCount(0);
+		for (const detail of await menu.locator('.tds-item-detail').allTextContents())
+			expect(detail).toBe('Found in /etc/shells');
+		await search.fill('work t');
+		await expect(menu.getByRole('menuitem')).toHaveText([/^Work two/, /^Work three/]);
+		await mainWindow.keyboard.press('Escape');
+		await expect(search).toHaveValue('');
+		await mainWindow.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
 	});
 
 	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
@@ -517,6 +589,45 @@ test.describe('shell profiles', () => {
 		await menu.getByRole('menuitem', { name: 'System default' }).click();
 		await expect(first.locator('.dv-tab')).toHaveCount(2);
 		await expect(groups.nth(1).locator('.dv-tab')).toHaveCount(1);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test('with the tab strip hidden the menu opens at the top of the workspace', async ({
+		appHarness,
+		electronApp,
+		mainWindow,
+	}) => {
+		// From 600px the popup is a menu, but compact chrome hides the tab strip,
+		// and so the chevron, until the strip is 640px wide.
+		await electronApp.evaluate(({ BrowserWindow }) => {
+			const window = BrowserWindow.getAllWindows().find((candidate) =>
+				candidate.isVisible(),
+			);
+			window?.setMinimumSize(320, 480);
+			window?.setSize(620, 780);
+		});
+		const workspace = mainWindow.locator('.project-workspace--active');
+		await expect(chevron(mainWindow)).toBeHidden();
+
+		await openFromCommandBar(appHarness, mainWindow);
+		const menu = profileMenu(mainWindow);
+		await expect(menu).toBeVisible();
+		await expect(mainWindow.locator('.tds-sheet')).toHaveCount(0);
+		await expect(mainWindow.locator('[data-joined]')).toHaveCount(0);
+		const area = await workspace.boundingBox();
+		const box = await mainWindow.locator('.tds-menu').boundingBox();
+		expect(area && box).toBeTruthy();
+		if (!area || !box) return;
+		// Centred near the top of the workspace, not in a corner of the window.
+		expect(box.x).toBeGreaterThan(area.x);
+		expect(box.x + box.width).toBeLessThan(area.x + area.width);
+		expect(Math.abs(box.x + box.width / 2 - (area.x + area.width / 2))).toBeLessThanOrEqual(
+			area.width / 4,
+		);
+		expect(box.y - area.y).toBeLessThanOrEqual(96);
+		await mainWindow.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
 	});
 
 	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of

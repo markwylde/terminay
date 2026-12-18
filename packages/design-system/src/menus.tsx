@@ -153,7 +153,10 @@ export function Menu({ open, onClose, anchor, at, label, items, width, onJoin }:
 		if (searches && event.target === search.current) {
 			if (event.key === 'Enter') {
 				event.preventDefault();
-				const first = found.find((item) => !item.off);
+				// The first usable item as drawn: deleting items are drawn last.
+				const first = [...found.filter((item) => !item.danger), ...found.filter((item) => item.danger)].find(
+					(item) => !item.off,
+				);
 				if (first) {
 					onClose();
 					first.onSelect();
