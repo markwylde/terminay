@@ -876,3 +876,9 @@
 .settings-track-command {
   display: block;
 }
+
+/* A phone's page row has room for its title and two actions (rule 15): the
+   save state goes, and Save being on or off says the same. */
+.settings-shell[data-settings-layout='narrow'] .tds-hd-actions .macro-save-state {
+  display: none;
+}
