@@ -671,7 +671,7 @@ test.describe('shell profiles', () => {
 
 	// Verifies shell-profiles-and-terminal-launch: "Profile sources are worded for
 	// people" (a @covers line once the change is archived).
-	test('Settings › Shell words each profile source for people (#1326)', async ({
+	test('the Shell settings word each profile source for people (#1326)', async ({
 		appHarness,
 		mainWindow,
 	}, testInfo) => {
