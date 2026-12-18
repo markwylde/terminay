@@ -462,3 +462,18 @@ test('a filter of nothing but spaces leaves the tree as it is', () => {
 	assert.equal(folders, rows);
 	assert.equal(matchCount, 5);
 });
+
+// @covers project-sidebar-layout: Filtered Folders tree presentation
+test('a filtered folder still sums up the tabs the filter hid', () => {
+	const rows = buildFolderTree(workspace());
+	const waiting = rows.map((row) =>
+		row.id !== 'general'
+			? row
+			: { ...row, panels: row.panels.map((panel) => (panel.panelId === 'agent' ? { ...panel, status: 'waiting' } : panel)) },
+	);
+	const { folders } = filterFolderTreeRows(waiting, 'npm');
+	assert.deepEqual(folders[0].panels.map((panel) => panel.panelId), ['dev']);
+	assert.equal(folders[0].hiddenAttention, 'waiting');
+	// Nothing hidden needs anything: no state.
+	assert.equal(filterFolderTreeRows(rows, 'npm').folders[0].hiddenAttention, undefined);
+});

@@ -59,12 +59,18 @@ async function renameTerminal(
 	const rows = folderGroup(page, folder).locator('.folders-tree__row--terminal');
 	await expect(rows).toHaveCount(count);
 	const row = rows.nth(index);
-	await row.locator('.folders-tree__name').dblclick();
-	const input = row.locator('.folders-tree__rename');
-	await expect(input).toBeFocused();
-	await input.fill(title);
-	await input.press('Enter');
-	await expect(terminalNames(page, folder).nth(index)).toHaveText(title);
+	// A terminal that has just opened can take focus back from the rename
+	// field as it starts; this only seeds titles, so try until one sticks.
+	await expect(async () => {
+		await row.locator('.folders-tree__name').dblclick();
+		const input = row.locator('.folders-tree__rename');
+		await expect(input).toBeFocused({ timeout: 1_000 });
+		await input.fill(title);
+		await input.press('Enter');
+		await expect(terminalNames(page, folder).nth(index)).toHaveText(title, {
+			timeout: 1_000,
+		});
+	}).toPass({ timeout: 15_000 });
 }
 
 /**

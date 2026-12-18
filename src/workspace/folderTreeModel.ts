@@ -201,6 +201,9 @@ export type FolderTreeFolderRow = {
 	/** How many panels the folder holds, when `panels` shows only some of
 	 * them, as a filtered tree does. Absent means `panels.length`. */
 	panelCount?: number;
+	/** The most urgent state among the tabs a filter hid, which the folder's
+	 * header shows as a collapsed folder's does. */
+	hiddenAttention?: AgentState;
 	/** An unanswered offer to move a terminal into this folder. */
 	offer?: { panelId: string; title: string };
 };
@@ -561,7 +564,15 @@ export function filterFolderTreeRows(
 			: folder.panels.filter((panel) => holds(titleOf(panel)));
 		if (!named && panels.length === 0) continue;
 		matchCount += panels.length;
-		shown.push({ ...folder, panels, panelCount: folder.panels.length });
+		const hiddenAttention = folderAttentionState(
+			folder.panels.filter((panel) => !panels.includes(panel)),
+		);
+		shown.push({
+			...folder,
+			panels,
+			panelCount: folder.panels.length,
+			...(hiddenAttention === undefined ? {} : { hiddenAttention }),
+		});
 	}
 	return { folders: shown, matchCount };
 }

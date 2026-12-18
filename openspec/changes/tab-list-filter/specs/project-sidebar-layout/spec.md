@@ -81,7 +81,7 @@ While the search field holds text other than spaces, the Folders tree SHALL show
 
 ### Requirement: Filtered Folders tree presentation
 
-While the Tabs list is filtered, the Folders tree as `project-folders` defines it SHALL differ only in this: every folder shown SHALL be drawn expanded with no collapse control, folders SHALL NOT be reorderable, and no New terminal row and no New folder row SHALL be drawn. Whether a folder is stored as collapsed SHALL NOT change. A folder's count pill SHALL still count every tab it holds. The folder menu and Tabs actions SHALL keep offering what they offer.
+While the Tabs list is filtered, the Folders tree of `project-folders` SHALL differ only so: each folder shown is drawn expanded with no collapse control; folders are not reorderable; no New terminal or New folder row is drawn. Stored collapse state SHALL NOT change. A folder's count pill SHALL count every tab it holds, and its header SHALL show the most urgent state of the tabs the filter hid. Folder menus and Tabs actions keep their items.
 
 #### Scenario: A collapsed folder with a match
 
@@ -97,6 +97,11 @@ While the Tabs list is filtered, the Folders tree as `project-folders` defines i
 
 - **WHEN** a folder holds three tabs and one of them matches
 - **THEN** the folder shows one tab row and its count pill shows `3`
+
+#### Scenario: A hidden tab that needs attention
+
+- **WHEN** a folder holds an agent that is waiting and another tab, and only the other tab matches
+- **THEN** the folder shows the other tab's row and its header shows the waiting state
 
 ### Requirement: Tabs list filter feedback
 

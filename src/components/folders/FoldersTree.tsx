@@ -766,7 +766,10 @@ function FolderHeader({
 		noPullRequest ||
 		checkCount > 0;
 	// What its hidden terminals are doing, as the one most urgent state.
-	const attention = collapsed ? folderAttentionState(folder.panels) : undefined;
+	// A collapsed folder sums up the tabs it hides; so does a filtered one.
+	const attention = collapsed
+		? folderAttentionState(folder.panels)
+		: folder.hiddenAttention;
 	// A filtered tree shows some of a folder's tabs; the pill still counts all.
 	const panelCount = folder.panelCount ?? folder.panels.length;
 	// A press on a control in the header is that control's, never the header's.
