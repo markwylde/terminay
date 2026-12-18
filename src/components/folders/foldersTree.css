@@ -998,6 +998,13 @@
 	height: 14px;
 }
 
+/* The design system's parts take their edge from the page they sit on; the
+ * column is no page, so the search row and its empty state are given the
+ * tree's own 8px edge, and the search icon lines up with the folder icons. */
+.folders-column__panel[data-folders-column-panel='tabs'] {
+	--tds-g: 8px;
+}
+
 /* The field is the list's first row and stays put while the tree scrolls. */
 .folders-column__search {
 	flex: 0 0 auto;
@@ -1005,7 +1012,6 @@
 
 .folders-column__search .tds-find {
 	min-height: var(--tds-hit);
-	padding: 0 var(--tds-g);
 }
 
 .folders-column__no-match {
