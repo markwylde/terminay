@@ -157,7 +157,11 @@ import {
 	type EmptyFolderDescription,
 	EmptyFolderPlaceholder,
 } from './components/folders/EmptyFolderPlaceholder';
-import { FoldersColumn } from './components/folders/FoldersColumn';
+import {
+	CLOSED_FOLDERS_COLUMN_SEARCH,
+	FoldersColumn,
+	type FoldersColumnSearch,
+} from './components/folders/FoldersColumn';
 import { WorktreeSignInDialog } from './components/git-panel/WorktreeSignInDialog';
 import { ChangesPane } from './components/git-panel/ChangesPane';
 import { AppUpdateDialog } from './components/AppUpdateDialog';
@@ -1028,6 +1032,13 @@ type ProjectWorkspaceProps = {
 		projectId: string,
 		tabId: FoldersColumnTabId,
 	) => void;
+	/** The project's Tabs list search, kept above the folder's workspace so
+	 * selecting a tab in another folder keeps it. */
+	foldersColumnSearch: FoldersColumnSearch;
+	onFoldersColumnSearchChange: (
+		projectId: string,
+		search: FoldersColumnSearch,
+	) => void;
 	/** Where the compact switcher shows this project's agents while its Agents
 	 * tab is open. Only the workspace in front draws into it. */
 	compactAgentsHost?: HTMLElement | null;
@@ -1774,6 +1785,8 @@ const ProjectWorkspace = memo(forwardRef<
 			auxiliaryRoutes,
 			folder,
 			foldersColumnTab,
+			foldersColumnSearch,
+			onFoldersColumnSearchChange,
 			collapsedFolderIds,
 			gitListingMemory,
 			onToggleFolderCollapsed,
@@ -6512,6 +6525,10 @@ const ProjectWorkspace = memo(forwardRef<
 								onSelectTab={(tabId) =>
 									onFoldersColumnTabChange(project.id, tabId)
 								}
+								search={foldersColumnSearch}
+								onSearchChange={(next) =>
+									onFoldersColumnSearchChange(project.id, next)
+								}
 								agents={
 									settings.agentIntegration.enabled
 										? renderAgentsPane()
@@ -7472,6 +7489,22 @@ function App({
 			);
 		},
 		[currentServerId, persistFoldersTree],
+	);
+	// Each project's Tabs list search, for as long as the window is open. It
+	// is never stored: a search is what this window is looking for now.
+	const [foldersColumnSearches, setFoldersColumnSearches] = useState<
+		Readonly<Record<string, FoldersColumnSearch>>
+	>({});
+	const foldersColumnSearchFor = (projectId: string): FoldersColumnSearch =>
+		foldersColumnSearches[
+			projectSidebarVisibilityKey(currentServerId, projectId)
+		] ?? CLOSED_FOLDERS_COLUMN_SEARCH;
+	const changeFoldersColumnSearch = useCallback(
+		(projectId: string, search: FoldersColumnSearch) => {
+			const key = projectSidebarVisibilityKey(currentServerId, projectId);
+			setFoldersColumnSearches((current) => ({ ...current, [key]: search }));
+		},
+		[currentServerId],
 	);
 	const selectFoldersColumnTab = useCallback(
 		(projectId: string, tabId: FoldersColumnTabId) => {
@@ -13097,6 +13130,8 @@ function App({
 							gitListingMemory={gitListingMemory}
 							onToggleFolderCollapsed={toggleFolderCollapsed}
 							onFoldersColumnTabChange={selectFoldersColumnTab}
+							foldersColumnSearch={foldersColumnSearchFor(project.id)}
+							onFoldersColumnSearchChange={changeFoldersColumnSearch}
 							compactAgentsHost={compactAgentsHost}
 							onCompactAgentActivated={closeCompactSwitcher}
 							acceptsFolderTerminalDrop={

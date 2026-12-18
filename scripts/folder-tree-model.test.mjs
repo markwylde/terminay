@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	buildFolderTree,
+	filterFolderTreeRows,
 	folderAttentionState,
 	folderDisplayName,
 	folderIdOfPanel,
@@ -408,4 +409,71 @@ test("a terminal row carries its tab's colour, and says when it is not the proje
 	assert.equal(agent.hasOwnColor, true);
 	// A terminal whose tab colour is unknown carries none.
 	assert.equal(byId(rows).servers.panels[0].color, undefined);
+});
+
+// @covers project-sidebar-layout: Tabs list filter matching
+test('a filter keeps the tabs whose title holds the text, in order, ignoring case and spaces', () => {
+	const rows = buildFolderTree(workspace());
+	const { folders, matchCount } = filterFolderTreeRows(rows, '  RELEASE ');
+	// `fix/release-notes` is named by the text, so it keeps both of its tabs.
+	assert.deepEqual(folders.map((row) => row.id), ['releases']);
+	assert.deepEqual(folders[0].panels.map((row) => row.panelId), ['release', 'readme']);
+	assert.equal(matchCount, 2);
+
+	const byTitle = filterFolderTreeRows(rows, 'Run');
+	assert.deepEqual(byTitle.folders.map((row) => row.id), ['general']);
+	assert.deepEqual(byTitle.folders[0].panels.map((row) => row.panelId), ['dev']);
+	assert.equal(byTitle.matchCount, 1);
+	// The pill still counts every tab the folder holds.
+	assert.equal(byTitle.folders[0].panelCount, 2);
+});
+
+// @covers project-sidebar-layout: Tabs list filter matching
+test('a folder found by its name or branch keeps every tab, even when it has none', () => {
+	const rows = buildFolderTree(workspace());
+	const byName = filterFolderTreeRows(rows, 'one-project');
+	assert.deepEqual(byName.folders.map((row) => row.id), ['window']);
+	assert.deepEqual(byName.folders[0].panels, []);
+	assert.equal(byName.matchCount, 0);
+	// General is named General; its checkout's branch finds it too.
+	const byBranch = filterFolderTreeRows(rows, 'main');
+	assert.deepEqual(byBranch.folders.map((row) => row.id), ['general']);
+	assert.equal(byBranch.folders[0].panels.length, 2);
+});
+
+// @covers project-sidebar-layout: Tabs list filter matching
+test('a filter matches every kind of tab by the title on screen', () => {
+	const rows = buildFolderTree(workspace());
+	const file = filterFolderTreeRows(rows, 'readme');
+	assert.deepEqual(file.folders.map((row) => [row.id, row.panels.map((panel) => panel.panelId)]), [['releases', ['readme']]]);
+	// A title a program set lives outside the rows; the caller supplies it.
+	const live = filterFolderTreeRows(rows, 'notes.txt', (panel) => (panel.panelId === 'ssh' ? 'vim notes.txt' : panel.title));
+	assert.deepEqual(live.folders.map((row) => [row.id, row.panels.map((panel) => panel.panelId)]), [['servers', ['ssh']]]);
+	// The stale title the rows hold no longer matches once it has changed.
+	const stale = filterFolderTreeRows(rows, 'npm', (panel) => (panel.panelId === 'dev' ? 'vite' : panel.title));
+	assert.deepEqual(stale.folders, []);
+	assert.equal(stale.matchCount, 0);
+});
+
+// @covers project-sidebar-layout: Tabs list filter matching
+test('a filter of nothing but spaces leaves the tree as it is', () => {
+	const rows = buildFolderTree(workspace());
+	const { folders, matchCount } = filterFolderTreeRows(rows, '   ');
+	assert.equal(folders, rows);
+	assert.equal(matchCount, 5);
+});
+
+// @covers project-sidebar-layout: Filtered Folders tree presentation
+test('a filtered folder still sums up the tabs the filter hid', () => {
+	const rows = buildFolderTree(workspace());
+	const waiting = rows.map((row) =>
+		row.id !== 'general'
+			? row
+			: { ...row, panels: row.panels.map((panel) => (panel.panelId === 'agent' ? { ...panel, status: 'waiting' } : panel)) },
+	);
+	const { folders } = filterFolderTreeRows(waiting, 'npm');
+	assert.deepEqual(folders[0].panels.map((panel) => panel.panelId), ['dev']);
+	assert.equal(folders[0].hiddenAttention, 'waiting');
+	// Nothing hidden needs anything: no state.
+	assert.equal(filterFolderTreeRows(rows, 'npm').folders[0].hiddenAttention, undefined);
 });

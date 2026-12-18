@@ -972,3 +972,66 @@
 	color: var(--tds-text);
 }
 
+
+/* --- Searching the Tabs list ------------------------------------------------ */
+
+/* Search tabs and Tabs actions end the band together, with or without ⋯. */
+.folders-column__actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.folders-column__actions > .folders-column__menu {
+	margin-left: 0;
+}
+
+/* Drawn as the ⋯ beside it, so the two read as one pair of controls. Scoped
+ * under the band so it holds whichever stylesheet loads first. */
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button {
+	width: 22px;
+	height: 22px;
+	border-radius: 4px;
+	background: transparent;
+	color: color-mix(in srgb, var(--tab-text-selected, var(--tds-on-primary)) 62%, transparent);
+}
+
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button:hover,
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button:focus-visible,
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button[aria-pressed='true'] {
+	background: color-mix(in srgb, var(--tds-on-primary) 12%, transparent);
+	color: var(--tab-text-selected, var(--tds-on-primary));
+}
+
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* The design system's parts take their edge from the page they sit on; the
+ * column is no page, so the search row and its empty state are given the
+ * tree's own 8px edge, and the search icon lines up with the folder icons. */
+.folders-column__panel[data-folders-column-panel='tabs'] {
+	--tds-g: 8px;
+}
+
+/* The field is the list's first row and stays put while the tree scrolls. */
+.folders-column__search {
+	flex: 0 0 auto;
+}
+
+.folders-column__search .tds-find {
+	min-height: var(--tds-hit);
+}
+
+.folders-column__no-match {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	/* The column is not a page, so give the empty state the body type a page
+	 * would, not the window's default. */
+	font-size: var(--tds-size-body);
+	line-height: 1.35;
+}
