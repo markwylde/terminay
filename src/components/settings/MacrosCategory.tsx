@@ -1,7 +1,7 @@
 import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section, useConfirm } from '@terminay/design-system'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
-import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
+import { type SettingsCategoryParts, SettingsDiscardButton, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
 import { MacroInputsTable } from '../macros/MacroInputsTable'
 import { MacroPreview } from '../macros/MacroPreview'
 import { MacroScriptEditor } from '../macros/MacroScriptEditor'
@@ -163,9 +163,11 @@ export function MacrosCategory({
       >
         Save
       </Button>
-      <Button off={!isDirty || isSaving} onClick={editor.discard}>
-        Discard
-      </Button>
+      <SettingsDiscardButton
+        off={!isDirty || isSaving}
+        onDiscard={editor.discard}
+        openItemGoes={selectedMacro !== null && !editor.isSaved(selectedMacro.id)}
+      />
     </>
   )
 
@@ -331,7 +333,7 @@ export function MacrosCategory({
     detail,
     detailTitle: selectedMacro?.title || 'Macros',
     detailActions: saveControls,
-    itemOpen: !isReady || selectedMacro !== null,
+    ...(isReady ? { itemOpen: selectedMacro !== null } : {}),
   })
 }
 

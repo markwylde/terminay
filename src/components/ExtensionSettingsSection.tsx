@@ -219,10 +219,13 @@ export function ExtensionSettingsSection({
 		const selected = extensions.find((extension) => extension.id === selectedId);
 		return collection.render({
 			// An extension that was open and is gone (uninstalled) shows the list.
-			itemOpen:
-				!listed ||
-				collection.selectedId === EXTENSIONS_INSTALL_ID ||
-				selectedId !== EXTENSIONS_INSTALL_ID,
+			...(listed
+				? {
+						itemOpen:
+							collection.selectedId === EXTENSIONS_INSTALL_ID ||
+							selectedId !== EXTENSIONS_INSTALL_ID,
+					}
+				: {}),
 			listActions: <InstallExtensionButton onPress={() => collection.onSelect(EXTENSIONS_INSTALL_ID)} />,
 			list: (
 				<SettingsListColumn title="Extensions">

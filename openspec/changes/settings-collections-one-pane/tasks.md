@@ -21,5 +21,5 @@
 
 - [ ] 4.1 Update existing E2E and fixture-backed specs that assumed side-by-side columns, header bands or the Install extension… row. Verified: they pass in `npm run test:e2e`.
 - [x] 4.2 Sync the delta specs into `openspec/specs/` (settings-shortcuts-and-desktop-integration, terminal-workflows, extension-platform). Verified: `node scripts/spec-coverage.mjs` passes with the new `@covers` tags.
-- [ ] 4.3 Lint, typecheck, `npm run check:ui` (update the baseline with `-- --update` only if a count falls), unit tests, `openspec validate --all`. Verified: all pass.
+- [x] 4.3 Lint, typecheck, `npm run check:ui` (update the baseline with `-- --update` only if a count falls), unit tests, `openspec validate --all`. Verified: all pass.
 - [ ] 4.4 Capture screenshots (each collection empty and with items, an opened item with its back link, 1280 and 390, light and dark). Verified: attached to the PR.

@@ -3,7 +3,7 @@ import { Banner, Button, Choice, EmptyState, Field, Form, type Option, Row, Sect
 import { FileText, GripVertical, X } from 'lucide-react'
 import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
-import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
+import { type SettingsCategoryParts, SettingsDiscardButton, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
 import { analyzeStages, unimpliedDependencies } from '../../workspace/workflows/workflowGraph'
 import { WorkflowIcon } from '../../workspace/workflows/workflowIcons'
 import type { WorkflowEditor } from '../workflows/useWorkflowEditor'
@@ -150,9 +150,11 @@ export function WorkflowsCategory({
         >
           Save
         </Button>
-        <Button off={!isDirty || isSaving} onClick={editor.discard}>
-          Discard
-        </Button>
+        <SettingsDiscardButton
+          off={!isDirty || isSaving}
+          onDiscard={editor.discard}
+          openItemGoes={selectedId !== null && selectedId !== undefined && !editor.isSaved(selectedId)}
+        />
       </>
     ) : undefined
 
@@ -227,7 +229,7 @@ export function WorkflowsCategory({
     detail,
     detailTitle: selected?.name || 'Workflows',
     ...(saveControls === undefined ? {} : { detailActions: saveControls }),
-    itemOpen: unavailable !== undefined || !isReady || selected !== null,
+    ...(unavailable === undefined && isReady ? { itemOpen: selected !== null } : {}),
   })
 }
 

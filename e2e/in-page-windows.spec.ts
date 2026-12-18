@@ -480,6 +480,12 @@ test('a phone page whose content has a header shows one header and one way back'
 	const backs = frame.locator('.tds-back:visible');
 	const title = frame.locator('.tds-hd-title:visible');
 
+	// A collection opens on its list; an item opened from it replaces it.
+	await expect(backs).toHaveCount(1);
+	await expect(backs).toHaveText('Settings');
+	await expect(title).toHaveText('Macros');
+	await frame.locator('.settings-list-item', { hasText: 'Deploy' }).click();
+
 	// Inside an item: Back names its category.
 	await expect(backs).toHaveCount(1);
 	await expect(backs).toHaveText('Macros');

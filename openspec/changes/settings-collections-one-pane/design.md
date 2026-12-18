@@ -27,7 +27,7 @@ The stage is held by `SettingsWindow` (`narrowStage`) because each collection dr
 
    Macros and Workflows can be changed from the list (reordering, categories), so their `listActions` add the unsaved state, Save and Discard while there are unsaved changes. Load and save errors, and Servers' notices and Extensions' error banner, are drawn above the list as well as above the item.
 
-   `useSettingsShellNavigation()` gains `showList()`: deleting the open macro or workflow, forgetting or revoking the open server, and cancelling Add server return to the list (or to the empty state when it is now empty).
+   `useSettingsShellNavigation()` gains `showList()`: deleting the open macro or workflow, forgetting the open server (a revoked server stays, marked revoked), and cancelling or finishing Add server return to the list; a category also reports `itemOpen: false` when its open item is gone any other way (discarded, uninstalled, changed elsewhere), and the shell shows the list (or to the empty state when it is now empty).
 
    Rows in `SettingsListSections` and the macro library end in the "next" chevron, since each opens a page (rule 8).
 

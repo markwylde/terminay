@@ -1,5 +1,6 @@
 import {
   Banner,
+  Button,
   MenuButton,
   type Place,
   Row,
@@ -215,8 +216,13 @@ export function SharedSettingsRouteBody({
     if (stage === 'sidebar' && pageWide) setStage('list')
   }, [pageWide, stage, setStage])
   // The open item is gone, however it went: show the list, not an empty page.
+  // Only a change from open to gone counts: an item still loading, or one
+  // named by a link and not yet chosen, is not gone.
+  const wasItemOpen = useRef(itemOpen)
   useEffect(() => {
-    if (hasList && stage === 'detail' && itemOpen === false) setStage('list')
+    const was = wasItemOpen.current
+    if (itemOpen !== undefined) wasItemOpen.current = itemOpen
+    if (hasList && stage === 'detail' && was === true && itemOpen === false) setStage('list')
   }, [hasList, itemOpen, stage, setStage])
   // The collection fills the pane under its header. A header with many
   // actions wraps on a phone, so the collection starts where the header ends.
@@ -423,6 +429,29 @@ export function SharedSettingsRouteBody({
       </div>
       {modal}
     </SettingsShellContext.Provider>
+  )
+}
+
+/**
+ * Discard for a collection's unsaved changes. An open item that was never
+ * saved goes away with them, so the list shows again.
+ */
+export function SettingsDiscardButton({
+  off,
+  onDiscard,
+  openItemGoes,
+}: Readonly<{ off: boolean; onDiscard: () => void; openItemGoes: boolean }>) {
+  const { showList } = useSettingsShellNavigation()
+  return (
+    <Button
+      off={off}
+      onClick={() => {
+        onDiscard()
+        if (openItemGoes) showList()
+      }}
+    >
+      Discard
+    </Button>
   )
 }
 
