@@ -972,3 +972,44 @@
 	color: var(--tds-text);
 }
 
+
+/* --- Searching the Tabs list ------------------------------------------------ */
+
+/* Search tabs and Tabs actions end the band together, with or without ⋯. */
+.folders-column__actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.folders-column__actions > .folders-column__menu {
+	margin-left: 0;
+}
+
+/* Drawn as the ⋯ beside it, so the two read as one pair of controls. */
+.folders-column__search-toggle.tds-icon-button {
+	color: color-mix(in srgb, var(--tab-text-selected, var(--tds-on-primary)) 62%, transparent);
+}
+
+.folders-column__search-toggle.tds-icon-button svg {
+	width: 14px;
+	height: 14px;
+}
+
+/* The field is the list's first row and stays put while the tree scrolls. */
+.folders-column__search {
+	flex: 0 0 auto;
+}
+
+.folders-column__search .tds-find {
+	min-height: var(--tds-hit);
+	padding: 0 var(--tds-g);
+}
+
+.folders-column__no-match {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}

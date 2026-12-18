@@ -767,6 +767,8 @@ function FolderHeader({
 		checkCount > 0;
 	// What its hidden terminals are doing, as the one most urgent state.
 	const attention = collapsed ? folderAttentionState(folder.panels) : undefined;
+	// A filtered tree shows some of a folder's tabs; the pill still counts all.
+	const panelCount = folder.panelCount ?? folder.panels.length;
 	// A press on a control in the header is that control's, never the header's.
 	const own = (act: () => void) => (event: MouseEvent) => {
 		event.stopPropagation();
@@ -932,10 +934,10 @@ function FolderHeader({
 				<span
 					className="folders-tree__count"
 					role="img"
-					aria-label={panelCountLabel(folder.panels.length)}
-					title={panelCountLabel(folder.panels.length)}
+					aria-label={panelCountLabel(panelCount)}
+					title={panelCountLabel(panelCount)}
 				>
-					{folder.panels.length}
+					{panelCount}
 				</span>
 				{openMenu === undefined ? null : (
 					<button

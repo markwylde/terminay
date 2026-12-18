@@ -198,6 +198,9 @@ export type FolderTreeFolderRow = {
 	panels: readonly FolderTreePanelRow[];
 	/** True when the folder holds no panel of any kind. */
 	isEmpty: boolean;
+	/** How many panels the folder holds, when `panels` shows only some of
+	 * them, as a filtered tree does. Absent means `panels.length`. */
+	panelCount?: number;
 	/** An unanswered offer to move a terminal into this folder. */
 	offer?: { panelId: string; title: string };
 };
@@ -514,4 +517,51 @@ function trimSeparators(path: string): string {
 
 function baseName(path: string): string {
 	return trimSeparators(path).split(/[\\/]/).at(-1) ?? path;
+}
+
+/** What a filter of the Tabs list leaves on show. */
+export type FolderTreeFilterResult = {
+	folders: readonly FolderTreeFolderRow[];
+	/** How many tabs are shown. */
+	matchCount: number;
+};
+
+/** The text a filter looks for, or empty when it looks for nothing. */
+export function folderTreeFilterNeedle(query: string): string {
+	return query.trim().toLocaleLowerCase();
+}
+
+/**
+ * The Folders tree narrowed to what `query` names, matched anywhere and
+ * without regard to case. A folder whose name or branch holds it is kept with
+ * every tab, as the compact switcher keeps one; any other folder keeps only
+ * the tabs whose title, as `titleOf` gives the one on screen, holds it, and
+ * goes when none does. Order is kept, and each kept folder still counts every
+ * tab it holds. A query of nothing but spaces filters nothing.
+ */
+export function filterFolderTreeRows(
+	folders: readonly FolderTreeFolderRow[],
+	query: string,
+	titleOf: (panel: FolderTreePanelRow) => string = (panel) => panel.title,
+): FolderTreeFilterResult {
+	const needle = folderTreeFilterNeedle(query);
+	if (needle.length === 0)
+		return {
+			folders,
+			matchCount: folders.reduce((sum, folder) => sum + folder.panels.length, 0),
+		};
+	const holds = (text: string | undefined) =>
+		text?.toLocaleLowerCase().includes(needle) === true;
+	const shown: FolderTreeFolderRow[] = [];
+	let matchCount = 0;
+	for (const folder of folders) {
+		const named = holds(folder.name) || holds(folder.branch);
+		const panels = named
+			? folder.panels
+			: folder.panels.filter((panel) => holds(titleOf(panel)));
+		if (!named && panels.length === 0) continue;
+		matchCount += panels.length;
+		shown.push({ ...folder, panels, panelCount: folder.panels.length });
+	}
+	return { folders: shown, matchCount };
 }
