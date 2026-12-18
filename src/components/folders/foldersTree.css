@@ -1030,4 +1030,8 @@
 	flex: 1 1 auto;
 	min-height: 0;
 	overflow-y: auto;
+	/* The column is not a page, so give the empty state the body type a page
+	 * would, not the window's default. */
+	font-size: var(--tds-size-body);
+	line-height: 1.35;
 }
