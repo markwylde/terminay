@@ -119,19 +119,18 @@ test.describe('Home tabs', () => {
 	});
 
 	// @covers automations: Automation tabs
+	// @covers automations: New automation reuses its open draft
 	// @covers workspace-dashboard: Home tabs
-	test('several drafts are open at once, and an automation has one tab', async ({
+	test('New automation brings its draft back, Duplicate opens another, and an automation has one tab', async ({
 		mainWindow,
 	}) => {
 		await openAutomations(mainWindow);
 		await newAutomation(mainWindow);
 		await field(mainWindow, 'name').fill('First draft');
+		// New automation again: the draft already open comes forward, as typed.
 		await newAutomation(mainWindow);
-		await field(mainWindow, 'name').fill('Second draft');
-
 		const drafts = homeTabChip(mainWindow, 'automation-new:');
-		await expect(drafts).toHaveText(['First draft', 'Second draft']);
-		await drafts.first().click();
+		await expect(drafts).toHaveText(['First draft']);
 		await expect(field(mainWindow, 'name')).toHaveValue('First draft');
 
 		// Saving closes the editor's tab and opens the automation's.
@@ -140,9 +139,24 @@ test.describe('Home tabs', () => {
 		await expect(
 			front(mainWindow).locator('[data-terminay-automation-detail]'),
 		).toContainText('First draft');
-		await expect(drafts).toHaveText(['Second draft']);
+		await expect(drafts).toHaveCount(0);
 		const saved = homeTabChip(mainWindow, 'automation:');
 		await expect(saved).toHaveText(['First draft']);
+
+		// A blank draft and a duplicate are two drafts, each with its own fields.
+		await newAutomation(mainWindow);
+		await field(mainWindow, 'name').fill('Blank draft');
+		await saved.click();
+		await front(mainWindow).locator('[data-terminay-automation-more]').click();
+		await mainWindow.getByRole('menuitem', { name: 'Duplicate' }).click();
+		await expect(drafts).toHaveCount(2);
+		// Every Duplicate is a draft of its own.
+		await saved.click();
+		await front(mainWindow).locator('[data-terminay-automation-more]').click();
+		await mainWindow.getByRole('menuitem', { name: 'Duplicate' }).click();
+		await expect(drafts).toHaveCount(3);
+		await drafts.filter({ hasText: 'Blank draft' }).click();
+		await expect(field(mainWindow, 'name')).toHaveValue('Blank draft');
 
 		// Opening it again from the list finds its tab rather than a second.
 		await sectionTab(mainWindow, 'automations').click();

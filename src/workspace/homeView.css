@@ -47,6 +47,28 @@
 	min-height: 0;
 }
 
+/* Tabs never scroll (rules 13 and 51). A project's rows keep the shared
+ * chrome's scroller; Home's rows show the tabs that fit whole and leave the
+ * rest to the overflow menu (homeTabStripWatch.ts marks them). */
+/* As specific as the shared rule in App.css, plus one, so it wins. */
+.home-tabs.workspace .dv-tabs-container {
+	overflow: hidden !important;
+	scrollbar-width: none;
+}
+
+.home-tabs .dv-tabs-container::-webkit-scrollbar {
+	display: none;
+}
+
+.home-tabs .dv-scrollable > .dv-scrollbar {
+	display: none !important;
+}
+
+.home-tabs .dv-tab[data-terminay-home-tab-overflowed] {
+	visibility: hidden;
+	pointer-events: none;
+}
+
 .home-tab-panel {
 	position: absolute;
 	inset: 0;

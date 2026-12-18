@@ -637,6 +637,35 @@ On a compact workspace, where no panel tab strip is drawn, Home SHALL show only 
 - **WHEN** a user on a compact workspace opens an automation from the Automations tab and then activates that tab's close control
 - **THEN** the automation's tab closes and the Automations tab is in front
 
+### Requirement: Home tab strip never scrolls
+
+Each of Home's tab rows SHALL NEVER scroll or draw a scrollbar, and SHALL show only the tabs that fit in it whole. Every other tab SHALL be in that row's overflow menu, whose control shows how many it holds and is absent when every tab fits. The tab in front SHALL always be shown whole in its row: bringing a tab to the front, from the menu or from anywhere else, SHALL move it into the row without scrolling.
+
+#### Scenario: Every section open at 1280px
+
+- **WHEN** a user opens every Home section in a window 1280px wide
+- **THEN** the tab row shows no scrollbar, no tab is cut by its edge, and the tabs that do not fit are listed in the overflow menu, whose control shows their number
+
+#### Scenario: Choosing a tab from the overflow menu
+
+- **WHEN** a user chooses a tab from the overflow menu
+- **THEN** that tab is in front and shown whole in the row, the row is not scrolled, and the menu holds the tabs the row no longer shows
+
+#### Scenario: Reopening a section whose tab is in the menu
+
+- **WHEN** a user opens, from the Home sidebar, a section whose tab is in the overflow menu
+- **THEN** that section's tab is in front and shown whole in the row, and no second tab opens
+
+#### Scenario: Opening a new tab into a full row
+
+- **WHEN** a user opens a new automation while the row is full
+- **THEN** the new automation's tab is in front and shown whole in the row, and the row is not scrolled
+
+#### Scenario: Widening the window
+
+- **WHEN** a user widens the window until every open tab fits
+- **THEN** every tab is shown in the row and the overflow control is gone
+
 ### Requirement: Untracked column
 
 The Board SHALL present an **Untracked** column after Done. It SHALL hold one card for every untracked terminal, as specified by `terminal-activity-signals`, together with the agent bound to it, and no untracked terminal or its agent SHALL appear in any other Board column. A card in the Untracked column SHALL show no activity or agent state. The column SHALL be collapsible by a control in its header that is reachable by keyboard, states whether the column is collapsed, and names how many cards the column holds. A collapsed column SHALL keep its header and count visible and SHALL hide its cards. The column SHALL be shown, and SHALL say it is empty, when no terminal is untracked.
