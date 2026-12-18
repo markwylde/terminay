@@ -3638,9 +3638,6 @@ button.macro-launcher-close:focus-visible {
   position: relative;
   flex: 1;
   min-height: 0;
-  /* The pane paints to every edge; the text sits 8px in from it on every
-     side, or 8px from a row above or below the terminal (rule 48). */
-  margin: 8px;
   height: auto;
   overflow: hidden;
 }
@@ -4290,6 +4287,11 @@ button.macro-launcher-close:focus-visible {
   position: absolute;
   inset: 0;
   height: auto;
+  /* The pane paints to every edge and the text sits 8px in from it, or from
+     a row above or below the terminal (rule 48). The inset is the terminal's
+     own padding, so a tap or click in it still reaches the terminal, and the
+     fit subtracts it. */
+  padding: 8px;
 }
 
 .terminal-panel--remote-size-override .terminal-panel-root {
