@@ -34,8 +34,14 @@ export interface TerminalCheckpoint {
 	readonly rows: number;
 }
 
-/** CAN, RIS, then show the cursor (DECTCEM set). */
-export const BLANK_EMULATOR_SEQUENCE = '\x18\x1bc\x1b[?25h';
+/**
+ * CAN, RIS, then show the cursor (DECTCEM set). Bytes, not a string: the
+ * panel feeds xterm bytes, and only a byte write resets the UTF-8 decoder a
+ * stream cut inside a multi-byte character left waiting for more.
+ */
+export const BLANK_EMULATOR_SEQUENCE = new Uint8Array([
+	0x18, 0x1b, 0x63, 0x1b, 0x5b, 0x3f, 0x32, 0x35, 0x68,
+]);
 
 function writeParsed(
 	terminal: CheckpointRestoreTerminal,
@@ -46,13 +52,21 @@ function writeParsed(
 
 /**
  * Blanks the emulator, sizes it to the checkpoint's grid and writes the
- * checkpoint. Resolves once the checkpoint is parsed.
+ * checkpoint. Resolves `true` once the checkpoint is parsed.
+ *
+ * Blanking waits for the parser, so the attachment that asked may have been
+ * replaced by then. When `isCurrent` says so, this stops before the resize
+ * and resolves `false`: a retired attachment's checkpoint must not land on
+ * the screen its replacement is restoring.
  */
 export async function restoreTerminalCheckpoint(
 	terminal: CheckpointRestoreTerminal,
 	checkpoint: TerminalCheckpoint,
-): Promise<void> {
+	isCurrent: () => boolean = () => true,
+): Promise<boolean> {
 	await writeParsed(terminal, BLANK_EMULATOR_SEQUENCE);
+	if (!isCurrent()) return false;
 	terminal.resize(checkpoint.cols, checkpoint.rows);
 	await writeParsed(terminal, checkpoint.bytes);
+	return true;
 }

@@ -31,7 +31,11 @@ Reproduced with `@xterm/headless` and `@xterm/addon-serialize` at the versions t
 
 The order is: write the preparation and wait for it to be parsed, `resize` to the checkpoint grid, write the checkpoint and wait for it. The final grid is then whatever the checkpoint's ordered tail and the panel's fit make it, as today.
 
-**A helper with a structural terminal type.** `restoreTerminalCheckpoint(terminal, checkpoint)` takes `{ resize, write(data, callback) }`, which both `@xterm/xterm` and `@xterm/headless` satisfy, so it is tested in Node against the same emulator and serializer the server uses. The panel's render-queue branch is checked by a structure test, as the parking wiring already is (`scripts/terminal-panel-context.test.mjs`), because the panel needs a real browser xterm.
+The preparation is written as bytes, not a string. The panel feeds xterm bytes, and only a byte write resets the UTF-8 decoder that a stream cut inside a multi-byte character leaves holding lead bytes.
+
+**Stop a restore its attachment no longer owns.** Waiting for the preparation to be parsed opens a window the old synchronous resize and write did not have: the panel can replace its attachment (rebind, recovery, park) meanwhile, and render queues are per attachment. The helper takes an `isCurrent` check and, once the preparation is parsed, stops before the resize when it fails, so a retired attachment's checkpoint never lands on the screen its replacement is restoring. The panel clears its rendered position before the restore and sets it only when the restore completes: an emulator blanked by an abandoned restore has no position to resume from, so a parked panel attaches fresh when shown.
+
+**A helper with a structural terminal type.** `restoreTerminalCheckpoint(terminal, checkpoint, isCurrent)` takes `{ resize, write(data, callback) }`, which both `@xterm/xterm` and `@xterm/headless` satisfy, so it is tested in Node against the same emulator and serializer the server uses. The panel's render-queue branch is checked by a structure test, as the parking wiring already is (`scripts/terminal-panel-context.test.mjs`), because the panel needs a real browser xterm.
 
 ## Boundaries
 

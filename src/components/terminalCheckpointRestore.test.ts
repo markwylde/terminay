@@ -43,11 +43,7 @@ function lines(terminal: TerminalType): string[] {
 }
 
 function cursorHidden(terminal: TerminalType): boolean {
-	return (
-		terminal as unknown as {
-			_core: { coreService: { isCursorHidden: boolean } };
-		}
-	)._core.coreService.isCursorHidden;
+	return !terminal.modes.showCursor;
 }
 
 /** What the server serializes: a source emulator after `output`. */
@@ -241,4 +237,97 @@ test('output after the checkpoint continues from the restored screen, as on the 
 
 	assert.deepEqual(lines(display.terminal), lines(source.terminal));
 	assert.equal(display.serializer.serialize(), source.serializer.serialize());
+});
+
+const encoder = new TextEncoder();
+
+function writeBytes(terminal: TerminalType, data: Uint8Array): Promise<void> {
+	return new Promise((resolve) => terminal.write(data, resolve));
+}
+
+// @covers terminal-stream-congestion-and-recovery: A checkpoint replaces the display it restores into
+test('a byte stream cut inside a UTF-8 character leaves no half character behind', async () => {
+	// A checkpoint of a blank screen carries no bytes that would flush the
+	// decoder by themselves, so only the blanking can.
+	const { source } = await checkpointOf(40, 8, '');
+	const display = emulator(40, 8);
+	const euro = encoder.encode('price \u20ac');
+	display.terminal.write(encoder.encode(OLD_SCREEN));
+	// The first two bytes of a three-byte character, as the panel writes them.
+	await writeBytes(display.terminal, euro.subarray(0, euro.length - 1));
+
+	await restoreTerminalCheckpoint(display.terminal, {
+		bytes: new Uint8Array(0),
+		cols: 40,
+		rows: 8,
+	});
+	// Output that starts with a stray continuation byte: a fresh emulator
+	// drops it, a stale decoder joins it to the old lead bytes as a euro sign.
+	const next = new Uint8Array([0x82, 0x41]);
+	await writeBytes(display.terminal, next);
+	await writeBytes(source.terminal, next);
+
+	assert.equal(display.serializer.serialize(), source.serializer.serialize());
+	assert.ok(!lines(display.terminal).some((line) => line.includes('\u20ac')));
+});
+
+// @covers terminal-stream-congestion-and-recovery: A checkpoint replaces the display it restores into
+test('a checkpoint on the alternate screen with mouse tracking replaces a dirty normal screen', async () => {
+	const { source, checkpoint } = await checkpointOf(
+		40,
+		8,
+		'shell history\r\n\x1b[?1049h\x1b[H\x1b[?1002h\x1b[?1006hagent TUI frame',
+	);
+	const display = emulator(40, 8);
+	await write(display.terminal, `${OLD_SCREEN}\x1b[?1000h`);
+
+	await restoreTerminalCheckpoint(display.terminal, checkpoint);
+
+	assert.equal(display.terminal.buffer.active.type, 'alternate');
+	assert.equal(display.terminal.modes.mouseTrackingMode, 'drag');
+	assert.equal(display.serializer.serialize(), source.serializer.serialize());
+	assert.deepEqual(lines(display.terminal), lines(source.terminal));
+});
+
+// @covers terminal-stream-congestion-and-recovery: A checkpoint replaces the display it restores into
+test('restoration keeps the clipboard handler and never runs an aborted OSC 52', async () => {
+	const { checkpoint } = await checkpointOf(40, 8, CURRENT_SCREEN);
+	const display = emulator(40, 8);
+	const clipboardWrites: string[] = [];
+	display.terminal.parser.registerOscHandler(52, (data) => {
+		clipboardWrites.push(data);
+		return true;
+	});
+	// A clipboard write the old stream was cut off inside.
+	await write(display.terminal, `${OLD_SCREEN}\x1b]52;c;c2VjcmV0`);
+
+	await restoreTerminalCheckpoint(display.terminal, checkpoint);
+	assert.deepEqual(clipboardWrites, []);
+
+	await write(display.terminal, '\x1b]52;c;bGl2ZQ==\x07');
+	assert.deepEqual(clipboardWrites, ['c;bGl2ZQ==']);
+});
+
+// @covers terminal-stream-congestion-and-recovery: A checkpoint replaces the display it restores into
+test('a restore whose attachment was replaced while blanking writes nothing', async () => {
+	const retired = await checkpointOf(60, 10, 'RETIRED ATTACHMENT SCREEN');
+	const { source, checkpoint } = await checkpointOf(40, 8, CURRENT_SCREEN);
+	const display = emulator(40, 8);
+	await write(display.terminal, OLD_SCREEN);
+
+	let retiredIsCurrent = true;
+	const first = restoreTerminalCheckpoint(
+		display.terminal,
+		retired.checkpoint,
+		() => retiredIsCurrent,
+	);
+	// The replacement attaches before the first blanking is parsed.
+	retiredIsCurrent = false;
+	const second = restoreTerminalCheckpoint(display.terminal, checkpoint);
+
+	assert.equal(await first, false);
+	assert.equal(await second, true);
+	assert.equal(display.terminal.cols, 40);
+	assert.equal(display.serializer.serialize(), checkpoint.bytes);
+	assert.deepEqual(lines(display.terminal), lines(source.terminal));
 });

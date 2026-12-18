@@ -2399,12 +2399,23 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 										// this emulator may still show the screen it had before a
 										// recovery or a refused resume. Neither the resize nor the
 										// restoration bytes may be acknowledged to the server.
-										await restoreTerminalCheckpoint(terminal, {
-											bytes: event.bytes,
-											cols: event.checkpointDimensions.cols,
-											rows: event.checkpointDimensions.rows,
-										});
-										renderedPositionRef.current = event.position;
+										// The screen behind the rendered position is about to go.
+										// Until this checkpoint lands, there is no position to resume
+										// from: a panel parked mid-restore attaches fresh when shown.
+										renderedPositionRef.current = null;
+										const restored = await restoreTerminalCheckpoint(
+											terminal,
+											{
+												bytes: event.bytes,
+												cols: event.checkpointDimensions.cols,
+												rows: event.checkpointDimensions.rows,
+											},
+											() =>
+												!dataReplayDisposed &&
+												panelAttachment === attachment &&
+												bindingFence.isCurrent(binding),
+										);
+										if (restored) renderedPositionRef.current = event.position;
 									} else if (event.type === 'checkpoint_resize') {
 										// A parser-safe checkpoint can have ordered resize
 										// transitions in its C→H raw tail. Apply them between the
