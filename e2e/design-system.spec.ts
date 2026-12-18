@@ -431,6 +431,77 @@ test('a menu is joined to its button and works from the keyboard', async ({
 	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
 });
 
+// Verifies design-system: "A menu can grow out of any button, and a long one
+// searches" (a @covers line once the change is archived).
+test('a menu grows out of a plain button, and a long one searches', async ({
+	page,
+}) => {
+	await open(page, 'menus', 960);
+	const button = page.getByRole('button', {
+		name: 'New terminal with profile',
+	});
+	await button.click();
+	const menu = page.getByRole('menu', { name: 'New terminal with profile' });
+	await expectBleedsIntoButton(button, menu, 'a menu from a plain button');
+
+	// Eight items: a search field first, with focus, and group headings.
+	const search = page.getByRole('searchbox', {
+		name: 'Search new terminal with profile',
+	});
+	await expect(search).toBeFocused();
+	await expect(page.locator('.tds-menu .tds-group')).toHaveText([
+		'System default',
+		'Discovered on this server',
+		'Custom profiles',
+	]);
+
+	// Matches anywhere in the label or the detail.
+	await search.fill('sh');
+	await expect(menu.getByRole('menuitem')).toHaveText([
+		/^Bash/,
+		/^dash/,
+		/^Zsh/,
+		/^fish/,
+		/^tcsh/,
+		/^ksh/,
+	]);
+	await search.fill("account's");
+	await expect(menu.getByRole('menuitem')).toHaveText([/^Bash/]);
+	await expect(page.locator('.tds-menu .tds-group')).toHaveText([
+		'Discovered on this server',
+	]);
+
+	// ArrowDown leaves the field for the first item, and ArrowUp comes back.
+	await search.fill('');
+	await page.keyboard.press('ArrowDown');
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await expect(search).toBeFocused();
+
+	// Nothing matches.
+	await search.fill('nothing like it');
+	await expect(menu).toContainText('Nothing matches.');
+
+	// Escape clears what was typed, then closes and gives focus back.
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveValue('');
+	await expect(menu).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(button).toBeFocused();
+
+	// Enter in the field chooses the first match and closes.
+	await button.click();
+	await page.keyboard.type('zsh');
+	await page.keyboard.press('Enter');
+	await expect(menu).toBeHidden();
+
+	// Seven items or fewer: no search field.
+	await page.getByRole('button', { name: 'Actions' }).click();
+	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
+	await expect(page.locator('.tds-menu .tds-find')).toHaveCount(0);
+});
+
 test('under 600px a menu is a titled sheet at the bottom', async ({ page }) => {
 	await open(page, 'menus', 390, true);
 	const button = page.getByRole('button', { name: 'Page' });

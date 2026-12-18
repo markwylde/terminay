@@ -356,20 +356,6 @@
 }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
 
-.shell-profile-chooser { width: min(520px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 48px)); overflow: hidden; border: 1px solid var(--border-color); border-radius: 12px; background: var(--panel-bg, #121519); box-shadow: 0 24px 70px rgb(0 0 0 / 45%); }
-.shell-profile-chooser > header { display: flex; justify-content: space-between; gap: 12px; padding: var(--settings-space-4); border-bottom: 1px solid var(--border-color); }
-.shell-profile-chooser h2 { margin: 0; font-size: 18px; }
-.shell-profile-chooser header p { margin: var(--settings-space-1) 0 0; color: var(--text-secondary); font-size: 12px; }
-.shell-profile-chooser header button { align-self: start; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
-.shell-profile-chooser > label { display: block; padding: var(--settings-space-3); border-bottom: 1px solid var(--border-color); }
-.shell-profile-chooser input { box-sizing: border-box; width: 100%; min-height: 38px; border: 1px solid var(--border-color); border-radius: 7px; padding: var(--settings-space-2) var(--settings-space-3); background: var(--input-bg, #111418); color: inherit; font: inherit; }
-.shell-profile-chooser__list { display: grid; gap: 4px; max-height: 430px; overflow: auto; padding: var(--settings-space-2); }
-.shell-profile-chooser__list > button { display: grid; grid-template-columns: 28px 1fr; gap: 9px; align-items: center; width: 100%; border: 0; border-radius: 7px; padding: var(--settings-space-3); background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.shell-profile-chooser__list > button:hover, .shell-profile-chooser__list > button:focus-visible { background: color-mix(in srgb, var(--accent-color, #7c3aed) 16%, transparent); outline: none; }
-.shell-profile-chooser__list > button span:last-child { display: grid; gap: 2px; }
-.shell-profile-chooser__list small, .shell-profile-chooser__list > p { color: var(--text-secondary); }
-.shell-profile-chooser__list > p { padding: var(--settings-space-4); text-align: center; }
-
 .settings-inline-actions {
   display: flex;
   gap: 8px;

@@ -488,7 +488,7 @@ test.describe('Home tabs', () => {
 		const homeTerminalControls = mainWindow.locator(
 			'[data-terminay-home-tabs] .terminay-add-tab-button',
 		);
-		const profileChooser = mainWindow.getByRole('dialog', {
+		const profileChooser = mainWindow.getByRole('menu', {
 			name: 'New terminal with profile',
 		});
 		const shot = (name: string) =>

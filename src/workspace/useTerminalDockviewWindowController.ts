@@ -36,7 +36,8 @@ type UseTerminalDockviewWindowControllerOptions = {
 	 */
 	onTerminalTabDrag?: (drag: TerminalTabDrag | null) => void;
 	openTerminalEditWindow: (panelId: string) => Promise<unknown>;
-	openProfileChooser: () => Promise<void>;
+	/** Opens the profile menu from the group of the element that asked, or the active group. */
+	openProfileChooser: (from?: Element | null) => Promise<void>;
 	popoutUrl: string;
 	runAiTabMetadataRef: MutableRefObject<
 		(target: AiTabMetadataTarget, panelId?: string) => Promise<unknown>
@@ -263,10 +264,11 @@ export function useTerminalDockviewWindowController({
 			const onClick = (event: PointerEvent) => {
 				const target = event.target as HTMLElement | null;
 				if (isInHomeTabStrip(target)) return;
-				if (target?.closest('.terminay-add-profile-tab-button')) {
+				const profileButton = target?.closest('.terminay-add-profile-tab-button');
+				if (profileButton) {
 					event.preventDefault();
 					event.stopPropagation();
-					void openProfileChooser();
+					void openProfileChooser(profileButton);
 					return;
 				}
 				let addTabButton = target?.closest('.terminay-add-tab-button');
@@ -324,7 +326,7 @@ export function useTerminalDockviewWindowController({
 					return;
 				event.preventDefault();
 				event.stopPropagation();
-				void openProfileChooser();
+				void openProfileChooser(target);
 			};
 
 			const onEditTerminal = (event: Event) => {
@@ -340,7 +342,9 @@ export function useTerminalDockviewWindowController({
 					void runAiTabMetadataRef.current('title', customEvent.detail.panelId);
 				}
 			};
-			const onNewTerminalWithProfile = () => { void openProfileChooser(); };
+			const onNewTerminalWithProfile = (event: Event) => {
+				void openProfileChooser(event.target instanceof Element ? event.target : null);
+			};
 
 			// Dockview publishes its payload after `dragstart`, so it is read a
 			// frame later; a drag that has already ended by then reports nothing.

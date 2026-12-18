@@ -1,15 +1,19 @@
-import { Check } from 'lucide-react';
+import { Check, Search as SearchIcon } from 'lucide-react';
 import {
 	Fragment,
+	type KeyboardEvent,
 	type MouseEvent,
 	type PointerEvent,
 	type ReactNode,
+	type RefObject,
 	useCallback,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
 import { type BareIcon, Button, type ButtonKind, IconButton } from './buttons.tsx';
 import { Icon, type LucideIcon } from './icons.tsx';
+import { isImeComposing } from './keys.ts';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
 
 export type MenuItem = {
@@ -17,7 +21,11 @@ export type MenuItem = {
 	/** Ends in an ellipsis when it asks something first. */
 	label: string;
 	icon?: LucideIcon;
+	/** A mark of the item's own, such as a profile's icon, drawn in the icon slot. */
+	mark?: ReactNode;
 	detail?: string;
+	/** The heading it sits under when the menu is long enough to search (rule 29). */
+	group?: string;
 	shortcut?: string;
 	/** Deletes. Sorted last, after a line. */
 	danger?: boolean;
@@ -34,47 +42,168 @@ export type MenuItem = {
 
 const itemSelector = '[role^="menuitem"]';
 
-function MenuList({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
-	const icons = items.some((item) => item.icon);
+function MenuList({ items, onClose, groups = false }: { items: MenuItem[]; onClose: () => void; groups?: boolean }) {
+	const icons = items.some((item) => item.icon || item.mark);
 	const order = [...items.filter((item) => !item.danger), ...items.filter((item) => item.danger)];
 	const firstDanger = order.findIndex((item) => item.danger);
+	let group: string | undefined;
 	return (
 		<>
-			{order.map((item, index) => (
-				<Fragment key={item.id}>
-					{index > 0 && (item.line || index === firstDanger) ? <hr className="tds-item-line" /> : null}
-					<button
-						type="button"
-						{...(item.checked === undefined
-							? { role: 'menuitem' }
-							: { role: 'menuitemradio', 'aria-checked': item.checked })}
-						className="tds-item"
-						tabIndex={-1}
-						data-danger={item.danger || undefined}
-						aria-disabled={item.off ? true : undefined}
-						{...item.data}
-						onClick={() => {
-							if (item.off) return;
-							// Closed first, so nothing it opens stacks on the menu.
-							onClose();
-							item.onSelect();
-						}}
-					>
-						{icons ? (
-							<span className="tds-slot">{item.icon ? <Icon of={item.icon} /> : null}</span>
+			{order.map((item, index) => {
+				const heading = groups && item.group && item.group !== group ? item.group : null;
+				if (groups) group = item.group;
+				return (
+					<Fragment key={item.id}>
+						{heading ? (
+							<div className="tds-group" role="presentation">
+								{heading}
+							</div>
+						) : index > 0 && (item.line || index === firstDanger) ? (
+							<hr className="tds-item-line" />
 						) : null}
-						<span className="tds-item-text">
-							<span className="tds-item-label">{item.label}</span>
-							{item.off || item.detail ? (
-								<span className="tds-item-detail">{item.off ?? item.detail}</span>
+						<button
+							type="button"
+							{...(item.checked === undefined
+								? { role: 'menuitem' }
+								: { role: 'menuitemradio', 'aria-checked': item.checked })}
+							className="tds-item"
+							tabIndex={-1}
+							data-danger={item.danger || undefined}
+							aria-disabled={item.off ? true : undefined}
+							{...item.data}
+							onClick={() => {
+								if (item.off) return;
+								// Closed first, so nothing it opens stacks on the menu.
+								onClose();
+								item.onSelect();
+							}}
+						>
+							{icons ? (
+								<span className="tds-slot">{item.icon ? <Icon of={item.icon} /> : (item.mark ?? null)}</span>
 							) : null}
-						</span>
-						{item.shortcut ? <span className="tds-item-end">{item.shortcut}</span> : null}
-						{item.checked ? <Icon of={Check} /> : null}
-					</button>
-				</Fragment>
-			))}
+							<span className="tds-item-text">
+								<span className="tds-item-label">{item.label}</span>
+								{item.off || item.detail ? (
+									<span className="tds-item-detail">{item.off ?? item.detail}</span>
+								) : null}
+							</span>
+							{item.shortcut ? <span className="tds-item-end">{item.shortcut}</span> : null}
+							{item.checked ? <Icon of={Check} /> : null}
+						</button>
+					</Fragment>
+				);
+			})}
 		</>
+	);
+}
+
+/** More than seven items get a search field and group headings (rule 29), as a choice does. */
+const SEARCH_FROM = 8;
+
+/** Matches what was typed anywhere in an item's label, detail or group. */
+export function filterMenuItems(items: MenuItem[], text: string): MenuItem[] {
+	const wanted = text.trim().toLowerCase();
+	if (!wanted) return items;
+	return items.filter((item) =>
+		`${item.label} ${item.detail ?? ''} ${item.group ?? ''}`.toLowerCase().includes(wanted),
+	);
+}
+
+/** Whether a menu of these items starts with a search field. */
+export function menuSearches(items: MenuItem[]): boolean {
+	return items.length >= SEARCH_FROM;
+}
+
+export type MenuProps = {
+	open: boolean;
+	onClose: () => void;
+	/** The button it grows out of: any element, drawn by this package or not. */
+	anchor?: RefObject<HTMLElement | null>;
+	/** A point to open at instead, when there is no button. */
+	at?: { x: number; y: number } | null;
+	/** What the menu is for. The sheet's title and the menu's spoken name. */
+	label: string;
+	items: MenuItem[];
+	width?: number;
+	/** Says how the menu met its button, so the button can match it. */
+	onJoin?: (join: Join | null) => void;
+};
+
+/** A menu joined to the button it grows out of (rule 27); a long one searches (rule 29). */
+export function Menu({ open, onClose, anchor, at, label, items, width, onJoin }: MenuProps) {
+	const list = useRef<HTMLDivElement>(null);
+	const search = useRef<HTMLInputElement>(null);
+	const [text, setText] = useState('');
+	useLayoutEffect(() => {
+		if (!open) setText('');
+	}, [open]);
+	const searches = menuSearches(items);
+	const found = searches ? filterMenuItems(items, text) : items;
+	const all = () => [...(list.current?.querySelectorAll<HTMLElement>(itemSelector) ?? [])];
+	const keys = (event: KeyboardEvent) => {
+		// While an input method composes in the search, its keys are its own.
+		if (isImeComposing(event)) return;
+		if (searches && event.key === 'Escape' && text) {
+			// What was typed is cleared before anything closes.
+			event.preventDefault();
+			setText('');
+			search.current?.focus();
+			return;
+		}
+		if (searches && event.target === search.current) {
+			if (event.key === 'Enter') {
+				event.preventDefault();
+				const first = found.find((item) => !item.off);
+				if (first) {
+					onClose();
+					first.onSelect();
+				}
+			} else if (event.key === 'ArrowDown') {
+				event.preventDefault();
+				all()[0]?.focus();
+			}
+			return;
+		}
+		if (searches && event.key === 'ArrowUp' && event.target === all()[0]) {
+			event.preventDefault();
+			search.current?.focus();
+			return;
+		}
+		moveFocus(event, all());
+	};
+	return (
+		<Popup
+			open={open}
+			onClose={onClose}
+			anchor={anchor}
+			at={at}
+			title={label}
+			width={width}
+			focus={() => search.current ?? all().find((item) => item.ariaChecked === 'true') ?? all()[0]}
+			onKeyDown={keys}
+			onJoin={onJoin}
+		>
+			{searches ? (
+				<div className="tds-find">
+					<span className="tds-slot">
+						<Icon of={SearchIcon} />
+					</span>
+					<input
+						className="tds-find-input"
+						ref={search}
+						type="search"
+						aria-label={`Search ${label.toLowerCase()}`}
+						placeholder="Search"
+						value={text}
+						onChange={(event) => setText(event.target.value)}
+					/>
+				</div>
+			) : null}
+			<div role="menu" aria-label={label} ref={list}>
+				<MenuList items={found} onClose={onClose} groups={searches} />
+				{found.length === 0 ? <div className="tds-none">Nothing matches.</div> : null}
+			</div>
+		</Popup>
 	);
 }
 
@@ -95,8 +224,6 @@ export function MenuButton({ items, label, icon, kind, children, width, data }: 
 	const [open, setOpen] = useState(false);
 	const [join, setJoin] = useState<Join | null>(null);
 	const button = useRef<HTMLButtonElement>(null);
-	const list = useRef<HTMLDivElement>(null);
-	const all = () => [...(list.current?.querySelectorAll<HTMLElement>(itemSelector) ?? [])];
 	const shared = {
 		ref: button,
 		className: 'tds-joined',
@@ -115,20 +242,15 @@ export function MenuButton({ items, label, icon, kind, children, width, data }: 
 					{children ?? label}
 				</Button>
 			)}
-			<Popup
+			<Menu
 				open={open}
 				onClose={() => setOpen(false)}
 				anchor={button}
-				title={label}
+				label={label}
+				items={items}
 				width={width}
-				focus={() => all().find((item) => item.ariaChecked === 'true') ?? all()[0]}
-				onKeyDown={(event) => moveFocus(event, all())}
 				onJoin={setJoin}
-			>
-				<div role="menu" aria-label={label} ref={list}>
-					<MenuList items={items} onClose={() => setOpen(false)} />
-				</div>
-			</Popup>
+			/>
 		</>
 	);
 }

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { chooseOption, settingsChoice } from './support/settings';
+import { expectBleedsIntoButton } from './support/joined-menu';
 import { settledTerminalSessionId } from './support/terminal-session';
 import {
 	cancelEditWindow,
@@ -373,40 +374,31 @@ test.describe('shell profiles', () => {
 	});
 
 	// @covers shell-profiles-and-terminal-launch: New Terminal actions and splits
-	test('opens the one-off chooser from the command bar with keyboard-safe dismissal and launches once', async ({
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test('opens the one-off menu from the command bar with keyboard-safe dismissal and launches once', async ({
 		appHarness,
 		mainWindow,
 	}) => {
 		const existingTabCount = await mainWindow
 			.locator('.terminal-tab-content')
 			.count();
+		const menu = profileMenu(mainWindow);
 
-		await appHarness.openMacroLauncher(mainWindow);
-		await mainWindow
-			.getByLabel('Search commands')
-			.fill('new terminal with profile');
-		await mainWindow
-			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New terminal with profile…' })
-			.click();
-		const chooser = mainWindow.getByRole('dialog', {
-			name: 'New terminal with profile',
-		});
-		await expect(chooser).toBeVisible();
-		await expect(
-			chooser.getByPlaceholder('Search shell profiles'),
-		).toBeFocused();
-
-		const closeButton = chooser.getByRole('button', {
-			name: 'Close shell profile chooser',
-		});
-		await closeButton.focus();
-		await mainWindow.keyboard.press('Shift+Tab');
-		await expect(
-			chooser.locator('.shell-profile-chooser__list > button').last(),
-		).toBeFocused();
+		await openFromCommandBar(appHarness, mainWindow);
+		await expect(menu).toBeVisible();
+		// The Command Bar fades out over the strip; judge the shape once it has gone.
+		await expect(mainWindow.locator('.macro-launcher-overlay')).toHaveCount(0);
+		await expectBleedsIntoButton(
+			chevron(mainWindow),
+			menu,
+			'profile menu from the Command Bar',
+		);
+		await expect(menu.getByRole('menuitem').first()).toBeFocused();
+		await mainWindow.keyboard.press('ArrowDown');
+		await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 		await mainWindow.keyboard.press('Escape');
-		await expect(chooser).toHaveCount(0);
+		await expect(menu).toHaveCount(0);
 		await expect
 			.poll(() =>
 				mainWindow.evaluate(() =>
@@ -415,18 +407,9 @@ test.describe('shell profiles', () => {
 			)
 			.toBe(true);
 
-		await appHarness.openMacroLauncher(mainWindow);
-		await mainWindow
-			.getByLabel('Search commands')
-			.fill('new terminal with profile');
-		await mainWindow
-			.locator('.macro-launcher-item')
-			.filter({ hasText: 'New terminal with profile…' })
-			.click();
-		await mainWindow
-			.getByRole('dialog', { name: 'New terminal with profile' })
-			.getByRole('button', { name: 'System default' })
-			.click();
+		await openFromCommandBar(appHarness, mainWindow);
+		await menu.getByRole('menuitem', { name: 'System default' }).click();
+		await expect(menu).toHaveCount(0);
 		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(
 			existingTabCount + 1,
 		);
@@ -434,4 +417,211 @@ test.describe('shell profiles', () => {
 			mainWindow.locator('.terminal-tab-content').last(),
 		).toContainText('Terminal 2');
 	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" and "Profile sources are worded for people" (@covers lines once
+	// the change is archived).
+	test('the chevron opens a profile menu joined to it, worded for people (#1326)', async ({
+		mainWindow,
+	}, testInfo) => {
+		const existingTabCount = await mainWindow
+			.locator('.terminal-tab-content')
+			.count();
+		const button = chevron(mainWindow);
+		await button.click();
+
+		// A menu that grows out of the chevron, not a dialog over a dimmed window.
+		const menu = profileMenu(mainWindow);
+		await expect
+			.soft(
+				mainWindow.getByRole('dialog', { name: 'New terminal with profile' }),
+				'no centred dialog',
+			)
+			.toHaveCount(0);
+		await expect
+			.soft(
+				mainWindow.locator('.macro-launcher-overlay, .tds-scrim[data-dim]'),
+				'nothing dims the workspace',
+			)
+			.toHaveCount(0);
+		await expect(menu).toBeVisible();
+		await expectBleedsIntoButton(button, menu, 'profile menu');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('screenshots', 'profile-menu-1280.png'),
+		});
+
+		// No internal source id, and no detail that repeats its title.
+		const rows = menu.getByRole('menuitem');
+		await expect(rows.first()).toBeVisible();
+		const rowTexts = await rows.evaluateAll((items) =>
+			items.map((item) => ({
+				label: item.querySelector('.tds-item-label')?.textContent ?? '',
+				detail: item.querySelector('.tds-item-detail')?.textContent ?? null,
+			})),
+		);
+		for (const { label, detail } of rowTexts) {
+			expect
+				.soft(detail ?? '', `${label}: no raw source id`)
+				.not.toMatch(rawSource);
+			expect
+				.soft(detail, `${label}: its detail does not repeat it`)
+				.not.toBe(label);
+		}
+		expect(
+			rowTexts.find((row) => row.label === 'System default')?.detail,
+		).toBeNull();
+		expect(rowTexts.map((row) => row.detail)).toContain('Found in /etc/shells');
+		expect(rowTexts.map((row) => row.detail)).toContain("Your account's shell");
+
+		// A second press on the chevron closes its menu. The press lands on the
+		// popup's scrim, which covers the chevron while the menu is open.
+		await button.click({ force: true });
+		await expect(menu).toHaveCount(0);
+
+		await button.click();
+		await rows.filter({ hasText: 'System default' }).click();
+		await expect(menu).toHaveCount(0);
+		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(
+			existingTabCount + 1,
+		);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test("a tab's context menu opens the profile menu from its own group, and the terminal opens there", async ({
+		appHarness,
+		mainWindow,
+	}) => {
+		await mainWindow.locator('.terminal-panel').first().click();
+		await appHarness.sendAppCommand('split-vertical');
+		const groups = mainWindow.locator('.dv-groupview');
+		await expect(groups).toHaveCount(2);
+		const first = groups.first();
+		await expect(first.locator('.dv-tab')).toHaveCount(1);
+
+		// The split's group is active; the first group's tab asks.
+		await first
+			.locator('.terminal-tab-title')
+			.first()
+			.click({ button: 'right' });
+		await mainWindow
+			.locator('.context-menu__item')
+			.filter({ hasText: 'New terminal with profile…' })
+			.click();
+		const menu = profileMenu(mainWindow);
+		await expectBleedsIntoButton(
+			first.getByRole('button', { name: 'New terminal with profile' }),
+			menu,
+			"profile menu from the first group's tab",
+		);
+		await menu.getByRole('menuitem', { name: 'System default' }).click();
+		await expect(first.locator('.dv-tab')).toHaveCount(2);
+		await expect(groups.nth(1).locator('.dv-tab')).toHaveCount(1);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
+	// its chevron" (a @covers line once the change is archived).
+	test('under 600px the profile menu is a titled sheet with Close', async ({
+		appHarness,
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		await electronApp.evaluate(({ BrowserWindow }) => {
+			const window = BrowserWindow.getAllWindows().find((candidate) =>
+				candidate.isVisible(),
+			);
+			window?.setMinimumSize(320, 480);
+			window?.setSize(390, 780);
+		});
+		await expect
+			.poll(() => mainWindow.evaluate(() => window.innerWidth))
+			.toBeLessThan(600);
+		// A narrow window shows no tab strip, so the Command Bar asks.
+		await openFromCommandBar(appHarness, mainWindow);
+		const sheet = mainWindow.locator('.tds-sheet');
+		await expect(sheet).toContainText('New terminal with profile');
+		await expect(
+			sheet.getByRole('menuitem', { name: 'System default' }),
+		).toBeVisible();
+		await expect(sheet).not.toContainText(rawSource);
+		// It rises into place, so let it settle before the picture.
+		await expect
+			.poll(async () => {
+				const box = await sheet.boundingBox();
+				return Math.round((box?.y ?? 0) + (box?.height ?? 0));
+			})
+			.toBe(await mainWindow.evaluate(() => window.innerHeight));
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('screenshots', 'profile-menu-390.png'),
+		});
+		await sheet.getByRole('button', { name: 'Close' }).click();
+		await expect(sheet).toHaveCount(0);
+	});
+
+	// Verifies shell-profiles-and-terminal-launch: "Profile sources are worded for
+	// people" (a @covers line once the change is archived).
+	test('Settings › Shell words each profile source for people (#1326)', async ({
+		appHarness,
+		mainWindow,
+	}, testInfo) => {
+		const settingsWindow = await openShellSettings(appHarness, mainWindow);
+		const facts = await settingsWindow
+			.locator('.shell-profile-card__meta')
+			.allTextContents();
+		expect(facts.length).toBeGreaterThan(0);
+		for (const fact of facts) expect.soft(fact).not.toMatch(rawSource);
+		const all = facts.join('\n');
+		expect(all).toContain('Found in /etc/shells');
+		expect(all).toContain("Your account's shell");
+		expect(all).toContain('Available · Server default');
+
+		// The words are what search finds.
+		const search = settingsWindow.getByRole('searchbox', {
+			name: 'Search shell profiles',
+		});
+		await search.fill("account's");
+		await expect(settingsWindow.locator('.shell-profile-card')).toHaveCount(1);
+		await search.fill('');
+
+		for (const theme of ['light', 'dark'] as const) {
+			await settingsWindow.emulateMedia({ colorScheme: theme });
+			await expect
+				.poll(() =>
+					settingsWindow.evaluate(
+						() => window.matchMedia('(prefers-color-scheme: dark)').matches,
+					),
+				)
+				.toBe(theme === 'dark');
+			await settingsWindow.screenshot({
+				path: testInfo.outputPath('screenshots', `settings-shell-${theme}.png`),
+			});
+		}
+	});
 });
+
+/** The tab strip's chevron in the active project's first group. */
+function chevron(page: Page): Locator {
+	return page
+		.locator('.project-workspace--active')
+		.getByRole('button', { name: 'New terminal with profile' })
+		.first();
+}
+
+function profileMenu(page: Page): Locator {
+	return page.getByRole('menu', { name: 'New terminal with profile' });
+}
+
+/** A source id where words belong; "account's" in a sentence is words. */
+const rawSource = /\b(?:system|account|etc-shells)\b(?!')/;
+
+async function openFromCommandBar(
+	appHarness: { openMacroLauncher: (page: Page) => Promise<unknown> },
+	page: Page,
+): Promise<void> {
+	await appHarness.openMacroLauncher(page);
+	await page.getByLabel('Search commands').fill('new terminal with profile');
+	await page
+		.locator('.macro-launcher-item')
+		.filter({ hasText: 'New terminal with profile…' })
+		.click();
+}
