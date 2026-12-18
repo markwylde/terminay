@@ -18,7 +18,7 @@ test.after(() => rm(testDirectory, { recursive: true, force: true }));
 
 const outputPath = join(testDirectory, 'folders-column.cjs');
 await build({
-	entryPoints: ['src/components/folders/FoldersColumn.tsx'],
+	entryPoints: ['scripts/fixtures/folders-column-entry.ts'],
 	outfile: outputPath,
 	bundle: true,
 	format: 'cjs',
@@ -31,7 +31,7 @@ await build({
 	},
 	logLevel: 'silent',
 });
-const { FoldersColumn } = require(outputPath);
+const { FoldersColumn, TerminalTitleStoreContext } = require(outputPath);
 const h = React.createElement;
 
 const terminal = (panelId, title) => ({ kind: 'terminal', panelId, sessionId: `s-${panelId}`, title, status: 'idle', isActive: false });
@@ -52,9 +52,9 @@ const FOLDERS = [
 	folder('login', 'feat/login', 'linked', [terminal('d', 'api tests')], { branch: 'feat/login' }),
 ];
 
-const column = (props = {}) =>
+const column = (props = {}, titleStore) =>
 	renderToStaticMarkup(
-		h(FoldersColumn, {
+		h(TerminalTitleStoreContext.Provider, { value: titleStore }, h(FoldersColumn, {
 			folders: FOLDERS,
 			idPrefix: 'col',
 			collapsedFolderIds: new Set(['login']),
@@ -70,7 +70,7 @@ const column = (props = {}) =>
 			onSearchChange() {},
 			agents: h('div'),
 			...props,
-		}),
+		})),
 	);
 const searchToggle = (markup) => markup.match(/<button[^>]*data-folders-column-search-toggle="true"[^>]*>/u)?.[0];
 const rowTitles = (markup) => [...markup.matchAll(/class="folders-tree__name" title="[^"]*">([^<]*)</gu)].map((match) => match[1]);
@@ -128,6 +128,24 @@ test('a filtered tree shows matches only, open, with nothing to fold, add or reo
 	assert.doesNotMatch(markup, /aria-label="Collapse |aria-label="Expand /u);
 	// General shows one tab of three, and its pill still says 3.
 	assert.match(markup, /folders-tree__count"[^>]*>3</u);
+	// No folder can be carried to a new place while filtered.
+	assert.doesNotMatch(markup, /data-folder-drag-handle/u);
+	assert.match(column(), /data-folder-drag-handle/u);
+});
+
+// @covers project-sidebar-layout: Tabs list filter matching
+test('a terminal is found by the title a program set, which the rows do not hold', () => {
+	const titleStore = {
+		title: (panelId) => (panelId === 'b' ? 'vim notes.txt' : undefined),
+		subscribe: () => () => {},
+		subscribeAny: () => () => {},
+		subscribeChanges: () => () => {},
+	};
+	const markup = column({ search: { open: true, query: 'notes' } }, titleStore);
+	assert.match(markup, />1 match</u);
+	assert.match(markup, /vim notes\.txt/u);
+	// The title the row was built with no longer matches.
+	assert.match(column({ search: { open: true, query: 'web' } }, titleStore), /data-folders-column-no-match="true"/u);
 });
 
 // @covers project-sidebar-layout: Tabs list filter feedback

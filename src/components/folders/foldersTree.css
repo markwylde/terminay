@@ -988,12 +988,24 @@
 	margin-left: 0;
 }
 
-/* Drawn as the ⋯ beside it, so the two read as one pair of controls. */
-.folders-column__search-toggle.tds-icon-button {
+/* Drawn as the ⋯ beside it, so the two read as one pair of controls. Scoped
+ * under the band so it holds whichever stylesheet loads first. */
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button {
+	width: 22px;
+	height: 22px;
+	border-radius: 4px;
+	background: transparent;
 	color: color-mix(in srgb, var(--tab-text-selected, var(--tds-on-primary)) 62%, transparent);
 }
 
-.folders-column__search-toggle.tds-icon-button svg {
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button:hover,
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button:focus-visible,
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button[aria-pressed='true'] {
+	background: color-mix(in srgb, var(--tds-on-primary) 12%, transparent);
+	color: var(--tab-text-selected, var(--tds-on-primary));
+}
+
+.folders-column__actions > .folders-column__search-toggle.tds-icon-button svg {
 	width: 14px;
 	height: 14px;
 }

@@ -1,4 +1,9 @@
-import { EmptyState, IconButton, Search } from '@terminay/design-system';
+import {
+	EmptyState,
+	IconButton,
+	isImeComposing,
+	Search,
+} from '@terminay/design-system';
 import { Ellipsis } from 'lucide-react';
 import {
 	type KeyboardEvent,
@@ -124,12 +129,13 @@ export function FoldersColumn({
 	// nothing.
 	const titleStore = useContext(TerminalTitleStoreContext);
 	const [, setTitleRevision] = useState(0);
+	const isFilterShown = isFiltering && shownTab === 'tabs';
 	useEffect(() => {
-		if (!isFiltering || titleStore === undefined) return;
+		if (!isFilterShown || titleStore === undefined) return;
 		return titleStore.subscribeAny(() =>
 			setTitleRevision((revision) => revision + 1),
 		);
-	}, [isFiltering, titleStore]);
+	}, [isFilterShown, titleStore]);
 	const titleOf = (panel: FolderTreePanelRow) =>
 		(panel.kind === 'terminal' ? titleStore?.title(panel.panelId) : undefined) ??
 		panel.title;
@@ -160,11 +166,16 @@ export function FoldersColumn({
 		if (!hasSearch || !isTerminalSearchShortcut(event, { isMac: isMacPlatform() }))
 			return;
 		const target = event.target;
-		if (
-			target instanceof HTMLInputElement &&
-			target !== searchInputRef.current
-		)
+		// A menu or tooltip a row opens is portalled outside the column but
+		// still bubbles through it; only what is really inside counts.
+		if (!(target instanceof Node) || !event.currentTarget.contains(target))
 			return;
+		if (isImeComposing(event)) return;
+		const isEditable =
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLInputElement && target !== searchInputRef.current) ||
+			(target instanceof HTMLElement && target.isContentEditable);
+		if (isEditable) return;
 		event.preventDefault();
 		event.stopPropagation();
 		openSearch();
@@ -215,7 +226,7 @@ export function FoldersColumn({
 								ref={searchToggleRef}
 								icon="search"
 								label="Search tabs"
-								className={`folders-column__menu folders-column__search-toggle${isSearchOpen ? ' folders-column__menu--active' : ''}`}
+								className="folders-column__search-toggle"
 								aria-pressed={isSearchOpen}
 								data-folders-column-search-toggle="true"
 								onClick={() => (isSearchOpen ? closeSearch() : openSearch())}

@@ -27,5 +27,5 @@ None.
 - `src/components/folders/FoldersTree.tsx` (count pill reads a full count).
 - `src/workspace/folderTreeModel.ts` (a pure filter over tree rows).
 - `src/components/terminalSearchInteraction.ts` reused for the shortcut chord; the terminal's own search is unchanged.
-- Tests: `scripts/folder-tree-model.test.mjs`, a new `scripts/folders-column-search.test.mjs` render test, `e2e/project-sidebar-layout.spec.ts` (including the terminal's own Cmd/Ctrl+F still opening terminal search).
+- Tests: `scripts/folder-tree-model.test.mjs`, a new `scripts/folders-column-search.test.mjs` render test, `e2e/tab-list-filter.spec.ts` (including the terminal's own Cmd/Ctrl+F still opening terminal search).
 - No server, protocol, persistence or Electron change. The filter is kept per project in the window and never stored.

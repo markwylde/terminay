@@ -459,7 +459,7 @@ The left column SHALL draw a band of project chrome above its content, the same 
 
 ### Requirement: Search tabs control
 
-Search tabs SHALL be a bare search icon whose spoken name and tooltip are "Search tabs", sized for the pointer like other bare icons. Activating it while the Tabs list's search field is closed SHALL open the field as the first row of the Tabs list, above the Folders tree, and move focus into it. Activating it while the field is open SHALL close the field and clear what was typed. It SHALL be shown pressed while the field is open.
+Search tabs SHALL be a bare search icon whose spoken name and tooltip are "Search tabs", drawn and sized like the Tabs actions control beside it. Activating it while the Tabs list's search field is closed SHALL open the field as the first row of the Tabs list, above the Folders tree, and move focus into it. Activating it while the field is open SHALL close the field and clear what was typed. It SHALL be shown pressed while the field is open.
 
 #### Scenario: Opening the search
 
