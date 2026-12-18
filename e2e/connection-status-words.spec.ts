@@ -71,7 +71,16 @@ test('a fresh local workspace says its connection state in words', async ({
 	const menu = connectionMenu(mainWindow);
 	await expect(menu).toBeVisible();
 	await expect(menu.getByText('Connected', { exact: true })).toBeVisible();
+	// The remote access status arrives on its own; wait for it before reading
+	// the name or looking for a badge.
+	await expect
+		.soft(button, 'button name says not exposed')
+		.toHaveAttribute('aria-label', /not exposed/iu, { timeout: 10_000 });
 	const name = (await button.getAttribute('aria-label')) ?? '';
+	expect.soft(name, 'button name names the server').toMatch(/, Local,/u);
+	expect
+		.soft(await button.getAttribute('title'), 'tooltip matches the name')
+		.toBe(name);
 	expect
 		.soft(name, 'button name while the menu says Connected')
 		.not.toMatch(/offline/iu);
@@ -111,6 +120,7 @@ test('a fresh local workspace says its connection state in words', async ({
 		.locator('.workspace-status-bar__dot')
 		.evaluate((dot) => getComputedStyle(dot).backgroundColor);
 	expect.soft(isRed(dotColour), `dot colour ${dotColour}`).toBe(false);
+	await expect.soft(item).toHaveClass(/workspace-status-bar__remote--not-exposed/u);
 	await expect.soft(item).toContainText('Not exposed', { timeout: 2000 });
 });
 

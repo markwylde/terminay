@@ -205,16 +205,6 @@ function pluralDevices(count: number): string {
 	return count === 1 ? '1 device' : `${count} devices`;
 }
 
-/** Whether the active tab's server counts as exposed. Only the Desktop Local
- * server can be not exposed; any other server is one this window already
- * reached remotely. The header control's name uses the same answer. */
-export function isServerExposed(input: {
-	isDesktopLocal: boolean;
-	isExposed: boolean;
-}): boolean {
-	return input.isDesktopLocal ? input.isExposed : true;
-}
-
 /** Not being exposed is the Desktop Local server's normal state, so it is a
  * neutral outlined dot with words, never the failure colour. Any other server
  * is reachable by definition, so it is grey or blue. */
@@ -224,7 +214,7 @@ export function remoteIndicatorState(input: {
 	connections: readonly { deviceName: string }[];
 }): RemoteIndicatorState {
 	const count = input.connections.length;
-	const exposed = isServerExposed(input);
+	const exposed = input.isDesktopLocal ? input.isExposed : true;
 	const devices = input.connections
 		.slice(0, MAX_STATUS_BAR_DEVICE_ICONS)
 		.map((connection) => remoteDeviceKind(connection.deviceName));

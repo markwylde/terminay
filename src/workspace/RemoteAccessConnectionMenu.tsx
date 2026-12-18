@@ -28,10 +28,9 @@ export function RemoteAccessConnectionMenu(props: {
 	connectionSwitcherEntries?: readonly ConnectionSwitcherEntry[];
 	currentServerLabel: string;
 	errorMessage?: string | null;
-	/** Whether the server counts as exposed, decided as the status bar decides
-	 * it: only the Desktop Local server can be not exposed. Absent, the
-	 * server's own exposure state is used. */
-	isExposed?: boolean;
+	/** Whether the window's server is this machine's own (Desktop Local). Only
+	 * it can be "not exposed", as in the status bar. Absent, it is assumed. */
+	isDesktopLocal?: boolean;
 	isOpen: boolean;
 	isToggling: boolean;
 	menuRef: RefObject<HTMLDivElement | null>;
@@ -46,6 +45,9 @@ export function RemoteAccessConnectionMenu(props: {
 	onToggleMenu: () => void;
 	/** Escape or a press outside it. */
 	onCloseMenu: () => void;
+	/** Why the last exposure or pairing action failed. It tints the button,
+	 * so the badge and the menu explain it too. */
+	remoteActionError?: string | null;
 	/** The version the active tab's server reports available. It describes that
 	 * server only, and is never set for Local. */
 	serverUpgradeVersion?: string;
@@ -93,16 +95,29 @@ export function RemoteAccessConnectionMenu(props: {
 		!status?.isRunning && status?.webRtcStatus === 'error';
 	// What stops this server being exposed, while it is not. The header badge
 	// stands for it and the menu says it in words.
+	// The same condition tints the button (useRemoteAccessController).
 	const warningReason = status?.isRunning
 		? null
-		: status?.configurationIssue || status?.errorMessage || null;
+		: status?.configurationIssue ||
+			status?.errorMessage ||
+			props.remoteActionError ||
+			null;
+	// Exposed while remote access runs. Only the Desktop Local server is ever
+	// "not exposed", as the status bar says; another server is reachable by
+	// definition, so its name gives no exposure word while it is stopped.
+	// Before the status arrives nothing is known.
+	const exposureWord =
+		status === null
+			? null
+			: status.isRunning
+				? 'exposed'
+				: props.isDesktopLocal === false
+					? null
+					: 'not exposed';
 	const nameParts = [
 		'Open connection menu',
 		props.currentServerLabel,
-		// Before the status arrives nothing is known about exposure.
-		...(status === null
-			? []
-			: [(props.isExposed ?? status.isRunning) ? 'exposed' : 'not exposed']),
+		...(exposureWord === null ? [] : [exposureWord]),
 		...(connectionCount > 0
 			? [
 					`${connectionCount} active connection${connectionCount === 1 ? '' : 's'}`,
@@ -111,14 +126,19 @@ export function RemoteAccessConnectionMenu(props: {
 		...(warningReason === null ? [] : [REMOTE_ACCESS_WARNING_TITLE]),
 	];
 	const buttonState = `${nameParts.join(', ')}${upgradeAvailableSuffix(props.serverUpgradeVersion)}`;
-	// The untitled diagnostic says only what the warning does not already say.
-	const diagnostic =
-		status?.webRtcStatusMessage && status.webRtcStatusMessage !== warningReason
-			? status.webRtcStatusMessage
-			: warningReason === null && webRtcUnavailable
-				? (status?.webRtcStatusMessage ??
-					'The required WebRTC runtime or authenticated signaling registrar is missing.')
-				: null;
+	// The untitled diagnostics say only what the warning does not already say,
+	// each once: an error while running (no badge then, but it still matters)
+	// and the route's own message, or the build requirement in its place.
+	const routeMessage =
+		status?.webRtcStatusMessage ??
+		(warningReason === null && webRtcUnavailable
+			? 'The required WebRTC runtime or authenticated signaling registrar is missing.'
+			: null);
+	const diagnostics = [
+		...new Set([status?.isRunning ? status.errorMessage : null, routeMessage]),
+	].filter(
+		(message): message is string => Boolean(message) && message !== warningReason,
+	);
 	return (
 		<div
 			ref={props.menuRef}
@@ -332,9 +352,11 @@ export function RemoteAccessConnectionMenu(props: {
 						>
 							<span>Create pairing link</span>
 						</button>
-						{diagnostic === null ? null : (
-							<p className="remote-access-menu__diagnostic">{diagnostic}</p>
-						)}
+						{diagnostics.map((message) => (
+							<p key={message} className="remote-access-menu__diagnostic">
+								{message}
+							</p>
+						))}
 					</div>
 					<div className="remote-access-menu__section">
 						<div className="remote-access-menu__section-label">

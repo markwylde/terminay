@@ -5,6 +5,7 @@ import {
 	FEATURE_CAPABILITIES,
 } from '@terminay/protocol';
 import {
+	describeIncompatibility,
 	describeMissingFeatures,
 	describeRequiredFeatures,
 	featureName,
@@ -78,4 +79,42 @@ test('required features a server lacks are named in plain words', () => {
 		describeRequiredFeatures([FEATURE_CAPABILITIES.files]),
 		'This server does not provide files. Update the server.',
 	);
+});
+
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
+test('a plural feature takes a plural verb, and proper names keep their capital', () => {
+	assert.equal(
+		describeMissingFeatures([FEATURE_CAPABILITIES.hostStats]),
+		'Host stats are unavailable',
+	);
+	assert.equal(
+		describeMissingFeatures([FEATURE_CAPABILITIES.forge]),
+		'Pull requests and issues are unavailable',
+	);
+	assert.equal(
+		describeMissingFeatures([FEATURE_CAPABILITIES.serverDesktop, FEATURE_CAPABILITIES.git]),
+		'Server desktop and Git are unavailable',
+	);
+	assert.equal(
+		describeMissingFeatures([FEATURE_CAPABILITIES.serverDesktop, FEATURE_CAPABILITIES.serverDesktop]),
+		'Server desktop is unavailable',
+	);
+});
+
+test('nothing missing says nothing', () => {
+	assert.equal(describeMissingFeatures([]), undefined);
+	assert.equal(describeRequiredFeatures([]), 'This server needs updating. Update the server.');
+});
+
+test('an incompatible server is described without capability ids', () => {
+	assert.equal(
+		describeIncompatibility({
+			reason: 'capability',
+			missingRequiredCapabilities: ['files.v1', 'future-thing.v2'],
+			message: 'Server 5.0.0 does not provide files.v1, future-thing.v2. Update the server.',
+		}),
+		'This server does not provide files and 1 other feature. Update the server.',
+	);
+	const protocol = 'Server 5.0.0 speaks protocol 3; this Terminay needs at least 4. Update the server.';
+	assert.equal(describeIncompatibility({ reason: 'protocol', message: protocol }), protocol);
 });

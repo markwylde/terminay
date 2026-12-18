@@ -4,7 +4,6 @@ import {
 	findContainingWorktree,
 	firstChangedSegmentIndex,
 	inferHomeDirectory,
-	isServerExposed,
 	remoteDeviceKind,
 	remoteIndicatorState,
 	splitStatusBarPath,
@@ -144,8 +143,6 @@ test('another server is never not exposed, and says No devices', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: false, isExposed: false, connections: [] });
 	assert.equal(state.tone, 'idle');
 	assert.equal(state.label, 'No devices');
-	assert.equal(isServerExposed({ isDesktopLocal: false, isExposed: false }), true);
-	assert.equal(isServerExposed({ isDesktopLocal: true, isExposed: false }), false);
 });
 
 // @covers workspace-status-bar: Remote access indicator

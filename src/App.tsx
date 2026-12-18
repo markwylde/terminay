@@ -112,10 +112,7 @@ import {
 	readForgeItemTarget,
 } from './forge/forgeModel';
 import { useForgeClient } from './forge/useForge';
-import {
-	isServerExposed,
-	remoteIndicatorState,
-} from './workspace/workspaceStatusBarModel';
+import { remoteIndicatorState } from './workspace/workspaceStatusBarModel';
 import {
 	createGitListingMemory,
 	type GitListingMemory,
@@ -7939,6 +7936,7 @@ function App({
 		workspaceViewId: boundWorkspaceViewId,
 	});
 	const {
+		actionError: remoteActionError,
 		approveDevice: approvePairingDevice,
 		busyApprovalId: busyPairingApprovalId,
 		closePairingModal,
@@ -12630,11 +12628,9 @@ function App({
 						connectionSwitcherEntries={connectionSwitcherEntries}
 						currentServerLabel={currentServerLabel}
 						errorMessage={connectionSwitcherError}
+						remoteActionError={remoteActionError}
 						// The header says what the status bar says about exposure.
-						isExposed={isServerExposed({
-							isDesktopLocal: isDesktopLocalServer,
-							isExposed: Boolean(remoteStatus?.isRunning),
-						})}
+						isDesktopLocal={isDesktopLocalServer}
 						isOpen={isRemoteMenuOpen}
 						isToggling={isTogglingRemoteAccess}
 						menuRef={remoteMenuRef}

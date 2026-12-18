@@ -12,8 +12,8 @@ import { AppWindow } from 'lucide-react';
 import type { WorkspaceConnection } from '../shared/connections/connectionRegistry';
 import type { ConnectionProfileSummary } from '../shared/connections/hostConnections';
 import {
+	describeIncompatibility,
 	describeMissingFeatures,
-	describeRequiredFeatures,
 } from './featureNames';
 
 export type ConnectionsControlProps = Readonly<{
@@ -49,17 +49,18 @@ export function describeConnection(
 	detail?: string;
 }> {
 	switch (connection.phase) {
-		case 'ready':
-			return connection.compatibility?.state === 'degraded'
-				? Object.freeze({
-						tone: 'ready',
-						summary: 'Connected',
-						// Plain words, never the capability ids (rule 43).
-						detail: describeMissingFeatures(
+		case 'ready': {
+			// Plain words, never the capability ids (rule 43).
+			const missing =
+				connection.compatibility?.state === 'degraded'
+					? describeMissingFeatures(
 							connection.compatibility.missingOptionalCapabilities,
-						),
-					})
-				: Object.freeze({ tone: 'ready', summary: 'Connected' });
+						)
+					: undefined;
+			return missing === undefined
+				? Object.freeze({ tone: 'ready', summary: 'Connected' })
+				: Object.freeze({ tone: 'ready', summary: 'Connected', detail: missing });
+		}
 		case 'connecting':
 			return Object.freeze({
 				tone: 'pending',
@@ -83,12 +84,7 @@ export function describeConnection(
 				// required features are named in words, not by capability id.
 				detail:
 					connection.compatibility?.state === 'incompatible'
-						? connection.compatibility.reason === 'capability' &&
-							connection.compatibility.missingRequiredCapabilities?.length
-							? describeRequiredFeatures(
-									connection.compatibility.missingRequiredCapabilities,
-								)
-							: connection.compatibility.message
+						? describeIncompatibility(connection.compatibility)
 						: connection.error,
 			});
 		default:

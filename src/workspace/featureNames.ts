@@ -56,6 +56,39 @@ const FEATURE_NAMES: Readonly<Record<FeatureCapability, string>> = Object.freeze
 	[C.health]: 'Server health',
 });
 
+/** Names that read as plural, so take "are". */
+const PLURAL_NAMES: ReadonlySet<string> = new Set([
+	'Workspaces',
+	'Terminals',
+	'Files',
+	'Pull requests and issues',
+	'Agents',
+	'Server settings',
+	'Macros',
+	'Workflows',
+	'Automations',
+	'Bots',
+	'Bot sources',
+	'Bot bookmarks',
+	'MCP approvals',
+	'App windows',
+	'Mirrored app windows',
+	'App window attachments',
+	'Recordings',
+	'Extensions',
+	'Language features',
+	'Live workspace updates',
+	'Live terminal titles',
+	'Terminal launchers',
+	'Notifications',
+	'Push notifications',
+	'Server upgrades',
+	'Host stats',
+]);
+
+/** Proper names keep their capital mid-sentence. */
+const PROPER_NAMES: ReadonlySet<string> = new Set(['Git']);
+
 /** The plain name of a capability, or undefined for one this client does not
  * know. Never the id itself. */
 export function featureName(capability: string): string | undefined {
@@ -67,7 +100,7 @@ export function featureName(capability: string): string | undefined {
 /** Lower-cases a name's first letter mid-sentence, leaving acronyms such as
  * MCP as they are. */
 function lowerFirst(name: string): string {
-	return /^[A-Z][A-Z]/u.test(name)
+	return /^[A-Z][A-Z]/u.test(name) || PROPER_NAMES.has(name)
 		? name
 		: name.charAt(0).toLowerCase() + name.slice(1);
 }
@@ -95,11 +128,12 @@ export function featureList(
 		capabilities.filter((capability) => featureName(capability) === undefined),
 	).size;
 	const [first, second] = named;
+	if (first === undefined && unnamed === 0) return { text: '', plural: false };
 	if (first === undefined) {
 		return { text: features(unnamed), plural: unnamed !== 1 };
 	}
 	const rest = named.length - 1 + unnamed;
-	if (rest === 0) return { text: first, plural: false };
+	if (rest === 0) return { text: first, plural: PLURAL_NAMES.has(first) };
 	if (rest === 1 && second !== undefined) {
 		return { text: `${first} and ${lowerFirst(second)}`, plural: true };
 	}
@@ -109,8 +143,12 @@ export function featureList(
 	};
 }
 
-/** What a connection without some optional features says about them. */
-export function describeMissingFeatures(capabilities: readonly string[]): string {
+/** What a connection without some optional features says about them, or
+ * undefined when none is missing. */
+export function describeMissingFeatures(
+	capabilities: readonly string[],
+): string | undefined {
+	if (capabilities.length === 0) return undefined;
 	const list = featureList(capabilities);
 	return `${list.text} ${list.plural ? 'are' : 'is'} unavailable`;
 }
@@ -118,5 +156,22 @@ export function describeMissingFeatures(capabilities: readonly string[]): string
 /** What a server without features this client requires says, in words. */
 export function describeRequiredFeatures(capabilities: readonly string[]): string {
 	const list = featureList(capabilities);
-	return `This server does not provide ${lowerFirst(list.text)}. Update the server.`;
+	return list.text === ''
+		? 'This server needs updating. Update the server.'
+		: `This server does not provide ${lowerFirst(list.text)}. Update the server.`;
+}
+
+/** What an incompatible server says, in words: the protocol's own message
+ * names capability ids, so a missing-capability result is said here. */
+export function describeIncompatibility(
+	compatibility: Readonly<{
+		reason?: string;
+		missingRequiredCapabilities?: readonly string[];
+		message?: string;
+	}>,
+): string | undefined {
+	return compatibility.reason === 'capability' &&
+		compatibility.missingRequiredCapabilities?.length
+		? describeRequiredFeatures(compatibility.missingRequiredCapabilities)
+		: compatibility.message;
 }

@@ -375,7 +375,7 @@ Allowed host-local profile data SHALL be the stable server id or fingerprint, th
 
 ### Requirement: Header server control presentation
 
-The header SHALL display a connections control naming the window's server label rather than the transport, followed by a chevron that opens the connection menu. The control SHALL NOT carry an exposure icon or a connection-count pill; exposure state and active connections are shown by the workspace status bar and started or stopped from the connection menu. The control's accessible name and tooltip SHALL name the server and state whether it is **exposed** or **not exposed**, in agreement with the workspace status bar, how many remote connections are active, and, while the control shows a warning badge, that warning's title. They SHALL NOT call a server that is not exposed **Offline**. The header SHALL report that server's profile label and status, including Local failure or offline state, and SHALL never show a transport name or the opaque session-id hostname. Browser sessions SHALL use the saved connection title, falling back to the pairing `hostName`.
+The header SHALL display a connections control naming the window's server label rather than the transport, followed by a chevron that opens the connection menu. The control SHALL NOT carry an exposure icon or a connection-count pill; exposure state and active connections are shown by the workspace status bar and started or stopped from the connection menu. The control's accessible name and tooltip SHALL name the server, say **exposed** while its remote access runs and, for the Desktop Local server only, **not exposed** while it does not, as the workspace status bar does, and state how many remote connections are active and, while the control shows a warning badge, that warning's title. They SHALL NOT call a server that is not exposed **Offline**. The header SHALL report that server's profile label and status, including Local failure or offline state, and SHALL never show a transport name or the opaque session-id hostname. Browser sessions SHALL use the saved connection title, falling back to the pairing `hostName`.
 
 #### Scenario: Exposure icon reflects state
 
@@ -399,8 +399,8 @@ The header SHALL display a connections control naming the window's server label 
 
 #### Scenario: Accessible name for another server
 
-- **WHEN** the window's server is not the Desktop Local server
-- **THEN** the header control's accessible name states that it is exposed, as the status bar does
+- **WHEN** the window's server is not the Desktop Local server and its remote access is stopped
+- **THEN** the header control's accessible name names the server and calls it neither exposed nor not exposed
 
 #### Scenario: Label never shows the session hostname
 

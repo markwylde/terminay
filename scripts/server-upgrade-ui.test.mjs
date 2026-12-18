@@ -617,10 +617,15 @@ test('the header control names the server and says whether it is exposed, never 
 		}),
 	});
 	assert.match(exposed, /aria-label="Open connection menu, Local, exposed, 1 active connection"/);
-	// Another server is reachable by definition: it says exposed, as the
-	// status bar does, even though this host does not run its exposure.
-	const other = header({ status: remoteStatus(), isExposed: true });
-	assert.match(other, /aria-label="Open connection menu, VPS, exposed"/);
+	// Only the Desktop Local server is ever called not exposed; another
+	// server is reachable, so while stopped its name gives no exposure word.
+	const other = header({ status: remoteStatus(), isDesktopLocal: false });
+	assert.match(other, /aria-label="Open connection menu, VPS"/);
+	const otherRunning = header({
+		status: remoteStatus({ isRunning: true }),
+		isDesktopLocal: false,
+	});
+	assert.match(otherRunning, /aria-label="Open connection menu, VPS, exposed"/);
 });
 
 // @covers connections-and-client-hosts: Connection diagnostics in the menu
@@ -658,13 +663,58 @@ test('a warning badge is named on the button and explained once in the menu', ()
 test('a healthy or running server shows no warning', () => {
 	for (const status of [
 		remoteStatus(),
-		remoteStatus({ isRunning: true, errorMessage: 'a stale error' }),
+		remoteStatus({ isRunning: true, errorMessage: 'Signaling dropped.' }),
 	]) {
 		const markup = header({ isOpen: true, status });
 		assert.doesNotMatch(markup, /remote-access-button__badge--warning/);
 		assert.doesNotMatch(markup, /data-connection-warning/);
 		assert.doesNotMatch(markup, /Remote access unavailable/);
 	}
+	// An error while exposed draws no badge, but the menu still says it.
+	const running = header({
+		isOpen: true,
+		status: remoteStatus({ isRunning: true, errorMessage: 'Signaling dropped.' }),
+	});
+	assert.match(running, /remote-access-menu__diagnostic">Signaling dropped\./);
+});
+
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
+test('the warning prefers a configuration issue, explains a failed action, and keeps other diagnostics once', () => {
+	const both = header({
+		isOpen: true,
+		status: remoteStatus({ configurationIssue: 'Set a public host.', errorMessage: 'Relay failed.' }),
+	});
+	assert.match(both, /Remote access unavailable<\/div><p[^>]*>Set a public host\./);
+	assert.doesNotMatch(both, /Relay failed\./);
+
+	const action = header({
+		currentServerLabel: 'Local',
+		isOpen: true,
+		status: remoteStatus(),
+		remoteActionError: 'Could not start the relay.',
+	});
+	assert.match(action, /aria-label="Open connection menu, Local, not exposed, Remote access unavailable"/);
+	assert.match(action, /Remote access unavailable<\/div><p[^>]*>Could not start the relay\./);
+
+	const different = header({
+		isOpen: true,
+		status: remoteStatus({ errorMessage: 'Relay failed.', webRtcStatusMessage: 'Signaling is down.' }),
+	});
+	assert.equal(different.split('Relay failed.').length - 1, 1);
+	assert.match(different, /remote-access-menu__diagnostic">Signaling is down\./);
+
+	const fallback = header({ isOpen: true, status: remoteStatus({ webRtcStatus: 'error' }) });
+	assert.doesNotMatch(fallback, /data-connection-warning/);
+	assert.match(fallback, /remote-access-menu__diagnostic">The required WebRTC runtime/);
+});
+
+// @covers connections-and-client-hosts: Header server control presentation
+test('a reachable server that cannot run remote access is not called exposed and unavailable at once', () => {
+	const markup = header({
+		isDesktopLocal: false,
+		status: remoteStatus({ configurationIssue: 'Remote access is managed by Terminay Desktop.' }),
+	});
+	assert.match(markup, /aria-label="Open connection menu, VPS, Remote access unavailable"/);
 });
 
 const compactRow = (connection = {}) =>

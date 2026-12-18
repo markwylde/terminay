@@ -29,7 +29,8 @@ test('the header connections control names the server without exposure icon or c
 	assert.doesNotMatch(menu, /remote-access-button__connections/u);
 	// The name says exposed or not exposed, as the status bar does; never Offline.
 	assert.match(menu, /'Open connection menu',\s*props\.currentServerLabel/u);
-	assert.match(menu, /\? 'exposed' : 'not exposed'/u);
+	assert.match(menu, /\? 'exposed'/u);
+	assert.match(menu, /: 'not exposed'/u);
 	assert.doesNotMatch(menu, /'Offline'/u);
 });
 
