@@ -27,7 +27,10 @@ test('the header connections control names the server without exposure icon or c
 	const menu = await read('src/workspace/RemoteAccessConnectionMenu.tsx');
 	assert.doesNotMatch(menu, /remote-access-button__exposure/u);
 	assert.doesNotMatch(menu, /remote-access-button__connections/u);
-	assert.match(menu, /Open connection menu, \$\{isExposed \? 'Exposed' : 'Offline'\}/u);
+	// The name says exposed or not exposed, as the status bar does; never Offline.
+	assert.match(menu, /'Open connection menu',\s*props\.currentServerLabel/u);
+	assert.match(menu, /\? 'exposed' : 'not exposed'/u);
+	assert.doesNotMatch(menu, /'Offline'/u);
 });
 
 test('the status bar sits below the workspace and never polls the working directory', async () => {

@@ -4,6 +4,7 @@ import {
 	findContainingWorktree,
 	firstChangedSegmentIndex,
 	inferHomeDirectory,
+	isServerExposed,
 	remoteDeviceKind,
 	remoteIndicatorState,
 	splitStatusBarPath,
@@ -122,25 +123,29 @@ test('device kinds from device names', () => {
 });
 
 // @covers workspace-status-bar: Remote access indicator
-test('Desktop Local not exposed is red with no devices', () => {
+test('Desktop Local not exposed is neutral, says so, and shows no devices', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: false, connections: [] });
-	assert.equal(state.tone, 'offline');
+	assert.equal(state.tone, 'not-exposed');
 	assert.deepEqual(state.devices, []);
-	assert.equal(state.label, '');
+	assert.equal(state.label, 'Not exposed');
 	assert.match(state.accessibleLabel, /not exposed/u);
 });
 
 // @covers workspace-status-bar: Remote access indicator
-test('exposed with no connections is grey', () => {
+test('exposed with no connections is grey and says No devices', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: true, connections: [] });
 	assert.equal(state.tone, 'idle');
-	assert.equal(state.label, '');
+	assert.equal(state.label, 'No devices');
 	assert.deepEqual(state.devices, []);
 });
 
-test('a remote server is never red', () => {
+// @covers workspace-status-bar: Remote access indicator
+test('another server is never not exposed, and says No devices', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: false, isExposed: false, connections: [] });
 	assert.equal(state.tone, 'idle');
+	assert.equal(state.label, 'No devices');
+	assert.equal(isServerExposed({ isDesktopLocal: false, isExposed: false }), true);
+	assert.equal(isServerExposed({ isDesktopLocal: true, isExposed: false }), false);
 });
 
 // @covers workspace-status-bar: Remote access indicator

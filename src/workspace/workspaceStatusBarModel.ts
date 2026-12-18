@@ -181,12 +181,12 @@ export function statusBarLayoutCells(
 	}));
 }
 
-export type RemoteIndicatorTone = 'offline' | 'idle' | 'connected';
+export type RemoteIndicatorTone = 'not-exposed' | 'idle' | 'connected';
 export type RemoteDeviceKind = 'phone' | 'tablet' | 'computer';
 
 export type RemoteIndicatorState = {
 	tone: RemoteIndicatorTone;
-	/** Empty when the dot alone says it; the tooltip carries the detail. */
+	/** The state in words; the dot only repeats it (rule 7). */
 	label: string;
 	accessibleLabel: string;
 	devices: RemoteDeviceKind[];
@@ -205,22 +205,33 @@ function pluralDevices(count: number): string {
 	return count === 1 ? '1 device' : `${count} devices`;
 }
 
-/** Red only for the Desktop Local server when it is not exposed; any other
- * server is reachable by definition, so it is grey or blue. */
+/** Whether the active tab's server counts as exposed. Only the Desktop Local
+ * server can be not exposed; any other server is one this window already
+ * reached remotely. The header control's name uses the same answer. */
+export function isServerExposed(input: {
+	isDesktopLocal: boolean;
+	isExposed: boolean;
+}): boolean {
+	return input.isDesktopLocal ? input.isExposed : true;
+}
+
+/** Not being exposed is the Desktop Local server's normal state, so it is a
+ * neutral outlined dot with words, never the failure colour. Any other server
+ * is reachable by definition, so it is grey or blue. */
 export function remoteIndicatorState(input: {
 	isDesktopLocal: boolean;
 	isExposed: boolean;
 	connections: readonly { deviceName: string }[];
 }): RemoteIndicatorState {
 	const count = input.connections.length;
-	const exposed = input.isDesktopLocal ? input.isExposed : true;
+	const exposed = isServerExposed(input);
 	const devices = input.connections
 		.slice(0, MAX_STATUS_BAR_DEVICE_ICONS)
 		.map((connection) => remoteDeviceKind(connection.deviceName));
 	if (!exposed) {
 		return {
-			tone: 'offline',
-			label: '',
+			tone: 'not-exposed',
+			label: 'Not exposed',
 			accessibleLabel: 'Remote access, not exposed',
 			devices: [],
 		};
@@ -228,7 +239,7 @@ export function remoteIndicatorState(input: {
 	if (count === 0) {
 		return {
 			tone: 'idle',
-			label: input.isDesktopLocal ? '' : 'No devices',
+			label: 'No devices',
 			accessibleLabel: 'Remote access, exposed, no devices connected',
 			devices: [],
 		};

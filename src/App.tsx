@@ -112,7 +112,10 @@ import {
 	readForgeItemTarget,
 } from './forge/forgeModel';
 import { useForgeClient } from './forge/useForge';
-import { remoteIndicatorState } from './workspace/workspaceStatusBarModel';
+import {
+	isServerExposed,
+	remoteIndicatorState,
+} from './workspace/workspaceStatusBarModel';
 import {
 	createGitListingMemory,
 	type GitListingMemory,
@@ -8079,23 +8082,23 @@ function App({
 				// device-settings update or reload reconciles a failed persistence.
 			});
 	}, [settingsClient, statusBarPreferenceKey]);
+	// Only this machine's own server can be "not exposed"; any other server is
+	// one this window already reached remotely.
+	const isDesktopLocalServer =
+		hasNativeWindowControls &&
+		(currentServerId === 'desktop-local' ||
+			connectionProfiles.some(
+				(profile) =>
+					profile.isLocal === true && profile.serverId === currentServerId,
+			));
 	const remoteIndicator = useMemo(
 		() =>
 			remoteIndicatorState({
-				// Only this machine's own server can be "not exposed"; any other
-				// server is one this window already reached remotely.
-				isDesktopLocal:
-					hasNativeWindowControls &&
-					(currentServerId === 'desktop-local' ||
-						connectionProfiles.some(
-							(profile) =>
-								profile.isLocal === true &&
-								profile.serverId === currentServerId,
-						)),
+				isDesktopLocal: isDesktopLocalServer,
 				isExposed: Boolean(remoteStatus?.isRunning),
 				connections: remoteStatus?.connections ?? [],
 			}),
-		[connectionProfiles, currentServerId, hasNativeWindowControls, remoteStatus],
+		[isDesktopLocalServer, remoteStatus],
 	);
 	// Every mounted terminal panel in this window registers its buffer reader
 	// here. The switcher reads it; nothing leaves the window.
@@ -12627,6 +12630,11 @@ function App({
 						connectionSwitcherEntries={connectionSwitcherEntries}
 						currentServerLabel={currentServerLabel}
 						errorMessage={connectionSwitcherError}
+						// The header says what the status bar says about exposure.
+						isExposed={isServerExposed({
+							isDesktopLocal: isDesktopLocalServer,
+							isExposed: Boolean(remoteStatus?.isRunning),
+						})}
 						isOpen={isRemoteMenuOpen}
 						isToggling={isTogglingRemoteAccess}
 						menuRef={remoteMenuRef}

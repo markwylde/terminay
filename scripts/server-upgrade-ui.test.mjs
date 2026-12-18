@@ -551,11 +551,11 @@ const header = (overrides = {}) =>
 test('the header control warns only while its server has an upgrade, and says so in its name', () => {
 	const plain = header();
 	assert.doesNotMatch(plain, /data-server-upgrade-indicator/);
-	assert.match(plain, /aria-label="Open connection menu, Offline"/);
+	assert.match(plain, /aria-label="Open connection menu, VPS"/);
 	const warned = header({ serverUpgradeVersion: '5.2.0' });
 	assert.match(
 		warned,
-		/aria-label="Open connection menu, Offline, upgrade to 5\.2\.0 available"/,
+		/aria-label="Open connection menu, VPS, upgrade to 5\.2\.0 available"/,
 	);
 	assert.match(
 		warned,
@@ -580,6 +580,91 @@ test('the open menu lists the server updates it is given, and none otherwise', (
 	assert.match(markup, /role="menu"/);
 	assert.match(markup, /Server updates/);
 	assert.match(markup, /role="menuitem"[^>]*>(<span>)?Upgrade server…/);
+});
+
+const remoteStatus = (overrides = {}) => ({
+	activeConnectionCount: 0,
+	pendingApprovals: [],
+	pendingWebRtcConnectionCount: 0,
+	auditEvents: [],
+	connections: [],
+	configurationIssue: null,
+	configurationPath: 'File > Settings > Remote access',
+	errorMessage: null,
+	isRunning: false,
+	pairedDeviceCount: 0,
+	pairedDevices: [],
+	webRtcPairingExpiresAt: null,
+	webRtcPairingQrCodeDataUrl: null,
+	webRtcPairingUrl: null,
+	webRtcRoomId: null,
+	webRtcStatus: 'not-configured',
+	webRtcStatusMessage: null,
+	...overrides,
+});
+
+// @covers connections-and-client-hosts: Header server control presentation
+test('the header control names the server and says whether it is exposed, never Offline', () => {
+	const local = header({ currentServerLabel: 'Local', status: remoteStatus() });
+	assert.match(local, /aria-label="Open connection menu, Local, not exposed"/);
+	assert.match(local, /title="Open connection menu, Local, not exposed"/);
+	assert.doesNotMatch(local, /Offline/);
+	const exposed = header({
+		currentServerLabel: 'Local',
+		status: remoteStatus({
+			isRunning: true,
+			connections: [{ attachedSessionCount: 0, connectionId: 'c', deviceId: 'd', deviceName: 'iPhone' }],
+		}),
+	});
+	assert.match(exposed, /aria-label="Open connection menu, Local, exposed, 1 active connection"/);
+	// Another server is reachable by definition: it says exposed, as the
+	// status bar does, even though this host does not run its exposure.
+	const other = header({ status: remoteStatus(), isExposed: true });
+	assert.match(other, /aria-label="Open connection menu, VPS, exposed"/);
+});
+
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
+test('a warning badge is named on the button and explained once in the menu', () => {
+	const reason =
+		'Desktop WebRTC Relay is unavailable in this build because its authenticated hosted signaling runtime is not installed.';
+	const markup = header({
+		currentServerLabel: 'Local',
+		isOpen: true,
+		status: remoteStatus({
+			errorMessage: reason,
+			webRtcStatus: 'error',
+			webRtcStatusMessage: reason,
+		}),
+	});
+	assert.match(
+		markup,
+		/aria-label="Open connection menu, Local, not exposed, Remote access unavailable"/,
+	);
+	assert.match(markup, /remote-access-button__badge--warning/);
+	assert.match(
+		markup,
+		/role="note" data-connection-warning=""[\s\S]*?data-connection-warning-title="">Remote access unavailable<\/div>[\s\S]*?Desktop WebRTC Relay is unavailable/,
+	);
+	assert.equal(markup.split('Desktop WebRTC Relay is unavailable').length - 1, 1);
+
+	const configured = header({
+		isOpen: true,
+		status: remoteStatus({ configurationIssue: 'Remote access is managed by Terminay Desktop.' }),
+	});
+	assert.match(configured, /Remote access unavailable<\/div>[\s\S]*?Remote access is managed by Terminay Desktop\./);
+});
+
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
+test('a healthy or running server shows no warning', () => {
+	for (const status of [
+		remoteStatus(),
+		remoteStatus({ isRunning: true, errorMessage: 'a stale error' }),
+	]) {
+		const markup = header({ isOpen: true, status });
+		assert.doesNotMatch(markup, /remote-access-button__badge--warning/);
+		assert.doesNotMatch(markup, /data-connection-warning/);
+		assert.doesNotMatch(markup, /Remote access unavailable/);
+	}
 });
 
 const compactRow = (connection = {}) =>

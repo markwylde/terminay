@@ -12,6 +12,10 @@ import { HeaderPopup } from './HeaderPopup';
 import { useServerUpgradeProgress } from './ServerUpgradeBoardHost.tsx';
 import { upgradeAvailableSuffix } from './serverUpgradeModel.ts';
 
+/** The title of the warning the header badge stands for. The menu shows it
+ * beside the same mark, and the button's name says it (rules 7 and 9). */
+export const REMOTE_ACCESS_WARNING_TITLE = 'Remote access unavailable';
+
 export type ConnectionSwitcherEntry = {
 	id: string;
 	isLocal: boolean;
@@ -24,6 +28,10 @@ export function RemoteAccessConnectionMenu(props: {
 	connectionSwitcherEntries?: readonly ConnectionSwitcherEntry[];
 	currentServerLabel: string;
 	errorMessage?: string | null;
+	/** Whether the server counts as exposed, decided as the status bar decides
+	 * it: only the Desktop Local server can be not exposed. Absent, the
+	 * server's own exposure state is used. */
+	isExposed?: boolean;
 	isOpen: boolean;
 	isToggling: boolean;
 	menuRef: RefObject<HTMLDivElement | null>;
@@ -80,15 +88,37 @@ export function RemoteAccessConnectionMenu(props: {
 		if (!isOpen) setSwitchError(undefined);
 	}, [isOpen]);
 	const switcherEntries = props.connectionSwitcherEntries ?? [];
-	const isExposed = Boolean(status?.isRunning);
 	const connectionCount = status?.connections.length ?? 0;
 	const webRtcUnavailable =
 		!status?.isRunning && status?.webRtcStatus === 'error';
-	const connectionSummary =
-		connectionCount > 0
-			? `, ${connectionCount} active connection${connectionCount === 1 ? '' : 's'}`
-			: '';
-	const buttonState = `Open connection menu, ${isExposed ? 'Exposed' : 'Offline'}${connectionSummary}${upgradeAvailableSuffix(props.serverUpgradeVersion)}`;
+	// What stops this server being exposed, while it is not. The header badge
+	// stands for it and the menu says it in words.
+	const warningReason = status?.isRunning
+		? null
+		: status?.configurationIssue || status?.errorMessage || null;
+	const nameParts = [
+		'Open connection menu',
+		props.currentServerLabel,
+		// Before the status arrives nothing is known about exposure.
+		...(status === null
+			? []
+			: [(props.isExposed ?? status.isRunning) ? 'exposed' : 'not exposed']),
+		...(connectionCount > 0
+			? [
+					`${connectionCount} active connection${connectionCount === 1 ? '' : 's'}`,
+				]
+			: []),
+		...(warningReason === null ? [] : [REMOTE_ACCESS_WARNING_TITLE]),
+	];
+	const buttonState = `${nameParts.join(', ')}${upgradeAvailableSuffix(props.serverUpgradeVersion)}`;
+	// The untitled diagnostic says only what the warning does not already say.
+	const diagnostic =
+		status?.webRtcStatusMessage && status.webRtcStatusMessage !== warningReason
+			? status.webRtcStatusMessage
+			: warningReason === null && webRtcUnavailable
+				? (status?.webRtcStatusMessage ??
+					'The required WebRTC runtime or authenticated signaling registrar is missing.')
+				: null;
 	return (
 		<div
 			ref={props.menuRef}
@@ -118,7 +148,7 @@ export function RemoteAccessConnectionMenu(props: {
 						data-server-upgrade-indicator={props.serverUpgradeVersion}
 					/>
 				)}
-				{status?.configurationIssue || status?.errorMessage ? (
+				{warningReason !== null ? (
 					<span
 						className="remote-access-button__badge remote-access-button__badge--warning"
 						aria-hidden="true"
@@ -244,6 +274,31 @@ export function RemoteAccessConnectionMenu(props: {
 						</div>
 					) : null}
 					<div className="remote-access-menu__section">
+						{warningReason === null ? null : (
+							<div
+								className="remote-access-menu__warning"
+								role="note"
+								data-connection-warning=""
+							>
+								<span
+									className="remote-access-button__badge remote-access-button__badge--warning"
+									aria-hidden="true"
+								>
+									!
+								</span>
+								<div className="remote-access-menu__warning-body">
+									<div
+										className="remote-access-menu__warning-title"
+										data-connection-warning-title=""
+									>
+										{REMOTE_ACCESS_WARNING_TITLE}
+									</div>
+									<p className="remote-access-menu__warning-reason">
+										{warningReason}
+									</p>
+								</div>
+							</div>
+						)}
 						<button
 							type="button"
 							className="remote-access-menu__item"
@@ -277,12 +332,9 @@ export function RemoteAccessConnectionMenu(props: {
 						>
 							<span>Create pairing link</span>
 						</button>
-						{status?.webRtcStatusMessage || webRtcUnavailable ? (
-							<p className="remote-access-menu__diagnostic">
-								{status?.webRtcStatusMessage ??
-									'The required WebRTC runtime or authenticated signaling registrar is missing.'}
-							</p>
-						) : null}
+						{diagnostic === null ? null : (
+							<p className="remote-access-menu__diagnostic">{diagnostic}</p>
+						)}
 					</div>
 					<div className="remote-access-menu__section">
 						<div className="remote-access-menu__section-label">

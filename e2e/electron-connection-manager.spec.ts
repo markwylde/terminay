@@ -101,7 +101,7 @@ test('the header connection menu opens Settings at This device: Servers', async 
 	});
 	await expect(connectionMenu).toHaveAttribute(
 		'aria-label',
-		'Open connection menu, Offline',
+		/^Open connection menu, Local, not exposed\b/u,
 	);
 	const manager = await appHarness.openChildWindow(async () => {
 		await connectionMenu.click();
