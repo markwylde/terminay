@@ -179,6 +179,8 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
 
 for (const scheme of ['dark', 'light'] as const) {
 	test(`Settings collections screenshots in ${scheme} mode`, async ({ appHarness, mainWindow }, testInfo) => {
+		// Sixteen windows and twenty-eight screenshots.
+		test.setTimeout(120_000);
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 		for (const width of [1280, 390]) {
 			for (const collection of COLLECTIONS) {
@@ -198,6 +200,8 @@ for (const scheme of ['dark', 'light'] as const) {
 					await pagePane(settings).getByRole('button', { name: 'New workflow', exact: true }).first().click();
 					await expect(settingsBack(settings)).toHaveText('Workflows');
 					await shoot(settings, `${scheme}-workflows-new-${width}`, testInfo);
+					// Closing with an unsaved workflow would ask first, in a native dialog.
+					await headerActions(settings).getByRole('button', { name: 'Discard', exact: true }).click();
 				}
 				if (collection.id === 'extensions') {
 					await pagePane(settings).getByRole('button', { name: 'GitHub' }).first().click();
