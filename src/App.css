@@ -3638,8 +3638,9 @@ button.macro-launcher-close:focus-visible {
   position: relative;
   flex: 1;
   min-height: 0;
-  /* The bottom inset keeps the last row off the status bar. */
-  margin: 2px 2px 8px;
+  /* The pane paints to every edge; the text sits 8px in from it on every
+     side, or 8px from a row above or below the terminal (rule 48). */
+  margin: 8px;
   height: auto;
   overflow: hidden;
 }
@@ -4284,10 +4285,6 @@ button.macro-launcher-close:focus-visible {
 
 /* Server-backed panels never fall back to ambient preload terminal authority
  * after an attachment failure. Keep recovery visible and keyboard reachable. */
-
-.terminal-panel--has-note .terminal-panel-root {
-  margin-top: 0;
-}
 
 .terminal-panel .xterm {
   position: absolute;
