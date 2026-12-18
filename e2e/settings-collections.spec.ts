@@ -42,7 +42,7 @@ for (const collection of COLLECTIONS) {
 	// @covers settings-shortcuts-and-desktop-integration: Settings collections open one level at a time
 	// @covers settings-shortcuts-and-desktop-integration: A Settings collection's actions are in the page header
 	// @covers settings-shortcuts-and-desktop-integration: An empty Settings collection shows one empty state
-	test(`Settings › ${collection.title} shows one level at a time with its add action in the page header`, async ({
+	test(`Settings: ${collection.title} shows one level at a time with its add action in the page header`, async ({
 		appHarness,
 		mainWindow,
 	}) => {
@@ -72,7 +72,7 @@ for (const collection of COLLECTIONS) {
 
 // @covers settings-shortcuts-and-desktop-integration: Settings collections open one level at a time
 // @covers settings-shortcuts-and-desktop-integration: A Settings collection's actions are in the page header
-test('Settings › Macros opens a macro in place of the list, with a back link to Macros', async ({
+test('Settings: Macros opens a macro in place of the list, with a back link to Macros', async ({
 	appHarness,
 	mainWindow,
 }) => {
@@ -99,7 +99,7 @@ test('Settings › Macros opens a macro in place of the list, with a back link t
 // @covers settings-shortcuts-and-desktop-integration: An empty Settings collection shows one empty state
 // @covers settings-shortcuts-and-desktop-integration: A Settings collection's actions are in the page header
 // @covers terminal-workflows: Workflows library in Settings
-test('Settings › Workflows: New workflow in the header opens the new workflow, and back shows the list', async ({
+test('Settings: in Workflows, New workflow in the header opens the new workflow, and back shows the list', async ({
 	appHarness,
 	mainWindow,
 }) => {
@@ -126,7 +126,7 @@ test('Settings › Workflows: New workflow in the header opens the new workflow,
 });
 
 // @covers settings-shortcuts-and-desktop-integration: A Settings collection's list keeps unsaved changes and errors in view
-test('Settings › Macros keeps unsaved changes in view on its list, and deleting the open macro shows the list', async ({
+test('Settings: Macros keeps unsaved changes in view on its list, and deleting the open macro shows the list', async ({
 	appHarness,
 	mainWindow,
 }) => {
