@@ -13,5 +13,5 @@
 ## 3. Verification and spec sync
 
 - [x] 3.1 Renderer typecheck (`npx tsc --noEmit -p tsconfig.json`) and `npx biome check` on the touched files pass (formatting differences in `TerminalPanel.tsx` and `terminal-panel-context.test.mjs` predate this change and are left alone)
-- [ ] 3.2 Sync the delta into `openspec/specs/terminal-stream-congestion-and-recovery/spec.md` and archive the change in this pull request; `node scripts/spec-coverage.mjs` and `openspec validate --all` pass
+- [x] 3.2 Sync the delta into `openspec/specs/terminal-stream-congestion-and-recovery/spec.md` and archive the change in this pull request; `node scripts/spec-coverage.mjs` and `openspec validate --all` pass. Synced by hand, archived with `--skip-specs`; spec-coverage and `validate --all` pass
 - [ ] 3.3 Pull request CI statuses all `success` or `skipped`
