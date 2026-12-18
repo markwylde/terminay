@@ -12,4 +12,4 @@
 
 - [x] 3.1 `npm run lint`, `npm run check:ui`, `npx tsc --noEmit`, `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types src/workspace/bots/botsModel.test.ts scripts/e2e-shard-test-list.test.mjs`, and `npm run test:bots-ui` pass.
 - [x] 3.2 Sync the deltas into `openspec/specs/terminay-bots/spec.md` and `openspec/specs/bot-container-engine/spec.md`, then `node scripts/spec-coverage.mjs` and `openspec validate --all` pass.
-- [ ] 3.3 `e2e/bots-no-engine.spec.ts` and the engine tests of `e2e/bots.spec.ts` pass under `npm run test:e2e`; screenshots at 1280 and 390 wide are reviewed against the design system rules.
+- [x] 3.3 `e2e/bots-no-engine.spec.ts` and the engine tests of `e2e/bots.spec.ts` pass under `npm run test:e2e`; screenshots at 1280 and 390 wide are reviewed against the design system rules.
