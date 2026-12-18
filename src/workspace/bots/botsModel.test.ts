@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatSize } from '@terminay/design-system';
 import type {
+	BotEngineReason,
+	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotProfile,
 	BotSessionRecord,
@@ -24,8 +26,11 @@ import {
 	chatImageAsks,
 	chatImageChoice,
 	chatImageMayAnimate,
+	engineChoiceNeeded,
 	engineNeedsAttention,
 	engineProblem,
+	engineReasonText,
+	engineStatus,
 	filterCounts,
 	foregroundSessions,
 	formatPlaybackTime,
@@ -1182,4 +1187,67 @@ test('an attachment preview checks its bytes fit the kind', () => {
 		attachmentContentFits('image', 'image/png', new Uint8Array([1])),
 		true,
 	);
+});
+
+const downEngine = (
+	reason: BotEngineReason | null,
+	patch: Partial<BotEngineStatus> = {},
+) => ({ engine: null, reason, pinned: null, candidates: [], ...patch });
+
+const runningEngines = (...addresses: (string | null)[]) =>
+	addresses.map((address) => ({
+		kind: 'docker' as const,
+		address,
+		available: true,
+		reason: null,
+	}));
+
+// @covers terminay-bots: An unavailable engine is explained once
+// @covers terminay-bots: The Engine row names what an unavailable engine needs
+test('every reason an engine is unavailable has full sentences said once, and a status that is not Offline', () => {
+	const statuses: Record<BotEngineReason | 'none', string> = {
+		'not-installed': 'needs-you, install an engine',
+		'not-running': 'stopped',
+		'permission-denied': 'needs-you, allow access',
+		'remote-engine': 'needs-you, use a local engine',
+		'unsupported-engine-mode': 'needs-you, use a supported engine',
+		'unsupported-platform': 'failed, unsupported platform',
+		'engine-changed': 'needs-you, confirm the engine',
+		none: 'failed',
+	};
+	for (const [reason, expected] of Object.entries(statuses)) {
+		const down = downEngine(
+			reason === 'none' ? null : (reason as BotEngineReason),
+		);
+		const text = engineReasonText(down);
+		assert.match(text, /^[A-Z].*\.$/, reason);
+		const sentences = text.split(/(?<=\.) /);
+		assert.equal(new Set(sentences).size, sentences.length, reason);
+		const { status, detail } = engineStatus(down);
+		assert.equal(detail ? `${status}, ${detail}` : status, expected, reason);
+	}
+});
+
+// @covers terminay-bots: An unavailable engine is explained once
+test('a choice is asked for only when several engines can be chosen and none is', () => {
+	const two = runningEngines('unix:///a.sock', 'unix:///b.sock');
+	const choice = downEngine('not-running', { candidates: two });
+	assert.equal(engineChoiceNeeded(choice), true);
+	assert.match(engineReasonText(choice), /Choose the one bots should use\.$/);
+	assert.deepEqual(engineStatus(choice), {
+		status: 'needs-you',
+		detail: 'choose an engine',
+	});
+	for (const other of [
+		downEngine('not-running', { candidates: two.slice(1) }),
+		downEngine('not-running', {
+			candidates: runningEngines('unix:///a.sock', null),
+		}),
+		downEngine('not-running', {
+			candidates: two,
+			pinned: { kind: 'docker', address: 'unix:///c.sock' },
+		}),
+		downEngine('remote-engine', { candidates: two }),
+	])
+		assert.equal(engineChoiceNeeded(other), false);
 });

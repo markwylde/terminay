@@ -650,14 +650,157 @@ test('Settings › Bots shows the engine, its containers and image, with Check a
 	}
 });
 
-for (const [reason, text] of [
-	['not-installed', /Install Docker or Podman/],
-	['not-running', /not running/],
-	['permission-denied', /not allowed to use/],
-	['remote-engine', /another machine/],
-	['unsupported-engine-mode', /Rootless Docker is not supported/],
-	['unsupported-platform', /not supported on this platform/],
-	['engine-changed', /connection changed/],
+// @covers terminay-bots: An unavailable engine is explained once
+// @covers terminay-bots: The Engine row names what an unavailable engine needs
+test('with no container engine, Settings › Bots says so once, in sentences, beside a real status mark', async () => {
+	for (const [name, viewport] of [
+		['wide', { width: 1280, height: 820 }],
+		['phone', { width: 390, height: 780 }],
+	]) {
+		const page = await open(
+			{
+				...FLEET,
+				view: 'engine',
+				engine: {
+					...ENGINE_DOWN,
+					reason: 'not-installed',
+					// What the server really sends beside this reason.
+					detail: 'Install Docker or Podman on the server',
+				},
+			},
+			viewport,
+		);
+		try {
+			const note = page.locator(
+				'[data-terminay-bots-engine-reason="not-installed"]',
+			);
+			await note.waitFor();
+			await shot(page, `settings-bots-no-engine-${name}`);
+			const row = page.locator('.tds-row', { hasText: 'Engine' }).first();
+			const mark = await row.locator('.tds-dot').boundingBox();
+			const words = (await note.innerText()).trim();
+			const problems = [];
+			if (words.match(/Install Docker or Podman/g)?.length !== 1)
+				problems.push(`message repeats itself: ${words}`);
+			if (!words.endsWith('.'))
+				problems.push(`message has no closing full stop: ${words}`);
+			if (mark === null || mark.height < 6 || mark.width < 6)
+				problems.push(
+					`status mark is a bare dash: ${mark?.width}×${mark?.height}`,
+				);
+			const status = (await row.locator('.tds-status').innerText()).trim();
+			if (status !== 'Needs you, install an engine')
+				problems.push(`status reads: ${status}`);
+			if (!(await row.innerText()).includes('None found'))
+				problems.push(`row reads: ${await row.innerText()}`);
+			assert.deepEqual(problems, []);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+const TWO_ENGINES = {
+	...ENGINE_DOWN,
+	detail: 'Choose a local engine',
+	candidates: ['docker', 'podman'].map((kind) => ({
+		kind,
+		address: `unix:///${kind}.sock`,
+		available: true,
+		reason: null,
+	})),
+};
+
+// @covers terminay-bots: An unavailable engine is explained once
+// @covers terminay-bots: The Engine row names what an unavailable engine needs
+test('several engines and no choice asks for one, in the card and the banner', async () => {
+	const ask =
+		'More than one container engine is running. Choose the one bots should use.';
+	const card = await open({ ...FLEET, view: 'engine', engine: TWO_ENGINES });
+	try {
+		const note = card.locator('[data-terminay-bots-engine-reason]');
+		await note.waitFor();
+		assert.equal((await note.innerText()).trim(), ask);
+		const row = card.locator('.tds-row', { hasText: 'Engine' }).first();
+		assert.match(
+			await row.innerText(),
+			/Needs you, choose an engine[\s\S]*None in use/,
+		);
+		assert.equal(
+			await card.getByRole('button', { name: 'Use this engine' }).count(),
+			2,
+		);
+	} finally {
+		await card.close();
+	}
+	const dashboard = await open({ ...FLEET, engine: TWO_ENGINES });
+	try {
+		const banner = dashboard.locator('[data-terminay-bots-engine-banner]');
+		await banner.waitFor();
+		const text = await banner.innerText();
+		assert.match(text, /No container engine is chosen/);
+		assert.ok(text.includes(ask), text);
+		assert.doesNotMatch(text, /not running|unavailable/);
+	} finally {
+		await dashboard.close();
+	}
+});
+
+// @covers bot-container-engine: The engine summary names the socket in use
+// @covers terminay-bots: The Engine row names what an unavailable engine needs
+test('a chosen engine that is not running keeps its name and socket and reads Stopped', async () => {
+	const address = 'unix:///run/user/1000/podman/podman.sock';
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		engine: {
+			...ENGINE_DOWN,
+			engine: 'podman',
+			pinned: { kind: 'podman', address },
+			detail: 'Start the selected container engine',
+		},
+	});
+	try {
+		const row = page.locator('.tds-row', { hasText: 'Engine' }).first();
+		await row.locator('.tds-dot[data-status="stopped"]').waitFor();
+		assert.match(await row.innerText(), /Stopped[\s\S]*Podman/);
+		assert.match(
+			await page.locator('[data-terminay-bots-engine-socket]').innerText(),
+			new RegExp(address),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: An unavailable engine is explained once
+test('an engine unavailable for no known reason still says so', async () => {
+	const page = await open({
+		...FLEET,
+		view: 'engine',
+		engine: { ...ENGINE_DOWN, reason: null },
+	});
+	try {
+		const note = page.locator('[data-terminay-bots-engine-reason="unknown"]');
+		await note.waitFor();
+		assert.equal(
+			(await note.innerText()).trim(),
+			'The container engine cannot be used. Check again.',
+		);
+		await page.locator('.tds-dot[data-status="failed"]').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+for (const [reason, text, mark] of [
+	['not-installed', /Install Docker or Podman/, 'needs-you'],
+	['not-running', /not running/, 'stopped'],
+	['permission-denied', /not allowed to use/, 'needs-you'],
+	['remote-engine', /another machine/, 'needs-you'],
+	['unsupported-engine-mode', /such as rootless Docker/, 'needs-you'],
+	['unsupported-platform', /not supported on this platform/, 'failed'],
+	['engine-changed', /connection changed/, 'needs-you'],
 ]) {
 	test(`the engine summary explains ${reason}`, async () => {
 		const page = await open({
@@ -667,7 +810,7 @@ for (const [reason, text] of [
 				engine: reason === 'unsupported-engine-mode' ? 'docker' : null,
 				available: false,
 				reason,
-				detail: '',
+				detail: 'A fragment from the server',
 				pinned: null,
 				candidates:
 					reason === 'unsupported-engine-mode'
@@ -696,6 +839,11 @@ for (const [reason, text] of [
 			);
 			await note.waitFor();
 			assert.match(await note.innerText(), text);
+			assert.doesNotMatch(await note.innerText(), /fragment/);
+			await page
+				.locator(`.tds-status .tds-dot[data-status="${mark}"]`)
+				.first()
+				.waitFor();
 			if (reason === 'unsupported-engine-mode') {
 				await page.getByRole('button', { name: 'Use this engine' }).click();
 				await page.waitForFunction(() =>

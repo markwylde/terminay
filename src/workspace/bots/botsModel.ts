@@ -10,6 +10,7 @@ import { formatAgo, type StatusName } from '@terminay/design-system';
 import type {
 	BotAgent,
 	BotAvatarStyle,
+	BotEngineReason,
 	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
@@ -903,6 +904,79 @@ export function engineProblem({
 	if (status.image.state === 'missing') return 'missing';
 	if (status.image.state === 'failed' && !status.build) return 'failed';
 	return undefined;
+}
+
+type UnavailableEngine = Pick<
+	BotEngineStatus,
+	'engine' | 'reason' | 'pinned' | 'candidates'
+>;
+
+/** What each reason means and what to do about it, in the user's words. */
+const ENGINE_REASON_TEXT: Readonly<Record<BotEngineReason, string>> = {
+	'not-installed':
+		'No container engine was found. Install Docker or Podman, then check again.',
+	'not-running':
+		'The container engine is installed but not running. Start it, then check again.',
+	'permission-denied':
+		'Terminay is not allowed to use the container engine. Give this account access to it, then check again.',
+	'remote-engine':
+		'The container engine is on another machine. Start Docker or Podman on the server, then check again.',
+	'unsupported-engine-mode':
+		'Bots cannot use this engine’s mode, such as rootless Docker. Use rootful Docker or Podman, then check again.',
+	'unsupported-platform': 'Bots are not supported on this platform.',
+	'engine-changed':
+		'The engine connection changed or its identity marker is missing. Choose Use this engine and confirm to recover.',
+};
+
+const ENGINE_REASON_STATUS: Readonly<
+	Record<BotEngineReason, Readonly<{ status: StatusName; detail?: string }>>
+> = {
+	'not-installed': { status: 'needs-you', detail: 'install an engine' },
+	'not-running': { status: 'stopped' },
+	'permission-denied': { status: 'needs-you', detail: 'allow access' },
+	'remote-engine': { status: 'needs-you', detail: 'use a local engine' },
+	'unsupported-engine-mode': {
+		status: 'needs-you',
+		detail: 'use a supported engine',
+	},
+	'unsupported-platform': { status: 'failed', detail: 'unsupported platform' },
+	'engine-changed': { status: 'needs-you', detail: 'confirm the engine' },
+};
+
+/**
+ * Whether several engines are up and the user has chosen none. The server
+ * reports this as `not-running`, since no engine is in use.
+ */
+export function engineChoiceNeeded({
+	reason,
+	pinned,
+	candidates,
+}: UnavailableEngine): boolean {
+	return (
+		reason === 'not-running' &&
+		pinned === null &&
+		candidates.filter((c) => c.available && c.address !== null).length > 1
+	);
+}
+
+/** Why an unavailable engine cannot be used, and what to do: the whole message. */
+export function engineReasonText(status: UnavailableEngine): string {
+	if (engineChoiceNeeded(status))
+		return 'More than one container engine is running. Choose the one bots should use.';
+	return status.reason === null
+		? 'The container engine cannot be used. Check again.'
+		: ENGINE_REASON_TEXT[status.reason];
+}
+
+/** The status word, and what is needed, for an unavailable engine. */
+export function engineStatus(
+	status: UnavailableEngine,
+): Readonly<{ status: StatusName; detail?: string }> {
+	if (engineChoiceNeeded(status))
+		return { status: 'needs-you', detail: 'choose an engine' };
+	return status.reason === null
+		? { status: 'failed' }
+		: ENGINE_REASON_STATUS[status.reason];
 }
 
 /** What an environment that needs the user says, and the actions it offers. */
