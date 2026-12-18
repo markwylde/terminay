@@ -110,11 +110,12 @@ export function EngineSummary({
 		}
 		if (answer.kind === 'used') closeNaming();
 	};
+	const chosen = status?.engine ?? status?.pinned?.kind;
 	const name =
 		status === undefined
 			? '—'
-			: status.engine
-				? ENGINE_NAMES[status.engine]
+			: chosen
+				? ENGINE_NAMES[chosen]
 				: status.reason === 'not-installed'
 					? 'None found'
 					: 'None in use';

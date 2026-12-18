@@ -1238,8 +1238,15 @@ test('a choice is asked for only when several engines can be chosen and none is'
 		status: 'needs-you',
 		detail: 'choose an engine',
 	});
+	// One that is up but not in use failed some other way: it is not stopped.
+	const one = downEngine('not-running', { candidates: two.slice(1) });
+	assert.equal(engineStatus(one).status, 'failed');
+	assert.doesNotMatch(engineReasonText(one), /not running|Start it/);
 	for (const other of [
-		downEngine('not-running', { candidates: two.slice(1) }),
+		one,
+		downEngine('not-running', {
+			candidates: two.map((c) => ({ ...c, available: false })),
+		}),
 		downEngine('not-running', {
 			candidates: runningEngines('unix:///a.sock', null),
 		}),
@@ -1250,4 +1257,14 @@ test('a choice is asked for only when several engines can be chosen and none is'
 		downEngine('remote-engine', { candidates: two }),
 	])
 		assert.equal(engineChoiceNeeded(other), false);
+});
+
+// @covers terminay-bots: The Engine row names what an unavailable engine needs
+test('a chosen engine whose socket is gone is stopped, not missing', () => {
+	const gone = downEngine('not-installed', {
+		engine: 'podman',
+		pinned: { kind: 'podman', address: 'unix:///run/podman/podman.sock' },
+	});
+	assert.deepEqual(engineStatus(gone), { status: 'stopped' });
+	assert.match(engineReasonText(gone), /not running\. Start it/);
 });

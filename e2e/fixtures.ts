@@ -535,6 +535,13 @@ export async function launchDesktopApp(options: {
 							HOME: tempDir,
 						}
 					: {}),
+				// No engine answers here, whatever the host running the suite has.
+				...(path.basename(testInfo.file) === 'bots-no-engine.spec.ts'
+					? {
+							DOCKER_HOST: `unix://${path.join(tempDir, 'no-engine.sock')}`,
+							DOCKER_CONTEXT: '',
+						}
+					: {}),
 				// The corrupted-data suite relaunches the app itself after a
 				// recovery choice, and reads the vault across launches.
 				...(path.basename(testInfo.file) === 'corrupt-state.spec.ts'

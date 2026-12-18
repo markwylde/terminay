@@ -2,8 +2,8 @@ import { expect, test } from './fixtures';
 import { prepareWindow, presentNativeRoute } from './support/app';
 
 /**
- * Settings › Bots where the server has no container engine. Only bots.spec.ts
- * is given the fake engine, and the suite's container has no real one.
+ * Settings › Bots where the server has no container engine. Its
+ * launch names a socket that does not exist, so no engine can be found.
  */
 
 // @covers terminay-bots: An unavailable engine is explained once

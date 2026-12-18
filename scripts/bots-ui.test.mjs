@@ -713,7 +713,7 @@ const TWO_ENGINES = {
 
 // @covers terminay-bots: An unavailable engine is explained once
 // @covers terminay-bots: The Engine row names what an unavailable engine needs
-test('several engines and no choice asks for one, in the card and the banner', async () => {
+test('several engines and no choice asks for one, in the card, a bot’s recovery and the banner', async () => {
 	const ask =
 		'More than one container engine is running. Choose the one bots should use.';
 	const card = await open({ ...FLEET, view: 'engine', engine: TWO_ENGINES });
@@ -733,6 +733,16 @@ test('several engines and no choice asks for one, in the card and the banner', a
 	} finally {
 		await card.close();
 	}
+	const tab = await open(TAB({ engine: TWO_ENGINES }));
+	try {
+		const note = tab.locator(
+			'[data-terminay-bot-recovery] [data-terminay-bots-engine-reason]',
+		);
+		await note.waitFor();
+		assert.equal((await note.innerText()).trim(), ask);
+	} finally {
+		await tab.close();
+	}
 	const dashboard = await open({ ...FLEET, engine: TWO_ENGINES });
 	try {
 		const banner = dashboard.locator('[data-terminay-bots-engine-banner]');
@@ -746,32 +756,32 @@ test('several engines and no choice asks for one, in the card and the banner', a
 	}
 });
 
-// @covers bot-container-engine: The engine summary names the socket in use
-// @covers terminay-bots: The Engine row names what an unavailable engine needs
-test('a chosen engine that is not running keeps its name and socket and reads Stopped', async () => {
-	const address = 'unix:///run/user/1000/podman/podman.sock';
-	const page = await open({
-		...FLEET,
-		view: 'engine',
-		engine: {
-			...ENGINE_DOWN,
-			engine: 'podman',
-			pinned: { kind: 'podman', address },
-			detail: 'Start the selected container engine',
-		},
+for (const reason of ['not-running', 'not-installed'])
+	// @covers bot-container-engine: The engine summary names the socket in use
+	// @covers terminay-bots: The Engine row names what an unavailable engine needs
+	test(`a chosen engine that stopped (${reason}) keeps its name and socket and reads Stopped`, async () => {
+		const address = 'unix:///run/user/1000/podman/podman.sock';
+		const page = await open({
+			...FLEET,
+			view: 'engine',
+			engine: {
+				...ENGINE_DOWN,
+				reason,
+				engine: 'podman',
+				pinned: { kind: 'podman', address },
+				detail: 'Start the selected container engine',
+			},
+		});
+		try {
+			const row = page.locator('.tds-row', { hasText: 'Engine' }).first();
+			await row.locator('.tds-dot[data-status="stopped"]').waitFor();
+			assert.match(await row.innerText(), /Stopped[\s\S]*Podman/);
+			const socket = page.locator('[data-terminay-bots-engine-socket]');
+			assert.ok((await socket.innerText()).includes(address));
+		} finally {
+			await page.close();
+		}
 	});
-	try {
-		const row = page.locator('.tds-row', { hasText: 'Engine' }).first();
-		await row.locator('.tds-dot[data-status="stopped"]').waitFor();
-		assert.match(await row.innerText(), /Stopped[\s\S]*Podman/);
-		assert.match(
-			await page.locator('[data-terminay-bots-engine-socket]').innerText(),
-			new RegExp(address),
-		);
-	} finally {
-		await page.close();
-	}
-});
 
 // @covers terminay-bots: An unavailable engine is explained once
 test('an engine unavailable for no known reason still says so', async () => {

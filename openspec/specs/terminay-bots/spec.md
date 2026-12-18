@@ -2823,19 +2823,23 @@ While a server's container engine is unavailable, Settings › Bots SHALL explai
 
 ### Requirement: The Engine row names what an unavailable engine needs
 
-While a server's container engine is unavailable, the Engine row SHALL show a product status word with its mark: Stopped when the engine is not running, Failed when the platform cannot run bots or no reason is known, and otherwise Needs you, with what to do. It SHALL NOT call the engine Offline. The row's value SHALL be the engine's name when one is chosen, "None found" when no engine was found, and "None in use" otherwise.
+While a server's container engine is unavailable, the Engine row SHALL show a product status word with its mark: Stopped when the engine is not running, Failed when the platform cannot run bots, a running engine could not be used or no reason is known, and otherwise Needs you, with what to do. It SHALL NOT call the engine Offline. The row's value SHALL be the engine's name when one is chosen, "None found" when no engine was found, and "None in use" otherwise.
 
 #### Scenario: No engine installed
 - **WHEN** a user opens Settings › Bots for a server with neither Docker nor Podman
 - **THEN** the Engine row says "Needs you, install an engine" and "None found"
 
 #### Scenario: Chosen engine not running
-- **WHEN** the server's chosen engine is Podman and it is not running
+- **WHEN** the server's chosen engine is Podman and it is not running, whether or not its socket still exists
 - **THEN** the Engine row says Stopped and Podman
 
 #### Scenario: Several engines and no choice
 - **WHEN** Docker and Podman are both running on the server and neither has been chosen
 - **THEN** the Engine row says "Needs you, choose an engine" and "None in use"
+
+#### Scenario: A running engine that fails
+- **WHEN** Docker is the only engine, is running, and refuses what Terminay needs before it is chosen
+- **THEN** the Engine row says Failed, and neither it nor the message says the engine is not running
 
 #### Scenario: Unsupported platform
 - **WHEN** the server's platform cannot run bots
