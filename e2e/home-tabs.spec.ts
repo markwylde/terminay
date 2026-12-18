@@ -150,6 +150,11 @@ test.describe('Home tabs', () => {
 		await front(mainWindow).locator('[data-terminay-automation-more]').click();
 		await mainWindow.getByRole('menuitem', { name: 'Duplicate' }).click();
 		await expect(drafts).toHaveCount(2);
+		// Every Duplicate is a draft of its own.
+		await saved.click();
+		await front(mainWindow).locator('[data-terminay-automation-more]').click();
+		await mainWindow.getByRole('menuitem', { name: 'Duplicate' }).click();
+		await expect(drafts).toHaveCount(3);
 		await drafts.filter({ hasText: 'Blank draft' }).click();
 		await expect(field(mainWindow, 'name')).toHaveValue('Blank draft');
 

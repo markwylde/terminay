@@ -170,10 +170,10 @@ async function expectTidyRow(page: Page, front?: string): Promise<RowState> {
 		.toBe(true)
 		.catch(() => undefined);
 	const state = await readRow(page);
-	expect(state.overflowX, 'the tab row cannot scroll').toBe('hidden');
 	expect(state.scrollbarHeight, 'the tab row draws no scrollbar').toBe(0);
 	expect(state.scrollLeft, 'the tab row is not scrolled').toBe(0);
 	expect(state.clipped, 'no tab is cut by the row edge').toEqual([]);
+	expect(state.overflowX, 'the tab row cannot scroll').toBe('hidden');
 	if (front !== undefined)
 		expect(state.shown, 'the tab in front is in the row').toContain(front);
 	expect(await menuCount(page), 'the menu counts the tabs left out').toBe(
