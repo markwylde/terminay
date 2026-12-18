@@ -303,3 +303,19 @@ test('only a connection known to be remote parks its terminals', () => {
 	assert.match(app, /shouldParkOffscreenTerminals\(\s*activeConnection\?\.hostContext,?\s*\)/)
 	assert.match(app, /parkOffscreenTerminals\s*\?\s*Object\.freeze\(\{ \.\.\.context, parkOffscreenTerminals \}\)/)
 })
+
+// @covers terminal-stream-congestion-and-recovery: A checkpoint replaces the display it restores into
+test('every checkpoint is restored into a blank emulator, and plain output is not', () => {
+	const checkpoint = sliceBetween(panel, "if (event.type === 'checkpoint') {", "} else if (event.type === 'checkpoint_resize') {")
+	assert.match(checkpoint, /renderedPositionRef\.current = null;\s*const restored = await restoreTerminalCheckpoint\(\s*terminal,\s*\{\s*bytes: event\.bytes,\s*cols: event\.checkpointDimensions\.cols,\s*rows: event\.checkpointDimensions\.rows,\s*\},/)
+	// A restore its attachment no longer owns stops before writing, and only a
+	// completed restore records the position it rendered.
+	assert.match(checkpoint, /\(\) =>\s*!dataReplayDisposed &&\s*panelAttachment === attachment &&\s*bindingFence\.isCurrent\(binding\)/)
+	assert.match(checkpoint, /if \(restored\) renderedPositionRef\.current = event\.position;/)
+	// Not gated on the attach path: a refused resume's fresh presentation and
+	// congestion recovery both receive checkpoints into a live emulator.
+	assert.doesNotMatch(checkpoint, /if \(recovery\)/)
+	assert.doesNotMatch(panel, /if \(recovery\) terminal\.clear\(\)/)
+	const output = sliceBetween(panel, "} else if (event.type === 'output') {", "} else if (event.type === 'exit') {")
+	assert.doesNotMatch(output, /restoreTerminalCheckpoint|terminal\.(clear|reset)\(/)
+})

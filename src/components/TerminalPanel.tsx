@@ -129,6 +129,7 @@ import {
 } from './terminalDropInteraction';
 import { degradedTerminalBanner } from './degradedTerminalBanner';
 import { endedTerminalNotice, replayEndedTerminal } from './endedTerminalReplay';
+import { restoreTerminalCheckpoint } from './terminalCheckpointRestore';
 import { holdsTerminalAttachment } from './terminalParking';
 import { selectedPathCandidate } from './terminalSelectedPath';
 import {
@@ -2153,11 +2154,6 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				});
 			});
 
-		const writeTerminalPresentation = (bytes: Uint8Array) =>
-			new Promise<void>((resolve) => {
-				terminal.write(bytes, resolve);
-			});
-
 		if (
 			useServerTerminal &&
 			panelClient !== undefined &&
@@ -2398,16 +2394,28 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 									if (event.type === 'checkpoint') {
 										// Checkpoint bytes are xterm restoration input rather than
-										// PTY output. SerializeAddon requires the geometry used to
-										// create the checkpoint, and neither that resize nor the
+										// PTY output. SerializeAddon requires a blank emulator at the
+										// geometry used to create the checkpoint, on every attach:
+										// this emulator may still show the screen it had before a
+										// recovery or a refused resume. Neither the resize nor the
 										// restoration bytes may be acknowledged to the server.
-										if (recovery) terminal.clear();
-										terminal.resize(
-											event.checkpointDimensions.cols,
-											event.checkpointDimensions.rows,
+										// The screen behind the rendered position is about to go.
+										// Until this checkpoint lands, there is no position to resume
+										// from: a panel parked mid-restore attaches fresh when shown.
+										renderedPositionRef.current = null;
+										const restored = await restoreTerminalCheckpoint(
+											terminal,
+											{
+												bytes: event.bytes,
+												cols: event.checkpointDimensions.cols,
+												rows: event.checkpointDimensions.rows,
+											},
+											() =>
+												!dataReplayDisposed &&
+												panelAttachment === attachment &&
+												bindingFence.isCurrent(binding),
 										);
-										await writeTerminalPresentation(event.bytes);
-										renderedPositionRef.current = event.position;
+										if (restored) renderedPositionRef.current = event.position;
 									} else if (event.type === 'checkpoint_resize') {
 										// A parser-safe checkpoint can have ordered resize
 										// transitions in its C→H raw tail. Apply them between the
