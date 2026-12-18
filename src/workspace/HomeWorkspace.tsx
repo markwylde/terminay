@@ -104,6 +104,7 @@ import {
 	homeTabSection,
 	parseHomeTabId,
 } from './homeTabs.ts';
+import { watchHomeTabRows } from './homeTabStripWatch.ts';
 import {
 	recallDefaultHomeTab,
 	recallHomeLayout,
@@ -681,6 +682,14 @@ export const HomeWorkspace = forwardRef<
 		useState<Readonly<{ id: string; title: string }>>();
 	const [notice, setNotice] = useState<string>();
 	const draftCounterRef = useRef(0);
+	/**
+	 * The draft New automation opened blank on each server. Pressed again, it
+	 * brings that tab forward; Duplicate and starting points always open their
+	 * own.
+	 */
+	const blankDraftIdsRef = useRef(new Map<string, string>());
+	const tabsRootRef = useRef<HTMLDivElement>(null);
+	const stopWatchingRowsRef = useRef<(() => void) | null>(null);
 	// Dockview disposing its panels on unmount or reload is not a person
 	// closing them, and must not empty what the device remembers.
 	const detachingRef = useRef(false);
@@ -755,20 +764,36 @@ export const HomeWorkspace = forwardRef<
 						options,
 					);
 					return;
-				case 'new':
+				case 'new': {
+					const blank = target.form === undefined;
+					const openDraft = blank
+						? blankDraftIdsRef.current.get(target.serverId)
+						: undefined;
+					const draftPanel =
+						openDraft === undefined
+							? undefined
+							: apiRef.current?.getPanel(openDraft);
+					if (draftPanel !== undefined) {
+						draftPanel.api.setActive();
+						return;
+					}
 					draftCounterRef.current += 1;
-					openDescriptor(
-						{
-							kind: 'automation-new',
-							serverId: target.serverId,
-							draftId: String(draftCounterRef.current),
-						},
-						{
-							...options,
-							...(target.form === undefined ? {} : { form: target.form }),
-						},
-					);
+					const descriptor: HomeTabDescriptor = {
+						kind: 'automation-new',
+						serverId: target.serverId,
+						draftId: String(draftCounterRef.current),
+					};
+					if (blank)
+						blankDraftIdsRef.current.set(
+							target.serverId,
+							homeTabId(descriptor),
+						);
+					openDescriptor(descriptor, {
+						...options,
+						...(target.form === undefined ? {} : { form: target.form }),
+					});
 					return;
+				}
 				case 'run':
 					openDescriptor(
 						{
@@ -912,6 +937,11 @@ export const HomeWorkspace = forwardRef<
 		(event: DockviewReadyEvent) => {
 			const api = event.api;
 			apiRef.current = api;
+			stopWatchingRowsRef.current?.();
+			stopWatchingRowsRef.current =
+				tabsRootRef.current === null
+					? null
+					: watchHomeTabRows(tabsRootRef.current, api);
 			const remembered = recallHomeLayout();
 			if (remembered !== undefined) {
 				try {
@@ -980,6 +1010,8 @@ export const HomeWorkspace = forwardRef<
 		window.addEventListener('pagehide', markDetaching);
 		return () => {
 			detachingRef.current = true;
+			stopWatchingRowsRef.current?.();
+			stopWatchingRowsRef.current = null;
 			window.removeEventListener('beforeunload', markDetaching);
 			window.removeEventListener('pagehide', markDetaching);
 		};
@@ -1102,6 +1134,7 @@ export const HomeWorkspace = forwardRef<
 							</Dark>
 						)}
 						<div
+							ref={tabsRootRef}
 							className={`home-tabs workspace dockview-theme-dark${isCompact ? ' workspace--compact-chrome' : ''}`}
 							data-terminay-home-tabs="true"
 						>
