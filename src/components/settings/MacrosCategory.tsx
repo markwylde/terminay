@@ -11,7 +11,7 @@ import '../macros/MacrosCategory.css'
 
 type LibraryProps = Parameters<typeof SharedMacroLibraryPane>[0]
 
-/** The library inside the list column: choosing a macro moves a narrow Settings to its detail. */
+/** The library: choosing a macro opens it in place of the list. */
 function MacroLibraryColumn({ onSelect, onCreate, ...props }: LibraryProps) {
   const { showDetail } = useSettingsShellNavigation()
   return (
@@ -29,7 +29,7 @@ function MacroLibraryColumn({ onSelect, onCreate, ...props }: LibraryProps) {
   )
 }
 
-/** New macro in the list header, which also moves a narrow Settings to the new macro. */
+/** New macro in the page header: the new macro opens in place of the list. */
 function NewMacroButton({ disabled, onCreate }: Readonly<{ disabled: boolean; onCreate: () => void }>) {
   const { showDetail } = useSettingsShellNavigation()
   return (
@@ -81,6 +81,7 @@ export function MacrosCategory({
     updateField,
   } = editor
   const confirm = useConfirm()
+  const { showList } = useSettingsShellNavigation()
   const [isNamingCategory, setIsNamingCategory] = useState(false)
   const titleInput = useRef<HTMLInputElement | null>(null)
 
@@ -98,14 +99,21 @@ export function MacrosCategory({
     titleInput.current?.select()
   }, [focusTitleFor, selectedMacroId])
 
+  const errors = (
+    <>
+      {loadError ? <Banner role="alert" title="Macros could not be loaded" detail={loadError.message} /> : null}
+      {errorText ? (
+        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
+      ) : null}
+    </>
+  )
+
   const canManageCategories = base.supportsCategories
   const selectedCategory = selectedMacro !== null && draft.categories.includes(selectedMacro.category) ? selectedMacro.category : ''
 
   const list = (
-    <SettingsListColumn
-      title="Macros"
-      action={<NewMacroButton disabled={!isReady} onCreate={() => editor.addMacro('')} />}
-    >
+    <SettingsListColumn title="Macros">
+      {errors}
       <MacroLibraryColumn
         embedded
         activeMacroId={selectedMacroId}
@@ -138,7 +146,7 @@ export function MacrosCategory({
     editor.assignNewCategory(value)
   }
 
-  const detailActions = (
+  const saveControls = (
     <>
       <span
         className={`settings-status macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`}
@@ -163,7 +171,11 @@ export function MacrosCategory({
   )
 
   // No question: the macro is only deleted on save, and Discard brings it back.
-  const deleteMacro = () => editor.deleteSelectedMacro()
+  // The deleted macro was open, so the list shows again.
+  const deleteMacro = () => {
+    editor.deleteSelectedMacro()
+    showList()
+  }
 
   const resetMacros = async () => {
     const yes = await confirm({
@@ -176,10 +188,7 @@ export function MacrosCategory({
 
   const detail = (
     <>
-      {loadError ? <Banner role="alert" title="Macros could not be loaded" detail={loadError.message} /> : null}
-      {errorText ? (
-        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
-      ) : null}
+      {errors}
 
       {selectedMacro === null ? (
         <Section title="Macros">
@@ -303,10 +312,31 @@ export function MacrosCategory({
     </>
   )
 
+  // Nothing to list, not even an empty category: one empty state is the whole
+  // section (rule 42). A filter that matches nothing keeps the list.
+  const empty =
+    isReady && draft.macros.length === 0 && draft.categories.length === 0 ? (
+      <>
+        {errors}
+        <Form card label="Macros">
+          <EmptyState text="No macros yet. Create one with New macro." />
+        </Form>
+      </>
+    ) : undefined
+
   return render({
     list,
+    // Reordering and categories change the list itself, so unsaved changes
+    // can be saved or discarded from it too.
+    listActions: (
+      <>
+        {isDirty ? saveControls : null}
+        <NewMacroButton disabled={!isReady} onCreate={() => editor.addMacro('')} />
+      </>
+    ),
+    ...(empty === undefined ? {} : { empty }),
     detail,
     detailTitle: selectedMacro?.title || 'Macros',
-    detailActions,
+    detailActions: saveControls,
   })
 }

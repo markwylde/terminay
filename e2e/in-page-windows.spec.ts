@@ -527,7 +527,8 @@ test('a window appears without animation when reduced motion is preferred', asyn
 	await expect(frame).toHaveCSS('animation-name', 'none');
 });
 
-test('First open: Settings opens centred at its default size with three aligned columns', async ({ page }) => {
+// @covers settings-shortcuts-and-desktop-integration: Settings collections open one level at a time
+test('First open: Settings opens centred at its default size, its collection one level at a time', async ({ page }) => {
 	await openHarness(page, { width: 1600, height: 1000 });
 	const frame = await openWindow(page, 'settings-columns');
 	const box = await boxOf(frame);
@@ -536,34 +537,37 @@ test('First open: Settings opens centred at its default size with three aligned 
 	expect(Math.abs(box.x - (1600 - box.width) / 2)).toBeLessThanOrEqual(1);
 	expect(Math.abs(box.y - (1000 - box.height) / 2)).toBeLessThanOrEqual(1);
 	const shell = frame.locator('.settings-shell');
-	await expect(shell).toHaveAttribute('data-settings-layout', 'columns');
+	await expect(shell).toHaveAttribute('data-settings-layout', 'page');
 	// The title bar says "Settings"; the content does not say it again.
 	await expect(frame.getByRole('heading', { name: 'Settings', exact: true })).toHaveCount(1);
 
-	// One header line across the sidebar and the page, and one across the
-	// list column and its detail under it.
-	for (const [band, count] of [['.tds-hd', 2], ['.settings-column-header', 2]] as const) {
-		const headers = shell.locator(band);
-		await expect(headers).toHaveCount(count);
-		const bands = await Promise.all((await headers.all()).map(boxOf));
-		expect(new Set(bands.map((each) => each.y)).size).toBe(1);
-		expect(new Set(bands.map((each) => each.height)).size).toBe(1);
-	}
+	// One header line across the sidebar and the page, and no header band of
+	// a list column or a detail under it.
+	const headers = shell.locator('.tds-hd');
+	await expect(headers).toHaveCount(2);
+	const bands = await Promise.all((await headers.all()).map(boxOf));
+	expect(new Set(bands.map((each) => each.y)).size).toBe(1);
+	expect(new Set(bands.map((each) => each.height)).size).toBe(1);
+	await expect(shell.locator('.settings-column-header')).toHaveCount(0);
 
-	// Choosing another item leaves every column where it was.
-	const columns = async () =>
-		Promise.all(
-			['.tds-panes[data-kind="sidebar"] > .tds-pane:first-child', '.settings-list-column', '.settings-right-pane'].map((selector) =>
-				boxOf(shell.locator(selector)),
-			),
-		);
-	const before = await columns();
-	expect(before[0].width).toBe(256);
-	expect(before[1].width).toBe(264);
+	// The list fills the page beside the sidebar: there is no third pane.
+	const sidebar = shell.locator('.tds-panes[data-kind="sidebar"] > .tds-pane:first-child');
+	const pane = shell.locator('.tds-panes[data-kind="sidebar"] > .tds-pane:last-child');
+	const sidebarBefore = await boxOf(sidebar);
+	expect(sidebarBefore.width).toBe(256);
+	const list = await boxOf(shell.locator('.settings-list-column'));
+	const page_ = await boxOf(pane);
+	expect(Math.abs(list.x - page_.x)).toBeLessThanOrEqual(1);
+	expect(Math.abs(list.width - page_.width)).toBeLessThanOrEqual(1);
+
+	// Choosing an item replaces the list, with a back link to it; the sidebar stays put.
 	await shell.getByRole('button', { name: /Update OS/ }).click();
 	await expect(shell.locator('.settings-detail-title')).toHaveText('Update OS');
+	await expect(shell.locator('.tds-back')).toHaveText('Macros');
+	await expect(shell.locator('.settings-list-column')).toHaveCount(0);
+	expect(await boxOf(sidebar)).toEqual(sidebarBefore);
+	await shell.locator('.tds-back').click();
 	await expect(shell.getByRole('button', { name: /Update OS/ })).toHaveAttribute('aria-current', 'true');
-	expect(await columns()).toEqual(before);
 });
 
 test('First open: on a smaller viewport Settings is clamped inside it', async ({ page }) => {

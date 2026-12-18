@@ -200,10 +200,7 @@ test("Home shows a workflow's pull request and checks, links to it, and follows 
 
 	await test.step('install the fake worktree-insight extension', async () => {
 		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
-		await settings
-			.locator('.settings-list-column .settings-list-item')
-			.filter({ has: settings.locator('.settings-list-item-label', { hasText: 'Install extension…' }) })
-			.click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-worktree-1.0.0.tgz',
 			mimeType: 'application/gzip',

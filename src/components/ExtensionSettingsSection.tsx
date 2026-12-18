@@ -5,13 +5,14 @@ import {
 	type TerminayClient,
 	TerminayGitClient,
 } from '@terminay/client-core';
-import { Banner } from '@terminay/design-system';
+import { Banner, Button } from '@terminay/design-system';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
 	type SettingsCategoryParts,
 	SettingsListColumn,
 	type SettingsListSection,
 	SettingsListSections,
+	useSettingsShellNavigation,
 } from '../shared/SharedSettingsRouteBody';
 import {
 	EXTENSIONS_INSTALL_ID,
@@ -201,11 +202,6 @@ export function ExtensionSettingsSection({
 		});
 		const sections: SettingsListSection[] = [
 			{
-				id: 'install',
-				label: '',
-				items: [{ id: EXTENSIONS_INSTALL_ID, label: 'Install extension…', status: 'From npm or a package file' }],
-			},
-			{
 				id: 'built-in',
 				label: 'Built-in',
 				items: extensions.filter((extension) => extension.official).map(toItem),
@@ -219,12 +215,14 @@ export function ExtensionSettingsSection({
 		];
 		const selected = extensions.find((extension) => extension.id === selectedId);
 		return collection.render({
+			listActions: <InstallExtensionButton onPress={() => collection.onSelect(EXTENSIONS_INSTALL_ID)} />,
 			list: (
 				<SettingsListColumn title="Extensions">
+					{errorBanner}
 					<SettingsListSections
 						label="Extensions"
 						sections={sections.filter((section) => section.items.length > 0 || section.emptyNote !== undefined)}
-						selectedId={selectedId}
+						selectedId={selectedId === EXTENSIONS_INSTALL_ID ? undefined : selectedId}
 						onSelect={collection.onSelect}
 					/>
 				</SettingsListColumn>
@@ -249,5 +247,20 @@ export function ExtensionSettingsSection({
 			{manager()}
 			{statusLines}
 		</section>
+	);
+}
+
+/** In the page header: the install page opens in place of the list. */
+function InstallExtensionButton({ onPress }: Readonly<{ onPress: () => void }>) {
+	const { showDetail } = useSettingsShellNavigation();
+	return (
+		<Button
+			onClick={() => {
+				onPress();
+				showDetail();
+			}}
+		>
+			Install extension…
+		</Button>
 	);
 }

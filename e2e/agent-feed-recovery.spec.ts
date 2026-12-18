@@ -132,13 +132,11 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 	});
 	const row = (harness: string) =>
 		settings.locator(`[data-harness-switch="${SOURCE_ID}/${harness}"]`);
+	// An open extension replaces the list; its back link returns to it.
+	const back = () => settings.locator('.settings-shell .tds-back').click();
 
 	await test.step('a source that cannot start reads as Reconnecting, not On', async () => {
-		await settings
-			.locator('.settings-list-column .settings-list-item', {
-				hasText: 'Install extension…',
-			})
-			.click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings
 			.locator('input[type="file"][accept*=".tgz"]')
 			.setInputFiles({
@@ -150,6 +148,9 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 				}),
 			});
 		await settings.getByRole('button', { name: /Install on/u }).click();
+		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
+		// The install page replaced the list: back to it, where the new extension is listed.
+		await back();
 		await expect(item).toContainText('Reconnecting', { timeout: 30_000 });
 		await item.click();
 		await expect(
@@ -170,7 +171,9 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 
 	await test.step('the host retries, and only the slow harness is named', async () => {
 		await set('pending');
+		await back();
 		await expect(item).toContainText('On', { timeout: 90_000 });
+		await item.click();
 		await expect(row('slow')).toContainText('Starting…');
 		await expect(row('steady')).not.toContainText('Starting…');
 		await expect(tabIndicator('unknown')).toBeVisible();

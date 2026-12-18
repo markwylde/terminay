@@ -265,13 +265,13 @@ test('runs customized app shortcuts from the keyboard', async ({ appHarness, mai
 test('opens Settings at Macros', async ({ appHarness, mainWindow }) => {
   const macrosWindow = await appHarness.openMacrosSettings(mainWindow)
 
-  await expect(
-    // The page's title and the list's own heading both say Macros.
-    macrosWindow.getByRole('region', { name: 'Macros', exact: true }).getByRole('heading', { name: 'Macros', exact: true }).first(),
-  ).toBeVisible()
+  // Macros opens on its list, named by the page's title, with New macro in the page header.
+  await expect(macrosWindow.locator('.settings-shell .tds-hd-title').filter({ hasText: /^Macros$/u })).toBeVisible()
+  await expect(macrosWindow.getByRole('region', { name: 'Macros', exact: true })).toBeVisible()
   await expect(macrosWindow.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
   await expect(macrosWindow.getByLabel('Filter macros')).toBeVisible()
-  await expect(macrosWindow.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  // Nothing is unsaved, so the list offers no Save.
+  await expect(macrosWindow.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
 })
 
 test('persists server-owned macro edits across child-window reopen', async ({ appHarness, mainWindow }) => {

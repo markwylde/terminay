@@ -124,11 +124,6 @@ function writeOctal(target: Buffer, offset: number, length: number, value: numbe
 	target.write(`${text} \0`, offset, length, 'ascii');
 }
 
-function listItem(page: Page, label: string) {
-	return page
-		.locator('.settings-list-column .settings-list-item')
-		.filter({ has: page.locator('.settings-list-item-label', { hasText: label }) });
-}
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
@@ -145,7 +140,7 @@ test('forge account filter: Home sections narrow to one account and remember it 
 
 	await test.step('install the fake two-account forge extension', async () => {
 		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
-		await listItem(settings, 'Install extension…').click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-forge-accounts-1.0.0.tgz',
 			mimeType: 'application/gzip',

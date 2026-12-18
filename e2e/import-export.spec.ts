@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
+import { settingsBackToList } from './support/settings';
 
 const SCREENSHOTS = path.resolve('test-results/import-export-screenshots');
 
@@ -111,6 +112,7 @@ const cell = (rowLocator: Locator, label: string) =>
 	rowLocator.locator(`[data-column="${label}"]`);
 
 async function createMacro(page: Page, title: string, text: string) {
+	await settingsBackToList(page, 'Macros');
 	await page.getByRole('button', { name: 'New macro', exact: true }).click();
 	await page.getByLabel('Macro name').fill(title);
 	await page.getByLabel('Text to type').first().fill(text);

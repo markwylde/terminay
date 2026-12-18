@@ -95,11 +95,18 @@ export function WorkflowsCategory({
     setIsNamingCategory(false)
   }
 
+  const errors = (
+    <>
+      {loadError ? <Banner role="alert" title="Workflows could not be loaded" detail={loadError.message} /> : null}
+      {errorText ? (
+        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
+      ) : null}
+    </>
+  )
+
   const list = (
-    <SettingsListColumn
-      title="Workflows"
-      action={<NewWorkflowButton disabled={!isReady} onCreate={() => editor.addTemplate('')} />}
-    >
+    <SettingsListColumn title="Workflows">
+      {errors}
       {unavailable === undefined ? (
         <WorkflowLibraryColumn
           embedded
@@ -124,7 +131,7 @@ export function WorkflowsCategory({
     </SettingsListColumn>
   )
 
-  const detailActions =
+  const saveControls =
     unavailable === undefined ? (
       <>
         <span
@@ -161,10 +168,7 @@ export function WorkflowsCategory({
       />
     ) : (
       <>
-        {loadError ? <Banner role="alert" title="Workflows could not be loaded" detail={loadError.message} /> : null}
-        {errorText ? (
-          <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
-        ) : null}
+        {errors}
         {selected === null ? (
           <Section title="Workflows">
             <Form card label="Workflows">
@@ -191,11 +195,38 @@ export function WorkflowsCategory({
       </>
     )
 
+  // Nothing to list: one empty state is the whole section (rule 42). A server
+  // that cannot show its workflows says so instead, as a page.
+  const empty =
+    unavailable === undefined && isReady && draft.templates.length === 0 && draft.categories.length === 0 ? (
+      <>
+        {errors}
+        <Form card label="Workflows">
+          <EmptyState text="No workflows yet. Create one with New workflow, then launch it on a terminal from the Command bar." />
+        </Form>
+      </>
+    ) : unavailable !== undefined ? (
+      detail
+    ) : undefined
+
   return render({
     list,
+    ...(unavailable === undefined
+      ? {
+          // Reordering and categories change the list itself, so unsaved
+          // changes can be saved or discarded from it too.
+          listActions: (
+            <>
+              {isDirty ? saveControls : null}
+              <NewWorkflowButton disabled={!isReady} onCreate={() => editor.addTemplate('')} />
+            </>
+          ),
+        }
+      : {}),
+    ...(empty === undefined ? {} : { empty }),
     detail,
     detailTitle: selected?.name || 'Workflows',
-    ...(detailActions === undefined ? {} : { detailActions }),
+    ...(saveControls === undefined ? {} : { detailActions: saveControls }),
   })
 }
 
@@ -223,7 +254,12 @@ function TemplateDetail({
   }
   // Asked without the hook, so the editor also draws where no provider is mounted.
   // No question: the workflow is only deleted on save, and Discard brings it back.
-  const deleteTemplate = () => editor.deleteSelected()
+  // The deleted workflow was open, so the list shows again.
+  const { showList } = useSettingsShellNavigation()
+  const deleteTemplate = () => {
+    editor.deleteSelected()
+    showList()
+  }
 
   return (
     <>
