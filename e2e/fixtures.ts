@@ -93,6 +93,40 @@ export const HELD_SERVER_CLOCK = '@held-server-clock';
 const FAILURE_DIAGNOSTIC_EVENTS = 200;
 const FAILURE_DIAGNOSTIC_LINE = 600;
 const FAILURE_TERMINAL_ROWS = 15;
+const FAILURE_PROBE_TIMEOUT_MS = 2_000;
+
+/** A renderer probe's answer, or why there was none within the probe time. */
+async function withinProbeTime<T>(
+	probe: Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false; reason: string }> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const silent = new Promise<{ ok: false; reason: string }>((resolve) => {
+		timer = setTimeout(
+			() =>
+				resolve({
+					ok: false,
+					reason: `no answer within ${FAILURE_PROBE_TIMEOUT_MS}ms (renderer blocked?)`,
+				}),
+			FAILURE_PROBE_TIMEOUT_MS,
+		);
+	});
+	try {
+		return await Promise.race([
+			probe.then(
+				(value) => ({ ok: true as const, value }),
+				(error: unknown) => ({
+					ok: false as const,
+					reason: (error instanceof Error ? error.message : String(error))
+						.split('\n')[0]
+						.slice(0, 200),
+				}),
+			),
+			silent,
+		]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
 
 /**
  * Say what the application recorded when a test fails. A timed-out locator
@@ -141,6 +175,21 @@ async function printFailureDiagnostics(
 	}
 	for (const page of electronApp.windows()) {
 		if (page.isClosed()) continue;
+		// A renderer whose script is blocked never answers an evaluate, which
+		// has no timeout of its own: one such probe used to swallow every line
+		// here (run 33819). Ask first, bounded, and say so when it is silent.
+		const windowState = await withinProbeTime(
+			page.evaluate(() => ({
+				url: location.href,
+				readyState: document.readyState,
+				text: (document.body?.textContent ?? '').replace(/\s+/gu, ' ').trim().slice(0, 200),
+			})),
+		);
+		if (!windowState.ok) {
+			lines.push(`window ${page.url()} did not answer: ${windowState.reason}`);
+			continue;
+		}
+		lines.push(`window: ${JSON.stringify(windowState.value)}`);
 		const banners = await page
 			.locator('.error-banner__message')
 			.allTextContents()
@@ -149,22 +198,24 @@ async function printFailureDiagnostics(
 		// Lifecycle metadata pinpoints where a congested stream stopped without
 		// collecting terminal bytes. Read every renderer frame before teardown.
 		for (const frame of page.frames()) {
-			const stream = await frame.evaluate(() => {
+			const stream = await withinProbeTime(frame.evaluate(() => {
 				const diagnostics = (globalThis as typeof globalThis & {
 					__terminayStream?: { snapshot(): unknown };
 				}).__terminayStream;
 				return diagnostics?.snapshot() ?? null;
-			}).catch(() => null);
-			if (stream !== null) lines.push(`terminal stream: ${JSON.stringify(stream)}`);
-			const input = await page.evaluate(() => {
+			}));
+			if (stream.ok && stream.value !== null)
+				lines.push(`terminal stream: ${JSON.stringify(stream.value)}`);
+			const input = await withinProbeTime(page.evaluate(() => {
 				const queues = (window as Window & {
 					__terminayInputQueues?: Record<string, () => unknown>;
 				}).__terminayInputQueues;
 				return queues === undefined
 					? null
 					: Object.fromEntries(Object.entries(queues).map(([id, read]) => [id, read()]));
-			}).catch(() => null);
-			if (input !== null) lines.push(`terminal input: ${JSON.stringify(input)}`);
+			}));
+			if (input.ok && input.value !== null)
+				lines.push(`terminal input: ${JSON.stringify(input.value)}`);
 		}
 		// What the terminal on screen last showed: whether a typed command ran.
 		const rows = await page
@@ -198,16 +249,22 @@ async function printFailureDiagnostics(
 			.catch(() => null);
 		if (workspace !== null)
 			lines.push(`workspace: ${JSON.stringify(workspace)}`);
-		const focused = await page
-			.evaluate(() => {
+		const focused = await withinProbeTime(
+			page.evaluate(() => {
 				const element = document.activeElement;
-				return element === null
-					? 'nothing'
-					: `${element.tagName.toLowerCase()}.${element.className}`;
-			})
-			.catch(() => 'unknown');
+				return {
+					element:
+						element === null
+							? 'nothing'
+							: `${element.tagName.toLowerCase()}.${element.className}`,
+					window: document.hasFocus(),
+				};
+			}),
+		);
 		lines.push(
-			`focus: ${focused}; window focused: ${await page.evaluate(() => document.hasFocus()).catch(() => 'unknown')}`,
+			focused.ok
+				? `focus: ${focused.value.element}; window focused: ${focused.value.window}`
+				: `focus: unknown (${focused.reason})`,
 		);
 	}
 	const directory = path.join(userDataDir, 'logs');
@@ -237,10 +294,15 @@ async function printFailureDiagnostics(
 					)
 				)
 					continue;
+				// The startup milestones say where a window that never left
+				// "Connecting" stopped: the server, the window, or its renderer.
 				if (
 					event.severity !== 'warning' &&
 					event.severity !== 'error' &&
-					!/git|folder|worktree|watch/u.test(event.event ?? '')
+					!/git|folder|worktree|watch/u.test(event.event ?? '') &&
+					!/^(?:main\.(?:ready|window\.)|local-server\.(?:starting|ready|failed|connection\.|stopping|stopped)|renderer\.(?!console))/u.test(
+						event.event ?? '',
+					)
 				)
 					continue;
 				events.push(
