@@ -40,21 +40,31 @@ function treeNames(page: Page): Locator {
 	return foldersColumn(page).locator('[role="tree"] .folders-tree__name');
 }
 
-/** Rename the selected folder's newest terminal from its row. */
-async function renameLastTerminal(
+function terminalNames(page: Page, folder: string): Locator {
+	return folderGroup(page, folder).locator(
+		'.folders-tree__row--terminal .folders-tree__name',
+	);
+}
+
+/**
+ * Rename a folder's `index`th terminal from its row, once the folder lists
+ * `count` terminals: a new terminal is active before its row is drawn.
+ */
+async function renameTerminal(
 	page: Page,
 	folder: string,
+	{ index, count }: { index: number; count: number },
 	title: string,
 ): Promise<void> {
-	const row = folderGroup(page, folder)
-		.locator('.folders-tree__row--terminal')
-		.last();
+	const rows = folderGroup(page, folder).locator('.folders-tree__row--terminal');
+	await expect(rows).toHaveCount(count);
+	const row = rows.nth(index);
 	await row.locator('.folders-tree__name').dblclick();
 	const input = row.locator('.folders-tree__rename');
 	await expect(input).toBeFocused();
 	await input.fill(title);
 	await input.press('Enter');
-	await expect(row.locator('.folders-tree__name')).toHaveText(title);
+	await expect(terminalNames(page, folder).nth(index)).toHaveText(title);
 }
 
 /**
@@ -62,22 +72,17 @@ async function renameLastTerminal(
  * `api tests`. Leaves General selected.
  */
 async function seedTabs(page: Page): Promise<void> {
-	await expect(
-		folderGroup(page, 'General').locator('.folders-tree__row--terminal'),
-	).toHaveCount(1);
-	await renameLastTerminal(page, 'General', 'api server');
+	await renameTerminal(page, 'General', { index: 0, count: 1 }, 'api server');
 	await createTerminal(page);
-	await renameLastTerminal(page, 'General', 'web');
+	await renameTerminal(page, 'General', { index: 1, count: 2 }, 'web');
+	await expect(terminalNames(page, 'General')).toHaveText(['api server', 'web']);
 
 	await createPlainFolder(page, 'Servers');
 	await selectFolder(page, 'Servers');
 	await folderGroup(page, 'Servers')
 		.getByRole('button', { name: 'New terminal in Servers', exact: true })
 		.click();
-	await expect(
-		folderGroup(page, 'Servers').locator('.folders-tree__row--terminal'),
-	).toHaveCount(1);
-	await renameLastTerminal(page, 'Servers', 'api tests');
+	await renameTerminal(page, 'Servers', { index: 0, count: 1 }, 'api tests');
 	await selectFolder(page, 'General');
 }
 
