@@ -17,5 +17,5 @@
 ## 4. Checks
 
 - [x] 4.1 Typecheck, lint, `npm run check:ui`, `node scripts/spec-coverage.mjs`, `openspec validate --all`. Verified by each exiting 0; the new tests name their requirements in a plain comment until the archive pull request turns them into `@covers` lines.
-- [ ] 4.2 Screenshots: the open menu at 1280 and 390 wide (dark, as the workspace is on a light or dark system), and Settings › Shell light and dark. Verified by attaching them to the pull request.
+- [x] 4.2 Screenshots: the open menu at 1280 and 390 wide (dark, as the workspace is on a light or dark system), and Settings › Shell light and dark. Verified by attaching them to the pull request.
 - [ ] 4.3 CI is green. Verified by `~/work/terminay-bin/pr-wait-ci.sh` reading back every Gitea status as `success` or `skipped`.
