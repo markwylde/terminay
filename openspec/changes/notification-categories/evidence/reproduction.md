@@ -33,3 +33,5 @@ No row on any surface was drawn by a shared component or carried a category icon
 ## After the change
 
 `npm run test:e2e -- e2e/notification-rows.spec.ts e2e/design-system.spec.ts e2e/compact-notifications.spec.ts` in Docker: exit 0. The same four tests pass. Every row is 52px with a mouse on all three surfaces, and 60px for touch on the phone sheet.
+
+After the review fixes, and merged with main, the notification tests of those three specs and of the bots, server-upgrade, terminal-signals and terminal specs ran in Docker: 51 passed, exit 0.

@@ -18,7 +18,7 @@
 
 - [x] 4.1 Add `NotificationRow`, with its kitchen sink entry showing every category. Verified by `e2e/design-system.spec.ts`, including the edge check, tagged `design-system: Notification categories`.
 - [x] 4.2 Draw the header list, phone sheet and Home widget with it, and delete the old row styles. Verified by `e2e/notification-rows.spec.ts` passing, with every category in its fixture.
-- [ ] 4.3 Add **More** with **Show all text**, **Show less** and the saved-file actions. Verified by E2E on the header list, phone sheet and Home widget, including that Escape closes only the menu.
+- [x] 4.3 Add **More** with **Show all text**, **Show less** and the saved-file actions. Verified by E2E on the header list, phone sheet and Home widget, including that Escape closes only the menu.
 - [x] 4.4 Move existing tests to the new row: bots, server-upgrade, terminal, terminal-signals and compact-notifications E2E specs, `notifications-control.test.mjs` and `server-upgrade-ui.test.mjs`. Verified by them passing.
 
 ## 5. Document
@@ -28,5 +28,5 @@
 ## 6. Check
 
 - [x] 6.1 Sync the deltas to `openspec/specs/`. Verified by `node scripts/spec-coverage.mjs` and `openspec validate --all`.
-- [ ] 6.2 Lint, typecheck, unit tests and `npm run check:ui` pass.
-- [ ] 6.3 Screenshots of each category at 1280 and 390 wide, light and dark, before and after. Verified by looking at them in the pull request.
+- [x] 6.2 Lint, typecheck, unit tests and `npm run check:ui` pass.
+- [x] 6.3 Screenshots of each category at 1280 and 390 wide, light and dark, before and after. Verified by looking at them in the pull request.
