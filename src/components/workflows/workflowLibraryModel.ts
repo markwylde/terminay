@@ -1,7 +1,7 @@
 /**
  * The workflow template library as Settings edits it, as pure functions. The
- * server owns templates (ADR-0097); this is only the pending change set and
- * the checks the editor shows before a save would be refused.
+ * server owns templates (ADR-0097); this is only the copy being edited and
+ * the checks that keep one the server would refuse from being sent.
  */
 
 import {
@@ -166,7 +166,7 @@ export function templateInput(template: DraftTemplate): WorkflowTemplateInput {
 	};
 }
 
-/** A template's comparable content, to tell whether it has unsaved changes. */
+/** A template's comparable content, to tell whether it needs a save. */
 export function templateFingerprint(template: DraftTemplate): string {
 	return JSON.stringify(templateInput(template));
 }
@@ -214,6 +214,15 @@ export function serializedSize(template: DraftTemplate): number {
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
 const chars = (value: string) => [...value].length;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the server refuses them
+const LINE_CONTROL = /[\u0000-\u001f\u007f]/u;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the server allows only tabs and newlines in prompts
+const PROMPT_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
+
+/** Text the server keeps on one line: a line break typed or pasted becomes a space. */
+export function oneLine(value: string): string {
+	return value.replace(/[\r\n\t]+/gu, ' ');
+}
 
 /** Why the server would refuse this template; empty when it would not. */
 export function templateProblems(template: DraftTemplate): string[] {
@@ -223,6 +232,11 @@ export function templateProblems(template: DraftTemplate): string[] {
 	if (template.name.trim() === '') problems.push('A workflow needs a name.');
 	else if (chars(template.name) > limits.maxNameChars)
 		problems.push(`“${name}”: the name is longer than ${limits.maxNameChars} characters.`);
+	if (LINE_CONTROL.test(template.name.trim())) problems.push(`“${name}”: the name must be one line of text.`);
+	if (LINE_CONTROL.test(template.description.trim()))
+		problems.push(`“${name}”: the description must be one line of text.`);
+	if (PROMPT_CONTROL.test(template.openingPrompt))
+		problems.push(`“${name}”: the opening prompt contains a control character.`);
 	if (chars(template.description) > limits.maxDescriptionChars)
 		problems.push(`“${name}”: the description is longer than ${limits.maxDescriptionChars} characters.`);
 	if (bytes(template.openingPrompt) > limits.maxPromptBytes)
@@ -234,6 +248,10 @@ export function templateProblems(template: DraftTemplate): string[] {
 		if (step.title.trim() === '') problems.push(`“${name}”: step ${index + 1} needs a title.`);
 		else if (chars(step.title) > limits.maxTitleChars)
 			problems.push(`“${name}”: step ${index + 1}’s title is longer than ${limits.maxTitleChars} characters.`);
+		if (LINE_CONTROL.test(step.title.trim()))
+			problems.push(`“${name}”: step ${index + 1}’s title must be one line of text.`);
+		if (PROMPT_CONTROL.test(step.prompt))
+			problems.push(`“${name}”: step ${index + 1}’s prompt contains a control character.`);
 		if (bytes(step.prompt) > limits.maxPromptBytes)
 			problems.push(`“${name}”: step ${index + 1}’s prompt is larger than 8 KiB.`);
 	});
@@ -259,11 +277,17 @@ export function launchPreview(openingPrompt: string): string {
 	return typedWorkflowGoal(openingPrompt, WORKFLOW_LAUNCH_INSTRUCTION);
 }
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Whether a save was refused because the templates changed on the server. */
+export function isStaleSave(error: unknown): boolean {
+	return (
+		workflowErrorDetails(error)?.reason === 'stale_revision' ||
+		workflowErrorCode(error) === 'conflict' ||
+		/stale/i.test(messageOf(error))
+	);
+}
+
 export function describeSaveError(error: unknown): string {
-	const code = workflowErrorCode(error);
-	const reason = workflowErrorDetails(error)?.reason;
-	const message = error instanceof Error ? error.message : String(error);
-	if (reason === 'stale_revision' || code === 'conflict' || /stale/i.test(message))
-		return 'These workflows changed on the server after you started editing. Discard your changes to load the current ones.';
-	return message;
+	return isStaleSave(error) ? 'These workflows keep changing on the server.' : messageOf(error);
 }

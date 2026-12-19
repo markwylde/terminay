@@ -1,11 +1,12 @@
-import { Banner, Button, Choice, EmptyState, Field, Form, Row, Section, useConfirm } from '@terminay/design-system'
+import { Button, Choice, EmptyState, Field, Form, Row, Section, useConfirm } from '@terminay/design-system'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
-import { type SettingsCategoryParts, SettingsDiscardButton, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
+import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
 import { MacroInputsTable } from '../macros/MacroInputsTable'
 import { MacroPreview } from '../macros/MacroPreview'
 import { MacroScriptEditor } from '../macros/MacroScriptEditor'
 import type { MacroEditor } from '../macros/useMacroEditor'
+import { LibraryErrors } from './LibraryErrors'
 import { NewCategoryField } from './NewCategoryField'
 import '../macros/MacrosCategory.css'
 
@@ -51,22 +52,17 @@ const NEW_CATEGORY = '\u0000new'
  * The Macros category of Settings: the library as its list, and the opened
  * macro's script, inputs and preview in its place.
  *
- * The pending change set lives in the editor the caller owns, so this view can
- * come and go with the category without losing edits.
+ * The library lives in the editor the caller owns, so this view can come and go
+ * with the category without losing an edit that could not be saved.
  */
 export function MacrosCategory({
   editor,
   render,
 }: Readonly<{ editor: MacroEditor; render: (parts: SettingsCategoryParts) => ReactNode }>) {
   const {
-    base,
     draft,
     loadError,
     isReady,
-    isSaving,
-    isDirty,
-    errorText,
-    saveState,
     unsavedMacroIds,
     filter,
     setFilter,
@@ -98,16 +94,9 @@ export function MacrosCategory({
     titleInput.current?.select()
   }, [focusTitleFor, selectedMacroId])
 
-  const errors = (
-    <>
-      {loadError ? <Banner role="alert" title="Macros could not be loaded" detail={loadError.message} /> : null}
-      {errorText ? (
-        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
-      ) : null}
-    </>
-  )
+  const errors = <LibraryErrors noun="Macros" loadError={loadError} problems={editor.problems} refusal={editor.refusal} onRetry={editor.store?.retry} />
 
-  const canManageCategories = base.supportsCategories
+  const canManageCategories = editor.supportsCategories
   const selectedCategory = selectedMacro !== null && draft.categories.includes(selectedMacro.category) ? selectedMacro.category : ''
 
   const list = (
@@ -145,39 +134,18 @@ export function MacrosCategory({
     editor.assignNewCategory(value)
   }
 
-  const saveControls = (
-    <>
-      <span
-        className={`settings-status macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
-        {saveState}
-      </span>
-      <Button
-        kind="primary"
-        off={!isDirty}
-        busy={isSaving}
-        onClick={() => void editor.save()}
-        aria-keyshortcuts="Meta+S Control+S"
-      >
-        Save
-      </Button>
-      <SettingsDiscardButton
-        off={!isDirty || isSaving}
-        onDiscard={editor.discard}
-        openItemGoes={selectedMacro !== null && !editor.isSaved(selectedMacro.id)}
-      />
-    </>
-  )
-
-  // No question: the macro is only deleted on save, and Discard brings it back.
-  const deleteMacro = () => editor.deleteSelectedMacro()
+  // The server cannot bring a deleted macro back, so it asks (rule 31).
+  const confirmDelete = (title: string) =>
+    confirm({
+      title: `Delete ${title || 'this macro'}?`,
+      body: 'The macro, its text and its inputs are deleted from this server. This cannot be undone.',
+      verb: 'Delete',
+    })
 
   const resetMacros = async () => {
     const yes = await confirm({
       title: 'Reset all macros?',
-      body: 'Every macro and category on this server is replaced with the starter set, including changes you have not saved. This cannot be undone.',
+      body: 'Every macro and category on this server is replaced with the starter set. This cannot be undone.',
       verb: 'Reset',
     })
     if (yes) void editor.reset()
@@ -211,14 +179,14 @@ export function MacrosCategory({
             }}
                 value={selectedMacro.title}
                 placeholder="Macro name"
-                onChange={(title) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, title }))}
+                onChange={(title) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, title }), 'idle')}
               />
               <Field
                 label="Description"
                 rows={2}
                 value={selectedMacro.description}
                 placeholder="Describe what this macro does…"
-                onChange={(description) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, description }))}
+                onChange={(description) => updateMacro(selectedMacro.id, (macro) => ({ ...macro, description }), 'idle')}
               />
               {!canManageCategories ? null : isNamingCategory ? (
                 <NewCategoryField onCommit={commitCategory} onCancel={() => setIsNamingCategory(false)} />
@@ -236,7 +204,7 @@ export function MacrosCategory({
                       setIsNamingCategory(true)
                       return
                     }
-                    updateMacro(selectedMacro.id, (macro) => ({ ...macro, category: value }))
+                    updateMacro(selectedMacro.id, (macro) => ({ ...macro, category: value }), 'now')
                   }}
                 />
               )}
@@ -262,7 +230,7 @@ export function MacrosCategory({
             unusedNames={unusedNames}
             onUpdate={updateField}
             onRemove={(fieldId) =>
-              updateMacro(selectedMacro.id, (macro) => ({ ...macro, fields: macro.fields.filter((field) => field.id !== fieldId) }))
+              updateMacro(selectedMacro.id, (macro) => ({ ...macro, fields: macro.fields.filter((field) => field.id !== fieldId) }), 'now')
             }
           />
 
@@ -284,10 +252,10 @@ export function MacrosCategory({
               />
               <Row
                 title="Delete this macro"
-                detail="It is deleted when you save. Until then, Discard brings it back."
+                detail="Deletes it from this server."
                 wrap
                 action={
-                  <DeleteAndShowList onDelete={deleteMacro} />
+                  <DeleteAndShowList confirm={() => confirmDelete(selectedMacro.title)} onDelete={editor.deleteSelectedMacro} />
                 }
               />
               <Row
@@ -321,18 +289,10 @@ export function MacrosCategory({
 
   return render({
     list,
-    // Reordering and categories change the list itself, so unsaved changes
-    // can be saved or discarded from it too.
-    listActions: (
-      <>
-        {isDirty ? saveControls : null}
-        <NewMacroButton disabled={!isReady} onCreate={() => editor.addMacro('')} />
-      </>
-    ),
+    listActions: <NewMacroButton disabled={!isReady} onCreate={() => editor.addMacro('')} />,
     ...(empty === undefined ? {} : { empty }),
     detail,
     detailTitle: selectedMacro?.title || 'Macros',
-    detailActions: saveControls,
     ...(isReady ? { itemOpen: selectedMacro !== null } : {}),
   })
 }
@@ -341,17 +301,18 @@ export function MacrosCategory({
  * Deletes the open macro. It was the item shown, so the list shows again.
  * Drawn inside the item, where the Settings shell's navigation is provided.
  */
-function DeleteAndShowList({ onDelete }: Readonly<{ onDelete: () => void }>) {
+function DeleteAndShowList({ confirm, onDelete }: Readonly<{ confirm: () => Promise<boolean>; onDelete: () => void }>) {
   const { showList } = useSettingsShellNavigation()
   return (
     <Button
       kind="danger"
-      onClick={() => {
+      onClick={async () => {
+        if (!(await confirm())) return
         onDelete()
         showList()
       }}
     >
-      Delete
+      Delete…
     </Button>
   )
 }

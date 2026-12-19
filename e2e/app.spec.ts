@@ -1,7 +1,7 @@
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 import { presentNativeRoute, sendAppCommand as sendCanonicalAppCommand } from './support/app'
-import { recordShortcut, settingsSearch, settingsSidebar, shortcutMenu, shortcutRow } from './support/settings'
+import { recordShortcut, settingsSearch, settingsSidebar, shortcutMenu, shortcutRow, settingsSaveNow } from './support/settings'
 
 async function sendAppCommand(page: Page, command: string): Promise<void> {
   await sendCanonicalAppCommand(page, command as import('../src/types/terminay').AppCommand)
@@ -270,7 +270,7 @@ test('opens Settings at Macros', async ({ appHarness, mainWindow }) => {
   await expect(macrosWindow.getByRole('region', { name: 'Macros', exact: true })).toBeVisible()
   await expect(macrosWindow.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
   await expect(macrosWindow.getByLabel('Filter macros')).toBeVisible()
-  // Nothing is unsaved, so the list offers no Save.
+  // Macros save as they change: there is no Save.
   await expect(macrosWindow.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0)
 })
 
@@ -280,8 +280,7 @@ test('persists server-owned macro edits across child-window reopen', async ({ ap
   const firstWindow = await openMacros()
   await firstWindow.getByRole('button', { name: 'New macro', exact: true }).click()
   await firstWindow.getByLabel('Macro name').fill(title)
-  await firstWindow.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(firstWindow.locator('.macro-save-state')).toHaveText('Saved')
+  await settingsSaveNow(firstWindow)
   await firstWindow.close()
 
   const reopenedWindow = await openMacros()

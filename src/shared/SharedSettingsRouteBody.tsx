@@ -1,6 +1,5 @@
 import {
   Banner,
-  Button,
   MenuButton,
   type Place,
   Row,
@@ -429,29 +428,6 @@ export function SharedSettingsRouteBody({
       </div>
       {modal}
     </SettingsShellContext.Provider>
-  )
-}
-
-/**
- * Discard for a collection's unsaved changes. An open item that was never
- * saved goes away with them, so the list shows again.
- */
-export function SettingsDiscardButton({
-  off,
-  onDiscard,
-  openItemGoes,
-}: Readonly<{ off: boolean; onDiscard: () => void; openItemGoes: boolean }>) {
-  const { showList } = useSettingsShellNavigation()
-  return (
-    <Button
-      off={off}
-      onClick={() => {
-        onDiscard()
-        if (openItemGoes) showList()
-      }}
-    >
-      Discard
-    </Button>
   )
 }
 

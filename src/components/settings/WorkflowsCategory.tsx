@@ -1,16 +1,18 @@
 import { WORKFLOW_CLIENT_LIMITS, WORKFLOW_ICON_NAMES, type WorkflowIconName } from '@terminay/client-core'
-import { Banner, Button, Choice, EmptyState, Field, Form, type Option, Row, Section } from '@terminay/design-system'
+import { Banner, Button, Choice, EmptyState, Field, Form, type Option, Row, Section, useConfirm } from '@terminay/design-system'
 import { FileText, GripVertical, X } from 'lucide-react'
-import { type DragEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type DragEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SharedMacroLibraryPane } from '../../shared/SharedMacroLibraryPane'
-import { type SettingsCategoryParts, SettingsDiscardButton, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
+import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigation } from '../../shared/SharedSettingsRouteBody'
 import { analyzeStages, unimpliedDependencies } from '../../workspace/workflows/workflowGraph'
 import { WorkflowIcon } from '../../workspace/workflows/workflowIcons'
 import type { WorkflowEditor } from '../workflows/useWorkflowEditor'
-import { type DraftTemplate, formatKiB, launchPreview, serializedSize, templateSearchText } from '../workflows/workflowLibraryModel'
+import { type DraftTemplate, formatKiB, oneLine, launchPreview, serializedSize, templateSearchText } from '../workflows/workflowLibraryModel'
+import type { SaveWhen } from './libraryAutosave'
 import { groupKey, type Outline, outlineKeys, trackOf } from '../workflows/workflowOutlineModel'
 import '../macros/MacrosCategory.css'
 import '../workflows/WorkflowsCategory.css'
+import { LibraryErrors } from './LibraryErrors'
 import { NewCategoryField } from './NewCategoryField'
 
 const NEW_CATEGORY = '\u0000new'
@@ -67,7 +69,7 @@ export function workflowListItems(editor: Pick<WorkflowEditor, 'draft' | 'unsave
 
 /**
  * The Workflows category of Settings: the selected server's templates as its
- * list, and the opened template in its place. The change set lives
+ * list, and the opened template in its place. The library lives
  * in the editor the caller owns.
  */
 export function WorkflowsCategory({
@@ -79,7 +81,7 @@ export function WorkflowsCategory({
   unavailable?: WorkflowsUnavailable
   render: (parts: SettingsCategoryParts) => ReactNode
 }>) {
-  const { draft, loadError, isReady, isSaving, isDirty, errorText, saveState, filter, setFilter, selected, selectedId, focusNameFor } = editor
+  const { draft, loadError, isReady, filter, setFilter, selected, selectedId, focusNameFor } = editor
   const [isNamingCategory, setIsNamingCategory] = useState(false)
   const nameInput = useRef<HTMLInputElement | null>(null)
 
@@ -95,14 +97,10 @@ export function WorkflowsCategory({
     setIsNamingCategory(false)
   }
 
-  const errors = (
-    <>
-      {loadError ? <Banner role="alert" title="Workflows could not be loaded" detail={loadError.message} /> : null}
-      {errorText ? (
-        <Banner role="alert" title="Not saved" detail={errorText} data={{ 'data-macro-save-error': '' }} />
-      ) : null}
-    </>
-  )
+  const errors =
+    unavailable === undefined ? (
+      <LibraryErrors noun="Workflows" loadError={loadError} problems={editor.problems} refusal={editor.refusal} onRetry={editor.store?.retry} />
+    ) : null
 
   const list = (
     <SettingsListColumn title="Workflows">
@@ -131,33 +129,6 @@ export function WorkflowsCategory({
     </SettingsListColumn>
   )
 
-  const saveControls =
-    unavailable === undefined ? (
-      <>
-        <span
-          className={`settings-status macro-save-state${isDirty ? ' macro-save-state--dirty' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {saveState}
-        </span>
-        <Button
-          kind="primary"
-          off={!isDirty}
-          busy={isSaving}
-          onClick={() => void editor.save()}
-          aria-keyshortcuts="Meta+S Control+S"
-        >
-          Save
-        </Button>
-        <SettingsDiscardButton
-          off={!isDirty || isSaving}
-          onDiscard={editor.discard}
-          openItemGoes={selectedId !== null && selectedId !== undefined && !editor.isSaved(selectedId)}
-        />
-      </>
-    ) : undefined
-
   const detail =
     unavailable !== undefined ? (
       <Banner
@@ -184,15 +155,13 @@ export function WorkflowsCategory({
             </Form>
           </Section>
         ) : (
-          <fieldset className="workflow-editor-fieldset" disabled={isSaving}>
-            <TemplateDetail
-              editor={editor}
-              template={selected}
-              nameInput={nameInput}
-              isNamingCategory={isNamingCategory}
-              setIsNamingCategory={setIsNamingCategory}
-            />
-          </fieldset>
+          <TemplateDetail
+            editor={editor}
+            template={selected}
+            nameInput={nameInput}
+            isNamingCategory={isNamingCategory}
+            setIsNamingCategory={setIsNamingCategory}
+          />
         )}
       </>
     )
@@ -215,20 +184,12 @@ export function WorkflowsCategory({
     list,
     ...(unavailable === undefined
       ? {
-          // Reordering and categories change the list itself, so unsaved
-          // changes can be saved or discarded from it too.
-          listActions: (
-            <>
-              {isDirty ? saveControls : null}
-              <NewWorkflowButton disabled={!isReady} onCreate={() => editor.addTemplate('')} />
-            </>
-          ),
+          listActions: <NewWorkflowButton disabled={!isReady} onCreate={() => editor.addTemplate('')} />,
         }
       : {}),
     ...(empty === undefined ? {} : { empty }),
     detail,
     detailTitle: selected?.name || 'Workflows',
-    ...(saveControls === undefined ? {} : { detailActions: saveControls }),
     ...(unavailable === undefined && isReady ? { itemOpen: selected !== null } : {}),
   })
 }
@@ -247,7 +208,8 @@ function TemplateDetail({
   setIsNamingCategory: (naming: boolean) => void
 }>) {
   const { draft, updateTemplate } = editor
-  const set = (patch: Partial<DraftTemplate>) => updateTemplate(template.id, (current) => ({ ...current, ...patch }))
+  const set = (patch: Partial<DraftTemplate>, when: SaveWhen) =>
+    updateTemplate(template.id, (current) => ({ ...current, ...patch }), when)
   const category = draft.categories.includes(template.category) ? template.category : ''
   const size = serializedSize(template)
   const oversized = size > WORKFLOW_CLIENT_LIMITS.maxSerializedBytes
@@ -255,13 +217,31 @@ function TemplateDetail({
     setIsNamingCategory(false)
     editor.assignNewCategory(value)
   }
-  // Asked without the hook, so the editor also draws where no provider is mounted.
-  // No question: the workflow is only deleted on save, and Discard brings it back.
-  // The deleted workflow was open, so the list shows again.
+  // The server cannot bring back what is deleted, so it asks (rule 31). The
+  // deleted workflow was open, so the list shows again.
+  const confirm = useConfirm()
   const { showList } = useSettingsShellNavigation()
-  const deleteTemplate = () => {
+  const deleteTemplate = async () => {
+    const yes = await confirm({
+      title: `Delete ${template.name || 'this workflow'}?`,
+      body: 'The workflow and its steps are deleted from this server. Workflows already running keep going. This cannot be undone.',
+      verb: 'Delete',
+    })
+    if (!yes) return
     editor.deleteSelected()
     showList()
+  }
+  const removeStep = async (id: string, key: string) => {
+    const step = template.steps.find((candidate) => candidate.key === key)
+    if (step !== undefined && step.prompt.trim() !== '') {
+      const yes = await confirm({
+        title: `Remove ${step.title || 'this step'}?`,
+        body: 'The step and its prompt are deleted. This cannot be undone.',
+        verb: 'Remove',
+      })
+      if (!yes) return
+    }
+    editor.removeStep(id, key)
   }
 
   return (
@@ -277,14 +257,14 @@ function TemplateDetail({
             value={template.name}
             maxLength={WORKFLOW_CLIENT_LIMITS.maxNameChars}
             placeholder="Workflow name"
-            onChange={(name) => set({ name })}
+            onChange={(name) => set({ name }, 'idle')}
           />
           <Field
             label="Description"
             rows={2}
             value={template.description}
             placeholder="What this workflow is for…"
-            onChange={(description) => set({ description })}
+            onChange={(description) => set({ description: oneLine(description) }, 'idle')}
           />
           {isNamingCategory ? (
             <NewCategoryField onCommit={commitCategory} onCancel={() => setIsNamingCategory(false)} />
@@ -299,7 +279,7 @@ function TemplateDetail({
               ]}
               onChange={(value) => {
                 if (value === NEW_CATEGORY) setIsNamingCategory(true)
-                else set({ category: value })
+                else set({ category: value }, 'now')
               }}
             />
           )}
@@ -313,7 +293,7 @@ function TemplateDetail({
             rows={4}
             value={template.openingPrompt}
             placeholder="Brief the agent: what this run is for and anything it must know…"
-            onChange={(openingPrompt) => set({ openingPrompt })}
+            onChange={(openingPrompt) => set({ openingPrompt }, 'leave')}
             help="Typed after /goal when the workflow is launched."
           />
           <Row
@@ -337,7 +317,7 @@ function TemplateDetail({
       <Section title="Steps">
         <Form card label="Steps">
           <div className="tds-card-part macro-card-part">
-            <StepOutline editor={editor} template={template} />
+            <StepOutline editor={{ ...editor, removeStep }} onPromptClosed={editor.store?.commit} template={template} />
           </div>
           <div className="tds-card-part macro-card-part macro-card-part--flush">
             <p className="tds-help macro-card-note">
@@ -357,11 +337,11 @@ function TemplateDetail({
           />
           <Row
             title="Delete this workflow"
-            detail="It is deleted when you save. Until then, Discard brings it back."
+            detail="Deletes it from this server."
             wrap
             action={
-              <Button kind="danger" onClick={deleteTemplate}>
-                Delete
+              <Button kind="danger" onClick={() => void deleteTemplate()}>
+                Delete…
               </Button>
             }
           />
@@ -373,8 +353,8 @@ function TemplateDetail({
 
 type OutlineEditorActions = Pick<
   WorkflowEditor,
-  'addStep' | 'addStepThen' | 'addStepAlongside' | 'addStepTrack' | 'removeStep' | 'updateStep' | 'moveStep' | 'moveStepBefore'
->
+  'addStep' | 'addStepThen' | 'addStepAlongside' | 'addStepTrack' | 'updateStep' | 'moveStep' | 'moveStepBefore'
+> & { removeStep: (id: string, key: string) => void }
 
 /** Rows the prompt editor grows between as its text does. */
 const PROMPT_MIN_ROWS = 3
@@ -390,7 +370,16 @@ const PROMPT_MAX_ROWS = 18
  * end". A step moves within its track by drag or Alt+Arrow on its handle; the
  * moved handle keeps focus.
  */
-export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEditorActions; template: DraftTemplate }>) {
+export function StepOutline({
+  editor,
+  onPromptClosed,
+  template,
+}: Readonly<{
+  editor: OutlineEditorActions
+  /** A prompt saves when it is left, and closing it is leaving it. */
+  onPromptClosed?: (() => void) | undefined
+  template: DraftTemplate
+}>) {
   const handles = useRef(new Map<string, HTMLButtonElement>())
   const titles = useRef(new Map<string, HTMLInputElement>())
   const refocus = useRef<{ key: string; on: 'handle' | 'title' } | null>(null)
@@ -408,6 +397,12 @@ export function StepOutline({ editor, template }: Readonly<{ editor: OutlineEdit
       refocus.current = { key: fresh[0].key, on: 'title' }
     }
   }, [template.steps])
+
+  const wasOpen = useRef(open)
+  useEffect(() => {
+    if (wasOpen.current !== null && wasOpen.current !== open) onPromptClosed?.()
+    wasOpen.current = open
+  }, [open, onPromptClosed])
 
   // Moving a step moves its row's element, which can drop the focus; give it back.
   useLayoutEffect(() => {
