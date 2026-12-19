@@ -22,6 +22,9 @@
 ## Risks / Trade-offs
 
 - [The whole library is sent for each edit] → saves are debounced and single-flight; per-item commands exist for macros but not with categories and order, so one command keeps them consistent.
+- [A save asked for during another could carry a script typed since] → the follow-up sends the draft as it was when it was asked for; what was typed later waits until it is left.
+- [A change undone while its save is under way looks saved] → a save under way counts as unsaved, so closing waits for the follow-up that undoes it.
+- [The server cuts or replaces some text without refusing it, such as a wait of `10s`] → the client says these as reasons and holds the macro back, so "Saved" always means what is shown.
 - [A half-typed name is briefly visible on other clients] → rule 33 accepts this; scripts and prompts, which would run, are exempt.
 - [A macro held back is unchanged on the server while its edits show here] → it is marked, the header says `Not saved`, and the banner names it.
 - [Choosing the type Choice before writing choices shows a banner] → it is true: that macro is not saved yet, and it says what is missing.
