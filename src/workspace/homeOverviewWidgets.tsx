@@ -56,8 +56,7 @@ import {
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { NotificationItemRow, notificationItemKey } from './NotificationItemRow';
-import { workflowPullRequest } from './workflows/workflowPullRequestModel';
-import { homeWorkflowLabel } from './workflows/workflowsHomeModel';
+import { homeWorkflowLabel, TERMINAL_CLOSED } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
 export type HomeOverviewAutomationTarget =
@@ -107,6 +106,8 @@ export type HomeWidgetActions = Readonly<{
 	) => void;
 	/** Opens a bot's chat, or with a session, that session in its settings. */
 	onOpenBot: (serverId: string, botId: string, sessionId?: string) => void;
+	/** Opens a bot's Workflows page (bot-workflows). */
+	onOpenBotWorkflows: (serverId: string, botId: string) => void;
 	/** Opens a bookmarked message in its bot's chat (bot-bookmarks). */
 	onOpenBookmark?: (serverId: string, bookmark: BotBookmark) => void;
 	onActivateNotification: (item: TerminalActivityOverviewItem) => void;
@@ -255,10 +256,14 @@ function workflowMeta(workflow: HomeWorkflowItem, now: number): string {
 
 /** What Home calls a workflow, following its terminal's title when untitled. */
 function WorkflowLabel({ workflow }: Readonly<{ workflow: HomeWorkflowItem }>) {
-	const terminalTitle =
-		useLiveTerminalTitle(workflow.panelId, workflow.terminalTitle) ??
-		workflow.terminalTitle;
-	return homeWorkflowLabel({ title: workflow.title ?? '', terminalTitle });
+	const ownerTitle =
+		useLiveTerminalTitle(workflow.panelId, workflow.ownerTitle) ??
+		workflow.ownerTitle;
+	return homeWorkflowLabel({
+		...workflow,
+		title: workflow.title ?? '',
+		ownerTitle,
+	});
 }
 
 /** A row's first line: the workflow's label. */
@@ -273,6 +278,7 @@ function workflowStepLine(workflow: HomeWorkflowItem): ReactNode {
 		return <WorkflowLabel workflow={workflow} />;
 	if (workflow.rank === 'finished')
 		return `All ${workflow.summary.total} steps done`;
+	if (workflow.owner === 'closed') return TERMINAL_CLOSED;
 	const current = workflow.current;
 	if (current === undefined) return undefined;
 	const verb =
@@ -366,13 +372,7 @@ export function NeedsYouWidget({ overview, actions, now }: HomeWidgetProps) {
 								);
 							else if (item.kind === 'bot')
 								actions.onOpenBot(item.serverId, item.bot.id, item.sessionId);
-							else
-								actions.onActivatePanel(
-									item.serverId,
-									item.workflow.projectId,
-									item.workflow.panelId,
-									item.workflow.sessionId,
-								);
+							else openWorkflowOwner(actions, item.workflow);
 						}}
 						mark={
 							item.kind === 'bot' ? (
@@ -502,12 +502,28 @@ export function AgentsWidget({ overview, actions }: HomeWidgetProps) {
 	);
 }
 
+/** Open a workflow's terminal or its bot's page; a closed terminal opens nothing. */
+function openWorkflowOwner(
+	actions: HomeWidgetActions,
+	workflow: HomeWorkflowItem,
+): void {
+	if (workflow.botId !== undefined)
+		actions.onOpenBotWorkflows(workflow.serverId, workflow.botId);
+	else if (workflow.owner === 'terminal')
+		actions.onActivatePanel(
+			workflow.serverId,
+			workflow.projectId,
+			workflow.panelId,
+			workflow.sessionId,
+		);
+}
+
 export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const items = overview.workflows.items;
 	if (items.length === 0)
 		return (
 			<EmptyState
-				text="No terminal has a workflow."
+				text="No terminal or bot has a workflow."
 				action={{
 					label: 'Open Settings › Workflows',
 					onPress: () => actions.onOpenSettings('workflows'),
@@ -519,21 +535,14 @@ export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 		<ul className="home-widget__list">
 			{items.map((workflow) => {
 				const line = workflowStepLine(workflow);
-				const pullRequest = workflowPullRequest(workflow.worktree)?.words;
+				const { pullRequest } = workflow;
 				return (
 					<li key={workflow.key}>
 						<Row
 							className="home-widget__row home-workflow"
 							data-terminay-home-workflow={workflow.sessionId}
 							data-terminay-home-workflow-rank={workflow.rank}
-							onPress={() =>
-								actions.onActivatePanel(
-									workflow.serverId,
-									workflow.projectId,
-									workflow.panelId,
-									workflow.sessionId,
-								)
-							}
+							onPress={() => openWorkflowOwner(actions, workflow)}
 							mark={<WorkflowRing workflow={workflow} />}
 							title={workflowTitle(workflow)}
 							detail={

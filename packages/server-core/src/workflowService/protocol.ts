@@ -1,6 +1,7 @@
 import { storageFailure } from '../storageFailure.js';
 import { type JsonValue, protocolError } from '@terminay/protocol';
 import { withinClientBoundary } from '../appWindows/mirror.js';
+import { assertBotAuthority } from '../botService/authority.js';
 import type {
 	CommandRequest,
 	OperationRegistries,
@@ -11,16 +12,20 @@ import type {
 import { isWorkflowServiceError, WorkflowServiceError } from './errors.js';
 import { workflowLaunchText, workflowResumeText } from './launchText.js';
 import {
+	editWorkflow,
 	instantiateWorkflow,
 	isWorkflowId,
 	isWorkflowStepStatus,
+	validatePullRequestUrl,
 	validateWorkflowInput,
 	validateWorkflowTitle,
 } from './normalize.js';
+import { finishedAt } from './steps.js';
 import type { WorkflowStore } from './store.js';
 import type { WorkflowTemplateRepository } from './templateRepository.js';
 import type {
 	SessionWorkflowView,
+	WorkflowOwner,
 	WorkflowTemplateApplyResult,
 	WorkflowTemplateCommand,
 } from './types.js';
@@ -33,9 +38,12 @@ export const WORKFLOW_OPERATIONS = Object.freeze({
 	templatesReplace: 'workflows.templates.replace',
 	list: 'workflows.list',
 	get: 'workflows.get',
+	/** One owner's open workflows, or a page of a bot's. */
+	owned: 'workflows.owned',
 	launch: 'workflow.launch',
 	resume: 'workflow.resume',
 	create: 'workflow.create',
+	update: 'workflow.update',
 	updateStep: 'workflow.update-step',
 	setTitle: 'workflow.set-title',
 	remove: 'workflow.remove',
@@ -44,10 +52,15 @@ export const WORKFLOW_OPERATIONS = Object.freeze({
 export const WORKFLOW_EVENTS = Object.freeze({
 	/** Carries the new revision only; clients refetch the templates. */
 	templatesChanged: 'workflows.templates.changed',
-	/** Carries a session id and its state only; clients refetch through
+	/** Carries ids and a state only; clients refetch through
 	 * `workflows.get`, which applies their boundary. */
 	changed: 'workflows.changed',
 } as const);
+
+/** How long Home lists a workflow after it finished or its terminal closed. */
+const RECENT_MS = 24 * 60 * 60 * 1000;
+/** A bot's workflows in one answer. */
+const OWNED_PAGE = 50;
 
 /** The exact terminal a workflow command names. */
 export interface WorkflowTarget {
@@ -93,9 +106,12 @@ export function createWorkflowOperationRegistry(
 	const { templates, store } = options;
 	const stop = store.onChange((change) => {
 		// Journal events reach every subscriber whatever its authority, so
-		// they carry only the session and its state.
+		// they carry only whose it is, its id and its state.
 		options.eventJournal.append(WORKFLOW_EVENTS.changed, {
-			sessionId: change.sessionId,
+			workflowId: change.id,
+			...(change.owner.kind === 'terminal'
+				? { sessionId: change.owner.sessionId }
+				: { botId: change.owner.botId }),
 			state: change.state,
 		});
 	});
@@ -106,6 +122,7 @@ export function createWorkflowOperationRegistry(
 				asJson(await templates.load()),
 			[WORKFLOW_OPERATIONS.list]: list,
 			[WORKFLOW_OPERATIONS.get]: get,
+			[WORKFLOW_OPERATIONS.owned]: owned,
 		},
 		commands: {
 			[WORKFLOW_OPERATIONS.templatesUpsert]: (request) =>
@@ -133,6 +150,7 @@ export function createWorkflowOperationRegistry(
 			[WORKFLOW_OPERATIONS.launch]: launch,
 			[WORKFLOW_OPERATIONS.resume]: resume,
 			[WORKFLOW_OPERATIONS.create]: create,
+			[WORKFLOW_OPERATIONS.update]: update,
 			[WORKFLOW_OPERATIONS.updateStep]: updateStep,
 			[WORKFLOW_OPERATIONS.setTitle]: setTitle,
 			[WORKFLOW_OPERATIONS.remove]: remove,
@@ -141,6 +159,7 @@ export function createWorkflowOperationRegistry(
 			[WORKFLOW_OPERATIONS.templatesGet]: { scope: 'read' },
 			[WORKFLOW_OPERATIONS.list]: { scope: 'read' },
 			[WORKFLOW_OPERATIONS.get]: { scope: 'read' },
+			[WORKFLOW_OPERATIONS.owned]: { scope: 'read' },
 			[WORKFLOW_OPERATIONS.templatesUpsert]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.templatesRemove]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.templatesReorder]: { scope: 'write' },
@@ -148,6 +167,7 @@ export function createWorkflowOperationRegistry(
 			[WORKFLOW_OPERATIONS.launch]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.resume]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.create]: { scope: 'write' },
+			[WORKFLOW_OPERATIONS.update]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.updateStep]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.setTitle]: { scope: 'write' },
 			[WORKFLOW_OPERATIONS.remove]: { scope: 'write' },
@@ -164,23 +184,122 @@ export function createWorkflowOperationRegistry(
 		);
 	}
 
-	async function list(request: QueryRequest): Promise<JsonValue> {
-		return asJson({
-			workflows: store
-				.list()
-				.filter((view) => visible(request.context, view.sessionId)),
+	/** Whether this caller may see a workflow (ADR-0221). */
+	function canSee(context: RequestContext, view: SessionWorkflowView): boolean {
+		if (view.owner.kind === 'bot') return canUseBots(context);
+		if (view.endedAt === null) return visible(context, view.sessionId);
+		return withinClientBoundary(context, {
+			projectId: view.projectId,
+			terminalSessionId: view.sessionId,
 		});
 	}
 
+	function canUseBots(context: RequestContext): boolean {
+		try {
+			assertBotAuthority(context);
+			return true;
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * Without `owners`, one workflow for each running terminal, which is all an
+	 * older client can read. With it, every open terminal workflow, and the
+	 * bots' and closed terminals' ones that Home still lists.
+	 */
+	async function list(request: QueryRequest): Promise<JsonValue> {
+		const seen = store
+			.list()
+			.filter((view) => canSee(request.context, view));
+		if (objectPayload(request.envelope.payload).owners === true) {
+			const since = Date.now() - RECENT_MS;
+			return asJson({
+				workflows: seen.flatMap((view) => {
+					if (view.owner.kind === 'terminal' && view.endedAt === null)
+						return [view];
+					if (view.state !== 'attached') return [];
+					const over = view.endedAt ?? finishedAt(view.workflow);
+					return over === null || over > since ? [withoutPrompts(view)] : [];
+				}),
+			});
+		}
+		const bySession = new Map<string, SessionWorkflowView>();
+		for (const view of seen) {
+			if (view.owner.kind !== 'terminal' || view.endedAt !== null) continue;
+			const other = bySession.get(view.sessionId);
+			if (other === undefined || isOpenWork(view) || !isOpenWork(other))
+				bySession.set(view.sessionId, view);
+		}
+		return asJson({ workflows: [...bySession.values()] });
+	}
+
+	/** One workflow by its id, or the one a terminal's agent means. */
 	async function get(request: QueryRequest): Promise<JsonValue> {
 		try {
+			const payload = objectPayload(request.envelope.payload);
+			const workflowId = optionalId(payload.workflowId, 'workflow id');
+			if (payload.terminalSessionId === undefined && workflowId !== undefined) {
+				const view = store.get(workflowId);
+				if (view === undefined || !canSee(request.context, view))
+					throw notFound('that workflow is unavailable');
+				return asJson(view);
+			}
 			const sessionId = boundedId(
-				objectPayload(request.envelope.payload).terminalSessionId,
+				payload.terminalSessionId,
 				'terminal session id',
 			);
 			if (!visible(request.context, sessionId))
 				throw notFound('that terminal is unavailable');
-			return asJson(viewOrNone(store.get(sessionId), sessionId));
+			const open = store.openOf({ kind: 'terminal', sessionId });
+			const only = open.length === 1 ? open[0] : undefined;
+			if (
+				workflowId === undefined &&
+				(open.length === 0 || only?.state === 'unrestorable')
+			)
+				return asJson(only ?? { sessionId, state: 'none' });
+			const workflow = store.resolve(
+				{ kind: 'terminal', sessionId },
+				workflowId === undefined ? {} : { workflowId },
+			);
+			return asJson(store.get(workflow.id));
+		} catch (error) {
+			throw toProtocolError(error);
+		}
+	}
+
+	/** A terminal's open workflows, or a page of a bot's, unfinished first. */
+	async function owned(request: QueryRequest): Promise<JsonValue> {
+		try {
+			const payload = objectPayload(request.envelope.payload);
+			if (payload.botId !== undefined) {
+				assertBotAuthority(request.context);
+				const offset =
+					typeof payload.offset === 'number' &&
+					Number.isSafeInteger(payload.offset) &&
+					payload.offset > 0
+						? payload.offset
+						: 0;
+				const all = botWorkflows(
+					store,
+					boundedId(payload.botId, 'bot id'),
+				);
+				const next = offset + OWNED_PAGE;
+				return asJson({
+					workflows: all.slice(offset, next).map(withoutPrompts),
+					unfinished: all.filter(isOpenWork).length,
+					...(next < all.length ? { next } : {}),
+				});
+			}
+			const sessionId = boundedId(
+				payload.terminalSessionId,
+				'terminal session id',
+			);
+			if (!visible(request.context, sessionId))
+				throw notFound('that terminal is unavailable');
+			return asJson({
+				workflows: store.openOf({ kind: 'terminal', sessionId }),
+			});
 		} catch (error) {
 			throw toProtocolError(error);
 		}
@@ -259,10 +378,17 @@ export function createWorkflowOperationRegistry(
 					{ templateId },
 				);
 			// Everything that can refuse is checked before anything changes.
-			const text = workflowLaunchText(template.openingPrompt);
-			store.assertReplaceable(where.sessionId, replaceWorkflowId);
+			const owner = terminalOwner(where);
 			const workflow = instantiateWorkflow(template, template.id, Date.now());
-			const view = store.attach(where.sessionId, workflow, replaceWorkflowId);
+			const text = workflowLaunchText(
+				template.openingPrompt,
+				store
+					.openOf(owner)
+					.some((view) => isOpenWork(view) && view.id !== replaceWorkflowId)
+					? workflow.id
+					: undefined,
+			);
+			const view = store.create(owner, workflow, replaceWorkflowId);
 			await options.typeText(request, where, text);
 			return asJson(view);
 		} catch (error) {
@@ -273,10 +399,15 @@ export function createWorkflowOperationRegistry(
 	async function resume(request: CommandRequest): Promise<JsonValue> {
 		try {
 			const where = target(request);
-			const workflow = store.workflowOf(where.sessionId);
-			const text = workflowResumeText(workflow.openingPrompt);
+			const owner = terminalOwner(where);
+			const workflow = store.resolve(owner, namedWorkflow(request));
+			const several = store.openOf(owner).filter(isOpenWork).length > 1;
+			const text = workflowResumeText(
+				workflow.openingPrompt,
+				several ? workflow.id : undefined,
+			);
 			await options.typeText(request, where, text);
-			return asJson(store.get(where.sessionId) ?? null);
+			return asJson(store.get(workflow.id) ?? null);
 		} catch (error) {
 			throw toProtocolError(error);
 		}
@@ -292,6 +423,8 @@ export function createWorkflowOperationRegistry(
 			);
 			const templateId = optionalId(payload.templateId, 'template id');
 			const title = validateWorkflowTitle(payload.title);
+			const pullRequestUrl = validatePullRequestUrl(payload.pullRequestUrl);
+			const owner = terminalOwner(where);
 			if (templateId === undefined) {
 				const content = validateWorkflowInput(objectPayload(payload.workflow));
 				const workflow = instantiateWorkflow(
@@ -299,10 +432,9 @@ export function createWorkflowOperationRegistry(
 					null,
 					Date.now(),
 					title,
+					pullRequestUrl,
 				);
-				return asJson(
-					store.attach(where.sessionId, workflow, replaceWorkflowId),
-				);
+				return asJson(store.create(owner, workflow, replaceWorkflowId));
 			}
 			if (payload.workflow !== undefined && payload.workflow !== null)
 				throw new WorkflowServiceError(
@@ -320,14 +452,14 @@ export function createWorkflowOperationRegistry(
 					'that workflow template does not exist',
 					{ templateId },
 				);
-			store.assertReplaceable(where.sessionId, replaceWorkflowId);
 			const workflow = instantiateWorkflow(
 				template,
 				template.id,
 				Date.now(),
 				title,
+				pullRequestUrl,
 			);
-			return asJson(store.attach(where.sessionId, workflow, replaceWorkflowId));
+			return asJson(store.create(owner, workflow, replaceWorkflowId));
 		} catch (error) {
 			throw toProtocolError(error);
 		}
@@ -353,12 +485,30 @@ export function createWorkflowOperationRegistry(
 				);
 			return asJson(
 				store.updateStep(
-					where.sessionId,
+					store.resolve(terminalOwner(where), {
+						...namedWorkflow(request),
+						stepId,
+					}).id,
 					stepId,
 					payload.status,
 					payload.note,
 					expected,
 				),
+			);
+		} catch (error) {
+			throw toProtocolError(error);
+		}
+	}
+
+	async function update(request: CommandRequest): Promise<JsonValue> {
+		try {
+			const payload = objectPayload(request.envelope.payload);
+			const where = target(request);
+			const { id } = store.resolve(terminalOwner(where), {
+				workflowId: boundedId(payload.workflowId, 'workflow id'),
+			});
+			return asJson(
+				store.change(id, (workflow) => editWorkflow(workflow, payload)),
 			);
 		} catch (error) {
 			throw toProtocolError(error);
@@ -377,11 +527,11 @@ export function createWorkflowOperationRegistry(
 					'title must be text',
 					{ field: 'title' },
 				);
+			const title = validateWorkflowTitle(payload.title);
+			const { id } = store.resolve(terminalOwner(where), { workflowId });
 			return asJson(
-				store.setTitle(
-					where.sessionId,
-					workflowId,
-					validateWorkflowTitle(payload.title),
+				store.change(id, (workflow) =>
+					workflow.title === title ? workflow : { ...workflow, title },
 				),
 			);
 		} catch (error) {
@@ -391,8 +541,28 @@ export function createWorkflowOperationRegistry(
 
 	async function remove(request: CommandRequest): Promise<JsonValue> {
 		try {
+			const payload = objectPayload(request.envelope.payload);
+			const workflowId = optionalId(payload.workflowId, 'workflow id');
+			if (payload.target === undefined && workflowId !== undefined) {
+				const view = store.get(workflowId);
+				if (view === undefined || !canSee(request.context, view))
+					throw notFound('that workflow is unavailable');
+				store.remove(workflowId);
+				return asJson({ workflowId, state: 'none' });
+			}
 			const where = target(request);
-			store.remove(where.sessionId);
+			const open = store.openOf(terminalOwner(where));
+			// Named by its id, or, from an older client, the one it was shown.
+			const view =
+				workflowId === undefined
+					? (open.filter(isOpenWork).at(-1) ?? open.at(-1))
+					: open.find((each) => each.id === workflowId);
+			if (view === undefined && workflowId !== undefined)
+				throw new WorkflowServiceError(
+					'no_workflow',
+					'that workflow is not on this terminal',
+				);
+			if (view !== undefined) store.remove(view.id);
 			return asJson({ sessionId: where.sessionId, state: 'none' });
 		} catch (error) {
 			throw toProtocolError(error);
@@ -400,11 +570,47 @@ export function createWorkflowOperationRegistry(
 	}
 }
 
-function viewOrNone(
-	view: SessionWorkflowView | undefined,
-	sessionId: string,
-): SessionWorkflowView | { readonly sessionId: string; readonly state: 'none' } {
-	return view ?? { sessionId, state: 'none' };
+function terminalOwner(where: WorkflowTarget): WorkflowOwner {
+	return { kind: 'terminal', sessionId: where.sessionId };
+}
+
+function namedWorkflow(request: CommandRequest): {
+	readonly workflowId?: string;
+} {
+	const workflowId = optionalId(
+		objectPayload(request.envelope.payload).workflowId,
+		'workflow id',
+	);
+	return workflowId === undefined ? {} : { workflowId };
+}
+
+function isOpenWork(view: SessionWorkflowView): boolean {
+	return view.state === 'attached' && view.unfinished;
+}
+
+/** A bot's workflows: unfinished first, then finished, newest first in each. */
+export function botWorkflows(
+	store: WorkflowStore,
+	botId: string,
+): SessionWorkflowView[] {
+	const all = store.openOf({ kind: 'bot', botId }).reverse();
+	return [
+		...all.filter((view) => isOpenWork(view) || view.state !== 'attached'),
+		...all.filter((view) => view.state === 'attached' && !view.unfinished),
+	];
+}
+
+/** A view for a list: prompts are read with the workflow itself. */
+function withoutPrompts(view: SessionWorkflowView): SessionWorkflowView {
+	if (view.state !== 'attached') return view;
+	return {
+		...view,
+		workflow: {
+			...view.workflow,
+			openingPrompt: '',
+			steps: view.workflow.steps.map((step) => ({ ...step, prompt: '' })),
+		},
+	};
 }
 
 function objectPayload(
@@ -467,8 +673,7 @@ export function toProtocolError(error: unknown): unknown {
 					error.code === 'step_not_found' ||
 					error.code === 'unauthorized_target'
 				? 'not_found'
-				: error.code === 'workflow_exists' ||
-						error.code === 'step_blocked' ||
+				: error.code === 'step_blocked' ||
 						error.code === 'step_changed'
 					? 'conflict'
 					: 'internal';

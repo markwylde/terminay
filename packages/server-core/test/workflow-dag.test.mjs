@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -213,13 +213,13 @@ test("a stored record without dependencies reads as a chain, and its out-of-orde
   writeFileSync(join(directory, workflowFileName("s1")), JSON.stringify(record));
   const store = new WorkflowStore({ directory });
   store.restore(["s1"]);
-  const view = store.get("s1");
+  const view = store.get("wf-old");
   assert.equal(view.state, "attached");
   assert.deepEqual(view.workflow.steps.map((item) => item.after), [[], ["step-one"], ["step-two"]]);
   // Step three runs although step two, which it now waits on, is not started.
-  store.updateStep("s1", "step-three", "done", "finished anyway");
-  assert.equal(store.get("s1").workflow.steps[2].status, "done");
-  assert.equal(JSON.parse(readFileSync(join(directory, workflowFileName("s1")), "utf8")).schemaVersion, 2);
+  store.updateStep("wf-old", "step-three", "done", "finished anyway");
+  assert.equal(store.get("wf-old").workflow.steps[2].status, "done");
+  assert.equal(existsSync(join(directory, workflowFileName("s1"))), false);
 });
 
 test("a stored template at the size bound still loads when its chain adds bytes", async () => {
@@ -244,14 +244,14 @@ test("a stored template at the size bound still loads when its chain adds bytes"
 test("a record whose dependencies were dropped by an older server reads as a chain", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("s1", instantiateWorkflow(reviews(), null, 0));
-  const path = join(directory, workflowFileName("s1"));
+  const { id } = store.create({ kind: "terminal", sessionId: "s1" }, instantiateWorkflow(reviews(), null, 0));
+  const path = join(directory, "owners", `t-${Buffer.from("s1").toString("base64url")}`, workflowFileName(id));
   const record = JSON.parse(readFileSync(path, "utf8"));
   for (const item of record.workflow.steps) delete item.after;
   writeFileSync(path, JSON.stringify(record));
   const reloaded = new WorkflowStore({ directory });
   reloaded.restore(["s1"]);
-  const steps = reloaded.get("s1").workflow.steps;
+  const steps = reloaded.get(id).workflow.steps;
   steps.forEach((item, index) => {
     assert.deepEqual(item.after, index === 0 ? [] : [steps[index - 1].id]);
   });

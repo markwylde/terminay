@@ -429,3 +429,51 @@ test('an agent skips a step with a reason, and the user skips and restores a ste
 		killHolders(userDataDir);
 	}
 });
+
+// @covers workflow-owners: Several workflows in a terminal's panel
+// @covers workflow-owners: Workflows are one list with owners
+test('an agent keeps several workflows in one terminal, and the panel lists them', async ({
+	mainWindow,
+	userDataDir,
+}, testInfo) => {
+	test.setTimeout(120_000);
+	try {
+		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
+		const create = (title: string) =>
+			callWithIds(mainWindow, sessionId, userDataDir, 'create_workflow', {
+				name: 'Issue',
+				title,
+				steps: [{ title: `Fix ${title}` }, { title: `Test ${title}` }],
+			});
+		const twelve = await create('#12');
+		const panel = workflowPanel(mainWindow, sessionId);
+		await panel.getByRole('button', { name: 'Expand workflow' }).click();
+		const entries = panel.locator('[data-workflow-entry]');
+		await expect(panel.locator('.workflow-step')).toHaveCount(2, { timeout: READY_TIMEOUT_MS });
+		await expect(entries).toHaveCount(0);
+
+		const fifteen = await create('#15');
+		expect(fifteen.summary).toBe('not_started,not_started');
+		await expect(entries).toHaveCount(2, { timeout: READY_TIMEOUT_MS });
+		// The newest unfinished one is open; a report on the other one shows in the list.
+		await expect(entries.nth(1)).toHaveAttribute('aria-current', 'true');
+		const update = (stepId: string | undefined, status: string) =>
+			callFrom(mainWindow, sessionId, userDataDir, 'update_workflow_step', { step_id: stepId, status });
+		expect(await update(twelve.ids[0], 'needs_input')).toBe('needs_input,not_started');
+		expect(await update(fifteen.ids[0], 'running')).toBe('running,not_started');
+		await expect(entries.nth(0)).toHaveAttribute('data-workflow-entry-state', 'needs-you');
+		await expect(entries.nth(1)).toHaveAttribute('aria-current', 'true');
+		await expect(panel.locator('.workflow-step').first()).toContainText('Fix #15');
+		await panel.screenshot({ path: testInfo.outputPath('workflow-panel-several.png') });
+
+		// Choosing the other opens it.
+		await entries.nth(0).click();
+		await expect(panel.locator('.workflow-step').first()).toContainText('Fix #12');
+		await expect(entries.nth(0)).toHaveAttribute('aria-current', 'true');
+
+		// Which one is meant has to be said.
+		expect(await callFrom(mainWindow, sessionId, userDataDir, 'get_workflow', {})).toBe('bad_request');
+	} finally {
+		killHolders(userDataDir);
+	}
+});

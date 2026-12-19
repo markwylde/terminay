@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { WorkflowServiceError } from './errors.js';
+import { replaceSteps } from './steps.js';
 import {
 	WORKFLOW_ICON_NAMES,
 	WORKFLOW_LIMITS,
@@ -14,6 +15,8 @@ import {
 	type WorkflowTemplate,
 	type WorkflowTemplateState,
 	type WorkflowTemplateStep,
+	type WorkflowOwner,
+	type WorkflowRecord,
 } from './types.js';
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -367,11 +370,15 @@ export function validateTemplate(
 }
 
 /** Strict validation of an agent-supplied workflow. */
-export function validateWorkflowInput(input: {
-	readonly name?: unknown;
-	readonly openingPrompt?: unknown;
-	readonly steps?: unknown;
-}): {
+export function validateWorkflowInput(
+	input: {
+		readonly name?: unknown;
+		readonly openingPrompt?: unknown;
+		readonly steps?: unknown;
+	},
+	/** Ids of the workflow's own steps, kept when it is changed. */
+	knownIds: ReadonlySet<string> = new Set(),
+): {
 	readonly name: string;
 	readonly openingPrompt: string;
 	readonly steps: readonly WorkflowTemplateStep[];
@@ -379,8 +386,8 @@ export function validateWorkflowInput(input: {
 	const content = {
 		name: lineText(input.name, 'name', WORKFLOW_LIMITS.maxNameChars, true),
 		openingPrompt: promptText(input.openingPrompt, 'opening prompt'),
-		// Agent-supplied ids are never kept: the server assigns every one.
-		steps: validateSteps(input.steps, new Set()),
+		// Any other id an agent supplies is never kept: the server assigns it.
+		steps: validateSteps(input.steps, knownIds),
 	};
 	checkSerialized(content, input.steps);
 	return content;
@@ -396,6 +403,7 @@ export function instantiateWorkflow(
 	templateId: string | null,
 	now: number,
 	title = '',
+	pullRequestUrl = '',
 ): Workflow {
 	// New ids for the copy, with each step's dependencies following them.
 	const fresh = new Map(
@@ -408,6 +416,7 @@ export function instantiateWorkflow(
 		openingPrompt: content.openingPrompt,
 		templateId,
 		createdAt: now,
+		pullRequestUrl,
 		steps: content.steps.map((step) => ({
 			id: fresh.get(step.id) as string,
 			title: step.title,
@@ -420,6 +429,57 @@ export function instantiateWorkflow(
 			endedAt: null,
 		})),
 	};
+}
+
+/** What an agent may change of a workflow; what is left out stays. */
+export interface WorkflowEdit {
+	readonly name?: unknown;
+	readonly title?: unknown;
+	readonly pullRequestUrl?: unknown;
+	/** The whole list. A step with a known id keeps what it has reported. */
+	readonly steps?: unknown;
+}
+
+export function editWorkflow(workflow: Workflow, edit: WorkflowEdit): Workflow {
+	const known = new Map(workflow.steps.map((step) => [step.id, step]));
+	const steps =
+		edit.steps === undefined
+			? workflow.steps
+			: stepObjects(edit.steps).map((step) => {
+					const kept = known.get(step.id as string);
+					return kept === undefined
+						? step
+						: {
+								id: kept.id,
+								title: step.title ?? kept.title,
+								prompt: step.prompt ?? kept.prompt,
+								icon: step.icon ?? kept.icon,
+								after: step.after,
+							};
+				});
+	const content = validateWorkflowInput(
+		{
+			name: edit.name ?? workflow.name,
+			openingPrompt: workflow.openingPrompt,
+			steps,
+		},
+		new Set(known.keys()),
+	);
+	return replaceSteps(
+		{
+			...workflow,
+			name: content.name,
+			title:
+				edit.title === undefined
+					? workflow.title
+					: validateWorkflowTitle(edit.title),
+			pullRequestUrl:
+				edit.pullRequestUrl === undefined
+					? workflow.pullRequestUrl
+					: validatePullRequestUrl(edit.pullRequestUrl),
+		},
+		content.steps,
+	);
 }
 
 export function normalizeCategoryList(input: unknown): readonly string[] {
@@ -564,8 +624,73 @@ function validateStoredWorkflow(raw: unknown): Workflow | undefined {
 		openingPrompt: value.openingPrompt,
 		templateId: isWorkflowId(value.templateId) ? value.templateId : null,
 		createdAt: timeOrNull(value.createdAt) ?? 0,
+		pullRequestUrl: storedPullRequestUrl(value.pullRequestUrl),
 		steps,
 	};
+}
+
+function storedPullRequestUrl(value: unknown): string {
+	try {
+		return validatePullRequestUrl(value);
+	} catch {
+		return '';
+	}
+}
+
+/** A workflow's own pull request address: http or https, or empty for none. */
+export function validatePullRequestUrl(value: unknown): string {
+	if (value === undefined || value === null || value === '') return '';
+	const refuse = (): never =>
+		invalid(
+			`a pull request address must be an http or https address of at most ${WORKFLOW_LIMITS.maxPullRequestUrlChars} characters`,
+			{ field: 'pullRequestUrl' },
+		);
+	if (
+		typeof value !== 'string' ||
+		value.length > WORKFLOW_LIMITS.maxPullRequestUrlChars
+	)
+		return refuse();
+	let url: URL;
+	try {
+		url = new URL(value);
+	} catch {
+		return refuse();
+	}
+	if (
+		!['http:', 'https:'].includes(url.protocol) ||
+		url.username !== '' ||
+		url.password !== ''
+	)
+		return refuse();
+	return url.href;
+}
+
+/** A stored workflow with its owner, or undefined when it is not valid. */
+export function validateWorkflowRecord(
+	raw: unknown,
+): WorkflowRecord | undefined {
+	if (typeof raw !== 'object' || raw === null) return undefined;
+	const value = raw as Record<string, unknown>;
+	const owner = storedOwner(value.owner);
+	const workflow = validateStoredWorkflow(value.workflow);
+	if (owner === undefined || workflow === undefined) return undefined;
+	return {
+		schemaVersion: WORKFLOW_RECORD_SCHEMA_VERSION,
+		owner,
+		projectId: typeof value.projectId === 'string' ? value.projectId : '',
+		endedAt: timeOrNull(value.endedAt),
+		workflow,
+	};
+}
+
+function storedOwner(raw: unknown): WorkflowOwner | undefined {
+	if (typeof raw !== 'object' || raw === null) return undefined;
+	const value = raw as Record<string, unknown>;
+	if (value.kind === 'terminal' && isWorkflowId(value.sessionId))
+		return { kind: 'terminal', sessionId: value.sessionId };
+	if (value.kind === 'bot' && isWorkflowId(value.botId))
+		return { kind: 'bot', botId: value.botId };
+	return undefined;
 }
 
 /**

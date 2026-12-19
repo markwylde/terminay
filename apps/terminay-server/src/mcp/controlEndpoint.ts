@@ -150,8 +150,11 @@ export const CONTROL_OPERATIONS = [
 	'list_macros',
 	'run_macro',
 	'cancel_macro',
+	'list_workflows',
 	'get_workflow',
 	'create_workflow',
+	'update_workflow',
+	'delete_workflow',
 	'update_workflow_step',
 	'set_workflow_title',
 	'list_workflow_templates',
@@ -438,7 +441,6 @@ export type ControlErrorCode =
 	| 'approval_queue_full'
 	| 'out_of_scope'
 	| 'busy'
-	| 'workflow_exists'
 	| 'no_workflow'
 	| 'step_not_found'
 	| 'step_blocked'
@@ -626,7 +628,6 @@ const controlErrorCodes = new Set<ControlErrorCode>([
 	'approval_queue_full',
 	'out_of_scope',
 	'busy',
-	'workflow_exists',
 	'no_workflow',
 	'step_not_found',
 	'step_blocked',

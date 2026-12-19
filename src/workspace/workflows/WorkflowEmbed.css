@@ -1,0 +1,108 @@
+/* A workflow's progress inside a message or on a bot's Workflows page. */
+.workflow-embed {
+	--workflow-ground: var(--tds-card-field);
+	box-sizing: border-box;
+	max-width: 100%;
+	margin: 8px 0;
+	overflow: hidden;
+	border: 1px solid var(--workflow-line);
+	border-radius: var(--tds-radius);
+	color: var(--workflow-fg);
+	background: var(--workflow-ground);
+	font-size: var(--tds-size-small);
+}
+
+.workflow-embed__face {
+	position: relative;
+	display: grid;
+	gap: 4px;
+	padding: 8px 12px;
+}
+
+.workflow-embed__head,
+.workflow-embed__map {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+
+.workflow-embed__toggle {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	background: none;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+/* The whole face presses it; what else can be pressed comes after it, positioned, so it sits above. */
+.workflow-embed__toggle::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.workflow-embed__toggle:hover::after {
+	background: var(--workflow-hover);
+	pointer-events: none;
+}
+
+.workflow-embed__face .workflow-embed__head .workflow-embed__toggle:focus-visible {
+	outline: none;
+}
+
+.workflow-embed__toggle:focus-visible::after {
+	border-radius: var(--tds-radius);
+	outline: 2px solid var(--workflow-focus);
+	outline-offset: -2px;
+}
+
+.workflow-embed__toggle > svg {
+	flex: none;
+	color: var(--workflow-muted);
+}
+
+.workflow-embed__title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--tds-size-body);
+	font-weight: 600;
+}
+
+.workflow-embed .workflow-pr {
+	justify-self: start;
+}
+
+.workflow-embed__head > :not(.workflow-embed__toggle, .workflow-embed__title) {
+	position: relative;
+	flex: none;
+}
+
+/* A long workflow's dots shrink to fit, and never push the message wide. */
+.workflow-embed .workflow-strip-map {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.workflow-embed__steps {
+	border-top: 1px solid var(--workflow-line);
+}
+
+.workflow-embed--waiting {
+	height: 84px;
+}
+
+.workflow-embed-missing {
+	margin: 8px 0;
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}

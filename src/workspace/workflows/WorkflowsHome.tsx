@@ -1,6 +1,6 @@
 /**
  * Home's Workflows section: every workflow on a terminal the dashboard lists,
- * with filters, grouping, sort and density. It is a collection page: its
+ * the bots', and those of terminals closed within a day, with filters, grouping, sort and density. It is a collection page: its
  * header holds the count, Search, Filter and Display, and the collection bar
  * under it shows only while search is open or a filter is on. Then Stack (a
  * long card per workflow, with its terminal's workflow bar), Columns (tall
@@ -11,7 +11,7 @@
  *
  * Read-only (ADR-0097): it never changes a step and never types into a
  * terminal. A workflow opens its terminal through the dashboard's own
- * activation, and an empty section opens Settings. Every piece of workflow text is a text node.
+ * activation, or its bot's Workflows page, and an empty section opens Settings. Every piece of workflow text is a text node.
  */
 
 import {
@@ -49,6 +49,7 @@ import { useCompactHome } from '../compact/CompactHomeContext';
 import { WorkflowMap, WorkflowStripNow, WorkflowStripSummary } from './WorkflowDrawer';
 import { renderStages } from './WorkflowPanel';
 import { WorkflowsCompactPage, type WorkflowsCompactTab } from './WorkflowsCompactPage';
+import { workflowViewStatus } from './workflowStatus';
 import { WORKFLOW_DIAL_TICK_MS, WorkflowDial } from './WorkflowTabBadge';
 import { analyzeStages, unimpliedDependencies } from './workflowGraph';
 import { WorkflowStepMarker } from './workflowIcons';
@@ -56,6 +57,7 @@ import { elapsed, statusLabel, stepTime, stripWords, tabSummary } from './workfl
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
+	TERMINAL_CLOSED,
 	type WorkflowsHomeGroupModel,
 	type WorkflowsHomeRow,
 	workflowRowContext,
@@ -76,7 +78,6 @@ import {
 	writeWorkflowsHomeView,
 } from './workflowsHomeView';
 import { OpenPullRequestContext, WorkflowPullRequest } from './WorkflowPullRequest.tsx';
-import { workflowPullRequest } from './workflowPullRequestModel.ts';
 import './WorkflowPanel.css';
 import './WorkflowsHome.css';
 
@@ -86,7 +87,7 @@ export type WorkflowsHomeProps = Readonly<{
 	rows: readonly WorkflowsHomeRow[];
 	/** True until the server's workflows have been read once. */
 	loading: boolean;
-	/** Open the row's terminal, as its dashboard row would. */
+	/** Open what owns the row: its terminal, as its dashboard row would, or its bot. */
 	onOpen: (row: WorkflowsHomeRow) => void;
 	/** Open Settings at Workflows, where the templates a terminal launches are made. */
 	onOpenSettings: () => void;
@@ -177,7 +178,7 @@ function useSectionNow(rows: readonly WorkflowsHomeRow[], fixed: number | undefi
 function useLiveTitles(rows: readonly WorkflowsHomeRow[]): readonly WorkflowsHomeRow[] {
 	const store = useContext(TerminalTitleStoreContext);
 	const [version, setVersion] = useState(0);
-	const panelIds = useMemo(() => new Set(rows.map((row) => row.panel.panelId)), [rows]);
+	const panelIds = useMemo(() => new Set(rows.flatMap((row) => row.panel?.panelId ?? [])), [rows]);
 	useEffect(() => {
 		if (store === undefined) return;
 		return store.subscribeChanges((panelId) => {
@@ -188,8 +189,9 @@ function useLiveTitles(rows: readonly WorkflowsHomeRow[]): readonly WorkflowsHom
 		void version;
 		if (store === undefined) return rows;
 		return rows.map((row) => {
-			const title = store.title(row.panel.panelId);
-			return title === undefined || title === row.terminalTitle ? row : { ...row, terminalTitle: title };
+			const title =
+				row.panel === undefined ? undefined : store.title(row.panel.panelId);
+			return title === undefined || title === row.ownerTitle ? row : { ...row, ownerTitle: title };
 		});
 	}, [rows, store, version]);
 }
@@ -293,7 +295,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 				<Section>
 					<Form card label="Workflows">
 						<EmptyState
-							text="No workflows yet. Launch one from a terminal’s Command bar."
+							text="No workflows yet. Launch one from a terminal’s Command bar, or ask a bot to plan its work."
 							action={{
 								label: 'Open Settings › Workflows',
 								kind: 'outlined',
@@ -825,20 +827,10 @@ function WorkflowGroup(props: {
 	);
 }
 
-/** A workflow's status in one of the eight words. */
-function workflowStatus(row: WorkflowsHomeRow): StatusName {
-	if (row.view.state !== 'attached') return 'needs-you';
-	const { steps } = row.view.workflow;
-	if (steps.some((step) => step.status === 'needs_input')) return 'needs-you';
-	if (steps.some((step) => step.status === 'failed')) return 'failed';
-	if (row.tone === 'running') return 'working';
-	if (row.tone === 'done') return 'done';
-	return 'idle';
-}
-
 /** What the workflow is doing now, in words, as the terminal's strip says it. */
 function currentWords(row: WorkflowsHomeRow): string {
 	if (row.view.state !== 'attached') return 'Could not be restored';
+	if (row.owner === 'closed') return TERMINAL_CLOSED;
 	const words = stripWords(row.view.workflow.steps);
 	if (typeof words === 'string') return words;
 	return words.map((word) => (word.needsYou ? `${word.title} needs you` : word.title)).join(' · ');
@@ -846,7 +838,7 @@ function currentWords(row: WorkflowsHomeRow): string {
 
 function elapsedWords(row: WorkflowsHomeRow, now: number): string | undefined {
 	if (row.view.state !== 'attached') return undefined;
-	return elapsed(row.view.workflow, now);
+	return elapsed(row.view.workflow, row.view.endedAt ?? now);
 }
 
 /** Stack: one long card per workflow, its terminal's workflow bar at its foot. */
@@ -888,8 +880,12 @@ function WorkflowCard(props: {
 	const workflow = row.view.state === 'attached' ? row.view.workflow : undefined;
 	const since = elapsedWords(row, now);
 	const mapId = `workflows-home-map-${useId()}`;
-	const pullRequest = workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
-	const which = [row.name === label ? undefined : row.name, row.terminalTitle === label ? undefined : row.terminalTitle]
+	const { pullRequest } = row;
+	// A bot's name is already where a project's is.
+	const which = [
+		row.name === label ? undefined : row.name,
+		row.ownerTitle === label || row.owner === 'bot' ? undefined : row.ownerTitle,
+	]
 		.filter((part) => part !== undefined)
 		.join(' · ');
 	const project = view.group === 'project' ? undefined : row.projectTitle;
@@ -915,21 +911,21 @@ function WorkflowCard(props: {
 				) : (
 					<span className="workflows-home__where">
 						{project === undefined ? null : <span className="workflows-home__where-project">{project} · </span>}
-						<WorkflowStripNow workflow={workflow} />
+						{row.owner === 'closed' ? null : <WorkflowStripNow workflow={workflow} />}
 						<span className="workflows-home__elapsed"> · {time}</span>
 					</span>
 				),
 			].filter((line) => line !== '')}
 			status={
 				<span className="workflows-home__card-end">
-					<Status status={workflowStatus(row)} />
+					<Status status={workflowViewStatus(row.view)} />
 					{workflow === undefined ? null : (
 						<Button
 							kind="quiet"
 							icon={expanded ? ChevronUp : ChevronDown}
 							aria-expanded={expanded}
 							aria-controls={mapId}
-							data-workflows-home-expand={row.terminalTitle}
+							data-workflows-home-expand={row.ownerTitle}
 							onClick={props.onExpand}
 						>
 							Steps
@@ -939,8 +935,8 @@ function WorkflowCard(props: {
 			}
 			onPress={() => props.onOpen(row)}
 			pressLabel={workflowOpenName(row)}
-			pressData={{ 'data-workflows-home-open': row.terminalTitle }}
-			data={{ 'data-workflows-home-card': row.terminalTitle, 'data-tone': row.tone }}
+			pressData={{ 'data-workflows-home-open': row.ownerTitle }}
+			data={{ 'data-workflows-home-card': row.ownerTitle, 'data-tone': row.tone }}
 		>
 			{pullRequest === undefined ? null : <WorkflowPullRequest pullRequest={pullRequest} />}
 			<div className="workflow-strip workflows-home__strip" data-workflows-home-strip>
@@ -948,7 +944,7 @@ function WorkflowCard(props: {
 			</div>
 			{workflow === undefined ? (
 				<p className="workflows-home__unrestorable" role="status">
-					This terminal’s workflow could not be restored.
+					This workflow could not be restored.
 				</p>
 			) : expanded ? (
 				<div className="workflows-home__map" id={mapId} data-workflows-home-map>
@@ -990,12 +986,12 @@ function WorkflowList(props: {
 					const current = currentWords(row);
 					const since = elapsedWords(row, now) ?? '—';
 					const context = workflowRowContext(row, view.group);
-					const status = workflowStatus(row);
-					const pullRequest = attached ? workflowPullRequest(row.panel.worktree)?.words : undefined;
+					const status = workflowViewStatus(row.view);
+					const pullRequest = row.pullRequest?.words;
 					return (
 						<Row
 							key={row.key}
-							data-workflows-home-list-row={row.terminalTitle}
+							data-workflows-home-list-row={row.ownerTitle}
 							data-tone={row.tone}
 							{...(view.group === 'project'
 								? {}
@@ -1014,13 +1010,13 @@ function WorkflowList(props: {
 								attached ? `${row.done} of ${row.total} done` : undefined,
 								current,
 								pullRequest,
-								context.terminalTitle,
+								context.ownerTitle,
 							]
 								.filter((part) => part !== undefined)
 								.join(' · ')}
 							onPress={() => props.onOpen(row)}
 							pressLabel={workflowOpenName(row)}
-							pressData={{ 'data-workflows-home-open': row.terminalTitle }}
+							pressData={{ 'data-workflows-home-open': row.ownerTitle }}
 							grid={LIST_GRID}
 							columns={[
 								{ value: <Status status={status} /> },
@@ -1043,7 +1039,9 @@ function statusWord(status: StatusName): string {
 /** The heading's spoken name: what it shows first, then what it does (WCAG 2.5.3), naming the terminal only when the label does not. */
 function workflowOpenName(row: WorkflowsHomeRow): string {
 	const label = workflowRowLabel(row);
-	return label === row.terminalTitle ? `${label}, open terminal` : `${label}, open terminal ${row.terminalTitle}`;
+	if (row.owner === 'closed') return `${label}, terminal closed`;
+	if (row.owner === 'bot') return `${label}, open ${row.ownerTitle}’s workflows`;
+	return label === row.ownerTitle ? `${label}, open terminal` : `${label}, open terminal ${row.ownerTitle}`;
 }
 
 function WorkflowColumn(props: {
@@ -1068,9 +1066,9 @@ function WorkflowColumn(props: {
 					},
 		[workflow],
 	);
-	const since = workflow === undefined ? undefined : elapsed(workflow, now);
+	const since = elapsedWords(row, now);
 	// An unrestorable column's heading stays its only control.
-	const pullRequest = workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
+	const { pullRequest } = row;
 	const progress =
 		workflow === undefined
 			? undefined
@@ -1081,7 +1079,7 @@ function WorkflowColumn(props: {
 		<article
 			className="workflows-home__column"
 			data-tone={row.tone}
-			data-workflows-home-column={row.terminalTitle}
+			data-workflows-home-column={row.ownerTitle}
 			aria-label={`${workflowRowSpoken(row)}${row.tone === 'alert' ? ', needs you' : ''}`}
 		>
 			<header className="workflows-home__column-head">
@@ -1104,7 +1102,7 @@ function WorkflowColumn(props: {
 						kind="quiet"
 						className="workflows-home__title"
 						aria-label={workflowOpenName(row)}
-						data-workflows-home-open={row.terminalTitle}
+						data-workflows-home-open={row.ownerTitle}
 						onClick={() => props.onOpen(row)}
 					>
 						<span className="workflow-name">{label}</span>
@@ -1112,8 +1110,8 @@ function WorkflowColumn(props: {
 					{context.name === undefined ? null : (
 						<span className="workflow-subname">{context.name}</span>
 					)}
-					{context.terminalTitle === undefined ? null : (
-						<span className="workflows-home__terminal">{context.terminalTitle}</span>
+					{context.ownerTitle === undefined ? null : (
+						<span className="workflows-home__terminal">{context.ownerTitle}</span>
 					)}
 					{progress === undefined ? null : <span className="workflow-progress">{progress}</span>}
 					{pullRequest === undefined ? null : <WorkflowPullRequest pullRequest={pullRequest} />}
@@ -1127,7 +1125,7 @@ function WorkflowColumn(props: {
 			</header>
 			{workflow === undefined || stages === undefined ? (
 				<p className="workflows-home__unrestorable" role="status">
-					This terminal’s workflow could not be restored.
+					This workflow could not be restored.
 				</p>
 			) : (
 				<>
@@ -1146,7 +1144,7 @@ function WorkflowColumn(props: {
 									return title === undefined ? [] : [title];
 								},
 							);
-							const time = stepTime(step, now);
+							const time = stepTime(step, row.view.endedAt ?? now);
 							const showNote =
 								step.note !== '' && (view.notes !== 'current' || highlighted);
 							return (

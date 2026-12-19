@@ -1,5 +1,6 @@
 import type { JsonValue } from '@terminay/protocol';
 import {
+	isSettled,
 	type SessionWorkflowView,
 	WORKFLOW_OPERATIONS,
 	type Workflow,
@@ -14,6 +15,7 @@ import {
 } from './controlEndpoint.js';
 import type {
 	TemplateStepContent,
+	UpdatedStepContent,
 	WorkflowControlAdapter,
 } from './workflowTools.js';
 
@@ -81,12 +83,31 @@ export function createWorkflowControlAdapter(
 	};
 
 	return {
+		listWorkflows: async (params, context, signal) => {
+			const where = target(context, params.terminal);
+			const { workflows } = (await run(() =>
+				options.query(
+					WORKFLOW_OPERATIONS.owned,
+					{ terminalSessionId: where.sessionId },
+					signal,
+				),
+			)) as { readonly workflows: readonly SessionWorkflowView[] };
+			return {
+				terminal: where.sessionId,
+				workflows: workflows.map(summarize),
+			};
+		},
 		getWorkflow: async (params, context, signal) => {
 			const where = target(context, params.terminal);
 			const view = (await run(() =>
 				options.query(
 					WORKFLOW_OPERATIONS.get,
-					{ terminalSessionId: where.sessionId },
+					{
+						terminalSessionId: where.sessionId,
+						...(params.workflowId === undefined
+							? {}
+							: { workflowId: params.workflowId }),
+					},
 					signal,
 				),
 			)) as SessionWorkflowView | { state: 'none' };
@@ -96,6 +117,9 @@ export function createWorkflowControlAdapter(
 			const where = target(context, params.terminal);
 			const common = {
 				...(params.title === undefined ? {} : { title: params.title }),
+				...(params.pullRequestUrl === undefined
+					? {}
+					: { pullRequestUrl: params.pullRequestUrl }),
 				...(params.replaceWorkflowId === undefined
 					? {}
 					: { replaceWorkflowId: params.replaceWorkflowId }),
@@ -121,6 +145,33 @@ export function createWorkflowControlAdapter(
 			)) as SessionWorkflowView;
 			return describe(where.sessionId, view);
 		},
+		updateWorkflow: async (params, context, signal) => {
+			const where = target(context, params.terminal);
+			const { terminal: _terminal, steps, ...fields } = params;
+			const view = (await run(() =>
+				options.command(
+					WORKFLOW_OPERATIONS.update,
+					{
+						target: { ...where },
+						...fields,
+						...(steps === undefined ? {} : { steps: steps.map(stepPayload) }),
+					} as JsonValue,
+					signal,
+				),
+			)) as SessionWorkflowView;
+			return describe(where.sessionId, view);
+		},
+		deleteWorkflow: async (params, context, signal) => {
+			const where = target(context, params.terminal);
+			await run(() =>
+				options.command(
+					WORKFLOW_OPERATIONS.remove,
+					{ target: { ...where }, workflowId: params.workflowId } as JsonValue,
+					signal,
+				),
+			);
+			return { terminal: where.sessionId, deleted: params.workflowId };
+		},
 		updateWorkflowStep: async (params, context, signal) => {
 			const where = target(context, params.terminal);
 			const view = (await run(() =>
@@ -128,6 +179,9 @@ export function createWorkflowControlAdapter(
 					WORKFLOW_OPERATIONS.updateStep,
 					{
 						target: { ...where },
+						...(params.workflowId === undefined
+							? {}
+							: { workflowId: params.workflowId }),
 						stepId: params.stepId,
 						status: params.status,
 						...(params.note === undefined ? {} : { note: params.note }),
@@ -337,12 +391,37 @@ function describe(
 	};
 }
 
+/** One line of `list_workflows`. */
+function summarize(view: SessionWorkflowView): unknown {
+	if (view.state !== 'attached') return { id: view.id, unreadable: true };
+	const { workflow } = view;
+	return {
+		id: workflow.id,
+		name: workflow.name,
+		...(workflow.title === '' ? {} : { title: workflow.title }),
+		steps_done: workflow.steps.filter((step) => isSettled(step.status)).length,
+		steps_total: workflow.steps.length,
+		unfinished: view.unfinished,
+		current_steps: workflow.steps
+			.filter((step) =>
+				['running', 'needs_input', 'failed'].includes(step.status),
+			)
+			.map(({ id, title, status }) => ({ id, title, status })),
+		...(workflow.pullRequestUrl === ''
+			? {}
+			: { pull_request_url: workflow.pullRequestUrl }),
+	};
+}
+
 function describeWorkflow(workflow: Workflow): unknown {
 	return {
 		id: workflow.id,
 		name: workflow.name,
 		...(workflow.title === '' ? {} : { title: workflow.title }),
 		template_id: workflow.templateId,
+		...(workflow.pullRequestUrl === ''
+			? {}
+			: { pull_request_url: workflow.pullRequestUrl }),
 		...(workflow.openingPrompt === ''
 			? {}
 			: { opening_prompt: workflow.openingPrompt }),
@@ -365,12 +444,12 @@ function isoTime(time: number | null): string | null {
 }
 
 /** A step as a command carries it, with its own copy of `after`. */
-function stepPayload(step: TemplateStepContent): JsonValue {
+function stepPayload(step: UpdatedStepContent): JsonValue {
 	return {
 		...(step.id === undefined ? {} : { id: step.id }),
 		title: step.title,
-		prompt: step.prompt,
-		icon: step.icon,
+		...(step.prompt === undefined ? {} : { prompt: step.prompt }),
+		...(step.icon === undefined ? {} : { icon: step.icon }),
 		...(step.after === undefined ? {} : { after: [...step.after] }),
 	};
 }

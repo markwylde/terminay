@@ -612,7 +612,6 @@ export function serverControlError(error: unknown): ControlEndpointError {
 	// A workflow refusal reaches the agent as its own code, carrying the id it
 	// names, and with its message as written (ADR-0097).
 	if (
-		reason === 'workflow_exists' ||
 		reason === 'no_workflow' ||
 		reason === 'step_not_found' ||
 		reason === 'step_blocked' ||

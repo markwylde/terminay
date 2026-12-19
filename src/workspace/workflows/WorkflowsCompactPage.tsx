@@ -5,11 +5,11 @@
  * The tabs are this page's own state; the stored view (text, projects,
  * finished, sort, group, and a status filter chosen on a wide window) is the
  * section's, shared with the wide page. Read-only (ADR-0097): the one action
- * opens the workflow's terminal. Every piece of workflow text is a text node.
+ * opens the workflow's terminal or bot. Every piece of workflow text is a text node.
  */
 
 import { formatAgo } from '@terminay/design-system';
-import { ChevronLeft, GitPullRequest, SquareTerminal } from 'lucide-react';
+import { Bot, ChevronLeft, GitPullRequest, SquareTerminal } from 'lucide-react';
 import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react';
 import { CompactSectionPage } from '../compact/CompactSectionPage';
 import {
@@ -31,12 +31,12 @@ import {
 	rowsForTab,
 } from '../compact/compactSectionModel';
 import { WorkflowPullRequest } from './WorkflowPullRequest';
-import { workflowPullRequest } from './workflowPullRequestModel';
 import { WorkflowStepMarker } from './workflowIcons';
 import { elapsed, statusLabel, stepTime } from './workflowPanelModel';
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
+	TERMINAL_CLOSED,
 	workflowRowContext,
 	workflowRowLabel,
 	workflowRowSpoken,
@@ -116,6 +116,8 @@ function currentLine(row: WorkflowsHomeRow): Readonly<{
 }> {
 	if (row.view.state !== 'attached')
 		return { text: 'Workflow could not be restored', attention: true };
+	if (row.owner === 'closed' && row.tone !== 'done')
+		return { text: TERMINAL_CLOSED, attention: false };
 	const { steps } = row.view.workflow;
 	const blocked = steps.find(
 		(step) => step.status === 'failed' || step.status === 'needs_input',
@@ -135,18 +137,26 @@ function currentLine(row: WorkflowsHomeRow): Readonly<{
 	};
 }
 
+function OwnerIcon(props: {
+	readonly row: WorkflowsHomeRow;
+	readonly size: number;
+}): ReactElement {
+	const Icon = props.row.owner === 'bot' ? Bot : SquareTerminal;
+	return <Icon size={props.size} aria-hidden="true" />;
+}
+
+const openWords = (row: WorkflowsHomeRow) =>
+	row.owner === 'bot' ? 'Open bot' : 'Open terminal';
+
 /** Where the workflow is: its project and terminal, and its age at the end. */
 function RowContext(props: {
 	readonly row: WorkflowsHomeRow;
 	readonly showProject: boolean;
-	readonly terminalTitle: string | undefined;
+	readonly ownerTitle: string | undefined;
 	readonly age: string | undefined;
 }): ReactElement {
-	const { row, showProject, terminalTitle, age } = props;
-	const pullRequest =
-		row.view.state === 'attached'
-			? workflowPullRequest(row.panel.worktree)?.words
-			: undefined;
+	const { row, showProject, ownerTitle, age } = props;
+	const pullRequest = row.pullRequest?.words;
 	return (
 		<span className="crow__context">
 			{showProject ? (
@@ -159,10 +169,10 @@ function RowContext(props: {
 					<span className="crow__context-text">{row.projectTitle}</span>
 				</span>
 			) : null}
-			{terminalTitle === undefined ? null : (
+			{ownerTitle === undefined ? null : (
 				<span className="crow__context-part" data-workflow-context="terminal">
-					<SquareTerminal size={13} aria-hidden="true" />
-					<span className="crow__context-text">{terminalTitle}</span>
+					<OwnerIcon row={row} size={13} />
+					<span className="crow__context-text">{ownerTitle}</span>
 				</span>
 			)}
 			{pullRequest === undefined ? null : (
@@ -299,7 +309,7 @@ export function WorkflowsCompactPage(props: {
 					<RowContext
 						row={row}
 						showProject={view.group !== 'project'}
-						terminalTitle={context.terminalTitle}
+						ownerTitle={context.ownerTitle}
 						age={shortSince(row.lastChange, now)}
 					/>
 				}
@@ -314,7 +324,7 @@ export function WorkflowsCompactPage(props: {
 				activateLabel={`${workflowRowSpoken(row)}${row.total === 0 ? '' : `, ${row.done} of ${row.total} done`}${row.tone === 'alert' ? ', needs you' : ''}`}
 				rowProps={{
 					'data-workflows-home-row': row.key,
-					'data-workflows-home-column': row.terminalTitle,
+					'data-workflows-home-column': row.ownerTitle,
 					'data-tone': row.tone,
 				}}
 			/>
@@ -494,9 +504,8 @@ function WorkflowDetail(props: {
 	}, []);
 	const workflow =
 		row.view.state === 'attached' ? row.view.workflow : undefined;
-	const since = workflow === undefined ? undefined : elapsed(workflow, now);
-	const pullRequest =
-		workflow === undefined ? undefined : workflowPullRequest(row.panel.worktree);
+	const since = workflow === undefined ? undefined : elapsed(workflow, row.view.endedAt ?? now);
+	const { pullRequest } = row;
 	return (
 		<div
 			className="cpage cdetail"
@@ -533,22 +542,22 @@ function WorkflowDetail(props: {
 					{row.projectTitle}
 				</p>
 				<h1
-					className={`cdetail__title${context.name === undefined && context.terminalTitle === undefined ? '' : ' cdetail__title--named'}`}
+					className={`cdetail__title${context.name === undefined && context.ownerTitle === undefined ? '' : ' cdetail__title--named'}`}
 				>
 					{workflowRowLabel(row)}
 				</h1>
 				{context.name === undefined ? null : (
 					<p className="cdetail__name">{context.name}</p>
 				)}
-				{context.terminalTitle === undefined ? null : (
+				{context.ownerTitle === undefined ? null : (
 					<p className="cdetail__terminal">
-						<SquareTerminal size={14} aria-hidden="true" />
-						<span className="crow__context-text">{context.terminalTitle}</span>
+						<OwnerIcon row={row} size={14} />
+						<span className="crow__context-text">{context.ownerTitle}</span>
 					</p>
 				)}
 				{workflow === undefined ? (
 					<p className="cdetail__note" role="status">
-						This terminal’s workflow could not be restored.
+						This workflow could not be restored.
 					</p>
 				) : (
 					<div className="cdetail__progress">
@@ -567,14 +576,16 @@ function WorkflowDetail(props: {
 						<WorkflowPullRequest pullRequest={pullRequest} />
 					</div>
 				)}
-				<button
-					type="button"
-					className="cdetail__open"
-					onClick={props.onOpen}
-					data-workflows-home-open={row.terminalTitle}
-				>
-					<SquareTerminal size={17} aria-hidden="true" /> Open terminal
-				</button>
+				{row.owner === 'closed' ? null : (
+					<button
+						type="button"
+						className="cdetail__open"
+						onClick={props.onOpen}
+						data-workflows-home-open={row.ownerTitle}
+					>
+						<OwnerIcon row={row} size={17} /> {openWords(row)}
+					</button>
+				)}
 				{workflow === undefined ? null : (
 					<>
 						{workflow.openingPrompt === '' ? null : (
@@ -592,7 +603,7 @@ function WorkflowDetail(props: {
 									const highlighted = isHighlighted(step.status);
 									const needsUser =
 										step.status === 'needs_input' || step.status === 'failed';
-									const time = stepTime(step, now);
+									const time = stepTime(step, row.view.endedAt ?? now);
 									return (
 										<li
 											key={step.id}
@@ -612,14 +623,13 @@ function WorkflowDetail(props: {
 														{step.note}
 													</span>
 												)}
-												{needsUser ? (
+												{needsUser && row.owner !== 'closed' ? (
 													<button
 														type="button"
 														className="cdetail__step-open"
 														onClick={props.onOpen}
 													>
-														<SquareTerminal size={14} aria-hidden="true" /> Open
-														terminal
+														<OwnerIcon row={row} size={14} /> {openWords(row)}
 													</button>
 												) : null}
 											</div>

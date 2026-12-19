@@ -30,12 +30,31 @@ export const WORKFLOW_TOOL_LIMITS = Object.freeze({
 	maxCategoryChars: 64,
 	maxRequestIdChars: 64,
 	maxDependencies: 200,
+	maxPullRequestUrlChars: 2048,
 });
 
-export interface GetWorkflowParams {
+export interface ListWorkflowsParams {
 	/** Absent means the calling terminal. */
 	readonly terminal?: string;
 }
+export interface GetWorkflowParams extends ListWorkflowsParams {
+	/** Needed when the terminal has several unfinished workflows. */
+	readonly workflowId?: string;
+}
+export interface DeleteWorkflowParams extends ListWorkflowsParams {
+	readonly workflowId: string;
+}
+/** Fields left out stay as they are. */
+export interface UpdateWorkflowParams extends DeleteWorkflowParams {
+	readonly name?: string;
+	readonly title?: string;
+	/** Empty for none. */
+	readonly pullRequestUrl?: string;
+	/** A known step given without a prompt or icon keeps its own. */
+	readonly steps?: readonly UpdatedStepContent[];
+}
+export type UpdatedStepContent = Omit<WorkflowStepContent, 'prompt' | 'icon'> &
+	Partial<Pick<WorkflowStepContent, 'prompt' | 'icon'>>;
 export type CreateWorkflowParams =
 	| {
 			readonly terminal?: string;
@@ -43,6 +62,7 @@ export type CreateWorkflowParams =
 			readonly openingPrompt: string;
 			readonly steps: readonly WorkflowStepContent[];
 			readonly title?: string;
+			readonly pullRequestUrl?: string;
 			readonly replaceWorkflowId?: string;
 			readonly templateId?: undefined;
 	  }
@@ -51,6 +71,7 @@ export type CreateWorkflowParams =
 			/** Copy this workflow template into the terminal's workflow. */
 			readonly templateId: string;
 			readonly title?: string;
+			readonly pullRequestUrl?: string;
 			readonly replaceWorkflowId?: string;
 	  };
 export interface WorkflowStepContent {
@@ -87,6 +108,7 @@ export interface UpdateWorkflowTemplateParams {
 }
 export interface UpdateWorkflowStepParams {
 	readonly terminal?: string;
+	readonly workflowId?: string;
 	readonly stepId: string;
 	readonly status: WorkflowStepStatus;
 	readonly note?: string;
@@ -109,8 +131,11 @@ type Handler<P> = (
 
 /** Host binding for the workflow tools, already past the permission gate. */
 export interface WorkflowControlAdapter {
+	readonly listWorkflows: Handler<ListWorkflowsParams>;
 	readonly getWorkflow: Handler<GetWorkflowParams>;
 	readonly createWorkflow: Handler<CreateWorkflowParams>;
+	readonly updateWorkflow: Handler<UpdateWorkflowParams>;
+	readonly deleteWorkflow: Handler<DeleteWorkflowParams>;
 	readonly updateWorkflowStep: Handler<UpdateWorkflowStepParams>;
 	readonly setWorkflowTitle: Handler<SetWorkflowTitleParams>;
 	readonly listWorkflowTemplates: Handler<Record<string, never>>;
@@ -122,8 +147,11 @@ export interface WorkflowControlAdapter {
 
 /** The tools a `WorkflowControlAdapter` binds; without one they are unavailable. */
 export const WORKFLOW_CONTROL_OPERATIONS = Object.freeze([
+	'list_workflows',
 	'get_workflow',
 	'create_workflow',
+	'update_workflow',
+	'delete_workflow',
 	'update_workflow_step',
 	'set_workflow_title',
 	'list_workflow_templates',
@@ -146,12 +174,97 @@ export function isWorkflowParamFailure(value: unknown): value is Failure {
 	);
 }
 
-export function parseGetWorkflow(
+export function parseListWorkflows(
 	params: Record<string, unknown>,
-): Parsed<GetWorkflowParams> {
+): Parsed<ListWorkflowsParams> {
 	const terminal = optionalTerminal(params.terminal);
 	if (isWorkflowParamFailure(terminal)) return terminal;
 	return terminal === undefined ? {} : { terminal };
+}
+
+export function parseGetWorkflow(
+	params: Record<string, unknown>,
+): Parsed<GetWorkflowParams> {
+	const where = parseListWorkflows(params);
+	if (isWorkflowParamFailure(where)) return where;
+	if (params.workflow_id === undefined) return where;
+	const workflowId = workflowIdOf(params.workflow_id);
+	if (isWorkflowParamFailure(workflowId)) return workflowId;
+	return { ...where, workflowId };
+}
+
+export function parseDeleteWorkflow(
+	params: Record<string, unknown>,
+): Parsed<DeleteWorkflowParams> {
+	const where = parseListWorkflows(params);
+	if (isWorkflowParamFailure(where)) return where;
+	const workflowId = workflowIdOf(params.workflow_id);
+	if (isWorkflowParamFailure(workflowId)) return workflowId;
+	return { ...where, workflowId };
+}
+
+export function parseUpdateWorkflow(
+	params: Record<string, unknown>,
+): Parsed<UpdateWorkflowParams> {
+	const where = parseDeleteWorkflow(params);
+	if (isWorkflowParamFailure(where)) return where;
+	const out: {
+		name?: string;
+		title?: string;
+		pullRequestUrl?: string;
+		steps?: readonly UpdatedStepContent[];
+	} = {};
+	if (params.name !== undefined) {
+		const name = nameOf(params.name);
+		if (isWorkflowParamFailure(name)) return name;
+		out.name = name;
+	}
+	if (params.title !== undefined) {
+		const title = titleOf(params.title);
+		if (isWorkflowParamFailure(title)) return title;
+		out.title = title;
+	}
+	if (params.pull_request_url !== undefined) {
+		const url = pullRequestUrlOf(params.pull_request_url);
+		if (isWorkflowParamFailure(url)) return url;
+		out.pullRequestUrl = url;
+	}
+	if (params.steps !== undefined) {
+		const steps = stepsOf(params.steps);
+		if (isWorkflowParamFailure(steps)) return steps;
+		const given = params.steps as readonly Record<string, unknown>[];
+		out.steps = steps.map(({ prompt, icon, ...step }, index) => ({
+			...step,
+			...(given[index]?.prompt === undefined ? {} : { prompt }),
+			...(given[index]?.icon === undefined ? {} : { icon }),
+		}));
+	}
+	if (Object.keys(out).length === 0)
+		return badRequest(
+			'give at least one of name, title, pull_request_url, or steps',
+		);
+	return { ...where, ...out };
+}
+
+function workflowIdOf(value: unknown): string | Failure {
+	if (typeof value !== 'string' || !ID_PATTERN.test(value))
+		return badRequest(
+			'workflow_id must be a workflow id from list_workflows or create_workflow',
+		);
+	return value;
+}
+
+function pullRequestUrlOf(value: unknown): string | Failure {
+	if (value === '') return value;
+	if (
+		typeof value !== 'string' ||
+		value.length > WORKFLOW_TOOL_LIMITS.maxPullRequestUrlChars ||
+		!/^https?:\/\//iu.test(value)
+	)
+		return badRequest(
+			`pull_request_url must be an http or https address of at most ${WORKFLOW_TOOL_LIMITS.maxPullRequestUrlChars} characters; empty for none`,
+		);
+	return value;
 }
 
 export function parseCreateWorkflow(
@@ -170,8 +283,14 @@ export function parseCreateWorkflow(
 	const title =
 		params.title === undefined ? undefined : titleOf(params.title);
 	if (isWorkflowParamFailure(title)) return title;
+	const pullRequestUrl =
+		params.pull_request_url === undefined
+			? undefined
+			: pullRequestUrlOf(params.pull_request_url);
+	if (isWorkflowParamFailure(pullRequestUrl)) return pullRequestUrl;
 	const common = {
 		...(terminal === undefined ? {} : { terminal }),
+		...(pullRequestUrl === undefined ? {} : { pullRequestUrl }),
 		...(title === undefined ? {} : { title }),
 		...(replace === undefined ? {} : { replaceWorkflowId: replace }),
 	};
@@ -463,8 +582,14 @@ export function parseUpdateWorkflowStep(
 		return badRequest(
 			`note must be one line of at most ${WORKFLOW_TOOL_LIMITS.maxNoteChars} characters`,
 		);
+	const workflowId =
+		params.workflow_id === undefined
+			? undefined
+			: workflowIdOf(params.workflow_id);
+	if (isWorkflowParamFailure(workflowId)) return workflowId;
 	return {
 		...(terminal === undefined ? {} : { terminal }),
+		...(workflowId === undefined ? {} : { workflowId }),
 		stepId: params.step_id,
 		status: params.status as WorkflowStepStatus,
 		...(note === undefined ? {} : { note }),

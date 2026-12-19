@@ -8,6 +8,7 @@ import {
   applyStepUpdate,
   createMemoryWorkflowTemplateBackend,
   createWorkflowTemplateFileBackend,
+  editWorkflow,
   isUnfinished,
   resumeStepId,
   serializedWorkflowSize,
@@ -25,6 +26,12 @@ import {
 } from "../dist/index.js";
 import { typedWorkflowGoal } from "@terminay/protocol";
 
+const T = (sessionId) => ({ kind: "terminal", sessionId });
+const B = (botId) => ({ kind: "bot", botId });
+const b64 = (id) => Buffer.from(id).toString("base64url");
+const fileOf = (directory, sessionId, id) => join(directory, "owners", `t-${b64(sessionId)}`, workflowFileName(id));
+const titled = (store, id, title) => store.change(id, (workflow) => (workflow.title === title ? workflow : editWorkflow(workflow, { title })));
+const finish = (store, id) => { for (const item of store.get(id).workflow.steps) store.updateStep(id, item.id, "done"); };
 const root = () => mkdtempSync(join(tmpdir(), "terminay-workflows-"));
 const step = (title, extra = {}) => ({ title, prompt: `do ${title}`, ...extra });
 const template = (extra = {}) => ({
@@ -280,6 +287,7 @@ const fresh = (name = "Flow") => ({
   id: `wf-${name}`,
   name,
   title: "",
+  pullRequestUrl: "",
   templateId: null,
   createdAt: 0,
   steps: content.steps.map((item, index) => ({
@@ -298,12 +306,12 @@ test("a change is on disk before it is acknowledged or published", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
   const seen = [];
-  store.onChange((change) => {
-    const record = JSON.parse(readFileSync(join(directory, workflowFileName("s1")), "utf8"));
+  store.onChange(() => {
+    const record = JSON.parse(readFileSync(fileOf(directory, "s1", "wf-Flow"), "utf8"));
     seen.push(record.workflow?.steps[0].status);
   });
-  store.attach("s1", fresh());
-  store.updateStep("s1", "step-0", "running");
+  store.create(T("s1"), fresh());
+  store.updateStep("wf-Flow", "step-0", "running");
   assert.deepEqual(seen, ["not_started", "running"]);
 });
 
@@ -324,23 +332,23 @@ test("a failed write changes nothing and publishes nothing", () => {
     existsSync: (path) => fs.existsSync(path),
   };
   const store = new WorkflowStore({ directory, fileOps });
-  store.attach("s1", fresh());
+  store.create(T("s1"), fresh());
   let published = 0;
   store.onChange(() => (published += 1));
   fail = true;
-  assert.throws(() => store.updateStep("s1", "step-0", "running"), code("write_failed"));
-  assert.equal(store.get("s1").workflow.steps[0].status, "not_started");
+  assert.throws(() => store.updateStep("wf-Flow", "step-0", "running"), code("write_failed"));
+  assert.equal(store.get("wf-Flow").workflow.steps[0].status, "not_started");
   assert.equal(published, 0);
   fail = false;
   const reloaded = new WorkflowStore({ directory });
   reloaded.restore(["s1"]);
-  assert.equal(reloaded.get("s1").workflow.steps[0].status, "not_started");
+  assert.equal(reloaded.get("wf-Flow").workflow.steps[0].status, "not_started");
 });
 
-test("a crash at any point of a W1 to W2 replacement restores exactly one of them", () => {
+test("a crash at any point of a W1 to W2 replacement never loses both", () => {
   for (let crashAt = 1; ; crashAt += 1) {
     const directory = root();
-    new WorkflowStore({ directory }).attach("s1", fresh("W1"));
+    new WorkflowStore({ directory }).create(T("s1"), fresh("W1"));
     let calls = 0;
     const crash = (fn) => (...args) => {
       calls += 1;
@@ -361,106 +369,260 @@ test("a crash at any point of a W1 to W2 replacement restores exactly one of the
     writer.restore(["s1"]);
     let crashed = false;
     try {
-      writer.attach("s1", fresh("W2"), "wf-W1");
+      writer.create(T("s1"), fresh("W2"), "wf-W1");
     } catch {
       crashed = true;
     }
     const reader = new WorkflowStore({ directory });
     reader.restore(["s1"]);
-    const view = reader.get("s1");
-    assert.equal(view?.state, "attached", `crash at call ${crashAt}`);
-    assert.ok(["W1", "W2"].includes(view.workflow.name), `crash at call ${crashAt}`);
+    const names = reader.openOf(T("s1")).map((view) => view.workflow?.name);
+    assert.ok(names.length > 0 && names.every((name) => ["W1", "W2"].includes(name)), `crash at call ${crashAt}`);
     if (!crashed) {
-      assert.equal(view.workflow.name, "W2");
+      assert.deepEqual(names, ["W2"]);
       assert.ok(crashAt > 3, "the replacement makes several file calls");
       break;
     }
   }
 });
 
-test("an unfinished workflow is replaced only when replaceWorkflowId names it", () => {
+test("only the workflow named to be replaced goes, once the new one is stored", () => {
+  let full = false;
+  const store = new WorkflowStore({
+    directory: root(),
+    fileOps: { ...fs, writeSync: (...args) => { if (full) throw new Error("disk full"); return fs.writeSync(...args); } },
+  });
+  store.create(T("s1"), fresh("W1"));
+  store.create(T("s1"), fresh("W2"));
+  assert.throws(() => store.create(T("s1"), fresh("W3"), "wf-other"), code("no_workflow"));
+  // Another owner's workflow is not one of these.
+  store.create(T("s2"), fresh("Theirs"));
+  assert.throws(() => store.create(T("s1"), fresh("W3"), "wf-Theirs"), code("no_workflow"));
+  full = true;
+  assert.throws(() => store.create(T("s1"), fresh("W3"), "wf-W1"), code("write_failed"));
+  assert.equal(store.get("wf-W1").state, "attached");
+  full = false;
+  store.create(T("s1"), fresh("W3"), "wf-W1");
+  assert.equal(store.get("wf-W1"), undefined);
+  assert.deepEqual(store.openOf(T("s1")).map((view) => view.id), ["wf-W2", "wf-W3"]);
+});
+
+// @covers workflow-owners: Workflows are one list with owners
+// @covers terminal-workflows: A workflow is a record with one owner
+test("an owner has many workflows, and changing one changes no other", () => {
   const store = new WorkflowStore();
-  store.attach("s1", fresh("W1"));
-  assert.throws(
-    () => store.attach("s1", fresh("W2")),
-    (error) => error.code === "workflow_exists" && error.details.workflowId === "wf-W1",
-  );
-  assert.throws(() => store.attach("s1", fresh("W2"), "wf-other"), code("workflow_exists"));
-  assert.equal(store.attach("s1", fresh("W2"), "wf-W1").workflow.name, "W2");
-  // A finished workflow is replaced without confirmation.
-  store.updateStep("s1", "step-0", "done");
-  store.updateStep("s1", "step-1", "done");
-  assert.equal(store.attach("s1", fresh("W3")).workflow.name, "W3");
+  for (let n = 1; n <= 10; n += 1) store.create(T("s1"), fresh(`W${n}`));
+  store.create(B("bot1"), fresh("Bot"));
+  const before = store.openOf(T("s1"));
+  assert.equal(before.length, 10);
+  store.updateStep("wf-W3", "step-0", "done");
+  store.openOf(T("s1")).forEach((view, index) => {
+    if (view.id === "wf-W3") assert.equal(view.workflow.steps[0].status, "done");
+    else assert.deepEqual(view, before[index]);
+  });
+  assert.deepEqual(store.get("wf-Bot").owner, B("bot1"));
+  assert.deepEqual(store.get("wf-W3").owner, T("s1"));
+  assert.deepEqual(store.openOf(B("bot1")).map((view) => view.id), ["wf-Bot"]);
+});
+
+test("a request that names no workflow means the only unfinished one, and several are listed", () => {
+  const store = new WorkflowStore();
+  assert.throws(() => store.resolve(T("s1")), code("no_workflow"));
+  store.create(T("s1"), { ...fresh("A"), steps: fresh().steps.map((item) => ({ ...item, id: `a-${item.id}`, after: item.after.map((id) => `a-${id}`) })) });
+  assert.equal(store.resolve(T("s1")).id, "wf-A");
+  store.create(T("s1"), fresh("B"));
+  assert.throws(() => store.resolve(T("s1")), (error) =>
+    error.code === "invalid_workflow" && /wf-A/.test(error.message) && /wf-B/.test(error.message));
+  // A step's id says which one is meant.
+  assert.equal(store.resolve(T("s1"), { stepId: "a-step-1" }).id, "wf-A");
+  assert.throws(() => store.resolve(T("s1"), { stepId: "nowhere" }), code("step_not_found"));
+  finish(store, "wf-B");
+  assert.equal(store.resolve(T("s1")).id, "wf-A");
+  finish(store, "wf-A");
+  assert.equal(store.resolve(T("s1")).id, "wf-B", "the newest when all are finished");
+  assert.throws(() => store.resolve(T("s2"), { workflowId: "wf-A" }), code("no_workflow"));
+});
+
+// @covers workflow-owners: Finished workflows make way for new work
+test("a new workflow ends a terminal's finished ones only when none is unfinished", () => {
+  const store = new WorkflowStore();
+  store.create(T("s1"), fresh("W1"));
+  finish(store, "wf-W1");
+  store.create(T("s1"), fresh("W2"));
+  assert.deepEqual(store.openOf(T("s1")).map((view) => view.id), ["wf-W2"]);
+  assert.equal(store.get("wf-W1").workflow.steps[0].status, "done");
+  assert.notEqual(store.get("wf-W1").endedAt, null);
+  store.create(T("s1"), fresh("W3"));
+  finish(store, "wf-W3");
+  store.create(T("s1"), fresh("W4"));
+  assert.deepEqual(store.openOf(T("s1")).map((view) => view.id), ["wf-W2", "wf-W3", "wf-W4"]);
+});
+
+// @covers workflow-owners: The workflow list is bounded
+test("an owner has at most 50 unfinished, and the latest 200 ended or finished are kept", () => {
+  let now = 1000;
+  const store = new WorkflowStore({ now: () => (now += 1) });
+  for (const owner of [T("s1"), B("bot1")]) {
+    const name = (n) => `${owner.kind}${n}`;
+    for (let n = 1; n <= WORKFLOW_LIMITS.maxOpenPerOwner; n += 1) store.create(owner, fresh(name(n)));
+    const before = store.list();
+    assert.throws(() => store.create(owner, fresh("more")), (error) => error.code === "invalid_workflow" && /50/.test(error.message));
+    assert.deepEqual(store.list(), before);
+  }
+  const bounded = new WorkflowStore({ now: () => (now += 1) });
+  bounded.create(T("open"), fresh("open"));
+  bounded.create(B("bot1"), fresh("botopen"));
+  for (let n = 1; n <= WORKFLOW_LIMITS.maxKept + 1; n += 1) {
+    bounded.create(T(`s${n}`), fresh(`t${n}`));
+    bounded.endSession(`s${n}`);
+    bounded.create(B("bot1"), fresh(`b${n}`));
+    finish(bounded, `wf-b${n}`);
+  }
+  for (const prefix of ["t", "b"]) {
+    assert.equal(bounded.get(`wf-${prefix}1`), undefined);
+    assert.ok(bounded.get(`wf-${prefix}2`));
+    assert.ok(bounded.get(`wf-${prefix}${WORKFLOW_LIMITS.maxKept + 1}`));
+  }
+  assert.ok(bounded.get("wf-open") && bounded.get("wf-botopen"));
+});
+
+// @covers workflow-owners: A workflow can name its pull request
+test("a pull request address is http or https, bounded, and a refused one changes nothing", () => {
+  const store = new WorkflowStore();
+  store.create(T("s1"), fresh());
+  const set = (pullRequestUrl) => store.change("wf-Flow", (workflow) => editWorkflow(workflow, { pullRequestUrl }));
+  const url = "https://git.example.test/team/app/pulls/1377";
+  assert.equal(set(url).workflow.pullRequestUrl, url);
+  for (const bad of ["javascript:alert(1)", "file:///etc/passwd", "not a url", "https://user:pw@git.example.test/1", `https://x.test/${"a".repeat(2048)}`, 7])
+    assert.throws(() => set(bad), code("invalid_workflow"));
+  assert.equal(store.get("wf-Flow").workflow.pullRequestUrl, url);
+  assert.equal(set("").workflow.pullRequestUrl, "");
+});
+
+// @covers bot-workflows: Changing a workflow's steps keeps what is known
+test("new steps keep the status, notes and times of those given by id", () => {
+  let now = 10;
+  const store = new WorkflowStore({ now: () => (now += 1) });
+  store.create(T("s1"), fresh());
+  store.updateStep("wf-Flow", "step-0", "done", "seen");
+  store.updateStep("wf-Flow", "step-1", "running");
+  const before = store.get("wf-Flow").workflow;
+  const after = store.change("wf-Flow", (workflow) =>
+    editWorkflow(workflow, { steps: [{ id: "step-0" }, { id: "step-1", title: "Fix" }, { title: "Docs" }] })).workflow;
+  assert.equal(after.id, before.id);
+  assert.deepEqual(after.steps[0], before.steps[0]);
+  assert.deepEqual(after.steps[1], { ...before.steps[1], title: "Fix" });
+  assert.deepEqual([after.steps[2].title, after.steps[2].status, after.steps[2].after], ["Docs", "not_started", ["step-1"]]);
+});
+
+// @covers bot-workflows: Deleting a bot deletes its workflows
+test("a deleted bot's workflows go, and nobody else's", () => {
+  const directory = root();
+  const store = new WorkflowStore({ directory });
+  store.create(B("bot1"), fresh("A"));
+  store.create(B("bot1"), fresh("B"));
+  store.create(B("bot2"), fresh("C"));
+  store.create(T("s1"), fresh("D"));
+  store.removeBot("bot1");
+  assert.deepEqual(store.list().map((view) => view.id).sort(), ["wf-C", "wf-D"]);
+  const again = new WorkflowStore({ directory });
+  again.restore(["s1"]);
+  assert.deepEqual(again.list().map((view) => view.id).sort(), ["wf-C", "wf-D"]);
 });
 
 // @covers terminal-workflows: Workflow records are durable canonical state
-test("restore keeps running sessions, discards closed ones, and falls back to .previous", () => {
+test("restore keeps every workflow, ends those of closed sessions, and falls back to .previous", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("running", fresh("Kept"));
-  store.updateStep("running", "step-0", "running");
-  store.attach("closed", fresh("Gone"));
+  store.create(T("running"), fresh("Kept"));
+  store.create(T("running"), fresh("Second"));
+  store.updateStep("wf-Kept", "step-0", "running");
+  store.create(T("closed"), fresh("Gone"));
+  store.create(B("bot1"), fresh("Bot"));
   // Corrupt the current copy; the previous one is still valid.
-  writeFileSync(join(directory, workflowFileName("running")), "{not json");
+  writeFileSync(fileOf(directory, "running", "wf-Kept"), "{not json");
 
   const restored = new WorkflowStore({ directory });
   restored.restore(["running"]);
-  const view = restored.get("running");
-  assert.equal(view.state, "attached");
-  assert.equal(view.workflow.name, "Kept");
-  assert.equal(restored.get("closed"), undefined);
-  const names = readdirSync(directory);
-  assert.ok(!names.some((name) => name.startsWith(workflowFileName("closed"))));
-  assert.ok(names.some((name) => name.includes(".corrupt-")), "the corrupt copy is kept aside");
+  assert.deepEqual(restored.openOf(T("running")).map((view) => view.id).sort(), ["wf-Kept", "wf-Second"]);
+  assert.equal(restored.get("wf-Kept").workflow.steps[0].status, "not_started");
+  assert.notEqual(restored.get("wf-Gone").endedAt, null);
+  assert.deepEqual(restored.openOf(T("closed")), []);
+  assert.equal(restored.get("wf-Bot").endedAt, null);
+  assert.ok(readdirSync(join(directory, "owners", `t-${b64("running")}`)).some((name) => name.includes(".corrupt-")), "the corrupt copy is kept aside");
 });
 
-test("a session whose copies are both corrupt stays unrestorable across restarts until removed", () => {
+test("a workflow whose copies are both corrupt stays unrestorable across restarts until removed", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("good", fresh("Good"));
-  store.attach("bad", fresh("Bad"));
-  store.updateStep("bad", "step-0", "done");
-  writeFileSync(join(directory, workflowFileName("bad")), "{");
-  writeFileSync(join(directory, `${workflowFileName("bad")}.previous`), "{");
-
+  store.create(T("s1"), fresh("Good"));
+  store.create(T("s1"), fresh("Bad"));
+  store.updateStep("wf-Bad", "step-0", "done");
+  const bad = fileOf(directory, "s1", "wf-Bad");
+  writeFileSync(bad, "{");
+  writeFileSync(`${bad}.previous`, "{");
   for (let restart = 0; restart < 2; restart += 1) {
     const restored = new WorkflowStore({ directory });
-    restored.restore(["good", "bad"]);
-    assert.equal(restored.get("good").state, "attached");
-    assert.deepEqual(restored.get("bad"), { sessionId: "bad", state: "unrestorable" });
-    assert.throws(() => restored.workflowOf("bad"), code("no_workflow"));
-    assert.throws(() => restored.attach("bad", fresh()), code("workflow_exists"));
+    restored.restore(["s1"]);
+    assert.equal(restored.get("wf-Good").state, "attached");
+    const view = restored.get("wf-Bad");
+    assert.deepEqual([view.sessionId, view.state, view.endedAt], ["s1", "unrestorable", null]);
+    assert.throws(() => restored.resolve(T("s1"), { workflowId: "wf-Bad" }), code("no_workflow"));
+    assert.throws(() => restored.updateStep("wf-Bad", "step-0", "done"), code("no_workflow"));
+    // It stops nothing else.
+    assert.equal(restored.resolve(T("s1")).id, "wf-Good");
   }
   const restored = new WorkflowStore({ directory });
-  restored.restore(["good", "bad"]);
-  restored.remove("bad");
-  assert.equal(restored.get("bad"), undefined);
+  restored.restore(["s1"]);
+  restored.remove("wf-Bad");
   const again = new WorkflowStore({ directory });
-  again.restore(["good", "bad"]);
-  assert.equal(again.get("bad"), undefined);
-  assert.equal(again.attach("bad", fresh("New")).workflow.name, "New");
+  again.restore(["s1"]);
+  assert.equal(again.get("wf-Bad"), undefined);
+  assert.ok(again.get("wf-Good"));
 });
 
-// @covers terminal-workflows: Workflow lifetime follows its session
-test("a held session keeps its file over shutdown; ending the session deletes it", () => {
+// @covers terminal-workflows: Workflow records are durable canonical state
+test("a file from when a terminal had one workflow is taken over once, whether or not it still runs", () => {
+  const directory = root();
+  const old = (sessionId, name) => writeFileSync(
+    join(directory, workflowFileName(sessionId)),
+    JSON.stringify({ schemaVersion: 2, sessionId, workflow: { ...fresh(name), createdAt: 5 } }),
+  );
+  old("running", "Open");
+  old("closed", "Old");
+  for (let start = 0; start < 2; start += 1) {
+    const store = new WorkflowStore({ directory });
+    store.restore(["running"]);
+    assert.equal(store.get("wf-Open").endedAt, null);
+    assert.equal(store.get("wf-Open").workflow.name, "Open");
+    assert.notEqual(store.get("wf-Old").endedAt, null);
+    assert.deepEqual(readdirSync(directory), ["owners"]);
+  }
+});
+
+// @covers terminal-workflows: A terminal's workflow is open while its session is
+// @covers workflow-owners: An ended workflow stays readable
+test("a held session's workflow stays open over shutdown; the end of the session ends it and keeps it", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("held", fresh());
-  // Shutdown with the holder: nothing is deleted.
+  store.create(T("held"), fresh());
+  store.updateStep("wf-Flow", "step-0", "done", "seen");
+  // Shutdown with the holder: nothing is ended.
   const afterRestart = new WorkflowStore({ directory });
   afterRestart.restore(["held"]);
-  assert.equal(afterRestart.get("held").state, "attached");
-  let changes = 0;
-  afterRestart.onChange((change) => {
-    changes += 1;
-    assert.equal(change.state, "none");
-  });
+  assert.equal(afterRestart.get("wf-Flow").endedAt, null);
+  const changes = [];
+  afterRestart.onChange((change) => changes.push(change.state));
   afterRestart.endSession("held");
-  assert.equal(changes, 1);
-  assert.deepEqual(readdirSync(directory), []);
+  assert.deepEqual(changes, ["none"]);
+  assert.deepEqual(afterRestart.openOf(T("held")), []);
+  assert.throws(() => afterRestart.updateStep("wf-Flow", "step-1", "done"), code("no_workflow"));
   const later = new WorkflowStore({ directory });
   later.restore(["held"]);
-  assert.equal(later.get("held"), undefined);
+  const view = later.get("wf-Flow");
+  assert.notEqual(view.endedAt, null);
+  assert.deepEqual(view.workflow.steps.map((item) => [item.status, item.note]), [["done", "seen"], ["not_started", ""]]);
+  later.remove("wf-Flow");
+  assert.equal(later.get("wf-Flow"), undefined);
 });
 
 // 3.1 launch text
@@ -468,6 +630,9 @@ test("a held session keeps its file over shutdown; ending the session deletes it
 // @covers terminal-workflows: Launch text
 test("launch and resume text is /goal, the opening prompt, and the fixed instruction, on one line", () => {
   assert.equal(workflowLaunchText("Ship it."), `/goal Ship it. ${WORKFLOW_LAUNCH_INSTRUCTION}`);
+  // Among several, the text says which one.
+  for (const build of [workflowLaunchText, workflowResumeText])
+    assert.match(build("Ship it.", "wf-7"), /work on the one with the id wf-7, and pass it as workflow_id\.$/u);
   assert.equal(workflowLaunchText("One.\r\n\n\tTwo."), `/goal One. Two. ${WORKFLOW_LAUNCH_INSTRUCTION}`);
   // The template editor's preview shows this same text.
   for (const prompt of ["Ship it.", "One.\n\nTwo.", "", "Café — 日本 😀"]) {
@@ -535,22 +700,22 @@ test("an expected status applies the update only while the step still holds it",
 test("a stale expected status leaves the stored step and its file unchanged", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("s1", fresh());
-  store.updateStep("s1", "step-0", "running");
-  const before = readFileSync(join(directory, workflowFileName("s1")), "utf8");
-  assert.throws(() => store.updateStep("s1", "step-0", "skipped", "x", "not_started"), code("step_changed"));
-  assert.equal(readFileSync(join(directory, workflowFileName("s1")), "utf8"), before);
-  assert.equal(store.get("s1").workflow.steps[0].status, "running");
+  store.create(T("s1"), fresh());
+  store.updateStep("wf-Flow", "step-0", "running");
+  const before = readFileSync(fileOf(directory, "s1", "wf-Flow"), "utf8");
+  assert.throws(() => store.updateStep("wf-Flow", "step-0", "skipped", "x", "not_started"), code("step_changed"));
+  assert.equal(readFileSync(fileOf(directory, "s1", "wf-Flow"), "utf8"), before);
+  assert.equal(store.get("wf-Flow").workflow.steps[0].status, "running");
 });
 
 test("a stored skipped step survives a reload", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("s1", fresh());
-  store.updateStep("s1", "step-1", "skipped", "does not apply");
+  store.create(T("s1"), fresh());
+  store.updateStep("wf-Flow", "step-1", "skipped", "does not apply");
   const restored = new WorkflowStore({ directory });
   restored.restore(["s1"]);
-  const view = restored.get("s1");
+  const view = restored.get("wf-Flow");
   assert.equal(view.state, "attached");
   assert.equal(view.workflow.steps[1].status, "skipped");
   assert.equal(view.workflow.steps[1].note, "does not apply");
@@ -579,14 +744,14 @@ test("a stored workflow without a title has none, and one whose title is not tex
   const reload = (edit) => {
     const directory = root();
     const store = new WorkflowStore({ directory });
-    store.attach("s1", fresh());
-    const path = join(directory, workflowFileName("s1"));
+    store.create(T("s1"), fresh());
+    const path = fileOf(directory, "s1", "wf-Flow");
     const record = JSON.parse(readFileSync(path, "utf8"));
     edit(record.workflow);
     writeFileSync(path, JSON.stringify(record));
     const restored = new WorkflowStore({ directory });
     restored.restore(["s1"]);
-    return restored.get("s1");
+    return restored.get("wf-Flow");
   };
   assert.equal(reload((workflow) => { delete workflow.title; }).workflow.title, "");
   assert.equal(reload((workflow) => { workflow.title = "Kept"; }).workflow.title, "Kept");
@@ -595,47 +760,47 @@ test("a stored workflow without a title has none, and one whose title is not tex
 
   const directory = root();
   const store = new WorkflowStore({ directory });
-  store.attach("s1", fresh());
-  store.setTitle("s1", "wf-Flow", "First");
-  store.setTitle("s1", "wf-Flow", "Second");
-  const path = join(directory, workflowFileName("s1"));
+  store.create(T("s1"), fresh());
+  titled(store, "wf-Flow", "First");
+  titled(store, "wf-Flow", "Second");
+  const path = fileOf(directory, "s1", "wf-Flow");
   const record = JSON.parse(readFileSync(path, "utf8"));
   record.workflow.title = 7;
   writeFileSync(path, JSON.stringify(record));
   const restored = new WorkflowStore({ directory });
   restored.restore(["s1"]);
-  assert.equal(restored.get("s1").workflow.title, "First");
+  assert.equal(restored.get("wf-Flow").workflow.title, "First");
 });
 
 test("a title survives restore, changes no step, and setting it again writes nothing", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  const before = store.attach("s1", fresh()).workflow;
+  const before = store.create(T("s1"), fresh()).workflow;
   let published = 0;
   store.onChange(() => (published += 1));
-  const titled = store.setTitle("s1", "wf-Flow", "Ship it");
-  assert.deepEqual(titled.workflow, { ...before, title: "Ship it" });
-  assert.equal(store.setTitle("s1", "wf-Flow", "Ship it").workflow.title, "Ship it");
+  const named = titled(store, "wf-Flow", "Ship it");
+  assert.deepEqual(named.workflow, { ...before, title: "Ship it" });
+  assert.equal(titled(store, "wf-Flow", "Ship it").workflow.title, "Ship it");
   assert.equal(published, 1);
   const restored = new WorkflowStore({ directory });
   restored.restore(["s1"]);
-  assert.equal(restored.get("s1").workflow.title, "Ship it");
-  assert.equal(store.setTitle("s1", "wf-Flow", "").workflow.title, "");
+  assert.equal(restored.get("wf-Flow").workflow.title, "Ship it");
+  assert.equal(titled(store, "wf-Flow", "").workflow.title, "");
 });
 
 test("a title for a replaced, missing, or unrestorable workflow is refused and changes nothing", () => {
   const directory = root();
   const store = new WorkflowStore({ directory });
-  assert.throws(() => store.setTitle("s1", "wf-Flow", "T"), code("no_workflow"));
-  store.attach("s1", fresh("W1"));
-  store.attach("s1", fresh("W2"), "wf-W1");
-  assert.throws(() => store.setTitle("s1", "wf-W1", "T"), code("no_workflow"));
-  assert.equal(store.get("s1").workflow.title, "");
-  writeFileSync(join(directory, workflowFileName("s1")), "{");
-  writeFileSync(join(directory, `${workflowFileName("s1")}.previous`), "{");
+  assert.throws(() => titled(store, "wf-Flow", "T"), code("no_workflow"));
+  store.create(T("s1"), fresh("W1"));
+  store.create(T("s1"), fresh(), "wf-W1");
+  assert.throws(() => titled(store, "wf-W1", "T"), code("no_workflow"));
+  assert.equal(store.get("wf-Flow").workflow.title, "");
+  writeFileSync(fileOf(directory, "s1", "wf-Flow"), "{");
+  writeFileSync(`${fileOf(directory, "s1", "wf-Flow")}.previous`, "{");
   const broken = new WorkflowStore({ directory });
   broken.restore(["s1"]);
-  assert.throws(() => broken.setTitle("s1", "wf-W2", "T"), code("no_workflow"));
+  assert.throws(() => titled(broken, "wf-Flow", "T"), code("no_workflow"));
 });
 
 test("a title that cannot be written changes nothing and publishes nothing", () => {
@@ -644,11 +809,11 @@ test("a title that cannot be written changes nothing and publishes nothing", () 
     directory: root(),
     fileOps: { ...fs, writeSync: (...args) => { if (full) throw new Error("disk full"); return fs.writeSync(...args); } },
   });
-  store.attach("s1", fresh());
+  store.create(T("s1"), fresh());
   let published = 0;
   store.onChange(() => (published += 1));
   full = true;
-  assert.throws(() => store.setTitle("s1", "wf-Flow", "T"), code("write_failed"));
-  assert.equal(store.get("s1").workflow.title, "");
+  assert.throws(() => titled(store, "wf-Flow", "T"), code("write_failed"));
+  assert.equal(store.get("wf-Flow").workflow.title, "");
   assert.equal(published, 0);
 });

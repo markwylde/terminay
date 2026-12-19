@@ -67,6 +67,7 @@ const category = await bundle(
 const inRoot = (element) => React.createElement(category.DesignRoot, null, React.createElement(category.ConfirmProvider, null, element));
 const settingsClient = await bundle('src/components/workflows/useWorkflowSettingsClient.ts', 'settings-client.cjs');
 const groups = await bundle('src/shared/macroLibraryGroups.ts', 'groups.cjs');
+const ownership = await bundle('src/workspace/workflows/workflowOwnership.ts', 'ownership.cjs');
 const commandBar = await bundle('src/workspace/CommandBar.tsx', 'command-bar.cjs');
 const commands = await bundle('src/workspace/workflows/commandBarWorkflows.tsx', 'command-workflows.cjs');
 
@@ -83,12 +84,17 @@ const step = (id, status, extra = {}) => ({
 	...extra,
 });
 const attached = (steps, extra = {}) => ({
+	id: 'wf-1',
+	owner: { kind: 'terminal', sessionId: 'session-a' },
+	projectId: 'project-a',
+	endedAt: null,
 	sessionId: 'session-a',
 	state: 'attached',
 	workflow: {
 		id: 'wf-1',
 		name: 'Standard flow',
 		title: '',
+		pullRequestUrl: '',
 		openingPrompt: '',
 		templateId: null,
 		createdAt: 0,
@@ -894,10 +900,8 @@ test('with server A selected, a save of a same-id template is sent only to serve
 });
 
 test('a stale save explains itself, and a refusal is read through the facade wrapper', () => {
-	const wrapped = { message: 'workflow template revision is stale', cause: { code: 'conflict', details: { reason: 'workflow_exists', workflowId: 'wf-2' } } };
+	const wrapped = { message: 'workflow template revision is stale', cause: { code: 'conflict' } };
 	assert.match(library.describeSaveError(Object.assign(new Error(wrapped.message), wrapped)), /keep changing on the server/);
-	assert.deepEqual(clientCore.existingWorkflowOf(wrapped), { workflowId: 'wf-2' });
-	assert.equal(clientCore.existingWorkflowOf(new Error('other')), undefined);
 });
 
 // 7.1 / 7.2: Command Bar
@@ -913,6 +917,7 @@ const commandTemplates = templateState(
 );
 const unfinishedView = (name = 'Standard flow', id = 'wf-1') => ({
 	...attached([step('a', 'done'), step('b', 'running')]),
+	id,
 	workflow: { id, name, title: '', openingPrompt: '', templateId: 'std', createdAt: 0, steps: [step('a', 'done'), step('b', 'running')] },
 	unfinished: true,
 });
@@ -923,7 +928,7 @@ const placeEntry = { id: 'p', group: 'Projects', title: 'Terminay', description:
 
 // @covers terminal-workflows: Launching a workflow from the Command Bar
 test('templates are grouped by category in category order, then Workflows, after macros and before places', () => {
-	const items = commands.workflowCommandItems({ templates: commandTemplates, view: undefined, onLaunch() {}, onResume() {} });
+	const items = commands.workflowCommandItems({ templates: commandTemplates, views: [], onLaunch() {}, onResume() {} });
 	assert.deepEqual(grouped([placeEntry, ...items, macroEntry]), [
 		['Macros', ['Say hi']],
 		['OpenSpec', ['Standard flow', 'Lite flow']],
@@ -940,15 +945,20 @@ test('templates are grouped by category in category order, then Workflows, after
 // @covers terminal-workflows: Resuming a workflow
 test('Resume is listed above every template only while the workflow is unfinished', () => {
 	const resumed = [];
-	const items = commands.workflowCommandItems({ templates: commandTemplates, view: unfinishedView(), onLaunch() {}, onResume: () => resumed.push(true) });
+	const items = commands.workflowCommandItems({ templates: commandTemplates, views: [unfinishedView()], onLaunch() {}, onResume: (id) => resumed.push(id) });
 	const groups = grouped(items);
 	assert.deepEqual(groups[0], ['Workflow', ['Resume workflow']]);
 	assert.equal(items[0].description, 'Standard flow');
 	items[0].onSelect();
-	assert.deepEqual(resumed, [true]);
+	assert.deepEqual(resumed, ['wf-1']);
+	// One for each, newest first.
+	const several = commands.workflowCommandItems({ templates: undefined, views: [unfinishedView('First', 'wf-1'), unfinishedView('Second', 'wf-2')], onLaunch() {}, onResume: (id) => resumed.push(id) });
+	assert.deepEqual(several.map((item) => item.description), ['Second', 'First']);
+	several[1].onSelect();
+	assert.deepEqual(resumed, ['wf-1', 'wf-1']);
 	const finished = { ...unfinishedView(), unfinished: false };
-	assert.ok(!commands.workflowCommandItems({ templates: commandTemplates, view: finished, onLaunch() {}, onResume() {} }).some((item) => item.title === 'Resume workflow'));
-	assert.ok(!commands.workflowCommandItems({ templates: commandTemplates, view: { sessionId: 'session-a', state: 'unrestorable' }, onLaunch() {}, onResume() {} }).some((item) => item.title === 'Resume workflow'));
+	assert.ok(!commands.workflowCommandItems({ templates: commandTemplates, views: [finished], onLaunch() {}, onResume() {} }).some((item) => item.title === 'Resume workflow'));
+	assert.ok(!commands.workflowCommandItems({ templates: commandTemplates, views: [{ ...attached([]), workflow: undefined, state: 'unrestorable' }], onLaunch() {}, onResume() {} }).some((item) => item.title === 'Resume workflow'));
 });
 
 const fakeServer = (serverId, templates, workflows = new Map()) => {
@@ -958,11 +968,10 @@ const fakeServer = (serverId, templates, workflows = new Map()) => {
 		entry: {
 			serverId,
 			templates,
-			workflows,
+			byTerminal: workflows,
 			client: {
 				launch: async (...args) => { calls.push(['launch', ...args]); },
 				resume: async (...args) => { calls.push(['resume', ...args]); },
-				list: async () => [...workflows.values()],
 			},
 		},
 	};
@@ -985,7 +994,7 @@ test('only the active terminal’s server’s templates are listed, and a launch
 	assert.deepEqual(items.map((item) => item.title), ['Only on B']);
 	items[0].onSelect();
 	await new Promise((resolve) => setImmediate(resolve));
-	assert.deepEqual(b.calls, [['launch', 'b1', { serverId: 'server-b', projectId: 'project-b', sessionId: 'session-b' }, undefined]]);
+	assert.deepEqual(b.calls, [['launch', 'b1', { serverId: 'server-b', projectId: 'project-b', sessionId: 'session-b' }]]);
 	assert.deepEqual(a.calls, []);
 });
 
@@ -997,70 +1006,68 @@ test('no workflow entries without an active terminal, or before the Command bar 
 	assert.deepEqual(probeCommands({ servers, serverId: undefined, getActiveSessionId: () => 'session-b' }).items, []);
 });
 
-const launchTarget = { serverId: 'server-b', projectId: 'project-b', sessionId: 'session-a' };
-
-// @covers terminal-workflows: Replacing an unfinished workflow is confirmed for that workflow
-test('cancelling the replace confirmation sends nothing', async () => {
-	const server = fakeServer('server-b', commandTemplates);
-	const asked = [];
-	const outcome = await commands.launchWorkflow(
-		{ client: server.entry.client, target: launchTarget, current: unfinishedView('W1'), confirm: async (name) => { asked.push(name); return false; } },
-		'std',
-	);
-	assert.equal(outcome, 'cancelled');
-	assert.deepEqual(asked, ['W1']);
-	assert.deepEqual(server.calls, []);
+// @covers terminal-workflows: Launching adds a workflow
+test('a launch beside an unfinished workflow asks nothing and replaces nothing', async () => {
+	const b = fakeServer('server-b', templateState([templateFor('b1', 'Only on B')]), new Map([['session-b', [unfinishedView('W1')]]]));
+	const { items } = probeCommands({ servers: new Map([['server-b', b.entry]]), serverId: 'server-b', getActiveSessionId: () => 'session-b' });
+	assert.deepEqual(items.map((item) => item.title), ['Resume workflow', 'Only on B']);
+	const where = { serverId: 'server-b', projectId: 'project-b', sessionId: 'session-b' };
+	items[1].onSelect();
+	items[0].onSelect();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(b.calls, [['launch', 'b1', where], ['resume', where, 'wf-1']]);
 });
 
-// @covers terminal-workflows: Replacing an unfinished workflow is confirmed for that workflow
-test('a confirmed replace names the workflow it replaces, and a stale one asks again about the new one', async () => {
-	const calls = [];
-	let attached = unfinishedView('W1', 'wf-1');
-	const client = {
-		launch: async (templateId, target, replaceWorkflowId) => {
-			calls.push(replaceWorkflowId);
-			if (replaceWorkflowId !== attached.workflow.id) {
-				const error = new Error('terminal already has an unfinished workflow');
-				throw Object.assign(new Error(error.message), { cause: { code: 'conflict', details: { reason: 'workflow_exists', workflowId: attached.workflow.id } } });
-			}
-		},
-		list: async () => [attached],
-	};
-	const asked = [];
-	// An agent replaces W1 with W2 while the user is confirming.
-	const outcome = await commands.launchWorkflow(
-		{
-			client,
-			target: launchTarget,
-			current: attached,
-			confirm: async (name) => {
-				asked.push(name);
-				if (name === 'W1') attached = unfinishedView('W2', 'wf-2');
-				return true;
-			},
-		},
-		'std',
-	);
-	assert.equal(outcome, 'launched');
-	assert.deepEqual(asked, ['W1', 'W2']);
-	assert.deepEqual(calls, ['wf-1', 'wf-2']);
+// workflow-owners
+
+const flow = (id, title, steps, extra = {}) => {
+	const value = attached(steps, { id, ...extra });
+	return { ...value, unfinished: steps.some((item) => !['done', 'skipped'].includes(item.status)), workflow: { ...value.workflow, id, title, createdAt: Number(id.slice(3)) } };
+};
+const twelve = flow('wf-1', '#12', [step('a', 'done'), step('b', 'needs_input')]);
+const fifteen = flow('wf-2', '#15', [step('c', 'running'), step('d', 'not_started')]);
+
+// @covers workflow-owners: Several workflows in a terminal's panel
+test('a panel and a drawer list several workflows in words, with one open, and one workflow has no list', () => {
+	for (const Component of [panel.WorkflowPanel, drawer.WorkflowDrawer]) {
+		const draw = (view, workflows) =>
+			renderToStaticMarkup(React.createElement(Component, { target, focusTerminal() {}, mode: 'expanded', view, workflows, onChoose() {} }));
+		const markup = draw(fifteen, [twelve, fifteen]);
+		const entries = [...markup.matchAll(/<button type="button" class="workflow-switcher__entry"([^>]*)>/g)].map(([, attributes]) => attributes);
+		assert.equal(entries.length, 2);
+		assert.match(entries[0], /aria-label="#12, 1 of 2 done, Needs you"/);
+		assert.doesNotMatch(entries[0], /aria-current/);
+		assert.match(entries[1], /aria-current="true" aria-label="#15, 0 of 2 done, Working"/);
+		// The steps below are the open one's.
+		assert.match(markup, /data-workflow-step-id="d"/);
+		assert.doesNotMatch(markup, /data-workflow-step-id="b"/);
+		assert.doesNotMatch(draw(fifteen, [fifteen]), /workflow-switcher/);
+	}
 });
 
-test('a launch on a terminal without an unfinished workflow asks nothing', async () => {
-	const server = fakeServer('server-b', commandTemplates);
-	const outcome = await commands.launchWorkflow(
-		{ client: server.entry.client, target: launchTarget, current: { ...unfinishedView(), unfinished: false }, confirm: async () => assert.fail('asked') },
-		'std',
-	);
-	assert.equal(outcome, 'launched');
-	assert.deepEqual(server.calls, [['launch', 'std', launchTarget, undefined]]);
+// @covers workflow-owners: Several workflows in a terminal's panel
+test('the open workflow is the chosen one, else the newest unfinished, else the newest', () => {
+	const done = flow('wf-3', 'Done', [step('e', 'done')]);
+	assert.equal(ownership.openWorkflow([twelve, fifteen, done]).id, 'wf-2');
+	assert.equal(ownership.openWorkflow([twelve, fifteen], 'wf-1').id, 'wf-1');
+	assert.equal(ownership.openWorkflow([fifteen, done], 'wf-1').id, 'wf-2', 'the chosen one went away');
+	assert.equal(ownership.openWorkflow([done, { ...done, id: 'wf-4' }]).id, 'wf-4');
+	const bot = { ...twelve, id: 'wf-9', owner: { kind: 'bot', botId: 'b' } };
+	const ended = { ...twelve, id: 'wf-8', endedAt: 5 };
+	assert.deepEqual([...ownership.workflowsByTerminal([fifteen, twelve, bot, ended])].map(([id, views]) => [id, views.map((each) => each.id)]), [['session-a', ['wf-1', 'wf-2']]]);
 });
 
-test('the replace dialog names the workflow and offers Cancel first', () => {
-	const markup = renderToStaticMarkup(React.createElement(commands.WorkflowReplaceDialog, { name: '<W1>', onSettle() {} }));
-	assert.match(markup, /role="alertdialog"/);
-	assert.match(markup, /Replace “&lt;W1&gt;”\?/);
-	assert.ok(markup.indexOf('>Cancel<') < markup.indexOf('>Replace<'));
+// @covers workflow-owners: A dial covers every workflow of its terminal
+test('a terminal\'s dial covers the steps of all its workflows', () => {
+	const summary = (...views) => model.tabSummary(ownership.mergedWorkflow(views));
+	assert.equal(summary(fifteen, twelve).tone, 'alert');
+	const all = ['a', 'b', 'c', 'd'];
+	const finished = flow('wf-3', 'Done', all.map((id) => step(id, 'done')));
+	const unstarted = flow('wf-4', 'New', all.map((id) => step(id, 'not_started')));
+	const half = summary(finished, unstarted);
+	assert.deepEqual([half.fraction, half.done, half.total, half.tone], [0.5, 4, 8, 'idle']);
+	assert.equal(ownership.mergedWorkflow([finished, unstarted]).unfinished, true);
+	assert.equal(summary(finished, { ...finished, id: 'wf-5' }).tone, 'done');
 });
 
 // skip-workflow-steps
@@ -1386,15 +1393,8 @@ test('the panel, rail and drawer lead with the title, and the name follows only 
 });
 
 // @covers terminal-workflows: The title leads wherever a terminal's workflow is named
-test('Resume and the replace confirmation use the title, and Resume is found by either', async () => {
-	const items = commands.workflowCommandItems({ templates: commandTemplates, view: titledView('Lockout'), onLaunch() {}, onResume() {} });
+test('Resume uses the title, and is found by either', () => {
+	const items = commands.workflowCommandItems({ templates: commandTemplates, views: [titledView('Lockout')], onLaunch() {}, onResume() {} });
 	assert.equal(items[0].description, 'Lockout');
 	for (const word of ['lockout', 'standard flow']) assert.ok(items[0].searchText.includes(word));
-	const asked = [];
-	const server = fakeServer('server-b', commandTemplates);
-	await commands.launchWorkflow(
-		{ client: server.entry.client, target: launchTarget, current: titledView('Lockout'), confirm: async (name) => { asked.push(name); return false; } },
-		'std',
-	);
-	assert.deepEqual(asked, ['Lockout']);
 });

@@ -254,11 +254,11 @@ test("a workflow write the storage refused reaches the dispatcher unconverted", 
   try {
     const store = new WorkflowStore({ directory, fileOps });
     const workflow = { id: "wf", name: "w", templateId: null, openingPrompt: "", steps: [{ id: "step-0", title: "t", prompt: "p", icon: null, after: [], status: "not_started", note: null, startedAt: null, endedAt: null }] };
-    store.attach("s1", workflow);
+    store.create({ kind: "terminal", sessionId: "s1" }, workflow);
     let published = 0;
     store.onChange(() => (published += 1));
     const attempt = () => {
-      try { store.updateStep("s1", "step-0", "running"); } catch (error) { return error; }
+      try { store.updateStep("wf", "step-0", "running"); } catch (error) { return error; }
       assert.fail("the write should fail");
     };
     failure = systemError("ENOSPC");
@@ -286,7 +286,7 @@ test("a workflow write the storage refused reaches the dispatcher unconverted", 
       code: "unavailable", message: "The server's disk is full",
       details: { reason: "storage_full" }, retryable: true,
     });
-    assert.equal(store.get("s1").workflow.steps[0].status, "not_started");
+    assert.equal(store.get("wf").workflow.steps[0].status, "not_started");
     assert.equal(published, 0);
     failure = new Error("something else");
     assert.equal(workflowProtocolError(attempt()).code, "internal");

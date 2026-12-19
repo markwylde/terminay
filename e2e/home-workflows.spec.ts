@@ -590,12 +590,17 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(terminalPanelForSession(mainWindow, a)).toBeVisible();
 	await expect.poll(() => activeTerminalSessionId(mainWindow)).toBe(a);
 
-	// A terminal that is closed loses its column.
+	// A terminal that is closed leaves its workflow, which says so and opens nothing.
 	await agent('close_terminal', { terminal: a });
 	await homeControl(mainWindow).click();
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'claude · home 2')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
-	await expect(columns(mainWindow)).toHaveCount(2);
+	await expect(columns(mainWindow)).toHaveCount(3);
+	await expect(columns(mainWindow).filter({ hasText: 'Terminal closed' })).toHaveCount(1);
+	const closedHeading = section(mainWindow).locator('[data-workflows-home-open="Terminal closed"]');
+	await expect(closedHeading).toHaveAccessibleName(/, terminal closed$/u);
+	await closedHeading.click();
+	await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
 
 	// A workflow removed from its terminal loses its column.
 	await section(mainWindow).locator('[data-workflows-home-open="release"]').click();
@@ -610,7 +615,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await homeControl(mainWindow).click();
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'release')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
-	await expect(columns(mainWindow)).toHaveCount(1);
+	await expect(columns(mainWindow)).toHaveCount(2);
 });
 
 test('An agent closing a terminal removes its tab with no prompt, or keeps it ended when asked', async ({

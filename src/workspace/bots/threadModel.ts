@@ -89,6 +89,7 @@ export function messageItem(
 								`\n\n![${a.name.replace(/[[\]]/g, '')}](bot-attachment:${a.id})`,
 						)
 						.join(''),
+				...(message.widget === undefined ? {} : { widget: message.widget }),
 				attachments: message.attachments.filter((a) => !isBotImageMime(a.mime)),
 			};
 }

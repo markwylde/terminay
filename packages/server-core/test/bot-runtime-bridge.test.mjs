@@ -117,6 +117,7 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 			.map((tool) => tool.name)
 			.sort(),
 		[
+			'chat_edit',
 			'chat_get',
 			'chat_list',
 			'chat_post',
@@ -127,6 +128,9 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 			'triggers_get',
 			'triggers_list',
 			'triggers_update',
+			'workflows_create',
+			'workflows_list',
+			'workflows_step',
 		],
 	);
 	assert.equal(

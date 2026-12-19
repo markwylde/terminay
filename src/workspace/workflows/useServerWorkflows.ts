@@ -16,6 +16,7 @@ import {
 	type WorkflowTemplateState,
 } from '@terminay/client-core';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { mergedWorkflow, workflowsByTerminal } from './workflowOwnership';
 
 export type WorkflowConnectionEntry = Readonly<{
 	serverId: string;
@@ -26,7 +27,11 @@ export type WorkflowConnectionEntry = Readonly<{
 export type ServerWorkflows = Readonly<{
 	serverId: string;
 	client: WorkflowClient;
-	/** By terminal session id. */
+	/** Everything the server listed, whoever owns it. */
+	all: readonly SessionWorkflow[];
+	/** A terminal's open workflows, by session id, oldest first. */
+	byTerminal: ReadonlyMap<string, readonly SessionWorkflow[]>;
+	/** Those of each terminal as one, for its dial and narrow rows. */
 	workflows: ReadonlyMap<string, SessionWorkflow>;
 	/** Undefined until the first read. */
 	templates?: WorkflowTemplateState;
@@ -71,6 +76,18 @@ function serialReader<T>(read: () => Promise<T>, publish: (value: T) => void) {
 	};
 }
 
+function projected(
+	all: readonly SessionWorkflow[],
+): Pick<ServerWorkflows, 'all' | 'byTerminal' | 'workflows'> {
+	const byTerminal = workflowsByTerminal(all);
+	const workflows = new Map<string, SessionWorkflow>();
+	for (const [sessionId, views] of byTerminal) {
+		const merged = mergedWorkflow(views);
+		if (merged !== undefined) workflows.set(sessionId, merged);
+	}
+	return { all, byTerminal, workflows };
+}
+
 function startController(
 	entry: WorkflowConnectionEntry & { applicationClient: TerminayClient },
 	publish: (
@@ -82,13 +99,13 @@ function startController(
 		new TerminayClientFacade(entry.applicationClient),
 	);
 	const base = (previous: ServerWorkflows | undefined): ServerWorkflows =>
-		previous ?? { serverId: entry.serverId, client, workflows: new Map() };
+		previous ?? { serverId: entry.serverId, client, ...projected([]) };
 	const workflows = serialReader(
 		() => client.list(),
 		(list) =>
 			publish(entry.serverId, (previous) => ({
 				...base(previous),
-				workflows: new Map(list.map((view) => [view.sessionId, view])),
+				...projected(list),
 			})),
 	);
 	const templates = serialReader(
@@ -173,15 +190,24 @@ export const WorkflowsContext = createContext<ReadonlyMap<string, ServerWorkflow
 	new Map(),
 );
 
-/** The workflow one terminal has, and its server's client. */
+const NONE: readonly SessionWorkflow[] = Object.freeze([]);
+
+/** What a terminal's workflows add up to, each of them, and their server. */
 export function useTerminalWorkflow(
 	serverId: string | undefined,
 	sessionId: string | undefined,
-): { readonly view?: SessionWorkflow; readonly server?: ServerWorkflows } {
+): {
+	readonly view?: SessionWorkflow;
+	readonly views: readonly SessionWorkflow[];
+	readonly server?: ServerWorkflows;
+} {
 	const byServer = useContext(WorkflowsContext);
 	const server = serverId === undefined ? undefined : byServer.get(serverId);
 	const view = sessionId === undefined ? undefined : server?.workflows.get(sessionId);
 	return {
+		views:
+			(sessionId === undefined ? undefined : server?.byTerminal.get(sessionId)) ??
+			NONE,
 		...(view === undefined ? {} : { view }),
 		...(server === undefined ? {} : { server }),
 	};

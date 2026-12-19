@@ -24,6 +24,8 @@ import {
 	type BotMessageSearchResult,
 	type BotMessageSummary,
 	BOT_MESSAGE_SEARCH_SNIPPET_CHARS,
+	BOT_MESSAGE_WIDGET_BYTES,
+	messageWords,
 	type BotRuntimeEvent,
 	type BotRuntimeEventPage,
 	type BotThreadSummary,
@@ -244,6 +246,33 @@ const BOT_ID = /^[a-z0-9]{12}$/;
 function isBotId(value: unknown): value is string {
 	return typeof value === 'string' && BOT_ID.test(value);
 }
+/** Control characters a widget may not hold: all but tab and line feed. */
+const WIDGET_CONTROL = new RegExp(
+	'[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]',
+	'u',
+);
+/**
+ * A message widget as stored (ADR-0220). Only its size and characters are
+ * checked: clients decide what is drawn. Sized as JSON, because it travels in
+ * the bounded detail response beside the message's text.
+ */
+export function messageWidget(value: unknown): string {
+	if (typeof value !== 'string' || !value.trim())
+		throw new BotError('validation', 'A widget must be HTML text');
+	if (WIDGET_CONTROL.test(value))
+		throw new BotError(
+			'validation',
+			'A widget may hold no control character other than a tab or line break',
+		);
+	if (Buffer.byteLength(JSON.stringify(value)) - 2 > BOT_MESSAGE_WIDGET_BYTES)
+		throw new BotError(
+			'validation',
+			`The widget is over ${BOT_MESSAGE_WIDGET_BYTES} bytes`,
+		);
+	return value;
+}
+/** Rows kept for a message its bot edits: the first and the latest ones. */
+const KEPT_BOT_REVISIONS = 8;
 function botIdList(value: unknown): boolean {
 	return (
 		Array.isArray(value) &&
@@ -261,6 +290,8 @@ export interface BotPostProvenance {
 	readonly mentionsOverflow?: readonly string[];
 	/** Only the server's banner action path passes one (bot-banner). */
 	readonly origin?: BotMessageOrigin;
+	/** Shown under a bot's own post (bot-live-messages). */
+	readonly widget?: string;
 }
 function parse(value: unknown): State {
 	const d = object(value);
@@ -301,6 +332,8 @@ function parse(value: unknown): State {
 			(r.threadId !== undefined &&
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
+			(r.widget !== undefined &&
+				(r.author !== 'bot' || typeof r.widget !== 'string')) ||
 			(r.activity !== undefined &&
 				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
 			(r.origin !== undefined &&
@@ -570,7 +603,7 @@ export class BotMessageStore extends EventEmitter {
 			);
 		const latest = posts[0];
 		if (latest === undefined) return undefined;
-		const words = latest.text.replace(/\s+/gu, ' ').trim();
+		const words = messageWords(latest.text).replace(/\s+/gu, ' ').trim();
 		return {
 			count: posts.length,
 			body:
@@ -594,7 +627,18 @@ export class BotMessageStore extends EventEmitter {
 	): BotMessage {
 		text(body, 65536, 'message', true);
 		if (threadId !== undefined) id(threadId);
-		const { authorBotId, mentions, mentionsOverflow, origin } = provenance;
+		const { authorBotId, mentions, mentionsOverflow, origin, widget } =
+			provenance;
+		if (widget !== undefined) {
+			if (author !== 'bot' || authorBotId !== undefined)
+				throw new BotError(
+					'validation',
+					"Only a bot's post in its own channel can carry a widget",
+				);
+			messageWidget(widget);
+			if (!body.trim())
+				throw new BotError('validation', 'A message with a widget needs text');
+		}
 		if (
 			origin !== undefined &&
 			(author !== 'user' || !botMessageOrigin(origin))
@@ -627,6 +671,7 @@ export class BotMessageStore extends EventEmitter {
 					// derived from the body, so they never change the hash.
 					...(authorBotId === undefined ? {} : { authorBotId }),
 					...(origin === undefined ? {} : { origin }),
+					...(widget === undefined ? {} : { widget }),
 				}),
 			),
 			prior = s.keys[key];
@@ -669,6 +714,7 @@ export class BotMessageStore extends EventEmitter {
 			createdAt: this.now(),
 			updatedAt: this.now(),
 			text: body,
+			...(widget === undefined ? {} : { widget }),
 			attachments: [...attachments],
 			...(root ? { threadId: root } : {}),
 			...(authorBotId ? { authorBotId } : {}),
@@ -871,6 +917,7 @@ export class BotMessageStore extends EventEmitter {
 				next.rows.push({
 					...reply,
 					text: '',
+					widget: undefined,
 					attachments: [],
 					revision: reply.revision + 1,
 					updatedAt: this.now(),
@@ -900,6 +947,8 @@ export class BotMessageStore extends EventEmitter {
 		const { mentions: _m, mentionsOverflow: _o, ...kept } = previous;
 		const row: Row = {
 			...(mentions !== undefined && body !== null ? kept : previous),
+			// A deleted message keeps nothing it showed.
+			...(body === null ? { widget: undefined } : {}),
 			...(mentions !== undefined && body !== null
 				? {
 						...(mentions.mentions?.length
@@ -925,6 +974,66 @@ export class BotMessageStore extends EventEmitter {
 		this.save(botId, next);
 		if (body === null) this.release(botId, [previous, ...gone]);
 		return body === null ? null : this.get(botId, messageId);
+	}
+	/**
+	 * A bot brings one of its own posts up to date (bot-live-messages). The
+	 * message keeps its sequence, so nothing becomes unread. An edit that
+	 * changes nothing succeeds whatever revision it names, so a retry is safe.
+	 */
+	editOwn(
+		botId: string,
+		messageId: string,
+		revision: number,
+		change: { readonly text?: string; readonly widget?: string | null },
+	): BotMessage {
+		const previous = this.row(this.state(botId), messageId);
+		if (
+			previous.author !== 'bot' ||
+			previous.activity !== undefined ||
+			previous.authorBotId !== undefined
+		)
+			throw new BotError(
+				'forbidden',
+				'A bot can edit only messages it posted in its own channel',
+			);
+		const body = change.text ?? previous.text;
+		text(body, 65536, 'message', true);
+		const widget =
+			change.widget === undefined
+				? previous.widget
+				: change.widget === null
+					? undefined
+					: messageWidget(change.widget);
+		if (!body.trim() && widget !== undefined)
+			throw new BotError('validation', 'A message with a widget needs text');
+		if (!body.trim() && !previous.attachments.length)
+			throw new BotError('validation', 'Message cannot be empty');
+		if (body === previous.text && widget === previous.widget)
+			return this.get(botId, messageId);
+		if (previous.revision !== revision)
+			throw new BotError(
+				'conflict',
+				'Message changed; read it again with chat_get before editing',
+			);
+		const next = structuredClone(this.state(botId));
+		const { widget: _widget, ...kept } = previous;
+		next.rows.push({
+			...kept,
+			text: body,
+			...(widget === undefined ? {} : { widget }),
+			revision: revision + 1,
+			updatedAt: this.now(),
+			change: this.change(next, 'message.edited', messageId, revision + 1),
+		});
+		// The first row stays, so a page begun before these edits still finds
+		// the message; between it and the latest rows, nothing is needed.
+		const rows = next.rows.filter((r) => r.id === messageId);
+		if (rows.length > KEPT_BOT_REVISIONS) {
+			const gone = new Set(rows.slice(1, rows.length - KEPT_BOT_REVISIONS + 1));
+			next.rows = next.rows.filter((r) => !gone.has(r));
+		}
+		this.save(botId, next);
+		return this.get(botId, messageId);
 	}
 	/**
 	 * Remove the deleted rows' files that nothing still holds. Identical bytes
@@ -1049,7 +1158,9 @@ export class BotMessageStore extends EventEmitter {
 				...(row.threadId ? { threadId: row.threadId } : {}),
 				name: b.name,
 				excerpt: row.text.trim()
-					? botBookmarkExcerpt(row.text)
+					? botBookmarkExcerpt(
+							row.author === 'bot' ? messageWords(row.text) : row.text,
+						)
 					: row.attachments.length
 						? attachmentOnlyExcerpt(row.attachments)
 						: '',
@@ -1269,16 +1380,18 @@ export class BotMessageStore extends EventEmitter {
 		for (const row of candidates) {
 			const {
 				text: body,
+				widget,
 				attachments,
 				...message
 			} = this.public(row, row.threadId ? undefined : threads.get(row.id));
 			const item = {
 				...message,
 				excerpt: utf8(
-					body,
+					row.author === 'bot' ? messageWords(body) : body,
 					row.author === 'user' ? excerpts.user : excerpts.bot,
 				),
 				textBytes: Buffer.byteLength(body),
+				...(widget === undefined ? {} : { hasWidget: true as const }),
 				attachmentCount: attachments.length,
 			};
 			const size = Buffer.byteLength(JSON.stringify(item));

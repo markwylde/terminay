@@ -114,7 +114,7 @@ test("every operation but capability discovery has exactly one fixed permission 
   }
   assert.deepEqual(byGroup.terminalsRead.sort(), [
     "get_layout", "get_terminal_status", "get_workflow", "get_workflow_template", "list_terminals",
-    "list_workflow_templates", "read_terminal", "search_terminal",
+    "list_workflow_templates", "list_workflows", "read_terminal", "search_terminal",
     "wait_for_attention", "wait_for_command", "wait_for_idle",
   ])
   assert.deepEqual(byGroup.workflowTemplates.sort(), [
@@ -122,11 +122,11 @@ test("every operation but capability discovery has exactly one fixed permission 
   ])
   assert.deepEqual(byGroup.serverDesktop.sort(), ["desktop_act", "desktop_screenshot", "desktop_windows"])
   assert.deepEqual(byGroup.terminalsManage.sort(), [
-    "arrange_tabs", "cancel_macro", "close_tab", "close_terminal", "create_folder", "create_workflow", "delete_folder",
+    "arrange_tabs", "cancel_macro", "close_tab", "close_terminal", "create_folder", "create_workflow", "delete_folder", "delete_workflow",
     "focus_home", "focus_project", "focus_tab", "focus_terminal", "list_macros", "move_tab",
     "move_tab_to_folder", "move_terminal_to_project", "open_desktop", "open_file", "open_terminal",
     "rename_folder", "rename_terminal", "reorder_folders", "resize_pane", "run_command", "run_macro",
-    "select_folder", "set_workflow_title", "split_terminal", "update_terminal", "update_workflow_step", "write_terminal",
+    "select_folder", "set_workflow_title", "split_terminal", "update_terminal", "update_workflow", "update_workflow_step", "write_terminal",
   ])
   assert.deepEqual(byGroup.automationsRead.sort(), ["get_automation", "list_automation_runs", "list_automations"])
   assert.deepEqual(byGroup.automationsManage.sort(), [

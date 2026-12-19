@@ -941,6 +941,91 @@
 	padding-left: 10px;
 	color: var(--bots-muted);
 }
+.bots-widget {
+	margin-top: 8px;
+	min-width: 0;
+	color: var(--tds-text);
+	font-size: calc(13.5px * var(--content-zoom, 1));
+	overflow-wrap: anywhere;
+}
+.bots-widget p,
+.bots-widget div,
+.bots-widget ul,
+.bots-widget ol {
+	margin: 0 0 6px;
+}
+.bots-widget > :last-child {
+	margin-bottom: 0;
+}
+.bots-widget ul,
+.bots-widget ol {
+	padding-left: 20px;
+}
+.bots-widget code {
+	font-family: var(--tds-mono);
+	font-size: calc(12px * var(--content-zoom, 1));
+}
+.bots-widget a {
+	color: var(--bots-accent);
+	text-decoration: none;
+}
+.bots-widget a:hover {
+	text-decoration: underline;
+}
+.bots-widget [data-tone="good"] {
+	color: var(--tds-done);
+}
+.bots-widget [data-tone="warn"] {
+	color: var(--tds-working);
+}
+.bots-widget [data-tone="bad"] {
+	color: var(--tds-failed);
+}
+.bots-widget [data-tone="info"] {
+	color: var(--tds-accent);
+}
+.bots-widget [data-tone="muted"] {
+	color: var(--tds-second);
+}
+/* A checklist: as many columns as fit, one on a phone. */
+.bots-widget .bots-widget__checks {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+	gap: 4px 16px;
+	max-width: 640px;
+	padding: 0;
+	list-style: none;
+}
+.bots-widget__checks > li {
+	display: flex;
+	gap: 8px;
+	min-width: 0;
+}
+.bots-widget__checks > li[data-done="false"] {
+	color: var(--tds-second);
+}
+.bots-widget__words {
+	min-width: 0;
+}
+.bots-widget__mark {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	height: 1.5em;
+	color: var(--tds-second);
+}
+.bots-widget__mark[data-done="true"] {
+	color: var(--tds-done);
+}
+.bots-widget__progress {
+	display: block;
+	width: 100%;
+	max-width: 320px;
+	height: 6px;
+	margin: 6px 0;
+	accent-color: var(--tds-accent);
+}
 .bots-tx .bots-tool,
 .bots-tx .bots-thought {
 	margin: -10px 0 0 34px;
@@ -3148,4 +3233,26 @@
 	flex-direction: column;
 	min-height: 0;
 	overflow: auto;
+}
+
+/* A bot's Workflows page: each workflow is a part of the one card. */
+.bots-workflows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bots-workflows > li {
+	border-top: 1px solid var(--tds-line);
+}
+
+.bots-workflows .workflow-embed {
+	--workflow-ground: transparent;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+}
+
+.bots-workflows .workflow-embed__face {
+	padding-inline: var(--tds-g);
 }

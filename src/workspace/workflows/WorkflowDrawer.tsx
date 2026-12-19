@@ -25,6 +25,7 @@ import {
 } from 'react';
 import { useWorkflowTrace, type WorkflowTrace } from './useWorkflowTrace';
 import { WorkflowOptionsMenu } from './WorkflowOptionsMenu';
+import { WorkflowSwitcher, type WorkflowSwitcherProps } from './WorkflowSwitcher';
 import { StepAction, useNow, WorkflowProgress } from './WorkflowPanel';
 import { type MetroLayout, metroLayout } from './workflowGraph';
 import { WorkflowStepMarker } from './workflowIcons';
@@ -43,7 +44,7 @@ import {
 import { setWorkflowDrawerSetting } from './workflowPanelSetting';
 import './WorkflowPanel.css';
 
-export interface WorkflowDrawerProps {
+export interface WorkflowDrawerProps extends WorkflowSwitcherProps {
 	readonly view: SessionWorkflow;
 	readonly mode: WorkflowPanelMode;
 	readonly target: WorkflowTarget;
@@ -195,6 +196,11 @@ function ExpandedDrawer(props: WorkflowDrawerProps & { readonly onCollapse: () =
 	const { view } = props;
 	return (
 		<div className="workflow-drawer-expanded">
+			<WorkflowSwitcher
+				open={view}
+				workflows={props.workflows}
+				onChoose={props.onChoose}
+			/>
 			<header
 				className="workflow-drawer-header"
 				style={{ minHeight: WORKFLOW_DRAWER_HEADER_HEIGHT }}
@@ -222,10 +228,15 @@ function ExpandedDrawer(props: WorkflowDrawerProps & { readonly onCollapse: () =
 				</div>
 			</header>
 			{view.state === 'attached' ? (
-				<MetroMap workflow={view.workflow} client={props.client} target={props.target} />
+				<MetroMap
+					key={view.id}
+					workflow={view.workflow}
+					client={props.client}
+					target={props.target}
+				/>
 			) : (
 				<p className="workflow-unrestorable" role="status">
-					This terminal’s workflow could not be restored.
+					This workflow could not be restored.
 				</p>
 			)}
 		</div>

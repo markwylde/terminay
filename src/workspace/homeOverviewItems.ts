@@ -8,8 +8,11 @@
  * two servers never collide.
  */
 
+import {
+	TERMINAL_CLOSED,
+	type WorkflowsHomeRow,
+} from './workflows/workflowsHomeModel.ts';
 import type {
-	SessionWorkflow,
 	WorkflowStep,
 	WorkflowStepStatus,
 } from '@terminay/client-core';
@@ -39,7 +42,6 @@ import {
 } from './workflows/workflowPanelModel.ts';
 import type {
 	WorkspaceInventoryEntry,
-	WorkspaceInventoryWorktreeFacts,
 } from './workspaceInventory.ts';
 
 export type HomeItemServer = Readonly<{
@@ -99,11 +101,17 @@ export type HomeWorkflowRank = 'alert' | 'running' | 'unfinished' | 'finished';
 export type HomeWorkflowItem = HomeItemServer &
 	Readonly<{
 		key: string;
+		owner: WorkflowsHomeRow['owner'];
 		projectId: string;
+		/** The project's title, or the bot's name. */
 		projectTitle: string;
+		/** Empty for a bot's workflow or a closed terminal's. */
 		panelId: string;
 		sessionId: string;
-		terminalTitle: string;
+		/** Set for a bot's workflow. */
+		botId?: string;
+		ownerTitle: string;
+		name: string;
 		/** Empty for none. Undefined for one that could not be restored. */
 		title?: string;
 		summary: WorkflowTabSummary;
@@ -116,8 +124,8 @@ export type HomeWorkflowItem = HomeItemServer &
 		finishedAt?: number;
 		/** The first failed step's end, for ordering Needs you. */
 		failedAt?: number;
-		/** The pull request and checks of the folder holding the terminal. */
-		worktree?: WorkspaceInventoryWorktreeFacts;
+		/** Its pull request and checks in words. */
+		pullRequest?: string;
 	}>;
 
 // --- Pull requests ----------------------------------------------------------
@@ -277,52 +285,49 @@ const RANK_ORDER: Readonly<Record<HomeWorkflowRank, number>> = {
 	finished: 3,
 };
 
-/**
- * Workflows attached to running terminals of the server whose panels this
- * window holds, joined to their terminal by session id. A workflow whose
- * terminal is not in the inventory is not listed: it has no row to activate.
- */
+/** The workflows Home's Workflows section lists, as its widgets show them. */
 export function buildWorkflowItems(
-	serverId: string,
+	rows: readonly WorkflowsHomeRow[],
 	serverLabel: string,
 	nameServers: boolean,
-	inventoryByProject: Readonly<
-		Record<string, readonly WorkspaceInventoryEntry[]>
-	>,
-	workflows: readonly SessionWorkflow[],
 	now: number,
 ): readonly HomeWorkflowItem[] {
-	const bySession = new Map<string, WorkspaceInventoryEntry>();
-	for (const entries of Object.values(inventoryByProject))
-		for (const entry of entries)
-			if (entry.sessionId !== undefined) bySession.set(entry.sessionId, entry);
 	const items: HomeWorkflowItem[] = [];
-	for (const view of workflows) {
-		const entry = bySession.get(view.sessionId);
-		if (entry === undefined) continue;
+	for (const row of rows) {
+		const { view } = row;
 		const summary = tabSummary(view, now);
 		if (summary === undefined) continue;
 		const base = {
-			...server(serverId, serverLabel, nameServers),
-			key: `${serverId}:${view.sessionId}`,
-			projectId: entry.projectId,
-			projectTitle: entry.projectTitle,
-			panelId: entry.panelId,
-			sessionId: view.sessionId,
-			terminalTitle: entry.title,
-			summary,
+			...server(row.serverId, serverLabel, nameServers),
+			key: row.key,
+			owner: row.owner,
+			projectId: row.projectId,
+			projectTitle: row.projectTitle,
+			panelId: row.panel?.panelId ?? '',
+			sessionId: row.sessionId,
+			...(row.botId === undefined ? {} : { botId: row.botId }),
+			ownerTitle: row.ownerTitle,
+			name: row.name,
+			summary:
+				row.owner === 'closed' && row.tone !== 'done'
+					? {
+							...summary,
+							tone: 'idle' as const,
+							ticking: false,
+							label: `${TERMINAL_CLOSED} · ${summary.done} of ${summary.total}`,
+						}
+					: summary,
 		};
 		if (view.state === 'unrestorable') {
 			items.push(Object.freeze({ ...base, steps: [], rank: 'alert' }));
 			continue;
 		}
 		const { steps } = view.workflow;
-		const current = currentStep(steps);
+		// Nothing is current where nobody is left to work.
+		const current = row.owner === 'closed' ? undefined : currentStep(steps);
 		const finished = summary.completionKey !== undefined;
-		const alert = steps.some(
-			(step) => step.status === 'needs_input' || step.status === 'failed',
-		);
-		const running = steps.some((step) => step.status === 'running');
+		const alert = row.tone === 'alert';
+		const running = row.tone === 'running';
 		const rank: HomeWorkflowRank = finished
 			? 'finished'
 			: alert
@@ -334,12 +339,17 @@ export function buildWorkflowItems(
 			current !== undefined &&
 			(current.status === 'running' || current.status === 'needs_input') &&
 			current.startedAt !== null;
-		const firstFailed = steps.find((step) => step.status === 'failed');
+		const firstFailed =
+			row.owner === 'closed'
+				? undefined
+				: steps.find((step) => step.status === 'failed');
 		const finishedAt = finished ? latestEnd(steps) : undefined;
 		items.push(
 			Object.freeze({
 				...base,
-				...(entry.worktree === undefined ? {} : { worktree: entry.worktree }),
+				...(row.pullRequest === undefined
+					? {}
+					: { pullRequest: row.pullRequest.words }),
 				title: view.workflow.title,
 				steps: Object.freeze(steps.map((step) => step.status)),
 				rank,

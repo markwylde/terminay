@@ -575,6 +575,8 @@ import {
 	useServerWorkflows,
 	WorkflowsContext,
 } from './workspace/workflows/useServerWorkflows';
+import { PullRequestFactsContext } from './workspace/workflows/WorkflowEmbed';
+import { pullRequestFacts } from './workspace/workflows/workflowPullRequestModel';
 import { WorkflowsHome } from './workspace/workflows/WorkflowsHome';
 import {
 	buildWorkflowRows,
@@ -6776,7 +6778,6 @@ const ProjectWorkspace = memo(forwardRef<
 					query={macroQuery}
 					selectedIndex={selectedMacroIndex}
 				/>
-				{workflowCommands.dialog}
 
 				{isTerminalSwitcherOpen ? (
 					<div
@@ -9826,12 +9827,6 @@ function App({
 	const serverAppWindows = useServerAppWindows(automationEntries);
 	// Workflows and their templates, one projection per server (ADR-0097).
 	const serverWorkflows = useServerWorkflows(automationEntries);
-	// Home's Workflows section: each workflow named by the dashboard's row for
-	// its terminal, so it shows only terminals this window lists.
-	const workflowRows = useMemo(
-		() => buildWorkflowRows(dashboardSources, serverWorkflows),
-		[dashboardSources, serverWorkflows],
-	);
 	// Loading until every server that serves workflows has been read once.
 	const workflowsLoading = automationEntries.some(
 		(entry) =>
@@ -9839,7 +9834,25 @@ function App({
 			entry.capabilities?.includes(WORKFLOWS_CAPABILITY) === true &&
 			!serverWorkflows.has(entry.serverId),
 	);
+	// The time Home's sections are drawn at, followed while Home shows.
+	const [automationClock, setAutomationClock] = useState(() => Date.now());
+	// Home's Workflows section: each workflow named by the dashboard's row for
+	// its terminal, or by its bot, so it shows only terminals this window lists.
+	const workflowRows = useMemo(
+		() =>
+			buildWorkflowRows(
+				dashboardSources,
+				serverWorkflows,
+				botEntries(serverBots),
+				automationClock,
+			),
+		[automationClock, dashboardSources, serverBots, serverWorkflows],
+	);
 	const workflowsNeedingYou = needsYouCount(workflowRows);
+	const workflowPullRequests = useMemo(
+		() => pullRequestFacts(inventoryByProject),
+		[inventoryByProject],
+	);
 	// Pull requests and issues come from the server this window shows, asked
 	// for when a view needs them and never on a timer (ADR-0106).
 	const forgeClient = useForgeClient(
@@ -10013,7 +10026,6 @@ function App({
 	// Next-run times and "today" phrasing move with the clock, not with state.
 	// Presentation driven only by the passage of time, and only while Home is
 	// shown (ADR-0028 allows it; it reads no external state).
-	const [automationClock, setAutomationClock] = useState(() => Date.now());
 	useEffect(() => {
 		if (!isHomeSelected) return;
 		setAutomationClock(Date.now());
@@ -10084,12 +10096,7 @@ function App({
 					serverLabel: server.label,
 					available: server.status !== 'error',
 				})),
-				workflowsByServer: new Map(
-					[...serverWorkflows.values()].map((server) => [
-						server.serverId,
-						[...server.workflows.values()],
-					]),
-				),
+				workflowRows,
 				notifications: terminalActivityItems.notifications,
 				now: automationClock,
 			}),
@@ -10102,7 +10109,7 @@ function App({
 			remoteStatus,
 			serverBookmarks,
 			serverBots,
-			serverWorkflows,
+			workflowRows,
 			terminalActivityItems.notifications,
 		],
 	);
@@ -11525,6 +11532,19 @@ function App({
 			inventoryByProject,
 		],
 	);
+	const openBotWorkflows = useCallback(
+		(serverId: string, botId: string) => {
+			selectHome();
+			openInHome({
+				kind: 'bot',
+				serverId,
+				botId,
+				mode: 'configure',
+				configTab: 'workflows',
+			});
+		},
+		[openInHome, selectHome],
+	);
 	const homeOverviewActions = useMemo<HomeWidgetActions>(
 		() => ({
 			onOpenTabs: () => openHomeSection('tabs'),
@@ -11537,6 +11557,7 @@ function App({
 				// tab on that session.
 				openInHome({ kind: 'bot', serverId, botId, sessionId });
 			},
+			onOpenBotWorkflows: openBotWorkflows,
 			onOpenBookmark: openBookmark,
 			onActivateNotification: activateTerminalFromOverview,
 			onDismissNotification: dismissNotification,
@@ -11616,7 +11637,12 @@ function App({
 				<WorkflowsHome
 					rows={workflowRows}
 					loading={workflowsLoading}
-					onOpen={(row) => activateDashboardRow(row.serverId, row.panel)}
+					onOpen={(row) => {
+						if (row.botId !== undefined)
+							openBotWorkflows(row.serverId, row.botId);
+						else if (row.panel !== undefined)
+							activateDashboardRow(row.serverId, row.panel);
+					}}
 					onOpenPullRequest={(url) => void openExternalUrl(url)}
 					onOpenSettings={() =>
 						void auxiliaryRouteController.openSettings('workflows')
@@ -11656,6 +11682,7 @@ function App({
 			homeOverviewActions,
 			homeRecordings,
 			openAutomationsFromOverview,
+			openBotWorkflows,
 			openForgeItemInHome,
 			openHomeSection,
 			workflowRows,
@@ -12314,6 +12341,7 @@ function App({
 		>
 		<AppWindowsContext.Provider value={serverAppWindows}>
 		<WorkflowsContext.Provider value={serverWorkflows}>
+		<PullRequestFactsContext.Provider value={workflowPullRequests}>
 		<CommandBarMessageSearchProvider value={commandBarMessageSearch}>
 		<ServerDesktopHubProvider
 			key={currentServerId}
@@ -13274,6 +13302,7 @@ function App({
 		</ServerDesktopPlacesContext.Provider>
 		</ServerDesktopHubProvider>
 		</CommandBarMessageSearchProvider>
+		</PullRequestFactsContext.Provider>
 		</WorkflowsContext.Provider>
 		</AppWindowsContext.Provider>
 		</TerminalTitleStoreContext.Provider>

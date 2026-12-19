@@ -1,6 +1,6 @@
 /**
- * The pull request Home shows beside a workflow (issue #1093): the one of the
- * folder holding the workflow's terminal, worded as that folder's row words it.
+ * The pull request shown beside a workflow: the one its agent named, or the
+ * one of the folder holding its terminal, worded as that folder's row words it.
  *
  * The facts are the worktree properties a forge extension published for the
  * folder; Home neither asks a forge nor holds a credential. A folder without a
@@ -28,7 +28,8 @@ export type WorkflowPullRequestChecks = Readonly<{
 }>;
 
 export type WorkflowPullRequestView = Readonly<{
-	number: number;
+	/** Absent when the address an agent gave ends with none. */
+	number?: number;
 	/** `PR #285`. */
 	chip: string;
 	/** Absent while the pull request is open. */
@@ -53,6 +54,63 @@ function checksLabel(
 	];
 	if (checks.skipped > 0) parts.push(`${checks.skipped} skipped`);
 	return `Checks: ${parts.join(', ')}`;
+}
+
+/** The number a pull request's address ends with, whatever forge it is on. */
+function pullRequestNumber(url: string): number | undefined {
+	try {
+		const found = /\/(\d{1,9})\/?$/u.exec(new URL(url).pathname)?.[1];
+		return found === undefined ? undefined : Number(found);
+	} catch {
+		return undefined;
+	}
+}
+
+/** Every pull request the server's folders have, by its address. */
+export type PullRequestFacts = ReadonlyMap<
+	string,
+	WorkspaceInventoryWorktreeFacts
+>;
+
+export function pullRequestFacts(
+	inventoryByProject: Readonly<
+		Record<
+			string,
+			readonly Readonly<{ worktree?: WorkspaceInventoryWorktreeFacts }>[]
+		>
+	>,
+): PullRequestFacts {
+	const facts = new Map<string, WorkspaceInventoryWorktreeFacts>();
+	for (const entries of Object.values(inventoryByProject))
+		for (const { worktree } of entries)
+			if (worktree?.pullRequest !== undefined)
+				facts.set(worktree.pullRequest.url, worktree);
+	return facts;
+}
+
+/**
+ * The pull request beside a workflow (ADR-0221): the one its agent named,
+ * with its state and checks when a folder on the server has the same one;
+ * without a name, the one of its terminal's folder.
+ */
+export function namedPullRequest(
+	url: string,
+	known: PullRequestFacts,
+	folder?: WorkspaceInventoryWorktreeFacts,
+): WorkflowPullRequestView | undefined {
+	if (url === '') return workflowPullRequest(folder);
+	const facts = known.get(url);
+	if (facts !== undefined) return workflowPullRequest(facts);
+	const number = pullRequestNumber(url);
+	const chip = number === undefined ? 'Pull request' : `PR #${number}`;
+	return Object.freeze({
+		...(number === undefined ? {} : { number }),
+		chip,
+		url,
+		words: chip,
+		linkName: `${number === undefined ? 'Pull request' : `Pull request #${number}`}. Open in browser`,
+		tooltip: url,
+	});
 }
 
 /** What Home shows for a folder's pull request, or nothing without one. */

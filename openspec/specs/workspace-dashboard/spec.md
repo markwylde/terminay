@@ -848,7 +848,7 @@ The Needs you widget SHALL list, in this order: first every agent in Needs you, 
 
 ### Requirement: Workflows widget
 
-The Workflows widget SHALL list every workflow attached to a running terminal of the server whose panels the window holds, each led by its label, with its current step in words as the workflow names it beneath, less prominently, and with its progress dial, its step bar, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
+The Workflows widget SHALL list every workflow the Workflows section lists, each led by its label, with its current step in words as the workflow names it beneath, less prominently, and with its progress dial, its step bar, and how many steps are done. Unfinished workflows SHALL come first: those with a step needing input or failed, then those with a step running, then the rest; finished workflows SHALL follow, most recently finished first. The current step SHALL be the first of the workflow's current steps. Elapsed time SHALL be the time since the current step started, and SHALL be shown only while that step is running or needs input. A workflow that could not be restored SHALL be listed as such.
 
 #### Scenario: A running workflow
 
@@ -989,12 +989,32 @@ When saving a layout change fails, the overview SHALL return to the layout the s
 
 ### Requirement: Workflows section lists the window's workflows
 
-The Workflows section SHALL show every workflow attached to a terminal panel that the window's dashboard lists, in the section's chosen view. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. A workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
+The Workflows section SHALL show every open workflow of a terminal panel that the window's dashboard lists, and every workflow of the server's bots, in the section's chosen view. It SHALL also show a workflow whose terminal has closed, when the window's dashboard lists its project, saying that the terminal is closed and never that it needs the user. A bot's workflow SHALL leave the section one day after its last step ended, and a closed terminal's one day after the terminal closed. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. An open workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
 
 #### Scenario: Workflows from two projects
 
 - **WHEN** project A has two terminals with workflows and project B has one
 - **THEN** the Workflows section shows three workflows
+
+#### Scenario: A terminal with two workflows
+
+- **WHEN** one terminal has two workflows
+- **THEN** the section shows both, and each opens that terminal
+
+#### Scenario: A bot's workflow
+
+- **WHEN** the bot Bird has an unfinished workflow
+- **THEN** the section shows it under the name Bird, and it counts as needing the user when a step needs input
+
+#### Scenario: A day after finishing
+
+- **WHEN** a bot's workflow finished 25 hours ago
+- **THEN** the section does not show it
+
+#### Scenario: A closed terminal
+
+- **WHEN** a terminal with a workflow was closed an hour ago
+- **THEN** the section shows the workflow as it was, with "Terminal closed"
 
 #### Scenario: Terminal the dashboard does not list
 
@@ -1141,7 +1161,7 @@ A workflow that could not be restored SHALL be shown as a column whose heading i
 
 ### Requirement: Opening a workflow's terminal
 
-Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. A column rendered before its terminal went away SHALL do nothing when activated. The section SHALL NOT change any workflow or step, and SHALL NOT type into any terminal.
+Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. For a bot's workflow the heading SHALL open that bot's Workflows page instead, and its accessible name SHALL say so. A column whose terminal has closed, or went away since it was drawn, SHALL do nothing when activated. The section SHALL NOT change any workflow or step, and SHALL NOT type into any terminal.
 
 #### Scenario: Opening the terminal
 
@@ -1172,6 +1192,11 @@ Each column's heading, the workflow's label, SHALL be the control that opens its
 
 - **WHEN** a column's workflow is in a folder with open pull request #285
 - **THEN** the `PR #285` link sits below the progress line, clicking anywhere on it opens the pull request and not the terminal, and the heading still reaches the header's content edge
+
+#### Scenario: A bot's workflow
+
+- **WHEN** a user activates the heading of a column for a workflow of the bot Bird
+- **THEN** Bird's Workflows page opens
 
 #### Scenario: Stale column
 
@@ -1618,7 +1643,7 @@ Each bot row in the Home sidebar's Bots roster SHALL render the bot's avatar at 
 
 ### Requirement: A workflow's label on Home
 
-On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and the terminal's title, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
+On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. A bot's workflow without a title, and an untitled one whose terminal is closed, SHALL use its name. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and its owner, the terminal's title or the bot's name, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
 
 #### Scenario: Titled workflow on a phone
 

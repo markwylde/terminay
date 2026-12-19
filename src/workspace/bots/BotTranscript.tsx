@@ -14,6 +14,7 @@ import type {
 	BotProfile,
 	BotThreadSummary,
 } from '@terminay/protocol';
+import { messageParts } from '@terminay/protocol';
 import {
 	ArrowDown,
 	ArrowUp,
@@ -46,6 +47,8 @@ import {
 	useState,
 } from 'react';
 import { BotAvatar } from './BotAvatar';
+import { MessageWorkflow } from '../workflows/WorkflowEmbed';
+import { MessageWidget } from './MessageWidget';
 import {
 	attachmentPreviewKind,
 	attachmentView,
@@ -1300,6 +1303,16 @@ export const BotTranscript = memo(function BotTranscript({
 											onOpenAttachment={openInlineImage}
 										/>
 									) : null}
+									{part.widget ? (
+										<MessageWidget
+											widget={part.widget}
+											{...messageMenuHandlers(
+												part.key,
+												(element) => element,
+												onMessageMenu,
+											)}
+										/>
+									) : null}
 									{part.attachments?.length ? (
 										<div
 											data-terminay-message-key={
@@ -1502,7 +1515,43 @@ function turnBlocks(
 	return blocks;
 }
 
-function AgentText({
+type AgentTextProps = Parameters<typeof AgentMarkdown>[0];
+
+/** A bot's words, with any workflow it names drawn where its tag is. */
+function AgentText(props: AgentTextProps) {
+	const parts = useMemo(() => messageParts(props.text), [props.text]);
+	if (parts.every((part) => part.kind === 'text'))
+		return <AgentMarkdown {...props} />;
+	const { messageKey, onMessageMenu } = props;
+	// One message, so one stop for the keyboard and one menu around it all.
+	const menu =
+		messageKey === undefined
+			? {}
+			: messageMenuHandlers(messageKey, (element) => element, onMessageMenu);
+	return (
+		<div
+			className="bots-msg__parts"
+			data-terminay-message-key={messageKey}
+			tabIndex={onMessageMenu && messageKey ? 0 : undefined}
+			{...menu}
+		>
+			{parts.map((part, index) =>
+				part.kind === 'workflow' ? (
+					<MessageWorkflow key={`${index}:${part.id}`} id={part.id} />
+				) : (
+					<AgentMarkdown
+						key={`${index}:text`}
+						text={part.text}
+						imageLoader={props.imageLoader}
+						onOpenAttachment={props.onOpenAttachment}
+					/>
+				),
+			)}
+		</div>
+	);
+}
+
+function AgentMarkdown({
 	text,
 	imageLoader,
 	messageKey,

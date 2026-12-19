@@ -13,7 +13,8 @@
  * see that server right now" is a different one.
  */
 
-import type { SessionWorkflow } from '@terminay/client-core';
+import type { WorkflowsHomeRow } from './workflows/workflowsHomeModel.ts';
+import type {} from '@terminay/client-core';
 import type { BotBookmark } from '@terminay/protocol';
 import type { AgentState } from '../types/agentStatus';
 import type { TerminalActivityOverviewItem } from './activityStates.ts';
@@ -119,8 +120,8 @@ export type HomeOverviewInput = Readonly<{
 			items: readonly BotBookmark[];
 		}>
 	>;
-	/** Workflows by server id: the workflows of that server's terminals. */
-	workflowsByServer?: ReadonlyMap<string, readonly SessionWorkflow[]>;
+	/** The rows of Home's Workflows section. */
+	workflowRows?: readonly WorkflowsHomeRow[];
 	/** What the Notifications control lists. */
 	notifications?: readonly TerminalActivityOverviewItem[];
 	/** Epoch ms, for workflow times. */
@@ -574,11 +575,11 @@ export function buildHomeOverview(input: HomeOverviewInput): HomeOverview {
 		held === undefined
 			? []
 			: buildWorkflowItems(
-					held.serverId,
+					(input.workflowRows ?? []).filter(
+						(row) => row.serverId === held.serverId,
+					),
 					held.serverLabel,
 					nameServers,
-					held.inventoryByProject,
-					input.workflowsByServer?.get(held.serverId) ?? [],
 					input.now ?? Date.now(),
 				);
 	const pullRequestItems =

@@ -1,3 +1,4 @@
+import type { BotWorkflowAccess } from './runtimeWorkflows.js';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
@@ -1065,6 +1066,7 @@ export class BotService extends EventEmitter {
 		this.sessions.removeBot(botId);
 		this.banners.removeBot(botId);
 		this.messages.removeBot(botId);
+		this.workflows?.store.removeBot(botId);
 		this.bots.remove(botId);
 		this.currentChats.delete(botId);
 		return {
@@ -1103,6 +1105,8 @@ export class BotService extends EventEmitter {
 			);
 		}
 	}
+	/** Where this server keeps workflows; absent when it keeps none. */
+	workflows: BotWorkflowAccess | undefined;
 	driverForRuntime(): Promise<EngineDriver> {
 		return this.hooks.driver();
 	}
@@ -1610,11 +1614,16 @@ export class BotService extends EventEmitter {
 		captured: readonly { name: string; bytes: Uint8Array }[] = [],
 		/** A root's ID: post as a reply in that thread. */
 		threadId?: string,
+		widget?: string,
 	): Promise<BotMessage> {
 		this.runtime.assertPosting(executionId);
 		const record = this.sessions.get(executionId);
 		const safe = await this.redactMessage(record.botId, body),
-			safeKey = await this.redactMessage(record.botId, key);
+			safeKey = await this.redactMessage(record.botId, key),
+			safeWidget =
+				widget === undefined
+					? undefined
+					: await this.redactMessage(record.botId, widget);
 		const files = await Promise.all(
 			captured.map(async (file) => ({
 				...file,
@@ -1635,11 +1644,35 @@ export class BotService extends EventEmitter {
 				attachments,
 				[],
 				threadId,
+				safeWidget === undefined ? {} : { widget: safeWidget },
 			);
 		} catch (error) {
 			this.messages.pruneAttachments(record.botId);
 			throw error;
 		}
+	}
+
+	/** An execution brings one of its bot's own posts up to date. */
+	async editBotMessage(
+		executionId: string,
+		messageId: string,
+		revision: number,
+		change: { readonly text?: string; readonly widget?: string | null },
+	): Promise<BotMessage> {
+		this.runtime.assertPosting(executionId);
+		const { botId } = this.sessions.get(executionId);
+		const safe = {
+			...(change.text === undefined
+				? {}
+				: { text: await this.redactMessage(botId, change.text) }),
+			...(change.widget == null
+				? { widget: change.widget }
+				: { widget: await this.redactMessage(botId, change.widget) }),
+		};
+		return this.serialize(botId, async () => {
+			this.runtime.assertPosting(executionId);
+			return this.messages.editOwn(botId, messageId, revision, safe);
+		});
 	}
 
 	/**

@@ -67,7 +67,10 @@ import {
 	isWorkflowParamFailure,
 	parseCreateWorkflow,
 	parseCreateWorkflowTemplate,
+	parseDeleteWorkflow,
 	parseGetWorkflow,
+	parseListWorkflows,
+	parseUpdateWorkflow,
 	parseListWorkflowTemplates,
 	parseTemplateId,
 	parseSetWorkflowTitle,
@@ -456,7 +459,10 @@ export interface ServerControlHandlers {
 	readonly listMacros?: OperationHandler;
 	readonly runMacro?: OperationHandler;
 	readonly cancelMacro?: OperationHandler;
+	readonly listWorkflows?: OperationHandler;
 	readonly getWorkflow?: OperationHandler;
+	readonly updateWorkflow?: OperationHandler;
+	readonly deleteWorkflow?: OperationHandler;
 	readonly createWorkflow?: OperationHandler;
 	readonly updateWorkflowStep?: OperationHandler;
 	readonly setWorkflowTitle?: OperationHandler;
@@ -569,7 +575,10 @@ export const CONTROL_PERMISSION_GROUPS: Readonly<
 	list_macros: 'terminalsManage',
 	run_macro: 'terminalsManage',
 	cancel_macro: 'terminalsManage',
+	list_workflows: 'terminalsRead',
 	get_workflow: 'terminalsRead',
+	update_workflow: 'terminalsManage',
+	delete_workflow: 'terminalsManage',
 	create_workflow: 'terminalsManage',
 	update_workflow_step: 'terminalsManage',
 	set_workflow_title: 'terminalsManage',
@@ -903,7 +912,10 @@ const DEFAULT_SCOPES: Readonly<
 	list_macros: 'read',
 	run_macro: 'write',
 	cancel_macro: 'write',
+	list_workflows: 'read',
 	get_workflow: 'read',
+	update_workflow: 'write',
+	delete_workflow: 'write',
 	create_workflow: 'write',
 	update_workflow_step: 'write',
 	set_workflow_title: 'write',
@@ -995,7 +1007,10 @@ const HANDLER_BY_OPERATION: Readonly<
 	list_macros: 'listMacros',
 	run_macro: 'runMacro',
 	cancel_macro: 'cancelMacro',
+	list_workflows: 'listWorkflows',
 	get_workflow: 'getWorkflow',
+	update_workflow: 'updateWorkflow',
+	delete_workflow: 'deleteWorkflow',
 	create_workflow: 'createWorkflow',
 	update_workflow_step: 'updateWorkflowStep',
 	set_workflow_title: 'setWorkflowTitle',
@@ -2062,6 +2077,9 @@ export function createTerminalControlAdapter(
 		workflows === undefined
 			? {}
 			: {
+					listWorkflows: workflowHandler(parseListWorkflows, (a, p, c, s) => a.listWorkflows(p, c, s)),
+					updateWorkflow: workflowHandler(parseUpdateWorkflow, (a, p, c, s) => a.updateWorkflow(p, c, s)),
+					deleteWorkflow: workflowHandler(parseDeleteWorkflow, (a, p, c, s) => a.deleteWorkflow(p, c, s)),
 					getWorkflow: workflowHandler(parseGetWorkflow, (a, p, c, s) => a.getWorkflow(p, c, s)),
 					createWorkflow: workflowHandler(parseCreateWorkflow, (a, p, c, s) => a.createWorkflow(p, c, s)),
 					updateWorkflowStep: workflowHandler(parseUpdateWorkflowStep, (a, p, c, s) =>
@@ -2347,7 +2365,6 @@ function publicControlError(error: unknown): ControlError {
 		out_of_scope:
 			'This operation needs workspace reach; an agent in a project terminal acts only on its own project.',
 		busy: 'A terminal is running a program.',
-		workflow_exists: 'This terminal already has an unfinished workflow.',
 		no_workflow: 'This terminal has no workflow.',
 		step_not_found: "That step is not in this terminal's workflow.",
 		step_blocked: 'That step waits on steps that are not done or skipped.',
@@ -2377,7 +2394,6 @@ function isControlErrorCode(value: unknown): value is ControlError['code'] {
 		value === 'approval_queue_full' ||
 		value === 'out_of_scope' ||
 		value === 'busy' ||
-		value === 'workflow_exists' ||
 		value === 'no_workflow' ||
 		value === 'step_not_found' ||
 		value === 'step_blocked' ||
