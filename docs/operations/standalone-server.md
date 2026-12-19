@@ -1037,14 +1037,16 @@ runaway test suite cannot take every terminal down with it.
 - `CPUWeight=1000`: under contention the unit gets a larger share than an
   ordinary service or container. Inside it, the server and holders outweigh
   the workload ten to one; the workload still uses every CPU they leave idle.
-- **Protected memory** (system units): the server sets `memory.low` on `server/`
-  (10% of memory, at most 1 GiB) and `holders/` (5%, at most 512 MiB), so the
-  kernel reclaims other memory first and the server does not wait for its own
+- **Reserved memory** (system units): the server sets `memory.min` on `server/`
+  (10% of memory, at most 2 GiB) and `holders/` (5%, at most 512 MiB), so the
+  kernel never evicts what they use and the server does not wait for its own
   pages to come back from disk. The kernel honours this only when every group
   above grants some too, so Terminay also writes two drop-ins under
   `/etc/systemd/system`: `terminay-server.service.d/00-terminay.conf` and
-  `system.slice.d/00-terminay.conf`. Each sets `MemoryLow=` to 15% of memory, at
-  most 1.5 GiB. It is a preference, not a reservation: nothing is killed for it.
+  `system.slice.d/00-terminay.conf`. Each sets `MemoryMin=` to 15% of memory, at
+  most 2.5 GiB. It is a reservation: when nothing else can be evicted, the kernel
+  ends a process elsewhere, such as one a terminal started, instead of stalling
+  the server. Only memory the server and holders use is held back.
 - **Disk priority** (system units): the same service drop-in sets
   `IOWeight=1000` and delegates `io`, and the server weights itself and its
   holders ten to one over the workload. The kernel honours IO weights only with
@@ -1070,7 +1072,7 @@ journalctl -u terminay-server.service | grep 'resource isolation'
 G=/sys/fs/cgroup/system.slice/terminay-server.service
 cat $G/server/cpu.weight $G/workload/cpu.weight $G/workload/memory.high
 cat /proc/$(systemctl show -p MainPID --value terminay-server.service)/oom_score_adj
-cat $G/../memory.low $G/memory.low $G/server/memory.low   # none may be 0
+cat $G/../memory.min $G/memory.min $G/server/memory.min   # none may be 0
 ```
 
 The `resource isolation` line names `"memoryProtection":"granted"` when every

@@ -240,8 +240,8 @@ test("prepare adopts strays, enables each controller, and builds the layout", (t
     [`${SERVICE}/workload/cpu.weight`, String(WORKLOAD_CPU_WEIGHT)],
     [`${SERVICE}/workload/memory.high`, String(4 * GiB)],
     // 10% and 5% of the same 5 GiB.
-    [`${SERVICE}/server/memory.low`, String(GiB / 2)],
-    [`${SERVICE}/holders/memory.low`, String(GiB / 4)],
+    [`${SERVICE}/server/memory.min`, String(GiB / 2)],
+    [`${SERVICE}/holders/memory.min`, String(GiB / 4)],
   ]);
   // In the service group itself, only membership and subtree control.
   for (const [path] of fake.writes) {
@@ -679,21 +679,21 @@ test("a process in holders/ that cannot be identified or moved stays, and the re
 });
 
 // @covers server-resource-isolation: The server and holders keep their memory under pressure
-test("prepare protects the memory of the server and its holders (#1224)", (t) => {
-  const lows = (fake) => Object.fromEntries(["server", "holders", "workload"].map((group) => [group, read(fake, `${SERVICE}/${group}/memory.low`)]));
+test("prepare reserves the memory of the server and its holders (#1224)", (t) => {
+  const reserved = (fake) => Object.fromEntries(["server", "holders", "workload"].map((group) => [group, read(fake, `${SERVICE}/${group}/memory.min`)]));
   const large = delegated(t, { memTotalKb: 24 * 1024 * 1024 });
   prepare(large);
-  assert.deepEqual(lows(large), { server: String(GiB), holders: String(GiB / 2), workload: "0" });
+  assert.deepEqual(reserved(large), { server: String(2 * GiB), holders: String(GiB / 2), workload: "0" });
 
   // The unit's own limit counts, not only the host's memory.
   const limited = delegated(t, {}, { "memory.max": String(2 * GiB) });
   prepare(limited);
-  assert.deepEqual(lows(limited), { server: String(Math.floor(GiB / 5)), holders: String(Math.floor(GiB / 10)), workload: "0" });
+  assert.deepEqual(reserved(limited), { server: String(Math.floor(GiB / 5)), holders: String(Math.floor(GiB / 10)), workload: "0" });
 
   const unknown = delegated(t);
   rmSync(join(unknown.proc, "meminfo"));
   assert.equal(prepare(unknown).memoryProtected, false);
-  assert.ok(!unknown.writes.some(([path]) => path.endsWith("memory.low")));
+  assert.ok(!unknown.writes.some(([path]) => path.endsWith("memory.min")));
 });
 
 // @covers server-resource-isolation: The startup log says whether memory protection is granted
@@ -701,12 +701,14 @@ test("memory protection is granted only when every level above the server grants
   const protectedWith = ({ slice, service, fail }) => {
     const fake = delegated(t, {}, service);
     fake.group("/system.slice", { "cgroup.subtree_control": "cpu io memory pids\n", ...slice });
-    if (fail) fake.fs.failOn = (path) => path.endsWith("server/memory.low");
+    if (fail) fake.fs.failOn = (path) => path.endsWith("server/memory.min");
     return prepare(fake).memoryProtected;
   };
-  const granted = { "memory.low": "1610612736\n" };
+  const granted = { "memory.min": "2684354560\n" };
   assert.equal(protectedWith({ slice: granted, service: granted }), true);
-  assert.equal(protectedWith({ slice: { "memory.low": "max\n" }, service: { "memory.min": "4096\n" } }), true);
+  assert.equal(protectedWith({ slice: { "memory.min": "max\n" }, service: { "memory.min": "4096\n" } }), true);
+  const preferred = { "memory.low": "2684354560\n" };
+  assert.equal(protectedWith({ slice: preferred, service: granted }), false, "memory.low gives way when nothing else can be reclaimed");
   assert.equal(protectedWith({ slice: {}, service: granted }), false, "system.slice grants none");
   assert.equal(protectedWith({ slice: granted, service: {} }), false, "the service grants none");
   assert.equal(protectedWith({ slice: granted, service: granted, fail: true }), false, "the server's own did not take");

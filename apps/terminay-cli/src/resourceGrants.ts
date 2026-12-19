@@ -14,10 +14,10 @@ import { type InstallLayout, UNIT_NAME } from './layout.js';
 import type { Systemd } from './systemd.js';
 
 /**
- * What only root can give the server: memory the kernel reclaims last, and
- * disk time ahead of other work (ADR-0218).
+ * What only root can give the server: memory the kernel never reclaims, and
+ * disk time ahead of other work (ADR-0223).
  *
- * The server protects its own memory with `memory.low` inside its delegated
+ * The server protects its own memory with `memory.min` inside its delegated
  * control group, but the kernel honours that against the rest of the host only
  * when every group above grants some too. So there are two systemd drop-ins,
  * one for the service and one for `system.slice`. They are drop-ins so that
@@ -29,15 +29,15 @@ export const GRANTS_FILE_NAME = '00-terminay.conf';
 
 /**
  * The server's and holders' shares together, as server-core's `serviceCgroup`
- * sets them: 10% up to 1 GiB, and 5% up to 512 MiB.
+ * sets them: 10% up to 2 GiB, and 5% up to 512 MiB.
  */
-const MEMORY_LOW_PERCENT = 15;
-const MEMORY_LOW_MAX_BYTES = 1.5 * 1024 ** 3;
+const MEMORY_MIN_PERCENT = 15;
+const MEMORY_MIN_MAX_BYTES = 2.5 * 1024 ** 3;
 
-export function grantedMemoryLow(memoryBytes: number): number {
+export function grantedMemoryMin(memoryBytes: number): number {
 	return Math.min(
-		MEMORY_LOW_MAX_BYTES,
-		Math.floor((memoryBytes * MEMORY_LOW_PERCENT) / 100),
+		MEMORY_MIN_MAX_BYTES,
+		Math.floor((memoryBytes * MEMORY_MIN_PERCENT) / 100),
 	);
 }
 
@@ -68,7 +68,7 @@ function delegatesWithoutIo(unit: string): boolean {
 }
 
 const HEADER =
-	'# Managed by Terminay (ADR-0218): rewritten on upgrade, removed on uninstall.\n# To change a value, set it in a drop-in that sorts after this one.\n';
+	'# Managed by Terminay (ADR-0223): rewritten on upgrade, removed on uninstall.\n# To change a value, set it in a drop-in that sorts after this one.\n';
 
 const render = (section: string, lines: readonly string[]) =>
 	lines.length === 0 ? '' : `${HEADER}[${section}]\n${lines.join('\n')}\n`;
@@ -76,9 +76,9 @@ const render = (section: string, lines: readonly string[]) =>
 /** The service's drop-in, or an empty string when the unit sets everything. */
 export function renderServiceGrants(unit: string, memoryBytes: number): string {
 	return render('Service', [
-		...(sets(unit, 'MemoryLow')
+		...(sets(unit, 'MemoryMin')
 			? []
-			: [`MemoryLow=${grantedMemoryLow(memoryBytes)}`]),
+			: [`MemoryMin=${grantedMemoryMin(memoryBytes)}`]),
 		...(sets(unit, 'IOWeight') ? [] : ['IOWeight=1000']),
 		...(delegatesWithoutIo(unit) ? ['Delegate=io'] : []),
 	]);
@@ -88,9 +88,9 @@ export function renderServiceGrants(unit: string, memoryBytes: number): string {
 export function renderSliceGrants(slice: string, memoryBytes: number): string {
 	return render(
 		'Slice',
-		sets(slice, 'MemoryLow')
+		sets(slice, 'MemoryMin')
 			? []
-			: [`MemoryLow=${grantedMemoryLow(memoryBytes)}`],
+			: [`MemoryMin=${grantedMemoryMin(memoryBytes)}`],
 	);
 }
 

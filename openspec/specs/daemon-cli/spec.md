@@ -599,20 +599,20 @@ The systemd unit that `daemon install` writes SHALL carry `OOMPolicy=continue`, 
 
 At system scope, `daemon install`, `daemon upgrade` run as root, and the host setup a release runs before it first starts SHALL write two root-owned systemd drop-ins, and SHALL reload systemd before the service next starts when either changed:
 
-- `terminay-server.service.d/00-terminay.conf`: `MemoryLow=`, `IOWeight=1000`, and `Delegate=io`
-- `system.slice.d/00-terminay.conf`: `MemoryLow=`
+- `terminay-server.service.d/00-terminay.conf`: `MemoryMin=`, `IOWeight=1000`, and `Delegate=io`
+- `system.slice.d/00-terminay.conf`: `MemoryMin=`
 
-Each `MemoryLow=` SHALL be 15% of the host's memory in whole bytes, and at most 1.5 GiB.
+Each `MemoryMin=` SHALL be 15% of the host's memory in whole bytes, and at most 2.5 GiB.
 
 #### Scenario: Fresh system install on a 24 GiB host
 
 - **WHEN** `daemon install` runs at system scope on a host with 24 GiB
-- **THEN** both drop-ins carry `MemoryLow=1610612736`, the service's also carries `IOWeight=1000` and `Delegate=io`, and systemd is reloaded before the service starts
+- **THEN** both drop-ins carry `MemoryMin=2684354560`, the service's also carries `IOWeight=1000` and `Delegate=io`, and systemd is reloaded before the service starts
 
 #### Scenario: A small host
 
 - **WHEN** the host has 2 GiB
-- **THEN** both drop-ins carry `MemoryLow=322122547`
+- **THEN** both drop-ins carry `MemoryMin=322122547`
 
 #### Scenario: Upgrade performed by an older CLI
 
@@ -631,16 +631,16 @@ Each `MemoryLow=` SHALL be 15% of the host's memory in whole bytes, and at most 
 
 ### Requirement: Resource grants yield to the operator and never block a command
 
-The drop-ins SHALL leave out `MemoryLow=` or `IOWeight=` where the service unit, or the operator's own `system.slice` file, sets it. They SHALL carry `Delegate=io` only when the unit delegates a list of controllers that names `cpu` and not `io`. A drop-in with nothing to set SHALL NOT exist. A failure to write a drop-in, or to reload systemd for one, SHALL be a warning and SHALL NOT fail the command, and the next run SHALL try again. A rollback SHALL keep the drop-ins.
+The drop-ins SHALL leave out `MemoryMin=` or `IOWeight=` where the service unit, or the operator's own `system.slice` file, sets it. They SHALL carry `Delegate=io` only when the unit delegates a list of controllers that names `cpu` and not `io`. A drop-in with nothing to set SHALL NOT exist. A failure to write a drop-in, or to reload systemd for one, SHALL be a warning and SHALL NOT fail the command, and the next run SHALL try again. A rollback SHALL keep the drop-ins.
 
 #### Scenario: An operator's own values
 
-- **WHEN** the unit file sets `MemoryLow=` and `Delegate=no`
+- **WHEN** the unit file sets `MemoryMin=` and `Delegate=no`
 - **THEN** the service drop-in sets neither
 
 #### Scenario: An operator's own slice file
 
-- **WHEN** `/etc/systemd/system/system.slice` sets `MemoryLow=`
+- **WHEN** `/etc/systemd/system/system.slice` sets `MemoryMin=`
 - **THEN** `system.slice.d/00-terminay.conf` does not exist after the next `daemon upgrade`
 
 #### Scenario: A drop-in cannot be applied
