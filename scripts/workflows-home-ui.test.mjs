@@ -625,7 +625,7 @@ test('an unrestorable workflow shows no pull request on a phone', async () => {
 		const html = renderToStaticMarkup(
 			React.createElement(WorkflowsCompactPage, {
 				rows: broken, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
-				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {},
+				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {}, onOpenSettings: () => {},
 			}),
 		);
 		assert.doesNotMatch(html, /PR #|data-workflow-pull-request/);
@@ -644,6 +644,23 @@ test("a Stack card shows the link in its body; a List row says it in its line", 
 	assert.doesNotMatch(list, /data-workflow-pull-request-open/, 'a List row is one control');
 });
 
+// @covers workspace-dashboard: Workflows section loading and empty states
+test('on a phone the empty page offers Settings › Workflows once', async () => {
+	const { WorkflowsCompactPage } = await bundle(
+		undefined,
+		'compact.cjs',
+		"export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';",
+	);
+	const html = renderToStaticMarkup(
+		React.createElement(WorkflowsCompactPage, {
+			rows: [], loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
+			detailKey: undefined, onDetail: () => {}, now: NOW, onOpen: () => {}, onOpenSettings: () => {},
+		}),
+	);
+	assert.match(html, /No workflows yet/);
+	assert.equal(count(html, 'Open Settings › Workflows</'), 1);
+});
+
 test('on a phone the row says the pull request and the workflow page links to it', async () => {
 	const { WorkflowsCompactPage } = await bundle(
 		undefined,
@@ -654,7 +671,7 @@ test('on a phone the row says the pull request and the workflow page links to it
 		renderToStaticMarkup(
 			React.createElement(WorkflowsCompactPage, {
 				rows: prRows, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
-				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {},
+				detailKey, onDetail: () => {}, now: NOW, onOpen: () => {}, onOpenSettings: () => {},
 			}),
 		);
 	const list = page(undefined);

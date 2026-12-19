@@ -6,7 +6,8 @@ import type {
 } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { activeHome, expectHomeSection, frontHomeTab } from './support/home-tabs';
-import { settingsCategory } from './support/settings';
+import { openChildWindow } from './support/app';
+import { settingsPageTitle } from './support/settings';
 
 /**
  * Home's empty pages and widgets (#1338). Each says what is empty in one
@@ -90,11 +91,8 @@ for (const size of ['wide', 'phone'] as const) {
 			await expect(empty).toContainText('No workflows yet');
 			await shot(mainWindow, testInfo, `workflows-${width}`);
 			const action = await expectOneAction(empty, 'Open Settings › Workflows');
-			await action.click();
-			await expect(settingsCategory(mainWindow, 'Workflows')).toHaveAttribute(
-				'aria-current',
-				'true',
-			);
+			const settings = await openChildWindow(electronApp, () => action.click());
+			await expect(settingsPageTitle(settings)).toHaveText('Workflows');
 		});
 
 		// @covers recording: An empty timeline offers Settings
@@ -124,8 +122,8 @@ for (const size of ['wide', 'phone'] as const) {
 				.soft(page.locator('[data-compact-view-options]'))
 				.toHaveCount(0);
 			const action = await expectOneAction(empty, 'Open Settings › Recording');
-			await action.click();
-			await expect(recordSwitch(mainWindow)).toBeVisible();
+			const settings = await openChildWindow(electronApp, () => action.click());
+			await expect(recordSwitch(settings)).toBeVisible();
 		});
 
 		// @covers terminay-bots: The empty Bots page offers one New bot
@@ -177,11 +175,10 @@ for (const size of ['wide', 'phone'] as const) {
 			await expectHomeSection(mainWindow, 'automations');
 
 			await openSection(mainWindow, electronApp, 'home', size);
-			await emptyState(widget('workflows')).getByRole('button').click();
-			await expect(settingsCategory(mainWindow, 'Workflows')).toHaveAttribute(
-				'aria-current',
-				'true',
+			const settings = await openChildWindow(electronApp, () =>
+				emptyState(widget('workflows')).getByRole('button').click(),
 			);
+			await expect(settingsPageTitle(settings)).toHaveText('Workflows');
 		});
 	});
 }

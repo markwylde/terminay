@@ -19,6 +19,11 @@ While the selected server holds no recordings, the Recordings section of Home SH
 - **WHEN** a user deletes the only recording
 - **THEN** the empty message is shown at once, and Undo is still offered
 
+#### Scenario: A later read fails
+
+- **WHEN** the server's last answer held no recordings and a later read fails
+- **THEN** the section says the recordings may be out of date and offers Try again, and still shows the empty message and its action
+
 #### Scenario: The first recording
 
 - **WHEN** a recording is made while the empty timeline is on screen and the timeline next reads the server

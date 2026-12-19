@@ -115,6 +115,7 @@ for (const compact of [false, true]) {
 		assert.equal(hasRefresh(html), false);
 		assert.equal(hasCount(html), false);
 		assert.doesNotMatch(html, /Updated now/);
+		if (!compact) assert.match(html, /tds-card[\s\S]*No recordings yet/);
 	});
 
 	// @covers recording: An empty timeline offers Settings
@@ -131,12 +132,22 @@ for (const compact of [false, true]) {
 		assert.doesNotMatch(html, /Refresh recordings|Updated now/);
 	});
 
+	// @covers recording: An empty timeline offers Settings
+	test(`${where}: an empty timeline keeps its action under a failed re-read`, () => {
+		const html = render(compact, { error: { title: 'These recordings may be out of date' } });
+		assert.match(html, /may be out of date/);
+		assert.equal(count(html, `${ACTION}</`), 1);
+	});
+
 	// @covers recording: The timeline is empty only once the server says so
 	test(`${where}: before the first answer it claims nothing`, () => {
 		const html = render(compact, { isLoading: true, paging: { ...paging(0), allTotal: undefined } });
 		assert.doesNotMatch(html, /No recordings yet/);
+		assert.match(html, /Loading/);
 		assert.equal(html.includes(ACTION), false);
 		assert.equal(hasCount(html), false);
+		assert.equal(hasSearch(html), false);
+		assert.equal(hasRefresh(html), false);
 	});
 
 	// @covers recording: The timeline is empty only once the server says so

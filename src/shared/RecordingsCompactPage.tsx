@@ -144,13 +144,9 @@ export function RecordingsCompactPage({
 	const term = query.trim();
 
 	let body: ReactNode;
-	if (
-		isLoading &&
-		recordings.length === 0 &&
-		!(knownEmpty && banner === undefined)
-	) {
+	if (isLoading && recordings.length === 0 && !knownEmpty) {
 		body = <CompactEmpty title="Loading recordings…" />;
-	} else if (recordings.length === 0 && banner !== undefined) {
+	} else if (recordings.length === 0 && banner !== undefined && !knownEmpty) {
 		// The banner says the read failed; "none yet" would be untrue.
 		body = null;
 	} else if (recordings.length === 0 && term !== '' && paging !== undefined) {

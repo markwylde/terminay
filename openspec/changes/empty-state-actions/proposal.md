@@ -23,5 +23,5 @@ Home's empty pages disagree about what to offer (#1338). Workflows says to launc
 
 ## Impact
 
-- `src/workspace/workflows/WorkflowsHome.tsx`, `src/workspace/workflows/WorkflowsCompactPage.tsx`, `src/shared/SharedRecordingsLibraryPane.tsx`, `src/shared/RecordingsCompactPage.tsx`, `src/components/RecordingsWindow.tsx`, `src/workspace/recordings/RecordingsPanels.tsx`, `src/workspace/HomeWorkspace.tsx`, `src/workspace/bots/BotsSection.tsx`, `src/workspace/bots/BotsCompactPage.tsx`, `src/workspace/homeOverviewWidgets.tsx`, `src/App.tsx`.
+- `src/workspace/workflows/WorkflowsHome.tsx`, `src/workspace/workflows/WorkflowsCompactPage.tsx`, `src/shared/SharedRecordingsLibraryPane.tsx`, `src/shared/RecordingsCompactPage.tsx`, `src/components/RecordingsWindow.tsx`, `src/workspace/recordings/RecordingsPanels.tsx`, `src/workspace/HomeWorkspace.tsx`, `src/workspace/bots/BotsSection.tsx`, `src/workspace/bots/BotsCompactPage.tsx`, `src/workspace/compact/CompactSectionPage.tsx`, `src/workspace/homeOverviewWidgets.tsx`, `src/App.tsx`.
 - No server, protocol, preload or persisted-state change.

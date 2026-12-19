@@ -121,12 +121,13 @@ export function SharedRecordingsLibraryPane({
   // Every recording the server last said it holds, whatever the search; none
   // until it has answered.
   const everything =
-    paging === undefined ? recordings.length : (paging.allTotal ?? (searching ? 0 : paging.total))
+    paging === undefined ? recordings.length : (paging.allTotal ?? paging.total)
   // Search, count, updated time and Refresh wait for something to act on. A
   // search with no match, or just cleared, has no rows but keeps its field.
   const hasRecordings = recordings.length > 0 || searching || everything > 0
-  // The server said there are none: a re-read does not take that back.
-  const knownEmpty = !hasRecordings && paging?.allTotal === 0
+  // The server said there are none: neither a re-read nor a failed one takes
+  // that back, so the page keeps its message and its action.
+  const knownEmpty = layout === 'page' && !hasRecordings && paging?.allTotal === 0
   if (layout === 'page' && compact) {
     return (
       <section className="recordings-page cpage-host" data-shared-route-body="recordings-library">
@@ -202,17 +203,18 @@ export function SharedRecordingsLibraryPane({
       />
     )
   // Loading, nothing recorded, or nothing found: said where the rows would be.
+  // After a failed first read the banner speaks; "none yet" would be untrue.
   const state =
     recordings.length === 0 ? (
-      isLoading && !(layout === 'page' && knownEmpty && error === undefined) ? (
+      isLoading && !knownEmpty ? (
         <Placeholder rows={4} two mark={layout === 'page'} waitingFor="Loading recordings" />
-      ) : error !== undefined ? null : searching && paging !== undefined ? (
+      ) : error !== undefined && !knownEmpty ? null : searching && paging !== undefined ? (
         // The server searched every recording, and none matched.
         <EmptyState
           text="No recordings match."
           action={{ label: 'Clear search', kind: 'outlined', onPress: () => onQueryChange('') }}
         />
-      ) : error === undefined ? (
+      ) : (
         <EmptyState
           text={NO_RECORDINGS}
           {...(onOpenSettings === undefined
@@ -225,7 +227,7 @@ export function SharedRecordingsLibraryPane({
                 },
               })}
         />
-      ) : null // The banner says the read failed; "none yet" would be untrue.
+      )
     ) : shown === 0 ? (
       <EmptyState
         text="No recordings match."

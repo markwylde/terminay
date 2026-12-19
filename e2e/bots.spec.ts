@@ -2761,6 +2761,10 @@ test.describe('Home: Bots', () => {
 			page.locator('[data-compact-tab="all"] [data-compact-tab-count]'),
 		).toHaveText('1');
 		await expect(page).toContainText('Phone Bot');
+		// With a bot to list, New bot is the header's.
+		await expect(page.locator('[data-compact-create]')).toHaveAccessibleName(
+			'New bot',
+		);
 		// The engine lives in Settings › Bots: a healthy one draws nothing here.
 		await expect(page.locator('[data-terminay-bots-engine-card]')).toHaveCount(
 			0,
