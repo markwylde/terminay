@@ -134,13 +134,24 @@
 }
 .import-export__state {
 	justify-content: center;
+	min-width: 0;
+	padding-inline: 4px;
 }
 .import-export__cell {
 	display: inline-flex;
+	min-width: 0;
 	align-items: center;
 	gap: 5px;
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
+}
+.import-export__glyph {
+	flex: none;
+}
+.import-export__words {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .import-export__cell--same .import-export__glyph,
 .import-export__cell--present .import-export__glyph {

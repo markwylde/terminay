@@ -26,7 +26,6 @@
 		"A generated title is a named title"
 	],
 	"automations": [
-		"Automations screens are built from shared parts in cards",
 		"The editor's Save always answers",
 		"A failed refresh keeps the automations on show"
 	],
@@ -236,7 +235,6 @@
 		"Replay executes nothing",
 		"Recording non-goals",
 		"Recordings surface selects a server",
-		"Recordings screens are built from shared parts in cards",
 		"A recording's row carries its state and its actions",
 		"A failed refresh keeps the recordings on show"
 	],

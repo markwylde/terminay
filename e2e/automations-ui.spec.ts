@@ -166,6 +166,167 @@ test.describe('Automations section', () => {
 		).not.toBeChecked();
 	});
 
+	// @covers automations: Schedule trigger
+	test('the time a schedule runs at is written and typed on the 24-hour clock', async ({
+		mainWindow,
+	}) => {
+		await openAutomations(mainWindow);
+		await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+		await field(mainWindow, 'cron').fill('0 9 * * *');
+		const description = editor(mainWindow).locator(
+			'[data-terminay-automation-schedule-description]',
+		);
+		await expect(description).toHaveText('Every day at 09:00');
+
+		// A native time input draws its own parts, which only the accessibility
+		// tree shows: no part of the field may be an AM/PM half.
+		const at = editor(mainWindow).getByLabel('At', { exact: true });
+		await expect(at).toHaveValue('09:00');
+		const cdp = await mainWindow.context().newCDPSession(mainWindow);
+		const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+		await cdp.detach();
+		const spoken = nodes.map((node) => String(node.name?.value ?? ''));
+		// The tree was read: the field itself is in it.
+		expect(spoken).toContain('At');
+		expect(spoken.filter((name) => /\bAM\b|\bPM\b/.test(name))).toEqual([]);
+
+		// An afternoon time is typed as it is read.
+		await at.click();
+		await at.press('ControlOrMeta+a');
+		await mainWindow.keyboard.type('15:45');
+		await expect(field(mainWindow, 'cron')).toHaveValue('45 15 * * *');
+		await expect(description).toHaveText('Every day at 15:45');
+	});
+
+	// @covers automations: Schedule trigger
+	test('a time is tidied when it is left, and text that is not one is refused on its field', async ({
+		mainWindow,
+	}, testInfo) => {
+		await openAutomations(mainWindow);
+		await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+		await field(mainWindow, 'name').fill('Morning report');
+		await field(mainWindow, 'command').fill('true');
+		const at = field(mainWindow, 'time');
+		const cron = field(mainWindow, 'cron');
+		const save = front(mainWindow).locator('[data-terminay-automation-save]');
+		const nextRuns = editor(mainWindow).locator(
+			'[data-terminay-automation-schedule-preview] li',
+		);
+		const refusal = editor(mainWindow).getByText(
+			'Write the time as hours and minutes, such as 09:00.',
+		);
+
+		// A phone's number pad may have no colon.
+		await at.fill('905');
+		await expect(cron).toHaveValue('5 9 * * *');
+		await at.blur();
+		await expect(at).toHaveValue('09:05');
+		await expect(refusal).toHaveCount(0);
+
+		// Enter refuses it on the field. No run is promised at a time that was
+		// typed over.
+		await at.fill('25:00');
+		await expect(refusal).toHaveCount(0);
+		await expect(nextRuns.first()).toBeHidden();
+		await at.press('Enter');
+		await expect(refusal).toBeVisible();
+		await expect(at).toBeFocused();
+
+		// Correcting it takes the reason away, and leaving it wrong brings it
+		// back. The click that leaves it still presses what it landed on.
+		await at.fill('2500');
+		await expect(refusal).toHaveCount(0);
+		await field(mainWindow, 'action').click();
+		await expect(mainWindow.getByRole('listbox')).toBeVisible();
+		await expect(refusal).toBeVisible();
+		await mainWindow.keyboard.press('Escape');
+		await expect(mainWindow.getByRole('listbox')).toHaveCount(0);
+
+		// Editing elsewhere keeps the reason.
+		await at.fill('25:00');
+		await field(mainWindow, 'name').fill('Evening report');
+		await expect(refusal).toBeVisible();
+		await expect(at).toHaveAttribute('aria-invalid', 'true');
+		await expect(at).toHaveValue('25:00');
+		await expect(nextRuns.first()).toBeHidden();
+		await testInfo.attach('refused-time', {
+			body: await mainWindow.screenshot(),
+			contentType: 'image/png',
+		});
+
+		// Saving refuses it too, and takes the person to it.
+		await save.click();
+		await expect(at).toBeFocused();
+		await expect(refusal).toBeVisible();
+		await expect(editor(mainWindow)).toBeVisible();
+
+		// An event asks for no time, so nothing is refused; a schedule does again.
+		await chooseTrigger(mainWindow, 'event');
+		await expect(refusal).toHaveCount(0);
+		await chooseTrigger(mainWindow, 'schedule');
+		await expect(refusal).toBeVisible();
+
+		// Another preset sets the schedule, so its time is shown. A day does not:
+		// the time is still asked for.
+		await pickOption(field(mainWindow, 'preset'), 'weekly');
+		await expect(refusal).toHaveCount(0);
+		await expect(nextRuns.first()).toBeVisible();
+		await at.fill('25:00');
+		await pickOption(editor(mainWindow).getByRole('combobox', { name: 'Day', exact: true }), '3');
+		await expect(at).toHaveValue('25:00');
+		await expect(refusal).toBeVisible();
+
+		// So does the cron expression.
+		await cron.fill('30 7 * * *');
+		await expect(at).toHaveValue('07:30');
+		await expect(refusal).toHaveCount(0);
+
+		// Enter saves what is typed without leaving the field first.
+		await at.fill('1845');
+		await expect(nextRuns).toHaveCount(5);
+		await at.press('Enter');
+		await expect(
+			front(mainWindow).locator('[data-terminay-automation-detail]'),
+		).toContainText('Every day at 18:45');
+	});
+
+	// @covers automations: Automations screens are built from shared parts in cards
+	for (const width of [1280, 390])
+		test(`the editor’s Save starts on the ruler at ${width}px`, async ({
+			electronApp,
+			mainWindow,
+		}, testInfo) => {
+			await openAutomations(mainWindow);
+			await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+			await expect(editor(mainWindow)).toBeVisible();
+			await resize(mainWindow, electronApp, { x: 0, y: 0, width, height: 800 });
+			await expect
+				.poll(() => mainWindow.evaluate(() => window.innerWidth))
+				.toBeLessThanOrEqual(width);
+			// A card's labels start on the ruler, and so does a button's fill. The
+			// words are measured, not their box, which may hold its own inset.
+			const save = front(mainWindow).locator('[data-terminay-automation-save]');
+			const label = editor(mainWindow).getByText('Name', { exact: true });
+			const fillLeft = () =>
+				save.evaluate((button) => button.getBoundingClientRect().left);
+			const wordsLeft = () =>
+				label.evaluate((element) => {
+					const words = document.createRange();
+					words.selectNodeContents(element);
+					return words.getBoundingClientRect().left;
+				});
+			await expect
+				.poll(async () => Math.round((await fillLeft()) - (await wordsLeft())))
+				.toBe(0);
+			for (const scheme of ['light', 'dark'] as const) {
+				await mainWindow.emulateMedia({ colorScheme: scheme });
+				await testInfo.attach(`editor-${width}-${scheme}`, {
+					body: await mainWindow.screenshot(),
+					contentType: 'image/png',
+				});
+			}
+		});
+
 	test('an event automation offers terminal actions and saves text to write', async ({
 		mainWindow,
 	}) => {

@@ -219,7 +219,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 
 	await test.step('install the fake forge extension', async () => {
 		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
-		await listItem(settings, 'Install extension…').click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-forge-1.0.0.tgz',
 			mimeType: 'application/gzip',

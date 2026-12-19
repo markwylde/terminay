@@ -151,6 +151,10 @@ export interface SharedConnectionsRouteBodyProps {
 export type ConnectionsSettingsParts = Readonly<{
 	/** Absent for the exposure page, which has no list column. */
 	list?: ReactNode;
+	/** Add server…, in the page header while the list is shown. */
+	listActions?: ReactNode;
+	/** One empty state for the whole section, when there are no saved servers. */
+	empty?: ReactNode;
 	detail: ReactNode;
 	detailTitle: ReactNode;
 }>;
@@ -227,13 +231,26 @@ export function SharedConnectionsRouteBody({
 			? 'Give the connection a name.'
 			: undefined;
 	const [showPair, setShowPair] = useState(presentation === 'pairing');
+	// In Settings, the open server or the Add server page is gone: show the list again.
+	const [returnToList, setReturnToList] = useState(false);
+	const showingPair = useRef(showPair);
+	showingPair.current = showPair;
 	const [pairingUrl, setPairingUrl] = useState('');
 	const activePairingAttempt = useRef<string | null>(null);
 	const cancelledPairingAttempts = useRef(new Set<string>());
+	// Notices draw above the list and above an open server; the message they
+	// announce is said once, whichever is shown when it arrives.
+	const announced = useRef<string | undefined>(undefined);
 	const pairingInput = useRef<
 		(HTMLInputElement & HTMLTextAreaElement) | null
 	>(null);
 	const exposureId = REMOTE_ACCESS_EXPOSURE_ID;
+	// A server opened from outside the list (search, a link) is what shows,
+	// even if Add server was left by its back link rather than Cancel.
+	const requestedId = settings?.selectedId;
+	useEffect(() => {
+		if (requestedId !== undefined) setShowPair(false);
+	}, [requestedId]);
 	// Connect a server, or an Add server command, asks for the form.
 	const addRequest = settings?.addRequest;
 	useEffect(() => {
@@ -300,6 +317,7 @@ export function SharedConnectionsRouteBody({
 		setBusy(key);
 		setActionError(undefined);
 		setMessage(undefined);
+		announced.current = undefined;
 		try {
 			if ((await operation()) !== false) setMessage(success);
 			setRevision((value) => value + 1);
@@ -321,6 +339,8 @@ export function SharedConnectionsRouteBody({
 				if (profile === undefined) {
 					if (selected.action !== 'forget') return false;
 					await onForgetServer?.(selected.row.id);
+					setReturnToList(true);
+					return undefined;
 				} else if (selected.action === 'revoke') {
 					await onRevoke?.(profile);
 					profileStore?.revoke(profile.id, true);
@@ -328,6 +348,8 @@ export function SharedConnectionsRouteBody({
 					await onForget?.(profile);
 					profileStore?.forget(profile.id, true);
 				}
+				// Forgotten, the open server is gone: show the list.
+				if (selected.action === 'forget') setReturnToList(true);
 			},
 			selected.action === 'revoke'
 				? 'Server access revoked.'
@@ -619,6 +641,8 @@ export function SharedConnectionsRouteBody({
 				if (cancelledPairingAttempts.current.delete(attemptId))
 					return false;
 				setPairingUrl('');
+				// Back to the list only if the person is still on Add server.
+				if (showingPair.current) setReturnToList(true);
 				setShowPair(false);
 				onServersChanged?.();
 			},
@@ -632,6 +656,7 @@ export function SharedConnectionsRouteBody({
 			onPairingCancel(attemptId);
 		}
 		setShowPair(false);
+		setReturnToList(true);
 		onPairingPanelClose?.();
 	};
 
@@ -709,7 +734,7 @@ export function SharedConnectionsRouteBody({
 							})}
 				/>
 			) : null}
-			{message === undefined ? null : <Happened text={message} />}
+			{message === undefined ? null : <Happened text={message} announced={announced} />}
 		</>
 	);
 	const pairingStatusShown =
@@ -832,7 +857,11 @@ export function SharedConnectionsRouteBody({
 			{
 				id: 'saved-servers',
 				label: 'Saved servers',
-				emptyNote: 'Servers this computer connects to appear here.',
+				// Beside This server the list is never empty, so it says where
+				// saved servers will appear; alone, the whole section says so.
+				...(exposureAvailable
+					? { emptyNote: 'Servers this computer connects to appear here.' }
+					: {}),
 				items: visibleConnections.map((connection) => ({
 					id: connection.id,
 					label: connection.label,
@@ -849,18 +878,9 @@ export function SharedConnectionsRouteBody({
 		const list = (
 			<SettingsListColumn
 				title={settings.part === 'servers' ? 'Servers' : 'Remote access'}
-				action={
-					canShowPair ? (
-						<AddServerButton
-							onClick={() => {
-								setShowPair(true);
-								setRename(undefined);
-								setConfirm(undefined);
-							}}
-						/>
-					) : undefined
-				}
 			>
+				{returnToList ? <ReturnToList onReturned={() => setReturnToList(false)} /> : null}
+				{settingsNotices}
 				<SettingsListSections
 					label={settings.part === 'servers' ? 'Servers' : 'Remote access'}
 					sections={sections}
@@ -1101,6 +1121,7 @@ export function SharedConnectionsRouteBody({
 		};
 		const detail = (
 			<div data-shared-route-body="connections">
+				{returnToList ? <ReturnToList onReturned={() => setReturnToList(false)} /> : null}
 				{settingsNotices}
 				{showPair ? (
 					settingsPairPanel
@@ -1122,8 +1143,33 @@ export function SharedConnectionsRouteBody({
 				) : null}
 			</div>
 		);
+		const listActions = canShowPair ? (
+			<AddServerButton
+				onClick={() => {
+					setShowPair(true);
+					setRename(undefined);
+					setConfirm(undefined);
+				}}
+			/>
+		) : undefined;
+		// Nothing to list: one empty state is the whole section (rule 42).
+		const empty =
+			// Only once the list has loaded: loading, failure and an
+			// unavailable host each say so instead.
+			!exposureAvailable &&
+			(state === 'ready' || state === 'empty') &&
+			visibleConnections.length === 0 ? (
+				<div data-shared-route-body="connections">
+					{settingsNotices}
+					<Form card label="Saved servers">
+						<EmptyState text="No saved servers yet. Add one with Add server… and its pairing link, then return here to open it whenever you need it." />
+					</Form>
+				</div>
+			) : undefined;
 		return settings.render({
 			list,
+			...(listActions === undefined ? {} : { listActions }),
+			...(empty === undefined ? {} : { empty }),
 			detail,
 			detailTitle: showPair
 				? 'Add server'
@@ -1178,7 +1224,17 @@ export function SharedConnectionsRouteBody({
 	);
 }
 
-/** Opens the pair form; a narrow Settings window moves on to the detail to show it. */
+/** Shows the list again once the open server or the Add server page is gone. */
+function ReturnToList({ onReturned }: Readonly<{ onReturned: () => void }>) {
+	const { showList } = useSettingsShellNavigation();
+	useEffect(() => {
+		showList();
+		onReturned();
+	}, [showList, onReturned]);
+	return null;
+}
+
+/** In the page header: opens the pair form in place of the list. */
 function AddServerButton({ onClick }: Readonly<{ onClick: () => void }>) {
 	const { showDetail } = useSettingsShellNavigation();
 	return (
@@ -1194,10 +1250,15 @@ function AddServerButton({ onClick }: Readonly<{ onClick: () => void }>) {
 }
 
 /** Says what was done as a toast on the Settings page it is drawn in. */
-function Happened({ text }: Readonly<{ text: string }>) {
+function Happened({
+	text,
+	announced,
+}: Readonly<{ text: string; announced: { current: string | undefined } }>) {
 	const toast = useToast();
 	useEffect(() => {
+		if (announced.current === text) return;
+		announced.current = text;
 		toast({ text });
-	}, [toast, text]);
+	}, [announced, toast, text]);
 	return null;
 }

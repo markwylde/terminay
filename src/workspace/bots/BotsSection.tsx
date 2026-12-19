@@ -397,14 +397,8 @@ export function BotsSection({
 							<div data-terminay-bots-empty="true">
 								<Section>
 									<Form card label="Bots">
-										<EmptyState
-											text="No bots yet. A bot is an agent with its own container, desktop, files, memories and triggers."
-											action={{
-												label: 'New bot',
-												kind: 'outlined',
-												onPress: () => setCreating(true),
-											}}
-										/>
+										{/* The page's one action is the header's New bot. */}
+										<EmptyState text="No bots yet. A bot is an agent with its own container, desktop, files, memories and triggers." />
 									</Form>
 								</Section>
 							</div>

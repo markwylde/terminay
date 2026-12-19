@@ -8,6 +8,7 @@
 import {
 	type ColumnSnapshot,
 	type ImportExportClients,
+	itemDisplayName,
 	referenceKey,
 	type RevisionDomain,
 	revisionDomain,
@@ -34,6 +35,8 @@ export type PlanNode = Readonly<{
 	kind: ItemKind;
 	key: string;
 	name: string;
+	/** The name to show. */
+	label: string;
 	source: ServerItem;
 	/** add: missing on the target; clash: present and different; upToDate: the same. */
 	status: 'add' | 'clash' | 'upToDate' | 'blocked';
@@ -133,6 +136,7 @@ export function buildPlan(input: Readonly<{
 				kind,
 				key,
 				name: source.portable.name.trim(),
+				label: itemDisplayName(kind, source.portable.name.trim()),
 				source,
 				status,
 				existing,
@@ -210,7 +214,7 @@ export function buildPlan(input: Readonly<{
 		nodes.sort(
 			(a, b) =>
 				KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
-				a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+				a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }),
 		);
 		return { targetId: target.id, nodes, revisions: revisionsOf(target.snapshot), takenKeys };
 	});
@@ -273,6 +277,8 @@ export type ApplyResult = Readonly<{
 	targetId: string;
 	kind: ItemKind;
 	name: string;
+	/** The name to show. */
+	label: string;
 	outcome: Outcome;
 	message?: string;
 }>;
@@ -297,6 +303,7 @@ export async function applyPlan(
 			targetId: node.targetId,
 			kind: node.kind,
 			name: node.name,
+			label: node.label,
 			outcome,
 			...(message === undefined ? {} : { message }),
 		};

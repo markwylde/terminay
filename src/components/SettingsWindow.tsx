@@ -653,9 +653,10 @@ export function SettingsWindow({
 	};
 	const [initialPlace] = useState(() => openingPlace(serverPlaceIds, places.activeServerId));
 	// Held here because each collection category draws the shell through its
-	// own parent. A phone opens on the categories unless it was asked for one.
+	// own parent. A phone opens on the categories unless it was asked for one;
+	// a collection opens on its list unless it was asked for an item.
 	const [narrowStage, setNarrowStage] = useState<SettingsNarrowStage>(() =>
-		initialSectionFromUrl != null || initialItemFromUrl != null ? 'detail' : 'sidebar',
+		initialItemFromUrl != null ? 'detail' : initialSectionFromUrl != null ? 'list' : 'sidebar',
 	);
 	// A window's connections can attach after Settings first draws. Until one
 	// does, a request for a server's page waits for it rather than settling on
@@ -764,7 +765,7 @@ export function SettingsWindow({
 			places.onSelectServer(placeId);
 		setQuery('');
 		setActiveCategoryId(categoryId);
-		setNarrowStage('detail');
+		setNarrowStage(initialItemId === undefined ? 'list' : 'detail');
 		if (initialItemId !== undefined) {
 			if (categoryId === 'macros') {
 				if (macroEditor.draft.macros.some((macro) => macro.id === initialItemId))
@@ -2883,10 +2884,17 @@ export function SettingsWindow({
 					: { detailTitle: page.title }
 				: {
 						listColumn: parts.list,
+						...(parts.listActions === undefined
+							? {}
+							: { listActions: parts.listActions }),
+						...(parts.empty === undefined ? {} : { listEmpty: parts.empty }),
 						detailTitle: parts.detailTitle,
 						...(parts.detailActions === undefined
 							? {}
 							: { detailActions: parts.detailActions }),
+						...(parts.itemOpen === undefined
+							? {}
+							: { itemOpen: parts.itemOpen }),
 					})}
 			{...(page?.ownEdge ? { ownEdge: true } : {})}
 			contentRef={contentRef}
@@ -2984,8 +2992,8 @@ export function SettingsWindow({
 						? {}
 						: { selectedId: selectionFor('servers') }),
 					onSelect: (id) => selectCollectionItem('servers', id),
-					render: ({ detail, list, detailTitle }) =>
-						renderShell(detail, { list, detailTitle }, { ownEdge: true }),
+					render: ({ detail, list, ...parts }) =>
+						renderShell(detail, { list, ...parts }, { ownEdge: true }),
 				})}
 			</>
 		);

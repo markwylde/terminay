@@ -206,13 +206,6 @@ function writeOctal(
 	target.write(`${text} \0`, offset, length, 'ascii');
 }
 
-function listItem(page: Page, label: string) {
-	return page
-		.locator('.settings-list-column .settings-list-item')
-		.filter({
-			has: page.locator('.settings-list-item-label', { hasText: label }),
-		});
-}
 
 async function shot(
 	page: Page,
@@ -240,7 +233,7 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 			page: mainWindow,
 			sectionId: 'extensions',
 		});
-		await listItem(settings, 'Install extension…').click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-forge-markdown-1.0.0.tgz',
 			mimeType: 'application/gzip',

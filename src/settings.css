@@ -30,14 +30,12 @@
   --settings-inset: 16px;
   /* Room above the header band for native window controls; a native window sets it. */
   --settings-chrome-top: 0px;
-  --settings-header-height: 52px;
   --settings-nav-row: 32px;
   --settings-list-row: 52px;
   --settings-row-pad-block: 12px;
   --settings-row-pad-inline: 16px;
   --settings-radius: 8px;
   --settings-sidebar-width: 232px;
-  --settings-list-width: 264px;
 }
 
 /* The Settings shell: the places rail beside a design-system sidebar page. */
@@ -96,34 +94,20 @@
   scroll-margin-top: var(--settings-header-row);
 }
 
-/* A collection category: its list column beside its detail pane, under the
-   page header. Each column scrolls by itself. */
+/* A collection category under the page header: its list, the item opened
+   from it, or one empty state. Only one of them shows, and it fills the
+   section and scrolls by itself (rules 10, 22 and 42). */
 .settings-collection {
   position: absolute;
   inset: var(--settings-header-row) 0 0;
   display: flex;
+  flex-direction: column;
   min-height: 0;
+  background: var(--settings-bg);
 }
 
 .settings-shell [hidden] {
   display: none !important;
-}
-
-/* Every column opens with the same header band, so their titles share a line. */
-.settings-column-header {
-  box-sizing: content-box;
-  display: flex;
-  align-items: center;
-  gap: var(--settings-space-2);
-  min-height: var(--settings-header-height);
-  padding: var(--settings-chrome-top) var(--settings-inset) 0;
-  -webkit-app-region: drag;
-}
-
-.settings-column-header button,
-.settings-column-header input,
-.settings-column-header select {
-  -webkit-app-region: no-drag;
 }
 
 /* Sidebar */
@@ -145,15 +129,13 @@
 }
 
 /* Main Content */
-/* List column of a collection category */
+/* The list of a collection category fills the section. */
 .settings-list-column {
   box-sizing: border-box;
-  width: var(--settings-list-width);
-  flex-shrink: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--settings-border);
   background: var(--settings-bg);
 }
 
@@ -164,11 +146,6 @@
   min-height: 0;
 }
 
-.settings-list-header {
-  justify-content: space-between;
-}
-
-.settings-list-title,
 .settings-detail-title {
   flex: 1;
   min-width: 0;
@@ -181,27 +158,8 @@
   white-space: nowrap;
 }
 
-.settings-list-header {
-  padding-inline: var(--tds-g);
-}
-
-/* The page's header already names the category, so the list's own heading is
-   kept for assistive technology only and its action ends on the column's edge. */
-.settings-list-title {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  flex: none;
-  clip-path: inset(50%);
-}
-
-.settings-list-header {
-  position: relative;
-  justify-content: flex-end;
-}
-
 .settings-list-toolbar {
-  padding: 0 var(--tds-g) var(--settings-space-2);
+  padding: var(--settings-space-2) var(--tds-g);
 }
 
 /* The rows are the design system's: they hold the edge and hang their fill. */
@@ -249,17 +207,6 @@
   background: var(--settings-bg);
 }
 
-.settings-detail-header {
-  padding-inline: var(--tds-g);
-}
-
-.settings-detail-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--settings-space-2);
-  flex-shrink: 0;
-}
-
 /* The detail is a pane of its own: a card in it follows its width, not the
    whole page's. */
 .settings-main {
@@ -284,12 +231,6 @@
 .settings-content--ruled {
   max-width: none;
   padding: 0;
-}
-
-/* Narrow: one column at a time, each filling the window. */
-.settings-shell[data-settings-layout='narrow'] .settings-list-column {
-  width: 100%;
-  border-right: 0;
 }
 
 /* One column fills the window, so no scrollbar takes a strip from its bands. */
@@ -355,20 +296,6 @@
 	.tds-card .shell-profile-environment-row .tds-field { flex-basis: 100%; }
 }
 .sr-only { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; }
-
-.shell-profile-chooser { width: min(520px, calc(100vw - 32px)); max-height: min(640px, calc(100vh - 48px)); overflow: hidden; border: 1px solid var(--border-color); border-radius: 12px; background: var(--panel-bg, #121519); box-shadow: 0 24px 70px rgb(0 0 0 / 45%); }
-.shell-profile-chooser > header { display: flex; justify-content: space-between; gap: 12px; padding: var(--settings-space-4); border-bottom: 1px solid var(--border-color); }
-.shell-profile-chooser h2 { margin: 0; font-size: 18px; }
-.shell-profile-chooser header p { margin: var(--settings-space-1) 0 0; color: var(--text-secondary); font-size: 12px; }
-.shell-profile-chooser header button { align-self: start; border: 0; background: transparent; color: inherit; font-size: 22px; cursor: pointer; }
-.shell-profile-chooser > label { display: block; padding: var(--settings-space-3); border-bottom: 1px solid var(--border-color); }
-.shell-profile-chooser input { box-sizing: border-box; width: 100%; min-height: 38px; border: 1px solid var(--border-color); border-radius: 7px; padding: var(--settings-space-2) var(--settings-space-3); background: var(--input-bg, #111418); color: inherit; font: inherit; }
-.shell-profile-chooser__list { display: grid; gap: 4px; max-height: 430px; overflow: auto; padding: var(--settings-space-2); }
-.shell-profile-chooser__list > button { display: grid; grid-template-columns: 28px 1fr; gap: 9px; align-items: center; width: 100%; border: 0; border-radius: 7px; padding: var(--settings-space-3); background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.shell-profile-chooser__list > button:hover, .shell-profile-chooser__list > button:focus-visible { background: color-mix(in srgb, var(--accent-color, #7c3aed) 16%, transparent); outline: none; }
-.shell-profile-chooser__list > button span:last-child { display: grid; gap: 2px; }
-.shell-profile-chooser__list small, .shell-profile-chooser__list > p { color: var(--text-secondary); }
-.shell-profile-chooser__list > p { padding: var(--settings-space-4); text-align: center; }
 
 .settings-inline-actions {
   display: flex;
@@ -934,4 +861,10 @@
 
 .settings-track-command {
   display: block;
+}
+
+/* A phone's page row has room for its title and two actions (rule 15): the
+   save state goes, and Save being on or off says the same. */
+.settings-shell[data-settings-layout='narrow'] .tds-hd-actions .macro-save-state {
+  display: none;
 }

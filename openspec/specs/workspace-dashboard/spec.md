@@ -300,6 +300,45 @@ The project bar's sidebar toggle, its keyboard shortcut, and its command SHALL r
 - **WHEN** the Home sidebar is visible below the narrow layout breakpoint
 - **THEN** it is presented as a navigation drawer over the content and closes on the navigation control, Escape, or activating the region behind it
 
+### Requirement: Home sidebar toggle
+
+While Home is selected on a workspace wider than the compact breakpoint, the toggle at the project bar's leading end SHALL be named "Toggle Home sidebar" to assistive technology and in its tooltip. It SHALL be exposed as pressed while the Home sidebar is shown and as not pressed while it is hidden, whichever route showed or hid the sidebar, and its icon SHALL look different in the two states and stay legible on the bar whatever the system's light or dark setting. Its name SHALL stay the same in both states. A compact workspace SHALL draw no Home sidebar toggle.
+
+#### Scenario: Sidebar shown
+
+- **WHEN** Home is selected and its sidebar is shown
+- **THEN** the leading toggle is a pressed button whose accessible name and tooltip are "Toggle Home sidebar"
+
+#### Scenario: Sidebar hidden
+
+- **WHEN** a user presses the toggle while the Home sidebar is shown
+- **THEN** the sidebar is hidden, and the toggle keeps its name and is no longer pressed
+
+#### Scenario: Shown by the command
+
+- **WHEN** the Home sidebar is hidden and the sidebar command shows it
+- **THEN** the toggle is pressed
+
+#### Scenario: Drawer dismissed
+
+- **WHEN** the Home sidebar is presented as a navigation drawer and Escape closes it
+- **THEN** the toggle is not pressed
+
+#### Scenario: Leaving Home
+
+- **WHEN** a user goes from Home to a project
+- **THEN** the leading toggle is the project's "Toggle folders"
+
+#### Scenario: Light system setting
+
+- **WHEN** the system is set to light and the Home sidebar is shown
+- **THEN** the toggle's icon is light on the bar's dark background
+
+#### Scenario: Compact workspace
+
+- **WHEN** Home is selected on a compact workspace
+- **THEN** the bar has no Home sidebar toggle
+
 ### Requirement: Tabs section is the workspace dashboard
 
 The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
@@ -1160,7 +1199,7 @@ The section SHALL update while shown and while its tab is hidden: a workflow tha
 
 ### Requirement: Workflows section loading and empty states
 
-Until the server's workflows have been read once, the section SHALL say that workflows are loading rather than that there are none. When no workflow can be shown, it SHALL say there are no workflows and that a workflow is launched from a terminal's Command Bar. When filters leave none of the existing workflows, it SHALL say that no workflow matches the view and offer **Reset view**.
+Until the server's workflows have been read once, the section SHALL say that workflows are loading rather than that there are none. When no workflow can be shown, it SHALL say there are no workflows and that a workflow is launched from a terminal's Command Bar, and SHALL offer exactly one action, **Open Settings › Workflows**, which opens Settings at Workflows. When filters leave none of the existing workflows, it SHALL say that no workflow matches the view and offer **Reset view**.
 
 #### Scenario: Before the first read
 
@@ -1170,7 +1209,7 @@ Until the server's workflows have been read once, the section SHALL say that wor
 #### Scenario: No workflows
 
 - **WHEN** no terminal the dashboard lists has a workflow
-- **THEN** the section says there are no workflows and that one is launched from a terminal's Command Bar
+- **THEN** the section says there are no workflows and that one is launched from a terminal's Command Bar, and its one action opens Settings at Workflows
 
 #### Scenario: Nothing matches
 
@@ -1872,3 +1911,22 @@ Collapsed, the bar SHALL read as the terminal's collapsed strip does: the settle
 #### Scenario: Expansion is not remembered
 - **WHEN** a user expands a card and the client reloads
 - **THEN** every card in Stack is collapsed and the terminal's own workflow bar is as it was
+
+### Requirement: Empty Home widgets offer one action
+
+On the Home overview, the Bots, Automations, Workflows and Run history widgets SHALL each, while there are no bots, automations, workflows or runs, say so in one sentence and offer exactly one action. Bots SHALL offer to create a bot and Automations to create an automation. Workflows SHALL offer **Open Settings › Workflows**, which opens Settings at Workflows. Run history SHALL offer **Open automations**, which opens the Automations section.
+
+#### Scenario: A workspace with nothing in it
+
+- **WHEN** a user opens the Home overview with no bots, automations, workflows or runs
+- **THEN** each of those four widgets shows one sentence and one button
+
+#### Scenario: From the Workflows widget
+
+- **WHEN** a user presses the empty Workflows widget's action
+- **THEN** Settings opens at Workflows
+
+#### Scenario: From the Run history widget
+
+- **WHEN** a user presses the empty Run history widget's action
+- **THEN** the Automations section is in front

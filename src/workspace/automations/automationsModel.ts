@@ -282,6 +282,27 @@ export function cronForPresetKind(
 	}
 }
 
+export type TimeOfDay = Readonly<{ hour: number; minute: number }>;
+
+/**
+ * A time of day as a person types it, on the 24-hour clock: `09:05`, `9:05`,
+ * `0905` or `905`. A phone's number pad may have no colon, so digits alone
+ * are a time too. The minutes always have two digits.
+ */
+export function parseTimeOfDay(text: string): TimeOfDay | undefined {
+	const found = /^(\d{1,2}):?(\d{2})$/u.exec(text.trim());
+	if (found === null) return undefined;
+	const hour = Number(found[1]);
+	const minute = Number(found[2]);
+	return hour <= 23 && minute <= 59 ? { hour, minute } : undefined;
+}
+
+/** A time of day as the description and the next runs write it. */
+export function formatTimeOfDay({ hour, minute }: TimeOfDay): string {
+	const pad = (value: number) => String(value).padStart(2, '0');
+	return `${pad(hour)}:${pad(minute)}`;
+}
+
 // --- Runs -------------------------------------------------------------------
 
 const SKIP_REASONS: Readonly<Record<AutomationSkipReason, string>> =
@@ -517,6 +538,11 @@ export type AutomationForm = Readonly<{
 	enabled: boolean;
 	triggerKind: 'schedule' | 'event';
 	cron: string;
+	/**
+	 * The preset's time as typed, until it is left as a time of day. A valid one
+	 * is already in `cron`; one that is not is what Save refuses.
+	 */
+	timeText?: string | undefined;
 	event: AutomationEventKind;
 	actionKind: AutomationActionKind;
 	command: string;
@@ -613,19 +639,50 @@ export function formTrigger(form: AutomationForm): AutomationTrigger {
 }
 
 /** The fields the form itself can refuse, so the reason is shown on them. */
-export type DraftField = 'maxDuration' | 'cooldown' | 'keepHistory' | 'macro';
+export type DraftField =
+	| 'time'
+	| 'maxDuration'
+	| 'cooldown'
+	| 'keepHistory'
+	| 'macro';
 
 export type DraftResult =
 	| Readonly<{ ok: true; draft: AutomationDraft }>
 	| Readonly<{ ok: false; error: string; field: DraftField }>;
 
+/** Whether the form asks for a time of day and what is typed is not one. */
+export function timeIsRefused(form: AutomationForm): boolean {
+	return (
+		form.triggerKind === 'schedule' &&
+		form.timeText !== undefined &&
+		'hour' in presetForCron(form.cron) &&
+		parseTimeOfDay(form.timeText) === undefined
+	);
+}
+
+/**
+ * The form as it counts towards unsaved edits. A typed time that is valid is
+ * already in the schedule, so typing the same one again is no edit.
+ */
+export function formContent(form: AutomationForm): string {
+	return JSON.stringify({
+		...form,
+		timeText: timeIsRefused(form) ? form.timeText : undefined,
+	});
+}
+
+export const TIME_REFUSAL =
+	'Write the time as hours and minutes, such as 09:00.';
+
 /**
  * The draft the server validates. Only what the form cannot express at all
- * (a number that is not a number) is refused here; everything else — a bad
- * schedule, a trigger the action cannot serve, a missing Macro field — is the
- * server's to refuse, so its reason is the one the person reads.
+ * (a number that is not a number, a time that is not a time) is refused here;
+ * everything else — a bad schedule, a trigger the action cannot serve, a
+ * missing Macro field — is the server's to refuse, so its reason is the one
+ * the person reads.
  */
 export function formToDraft(form: AutomationForm): DraftResult {
+	if (timeIsRefused(form)) return fail(TIME_REFUSAL, 'time');
 	const maxMinutes = wholeNumber(form.maxDurationMinutes);
 	if (launchesRunTerminal(form.actionKind) && maxMinutes === undefined)
 		return fail('Maximum duration must be a whole number of minutes.', 'maxDuration');

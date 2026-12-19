@@ -801,7 +801,7 @@ test('the editor shows the size against 56 KiB and the exact launch text', () =>
 			editor: {
 				draft: { templates: [template], categories: [] },
 				loadError: null, isReady: true, isSaving: false, isDirty: false, errorText: null, saveState: 'All changes saved',
-				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, select() {},
+				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, isSaved: () => true, select() {},
 				focusNameFor: { current: null }, updateTemplate() {}, addTemplate() {}, duplicateSelected() {}, deleteSelected() {},
 				addStep() {}, removeStep() {}, updateStep() {}, moveStep() {}, reorderSteps() {}, createCategory: () => '', renameCategory: () => true,
 				removeCategory() {}, assignNewCategory() {}, moveTemplate() {}, reorderTemplates() {}, reorderCategories() {}, save: async () => true, discard() {},
@@ -827,7 +827,7 @@ test('while a save is in flight the editor takes no edits', () => {
 		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: {
 				draft: { templates: [template], categories: [] }, isReady: true, isSaving: true, isDirty: true, saveState: 'Saving…',
-				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, select() {}, focusNameFor: { current: null },
+				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, isSaved: () => true, select() {}, focusNameFor: { current: null },
 			},
 			render: ({ detail }) => detail,
 		})),
@@ -843,7 +843,7 @@ test('an incompatible or missing connection shows its state instead of templates
 	assert.equal(settingsClient.workflowsStateOf({ snapshot: { negotiated: { capabilities: ['workflows.v1'] } } }), undefined);
 	const markup = renderToStaticMarkup(
 		inRoot(React.createElement(category.WorkflowsCategory, {
-			editor: { draft: { templates: [], categories: [] }, isReady: false, isDirty: false, filter: '', selected: null, selectedId: null, focusNameFor: { current: null }, addTemplate() {} },
+			editor: { draft: { templates: [], categories: [] }, isReady: false, isDirty: false, filter: '', selected: null, selectedId: null, isSaved: () => true, focusNameFor: { current: null }, addTemplate() {} },
 			unavailable: 'incompatible',
 			render: ({ list, detail }) => React.createElement(React.Fragment, null, list, detail),
 		})),

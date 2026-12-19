@@ -25,7 +25,7 @@ for (const viewport of [
       await expect(page.locator(`[data-shared-route-body="${route}"]`)).toHaveCount(1)
     }
     const collection = page.locator('[data-proof="collection"] .settings-shell')
-    await expect(collection).toHaveAttribute('data-settings-layout', viewport.name === 'wide' ? 'columns' : 'narrow')
+    await expect(collection).toHaveAttribute('data-settings-layout', viewport.name === 'wide' ? 'page' : 'narrow')
     if (viewport.name === 'wide') {
       await expect(collection.locator('.settings-list-column')).toBeVisible()
       await expect(collection.getByRole('button', { name: /Deploy/ })).toHaveAttribute('aria-current', 'true')

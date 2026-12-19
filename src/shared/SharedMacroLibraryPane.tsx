@@ -1,5 +1,5 @@
-import { Actions, Button, EmptyState, MenuButton, Search } from '@terminay/design-system'
-import { GripVertical } from 'lucide-react'
+import { Actions, Button, EmptyState, Icon, MenuButton, Search } from '@terminay/design-system'
+import { ChevronRight, GripVertical } from 'lucide-react'
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 import { groupMacroLibrary, moveCategory, stepCategory, type MacroLibraryEntry } from './macroLibraryGroups'
 import './SharedMacroLibraryPane.css'
@@ -74,6 +74,8 @@ function MacroLibraryItem({ macro, isActive, isDropTarget, onMove, onSelect, onD
           {macro.isUnsaved ? <span className="macro-nav-item-unsaved" role="img" aria-label="Unsaved changes" title="Unsaved changes" /> : null}
         </button>
       </span>
+      {/* Each row opens a page in place of the list (rule 8). */}
+      <Icon of={ChevronRight} className="tds-end-next" />
     </li>
   )
 }

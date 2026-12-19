@@ -13,6 +13,7 @@ import {
   settingsCategoryGroups,
   settingsChoice,
   settingsField,
+  settingsHeaderAction,
   settingsSearch,
   settingsSidebar,
   settingsSwitch,
@@ -44,10 +45,9 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   // Extensions are the server's: Settings opens on the Local server.
   await expect(settingsSidebar(settingsWindow).getByRole('heading', { name: 'Local', level: 2 })).toBeVisible()
   await expect(navItem(settingsWindow, 'Extensions')).toHaveAttribute('aria-current', 'true')
-  // Extensions is a collection: the Install item is selected first.
-  await expect(listItem(settingsWindow, 'Install extension…').getByRole('button')).toHaveAttribute('aria-current', 'true')
-  await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Install extension')
-  await expect(settingsWindow.getByText('Third-party extensions are trusted code')).toBeVisible()
+  // Extensions is a collection: it opens on its list, and Install extension…
+  // in the page header opens the install page in its place.
+  await expect(settingsHeaderAction(settingsWindow, 'Install extension…')).toBeVisible()
   await expect(settingsWindow.locator('[data-settings-more]')).toHaveCount(0)
   await expect(settingsWindow.locator('.settings-list-section-title')).toContainText(['Built-in'])
   await expect(listItem(settingsWindow, 'Built-in Agents')).toContainText('On')
@@ -60,6 +60,10 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
     })
     .toBe(true)
   await expect(settingsCategoryCount(settingsWindow, 'Extensions')).toHaveText(/\d+/u)
+  await settingsHeaderAction(settingsWindow, 'Install extension…').click()
+  await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Install extension')
+  await expect(settingsWindow.getByText('Third-party extensions are trusted code')).toBeVisible()
+  await settingsBack(settingsWindow).click()
 
   await listItem(settingsWindow, 'Built-in Agents').click()
   await expect(settingsWindow.locator('.settings-detail-title')).toHaveText('Built-in Agents')
@@ -86,7 +90,8 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await settingsSwitch(reopenedAgentsCard, 'Grok').click()
   await expect(settingsSwitch(reopenedAgentsCard, 'Grok')).toBeChecked()
 
-  await listItem(reopenedSettings, 'Install extension…').click()
+  await settingsBack(reopenedSettings).click()
+  await settingsHeaderAction(reopenedSettings, 'Install extension…').click()
   const packageJson = JSON.stringify({ name: 'terminay-e2e-uploaded-extension', version: '1.0.0', type: 'module', exports: { '.': './dist/extension.js' }, terminay: { manifestVersion: 1, id: 'dev.terminay.e2e-uploaded', displayName: 'E2E uploaded agent', api: '^3.0.0', engines: { terminay: '>=1', node: '>=22' }, entrypoint: 'dist/extension.js', permissions: ['agent-observation'], contributes: { agentSessionSources: [{ id: 'dev.terminay.e2e-uploaded/sessions', displayName: 'E2E uploaded', harnesses: [{ id: 'e2e-uploaded', displayName: 'E2E uploaded' }] }] } } })
   const archive = npmPackArchive({ 'package/package.json': packageJson, 'package/dist/extension.js': 'export async function activate() {}\n' })
   await reopenedSettings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({ name: 'terminay-e2e-uploaded-extension-1.0.0.tgz', mimeType: 'application/gzip', buffer: archive })
@@ -96,6 +101,7 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await expect(reopenedSettings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 })
   await expect(reopenedSettings.getByRole('heading', { name: /Review terminay-e2e-uploaded-extension/u })).toHaveCount(0)
   // A custom install is listed under Custom and opens to its own card.
+  await settingsBack(reopenedSettings).click()
   const uploaded = listItem(reopenedSettings, 'E2E uploaded agent')
   await expect(uploaded).toBeVisible({ timeout: 30_000 })
   await uploaded.click()
@@ -123,22 +129,23 @@ test('Opening Settings at a macro selects it', async ({ appHarness, mainWindow }
   await expect(settings.getByLabel('Macro name')).toHaveValue('Say hello to person')
 })
 
-test('Narrow window and widening again: one column at a time, selection kept', async ({ appHarness, mainWindow }) => {
+// @covers settings-shortcuts-and-desktop-integration: Settings collections open one level at a time
+test('Narrow window and widening again: one level at a time, the open item kept', async ({ appHarness, mainWindow }) => {
   const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'macros' })
   const shell = settings.locator('.settings-shell')
   const sidebar = settingsSidebar(settings)
   await settings.setViewportSize({ width: 1280, height: 820 })
-  await expect(shell).toHaveAttribute('data-settings-layout', 'columns')
+  await expect(shell).toHaveAttribute('data-settings-layout', 'page')
+  await expect(shell).toHaveAttribute('data-settings-stage', 'list')
   await settings.locator('.settings-list-column').getByRole('button', { name: /Create a pull request/u }).click()
+  await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
   await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
+  await expect(settings.locator('.settings-list-column')).toHaveCount(0)
 
-  // Too narrow for the list beside its detail: the categories stay, and the
-  // list and the detail take turns.
+  // Narrower, the categories stay beside the open macro.
   await settings.setViewportSize({ width: 760, height: 820 })
-  await expect(shell).toHaveAttribute('data-settings-layout', 'narrow')
   await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
   await expect(sidebar).toBeVisible()
-  await expect(settings.locator('.settings-list-column')).toBeHidden()
   await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
 
   // Too narrow for the categories beside a page: one column at a time.
@@ -146,13 +153,12 @@ test('Narrow window and widening again: one column at a time, selection kept', a
   await expect(shell).toHaveAttribute('data-settings-layout', 'narrow')
   await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
   await expect(sidebar).toBeHidden()
-  await expect(settings.locator('.settings-list-column')).toBeHidden()
   await expect(settings.locator('.settings-detail-title')).toHaveText('Create a pull request')
   const back = settingsBack(settings)
   await expect(back).toHaveText(/Macros/u)
   await back.click()
   await expect(shell).toHaveAttribute('data-settings-stage', 'list')
-  await expect(settings.locator('.settings-right-pane')).toBeHidden()
+  await expect(settings.locator('.settings-right-pane')).toHaveCount(0)
   // It goes back to the place's categories, named for the place.
   await expect(back).toHaveText(/Local/u)
   await back.click()
@@ -164,11 +170,13 @@ test('Narrow window and widening again: one column at a time, selection kept', a
   await expect(shell).toHaveAttribute('data-settings-stage', 'detail')
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
 
+  // Wide again: still the open macro, with its back link, and the list marks it on return.
   await settings.setViewportSize({ width: 1280, height: 820 })
-  await expect(shell).toHaveAttribute('data-settings-layout', 'columns')
-  await expect(settings.locator('.settings-list-column')).toBeVisible()
-  await expect(settings.locator('.settings-list-column').getByRole('button', { name: /Update OS/u })).toHaveAttribute('aria-current', 'true')
+  await expect(shell).toHaveAttribute('data-settings-layout', 'page')
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
+  await expect(settingsBack(settings)).toHaveText(/Macros/u)
+  await settingsBack(settings).click()
+  await expect(settings.locator('.settings-list-column').getByRole('button', { name: /Update OS/u })).toHaveAttribute('aria-current', 'true')
 })
 
 // @covers settings-shortcuts-and-desktop-integration: Settings is a sidebar page
@@ -262,6 +270,8 @@ test('Finding a macro by its script', async ({ appHarness }) => {
   await expect(navItem(settings, 'Macros')).toHaveAttribute('aria-current', 'true')
   await expect(settingsSearch(settings)).toHaveValue('')
   await expect(settings.locator('.settings-detail-title')).toHaveText('Update OS')
+  await expect(settingsBack(settings)).toHaveText(/Macros/u)
+  await settingsBack(settings).click()
   await expect(settings.locator('.settings-list-column').getByRole('button', { name: /Update OS/u })).toHaveAttribute('aria-current', 'true')
 })
 

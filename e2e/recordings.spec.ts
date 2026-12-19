@@ -258,10 +258,21 @@ const recordingsTab = (page: Page) =>
 const timelineItems = (page: Page) =>
   recordingsTab(page).locator('[data-terminay-recording-row]')
 
+/**
+ * Has the timeline read the server again. An empty timeline has no Refresh; it
+ * reads again when it returns to the screen.
+ */
+async function readTimelineAgain(page: Page): Promise<void> {
+  const refresh = recordingsTab(page).getByRole('button', { name: 'Refresh recordings' })
+  if (await refresh.isVisible()) return refresh.click({ timeout: 1_000 })
+  await page.locator('[data-terminay-home-section-tab="home"]').click({ timeout: 1_000 })
+  await page.locator('[data-terminay-home-section-tab="recordings"]').click({ timeout: 1_000 })
+}
+
 /** The timeline, once it lists at least one recording. */
 async function expectListedRecording(page: Page): Promise<void> {
   await expect(async () => {
-    await recordingsTab(page).getByRole('button', { name: 'Refresh recordings' }).click()
+    await readTimelineAgain(page)
     await expect(timelineItems(page).first()).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 10_000 })
 }
@@ -284,8 +295,8 @@ test.describe('recordings in Home', () => {
     await expectHomeSection(mainWindow, 'recordings')
     await expect(frontHomeTab(mainWindow)).toHaveAttribute('data-terminay-home-section', 'recordings')
     await expect(recordingsTab(mainWindow).getByRole('heading', { name: 'Recordings' })).toBeVisible()
-    await expect(recordingsTab(mainWindow).getByPlaceholder('Search recordings')).toBeVisible()
     await expectListedRecording(mainWindow)
+    await expect(recordingsTab(mainWindow).getByPlaceholder('Search recordings')).toBeVisible()
     await expect(homeTabChip(mainWindow, 'section:recordings')).toHaveCount(1)
 
     // Through the menu command, from a project: the open tab comes to the front.
@@ -390,6 +401,7 @@ test.describe('recordings in Home', () => {
 
   // @covers recording: Deleting a recording offers Undo
   // @covers recording: Timeline shows the server's current recordings
+  // @covers recording: An empty timeline offers Settings
   test('deleting a recording from its replay removes it from the timeline', async ({
     appHarness,
     mainWindow,
@@ -427,10 +439,16 @@ test.describe('recordings in Home', () => {
     await recordingsTab(mainWindow).getByRole('button', { name: /^More for /u }).first().click()
     await mainWindow.getByRole('menuitem', { name: 'Delete', exact: true }).click()
     await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
+    // It was the only one: the page is empty at once, with Undo still offered.
+    expect(rowsBefore).toBe(1)
+    const emptyAction = recordingsTab(mainWindow).getByRole('button', { name: 'Open Settings › Recording' })
+    await expect(emptyAction).toBeVisible()
+    await expect(toast.getByRole('button', { name: 'Undo' })).toBeVisible()
     await toast.getByRole('button', { name: 'Close' }).click()
     await expect(toast).toHaveCount(0)
-    await recordingsTab(mainWindow).getByRole('button', { name: 'Refresh recordings' }).click()
-    await expect(timelineItems(mainWindow)).toHaveCount(rowsBefore - 1)
+    await readTimelineAgain(mainWindow)
+    await expect(emptyAction).toBeVisible()
+    await expect(timelineItems(mainWindow)).toHaveCount(0)
   })
 })
 
@@ -529,7 +547,9 @@ test.describe('a timeline longer than one page', () => {
     await searchBox.fill('no-such-recording')
     await expect(timeline.getByText('No recordings match.')).toBeVisible()
     await searchBox.fill('')
+    await expect(searchBox).toBeFocused()
     await expect(timelineItems(mainWindow)).toHaveCount(200)
+    await expect(searchBox).toBeFocused()
     await expect(timeline.getByText(/^No recordings yet/u)).toHaveCount(0)
     await expect(count).toHaveText('246 recordings')
 

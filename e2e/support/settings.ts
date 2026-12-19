@@ -145,3 +145,22 @@ export async function libraryCategoryMenu(scope: Scope, category: string, item: 
     .filter({ has: page.locator('.tds-item-label', { hasText: exactly(item) }) })
     .click()
 }
+
+/**
+ * A button in the page header beside the categories: a collection's add
+ * action while its list is shown, or an open item's own controls.
+ */
+export function settingsHeaderAction(scope: Scope, name: string | RegExp): Locator {
+  return scope
+    .locator('.settings-shell .tds-panes[data-kind="sidebar"] > .tds-pane:last-child > .tds-header .tds-hd-actions')
+    .getByRole('button', typeof name === 'string' ? { name, exact: true } : { name })
+}
+
+/**
+ * Returns a collection to its list when an item of it is open: an item
+ * replaces the list, and its back link is named for the collection.
+ */
+export async function settingsBackToList(page: Page, collection: string): Promise<void> {
+  const back = page.locator('.settings-shell .tds-back').filter({ hasText: exactly(collection) })
+  if ((await back.count()) > 0 && (await back.isVisible())) await back.click()
+}

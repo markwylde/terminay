@@ -394,6 +394,8 @@ export function useWorkflowEditor(client: WorkflowClient | undefined, active: bo
 		setFilter,
 		selected,
 		selectedId,
+		/** Whether the saved library has this template; one that is not goes away on Discard. */
+		isSaved: (id: string) => savedDraft.templates.some((template) => template.id === id),
 		select: setSelectedId,
 		focusNameFor,
 		updateTemplate,

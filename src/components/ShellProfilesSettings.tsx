@@ -30,6 +30,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { InPageWindow } from '../shared/inPageWindow/InPageWindow';
 import { undoableRemovals } from '../shared/undoableRemovals';
 import { UndoToast, useHeldRemovals } from '../shared/useUndoableRemovals';
+import { shellProfileSourceLabel } from './shellProfileSource';
 
 type EditableProfile = {
 	id: string;
@@ -126,7 +127,7 @@ const MAX_CUSTOM_PROFILES = 64;
 function profileFacts(profile: ShellProfileCatalogueEntry, isDefault: boolean): string {
 	const count = (many: number, one: string) => `${many} ${one}${many === 1 ? '' : 's'}`;
 	return [
-		profile.source,
+		shellProfileSourceLabel(profile.source),
 		profile.availability.available ? 'Available' : (profile.availability.reason ?? 'Unavailable'),
 		isDefault ? 'Server default' : undefined,
 		profile.projectReferences.length ? count(profile.projectReferences.length, 'project') : undefined,
@@ -178,7 +179,7 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 			(profile) =>
 				!removals.held.has(profile.id) &&
 				(!normalized ||
-				`${profile.name} ${profile.source} ${targetSummary(profile)}`
+				`${profile.name} ${profile.source} ${shellProfileSourceLabel(profile.source) ?? ''} ${targetSummary(profile)}`
 					.toLocaleLowerCase()
 					.includes(normalized)),
 		);

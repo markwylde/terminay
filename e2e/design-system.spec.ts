@@ -431,6 +431,77 @@ test('a menu is joined to its button and works from the keyboard', async ({
 	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
 });
 
+// Verifies design-system: "A menu can grow out of any button, and a long one
+// searches" (a @covers line once the change is archived).
+test('a menu grows out of a plain button, and a long one searches', async ({
+	page,
+}) => {
+	await open(page, 'menus', 960);
+	const button = page.getByRole('button', {
+		name: 'New terminal with profile',
+	});
+	await button.click();
+	const menu = page.getByRole('menu', { name: 'New terminal with profile' });
+	await expectBleedsIntoButton(button, menu, 'a menu from a plain button');
+
+	// Eight items: a search field first, with focus, and group headings.
+	const search = page.getByRole('searchbox', {
+		name: 'Search new terminal with profile',
+	});
+	await expect(search).toBeFocused();
+	await expect(page.locator('.tds-menu .tds-group')).toHaveText([
+		'System default',
+		'Discovered on this server',
+		'Custom profiles',
+	]);
+
+	// Matches anywhere in the label or the detail.
+	await search.fill('sh');
+	await expect(menu.getByRole('menuitem')).toHaveText([
+		/^Bash/,
+		/^dash/,
+		/^Zsh/,
+		/^fish/,
+		/^tcsh/,
+		/^ksh/,
+	]);
+	await search.fill("account's");
+	await expect(menu.getByRole('menuitem')).toHaveText([/^Bash/]);
+	await expect(page.locator('.tds-menu .tds-group')).toHaveText([
+		'Discovered on this server',
+	]);
+
+	// ArrowDown leaves the field for the first item, and ArrowUp comes back.
+	await search.fill('');
+	await page.keyboard.press('ArrowDown');
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await expect(search).toBeFocused();
+
+	// Nothing matches.
+	await search.fill('nothing like it');
+	await expect(menu).toContainText('Nothing matches.');
+
+	// Escape clears what was typed, then closes and gives focus back.
+	await page.keyboard.press('Escape');
+	await expect(search).toHaveValue('');
+	await expect(menu).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(button).toBeFocused();
+
+	// Enter in the field chooses the first match and closes.
+	await button.click();
+	await page.keyboard.type('zsh');
+	await page.keyboard.press('Enter');
+	await expect(menu).toBeHidden();
+
+	// Seven items or fewer: no search field.
+	await page.getByRole('button', { name: 'Actions' }).click();
+	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
+	await expect(page.locator('.tds-menu .tds-find')).toHaveCount(0);
+});
+
 test('under 600px a menu is a titled sheet at the bottom', async ({ page }) => {
 	await open(page, 'menus', 390, true);
 	const button = page.getByRole('button', { name: 'Page' });
@@ -837,6 +908,58 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	// hangs as far past the trailing edge as past the leading one.
 	expect(wide.right).toBe(8);
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
+});
+
+// @covers design-system: A field in a card is the same box as a choice
+test('a field in a card is the same box as a choice on a light system, and keeps its ground in the dark palette', async ({
+	page,
+}) => {
+	/** The boxes of an entry's card: what its fields and its choice are drawn with, at rest. */
+	const boxes = (entry: string) =>
+		page.evaluate((id) => {
+			const draw = (element: Element) => {
+				const style = getComputedStyle(element);
+				const lines = (['Top', 'Right', 'Bottom', 'Left'] as const).map(
+					(side) => `${style[`border${side}Width`]} ${style[`border${side}Color`]}`,
+				);
+				return `${style.backgroundColor} | ${[...new Set(lines)].join(', ')} | ${style.borderTopLeftRadius}`;
+			};
+			const all = (selector: string) =>
+				[...document.querySelectorAll(`[data-entry="${id}"] .tds-card ${selector}`)].map(draw);
+			return {
+				choices: [...new Set(all('.tds-choice-box'))],
+				areas: all('textarea').length,
+				fields: [...new Set(all('.tds-input:not([aria-invalid="true"])'))],
+			};
+		}, entry);
+	const white = 'rgb(255, 255, 255) | 1px rgb(123, 132, 146) | 6px';
+	const sunk = 'rgb(26, 28, 32) | 1px rgb(107, 116, 130) | 6px';
+	await page.emulateMedia({ colorScheme: 'light' });
+	await open(page, 'card', 960);
+	const wide = await boxes('card');
+	expect(wide.choices).toEqual([white]);
+	expect(wide.areas).toBeGreaterThan(0);
+	expect.soft(wide.fields, 'light, 960px').toEqual([white]);
+	// On a phone a choice is a row, and a field in a card is still that box.
+	await open(page, 'card', 390, true);
+	expect.soft((await boxes('card')).fields, 'light, 390px').toEqual([white]);
+	// A narrow pane in a wide page stacks them, and they are still one box.
+	await open(page, 'card-pane', 700);
+	const narrow = await boxes('card-pane');
+	expect(narrow.choices).toEqual([white]);
+	expect.soft(narrow.fields, 'light, a narrow pane').toEqual([white]);
+	// A surface held dark on the same light system keeps the dark ground.
+	await open(page, 'dark', 960);
+	expect((await boxes('dark')).fields).toEqual([sunk]);
+	await page.emulateMedia({ colorScheme: 'dark' });
+	for (const width of [390, 960]) {
+		await open(page, 'card', width);
+		const dark = await boxes('card');
+		expect(dark.fields).toEqual([sunk]);
+		// Only the ground is the field's own; the line and corners are a choice's.
+		if (width === 960)
+			expect(dark.choices).toEqual([sunk.replace('rgb(26, 28, 32)', 'rgb(31, 34, 39)')]);
+	}
 });
 
 // @covers design-system: A long text area in a card is under its label

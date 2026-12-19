@@ -1,5 +1,6 @@
 import {
   Banner,
+  Button,
   MenuButton,
   type Place,
   Row,
@@ -69,16 +70,28 @@ export interface SharedSettingsRouteBodyProps {
   /** The reset action's name. End it in an ellipsis when it asks first. */
   readonly resetLabel?: string
   readonly sidebarAction?: ReactNode
-  /** The list column of a collection category. Absent for a plain page. */
+  /** The list of a collection category. Absent for a plain page. */
   readonly listColumn?: ReactNode
+  /** A collection's add action, in the page header while its list is shown. */
+  readonly listActions?: ReactNode
   /**
-   * The heading of the detail. With a list column it names the selected item.
+   * Shown as the whole section in place of a collection's list when it has
+   * nothing to list (rule 42).
+   */
+  readonly listEmpty?: ReactNode
+  /**
+   * The heading of the detail. With a list it names the open item.
    * Without one it replaces the category's own name, for a page that belongs
    * to no category: what a search found, or why nothing can be shown.
    */
   readonly detailTitle?: ReactNode
-  /** Controls drawn at the trailing end of a collection's detail header band. */
+  /** An open item's own controls, in the page header while it is shown. */
   readonly detailActions?: ReactNode
+  /**
+   * False when there is no item to show: the open item was deleted, discarded
+   * or removed elsewhere. The list shows again instead of an empty item page.
+   */
+  readonly itemOpen?: boolean
   /** The page is built from design-system parts, which hold the edge themselves. */
   readonly ownEdge?: boolean
   readonly contentRef?: Ref<HTMLDivElement>
@@ -98,20 +111,22 @@ export interface SharedSettingsRouteBodyProps {
 
 /** The page shows its sidebar from this width (the design system's wide page). */
 export const SETTINGS_PAGE_WIDE = 600
-export const SETTINGS_LIST_WIDTH = 264
-/** With the 72px rail, the 256px sidebar and the list, a 916px window still shows all of them. */
-export const SETTINGS_DETAIL_MIN_WIDTH = 324
 export const SETTINGS_RAIL_WIDTH = 72
 
-/** What a narrow page shows: its categories, a collection's list, or a page. */
+/**
+ * What the page shows: its categories (a narrow page only), a collection's
+ * list, or a page, which for a collection is the item opened from its list.
+ */
 export type SettingsNarrowStage = 'sidebar' | 'list' | 'detail'
 
 type SettingsShellNavigation = Readonly<{
-  /** Called when a list item is chosen, so a narrow window moves to its detail. */
+  /** Called when a list item is chosen or added: the item replaces the list (rule 22). */
   showDetail: () => void
+  /** Called when the open item is gone (deleted, forgotten, cancelled): the list shows again. */
+  showList: () => void
 }>
 
-const SettingsShellContext = createContext<SettingsShellNavigation>({ showDetail: () => {} })
+const SettingsShellContext = createContext<SettingsShellNavigation>({ showDetail: () => {}, showList: () => {} })
 
 export function useSettingsShellNavigation(): SettingsShellNavigation {
   return useContext(SettingsShellContext)
@@ -169,8 +184,11 @@ export function SharedSettingsRouteBody({
   resetLabel = 'Reset to defaults',
   sidebarAction,
   listColumn,
+  listActions,
+  listEmpty,
   detailTitle,
   detailActions,
+  itemOpen,
   ownEdge,
   contentRef,
   children,
@@ -182,26 +200,49 @@ export function SharedSettingsRouteBody({
   // As the whole of a compact page, the categories' header carries the way out.
   const leave = useInPageWindowPage()
   const [shellRef, width] = useElementWidth()
-  const [collectionRef, collectionWidth] = useElementWidth()
   const [pageWide, setPageWide] = useState(false)
   const hasList = listColumn !== undefined
   // The rail keeps its own column while the page beside it still shows its sidebar.
   const railBeside = rail !== undefined && (width === null || width >= SETTINGS_RAIL_WIDTH + SETTINGS_PAGE_WIDE)
-  const columns =
-    hasList && (collectionWidth === null || collectionWidth >= SETTINGS_LIST_WIDTH + SETTINGS_DETAIL_MIN_WIDTH)
-  const narrow = !pageWide || (hasList && !columns)
-  const [ownStage, setOwnStage] = useState<SettingsNarrowStage>('detail')
+  const narrow = !pageWide
+  const [ownStage, setOwnStage] = useState<SettingsNarrowStage>('list')
   const stage = heldStage ?? ownStage
   const setStage = onStageChange ?? setOwnStage
 
-  // A category without a list goes straight from the sidebar to its page, and
-  // a page that shows its sidebar has no sidebar stage to be on.
+  // A page that shows its sidebar has no sidebar stage to be on. A category
+  // without a list shows its page on the list stage too, so a collection
+  // entered while its data is still on its way opens on its list.
   useEffect(() => {
-    if (stage === 'list' && !hasList) setStage('detail')
-    if (stage === 'sidebar' && pageWide) setStage(hasList ? 'list' : 'detail')
-  }, [hasList, pageWide, stage, setStage])
+    if (stage === 'sidebar' && pageWide) setStage('list')
+  }, [pageWide, stage, setStage])
+  // The open item is gone, however it went: show the list, not an empty page.
+  // Only a change from open to gone counts: an item still loading, or one
+  // named by a link and not yet chosen, is not gone.
+  const wasItemOpen = useRef(itemOpen)
+  useEffect(() => {
+    const was = wasItemOpen.current
+    if (itemOpen !== undefined) wasItemOpen.current = itemOpen
+    if (hasList && stage === 'detail' && was === true && itemOpen === false) setStage('list')
+  }, [hasList, itemOpen, stage, setStage])
+  // The collection fills the pane under its header. A header with many
+  // actions wraps on a phone, so the collection starts where the header ends.
+  const collectionRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const collection = collectionRef.current
+    const header = collection?.closest('.tds-pane')?.querySelector<HTMLElement>(':scope > .tds-header')
+    if (collection == null || header == null || typeof ResizeObserver === 'undefined') return
+    const place = () => collection.style.setProperty('top', `${header.offsetHeight}px`)
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(header)
+    return () => observer.disconnect()
+  })
+  const shownStage: SettingsNarrowStage = !hasList && stage === 'list' ? 'detail' : stage
 
-  const navigation = useMemo<SettingsShellNavigation>(() => ({ showDetail: () => setStage('detail') }), [setStage])
+  const navigation = useMemo<SettingsShellNavigation>(
+    () => ({ showDetail: () => setStage('detail'), showList: () => setStage('list') }),
+    [setStage],
+  )
   const selectPlace = useCallback(
     (categoryId: string | null) => {
       if (categoryId === null) {
@@ -272,24 +313,32 @@ export function SharedSettingsRouteBody({
       {children}
     </div>
   )
+  // A collection shows one level at a time at every width: its list, or the
+  // item opened from it, never both beside the sidebar (rules 10 and 22). An
+  // empty collection is one empty state, with no list and no item (rule 42).
+  const insideItem = hasList && stage === 'detail'
   const page = hasList ? (
-    <div className="settings-collection" ref={collectionRef}>
-      <div className="settings-list-column" hidden={!columns && stage === 'detail'}>
-        {listColumn}
-      </div>
-      <div className="settings-right-pane" hidden={!columns && stage !== 'detail'}>
-        {columns || detailActions !== undefined ? (
-          <header className="settings-column-header settings-detail-header">
-            {columns ? <h2 className="settings-detail-title">{detailTitle}</h2> : null}
-            {detailActions === undefined ? null : <div className="settings-detail-actions">{detailActions}</div>}
-          </header>
-        ) : null}
-        <div className="settings-main">
+    <div ref={collectionRef} className="settings-collection" data-settings-collection={insideItem ? 'item' : listEmpty === undefined ? 'list' : 'empty'}>
+      {insideItem ? null : (
+        <>
           {banner}
           {scope}
-          {body}
+          {listEmpty === undefined ? (
+            <div className="settings-list-column">{listColumn}</div>
+          ) : (
+            <div className="settings-main settings-collection-empty">{listEmpty}</div>
+          )}
+        </>
+      )}
+      {insideItem ? (
+        <div className="settings-right-pane">
+          <div className="settings-main">
+            {banner}
+            {scope}
+            {body}
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   ) : (
     <>
@@ -300,7 +349,6 @@ export function SharedSettingsRouteBody({
     </>
   )
 
-  const insideItem = hasList && !columns && stage === 'detail'
   const standsAlone = !hasList && (detailTitle !== undefined || active === undefined)
   // A phone on its list of categories. With no categories at all (connecting,
   // or a server that cannot answer) the page that says why shows instead; a
@@ -312,9 +360,11 @@ export function SharedSettingsRouteBody({
   const resultsAtIndex = atIndex && standsAlone && searching
   const actions = (
     <>
+      {/* First, so an empty status adds no gap at the header's end (rule 3). */}
       <span className="settings-status" role="status">
         {status}
       </span>
+      {hasList ? (insideItem ? detailActions : listActions) : null}
       {onResetAll === undefined ? null : (
         <MenuButton
           icon="more"
@@ -332,8 +382,8 @@ export function SharedSettingsRouteBody({
         ref={shellRef}
         className="settings-shell"
         data-shared-route-body="settings"
-        data-settings-layout={narrow ? 'narrow' : hasList ? 'columns' : 'page'}
-        data-settings-stage={narrow ? stage : undefined}
+        data-settings-layout={narrow ? 'narrow' : 'page'}
+        data-settings-stage={narrow || hasList ? shownStage : undefined}
         data-settings-rail={rail === undefined ? undefined : 'true'}
       >
         {railBeside ? railSlot : null}
@@ -382,12 +432,42 @@ export function SharedSettingsRouteBody({
   )
 }
 
+/**
+ * Discard for a collection's unsaved changes. An open item that was never
+ * saved goes away with them, so the list shows again.
+ */
+export function SettingsDiscardButton({
+  off,
+  onDiscard,
+  openItemGoes,
+}: Readonly<{ off: boolean; onDiscard: () => void; openItemGoes: boolean }>) {
+  const { showList } = useSettingsShellNavigation()
+  return (
+    <Button
+      off={off}
+      onClick={() => {
+        onDiscard()
+        if (openItemGoes) showList()
+      }}
+    >
+      Discard
+    </Button>
+  )
+}
+
 /** What a collection category hands the Settings shell to draw. */
 export type SettingsCategoryParts = Readonly<{
   list: ReactNode
+  /** The add action, drawn in the page header while the list is shown. */
+  listActions?: ReactNode
+  /** One empty state for the whole section, when there is nothing to list. */
+  empty?: ReactNode
   detail: ReactNode
   detailTitle: ReactNode
+  /** The open item's controls, drawn in the page header while it is shown. */
   detailActions?: ReactNode
+  /** False when there is no item to show, so the list shows instead. */
+  itemOpen?: boolean
 }>
 
 export interface SettingsListItem {
@@ -408,19 +488,17 @@ export interface SettingsListSection {
   readonly emptyNote?: ReactNode
 }
 
-/** The header, toolbar and body of a collection category's list column. */
+/**
+ * The toolbar and body of a collection category's list. The page header names
+ * the category and holds its add action, so the list has no header of its own.
+ */
 export function SettingsListColumn({
   title,
-  action,
   toolbar,
   children,
-}: Readonly<{ title: string; action?: ReactNode; toolbar?: ReactNode; children: ReactNode }>) {
+}: Readonly<{ title: string; toolbar?: ReactNode; children: ReactNode }>) {
   return (
     <section className="settings-list" aria-label={title}>
-      <header className="settings-column-header settings-list-header">
-        <h2 className="settings-list-title">{title}</h2>
-        {action}
-      </header>
       {toolbar === undefined ? null : <div className="settings-list-toolbar">{toolbar}</div>}
       <div className="settings-list-body">{children}</div>
     </section>
@@ -481,6 +559,7 @@ export function SettingsListSections({
                 {...(item.status === undefined
                   ? {}
                   : { detail: <span className="settings-list-item-status-text">{item.status}</span> })}
+                end="next"
                 onPress={() => {
                   onSelect(item.id)
                   showDetail()

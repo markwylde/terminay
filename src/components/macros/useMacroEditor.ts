@@ -372,6 +372,8 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     filter,
     setFilter,
     selectedMacro,
+    /** Whether the saved library has this macro; one that is not goes away on Discard. */
+    isSaved: (id: string) => savedDraft.macros.some((macro) => macro.id === id),
     selectedMacroId,
     selectMacro: setSelectedMacroId,
     unusedNames,

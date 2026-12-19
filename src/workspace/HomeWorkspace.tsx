@@ -158,6 +158,8 @@ type HomeTabsContextValue = Readonly<{
 	isActive: boolean;
 	forceClose: (id: string, why?: string) => void;
 	onOpenCommandBar: () => void;
+	/** Open Settings at a category, such as `recording`. */
+	onOpenSettings: (categoryId: string) => void;
 	openSection: (section: HomeSection) => void;
 	openTarget: (target: AutomationTabTarget, from?: string) => void;
 	openRecording: (
@@ -237,6 +239,7 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 	const {
 		forceClose,
 		isCompact,
+		onOpenSettings,
 		openRecording,
 		openSection,
 		openTarget,
@@ -261,9 +264,10 @@ function HomeTabPanel({ api, params }: IDockviewPanelProps<HomeTabParams>) {
 			close: () => forceClose(id),
 			openRecording: (target) => openRecording(target, id),
 			showTimeline: () => openSection('recordings'),
+			openSettings: onOpenSettings,
 			setTitle: host.setTitle,
 		}),
-		[forceClose, host.setTitle, id, openRecording, openSection],
+		[forceClose, host.setTitle, id, onOpenSettings, openRecording, openSection],
 	);
 	const data = home.automations;
 	const { openAttachment, openBot } = home;
@@ -594,6 +598,8 @@ export type HomeWorkspaceProps = Readonly<{
 	isSidebarVisible: boolean;
 	onDismissSidebar: () => void;
 	onOpenCommandBar: () => void;
+	/** Open Settings at a category, such as `recording`. */
+	onOpenSettings: (categoryId: string) => void;
 	onSectionChosenInDrawer?: () => void;
 	/** The tab in front changed: its section, when it is one, and its title. */
 	onActiveTabChange?: (tab: HomeFrontTab | undefined) => void;
@@ -655,6 +661,7 @@ export const HomeWorkspace = forwardRef<
 		isSidebarVisible,
 		onDismissSidebar,
 		onOpenCommandBar,
+		onOpenSettings,
 		onSectionChosenInDrawer,
 		onActiveTabChange,
 		onSidebarWidthCommit,
@@ -1046,6 +1053,7 @@ export const HomeWorkspace = forwardRef<
 			isActive,
 			isCompact,
 			onOpenCommandBar,
+			onOpenSettings,
 			openBot,
 			openRecording,
 			openSection,
@@ -1073,6 +1081,7 @@ export const HomeWorkspace = forwardRef<
 			isActive,
 			isCompact,
 			onOpenCommandBar,
+			onOpenSettings,
 			openBot,
 			openRecording,
 			openSection,

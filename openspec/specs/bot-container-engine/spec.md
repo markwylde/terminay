@@ -305,7 +305,7 @@ The full engine summary SHALL show a **Socket** row with the address of the engi
 #### Scenario: Pinned engine stopped
 
 - **WHEN** the pinned Podman engine at a long socket address is not running
-- **THEN** the Engine row says unavailable and the Socket row shows the whole pinned address without horizontal scrolling
+- **THEN** the Engine row says Stopped and Podman, and the Socket row shows the whole pinned address without horizontal scrolling
 
 ### Requirement: A socket the user names
 

@@ -5,13 +5,14 @@ import {
 	type TerminayClient,
 	TerminayGitClient,
 } from '@terminay/client-core';
-import { Banner } from '@terminay/design-system';
+import { Banner, Button } from '@terminay/design-system';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
 	type SettingsCategoryParts,
 	SettingsListColumn,
 	type SettingsListSection,
 	SettingsListSections,
+	useSettingsShellNavigation,
 } from '../shared/SharedSettingsRouteBody';
 import {
 	EXTENSIONS_INSTALL_ID,
@@ -33,7 +34,7 @@ export function ExtensionSettingsSection({
 	serverName: string;
 	harnessSwitches?: Readonly<Record<string, boolean>>;
 	onHarnessSwitchChange?: (key: string, enabled: boolean) => void;
-	/** Presents the extensions as a Settings collection: the list column and one detail. */
+	/** Presents the extensions as a Settings collection: the list, or one opened extension in its place. */
 	collection?: Readonly<{
 		selectedId?: string;
 		onSelect: (id: string) => void;
@@ -43,6 +44,8 @@ export function ExtensionSettingsSection({
 	}>;
 }>) {
 	const [extensions, setExtensions] = useState<readonly ExtensionSummaryDto[]>([]);
+	// Until the first list arrives, an extension named by the URL is not yet known.
+	const [listed, setListed] = useState(false);
 	const [revision, setRevision] = useState(0);
 	const [authorityLabel, setAuthorityLabel] = useState(serverName);
 	const [busy, setBusy] = useState(false);
@@ -87,6 +90,7 @@ export function ExtensionSettingsSection({
 		try {
 			const snapshot = await client.list();
 			setExtensions(snapshot.extensions);
+			setListed(true);
 			setRevision(snapshot.revision);
 			setAuthorityLabel(snapshot.authorityLabel);
 		} catch (cause) {
@@ -201,11 +205,6 @@ export function ExtensionSettingsSection({
 		});
 		const sections: SettingsListSection[] = [
 			{
-				id: 'install',
-				label: '',
-				items: [{ id: EXTENSIONS_INSTALL_ID, label: 'Install extension…', status: 'From npm or a package file' }],
-			},
-			{
 				id: 'built-in',
 				label: 'Built-in',
 				items: extensions.filter((extension) => extension.official).map(toItem),
@@ -219,12 +218,23 @@ export function ExtensionSettingsSection({
 		];
 		const selected = extensions.find((extension) => extension.id === selectedId);
 		return collection.render({
+			// An extension that was open and is gone (uninstalled) shows the list.
+			...(listed
+				? {
+						itemOpen:
+							collection.selectedId === EXTENSIONS_INSTALL_ID ||
+							selectedId !== EXTENSIONS_INSTALL_ID,
+					}
+				: {}),
+			listActions: <InstallExtensionButton onPress={() => collection.onSelect(EXTENSIONS_INSTALL_ID)} />,
 			list: (
 				<SettingsListColumn title="Extensions">
+					{errorBanner}
+					{statusLines}
 					<SettingsListSections
 						label="Extensions"
 						sections={sections.filter((section) => section.items.length > 0 || section.emptyNote !== undefined)}
-						selectedId={selectedId}
+						selectedId={selectedId === EXTENSIONS_INSTALL_ID ? undefined : selectedId}
 						onSelect={collection.onSelect}
 					/>
 				</SettingsListColumn>
@@ -249,5 +259,20 @@ export function ExtensionSettingsSection({
 			{manager()}
 			{statusLines}
 		</section>
+	);
+}
+
+/** In the page header: the install page opens in place of the list. */
+function InstallExtensionButton({ onPress }: Readonly<{ onPress: () => void }>) {
+	const { showDetail } = useSettingsShellNavigation();
+	return (
+		<Button
+			onClick={() => {
+				onPress();
+				showDetail();
+			}}
+		>
+			Install extension…
+		</Button>
 	);
 }

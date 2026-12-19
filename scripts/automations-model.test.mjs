@@ -7,12 +7,15 @@ import {
 	describeRunOutcome,
 	describeTrigger,
 	emptyAutomationForm,
+	formatTimeOfDay,
+	formContent,
 	formFromAutomation,
 	formToDraft,
 	groupSpaceTerminals,
 	latestRuns,
 	nextRunAt,
 	overviewOutcome,
+	parseTimeOfDay,
 	presetForCron,
 	previewSchedule,
 	prunableRuns,
@@ -163,6 +166,45 @@ test('presets round-trip through their expressions', () => {
 		'45 7 * * 1-5',
 	);
 	assert.equal(cronForPresetKind('everyMinute', { kind: 'custom' }), '* * * * *');
+});
+
+test('a time of day is read on the 24-hour clock, with or without its colon', () => {
+	const read = (text) => {
+		const time = parseTimeOfDay(text);
+		return time === undefined ? undefined : formatTimeOfDay(time);
+	};
+	for (const [typed, time] of [
+		['09:00', '09:00'],
+		['9:05', '09:05'],
+		['905', '09:05'],
+		['1545', '15:45'],
+		[' 15:45 ', '15:45'],
+		['00:00', '00:00'],
+		['23:59', '23:59'],
+	])
+		assert.equal(read(typed), time, typed);
+	for (const typed of ['', '9', '9:5', '24:00', '12:60', '2500', '09:00 AM', 'noon'])
+		assert.equal(read(typed), undefined, typed);
+});
+
+// @covers automations: Schedule trigger
+test('a time that is not one is refused only while the schedule asks for it', () => {
+	const form = { ...emptyAutomationForm(), timeText: '25:00' };
+	const refused = {
+		ok: false,
+		error: 'Write the time as hours and minutes, such as 09:00.',
+		field: 'time',
+	};
+	assert.deepEqual(formToDraft(form), refused);
+	// It is said before anything further down the form.
+	assert.deepEqual(formToDraft({ ...form, cooldownSeconds: 'soon' }), refused);
+	assert.equal(formToDraft({ ...form, timeText: '905' }).ok, true);
+	assert.equal(formToDraft({ ...form, triggerKind: 'event' }).ok, true);
+	assert.equal(formToDraft({ ...form, cron: '0 * * * *' }).ok, true);
+	// A valid time is already in the schedule; only a refused one is an edit.
+	const untouched = formContent(emptyAutomationForm());
+	assert.equal(formContent({ ...form, timeText: '9:00' }), untouched);
+	assert.notEqual(formContent(form), untouched);
 });
 
 test('subject actions are offered only for terminal-subject events', () => {

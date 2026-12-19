@@ -77,6 +77,21 @@
   flex-shrink: 0;
 }
 
+/* Home's toggle is the design system's, which is taller than the bar's own
+ * buttons. The box gives up padding for it, so Home's control stays put. */
+.project-tab-sidebar-toggle-box--home {
+  padding: 4px 2px 4px 0;
+}
+
+.project-tab-sidebar-toggle-box--home > .tds-sidebar-toggle {
+  max-height: 100%;
+}
+
+.project-tab-sidebar-toggle-box--home .tds-icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* Windows only: the window has no menu row, so the application menu opens
  * from here, at the title bar's left end, before the sidebar toggle. */
 .project-tab-app-menu-box {
@@ -3638,8 +3653,6 @@ button.macro-launcher-close:focus-visible {
   position: relative;
   flex: 1;
   min-height: 0;
-  /* The bottom inset keeps the last row off the status bar. */
-  margin: 2px 2px 8px;
   height: auto;
   overflow: hidden;
 }
@@ -4305,14 +4318,15 @@ button.macro-launcher-close:focus-visible {
 /* Server-backed panels never fall back to ambient preload terminal authority
  * after an attachment failure. Keep recovery visible and keyboard reachable. */
 
-.terminal-panel--has-note .terminal-panel-root {
-  margin-top: 0;
-}
-
 .terminal-panel .xterm {
   position: absolute;
   inset: 0;
   height: auto;
+  /* The pane paints to every edge and the text sits 8px in from it, or from
+     a row above or below the terminal (rule 48). The inset is the terminal's
+     own padding, so a tap or click in it still reaches the terminal, and the
+     fit subtracts it. */
+  padding: 8px;
 }
 
 .terminal-panel--remote-size-override .terminal-panel-root {

@@ -10,8 +10,8 @@
  * the columns are the section's own tiles.
  *
  * Read-only (ADR-0097): it never changes a step and never types into a
- * terminal. Its one action opens a workflow's terminal through the
- * dashboard's own activation. Every piece of workflow text is a text node.
+ * terminal. A workflow opens its terminal through the dashboard's own
+ * activation, and an empty section opens Settings. Every piece of workflow text is a text node.
  */
 
 import {
@@ -88,6 +88,8 @@ export type WorkflowsHomeProps = Readonly<{
 	loading: boolean;
 	/** Open the row's terminal, as its dashboard row would. */
 	onOpen: (row: WorkflowsHomeRow) => void;
+	/** Open Settings at Workflows, where the templates a terminal launches are made. */
+	onOpenSettings: () => void;
 	/** Open a pull request's URL through the guarded external-link path. */
 	onOpenPullRequest?: (url: string) => void;
 	/** For tests: the view to start from instead of the remembered one. */
@@ -259,6 +261,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 					onDetail={setDetailKey}
 					now={now}
 					onOpen={props.onOpen}
+					onOpenSettings={props.onOpenSettings}
 				/>
 			</div>
 			</OpenPullRequestContext>
@@ -289,7 +292,14 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 			<div data-workflows-home-state="empty">
 				<Section>
 					<Form card label="Workflows">
-						<EmptyState text="No workflows yet. Launch one from a terminal’s Command bar." />
+						<EmptyState
+							text="No workflows yet. Launch one from a terminal’s Command bar."
+							action={{
+								label: 'Open Settings › Workflows',
+								kind: 'outlined',
+								onPress: props.onOpenSettings,
+							}}
+						/>
 					</Form>
 				</Section>
 			</div>

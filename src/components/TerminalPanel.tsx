@@ -3824,7 +3824,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 
 	return (
 		<div
-			className={`terminal-panel${hasTerminalNote ? ' terminal-panel--has-note' : ''}${
+			className={`terminal-panel${
 				isRemoteSizeOverrideActive
 					? ' terminal-panel--remote-size-override'
 					: ''

@@ -46,6 +46,8 @@ export type RecordingTabHost = Readonly<{
 	close: () => void;
 	/** Bring the timeline forward, where it can offer Undo for a deletion. */
 	showTimeline?: () => void;
+	/** Open Settings at a category. */
+	openSettings: (categoryId: string) => void;
 	setTitle: (title: string) => void;
 }>;
 
@@ -143,6 +145,7 @@ export function RecordingsListPanel({
 					onOpen={({ recordingId }) =>
 						host.openRecording({ serverId, recordingId })
 					}
+					onOpenSettings={() => host.openSettings('recording')}
 				/>
 			</div>
 		</Dark>

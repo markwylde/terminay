@@ -102,8 +102,9 @@ export function BotsCompactPage({
 			item.summary.toLowerCase().includes(term),
 	);
 
+	const empty = entries.length === 0 && !loading;
 	let body: ReactNode;
-	if (entries.length === 0 && !loading) {
+	if (empty) {
 		body = (
 			<CompactEmpty
 				title="No bots yet"
@@ -182,7 +183,10 @@ export function BotsCompactPage({
 				placeholder: 'Search bots',
 				label: 'Filter bots',
 			}}
-			create={{ label: 'New bot', onActivate: onCreate }}
+			// With no bots the page's one New bot is the named one in its body.
+			{...(empty
+				? {}
+				: { create: { label: 'New bot', onActivate: onCreate } })}
 			tabs={tabs}
 			selectedTab={filter}
 			onSelectTab={onFilter}
