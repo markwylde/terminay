@@ -396,7 +396,8 @@ async function requireBuiltInExtensionsInstalled(electronApp, window, failures) 
 			['terminay-gitea', 'Gitea'],
 			['terminay-github', 'GitHub'],
 		]) {
-			// Extensions is a Settings collection: each extension's card is its detail.
+			// Extensions is a Settings collection: an extension opens in place of
+			// the list, and its back link returns to the list.
 			await settings.locator('.settings-list-item').filter({ hasText: displayName }).first().click();
 			const card = settings.locator('.extension-card').filter({ hasText: packageName });
 			await card.waitFor({ state: 'visible' });
@@ -404,6 +405,7 @@ async function requireBuiltInExtensionsInstalled(electronApp, window, failures) 
 			const text = await card.innerText();
 			assert.match(text, /Version \d+\.\d+\.\d+/u, `${packageName} must be materialized from the release bundle`);
 			assert.doesNotMatch(text, /Not installed|\bfailed\b|\bincompatible\b/iu, `${packageName} must be healthy`);
+			await settings.locator('.settings-shell .tds-back').filter({ hasText: 'Extensions' }).click();
 		}
 	} finally {
 		clearTimeout(report);

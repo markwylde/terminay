@@ -1,7 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { activeHome, expectHomeSection } from './support/home-tabs';
 
@@ -112,11 +111,6 @@ function writeOctal(target: Buffer, offset: number, length: number, value: numbe
 	target.write(`${text} \0`, offset, length, 'ascii');
 }
 
-function listItem(page: Page, label: string) {
-	return page
-		.locator('.settings-list-column .settings-list-item')
-		.filter({ has: page.locator('.settings-list-item-label', { hasText: label }) });
-}
 
 
 test('a failed refresh keeps the pull requests on show, says when they are from, and Retry clears it', async ({
@@ -130,7 +124,7 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 
 	await test.step('install the fake forge extension', async () => {
 		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
-		await listItem(settings, 'Install extension…').click();
+		await settings.getByRole('button', { name: 'Install extension…', exact: true }).click();
 		await settings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({
 			name: 'terminay-e2e-forge-accounts-1.0.0.tgz',
 			mimeType: 'application/gzip',

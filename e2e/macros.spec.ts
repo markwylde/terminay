@@ -2,7 +2,16 @@ import { writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { chooseOption, libraryCategoryMenu, libraryCategoryMore, settingsCategory, settingsChoice, settingsPageTitle } from './support/settings'
+import {
+  chooseOption,
+  libraryCategoryMenu,
+  libraryCategoryMore,
+  settingsBackToList,
+  settingsCategory,
+  settingsChoice,
+  settingsHeaderAction,
+  settingsPageTitle,
+} from './support/settings'
 import { setProjectRoot } from './support/ui'
 
 const script = (page: Page) => page.getByLabel('Text to type')
@@ -20,12 +29,17 @@ const categoryHeader = (page: Page, category: string) =>
 test.afterEach(async ({ electronApp }) => {
   for (const page of electronApp.windows()) {
     if (page.isClosed() || !page.url().includes('auxiliary=settings')) continue
-    const discard = page.locator('.settings-detail-actions').getByRole('button', { name: 'Discard', exact: true })
+    const discard = page.locator('.settings-shell .tds-hd-actions').getByRole('button', { name: 'Discard', exact: true })
     if ((await discard.count()) > 0 && (await discard.isEnabled())) await discard.click()
   }
 })
 
+/** The list of macros, which an open macro replaces. */
+const backToList = (page: Page) => settingsBackToList(page, 'Macros')
+
 async function newMacro(page: Page, title: string): Promise<void> {
+  // New macro is the list's action: an open macro is left for the list first.
+  await backToList(page)
   await page.getByRole('button', { name: 'New macro', exact: true }).click()
   await page.getByLabel('Macro name').fill(title)
 }
@@ -73,9 +87,18 @@ async function save(page: Page): Promise<void> {
   await expect(saveState(page)).toHaveText('Saved')
 }
 
+/** Save from the list, whose header has save controls only while something is unsaved. */
+async function saveFromList(page: Page): Promise<void> {
+  await settingsHeaderAction(page, 'Save').click()
+  await expect(settingsHeaderAction(page, 'Save')).toHaveCount(0)
+  await expect(saveState(page)).toHaveCount(0)
+}
+
 /** Reload the window so what is shown is what the server stored. */
 async function reopen(page: Page, title: string): Promise<void> {
   await page.reload()
+  // Settings reopens at Macros on its list; the macro opens from there.
+  await backToList(page)
   await libraryItem(page, title).getByRole('button').click()
   await expect(page.getByLabel('Macro name')).toHaveValue(title)
 }
@@ -108,9 +131,10 @@ test('creates a prompt macro by typing and saving', async ({ appHarness, mainWin
   await expect(sequence(macros)).toHaveCount(1)
   await expect(sequence(macros).first()).toHaveText('Create a pull request and get it green.')
   await expect(saveState(macros)).toHaveText('Unsaved changes in 1 macro')
+  await backToList(macros)
   await expect(libraryItem(macros, 'E2E Prompt').locator('.macro-nav-item-unsaved')).toBeVisible()
 
-  await save(macros)
+  await saveFromList(macros)
   await expect(libraryItem(macros, 'E2E Prompt').locator('.macro-nav-item-unsaved')).toHaveCount(0)
 
   await reopen(macros, 'E2E Prompt')
@@ -130,6 +154,7 @@ test('shows a starter macro as text, inputs and a preview', async ({ appHarness,
   await expect(sequence(macros).first()).toHaveText('Say hello to Name of person with a 👋 emoji')
 
   // A multi-step starter macro is the same document, with tokens between the text.
+  await backToList(macros)
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await expect(token(macros, 'key')).toHaveCount(2)
   await expect(token(macros, 'wait_inactivity')).toHaveCount(1)
@@ -327,20 +352,24 @@ test('saves two edited macros with one save', async ({ appHarness, mainWindow })
 
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await macros.getByLabel('Description').fill('Edited first.')
+  await backToList(macros)
   await libraryItem(macros, 'Create a pull request').getByRole('button').click()
   await macros.getByLabel('Description').fill('Edited second.')
 
   // Selecting another macro kept the first one's edits and marked it.
   await expect(saveState(macros)).toHaveText('Unsaved changes in 2 macros')
+  await backToList(macros)
   await expect(macros.locator('.macro-nav-item-unsaved')).toHaveCount(2)
 
   await macros.keyboard.press('ControlOrMeta+s')
-  await expect(saveState(macros)).toHaveText('Saved')
+  // Saved, the list has nothing left to save.
+  await expect(settingsHeaderAction(macros, 'Save')).toHaveCount(0)
   await expect(macros.locator('.macro-nav-item-unsaved')).toHaveCount(0)
 
   await macros.reload()
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await expect(macros.getByLabel('Description')).toHaveValue('Edited first.')
+  await backToList(macros)
   await libraryItem(macros, 'Create a pull request').getByRole('button').click()
   await expect(macros.getByLabel('Description')).toHaveValue('Edited second.')
 })
@@ -351,6 +380,7 @@ test('discard restores macros and categories', async ({ appHarness, mainWindow }
 
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await macros.getByLabel('Macro name').fill('Renamed')
+  await backToList(macros)
   await macros.getByRole('button', { name: 'New category' }).click()
   await macros.getByLabel('Category name').fill('Scratch')
   await macros.getByLabel('Category name').press('Enter')
@@ -358,10 +388,13 @@ test('discard restores macros and categories', async ({ appHarness, mainWindow }
   await expect(macros.getByRole('button', { name: 'Discard' })).toBeEnabled()
 
   await macros.getByRole('button', { name: 'Discard' }).click()
-  await expect(saveState(macros)).toHaveText('All changes saved')
+  // Nothing is left to save, so the list's header drops its save controls.
+  await expect(settingsHeaderAction(macros, 'Save')).toHaveCount(0)
   await expect(libraryItem(macros, 'Update OS')).toHaveCount(1)
   await expect(libraryItem(macros, 'Renamed')).toHaveCount(0)
   await expect(categoryHeader(macros, 'Scratch')).toHaveCount(0)
+  await libraryItem(macros, 'Update OS').getByRole('button').click()
+  await expect(saveState(macros)).toHaveText('All changes saved')
   await expect(macros.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
 })
 
@@ -399,10 +432,12 @@ test('creates, renames and removes a category', async ({ appHarness, mainWindow 
   await macros.getByLabel('Macro name').fill('Tag a release')
   await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Release')
 
+  await backToList(macros)
   await libraryCategoryMenu(macros, 'Release', 'Rename')
   await macros.getByLabel('Category name').fill('Shipping')
   await macros.getByLabel('Category name').press('Enter')
   await expect(macros.locator('[data-macro-category="Shipping"] .macro-nav-item')).toHaveText(['Tag a release'])
+  await libraryItem(macros, 'Tag a release').getByRole('button').click()
   await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Shipping')
 
   await save(macros)
@@ -423,7 +458,9 @@ test('assigns a macro from the editor', async ({ appHarness, mainWindow }) => {
   await macros.getByLabel('Category name').fill('Maintenance')
   await macros.getByLabel('Category name').press('Enter')
 
+  await backToList(macros)
   await expect(macros.locator('[data-macro-category="Maintenance"] .macro-nav-item')).toHaveText(['Update OS'])
+  await libraryItem(macros, 'Update OS').getByRole('button').click()
   await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Maintenance')
 
   await save(macros)
@@ -431,6 +468,7 @@ test('assigns a macro from the editor', async ({ appHarness, mainWindow }) => {
   await expect(settingsChoice(macros, 'Category')).toHaveAttribute('data-value', 'Maintenance')
 
   await chooseOption(macros, 'Category', 'No category')
+  await backToList(macros)
   await expect(macros.locator('[data-macro-category="Maintenance"]').getByText('Empty. Drag a macro here.')).toBeVisible()
 })
 
@@ -471,7 +509,7 @@ test('drags a macro into a category and before another macro', async ({ appHarne
     'Say hello to person',
   ])
 
-  await save(macros)
+  await saveFromList(macros)
   await macros.reload()
   await expect(macros.locator('[data-macro-category="Agents"] .macro-nav-item')).toHaveText([
     'Create a pull request',
@@ -486,7 +524,7 @@ test('an empty category survives reopening the window', async ({ appHarness, mai
   await macros.getByLabel('Category name').fill('Later')
   await macros.getByLabel('Category name').press('Enter')
   await expect(saveState(macros)).toHaveText('Unsaved category changes')
-  await save(macros)
+  await saveFromList(macros)
 
   await macros.reload()
   await expect(categoryHeader(macros, 'Later')).toBeVisible()
@@ -617,7 +655,7 @@ categorised('reorders categories by dragging, and the Command bar follows that o
   )
   await expect(macros.locator('[data-macro-category="spec"] .macro-nav-item')).toHaveText(['spec:create', 'spec:apply', 'Say thing'])
 
-  await save(macros)
+  await saveFromList(macros)
   await macros.reload()
   await expect.poll(() => categoryOrder(macros)).toEqual(['action', 'pr', 'spec'])
 
@@ -971,12 +1009,14 @@ test('keeps pending macro edits while another category is shown', async ({ appHa
   await expect(settingsPageTitle(macros)).toHaveText('Interaction')
   await expect(macros.getByLabel('Macro name')).toHaveCount(0)
 
+  // Back at Macros the list shows, still marking the macro and offering to save it.
   await navItem(macros, 'Macros').click()
-  await expect(macros.getByLabel('Macro name')).toHaveValue('Pending Macro')
   await expect(libraryItem(macros, 'Pending Macro').locator('.macro-nav-item-unsaved')).toBeVisible()
-  await expect(macros.locator('.settings-detail-actions').locator('.macro-save-state')).toHaveText(
+  await expect(macros.locator('.settings-shell .tds-hd-actions').locator('.macro-save-state')).toHaveText(
     'Unsaved changes in 1 macro',
   )
+  await libraryItem(macros, 'Pending Macro').getByRole('button').click()
+  await expect(macros.getByLabel('Macro name')).toHaveValue('Pending Macro')
 })
 
 test('saves several macros at once', async ({ appHarness, mainWindow }) => {
@@ -984,6 +1024,7 @@ test('saves several macros at once', async ({ appHarness, mainWindow }) => {
 
   await newMacro(macros, 'Batch One')
   await newMacro(macros, 'Batch Two')
+  await backToList(macros)
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await macros.getByLabel('Description').fill('Changed in the same save.')
   await expect(saveState(macros)).toHaveText('Unsaved changes in 3 macros')

@@ -47,10 +47,9 @@ test('This device: Servers lists saved servers and adds one', async ({
 	await expect(
 		manager.locator('[data-settings-category][aria-current="true"]'),
 	).toContainText('Servers');
-	const list = manager.getByRole('navigation', { name: 'Servers' });
-	await expect(list.locator('.settings-list-section-title')).toHaveText([
-		'Saved servers',
-	]);
+	// No saved servers yet: one empty state is the whole section.
+	await expect(manager.getByText(/^No saved servers yet\./u)).toHaveCount(1);
+	await expect(manager.getByRole('navigation', { name: 'Servers' })).toHaveCount(0);
 	await expect(manager.locator('#section-remote-access-host')).toHaveCount(0);
 
 	await manager.getByRole('button', { name: 'Add server…' }).click();
@@ -111,8 +110,10 @@ test('the header connection menu opens Settings at This device: Servers', async 
 	const url = new URL(manager.url()).searchParams;
 	expect(url.get('auxiliary')).toBe('settings');
 	expect(url.get('section')).toBe('servers');
+	// This device has no saved servers yet, so Servers says so once.
+	await expect(manager.getByText(/^No saved servers yet\./u)).toBeVisible();
 	await expect(
-		manager.getByRole('navigation', { name: 'Servers' }),
+		manager.getByRole('button', { name: 'Add server…', exact: true }),
 	).toBeVisible();
 });
 

@@ -44,6 +44,8 @@ const savedServerLabels = (page: Page) =>
 		.filter({ hasText: 'Saved servers' })
 		.locator('.settings-list-item-label');
 const detailTitle = (page: Page) => page.locator('.settings-detail-title');
+/** An item opened from the list replaces it; this returns to the list. */
+const back = (page: Page) => page.locator('.settings-shell .tds-back').click();
 
 test('Opening Remote access shows This server, then the saved servers, with exposure selected', async ({
 	page,
@@ -60,11 +62,14 @@ test('Opening Remote access shows This server, then the saved servers, with expo
 		'studio.example',
 		'Old build box',
 	]);
-	await expect(detailTitle(page)).toHaveText('Local');
-	await expect(page.getByText('Exposure panel for Local')).toBeVisible();
 	await expect(
 		page.getByRole('button', { name: 'Add server…' }),
 	).toBeVisible();
+	// The list fills the section; This server opens its exposure in its place.
+	await listItem(page, 'Local').click();
+	await expect(detailTitle(page)).toHaveText('Local');
+	await expect(page.getByText('Exposure panel for Local')).toBeVisible();
+	await expect(remoteList(page)).toHaveCount(0);
 });
 
 test('Exposure options live with exposure, not with a saved server', async ({
@@ -72,7 +77,9 @@ test('Exposure options live with exposure, not with a saved server', async ({
 }) => {
 	await page.goto(fixtureUrl());
 	const options = page.getByRole('region', { name: 'Remote exposure' });
+	await listItem(page, 'Local').click();
 	await expect(options).toBeVisible();
+	await back(page);
 	await listItem(page, 'studio.example').click();
 	await expect(options).toHaveCount(0);
 	await expect(page.getByText('Exposure panel for Local')).toHaveCount(0);
@@ -99,10 +106,10 @@ test('a saved server is renamed and forgotten from its detail', async ({
 	await save.click();
 	await expect(name).toBeFocused();
 	await expect(name).toHaveAccessibleDescription(/Give the connection a name\./);
-	await expect(listItem(page, 'Old build box')).toBeVisible();
+	await expect(detailTitle(page)).toHaveText('Old build box');
 	await name.fill('Build box');
 	await save.click();
-	await expect(listItem(page, 'Build box')).toBeVisible();
+	await expect(detailTitle(page)).toHaveText('Build box');
 	await expect(page.getByText('Connection renamed.')).toBeVisible();
 
 	// Forget asks first, says what it does not do, and can be withdrawn.
@@ -118,8 +125,10 @@ test('a saved server is renamed and forgotten from its detail', async ({
 	);
 	await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
 	await confirm.getByRole('button', { name: 'Cancel' }).click();
-	await expect(savedServerLabels(page)).toHaveCount(2);
+	await expect(confirm).toHaveCount(0);
+	await expect(renamed).toBeVisible();
 
+	// Forgotten, the open server is gone and the list shows again.
 	await renamed.getByRole('button', { name: 'Forget' }).click();
 	await page.getByRole('button', { name: 'Forget server' }).click();
 	await expect(savedServerLabels(page)).toHaveText(['studio.example']);
@@ -140,12 +149,13 @@ test('Saved servers do not follow the selector', async ({ page }) => {
 			.filter({ hasText: 'This server' })
 			.locator('.settings-list-item-label'),
 	).toHaveText(['studio.example']);
-	await expect(page.getByText('Exposure panel for studio.example')).toBeVisible();
 	// ...and the host's saved servers do not.
 	await expect(savedServerLabels(page)).toHaveText([
 		'studio.example',
 		'Old build box',
 	]);
+	await listItem(page, 'studio.example').first().click();
+	await expect(page.getByText('Exposure panel for studio.example')).toBeVisible();
 });
 
 test('Adding a server shows the pair form in the detail and how to start a server', async ({
@@ -156,10 +166,8 @@ test('Adding a server shows the pair form in the detail and how to start a serve
 	await page.goto(fixtureUrl('?version=5.13.0-main.3312.nightly'));
 	await page.getByRole('button', { name: 'Add server…' }).click();
 	await expect(detailTitle(page)).toHaveText('Add server');
-	// Nothing in the list is selected while the form is open.
-	await expect(
-		remoteList(page).locator('[aria-current="true"]'),
-	).toHaveCount(0);
+	// The form replaces the list.
+	await expect(remoteList(page)).toHaveCount(0);
 
 	// The pairing field comes first, and the guide is visible without a click.
 	const form = page.getByRole('form', { name: 'Add connection' });
@@ -259,8 +267,7 @@ test('at phone width Remote access shows one column at a time and commands wrap'
 	await page.goto(fixtureUrl('?version=5.13.0'));
 	const shell = page.locator('.settings-shell');
 	await expect(shell).toHaveAttribute('data-settings-layout', 'narrow');
-	// The back control is labelled by the column it returns to.
-	await page.getByRole('button', { name: /Remote access/u }).first().tap();
+	// Remote access opens on its list.
 	await expect(listItem(page, 'studio.example')).toBeVisible();
 	await page.getByRole('button', { name: 'Add server…' }).tap();
 	await expect(page.getByRole('form', { name: 'Add connection' })).toBeVisible();
@@ -278,11 +285,12 @@ test('Empty saved-server list keeps This server and says where servers appear', 
 	page,
 }) => {
 	await page.goto(fixtureUrl('?servers=none'));
-	await expect(page.getByText('Exposure panel for Local')).toBeVisible();
 	await expect(
 		page.getByText('Servers this computer connects to appear here.'),
 	).toBeVisible();
 	await expect(savedServerLabels(page)).toHaveCount(0);
+	await listItem(page, 'Local').click();
+	await expect(page.getByText('Exposure panel for Local')).toBeVisible();
 });
 
 // @covers connections-and-client-hosts: Saved server danger zone in Remote Access settings
@@ -313,6 +321,7 @@ test('A saved server says whether this window holds it, and keeps Forget in a da
 	);
 	await expect(attached).toContainText('Attached to this window.');
 
+	await back(page);
 	await listItem(page, 'Old build box').click();
 	const detail = page.getByRole('region', { name: 'Old build box' });
 	await expect(detail.getByRole('heading', { level: 3 })).toHaveText([
