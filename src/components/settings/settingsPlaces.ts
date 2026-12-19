@@ -80,7 +80,7 @@ export function sectionsForPlace(
 }
 
 /** Categories that are not lists of settings fields, by the place they manage. */
-const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKind | 'both'>> =
+export const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKind | 'both'>> =
 	Object.freeze({
 		servers: 'device',
 		'import-export': 'device',

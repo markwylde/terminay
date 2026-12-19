@@ -3235,21 +3235,24 @@
 	overflow: auto;
 }
 
-/* A bot's Workflows page: one card for each workflow. */
+/* A bot's Workflows page: each workflow is a part of the one card. */
 .bots-workflows {
-	display: grid;
-	gap: 8px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.bots-workflows .workflow-embed {
-	margin: 0 8px;
-	border-radius: var(--tds-radius-overlay);
+.bots-workflows > li {
+	border-top: 1px solid var(--tds-line);
 }
 
-/* Its words start where the heading does. */
+.bots-workflows .workflow-embed {
+	--workflow-ground: transparent;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+}
+
 .bots-workflows .workflow-embed__face {
-	padding-inline: 15px;
+	padding-inline: var(--tds-g);
 }

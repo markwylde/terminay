@@ -1,5 +1,7 @@
 import { Button, Choice, EmptyState, Field, Form, Row, Section, SwitchRow } from '@terminay/design-system'
 import type { MacroFieldDefinition, MacroFieldType, MacroFieldValue } from '../../types/macros'
+import type { SaveWhen } from '../settings/libraryAutosave'
+import { serializeMacroFieldOptions } from './macroLibrarySource'
 
 const FIELD_TYPES: { value: MacroFieldType; label: string }[] = [
   { value: 'text', label: 'Text' },
@@ -15,10 +17,6 @@ const CHECKBOX_DEFAULTS = [
   { value: 'false', label: 'Unchecked' },
   { value: 'true', label: 'Checked' },
 ]
-
-export function serializeMacroFieldOptions(field: MacroFieldDefinition): string {
-  return field.options.map((option) => (option.label === option.value ? option.label : `${option.label}|${option.value}`)).join('\n')
-}
 
 function coerceDefault(type: MacroFieldType, value: string): MacroFieldValue {
   switch (type) {
@@ -50,7 +48,7 @@ export function MacroInputsTable({
 }: Readonly<{
   fields: readonly MacroFieldDefinition[]
   unusedNames: ReadonlySet<string>
-  onUpdate: (fieldId: string, update: (field: MacroFieldDefinition) => MacroFieldDefinition) => void
+  onUpdate: (fieldId: string, update: (field: MacroFieldDefinition) => MacroFieldDefinition, when: SaveWhen) => void
   onRemove: (fieldId: string) => void
 }>) {
   if (fields.length === 0) {
@@ -88,7 +86,7 @@ export function MacroInputsTable({
                   label="Label when run"
                   aria-label={`Label for ${field.name}`}
                   value={field.label}
-                  onChange={(label) => onUpdate(field.id, (current) => ({ ...current, label }))}
+                  onChange={(label) => onUpdate(field.id, (current) => ({ ...current, label }), 'idle')}
                 />
                 <Choice
                   label="Type"
@@ -96,7 +94,7 @@ export function MacroInputsTable({
                   options={FIELD_TYPES}
                   onChange={(value) => {
                     const type = value as MacroFieldType
-                    onUpdate(field.id, (current) => ({ ...current, type, defaultValue: defaultForType(current, type) }))
+                    onUpdate(field.id, (current) => ({ ...current, type, defaultValue: defaultForType(current, type) }), 'now')
                   }}
                 />
                 {field.type === 'select' ? (
@@ -107,7 +105,7 @@ export function MacroInputsTable({
                     mono
                     placeholder={'Staging|staging\nProduction|prod'}
                     value={field.optionsText ?? serializeMacroFieldOptions(field)}
-                    onChange={(optionsText) => onUpdate(field.id, (current) => ({ ...current, optionsText }))}
+                    onChange={(optionsText) => onUpdate(field.id, (current) => ({ ...current, optionsText }), 'leave')}
                     help="One per line. Write Label|value to send a different value."
                   />
                 ) : null}
@@ -116,7 +114,7 @@ export function MacroInputsTable({
                     label="Default"
                     value={String(field.defaultValue === true)}
                     options={CHECKBOX_DEFAULTS}
-                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: value === 'true' }))}
+                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: value === 'true' }), 'now')}
                   />
                 ) : (
                   <Field
@@ -125,13 +123,13 @@ export function MacroInputsTable({
                     type={field.type === 'number' ? 'number' : 'text'}
                     placeholder="None"
                     value={String(field.defaultValue ?? '')}
-                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: coerceDefault(current.type, value) }))}
+                    onChange={(value) => onUpdate(field.id, (current) => ({ ...current, defaultValue: coerceDefault(current.type, value) }), 'idle')}
                   />
                 )}
                 <SwitchRow
                   label="Required"
                   checked={field.required}
-                  onChange={(required) => onUpdate(field.id, (current) => ({ ...current, required }))}
+                  onChange={(required) => onUpdate(field.id, (current) => ({ ...current, required }), 'now')}
                 />
               </Form>
             </Section>

@@ -104,33 +104,35 @@ export function BotWorkflowsPanel({
 						</Form>
 					) : (
 						<>
-							<ul className="bots-workflows" aria-label="Workflows">
-								{shown.workflows.map((view) => (
-									<li key={view.id} data-terminay-bot-workflow={view.id}>
-										<WorkflowEmbed
-											view={view}
-											status
-											actions={
-												<MenuButton
-													icon="more"
-													label={`More for ${workflowEntryLabel(view)}`}
-													items={[
-														{
-															id: 'delete',
-															label: 'Delete…',
-															danger: true,
-															onSelect: () => void remove(view),
-															data: {
-																'data-terminay-bot-workflow-delete': view.id,
+							<Form card label="Workflows">
+								<ul className="bots-workflows">
+									{shown.workflows.map((view) => (
+										<li key={view.id} data-terminay-bot-workflow={view.id}>
+											<WorkflowEmbed
+												view={view}
+												status
+												actions={
+													<MenuButton
+														icon="more"
+														label={`More for ${workflowEntryLabel(view)}`}
+														items={[
+															{
+																id: 'delete',
+																label: 'Delete…',
+																danger: true,
+																onSelect: () => void remove(view),
+																data: {
+																	'data-terminay-bot-workflow-delete': view.id,
+																},
 															},
-														},
-													]}
-												/>
-											}
-										/>
-									</li>
-								))}
-							</ul>
+														]}
+													/>
+												}
+											/>
+										</li>
+									))}
+								</ul>
+							</Form>
 							{shown.more ? (
 								<Button onClick={() => setPages(pages + 1)}>Show more</Button>
 							) : null}

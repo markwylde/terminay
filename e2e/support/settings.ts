@@ -164,3 +164,14 @@ export async function settingsBackToList(page: Page, collection: string): Promis
   const back = page.locator('.settings-shell .tds-back').filter({ hasText: exactly(collection) })
   if ((await back.count()) > 0 && (await back.isVisible())) await back.click()
 }
+
+/** What the page header says about saving: the one status in it that says anything. */
+export function settingsSaveStatus(scope: Scope): Locator {
+  return scope.locator('.settings-shell .tds-hd-actions').getByRole('status').filter({ hasText: /\S/u })
+}
+
+/** Sends what is waiting, as ⌘S or Ctrl+S does, and waits until the server has it. */
+export async function settingsSaveNow(page: Page): Promise<void> {
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(settingsSaveStatus(page)).toHaveText('Saved')
+}

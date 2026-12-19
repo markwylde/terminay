@@ -71,7 +71,7 @@ function MacroLibraryItem({ macro, isActive, isDropTarget, onMove, onSelect, onD
           onKeyDown={onKeyDown}
         >
           <span className="macro-nav-item-title">{macro.title || 'Untitled'}</span>
-          {macro.isUnsaved ? <span className="macro-nav-item-unsaved" role="img" aria-label="Unsaved changes" title="Unsaved changes" /> : null}
+          {macro.isUnsaved ? <span className="macro-nav-item-unsaved" role="img" aria-label="Not saved" title="Not saved" /> : null}
         </button>
       </span>
       {/* Each row opens a page in place of the list (rule 8). */}

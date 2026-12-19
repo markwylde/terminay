@@ -9331,7 +9331,7 @@ const WORKING = [
 ];
 const viewports = [
 	['wide', { width: 1280, height: 820 }, {}],
-	['phone', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }],
+	['phone', { width: 390, height: 844 }, { hasTouch: true }],
 ];
 
 // @covers bot-workflows: A message shows a workflow
@@ -9424,7 +9424,8 @@ test('the Workflows page lists a bot’s own workflows, unfinished first, and de
 			await botMenu(page, 'settings');
 			const entry = page.locator('[data-terminay-bot-config-tab="workflows"]');
 			await entry.waitFor();
-			assert.match(await entry.innerText(), /2/);
+			// A phone lists the places as rows, with the count beside the button.
+			assert.match(await entry.evaluate((node) => (node.closest('.tds-row') ?? node).innerText), /Workflows\s*2/);
 			await entry.click();
 			const rows = page.locator('[data-terminay-bot-workflow]');
 			await rows.first().waitFor();

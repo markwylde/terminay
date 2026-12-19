@@ -121,8 +121,8 @@ export function MacroScriptEditor({
   const pendingFocus = useRef<PendingFocus | null>(null)
   const lastCaret = useRef<MacroScriptCaret | null>(null)
 
-  // The steps changed underneath the editor: a discard, a save the server
-  // normalised, or another macro's steps arriving under the same instance.
+  // The steps changed underneath the editor: on another client, by a discard,
+  // or another macro's steps arriving under the same instance.
   useEffect(() => {
     setBlocks((current) => (sameSteps(blocksToSteps(current), steps) ? current : stepsToBlocks(steps)))
   }, [steps])
@@ -253,7 +253,7 @@ export function MacroScriptEditor({
   const lastIndex = blocks.length - 1
 
   return (
-    <div className="settings-group macro-script">
+    <div className="settings-group macro-script" data-autosave-group="">
       <div
         className="macro-script-document"
         onClick={(event) => {

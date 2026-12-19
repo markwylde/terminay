@@ -19,6 +19,7 @@ import {
 	ExtensionManager,
 	type ExtensionSummaryDto,
 	extensionListStatus,
+	serverInSentence,
 } from './ExtensionManager';
 import { ForgeExtensionSettings } from '../forge/ForgeSettings';
 import { createForgeClient } from '../forge/useForge';
@@ -187,7 +188,7 @@ export function ExtensionSettingsSection({
 	);
 	const statusLines = (
 		<>
-			{busy ? <Banner role="status" title={`Working on ${authorityLabel}…`} /> : null}
+			{busy ? <Banner role="status" title={`Working on ${serverInSentence(authorityLabel)}…`} /> : null}
 			{announcement ? <Banner role="status" title={announcement} /> : null}
 		</>
 	);

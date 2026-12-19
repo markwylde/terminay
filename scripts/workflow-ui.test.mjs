@@ -62,9 +62,9 @@ const library = await bundle('src/components/workflows/workflowLibraryModel.ts',
 const category = await bundle(
 	undefined,
 	'category.cjs',
-	"export * from './src/components/settings/WorkflowsCategory.tsx'; export { DesignRoot } from '@terminay/design-system';",
+	"export * from './src/components/settings/WorkflowsCategory.tsx'; export { ConfirmProvider, DesignRoot } from '@terminay/design-system';",
 );
-const inRoot = (element) => React.createElement(category.DesignRoot, null, element);
+const inRoot = (element) => React.createElement(category.DesignRoot, null, React.createElement(category.ConfirmProvider, null, element));
 const settingsClient = await bundle('src/components/workflows/useWorkflowSettingsClient.ts', 'settings-client.cjs');
 const groups = await bundle('src/shared/macroLibraryGroups.ts', 'groups.cjs');
 const ownership = await bundle('src/workspace/workflows/workflowOwnership.ts', 'ownership.cjs');
@@ -806,11 +806,11 @@ test('the editor shows the size against 56 KiB and the exact launch text', () =>
 		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: {
 				draft: { templates: [template], categories: [] },
-				loadError: null, isReady: true, isSaving: false, isDirty: false, errorText: null, saveState: 'All changes saved',
-				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, isSaved: () => true, select() {},
+				loadError: null, isReady: true, isDirty: false, statusText: 'Saved', problems: [], refusal: undefined,
+				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, select() {},
 				focusNameFor: { current: null }, updateTemplate() {}, addTemplate() {}, duplicateSelected() {}, deleteSelected() {},
 				addStep() {}, removeStep() {}, updateStep() {}, moveStep() {}, reorderSteps() {}, createCategory: () => '', renameCategory: () => true,
-				removeCategory() {}, assignNewCategory() {}, moveTemplate() {}, reorderTemplates() {}, reorderCategories() {}, save: async () => true, discard() {},
+				removeCategory() {}, assignNewCategory() {}, moveTemplate() {}, reorderTemplates() {}, reorderCategories() {},
 			},
 			render: ({ detail }) => detail,
 		})),
@@ -824,21 +824,27 @@ test('the editor shows the size against 56 KiB and the exact launch text', () =>
 	assert.equal(preview, library.launchPreview(`${template.openingPrompt}\n\n`));
 	assert.ok(markup.includes(preview.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#x27;')));
 	assert.ok(!/collapse|(?<!aria-)expanded/i.test(markup), 'no template field chooses how the panel opens');
-	assert.match(markup, /<fieldset class="workflow-editor-fieldset">/);
 });
 
-test('while a save is in flight the editor takes no edits', () => {
+// @covers terminal-workflows: A workflow template that cannot be saved keeps its edits
+test('what is not saved is said, and only a refused save can be tried again', () => {
 	const template = library.emptyTemplate(1, '');
-	const markup = renderToStaticMarkup(
+	const draw = (state) => renderToStaticMarkup(
 		inRoot(React.createElement(category.WorkflowsCategory, {
 			editor: {
-				draft: { templates: [template], categories: [] }, isReady: true, isSaving: true, isDirty: true, saveState: 'Saving…',
-				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, isSaved: () => true, select() {}, focusNameFor: { current: null },
+				draft: { templates: [template], categories: [] }, loadError: null, isReady: true, problems: [], refusal: undefined, store: { retry() {}, commit() {} },
+				unsavedIds: new Set(), filter: '', setFilter() {}, selected: template, selectedId: template.id, select() {}, focusNameFor: { current: null }, ...state,
 			},
 			render: ({ detail }) => detail,
 		})),
 	);
-	assert.match(markup, /<fieldset class="workflow-editor-fieldset" disabled="">/);
+	const held = draw({ problems: library.templateProblems({ ...template, name: '' }) });
+	assert.match(held, /Not saved/);
+	assert.match(held, /A workflow needs a name\./);
+	assert.ok(!held.includes('Try again'));
+	const refused = draw({ refusal: 'The server said no.' });
+	assert.match(refused, /The server said no\./);
+	assert.match(refused, /Try again/);
 });
 
 test('an incompatible or missing connection shows its state instead of templates', () => {
@@ -849,7 +855,7 @@ test('an incompatible or missing connection shows its state instead of templates
 	assert.equal(settingsClient.workflowsStateOf({ snapshot: { negotiated: { capabilities: ['workflows.v1'] } } }), undefined);
 	const markup = renderToStaticMarkup(
 		inRoot(React.createElement(category.WorkflowsCategory, {
-			editor: { draft: { templates: [], categories: [] }, isReady: false, isDirty: false, filter: '', selected: null, selectedId: null, isSaved: () => true, focusNameFor: { current: null }, addTemplate() {} },
+			editor: { draft: { templates: [], categories: [] }, isReady: false, isDirty: false, filter: '', selected: null, selectedId: null, focusNameFor: { current: null }, addTemplate() {} },
 			unavailable: 'incompatible',
 			render: ({ list, detail }) => React.createElement(React.Fragment, null, list, detail),
 		})),
@@ -895,7 +901,7 @@ test('with server A selected, a save of a same-id template is sent only to serve
 
 test('a stale save explains itself, and a refusal is read through the facade wrapper', () => {
 	const wrapped = { message: 'workflow template revision is stale', cause: { code: 'conflict' } };
-	assert.match(library.describeSaveError(Object.assign(new Error(wrapped.message), wrapped)), /changed on the server/);
+	assert.match(library.describeSaveError(Object.assign(new Error(wrapped.message), wrapped)), /keep changing on the server/);
 });
 
 // 7.1 / 7.2: Command Bar
