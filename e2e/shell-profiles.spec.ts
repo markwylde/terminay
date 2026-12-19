@@ -374,8 +374,7 @@ test.describe('shell profiles', () => {
 	});
 
 	// @covers shell-profiles-and-terminal-launch: New Terminal actions and splits
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test('opens the one-off menu from the command bar with keyboard-safe dismissal and launches once', async ({
 		appHarness,
 		mainWindow,
@@ -418,9 +417,8 @@ test.describe('shell profiles', () => {
 		).toContainText('Terminal 2');
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" and "Profile sources are worded for people" (@covers lines once
-	// the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
+	// @covers shell-profiles-and-terminal-launch: Profile sources are worded for people
 	test('the chevron opens a profile menu joined to it, worded for people (#1326)', async ({
 		mainWindow,
 	}, testInfo) => {
@@ -504,8 +502,7 @@ test.describe('shell profiles', () => {
 		);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test('right-clicking New terminal tab opens the same menu from the chevron', async ({
 		mainWindow,
 	}) => {
@@ -521,8 +518,7 @@ test.describe('shell profiles', () => {
 		);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test('with more than seven profiles the menu searches, under group headings', async ({
 		appHarness,
 		mainWindow,
@@ -558,8 +554,7 @@ test.describe('shell profiles', () => {
 		await expect(menu).toHaveCount(0);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test("a tab's context menu opens the profile menu from its own group, and the terminal opens there", async ({
 		appHarness,
 		mainWindow,
@@ -591,8 +586,7 @@ test.describe('shell profiles', () => {
 		await expect(groups.nth(1).locator('.dv-tab')).toHaveCount(1);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test('with the tab strip hidden the menu opens at the top of the workspace', async ({
 		appHarness,
 		electronApp,
@@ -630,8 +624,7 @@ test.describe('shell profiles', () => {
 		await expect(menu).toHaveCount(0);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "The profile menu grows out of
-	// its chevron" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: The profile menu grows out of its chevron
 	test('under 600px the profile menu is a titled sheet with Close', async ({
 		appHarness,
 		electronApp,
@@ -669,8 +662,7 @@ test.describe('shell profiles', () => {
 		await expect(sheet).toHaveCount(0);
 	});
 
-	// Verifies shell-profiles-and-terminal-launch: "Profile sources are worded for
-	// people" (a @covers line once the change is archived).
+	// @covers shell-profiles-and-terminal-launch: Profile sources are worded for people
 	test('the Shell settings word each profile source for people (#1326)', async ({
 		appHarness,
 		mainWindow,
