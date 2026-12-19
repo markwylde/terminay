@@ -37,7 +37,6 @@ import { getCategoryIcon } from './settings/categoryIcons';
 import {
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -307,6 +306,9 @@ const diagnosticsSettingsCategory = Object.freeze({
 });
 
 /** Stands in when the selected server has no macro client: Macros is then not offered. */
+/** How long leaving waits for a save before it asks. */
+const LEAVE_SAVE_TIMEOUT_MS = 5_000;
+
 const unavailableMacroSettingsClient: MacroSettingsClient = Object.freeze({
 	getMacroLibrary: () => Promise.reject(new MacroSettingsUnavailableError()),
 	saveMacroLibrary: () => Promise.reject(new MacroSettingsUnavailableError()),
@@ -730,7 +732,7 @@ export function SettingsWindow({
 	);
 	// Connect a server, and every Add server request, open the Servers form.
 	const [addServerRequest, setAddServerRequest] = useState(0);
-	// The macro change set lives as long as Settings, not as long as the
+	// The macros being edited live as long as Settings, not as long as the
 	// Macros category is in view.
 	const macroEditor = useMacroEditor(
 		macroSettingsClient ?? unavailableMacroSettingsClient,
@@ -740,6 +742,7 @@ export function SettingsWindow({
 	const workflowSettings = useWorkflowSettingsClient(applicationClient);
 	const workflowEditor = useWorkflowEditor(
 		workflowSettings.client,
+		workflowSettings.unavailable === undefined,
 		activeCategoryId === 'workflows',
 	);
 	// A command can ask an open Settings for another category or item (⌘; while
@@ -799,56 +802,68 @@ export function SettingsWindow({
 		selectEditorMacro(pending);
 	}, [macroDraft.macros, selectEditorMacro]);
 
-	// Pending macro edits are confirmed before Settings closes or the server
-	// selector moves: save them, discard them, or keep editing.
+	// Before Settings closes or the server selector moves, what is waiting is
+	// saved. Only what could not be saved is asked about.
 	const [leaveRequest, setLeaveRequest] = useState<{
 		resolve: (proceed: boolean) => void;
 	} | null>(null);
 	const pendingLeave = useRef<Promise<boolean> | null>(null);
-	const anyEditorDirty = macroEditor.isDirty || workflowEditor.isDirty;
+	const macroStore = macroEditor.store;
+	const workflowStore = workflowEditor.store;
 	const confirmLeave = useCallback((): Promise<boolean> => {
-		if (!macroEditor.isDirty && !workflowEditor.isDirty) return Promise.resolve(true);
-		// A second close while the prompt is up waits on the same answer.
+		const stores = [macroStore, workflowStore].filter((store) => store !== undefined);
+		if (!stores.some((store) => store.snapshot().isDirty)) return Promise.resolve(true);
+		// A second close meanwhile waits on the same answer.
 		if (pendingLeave.current !== null) return pendingLeave.current;
-		setActiveCategoryId(macroEditor.isDirty ? 'macros' : 'workflows');
-		setQuery('');
-		const answer = new Promise<boolean>((resolve) =>
-			setLeaveRequest({ resolve }),
-		).finally(() => {
+		const ask = async (): Promise<boolean> => {
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const saved = await Promise.race([
+				Promise.all(stores.map((store) => store.flush())).then((all) => all.every(Boolean)),
+				new Promise<false>((resolve) => {
+					timer = setTimeout(() => resolve(false), LEAVE_SAVE_TIMEOUT_MS);
+				}),
+			]);
+			clearTimeout(timer);
+			if (saved) return true;
+			setActiveCategoryId(macroStore?.snapshot().isDirty ? 'macros' : 'workflows');
+			setQuery('');
+			return new Promise<boolean>((resolve) => setLeaveRequest({ resolve }));
+		};
+		const answer = ask().finally(() => {
 			pendingLeave.current = null;
 		});
 		pendingLeave.current = answer;
 		return answer;
-	}, [macroEditor.isDirty, workflowEditor.isDirty]);
+	}, [macroStore, workflowStore]);
 	useSettingsLeaveGuard(confirmLeave);
-	const settleLeave = async (choice: 'save' | 'discard' | 'keep') => {
+	const settleLeave = (choice: 'discard' | 'keep') => {
 		const request = leaveRequest;
 		if (request === null) return;
-		if (choice === 'save') {
-			const saved = (await macroEditor.save()) && (await workflowEditor.save());
-			setLeaveRequest(null);
-			request.resolve(saved);
-			return;
-		}
 		if (choice === 'discard') {
-			macroEditor.discard();
-			workflowEditor.discard();
+			macroStore?.discard();
+			workflowStore?.discard();
 		}
 		setLeaveRequest(null);
 		request.resolve(choice === 'discard');
 	};
-	// A native window cannot draw the prompt above; it asks the host instead.
-	// A layout effect, so the guard is gone by the time the window shows "Saved"
-	// and a reload at that moment does not ask about changes already saved.
-	useLayoutEffect(() => {
-		if (!anyEditorDirty) return undefined;
+	// A native window cannot wait or draw the prompt above: refusing to unload
+	// makes the host try again while the save finishes, and then ask. The
+	// stores are read as it happens, not as last drawn, so a close right after
+	// a key or a save is answered truly.
+	useEffect(() => {
 		const onBeforeUnload = (event: BeforeUnloadEvent) => {
+			let dirty = false;
+			for (const store of [macroStore, workflowStore]) {
+				store?.commit();
+				dirty ||= store?.snapshot().isDirty ?? false;
+			}
+			if (!dirty) return;
 			event.preventDefault();
 			event.returnValue = '';
 		};
 		window.addEventListener('beforeunload', onBeforeUnload);
 		return () => window.removeEventListener('beforeunload', onBeforeUnload);
-	}, [anyEditorDirty]);
+	}, [macroStore, workflowStore]);
 	const [diagnosticsAvailable, setDiagnosticsAvailable] = useState(false);
 	// Copying between servers needs every attached connection: Desktop only.
 	const importExportAvailable = desktop;
@@ -2712,35 +2727,34 @@ export function SettingsWindow({
 			<InPageWindow
 				kind={{ resizable: false, width: 420 }}
 				name="settings-leave"
-				title={macroEditor.isDirty ? 'Unsaved macros' : 'Unsaved workflows'}
-				onClose={() => void settleLeave('keep')}
+				title="Not saved"
+				onClose={() => settleLeave('keep')}
 			>
 				<div className="settings-leave-prompt" role="alertdialog" aria-labelledby="settings-leave-title">
 					<h2 id="settings-leave-title">
 						{macroEditor.isDirty && workflowEditor.isDirty
-							? 'Save changes to your macros and workflows?'
+							? 'Discard changes to your macros and workflows?'
 							: macroEditor.isDirty
-								? 'Save changes to your macros?'
-								: 'Save changes to your workflows?'}
+								? 'Discard changes to your macros?'
+								: 'Discard changes to your workflows?'}
 					</h2>
 					<p>
 						{[
-							macroEditor.isDirty ? macroEditor.saveState : undefined,
-							workflowEditor.isDirty ? workflowEditor.saveState : undefined,
+							...macroEditor.problems,
+							macroEditor.refusal,
+							...workflowEditor.problems,
+							workflowEditor.refusal,
+							'These changes could not be saved, and are lost if you leave now.',
 						]
 							.filter((text) => text !== undefined)
-							.join('. ')}
-						. Unsaved edits are lost if you leave now.
+							.join(' ')}
 					</p>
 					<DialogActions>
-						<Button kind="danger" onClick={() => void settleLeave('discard')}>
-							Discard
-						</Button>
-						<Button autoFocus onClick={() => void settleLeave('keep')}>
+						<Button autoFocus onClick={() => settleLeave('keep')}>
 							Keep editing
 						</Button>
-						<Button kind="primary" onClick={() => void settleLeave('save')}>
-							Save
+						<Button kind="danger-filled" onClick={() => settleLeave('discard')}>
+							Discard
 						</Button>
 					</DialogActions>
 				</div>
@@ -2754,6 +2768,12 @@ export function SettingsWindow({
 			: isLoading
 				? 'Loading…'
 				: 'Saved';
+
+	const libraryStatus = (editor: {
+		isReady: boolean;
+		loadError: Error | null;
+		statusText: string;
+	}) => (editor.isReady ? editor.statusText : editor.loadError === null ? 'Loading…' : '');
 
 	const openCategory = (categoryId: string) => {
 		setActiveCategoryId(categoryId as CategoryId);
@@ -2846,11 +2866,16 @@ export function SettingsWindow({
 				serverUnavailable === undefined && !awaitingServers ? categoryGroups : []
 			}
 			activeCategoryId={activeCategoryId}
-			// Macros and workflows are saved with their own Save, and say so beside it.
 			status={
-				activeCategoryId === 'macros' || activeCategoryId === 'workflows'
-					? ''
-					: statusText
+				normalizedQuery
+					? statusText
+					: activeCategoryId === 'macros'
+						? libraryStatus(macroEditor)
+						: activeCategoryId === 'workflows'
+							? workflowSettings.unavailable === undefined
+								? libraryStatus(workflowEditor)
+								: ''
+							: statusText
 			}
 			{...(saveError === null
 				? {}

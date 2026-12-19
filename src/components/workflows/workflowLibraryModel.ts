@@ -1,7 +1,7 @@
 /**
  * The workflow template library as Settings edits it, as pure functions. The
- * server owns templates (ADR-0097); this is only the pending change set and
- * the checks the editor shows before a save would be refused.
+ * server owns templates (ADR-0097); this is only the copy being edited and
+ * the checks that keep one the server would refuse from being sent.
  */
 
 import {
@@ -166,7 +166,7 @@ export function templateInput(template: DraftTemplate): WorkflowTemplateInput {
 	};
 }
 
-/** A template's comparable content, to tell whether it has unsaved changes. */
+/** A template's comparable content, to tell whether it needs a save. */
 export function templateFingerprint(template: DraftTemplate): string {
 	return JSON.stringify(templateInput(template));
 }
@@ -259,11 +259,17 @@ export function launchPreview(openingPrompt: string): string {
 	return typedWorkflowGoal(openingPrompt, WORKFLOW_LAUNCH_INSTRUCTION);
 }
 
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** Whether a save was refused because the templates changed on the server. */
+export function isStaleSave(error: unknown): boolean {
+	return (
+		workflowErrorDetails(error)?.reason === 'stale_revision' ||
+		workflowErrorCode(error) === 'conflict' ||
+		/stale/i.test(messageOf(error))
+	);
+}
+
 export function describeSaveError(error: unknown): string {
-	const code = workflowErrorCode(error);
-	const reason = workflowErrorDetails(error)?.reason;
-	const message = error instanceof Error ? error.message : String(error);
-	if (reason === 'stale_revision' || code === 'conflict' || /stale/i.test(message))
-		return 'These workflows changed on the server after you started editing. Discard your changes to load the current ones.';
-	return message;
+	return isStaleSave(error) ? 'These workflows keep changing on the server.' : messageOf(error);
 }

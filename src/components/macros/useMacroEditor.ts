@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { normalizeMacros } from '../../macroSettings'
 import { syncInputsWithSteps, unusedInputNames } from '../../macroScript'
-import { useMacroSettings, type MacroLibrary, type MacroSettingsClient } from '../../hooks/useMacroSettings'
+import type { MacroSettingsClient } from '../../hooks/useMacroSettings'
 import { moveMacroInLibrary, nextCategoryName, validCategoryName } from '../../shared/macroLibraryGroups'
 import type { MacroDefinition, MacroFieldDefinition, MacroFieldValue, MacroStep } from '../../types/macros'
-import { serializeMacroFieldOptions } from './MacroInputsTable'
-
-export type MacroDraft = { macros: MacroDefinition[]; categories: string[] }
+import type { LibraryContent, SaveWhen } from '../settings/libraryAutosave'
+import { isTypingInGroup, LIBRARY_STATUS_TEXT, useLibraryAutosave } from '../settings/useLibraryAutosave'
+import { createMacroLibrarySource } from './macroLibrarySource'
 
 function createEmptyMacro(nextIndex: number, category: string): MacroDefinition {
   return {
@@ -21,137 +20,42 @@ function createEmptyMacro(nextIndex: number, category: string): MacroDefinition 
   }
 }
 
-function draftFrom(library: Pick<MacroLibrary, 'macros' | 'categories'>): MacroDraft {
-  return { macros: normalizeMacros(library.macros), categories: [...library.categories] }
-}
-
-function parseSelectOptions(text: string, fieldLabel: string) {
-  const lines = text
-    .split('\n')
-    .map((line, index) => ({ index: index + 1, text: line.trim() }))
-    .filter((line) => line.text.length > 0)
-
-  if (lines.length === 0) {
-    throw new Error(`"${fieldLabel}" needs at least one choice.`)
-  }
-
-  const seenValues = new Set<string>()
-  return lines.map((line) => {
-    const parts = line.text.split('|')
-    if (parts.length > 2) {
-      throw new Error(`"${fieldLabel}" choice line ${line.index} has too many "|" separators.`)
-    }
-
-    const label = parts[0]?.trim() ?? ''
-    const value = parts.length === 2 ? parts[1]?.trim() ?? '' : label
-
-    if (!label || !value) {
-      throw new Error(`"${fieldLabel}" choice line ${line.index} must be "label|value" or a single label.`)
-    }
-
-    if (seenValues.has(value)) {
-      throw new Error(`"${fieldLabel}" has the choice value "${value}" more than once.`)
-    }
-
-    seenValues.add(value)
-    return { label, value }
-  })
-}
-
-/** Turn the editor's draft into what is stored: choices parsed, transient editor text dropped. */
-function prepareMacrosForSave(macros: MacroDefinition[]): MacroDefinition[] {
-  return macros.map((macro) => ({
-    ...macro,
-    fields: macro.fields.map((field) => {
-      const { optionsText, ...persistedField } = field
-      if (field.type !== 'select') return persistedField
-
-      const options = parseSelectOptions(optionsText ?? serializeMacroFieldOptions(field), `${macro.title}: ${field.label || field.name}`)
-      const defaultValue = String(field.defaultValue ?? '')
-      return {
-        ...persistedField,
-        defaultValue: options.some((option) => option.value === defaultValue) ? defaultValue : options[0]?.value ?? '',
-        options,
-      }
-    }),
-  }))
-}
-
-function describeSaveError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  if (/stale|conflict/i.test(message)) {
-    return 'These macros changed on the server after you started editing. Discard your changes to load the current ones.'
-  }
-  return message
-}
+type MacroContent = LibraryContent<MacroDefinition>
 
 /**
- * The macro library being edited, held as one pending change set.
+ * The macro library being edited. It saves as it changes (rule 33).
  *
  * It lives as long as the Settings surface that calls it, not as long as the
- * Macros category is in view, so moving to another category and back keeps
- * every unsaved edit.
+ * Macros category is in view, so what could not be saved is still there when
+ * the category is opened again.
  */
 export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active: boolean) {
-  const { library, isLoading, error: loadError } = useMacroSettings(macroSettingsClient)
-  /** The saved state the draft was made from; a save is conditional on its revision. */
-  const [base, setBase] = useState<MacroLibrary>(library)
-  const [draft, setDraft] = useState<MacroDraft>(() => draftFrom(library))
+  const source = useMemo(() => createMacroLibrarySource(macroSettingsClient), [macroSettingsClient])
+  const { store, snapshot, loadError } = useLibraryAutosave(source, true, active)
+  const draft = useMemo(
+    () => ({ macros: snapshot.draft.items, categories: snapshot.draft.categories }),
+    [snapshot.draft],
+  )
   const [selectedMacroId, setSelectedMacroId] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
-  const [isSaving, setIsSaving] = useState(false)
-  const [errorText, setErrorText] = useState<string | null>(null)
-  const [savedNotice, setSavedNotice] = useState(false)
   const [previewValues, setPreviewValues] = useState<Record<string, Record<string, MacroFieldValue>>>({})
   /** Inputs detection created and the user has not edited, by macro id. Never persisted. */
   const autoFieldIds = useRef(new Map<string, ReadonlySet<string>>())
   /** Set when a macro was just created, so its name is ready to be typed over. */
   const focusTitleFor = useRef<string | null>(null)
 
-  const savedDraft = useMemo(() => draftFrom(base), [base])
-  const savedById = useMemo(
-    () => new Map(savedDraft.macros.map((macro) => [macro.id, JSON.stringify(macro)])),
-    [savedDraft],
+  // Until the server's macros have arrived there is nothing to build on.
+  const isReady = snapshot.state !== undefined
+  const edit = useCallback(
+    (update: (current: MacroContent) => MacroContent, when: SaveWhen) => store?.edit(update, when),
+    [store],
   )
-  const unsavedMacroIds = useMemo(
-    () => new Set(draft.macros.filter((macro) => savedById.get(macro.id) !== JSON.stringify(macro)).map((macro) => macro.id)),
-    [draft.macros, savedById],
-  )
-  const removedCount = savedDraft.macros.filter((saved) => !draft.macros.some((macro) => macro.id === saved.id)).length
-  const unsavedCount = unsavedMacroIds.size + removedCount
-  const orderChanged = savedDraft.macros.map((macro) => macro.id).join('\n') !== draft.macros.map((macro) => macro.id).join('\n')
-  const categoriesChanged = JSON.stringify(savedDraft.categories) !== JSON.stringify(draft.categories)
-  const isDirty = unsavedCount > 0 || orderChanged || categoriesChanged
-  const isDirtyRef = useRef(isDirty)
-  isDirtyRef.current = isDirty
-  const draftRef = useRef(draft)
-  draftRef.current = draft
 
-  const adopt = useCallback((next: MacroLibrary) => {
-    autoFieldIds.current.clear()
-    setBase(next)
-    const nextDraft = draftFrom(next)
-    setDraft(nextDraft)
-    setSelectedMacroId((current) =>
-      current !== null && nextDraft.macros.some((macro) => macro.id === current) ? current : nextDraft.macros[0]?.id ?? null,
-    )
-  }, [])
-
-  /** The newest state known for this server: what it last sent, or what a save here returned. */
-  const latest = useRef({ client: macroSettingsClient, library })
-
-  // The server's state arrived or changed. Unsaved edits are kept: the next
-  // save is then refused as stale, and Discard picks up the server's state.
-  // Another server's macros never inherit these edits: Settings confirms
-  // before the selector moves, so a new client starts from its own state.
+  // Another server's library starts at its first macro.
   useEffect(() => {
-    const known = latest.current
-    const serverChanged = known.client !== macroSettingsClient
-    if (serverChanged || library.revision >= known.library.revision) {
-      latest.current = { client: macroSettingsClient, library }
-    }
-    if (serverChanged || !isDirtyRef.current) adopt(latest.current.library)
-  }, [library, macroSettingsClient, adopt])
+    autoFieldIds.current.clear()
+    setSelectedMacroId(isReady ? (store?.snapshot().draft.items[0]?.id ?? null) : null)
+  }, [store, isReady])
 
   const selectedMacro = useMemo(
     () => draft.macros.find((macro) => macro.id === selectedMacroId) ?? null,
@@ -162,25 +66,28 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     [selectedMacro],
   )
 
-  const updateMacro = useCallback((macroId: string, update: (macro: MacroDefinition) => MacroDefinition) => {
-    setSavedNotice(false)
-    setDraft((current) => ({ ...current, macros: current.macros.map((macro) => (macro.id === macroId ? update(macro) : macro)) }))
-  }, [])
+  const updateMacro = useCallback(
+    (macroId: string, update: (macro: MacroDefinition) => MacroDefinition, when: SaveWhen) =>
+      edit(
+        (current) => ({ ...current, items: current.items.map((macro) => (macro.id === macroId ? update(macro) : macro)) }),
+        when,
+      ),
+    [edit],
+  )
 
   const updateSteps = useCallback(
     (macroId: string, steps: MacroStep[]) => {
-      // Detection mints ids and records which inputs it created, so it runs
-      // once here, outside the state updater, which React may call twice.
-      const macro = draftRef.current.macros.find((candidate) => candidate.id === macroId)
+      const macro = store?.snapshot().draft.items.find((candidate) => candidate.id === macroId)
       if (macro === undefined) return
       const synced = syncInputsWithSteps(macro.fields, autoFieldIds.current.get(macroId) ?? new Set(), steps)
       autoFieldIds.current.set(macroId, synced.autoFieldIds)
-      updateMacro(macroId, (current) => ({ ...current, steps, fields: synced.fields }))
+      // Typed script saves when it is left: a half-typed one must not run.
+      updateMacro(macroId, (current) => ({ ...current, steps, fields: synced.fields }), isTypingInGroup() ? 'leave' : 'now')
     },
-    [updateMacro],
+    [store, updateMacro],
   )
 
-  const updateField = (fieldId: string, update: (field: MacroFieldDefinition) => MacroFieldDefinition) => {
+  const updateField = (fieldId: string, update: (field: MacroFieldDefinition) => MacroFieldDefinition, when: SaveWhen) => {
     if (selectedMacro === null) return
     // An input the user has touched is theirs: detection no longer removes it.
     const auto = new Set(autoFieldIds.current.get(selectedMacro.id) ?? [])
@@ -189,18 +96,13 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     updateMacro(selectedMacro.id, (macro) => ({
       ...macro,
       fields: macro.fields.map((field) => (field.id === fieldId ? update(field) : field)),
-    }))
+    }), when)
   }
-
-  // Until the server's macros have arrived there is nothing to build on: a
-  // macro created now would be saved over a library that was never read.
-  const isReady = !isLoading && loadError === null
 
   const addMacro = (category: string) => {
     if (!isReady) return
     const macro = createEmptyMacro(draft.macros.length + 1, draft.categories.includes(category) ? category : '')
-    setSavedNotice(false)
-    setDraft((current) => ({ ...current, macros: [...current.macros, macro] }))
+    edit((current) => ({ ...current, items: [...current.items, macro] }), 'now')
     setFilter('')
     focusTitleFor.current = macro.id
     setSelectedMacroId(macro.id)
@@ -220,12 +122,11 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
         options: field.options.map((option) => ({ ...option })),
       })),
     }
-    setSavedNotice(false)
-    setDraft((current) => {
-      const macros = [...current.macros]
-      macros.splice(macros.findIndex((macro) => macro.id === selectedMacro.id) + 1, 0, duplicated)
-      return { ...current, macros }
-    })
+    edit((current) => {
+      const items = [...current.items]
+      items.splice(items.findIndex((macro) => macro.id === selectedMacro.id) + 1, 0, duplicated)
+      return { ...current, items }
+    }, 'now')
     setSelectedMacroId(duplicated.id)
   }
 
@@ -233,15 +134,11 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     if (selectedMacro === null) return
     const index = draft.macros.findIndex((macro) => macro.id === selectedMacro.id)
     const remaining = draft.macros.filter((macro) => macro.id !== selectedMacro.id)
-    setSavedNotice(false)
-    setDraft((current) => ({ ...current, macros: current.macros.filter((macro) => macro.id !== selectedMacro.id) }))
+    edit((current) => ({ ...current, items: current.items.filter((macro) => macro.id !== selectedMacro.id) }), 'now')
     setSelectedMacroId((remaining[index] ?? remaining[index - 1])?.id ?? null)
   }
 
-  const setCategories = (update: (draft: MacroDraft) => MacroDraft) => {
-    setSavedNotice(false)
-    setDraft(update)
-  }
+  const setCategories = (update: (current: MacroContent) => MacroContent) => edit(update, 'now')
 
   const createCategory = (): string => {
     const name = nextCategoryName(draft.categories)
@@ -255,7 +152,7 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     if (name === category) return true
     setCategories((current) => ({
       categories: current.categories.map((existing) => (existing === category ? name : existing)),
-      macros: current.macros.map((macro) => (macro.category === category ? { ...macro, category: name } : macro)),
+      items: current.items.map((macro) => (macro.category === category ? { ...macro, category: name } : macro)),
     }))
     return true
   }
@@ -263,7 +160,7 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
   const removeCategory = (category: string) => {
     setCategories((current) => ({
       categories: current.categories.filter((existing) => existing !== category),
-      macros: current.macros.map((macro) => (macro.category === category ? { ...macro, category: '' } : macro)),
+      items: current.items.map((macro) => (macro.category === category ? { ...macro, category: '' } : macro)),
     }))
   }
 
@@ -277,103 +174,38 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     if (name === null) return
     setCategories((current) => ({
       categories: existing === undefined ? [...current.categories, name] : current.categories,
-      macros: current.macros.map((macro) => (macro.id === selectedMacro.id ? { ...macro, category: name } : macro)),
+      items: current.items.map((macro) => (macro.id === selectedMacro.id ? { ...macro, category: name } : macro)),
     }))
   }
 
   const moveMacro = (macroId: string, target: Parameters<typeof moveMacroInLibrary>[2]) =>
-    setCategories((current) => ({ ...current, macros: moveMacroInLibrary(current.macros, macroId, target, current.categories) }))
+    setCategories((current) => ({ ...current, items: moveMacroInLibrary(current.items, macroId, target, current.categories) }))
 
   const reorderMacros = (orderedIds: readonly string[]) => {
     const byId = new Map(draft.macros.map((macro) => [macro.id, macro]))
     const reordered = orderedIds.map((id) => byId.get(id)).filter((macro): macro is MacroDefinition => macro !== undefined)
-    if (reordered.length === draft.macros.length) setCategories((current) => ({ ...current, macros: reordered }))
+    if (reordered.length === draft.macros.length) setCategories((current) => ({ ...current, items: reordered }))
   }
 
   const reorderCategories = (categories: readonly string[]) =>
     setCategories((current) => ({ ...current, categories: [...categories] }))
 
-  /** Resolves true when the pending change set was stored, or there was none. */
-  const save = useCallback(async (): Promise<boolean> => {
-    if (!isDirtyRef.current) return true
-    if (isSaving || !isReady) return false
-    setIsSaving(true)
-    setErrorText(null)
-    try {
-      const macros = normalizeMacros(prepareMacrosForSave(draft.macros))
-      const saved = await macroSettingsClient.saveMacroLibrary({ macros, categories: draft.categories }, base.revision)
-      latest.current = { client: macroSettingsClient, library: saved }
-      adopt(saved)
-      setSavedNotice(true)
-      return true
-    } catch (error) {
-      setErrorText(describeSaveError(error))
-      return false
-    } finally {
-      setIsSaving(false)
-    }
-  }, [adopt, base.revision, draft, isReady, isSaving, macroSettingsClient])
-
-  const discard = useCallback(() => {
-    setErrorText(null)
-    setSavedNotice(false)
-    // The newest known state may be ahead of the one these edits started from.
-    adopt(latest.current.library)
-  }, [adopt])
-
-  const reset = async () => {
-    setIsSaving(true)
-    setErrorText(null)
-    try {
-      const restored = await macroSettingsClient.resetMacros()
-      latest.current = { client: macroSettingsClient, library: restored }
-      adopt(restored)
-    } catch (error) {
-      setErrorText(describeSaveError(error))
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  useEffect(() => {
-    if (!active) return undefined
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
-        event.preventDefault()
-        void save()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [active, save])
-
-  const saveState = isSaving
-    ? 'Saving…'
-    : unsavedCount > 0
-      ? `Unsaved changes in ${unsavedCount} ${unsavedCount === 1 ? 'macro' : 'macros'}`
-      : orderChanged
-        ? 'Unsaved change to macro order'
-        : categoriesChanged
-          ? 'Unsaved category changes'
-          : savedNotice
-            ? 'Saved'
-            : 'All changes saved'
+  const reset = () => store?.replace(() => macroSettingsClient.resetMacros())
 
   return {
-    base,
+    supportsCategories: snapshot.state?.supportsCategories ?? false,
     draft,
     loadError,
     isReady,
-    isSaving,
-    isDirty,
-    errorText,
-    saveState,
-    unsavedMacroIds,
+    isDirty: snapshot.isDirty,
+    /** What the page header says about saving. */
+    statusText: LIBRARY_STATUS_TEXT[snapshot.status],
+    problems: snapshot.problems,
+    refusal: snapshot.refusal,
+    unsavedMacroIds: snapshot.unsavedIds,
     filter,
     setFilter,
     selectedMacro,
-    /** Whether the saved library has this macro; one that is not goes away on Discard. */
-    isSaved: (id: string) => savedDraft.macros.some((macro) => macro.id === id),
     selectedMacroId,
     selectMacro: setSelectedMacroId,
     unusedNames,
@@ -393,8 +225,8 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active:
     moveMacro,
     reorderMacros,
     reorderCategories,
-    save,
-    discard,
+    /** The store itself, for leaving: it answers for now, not for the last render. */
+    store,
     reset,
   }
 }
