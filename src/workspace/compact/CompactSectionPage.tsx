@@ -132,6 +132,17 @@ export function CompactSectionPage<K extends string>({
 		setSheetOpenRef.current(false);
 	}, [drawerEpoch]);
 
+	// A page that stops offering its sheet or its search, such as a list that
+	// emptied, does not bring either back open when it offers it again.
+	const offersSheet = sheet !== undefined;
+	const offersSearch = search !== undefined;
+	useEffect(() => {
+		if (!offersSheet) setOwnSheetOpen(false);
+	}, [offersSheet]);
+	useEffect(() => {
+		if (!offersSearch) setIsSearchOpen(false);
+	}, [offersSearch]);
+
 	const focusSearchRequested = useRef(false);
 	useEffect(() => {
 		if (!isSearching || !focusSearchRequested.current) return;

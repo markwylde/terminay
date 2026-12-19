@@ -191,6 +191,7 @@ export function WorkflowsCompactPage(props: {
 	readonly onDetail: (key: string | undefined) => void;
 	readonly now: number;
 	readonly onOpen: (row: WorkflowsHomeRow) => void;
+	readonly onOpenSettings: () => void;
 }): ReactElement {
 	const { rows, view, onChange, tab, now } = props;
 	const scrollTop = useRef(0);
@@ -325,7 +326,13 @@ export function WorkflowsCompactPage(props: {
 		body = <CompactEmpty title="Loading workflows…" />;
 	} else if (rows.length === 0) {
 		body = (
-			<CompactEmpty title="No workflows yet">
+			<CompactEmpty
+				title="No workflows yet"
+				action={{
+					label: 'Open Settings › Workflows',
+					onActivate: props.onOpenSettings,
+				}}
+			>
 				Launch one from a terminal’s Command bar.
 			</CompactEmpty>
 		);

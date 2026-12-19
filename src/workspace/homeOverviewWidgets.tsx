@@ -116,6 +116,8 @@ export type HomeWidgetActions = Readonly<{
 	onDismissNotification: (item: TerminalActivityOverviewItem) => void;
 	onDismissAllNotifications: () => void;
 	onOpenRecording: (recordingId: string) => void;
+	/** Opens Settings at a category, such as `workflows`. */
+	onOpenSettings: (categoryId: string) => void;
 	quickActions: HomeQuickActions;
 }>;
 
@@ -506,7 +508,16 @@ export function AgentsWidget({ overview, actions }: HomeWidgetProps) {
 export function WorkflowsWidget({ overview, actions, now }: HomeWidgetProps) {
 	const items = overview.workflows.items;
 	if (items.length === 0)
-		return <EmptyState text="No terminal has a workflow." />;
+		return (
+			<EmptyState
+				text="No terminal has a workflow."
+				action={{
+					label: 'Open Settings › Workflows',
+					onPress: () => actions.onOpenSettings('workflows'),
+					kind: 'outlined',
+				}}
+			/>
+		);
 	return (
 		<ul className="home-widget__list">
 			{items.map((workflow) => {
@@ -734,7 +745,17 @@ export function AutomationsWidget({ overview, actions, now }: HomeWidgetProps) {
 
 export function RunHistoryWidget({ overview, actions, now }: HomeWidgetProps) {
 	const { history, recentRuns } = overview.automations;
-	if (history.runs.length === 0) return <EmptyState text="No runs yet." />;
+	if (history.runs.length === 0)
+		return (
+			<EmptyState
+				text="No runs yet."
+				action={{
+					label: 'Open automations',
+					onPress: () => actions.onOpenAutomations({ kind: 'list' }),
+					kind: 'outlined',
+				}}
+			/>
+		);
 	const open = (run: (typeof recentRuns)[number]) =>
 		actions.onOpenAutomations({
 			kind: 'run',

@@ -881,6 +881,7 @@ export function RecordingsTimeline({
   server,
   isVisible,
   onOpen,
+  onOpenSettings,
   undoScope,
 }: {
   /** Names this timeline as the place deletions of its recordings offer Undo. */
@@ -891,6 +892,8 @@ export function RecordingsTimeline({
   /** The timeline is read again each time it comes back on screen. */
   readonly isVisible: boolean
   readonly onOpen: (recording: Readonly<{ recordingId: string; title: string }>) => void
+  /** Open Settings at Recording, offered while there are no recordings. */
+  readonly onOpenSettings: () => void
 }) {
   const library = useRecordingsLibrary(client, undoScope)
   const { loadRecordings, recordings } = library
@@ -931,6 +934,7 @@ export function RecordingsTimeline({
           void loadRecordings()
         }}
         onDelete={(recordingId) => void library.deleteRecording(recordingId)}
+        onOpenSettings={onOpenSettings}
         updatedLabel={updatedLabel}
         onSelect={(recordingId) => {
           const recording = recordings.find((candidate) => candidate.recordingId === recordingId)
