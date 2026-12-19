@@ -62,9 +62,9 @@ const library = await bundle('src/components/workflows/workflowLibraryModel.ts',
 const category = await bundle(
 	undefined,
 	'category.cjs',
-	"export * from './src/components/settings/WorkflowsCategory.tsx'; export { DesignRoot } from '@terminay/design-system';",
+	"export * from './src/components/settings/WorkflowsCategory.tsx'; export { ConfirmProvider, DesignRoot } from '@terminay/design-system';",
 );
-const inRoot = (element) => React.createElement(category.DesignRoot, null, element);
+const inRoot = (element) => React.createElement(category.DesignRoot, null, React.createElement(category.ConfirmProvider, null, element));
 const settingsClient = await bundle('src/components/workflows/useWorkflowSettingsClient.ts', 'settings-client.cjs');
 const groups = await bundle('src/shared/macroLibraryGroups.ts', 'groups.cjs');
 const commandBar = await bundle('src/workspace/CommandBar.tsx', 'command-bar.cjs');

@@ -94,7 +94,8 @@ test('This device Updates says what its channel reaches; Local follows it', asyn
 	await expect(settings.locator('.settings-updates-reach')).toBeVisible();
 });
 
-test('leaving a server with pending macro edits asks first', async ({
+// @covers settings-shortcuts-and-desktop-integration: Leaving a server or closing Settings saves first
+test('leaving a server saves what is waiting, and asks only about what cannot be saved', async ({
 	appHarness,
 	mainWindow,
 }) => {
@@ -102,14 +103,31 @@ test('leaving a server with pending macro edits asks first', async ({
 	const settings = await appHarness.openMacrosSettings(mainWindow);
 	await settings.getByRole('button', { name: 'New macro', exact: true }).click();
 	await settings.getByLabel('Macro name').fill('Pending Place Macro');
-	await expect(settings.locator('.macro-save-state').first()).toContainText('Unsaved changes');
+	await settings.getByLabel('Text to type').first().fill('typed and left');
 
+	// The script had not been left: it is stored, without a question.
 	await deviceTile(settings).click();
+	await expect(deviceTile(settings)).toHaveAttribute('aria-pressed', 'true');
 	const prompt = settings.getByRole('alertdialog');
-	await expect(prompt).toContainText('Save changes to your macros?');
+	await expect(prompt).toHaveCount(0);
+	await serverTile(settings, 'Local').click();
+	await navItem(settings, 'Macros').click();
+	await settings.locator('.macro-nav-item', { hasText: 'Pending Place Macro' }).getByRole('button').click();
+	await expect(settings.getByLabel('Text to type').first()).toHaveValue('typed and left');
+
+	await settings.getByLabel('Macro name').fill('');
+	await deviceTile(settings).click();
+	await expect(prompt).toContainText('Discard changes to your macros?');
+	await expect(prompt).toContainText('A macro needs a name.');
+	await expect(prompt.getByRole('button')).toHaveText(['Keep editing', 'Discard']);
 	await prompt.getByRole('button', { name: 'Keep editing' }).click();
 	await expect(serverTile(settings, 'Local')).toHaveAttribute('aria-pressed', 'true');
 	await expect(navItem(settings, 'Macros')).toHaveAttribute('aria-current', 'true');
+	await expect(settings.getByLabel('Macro name')).toHaveValue('');
+
+	await deviceTile(settings).click();
+	await prompt.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(deviceTile(settings)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a narrow Settings window shows the rail as a row above the categories', async ({

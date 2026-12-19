@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, launchDesktopApp, test } from './fixtures';
+import { settingsSaveNow } from './support/settings';
 import { prepareWindow, sendAppCommand } from './support/app';
 import { waitUntilBusy } from './support/busy-terminals';
 import { submitTerminalCommand } from './support/terminal';
@@ -174,8 +175,7 @@ async function createTemplate(settings: Page): Promise<void> {
 	await expect(settings.getByLabel('Step 3 title')).toHaveValue('Verify');
 	// The preview is the one line that is typed.
 	await expect(settings.locator('.workflow-launch-preview')).toContainText('/goal Ship the e2e workflow. Typed, not pasted. Work through');
-	await settings.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(settings.locator('.macro-save-state')).toHaveText('Saved');
+	await settingsSaveNow(settings);
 }
 
 function holderPids(userDataDir: string): number[] {

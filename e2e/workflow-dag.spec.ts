@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { settingsSaveStatus } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { submitTerminalCommand } from './support/terminal';
 import { settledTerminalSessionId } from './support/terminal-session';
@@ -503,8 +504,8 @@ test('the outline editor builds two tracks, which launch as a bracket, and moves
 		await expect(settings.getByLabel('Step 1 title')).toBeFocused();
 		await expect(settings.locator('[data-step-key] .workflow-outline-excerpt').first()).toHaveText('Propose the change.');
 		await settings.locator('.workflow-steps-editor').screenshot({ path: testInfo.outputPath('dag-outline-editor.png') });
-		await settings.getByRole('button', { name: 'Save', exact: true }).click();
-		await expect(settings.locator('.macro-save-state')).toHaveText('Saved');
+		// The prompt was stored as it closed.
+		await expect(settingsSaveStatus(settings)).toHaveText('Saved');
 		// Reopened from the server, it is drawn the same.
 		await expect(settings.locator('.workflow-outline-track')).toHaveCount(2);
 		await settings.close();
