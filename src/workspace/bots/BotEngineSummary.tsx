@@ -19,12 +19,13 @@ import {
 } from '@terminay/design-system';
 import { useEffect, useRef, useState } from 'react';
 import { BuildBanner } from './BotBuildProgress';
-import { engineProblem } from './botsModel';
 import {
-	type BotEngineView,
-	ENGINE_REASON_TEXT,
-	useBotEngine,
-} from './useBotEngine';
+	engineChoiceNeeded,
+	engineProblem,
+	engineReasonText,
+	engineStatus,
+} from './botsModel';
+import { type BotEngineView, useBotEngine } from './useBotEngine';
 import type { ServerBots } from './useServerBots';
 import './bots.css';
 import './botPanels.css';
@@ -109,7 +110,15 @@ export function EngineSummary({
 		}
 		if (answer.kind === 'used') closeNaming();
 	};
-	const name = status?.engine ? ENGINE_NAMES[status.engine] : '—';
+	const chosen = status?.engine ?? status?.pinned?.kind;
+	const name =
+		status === undefined
+			? '—'
+			: chosen
+				? ENGINE_NAMES[chosen]
+				: status.reason === 'not-installed'
+					? 'None found'
+					: 'None in use';
 	const title = `Container engine${label === undefined ? '' : ` · ${label}`}`;
 	const candidates =
 		status?.candidates.filter(
@@ -129,10 +138,10 @@ export function EngineSummary({
 					status === undefined ? undefined : status.available ? (
 						'Available'
 					) : (
-						<Status status="offline" detail="unavailable" />
+						<Status {...engineStatus(status)} />
 					)
 				}
-				value={status !== undefined && !status.engine ? 'None found' : name}
+				value={name}
 			/>
 			{!compact && socket !== null ? (
 				<CardPart
@@ -167,13 +176,14 @@ export function EngineSummary({
 					}
 				/>
 			) : null}
-			{status?.reason ? (
+			{status !== undefined && !status.available ? (
 				<CardPart
 					className="bots-engine__note"
-					data={{ 'data-terminay-bots-engine-reason': status.reason }}
+					data={{
+						'data-terminay-bots-engine-reason': status.reason ?? 'unknown',
+					}}
 				>
-					{ENGINE_REASON_TEXT[status.reason]}
-					{!compact && status.detail ? ` ${status.detail}` : ''}
+					{engineReasonText(status)}
 				</CardPart>
 			) : null}
 			{status?.available && status.image.error ? (
@@ -357,10 +367,11 @@ export function EngineBanner({
 			detail: engine.error,
 		},
 		unavailable: {
-			title: 'The container engine is unavailable',
-			detail: status?.reason
-				? ENGINE_REASON_TEXT[status.reason]
-				: 'Bots cannot start until it is available.',
+			title:
+				status && engineChoiceNeeded(status)
+					? 'No container engine is chosen'
+					: 'The container engine is unavailable',
+			detail: status && engineReasonText(status),
 		},
 		missing: {
 			title: 'The bot image is not built',

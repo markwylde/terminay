@@ -16,23 +16,6 @@ import { refusalText, type ServerBots } from './useServerBots';
 export type { BotBuildProgress, BotEngineReason, BotEngineStatus };
 export type BotEngineCandidate = BotEngineStatus['candidates'][number];
 
-/** What each refusal means, in the user's words. */
-export const ENGINE_REASON_TEXT: Readonly<Record<BotEngineReason, string>> = {
-	'not-installed':
-		'No container engine was found. Install Docker or Podman, then check again.',
-	'not-running':
-		'The container engine is installed but not running. Start it, then check again.',
-	'permission-denied':
-		'Terminay is not allowed to use the container engine. Give this account access to it, then check again.',
-	'remote-engine':
-		'The engine is on another machine. Bots need an engine on this machine.',
-	'unsupported-engine-mode':
-		'This engine mode is not supported. Rootless Docker is not supported: use rootful Docker or Podman.',
-	'unsupported-platform': 'Bots are not supported on this platform.',
-	'engine-changed':
-		'The engine connection changed or its identity marker is missing. Choose Use this engine and confirm to recover.',
-};
-
 export type BotEngineView = Readonly<{
 	serverId: string | undefined;
 	status: BotEngineStatus | undefined;

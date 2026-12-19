@@ -10,6 +10,7 @@ import { formatAgo, type StatusName } from '@terminay/design-system';
 import type {
 	BotAgent,
 	BotAvatarStyle,
+	BotEngineReason,
 	BotEngineStatus,
 	BotEnvironmentOverview,
 	BotEnvironmentState,
@@ -903,6 +904,93 @@ export function engineProblem({
 	if (status.image.state === 'missing') return 'missing';
 	if (status.image.state === 'failed' && !status.build) return 'failed';
 	return undefined;
+}
+
+type UnavailableEngine = Pick<
+	BotEngineStatus,
+	'engine' | 'reason' | 'pinned' | 'candidates'
+>;
+
+/** What is really wrong, where the server's reason alone does not say. */
+type EngineCondition = BotEngineReason | 'choose' | 'unusable' | 'unknown';
+
+function engineCondition({
+	engine,
+	reason,
+	pinned,
+	candidates,
+}: UnavailableEngine): EngineCondition {
+	if (reason === null) return 'unknown';
+	// Stopping an engine can remove its socket, which the server reports as
+	// nothing installed. The user chose this engine, so it is stopped.
+	if (reason === 'not-installed' && (engine ?? pinned) !== null)
+		return 'not-running';
+	// The server also says `not-running` when engines are up and none is in use.
+	if (reason === 'not-running' && pinned === null) {
+		const running = candidates.filter(
+			(c) => c.available && c.address !== null,
+		).length;
+		if (running > 1) return 'choose';
+		if (running === 1) return 'unusable';
+	}
+	return reason;
+}
+
+/** What each condition means and what to do about it, in the user's words. */
+const ENGINE_TEXT: Readonly<Record<EngineCondition, string>> = {
+	'not-installed':
+		'No container engine was found. Install Docker or Podman, then check again.',
+	'not-running':
+		'The container engine is installed but not running. Start it, then check again.',
+	'permission-denied':
+		'Terminay is not allowed to use the container engine. Give this account access to it, then check again.',
+	'remote-engine':
+		'The server’s Docker or Podman settings name an engine on another machine. Change them to a local socket, then check again.',
+	'unsupported-engine-mode':
+		'Bots cannot use this engine’s mode, such as rootless Docker. Use rootful Docker or Podman, then check again.',
+	'unsupported-platform': 'Bots are not supported on this platform.',
+	'engine-changed':
+		'The engine connection changed or its identity marker is missing. Choose Use this engine and confirm to recover.',
+	choose:
+		'More than one container engine is running. Choose the one bots should use.',
+	unusable:
+		'The container engine is running but bots could not use it. Look for a problem with it on the server, then check again.',
+	unknown: 'The container engine cannot be used. Check again.',
+};
+
+const ENGINE_STATUS: Readonly<
+	Record<EngineCondition, Readonly<{ status: StatusName; detail?: string }>>
+> = {
+	'not-installed': { status: 'needs-you', detail: 'install an engine' },
+	'not-running': { status: 'stopped' },
+	'permission-denied': { status: 'needs-you', detail: 'allow access' },
+	'remote-engine': { status: 'needs-you', detail: 'use a local engine' },
+	'unsupported-engine-mode': {
+		status: 'needs-you',
+		detail: 'use a supported engine',
+	},
+	'unsupported-platform': { status: 'failed', detail: 'unsupported platform' },
+	'engine-changed': { status: 'needs-you', detail: 'confirm the engine' },
+	choose: { status: 'needs-you', detail: 'choose an engine' },
+	unusable: { status: 'failed' },
+	unknown: { status: 'failed' },
+};
+
+/** Whether several engines are up and the user has chosen none. */
+export function engineChoiceNeeded(status: UnavailableEngine): boolean {
+	return engineCondition(status) === 'choose';
+}
+
+/** Why an unavailable engine cannot be used, and what to do: the whole message. */
+export function engineReasonText(status: UnavailableEngine): string {
+	return ENGINE_TEXT[engineCondition(status)];
+}
+
+/** The status word, and what is needed, for an unavailable engine. */
+export function engineStatus(
+	status: UnavailableEngine,
+): Readonly<{ status: StatusName; detail?: string }> {
+	return ENGINE_STATUS[engineCondition(status)];
 }
 
 /** What an environment that needs the user says, and the actions it offers. */
