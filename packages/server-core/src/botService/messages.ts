@@ -25,6 +25,7 @@ import {
 	type BotMessageSummary,
 	BOT_MESSAGE_SEARCH_SNIPPET_CHARS,
 	BOT_MESSAGE_WIDGET_BYTES,
+	messageWords,
 	type BotRuntimeEvent,
 	type BotRuntimeEventPage,
 	type BotThreadSummary,
@@ -602,7 +603,7 @@ export class BotMessageStore extends EventEmitter {
 			);
 		const latest = posts[0];
 		if (latest === undefined) return undefined;
-		const words = latest.text.replace(/\s+/gu, ' ').trim();
+		const words = messageWords(latest.text).replace(/\s+/gu, ' ').trim();
 		return {
 			count: posts.length,
 			body:
@@ -1157,7 +1158,9 @@ export class BotMessageStore extends EventEmitter {
 				...(row.threadId ? { threadId: row.threadId } : {}),
 				name: b.name,
 				excerpt: row.text.trim()
-					? botBookmarkExcerpt(row.text)
+					? botBookmarkExcerpt(
+							row.author === 'bot' ? messageWords(row.text) : row.text,
+						)
 					: row.attachments.length
 						? attachmentOnlyExcerpt(row.attachments)
 						: '',
@@ -1384,7 +1387,7 @@ export class BotMessageStore extends EventEmitter {
 			const item = {
 				...message,
 				excerpt: utf8(
-					body,
+					row.author === 'bot' ? messageWords(body) : body,
 					row.author === 'user' ? excerpts.user : excerpts.bot,
 				),
 				textBytes: Buffer.byteLength(body),

@@ -16,7 +16,7 @@ import type {
 	BotSiblingContainer,
 } from '@terminay/protocol';
 import { botAttachmentType } from '@terminay/protocol';
-import { Profiler, useState } from 'react';
+import { Profiler, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotEngineSettings } from '../src/workspace/bots/BotEngineSummary';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
@@ -33,6 +33,12 @@ import type {
 	ServerBots,
 } from '../src/workspace/bots/useServerBots';
 
+import {
+	type ServerWorkflows,
+	WorkflowsContext,
+} from '../src/workspace/workflows/useServerWorkflows';
+import type { SessionWorkflow } from '@terminay/client-core';
+
 type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
@@ -42,6 +48,10 @@ type Scenario = {
 	storage?: Record<string, string>;
 	/** The fake server keeps bookmarks, starting with these. */
 	bookmarks?: Record<string, unknown>[];
+	/** The fake server keeps workflows, starting with these. */
+	workflows?: SessionWorkflow[];
+	/** Workflows it keeps but no longer lists, as old ones are. */
+	unlistedWorkflows?: SessionWorkflow[];
 	platform?: 'mac' | 'linux';
 	engine?: Record<string, unknown>;
 	/** Refuses Delete image with this message. */
@@ -123,6 +133,8 @@ declare global {
 		__harness: {
 			setSessions: (botId: string, sessions: BotSessionRecord[]) => void;
 			setTranscript: (sessionId: string, updates: unknown[]) => void;
+			/** The workflows change, as an agent's report would change them. */
+			setWorkflows: (next: SessionWorkflow[]) => void;
 			setVisible: (visible: boolean) => void;
 			switchServer: (serverId: string) => void;
 			/** The same server over a new connection: new client identities. */
@@ -1121,7 +1133,34 @@ function makeServer(
 	};
 }
 
+let workflowsNow: SessionWorkflow[] = [...(scenario.workflows ?? [])];
+const isUnfinished = (view: SessionWorkflow) =>
+	view.state === 'attached' && view.unfinished;
+const workflowClient = {
+	get: record('workflows.get', (id) =>
+		[...workflowsNow, ...(scenario.unlistedWorkflows ?? [])].find(
+			(view) => view.id === id,
+		),
+	),
+	ownedByBot: record('workflows.owned', (botId) => {
+		const own = workflowsNow
+			.filter((view) => view.owner.kind === 'bot' && view.owner.botId === botId)
+			.reverse();
+		return {
+			workflows: [
+				...own.filter(isUnfinished),
+				...own.filter((view) => !isUnfinished(view)),
+			],
+			unfinished: own.filter(isUnfinished).length,
+		};
+	}),
+	removeById: record('workflows.remove', (id) =>
+		window.__harness.setWorkflows(workflowsNow.filter((view) => view.id !== id)),
+	),
+};
+
 function Harness() {
+	const [workflows, setWorkflows] = useState(workflowsNow);
 	const [sessions, setSessions] = useState(sessionsNow);
 	const [revision, setRevision] = useState(1);
 	const [visible, setVisible] = useState(true);
@@ -1137,6 +1176,10 @@ function Harness() {
 		},
 		setTranscript: (id, updates) => {
 			transcripts.set(id, updates);
+		},
+		setWorkflows: (next) => {
+			workflowsNow = next;
+			setWorkflows(next);
 		},
 		setVisible,
 		switchServer: (id) => setConnection(serverConnection(id, true)),
@@ -1169,7 +1212,26 @@ function Harness() {
 		isVisible: visible,
 		compact: false,
 	};
+	const serverWorkflows = useMemo(
+		() =>
+			new Map(
+				scenario.workflows === undefined
+					? []
+					: [
+							[
+								'local',
+								{
+									serverId: 'local',
+									all: workflows,
+									client: workflowClient,
+								} as unknown as ServerWorkflows,
+							],
+						],
+			),
+		[workflows],
+	);
 	return (
+		<WorkflowsContext.Provider value={serverWorkflows}>
 		<div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
 			{scenario.view === 'dashboard' ? (
 				<BotsSection
@@ -1200,6 +1262,7 @@ function Harness() {
 				/>
 			)}
 		</div>
+		</WorkflowsContext.Provider>
 	);
 }
 

@@ -13,6 +13,7 @@ export const WORKFLOW_OPERATIONS = Object.freeze({
   templatesReplace: "workflows.templates.replace",
   list: "workflows.list",
   get: "workflows.get",
+  owned: "workflows.owned",
   launch: "workflow.launch",
   resume: "workflow.resume",
   updateStep: "workflow.update-step",
@@ -90,20 +91,47 @@ export interface Workflow {
   readonly openingPrompt: string;
   readonly templateId: string | null;
   readonly createdAt: number;
+  /** The pull request its agent named; empty for none. */
+  readonly pullRequestUrl: string;
   readonly steps: readonly WorkflowStep[];
 }
 
+/** Whose a workflow is (ADR-0221). */
+export type WorkflowOwner =
+  | { readonly kind: "terminal"; readonly sessionId: string }
+  | { readonly kind: "bot"; readonly botId: string };
+
+interface OwnedWorkflow {
+  /** The workflow's id, or an unreadable record's. */
+  readonly id: string;
+  /** The owning terminal session; empty for a bot's workflow. */
+  readonly sessionId: string;
+  readonly owner: WorkflowOwner;
+  /** The project its terminal is in, or was last in; empty when unknown. */
+  readonly projectId: string;
+  /** When its terminal session ended, or null while open. */
+  readonly endedAt: number | null;
+}
+
+/** A workflow of any owner, as a server publishes it. */
 export type SessionWorkflow =
-  | {
-      readonly sessionId: string;
+  | (OwnedWorkflow & {
       readonly state: "attached";
       readonly workflow: Workflow;
       readonly resumeStepId: string | null;
       /** Steps not started or failed whose dependencies are all settled. */
       readonly readyStepIds: readonly string[];
       readonly unfinished: boolean;
-    }
-  | { readonly sessionId: string; readonly state: "unrestorable" };
+    })
+  | (OwnedWorkflow & { readonly state: "unrestorable" });
+
+/** A page of one bot's workflows, unfinished first. */
+export interface OwnedWorkflowPage {
+  readonly workflows: readonly SessionWorkflow[];
+  readonly unfinished: number;
+  /** Where the next page starts, when there is one. */
+  readonly next?: number;
+}
 
 /** The exact terminal a workflow command names. */
 export interface WorkflowTarget {
@@ -156,13 +184,6 @@ export function isDefaultAfter(
   if (after === undefined) return true;
   if (index === 0) return after.length === 0;
   return after.length === 1 && after[0] === steps[index - 1]?.id;
-}
-
-/** The current workflow id a `workflow_exists` refusal names, or undefined for any other error. */
-export function existingWorkflowOf(error: unknown): { readonly workflowId: string | null } | undefined {
-  const details = workflowErrorDetails(error);
-  if (details === undefined || details.reason !== "workflow_exists") return undefined;
-  return { workflowId: typeof details.workflowId === "string" ? details.workflowId : null };
 }
 
 /** The `details` of a server refusal, looking through the wrappers a facade adds. */
@@ -234,14 +255,37 @@ export class WorkflowClient {
     );
   }
 
-  /** The workflows of every terminal this client can see. */
+  /**
+   * The open workflows of every terminal this client can see, and the recent
+   * ones of bots and closed terminals. An older server has one per terminal.
+   */
   async list(options: QueryOptions = {}): Promise<readonly SessionWorkflow[]> {
-    const result = await this.transport.query<JsonValue>(WORKFLOW_OPERATIONS.list, {}, options);
-    if (!isRecord(result) || !Array.isArray(result.workflows)) throw new TypeError("workflows response is invalid");
-    return Object.freeze(result.workflows.flatMap((value) => {
-      const view = validateSessionWorkflow(value);
-      return view === undefined ? [] : [view];
-    }));
+    const result = await this.transport.query<JsonValue>(WORKFLOW_OPERATIONS.list, { owners: true }, options);
+    return viewsOf(result);
+  }
+
+  /** One workflow by its id, whoever owns it; undefined when it cannot be read. */
+  async get(workflowId: string, options: QueryOptions = {}): Promise<SessionWorkflow | undefined> {
+    try {
+      return validateSessionWorkflow(
+        await this.transport.query<JsonValue>(WORKFLOW_OPERATIONS.get, { workflowId: boundedId(workflowId) }, options),
+      );
+    } catch (error) {
+      if (workflowErrorCode(error) === "not_found") return undefined;
+      throw error;
+    }
+  }
+
+  /** A bot's workflows, without their prompts. */
+  async ownedByBot(botId: string, offset = 0, options: QueryOptions = {}): Promise<OwnedWorkflowPage> {
+    const result = await this.transport.query<JsonValue>(WORKFLOW_OPERATIONS.owned, { botId: boundedId(botId), offset }, options);
+    const workflows = viewsOf(result);
+    const { unfinished, next } = result as { unfinished?: unknown; next?: unknown };
+    return Object.freeze({
+      workflows,
+      unfinished: time(unfinished) ?? 0,
+      ...(time(next) === null ? {} : { next: next as number }),
+    });
   }
 
   /** Attach a template to a terminal and type its launch text once. */
@@ -264,8 +308,12 @@ export class WorkflowClient {
     );
   }
 
-  async resume(target: WorkflowTarget, options: CommandOptions = {}): Promise<void> {
-    await this.transport.command(WORKFLOW_OPERATIONS.resume, { target: targetPayload(target) }, options);
+  async resume(target: WorkflowTarget, workflowId?: string, options: CommandOptions = {}): Promise<void> {
+    await this.transport.command(
+      WORKFLOW_OPERATIONS.resume,
+      { target: targetPayload(target), ...(workflowId === undefined ? {} : { workflowId: boundedId(workflowId) }) },
+      options,
+    );
   }
 
   /**
@@ -292,8 +340,18 @@ export class WorkflowClient {
     );
   }
 
-  async remove(target: WorkflowTarget, options: CommandOptions = {}): Promise<void> {
-    await this.transport.command(WORKFLOW_OPERATIONS.remove, { target: targetPayload(target) }, options);
+  /** Delete one of a terminal's workflows. */
+  async remove(target: WorkflowTarget, workflowId?: string, options: CommandOptions = {}): Promise<void> {
+    await this.transport.command(
+      WORKFLOW_OPERATIONS.remove,
+      { target: targetPayload(target), ...(workflowId === undefined ? {} : { workflowId: boundedId(workflowId) }) },
+      options,
+    );
+  }
+
+  /** Delete a workflow by its id, whoever owns it. */
+  async removeById(workflowId: string, options: CommandOptions = {}): Promise<void> {
+    await this.transport.command(WORKFLOW_OPERATIONS.remove, { workflowId: boundedId(workflowId) }, options);
   }
 
   /** Called on every workflow change and on a notice that changes were missed. */
@@ -414,10 +472,46 @@ function validateStatus(value: unknown): WorkflowStepStatus {
   return (WORKFLOW_STEP_STATUSES as readonly string[]).includes(value as string) ? (value as WorkflowStepStatus) : "not_started";
 }
 
-/** A session's workflow, or undefined when it has none. */
+function viewsOf(result: unknown): readonly SessionWorkflow[] {
+  if (!isRecord(result) || !Array.isArray(result.workflows)) throw new TypeError("workflows response is invalid");
+  return Object.freeze(result.workflows.flatMap((value) => {
+    const view = validateSessionWorkflow(value);
+    return view === undefined ? [] : [view];
+  }));
+}
+
+/** An address that is safe to link to, or none. */
+function webAddress(value: unknown): string {
+  return typeof value === "string" && value.length <= 2048 && /^https?:\/\//iu.test(value) ? value : "";
+}
+
+/** A server from before owners names only the session. */
+function ownerOf(value: Record<string, unknown>): OwnedWorkflow | undefined {
+  const raw = isRecord(value.owner) ? value.owner : { kind: "terminal", sessionId: value.sessionId };
+  const owner: WorkflowOwner | undefined =
+    raw.kind === "bot" && typeof raw.botId === "string"
+      ? { kind: "bot", botId: raw.botId }
+      : raw.kind === "terminal" && typeof raw.sessionId === "string"
+        ? { kind: "terminal", sessionId: raw.sessionId }
+        : undefined;
+  if (owner === undefined) return undefined;
+  const sessionId = owner.kind === "terminal" ? owner.sessionId : "";
+  const id = typeof value.id === "string" ? value.id : isRecord(value.workflow) && typeof value.workflow.id === "string" ? value.workflow.id : sessionId;
+  return {
+    id,
+    sessionId,
+    owner: Object.freeze(owner),
+    projectId: typeof value.projectId === "string" ? value.projectId : "",
+    endedAt: time(value.endedAt),
+  };
+}
+
+/** A workflow view, or undefined when there is none. */
 export function validateSessionWorkflow(value: unknown): SessionWorkflow | undefined {
-  if (!isRecord(value) || typeof value.sessionId !== "string") return undefined;
-  if (value.state === "unrestorable") return Object.freeze({ sessionId: value.sessionId, state: "unrestorable" });
+  if (!isRecord(value)) return undefined;
+  const owned = ownerOf(value);
+  if (owned === undefined) return undefined;
+  if (value.state === "unrestorable") return Object.freeze({ ...owned, state: "unrestorable" });
   if (value.state !== "attached" || !isRecord(value.workflow)) return undefined;
   const workflow = value.workflow;
   if (typeof workflow.id !== "string" || !Array.isArray(workflow.steps)) return undefined;
@@ -433,7 +527,7 @@ export function validateSessionWorkflow(value: unknown): SessionWorkflow | undef
     }];
   }));
   return Object.freeze({
-    sessionId: value.sessionId,
+    ...owned,
     state: "attached",
     workflow: Object.freeze({
       id: workflow.id,
@@ -442,6 +536,7 @@ export function validateSessionWorkflow(value: unknown): SessionWorkflow | undef
       openingPrompt: text(workflow.openingPrompt, 16 * 1024),
       templateId: typeof workflow.templateId === "string" ? workflow.templateId : null,
       createdAt: time(workflow.createdAt) ?? 0,
+      pullRequestUrl: webAddress(workflow.pullRequestUrl),
       steps: Object.freeze(steps),
     }),
     resumeStepId: typeof value.resumeStepId === "string" ? value.resumeStepId : null,

@@ -28,10 +28,32 @@ function compose(openingPrompt: string, instruction: string): string {
 
 export { WORKFLOW_LAUNCH_INSTRUCTION, WORKFLOW_RESUME_INSTRUCTION };
 
-export function workflowLaunchText(openingPrompt: string): string {
-	return compose(openingPrompt, WORKFLOW_LAUNCH_INSTRUCTION);
+/**
+ * `workflowId` is given when the terminal has other unfinished workflows, so
+ * the agent knows which one is meant. The id is the server's own.
+ */
+function naming(instruction: string, workflowId: string | undefined): string {
+	return workflowId === undefined
+		? instruction
+		: `${instruction} This terminal has several workflows: work on the one with the id ${workflowId}, and pass it as workflow_id.`;
 }
 
-export function workflowResumeText(openingPrompt: string): string {
-	return compose(openingPrompt, WORKFLOW_RESUME_INSTRUCTION);
+export function workflowLaunchText(
+	openingPrompt: string,
+	workflowId?: string,
+): string {
+	return compose(
+		openingPrompt,
+		naming(WORKFLOW_LAUNCH_INSTRUCTION, workflowId),
+	);
+}
+
+export function workflowResumeText(
+	openingPrompt: string,
+	workflowId?: string,
+): string {
+	return compose(
+		openingPrompt,
+		naming(WORKFLOW_RESUME_INSTRUCTION, workflowId),
+	);
 }

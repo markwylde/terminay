@@ -28,6 +28,7 @@ import {
 } from './workflowGraph';
 import { WorkflowStepMarker } from './workflowIcons';
 import { WorkflowOptionsMenu } from './WorkflowOptionsMenu';
+import { WorkflowSwitcher, type WorkflowSwitcherProps } from './WorkflowSwitcher';
 import {
 	canRestore,
 	canSkip,
@@ -52,7 +53,7 @@ import {
 } from './workflowPanelSetting';
 import './WorkflowPanel.css';
 
-export interface WorkflowPanelProps {
+export interface WorkflowPanelProps extends WorkflowSwitcherProps {
 	readonly view: SessionWorkflow;
 	readonly mode: WorkflowPanelMode;
 	readonly target: WorkflowTarget;
@@ -261,6 +262,11 @@ function ExpandedWorkflow(
 ) {
 	return (
 		<div className="workflow-expanded">
+			<WorkflowSwitcher
+				open={props.view}
+				workflows={props.workflows}
+				onChoose={props.onChoose}
+			/>
 			<header className="workflow-header">
 				{props.view.state === 'unrestorable' ? (
 					<div className="workflow-summary">
@@ -288,10 +294,11 @@ function ExpandedWorkflow(
 			</header>
 			{props.view.state === 'unrestorable' ? (
 				<p className="workflow-unrestorable" role="status">
-					This terminal’s workflow could not be restored.
+					This workflow could not be restored.
 				</p>
 			) : (
 				<WorkflowSteps
+					key={props.view.id}
 					workflow={props.view.workflow}
 					client={props.client}
 					target={props.target}

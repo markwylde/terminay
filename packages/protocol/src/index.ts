@@ -41,4 +41,5 @@ export * from './transport.js';
 export * from './transportAuthentication.js';
 export * from './types.js';
 export * from './workflows.js';
+export * from './workflowTags.js';
 export * from './workspace.js';

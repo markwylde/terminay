@@ -323,7 +323,6 @@
 	],
 	"terminal-workflows": [
 		"Template ordering in Settings",
-		"A workflow belongs to one terminal session",
 		"Workflow panel in the terminal pane",
 		"Workflow progress on compact surfaces",
 		"Bottom overlays stack without covering each other"

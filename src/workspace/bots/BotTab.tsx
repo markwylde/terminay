@@ -34,6 +34,7 @@ import {
 	Box,
 	CalendarClock,
 	History,
+	ListChecks,
 	type LucideIcon,
 	NotebookText,
 	Sparkles,
@@ -42,6 +43,7 @@ import {
 import {
 	type ReactNode,
 	useCallback,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
@@ -83,6 +85,14 @@ import type { BotPlaceInside } from './useBotPaneWidth';
 import { useBotRailVisible } from './useBotRailVisible';
 import type { ServerBots } from './useServerBots';
 import '../../components/AgentStatusIndicator.css';
+import { openExternalUrl } from '../../host/nativeActions';
+import { WorkflowsContext } from '../workflows/useServerWorkflows';
+import { MessageWorkflowServerContext } from '../workflows/WorkflowEmbed';
+import { OpenPullRequestContext } from '../workflows/WorkflowPullRequest';
+import {
+	BotWorkflowsPanel,
+	useBotUnfinishedWorkflows,
+} from './BotWorkflowsPanel';
 import './bots.css';
 import './botPanels.css';
 
@@ -93,6 +103,7 @@ export const BOT_CONFIG_TABS = [
 	'memories',
 	'bookmarks',
 	'triggers',
+	'workflows',
 	'sessions',
 ] as const;
 export type BotConfigTab = (typeof BOT_CONFIG_TABS)[number];
@@ -109,6 +120,7 @@ const CONFIG_LABELS: Readonly<Record<BotConfigTab, string>> = {
 	memories: 'Memories',
 	bookmarks: 'Bookmarks',
 	triggers: 'Triggers',
+	workflows: 'Workflows',
 	sessions: 'Sessions',
 };
 const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
@@ -118,6 +130,7 @@ const CONFIG_ICONS: Readonly<Record<BotConfigTab, LucideIcon>> = {
 	memories: NotebookText,
 	bookmarks: Bookmark,
 	triggers: CalendarClock,
+	workflows: ListChecks,
 	sessions: History,
 };
 
@@ -235,6 +248,10 @@ export function BotTab({
 	const environment = server?.environments.get(botId) ?? 'unknown';
 	const { setTitle, close } = host;
 	const seen = useRef(false);
+	const workflows = useBotUnfinishedWorkflows(server?.serverId ?? '', botId);
+	const keepsWorkflows = useContext(WorkflowsContext).has(
+		server?.serverId ?? '',
+	);
 	const counts = useTabCounts(server, botId, mode === 'configure', sessions);
 
 	const name = bot?.name;
@@ -414,7 +431,9 @@ export function BotTab({
 		setIndex(false);
 	};
 	const places: Place[] = BOT_CONFIG_TABS.filter(
-		(tab) => tab !== 'bookmarks' || server?.bookmarksSupported === true,
+		(tab) =>
+			(tab !== 'bookmarks' || server?.bookmarksSupported === true) &&
+			(tab !== 'workflows' || keepsWorkflows),
 	).map((tab) => ({
 		id: tab,
 		label: CONFIG_LABELS[tab],
@@ -426,10 +445,16 @@ export function BotTab({
 					? machineWords(environment)
 					: undefined,
 		count:
-			tab === 'bookmarks' ? shownBookmarks?.length || undefined : counts[tab],
+			tab === 'bookmarks'
+				? shownBookmarks?.length || undefined
+				: tab === 'workflows'
+					? workflows.length || undefined
+					: counts[tab],
 		data: { 'data-terminay-bot-config-tab': tab },
 	}));
 	return (
+		<MessageWorkflowServerContext value={server.serverId}>
+		<OpenPullRequestContext value={openPullRequest}>
 		<Dark>
 			<div
 				className="bots-ui bots-tab"
@@ -587,6 +612,8 @@ export function BotTab({
 													})
 												}
 											/>
+										) : configTab === 'workflows' ? (
+											<BotWorkflowsPanel serverId={server.serverId} bot={bot} />
 										) : configTab === 'triggers' ? (
 											<BotTriggersPanel
 												server={server}
@@ -620,8 +647,12 @@ export function BotTab({
 				</Page>
 			</div>
 		</Dark>
+		</OpenPullRequestContext>
+		</MessageWorkflowServerContext>
 	);
 }
+
+const openPullRequest = (url: string) => void openExternalUrl(url);
 
 type Mode = 'chat' | 'configure';
 

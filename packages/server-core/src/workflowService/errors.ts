@@ -1,7 +1,6 @@
 export type WorkflowErrorCode =
 	| 'invalid_workflow'
 	| 'template_not_found'
-	| 'workflow_exists'
 	| 'no_workflow'
 	| 'step_not_found'
 	| 'step_blocked'

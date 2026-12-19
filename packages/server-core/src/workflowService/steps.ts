@@ -1,6 +1,11 @@
 import { WorkflowServiceError } from './errors.js';
 import { validateNote } from './normalize.js';
-import type { Workflow, WorkflowStep, WorkflowStepStatus } from './types.js';
+import type {
+	Workflow,
+	WorkflowStep,
+	WorkflowStepStatus,
+	WorkflowTemplateStep,
+} from './types.js';
 
 const ACTIVE: ReadonlySet<WorkflowStepStatus> = new Set([
 	'running',
@@ -21,6 +26,15 @@ export function isSettled(status: WorkflowStepStatus): boolean {
 /** A workflow is unfinished while any step is not settled. */
 export function isUnfinished(workflow: Workflow): boolean {
 	return workflow.steps.some((step) => !isSettled(step.status));
+}
+
+/** When a finished workflow's last step ended; null while unfinished. */
+export function finishedAt(workflow: Workflow): number | null {
+	if (isUnfinished(workflow)) return null;
+	return workflow.steps.reduce(
+		(latest, step) => Math.max(latest, step.endedAt ?? 0),
+		workflow.createdAt,
+	);
 }
 
 /** Ids of `step`'s dependencies that are not settled, in step order. */
@@ -150,3 +164,27 @@ function nextStep(
 	};
 }
 
+
+/**
+ * Give a workflow the steps in `next`. A step whose id the workflow already
+ * has keeps its status, note and times; any other is new and not started.
+ */
+export function replaceSteps(
+	workflow: Workflow,
+	next: readonly WorkflowTemplateStep[],
+): Workflow {
+	const known = new Map(workflow.steps.map((step) => [step.id, step]));
+	return {
+		...workflow,
+		steps: next.map((step) => {
+			const kept = known.get(step.id);
+			return {
+				...step,
+				status: kept?.status ?? 'not_started',
+				note: kept?.note ?? '',
+				startedAt: kept?.startedAt ?? null,
+				endedAt: kept?.endedAt ?? null,
+			};
+		}),
+	};
+}

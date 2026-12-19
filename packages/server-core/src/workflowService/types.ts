@@ -36,6 +36,11 @@ export const WORKFLOW_LIMITS = Object.freeze({
 	maxTemplates: 512,
 	maxCategories: 64,
 	maxCategoryChars: 64,
+	maxPullRequestUrlChars: 2048,
+	/** Unfinished workflows one owner may have open. */
+	maxOpenPerOwner: 50,
+	/** Ended terminal workflows kept, and finished ones kept for each bot. */
+	maxKept: 200,
 });
 
 /** Icon names a step may carry. The client draws them; nothing else does. */
@@ -119,10 +124,28 @@ export interface Workflow {
 	/** The template it was launched from, if any. */
 	readonly templateId: string | null;
 	readonly createdAt: number;
+	/** The pull request its agent named; empty for none. */
+	readonly pullRequestUrl: string;
 	readonly steps: readonly WorkflowStep[];
 }
 
-/** What a session's file holds. */
+/** Whose a workflow is (ADR-0221): fixed when it is created. */
+export type WorkflowOwner =
+	| { readonly kind: 'terminal'; readonly sessionId: string }
+	| { readonly kind: 'bot'; readonly botId: string };
+
+/** What a workflow's file holds. */
+export interface WorkflowRecord {
+	readonly schemaVersion: number;
+	readonly owner: WorkflowOwner;
+	/** The project a terminal's workflow was last in; empty for a bot's. */
+	readonly projectId: string;
+	/** When its terminal session ended, or null while open. */
+	readonly endedAt: number | null;
+	readonly workflow: Workflow;
+}
+
+/** What a session's file held when a terminal had one workflow. */
 export type SessionWorkflowRecord =
 	| {
 			readonly schemaVersion: number;
@@ -135,18 +158,27 @@ export type SessionWorkflowRecord =
 			readonly workflow: null;
 	  };
 
-/** What clients and MCP see for one session. */
+interface WorkflowViewOwner {
+	/** The owning terminal session; empty for a bot's workflow. */
+	readonly sessionId: string;
+	readonly owner: WorkflowOwner;
+	readonly projectId: string;
+	readonly endedAt: number | null;
+	/** The workflow's id, or an unreadable record's. */
+	readonly id: string;
+}
+
+/** What clients and MCP see for one workflow. */
 export type SessionWorkflowView =
-	| {
-			readonly sessionId: string;
+	| (WorkflowViewOwner & {
 			readonly state: 'attached';
 			readonly workflow: Workflow;
 			readonly resumeStepId: string | null;
 			/** Steps not started or failed whose dependencies are all settled. */
 			readonly readyStepIds: readonly string[];
 			readonly unfinished: boolean;
-	  }
-	| { readonly sessionId: string; readonly state: 'unrestorable' };
+	  })
+	| (WorkflowViewOwner & { readonly state: 'unrestorable' });
 
 export interface WorkflowTemplateBackend {
 	load(): Promise<unknown | undefined>;

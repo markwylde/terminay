@@ -50,6 +50,8 @@ const css = [
 		(await readFile('src/App.css', 'utf8')).indexOf('.context-menu {'),
 	),
 	await readFile('src/workspace/bots/botPanels.css', 'utf8'),
+	await readFile('src/workspace/workflows/WorkflowPanel.css', 'utf8'),
+	await readFile('src/workspace/workflows/WorkflowEmbed.css', 'utf8'),
 ].join('\n');
 const browser = await chromium.launch({ headless: true });
 
@@ -9276,5 +9278,202 @@ test('a live message shows its checklist, follows the bot’s edits in place, an
 		} finally {
 			await page.close();
 		}
+	}
+});
+
+// workflow-owners and bot-workflows: a bot's workflows, and any workflow in a message.
+
+const workflowView = (id, title, statuses, extra = {}) => {
+	const steps = statuses.map((status, index) => ({
+		id: `${id}-${index}`,
+		title: `${title} step ${index + 1}`,
+		prompt: '',
+		icon: '',
+		status,
+		note: index === 0 ? 'seen twice' : '',
+		after: index === 0 ? [] : [`${id}-${index - 1}`],
+		startedAt: status === 'not_started' ? null : NOW - 60_000,
+		endedAt: status === 'done' ? NOW - 30_000 : null,
+	}));
+	return {
+		id,
+		sessionId: '',
+		owner: { kind: 'bot', botId: BIRD },
+		projectId: '',
+		endedAt: null,
+		state: 'attached',
+		resumeStepId: null,
+		readyStepIds: [],
+		unfinished: statuses.some((status) => status !== 'done'),
+		workflow: {
+			id,
+			name: 'Issue',
+			title,
+			pullRequestUrl: extra.pullRequestUrl ?? '',
+			openingPrompt: '',
+			templateId: null,
+			createdAt: NOW,
+			steps,
+		},
+		...extra.view,
+	};
+};
+const many = (done, total) =>
+	Array.from({ length: total }, (_, index) =>
+		index < done ? 'done' : index === done ? 'running' : 'not_started',
+	);
+const WORKING = [
+	workflowView('wf-done', 'Old tidy', ['done', 'done']),
+	workflowView('wf-1', '#1329 Connection status wording', many(11, 13), {
+		pullRequestUrl: 'https://git.test/team/app/pulls/1377',
+	}),
+	workflowView('wf-2', '#1331 Login lockout', many(1, 4)),
+];
+const viewports = [
+	['wide', { width: 1280, height: 820 }, {}],
+	['phone', { width: 390, height: 844 }, { hasTouch: true, isMobile: true }],
+];
+
+// @covers bot-workflows: A message shows a workflow
+// @covers bot-workflows: A shown workflow opens to its steps
+// @covers bot-workflows: A workflow that cannot be shown says so
+// @covers workflow-owners: A workflow can name its pull request
+test('a message shows workflows in place, follows them, opens their steps, and says when one is gone', async () => {
+	const closed = workflowView('wf-terminal', 'From a terminal', ['done', 'running'], {
+		view: { owner: { kind: 'terminal', sessionId: 'gone' }, sessionId: 'gone', endedAt: NOW - 1000 },
+	});
+	for (const [name, viewport, device] of viewports) {
+		const page = await open(
+			TAB({
+				workflows: WORKING,
+				unlistedWorkflows: [closed],
+				messages: {
+					[BIRD]: [
+						{ text: 'Working on two.\n\nIssue 1:\n<workflow id="wf-1">\nIssue 2:\n<workflow id="wf-2">\nAfter both.', createdAt: NOW - 60_000 },
+						{ text: 'Others: <workflow id="wf-terminal"/>\n<workflow id="wf-gone"></workflow>\n\n`<workflow id="wf-1">`', createdAt: NOW - 50_000 },
+					],
+				},
+			}),
+			viewport,
+			device,
+		);
+		try {
+			const one = page.locator('[data-workflow-embed="wf-1"]');
+			await one.waitFor();
+			const first = page.locator('[data-terminay-message-key="m1"]');
+			assert.match(
+				(await first.innerText()).replace(/\s+/g, ' '),
+				/Working on two\. Issue 1: #1329 .* 11\/13 .*Issue 2: #1331 .* 1\/4 .*After both\./,
+			);
+			assert.match(await one.innerText(), /PR #1377/);
+			assert.match(await one.innerText(), /#1329 Connection status wording step 12/);
+			const second = page.locator('[data-terminay-message-key="m2"]');
+			await second.locator('[data-workflow-embed="wf-terminal"]').waitFor();
+			assert.match(await second.innerText(), /Terminal closed/);
+			assert.match(await second.innerText(), /This workflow is not available\./);
+			assert.match(await second.innerText(), /<workflow id="wf-1">/);
+			assert.equal(await second.locator('[data-workflow-embed]').count(), 2);
+			await shot(page, `message-workflow-${name}`);
+
+			// The steps open and close by keyboard, and the message is no wider.
+			const toggle = one.getByRole('button', { name: /#1329/ });
+			await toggle.focus();
+			await page.keyboard.press('Enter');
+			assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+			assert.equal(await one.locator('ol.workflow-embed__steps > li').count(), 13);
+			assert.match(await one.innerText(), /seen twice/);
+			const spill = await one.evaluate((node) => {
+				let wide = 0;
+				for (let at = node; at; at = at.parentElement)
+					if (['auto', 'scroll'].includes(getComputedStyle(at).overflowY))
+						wide = Math.max(wide, at.scrollWidth - at.clientWidth);
+				return wide;
+			});
+			assert.equal(spill, 0, name);
+			await shot(page, `message-workflow-open-${name}`);
+			await page.keyboard.press('Enter');
+			assert.equal(await one.locator('ol.workflow-embed__steps').count(), 0);
+
+			// A step done shows at once, with nothing said about the message.
+			const before = await calls(page, 'server.command');
+			await page.evaluate(
+				(next) => window.__harness.setWorkflows(next),
+				WORKING.map((view) => (view.id === 'wf-1' ? workflowView('wf-1', '#1329 Connection status wording', many(12, 13)) : view)),
+			);
+			await one.getByText('12/13').waitFor();
+			assert.doesNotMatch(await first.innerText(), /edited/i);
+			assert.deepEqual(await calls(page, 'server.command'), before);
+			await page.evaluate(
+				(next) => window.__harness.setWorkflows(next),
+				WORKING.filter((view) => view.id !== 'wf-1'),
+			);
+			await first.getByText('This workflow is not available.').waitFor();
+			assert.match(await first.innerText(), /Issue 2:[\s\S]*1\/4[\s\S]*After both\./);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+// @covers bot-workflows: A bot's Workflows page
+test('the Workflows page lists a bot’s own workflows, unfinished first, and deletes one after asking', async () => {
+	for (const [name, viewport, device] of viewports) {
+		const theirs = workflowView('wf-owl', 'Not mine', ['running'], { view: { owner: { kind: 'bot', botId: OWL } } });
+		const page = await open(TAB({ workflows: [...WORKING, theirs] }), viewport, device);
+		try {
+			await botMenu(page, 'settings');
+			const entry = page.locator('[data-terminay-bot-config-tab="workflows"]');
+			await entry.waitFor();
+			assert.match(await entry.innerText(), /2/);
+			await entry.click();
+			const rows = page.locator('[data-terminay-bot-workflow]');
+			await rows.first().waitFor();
+			const ids = () => rows.evaluateAll((items) => items.map((item) => item.dataset.terminayBotWorkflow));
+			assert.deepEqual(await ids(), ['wf-2', 'wf-1', 'wf-done']);
+			assert.match(await rows.first().innerText(), /Working/);
+			assert.match(await rows.last().innerText(), /Done/);
+			await shot(page, `bot-workflows-${name}`);
+			const remove = async (answer) => {
+				await page.getByRole('button', { name: 'More for #1331 Login lockout' }).click();
+				await page.locator('[data-terminay-bot-workflow-delete="wf-2"]').click();
+				const dialog = page.getByRole('alertdialog');
+				await dialog.waitFor();
+				await dialog.getByRole('button', { name: answer, exact: true }).click();
+			};
+			await remove('Cancel');
+			assert.equal((await calls(page, 'workflows.remove')).length, 0);
+			await remove('Delete');
+			await page.locator('[data-terminay-bot-workflow="wf-2"]').waitFor({ state: 'detached' });
+			assert.deepEqual(await ids(), ['wf-1', 'wf-done']);
+			await page.evaluate(() => window.__harness.setWorkflows([]));
+			await page.getByText(/No workflows yet\./).waitFor();
+			await shot(page, `bot-workflows-empty-${name}`);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+// @covers bot-workflows: A bot's Workflows page
+test('the context rail lists unfinished workflows, and a server without workflows shows none', async () => {
+	const page = await open(TAB({ workflows: WORKING }), { width: 1600, height: 900 });
+	try {
+		const rail = page.locator('[data-terminay-bot-rail-workflows]');
+		await rail.waitFor();
+		assert.equal(await rail.locator('li').count(), 2);
+		assert.match(await rail.innerText(), /#1331 Login lockout[\s\S]*#1329/);
+		await shot(page, 'bot-rail-workflows');
+		await rail.locator('[data-terminay-bot-rail-workflow="wf-2"]').click();
+		await page.locator('[data-terminay-bot-panel="workflows"]').waitFor();
+	} finally {
+		await page.close();
+	}
+	const without = await open(TAB(), { width: 1600, height: 900 });
+	try {
+		await botMenu(without, 'settings');
+		await without.locator('[data-terminay-bot-config-tab="profile"]').waitFor();
+		assert.equal(await without.locator('[data-terminay-bot-config-tab="workflows"]').count(), 0);
+	} finally {
+		await without.close();
 	}
 });

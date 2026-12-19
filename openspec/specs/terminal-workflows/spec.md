@@ -123,9 +123,9 @@ The editor SHALL edit the name, description, category, opening prompt, and steps
 - **WHEN** a bracket has two tracks of one step each and the user removes one of those steps
 - **THEN** the bracket is gone and the remaining step sits in sequence where the bracket was
 
-### Requirement: A workflow belongs to one terminal session
+### Requirement: A workflow is a record with one owner
 
-A workflow SHALL be a server-owned record with its own id, bound to exactly one terminal session. A terminal session SHALL have at most one workflow. A workflow SHALL hold a name, an optional title, an opening prompt, and an ordered list of steps, each with a stable id, a title, a prompt, an optional icon, a dependency list, a status, an optional note, and the times it started and ended. A workflow created from a template SHALL hold a copy of the template's steps at launch, and later edits to the template SHALL NOT change it. A workflow SHALL follow its terminal when the terminal moves between projects, and SHALL be visible only to clients that can see that terminal.
+A workflow SHALL be a server-owned record with its own id, owned by exactly one terminal session or one bot (see workflow-owners). A workflow SHALL hold a name, an optional title, an opening prompt, and an ordered list of steps, each with a stable id, a title, a prompt, an optional icon, a dependency list, a status, an optional note, and the times it started and ended. A workflow created from a template SHALL hold a copy of the template's steps at launch, and later edits to the template SHALL NOT change it. A terminal's workflow SHALL follow its terminal when the terminal moves between projects.
 
 #### Scenario: Editing a template after launch
 
@@ -137,9 +137,9 @@ A workflow SHALL be a server-owned record with its own id, bound to exactly one 
 - **WHEN** a terminal with a workflow is moved to another project
 - **THEN** its workflow panel appears with it in the new project
 
-### Requirement: Workflow lifetime follows its session
+### Requirement: A terminal's workflow is open while its session is
 
-A workflow SHALL last as long as its terminal session. After held terminal sessions are reattached on server start, the server SHALL restore the workflows of sessions that are running and discard the rest. A server shutdown that leaves sessions running in the session holder SHALL keep their workflows. Closing a terminal or the end of its session SHALL end its workflow. A user SHALL be able to remove a terminal's workflow from the panel, which ends it without affecting the terminal.
+A terminal's workflow SHALL be open as long as its terminal session. After held terminal sessions are reattached on server start, the server SHALL restore every workflow and mark ended those of terminal sessions that are not running. A server shutdown that leaves sessions running in the session holder SHALL keep their workflows. Closing a terminal or the end of its session SHALL end its workflows. A user SHALL be able to remove a terminal's workflow from the panel, which deletes that workflow without affecting the terminal or its other workflows.
 
 #### Scenario: Server restart with the terminal still running
 
@@ -149,7 +149,7 @@ A workflow SHALL last as long as its terminal session. After held terminal sessi
 #### Scenario: Terminal closed
 
 - **WHEN** a user closes a terminal that has a workflow
-- **THEN** the workflow ends and is not restored after a server restart
+- **THEN** the workflow is marked ended, and after a server restart it is on no terminal and can still be read by its id
 
 #### Scenario: Removing a workflow
 
@@ -158,7 +158,7 @@ A workflow SHALL last as long as its terminal session. After held terminal sessi
 
 ### Requirement: Workflow records are durable canonical state
 
-A workflow SHALL be persisted as canonical state under the server's data root in one file per terminal session, named by the session's identity and holding that session's workflow or none. Each change, including replacing one workflow with another and removing one, SHALL be a single durable replacement of that file keeping the previous committed copy, so that a session never has two committed workflows and never loses one without its replacement. A change SHALL be acknowledged to its caller, and published to clients, only after it is durably written. A change whose write fails SHALL leave the workflow as it was and SHALL fail the request that made it. A client protocol command whose write the server's storage refused SHALL fail with that server storage failure; every other failed write, and every failed write requested through an MCP tool, SHALL fail with `internal`. On restore, a workflow file that cannot be read, parsed, or validated SHALL be set aside with a corrupt marker and the previous committed copy used. When neither copy is valid, the terminal whose session the file names SHALL show that its workflow could not be restored and offer to remove it, that state SHALL persist across restarts until the user removes it, and the server SHALL NOT invent steps or statuses.
+A workflow SHALL be persisted as canonical state under the server's data root in one file per workflow, stored under its owner's identity. Each change SHALL be a single durable replacement of that file keeping the previous committed copy. Replacing one workflow with another SHALL write the new one before the old one is deleted, so that an owner never loses a workflow without its replacement. A change SHALL be acknowledged to its caller, and published to clients, only after it is durably written. A change whose write fails SHALL leave the workflow as it was and SHALL fail the request that made it. A client protocol command whose write the server's storage refused SHALL fail with that server storage failure; every other failed write, and every failed write requested through an MCP tool, SHALL fail with `internal`. On restore, a workflow file that cannot be read, parsed, or validated SHALL be set aside with a corrupt marker and the previous committed copy used. When neither copy is valid, the owner the file is stored under SHALL show that a workflow could not be restored and offer to remove it, that state SHALL persist across restarts until the user removes it, and the server SHALL NOT invent steps or statuses.
 
 #### Scenario: Acknowledged update survives a crash
 
@@ -183,7 +183,7 @@ A workflow SHALL be persisted as canonical state under the server's data root in
 #### Scenario: Crash while replacing
 
 - **WHEN** the server is killed at any point while replacing a terminal's workflow W1 with W2
-- **THEN** after restart that terminal has exactly one workflow, W1 or W2
+- **THEN** after restart that terminal has W1, W2, or both
 
 #### Scenario: Client write refused by storage
 
@@ -450,23 +450,23 @@ While the active panel is a terminal, the Command Bar SHALL list the workflow te
 - **WHEN** the active panel is a file
 - **THEN** the Command Bar lists no workflow templates
 
-### Requirement: Replacing an unfinished workflow is confirmed for that workflow
+### Requirement: Launching adds a workflow
 
-When the active terminal has an unfinished workflow, choosing a template SHALL ask the user to confirm replacing that workflow, naming it. The launch SHALL carry the id of the workflow the user confirmed replacing. The server SHALL refuse a launch with `workflow_exists` when the terminal's unfinished workflow is not the one named, including when a launch names none, and nothing SHALL change. After such a refusal the client SHALL ask again for the workflow now attached.
+Choosing a template SHALL add its workflow to the active terminal without asking, whether or not the terminal has an unfinished one, and SHALL leave the others unchanged. A launch request MAY name a workflow of that terminal to replace, which SHALL be deleted once the new one is stored; a launch that names one the terminal does not have SHALL be refused with `no_workflow` and change nothing.
 
-#### Scenario: Cancelling the confirmation
+#### Scenario: Launching beside an unfinished workflow
 
-- **WHEN** the active terminal's workflow is unfinished and the user chooses a template, then cancels the confirmation
-- **THEN** the existing workflow is unchanged and nothing is written to the terminal
+- **WHEN** a terminal has an unfinished workflow and the user chooses a template
+- **THEN** no question is asked, the terminal has both, and the new one is open in the panel
 
-#### Scenario: Workflow replaced while confirming
+#### Scenario: Replacing a named workflow
 
-- **WHEN** the user is confirming replacing workflow W1 and an agent replaces it with W2 before the user confirms
-- **THEN** the launch is refused, W2 is unchanged, and the user is asked to confirm replacing W2
+- **WHEN** a launch names the terminal's workflow W1 to replace
+- **THEN** the terminal has the new workflow and W1 can no longer be read
 
 ### Requirement: Launch text
 
-Launching SHALL create the terminal's workflow from the template with every step `not_started`, then type the launch text into the terminal and submit it once. The launch text SHALL be `/goal `, followed by the template's opening prompt, followed by a fixed instruction: call `get_workflow`; when the workflow has no title, call `set_workflow_title` with a short title naming the task; start a step only once every step in its `after` list is done or skipped; steps that are ready at the same time may be worked at the same time; set each step to `running` before starting it, follow its prompt, and set it to `done` with a one-line note, `failed` with the reason, or `needs_input` when it needs the user; set a step it has been told to drop, or that does not apply, to `skipped` with a one-line reason; and continue until every step is done or skipped. The launch text SHALL be bounded to 16 KiB, and a launch over the bound SHALL be refused before anything changes.
+Launching SHALL add a workflow to the terminal from the template with every step `not_started`, then type the launch text into the terminal and submit it once. The launch text SHALL be `/goal `, followed by the template's opening prompt, followed by a fixed instruction: call `get_workflow`; when the workflow has no title, call `set_workflow_title` with a short title naming the task; start a step only once every step in its `after` list is done or skipped; steps that are ready at the same time may be worked at the same time; set each step to `running` before starting it, follow its prompt, and set it to `done` with a one-line note, `failed` with the reason, or `needs_input` when it needs the user; set a step it has been told to drop, or that does not apply, to `skipped` with a one-line reason; and continue until every step is done or skipped. When the terminal has more than one unfinished workflow, the instruction SHALL name the new workflow's id and tell the agent to pass it. The launch text SHALL be bounded to 16 KiB, and a launch over the bound SHALL be refused before anything changes.
 
 Typing SHALL write the text as one line, with each line break or tab, and the whitespace around it, replaced by a single space. It SHALL write that line without bracketed-paste markers, whether or not the terminal has enabled bracketed paste, in chunks of at most 128 characters with a pause of about 10 ms between chunks, so a program that reads its own keyboard, such as Claude Code, receives typed keys and not a paste. The Enter that submits the text SHALL be written on its own, about 50 ms after the last chunk, never in the same write as text. Typing SHALL stop, without writing the rest of the text or the Enter, when the launch or resume request is cancelled or a write fails. The workflow template editor's launch preview SHALL show the same one-line text.
 
@@ -484,6 +484,11 @@ Typing SHALL write the text as one line, with each line break or tab, and the wh
 
 - **WHEN** a workflow is launched into a terminal whose program has enabled bracketed paste
 - **THEN** no bracketed-paste marker is written, no write before the Enter carries more than 128 characters or a line break, and the Enter arrives in a write of its own after a pause
+
+#### Scenario: Launching beside another workflow
+
+- **WHEN** a template is launched on a terminal that already has an unfinished workflow
+- **THEN** the launch text names the new workflow's id, and the other workflow is unchanged
 
 #### Scenario: Launch cancelled while typing
 
@@ -517,7 +522,7 @@ Typing SHALL write the text as one line, with each line break or tab, and the wh
 
 ### Requirement: Resuming a workflow
 
-While the active terminal's workflow is unfinished, the Command Bar SHALL list **Resume workflow** with the workflow's title, or its name when it has none, above every other workflow entry. Choosing it SHALL type the resume text into that terminal and submit it once, as launching does, and SHALL change no step. The resume text SHALL be `/goal `, followed by the workflow's opening prompt, followed by a fixed instruction to call `get_workflow`, treat it as the source of truth, give it a title with `set_workflow_title` when it has none, continue every active step and then every other step that is not done or skipped as its dependencies allow, starting from the resume point, with ready steps worked at the same time when possible, and set a step that does not apply to `skipped` with a one-line reason.
+The Command Bar SHALL list **Resume workflow** for each unfinished workflow of the active terminal, with the workflow's title, or its name when it has none, newest first and above every other workflow entry. Choosing it SHALL type the resume text into that terminal and submit it once, as launching does, and SHALL change no step. When the terminal has more than one unfinished workflow, the resume text SHALL name the chosen workflow's id. The resume text SHALL be `/goal `, followed by the workflow's opening prompt, followed by a fixed instruction to call `get_workflow`, treat it as the source of truth, give it a title with `set_workflow_title` when it has none, continue every active step and then every other step that is not done or skipped as its dependencies allow, starting from the resume point, with ready steps worked at the same time when possible, and set a step that does not apply to `skipped` with a one-line reason.
 
 #### Scenario: Agent session restarted mid-run
 
@@ -565,12 +570,15 @@ A workflow's resume point SHALL be its first active step in step order when it h
 
 ### Requirement: Workflow MCP tools
 
-Terminay SHALL expose `create_workflow`, `get_workflow`, `update_workflow_step`, and `set_workflow_title`. Each SHALL take an optional terminal and act on the calling terminal when none is given. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. A step SHALL be addressed only by its id, never by its title or position.
+Terminay SHALL expose `list_workflows`, `create_workflow`, `get_workflow`, `update_workflow`, `update_workflow_step`, `set_workflow_title`, and `delete_workflow`. Each SHALL take an optional terminal and act on the calling terminal's workflows when none is given. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. `get_workflow` and `update_workflow_step` SHALL take an optional workflow id; `update_workflow`, `set_workflow_title` and `delete_workflow` SHALL require one. An id that names no open workflow of that terminal SHALL fail with `no_workflow`. A step SHALL be addressed only by its id, never by its title or position.
 
-- `create_workflow` takes either a `template_id`, or a name, an optional opening prompt, and one to 50 steps each with a title, a prompt, an optional icon, an optional `id`, and an optional `after`, under the workflow size bounds. A step's `after` SHALL name earlier steps of the same request by the `id` given to them; the server SHALL assign every step a new id and map `after` to the new ids. It also takes, with either form, an optional `title` and an optional `replaceWorkflowId`. It attaches a new workflow with every step `not_started` and returns the workflow with its id and step ids. With a `template_id`, the workflow SHALL be a copy of that template's name, opening prompt, steps, and dependencies, recording the template it came from, with new workflow and step ids. A call that gives both a `template_id` and a name, opening prompt, or steps SHALL fail with `bad_request`. A call whose `after` names an id given to no earlier step of the request, or whose given ids repeat, SHALL fail with `bad_request` naming the step. An unknown `template_id` SHALL fail with `template_not_found`. `create_workflow` SHALL fail with `workflow_exists`, naming the attached workflow's id, when the terminal has an unfinished workflow whose id is not `replaceWorkflowId`. Every refusal SHALL change nothing.
-- `get_workflow` returns the terminal's workflow: its id, name, title, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. It SHALL fail with `no_workflow` when the terminal has none.
-- `update_workflow_step` takes a step id, a status, and an optional note, and applies the step status and time rules. An unknown step id SHALL fail with `step_not_found` and change nothing.
-- `set_workflow_title` takes a workflow id and a title, and replaces that workflow's title; a title that is empty once trimmed clears it. When the id is not the attached workflow's, the call SHALL fail with `no_workflow` and change nothing. It returns the workflow, and SHALL fail with `no_workflow` when the terminal has none or its workflow could not be restored.
+- `list_workflows` returns the open workflows of the terminal, oldest first, each with its id, name, title, steps done and in total, whether it is unfinished, its current steps' titles and statuses, and its pull request.
+- `create_workflow` takes either a `template_id`, or a name, an optional opening prompt, and one to 50 steps each with a title, a prompt, an optional icon, an optional `id`, and an optional `after`, under the workflow size bounds. A step's `after` SHALL name earlier steps of the same request by the `id` given to them; the server SHALL assign every step a new id and map `after` to the new ids. It also takes, with either form, an optional `title`, an optional pull request address and an optional `replace_workflow_id`. It adds a new workflow to the terminal with every step `not_started` and returns the workflow with its id and step ids. With a `template_id`, the workflow SHALL be a copy of that template's name, opening prompt, steps, and dependencies, recording the template it came from, with new workflow and step ids. A call that gives both a `template_id` and a name, opening prompt, or steps SHALL fail with `bad_request`. A call whose `after` names an id given to no earlier step of the request, or whose given ids repeat, SHALL fail with `bad_request` naming the step. An unknown `template_id` SHALL fail with `template_not_found`. It SHALL delete the workflow `replace_workflow_id` names once the new one is stored, and SHALL fail with `no_workflow` when the terminal has no such workflow. Every refusal SHALL change nothing.
+- `get_workflow` returns the terminal's workflow: its id, name, title, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. Without a workflow id it returns the terminal's only unfinished workflow, or its newest when all are finished, and SHALL fail with `bad_request`, naming the ids and titles, when several are unfinished. It SHALL fail with `no_workflow` when the terminal has none.
+- `update_workflow` changes any of a workflow's name, title, pull request address and steps, leaving what it is not given unchanged. Steps given with an id the workflow has keep their status, note and times.
+- `delete_workflow` deletes a workflow.
+- `update_workflow_step` takes a step id, a status, and an optional note, and applies the step status and time rules to the workflow that has that step. An unknown step id SHALL fail with `step_not_found` and change nothing.
+- `set_workflow_title` takes a workflow id and a title, and replaces that workflow's title; a title that is empty once trimmed clears it. It returns the workflow, and SHALL fail with `no_workflow` and change nothing when the id names none of the terminal's workflows or one that could not be restored.
 
 #### Scenario: Agent creates its own workflow
 
@@ -622,10 +630,25 @@ Terminay SHALL expose `create_workflow`, `get_workflow`, `update_workflow_step`,
 - **WHEN** an agent in a project terminal calls `get_workflow` with a terminal in another project
 - **THEN** the call fails with `terminal_not_found`
 
-#### Scenario: Creating over an unfinished workflow
+#### Scenario: Creating beside an unfinished workflow
 
-- **WHEN** an agent calls `create_workflow` on a terminal whose workflow is unfinished, without that workflow's id as `replaceWorkflowId`
-- **THEN** the call fails with `workflow_exists` naming the attached workflow, and it is unchanged
+- **WHEN** an agent calls `create_workflow` on a terminal whose workflow is unfinished
+- **THEN** the terminal has both, and the first is unchanged
+
+#### Scenario: Reading without an id when several are unfinished
+
+- **WHEN** an agent whose terminal has two unfinished workflows calls `get_workflow` without a workflow id
+- **THEN** the call fails with `bad_request` naming both ids and titles
+
+#### Scenario: Reporting without a workflow id
+
+- **WHEN** an agent whose terminal has two unfinished workflows calls `update_workflow_step` with only a step id and a status
+- **THEN** the workflow holding that step is updated and the other is unchanged
+
+#### Scenario: Deleting a workflow
+
+- **WHEN** an agent calls `delete_workflow` with the id of one of its terminal's two workflows
+- **THEN** the terminal shows only the other, and reading the deleted one fails with `no_workflow`
 
 #### Scenario: Agent titles its workflow
 
@@ -640,7 +663,7 @@ Terminay SHALL expose `create_workflow`, `get_workflow`, `update_workflow_step`,
 #### Scenario: Titling a workflow that was replaced
 
 - **WHEN** an agent calls `set_workflow_title` with the id of a workflow that has since been replaced
-- **THEN** the call fails with `no_workflow` and the attached workflow's title is unchanged
+- **THEN** the call fails with `no_workflow` and no workflow's title changes
 
 #### Scenario: Titling without a workflow
 
@@ -663,7 +686,7 @@ The workflow tools SHALL NOT need a calling terminal, and SHALL be reported avai
 
 ### Requirement: Workflow errors reach the agent intact
 
-`workflow_exists`, `no_workflow`, `step_not_found`, `step_blocked`, and `template_not_found` SHALL be MCP error codes returned through the control endpoint and the stdio adapter unchanged, never mapped to `internal` or another code. `workflow_exists` SHALL carry the id it names, `step_blocked` SHALL carry the ids of the steps that are not settled, and `template_not_found` SHALL carry the template id it was given.
+`no_workflow`, `step_not_found`, `step_blocked`, and `template_not_found` SHALL be MCP error codes returned through the control endpoint and the stdio adapter unchanged, never mapped to `internal` or another code. `step_blocked` SHALL carry the ids of the steps that are not settled, and `template_not_found` SHALL carry the template id it was given.
 
 #### Scenario: Active step reported through stdio
 
@@ -1446,7 +1469,7 @@ While a workflow is unfinished and has no title, every successful `create_workfl
 
 ### Requirement: The title leads wherever a terminal's workflow is named
 
-Where a terminal's own workflow surfaces name its workflow (the expanded panel and its overlay, the rail, the expanded drawer, the strip's tooltip, the removal confirmation, the Command Bar's Resume workflow entry, and the confirmation to replace it) they SHALL use the workflow's title, or its name when it has no title. The expanded panel and drawer SHALL also show the name, less prominently, when the workflow has a title that differs from it. The Resume workflow entry SHALL be found by either.
+Where a terminal's own workflow surfaces name its workflow (the expanded panel and its overlay, the list of several workflows, the rail, the expanded drawer, the strip's tooltip, the removal confirmation, and the Command Bar's Resume workflow entry) they SHALL use the workflow's title, or its name when it has no title. The expanded panel and drawer SHALL also show the name, less prominently, when the workflow has a title that differs from it. The Resume workflow entry SHALL be found by either.
 
 #### Scenario: Titled workflow in the panel
 
@@ -1478,7 +1501,3 @@ Where a terminal's own workflow surfaces name its workflow (the expanded panel a
 - **WHEN** the user types part of an unfinished workflow's title, or part of its name, in the Command Bar
 - **THEN** Resume workflow is listed
 
-#### Scenario: Replacing a titled workflow
-
-- **WHEN** the user launches a template on a terminal whose unfinished workflow is titled "#35 Login rate limiter lockout"
-- **THEN** the confirmation names "#35 Login rate limiter lockout"

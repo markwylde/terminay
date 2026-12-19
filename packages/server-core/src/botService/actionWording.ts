@@ -221,6 +221,10 @@ function phraseFor(
 			return phrase('cancel', 'a macro');
 		case 'create_workflow':
 			return phrase('attach', `a workflow to ${terminal}`);
+		case 'update_workflow':
+			return phrase('change', `a workflow in ${terminal}`);
+		case 'delete_workflow':
+			return phrase('delete', `a workflow from ${terminal}`);
 		case 'update_workflow_step':
 			return phrase('update', `a workflow step in ${terminal}`);
 		case 'set_workflow_title': {

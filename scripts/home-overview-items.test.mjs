@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildHomeOverview } from '../src/workspace/homeOverviewModel.ts';
+import { buildHomeOverview as buildOverview } from '../src/workspace/homeOverviewModel.ts';
+import { buildWorkflowRows } from '../src/workspace/workflows/workflowsHomeModel.ts';
 
 /**
  * The Home overview's listed items: Needs you, workflows, pull requests, bots,
  * bot sessions, and the run history. Fixtures are the shapes the window holds.
  */
+
+/** The overview, with its workflow rows built as the window builds them. */
+function buildHomeOverview({ workflowsByServer, ...input }) {
+	return buildOverview({
+		...input,
+		workflowRows: buildWorkflowRows(
+			input.sources,
+			new Map([...(workflowsByServer ?? [])].map(([id, all]) => [id, { all }])),
+			input.bots ?? [],
+			input.now ?? Date.now(),
+		),
+	});
+}
 
 function project(id, title = id) {
 	return { color: '#336699', emoji: '', id, title };
@@ -79,6 +93,10 @@ function step(id, status, overrides = {}) {
 
 function workflow(sessionId, steps, overrides = {}) {
 	return {
+		id: `wf-${sessionId}`,
+		owner: { kind: 'terminal', sessionId },
+		projectId: '',
+		endedAt: null,
 		sessionId,
 		state: 'attached',
 		resumeStepId: null,
@@ -87,6 +105,7 @@ function workflow(sessionId, steps, overrides = {}) {
 			id: `wf-${sessionId}`,
 			name: `Workflow ${sessionId}`,
 			title: '',
+			pullRequestUrl: '',
 			openingPrompt: '',
 			templateId: null,
 			createdAt: 0,
@@ -244,7 +263,7 @@ test('an unrestorable workflow is listed as an alert', () => {
 			source({ projects: [project('p-a')], inventoryByProject: terminals }),
 		],
 		workflowsByServer: new Map([
-			['server-a', [{ sessionId: 's1', state: 'unrestorable' }]],
+			['server-a', [{ ...workflow('s1', []), workflow: undefined, state: 'unrestorable' }]],
 		]),
 	});
 	assert.equal(overview.workflows.items[0].rank, 'alert');
@@ -495,7 +514,7 @@ test('a workflow item carries its title, and an unrestorable one has none', () =
 				[
 					titled,
 					workflow('s2', [step('a', 'running')]),
-					{ sessionId: 's3', state: 'unrestorable' },
+					{ ...workflow('s3', []), workflow: undefined, state: 'unrestorable' },
 				],
 			],
 		]),
@@ -535,14 +554,36 @@ test("a workflow item carries its folder's pull request, shared by every workflo
 					workflow('s1', [step('a', 'running')]),
 					workflow('s2', [step('a', 'done')]),
 					workflow('s3', [step('a', 'running')]),
-					{ sessionId: 's4', state: 'unrestorable' },
+					{ ...workflow('s4', []), workflow: undefined, state: 'unrestorable' },
 				],
 			],
 		]),
 	});
-	const bySession = new Map(overview.workflows.items.map((item) => [item.sessionId, item.worktree]));
-	assert.deepEqual(bySession.get('s1'), facts);
-	assert.deepEqual(bySession.get('s2'), facts);
+	const bySession = new Map(overview.workflows.items.map((item) => [item.sessionId, item.pullRequest]));
+	assert.match(bySession.get('s1'), /^PR #285 · 2 failed/);
+	assert.equal(bySession.get('s2'), bySession.get('s1'));
 	assert.equal(bySession.get('s3'), undefined, 'a folder without facts gives none');
 	assert.equal(bySession.get('s4'), undefined, 'an unrestorable workflow shows none');
+});
+
+// @covers workspace-dashboard: Workflows widget
+test('a bot workflow is listed and can need you; a closed terminal one never does', () => {
+	const ask = [step('ask', 'needs_input', { startedAt: 100 })];
+	const now = 10_000;
+	const overview = buildHomeOverview({
+		sources: [source({ projects: [project('p-a')], inventoryByProject: terminals })],
+		bots: [bot('b')],
+		workflowsByServer: new Map([
+			['server-a', [
+				{ ...workflow('', ask), id: 'wf-bot', owner: { kind: 'bot', botId: 'b' } },
+				{ ...workflow('gone', ask), id: 'wf-closed', projectId: 'p-a', endedAt: 200 },
+			]],
+		]),
+		now,
+	});
+	const items = overview.workflows.items;
+	assert.deepEqual(items.map((item) => [item.owner, item.rank, item.botId]), [['bot', 'alert', 'b'], ['closed', 'unfinished', undefined]]);
+	assert.equal(items[1].current, undefined);
+	assert.match(items[1].summary.label, /^Terminal closed/);
+	assert.deepEqual(overview.attention.items.map((item) => item.workflow?.key), ['server-a:wf-bot']);
 });

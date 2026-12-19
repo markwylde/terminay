@@ -32,9 +32,13 @@ const step = (id, status, extra = {}) => ({
 	...extra,
 });
 const attached = (sessionId, name, steps) => ({
+	id: `wf-${sessionId}`,
+	owner: { kind: 'terminal', sessionId },
+	projectId: '',
+	endedAt: null,
 	sessionId,
 	state: 'attached',
-	workflow: { id: `wf-${sessionId}`, name, title: '', openingPrompt: '', templateId: null, createdAt: 0, steps },
+	workflow: { id: `wf-${sessionId}`, name, title: '', pullRequestUrl: '', openingPrompt: '', templateId: null, createdAt: 0, steps },
 	resumeStepId: null,
 	unfinished: true,
 });
@@ -54,7 +58,7 @@ const source = (serverId, projects) => ({
 	projects: projects.map(([id, title]) => ({ id, title, color: '#123456', emoji: '' })),
 	inventoryByProject: Object.fromEntries(projects.map(([id, , panels]) => [id, panels])),
 });
-const server = (...views) => ({ workflows: new Map(views.map((view) => [view.sessionId, view])) });
+const server = (...views) => ({ all: views });
 const view = (overrides = {}) => ({ ...DEFAULT_WORKFLOWS_HOME_VIEW, ...overrides });
 
 // A window: project A with two terminals that have workflows and one that has
@@ -88,11 +92,11 @@ const rows = buildWorkflowRows(sources, workflows);
 // @covers workspace-dashboard: Workflows section lists the window's workflows
 test('1.1 workflows join to the dashboard rows of their terminals', () => {
 	assert.deepEqual(
-		rows.map((row) => [row.key, row.projectTitle, row.terminalTitle, row.name]),
+		rows.map((row) => [row.key, row.projectTitle, row.ownerTitle, row.name]),
 		[
-			['s1:session-a1', 'Alpha', 'claude · pairing', 'OpenSpec'],
-			['s1:session-a2', 'Alpha', 'a2', 'Release'],
-			['s1:session-b1', 'Beta', 'b1', 'OpenSpec'],
+			['s1:wf-session-a1', 'Alpha', 'claude · pairing', 'OpenSpec'],
+			['s1:wf-session-a2', 'Alpha', 'a2', 'Release'],
+			['s1:wf-session-b1', 'Beta', 'b1', 'OpenSpec'],
 		],
 	);
 	assert.equal(rows[0].panel.panelId, 'a1');
@@ -117,8 +121,8 @@ test('1.1 the same session id on two servers stays two rows', () => {
 	assert.deepEqual(
 		two.map((row) => [row.key, row.name, row.projectKey]),
 		[
-			['x:session-t', 'One', 'x:p'],
-			['y:session-t', 'Two', 'y:p'],
+			['x:wf-session-t', 'One', 'x:p'],
+			['y:wf-session-t', 'Two', 'y:p'],
 		],
 	);
 });
@@ -130,7 +134,7 @@ test('1.1 tones, including failed beside running and unrestorable', () => {
 	assert.equal(workflowTone(attached('s', 'n', [step('1', 'done'), step('2', 'running')])), 'running');
 	assert.equal(workflowTone(attached('s', 'n', [step('1', 'done')])), 'done');
 	assert.equal(workflowTone(attached('s', 'n', [step('1', 'done'), step('2', 'not_started')])), 'idle');
-	assert.equal(workflowTone({ sessionId: 's', state: 'unrestorable' }), 'alert');
+	assert.equal(workflowTone({ ...attached('s', '', []), state: 'unrestorable' }), 'alert');
 	assert.deepEqual(
 		['running', 'needs_input', 'failed', 'done', 'not_started'].map(isHighlighted),
 		[true, true, true, false, false],
@@ -141,7 +145,7 @@ test('1.1 tones, including failed beside running and unrestorable', () => {
 test('1.1 an unrestorable workflow is named and needs the user', () => {
 	const [row] = buildWorkflowRows(
 		[source('s', [['p', 'Proj', [terminal('t', 'build')]]])],
-		new Map([['s', server({ sessionId: 'session-t', state: 'unrestorable' })]]),
+		new Map([['s', server({ ...attached('session-t', '', []), workflow: undefined, state: 'unrestorable' })]]),
 	);
 	assert.equal(row.name, UNRESTORABLE_WORKFLOW_NAME);
 	assert.equal(row.tone, 'alert');
@@ -152,9 +156,9 @@ test('1.1 an unrestorable workflow is named and needs the user', () => {
 
 // @covers workspace-dashboard: Workflows text filter
 test('1.2 the text filter matches name, terminal title, and project, ignoring case', () => {
-	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'PAIRING' })).shown.map((r) => r.key), ['s1:session-a1']);
-	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'release' })).shown.map((r) => r.key), ['s1:session-a2']);
-	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'beta' })).shown.map((r) => r.key), ['s1:session-b1']);
+	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'PAIRING' })).shown.map((r) => r.key), ['s1:wf-session-a1']);
+	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'release' })).shown.map((r) => r.key), ['s1:wf-session-a2']);
+	assert.deepEqual(applyWorkflowsHomeView(rows, view({ text: 'beta' })).shown.map((r) => r.key), ['s1:wf-session-b1']);
 	assert.equal(applyWorkflowsHomeView(rows, view({ text: 'beta' })).total, 3);
 });
 
@@ -382,7 +386,7 @@ const titledRows = (...entries) =>
 
 // @covers workspace-dashboard: A workflow's label on Home
 test('a label is the title, else the terminal title, and nothing is said twice', () => {
-	assert.equal(homeWorkflowLabel({ title: '', terminalTitle: 'issue-35' }), 'issue-35');
+	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'terminal', ownerTitle: 'issue-35' }), 'issue-35');
 	const [withTitle, without, sameAsName, sameAsTerminal] = titledRows(
 		['t1', 'issue-35', 'Flow', 'Login lockout'],
 		['t2', 'issue-36', 'Flow', ''],
@@ -390,14 +394,14 @@ test('a label is the title, else the terminal title, and nothing is said twice',
 		['t4', 'issue-38', 'Flow', 'issue-38'],
 	);
 	assert.deepEqual([withTitle, without, sameAsName, sameAsTerminal].map(workflowRowLabel), ['Login lockout', 'issue-36', 'Flow', 'issue-38']);
-	assert.deepEqual(workflowRowContext(withTitle, 'none'), { name: 'Flow', terminalTitle: 'issue-35' });
-	assert.deepEqual(workflowRowContext(withTitle, 'workflow'), { terminalTitle: 'issue-35' });
+	assert.deepEqual(workflowRowContext(withTitle, 'none'), { name: 'Flow', ownerTitle: 'issue-35' });
+	assert.deepEqual(workflowRowContext(withTitle, 'workflow'), { ownerTitle: 'issue-35' });
 	assert.deepEqual(workflowRowContext(without, 'none'), { name: 'Flow' });
-	assert.deepEqual(workflowRowContext(sameAsName, 'none'), { terminalTitle: 'issue-37' });
+	assert.deepEqual(workflowRowContext(sameAsName, 'none'), { ownerTitle: 'issue-37' });
 	assert.deepEqual(workflowRowContext(sameAsTerminal, 'project'), { name: 'Flow' });
 	// A terminal named after the routine is still shown under another label.
 	const [named] = titledRows(['t5', 'Flow', 'Flow', 'Lockout']);
-	assert.deepEqual(workflowRowContext(named, 'workflow'), { terminalTitle: 'Flow' });
+	assert.deepEqual(workflowRowContext(named, 'workflow'), { ownerTitle: 'Flow' });
 });
 
 // @covers workspace-dashboard: Workflows text filter
@@ -435,8 +439,81 @@ test("rows carry the folder's pull request through the dashboard's panel row (#1
 			],
 		]),
 	);
-	const byTerminal = new Map(rows.map((row) => [row.terminalTitle, row.panel.worktree]));
-	assert.deepEqual(byTerminal.get('a1'), facts);
-	assert.deepEqual(byTerminal.get('a2'), facts);
+	const byTerminal = new Map(rows.map((row) => [row.ownerTitle, row.pullRequest]));
+	assert.equal(byTerminal.get('a1').chip, 'PR #285');
+	assert.deepEqual(byTerminal.get('a2'), byTerminal.get('a1'));
+	assert.match(byTerminal.get('a1').words, /1/);
 	assert.equal(byTerminal.get('a3'), undefined);
+});
+
+const NOW = 100 * 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const owned = (id, steps, extra = {}, more = {}) => {
+	const value = attached('', 'Flow', steps);
+	return { ...value, id, owner: { kind: 'bot', botId: 'bird' }, ...extra, workflow: { ...value.workflow, id, ...more } };
+};
+
+// @covers workspace-dashboard: Workflows section lists the window's workflows
+test('a terminal has a row per workflow, and bots and closed terminals are listed for a day', () => {
+	const bots = [{ serverId: 's1', bot: { id: 'bird', name: 'Bird', colour: '#abcdef' } }];
+	const closed = (id, endedAt, projectId = 'a') =>
+		owned(id, [step('1', 'needs_input', { startedAt: 1 })], { owner: { kind: 'terminal', sessionId: 'gone' }, sessionId: 'gone', projectId, endedAt });
+	const list = buildWorkflowRows(
+		[source('s1', [['a', 'Alpha', [terminal('a1', 'issues')]]])],
+		new Map([['s1', server(
+			owned('w1', [step('1', 'running')], { owner: { kind: 'terminal', sessionId: 'session-a1' }, sessionId: 'session-a1' }, { title: '#12' }),
+			owned('w2', [step('1', 'done')], { owner: { kind: 'terminal', sessionId: 'session-a1' }, sessionId: 'session-a1' }, { title: '#15' }),
+			owned('bot-now', [step('1', 'failed')], {}, { title: 'Tidy' }),
+			owned('bot-old', [step('1', 'done', { startedAt: 1, endedAt: NOW - 25 * HOUR })]),
+			owned('other-bot', [step('1', 'running')], { owner: { kind: 'bot', botId: 'unknown' } }),
+			closed('closed-now', NOW - HOUR),
+			closed('closed-old', NOW - 25 * HOUR),
+			closed('closed-elsewhere', NOW - HOUR, 'z'),
+		)]]),
+		bots,
+		NOW,
+	);
+	assert.deepEqual(
+		list.map((row) => [row.view.id, row.owner, row.ownerTitle, row.projectTitle]),
+		[
+			['w1', 'terminal', 'issues', 'Alpha'],
+			['w2', 'terminal', 'issues', 'Alpha'],
+			['bot-now', 'bot', 'Bird', 'Bird'],
+			['closed-now', 'closed', 'Terminal closed', 'Alpha'],
+		],
+	);
+	// A bot's can need the user; nobody is left to answer in a closed terminal.
+	assert.deepEqual(list.map((row) => row.tone), ['running', 'done', 'alert', 'idle']);
+	assert.equal(needsYouCount(list), 1);
+	const groups = applyWorkflowsHomeView(list, view({ group: 'project' })).groups;
+	assert.deepEqual(groups.map((group) => [group.title, group.rows.length]).sort(), [['Alpha', 3], ['Bird', 1]]);
+});
+
+// @covers workspace-dashboard: A workflow's label on Home
+test('an untitled workflow with no terminal to name is called by its name', () => {
+	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'bot', ownerTitle: 'Bird' }), 'Flow');
+	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'closed', ownerTitle: 'Terminal closed' }), 'Flow');
+	assert.equal(homeWorkflowLabel({ title: 'Tidy', name: 'Flow', owner: 'bot', ownerTitle: 'Bird' }), 'Tidy');
+});
+
+// @covers workflow-owners: A workflow can name its pull request
+// @covers workspace-dashboard: A workflow's pull request on Home
+test('a named pull request takes the folder one\'s place, with checks only where they are known', () => {
+	const url = 'https://forge.test/a/b/pulls/1377';
+	const known = {
+		pullRequest: { number: 1377, title: 'Owners', url, state: 'open' },
+		checks: { failed: 0, passed: 0, pending: 41, skipped: 0, total: 41 },
+	};
+	const folder = { pullRequest: { number: 9, title: 'Other', url: 'https://forge.test/a/b/pulls/9', state: 'open' } };
+	const rowOf = (pullRequestUrl, panels) =>
+		buildWorkflowRows(
+			[source('s1', [['a', 'Alpha', panels]])],
+			new Map([['s1', server(owned('w', [step('1', 'running')], { owner: { kind: 'terminal', sessionId: 'session-a1' }, sessionId: 'session-a1' }, { pullRequestUrl }))]]),
+		)[0].pullRequest;
+	const mine = { ...terminal('a1'), worktree: folder };
+	assert.match(rowOf(url, [mine, { ...terminal('a2'), worktree: known }]).words, /PR #1377.*41 running/);
+	const unknown = rowOf(url, [mine]);
+	assert.deepEqual([unknown.chip, unknown.url, unknown.checks], ['PR #1377', url, undefined]);
+	assert.equal(rowOf('https://forge.test/no-number', [mine]).chip, 'Pull request');
+	assert.equal(rowOf('', [mine]).chip, 'PR #9');
 });

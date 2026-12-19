@@ -34,7 +34,7 @@ export function WorkflowPullRequest(
 	return (
 		<span
 			className="workflow-pr"
-			data-workflow-pull-request={String(pullRequest.number)}
+			data-workflow-pull-request={String(pullRequest.number ?? '')}
 		>
 			<Button
 				kind="quiet"
@@ -42,7 +42,7 @@ export function WorkflowPullRequest(
 				className="workflow-pr__link"
 				aria-label={pullRequest.linkName}
 				title={pullRequest.tooltip}
-				data-workflow-pull-request-open={String(pullRequest.number)}
+				data-workflow-pull-request-open={String(pullRequest.number ?? '')}
 				onClick={(event: MouseEvent) => {
 					event.stopPropagation();
 					open(pullRequest.url);

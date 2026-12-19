@@ -128,6 +128,9 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 			'triggers_get',
 			'triggers_list',
 			'triggers_update',
+			'workflows_create',
+			'workflows_list',
+			'workflows_step',
 		],
 	);
 	assert.equal(

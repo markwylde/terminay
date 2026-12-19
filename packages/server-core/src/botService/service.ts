@@ -1,3 +1,4 @@
+import type { BotWorkflowAccess } from './runtimeWorkflows.js';
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
@@ -1065,6 +1066,7 @@ export class BotService extends EventEmitter {
 		this.sessions.removeBot(botId);
 		this.banners.removeBot(botId);
 		this.messages.removeBot(botId);
+		this.workflows?.store.removeBot(botId);
 		this.bots.remove(botId);
 		this.currentChats.delete(botId);
 		return {
@@ -1103,6 +1105,8 @@ export class BotService extends EventEmitter {
 			);
 		}
 	}
+	/** Where this server keeps workflows; absent when it keeps none. */
+	workflows: BotWorkflowAccess | undefined;
 	driverForRuntime(): Promise<EngineDriver> {
 		return this.hooks.driver();
 	}

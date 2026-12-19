@@ -1,17 +1,23 @@
 /**
  * What Home's Workflows section shows, as pure functions.
  *
- * A row is a workflow joined to the dashboard's row for its terminal, which
- * names its project and terminal and is what activation acts on. A workflow
- * whose terminal the dashboard does not list is never shown, so the section
- * cannot name or open a terminal outside the window's reach. Rows are keyed
- * by server, so session ids are never compared across servers.
+ * A row is a workflow joined to its owner: the dashboard's row for its
+ * terminal, which names its project and is what activation acts on, or its
+ * bot. An open workflow whose terminal the dashboard does not list is never
+ * shown, so the section cannot name or open a terminal outside the window's
+ * reach. Rows are keyed by server, so ids are never compared across servers.
  */
 
 import type { SessionWorkflow, WorkflowStepStatus } from '@terminay/client-core';
 import type { DashboardServerSource } from '../crossServerRows.ts';
 import { buildDashboardGroups, type DashboardPanelRow } from '../dashboardRows.ts';
 import { doneCount, isCurrentStep, isFinished } from './workflowPanelModel.ts';
+import { workflowsByTerminal } from './workflowOwnership.ts';
+import {
+	namedPullRequest,
+	pullRequestFacts,
+	type WorkflowPullRequestView,
+} from './workflowPullRequestModel.ts';
 import type {
 	WorkflowsHomeSort,
 	WorkflowsHomeStatus,
@@ -31,13 +37,19 @@ export type WorkflowsHomeRow = Readonly<{
 	name: string;
 	/** The workflow's title; empty for none. */
 	title: string;
+	/** Whose it is; `closed` is a terminal that has gone. */
+	owner: 'terminal' | 'bot' | 'closed';
+	/** The terminal's title, the bot's name, or that the terminal closed. */
+	ownerTitle: string;
+	/** The project, or for a bot's workflow the bot, which groups as one. */
 	projectKey: string;
 	projectId: string;
 	projectTitle: string;
 	projectColor: string;
-	terminalTitle: string;
 	/** The dashboard's row for the terminal: what activation is given. */
-	panel: DashboardPanelRow;
+	panel?: DashboardPanelRow;
+	botId?: string;
+	pullRequest?: WorkflowPullRequestView;
 	tone: WorkflowsHomeTone;
 	done: number;
 	total: number;
@@ -47,10 +59,10 @@ export type WorkflowsHomeRow = Readonly<{
 	lastChange: number | null;
 }>;
 
-/** The server-scoped workflows a client holds, by server then session. */
+/** The workflows a client holds, by server. */
 export type WorkflowsByServer = ReadonlyMap<
 	string,
-	Readonly<{ workflows: ReadonlyMap<string, SessionWorkflow> }>
+	Readonly<{ all: readonly SessionWorkflow[] }>
 >;
 
 /** Highlighted in a column, and kept by Current only: the panel's rule. */
@@ -61,10 +73,12 @@ export function isHighlighted(status: WorkflowStepStatus): boolean {
 export function workflowTone(view: SessionWorkflow): WorkflowsHomeTone {
 	if (view.state === 'unrestorable') return 'alert';
 	const { steps } = view.workflow;
+	if (isFinished(view.workflow)) return 'done';
+	// Nobody is left to answer in a terminal that has closed.
+	if (view.endedAt !== null) return 'idle';
 	if (steps.some((step) => step.status === 'failed' || step.status === 'needs_input'))
 		return 'alert';
 	if (steps.some((step) => step.status === 'running')) return 'running';
-	if (isFinished(view.workflow)) return 'done';
 	return 'idle';
 }
 
@@ -81,46 +95,129 @@ function lastChangeOf(view: SessionWorkflow): number | null {
 
 const projectKeyOf = (serverId: string, projectId: string) => `${serverId}:${projectId}`;
 
-/** Every workflow on a terminal the dashboard lists, in dashboard order. */
+/** A bot as Home names it. */
+export type WorkflowsHomeBot = Readonly<{
+	serverId: string;
+	bot: Readonly<{ id: string; name: string; colour: string }>;
+}>;
+
+/** What a row says in place of a terminal that has closed. */
+export const TERMINAL_CLOSED = 'Terminal closed';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** When a finished workflow's last step ended; null while unfinished. */
+function finishedAt(view: SessionWorkflow): number | null {
+	return view.state === 'attached' && isFinished(view.workflow)
+		? lastChangeOf(view)
+		: null;
+}
+
+/**
+ * Every workflow Home lists (ADR-0221): those on a terminal the dashboard
+ * lists, in dashboard order, then the bots', then those whose terminal has
+ * closed in a project it lists. The last two leave after a day.
+ */
 export function buildWorkflowRows(
 	sources: readonly DashboardServerSource[],
 	workflows: WorkflowsByServer,
+	bots: readonly WorkflowsHomeBot[] = [],
+	now: number = Date.now(),
 ): readonly WorkflowsHomeRow[] {
 	const rows: WorkflowsHomeRow[] = [];
 	for (const source of sources) {
-		const server = workflows.get(source.serverId);
-		if (server === undefined || server.workflows.size === 0) continue;
-		for (const group of buildDashboardGroups(source.projects, source.inventoryByProject)) {
-			for (const panel of group.panels) {
-				if (panel.sessionId === undefined) continue;
-				const view = server.workflows.get(panel.sessionId);
-				if (view === undefined) continue;
-				const attached = view.state === 'attached';
-				const total = attached ? view.workflow.steps.length : 0;
-				const done = attached
-					? doneCount(view.workflow)
-					: 0;
-				rows.push(
-					Object.freeze({
-						key: `${source.serverId}:${panel.sessionId}`,
-						serverId: source.serverId,
-						sessionId: panel.sessionId,
-						view,
-						name: attached ? view.workflow.name : UNRESTORABLE_WORKFLOW_NAME,
-						title: attached ? view.workflow.title : '',
-						projectKey: projectKeyOf(source.serverId, group.project.projectId),
+		const { serverId } = source;
+		const server = workflows.get(serverId);
+		if (server === undefined || server.all.length === 0) continue;
+		const known = pullRequestFacts(source.inventoryByProject);
+		const add = (
+			view: SessionWorkflow,
+			owner: Pick<
+				WorkflowsHomeRow,
+				| 'owner'
+				| 'ownerTitle'
+				| 'projectKey'
+				| 'projectId'
+				| 'projectTitle'
+				| 'projectColor'
+				| 'panel'
+				| 'botId'
+			>,
+		) => {
+			const attached = view.state === 'attached';
+			const total = attached ? view.workflow.steps.length : 0;
+			const done = attached ? doneCount(view.workflow) : 0;
+			const pullRequest = attached
+				? namedPullRequest(
+						view.workflow.pullRequestUrl,
+						known,
+						owner.panel?.worktree,
+					)
+				: undefined;
+			rows.push(
+				Object.freeze({
+					...owner,
+					key: `${serverId}:${view.id}`,
+					serverId,
+					sessionId: view.sessionId,
+					view,
+					name: attached ? view.workflow.name : UNRESTORABLE_WORKFLOW_NAME,
+					title: attached ? view.workflow.title : '',
+					...(pullRequest === undefined ? {} : { pullRequest }),
+					tone: workflowTone(view),
+					done,
+					total,
+					fraction: total === 0 ? 0 : done / total,
+					lastChange: lastChangeOf(view),
+				}),
+			);
+		};
+		const byTerminal = workflowsByTerminal(server.all);
+		for (const group of buildDashboardGroups(
+			source.projects,
+			source.inventoryByProject,
+		))
+			for (const panel of group.panels)
+				for (const view of byTerminal.get(panel.sessionId ?? '') ?? [])
+					add(view, {
+						owner: 'terminal',
+						ownerTitle: panel.title,
+						projectKey: projectKeyOf(serverId, group.project.projectId),
 						projectId: group.project.projectId,
 						projectTitle: group.project.title,
 						projectColor: group.project.color,
-						terminalTitle: panel.title,
 						panel,
-						tone: workflowTone(view),
-						done,
-						total,
-						fraction: total === 0 ? 0 : done / total,
-						lastChange: lastChangeOf(view),
-					}),
+					});
+		for (const view of server.all) {
+			if (view.owner.kind === 'bot') {
+				const { botId } = view.owner;
+				const bot = bots.find(
+					(entry) => entry.serverId === serverId && entry.bot.id === botId,
+				)?.bot;
+				const finished = finishedAt(view);
+				if (bot === undefined || (finished !== null && finished < now - DAY_MS))
+					continue;
+				add(view, {
+					owner: 'bot',
+					ownerTitle: bot.name,
+					projectKey: `${serverId}:bot:${botId}`,
+					projectId: '',
+					projectTitle: bot.name,
+					projectColor: bot.colour,
+					botId,
+				});
+			} else if (view.endedAt !== null && view.endedAt >= now - DAY_MS) {
+				const project = source.projects.find(
+					(each) => each.id === view.projectId,
 				);
+				if (project === undefined) continue;
+				add(view, {
+					owner: 'closed',
+					ownerTitle: TERMINAL_CLOSED,
+					projectKey: projectKeyOf(serverId, project.id),
+					projectId: project.id,
+					projectTitle: project.title,
+					projectColor: project.color,
+				});
 			}
 		}
 	}
@@ -129,12 +226,19 @@ export function buildWorkflowRows(
 
 /**
  * What Home calls a workflow: its title, or its terminal's title. The name
- * says only which routine it is, and many workflows share one.
+ * says only which routine it is, and many workflows share one, so it serves
+ * only where there is no terminal to name.
  */
 export function homeWorkflowLabel(
-	workflow: Readonly<{ title: string; terminalTitle: string }>,
+	workflow: Readonly<{
+		title: string;
+		name: string;
+		ownerTitle: string;
+		owner: WorkflowsHomeRow['owner'];
+	}>,
 ): string {
-	return workflow.title === '' ? workflow.terminalTitle : workflow.title;
+	if (workflow.title !== '') return workflow.title;
+	return workflow.owner === 'terminal' ? workflow.ownerTitle : workflow.name;
 }
 
 /** A row's label; an unrestorable workflow keeps saying so. */
@@ -146,18 +250,22 @@ export function workflowRowLabel(row: WorkflowsHomeRow): string {
 export function workflowRowContext(
 	row: WorkflowsHomeRow,
 	group: WorkflowsHomeView['group'],
-): Readonly<{ name?: string; terminalTitle?: string }> {
+): Readonly<{ name?: string; ownerTitle?: string }> {
 	const label = workflowRowLabel(row);
 	return {
 		...(group === 'workflow' || row.name === label ? {} : { name: row.name }),
-		...(row.terminalTitle === label ? {} : { terminalTitle: row.terminalTitle }),
+		// A bot stands where a project does, so grouping by that names it.
+		...(row.ownerTitle === label ||
+		(row.owner === 'bot' && group === 'project')
+			? {}
+			: { ownerTitle: row.ownerTitle }),
 	};
 }
 
 /** The row in one accessible phrase: its label, and its terminal if not that. */
 export function workflowRowSpoken(row: WorkflowsHomeRow): string {
 	const label = workflowRowLabel(row);
-	return row.terminalTitle === label ? label : `${label}, ${row.terminalTitle}`;
+	return row.ownerTitle === label ? label : `${label}, ${row.ownerTitle}`;
 }
 
 /** How many rows need the user, whatever the section's filters. */
@@ -193,7 +301,7 @@ export function compareWorkflowRows(
 			return (a, b) =>
 				workflowRowLabel(a).localeCompare(workflowRowLabel(b)) ||
 				a.name.localeCompare(b.name) ||
-				a.terminalTitle.localeCompare(b.terminalTitle) ||
+				a.ownerTitle.localeCompare(b.ownerTitle) ||
 				tieBreak(a, b);
 		default:
 			return (a, b) =>
@@ -244,7 +352,7 @@ function countTones(rows: readonly WorkflowsHomeRow[]) {
 function matchesText(row: WorkflowsHomeRow, text: string): boolean {
 	const needle = text.trim().toLocaleLowerCase();
 	if (needle === '') return true;
-	return [row.title, row.name, row.terminalTitle, row.projectTitle].some((field) =>
+	return [row.title, row.name, row.ownerTitle, row.projectTitle].some((field) =>
 		field.toLocaleLowerCase().includes(needle),
 	);
 }

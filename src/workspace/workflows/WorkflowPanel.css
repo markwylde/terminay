@@ -14,6 +14,7 @@
 .workflow-panel,
 .workflow-drawer,
 .workflows-home--board,
+.workflow-embed,
 .workflow-menu {
   --workflow-fg: var(--tds-text);
   --workflow-muted: var(--tds-second);
@@ -477,61 +478,6 @@
 }
 
 /* Confirming a launch that replaces an unfinished workflow. */
-.workflow-confirm-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 18vh;
-  background: rgb(0 0 0 / 0.35);
-}
-
-.workflow-confirm {
-  box-sizing: border-box;
-  width: min(420px, calc(100vw - 32px));
-  padding: 16px 18px;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 10px;
-  color: var(--text-primary, #e6e6e6);
-  background: var(--terminal-panel-surface, #16181c);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
-}
-
-.workflow-confirm h2 {
-  margin: 0 0 6px;
-  font-size: 15px;
-  overflow-wrap: anywhere;
-}
-
-.workflow-confirm p {
-  margin: 0 0 14px;
-  color: var(--text-secondary, #9aa4af);
-  font-size: 13px;
-}
-
-.workflow-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.workflow-confirm-actions button {
-  padding: 5px 12px;
-  border: 1px solid rgb(255 255 255 / 0.16);
-  border-radius: 6px;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.workflow-confirm-actions .workflow-confirm-replace {
-  border-color: #f85149;
-  color: #fff;
-  background: #da3633;
-}
-
 /* A deliberately skipped step: settled, but visibly not done. */
 .workflow-marker--skipped {
   --workflow-tone: var(--workflow-idle);
@@ -1087,4 +1033,73 @@
   border-top: 1px solid var(--workflow-line-strong);
   box-shadow: 0 -8px 24px var(--tds-shadow);
   outline: none;
+}
+
+/* A terminal's workflows, when it has more than one. */
+.workflow-switcher {
+  flex: none;
+  box-sizing: border-box;
+  max-height: 40%;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--workflow-line);
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.workflow-drawer-expanded > .workflow-switcher {
+  max-height: 93px;
+}
+
+.workflow-switcher__entry {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--workflow-muted);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.workflow-switcher__entry:hover {
+  background: var(--workflow-hover);
+}
+
+.workflow-switcher__entry[aria-current="true"] {
+  color: var(--workflow-fg);
+  background: var(--workflow-hover);
+  font-weight: 600;
+}
+
+.workflow-switcher__entry:focus-visible {
+  outline: 2px solid var(--workflow-focus);
+  outline-offset: -2px;
+}
+
+.workflow-switcher__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workflow-switcher__state,
+.workflow-switcher__count {
+  flex: none;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.workflow-switcher__entry[data-workflow-entry-state="needs-you"] .workflow-switcher__state,
+.workflow-switcher__entry[data-workflow-entry-state="failed"] .workflow-switcher__state {
+  color: var(--workflow-alert-text);
 }

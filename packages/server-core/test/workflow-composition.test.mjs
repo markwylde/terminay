@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -183,24 +183,89 @@ test("without bracketed paste the launch text is still submitted once", async ()
   }
 });
 
-test("replacing an unfinished workflow needs its id, and a stale id is refused with the current one", async () => {
+// @covers terminal-workflows: Launching adds a workflow
+// @covers terminal-workflows: Launch text
+test("a second launch adds a workflow and its text says which one; naming one replaces it", async () => {
   const server = await composed();
   try {
     const { client } = await server.connect("desktop");
-    const first = await client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target });
-    await rejectsWith(client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target }), "conflict", (error) => {
-      assert.equal(error.details.reason, "workflow_exists");
-      assert.equal(error.details.workflowId, first.workflow.id);
-    });
-    await rejectsWith(
-      client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target, replaceWorkflowId: "wf-stale" }),
-      "conflict",
-      (error) => assert.equal(error.details.workflowId, first.workflow.id),
-    );
-    // Neither refusal typed anything: the launch typed its text and its Enter.
-    assert.deepEqual(typedSubmissions(server.process().writes), [launchText]);
-    const second = await client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target, replaceWorkflowId: first.workflow.id });
+    const launch = (extra = {}) => client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target, ...extra });
+    const first = await launch();
+    const second = await launch();
     assert.notEqual(second.workflow.id, first.workflow.id);
+    const open = async () => (await client.query(WORKFLOW_OPERATIONS.owned, { terminalSessionId: identity.sessionId })).workflows.map((view) => view.id);
+    assert.deepEqual(await open(), [first.workflow.id, second.workflow.id]);
+    const typed = typedSubmissions(server.process().writes);
+    assert.equal(typed[0], launchText);
+    assert.ok(typed[1].includes(second.workflow.id) && typed[1].startsWith(launchText));
+    // Resuming needs to know which, and says which.
+    await rejectsWith(client.command(WORKFLOW_OPERATIONS.resume, { target }), "validation");
+    await client.command(WORKFLOW_OPERATIONS.resume, { target, workflowId: first.workflow.id });
+    assert.ok(typedSubmissions(server.process().writes)[2].includes(first.workflow.id));
+    await assert.rejects(launch({ replaceWorkflowId: "wf-stale" }));
+    const third = await launch({ replaceWorkflowId: first.workflow.id });
+    assert.deepEqual(await open(), [second.workflow.id, third.workflow.id]);
+    assert.equal(typedSubmissions(server.process().writes).length, 4, "a refusal types nothing");
+  } finally {
+    await server.close();
+  }
+});
+
+// @covers workflow-owners: Workflows are one list with owners
+// @covers workflow-owners: Who sees a workflow
+test("a bot's and a closed terminal's workflow reach only clients that may see them", async () => {
+  const server = await composed();
+  try {
+    const { client } = await server.connect("desktop");
+    const bound = (await server.connect("bound-phone")).client;
+    const store = server.composition.workflowStore;
+    const launched = await client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target });
+    const bot = store.create({ kind: "bot", botId: "bot1" }, { ...launched.workflow, id: "wf-bot" });
+    const list = async (who, payload = { owners: true }) => (await who.query(WORKFLOW_OPERATIONS.list, payload)).workflows;
+    assert.deepEqual((await list(client)).map((view) => view.id).sort(), [launched.workflow.id, bot.id].sort());
+    const listed = (await list(client)).find((view) => view.id === bot.id);
+    assert.deepEqual(listed.owner, { kind: "bot", botId: "bot1" });
+    assert.ok(listed.workflow.steps.every((step) => step.prompt === ""), "a list carries no prompts of the bots'");
+    // A client from before owners reads one per terminal.
+    assert.deepEqual((await list(client, {})).map((view) => view.id), [launched.workflow.id]);
+    assert.equal((await client.query(WORKFLOW_OPERATIONS.get, { workflowId: bot.id })).workflow.steps[0].prompt, "Write the proposal.");
+    for (const workflowId of [bot.id, launched.workflow.id, "wf-none"]) {
+      await rejectsWith(bound.query(WORKFLOW_OPERATIONS.get, { workflowId }), "not_found");
+      await rejectsWith(bound.command(WORKFLOW_OPERATIONS.remove, { workflowId }), "not_found");
+    }
+    assert.deepEqual(await list(bound), []);
+    await assert.rejects(bound.query(WORKFLOW_OPERATIONS.owned, { botId: "bot1" }));
+    // Closing the terminal ends its workflow, which stays readable here only.
+    server.process().emitExit();
+    while (store.get(launched.workflow.id).endedAt === null) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal((await client.query(WORKFLOW_OPERATIONS.get, { workflowId: launched.workflow.id })).workflow.id, launched.workflow.id);
+    await rejectsWith(bound.query(WORKFLOW_OPERATIONS.get, { workflowId: launched.workflow.id }), "not_found");
+    assert.deepEqual(await list(client, {}), []);
+    await client.command(WORKFLOW_OPERATIONS.remove, { workflowId: bot.id });
+    assert.equal(store.get(bot.id), undefined);
+  } finally {
+    await server.close();
+  }
+});
+
+// @covers bot-workflows: A bot's Workflows page
+test("a bot's workflows are read in pages, unfinished first and newest first", async () => {
+  const server = await composed();
+  try {
+    const { client } = await server.connect("desktop");
+    const store = server.composition.workflowStore;
+    const launched = await client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target });
+    const owner = { kind: "bot", botId: "bot1" };
+    const add = (id, status) => store.create(owner, { ...launched.workflow, id, steps: launched.workflow.steps.map((step) => ({ ...step, status })) });
+    for (let n = 1; n <= 49; n += 1) add(`done-${n}`, "done");
+    add("open-1", "not_started");
+    add("open-2", "not_started");
+    const first = await client.query(WORKFLOW_OPERATIONS.owned, { botId: "bot1" });
+    assert.equal(first.unfinished, 2);
+    assert.deepEqual(first.workflows.slice(0, 3).map((view) => view.id), ["open-2", "open-1", "done-49"]);
+    assert.equal(first.workflows.length, 50);
+    const rest = await client.query(WORKFLOW_OPERATIONS.owned, { botId: "bot1", offset: first.next });
+    assert.deepEqual([rest.workflows.map((view) => view.id), rest.next], [["done-1"], undefined]);
   } finally {
     await server.close();
   }
@@ -255,7 +320,7 @@ test("a change reaches a client that can see the terminal and no workflow reache
     await client.command(WORKFLOW_OPERATIONS.updateStep, { target, stepId: launched.workflow.steps[0].id, status: "done", note: "ok" });
     while (seen.length < 2) await new Promise((resolve) => setTimeout(resolve, 5));
     // Events carry the session and its state, never the workflow.
-    assert.deepEqual(seen[0], { sessionId: identity.sessionId, state: "attached" });
+    assert.deepEqual(seen[0], { workflowId: launched.workflow.id, sessionId: identity.sessionId, state: "attached" });
     const fetched = await other.client.query(WORKFLOW_OPERATIONS.get, { terminalSessionId: identity.sessionId });
     assert.equal(fetched.workflow.steps[0].note, "ok");
     assert.deepEqual((await bound.client.query(WORKFLOW_OPERATIONS.list, {})).workflows, []);
@@ -287,7 +352,7 @@ test("a terminal that moves to another project while its launch reads the templa
   }
 });
 
-// @covers terminal-workflows: Workflow lifetime follows its session
+// @covers terminal-workflows: A terminal's workflow is open while its session is
 test("a workflow stays on a project move, ends with its terminal, and the user can remove it", async () => {
   const directory = mkdtempSync(join(tmpdir(), "terminay-workflow-composition-"));
   const server = await composed({ directory });
@@ -301,11 +366,13 @@ test("a workflow stays on a project move, ends with its terminal, and the user c
     await client.command(WORKFLOW_OPERATIONS.remove, { target: moved });
     assert.equal((await client.query(WORKFLOW_OPERATIONS.get, { terminalSessionId: identity.sessionId })).state, "none");
     await client.command(WORKFLOW_OPERATIONS.launch, { templateId: template.id, target: moved });
-    assert.equal(readdirSync(directory).filter((name) => name.endsWith(".json")).length, 1);
-    server.process().emitExit();
     const store = server.composition.workflowStore;
-    while (store.get(identity.sessionId) !== undefined) await new Promise((resolve) => setTimeout(resolve, 5));
-    assert.deepEqual(readdirSync(directory).filter((name) => !name.includes(".corrupt-")), []);
+    const owner = { kind: "terminal", sessionId: identity.sessionId };
+    const [{ id }] = store.openOf(owner);
+    server.process().emitExit();
+    while (store.openOf(owner).length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(store.get(id).projectId, "project-b");
+    assert.notEqual(store.get(id).endedAt, null);
   } finally {
     await server.close();
   }

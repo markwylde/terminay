@@ -978,6 +978,9 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				},
 			});
 		return {
+			listWorkflows: (p, c, s) => bound().listWorkflows(p, c, s),
+			updateWorkflow: (p, c, s) => bound().updateWorkflow(p, c, s),
+			deleteWorkflow: (p, c, s) => bound().deleteWorkflow(p, c, s),
 			getWorkflow: (p, c, s) => bound().getWorkflow(p, c, s),
 			createWorkflow: (p, c, s) => bound().createWorkflow(p, c, s),
 			updateWorkflowStep: (p, c, s) => bound().updateWorkflowStep(p, c, s),
@@ -1421,7 +1424,10 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				unavailable.add(tool);
 		if (composition?.workflowOperations === undefined)
 			for (const tool of [
+				'list_workflows',
 				'get_workflow',
+				'update_workflow',
+				'delete_workflow',
 				'create_workflow',
 				'update_workflow_step',
 				'set_workflow_title',
@@ -2255,6 +2261,40 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'cancel_macro':
 				return { summary: 'cancel a macro run', details: [] };
+			case 'list_workflows':
+				return {
+					summary: `list the workflows of ${workflowTerminal()}`,
+					details: [],
+				};
+			case 'update_workflow':
+				return {
+					summary: `change a workflow in ${workflowTerminal()}`,
+					details: [
+						...titleDetail(params.title),
+						...(params.name === undefined
+							? []
+							: [{ label: 'Name', value: text(params.name) }]),
+						...(params.pull_request_url === undefined
+							? []
+							: [
+									{
+										label: 'Pull request',
+										value: text(params.pull_request_url) || 'None',
+									},
+								]),
+						...(Array.isArray(params.steps) ? params.steps : [])
+							.slice(0, 50)
+							.map((step, index) => ({
+								label: `Step ${index + 1}`,
+								value: text((step as { title?: unknown } | null)?.title),
+							})),
+					],
+				};
+			case 'delete_workflow':
+				return {
+					summary: `delete the workflow ${text(params.workflow_id)} from ${workflowTerminal()}`,
+					details: [],
+				};
 			case 'get_workflow':
 				return {
 					summary: `read the workflow of ${workflowTerminal()}`,

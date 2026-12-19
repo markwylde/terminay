@@ -87,7 +87,6 @@ const CONTROL_ERROR_CODES: ReadonlySet<ControlErrorCode> = new Set([
 	'approval_queue_full',
 	'out_of_scope',
 	'busy',
-	'workflow_exists',
 	'no_workflow',
 	'step_not_found',
 	'step_blocked',
@@ -1043,7 +1042,7 @@ const WORKFLOW_TERMINAL_NOTE =
 
 /** Each workflow tool opens by saying which of the two nouns it acts on. */
 const WORKFLOW_NOUN =
-	'A workflow is the one checklist attached to a single terminal, whose steps carry a status; it is not a workflow template.';
+	'A workflow is a checklist attached to a terminal, whose steps carry a status; a terminal can have several, and it is not a workflow template.';
 const TEMPLATE_NOUN =
 	'A workflow template is a reusable definition saved in Settings > Workflows and shared by every project on this server; it has no status and is not attached to any terminal. Copy one into a terminal with create_workflow and template_id.';
 const ICON_NOTE =
@@ -1073,11 +1072,22 @@ function registerWorkflowTools(
 ): void {
 	const terminal = z.string().min(1).max(MAX_TERMINAL_REF_CHARS).optional();
 	const templateId = z.string().regex(ID_PATTERN);
+	const workflowId = z.string().regex(ID_PATTERN);
+	const pullRequestUrl = z.string().max(2048).optional();
+	server.registerTool(
+		'list_workflows',
+		{
+			description: `${WORKFLOW_NOUN} List a terminal's workflows, oldest first: each one's id, name, title, steps_done, steps_total, whether it is unfinished, its current_steps (running, waiting on the user, or failed) and its pull_request_url. ${WORKFLOW_TERMINAL_NOTE}`,
+			inputSchema: { terminal },
+			annotations: READ_ONLY_TOOL_ANNOTATIONS,
+		},
+		async (params, extra) => call('list_workflows', params, extra.signal),
+	);
 	server.registerTool(
 		'get_workflow',
 		{
-			description: `${WORKFLOW_NOUN} Read the workflow attached to a terminal: its id, name, title (what it is for, absent when it has none), opening prompt, template_id (the workflow template it was copied from, or null), and each step's id, title, prompt, icon, after (the ids of the steps it waits on), status, note, started_at and ended_at, plus ready_step_ids, the steps not started or failed whose after steps are all done or skipped, which may be worked at the same time, and resume_step_id, the step to continue from (the first step left running or waiting on the user if there is one, otherwise the first ready step, otherwise the first step that is not done or skipped; null when every step is done or skipped). Fails with no_workflow when the terminal has none. ${WORKFLOW_TERMINAL_NOTE}`,
-			inputSchema: { terminal },
+			description: `${WORKFLOW_NOUN} Read a terminal's workflow: its id, name, title (what it is for, absent when it has none), opening prompt, template_id (the workflow template it was copied from, or null), and each step's id, title, prompt, icon, after (the ids of the steps it waits on), status, note, started_at and ended_at, plus ready_step_ids, the steps not started or failed whose after steps are all done or skipped, which may be worked at the same time, and resume_step_id, the step to continue from (the first step left running or waiting on the user if there is one, otherwise the first ready step, otherwise the first step that is not done or skipped; null when every step is done or skipped). Give workflow_id when the terminal has several unfinished workflows; without it that fails with bad_request listing their ids and titles. Fails with no_workflow when the terminal has none. ${WORKFLOW_TERMINAL_NOTE}`,
+			inputSchema: { terminal, workflow_id: workflowId.optional() },
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},
 		async (params, extra) => call('get_workflow', params, extra.signal),
@@ -1085,11 +1095,12 @@ function registerWorkflowTools(
 	server.registerTool(
 		'create_workflow',
 		{
-			description: `${WORKFLOW_NOUN} Attach a new workflow to a terminal. Always give title: a short line naming the task this workflow is for, such as "#35 Login rate limiter lockout", not the routine. It is what the user sees first, with the name beneath. Either give template_id to copy that workflow template's name, opening prompt and steps (nothing is typed into the terminal; later edits to the template do not change this workflow), or give a name, an optional opening prompt, and 1 to 50 steps, each a title with an optional prompt and icon (${ICON_NOTE}); not both. ${DEPENDENCY_NOTE} Every step starts not_started. A terminal holds one workflow; one that is unfinished is replaced only when replace_workflow_id names it, otherwise this fails with workflow_exists carrying its id. An unknown template_id fails with template_not_found. Names and step titles are at most 120 characters, prompts at most 8 KiB, and the whole workflow at most 56 KiB as JSON. This never saves a workflow template; use create_workflow_template for that. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
+			description: `${WORKFLOW_NOUN} Attach a new workflow to a terminal. Always give title: a short line naming the task this workflow is for, such as "#35 Login rate limiter lockout", not the routine. It is what the user sees first, with the name beneath. Either give template_id to copy that workflow template's name, opening prompt and steps (nothing is typed into the terminal; later edits to the template do not change this workflow), or give a name, an optional opening prompt, and 1 to 50 steps, each a title with an optional prompt and icon (${ICON_NOTE}); not both. ${DEPENDENCY_NOTE} Every step starts not_started. A terminal can have several, at most 50 unfinished: create one for each separate piece of work. It is added beside the others, except that finished ones are cleared away when none is unfinished; replace_workflow_id deletes that workflow once the new one is stored. pull_request_url shows that pull request beside the workflow. An unknown template_id fails with template_not_found. Names and step titles are at most 120 characters, prompts at most 8 KiB, and the whole workflow at most 56 KiB as JSON. This never saves a workflow template; use create_workflow_template for that. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
 			inputSchema: {
 				terminal,
 				template_id: templateId.optional(),
 				title: WORKFLOW_TITLE.optional(),
+				pull_request_url: pullRequestUrl,
 				name: z.string().min(1).max(120).optional(),
 				opening_prompt: z.string().optional(),
 				steps: z
@@ -1110,11 +1121,47 @@ function registerWorkflowTools(
 		async (params, extra) => call('create_workflow', params, extra.signal),
 	);
 	server.registerTool(
-		'update_workflow_step',
+		'update_workflow',
 		{
-			description: `${WORKFLOW_NOUN} Report a workflow step's status: not_started, running, done, failed, needs_input (you need the user to decide or do something), or skipped (a step you were told to drop, or that does not apply; give the reason as the note). A workflow is finished when every step is done or skipped. Set a step to running before you work on it. Any number of steps may be running or needs_input at once. A step may start (move to running or needs_input, or straight from not_started to done) only once every step in its after list is done or skipped; otherwise this fails with step_blocked naming those steps' ids. Every other change of status is allowed, so a step already under way can always report and finish. note is one line of at most 200 characters: given, it replaces the step's note; empty, it clears it; left out, it keeps it. not_started clears the note. This never changes a workflow template. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
+			description: `${WORKFLOW_NOUN} Change a terminal's workflow: any of its name, title, pull_request_url (empty for none) and steps. What you leave out stays as it is. steps is the whole new list: a step given with the id it has keeps its status, note and times, and its prompt and icon when you leave those out; any other step is new and not started. ${DEPENDENCY_NOTE} The workflow keeps its id. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
 			inputSchema: {
 				terminal,
+				workflow_id: workflowId,
+				name: z.string().min(1).max(120).optional(),
+				title: WORKFLOW_TITLE.optional(),
+				pull_request_url: pullRequestUrl,
+				steps: z
+					.array(
+						z.object({
+							title: z.string().min(1).max(120),
+							prompt: z.string().optional(),
+							icon: ICONS,
+							...STEP_DEPENDENCIES,
+						}),
+					)
+					.min(1)
+					.max(50)
+					.optional(),
+			},
+		},
+		async (params, extra) => call('update_workflow', params, extra.signal),
+	);
+	server.registerTool(
+		'delete_workflow',
+		{
+			description: `${WORKFLOW_NOUN} Delete one of a terminal's workflows. It stops no agent and cannot be undone; a finished workflow can be left as it is. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
+			inputSchema: { terminal, workflow_id: workflowId },
+			annotations: { destructiveHint: true },
+		},
+		async (params, extra) => call('delete_workflow', params, extra.signal),
+	);
+	server.registerTool(
+		'update_workflow_step',
+		{
+			description: `${WORKFLOW_NOUN} Report a workflow step's status: not_started, running, done, failed, needs_input (you need the user to decide or do something), or skipped (a step you were told to drop, or that does not apply; give the reason as the note). A workflow is finished when every step is done or skipped. Set a step to running before you work on it. Any number of steps may be running or needs_input at once. A step may start (move to running or needs_input, or straight from not_started to done) only once every step in its after list is done or skipped; otherwise this fails with step_blocked naming those steps' ids. Every other change of status is allowed, so a step already under way can always report and finish. note is one line of at most 200 characters: given, it replaces the step's note; empty, it clears it; left out, it keeps it. not_started clears the note. The step's id is enough to find its workflow. This never changes a workflow template. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
+			inputSchema: {
+				terminal,
+				workflow_id: workflowId.optional(),
 				step_id: z.string().regex(ID_PATTERN),
 				status: z.enum([
 					'not_started',
@@ -1133,7 +1180,7 @@ function registerWorkflowTools(
 	server.registerTool(
 		'set_workflow_title',
 		{
-			description: `${WORKFLOW_NOUN} Set the title of a terminal's workflow: one line of at most 120 characters naming the task it is for, such as "#35 Login rate limiter lockout", not the routine. The user sees it first wherever the workflow is listed, so set it as soon as the task is known, and again if it changes. workflow_id is the id get_workflow or create_workflow returned; when another workflow has since replaced it this fails with no_workflow. An empty title clears it. This changes no step, not the workflow's name, and never a workflow template. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
+			description: `${WORKFLOW_NOUN} Set the title of one of a terminal's workflows: one line of at most 120 characters naming the task it is for, such as "#35 Login rate limiter lockout", not the routine. The user sees it first wherever the workflow is listed, so set it as soon as the task is known, and again if it changes. workflow_id is the id get_workflow or create_workflow returned; when the terminal no longer has that workflow this fails with no_workflow. An empty title clears it. This changes no step, not the workflow's name, and never a workflow template. ${WORKFLOW_TERMINAL_NOTE} ${APPROVAL_NOTE}`,
 			inputSchema: {
 				terminal,
 				workflow_id: z.string().regex(ID_PATTERN),

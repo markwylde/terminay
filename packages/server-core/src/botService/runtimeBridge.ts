@@ -30,6 +30,9 @@ const EVERYDAY_TOOLS: ReadonlySet<string> = new Set([
 	'triggers_delete',
 	'triggers_enable',
 	'outcome_report',
+	'workflows_create',
+	'workflows_step',
+	'workflows_list',
 ]);
 const LISTED_TOOLS = BOT_RUNTIME_TOOLS.map((tool) =>
 	EVERYDAY_TOOLS.has(tool.name)

@@ -95,6 +95,7 @@ import { registerAppWindowPane } from '../workspace/appWindows/appWindowPanes';
 import { isLocalConnection } from '../workspace/serverUpgradeModel';
 import { appWindowPaneKey } from '../workspace/appWindows/useServerAppWindows';
 import { useTerminalWorkflow } from '../workspace/workflows/useServerWorkflows';
+import { useOpenWorkflow } from '../workspace/workflows/WorkflowSwitcher';
 import { WorkflowDrawer } from '../workspace/workflows/WorkflowDrawer';
 import {
 	WorkflowPanel,
@@ -790,7 +791,10 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		  }
 		| undefined
 	>(undefined);
-	const workflowView = terminalWorkflow.view;
+	const { view: workflowView, choose: chooseWorkflow } = useOpenWorkflow(
+		props.params.sessionId,
+		terminalWorkflow.views,
+	);
 	const workflowHorizontal = workflowLayoutChoice === 'horizontal';
 	// The rail widens as brackets nest, and the drawer grows with the map's lanes.
 	const workflowRail = useMemo(
@@ -821,6 +825,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					workflowLanes,
 					workflowGeometry?.paneHeight,
 					workflowGeometry?.cellHeight,
+					terminalWorkflow.views.length,
 				);
 	const workflowReserved = reservedWidth(workflowLayout, workflowRail);
 	const workflowReservedRef = useRef(workflowReserved);
@@ -3969,11 +3974,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			{mcpApprovals === undefined ? null : (
 				<McpApprovalStrip pending={mcpApprovals} />
 			)}
-			{terminalWorkflow.view === undefined ||
+			{workflowView === undefined ||
 			workflowLayout === undefined ||
 			!terminalClientContext ? null : (
 				<WorkflowPanel
-					view={terminalWorkflow.view}
+					view={workflowView}
+					workflows={terminalWorkflow.views}
+					onChoose={chooseWorkflow}
 					mode={workflowLayout.mode}
 					notes={workflowNotes}
 					width={workflowLayout.width}
@@ -3995,11 +4002,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 					focusTerminal={() => terminalRef.current?.focus()}
 				/>
 			)}
-			{terminalWorkflow.view === undefined ||
+			{workflowView === undefined ||
 			workflowDrawer === undefined ||
 			!terminalClientContext ? null : (
 				<WorkflowDrawer
-					view={terminalWorkflow.view}
+					view={workflowView}
+					workflows={terminalWorkflow.views}
+					onChoose={chooseWorkflow}
 					mode={workflowDrawer.mode}
 					height={workflowDrawer.height}
 					overlayHeight={workflowDrawer.overlayHeight}

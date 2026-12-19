@@ -116,7 +116,7 @@ export function WorkflowOptionsMenu(props: WorkflowOptionsMenuProps) {
 		setFailed(false);
 		setPending(true);
 		void client
-			.remove(props.target)
+			.remove(props.target, props.view.id)
 			.then(() => close(false))
 			.catch(() => setFailed(true))
 			.finally(() => setPending(false));

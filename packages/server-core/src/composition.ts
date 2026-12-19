@@ -1379,11 +1379,13 @@ export function createServerCoreComposition(
 	const workflowStore =
 		options.workflows === undefined
 			? undefined
-			: new WorkflowStore(
-					options.workflows.directory === undefined
+			: new WorkflowStore({
+					...(options.workflows.directory === undefined
 						? {}
-						: { directory: options.workflows.directory },
-				);
+						: { directory: options.workflows.directory }),
+					sessionProject: (sessionId) =>
+						terminal.getSession(sessionId)?.projectId,
+				});
 	const workflowOperations =
 		options.workflows === undefined || workflowStore === undefined
 			? undefined
@@ -1422,7 +1424,12 @@ export function createServerCoreComposition(
 						);
 					},
 				});
-	// A workflow lasts as long as its terminal session (ADR-0076, ADR-0097).
+	if (options.bots !== undefined)
+		options.bots.workflows =
+			options.workflows === undefined || workflowStore === undefined
+				? undefined
+				: { store: workflowStore, templates: options.workflows.templates };
+	// A terminal's workflows end with its session (ADR-0221).
 	const removeWorkflowExitObserver =
 		workflowStore === undefined
 			? undefined
@@ -2507,8 +2514,7 @@ export function createServerCoreComposition(
 							: undefined;
 					},
 				});
-				// So does each running session's workflow; the files of every
-				// other session are discarded.
+				// So do workflows: those of a session that is not running ended.
 				workflowStore?.restore(
 					terminal
 						.listSessions()
@@ -2697,11 +2703,12 @@ export function createServerCoreComposition(
 				removeAppWindowExitObserver?.();
 				removeWorkflowExitObserver?.();
 				workflowOperations?.dispose();
-				// With a session holder the workflow files stay for the next
-				// server; without one every session ends here, and so do they.
+				// With a session holder the terminals' workflows stay open for the
+				// next server; without one every session ends here, and they too.
 				if (options.sessionHolder === undefined)
 					for (const view of workflowStore?.list() ?? [])
-						workflowStore?.endSession(view.sessionId);
+						if (view.owner.kind === 'terminal' && view.endedAt === null)
+							workflowStore?.endSession(view.sessionId);
 				// With a session holder the terminals go on running, and so do
 				// their windows: the next server restores them (ADR-0076).
 				if (options.sessionHolder === undefined) {

@@ -431,9 +431,22 @@ export const WORKFLOW_DRAWER_MAP_PADDING = 8;
 /** A terminal shorter than this above the expanded drawer keeps the strip. */
 export const WORKFLOW_MIN_TERMINAL_ROWS = 10;
 
+/** A row of the drawer's list of workflows, and how many it shows at once. */
+export const WORKFLOW_SWITCHER_ROW_HEIGHT = 28;
+export const WORKFLOW_SWITCHER_DRAWER_ROWS = 3;
+
+/** The height the list of workflows adds to the drawer; none for one. */
+export function drawerSwitcherHeight(workflows: number): number {
+	return workflows < 2
+		? 0
+		: Math.min(workflows, WORKFLOW_SWITCHER_DRAWER_ROWS) *
+				WORKFLOW_SWITCHER_ROW_HEIGHT +
+				9;
+}
+
 /** How tall the expanded drawer is for a map of `lanes` lanes: header plus map, capped. */
-export function drawerHeight(lanes: number): number {
-	return Math.min(
+export function drawerHeight(lanes: number, workflows = 1): number {
+	return drawerSwitcherHeight(workflows) + Math.min(
 		WORKFLOW_DRAWER_MAX_HEIGHT,
 		WORKFLOW_DRAWER_HEADER_HEIGHT +
 			WORKFLOW_DRAWER_MAP_PADDING * 2 +
@@ -459,8 +472,9 @@ export function drawerLayout(
 	lanes: number,
 	paneHeight: number | undefined,
 	rowHeight: number | undefined,
+	workflows = 1,
 ): WorkflowDrawerLayout {
-	const height = drawerHeight(lanes);
+	const height = drawerHeight(lanes, workflows);
 	const overlayHeight =
 		paneHeight === undefined || !(paneHeight > 0)
 			? height

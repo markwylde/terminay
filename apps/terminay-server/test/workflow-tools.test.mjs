@@ -116,14 +116,14 @@ test("a workflow storage refusal stays internal over MCP and leaves the workflow
     const { call } = service({ store });
     const created = await call("create_workflow", { name: "Storage", steps });
     assert.equal(created.terminal, "session-a");
-    const before = store.get("session-a");
+    const before = store.get(created.workflow.id);
     let published = 0;
     store.onChange(() => { published += 1; });
     full = true;
     const result = await call("update_workflow_step", { step_id: before.workflow.steps[0].id, status: "running" });
     failure(result, "internal");
     assert.doesNotMatch(JSON.stringify(result), /ENOSPC|private path/);
-    assert.deepEqual(store.get("session-a"), before);
+    assert.deepEqual(store.get(created.workflow.id), before);
     assert.equal(published, 0);
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -178,14 +178,35 @@ test("the tools default to the calling terminal and drive a workflow through its
   assert.equal(done.unfinished, true);
 });
 
-test("an unfinished workflow is replaced only when replace_workflow_id names it", async () => {
-  const { call } = service();
-  const created = await call("create_workflow", { name: "Flow", steps });
-  const exists = failure(await call("create_workflow", { name: "Other", steps }), "workflow_exists");
-  assert.deepEqual(exists.candidates, [created.workflow.id]);
-  failure(await call("create_workflow", { name: "Other", steps, replace_workflow_id: "wf-stale" }), "workflow_exists");
-  const replaced = await call("create_workflow", { name: "Other", steps, replace_workflow_id: created.workflow.id });
-  assert.equal(replaced.workflow.name, "Other");
+// @covers terminal-workflows: Workflow MCP tools
+// @covers workflow-owners: Workflows are one list with owners
+test("an agent keeps several workflows in its terminal, and names the one it means", async () => {
+  const { call, store } = service();
+  const flow = (title) => call("create_workflow", { name: "Flow", title, steps });
+  const [one, two] = [await flow("#12"), await flow("#15")];
+  const listed = await call("list_workflows");
+  assert.deepEqual(listed.workflows.map((each) => [each.id, each.title]), [[one.workflow.id, "#12"], [two.workflow.id, "#15"]]);
+  // A step says which workflow it is in; reading needs its name.
+  await call("update_workflow_step", { step_id: one.workflow.steps[0].id, status: "done" });
+  assert.equal((await call("get_workflow", { workflow_id: one.workflow.id })).workflow.steps[0].status, "done");
+  assert.equal((await call("get_workflow", { workflow_id: two.workflow.id })).workflow.steps[0].status, "not_started");
+  const unnamed = failure(await call("get_workflow"), "bad_request");
+  assert.ok(unnamed.message.includes(one.workflow.id) && unnamed.message.includes(two.workflow.id));
+  const url = "https://git.example.test/app/pulls/7";
+  const changed = await call("update_workflow", {
+    workflow_id: one.workflow.id,
+    pull_request_url: url,
+    steps: [{ id: one.workflow.steps[0].id, title: "Propose" }, { title: "Docs" }],
+  });
+  assert.deepEqual(changed.workflow.steps.map((step) => [step.title, step.status]), [["Propose", "done"], ["Docs", "not_started"]]);
+  assert.equal(store.get(one.workflow.id).workflow.pullRequestUrl, url);
+  failure(await call("update_workflow", { workflow_id: one.workflow.id, pull_request_url: "file:///etc/passwd" }), "bad_request");
+  await call("delete_workflow", { workflow_id: one.workflow.id });
+  assert.equal(store.get(one.workflow.id), undefined);
+  assert.equal((await call("get_workflow")).workflow.id, two.workflow.id);
+  failure(await call("create_workflow", { name: "Other", steps, replace_workflow_id: "wf-stale" }), "no_workflow");
+  await call("create_workflow", { name: "Other", steps, replace_workflow_id: two.workflow.id });
+  assert.deepEqual((await call("list_workflows")).workflows.map((each) => each.name), ["Other"]);
 });
 
 test("a terminal outside reach is not found, and its workflow is not disclosed", async () => {
@@ -320,9 +341,8 @@ test("a workflow refusal reaches the agent through stdio with its code and id", 
     assert.equal(refused.isError, true);
     assert.match(refused.content[0].text, /^step_blocked: /);
     assert.deepEqual(refused.structuredContent.error, { code: "step_blocked", message: refused.structuredContent.error.message, candidates: [first.id] });
-    const exists = await client.callTool({ name: "create_workflow", arguments: { name: "Other", steps } });
-    assert.match(exists.content[0].text, /^workflow_exists: /);
-    assert.deepEqual(exists.structuredContent.error.candidates, [created.workflow.id]);
+    const gone = await client.callTool({ name: "update_workflow", arguments: { workflow_id: "wf-none", title: "x" } });
+    assert.match(gone.content[0].text, /^no_workflow: /);
   });
 });
 
@@ -493,8 +513,8 @@ test("template_not_found reaches the agent through stdio, and every description 
     const description = (name) => tools.find((tool) => tool.name === name).description;
     for (const name of ["list_workflow_templates", "get_workflow_template", "create_workflow_template", "update_workflow_template", "delete_workflow_template"])
       assert.match(description(name), /^A workflow template is a reusable definition/, name);
-    for (const name of ["get_workflow", "create_workflow", "update_workflow_step", "set_workflow_title"])
-      assert.match(description(name), /^A workflow is the one checklist attached to a single terminal/, name);
+    for (const name of ["list_workflows", "get_workflow", "create_workflow", "update_workflow", "delete_workflow", "update_workflow_step", "set_workflow_title"])
+      assert.match(description(name), /^A workflow is a checklist attached to a terminal/, name);
     assert.equal(tools.filter((tool) => /workflow/.test(tool.name) && !/workflow_template/.test(tool.name)).every((tool) => !/template/.test(tool.name)), true);
   });
 });

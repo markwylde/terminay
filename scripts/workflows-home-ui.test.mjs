@@ -60,12 +60,17 @@ const step = (id, status, extra = {}) => ({
 	...extra,
 });
 const attached = (sessionId, name, steps, openingPrompt = '') => ({
+	id: `wf-${sessionId}`,
+	owner: { kind: 'terminal', sessionId },
+	projectId: '',
+	endedAt: null,
 	sessionId,
 	state: 'attached',
 	workflow: {
 		id: `wf-${sessionId}`,
 		name,
 		title: '',
+		pullRequestUrl: '',
 		openingPrompt,
 		templateId: null,
 		createdAt: 0,
@@ -75,6 +80,7 @@ const attached = (sessionId, name, steps, openingPrompt = '') => ({
 	resumeStepId: null,
 	unfinished: true,
 });
+const unrestorable = (sessionId) => ({ ...attached(sessionId, '', []), workflow: undefined, state: 'unrestorable' });
 const terminal = (panelId, title = panelId) => ({
 	panelId,
 	kind: 'terminal',
@@ -95,7 +101,7 @@ const rowsFor = (projects, views) =>
 				inventoryByProject: Object.fromEntries(projects.map(([id, , panels]) => [id, panels])),
 			},
 		],
-		new Map([['s', { workflows: new Map(views.map((view) => [view.sessionId, view])) }]]),
+		new Map([['s', { all: views }]]),
 	);
 
 const running = attached(
@@ -267,9 +273,9 @@ test('3.1 loading, empty, and no-match states', () => {
 
 // @covers workspace-dashboard: Unrestorable workflow column
 test('3.1 an unrestorable workflow says so and needs you', () => {
-	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [{ sessionId: 'session-t', state: 'unrestorable' }]);
+	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [unrestorable('session-t')]);
 	const html = render({ rows: broken });
-	assert.match(html, /This terminal’s workflow could not be restored\./);
+	assert.match(html, /This workflow could not be restored\./);
 	assert.match(html, /aria-label="Workflow could not be restored, build, needs you"/);
 	// Its heading is its only control, and opens the terminal.
 	assert.match(html, /aria-label="Workflow could not be restored, open terminal build" data-workflows-home-open="build" class="tds-button workflows-home__title" data-kind="quiet"><span class="workflow-name">Workflow could not be restored<\/span><\/button>/);
@@ -364,8 +370,8 @@ test('the Workflows widget names an idle workflow once, with escaped text', asyn
 	const { WorkflowsWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
 	for (const title of ['#35 <Login>', '']) {
 		const workflow = {
-			key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
-			serverId: 's', projectId: 'a', terminalTitle: 'issue-35', title,
+			key: 's:wf-session-a1', owner: 'terminal', name: 'Flow', panelId: 'a1', sessionId: 'session-a1',
+			serverId: 's', projectId: 'a', ownerTitle: 'issue-35', title,
 			rank: 'idle', steps: ['not_started'],
 			summary: { total: 1, done: 0, tone: 'idle' },
 		};
@@ -382,8 +388,8 @@ test('the Workflows widget names an idle workflow once, with escaped text', asyn
 test('the Workflows and Needs you widgets lead with the label, then the step', async () => {
 	const { WorkflowsWidget, NeedsYouWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
 	const item = (overrides = {}) => ({
-		key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
-		serverId: 's', projectId: 'a', projectTitle: 'quackui', terminalTitle: 'issue-35', title: '#35 <Login>',
+		key: 's:wf-session-a1', owner: 'terminal', name: 'Flow', panelId: 'a1', sessionId: 'session-a1',
+		serverId: 's', projectId: 'a', projectTitle: 'quackui', ownerTitle: 'issue-35', title: '#35 <Login>',
 		rank: 'running', steps: ['done', 'running'],
 		summary: { total: 2, done: 1, tone: 'running' },
 		current: { title: 'Implement', status: 'running' },
@@ -492,7 +498,7 @@ test('Stack: a long card per workflow with its status, title, template, project,
 
 // @covers workspace-dashboard: Workflows Stack view shows the workflow bar
 test('Stack: expanding one card shows its full map in a sideways box, read-only, and no other card', () => {
-	const html = render({ initialView: view({ view: 'stack' }), initialExpanded: ['s:session-a1'] });
+	const html = render({ initialView: view({ view: 'stack' }), initialExpanded: ['s:wf-session-a1'] });
 	assert.equal(count(html, 'data-workflows-home-map'), 1);
 	const mapId = html.match(/aria-expanded="true" aria-controls="(workflows-home-map-[^"]+)"[^>]*>.*?Steps</)?.[1];
 	assert.ok(mapId, 'the expanded card controls its map');
@@ -533,9 +539,9 @@ test('List: one row per workflow under its headings, the title opening the termi
 
 // @covers workspace-dashboard: Workflows views
 test('an unrestorable workflow says so in Stack and in List', () => {
-	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [{ sessionId: 'session-t', state: 'unrestorable' }]);
+	const broken = rowsFor([['p', 'Proj', [terminal('t', 'build')]]], [unrestorable('session-t')]);
 	const stack = render({ rows: broken, initialView: view({ view: 'stack' }) });
-	assert.match(stack, /This terminal’s workflow could not be restored\./);
+	assert.match(stack, /This workflow could not be restored\./);
 	assert.match(stack, /Workflow could not be restored/);
 	assert.doesNotMatch(stack, /data-workflows-home-expand/);
 	const list = render({ rows: broken, initialView: view({ view: 'list' }) });
@@ -604,7 +610,7 @@ test('a column shows its pull request link and checks after the progress line, a
 test('an unrestorable column shows no pull request', () => {
 	const broken = rowsFor(
 		[['a', 'Alpha', [{ ...terminal('a1'), folderId: 'f1', worktree: PR_FACTS }]]],
-		[{ sessionId: 'session-a1', state: 'unrestorable' }],
+		[unrestorable('session-a1')],
 	);
 	assert.doesNotMatch(render({ rows: broken }), /data-workflow-pull-request/);
 	assert.doesNotMatch(render({ rows: broken, initialView: view({ view: 'stack' }) }), /data-workflow-pull-request/);
@@ -619,9 +625,9 @@ test('an unrestorable workflow shows no pull request on a phone', async () => {
 	);
 	const broken = rowsFor(
 		[['a', 'Alpha', [{ ...terminal('a1'), folderId: 'f1', worktree: PR_FACTS }]]],
-		[{ sessionId: 'session-a1', state: 'unrestorable' }],
+		[unrestorable('session-a1')],
 	);
-	for (const detailKey of [undefined, 's:session-a1']) {
+	for (const detailKey of [undefined, 's:wf-session-a1']) {
 		const html = renderToStaticMarkup(
 			React.createElement(WorkflowsCompactPage, {
 				rows: broken, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
@@ -677,7 +683,7 @@ test('on a phone the row says the pull request and the workflow page links to it
 	const list = page(undefined);
 	assert.match(list, /data-workflow-context="pull-request">.*?<span class="crow__context-text">PR #285 · 2 failed<\/span>/);
 	assert.doesNotMatch(list, /data-workflow-pull-request-open/);
-	const detail = page('s:session-a1');
+	const detail = page('s:wf-session-a1');
 	assert.match(detail, /class="cdetail__pr"><span class="workflow-pr" data-workflow-pull-request="285">/);
 	assert.ok(detail.indexOf('cdetail__pr') < detail.indexOf('cdetail__open'), 'before Open terminal');
 });
@@ -685,12 +691,12 @@ test('on a phone the row says the pull request and the workflow page links to it
 test('the Workflows widget says the pull request after the step, and alone without one', async () => {
 	const { WorkflowsWidget } = await bundle('src/workspace/homeOverviewWidgets.tsx', 'widgets.cjs');
 	const item = (overrides = {}) => ({
-		key: 's:session-a1', panelId: 'a1', sessionId: 'session-a1',
-		serverId: 's', projectId: 'a', projectTitle: 'quackui', terminalTitle: 'issue-35', title: '#35 Login',
+		key: 's:wf-session-a1', owner: 'terminal', name: 'Flow', panelId: 'a1', sessionId: 'session-a1',
+		serverId: 's', projectId: 'a', projectTitle: 'quackui', ownerTitle: 'issue-35', title: '#35 Login',
 		rank: 'running', steps: ['done', 'running'],
 		summary: { total: 2, done: 1, tone: 'running' },
 		current: { title: 'Implement', status: 'running' },
-		worktree: PR_FACTS,
+		pullRequest: 'PR #285 · 2 failed',
 		...overrides,
 	});
 	const line = (overrides) =>
@@ -702,9 +708,9 @@ test('the Workflows widget says the pull request after the step, and alone witho
 			.replace(/<[^>]+>/g, '');
 	assert.equal(line({}), 'Implement · PR #285 · 2 failed');
 	assert.equal(line({ rank: 'idle', current: undefined, steps: [] }), 'PR #285 · 2 failed');
-	assert.equal(line({ worktree: MERGED_FACTS }), 'Implement · PR #301 merged · 4 passed');
+	assert.equal(line({ pullRequest: 'PR #301 merged · 4 passed' }), 'Implement · PR #301 merged · 4 passed');
 	const none = renderToStaticMarkup(React.createElement(WorkflowsWidget, {
-		overview: { workflows: { items: [item({ worktree: undefined })] } }, actions: {}, now: NOW,
+		overview: { workflows: { items: [item({ pullRequest: undefined })] } }, actions: {}, now: NOW,
 	}));
 	assert.doesNotMatch(none, /data-terminay-home-workflow-pr|PR #/);
 });
@@ -749,7 +755,7 @@ test('#1094 Stack: waiting between steps keeps its time last, and an unrestorabl
 		step('2', 'not_started'),
 	]);
 	const html = render({
-		rows: rowsFor([['d', 'Delta', [terminal('d1', 'between'), terminal('d2', 'broken')]]], [between, { sessionId: 'session-d2', state: 'unrestorable' }]),
+		rows: rowsFor([['d', 'Delta', [terminal('d1', 'between'), terminal('d2', 'broken')]]], [between, unrestorable('session-d2')]),
 		initialView: view({ view: 'stack' }),
 	});
 	assert.match(html, /<span class="workflow-strip-now"[^>]*>[^<]*<\/span><span class="workflows-home__elapsed"> · 2h 5m elapsed<\/span>/);
@@ -757,4 +763,42 @@ test('#1094 Stack: waiting between steps keeps its time last, and an unrestorabl
 	const broken = html.slice(start, html.indexOf('</li>', start));
 	assert.match(broken, /tds-coll-card-detail tds-cut">Delta</);
 	assert.doesNotMatch(broken, /workflows-home__where|workflows-home__elapsed/);
+});
+
+// workflow owners
+
+const ownedRows = model.buildWorkflowRows(
+	[{
+		serverId: 's', serverLabel: 's',
+		projects: [{ id: 'a', title: 'Alpha', color: '#123456', emoji: '' }],
+		inventoryByProject: { a: [] },
+	}],
+	new Map([['s', { all: [
+		{ ...failing, id: 'wf-bot', sessionId: '', owner: { kind: 'bot', botId: 'bird' }, workflow: { ...failing.workflow, title: 'Tidy up', pullRequestUrl: 'https://forge.test/a/b/pulls/77' } },
+		{ ...failing, id: 'wf-closed', owner: { kind: 'terminal', sessionId: 'gone' }, projectId: 'a', endedAt: NOW - 2 * MIN },
+	] }]]),
+	[{ serverId: 's', bot: { id: 'bird', name: 'Bird', colour: '#abcdef' } }],
+	NOW,
+);
+
+// @covers workspace-dashboard: Opening a workflow's terminal
+// @covers workspace-dashboard: Workflows section lists the window's workflows
+// @covers workflow-owners: A workflow can name its pull request
+test('a bot workflow opens the bot, and a closed terminal’s says so and needs nobody', async () => {
+	for (const mode of ['stack', 'columns', 'list']) {
+		const html = render({ rows: ownedRows, initialView: view({ view: mode }) });
+		assert.match(html, /aria-label="Tidy up, open Bird’s workflows"/, mode);
+		assert.match(html, /aria-label="Release beta, terminal closed"/, mode);
+		assert.match(html, /Terminal closed/, mode);
+		assert.match(html, /PR #77/, mode);
+		assert.match(html, />1 needs you</, mode);
+	}
+	const { WorkflowsCompactPage } = await bundle(undefined, 'compact-owned.cjs', "export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';");
+	const page = (detailKey) =>
+		renderToStaticMarkup(React.createElement(WorkflowsCompactPage, {
+			rows: ownedRows, loading: false, view: view(), onChange: () => {}, tab: 'all', onTab: () => {},
+			detailKey, onDetail: () => {}, now: NOW, onOpen: () => {}, onOpenSettings: () => {},
+		}));
+	assert.match(page('s:wf-bot'), /Open bot</);
+	assert.doesNotMatch(page('s:wf-closed'), /cdetail__open|Open terminal/);
 });

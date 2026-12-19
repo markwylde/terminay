@@ -248,11 +248,11 @@ test("a user's edit keeps the widget and a delete removes it", (t) => {
 test('the briefing and the tools ask for one message kept current', (t) => {
 	const r = setup(t);
 	const briefing = r.runtime.briefing(r.run().id);
-	assert.match(briefing, /ONE message per piece of work, kept current with chat_edit/);
-	assert.match(briefing, /Routine progress is an edit, not a post/);
+	assert.match(briefing, /ONE message per piece of work, showing its workflow/);
+	assert.match(briefing, /Use chat_edit when the words themselves must change/);
 	assert.match(briefing, /a problem you cannot fix, a question, or something to review/);
 	assert.match(briefing, /Record the message ID where later runs will find it/);
-	assert.match(briefing, /Work you started yourself gets one top-level message that later runs keep current with chat_edit, not one for each step/);
+	assert.match(briefing, /Work you started yourself gets one top-level message that later runs keep current with chat_edit, showing its workflow, not one for each step/);
 	assert.match(briefing, /<input type="checkbox" checked> Reproduced/);
 	const about = (name) => BOT_RUNTIME_TOOLS.find((tool) => tool.name === name).description;
 	assert.match(about('chat_post'), /update that message with chat_edit instead of posting again/);

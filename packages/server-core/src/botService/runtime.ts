@@ -30,6 +30,12 @@ import {
 	readOtherChannel,
 } from './runtimeInspect.js';
 import { BOT_TRIGGER_TOOLS, callTriggerTool } from './runtimeTriggers.js';
+import {
+	BOT_WORKFLOW_NOTE,
+	BOT_WORKFLOW_TOOLS,
+	callWorkflowTool,
+	isWorkflowTool,
+} from './runtimeWorkflows.js';
 import type { BotService } from './service.js';
 import { BotError, object, text } from './store.js';
 import { checkFields } from './toolArguments.js';
@@ -65,10 +71,10 @@ const BRIEFING_USER_EXCERPT_BYTES = 1024;
 const BRIEFING_EXCERPT_BYTES = 256;
 /** What every briefing says about live messages (bot-live-messages). */
 const BOT_LIVE_MESSAGE_NOTE = [
-	'Keep chat quiet. Work with several steps, or that later runs follow up, gets ONE message per piece of work, kept current with chat_edit: do not post a new message for each step. Work you started yourself (a schedule, an issue you picked) gets one top-level message; work a user message asked for gets one reply in its thread. Separate pieces of work get separate messages.',
-	'Routine progress is an edit, not a post: started, tests or checks passed, merged, cleaned up. Reply in that message\'s thread only for what the user must read: a problem you cannot fix, a question, or something to review. An edit notifies nobody, so when you need the user, reply in the thread AND say "Needs you" in the live message; take that out once it is settled.',
+	'Keep chat quiet. Work with several steps, or that later runs follow up, gets ONE message per piece of work, showing its workflow: do not post a new message for each step. Use chat_edit when the words themselves must change. Work you started yourself (a schedule, an issue you picked) gets one top-level message; work a user message asked for gets one reply in its thread. Separate pieces of work get separate messages.',
+	'Routine progress is a workflow step, not a post: started, tests or checks passed, merged, cleaned up. Reply in that message\'s thread only for what the user must read: a problem you cannot fix, a question, or something to review. An edit notifies nobody, so when you need the user, reply in the thread AND say "Needs you" in the live message; take that out once it is settled.',
 	'Record the message ID where later runs will find it, such as the follow-up trigger\'s prompt. A later run reads it with chat_get, then passes its revision to chat_edit; on a conflict, read it again. If the message is gone, post a new one.',
-	'A message may carry a widget (chat_post or chat_edit), a small piece of HTML drawn under its text in Terminay\'s look. Best for progress: a list whose items start with a checkbox becomes a checklist. Example: text "#12 Login fails on Safari", widget `<p><span data-tone="info">Working</span></p><ul><li><input type="checkbox" checked> Reproduced</li><li><input type="checkbox"> <a href="https://example.com/pr/5">PR #5</a></li><li><input type="checkbox"> Merged</li></ul>`. It keeps only p, div, ul, ol, li, br, b, strong, i, em, code, s, small, span data-tone="good|warn|bad|info|muted", a href (http or https), progress value max, and input type="checkbox" checked. No scripts, styles, classes or images. The text must make sense on its own.',
+	'A message may carry a widget (chat_post or chat_edit), a small piece of HTML drawn under its text in Terminay\'s look. Use it for what is not a set of steps, such as a short list of results, a figure with a progress bar, or links. A list whose items start with a checkbox becomes a checklist. Example: text "#12 Login fails on Safari", widget `<p><span data-tone="info">Working</span></p><ul><li><input type="checkbox" checked> Reproduced</li><li><input type="checkbox"> <a href="https://example.com/pr/5">PR #5</a></li><li><input type="checkbox"> Merged</li></ul>`. It keeps only p, div, ul, ol, li, br, b, strong, i, em, code, s, small, span data-tone="good|warn|bad|info|muted", a href (http or https), progress value max, and input type="checkbox" checked. No scripts, styles, classes or images. The text must make sense on its own.',
 ].join(' ');
 
 /** What every briefing says about the banner (bot-banner). */
@@ -86,6 +92,7 @@ export const BOT_CLEANUP_NOTE =
 export const BOT_RUNTIME_TOOLS = [
 	...BOT_TRIGGER_TOOLS,
 	...BOT_INSPECT_TOOLS,
+	...BOT_WORKFLOW_TOOLS,
 	{
 		name: 'chat_list',
 		description:
@@ -649,7 +656,7 @@ export class BotExecutionRuntime {
 			return `Where to post: you are answering the user's top-level message ${trigger.id}, so reply in its thread: pass threadId "${trigger.id}" to chat_post, for progress updates and the final result as well as your answer. Post top-level only if the user asks for it. ${unsure}`;
 		const related = this.relatedThreadId(r);
 		const general =
-			"No user message started this execution. Post top-level for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure. Work you started yourself gets one top-level message that later runs keep current with chat_edit, not one for each step. A report on work a user message started goes in that message's thread: executions show it as replyThreadId (sessions_get, otherExecutions, recentFailures).";
+			"No user message started this execution. Post top-level for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure. Work you started yourself gets one top-level message that later runs keep current with chat_edit, showing its workflow, not one for each step. A report on work a user message started goes in that message's thread: executions show it as replyThreadId (sessions_get, otherExecutions, recentFailures).";
 		const subject =
 			r.origin.kind === 'check-in'
 				? 'The execution you are checking on'
@@ -975,6 +982,7 @@ export class BotExecutionRuntime {
 			'sessions_post means accepted into an inbox, not delivered to the provider. Read/ack your inbox before posting a result. Check events_next when relevant; it supports bounded waiting and cursor continuation.',
 			'Chat has optional, one-level threads: any top-level message can have replies under it. Top-level lists (recentMessages, chat_list without threadId) show only top-level messages; a message with replies carries thread.replyCount, thread.lastReplyAt and thread.authors, but not the replies themselves. When a thread looks relevant to your task (it is about the same subject, or it is recent and active), read it with chat_list threadId=<that message id> and chat_get before acting. When triggerMessage.message.threadId is set, the user wrote in that thread (the thread field carries its root and latest replies); read more of it with chat_list threadId.',
 			this.whereToPost(r, detail?.message ?? null),
+			BOT_WORKFLOW_NOTE,
 			BOT_LIVE_MESSAGE_NOTE,
 			'Post screenshots, videos, audio and other files with chat_post attachments [{path,name}]: up to 4 per message, images up to 2 MiB, any other file up to 5 MiB. MP4 and WebM play inline, so prefer them for animations over a large GIF; MP3, WAV, Ogg, FLAC and M4A play inline as audio. The runtime captures attachments into durable message storage; never post a bare local-path Markdown image.',
 			BOT_BANNER_NOTE,
@@ -1155,6 +1163,13 @@ export class BotExecutionRuntime {
 			return this.bounded(
 				id,
 				await callInspectTool(this.service, source, name, a),
+			);
+		if (isWorkflowTool(name))
+			return this.bounded(
+				id,
+				await callWorkflowTool(this.service, source.botId, name, a, () => {
+					this.current(id);
+				}),
 			);
 		let result: unknown;
 		switch (name) {

@@ -20,9 +20,13 @@ import {
 	SquareTerminal,
 	Zap,
 } from 'lucide-react';
+import { workflowEntryLabel } from '../workflows/workflowOwnership';
+import { tabSummary } from '../workflows/workflowPanelModel';
+import { WorkflowDial } from '../workflows/WorkflowTabBadge';
 import { BotDesktopCanvas } from './BotDesktopView';
 import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
 import type { BotConfigTab } from './BotTab';
+import { useBotUnfinishedWorkflows } from './BotWorkflowsPanel';
 import {
 	isActiveSession,
 	recentSessions,
@@ -36,6 +40,8 @@ import type { ServerBots } from './useServerBots';
 
 /** How many sessions the rail lists, active ones first. */
 const RAIL_SESSIONS = 6;
+/** How many unfinished workflows it lists, newest first. */
+const RAIL_WORKFLOWS = 5;
 
 export function BotContextRail({
 	server,
@@ -58,6 +64,7 @@ export function BotContextRail({
 	onExecution: (id: string) => void;
 }) {
 	const now = useNow();
+	const workflows = useBotUnfinishedWorkflows(server.serverId, bot.id);
 	const upcoming = distinctUpcoming(server.upcoming.get(bot.id) ?? []).slice(
 		0,
 		3,
@@ -166,6 +173,40 @@ export function BotContextRail({
 					/>
 				</Form>
 			</Section>
+			{workflows.length === 0 ? null : (
+				<Section title="Workflows">
+					<Form card label="Workflows">
+						<ul className="bots-upnext" data-terminay-bot-rail-workflows="true">
+							{workflows.slice(0, RAIL_WORKFLOWS).map((view) => {
+								const summary = tabSummary(view, now);
+								return (
+									<li key={view.id}>
+										<Row
+											mark={
+												summary === undefined ? undefined : (
+													<WorkflowDial summary={summary} />
+												)
+											}
+											title={workflowEntryLabel(view)}
+											detail={summary?.label}
+											onPress={() => onConfigure('workflows')}
+											pressData={{ 'data-terminay-bot-rail-workflow': view.id }}
+										/>
+									</li>
+								);
+							})}
+						</ul>
+						{workflows.length > RAIL_WORKFLOWS ? (
+							<Row
+								title="All workflows"
+								value={String(workflows.length)}
+								end="next"
+								onPress={() => onConfigure('workflows')}
+							/>
+						) : null}
+					</Form>
+				</Section>
+			)}
 			<Section title="Upcoming">
 				<Form card label="Upcoming">
 					{upcoming.length === 0 ? (

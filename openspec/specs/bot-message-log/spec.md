@@ -63,7 +63,7 @@ Bots SHALL expose a durable monotonic event cursor for message, execution, trigg
 - **THEN** it receives only bounded subsequent changes and a continuation cursor
 
 ### Requirement: Scoped runtime MCP
-Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, editing the calling bot's own messages (see bot-live-messages), execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, management of the calling bot's triggers, and management of the calling bot's banner (see bot-banner). They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits, posts in another bot's channel under Posting in another bot's channel, and a mention execution's one-thread grant under the bot-mentions contract. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
+Runtime tools SHALL be bound to a live server-authenticated bot and execution. They SHALL offer message list/search/get/post, editing the calling bot's own messages (see bot-live-messages), execution list/get/post/stop/replace, a read of an execution's runner output and recent activity, incremental events, management of the calling bot's triggers, management of the calling bot's banner (see bot-banner), and management of the workflows the calling bot owns (see bot-workflows). They SHALL grant no project, terminal or host path authority, and no authority over another bot except the read-only inspection that the bot-inspection contract permits, posts in another bot's channel under Posting in another bot's channel, and a mention execution's one-thread grant under the bot-mentions contract. Request/response sizes, waits and execution concurrency SHALL be bounded. Revoked or terminal executions SHALL not post or mutate state. Retry-safe mutations SHALL accept idempotency keys.
 
 #### Scenario: Execution revoked
 - **WHEN** a stopped execution retries a chat post
@@ -1936,11 +1936,11 @@ When a runtime tool call has unexpected or missing arguments, the refusal SHALL 
 
 ### Requirement: Everyday runtime tools are loaded up front
 
-The runtime tool list SHALL mark `chat_post`, `chat_edit`, `chat_get`, `chat_list`, `triggers_list`, `triggers_get`, `triggers_create`, `triggers_update`, `triggers_delete`, `triggers_enable` and `outcome_report` so that an agent client that defers tool definitions and honours the mark loads theirs at the start. The mark SHALL NOT change which tools an execution may call.
+The runtime tool list SHALL mark `chat_post`, `chat_edit`, `chat_get`, `chat_list`, `triggers_list`, `triggers_get`, `triggers_create`, `triggers_update`, `triggers_delete`, `triggers_enable`, `outcome_report`, `workflows_create`, `workflows_step` and `workflows_list` so that an agent client that defers tool definitions and honours the mark loads theirs at the start. The mark SHALL NOT change which tools an execution may call.
 
 #### Scenario: Tools are listed
 - **WHEN** an execution's agent lists the runtime tools
-- **THEN** those eleven tools carry the load-up-front mark and the others do not
+- **THEN** those fourteen tools carry the load-up-front mark and the others do not
 
 ### Requirement: The briefing says the user only sees chat
 An execution's briefing SHALL tell the agent plainly that the user does not read its session history or output, only chat, and that if the user seems to expect a reply it posts one with `chat_post`.
