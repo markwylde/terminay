@@ -4103,6 +4103,7 @@ button.macro-launcher-close:focus-visible {
 
 .context-menu__icon {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   width: 16px;
@@ -4110,7 +4111,26 @@ button.macro-launcher-close:focus-visible {
 }
 
 .context-menu__label {
+  flex: 1 1 auto;
   white-space: nowrap;
+}
+
+.context-menu__shortcut,
+.context-menu__submenu {
+  display: flex;
+  flex: 0 0 auto;
+  margin-left: 16px;
+  color: var(--tds-second);
+  white-space: nowrap;
+}
+
+.context-menu__shortcut {
+  font-size: var(--tds-size-small);
+}
+
+.context-menu__item:disabled .context-menu__shortcut,
+.context-menu__item:disabled .context-menu__submenu {
+  color: inherit;
 }
 
 .context-menu__separator {

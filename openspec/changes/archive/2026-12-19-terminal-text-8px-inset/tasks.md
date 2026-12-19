@@ -11,4 +11,4 @@
 
 - [x] 3.1 Run `npm run lint`, `npm run check:ui`, `npx tsc --noEmit -p tsconfig.json`, `node scripts/spec-coverage.mjs` and `openspec validate --all`. Verified by each exiting 0.
 - [x] 3.2 Run the geometry-sensitive terminal specs (`e2e/terminal-text-inset.spec.ts`, `e2e/terminal.spec.ts`, `e2e/workflow-panel-width.spec.ts`, `e2e/terminal-control-bar.spec.ts`, `e2e/mcp-approvals.spec.ts`, `e2e/terminal-mouse-restore.spec.ts`) through `npm run test:e2e`. Verified by them passing.
-- [ ] 3.3 Open the pull request with the before/after reproduction output and the screenshots inline, and read back every CI status on its head commit. Verified by every status being `success` or `skipped`.
+- [x] 3.3 Open the pull request with the before/after reproduction output and the screenshots inline, and read back every CI status on its head commit. Verified by every status being `success` or `skipped`.

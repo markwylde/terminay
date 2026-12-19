@@ -12,4 +12,4 @@
 
 - [x] 3.1 Sync the delta into `openspec/specs/workspace-dashboard`. Verify: `openspec validate --all` and `node scripts/spec-coverage.mjs` pass.
 - [x] 3.2 Run the static checks. Verify: `npm run lint`, `npx tsc --noEmit`, `npm run check:ui`, `npm run test:ui-adherence` and a bounded `node --test scripts/task16-app-feature-ownership.test.mjs` pass.
-- [ ] 3.3 Read back the pull request's CI statuses. Verify: `pr-wait-ci.sh` reports every status on the head commit as `success` or `skipped`.
+- [x] 3.3 Read back the pull request's CI statuses. Verify: `pr-wait-ci.sh` reports every status on the head commit as `success` or `skipped`. Result: #1356, all 55 statuses `success` on 3691292c3.

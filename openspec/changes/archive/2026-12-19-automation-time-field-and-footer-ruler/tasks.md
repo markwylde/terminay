@@ -17,4 +17,4 @@
 
 - [x] 4.1 `npm run lint`, `npx tsc --noEmit` and `npm run typecheck:workspaces`, `npm run check:ui`, `node scripts/spec-coverage.mjs`, `node --test --test-force-exit --test-timeout=120000 --experimental-strip-types scripts/automations-model.test.mjs` and `openspec validate --all` pass
 - [x] 4.2 `npm run test:e2e -- e2e/automations-ui.spec.ts` passes, and light and dark screenshots at both widths are looked at and on the pull request
-- [ ] 4.3 Every Gitea commit status on the pull request head SHA is `success` or `skipped`
+- [x] 4.3 Every Gitea commit status on the pull request head SHA is `success` or `skipped`

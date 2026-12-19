@@ -314,12 +314,16 @@ export function getCommandShortcutLabel(
   command: AppCommand,
   isMac: boolean,
 ): string {
-  const shortcut = getCommandShortcut(shortcuts, command)
-  if (!shortcut) {
+  return formatAccelerator(getCommandShortcut(shortcuts, command), isMac)
+}
+
+/** A shortcut as the platform writes it: ⇧⌘P on macOS, Ctrl+Shift+P elsewhere. */
+export function formatAccelerator(accelerator: string, isMac: boolean): string {
+  if (!accelerator) {
     return ''
   }
 
-  return splitAccelerator(shortcut)
+  return splitAccelerator(accelerator)
     .map((part) => {
       if (part === 'CmdOrCtrl') return isMac ? '⌘' : 'Ctrl'
       if (part === 'Ctrl') return isMac ? '⌃' : 'Ctrl'

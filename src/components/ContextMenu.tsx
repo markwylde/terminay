@@ -1,4 +1,5 @@
 import { Dark, Popup } from '@terminay/design-system';
+import { ChevronRight } from 'lucide-react';
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
 	type ReactNode,
@@ -9,6 +10,7 @@ import {
 	useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { arrangeContextMenuItems } from './contextMenuItems';
 
 export type ContextMenuTrailingAction = {
 	icon: ReactNode;
@@ -21,6 +23,11 @@ export type ContextMenuItem = {
 	label: string;
 	onClick?: () => void;
 	icon?: ReactNode;
+	/** The keys that do the same thing, drawn at the end of the row. */
+	shortcut?: string;
+	/** It opens another menu: a mark ends the row. */
+	submenu?: boolean;
+	/** Destructive. Drawn last, after a line, wherever it is listed. */
 	danger?: boolean;
 	disabled?: boolean;
 	separator?: boolean;
@@ -61,13 +68,15 @@ const ENABLED_ITEM = '.context-menu__item:not(:disabled)';
 export function ContextMenu({
 	x,
 	y,
-	items,
+	items: givenItems,
 	onClose,
 	portalContainer,
 	keyboard: keyboardOption,
 	label,
 	anchor,
 }: ContextMenuProps) {
+	const items: ContextMenuItem[] = arrangeContextMenuItems(givenItems);
+	const hasIcons = items.some((item) => item.icon);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const ownerWindow = portalContainer?.ownerDocument.defaultView ?? window;
 	// A menu joined to its button is always a keyboard menu; the popup moves
@@ -187,6 +196,7 @@ export function ContextMenu({
 								type="button"
 								className={`context-menu__item${item.danger ? ' context-menu__item--danger' : ''}`}
 								role={keyboard ? 'menuitem' : undefined}
+								aria-haspopup={item.submenu ? 'menu' : undefined}
 								disabled={item.disabled}
 								onClick={() => {
 									if (item.disabled) {
@@ -196,10 +206,20 @@ export function ContextMenu({
 									onClose();
 								}}
 							>
-								{item.icon && (
+								{hasIcons && (
 									<span className="context-menu__icon">{item.icon}</span>
 								)}
 								<span className="context-menu__label">{item.label}</span>
+								{item.shortcut && (
+									<span className="context-menu__shortcut">
+										{item.shortcut}
+									</span>
+								)}
+								{item.submenu && (
+									<span className="context-menu__submenu" aria-hidden="true">
+										<ChevronRight size={14} />
+									</span>
+								)}
 							</button>
 							{item.trailingAction && (
 								<button

@@ -32,17 +32,25 @@ test('a linked folder offers the worktree actions, Rename worktree, and Delete w
 		'Commit & push with AI…',
 		'Pull from origin',
 		'Rename worktree…',
-		'Delete worktree…',
 		'Copy path',
 		'Copy relative path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete worktree…',
 	]);
 	assert.equal(entry(linked, 'delete-worktree').danger, true);
 	// A linked folder goes only when its worktree does.
 	assert.equal(entry(linked, 'delete-folder'), undefined);
 	for (const item of folderMenuEntries(linked))
 		if (item.separator !== true) assert.equal(item.disabled, false, item.label);
+});
+
+test('deleting is last, after a line of its own', () => {
+	for (const input of [linked, { ...linked, kind: 'plain', worktree: undefined }]) {
+		const [before, last] = folderMenuEntries(input).slice(-2);
+		assert.equal(before.separator, true);
+		assert.equal(last.danger, true);
+	}
 });
 
 test('General in a Git project offers the Git and directory actions for the root checkout', () => {
@@ -73,10 +81,10 @@ test('a plain folder offers rename, delete, and the directory actions, and nothi
 	};
 	assert.deepEqual(labels(plain), [
 		'Rename folder…',
-		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete folder…',
 	]);
 	assert.equal(entry(plain, 'delete-folder').danger, true);
 	for (const item of folderMenuEntries(plain))
