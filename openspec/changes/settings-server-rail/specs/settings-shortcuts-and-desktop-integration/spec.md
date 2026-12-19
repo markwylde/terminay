@@ -401,8 +401,8 @@ device and SHALL be listed under this device's Servers category. Import &
 Export belongs to this device, not to a server. It SHALL show every attached
 server in its own column, read each column through that server's own
 connection, commit each write through that server's own connection, and merge
-no value across columns. Leaving a place with pending macro edits SHALL first
-ask to save, discard, or keep editing.
+no value across columns. Leaving a place SHALL first save
+macro edits that are waiting, and SHALL ask only about edits that could not be saved.
 
 #### Scenario: Default selection
 
@@ -438,8 +438,8 @@ ask to save, discard, or keep editing.
 
 #### Scenario: Leaving a server with pending macro edits
 
-- **WHEN** the user has unsaved macro edits and selects another tile
-- **THEN** Settings asks to save, discard, or keep editing before switching
+- **WHEN** the user has macro edits that could not be saved and selects another tile
+- **THEN** Settings asks to discard them or keep editing before switching
 
 ### Requirement: Settings list column
 
