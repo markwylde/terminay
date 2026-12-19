@@ -97,8 +97,24 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await reopenedSettings.locator('input[type="file"][accept*=".tgz"]').setInputFiles({ name: 'terminay-e2e-uploaded-extension-1.0.0.tgz', mimeType: 'application/gzip', buffer: archive })
   await expect(reopenedSettings.getByRole('heading', { name: /Review terminay-e2e-uploaded-extension@1\.0\.0/u })).toBeVisible()
   await expect(reopenedSettings.getByText(/Uploaded package.*Unverified/u)).toBeVisible()
+  await expect.soft(reopenedSettings.getByText('Review this exact package before running it on this server.', { exact: true })).toBeVisible()
+  await expect.soft(reopenedSettings.getByRole('button', { name: /Install on/u })).toHaveText('Install on this server')
+  // The progress message comes and goes, so keep every one that is shown.
+  await reopenedSettings.evaluate(() => {
+    const seen = new Set<string>()
+    const look = () => {
+      for (const status of document.querySelectorAll('[role="status"]')) {
+        const text = status.textContent ?? ''
+        if (text.startsWith('Working on')) seen.add(text)
+      }
+      document.documentElement.dataset.e2eWorkingOn = [...seen].join('|')
+    }
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true })
+  })
   await reopenedSettings.getByRole('button', { name: /Install on/u }).click()
   await expect(reopenedSettings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 })
+  await expect.soft(reopenedSettings.getByRole('status').filter({ hasText: /was installed/u })).toContainText('was installed on this server.')
+  expect.soft(await reopenedSettings.evaluate(() => document.documentElement.dataset.e2eWorkingOn)).toBe('Working on this server…')
   await expect(reopenedSettings.getByRole('heading', { name: /Review terminay-e2e-uploaded-extension/u })).toHaveCount(0)
   // A custom install is listed under Custom and opens to its own card.
   await settingsBack(reopenedSettings).click()
@@ -106,6 +122,49 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await expect(uploaded).toBeVisible({ timeout: 30_000 })
   await uploaded.click()
   await expect(reopenedSettings.getByRole('article').filter({ hasText: 'terminay-e2e-uploaded-extension' })).toContainText('1.0.0')
+})
+
+// @covers extension-platform: Extensions wording names the server in a sentence
+// @covers settings-shortcuts-and-desktop-integration: Every Settings category has its own icon
+test('Extensions has its own sidebar icon and says "this server" in its sentences', async ({ appHarness, mainWindow }, testInfo) => {
+  const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
+  await settingsHeaderAction(settings, 'Install extension…').click()
+  await expect(settings.getByText('Third-party extensions are trusted code')).toBeVisible()
+  // The server has told its label once the list has been read.
+  await expect(settingsCategoryCount(settings, 'Extensions')).toHaveText(/\d+/u)
+  for (const [scheme, width, height] of [['dark', 1280, 873], ['light', 1280, 873], ['light', 390, 780]] as const) {
+    await settings.emulateMedia({ colorScheme: scheme })
+    await settings.setViewportSize({ width, height })
+    await expect(settings.locator('.settings-shell')).toHaveAttribute('data-settings-layout', width < 600 ? 'narrow' : /^(?!narrow$)/u)
+    const path = testInfo.outputPath(`install-${scheme}-${width}.png`)
+    await settings.screenshot({ path })
+    await testInfo.attach(`install-${scheme}-${width}`, { path, contentType: 'image/png' })
+  }
+  // On a phone the categories are a page of their own.
+  await settingsBack(settings).click()
+  await settingsBack(settings).click()
+  await expect(settingsCategory(settings, 'Extensions')).toBeVisible()
+  await settingsCategory(settings, 'Extensions').scrollIntoViewIfNeeded()
+  const list = testInfo.outputPath('categories-light-390.png')
+  await settings.screenshot({ path: list })
+  await testInfo.attach('categories-light-390', { path: list, contentType: 'image/png' })
+  await settingsCategory(settings, 'Extensions').click()
+  await settingsHeaderAction(settings, 'Install extension…').click()
+  await settings.setViewportSize({ width: 1280, height: 873 })
+
+  const icons = await settingsSidebar(settings).locator('[data-settings-category]').evaluateAll((categories) =>
+    categories.map((category) => ({
+      name: category.textContent ?? '',
+      drawing: category.closest('.tds-row')?.querySelector('.tds-slot svg')?.innerHTML ?? '',
+    })),
+  )
+  expect(icons.map((icon) => icon.name)).toContain('Extensions')
+  // An icon that is nothing but a circle reads as a missing one.
+  expect.soft(icons.filter((icon) => /^(<circle[^>]*>(<\/circle>)?)?$/u.test(icon.drawing)).map((icon) => icon.name)).toEqual([])
+  expect.soft(new Set(icons.map((icon) => icon.drawing)).size).toBe(icons.length)
+
+  await expect.soft(settings.getByText('They run on this server and can access files and networks available to that server account.', { exact: true })).toBeVisible()
+  await expect.soft(settings.getByText('Upload a .tgz package (maximum 12 MiB) to this server.', { exact: true })).toBeVisible()
 })
 
 test('Group order: each place groups its own categories, with counts for collections', async ({ appHarness }) => {

@@ -58,6 +58,16 @@ export type ExtensionSummaryDto = Readonly<{
 /** The Install item of the Extensions list column. */
 export const EXTENSIONS_INSTALL_ID = '__install__';
 
+/** A server's label inside a sentence: the generic "This server" loses its capital, any other is kept. */
+export const serverInSentence = (label: string) => (label === 'This server' ? 'this server' : label);
+
+/** What is said once a reviewed package is in place. */
+export const installCompletion = (
+	preview: Pick<ExtensionInstallPreviewDto, 'packageName' | 'version'>,
+	update: boolean,
+	serverName: string,
+) => `${preview.packageName}@${preview.version} was ${update ? 'updated' : 'installed'} on ${serverInSentence(serverName)}.`;
+
 /** The least settled of an extension's session sources, when one is not live. */
 function unsettledSource(
 	extension: ExtensionSummaryDto,
@@ -220,7 +230,7 @@ export function ExtensionManager({
 				: onUpdate(previewUpdateId, preview.previewDigest));
 			setPreview(null);
 			setPreviewUpdateId(null);
-			setCompletion(`${preview.packageName}@${preview.version} was ${previewUpdateId === null ? 'installed' : 'updated'} on ${serverName}.`);
+			setCompletion(installCompletion(preview, previewUpdateId !== null, serverName));
 		} catch (error) {
 			setPreviewError(error instanceof Error ? error.message : String(error));
 		} finally {
@@ -287,7 +297,7 @@ export function ExtensionManager({
 						role="note"
 						wrap
 						title="Third-party extensions are trusted code"
-						detail={`They run on ${serverName} and can access files and networks available to that server account.`}
+						detail={`They run on ${serverInSentence(serverName)} and can access files and networks available to that server account.`}
 					/>
 				</Form>
 			</Section>
@@ -324,7 +334,7 @@ export function ExtensionManager({
 					<Row
 						wrap
 						title="npm pack archive"
-						detail={`Upload a .tgz package (maximum 12 MiB) to ${serverName}.`}
+						detail={`Upload a .tgz package (maximum 12 MiB) to ${serverInSentence(serverName)}.`}
 						action={
 							<Button busy={busy} onClick={() => packageFile.current?.click()}>
 								Choose package file…
@@ -593,7 +603,7 @@ function ExtensionCard({ extension, busy, onInstall, onUpdate, onAction, harness
 	);
 }
 
-function ExtensionPreview({ preview, serverName, update, busy, onCancel, onConfirm }: Readonly<{
+export function ExtensionPreview({ preview, serverName, update, busy, onCancel, onConfirm }: Readonly<{
 	preview: ExtensionInstallPreviewDto;
 	serverName: string;
 	update: boolean;
@@ -608,7 +618,7 @@ function ExtensionPreview({ preview, serverName, update, busy, onCancel, onConfi
 				<Row
 					wrap
 					title="Trusted code confirmation"
-					detail={`Review this exact package before running it on ${serverName}.`}
+					detail={`Review this exact package before running it on ${serverInSentence(serverName)}.`}
 				/>
 				<Row wrap title="Publisher" detail={preview.publisher ?? 'Not provided'} />
 				<Row
@@ -629,7 +639,7 @@ function ExtensionPreview({ preview, serverName, update, busy, onCancel, onConfi
 				/>
 				<Actions>
 					<Button kind="primary" busy={busy} onClick={() => void onConfirm()}>
-						{update ? 'Update' : 'Install'} on {serverName}
+						{update ? 'Update' : 'Install'} on {serverInSentence(serverName)}
 					</Button>
 					<Button onClick={onCancel}>Cancel</Button>
 				</Actions>
