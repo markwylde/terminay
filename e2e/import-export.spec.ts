@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
-import { settingsBackToList } from './support/settings';
+import { settingsBackToList, settingsSaveNow } from './support/settings';
 
 const SCREENSHOTS = path.resolve('test-results/import-export-screenshots');
 
@@ -118,10 +118,7 @@ async function createMacro(page: Page, title: string, text: string) {
 	await page.getByLabel('Text to type').first().fill(text);
 }
 
-async function saveMacros(page: Page) {
-	await page.getByRole('button', { name: 'Save', exact: true }).click();
-	await expect(page.locator('.macro-save-state')).toHaveText('Saved');
-}
+const saveMacros = settingsSaveNow;
 
 async function openCategory(page: Page, label: string) {
 	await page.locator('[data-settings-category]', { hasText: label }).first().click();

@@ -265,6 +265,7 @@ import { TerminalResourceSampler } from '../packages/server-core/src/serverPerfo
 import { normalizeExternalUrl } from './externalUrl';
 import { FileBufferService } from './fileViewer/fileBufferService';
 import { abandonDesktopShutdown, runDesktopShutdown } from './desktopShutdown';
+import { createUnloadGrace } from './unloadGrace';
 import { createUnsavedEditsQuitGate } from './unsavedEditsQuitGate';
 import {
 	createGracefulQuitHandler,
@@ -3398,6 +3399,7 @@ let endTerminalsOnQuit = false;
 /** Where an accepted quit is in closing auxiliary windows before shutdown. */
 let unsavedEditsQuitState: 'idle' | 'closing' | 'passed' = 'idle';
 const unsavedEditsQuitGate = createUnsavedEditsQuitGate();
+const unloadGrace = createUnloadGrace<BrowserWindow>();
 
 /**
  * Closes every auxiliary window, including any opened while earlier ones were
@@ -3455,7 +3457,7 @@ function sendCommandToFocusedWindow(command: AppCommand): void {
 }
 
 /** Settings and its siblings have no terminal to close, so the close
- * shortcut closes the window. Unsaved macro edits still ask first. */
+ * shortcut closes the window. Edits that cannot be saved still ask first. */
 function closeAuxiliaryWindowForCommand(
 	window: BrowserWindow,
 	command: AppCommand,
@@ -4210,9 +4212,14 @@ function createWindow(options?: {
 	// (accessing window.webContents after destruction throws).
 	const windowWebContentsId = window.webContents.id;
 	if (isAuxiliary) {
-		// Settings refuses to unload while it holds unsaved macro edits. Ask
-		// here, since a native window cannot draw the in-page confirmation.
+		// Settings refuses to unload while it holds unsaved macro or workflow
+		// edits. A close first gives them a moment to save. What could not be
+		// saved is asked about here, since a native window cannot draw the
+		// in-page confirmation.
+		window.on('close', () => unloadGrace.closing(window));
+		window.once('closed', () => unloadGrace.closed(window));
 		window.webContents.on('will-prevent-unload', (event) => {
+			if (unloadGrace.refused(window)) return;
 			unsavedEditsQuitGate.recordUnloadQuestion(window);
 			let discard = false;
 			try {
@@ -4221,8 +4228,9 @@ function createWindow(options?: {
 					buttons: ['Discard Changes', 'Keep Editing'],
 					defaultId: 1,
 					cancelId: 1,
-					message: 'Discard unsaved macro changes?',
-					detail: 'Your edits to macros have not been saved.',
+					message: 'Discard changes that are not saved?',
+					detail:
+						'Some edits to macros or workflows are not saved. Settings says why.',
 				});
 				discard = choice === 0;
 				// Preventing the event lets the unload go ahead.

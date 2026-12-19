@@ -6,7 +6,7 @@ const settingsWindow = await readFile('src/components/SettingsWindow.tsx', 'utf8
 const settingsHook = await readFile('src/hooks/useTerminalSettings.ts', 'utf8')
 const app = await readFile('src/App.tsx', 'utf8')
 const remoteAccessController = await readFile('src/workspace/useRemoteAccessController.ts', 'utf8')
-const macrosWindow = await readFile('src/components/macros/useMacroEditor.ts', 'utf8')
+const macrosWindow = `${await readFile('src/components/macros/useMacroEditor.ts', 'utf8')}\n${await readFile('src/components/macros/macroLibrarySource.ts', 'utf8')}`
 const task14 = await readFile('openspec/changes/archive/2026-07-27-server-settings-secrets-and-macros/tasks.md', 'utf8')
 
 test('production settings editor persists through the shared SettingsClient', () => {
@@ -47,6 +47,7 @@ test('the Macros window and the macro run path reference no secret operation', a
   for (const source of [macrosWindow, macroSettingsHook, runController, app]) {
     assert.doesNotMatch(source, /getSecrets|getDecryptedSecret|saveSecret|deleteSecret|SecretDefinition/)
   }
-  assert.match(macrosWindow, /macroSettingsClient\.saveMacroLibrary/)
+  assert.match(macrosWindow, /createMacroLibrarySource\(macroSettingsClient\)/)
+  assert.match(macrosWindow, /client\.saveMacroLibrary/)
   assert.match(macroSettingsHook, /export type MacroSettingsClient = MacroDefinitionsClient/)
 })

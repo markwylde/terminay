@@ -73,19 +73,3 @@
   border-style: dashed;
   border-color: var(--tds-accent);
 }
-
-/* The save state in the detail header: a dot while changes are unsaved. */
-.macro-save-state--dirty {
-  color: var(--tds-text);
-}
-
-.macro-save-state--dirty::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: var(--tds-accent);
-  vertical-align: middle;
-}

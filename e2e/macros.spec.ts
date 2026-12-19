@@ -1,7 +1,8 @@
-import { writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { createDialogController } from './support/dialogs'
 import {
   chooseOption,
   libraryCategoryMenu,
@@ -9,30 +10,23 @@ import {
   settingsBackToList,
   settingsCategory,
   settingsChoice,
-  settingsHeaderAction,
   settingsPageTitle,
+  settingsSaveNow,
+  settingsSaveStatus,
 } from './support/settings'
 import { setProjectRoot } from './support/ui'
 
 const script = (page: Page) => page.getByLabel('Text to type')
 const libraryItem = (page: Page, title: string) => page.locator('.macro-nav-item', { hasText: title })
-const saveState = (page: Page) => page.locator('.macro-save-state')
+const saveState = settingsSaveStatus
+const save = settingsSaveNow
+const NOT_SAVED_PROMPT = 'Discard changes that are not saved?'
 const preview = (page: Page) => page.getByTestId('macro-preview')
 const sequence = (page: Page) => preview(page).locator('.macro-preview-sequence li')
 const inputRow = (page: Page, name: string) => page.locator(`[data-input-name="${name}"]`)
 const token = (page: Page, type: string) => page.locator(`.macro-token[data-step-type="${type}"]`)
 const categoryHeader = (page: Page, category: string) =>
   page.locator(`[data-macro-category="${category}"] .macro-library-category`)
-
-// Settings asks before it unloads with unsaved macros, and on Desktop that
-// question is a native dialog. Leave nothing pending for the app's teardown.
-test.afterEach(async ({ electronApp }) => {
-  for (const page of electronApp.windows()) {
-    if (page.isClosed() || !page.url().includes('auxiliary=settings')) continue
-    const discard = page.locator('.settings-shell .tds-hd-actions').getByRole('button', { name: 'Discard', exact: true })
-    if ((await discard.count()) > 0 && (await discard.isEnabled())) await discard.click()
-  }
-})
 
 /** The list of macros, which an open macro replaces. */
 const backToList = (page: Page) => settingsBackToList(page, 'Macros')
@@ -82,18 +76,6 @@ const ITEM_DROP = /macro-nav-item--drop/
 const GROUP_DROP_BEFORE = /macro-library-group--drop-before/
 const GROUP_DROP_AFTER = /macro-library-group--drop-after/
 
-async function save(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(saveState(page)).toHaveText('Saved')
-}
-
-/** Save from the list, whose header has save controls only while something is unsaved. */
-async function saveFromList(page: Page): Promise<void> {
-  await settingsHeaderAction(page, 'Save').click()
-  await expect(settingsHeaderAction(page, 'Save')).toHaveCount(0)
-  await expect(saveState(page)).toHaveCount(0)
-}
-
 /** Reload the window so what is shown is what the server stored. */
 async function reopen(page: Page, title: string): Promise<void> {
   await page.reload()
@@ -120,7 +102,8 @@ async function deliver(target: Locator, type: 'paste' | 'drop', data: Record<str
 }
 
 // @covers macros: Macros window library
-test('creates a prompt macro by typing and saving', async ({ appHarness, mainWindow }) => {
+// @covers macros: Macros save as they change
+test('creates a prompt macro by typing', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
   await newMacro(macros, 'E2E Prompt')
@@ -130,11 +113,10 @@ test('creates a prompt macro by typing and saving', async ({ appHarness, mainWin
   // One text block and nothing else: the macro is a single typed step.
   await expect(sequence(macros)).toHaveCount(1)
   await expect(sequence(macros).first()).toHaveText('Create a pull request and get it green.')
-  await expect(saveState(macros)).toHaveText('Unsaved changes in 1 macro')
+  // A script waits until it is left; going back to the list leaves it.
+  await expect(saveState(macros)).toHaveText('Not saved yet')
   await backToList(macros)
-  await expect(libraryItem(macros, 'E2E Prompt').locator('.macro-nav-item-unsaved')).toBeVisible()
-
-  await saveFromList(macros)
+  await expect(saveState(macros)).toHaveText('Saved')
   await expect(libraryItem(macros, 'E2E Prompt').locator('.macro-nav-item-unsaved')).toHaveCount(0)
 
   await reopen(macros, 'E2E Prompt')
@@ -346,75 +328,77 @@ test('saves parameterized wait steps in seconds', async ({ appHarness, mainWindo
   await expect(inputRow(macros, 'Delay')).toHaveCount(1)
 })
 
-// @covers macros: Window-level save
-test('saves two edited macros with one save', async ({ appHarness, mainWindow }) => {
+// @covers macros: Macros save as they change
+test('a script is stored when it is left, or by the save shortcut, and deleting asks', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await macros.getByLabel('Description').fill('Edited first.')
-  await backToList(macros)
-  await libraryItem(macros, 'Create a pull request').getByRole('button').click()
-  await macros.getByLabel('Description').fill('Edited second.')
-
-  // Selecting another macro kept the first one's edits and marked it.
-  await expect(saveState(macros)).toHaveText('Unsaved changes in 2 macros')
-  await backToList(macros)
-  await expect(macros.locator('.macro-nav-item-unsaved')).toHaveCount(2)
-
+  await newMacro(macros, 'Waiting Script')
+  await script(macros).first().click()
+  await macros.keyboard.type('half a')
+  await expect(saveState(macros)).toHaveText('Not saved yet')
+  // Past the second after which other text saves.
+  await macros.waitForTimeout(1_500)
+  await expect(saveState(macros)).toHaveText('Not saved yet')
   await macros.keyboard.press('ControlOrMeta+s')
-  // Saved, the list has nothing left to save.
-  await expect(settingsHeaderAction(macros, 'Save')).toHaveCount(0)
-  await expect(macros.locator('.macro-nav-item-unsaved')).toHaveCount(0)
+  await expect(saveState(macros)).toHaveText('Saved')
+  await expect(script(macros).first()).toBeFocused()
+  await macros.keyboard.type(' thought')
+  await expect(saveState(macros)).toHaveText('Not saved yet')
+  await macros.getByLabel('Description').click()
+  await expect(saveState(macros)).toHaveText('Saved')
+  await reopen(macros, 'Waiting Script')
+  await expect(script(macros).first()).toHaveValue('half a thought')
 
-  await macros.reload()
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await expect(macros.getByLabel('Description')).toHaveValue('Edited first.')
-  await backToList(macros)
-  await libraryItem(macros, 'Create a pull request').getByRole('button').click()
-  await expect(macros.getByLabel('Description')).toHaveValue('Edited second.')
-})
-
-// @covers macros: Window-level save
-test('discard restores macros and categories', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
-
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await macros.getByLabel('Macro name').fill('Renamed')
-  await backToList(macros)
-  await macros.getByRole('button', { name: 'New category' }).click()
-  await macros.getByLabel('Category name').fill('Scratch')
-  await macros.getByLabel('Category name').press('Enter')
-  await expect(categoryHeader(macros, 'Scratch')).toBeVisible()
-  await expect(macros.getByRole('button', { name: 'Discard' })).toBeEnabled()
-
-  await macros.getByRole('button', { name: 'Discard' }).click()
-  // Nothing is left to save, so the list's header drops its save controls.
-  await expect(settingsHeaderAction(macros, 'Save')).toHaveCount(0)
+  // The harness answers the confirmation: first Cancel, then Delete.
+  const dialogs = createDialogController(macros)
+  const questions = async () =>
+    (await dialogs.getCalls()).filter((call) => call.message.startsWith('Delete Waiting Script?')).length
+  await dialogs.queueConfirm(false)
+  await macros.getByRole('button', { name: 'Delete…', exact: true }).click()
+  await expect.poll(questions).toBe(1)
+  await expect(macros.getByLabel('Macro name')).toHaveValue('Waiting Script')
+  await macros.getByRole('button', { name: 'Delete…', exact: true }).click()
+  await expect.poll(questions).toBe(2)
   await expect(libraryItem(macros, 'Update OS')).toHaveCount(1)
-  await expect(libraryItem(macros, 'Renamed')).toHaveCount(0)
-  await expect(categoryHeader(macros, 'Scratch')).toHaveCount(0)
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await expect(saveState(macros)).toHaveText('All changes saved')
-  await expect(macros.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+  await expect(libraryItem(macros, 'Waiting Script')).toHaveCount(0)
+  await expect(saveState(macros)).toHaveText('Saved')
+  await macros.reload()
+  await expect(libraryItem(macros, 'Update OS')).toHaveCount(1)
+  await expect(libraryItem(macros, 'Waiting Script')).toHaveCount(0)
 })
 
 // @covers macros: Select option editing and validation
-// @covers macros: Window-level save
-test('a rejected save keeps the edits and says why', async ({ appHarness, mainWindow }) => {
+// @covers macros: A macro that cannot be saved keeps its edits
+test('a macro that cannot be saved says why, and others still save', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
   await newMacro(macros, 'Broken Choice')
   await script(macros).first().fill('deploy {{env}}')
   await chooseOption(inputRow(macros, 'env'), 'Type', 'select')
 
-  await macros.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(macros.getByRole('alert')).toContainText('"Broken Choice: Env" needs at least one choice.')
-  await expect(saveState(macros)).toHaveText('Unsaved changes in 1 macro')
+  await expect(saveState(macros)).toHaveText('Not saved')
+  await expect(macros.getByRole('button', { name: 'Try again' })).toHaveCount(0)
   await expect(script(macros).first()).toHaveValue('deploy {{env}}')
 
+  // Another macro is stored all the same, and the list marks the one that is not.
+  await backToList(macros)
+  await expect(libraryItem(macros, 'Broken Choice').locator('.macro-nav-item-unsaved')).toBeVisible()
+  await libraryItem(macros, 'Update OS').getByRole('button').click()
+  await macros.getByLabel('Description').fill('Saved beside it.')
+  await backToList(macros)
+  await expect(macros.locator('.macro-nav-item-unsaved')).toHaveCount(1)
+
+  await libraryItem(macros, 'Broken Choice').getByRole('button').click()
   await inputRow(macros, 'env').locator('textarea').fill('Staging|staging\nProduction|prod')
   await save(macros)
   await expect(macros.getByRole('alert')).toHaveCount(0)
+
+  await reopen(macros, 'Broken Choice')
+  await expect(inputRow(macros, 'env').locator('textarea')).toHaveValue('Staging|staging\nProduction|prod')
+  await backToList(macros)
+  await libraryItem(macros, 'Update OS').getByRole('button').click()
+  await expect(macros.getByLabel('Description')).toHaveValue('Saved beside it.')
 })
 
 // @covers macros: Macro categories
@@ -509,7 +493,7 @@ test('drags a macro into a category and before another macro', async ({ appHarne
     'Say hello to person',
   ])
 
-  await saveFromList(macros)
+  await save(macros)
   await macros.reload()
   await expect(macros.locator('[data-macro-category="Agents"] .macro-nav-item')).toHaveText([
     'Create a pull request',
@@ -523,8 +507,8 @@ test('an empty category survives reopening the window', async ({ appHarness, mai
   await macros.getByRole('button', { name: 'New category' }).click()
   await macros.getByLabel('Category name').fill('Later')
   await macros.getByLabel('Category name').press('Enter')
-  await expect(saveState(macros)).toHaveText('Unsaved category changes')
-  await saveFromList(macros)
+  await expect(saveState(macros)).toHaveText('Saved')
+  await save(macros)
 
   await macros.reload()
   await expect(categoryHeader(macros, 'Later')).toBeVisible()
@@ -623,7 +607,7 @@ categorised('reorders categories by dragging, and the Command bar follows that o
     { x: 60, y: 4 },
   )
   await expect.poll(() => categoryOrder(macros)).toEqual(['spec', 'pr', 'action', ''])
-  await expect(saveState(macros)).toHaveText('Unsaved category changes')
+  await expect(saveState(macros)).toHaveText('Saved')
 
   // Dropped on the bottom half of a category's group, it lands below it.
   const actionGroup = macros.locator('[data-macro-category="action"]')
@@ -655,7 +639,7 @@ categorised('reorders categories by dragging, and the Command bar follows that o
   )
   await expect(macros.locator('[data-macro-category="spec"] .macro-nav-item')).toHaveText(['spec:create', 'spec:apply', 'Say thing'])
 
-  await saveFromList(macros)
+  await save(macros)
   await macros.reload()
   await expect.poll(() => categoryOrder(macros)).toEqual(['action', 'pr', 'spec'])
 
@@ -999,46 +983,26 @@ test('does not expose a host-local file search authority', async ({ createWorksp
 
 const navItem = settingsCategory
 
-test('keeps pending macro edits while another category is shown', async ({ appHarness, mainWindow }) => {
+test('keeps a macro that cannot be saved while another category is shown', async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
 
-  await newMacro(macros, 'Pending Macro')
-  await expect(saveState(macros)).toHaveText('Unsaved changes in 1 macro')
+  await libraryItem(macros, 'Update OS').getByRole('button').click()
+  await macros.getByLabel('Macro name').fill('')
+  await macros.getByLabel('Description').fill('Kept without a name.')
 
   await navItem(macros, 'Interaction').click()
   await expect(settingsPageTitle(macros)).toHaveText('Interaction')
   await expect(macros.getByLabel('Macro name')).toHaveCount(0)
 
-  // Back at Macros the list shows, still marking the macro and offering to save it.
+  // Back at Macros the list shows, still marking the macro and saying why.
   await navItem(macros, 'Macros').click()
-  await expect(libraryItem(macros, 'Pending Macro').locator('.macro-nav-item-unsaved')).toBeVisible()
-  await expect(macros.locator('.settings-shell .tds-hd-actions').locator('.macro-save-state')).toHaveText(
-    'Unsaved changes in 1 macro',
-  )
-  await libraryItem(macros, 'Pending Macro').getByRole('button').click()
-  await expect(macros.getByLabel('Macro name')).toHaveValue('Pending Macro')
-})
-
-test('saves several macros at once', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
-
-  await newMacro(macros, 'Batch One')
-  await newMacro(macros, 'Batch Two')
-  await backToList(macros)
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await macros.getByLabel('Description').fill('Changed in the same save.')
-  await expect(saveState(macros)).toHaveText('Unsaved changes in 3 macros')
-
-  // The keyboard shortcut saves the whole change set.
-  const isMac = await macros.evaluate(() => navigator.userAgent.includes('Mac'))
-  await macros.keyboard.press(isMac ? 'Meta+S' : 'Control+S')
-  await expect(saveState(macros)).toHaveText('Saved')
-
-  await macros.reload()
-  await expect(libraryItem(macros, 'Batch One')).toHaveCount(1)
-  await expect(libraryItem(macros, 'Batch Two')).toHaveCount(1)
-  await libraryItem(macros, 'Update OS').getByRole('button').click()
-  await expect(macros.getByLabel('Description')).toHaveValue('Changed in the same save.')
+  await expect(libraryItem(macros, 'Untitled').locator('.macro-nav-item-unsaved')).toBeVisible()
+  await expect(saveState(macros)).toHaveText('Not saved')
+  await expect(macros.getByRole('alert')).toContainText('A macro needs a name.')
+  await libraryItem(macros, 'Untitled').getByRole('button').click()
+  await expect(macros.getByLabel('Description')).toHaveValue('Kept without a name.')
+  await macros.getByLabel('Macro name').fill('Named again')
+  await save(macros)
 })
 
 test('opens Settings at a given macro', async ({ appHarness, mainWindow }) => {
@@ -1049,14 +1013,13 @@ test('opens Settings at a given macro', async ({ appHarness, mainWindow }) => {
   await expect(settings.locator('.settings-detail-title')).toHaveText('Say hello to person')
 })
 
-test('asks before closing Settings with pending macro edits', async ({ appHarness, electronApp, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+// @covers settings-shortcuts-and-desktop-integration: Auxiliary windows fit their display and close by shortcut
+test('closing Settings saves what is waiting, and asks only about what cannot be saved', async ({ appHarness, electronApp, mainWindow }) => {
+  let macros = await appHarness.openMacrosSettings(mainWindow)
   // The native confirmation below answers the unload; Playwright must not.
   macros.on('dialog', () => {})
-  await newMacro(macros, 'Unsaved Close')
 
-  // Answer the native confirmation without showing it: first keep editing,
-  // then discard.
+  // Answer the native confirmation without showing it.
   const answerNext = (choice: number) =>
     electronApp.evaluate(({ dialog }, answer) => {
       const record = globalThis as unknown as { __settingsLeavePrompts?: string[] }
@@ -1078,22 +1041,64 @@ test('asks before closing Settings with pending macro edits', async ({ appHarnes
   const prompts = () =>
     electronApp.evaluate(() => (globalThis as unknown as { __settingsLeavePrompts?: string[] }).__settingsLeavePrompts ?? [])
 
+  // Closed straight after typing a script, which had not been left.
   await answerNext(1)
+  await newMacro(macros, 'Closed While Typing')
+  await script(macros).first().fill('typed and closed')
+  const savedClose = macros.waitForEvent('close')
   await closeSettings()
-  await expect.poll(prompts).toEqual(['Discard unsaved macro changes?'])
-  await expect(macros.getByLabel('Macro name')).toHaveValue('Unsaved Close')
+  await savedClose
+  expect(await prompts()).toEqual([])
+  macros = await appHarness.openMacrosSettings(mainWindow)
+  macros.on('dialog', () => {})
+  await libraryItem(macros, 'Closed While Typing').getByRole('button').click()
+  await expect(script(macros).first()).toHaveValue('typed and closed')
+
+  // A macro with no name cannot be saved: first keep editing, then discard.
+  await macros.getByLabel('Macro name').fill('')
+  await closeSettings()
+  await expect.poll(prompts).toEqual([NOT_SAVED_PROMPT])
+  await expect(macros.getByLabel('Macro name')).toHaveValue('')
   expect(macros.isClosed()).toBe(false)
 
   await answerNext(0)
   const closed = macros.waitForEvent('close')
   await closeSettings()
   await closed
-  await expect.poll(prompts).toEqual(['Discard unsaved macro changes?', 'Discard unsaved macro changes?'])
+  await expect.poll(prompts).toEqual([NOT_SAVED_PROMPT, NOT_SAVED_PROMPT])
 
-  // Nothing was saved.
+  // The stored macro kept its name.
   const reopened = await appHarness.openMacrosSettings(mainWindow)
-  await expect(libraryItem(reopened, 'Update OS')).toHaveCount(1)
-  await expect(libraryItem(reopened, 'Unsaved Close')).toHaveCount(0)
+  await expect(libraryItem(reopened, 'Closed While Typing')).toHaveCount(1)
+})
+
+// @covers settings-shortcuts-and-desktop-integration: Quitting resolves unsaved Settings edits before shutdown
+test('a quit stores what is waiting without a question', async ({ appHarness, electronApp, mainWindow, userDataDir }) => {
+  const macros = await appHarness.openMacrosSettings(mainWindow)
+  macros.on('dialog', () => {})
+  await electronApp.evaluate(({ dialog }) => {
+    dialog.showMessageBoxSync = (() => {
+      console.error('[quit-leave-prompt]')
+      return 1
+    }) as typeof dialog.showMessageBoxSync
+    dialog.showMessageBox = (async () => ({ response: 0, checkboxChecked: false })) as typeof dialog.showMessageBox
+  })
+  let stderr = ''
+  electronApp.process().stderr?.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString()
+  })
+  await newMacro(macros, 'Stored By Quit')
+  await script(macros).first().fill('typed and quit')
+  const exited = new Promise<number | null>((resolve) => electronApp.process().once('exit', (code) => resolve(code)))
+  await electronApp.evaluate(({ app }) => app.quit())
+  expect(await exited, stderr.split('\n').slice(-40).join('\n')).toBe(0)
+  expect(stderr).not.toContain('[quit-leave-prompt]')
+  // The server wrote it before it was shut down.
+  const files = (await readdir(userDataDir, { recursive: true, withFileTypes: true })).filter(
+    (entry) => entry.isFile() && /macro/iu.test(entry.name),
+  )
+  const contents = await Promise.all(files.map((entry) => readFile(path.join(entry.parentPath, entry.name), 'utf8')))
+  expect(contents.some((text) => text.includes('typed and quit'))).toBe(true)
 })
 
 // @covers settings-shortcuts-and-desktop-integration: Keep Editing cancels the quit
@@ -1102,6 +1107,8 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
   // The native confirmation below answers the unload; Playwright must not.
   macros.on('dialog', () => {})
   await newMacro(macros, 'Kept Through Quit')
+  await save(macros)
+  await macros.getByLabel('Macro name').fill('')
 
   // Answer the unsaved-edits question with Keep Editing, and any
   // running-terminals question with Quit, so only Settings can stop the quit.
@@ -1121,20 +1128,20 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
     electronApp.evaluate(() => (globalThis as unknown as { __quitLeavePrompts?: string[] }).__quitLeavePrompts ?? [])
 
   await electronApp.evaluate(({ app }) => app.quit())
-  await expect.poll(prompts).toEqual(['Discard unsaved macro changes?'])
+  await expect.poll(prompts).toEqual([NOT_SAVED_PROMPT])
 
   // Nothing was shut down or closed: the edits still save to the running
   // server, and the project window stays open.
   expect(macros.isClosed()).toBe(false)
-  await expect(macros.getByLabel('Macro name')).toHaveValue('Kept Through Quit')
+  await expect(macros.getByLabel('Macro name')).toHaveValue('')
+  await macros.getByLabel('Macro name').fill('Put Right After Quit')
   await save(macros)
-  await reopen(macros, 'Kept Through Quit')
+  await reopen(macros, 'Put Right After Quit')
   expect(mainWindow.isClosed()).toBe(false)
 
   // The quit was forgotten: a later one asks again and, with the edits
   // discarded, quits.
-  await macros.getByLabel('Macro name').fill('Discarded At Quit')
-  await expect(macros.getByRole('button', { name: 'Discard', exact: true })).toBeEnabled()
+  await macros.getByLabel('Macro name').fill('')
   await electronApp.evaluate(({ dialog }) => {
     const record = globalThis as unknown as { __quitLeavePrompts?: string[] }
     dialog.showMessageBoxSync = ((...args: unknown[]) => {
@@ -1158,5 +1165,5 @@ test('Keep Editing on quit cancels the quit before anything shuts down (#1037)',
   )
   await electronApp.evaluate(({ app }) => app.quit())
   expect(await exited, stderr.split('\n').slice(-40).join('\n')).toEqual({ code: 0, signal: null })
-  expect(stderr).toContain('[quit-leave-prompt] Discard unsaved macro changes?')
+  expect(stderr).toContain(`[quit-leave-prompt] ${NOT_SAVED_PROMPT}`)
 })

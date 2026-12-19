@@ -19,7 +19,8 @@ export function workflowsStateOf(
 
 /**
  * The workflow client of the server chosen in Settings, and why it is not
- * usable when it is not. Only that server is ever addressed.
+ * usable when it is not. It stays the same while that server is out of reach,
+ * so edits it did not receive are still there when it is back. Only that server is ever addressed.
  */
 export function useWorkflowSettingsClient(applicationClient: TerminayClient | undefined) {
 	const [unavailable, setUnavailable] = useState(() => workflowsStateOf(applicationClient));
@@ -30,10 +31,10 @@ export function useWorkflowSettingsClient(applicationClient: TerminayClient | un
 	}, [applicationClient]);
 	const client = useMemo(
 		() =>
-			applicationClient === undefined || unavailable !== undefined
+			applicationClient === undefined
 				? undefined
 				: new WorkflowClient(new TerminayClientFacade(applicationClient)),
-		[applicationClient, unavailable],
+		[applicationClient],
 	);
 	return { client, unavailable } as const;
 }

@@ -21,7 +21,7 @@ The Macros category of Settings SHALL use the Settings server selector, which li
 
 ### Requirement: Macros library
 
-The Macros category of Settings SHALL show the macros of the selected server in its list column, grouped by category, in category order, followed by the macros that have no category. The list column SHALL offer a filter that matches a macro's name, description, category, and script text, and while a filter is active it SHALL show only the groups that hold a match. Each macro with unsaved changes SHALL be marked in the list. A category's actions and handle SHALL appear when its header is hovered or focused without changing the position or size of any row in the list. Selecting a macro SHALL show its editor and preview in the detail pane, and **New macro** in the list column header SHALL create a macro and select it.
+The Macros category of Settings SHALL show the macros of the selected server in its list column, grouped by category, in category order, followed by the macros that have no category. The list column SHALL offer a filter that matches a macro's name, description, category, and script text, and while a filter is active it SHALL show only the groups that hold a match. Each macro whose changes could not be saved SHALL be marked in the list. A category's actions and handle SHALL appear when its header is hovered or focused without changing the position or size of any row in the list. Selecting a macro SHALL show its editor and preview in the detail pane, and **New macro** in the list column header SHALL create a macro and select it.
 
 #### Scenario: Filtering by script text
 
@@ -35,42 +35,13 @@ The Macros category of Settings SHALL show the macros of the selected server in 
 
 #### Scenario: Unsaved marker
 
-- **WHEN** the user edits a macro and selects a different one without saving
-- **THEN** the edited macro is marked as unsaved in the list and its edits are retained
+- **WHEN** the user leaves a macro whose changes could not be saved and opens the list
+- **THEN** that macro is marked as not saved and its edits are retained
 
 #### Scenario: Selecting a macro
 
 - **WHEN** the user selects a macro in the list column
 - **THEN** the detail pane shows that macro's script editor and live preview
-
-### Requirement: Macros change set
-
-The Macros category SHALL hold edits to every macro and to the category list as one pending change set, apart from the settings that Settings saves as they change. It SHALL state when there are unsaved changes and to how many macros, and SHALL offer one Save that applies the whole set to the server and one Discard that restores the last saved state. Save SHALL be available from the keyboard. A rejected save SHALL leave the pending edits in place and SHALL state why it was rejected. Pending edits SHALL survive moving to another Settings category and back. Closing Settings or switching the selected server while edits are pending SHALL ask whether to save or discard them, or to keep editing.
-
-#### Scenario: Saving several macros
-
-- **WHEN** the user edits two macros and saves once
-- **THEN** both macros are stored and the Macros category reports no unsaved changes
-
-#### Scenario: Discarding
-
-- **WHEN** the user edits a macro and a category and chooses Discard
-- **THEN** the macro and the category list return to their last saved state
-
-#### Scenario: Rejected save
-
-- **WHEN** a save is rejected because a select input has no options
-- **THEN** the edits remain, and the Macros category states which input is invalid
-
-#### Scenario: Leaving the category with pending edits
-
-- **WHEN** the user edits a macro, opens Appearance, and returns to Macros
-- **THEN** the edit is still pending and the macro is still marked as unsaved
-
-#### Scenario: Closing Settings with pending edits
-
-- **WHEN** the user closes Settings while macro edits are pending
-- **THEN** Settings asks whether to save, discard, or keep editing, and closes only after save or discard
 
 ### Requirement: Field detection from steps
 
@@ -246,6 +217,3 @@ The Command Bar SHALL present saved macros in one group per category, titled wit
 
 - FROM: `### Requirement: Macros window library`
 - TO: `### Requirement: Macros library`
-
-- FROM: `### Requirement: Window-level save`
-- TO: `### Requirement: Macros change set`
