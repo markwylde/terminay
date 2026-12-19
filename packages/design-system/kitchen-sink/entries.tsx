@@ -804,6 +804,7 @@ function DarkDemo() {
 				<Section title="Behaviour">
 					<Form card label="Behaviour">
 						<SwitchRow label="Copy on select" detail="Selecting text copies it." checked={copy} onChange={setCopy} />
+						<Field label="Name" defaultValue="Nightly report" />
 					</Form>
 				</Section>
 				<Actions>
