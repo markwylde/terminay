@@ -694,10 +694,10 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	await createPlainFolder(mainWindow, 'Scratch');
 	expect(await menuOf('Scratch')).toEqual([
 		'Rename folder…',
-		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete folder…',
 	]);
 	// The host is asked to show the folder by its id, and does not refuse.
 	// The host's file manager is stood in for, so each request is seen
