@@ -1683,18 +1683,14 @@ test.describe('terminal behavior', () => {
 		await expect(activityMenu).toBeVisible();
 
 		const backgroundItem = activityMenu
-			.locator('.terminal-activity-menu__item')
+			.locator('.tds-notification')
 			.filter({
 				hasText: 'Terminal 2',
 			});
 		await expect(backgroundItem).toContainText('Project');
-		await expect(
-			backgroundItem.locator(
-				'.agent-status-indicator[data-agent-state="done"]',
-			),
-		).toHaveAttribute('aria-label', 'Terminal done');
+		await expect(backgroundItem).toHaveAttribute('data-outcome', 'done');
 
-		await backgroundItem.click();
+		await backgroundItem.locator('.tds-row-press').click();
 
 		await expect(mainWindow.locator('.project-tab--active')).toContainText(
 			'Project',

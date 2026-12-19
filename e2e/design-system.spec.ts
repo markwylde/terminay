@@ -114,6 +114,12 @@ function measure(page: Page) {
 				'label',
 			);
 		}
+		for (const element of all('.tds-notification')) {
+			const slot = element.querySelector(':scope > .tds-slot') as HTMLElement;
+			const title = element.querySelector('.tds-notification-title') as HTMLElement;
+			check(slot, slot.getBoundingClientRect().left, edge, 'mark');
+			check(title, title.getBoundingClientRect().left, edge + 28, 'label');
+		}
 		// In a card a field is a box inside the row, or at the row's end: its label holds the edge.
 		for (const element of all('.tds-input'))
 			if (!element.closest('.tds-card')) check(element, textLeft(element), edge, 'field text');
@@ -247,6 +253,7 @@ const ENTRIES = [
 	'dark',
 	'launch',
 	'toast',
+	'notifications',
 	'status',
 	'states',
 	'terminals',

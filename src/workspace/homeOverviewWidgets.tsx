@@ -14,7 +14,6 @@ import {
 	formatDuration,
 	formatWhen,
 	Icon,
-	IconButton,
 	Placeholder,
 	Row,
 	STATUSES,
@@ -40,7 +39,6 @@ import {
 import type { ReactNode } from 'react';
 import { useLiveTerminalTitle } from '../shared/useWorkspaceProjection';
 import type { TerminalActivityOverviewItem } from './activityStates';
-import { terminalOverviewStateToAgentState } from './activityStates';
 import { BotAvatar } from './bots/BotAvatar';
 import { bookmarkTitle } from './bots/bookmarksModel';
 import {
@@ -57,8 +55,7 @@ import {
 	type HomeOverviewAgentGroup,
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
-import { notificationHeadline } from './notificationText';
-import { SavedFileWidgetRow } from './SavedFileNotificationRow';
+import { NotificationItemRow, notificationItemKey } from './NotificationItemRow';
 import { homeWorkflowLabel, TERMINAL_CLOSED } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
@@ -923,60 +920,17 @@ export function NotificationsWidget({
 	return (
 		<div className="home-widget__stack">
 			<ul className="home-widget__list">
-				{items.slice(0, 5).map((item) => {
-					if (item.savedFile !== undefined)
-						return (
-							<li
-								key={`saved-file:${item.savedFile.id}`}
-								className="home-notification"
-							>
-								<SavedFileWidgetRow
-									item={item}
-									notice={item.savedFile}
-									now={now}
-									onDismiss={actions.onDismissNotification}
-								/>
-							</li>
-						);
-					const state = terminalOverviewStateToAgentState(item.state);
-					const status: StatusName =
-						state === 'blocked' || state === 'waiting'
-							? 'needs-you'
-							: state === 'working'
-								? 'working'
-								: 'done';
-					const headline =
-						item.sent?.title ??
-						item.sent?.body ??
-						// The list holds no working terminal; a stale one reads as finished.
-						notificationHeadline(
-							state === 'working' ? 'done' : state,
-							item.isAgentStatus,
-						);
-					return (
-						<li
-							key={`${item.projectId}:${item.panelId}:${item.notificationId ?? ''}`}
-							className="home-notification"
-						>
-							<Row
-								className="home-widget__row"
-								data-terminay-home-notification={item.panelId}
-								onPress={() => actions.onActivateNotification(item)}
-								mark={<StatusDot status={status} solid />}
-								title={headline}
-								detail={`${item.serverUpgrade === undefined ? `${item.projectTitle} › ${item.title}` : item.title}${item.since === undefined ? '' : ` · ${formatAgo(item.since, { now })}`}`}
-								action={
-									<IconButton
-										icon="close"
-										label={`Dismiss ${headline}`}
-										data-terminay-home-dismiss-notification={item.panelId}
-										onClick={() => actions.onDismissNotification(item)}
-									/>
-								}
-							/>
-						</li>
-					);
-				})}
+				{items.slice(0, 5).map((item) => (
+					<li key={notificationItemKey(item)}>
+						<NotificationItemRow
+							home
+							item={item}
+							now={now}
+							onActivate={actions.onActivateNotification}
+							onDismiss={actions.onDismissNotification}
+						/>
+					</li>
+				))}
 			</ul>
 			<Button
 				kind="quiet"

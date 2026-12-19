@@ -1437,10 +1437,14 @@ export function createTerminalControlAdapter(
 					: true,
 		unavailableReason: (op) =>
 			isDesktopControlOperation(op) ? desktopUnavailableReason() : undefined,
-		// A terminal write or open is described in full in its approval, so it
-		// is parsed before anyone is asked.
+		// A terminal write or open, or a notification, is described in full in
+		// its approval, so it is parsed before anyone is asked.
 		validateBeforeAsking: (op, params) => {
 			if (isDesktopControlOperation(op)) return validateDesktopRequest(op, params);
+			if (op === 'send_notification') {
+				const sent = parseSendNotification(params);
+				return isNotificationParamFailure(sent) ? sent : undefined;
+			}
 			const parsed =
 				op === 'write_terminal'
 					? parseWriteTerminal(params, maxTextBytes)

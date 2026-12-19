@@ -585,7 +585,7 @@ test.describe('terminal activity signals', () => {
 
     await mainWindow.getByRole('button', { name: /^Notifications/ }).click()
     const menu = mainWindow.getByRole('menu', { name: 'Notifications' })
-    const sent = menu.locator('.terminal-activity-menu__row', { hasText: 'Review ready' })
+    const sent = menu.locator('.tds-notification', { hasText: 'Review ready' })
     await expect(sent).toHaveCount(1)
     await expect(sent).toContainText('Three files changed')
     await expect(sent).toContainText('Terminal 2')
@@ -593,7 +593,7 @@ test.describe('terminal activity signals', () => {
     await sent.getByRole('button', { name: /^Dismiss / }).click()
 
     // Only that row leaves. The terminal still needs attention.
-    await expect(menu.locator('.terminal-activity-menu__row')).toHaveCount(1)
+    await expect(menu.locator('.tds-notification')).toHaveCount(1)
     await expect(menu).not.toContainText('Review ready')
     await expect(mainWindow.locator('.notifications-count')).toHaveText('1')
     await expect(tab).toHaveAttribute('data-terminal-activity', 'attention')
@@ -642,7 +642,7 @@ test.describe('terminal activity signals', () => {
     await expect(
       mainWindow
         .getByRole('menu', { name: 'Notifications' })
-        .locator('.terminal-activity-menu__row', { hasText: 'Come back when you can' }),
+        .locator('.tds-notification', { hasText: 'Come back when you can' }),
     ).toHaveCount(1)
   })
 

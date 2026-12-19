@@ -49,7 +49,7 @@ test.describe('notifications at phone width', () => {
     await bell.click()
     const sheet = sheetOf(mainWindow)
     await expect(sheet).toBeVisible()
-    const row = sheet.locator('.terminal-activity-menu__row')
+    const row = sheet.locator('.tds-notification')
     await expect(row).toHaveCount(1)
     await expect(row).toContainText('Deploy finished')
     await expect(row).toContainText('api is live')
@@ -72,7 +72,7 @@ test.describe('notifications at phone width', () => {
 
     await bellOf(mainWindow).click()
     const sheet = sheetOf(mainWindow)
-    await sheet.locator('.terminal-activity-menu__item').click()
+    await sheet.locator('.tds-notification .tds-row-press').click()
 
     await expect(sheet).toHaveCount(0)
     await expect(bellOf(mainWindow).locator('.notifications-count')).toHaveCount(0)

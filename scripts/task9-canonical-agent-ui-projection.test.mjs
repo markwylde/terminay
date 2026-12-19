@@ -2,9 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const [app, terminalActivityOverview, workspaceInventory] = await Promise.all([
+const [
+	app,
+	terminalActivityOverview,
+	notificationItemRow,
+	workspaceInventory,
+] = await Promise.all([
 	readFile('src/App.tsx', 'utf8'),
 	readFile('src/workspace/TerminalActivityOverview.tsx', 'utf8'),
+	readFile('src/workspace/NotificationItemRow.tsx', 'utf8'),
 	readFile('src/workspace/workspaceInventory.ts', 'utf8'),
 ]);
 
@@ -35,6 +41,11 @@ test('header activity derives agent entries from the canonical panel projection'
 	);
 	assert.match(
 		terminalActivityOverview,
-		/items\.map\(\(item\) => \{[\s\S]*?terminalOverviewStateToAgentState\(item\.state\)[\s\S]*?<AgentStatusIndicator[\s\S]*?state=\{state\}/s,
+		/items\.map\(\(item\) =>[\s\S]*?terminalOverviewStateToAgentState\(item\.state\)[\s\S]*?<NotificationItemRow[\s\S]*?item=\{item\}/s,
+	);
+	// The shared row colours its icon from that same canonical state.
+	assert.match(
+		notificationItemRow,
+		/case 'agent':[\s\S]*?const state = terminalOverviewStateToAgentState\(item\.state\);[\s\S]*?state === 'blocked' \|\| state === 'waiting' \? 'needs-you' : 'done'/s,
 	);
 });

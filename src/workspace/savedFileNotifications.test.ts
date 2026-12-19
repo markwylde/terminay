@@ -76,6 +76,7 @@ const row = (
 	state: TerminalActivityOverviewItem['state'],
 	title: string,
 ): TerminalActivityOverviewItem => ({
+	category: 'terminal',
 	color: '',
 	emoji: '',
 	isAgentStatus: false,

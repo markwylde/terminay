@@ -89,6 +89,7 @@ function botItem(
 			throughSequence: record.throughSequence,
 			excerpt: record.body,
 		},
+		category: record.category,
 		color: bot.colour,
 		emoji: '',
 		isAgentStatus: false,
@@ -169,6 +170,7 @@ export function publishedNotificationItems(
 		rows.push({
 			record,
 			item: {
+				category: record.category,
 				color: entry.color,
 				emoji: entry.emoji,
 				isAgentStatus: record.kind.startsWith('agent-'),
