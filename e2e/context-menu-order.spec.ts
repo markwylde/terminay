@@ -35,8 +35,9 @@ async function shot(page: Page, testInfo: TestInfo, name: string) {
 	});
 }
 
+/** A press outside closes it. The focused terminal keeps Escape for itself. */
 async function closeMenu(page: Page) {
-	await page.keyboard.press('Escape');
+	await page.locator('body').dispatchEvent('mousedown');
 	await expect(openMenu(page)).toHaveCount(0);
 }
 
@@ -107,7 +108,17 @@ test('a terminal tab menu, and its sidebar row menu, put Close last after a line
 		await mainWindow
 			.locator('.project-workspace--active .terminal-tab-content')
 			.first()
-			.dispatchEvent('contextmenu', { button: 2, clientX: 200, clientY: 120 });
+			.evaluate((tab) =>
+				tab.dispatchEvent(
+					new MouseEvent('contextmenu', {
+						bubbles: true,
+						cancelable: true,
+						button: 2,
+						clientX: 200,
+						clientY: 120,
+					}),
+				),
+			);
 		await expect(contextMenuItem(mainWindow, 'Close')).toBeVisible();
 		await shot(mainWindow, testInfo, 'tab-menu-390');
 		await expectMenuInsideWindow(mainWindow);
