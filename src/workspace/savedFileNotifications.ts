@@ -150,6 +150,7 @@ export function savedFileNotificationItem(
 	notice: SavedFileNotice,
 ): TerminalActivityOverviewItem {
 	return {
+		category: 'file',
 		color: '',
 		emoji: '',
 		isAgentStatus: false,

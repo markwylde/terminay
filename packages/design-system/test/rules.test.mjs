@@ -15,10 +15,10 @@ const rules = readdirSync(new URL('rules/', root))
 	);
 
 // @covers design-system: Searching lives in the Command Bar
-test('there are 64 rules, numbered in order, each with a do, a don\'t and a check', () => {
+test('there are 65 rules, numbered in order, each with a do, a don\'t and a check', () => {
 	assert.deepEqual(
 		rules.map((rule) => rule.number),
-		Array.from({ length: 64 }, (_, index) => index + 1),
+		Array.from({ length: 65 }, (_, index) => index + 1),
 	);
 	for (const rule of rules) {
 		assert.match(rule.body, /^- \*\*Do:\*\* \S/m, `rule ${rule.number} has no do`);
@@ -37,6 +37,24 @@ test('the rules and the visual guide agree on every number and title', () => {
 		rules.map((rule) => `${rule.number}. ${rule.title}`),
 		drawn,
 	);
+});
+
+// @covers design-system: Notifications have a written rule
+test('rule 65 lists every category the notification row accepts, with its icon', () => {
+	const rule = rules.find((each) => each.number === 65);
+	const written = [...rule.body.matchAll(/^\| `([a-z]+)` \|[^|]*\| `(\w+)` \|/gm)].map(([, name, icon]) => [name, icon]);
+	const source = read('src/notifications.tsx');
+	const list = source.slice(source.indexOf('NOTIFICATION_CATEGORIES = {'), source.indexOf('} as const satisfies'));
+	const accepted = [...list.matchAll(/^\t(\w+): \{ label: '\w+', icon: (\w+)/gm)].map(([, name, icon]) => [name, icon]);
+	assert.equal(accepted.length, 10);
+	assert.deepEqual(written, accepted);
+	assert.match(rule.body, /set where the notification is raised/);
+	const guide = read('kitchen-sink/public/guide.html');
+	const drawn = guide.slice(guide.indexOf('id="r65"'), guide.indexOf('What changes with width'));
+	for (const [name] of accepted) assert.match(drawn, new RegExp(`\\b${name}\\b`));
+	// The one place an error does not wrap is named where rule 47 forbids it.
+	assert.match(rules.find((each) => each.number === 47).body, /rule 65/);
+	assert.match(guide.slice(guide.indexOf('Allow these exceptions and no others')), /A notification, whose More shows all of it, rule 65/);
 });
 
 test('rule 27 and the visual guide both say what marks an item that opens another menu', () => {

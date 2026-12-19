@@ -80,7 +80,7 @@ test("a notification still present after five seconds is published", () => {
   const [record] = published(manager);
   assert.deepEqual(
     { ...record },
-    { id: "n-1", owner: "terminal", projectId: "project-a", sessionId: "session-a", source: "activity", kind: "agent-finished", raisedAt: 1_000 },
+    { id: "n-1", owner: "terminal", projectId: "project-a", sessionId: "session-a", source: "activity", kind: "agent-finished", category: "agent", raisedAt: 1_000 },
   );
 });
 
@@ -198,6 +198,29 @@ test("sending with a handle replaces in place and keeps the id and publication s
   assert.deepEqual(events.map((event) => event.type), ["notification.published", "notification.changed"]);
   assert.equal(published(manager).length, 1);
   assert.equal(published(manager)[0].title, "Three");
+});
+
+test("a notification's category follows what raised it, and changes with it", () => {
+  const { manager } = managed();
+  const category = () => manager.find("n-1", owner()).category;
+  manager.setActivity(owner(), "command-finished");
+  assert.equal(category(), "terminal");
+  manager.setActivity(owner(), "agent-waiting");
+  assert.equal(category(), "agent");
+  manager.setActivity(owner(), "attention");
+  assert.equal(category(), "terminal");
+});
+
+test("a sender picks one of six categories, and a replacement keeps it unless it gives another", () => {
+  const { manager } = managed();
+  assert.equal(manager.send(owner("session-b"), { body: "plain" }).category, "info");
+  const sent = manager.send(owner(), { body: "Disk almost full", category: "warning" });
+  assert.equal(sent.category, "warning");
+  assert.equal(manager.send(owner(), { body: "Still full" }, sent.id).category, "warning");
+  assert.equal(manager.send(owner(), { body: "Cleared", category: "success" }, sent.id).category, "success");
+  for (const category of ["update", "agent", "urgent", 4, null])
+    assert.throws(() => manager.send(owner(), { body: "no", category }, sent.id), (error) => error.code === "invalid");
+  assert.equal(manager.find(sent.id, owner()).body, "Cleared", "a refused replacement changes nothing");
 });
 
 test("a terminal can dismiss only what it sent", () => {
@@ -413,7 +436,7 @@ test("an OSC notification's message never becomes notification text", () => {
   const second = fed();
   second.activity.ingestPtyOutput(identity(), "\u001b]777;notify;Title;Body\u0007");
   second.clock.advance(5_000);
-  assert.deepEqual(Object.keys(published(second.manager)[0]).sort(), ["id", "kind", "owner", "projectId", "raisedAt", "sessionId", "source"]);
+  assert.deepEqual(Object.keys(published(second.manager)[0]).sort(), ["category", "id", "kind", "owner", "projectId", "raisedAt", "sessionId", "source"]);
 });
 
 test("a ConEmu OSC 9 subcommand such as a prompt's 9;9 working directory raises no notification (#739)", () => {

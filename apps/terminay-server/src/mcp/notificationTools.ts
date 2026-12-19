@@ -1,6 +1,7 @@
 import type {
 	MAX_NOTIFICATION_BODY_CHARS as ServerMaxBodyChars,
 	MAX_NOTIFICATION_TITLE_CHARS as ServerMaxTitleChars,
+	SENT_NOTIFICATION_CATEGORIES as ServerSentCategories,
 } from '@terminay/server-core';
 import type { ControlError, ControlRequestContext } from './controlEndpoint.js';
 
@@ -18,10 +19,21 @@ export const MAX_NOTIFICATION_TOOL_TITLE_CHARS =
 	80 as const satisfies typeof ServerMaxTitleChars;
 export const MAX_NOTIFICATION_TOOL_BODY_CHARS =
 	280 as const satisfies typeof ServerMaxBodyChars;
+export const SENT_NOTIFICATION_TOOL_CATEGORIES = [
+	'info',
+	'success',
+	'warning',
+	'error',
+	'run-passed',
+	'run-failed',
+] as const satisfies typeof ServerSentCategories;
+export type SentNotificationToolCategory =
+	(typeof SENT_NOTIFICATION_TOOL_CATEGORIES)[number];
 
 export interface SendNotificationParams {
 	readonly body: string;
 	readonly title?: string;
+	readonly category?: SentNotificationToolCategory;
 	/** Handle of a notification this terminal sent, to replace in place. */
 	readonly notification?: string;
 }
@@ -76,11 +88,16 @@ export function parseSendNotification(
 		return badRequest(
 			`title must be at most ${MAX_NOTIFICATION_TOOL_TITLE_CHARS} characters`,
 		);
+	if (params.category !== undefined && !isSentCategory(params.category))
+		return badRequest(
+			`category must be one of ${SENT_NOTIFICATION_TOOL_CATEGORIES.join(', ')}`,
+		);
 	if (params.notification !== undefined && !isHandle(params.notification))
 		return badRequest('notification must be a notification handle');
 	return {
 		body: params.body,
 		...(params.title === undefined ? {} : { title: params.title }),
+		...(params.category === undefined ? {} : { category: params.category }),
 		...(params.notification === undefined
 			? {}
 			: { notification: params.notification as string }),
@@ -104,6 +121,12 @@ export function notificationFailure(
 	message: string,
 ): Failure {
 	return { ok: false, error: { code, message } };
+}
+
+function isSentCategory(value: unknown): value is SentNotificationToolCategory {
+	return (SENT_NOTIFICATION_TOOL_CATEGORIES as readonly unknown[]).includes(
+		value,
+	);
 }
 
 function isHandle(value: unknown): value is string {

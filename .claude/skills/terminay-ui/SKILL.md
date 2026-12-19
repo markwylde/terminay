@@ -5,7 +5,7 @@ description: Terminay's UI rules and shared components. Use before writing or ch
 
 # Terminay UI
 
-Every screen is built from `@terminay/design-system` and follows 64 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
+Every screen is built from `@terminay/design-system` and follows 65 written rules. Read the chapter that covers what you are changing before you write anything. The rules are the source; this file only says where to look.
 
 ## The rules
 
@@ -17,6 +17,7 @@ Every screen is built from `@terminay/design-system` and follows 64 written rule
 | `packages/design-system/rules/4-states-and-words.md` (39-47) | status, loading, empty, errors, offline, sizes, times, verbs |
 | `packages/design-system/rules/5-terminals-and-workspace.md` (48-57) | terminals, workspace tabs, trees, splits, status bar, windows |
 | `packages/design-system/rules/6-long-content.md` (58-64) | code, logs, chat, diffs, tables, and rule 64 before adding any search |
+| `packages/design-system/rules/7-notifications.md` (65) | anything that notifies, its category, or a list of notifications |
 
 Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` opens the kitchen sink: every component in every state at any width, and the rules drawn as pictures.
 
@@ -40,6 +41,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | A question | `Confirm` or `useConfirm` | `window.confirm`, or asking when Undo would do |
 | A dialog's buttons | `DialogActions`: any others, the way back, then the verb last | `Actions` in a dialog, or the verb first |
 | Something that happened | `useToast` | a toast for an error |
+| A notification in a list | `NotificationRow`, with the category it was raised with | a row, icon or height of your own |
 | A status | `Status`, `StatusDot` | a colour of your own, or a word outside the eight |
 | Loading, empty, error | `Placeholder`, `EmptyState`, `Banner` | a centred paragraph |
 | Search, filters | `Search`, `FilterStrip` | filters that look like tabs |

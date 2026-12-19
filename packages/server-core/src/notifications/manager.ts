@@ -15,6 +15,7 @@ import {
 	type NotificationReplay,
 	type NotificationSnapshot,
 	type NotificationVisibility,
+	isSentNotificationCategory,
 	type SentNotificationText,
 	type TerminalNotificationRecord,
 } from './types.js';
@@ -50,6 +51,11 @@ interface Entry {
 	record: NotificationRecord;
 	published: boolean;
 	timer: unknown;
+}
+
+/** An agent's news and a plain terminal's are told apart by what raised them. */
+function activityCategory(kind: ActivityNotificationKind): 'agent' | 'terminal' {
+	return kind.startsWith('agent-') ? 'agent' : 'terminal';
 }
 
 /**
@@ -152,6 +158,7 @@ export class NotificationManager {
 				sessionId: owner.sessionId,
 				source: 'activity',
 				kind,
+				category: activityCategory(kind),
 				raisedAt,
 			});
 			this.activityIds.set(owner.sessionId, record.id);
@@ -167,6 +174,7 @@ export class NotificationManager {
 				...current,
 				projectId: owner.projectId,
 				kind,
+				category: activityCategory(kind),
 				raisedAt,
 			}),
 		);
@@ -211,6 +219,7 @@ export class NotificationManager {
 				botId,
 				source: 'bot',
 				kind: 'bot-message',
+				category: 'bot',
 				...fields,
 			});
 			this.botIds.set(botId, record.id);
@@ -255,6 +264,9 @@ export class NotificationManager {
 			throw new NotificationManagerError('invalid', 'body is too long');
 		if (title !== undefined && codePoints(title) > MAX_NOTIFICATION_TITLE_CHARS)
 			throw new NotificationManagerError('invalid', 'title is too long');
+		const { category } = text;
+		if (category !== undefined && !isSentNotificationCategory(category))
+			throw new NotificationManagerError('invalid', 'category is invalid');
 		const shown = title === undefined || title.length === 0 ? {} : { title };
 
 		if (handle !== undefined) {
@@ -271,6 +283,7 @@ export class NotificationManager {
 				...rest,
 				...shown,
 				body,
+				...(category === undefined ? {} : { category }),
 			});
 			this.update(existing, next);
 			return next;
@@ -289,6 +302,7 @@ export class NotificationManager {
 			sessionId: owner.sessionId,
 			source: 'message',
 			kind: 'message',
+			category: category ?? 'info',
 			...shown,
 			body,
 			raisedAt: this.now(),

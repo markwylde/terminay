@@ -508,6 +508,91 @@
 	gap: 8px;
 	color: var(--tds-text);
 }
+/* Notifications: one shape on every surface (rule 65). It is drawn in menus and
+   cards as well as pages, so its edge has a value of its own to fall back on. */
+.tds-notification {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: var(--tds-r2);
+	padding: 4px var(--tds-g, 12px);
+	padding-right: max(0px, calc(var(--tds-g, 12px) - 8px));
+	border-radius: var(--tds-rr, var(--tds-radius));
+	color: var(--tds-text);
+	font-size: var(--tds-size-body);
+	line-height: 1.35;
+}
+.tds-notification:has(.tds-row-press):hover {
+	background: var(--tds-hover);
+}
+.tds-menu .tds-notification:has(.tds-row-press):hover {
+	background: var(--tds-overlay-hover);
+}
+.tds-notification:has(.tds-row-press:focus-visible) {
+	z-index: 1;
+	box-shadow: inset 0 0 0 2px var(--tds-accent);
+}
+.tds-notification[data-outcome="done"] > .tds-slot {
+	color: var(--tds-done);
+}
+.tds-notification:is([data-outcome="failed"], [data-outcome="needs-you"]) > .tds-slot {
+	color: var(--tds-failed);
+}
+.tds-notification[data-outcome="warning"] > .tds-slot {
+	color: var(--tds-working);
+}
+.tds-notification[data-outcome="news"] > .tds-slot {
+	color: var(--tds-accent);
+}
+.tds-notification-text {
+	flex: 1;
+	min-width: 0;
+}
+.tds-notification-first {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+.tds-notification-title {
+	flex: 1;
+	min-width: 0;
+	color: var(--tds-strong);
+	font-weight: 600;
+}
+.tds-notification-title,
+.tds-notification-detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tds-notification-detail,
+.tds-notification-age {
+	color: var(--tds-second);
+	font-size: var(--tds-size-small);
+}
+.tds-notification-detail {
+	min-height: 1.35em;
+}
+.tds-notification-age {
+	flex: none;
+}
+.tds-notification[data-all] :is(.tds-notification-title, .tds-notification-detail) {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.tds-notification-more,
+.tds-notification > .tds-icon-button {
+	position: relative;
+	z-index: 1;
+	flex: none;
+}
+.tds-notification > :is(.tds-notification-more, .tds-icon-button) {
+	margin-left: -8px;
+}
+.tds-notification .tds-icon-button {
+	color: var(--tds-second);
+}
 .tds-slot {
 	flex: none;
 	display: flex;

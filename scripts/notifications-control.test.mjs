@@ -46,6 +46,7 @@ const noop = () => {};
 
 function item(title, state, overrides = {}) {
 	return {
+		category: overrides.isAgentStatus ? 'agent' : 'terminal',
 		color: '#888',
 		emoji: '',
 		panelId: `panel-${title}`,
@@ -116,8 +117,7 @@ test('working terminals are neither counted nor listed', () => {
 	assert.doesNotMatch(markup, /notifications-count/);
 	assert.match(markup, /No notifications/);
 	assert.doesNotMatch(markup, />Working</);
-	assert.doesNotMatch(markup, /terminal-activity-menu__row/);
-	assert.doesNotMatch(markup, /terminal-activity-menu__dismiss/);
+	assert.doesNotMatch(markup, /tds-notification/);
 	assert.doesNotMatch(markup, /Clear all/);
 });
 
@@ -157,16 +157,15 @@ test('a sent notification row shows its title and body and still names its termi
 			onToggle: noop,
 		}),
 	);
-	assert.equal(sent.match(/terminal-activity-menu__row/g)?.length, 3);
-	assert.match(sent, /terminal-activity-menu__title">Review ready</);
+	assert.equal(sent.match(/data-notification-category=/g)?.length, 3);
+	assert.match(sent, /<span>Review ready<\/span>/);
 	// The text is shown as text, never as markup.
 	assert.match(
 		sent,
-		/terminal-activity-menu__body">&lt;b&gt;Three&lt;\/b&gt; files changed</,
+		/Terminal 1 · Alpha<\/span><span> · &lt;b&gt;Three&lt;\/b&gt; files changed</,
 	);
-	assert.match(sent, /terminal-activity-menu__title">only a body</);
-	assert.equal(sent.match(/terminal-activity-menu__body/g)?.length, 1);
-	assert.match(sent, /terminal-activity-menu__title">Agent finished</);
+	assert.match(sent, /<span>only a body<\/span>/);
+	assert.match(sent, /<span>Agent finished<\/span>/);
 	assert.match(sent, /class="notifications-count" data-digits="1"[^>]*>3</);
 });
 
@@ -184,7 +183,7 @@ test('each notification can be dismissed and working terminals have no row', () 
 		item('finished', 'unviewed'),
 		item('busy', 'recent'),
 	]);
-	assert.equal(markup.match(/terminal-activity-menu__dismiss/g)?.length, 2);
+	assert.equal(markup.match(/aria-label="Dismiss /g)?.length, 2);
 	assert.match(markup, /aria-label="Dismiss needs-you"/);
 	assert.match(markup, /aria-label="Dismiss finished"/);
 	assert.doesNotMatch(markup, /aria-label="Dismiss busy"/);
@@ -206,12 +205,33 @@ test('a row reads as a notification: what happened, where, and how long ago', ()
 	]);
 	assert.match(
 		markup,
-		/Agent finished<\/span>[\s\S]*?Terminal 1<\/span>[\s\S]*?Project 2<\/span>[\s\S]*?>now</,
+		/Agent, done:[\s\S]*?Agent finished<\/span>[\s\S]*?>now<[\s\S]*?Terminal 1 · Project 2</,
 	);
 	assert.match(markup, /Command finished<\/span>[\s\S]*?>2h</);
 	assert.match(markup, /Agent is waiting for you/);
 	// A row whose time is unknown simply has no age line.
-	assert.equal(markup.match(/terminal-activity-menu__age/g)?.length, 2);
+	assert.equal(markup.match(/tds-notification-age/g)?.length, 2);
+});
+
+// @covers design-system: Notification categories
+test('each category has its own icon, and its outcome is said as well as coloured', () => {
+	const sent = (category) =>
+		control([item('deploy', 'attention', { category, notificationId: category, sent: { title: 'T', body: 'B' } })]);
+	const look = (markup) => [
+		markup.match(/data-notification-category="(\w+)"/)[1],
+		markup.match(/data-outcome="([\w-]+)"/)?.[1],
+		markup.match(/class="tds-sr">([^<]*)</)[1].trim(),
+	];
+	assert.deepEqual(look(sent('run-passed')), ['run', 'done', 'Run, done:']);
+	assert.deepEqual(look(sent('run-failed')), ['run', 'failed', 'Run, failed:']);
+	assert.deepEqual(look(sent('info')), ['info', 'news', 'Info:']);
+	assert.deepEqual(look(sent('success')), ['success', 'done', 'Success:']);
+	assert.deepEqual(look(sent('warning')), ['warning', 'warning', 'Warning:']);
+	assert.deepEqual(look(sent('error')), ['error', 'failed', 'Error:']);
+	assert.deepEqual(look(control([item('a', 'waiting', { isAgentStatus: true })])), ['agent', 'needs-you', 'Agent, needs you:']);
+	assert.deepEqual(look(control([item('a', 'unviewed')])), ['terminal', 'done', 'Terminal, done:']);
+	const icons = ['run-passed', 'info', 'success', 'warning', 'error'].map((category) => sent(category).match(/class="lucide [^"]*tds-icon/)[0]);
+	assert.equal(new Set(icons).size, icons.length);
 });
 
 test('newer notifications come first within the same urgency', () => {
@@ -228,11 +248,11 @@ test('newer notifications come first within the same urgency', () => {
 });
 
 test('dismiss controls report the row they belong to', async () => {
-	const source = await readFile(
-		'src/workspace/TerminalActivityOverview.tsx',
-		'utf8',
-	);
-	assert.match(source, /onClick=\{\(\) => onDismiss\(item\)\}/);
+	const [source, row] = await Promise.all([
+		readFile('src/workspace/TerminalActivityOverview.tsx', 'utf8'),
+		readFile('src/workspace/NotificationItemRow.tsx', 'utf8'),
+	]);
+	assert.match(row, /onDismiss: \(\) => onDismiss\(item\)/);
 	assert.match(source, /onClick=\{onDismissAll\}/);
 });
 

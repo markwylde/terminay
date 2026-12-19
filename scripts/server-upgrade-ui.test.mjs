@@ -498,6 +498,23 @@ test('an outcome is listed and counted in Notifications, and can be dismissed', 
 		['build:80', 'vps:77', 'p1'],
 	);
 
+	// One that installed nothing does not claim it did.
+	const unchanged = renderToStaticMarkup(
+		React.createElement(TerminalActivityOverview, {
+			activityMenuRef: { current: null },
+			isOpen: true,
+			notifications: withServerUpgradeNotifications(empty, [
+				{ id: 'same', profileId: 'vps', tone: 'success', unchanged: true, text: 'VPS was already on 5.2.0. Nothing was installed.', raisedAt: 1 },
+			]).notifications,
+			onActivate: noop,
+			onDismiss: noop,
+			onDismissAll: noop,
+			onToggle: noop,
+		}),
+	);
+	assert.match(unchanged, /Server already up to date/);
+	assert.doesNotMatch(unchanged, /Server upgraded/);
+
 	const props = {
 		activityMenuRef: { current: null },
 		isOpen: true,
@@ -513,21 +530,22 @@ test('an outcome is listed and counted in Notifications, and can be dismissed', 
 	assert.match(markup, /aria-label="Notifications, 2 notifications"/);
 	assert.match(
 		markup,
-		/data-server-upgrade-notice="success"[\s\S]*?role="status"[\s\S]*?VPS is now on 5\.2\.0\./,
+		/data-server-upgrade-notice="success"[\s\S]*?role="status"[\s\S]*?Server upgraded[\s\S]*?VPS is now on 5\.2\.0\./,
 	);
 	assert.match(
 		markup,
-		/data-server-upgrade-notice="failure"[\s\S]*?role="alert"[\s\S]*?Upgrading Build box failed/,
+		/data-server-upgrade-notice="failure"[\s\S]*?role="alert"[\s\S]*?Server upgrade failed[\s\S]*?Upgrading Build box failed/,
 	);
 	assert.doesNotMatch(markup, /server-upgrade-notices/);
 	// The list's rows are a hookless component inside the hookless control.
 	const rowsElement = find(TerminalActivityOverview(props), (candidate) =>
 		Array.isArray(candidate.items),
 	)[0];
-	find(
+	const rowElement = find(
 		rowsElement.type(rowsElement.props),
-		(candidate) => candidate['aria-label'] === 'Dismiss',
-	)[0].props.onClick();
+		(candidate) => candidate.item !== undefined,
+	)[0];
+	rowElement.type(rowElement.props).props.onDismiss();
 	assert.deepEqual(dismissed, ['build:80']);
 });
 

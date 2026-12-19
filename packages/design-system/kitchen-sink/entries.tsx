@@ -66,6 +66,9 @@ import {
 	type MenuItem,
 	Message,
 	type Option,
+	NOTIFICATION_CATEGORIES,
+	NotificationRow,
+	type NotificationRowCategory,
 	Page,
 	PageHeader,
 	PlaceRows,
@@ -1035,6 +1038,55 @@ function ToastDemo() {
 	);
 }
 
+function NotificationsDemo() {
+	const [gone, setGone] = useState<string[]>([]);
+	const dismiss = (id: string) => () => setGone((now) => [...now, id]);
+	return (
+		<Page header={<PageHeader title="Notifications" />}>
+			{(Object.keys(NOTIFICATION_CATEGORIES) as NotificationRowCategory[])
+				.filter((category) => !gone.includes(category))
+				.map((category) => (
+					<NotificationRow
+						key={category}
+						category={category}
+						headline={NOTIFICATION_CATEGORIES[category].label}
+						age="4m"
+						source="deploy"
+						message="terminay"
+						name={category}
+						onPress={() => {}}
+						onDismiss={dismiss(category)}
+					/>
+				))}
+			{gone.includes('failed') ? null : (
+				<NotificationRow
+					category="run"
+					outcome="failed"
+					headline="CI failed"
+					age="9m"
+					source="deploy"
+					message="The smoke tests could not reach api.internal after four attempts, so the release was rolled back and the old one is running again. Nothing needs doing until the network is fixed."
+					name="failed run"
+					onPress={() => {}}
+					onDismiss={dismiss('failed')}
+				/>
+			)}
+			{gone.includes('saved') ? null : (
+				<NotificationRow
+					category="file"
+					headline="File saved"
+					age="40m"
+					source="rack.html"
+					problem="Moved or deleted"
+					name="rack.html"
+					actions={[{ id: 'reveal', label: 'Show in Finder', onSelect: () => {} }]}
+					onDismiss={dismiss('saved')}
+				/>
+			)}
+		</Page>
+	);
+}
+
 function StatusDemo() {
 	return (
 		<Page header={<PageHeader title="Status" />}>
@@ -1369,6 +1421,7 @@ export const entries: Entry[] = [
 	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
 	{ id: 'launch', title: 'Launch page', group: 'Pages', components: ['Launch', 'Shortcut'], Demo: LaunchDemo },
 	{ id: 'toast', title: 'Toast', group: 'Controls', components: [], Demo: ToastDemo },
+	{ id: 'notifications', title: 'Notifications', group: 'Lists', components: ['NotificationRow'], Demo: NotificationsDemo },
 	{ id: 'status', title: 'Status', group: 'States', components: ['Status', 'StatusDot', 'Avatar', 'Icon'], Demo: StatusDemo },
 	{ id: 'states', title: 'Empty, loading, errors', group: 'States', components: ['Banner', 'EmptyState', 'Placeholder', 'Progress'], Demo: StatesDemo },
 	{ id: 'terminals', title: 'Terminals', group: 'Content', components: ['LostStrip', 'KeyStrip', 'SplitPane', 'Divider'], Demo: TerminalDemo, ruled: false },
