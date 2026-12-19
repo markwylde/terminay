@@ -910,6 +910,58 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 
+// @covers design-system: A field in a card is the same box as a choice
+test('a field in a card is the same box as a choice on a light system, and keeps its ground in the dark palette', async ({
+	page,
+}) => {
+	/** The boxes of an entry's card: what its fields and its choice are drawn with, at rest. */
+	const boxes = (entry: string) =>
+		page.evaluate((id) => {
+			const draw = (element: Element) => {
+				const style = getComputedStyle(element);
+				const lines = (['Top', 'Right', 'Bottom', 'Left'] as const).map(
+					(side) => `${style[`border${side}Width`]} ${style[`border${side}Color`]}`,
+				);
+				return `${style.backgroundColor} | ${[...new Set(lines)].join(', ')} | ${style.borderTopLeftRadius}`;
+			};
+			const all = (selector: string) =>
+				[...document.querySelectorAll(`[data-entry="${id}"] .tds-card ${selector}`)].map(draw);
+			return {
+				choices: [...new Set(all('.tds-choice-box'))],
+				areas: all('textarea').length,
+				fields: [...new Set(all('.tds-input:not([aria-invalid="true"])'))],
+			};
+		}, entry);
+	const white = 'rgb(255, 255, 255) | 1px rgb(123, 132, 146) | 6px';
+	const sunk = 'rgb(26, 28, 32) | 1px rgb(107, 116, 130) | 6px';
+	await page.emulateMedia({ colorScheme: 'light' });
+	await open(page, 'card', 960);
+	const wide = await boxes('card');
+	expect(wide.choices).toEqual([white]);
+	expect(wide.areas).toBeGreaterThan(0);
+	expect.soft(wide.fields, 'light, 960px').toEqual([white]);
+	// On a phone a choice is a row, and a field in a card is still that box.
+	await open(page, 'card', 390, true);
+	expect.soft((await boxes('card')).fields, 'light, 390px').toEqual([white]);
+	// A narrow pane in a wide page stacks them, and they are still one box.
+	await open(page, 'card-pane', 700);
+	const narrow = await boxes('card-pane');
+	expect(narrow.choices).toEqual([white]);
+	expect.soft(narrow.fields, 'light, a narrow pane').toEqual([white]);
+	// A surface held dark on the same light system keeps the dark ground.
+	await open(page, 'dark', 960);
+	expect((await boxes('dark')).fields).toEqual([sunk]);
+	await page.emulateMedia({ colorScheme: 'dark' });
+	for (const width of [390, 960]) {
+		await open(page, 'card', width);
+		const dark = await boxes('card');
+		expect(dark.fields).toEqual([sunk]);
+		// Only the ground is the field's own; the line and corners are a choice's.
+		if (width === 960)
+			expect(dark.choices).toEqual([sunk.replace('rgb(26, 28, 32)', 'rgb(31, 34, 39)')]);
+	}
+});
+
 // @covers design-system: A long text area in a card is under its label
 test('a long text area in a card sits under its label at the full width of the card, with or without help', async ({
 	page,

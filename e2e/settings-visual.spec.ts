@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
 
 // Screenshots for the Settings visual pass. They assert the shared layout
@@ -52,3 +52,58 @@ for (const scheme of ['dark', 'light'] as const) {
     }
   })
 }
+
+/** What draws a control's box: its ground and the line around it. */
+const boxOf = (control: Locator) =>
+  control.evaluate((node) => {
+    const style = getComputedStyle(node)
+    return {
+      ground: style.backgroundColor,
+      lines: (['Top', 'Right', 'Bottom', 'Left'] as const).map(
+        (side) => `${style[`border${side}Width`]} ${style[`border${side}Style`]} ${style[`border${side}Color`]}`,
+      ),
+      radius: style.borderTopLeftRadius,
+    }
+  })
+
+// @covers design-system: A field in a card is the same box as a choice
+test('text and number fields in Settings are the same white box as choices', async ({ appHarness, mainWindow }, testInfo) => {
+  const appearance = await appHarness.openSettingsAt('device', 'appearance')
+  await appearance.emulateMedia({ colorScheme: 'light' })
+  await appearance.setViewportSize({ width: 1280, height: 820 })
+  const choice = appearance.getByRole('combobox', { name: 'Changes view' })
+  const height = appearance.locator('.tds-card .tds-ranged .tds-input').first()
+  await height.scrollIntoViewIfNeeded()
+  await shoot(appearance, 'light-fields-appearance-1280', testInfo)
+  const choiceBox = await boxOf(choice)
+  expect(choiceBox.ground).toBe('rgb(255, 255, 255)')
+  expect.soft(await boxOf(height), 'a number field at 1280px').toEqual(choiceBox)
+  // On a phone a choice is a row, so the field is held to the box a choice has when wide.
+  await appearance.setViewportSize({ width: 390, height: 820 })
+  await height.scrollIntoViewIfNeeded()
+  await shoot(appearance, 'light-fields-appearance-390', testInfo)
+  expect.soft(await boxOf(height), 'a number field at 390px').toEqual(choiceBox)
+  await appearance.close()
+
+  const remote = await appHarness.openSettingsAt('Local', 'remote-access-host')
+  await remote.emulateMedia({ colorScheme: 'light' })
+  for (const width of [1280, 390]) {
+    await remote.setViewportSize({ width, height: 820 })
+    const server = remote.getByLabel('App server', { exact: true })
+    await server.scrollIntoViewIfNeeded()
+    await shoot(remote, `light-fields-remote-access-${width}`, testInfo)
+    expect.soft(await boxOf(server), `a text field at ${width}px`).toEqual(choiceBox)
+  }
+  await remote.close()
+
+  // The workspace stays dark on a light system, and its fields keep their own ground.
+  await mainWindow.emulateMedia({ colorScheme: 'light' })
+  await mainWindow.getByRole('button', { name: 'Home', exact: true }).click()
+  await mainWindow.locator('[data-terminay-home-section-tab="automations"]').click()
+  await mainWindow.locator('[data-terminay-automation-new]:visible').first().click()
+  const name = mainWindow.locator('[data-terminay-automation-field="name"]:visible')
+  await expect(name).toBeVisible()
+  await shoot(mainWindow, 'light-system-new-automation', testInfo)
+  const trigger = mainWindow.locator('[data-terminay-automation-field="trigger-kind"]:visible')
+  expect(await boxOf(name)).toEqual({ ...(await boxOf(trigger)), ground: 'rgb(26, 28, 32)' })
+})

@@ -826,6 +826,7 @@ function DarkDelete() {
 /** A screen held dark in a workspace with no light theme, with the menu and question it opens. */
 function DarkDemo() {
 	const [copy, setCopy] = useState(true);
+	const [name, setName] = useState('Nightly report');
 	const [view, setView] = useState('chat');
 	return (
 		<Dark>
@@ -833,6 +834,7 @@ function DarkDemo() {
 				<Section title="Behaviour">
 					<Form card label="Behaviour">
 						<SwitchRow label="Copy on select" detail="Selecting text copies it." checked={copy} onChange={setCopy} />
+						<Field label="Name" value={name} onChange={setName} />
 					</Form>
 				</Section>
 				<Actions>

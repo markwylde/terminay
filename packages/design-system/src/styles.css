@@ -22,6 +22,8 @@
 	--tds-accent: #78aaff;
 	--tds-primary: #2563eb;
 	--tds-field-line: #6b7482;
+	/* The ground of a field in a card: white beside a white choice, sunk in the dark. */
+	--tds-card-field: var(--tds-page);
 	--tds-disabled: #77818c;
 	--tds-working: #e8b931;
 	--tds-failed: #ee6258;
@@ -73,6 +75,7 @@
 		--tds-scrim: #00000066;
 		--tds-accent: #2563eb;
 		--tds-field-line: #7b8492;
+		--tds-card-field: var(--tds-row);
 		--tds-disabled: #8a929e;
 		--tds-working: #a16207;
 		--tds-failed: #c8322b;
@@ -110,6 +113,7 @@
 		--tds-scrim: #000000aa;
 		--tds-accent: #78aaff;
 		--tds-field-line: #6b7482;
+		--tds-card-field: var(--tds-page);
 		--tds-disabled: #77818c;
 		--tds-working: #e8b931;
 		--tds-failed: #ee6258;
@@ -1038,7 +1042,7 @@ textarea.tds-input {
 	padding-inline: 11px;
 	border-width: 1px;
 	border-radius: var(--tds-radius);
-	background: var(--tds-page);
+	background: var(--tds-card-field);
 }
 .tds-card .tds-ranged {
 	padding-inline: var(--tds-g);
@@ -2113,9 +2117,6 @@ textarea.tds-input {
 		grid-column: 1;
 		grid-row: auto;
 		margin-top: 8px;
-	}
-	.tds-card .tds-input {
-		background: var(--tds-page);
 	}
 	.tds-card .tds-row {
 		max-width: none;
