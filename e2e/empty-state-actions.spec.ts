@@ -97,7 +97,7 @@ for (const size of ['wide', 'phone'] as const) {
 
 		// @covers recording: An empty timeline offers Settings
 		// @covers recording: Recordings screens are built from shared parts in cards
-		test(`Recordings offers Settings › Recording and nothing to search at ${width}px`, async ({
+		test(`Recordings offers its settings and nothing to search at ${width}px`, async ({
 			electronApp,
 			mainWindow,
 		}, testInfo) => {
