@@ -9160,3 +9160,121 @@ test('a composing Escape in a bookmark dialog over a thread closes neither', asy
 		await page.close();
 	}
 });
+
+const ISSUE_WIDGET = (done, status) =>
+	`<p><span data-tone="info">${status}</span></p><ul>${[
+		'Reproduced',
+		'<a href="https://git.test/pulls/1353">PR #1353</a>',
+		'CI green',
+		'Your review',
+		'Merged',
+		'Cleaned up',
+	]
+		.map(
+			(words, index) =>
+				`<li><input type="checkbox"${index < done ? ' checked' : ''}> ${words}</li>`,
+		)
+		.join('')}</ul><script>window.__hostile = true</script>`;
+const LIVE = () =>
+	TAB({
+		messages: {
+			[BIRD]: [
+				{
+					text: '#1329 Connection status wording',
+					widget: ISSUE_WIDGET(2, 'Working'),
+					createdAt: NOW - 60_000,
+				},
+				{ text: 'Main is red: see the thread.', createdAt: NOW - 30_000 },
+			],
+		},
+	});
+
+// @covers bot-live-messages: A widget shows progress at a glance
+// @covers bot-live-messages: A widget is formatted, never run
+// @covers bot-live-messages: A bot's edit is quiet
+test('a live message shows its checklist, follows the bot’s edits in place, and fits a phone', async () => {
+	for (const [name, viewport] of [
+		['wide', { width: 1280, height: 820 }],
+		['phone', { width: 390, height: 844 }],
+	]) {
+		const page = await open(LIVE(), viewport);
+		try {
+			const widget = page.locator('[data-terminay-message-widget]');
+			await widget.waitFor();
+			const states = () =>
+				widget
+					.locator('.bots-widget__checks > li')
+					.evaluateAll((items) => items.map((item) => item.dataset.done));
+			assert.deepEqual(await states(), ['true', 'true', 'false', 'false', 'false', 'false']);
+			assert.equal(
+				(await widget.locator('li').first().innerText()).replace(/\s+/g, ' ').trim(),
+				'Done: Reproduced',
+			);
+			// A mark shows state only; nothing in a widget is a control but a link.
+			assert.equal(await widget.locator('input, button').count(), 0);
+			await widget.locator('.bots-widget__mark').nth(2).click();
+			assert.deepEqual((await states()).slice(0, 3), ['true', 'true', 'false']);
+			assert.equal(await page.evaluate(() => window.__hostile), undefined);
+			// The widget stays inside its message, and Chat's scroller gains no width.
+			const spill = await widget.evaluate((node) => {
+				const scroller = [...document.querySelectorAll('*')].filter(
+					(at) =>
+						at.contains(node) &&
+						/auto|scroll/.test(getComputedStyle(at).overflowX) &&
+						at.scrollWidth > at.clientWidth,
+				);
+				return {
+					widget: node.scrollWidth - node.clientWidth,
+					scrollers: scroller.map((at) => `${at.className} ${at.scrollWidth}>${at.clientWidth}`),
+				};
+			});
+			assert.deepEqual(spill, { widget: 0, scrollers: [] }, name);
+			const columns = await widget
+				.locator('.bots-widget__checks')
+				.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
+			assert.ok(name === 'phone' ? columns <= 2 : columns >= 3, `${name}: ${columns}`);
+			await shot(page, `live-message-${name}`);
+
+			const order = () =>
+				page
+					.locator('[data-terminay-bot-row]')
+					.evaluateAll((rows) => rows.map((row) => row.dataset.terminayBotRow));
+			const before = await order();
+			await page.evaluate(
+				([id, html]) => window.__botEdits(id, 'm1', { widget: html }),
+				[BIRD, ISSUE_WIDGET(3, 'Needs you')],
+			);
+			await widget.getByText('Needs you').waitFor();
+			assert.deepEqual((await states()).slice(0, 4), ['true', 'true', 'true', 'false']);
+			assert.deepEqual(await order(), before);
+			await shot(page, `live-message-edited-${name}`);
+
+			// A link opens in the user's browser, and Chat stays where it was.
+			await page.evaluate(() => {
+				window.__openedLinks = [];
+				window.open = (url) => {
+					window.__openedLinks.push(url);
+					return null;
+				};
+			});
+			const at = page.url();
+			await widget.getByRole('link', { name: 'PR #1353' }).click();
+			await page.waitForFunction(() => window.__openedLinks.length === 1);
+			assert.deepEqual(await page.evaluate(() => window.__openedLinks), [
+				'https://git.test/pulls/1353',
+			]);
+			assert.equal(page.url(), at);
+
+			// The thread panel shows the same widget on its root.
+			const row = page.locator('[data-terminay-bot-row="m1"]').first();
+			await row.hover();
+			await row.locator('[data-terminay-bot-reply-in-thread]').first().click();
+			const panel = page.locator('[data-terminay-bot-thread]');
+			await panel.locator('[data-terminay-message-widget]').waitFor();
+			assert.equal(await panel.locator('.bots-widget__checks > li').count(), 6);
+			await shot(page, `live-message-thread-${name}`);
+		} finally {
+			await page.close();
+		}
+	}
+});

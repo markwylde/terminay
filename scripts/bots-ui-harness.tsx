@@ -148,6 +148,12 @@ declare global {
 		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
 		__botPosts: (botId: string, text: string, threadId?: string) => void;
+		/** The bot brings one of its own posts up to date. */
+		__botEdits: (
+			botId: string,
+			messageId: string,
+			change: { text?: string; widget?: string },
+		) => void;
 		/** Another client deletes a message. */
 		__deleteElsewhere: (botId: string, messageId: string) => void;
 		__scenario: Scenario;
@@ -311,6 +317,15 @@ window.__botPosts = (botId, text, threadId) => {
 	} as BotMessage;
 	messageRows.set(botId, [...rows, message]);
 	emitMessage(botId, 'message.posted', message.id, 1);
+};
+window.__botEdits = (botId, messageId, change) => {
+	const row = messageRows.get(botId)?.find((m) => m.id === messageId);
+	if (!row) throw new Error('Message missing');
+	Object.assign(row, change, {
+		revision: row.revision + 1,
+		updatedAt: Date.now(),
+	});
+	emitMessage(botId, 'message.edited', row.id, row.revision);
 };
 const emitMessage = (
 	botId: string,

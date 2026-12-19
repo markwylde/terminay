@@ -46,6 +46,7 @@ import {
 	useState,
 } from 'react';
 import { BotAvatar } from './BotAvatar';
+import { MessageWidget } from './MessageWidget';
 import {
 	attachmentPreviewKind,
 	attachmentView,
@@ -1298,6 +1299,16 @@ export const BotTranscript = memo(function BotTranscript({
 											imageLoader={imageLoader}
 											onMessageMenu={onMessageMenu}
 											onOpenAttachment={openInlineImage}
+										/>
+									) : null}
+									{part.widget ? (
+										<MessageWidget
+											widget={part.widget}
+											{...messageMenuHandlers(
+												part.key,
+												(element) => element,
+												onMessageMenu,
+											)}
 										/>
 									) : null}
 									{part.attachments?.length ? (

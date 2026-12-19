@@ -117,6 +117,7 @@ test('private MCP relay serves only scoped tools, preserves framing, redacts tok
 			.map((tool) => tool.name)
 			.sort(),
 		[
+			'chat_edit',
 			'chat_get',
 			'chat_list',
 			'chat_post',

@@ -38,6 +38,8 @@ export type TranscriptItem =
 			/** When the entry started: its first update's server admission time. */
 			at?: number;
 			text: string;
+			/** A post's widget: untrusted HTML, drawn only as known parts. */
+			widget?: string;
 			/** A post's non-image attachments; its images are in the Markdown. */
 			attachments?: readonly Readonly<{
 				id: string;

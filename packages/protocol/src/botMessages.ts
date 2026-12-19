@@ -398,6 +398,11 @@ export interface BotMessage {
 		readonly dismissed?: boolean;
 	};
 	readonly text: string;
+	/**
+	 * A small piece of HTML a bot shows under the text (bot-live-messages).
+	 * Untrusted: a client draws known parts of it and never gives it to a page.
+	 */
+	readonly widget?: string;
 	readonly attachments: readonly BotMessageAttachment[];
 	/** Present on a recorded Terminay action, never on a post (ADR-0134). */
 	readonly activity?: BotMessageActivity;
@@ -419,6 +424,8 @@ export interface BotMessage {
 	/** Derived for a root with replies; never stored. */
 	readonly thread?: BotThreadSummary;
 }
+/** A message widget's limit, in bytes of its JSON encoding. */
+export const BOT_MESSAGE_WIDGET_BYTES = 4096;
 /** At most this many bots are handed one user message. */
 export const BOT_MENTION_LIMIT = 5;
 /** A root's replies, as derived when the root is read. */
@@ -437,8 +444,10 @@ export interface BotThreadSummary {
 	readonly replyBots: readonly string[];
 }
 export interface BotMessageSummary
-	extends Omit<BotMessage, 'text' | 'attachments'> {
+	extends Omit<BotMessage, 'text' | 'widget' | 'attachments'> {
 	readonly excerpt: string;
+	/** Set when the message has a widget; `get` returns it. */
+	readonly hasWidget?: true;
 	readonly textBytes: number;
 	readonly attachmentCount: number;
 }
