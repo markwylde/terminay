@@ -498,6 +498,23 @@ test('an outcome is listed and counted in Notifications, and can be dismissed', 
 		['build:80', 'vps:77', 'p1'],
 	);
 
+	// One that installed nothing does not claim it did.
+	const unchanged = renderToStaticMarkup(
+		React.createElement(TerminalActivityOverview, {
+			activityMenuRef: { current: null },
+			isOpen: true,
+			notifications: withServerUpgradeNotifications(empty, [
+				{ id: 'same', profileId: 'vps', tone: 'success', unchanged: true, text: 'VPS was already on 5.2.0. Nothing was installed.', raisedAt: 1 },
+			]).notifications,
+			onActivate: noop,
+			onDismiss: noop,
+			onDismissAll: noop,
+			onToggle: noop,
+		}),
+	);
+	assert.match(unchanged, /Server already up to date/);
+	assert.doesNotMatch(unchanged, /Server upgraded/);
+
 	const props = {
 		activityMenuRef: { current: null },
 		isOpen: true,

@@ -277,6 +277,8 @@
 /* Header popovers are the shared popup joined to their button (rule 27,
    ADR-0166): it places, frames and darkens them, and marks the button. */
 .terminal-activity-menu {
+  /* With the padding, rows start level with the heading. */
+  --tds-g: 8px;
   padding: 4px;
 }
 
@@ -4526,6 +4528,8 @@ button.macro-launcher-close:focus-visible {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* With the padding, rows start level with the heading. */
+  --tds-g: 8px;
   padding: 0 8px 4px;
 }
 

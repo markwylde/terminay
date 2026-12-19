@@ -553,6 +553,11 @@ Opening the Notifications control SHALL show the list of notifications, attentio
 - **WHEN** an upgrade this window followed fails
 - **THEN** its row reads `Server upgrade failed` with the update icon in the failed colour, and the reason is its second line
 
+#### Scenario: An upgrade that had nothing to install
+
+- **WHEN** an upgrade ends with the server already on that version
+- **THEN** its row reads `Server already up to date`, not that it was upgraded
+
 #### Scenario: A category this window does not know
 
 - **WHEN** a newer server publishes a sent notification with a category this window does not know

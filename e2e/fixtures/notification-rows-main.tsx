@@ -119,6 +119,17 @@ const categories: TerminalActivityOverviewItem[] = [
 	...pick('upgrade-failed'),
 	...pick('upgrade-done'),
 	...pick('saved'),
+	// Both lines have more to say than fits, and the row has actions of its own.
+	...pick('saved').map((item) => ({
+		...item,
+		notificationId: 'saved-long',
+		savedFile: item.savedFile && { ...item.savedFile, id: 'saved-long', name: 'quarterly-infrastructure-cost-report-with-appendices-final-v3.html' },
+	})),
+	{
+		...sent('info', 'x', 'y', 50),
+		notificationId: 'untitled',
+		sent: { body: 'The nightly import finished with eleven rows skipped because their dates were in the future' },
+	},
 ]
 
 const query = new URLSearchParams(window.location.search)
@@ -145,19 +156,39 @@ function Menu() {
 	)
 }
 
+function Sheet() {
+	const [open, setOpen] = useState(true)
+	if (!open) return null
+	return (
+		<CompactNotifications
+			notifications={shown}
+			onActivate={nothing}
+			onClose={() => setOpen(false)}
+			onDismiss={nothing}
+			onDismissAll={nothing}
+		/>
+	)
+}
+
 function Home() {
+	// Stands in for the bot posting again: the same row with another message.
+	const [posted, setPosted] = useState(false)
+	const rows = posted
+		? shown.map((item) => (item.bot ? { ...item, bot: { ...item.bot, excerpt: 'Now #1380 is merged too, and its worktree is gone with the rest of them.' } } : item))
+		: shown
 	type Props = Parameters<typeof NotificationsWidget>[0]
 	return (
 		<Dark>
 			{/* The widget shows five at a time; `from` picks which. */}
 			<div className="home-widget" style={{ maxWidth: 420, padding: 16, background: 'var(--tds-row)' }}>
 				<NotificationsWidget
-					overview={{ notifications: shown.slice(Number(query.get('from') ?? 0)) } as unknown as Props['overview']}
+					overview={{ notifications: rows.slice(Number(query.get('from') ?? 0)) } as unknown as Props['overview']}
 					actions={{ onActivateNotification: nothing, onDismissNotification: nothing, onDismissAllNotifications: nothing } as unknown as Props['actions']}
 					recordings={undefined as unknown as Props['recordings']}
 					now={now}
 				/>
 			</div>
+			<button type="button" onClick={() => setPosted(true)}>Post again</button>
 		</Dark>
 	)
 }
@@ -170,13 +201,7 @@ createRoot(root).render(
 		{surface === 'home' ? (
 			<Home />
 		) : surface === 'sheet' ? (
-			<CompactNotifications
-				notifications={shown}
-				onActivate={nothing}
-				onClose={nothing}
-				onDismiss={nothing}
-				onDismissAll={nothing}
-			/>
+			<Sheet />
 		) : (
 			<Menu />
 		)}

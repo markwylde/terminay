@@ -127,6 +127,14 @@ test("send_notification takes a category a sender may use, and refuses every oth
   ])
 })
 
+// @covers mcp-server: A sent notification's category
+test("a category it cannot use is refused before the user is asked", async () => {
+  const { approvals, call } = setup({ policies: { notifications: "ask" } })
+  for (const params of [{ body: "Hi", category: "update" }, { body: "Hi", category: "\u001b[31mtrust me" }, { body: "" }])
+    assert.equal((await call("send_notification", params)).error.code, "bad_request", JSON.stringify(params))
+  assert.equal(approvals.list().length, 0)
+})
+
 test("an over-long body, an over-long title, and an empty body are bad requests that add nothing", async () => {
   const { notifications, call } = setup()
   const cases = [
@@ -295,6 +303,15 @@ test("any process holding the terminal's capability can send and dismiss over th
   } finally {
     await endpoint.stop()
   }
+})
+
+// @covers mcp-server: A sent notification's category
+test("list_notifications returns the category a sender gave", async () => {
+  let settle
+  const { call } = setup({ manager: { setTimeout: (handler) => { settle = handler; return 1 } } })
+  await call("send_notification", { title: "Deploy failed", body: "Rolled back", category: "error" })
+  settle()
+  assert.deepEqual((await call("list_notifications")).notifications.map((entry) => [entry.title, entry.category]), [["Deploy failed", "error"]])
 })
 
 test("the notification tools never list or resolve a bot's notification, whatever the caller's reach", async () => {

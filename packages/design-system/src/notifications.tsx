@@ -34,10 +34,12 @@ export const NOTIFICATION_CATEGORIES = {
 export type NotificationRowCategory = keyof typeof NOTIFICATION_CATEGORIES;
 
 /** Said after the category, so colour alone never tells two rows apart (rule 7). */
-const OUTCOME_WORDS: Partial<Record<NotificationOutcome, string>> = {
+const OUTCOME_WORDS: Record<NotificationOutcome, string> = {
 	done: 'done',
 	'needs-you': 'needs you',
 	failed: 'failed',
+	warning: 'warning',
+	news: 'new',
 };
 
 export type NotificationRowProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
@@ -98,7 +100,14 @@ export function NotificationRow({
 	const [cut, setCut] = useState(false);
 	const [all, setAll] = useState(false);
 	const text = useRef<HTMLDivElement>(null);
-	const more = useRef<HTMLSpanElement>(null);
+	// A row keeps its place when what it says is replaced, as when a bot posts
+	// again. The new words start cut like any other row's.
+	const words = `${headline}\n${message}`;
+	const [shown, setShown] = useState(words);
+	if (shown !== words) {
+		setShown(words);
+		setAll(false);
+	}
 	const detail = useId();
 
 	useLayoutEffect(() => {
@@ -107,12 +116,17 @@ export function NotificationRow({
 		const measure = () => {
 			const [first, second] = box.children;
 			const title = first?.firstElementChild;
-			if (!first || !title || !second) return;
+			const said = title?.lastElementChild;
+			const after = box.nextElementSibling;
+			const dismiss = box.parentElement?.lastElementChild;
+			if (!first || !title || !said || !second || !after || !dismiss) return;
 			// Measured as if More were not there: showing it must not be what
 			// makes it needed, or the row would flicker between the two.
-			const width = box.clientWidth + (actions.length === 0 ? (more.current?.offsetWidth ?? 0) : 0);
-			const aside = first.clientWidth - title.clientWidth;
-			setCut(wordsWidth(title) > width - aside + 0.5 || wordsWidth(second) > width + 0.5);
+			const extra =
+				actions.length === 0 ? dismiss.getBoundingClientRect().left - after.getBoundingClientRect().left : 0;
+			const width = box.getBoundingClientRect().width + extra;
+			const aside = first.getBoundingClientRect().width - title.getBoundingClientRect().width;
+			setCut(wordsWidth(said) > width - aside + 0.5 || wordsWidth(second) > width + 0.5);
 		};
 		measure();
 		const resized = new ResizeObserver(measure);
@@ -193,7 +207,7 @@ export function NotificationRow({
 				</div>
 			</div>
 			{items.length > 0 ? (
-				<span className="tds-notification-more" ref={more}>
+				<span className="tds-notification-more">
 					<MenuButton icon="more" label={name ? `More for ${name}` : 'More'} items={items} />
 				</span>
 			) : null}

@@ -1186,7 +1186,7 @@ The server SHALL mint exactly one capability for each provider session of an age
 
 Terminay SHALL expose three notification tools:
 
-- `send_notification` SHALL take a body of at most 280 characters an optional title of at most 80 characters and an optional category, add a notification to the calling terminal, and return its opaque handle. Given the handle of a notification the calling terminal sent, it SHALL replace that notification's title and body in place and add no second notification.
+- `send_notification` SHALL take a body of at most 280 characters, an optional title of at most 80 characters and an optional category, add a notification to the calling terminal, and return its opaque handle. Given the handle of a notification the calling terminal sent, it SHALL replace that notification's title and body in place and add no second notification.
 - `list_notifications` SHALL return the published notifications of terminals the caller can address, each with an opaque handle, its kind, its category, its title and body, and its terminal's handle. The result SHALL be bounded.
 - `dismiss_notification` SHALL remove one notification by handle. The handle is one the calling terminal received from `send_notification`, or one `list_notifications` returned to the caller.
 

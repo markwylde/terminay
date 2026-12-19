@@ -48,14 +48,14 @@ export function notificationLook(item: TerminalActivityOverviewItem): {
 				outcome: item.serverUpgrade?.tone === 'failure' ? 'failed' : 'done',
 			};
 		case 'agent':
-		case 'terminal':
+		case 'terminal': {
+			const state = terminalOverviewStateToAgentState(item.state);
 			return {
 				category: item.category,
 				outcome:
-					terminalOverviewStateToAgentState(item.state) === 'done'
-						? 'done'
-						: 'needs-you',
+					state === 'blocked' || state === 'waiting' ? 'needs-you' : 'done',
 			};
+		}
 		default:
 			return { category: item.category };
 	}
@@ -107,7 +107,7 @@ export function NotificationItemRow(props: NotificationItemRowProps) {
 				{...shared}
 				announce={upgrade.tone === 'failure' ? 'alert' : 'status'}
 				data-server-upgrade-notice={upgrade.tone}
-				headline={serverUpgradeHeadline(upgrade.tone)}
+				headline={serverUpgradeHeadline(upgrade)}
 				message={upgrade.text}
 			/>
 		);

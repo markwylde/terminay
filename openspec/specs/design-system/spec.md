@@ -685,6 +685,11 @@ A notification row whose headline or second line is cut SHALL offer **Show all t
 - **WHEN** a user chooses **Show less** on a row that shows all its text
 - **THEN** the row returns to the shared height
 
+#### Scenario: A new message in an open row
+
+- **WHEN** a bot posts again while its row shows all of the last message
+- **THEN** the row shows the new message cut, at the shared height
+
 #### Scenario: Closing only the menu
 
 - **WHEN** **More** is open on a phone's notifications sheet and the user presses Escape

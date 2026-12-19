@@ -64,7 +64,7 @@ for (const surface of BOTH) {
 			await page.goto(`${fixture.origin}${PAGE}?${surface.query}`)
 			if (!surface.touch) await page.getByRole('button', { name: /^Notifications/ }).click()
 			const rows = page.locator(ROW)
-			await expect(rows).toHaveCount(13)
+			await expect(rows).toHaveCount(15)
 			expect([...new Set((await measure(rows)).map((row) => row.height))]).toEqual([surface.height])
 			const drawn = await rows.evaluateAll((nodes) =>
 				nodes.map((node) => [node.getAttribute('data-notification-category'), node.querySelector('.tds-slot svg')?.innerHTML]),
@@ -82,11 +82,12 @@ for (const surface of BOTH) {
 		test('opens its whole text from More, and Escape closes only the menu', async ({ page }) => {
 			await page.goto(`${fixture.origin}${PAGE}?${surface.query}`)
 			if (!surface.touch) await page.getByRole('button', { name: /^Notifications/ }).click()
+			const rows = page.locator(ROW)
 			const long = page.locator('[data-notification-category="bot"]')
-			const other = page.locator('[data-notification-category="file"]')
+			const other = page.locator('[data-notification-category="file"]').first()
 			const height = (row: Locator) => row.evaluate((node) => Math.round(node.getBoundingClientRect().height))
 			const more = long.getByRole('button', { name: 'More for Terminay' })
-			const item = (name: string) => page.getByRole('menuitem', { name })
+			const item = (name: string | RegExp) => page.getByRole('menuitem', { name })
 
 			// A short row with nothing of its own to do has no More.
 			await expect(page.locator('[data-notification-category="warning"]').getByRole('button', { name: /^More/ })).toHaveCount(0)
@@ -97,6 +98,10 @@ for (const surface of BOTH) {
 			await expect(item('Show all text')).toHaveCount(0)
 			await expect(long).toBeVisible()
 			await expect(more).toBeFocused()
+			// The list starts its rows level with its own heading.
+			const left = (at: Locator) => at.evaluate((node) => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))
+			const heading = page.locator(surface.touch ? '.compact-notifications__title' : '.terminal-activity-menu__section-label')
+			expect(Math.abs((await left(heading)) - (await left(long.locator('.tds-slot'))))).toBeLessThanOrEqual(0.6)
 
 			await more.click()
 			await item('Show all text').click()
@@ -108,9 +113,51 @@ for (const surface of BOTH) {
 			await expect.poll(() => height(long)).toBe(surface.height)
 
 			await other.getByRole('button', { name: /^More/ }).click()
-			await expect(item('Show in Files')).toBeVisible()
+			await expect(item(/^Show in (Finder|Explorer|Files)$/)).toBeVisible()
 			await expect(item('Open in browser')).toBeVisible()
 			await expect(item('Show all text')).toHaveCount(0)
+			await page.keyboard.press('Escape')
+
+			// Cut text joins a row's own actions.
+			const both = page.locator('[data-notification-category="file"]').last()
+			await both.getByRole('button', { name: /^More/ }).click()
+			await expect(page.getByRole('menuitem')).toHaveText([/^Show in/, 'Open in browser', 'Show all text'])
+			await page.keyboard.press('Escape')
+
+			// A message sent with no title is its own headline, and opens too.
+			const untitled = rows.last()
+			await untitled.getByRole('button', { name: /^More/ }).click()
+			await item('Show all text').click()
+			await expect.poll(() => height(untitled)).toBeGreaterThan(surface.height)
+
+			// With no menu open, Escape closes the list.
+			await page.keyboard.press('Escape')
+			await expect(rows).toHaveCount(0)
 		})
 	})
 }
+
+// @covers design-system: Reading a cut notification
+test('a Home row starts on its tile\'s edge, opens and closes its text, and a new message starts cut', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 800 })
+	await page.goto(`${fixture.origin}${PAGE}?surface=home`)
+	const row = page.locator('[data-notification-category="bot"]')
+	const height = () => row.evaluate((node) => Math.round(node.getBoundingClientRect().height))
+	const choose = async (name: string) => {
+		await row.getByRole('button', { name: /^More/ }).click()
+		await page.getByRole('menuitem', { name }).click()
+	}
+	const edge = await page.locator('.home-widget').evaluate((node) => node.getBoundingClientRect().left + parseFloat(getComputedStyle(node).paddingLeft))
+	expect(Math.abs((await row.locator('.tds-slot').evaluate((node) => node.getBoundingClientRect().left)) - edge)).toBeLessThanOrEqual(0.6)
+
+	await choose('Show all text')
+	await expect.poll(height).toBeGreaterThan(52)
+	await choose('Show less')
+	await expect.poll(height).toBe(52)
+
+	await choose('Show all text')
+	await expect.poll(height).toBeGreaterThan(52)
+	await page.getByRole('button', { name: 'Post again' }).click()
+	await expect(row).toContainText('Now #1380 is merged too')
+	await expect.poll(height).toBe(52)
+})
