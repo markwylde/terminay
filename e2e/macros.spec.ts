@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
+import { createDialogController } from './support/dialogs'
 import {
   chooseOption,
   libraryCategoryMenu,
@@ -348,11 +349,16 @@ test('a script is stored when it is left, or by the save shortcut, and deleting 
   await reopen(macros, 'Waiting Script')
   await expect(script(macros).first()).toHaveValue('half a thought')
 
+  // The harness answers the confirmation: first Cancel, then Delete.
+  const dialogs = createDialogController(macros)
+  const questions = async () =>
+    (await dialogs.getCalls()).filter((call) => call.message.startsWith('Delete Waiting Script?')).length
+  await dialogs.queueConfirm(false)
   await macros.getByRole('button', { name: 'Delete…', exact: true }).click()
-  await macros.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect.poll(questions).toBe(1)
   await expect(macros.getByLabel('Macro name')).toHaveValue('Waiting Script')
   await macros.getByRole('button', { name: 'Delete…', exact: true }).click()
-  await macros.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect.poll(questions).toBe(2)
   await expect(libraryItem(macros, 'Update OS')).toHaveCount(1)
   await expect(libraryItem(macros, 'Waiting Script')).toHaveCount(0)
   await expect(saveState(macros)).toHaveText('Saved')

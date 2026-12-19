@@ -293,3 +293,59 @@ test('merging keeps order, additions, deletions and categories from both sides',
 	assert.deepEqual(merged.items.find(({ id }) => id === 'a'), item('a', 'edited', 'Work'));
 	assert.deepEqual([...merged.categories].sort(), ['Mine', 'Work']);
 });
+
+// @covers macros: Macros save as they change
+test('a save that follows another leaves out a script typed since it was asked for', async () => {
+	const { store, server, hold, release, type } = setup(state(1, [item('a'), item('b')]));
+	hold();
+	type('a', 'first');
+	store.commit();
+	type('a', 'second');
+	// The field is left for the script, which is then half typed.
+	store.commit();
+	type('b', 'half a scr', 'leave');
+	await release();
+	assert.deepEqual(server.state.items.map(({ text }) => text), ['second', 'b']);
+	assert.equal(store.snapshot().status, 'editing');
+	assert.equal(store.snapshot().draft.items[1]?.text, 'half a scr');
+	assert.equal(await store.flush(), true);
+	assert.equal(server.state.items[1]?.text, 'half a scr');
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Leaving a server or closing Settings saves first
+test('a change undone while it is being saved is not done with until the undoing is saved', async () => {
+	const { store, server, hold, release, type } = setup(state(1, [item('a')]));
+	hold();
+	type('a', 'on');
+	store.commit();
+	type('a', 'a', 'now');
+	store.commit();
+	assert.equal(store.snapshot().isDirty, true, 'closing now would leave the undone value stored');
+	await release();
+	await store.flush();
+	assert.equal(server.state.items[0]?.text, 'a');
+	assert.equal(store.snapshot().isDirty, false);
+});
+
+test('Try again runs a refused reset again, and leaving does not', async () => {
+	const { store, texts } = setup(state(1, [item('a')]));
+	let runs = 0;
+	const reset = async () => {
+		runs += 1;
+		if (runs === 1) throw new Error('unreachable');
+		return state(2, [item('starter')]);
+	};
+	await store.replace(reset);
+	assert.equal(store.snapshot().refusal, 'unreachable');
+	store.resume();
+	assert.equal(runs, 1);
+	store.retry();
+	await turn();
+	assert.equal(runs, 2);
+	assert.deepEqual(texts(), ['starter']);
+
+	runs = 0;
+	await store.replace(reset);
+	assert.equal(await store.flush(), true);
+	assert.equal(runs, 1);
+});

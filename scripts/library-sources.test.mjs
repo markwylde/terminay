@@ -75,6 +75,29 @@ test('a save parses the choices, and shows the default it reset', async () => {
   assert.equal(source.acknowledge(since, edited, saved), since, 'an input changed since the save is left alone')
 })
 
+// @covers macros: A macro that cannot be saved keeps its edits
+test('what the server would cut, replace or refuse in a macro is said instead', () => {
+  const steps = (...given) => sources.macroProblems(macro({ steps: given.map((one, index) => ({ id: `s${index}`, ...one })) }))
+  const wait = (durationSeconds) => steps({ type: 'wait_time', durationSeconds })
+  for (const good of ['1', '2.5', ' 3 ', '{Delay}', '{{Delay}}']) assert.deepEqual(wait(good), [], good)
+  for (const bad of ['', '10s', '-1', '{}']) assert.equal(wait(bad).length, 1, bad)
+  assert.match(wait('10s')[0], /"10s" is not a wait/)
+  assert.deepEqual(steps({ type: 'type', content: 'x'.repeat(16_384) }), [])
+  assert.match(steps({ type: 'type', content: 'x'.repeat(16_385) })[0], /larger than 16 KiB/)
+  assert.match(steps(...Array.from({ length: 257 }, () => ({ type: 'paste' })))[0], /more than 256 steps/)
+  const fields = Array.from({ length: 129 }, (_, index) => field({ id: `f${index}`, name: `n${index}`, type: 'text' }))
+  assert.match(sources.macroProblems(macro({ fields }))[0], /more than 128 inputs/)
+})
+
+// @covers terminal-workflows: A workflow template that cannot be saved keeps its edits
+test('text the server refuses is held back, and a description stays on one line', () => {
+  const template = sources.emptyTemplate(1, '')
+  assert.equal(sources.oneLine('one\r\ntwo\tthree'), 'one two three')
+  assert.match(sources.templateProblems({ ...template, description: 'one\ntwo' })[0], /description must be one line/)
+  assert.match(sources.templateProblems({ ...template, openingPrompt: 'a\u0007' })[0], /control character/)
+  assert.deepEqual(sources.templateProblems({ ...template, openingPrompt: 'a\n\tb' }), [])
+})
+
 const step = (id, title = id, prompt = '') => ({ id, title, prompt, icon: '', after: [] })
 const templates = (revision, steps) => ({
   revision, cursor: String(revision), categories: [],

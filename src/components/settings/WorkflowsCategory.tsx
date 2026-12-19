@@ -7,7 +7,7 @@ import { type SettingsCategoryParts, SettingsListColumn, useSettingsShellNavigat
 import { analyzeStages, unimpliedDependencies } from '../../workspace/workflows/workflowGraph'
 import { WorkflowIcon } from '../../workspace/workflows/workflowIcons'
 import type { WorkflowEditor } from '../workflows/useWorkflowEditor'
-import { type DraftTemplate, formatKiB, launchPreview, serializedSize, templateSearchText } from '../workflows/workflowLibraryModel'
+import { type DraftTemplate, formatKiB, oneLine, launchPreview, serializedSize, templateSearchText } from '../workflows/workflowLibraryModel'
 import type { SaveWhen } from './libraryAutosave'
 import { groupKey, type Outline, outlineKeys, trackOf } from '../workflows/workflowOutlineModel'
 import '../macros/MacrosCategory.css'
@@ -264,7 +264,7 @@ function TemplateDetail({
             rows={2}
             value={template.description}
             placeholder="What this workflow is for…"
-            onChange={(description) => set({ description }, 'idle')}
+            onChange={(description) => set({ description: oneLine(description) }, 'idle')}
           />
           {isNamingCategory ? (
             <NewCategoryField onCommit={commitCategory} onCancel={() => setIsNamingCategory(false)} />

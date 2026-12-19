@@ -43,10 +43,31 @@ function parseSelectOptions(text: string, fieldLabel: string) {
 const optionsOf = (macro: MacroDefinition, field: MacroFieldDefinition) =>
   parseSelectOptions(field.optionsText ?? serializeMacroFieldOptions(field), `${macro.title}: ${field.label || field.name}`)
 
-/** Why a macro cannot be saved; empty when it can. */
+/** What the server takes: past these it refuses the macro, or cuts or replaces the text. */
+const MAX_STEPS = 256
+const MAX_INPUTS = 128
+const MAX_TEXT_BYTES = 16_384
+const DURATION = /^\s*(?:\d+(?:\.\d+)?|\{[^{}]+\}|\{\{[^{}]+\}\})\s*$/u
+
+const isTooLong = (text: string) => new TextEncoder().encode(text).byteLength > MAX_TEXT_BYTES
+
+/** Why a macro cannot be saved as it is shown; empty when it can. */
 export function macroProblems(macro: MacroDefinition): string[] {
   const problems: string[] = []
   if (macro.title.trim() === '') problems.push('A macro needs a name.')
+  const name = macro.title.trim() || 'A macro'
+  if (isTooLong(macro.title)) problems.push('The macro’s name is larger than 16 KiB.')
+  if (isTooLong(macro.description)) problems.push(`"${name}": the description is larger than 16 KiB.`)
+  if (macro.steps.length > MAX_STEPS) problems.push(`"${name}" has more than ${MAX_STEPS} steps.`)
+  if (macro.fields.length > MAX_INPUTS) problems.push(`"${name}" has more than ${MAX_INPUTS} inputs.`)
+  for (const step of macro.steps) {
+    if (step.type === 'type' && isTooLong(step.content)) {
+      problems.push(`"${name}": a block of text to type is larger than 16 KiB.`)
+    }
+    if ((step.type === 'wait_time' || step.type === 'wait_inactivity') && !DURATION.test(step.durationSeconds)) {
+      problems.push(`"${name}": "${step.durationSeconds}" is not a wait. Use a number of seconds, or an input such as {Delay}.`)
+    }
+  }
   for (const field of macro.fields) {
     if (field.type !== 'select') continue
     try {

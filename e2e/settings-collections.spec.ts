@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { settingsBack, settingsPageTitle, settingsSidebar, settingsSaveStatus } from './support/settings';
+import { createDialogController } from './support/dialogs';
 
 // Servers, Macros, Workflows and Extensions are collections inside Settings.
 // Settings already has a sidebar, so a collection never adds a list column and
@@ -13,6 +14,8 @@ const pagePane = (settings: Page): Locator =>
 	settings.locator('.settings-shell .tds-panes[data-kind="sidebar"] > .tds-pane:last-child');
 
 /** The page header's actions, where a collection's add action belongs. */
+const deleteQuestions = async (settings: Page) =>
+	(await createDialogController(settings).getCalls()).filter((call) => call.message.startsWith('Delete ')).length;
 const headerActions = (settings: Page): Locator =>
 	pagePane(settings).locator(':scope > .tds-header .tds-hd-actions');
 
@@ -122,7 +125,8 @@ test('Settings: in Workflows, New workflow in the header opens the new workflow,
 	await expect(settingsSaveStatus(settings)).toHaveText('Saved');
 	await pagePane(settings).locator('.macro-nav-item').getByRole('button').first().click();
 	await settings.getByRole('button', { name: 'Delete…', exact: true }).click();
-	await settings.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	// The harness answers the confirmation, and records it.
+	await expect.poll(() => deleteQuestions(settings)).toBe(1);
 	await expect(emptyMessages(settings)).toHaveCount(1);
 	await expect(collectionColumns(settings)).toHaveCount(0);
 	await expect(settingsSaveStatus(settings)).toHaveText('Saved');
@@ -157,7 +161,8 @@ test('Settings: Macros keeps unsaved changes in view on its list, and deleting t
 	// Deleting the open macro asks, and returns to the list.
 	await list.getByRole('button', { name: 'Update OS now' }).first().click();
 	await settings.getByRole('button', { name: 'Delete…', exact: true }).click();
-	await settings.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
+	// The harness answers the confirmation, and records it.
+	await expect.poll(() => deleteQuestions(settings)).toBe(1);
 	await expect(settingsPageTitle(settings)).toHaveText('Macros');
 	await expect(list).toBeVisible();
 	await expect(list.getByRole('button', { name: 'Update OS now', exact: true })).toHaveCount(0);

@@ -175,12 +175,17 @@ export class LibraryAutosave<
 	private timer: unknown;
 	private due: 'now' | 'idle' | undefined;
 	private inFlight: Promise<void> | undefined;
-	/** A save was asked for while another was under way. */
-	private again = false;
+	/**
+	 * What to save once the save under way is answered: the draft as it was
+	 * when that was asked for, so text typed since still waits until it is due.
+	 */
+	private next: LibraryContent<Item> | undefined;
 	/** State that arrived during a save, kept until its answer is known. */
 	private arrived: State | undefined;
 	private held: ReadonlyMap<string, readonly string[]> = new Map();
 	private refusal: string | undefined;
+	/** The refused command, when it was not a save of the draft. */
+	private refusedCommand: (() => Promise<State>) | undefined;
 	private readonly listeners = new Set<() => void>();
 	private current: LibrarySnapshot<State, Item>;
 
@@ -220,7 +225,7 @@ export class LibraryAutosave<
 		const next = update(this.draft);
 		if (next === this.draft) return;
 		this.draft = next;
-		this.refusal = undefined;
+		this.clearRefusal();
 		if (when === 'now') this.schedule('now');
 		else if (when === 'idle' && this.due !== 'now') this.schedule('idle');
 		this.publish();
@@ -231,20 +236,24 @@ export class LibraryAutosave<
 		if (this.refusal === undefined) this.start();
 	};
 
-	/** Try again: sends a refused save once more. */
+	/** Try again: makes the refused save, or runs the refused command, once more. */
 	readonly retry = (): void => {
-		this.refusal = undefined;
-		this.start();
+		const command = this.refusedCommand;
+		this.clearRefusal();
+		if (command === undefined) this.start();
+		else void this.replace(command);
 	};
 
-	/** The server can be reached again: sends what it did not receive. */
+	/** The server can be reached again: sends edits it did not receive. */
 	resume(): void {
-		if (this.refusal !== undefined) this.retry();
+		if (this.refusal !== undefined && this.refusedCommand === undefined) this.retry();
 	}
 
 	/** Saves what is waiting and resolves whether everything is now saved. */
 	async flush(): Promise<boolean> {
-		this.retry();
+		// Leaving must not run a refused reset: only Try again does.
+		this.clearRefusal();
+		this.start();
 		while (this.inFlight !== undefined) await this.inFlight;
 		return !this.current.isDirty;
 	}
@@ -252,18 +261,19 @@ export class LibraryAutosave<
 	/** Gives up what could not be saved. */
 	discard(): void {
 		this.unschedule();
-		this.again = false;
+		this.next = undefined;
 		this.draft = this.base;
 		this.held = new Map();
-		this.refusal = undefined;
+		this.clearRefusal();
 		this.publish();
 	}
 
 	/** Runs a command that replaces the whole library, such as a reset. */
 	async replace(command: () => Promise<State>): Promise<void> {
 		this.unschedule();
+		this.next = undefined;
 		while (this.inFlight !== undefined) await this.inFlight;
-		this.refusal = undefined;
+		this.clearRefusal();
 		await this.track(async () => {
 			try {
 				const state = await command();
@@ -273,8 +283,14 @@ export class LibraryAutosave<
 				this.held = new Map();
 			} catch (error) {
 				this.refusal = this.adapter.describeError(error);
+				this.refusedCommand = command;
 			}
 		});
+	}
+
+	private clearRefusal(): void {
+		this.refusal = undefined;
+		this.refusedCommand = undefined;
 	}
 
 	private schedule(due: 'now' | 'idle'): void {
@@ -292,10 +308,14 @@ export class LibraryAutosave<
 		this.unschedule();
 		if (this.state === undefined) return;
 		if (this.inFlight !== undefined) {
-			this.again = true;
+			this.next = this.draft;
 			return;
 		}
-		const content = this.sendable();
+		this.send(this.draft);
+	}
+
+	private send(wanted: LibraryContent<Item>): void {
+		const content = this.sendable(wanted);
 		if (this.same(content, this.base)) {
 			this.publish();
 			return;
@@ -307,12 +327,13 @@ export class LibraryAutosave<
 	private track(run: () => Promise<void>): Promise<void> {
 		const done = run().finally(() => {
 			this.inFlight = undefined;
-			const { arrived, again } = this;
+			const { arrived } = this;
 			this.arrived = undefined;
-			this.again = false;
 			if (arrived !== undefined && arrived.revision > (this.state?.revision ?? -1))
 				this.rebase(arrived);
-			if (again) this.commit();
+			const { next } = this;
+			this.next = undefined;
+			if (next !== undefined && this.refusal === undefined) this.send(next);
 			this.publish();
 		});
 		this.inFlight = done;
@@ -362,6 +383,8 @@ export class LibraryAutosave<
 		this.state = state;
 		this.base = { items: sent.items.map(acknowledge), categories: sent.categories };
 		this.draft = { ...this.draft, items: this.draft.items.map(acknowledge) };
+		if (this.next !== undefined)
+			this.next = { ...this.next, items: this.next.items.map(acknowledge) };
 	}
 
 	private rebase(state: State): void {
@@ -370,18 +393,20 @@ export class LibraryAutosave<
 			this.state === undefined
 				? theirs
 				: rebaseContent(this.base, this.draft, theirs, this.adapter.fingerprint);
+		if (this.next !== undefined)
+			this.next = rebaseContent(this.base, this.next, theirs, this.adapter.fingerprint);
 		this.state = state;
 		this.base = theirs;
 	}
 
 	/**
-	 * The draft, with each item that cannot be saved as it was last saved, so
+	 * What is wanted, with each item that cannot be saved as it was last saved, so
 	 * it does not stop the others; one never saved is left out.
 	 */
-	private sendable(): LibraryContent<Item> {
+	private sendable(wanted: LibraryContent<Item>): LibraryContent<Item> {
 		const saved = new Map(this.base.items.map((item) => [item.id, item]));
 		const held = new Map<string, readonly string[]>();
-		const items = this.draft.items.flatMap((item) => {
+		const items = wanted.items.flatMap((item) => {
 			const before = saved.get(item.id);
 			if (before !== undefined && this.sameItem(item, before)) return [before];
 			const problems = this.adapter.problems(item);
@@ -391,7 +416,7 @@ export class LibraryAutosave<
 			return before === undefined ? [] : [{ ...before, category: item.category }];
 		});
 		this.held = held;
-		return { items, categories: this.draft.categories };
+		return { items, categories: wanted.categories };
 	}
 
 	private sameItem(left: Item, right: Item): boolean {
@@ -410,7 +435,9 @@ export class LibraryAutosave<
 	}
 
 	private describe(): LibrarySnapshot<State, Item> {
-		const isDirty = !this.same(this.draft, this.base);
+		// A save under way may hold a change that was since undone here, so it
+		// is not done with until it is answered.
+		const isDirty = this.inFlight !== undefined || !this.same(this.draft, this.base);
 		const saved = new Map(this.base.items.map((item) => [item.id, item]));
 		const unsavedIds = new Set(
 			this.draft.items
