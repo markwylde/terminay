@@ -44,9 +44,14 @@ async function closeMenu(page: Page) {
 async function expectMenuInsideWindow(page: Page) {
 	const box = await openMenu(page).boundingBox();
 	if (!box) throw new Error('The menu has no geometry');
-	const width = await page.evaluate(() => window.innerWidth);
+	const inner = await page.evaluate(() => ({
+		width: window.innerWidth,
+		height: window.innerHeight,
+	}));
 	expect(box.x).toBeGreaterThanOrEqual(0);
-	expect(box.x + box.width).toBeLessThanOrEqual(width);
+	expect(box.y).toBeGreaterThanOrEqual(0);
+	expect(box.x + box.width).toBeLessThanOrEqual(inner.width);
+	expect(box.y + box.height).toBeLessThanOrEqual(inner.height);
 }
 
 async function expectTerminalTabMenu(page: Page) {
@@ -67,6 +72,15 @@ test('a terminal tab menu, and its sidebar row menu, put Close last after a line
 	electronApp,
 	mainWindow,
 }, testInfo) => {
+	const tab = mainWindow
+		.locator('.project-workspace--active .terminal-tab-content')
+		.first();
+	// With nowhere to move to, the item is off and still says what it is.
+	await tab.click({ button: 'right' });
+	await expect(contextMenuItem(mainWindow, 'Move to project')).toBeDisabled();
+	await expectTerminalTabMenu(mainWindow);
+	await closeMenu(mainWindow);
+
 	await createStartedProject(mainWindow);
 
 	await mainWindow
@@ -115,6 +129,8 @@ test('the terminal menu has an icon and a shortcut on Copy and Paste', async ({
 		await expect(contextMenuItem(mainWindow, 'Paste')).toBeVisible();
 		await shot(mainWindow, testInfo, name);
 		await expectMenuInsideWindow(mainWindow);
+		// Nothing is selected: Copy is off, and keeps its icon and shortcut.
+		await expect(contextMenuItem(mainWindow, 'Copy')).toBeDisabled();
 		for (const [label, shortcut] of [
 			['Copy', isMac ? '⌘C' : 'Ctrl+Shift+C'],
 			['Paste', isMac ? '⌘V' : 'Ctrl+Shift+V'],

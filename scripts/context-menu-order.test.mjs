@@ -89,7 +89,7 @@ async function definedItems(file, isList) {
 	return items;
 }
 const labelled = (items, label) => {
-	const found = items.find((each) => each.label === label || each.label === `${label}…`);
+	const found = items.find((each) => each.label === label);
 	assert.ok(found, `the menu has ${label}`);
 	return found;
 };
@@ -112,6 +112,16 @@ test('an item that opens another menu ends in a mark and is announced so', () =>
 	const markup = draw([item('Move to project', { submenu: true })]);
 	assert.match(markup, /<button[^>]*aria-haspopup="menu"/u);
 	assert.match(markup, /Move to project<\/span><span class="context-menu__submenu"[^>]*><svg/u);
+});
+
+// @covers terminal-workspace: Terminal tab context menu
+test('an item that cannot be chosen keeps its mark and its shortcut', () => {
+	const move = draw([item('Move to project', { submenu: true, disabled: true })]);
+	assert.match(move, /<button[^>]*aria-haspopup="menu"[^>]*disabled=""/u);
+	assert.match(move, /class="context-menu__submenu"/u);
+	const copy = draw([item('Copy', { icon, shortcut: 'Ctrl+Shift+C', disabled: true })]);
+	assert.match(copy, /disabled=""[^>]*><span class="context-menu__icon"><svg/u);
+	assert.match(copy, /class="context-menu__shortcut"/u);
 });
 
 // @covers design-system: Context menus are built one way
@@ -138,8 +148,7 @@ test('the terminal tab menu lists Close last after a line, as its only destructi
 test('Move to project and Move to folder say they open another menu', async () => {
 	const items = await tabMenu();
 	for (const label of ['Move to project', 'Move to folder']) {
-		const move = labelled(items, label);
-		assert.ok(move.submenu === true || move.label.endsWith('…'), `${label} has a submenu mark or an ellipsis`);
+		assert.equal(labelled(items, label).submenu, true, `${label} has a submenu mark`);
 	}
 });
 

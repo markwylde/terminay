@@ -21,7 +21,7 @@ export function arrangeContextMenuItems<Item extends Arrangeable>(
 	items: readonly Item[],
 ): (Item | typeof DANGER_LINE)[] {
 	const kept = items.filter((item) => !item.danger);
-	const danger = items.filter((item) => item.danger);
+	const danger = items.filter((item) => item.danger && !item.separator);
 	const rest = kept.filter(
 		(item, index) =>
 			!item.separator ||

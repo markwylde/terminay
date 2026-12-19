@@ -32,6 +32,10 @@ test('only destructive items draw no line', () => {
 		'Clear',
 		'Delete',
 	]);
+	assert.deepEqual(
+		drawn([danger('Clear'), { ...line, danger: true }, danger('Delete')]),
+		['Clear', 'Delete'],
+	);
 });
 
 // @covers design-system: Context menus are built one way
