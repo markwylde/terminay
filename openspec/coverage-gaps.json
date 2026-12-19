@@ -26,7 +26,6 @@
 		"A generated title is a named title"
 	],
 	"automations": [
-		"Automations screens are built from shared parts in cards",
 		"The editor's Save always answers",
 		"A failed refresh keeps the automations on show"
 	],
