@@ -16,4 +16,4 @@
 
 - [x] 4.1 Sync both delta specs into `openspec/specs/`. Verify: `node scripts/spec-coverage.mjs` passes with the new tags.
 - [x] 4.2 `npm run lint`, `npm run typecheck:workspaces`, `npx tsc --noEmit`, `npm run check:ui`, `npm run test:ui-adherence`, `npm run test:workspace-models`, `npx turbo run test:ci --filter=@terminay/design-system`, `openspec validate --all`. Verify: all pass.
-- [ ] 4.3 Screenshots of the Microphone row at 1280 and 390px, before and after, in the pull request. Verify: they render inline.
+- [x] 4.3 Screenshots of the Microphone row at 1280 and 390px, before and after, in the pull request. Verify: they render inline.
