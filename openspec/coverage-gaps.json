@@ -105,7 +105,8 @@
 		"One package owns shared UI",
 		"The design root wraps the workspace window",
 		"Product screens word sizes and times one way",
-		"Product confirmations use the shared dialog"
+		"Product confirmations use the shared dialog",
+		"A menu can grow out of any button, and a long one searches"
 	],
 	"dictation": [
 		"Microphone permission across hosts",
@@ -306,7 +307,9 @@
 		"The Command Bar searches messages as typing pauses"
 	],
 	"shell-profiles-and-terminal-launch": [
-		"Shell profiles surface selects a server"
+		"Shell profiles surface selects a server",
+		"The profile menu grows out of its chevron",
+		"Profile sources are worded for people"
 	],
 	"terminal-activity-signals": [
 		"Session-scoped authority",
