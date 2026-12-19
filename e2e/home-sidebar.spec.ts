@@ -17,7 +17,15 @@ import { createStartedProject } from './support/project-start';
 
 const homeControl = (page: Page) =>
 	page.getByRole('button', { name: 'Home', exact: true });
-const sidebarToggle = (page: Page) => page.getByLabel('Toggle file explorer');
+const homeToggle = (page: Page) =>
+	page.getByRole('button', { name: 'Toggle Home sidebar', exact: true });
+const projectToggle = (page: Page) =>
+	page.getByRole('button', { name: 'Toggle file explorer', exact: true });
+/** The toggle at the bar's leading end, whatever it is called. */
+const leadingToggle = (page: Page) =>
+	page.locator(
+		'.project-tab-sidebar-toggle-box:not(.project-tab-sidebar-toggle-box--trailing) > button',
+	);
 const homeView = activeHome;
 const homeSidebar = (page: Page) =>
 	page.locator('[data-terminay-home-sidebar]');
@@ -177,6 +185,61 @@ test.describe('Home sidebar', () => {
 		await expect(homeTabChips(mainWindow)).toHaveCount(4);
 	});
 
+	// @covers workspace-dashboard: Home sidebar toggle
+	test('the toggle is named for the Home sidebar and is pressed while it shows', async ({
+		mainWindow,
+	}) => {
+		await mainWindow.emulateMedia({ colorScheme: 'dark' });
+		await homeControl(mainWindow).click();
+		await expect(homeSidebar(mainWindow)).toBeVisible();
+
+		// Found by its place in the bar, so its name is what is under test.
+		const toggle = leadingToggle(mainWindow);
+		await expect(toggle).toHaveCount(1);
+		await expect.soft(toggle).not.toHaveAccessibleName('Toggle file explorer');
+		await expect.soft(toggle).toHaveAccessibleName('Toggle Home sidebar');
+		await expect.soft(toggle).toHaveAttribute('title', 'Toggle Home sidebar');
+		await expect.soft(toggle).toHaveAttribute('aria-pressed', 'true');
+		// Read with the pointer elsewhere, so hover is not part of the look.
+		const colour = async () => {
+			await mainWindow.mouse.move(640, 400);
+			return toggle.evaluate((button) => getComputedStyle(button).color);
+		};
+		const shownColour = await colour();
+
+		await toggle.click();
+		await expect(homeSidebar(mainWindow)).toHaveCount(0);
+		await expect.soft(toggle).toHaveAccessibleName('Toggle Home sidebar');
+		await expect.soft(toggle).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(colour).not.toBe(shownColour);
+		const hiddenColour = await colour();
+
+		// The command changes the same state, so the button follows it.
+		await sendAppCommand(mainWindow, 'toggle-file-explorer-sidebar');
+		await expect(homeSidebar(mainWindow)).toBeVisible();
+		await expect.soft(toggle).toHaveAttribute('aria-pressed', 'true');
+		await expect.poll(colour).toBe(shownColour);
+
+		// The bar is dark in either system setting, so the icon stays light.
+		const channels = shownColour.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+		expect(channels).toHaveLength(3);
+		expect(Math.min(...channels)).toBeGreaterThan(200);
+		await mainWindow.emulateMedia({ colorScheme: 'light' });
+		await expect.poll(colour).toBe(shownColour);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(colour).toBe(hiddenColour);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+		// In a project the same place answers for its Folders tree.
+		await mainWindow.locator('.project-tab').first().click();
+		await expect(toggle).toHaveAccessibleName('Toggle folders');
+		await homeControl(mainWindow).click();
+		await expect(toggle).toHaveAccessibleName('Toggle Home sidebar');
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	});
+
 	// @covers workspace-dashboard: Home sidebar visibility
 	test('hidden visibility is remembered across leaving Home and a reload', async ({
 		mainWindow,
@@ -185,8 +248,8 @@ test.describe('Home sidebar', () => {
 		await expect(homeSidebar(mainWindow)).toBeVisible();
 
 		// The toggle is live on Home and hides Home's own sidebar.
-		await expect(sidebarToggle(mainWindow)).toBeEnabled();
-		await sidebarToggle(mainWindow).click();
+		await expect(homeToggle(mainWindow)).toBeEnabled();
+		await homeToggle(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toHaveCount(0);
 		// The tab in front fills the area.
 		await expect(
@@ -203,7 +266,7 @@ test.describe('Home sidebar', () => {
 		await expect(homeView(mainWindow)).toBeVisible();
 		await expect(homeSidebar(mainWindow)).toHaveCount(0);
 
-		await sidebarToggle(mainWindow).click();
+		await homeToggle(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toBeVisible();
 	});
 
@@ -217,7 +280,7 @@ test.describe('Home sidebar', () => {
 
 		await homeControl(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toBeVisible();
-		await sidebarToggle(mainWindow).click();
+		await homeToggle(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toHaveCount(0);
 		// The command answers for Home too, not for the project behind it.
 		await sendAppCommand(mainWindow, 'toggle-file-explorer-sidebar');
@@ -226,11 +289,11 @@ test.describe('Home sidebar', () => {
 
 		// And a project's toggle leaves Home's sidebar as it was.
 		await mainWindow.locator('.project-tab').first().click();
-		await sidebarToggle(mainWindow).click();
+		await projectToggle(mainWindow).click();
 		await expect(projectSidebar(mainWindow, projectId)).toHaveCount(1);
 		await homeControl(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toBeVisible();
-		await sidebarToggle(mainWindow).click();
+		await homeToggle(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toHaveCount(0);
 		await expect(projectSidebar(mainWindow, projectId)).toHaveCount(1);
 
@@ -335,6 +398,7 @@ test.describe('Home sidebar', () => {
 	});
 
 	// @covers workspace-dashboard: Home sidebar visibility
+	// @covers workspace-dashboard: Home sidebar toggle
 	test('the narrow-layout drawer dismisses via Escape', async ({
 		electronApp,
 		mainWindow,
@@ -360,8 +424,17 @@ test.describe('Home sidebar', () => {
 			homeView(mainWindow).locator('.workspace-split-layout__content'),
 		).toHaveAttribute('inert', '');
 
+		await expect(homeToggle(mainWindow)).toHaveAttribute(
+			'aria-pressed',
+			'true',
+		);
+
 		await mainWindow.keyboard.press('Escape');
 		await expect(homeSidebar(mainWindow)).toHaveCount(0);
+		await expect(homeToggle(mainWindow)).toHaveAttribute(
+			'aria-pressed',
+			'false',
+		);
 		await expect(layout).toHaveAttribute('data-navigation-drawer', 'false');
 		await expect(
 			mainWindow.locator('[data-terminay-home-overview]'),
@@ -438,4 +511,55 @@ test.describe('Home sidebar', () => {
 		await mainWindow.keyboard.press('Escape');
 		await expect(commandBar).toHaveCount(0);
 	});
+
+	for (const scheme of ['dark', 'light'] as const) {
+		// @covers workspace-dashboard: Home sidebar toggle
+		test(`screenshots of Home with its sidebar shown and hidden (${scheme})`, async ({
+			electronApp,
+			mainWindow,
+		}, testInfo) => {
+			await mainWindow.emulateMedia({ colorScheme: scheme });
+			const wide = { x: 0, y: 0, width: 1280, height: 873 };
+			const phone = { x: 0, y: 0, width: 390, height: 780 };
+			const shot = async (name: string) => {
+				const file = testInfo.outputPath(
+					'screenshots',
+					`${name}-${scheme}.png`,
+				);
+				await mainWindow.screenshot({ path: file });
+				await testInfo.attach(`${name}-${scheme}`, {
+					path: file,
+					contentType: 'image/png',
+				});
+			};
+			const compact = mainWindow.locator('[data-compact-chrome="true"]');
+
+			await resize(mainWindow, electronApp, wide);
+			await homeControl(mainWindow).click();
+			await expect(homeSidebar(mainWindow)).toBeVisible();
+			await mainWindow.mouse.move(640, 400);
+			await shot('home-sidebar-shown-1280');
+
+			// A phone draws neither Home's sidebar nor a toggle for it.
+			await resize(mainWindow, electronApp, phone);
+			await expect(compact).toHaveCount(1);
+			await expect(homeSidebar(mainWindow)).toHaveCount(0);
+			await expect(homeToggle(mainWindow)).toHaveCount(0);
+			await expect(
+				mainWindow.locator('[data-compact-sidebar-toggle="true"]'),
+			).toHaveCount(0);
+			await shot('home-sidebar-shown-390');
+
+			await resize(mainWindow, electronApp, wide);
+			await expect(compact).toHaveCount(0);
+			await leadingToggle(mainWindow).click();
+			await expect(homeSidebar(mainWindow)).toHaveCount(0);
+			await mainWindow.mouse.move(640, 400);
+			await shot('home-sidebar-hidden-1280');
+
+			await resize(mainWindow, electronApp, phone);
+			await expect(compact).toHaveCount(1);
+			await shot('home-sidebar-hidden-390');
+		});
+	}
 });
