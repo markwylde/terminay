@@ -431,8 +431,7 @@ test('a menu is joined to its button and works from the keyboard', async ({
 	await expect(page.getByRole('menu', { name: 'Actions' })).toBeVisible();
 });
 
-// Verifies design-system: "A menu can grow out of any button, and a long one
-// searches" (a @covers line once the change is archived).
+// @covers design-system: A menu can grow out of any button, and a long one searches
 test('a menu grows out of a plain button, and a long one searches', async ({
 	page,
 }) => {

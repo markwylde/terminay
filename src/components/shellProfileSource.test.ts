@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { shellProfileSourceLabel } from './shellProfileSource.ts';
 
-// Verifies shell-profiles-and-terminal-launch: "Profile sources are worded for
-// people". It becomes a @covers line when the change is archived.
+// @covers shell-profiles-and-terminal-launch: Profile sources are worded for people
 
 test('discovered sources read as plain words', () => {
 	assert.equal(shellProfileSourceLabel('account'), "Your account's shell");

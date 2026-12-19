@@ -5,8 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { filterMenuItems, MenuButton, menuSearches } from '../dist/menus.js';
 import { DesignRoot } from '../dist/root.js';
 
-// Verifies design-system: "A menu can grow out of any button, and a long one
-// searches". It becomes a @covers line when the change is archived.
+// @covers design-system: A menu can grow out of any button, and a long one searches
 
 const nothing = () => {};
 const item = (label, extra = {}) => ({
