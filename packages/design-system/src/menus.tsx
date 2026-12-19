@@ -31,7 +31,7 @@ export type MenuItem = {
 	danger?: boolean;
 	/** Why it cannot be used. Shown under its label. */
 	off?: string;
-	/** Draws a line above it. */
+	/** Draws a line above it. Ignored on a destructive item: those share one line. */
 	line?: boolean;
 	/** One of a set of which exactly one is chosen: a tick ends the chosen one. */
 	checked?: boolean;
@@ -58,7 +58,7 @@ function MenuList({ items, onClose, groups = false }: { items: MenuItem[]; onClo
 							<div className="tds-group" role="presentation">
 								{heading}
 							</div>
-						) : index > 0 && (item.line || index === firstDanger) ? (
+						) : index > 0 && (index === firstDanger || (item.line && !item.danger)) ? (
 							<hr className="tds-item-line" />
 						) : null}
 						<button

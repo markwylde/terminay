@@ -12,7 +12,7 @@ One icon slot, one label line, shortcuts at the end, deleting last and after a l
 
 In a terminal, an app that uses the mouse gets the right-click, and long press selects text. Shift and right-click always opens the menu.
 
-An ellipsis means the action asks something first.
+An ellipsis means the action asks something first. A chevron at the end of a row means it opens another menu.
 
 - **Do:** Phone: **The same menu as a sheet.** Its button stays highlighted behind. Wide: **The button opens into its menu.** Shortcuts end under its icon.
 - **Don't:** **A card floating near a button** that does not look pressed, or a caret or arrow pointing back at it.

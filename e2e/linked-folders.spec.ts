@@ -638,11 +638,11 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 		'Commit & push with AI…',
 		'Pull from origin',
 		'Rename worktree…',
-		'Delete worktree…',
 		'Copy path',
 		'Copy relative path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete worktree…',
 	]);
 	expect(await menuOf('General')).toEqual([
 		'Commit & push with AI…',
@@ -655,10 +655,10 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	// A plain folder is the project root with no Git meaning of its own.
 	expect(await menuOf('Servers')).toEqual([
 		'Rename folder…',
-		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete folder…',
 	]);
 
 	// Open shell in folder: a terminal in that folder, in its worktree.
@@ -694,10 +694,10 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	await createPlainFolder(mainWindow, 'Scratch');
 	expect(await menuOf('Scratch')).toEqual([
 		'Rename folder…',
-		'Delete folder…',
 		'Copy path',
 		'Open shell in folder',
 		'Reveal in OS',
+		'Delete folder…',
 	]);
 	// The host is asked to show the folder by its id, and does not refuse.
 	// The host's file manager is stood in for, so each request is seen
