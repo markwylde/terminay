@@ -355,17 +355,17 @@ test.describe('terminal behavior', () => {
 	});
 
 	test('keeps the terminal clear of the status bar', async ({ mainWindow }) => {
-		const root = visibleTerminalRoot(mainWindow);
+		const rows = visibleTerminalRoot(mainWindow).locator('.xterm-screen');
 		const statusBar = mainWindow.locator('.workspace-status-bar');
-		await expect(root).toBeVisible();
+		await expect(rows).toBeVisible();
 		await expect(statusBar).toBeVisible();
 
-		const rootBox = await root.boundingBox();
+		const rowsBox = await rows.boundingBox();
 		const statusBarBox = await statusBar.boundingBox();
-		if (!rootBox || !statusBarBox) throw new Error('Expected both boxes');
+		if (!rowsBox || !statusBarBox) throw new Error('Expected both boxes');
 		// The last terminal row must not sit flush on the bar.
 		expect(
-			statusBarBox.y - (rootBox.y + rootBox.height),
+			statusBarBox.y - (rowsBox.y + rowsBox.height),
 		).toBeGreaterThanOrEqual(8);
 	});
 
