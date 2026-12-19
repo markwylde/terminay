@@ -61,6 +61,9 @@ export function createNotificationControlAdapter(
 					{
 						body: params.body,
 						...(params.title === undefined ? {} : { title: params.title }),
+						...(params.category === undefined
+							? {}
+							: { category: params.category }),
 					},
 					params.notification,
 				);
@@ -97,6 +100,7 @@ export function createNotificationControlAdapter(
 				notifications: listed.map((record) => ({
 					notification: record.id,
 					kind: record.kind,
+					category: record.category,
 					...(record.title === undefined ? {} : { title: record.title }),
 					...(record.body === undefined ? {} : { body: record.body }),
 					terminal: record.sessionId,
@@ -154,6 +158,9 @@ export function describeNotificationRequest(
 		details: [
 			...(title === '' ? [] : [{ label: 'Title', value: title }]),
 			{ label: 'Body', value: body },
+			...(typeof params.category === 'string'
+				? [{ label: 'Category', value: params.category }]
+				: []),
 		],
 	};
 }

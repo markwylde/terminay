@@ -277,6 +277,8 @@
 /* Header popovers are the shared popup joined to their button (rule 27,
    ADR-0166): it places, frames and darkens them, and marks the button. */
 .terminal-activity-menu {
+  /* With the padding, rows start level with the heading. */
+  --tds-g: 8px;
   padding: 4px;
 }
 
@@ -318,160 +320,12 @@
   font-size: 12px;
 }
 
-.terminal-activity-menu__row {
-  display: flex;
-  align-items: flex-start;
-  gap: 2px;
-  border-radius: 10px;
-}
-
-.terminal-activity-menu__row:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.terminal-activity-menu__dismiss {
-  all: unset;
-  width: 24px;
-  height: 24px;
-  margin: 6px 5px 0 0;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: rgba(220, 226, 240, 0.52);
-  cursor: pointer;
-}
-
-.terminal-activity-menu__dismiss:hover,
-.terminal-activity-menu__dismiss:focus-visible {
-  background: rgba(255, 255, 255, 0.1);
-  color: #dce2f0;
-}
-
-.terminal-activity-menu__item {
-  all: unset;
-  box-sizing: border-box;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 9px 9px;
-  border-radius: 10px;
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  color: #dce2f0;
-  cursor: pointer;
-}
-
-/* The status dot sits on the headline's line, not the row's middle. */
-.terminal-activity-menu__item > .agent-status-indicator {
-  margin-top: 1px;
-}
-
-/* A row with nowhere to go, such as how a server upgrade ended. */
-.terminal-activity-menu__item--static {
-  cursor: default;
-}
-
-.terminal-activity-menu__upgrade-icon {
-  display: inline-flex;
-  flex: none;
-  margin-top: 1px;
-  color: #4ade80;
-}
-
-.terminal-activity-menu__title--wrap {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.terminal-activity-menu__upgrade-icon--failure {
-  color: #ff6a6a;
-}
-
-.terminal-activity-menu__text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.terminal-activity-menu__title,
-.terminal-activity-menu__terminal,
-.terminal-activity-menu__project {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.terminal-activity-menu__title {
-  color: #eef2fa;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 16px;
-}
-
-.terminal-activity-menu__source {
-  min-width: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.terminal-activity-menu__terminal {
-  flex: 0 1 auto;
-  color: rgba(220, 226, 240, 0.82);
-}
-
-.terminal-activity-menu__project {
-  flex: 0 1 auto;
-  color: rgba(220, 226, 240, 0.52);
-}
-
-.terminal-activity-menu__project::before {
-  content: "·";
+/* A bot row's avatar is as tall as the words beside it. */
+.notification-bot-avatar {
+  display: inline-block;
+  zoom: 0.72;
   margin-right: 6px;
-}
-
-.terminal-activity-menu__body {
-  color: rgba(220, 226, 240, 0.78);
-  font-size: 12px;
-  line-height: 16px;
-  overflow-wrap: anywhere;
-}
-
-/* A bot's latest post can run to 280 characters; the row shows its start. */
-.terminal-activity-menu__body--excerpt {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-}
-
-.terminal-activity-menu__age {
-  color: rgba(220, 226, 240, 0.42);
-  font-size: 11px;
-}
-
-/* A file this window saved: its icon on the headline's line, its refusal in
-   the error colour, and its two actions on a line of their own. */
-.saved-file-notification__icon {
-	display: inline-flex;
-	flex: none;
-	color: var(--tds-second);
-}
-
-.saved-file-notification__problem {
-	color: var(--tds-error-text);
-	font-size: var(--tds-size-small);
-}
-
-.saved-file-notification__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: calc(var(--tds-g) / 2);
+  vertical-align: middle;
 }
 
 .remote-access-status {
@@ -4674,6 +4528,8 @@ button.macro-launcher-close:focus-visible {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* With the padding, rows start level with the heading. */
+  --tds-g: 8px;
   padding: 0 8px 4px;
 }
 
@@ -4683,16 +4539,6 @@ button.macro-launcher-close:focus-visible {
   color: rgba(220, 226, 240, 0.5);
   font-size: 14px;
   text-align: center;
-}
-
-.compact-notifications .terminal-activity-menu__item {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
-
-.compact-notifications .terminal-activity-menu__dismiss {
-  width: 36px;
-  height: 36px;
 }
 
 /* ---- the switcher ---- */

@@ -1,22 +1,14 @@
-import { Bell, CircleAlert, CircleCheck, X } from 'lucide-react';
-import { type RefObject, useEffect } from 'react';
-import { AgentStatusIndicator } from '../components/AgentStatusIndicator';
-import { LiveTerminalTitle } from '../shared/useWorkspaceProjection';
+import { Dark } from '@terminay/design-system';
+import { Bell } from 'lucide-react';
+import { type RefObject, useEffect, useRef } from 'react';
 import { activityCountDigits, formatActivityCount } from './activityCountBadge';
 import {
 	type TerminalActivityOverviewItem,
 	type TerminalActivityOverviewState,
 	terminalOverviewStateToAgentState,
 } from './activityStates';
-import { BotAvatar } from './bots/BotAvatar';
 import { HeaderPopup } from './HeaderPopup';
-import {
-	formatNotificationAge,
-	notificationHeadline,
-} from './notificationText';
-import { botNotificationHeadline } from './publishedNotifications';
-import { SavedFileNotificationRow } from './SavedFileNotificationRow';
-import { SERVER_UPGRADE_NOTIFICATION_SOURCE } from './serverUpgradeNotifications';
+import { NotificationItemRow, notificationItemKey } from './NotificationItemRow';
 import './bots/bots.css';
 
 export type {
@@ -77,173 +69,17 @@ function ActivityRows({
 }) {
 	return (
 		<>
-			{items.map((item) => {
-				const state = terminalOverviewStateToAgentState(item.state);
-				if (state === 'working') return null;
-				const age = formatNotificationAge(item.since, now);
-				if (item.savedFile !== undefined)
-					return (
-						<SavedFileNotificationRow
-							key={`saved-file:${item.savedFile.id}`}
-							item={item}
-							notice={item.savedFile}
-							age={age}
-							onDismiss={onDismiss}
-						/>
-					);
-				const upgrade = item.serverUpgrade;
-				if (upgrade !== undefined)
-					return (
-						<div
-							key={`server-upgrade:${upgrade.id}`}
-							className="terminal-activity-menu__row"
-							data-server-upgrade-notice={upgrade.tone}
-						>
-							{/* Nothing to go to: the row is the news, so it is not a button. */}
-							<div
-								className="terminal-activity-menu__item terminal-activity-menu__item--static"
-								role={upgrade.tone === 'failure' ? 'alert' : 'status'}
-							>
-								<span
-									className={`terminal-activity-menu__upgrade-icon terminal-activity-menu__upgrade-icon--${upgrade.tone}`}
-									aria-hidden="true"
-								>
-									{upgrade.tone === 'failure' ? (
-										<CircleAlert size={14} />
-									) : (
-										<CircleCheck size={14} />
-									)}
-								</span>
-								<span className="terminal-activity-menu__text">
-									<span className="terminal-activity-menu__title terminal-activity-menu__title--wrap">
-										{upgrade.text}
-									</span>
-									<span className="terminal-activity-menu__source">
-										<span className="terminal-activity-menu__terminal">
-											{SERVER_UPGRADE_NOTIFICATION_SOURCE}
-										</span>
-									</span>
-									{age === null ? null : (
-										<span className="terminal-activity-menu__age">{age}</span>
-									)}
-								</span>
-							</div>
-							<button
-								type="button"
-								className="terminal-activity-menu__dismiss"
-								onClick={() => onDismiss(item)}
-								aria-label="Dismiss"
-								title="Dismiss"
-							>
-								<X size={12} aria-hidden="true" />
-							</button>
-						</div>
-					);
-				const bot = item.bot;
-				if (bot !== undefined)
-					return (
-						<div
-							key={`bot:${bot.serverId}:${bot.botId}:${item.notificationId ?? ''}`}
-							className="terminal-activity-menu__row"
-							data-notification-bot={bot.botId}
-						>
-							<button
-								type="button"
-								className="terminal-activity-menu__item"
-								onClick={() => onActivate(item)}
-							>
-								<BotAvatar
-									bot={{
-										name: bot.name,
-										avatar: bot.avatar,
-										avatarStyle: bot.avatarStyle,
-										colour: bot.colour,
-									}}
-									size="sm"
-								/>
-								<span className="terminal-activity-menu__text">
-									<span className="terminal-activity-menu__title">
-										{botNotificationHeadline(bot.count)}
-									</span>
-									<span className="terminal-activity-menu__body terminal-activity-menu__body--excerpt">
-										{bot.excerpt}
-									</span>
-									<span className="terminal-activity-menu__source">
-										<span className="terminal-activity-menu__terminal">
-											{bot.name}
-										</span>
-									</span>
-									{age === null ? null : (
-										<span className="terminal-activity-menu__age">{age}</span>
-									)}
-								</span>
-							</button>
-							<button
-								type="button"
-								className="terminal-activity-menu__dismiss"
-								onClick={() => onDismiss(item)}
-								aria-label={`Dismiss ${bot.name}`}
-								title="Dismiss"
-							>
-								<X size={12} aria-hidden="true" />
-							</button>
-						</div>
-					);
-				return (
-					<div
-						key={`${item.projectId}:${item.panelId}:${item.sessionId}:${item.notificationId ?? ''}`}
-						className="terminal-activity-menu__row"
-					>
-						<button
-							type="button"
-							className="terminal-activity-menu__item"
-							onClick={() => onActivate(item)}
-						>
-							<AgentStatusIndicator
-								state={state}
-								label={item.isAgentStatus ? undefined : `Terminal ${state}`}
-							/>
-							<span className="terminal-activity-menu__text">
-								<span className="terminal-activity-menu__title">
-									{item.sent === undefined
-										? notificationHeadline(state, item.isAgentStatus)
-										: (item.sent.title ?? item.sent.body)}
-								</span>
-								{item.sent?.title === undefined ? null : (
-									<span className="terminal-activity-menu__body">
-										{item.sent.body}
-									</span>
-								)}
-								<span className="terminal-activity-menu__source">
-									<span className="terminal-activity-menu__terminal">
-										{item.emoji ? `${item.emoji} ` : ''}
-										<LiveTerminalTitle
-											panelId={item.panelId}
-											fallback={item.title}
-										/>
-									</span>
-									<span className="terminal-activity-menu__project">
-										{item.projectEmoji ? `${item.projectEmoji} ` : ''}
-										{item.projectTitle}
-									</span>
-								</span>
-								{age === null ? null : (
-									<span className="terminal-activity-menu__age">{age}</span>
-								)}
-							</span>
-						</button>
-						<button
-							type="button"
-							className="terminal-activity-menu__dismiss"
-							onClick={() => onDismiss(item)}
-							aria-label={`Dismiss ${item.title}`}
-							title="Dismiss"
-						>
-							<X size={12} aria-hidden="true" />
-						</button>
-					</div>
-				);
-			})}
+			{items.map((item) =>
+				terminalOverviewStateToAgentState(item.state) === 'working' ? null : (
+					<NotificationItemRow
+						item={item}
+						key={notificationItemKey(item)}
+						now={now}
+						onActivate={onActivate}
+						onDismiss={onDismiss}
+					/>
+				),
+			)}
 		</>
 	);
 }
@@ -303,7 +139,7 @@ export function TerminalActivityOverview({
 				open={isOpen}
 				onClose={onClose}
 				title="Notifications"
-				width={300}
+				width={376}
 			>
 				<div
 					className="terminal-activity-menu"
@@ -361,9 +197,17 @@ export function CompactNotifications({
 	onDismissAll: () => void;
 	onClose: () => void;
 }) {
+	const sheet = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== 'Escape') return;
+			// A row's open menu is on top of the sheet, and closes first.
+			if (
+				sheet.current?.querySelector(
+					'[aria-haspopup="menu"][aria-expanded="true"]',
+				)
+			)
+				return;
 			event.stopPropagation();
 			onClose();
 		};
@@ -385,6 +229,7 @@ export function CompactNotifications({
 			}}
 		>
 			<div
+				ref={sheet}
 				className="compact-switcher compact-notifications"
 				role="dialog"
 				aria-modal="true"
@@ -409,12 +254,15 @@ export function CompactNotifications({
 							No notifications
 						</p>
 					) : (
-						<ActivityRows
-							items={notifications}
-							now={now}
-							onActivate={onActivate}
-							onDismiss={onDismiss}
-						/>
+						// The sheet is dark whatever the system's setting.
+						<Dark>
+							<ActivityRows
+								items={notifications}
+								now={now}
+								onActivate={onActivate}
+								onDismiss={onDismiss}
+							/>
+						</Dark>
 					)}
 				</div>
 			</div>

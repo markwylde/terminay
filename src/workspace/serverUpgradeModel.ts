@@ -176,6 +176,8 @@ export type ServerUpgradeNotice = Readonly<{
 	id: string;
 	profileId: string;
 	tone: 'success' | 'failure';
+	/** It ended well with nothing installed: the server was already there. */
+	unchanged?: true;
 	text: string;
 	/** When this window learned the outcome, in epoch milliseconds. */
 	raisedAt: number;
@@ -878,7 +880,7 @@ export class ServerUpgradeBoard {
 				return;
 			case 'unchanged':
 				this.unfollow(record, {});
-				this.tell(record, key, 'success', upgradeUnchangedText(label, ending.to));
+				this.tell(record, key, 'success', upgradeUnchangedText(label, ending.to), true);
 				return;
 			case 'rolled-back': {
 				const text = upgradeFailedText(label, ending.from, ending.reason);
@@ -1184,6 +1186,7 @@ export class ServerUpgradeBoard {
 		key: string,
 		tone: ServerUpgradeNotice['tone'],
 		text: string,
+		unchanged = false,
 	): void {
 		const id = `${record.source.profileId}:${key}`;
 		if (this.notices.some((notice) => notice.id === id)) return;
@@ -1193,6 +1196,7 @@ export class ServerUpgradeBoard {
 				id,
 				profileId: record.source.profileId,
 				tone,
+				...(unchanged ? { unchanged: true as const } : {}),
 				text,
 				raisedAt: this.now(),
 			}),

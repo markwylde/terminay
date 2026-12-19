@@ -32,6 +32,7 @@ function record(id, title, kind, overrides = {}) {
 		sessionId: `session-${title}`,
 		source: kind === 'message' ? 'message' : 'activity',
 		kind,
+		category: kind === 'message' ? 'info' : kind.startsWith('agent-') ? 'agent' : 'terminal',
 		raisedAt: 1_000,
 		...overrides,
 	};
@@ -54,6 +55,7 @@ test('each published notification is listed with the terminal it belongs to', ()
 	);
 	assert.deepEqual(items, [
 		{
+			category: 'agent',
 			color: '#123456',
 			emoji: 'B',
 			isAgentStatus: true,

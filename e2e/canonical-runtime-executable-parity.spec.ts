@@ -163,7 +163,15 @@ async function closeCleanly(app: ElectronApplication): Promise<void> {
 }
 
 async function terminateFailedComposition(app: ElectronApplication): Promise<void> {
-	const process = app.process();
+	// A close() that started and then failed has already disposed the wrapper,
+	// whose process() then throws. That must not replace the step's real error.
+	let process: ReturnType<ElectronApplication['process']> | undefined;
+	try {
+		process = app.process();
+	} catch {
+		return;
+	}
+	if (!process) return;
 	if (process.exitCode !== null || process.signalCode !== null) return;
 	const exited = new Promise<void>((resolve) => process.once('exit', () => resolve()));
 	process.kill('SIGKILL');
@@ -250,10 +258,8 @@ test('development orchestration and extracted packaged app expose identical cano
 		await test.step('close packaged composition cleanly', () => closeCleanly(packaged!));
 		packaged = undefined;
 	} finally {
-		if (development !== undefined && development.process().exitCode === null)
-			await terminateFailedComposition(development);
-		if (packaged !== undefined && packaged.process().exitCode === null)
-			await terminateFailedComposition(packaged);
+		if (development !== undefined) await terminateFailedComposition(development);
+		if (packaged !== undefined) await terminateFailedComposition(packaged);
 		// Chromium child processes may release profile partitions shortly after
 		// the Electron main process exits. Retry removal so a failed first
 		// attempt cannot poison Playwright's retry with ENOTEMPTY.

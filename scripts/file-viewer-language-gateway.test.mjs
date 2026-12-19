@@ -402,3 +402,32 @@ test('re-opening a document drops an older queued change', async () => {
   )
   gateway.dispose()
 })
+
+test('a stale opener closing a document leaves it open for the panel that still shows it', async () => {
+  // An editor that re-attaches while the language session is starting has two
+  // opens in flight. The first attachment, already disposed, closes once its
+  // open lands; the second must keep the document open and its edits flowing,
+  // or the server drops the file and its diagnostics never arrive.
+  const transport = createFakeTransport()
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  const [staleOpened, liveOpened] = await Promise.all([
+    gateway.open('project-1', 'src/index.ts', 'typescript', 'v1'),
+    gateway.open('project-1', 'src/index.ts', 'typescript', 'v1'),
+  ])
+  assert.equal(staleOpened, true)
+  assert.equal(liveOpened, true)
+  await gateway.close('project-1', 'src/index.ts')
+  await gateway.change('project-1', 'src/index.ts', 'v2')
+
+  assert.deepEqual(
+    transport.commands.map((entry) => entry.operation),
+    ['language.document.open', 'language.document.open', 'language.document.change'],
+  )
+  assert.equal(gateway.revision('project-1', 'src/index.ts'), 3)
+
+  // The last holder letting go closes it for real.
+  await gateway.close('project-1', 'src/index.ts')
+  assert.equal(transport.commands.at(-1).operation, 'language.document.close')
+  assert.equal(gateway.revision('project-1', 'src/index.ts'), 0)
+  gateway.dispose()
+})

@@ -54,7 +54,7 @@ test("a bot's notification is published after the settle period with its bot ide
   assert.deepEqual(events.map((e) => [e.type, e.owner, e.botId]), [["notification.published", "bot", "bot-a"]]);
   assert.equal(events[0].projectId, undefined);
   assert.deepEqual({ ...events[0].notification }, {
-    id: "n-1", owner: "bot", botId: "bot-a", source: "bot", kind: "bot-message",
+    id: "n-1", owner: "bot", botId: "bot-a", source: "bot", kind: "bot-message", category: "bot",
     body: "Build is green", count: 1, throughSequence: 1, raisedAt: 2_000,
   });
 });

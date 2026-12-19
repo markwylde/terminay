@@ -125,6 +125,7 @@ const botRecord = (id, overrides = {}) => ({
   botId: "bot-a",
   source: "bot",
   kind: "bot-message",
+  category: "bot",
   body: "Build is green",
   count: 2,
   throughSequence: 7,
@@ -189,4 +190,19 @@ test("the client reloads the server snapshot when the store refuses a live event
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(ids(client.store), ["n-2"]);
   client.close();
+});
+
+// @covers agent-status-and-sidebar: Notifications list
+test("a category is kept, or derived when the server gives none this client knows", () => {
+  const listed = (overrides) => {
+    const store = new NotificationSnapshotStore();
+    store.applyEvent(published(1, record("n-1", overrides)));
+    return store.snapshot.notifications["n-1"].category;
+  };
+  const sent = { source: "message", kind: "message", body: "hi" };
+  assert.equal(listed({ ...sent, category: "run-failed" }), "run-failed");
+  for (const category of [undefined, "hologram", 7, null]) assert.equal(listed({ ...sent, category }), "info");
+  assert.equal(listed({ kind: "agent-waiting" }), "agent");
+  assert.equal(listed({ kind: "command-finished" }), "terminal");
+  assert.equal(listed({ kind: "attention", category: "hologram" }), "terminal");
 });

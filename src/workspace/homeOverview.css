@@ -151,6 +151,12 @@
 	margin-inline: calc(var(--tds-hang) * -1);
 }
 
+/* A notification is inset by its own edge, which is the hang here. */
+.home-widget .home-widget__list:has(> li > .tds-notification) {
+	--tds-g: var(--tds-hang);
+	margin-inline: calc(var(--tds-hang) * -1);
+}
+
 /* An empty widget says so on the tile's ground, under its name. */
 .home-widget .tds-empty {
 	padding: 0;

@@ -17,6 +17,12 @@ export type TerminalNotificationKind =
   | "message";
 export type NotificationKind = TerminalNotificationKind | "bot-message";
 
+/** What a notification is about, set where it was raised (ADR-0222). `update`
+ * and `file` are a window's own news: no server publishes them. */
+export type NotificationCategory =
+  | "agent" | "bot" | "terminal" | "update" | "file"
+  | "info" | "success" | "warning" | "error" | "run-passed" | "run-failed";
+
 /** A notification of one terminal. */
 export interface TerminalNotificationRecord {
   readonly id: string;
@@ -25,6 +31,7 @@ export interface TerminalNotificationRecord {
   readonly sessionId: string;
   readonly source: "activity" | "message";
   readonly kind: TerminalNotificationKind;
+  readonly category: NotificationCategory;
   /** Present only on a notification a process sent. Plain text. */
   readonly title?: string;
   readonly body?: string;
@@ -38,6 +45,7 @@ export interface BotNotificationRecord {
   readonly botId: string;
   readonly source: "bot";
   readonly kind: "bot-message";
+  readonly category: "bot";
   /** Plain-text excerpt of the latest unacknowledged post. */
   readonly body: string;
   readonly count: number;
@@ -84,6 +92,7 @@ const MAX_TITLE_CHARS = 80;
 const MAX_BODY_CHARS = 280;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const KINDS: readonly string[] = ["agent-finished", "agent-waiting", "agent-blocked", "command-finished", "attention", "message"];
+const SENT_CATEGORIES: readonly unknown[] = ["info", "success", "warning", "error", "run-passed", "run-failed"];
 const MAX_BOT_COUNT = 10_000;
 const EVENT_TYPES: readonly string[] = ["notification.published", "notification.changed", "notification.removed"];
 
@@ -217,9 +226,17 @@ function normalizeRecord(raw: NotificationRecord): NotificationRecord {
     sessionId: value.sessionId,
     source: value.source,
     kind: value.kind,
+    category: categoryOf(value),
     ...text,
     raisedAt: value.raisedAt,
   });
+}
+
+/** A category is never grounds to refuse a record: a server older or newer than
+ * this client is still listed. What raised the rest decides theirs. */
+function categoryOf(value: TerminalNotificationRecord): NotificationCategory {
+  if (value.kind === "message") return SENT_CATEGORIES.includes(value.category) ? value.category : "info";
+  return value.kind.startsWith("agent-") ? "agent" : "terminal";
 }
 
 function normalizeBotRecord(value: Record<string, unknown>): BotNotificationRecord {
@@ -241,6 +258,7 @@ function normalizeBotRecord(value: Record<string, unknown>): BotNotificationReco
     botId: value.botId,
     source: "bot" as const,
     kind: "bot-message" as const,
+    category: "bot" as const,
     body: value.body,
     count: value.count as number,
     throughSequence: value.throughSequence as number,
