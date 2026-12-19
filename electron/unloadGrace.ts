@@ -55,9 +55,10 @@ export function createUnloadGrace<Window extends UnloadGraceWindow>(
 			closing.add(window);
 		},
 		refused(window) {
-			if (!closing.delete(window)) return false;
 			const since = waiting.get(window)?.since ?? timers.now();
+			// Whatever is decided here, a close tried earlier is not tried again.
 			forget(window);
+			if (!closing.delete(window)) return false;
 			if (timers.now() - since >= UNLOAD_GRACE_MS) return false;
 			const timer = timers.setTimeout(() => {
 				if (!window.isDestroyed()) window.close();

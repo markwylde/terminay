@@ -128,6 +128,16 @@ test('leaving a server saves what is waiting, and asks only about what cannot be
 	await deviceTile(settings).click();
 	await prompt.getByRole('button', { name: 'Discard', exact: true }).click();
 	await expect(deviceTile(settings)).toHaveAttribute('aria-pressed', 'true');
+
+	// Workflows are asked about the same way.
+	await serverTile(settings, 'Local').click();
+	await navItem(settings, 'Workflows').click();
+	await settings.getByRole('button', { name: 'New workflow', exact: true }).click();
+	await settings.getByLabel('Workflow name').fill('');
+	await deviceTile(settings).click();
+	await expect(prompt).toContainText('Discard changes to your workflows?');
+	await prompt.getByRole('button', { name: 'Discard', exact: true }).click();
+	await expect(deviceTile(settings)).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a narrow Settings window shows the rail as a row above the categories', async ({

@@ -349,3 +349,59 @@ test('Try again runs a refused reset again, and leaving does not', async () => {
 	assert.equal(await store.flush(), true);
 	assert.equal(runs, 1);
 });
+
+// @covers settings-shortcuts-and-desktop-integration: Leaving a server or closing Settings saves first
+test('a save answered after its edits were discarded is kept, not undone', async () => {
+	const { store, server, hold, release, type, texts } = setup(state(1, [item('a'), item('b')]));
+	hold();
+	type('a', 'slow');
+	store.commit();
+	store.discard();
+	type('b', 'typed since', 'leave');
+	await release();
+	assert.deepEqual(texts(), ['slow', 'typed since']);
+	store.commit();
+	await turn();
+	assert.deepEqual(server.state.items.map(({ text }) => text), ['slow', 'typed since']);
+
+	hold();
+	server.failure = new Error('no');
+	type('a', 'given up');
+	store.commit();
+	store.discard();
+	await release();
+	assert.equal(store.snapshot().refusal, undefined);
+	assert.equal(store.snapshot().isDirty, false);
+});
+
+// @covers macros: Macros save as they change
+test('the save shortcut sends a refused save again, but never a refused reset', async () => {
+	const { store, server, type } = setup(state(1, [item('a')]));
+	server.failure = new Error('no');
+	type('a', 'kept');
+	store.saveNow();
+	await turn();
+	server.failure = undefined;
+	store.saveNow();
+	await turn();
+	assert.equal(server.state.items[0]?.text, 'kept');
+
+	let runs = 0;
+	await store.replace(async () => {
+		runs += 1;
+		throw new Error('no');
+	});
+	store.saveNow();
+	await turn();
+	assert.equal(runs, 1);
+});
+
+test('a problem put right is no longer stated, even before it is saved', async () => {
+	const { store, type } = setup(state(1, [item('a')]));
+	type('a', '');
+	store.commit();
+	assert.deepEqual(store.snapshot().problems, ['a needs text.']);
+	type('a', 'put right');
+	assert.deepEqual(store.snapshot().problems, []);
+	assert.equal(store.snapshot().unsavedIds.size, 0);
+});

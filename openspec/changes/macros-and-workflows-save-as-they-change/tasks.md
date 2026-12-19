@@ -15,7 +15,7 @@
 
 ## 4. Leaving and closing
 
-- [x] 4.1 Leaving the server or closing in-page Settings saves first; the prompt offers Keep editing and Discard, only for what could not be saved. Verified by `e2e/settings-places.spec.ts` for both cases.
+- [x] 4.1 Leaving the server or closing in-page Settings saves first; the prompt offers Keep editing and Discard, only for what could not be saved. Both go through the one leave guard. Verified by `e2e/settings-places.spec.ts`, for what is saved and what is not.
 - [x] 4.2 Closing the native window or quitting gives a save up to a second before asking; a reload asks at once; the native question says the changes could not be saved. Verified by unit tests of `electron/unloadGrace.ts` with the quit gate, and by E2E that closes and quits just after typing, and with an edit that cannot be saved.
 
 ## 5. Tests and specs

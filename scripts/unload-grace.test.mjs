@@ -93,6 +93,17 @@ test('edits that cannot be saved are asked about once the moment is over, and ag
   assert.equal(window.asked, 2)
 })
 
+test('a reload while a close is waiting ends that close', () => {
+  const time = clock()
+  const window = settings(createUnloadGrace(time))
+  window.close()
+  window.reload()
+  assert.equal(window.asked, 1)
+  time.advance(UNLOAD_GRACE_MS * 2)
+  assert.equal(window.asked, 1)
+  assert.equal(window.destroyed, false)
+})
+
 test('a reload asks at once and is never retried as a close', () => {
   const time = clock()
   const window = settings(createUnloadGrace(time))

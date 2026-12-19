@@ -180,7 +180,7 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
 
 for (const scheme of ['dark', 'light'] as const) {
 	test(`Settings collections screenshots in ${scheme} mode`, async ({ appHarness, mainWindow }, testInfo) => {
-		// Sixteen windows and forty screenshots.
+		// Sixteen windows and forty-four screenshots.
 		test.setTimeout(120_000);
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 		for (const width of [1280, 390]) {
@@ -200,6 +200,9 @@ for (const scheme of ['dark', 'light'] as const) {
 					await settings.getByLabel('Description').focus();
 					await expect(settingsSaveStatus(settings)).toHaveText('Not saved');
 					await shoot(settings, `${scheme}-macros-not-saved-${width}`, testInfo);
+					await settingsBack(settings).click();
+					await shoot(settings, `${scheme}-macros-list-not-saved-${width}`, testInfo);
+					await pagePane(settings).getByRole('button', { name: 'Untitled' }).first().click();
 					await settings.getByLabel('Macro name').fill('Update OS');
 					await expect(settingsSaveStatus(settings)).toHaveText('Saved');
 				}

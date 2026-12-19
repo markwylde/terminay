@@ -736,6 +736,7 @@ export function SettingsWindow({
 	// Macros category is in view.
 	const macroEditor = useMacroEditor(
 		macroSettingsClient ?? unavailableMacroSettingsClient,
+		macroSettingsClient !== undefined && selectedServer?.unavailable === undefined,
 		activeCategoryId === 'macros',
 	);
 	// Workflows follow the server chosen in the selector, as macros do.
@@ -2870,7 +2871,9 @@ export function SettingsWindow({
 				normalizedQuery
 					? statusText
 					: activeCategoryId === 'macros'
-						? libraryStatus(macroEditor)
+						? serverUnavailable === undefined
+							? libraryStatus(macroEditor)
+							: ''
 						: activeCategoryId === 'workflows'
 							? workflowSettings.unavailable === undefined
 								? libraryStatus(workflowEditor)

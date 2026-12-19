@@ -182,7 +182,13 @@ export class LibraryAutosave<
 	private next: LibraryContent<Item> | undefined;
 	/** State that arrived during a save, kept until its answer is known. */
 	private arrived: State | undefined;
-	private held: ReadonlyMap<string, readonly string[]> = new Map();
+	/** Items kept back from the last save because they cannot be saved. */
+	private held: ReadonlySet<string> = new Set();
+	/**
+	 * What the draft was given up for, while the save under way may still
+	 * change what the server holds.
+	 */
+	private discardedTo: LibraryContent<Item> | undefined;
 	private refusal: string | undefined;
 	/** The refused command, when it was not a save of the draft. */
 	private refusedCommand: (() => Promise<State>) | undefined;
@@ -244,6 +250,12 @@ export class LibraryAutosave<
 		else void this.replace(command);
 	};
 
+	/** The person asked to save: sends what is waiting, and what was refused. */
+	readonly saveNow = (): void => {
+		this.commit();
+		this.resume();
+	};
+
 	/** The server can be reached again: sends edits it did not receive. */
 	resume(): void {
 		if (this.refusal !== undefined && this.refusedCommand === undefined) this.retry();
@@ -263,7 +275,8 @@ export class LibraryAutosave<
 		this.unschedule();
 		this.next = undefined;
 		this.draft = this.base;
-		this.held = new Map();
+		if (this.inFlight !== undefined) this.discardedTo = this.base;
+		this.held = new Set();
 		this.clearRefusal();
 		this.publish();
 	}
@@ -280,7 +293,7 @@ export class LibraryAutosave<
 				this.state = state;
 				this.base = this.adapter.contentOf(state);
 				this.draft = this.base;
-				this.held = new Map();
+				this.held = new Set();
 			} catch (error) {
 				this.refusal = this.adapter.describeError(error);
 				this.refusedCommand = command;
@@ -329,6 +342,7 @@ export class LibraryAutosave<
 			this.inFlight = undefined;
 			const { arrived } = this;
 			this.arrived = undefined;
+			this.discardedTo = undefined;
 			if (arrived !== undefined && arrived.revision > (this.state?.revision ?? -1))
 				this.rebase(arrived);
 			const { next } = this;
@@ -361,6 +375,8 @@ export class LibraryAutosave<
 					);
 					this.rebase(latest);
 				} catch (failure) {
+					// Given up already: there is nothing left to say or to try.
+					if (this.discardedTo !== undefined) return;
 					this.refusal = this.adapter.describeError(failure);
 					return;
 				}
@@ -382,6 +398,20 @@ export class LibraryAutosave<
 		};
 		this.state = state;
 		this.base = { items: sent.items.map(acknowledge), categories: sent.categories };
+		if (this.discardedTo !== undefined) {
+			// The save went through after its edits were given up. Taking what it
+			// stored keeps the next save from undoing it unasked.
+			const settle = (content: LibraryContent<Item>) =>
+				rebaseContent(
+					this.discardedTo ?? content,
+					content,
+					this.base,
+					this.adapter.fingerprint,
+				);
+			this.draft = settle(this.draft);
+			if (this.next !== undefined) this.next = settle(this.next);
+			return;
+		}
 		this.draft = { ...this.draft, items: this.draft.items.map(acknowledge) };
 		if (this.next !== undefined)
 			this.next = { ...this.next, items: this.next.items.map(acknowledge) };
@@ -405,13 +435,12 @@ export class LibraryAutosave<
 	 */
 	private sendable(wanted: LibraryContent<Item>): LibraryContent<Item> {
 		const saved = new Map(this.base.items.map((item) => [item.id, item]));
-		const held = new Map<string, readonly string[]>();
+		const held = new Set<string>();
 		const items = wanted.items.flatMap((item) => {
 			const before = saved.get(item.id);
 			if (before !== undefined && this.sameItem(item, before)) return [before];
-			const problems = this.adapter.problems(item);
-			if (problems.length === 0) return [item];
-			held.set(item.id, problems);
+			if (this.adapter.problems(item).length === 0) return [item];
+			held.add(item.id);
 			// In its category of now: the one it had may be gone.
 			return before === undefined ? [] : [{ ...before, category: item.category }];
 		});
@@ -439,16 +468,17 @@ export class LibraryAutosave<
 		// is not done with until it is answered.
 		const isDirty = this.inFlight !== undefined || !this.same(this.draft, this.base);
 		const saved = new Map(this.base.items.map((item) => [item.id, item]));
-		const unsavedIds = new Set(
-			this.draft.items
-				.filter((item) => this.held.has(item.id) || this.refusal !== undefined)
-				.filter((item) => {
-					const before = saved.get(item.id);
-					return before === undefined || !this.sameItem(item, before);
-				})
-				.map((item) => item.id),
-		);
-		const problems = [...this.held].flatMap(([id, reasons]) => (unsavedIds.has(id) ? reasons : []));
+		const unsavedIds = new Set<string>();
+		const problems: string[] = [];
+		for (const item of this.draft.items) {
+			// As it is now: one put right since it was held back has no problem.
+			const reasons = this.held.has(item.id) ? this.adapter.problems(item) : [];
+			if (reasons.length === 0 && this.refusal === undefined) continue;
+			const before = saved.get(item.id);
+			if (before !== undefined && this.sameItem(item, before)) continue;
+			unsavedIds.add(item.id);
+			problems.push(...reasons);
+		}
 		const status: LibraryStatus =
 			this.inFlight !== undefined || (isDirty && this.due !== undefined)
 				? 'saving'

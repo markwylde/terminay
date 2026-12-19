@@ -41,7 +41,7 @@ function parseSelectOptions(text: string, fieldLabel: string) {
 }
 
 const optionsOf = (macro: MacroDefinition, field: MacroFieldDefinition) =>
-  parseSelectOptions(field.optionsText ?? serializeMacroFieldOptions(field), `${macro.title}: ${field.label || field.name}`)
+  parseSelectOptions(field.optionsText ?? serializeMacroFieldOptions(field), `${macro.title.trim() || 'A macro'}: ${field.label || field.name}`)
 
 /** What the server takes: past these it refuses the macro, or cuts or replaces the text. */
 const MAX_STEPS = 256

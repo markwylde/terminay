@@ -108,7 +108,7 @@ export function useLibraryAutosave<
 		const onKeyDown = (event: KeyboardEvent) => {
 			if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 's') {
 				event.preventDefault();
-				store.commit();
+				store.saveNow();
 			}
 		};
 		document.addEventListener('focusout', onFocusOut);

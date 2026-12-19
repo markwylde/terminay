@@ -29,9 +29,9 @@ type MacroContent = LibraryContent<MacroDefinition>
  * Macros category is in view, so what could not be saved is still there when
  * the category is opened again.
  */
-export function useMacroEditor(macroSettingsClient: MacroSettingsClient, active: boolean) {
+export function useMacroEditor(macroSettingsClient: MacroSettingsClient, reachable: boolean, active: boolean) {
   const source = useMemo(() => createMacroLibrarySource(macroSettingsClient), [macroSettingsClient])
-  const { store, snapshot, loadError } = useLibraryAutosave(source, true, active)
+  const { store, snapshot, loadError } = useLibraryAutosave(source, reachable, active)
   const draft = useMemo(
     () => ({ macros: snapshot.draft.items, categories: snapshot.draft.categories }),
     [snapshot.draft],
