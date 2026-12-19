@@ -928,7 +928,6 @@ export function SettingsWindow({
 	>([]);
 	const [microphoneAccess, setMicrophoneAccess] =
 		useState<MicrophoneAccess>('not-granted');
-	const microphoneLookRef = useRef(0);
 	const [isLoadingDictationMicrophones, setIsLoadingDictationMicrophones] =
 		useState(false);
 
@@ -955,14 +954,15 @@ export function SettingsWindow({
 
 	const loadDictationMicrophones = useCallback(
 		async (requestPermission = false) => {
-			// Only the newest look may say what it found.
-			microphoneLookRef.current += 1;
-			const look = microphoneLookRef.current;
-			const devices = navigator.mediaDevices;
-			if (!devices?.getUserMedia || !devices.enumerateDevices) {
+			if (
+				!navigator.mediaDevices?.getUserMedia ||
+				!navigator.mediaDevices.enumerateDevices
+			) {
+				setDictationMicrophoneDevices([]);
 				setMicrophoneAccess('unreachable');
 				return;
 			}
+			const devices = navigator.mediaDevices;
 			setIsLoadingDictationMicrophones(true);
 			let answered: MicrophoneAccess | undefined;
 			try {
@@ -978,12 +978,14 @@ export function SettingsWindow({
 				const microphones = (await devices.enumerateDevices()).filter(
 					(device) => device.kind === 'audioinput',
 				);
-				if (microphoneLookRef.current !== look) return;
+				// Without access a microphone is listed with no id to choose it by.
 				setDictationMicrophoneDevices(
-					microphones.map((device, index) => ({
-						deviceId: device.deviceId,
-						label: device.label || `Microphone ${index + 1}`,
-					})),
+					microphones
+						.filter((device) => device.deviceId.length > 0)
+						.map((device, index) => ({
+							deviceId: device.deviceId,
+							label: device.label || `Microphone ${index + 1}`,
+						})),
 				);
 				setMicrophoneAccess((known) =>
 					accessAfterListing(
@@ -993,12 +995,10 @@ export function SettingsWindow({
 					),
 				);
 			} catch {
-				if (microphoneLookRef.current !== look) return;
 				setDictationMicrophoneDevices([]);
 				setMicrophoneAccess('failed');
 			} finally {
-				if (microphoneLookRef.current === look)
-					setIsLoadingDictationMicrophones(false);
+				setIsLoadingDictationMicrophones(false);
 			}
 		},
 		[],
@@ -1055,8 +1055,6 @@ export function SettingsWindow({
 				}
 			});
 
-		void loadDictationMicrophones();
-
 		void remoteAccessStatusClient.getStatus().then((status) => {
 			if (isMounted) {
 				setRemoteStatus(status);
@@ -1071,7 +1069,13 @@ export function SettingsWindow({
 			isMounted = false;
 			unsubscribe?.();
 		};
-	}, [loadDictationMicrophones, serverAiClient]);
+	}, [serverAiClient]);
+
+	// Microphones are this device's, whichever server is connected. Looking once
+	// here, with the action busy meanwhile, means looks never overlap.
+	useEffect(() => {
+		void loadDictationMicrophones();
+	}, [loadDictationMicrophones]);
 
 	useEffect(() => {
 		const host = window.terminayHost;
@@ -1697,14 +1701,21 @@ export function SettingsWindow({
 		value: boolean | number | string,
 	) => {
 		const selectedValue = String(value);
+		const reason = microphoneOffReason(microphoneAccess);
 		const options = [
 			{ deviceId: '', label: 'System default' },
 			...dictationMicrophoneDevices,
 		];
+		// Without access nothing can name the saved microphone, but it is not
+		// the system default.
+		if (
+			reason !== undefined &&
+			!options.some((option) => option.deviceId === selectedValue)
+		)
+			options.push({ deviceId: selectedValue, label: 'Saved microphone' });
 		const selectedDeviceStillAvailable = options.some(
 			(option) => option.deviceId === selectedValue,
 		);
-		const reason = microphoneOffReason(microphoneAccess);
 		const asks = canAskForMicrophone(microphoneAccess);
 
 		return (

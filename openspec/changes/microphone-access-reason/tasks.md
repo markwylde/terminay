@@ -5,12 +5,12 @@
 ## 2. Shared parts
 
 - [x] 2.1 `fields.tsx` and `styles.css`: `Choice.off` takes a reason, notes take one `action`, `aria-describedby` points at the words only, `aria-disabled` stays a boolean. Verify: new cases in `packages/design-system/test/fields.test.mjs` for a reason, a reason with an error, off with no reason, an action on `Choice` and `Field`, `retry`, and an error on a usable choice.
-- [ ] 2.2 Kitchen sink: a choice that is off with its fix. Verify: a case in `e2e/design-system.spec.ts`, tagged `@covers` both design-system requirements, checks colours, borders, that the choice does not open, the keyboard, a busy action, the 44px touch height and wrapping at 320px.
+- [x] 2.2 Kitchen sink: a choice that is off with its fix. Verify: a case in `e2e/design-system.spec.ts`, tagged `@covers` both design-system requirements, checks colours, borders, that the choice does not open, the keyboard, a busy action, the 44px touch height and wrapping at 320px.
 
 ## 3. The Microphone setting
 
 - [x] 3.1 `src/components/settings/microphoneAccess.ts` and its unit test, listed in `test:workspace-models` in `package.json`. Verify: the test covers every state and unnamed microphones.
-- [ ] 3.2 `SettingsWindow.tsx`: use the model, `off` and `action`; remove the loose `Actions` row; only the newest look sets state. Verify: 1.1 passes, and further cases pass for unnamed, blocked, missing, in use, allowed, Refresh while looking and with none left, a chosen microphone that is gone, and an unreachable page.
+- [x] 3.2 `SettingsWindow.tsx`: use the model, `off` and `action`; remove the loose `Actions` row; look once when Settings opens, whichever server is connected. Verify: 1.1 passes, and further cases pass for unnamed, blocked, missing, in use, allowed, Refresh while looking and with none left, a chosen microphone that is gone, access taken away, a saved microphone without access, and an unreachable page.
 
 ## 4. Check
 

@@ -26,7 +26,7 @@ async function holdMicrophones(page: Page) {
     devices.enumerateDevices = async () => {
       while (held.waiting) await new Promise((resolve) => setTimeout(resolve, 20))
       return held.labels.map(
-        (label) => ({ deviceId: label, groupId: label, kind: 'audioinput', label, toJSON: () => ({}) }) as MediaDeviceInfo,
+        (label) => ({ deviceId: label && `id-${label}`, groupId: label, kind: 'audioinput', label, toJSON: () => ({}) }) as MediaDeviceInfo,
       )
     }
   })
@@ -111,12 +111,19 @@ test('allowing microphone access from its reason turns the setting on', async ({
     await expect(allow).toBeVisible()
   }
 
+  await expect(allow).toBeEnabled()
+
   // Blocked, with a microphone the browser lists but will not name.
   await allow.click()
   await offWith('Microphone access is blocked here.')
   await shoot(settings, 'microphone-blocked-1280', testInfo)
-  await hold(settings, { answer: 'NotFoundError', labels: [] })
+  // A second press while it works does not ask again.
+  await hold(settings, { answer: 'NotFoundError', labels: [], waiting: true })
   await allow.click()
+  await expect(allow).toHaveAttribute('aria-busy', 'true')
+  await allow.press('Enter')
+  expect(await asked(settings)).toBe(2)
+  await hold(settings, { waiting: false })
   await offWith('No microphone was found.')
   await expect(field).not.toContainText('blocked')
   await hold(settings, { answer: 'NotReadableError' })
@@ -152,6 +159,16 @@ test('allowing microphone access from its reason turns the setting on', async ({
   await expect(microphone).toHaveAttribute('aria-invalid', 'true')
   await expect(microphone).not.toHaveAttribute('aria-disabled', 'true')
   await expect(refresh).toBeVisible()
+
+  // Access taken away: the browser lists microphones but names none.
+  await hold(settings, { labels: [''], waiting: true })
+  await refresh.click()
+  await microphone.click()
+  await expect(settings.getByRole('listbox')).toBeVisible()
+  await hold(settings, { waiting: false })
+  await expect(settings.getByRole('listbox')).toHaveCount(0)
+  await offWith('Microphone access has not been granted yet.')
+  await expect(microphone).toContainText('Saved microphone')
   expect(await asked(settings)).toBe(4)
 })
 

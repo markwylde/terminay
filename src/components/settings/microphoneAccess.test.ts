@@ -30,6 +30,11 @@ test('looking again without asking keeps what was known', () => {
 	assert.equal(accessAfterListing('missing', undefined, []), 'missing');
 });
 
+test('microphones that lost their names mean access was taken away', () => {
+	assert.equal(accessAfterListing('granted', undefined, ['']), 'not-granted');
+	assert.equal(accessAfterListing('granted', 'granted', ['']), 'granted');
+});
+
 // @covers dictation: The Microphone setting says why it is off and offers access
 test('every state without access has its own reason, and asks unless nobody can answer', () => {
 	const off = ['not-granted', 'blocked', 'missing', 'in-use', 'failed', 'unreachable'] as const;

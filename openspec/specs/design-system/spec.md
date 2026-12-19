@@ -744,6 +744,10 @@ A shared choice SHALL be able to be off for a stated reason. Its label and box S
 - **WHEN** a choice is off with no reason given
 - **THEN** it is dimmed, does not open and keeps its help
 
+#### Scenario: Turned off while open
+- **WHEN** a choice becomes off while its options are showing
+- **THEN** they close
+
 #### Scenario: A choice that can be used and has an error
 - **WHEN** a choice that is not off is given an error
 - **THEN** it keeps the error colour, the error border, the invalid state and the alert

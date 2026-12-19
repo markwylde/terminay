@@ -23,7 +23,8 @@ export function accessAfterFailure(error: unknown): MicrophoneAccess {
 /**
  * Access after listing the devices. A platform names its microphones only to a
  * client with access, so a name is proof of it. Without one, what the request
- * answered stands, or what was known when nothing was asked.
+ * answered stands. When nothing was asked, unnamed microphones mean access was
+ * taken away, and an empty list says nothing new.
  */
 export function accessAfterListing(
 	known: MicrophoneAccess,
@@ -31,7 +32,8 @@ export function accessAfterListing(
 	labels: readonly string[],
 ): MicrophoneAccess {
 	if (labels.some((label) => label.length > 0)) return 'granted';
-	return answered ?? known;
+	if (answered) return answered;
+	return known === 'granted' && labels.length > 0 ? 'not-granted' : known;
 }
 
 /** Why the Microphone setting is off and how to fix it, or undefined with access. */

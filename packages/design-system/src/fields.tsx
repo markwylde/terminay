@@ -204,6 +204,8 @@ export function Choice({
 	const button = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
 	const [join, setJoin] = useState<Join | null>(null);
+	// One turned off while it is open closes, and stays closed.
+	if (off && open) setOpen(false);
 	const current = options.find((option) => option.value === value);
 	const close = () => setOpen(false);
 	const searches = options.length >= SEARCH_FROM;

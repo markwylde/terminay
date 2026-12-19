@@ -40,3 +40,11 @@ The Microphone setting SHALL be off until this client has microphone access, and
 #### Scenario: The chosen microphone is gone
 - **WHEN** access is allowed and the saved microphone is no longer listed
 - **THEN** Microphone stays usable, says as an error that the selected microphone is no longer available, and offers **Refresh** beside it
+
+#### Scenario: Access taken away
+- **WHEN** access was allowed, the user takes it away in the browser and presses **Refresh**
+- **THEN** Microphone is off again with its reason, and **Allow access** sits with it
+
+#### Scenario: A saved microphone without access
+- **WHEN** a microphone is saved and this client has no access
+- **THEN** the dimmed box says Saved microphone, not System default
