@@ -7,7 +7,7 @@ In the automation editor, **At** shows `09:00 AM` while **Next runs** right belo
 - **At** is written and typed on the 24-hour clock (`09:00`, `15:45`), the same on every device whatever its language or clock setting.
 - **At** also takes a time without its leading zero or colon (`9:05`, `905`, `1545`), so it can be typed on a phone's number pad. It is tidied to `HH:MM` on leaving the field.
 - Text that is not a time is refused on the field itself, when it is left and when the automation is saved. It never saves the last good time silently.
-- While **At** holds text that is not a time, **Next runs** is not shown: it would promise runs at a time the person has just changed.
+- While **At** holds text that is not a time, **Next runs** is blank: it would promise runs at a time the person has just changed.
 - The editor's Save starts on the page's ruler at every width, with Cancel after it.
 
 ## Capabilities

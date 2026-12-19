@@ -223,15 +223,32 @@ test.describe('Automations section', () => {
 		await expect(at).toHaveValue('09:05');
 		await expect(refusal).toHaveCount(0);
 
-		// Left as it is, it is refused there, and editing elsewhere keeps the
-		// reason. No run is promised at a time that was typed over.
+		// Enter refuses it on the field. No run is promised at a time that was
+		// typed over.
 		await at.fill('25:00');
 		await expect(refusal).toHaveCount(0);
+		await expect(nextRuns.first()).toBeHidden();
+		await at.press('Enter');
+		await expect(refusal).toBeVisible();
+		await expect(at).toBeFocused();
+
+		// Correcting it takes the reason away, and leaving it wrong brings it
+		// back. The click that leaves it still presses what it landed on.
+		await at.fill('2500');
+		await expect(refusal).toHaveCount(0);
+		await field(mainWindow, 'action').click();
+		await expect(mainWindow.getByRole('listbox')).toBeVisible();
+		await expect(refusal).toBeVisible();
+		await mainWindow.keyboard.press('Escape');
+		await expect(mainWindow.getByRole('listbox')).toHaveCount(0);
+
+		// Editing elsewhere keeps the reason.
+		await at.fill('25:00');
 		await field(mainWindow, 'name').fill('Evening report');
 		await expect(refusal).toBeVisible();
 		await expect(at).toHaveAttribute('aria-invalid', 'true');
 		await expect(at).toHaveValue('25:00');
-		await expect(nextRuns).toHaveCount(0);
+		await expect(nextRuns.first()).toBeHidden();
 		await testInfo.attach('refused-time', {
 			body: await mainWindow.screenshot(),
 			contentType: 'image/png',
@@ -249,7 +266,17 @@ test.describe('Automations section', () => {
 		await chooseTrigger(mainWindow, 'schedule');
 		await expect(refusal).toBeVisible();
 
-		// A schedule set another way has a time of its own.
+		// Another preset sets the schedule, so its time is shown. A day does not:
+		// the time is still asked for.
+		await pickOption(field(mainWindow, 'preset'), 'weekly');
+		await expect(refusal).toHaveCount(0);
+		await expect(nextRuns.first()).toBeVisible();
+		await at.fill('25:00');
+		await pickOption(editor(mainWindow).getByRole('combobox', { name: 'Day', exact: true }), '3');
+		await expect(at).toHaveValue('25:00');
+		await expect(refusal).toBeVisible();
+
+		// So does the cron expression.
 		await cron.fill('30 7 * * *');
 		await expect(at).toHaveValue('07:30');
 		await expect(refusal).toHaveCount(0);

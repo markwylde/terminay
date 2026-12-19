@@ -201,7 +201,7 @@ export function AutomationEditor({
 	const [wrong, setWrong] = useState<
 		Readonly<{ field: DraftField; message: string }>
 	>();
-	/** The time was left as typed, so what is wrong with it is said. */
+	/** The time was left, or Save refused it, so what is wrong with it is said. */
 	const [timeLeft, setTimeLeft] = useState(false);
 	const { macros, profiles } = useServerCatalogues(applicationClient);
 	const root = useRef<HTMLElement>(null);
@@ -261,12 +261,15 @@ export function AutomationEditor({
 		});
 	};
 	// Not an `update`: leaving the field edits nothing, so a reason another
-	// field was just given stays on it.
+	// field was just given stays on it. A tap leaves the field before it presses
+	// what it landed on, so the reason waits for the tap: its line moves the page.
 	const leaveTime = () => {
-		setTimeLeft(true);
-		setForm((current) =>
-			timeIsRefused(current) ? current : { ...current, timeText: undefined },
-		);
+		window.setTimeout(() => {
+			setTimeLeft(true);
+			setForm((current) =>
+				timeIsRefused(current) ? current : { ...current, timeText: undefined },
+			);
+		});
 	};
 
 	// The button always answers (rule 34): what the form cannot send is said on
@@ -277,6 +280,7 @@ export function AutomationEditor({
 		if (!result.ok) {
 			setError(undefined);
 			setWrong({ field: result.field, message: result.error });
+			if (result.field === 'time') setTimeLeft(true);
 			window.requestAnimationFrame(() =>
 				root.current
 					?.querySelector<HTMLElement>(
@@ -299,10 +303,7 @@ export function AutomationEditor({
 	};
 	const errorFor = (field: DraftField) =>
 		wrong?.field === field ? wrong.message : undefined;
-	const timeError =
-		timeIsRefused(form) && (timeLeft || wrong?.field === 'time')
-			? TIME_REFUSAL
-			: undefined;
+	const timeRefused = timeIsRefused(form);
 
 	return (
 		<section
@@ -449,13 +450,13 @@ export function AutomationEditor({
 										onChange={setTime}
 										onBlur={leaveTime}
 										data={{ 'data-terminay-automation-field': 'time' }}
-										{...(timeError === undefined ? {} : { error: timeError })}
+										{...(timeRefused && timeLeft ? { error: TIME_REFUSAL } : {})}
 									/>
 								) : null}
 								<div
 									className="automation-editor__schedule"
 									data-terminay-automation-schedule-preview={
-										preview?.ok === true ? 'valid' : 'invalid'
+										preview?.ok === true && !timeRefused ? 'valid' : 'invalid'
 									}
 								>
 									<Field
@@ -471,7 +472,7 @@ export function AutomationEditor({
 													help: 'Five fields: minute, hour, day of month, month, day of week.',
 												})}
 									/>
-									{preview?.ok === true && timeError === undefined ? (
+									{preview?.ok === true ? (
 										<CardPart
 											label="Next runs"
 											className="automation-editor__preview"
