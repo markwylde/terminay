@@ -9,6 +9,7 @@ import {
 } from './bundle.ts';
 import {
 	type ImportExportClients,
+	itemDisplayName,
 	PORTABLE_SETTINGS_CATEGORIES,
 	readColumn,
 	reviewWarnings,
@@ -18,6 +19,8 @@ import {
 } from './kinds.ts';
 import {
 	buildMatrix,
+	type CellState,
+	cellText,
 	defaultSourceId,
 	filterRows,
 	type MatrixColumn,
@@ -26,6 +29,7 @@ import {
 } from './matrix.ts';
 import { fingerprint, itemKey, nextFreeName, type PortableItem } from './model.ts';
 import { applyPlan, buildPlan, type Decision, planIsDecided } from './plan.ts';
+import { terminalSettingsCategories } from '../terminalSettings.ts';
 
 // ---------------------------------------------------------------------------
 // A fake server holding every kind, with revision guards like the real one.
@@ -719,4 +723,106 @@ test('built-in shell profiles: System default, case folding, duplicates, custom 
 	const text = encodeBundle(automations, 'Local', new Date(0));
 	assert.equal(JSON.parse(text).version, 1);
 	assert.throws(() => decodeBundle(text), /names "Fish", which is not in the bundle/);
+});
+
+/** Settings holding a value for every field of the named categories. */
+function settingsFor(categories: readonly string[], value: string) {
+	const settings: Record<string, unknown> = {};
+	for (const key of categories.flatMap((category) => settingsCategoryKeys(category))) {
+		const parts = key.split('.');
+		let node = settings;
+		for (const part of parts.slice(0, -1)) {
+			node[part] ??= {};
+			node = node[part] as Record<string, unknown>;
+		}
+		node[parts[parts.length - 1]] = `${value}:${key}`;
+	}
+	return settings;
+}
+
+// @covers server-import-export: Settings categories are shown by their sidebar names
+// @covers server-import-export: Filtering the matrix
+test('settings categories show the sidebar names, order and filter by them, and keep their ids (#1333)', async () => {
+	for (const id of PORTABLE_SETTINGS_CATEGORIES) {
+		const sidebar = terminalSettingsCategories.find((category) => category.id === id);
+		assert.ok(sidebar, `${id} is a sidebar category`);
+		assert.equal(itemDisplayName('settingsCategory', id), sidebar.label);
+	}
+	assert.equal(itemDisplayName('settingsCategory', 'unheard-of'), 'unheard-of');
+	assert.equal(itemDisplayName('macro', 'ai'), 'ai', 'only settings are renamed');
+
+	const categories = ['keyboard', 'scrolling', 'ai'];
+	const local = fakeServer({ macros: [macro('m1', 'ai')], settings: settingsFor(categories, 'L') });
+	const vms = fakeServer({ settings: settingsFor(categories, 'V') });
+	const cols = await columns({ local, vms });
+	const rows = buildMatrix(cols, 'local');
+	const settingsRows = rows.filter((row) => row.kind === 'settingsCategory');
+	assert.deepEqual(settingsRows.map((row) => row.label), ['AI', 'Scrolling', 'Shortcuts']);
+	assert.deepEqual(settingsRows.map((row) => row.key), ['settingsCategory:ai', 'settingsCategory:scrolling', 'settingsCategory:keyboard']);
+
+	const filtered = (text: string) =>
+		filterRows(rows, { kinds: new Set(), text, onlyDifferences: false }, 'local').map((row) => row.key);
+	assert.deepEqual(filtered('shortcuts'), ['settingsCategory:keyboard']);
+	assert.deepEqual(filtered('keyboard'), []);
+
+	const plan = buildPlan({
+		sourceId: 'local',
+		source: cols[0].snapshot!,
+		rows,
+		selectedKeys: new Set(settingsRows.map((row) => row.key)),
+		targets: [{ id: 'vms', snapshot: cols[1].snapshot! }],
+	});
+	const nodes = plan.targets[0].nodes;
+	assert.deepEqual(nodes.map((node) => node.label), ['AI', 'Scrolling', 'Shortcuts']);
+	const results = await applyPlan(plan, new Map(nodes.map((node) => [node.id, 'replace'])), new Map(), () => vms.clients);
+	assert.deepEqual(results.map((result) => [result.label, result.outcome]), [['AI', 'replaced'], ['Scrolling', 'replaced'], ['Shortcuts', 'replaced']]);
+
+	// A bundle names the category by its id and joins the same row.
+	const shortcuts = settingsRows.find((row) => row.label === 'Shortcuts')!;
+	const bundle = decodeBundle(encodeBundle([shortcuts.sourceItem!], 'Local', new Date(0)));
+	assert.deepEqual(bundle.items.map((item) => item.name), ['keyboard']);
+	const withFile = buildMatrix(
+		[cols[0], { id: 'file', label: 'setup.json', readOnly: true, ready: true, snapshot: bundleSnapshot(bundle) }],
+		'local',
+	);
+	assert.equal(cell(withFile, 'settingsCategory:keyboard', 'file'), 'same');
+});
+
+// @covers server-import-export: A cell with no copy to compare names where the item is
+// @covers server-import-export: Sync matrix of items across attached servers
+test('a cell with nothing to compare names its server or file (#1333)', async () => {
+	const local = fakeServer({ macros: [macro('m1', 'Both'), macro('b1', 'Build'), macro('b2', 'build')] });
+	const vms = fakeServer({ macros: [macro('x1', 'Both'), macro('x2', 'Build'), macro('x3', 'Only vms')] });
+	const snapshots = await columns({ local, vms });
+	const cols: MatrixColumn[] = [
+		{ ...snapshots[0], label: 'Local' },
+		snapshots[1],
+		{ id: 'file', label: 'setup.json', readOnly: true, ready: true, snapshot: snapshots[1].snapshot! },
+	];
+	const words = (sourceId: string, key: string) => {
+		const row = buildMatrix(cols, sourceId).find((candidate) => candidate.key === key)!;
+		return cols.map((column) => cellText(row.cells[column.id].state, column).words);
+	};
+	assert.deepEqual(words('local', 'macro:both'), ['On Local', 'same', 'same']);
+	assert.deepEqual(words('local', 'macro:only vms'), ['missing', 'On vms', 'In setup.json']);
+	assert.deepEqual(words('local', 'macro:build'), ['duplicate name', 'On vms', 'In setup.json']);
+	assert.deepEqual(words('file', 'macro:both'), ['same', 'same', 'In setup.json']);
+
+	for (const column of cols)
+		assert.equal(cellText('present', column).glyph, cellText('same', column).glyph);
+
+	const compared: [CellState, string][] = [
+		['same', 'same'],
+		['differs', 'differs'],
+		['missing', 'missing'],
+		['duplicate', 'duplicate name'],
+		['unsupported', 'not supported'],
+		['denied', 'not permitted'],
+		['notReady', 'not ready'],
+	];
+	for (const [state, expected] of compared) {
+		const text = cellText(state, cols[0]);
+		assert.equal(text.words, expected);
+		assert.ok(text.glyph, `${state} has a glyph`);
+	}
 });

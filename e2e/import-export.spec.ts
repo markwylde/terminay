@@ -186,7 +186,7 @@ test('Import & export copies items between attached servers and through a bundle
 
 		const copyMe = row(ie, 'macro', 'IE Copy Me');
 		const clash = row(ie, 'macro', 'IE Clash');
-		await expect(cell(copyMe, 'Local')).toContainText('present');
+		await expect(cell(copyMe, 'Local')).toContainText('On Local');
 		await expect(cell(copyMe, serverHost)).toContainText('missing');
 
 		// Filters: text and kind chip.
@@ -308,4 +308,111 @@ test('Import & export copies items between attached servers and through a bundle
 	} finally {
 		await server.stop();
 	}
+});
+
+// @covers server-import-export: A cell with no copy to compare names where the item is
+// @covers server-import-export: Settings categories are shown by their sidebar names
+test('Settings rows use the sidebar names and cells name the server that holds the item', async ({
+	appHarness,
+	electronApp,
+	mainWindow,
+	tempDir,
+}) => {
+	test.setTimeout(180_000);
+	await mkdir(SCREENSHOTS, { recursive: true });
+	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+	const settings = await appHarness.openSettingsAt('Local', 'appearance');
+
+	// The names the sidebar draws, under Local and under this device.
+	const sidebarNames = async () => {
+		const entries = settings.locator('[data-settings-category]');
+		await expect(entries.first()).toBeVisible();
+		return (await entries.allInnerTexts()).map((text) => text.trim());
+	};
+	const names = new Set(await sidebarNames());
+	await settings.locator('[data-settings-place="device"]').click();
+	await expect(
+		settings.locator('[data-settings-category]', { hasText: 'Import & export' }),
+	).toBeVisible();
+	for (const name of await sidebarNames()) names.add(name);
+
+	await openCategory(settings, 'Import & export');
+	const rows = settings.locator('[data-testid^="import-export-row-settingsCategory-"]');
+	await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+	await settings.setViewportSize({ width: 1280, height: 873 });
+	await rows.last().scrollIntoViewIfNeeded();
+	await settings.screenshot({ path: path.join(SCREENSHOTS, '04-settings-names-1280.png') });
+	await settings.setViewportSize({ width: 390, height: 780 });
+	await rows.last().scrollIntoViewIfNeeded();
+	await settings.screenshot({ path: path.join(SCREENSHOTS, '05-settings-names-390.png') });
+	await settings.setViewportSize({ width: 1280, height: 873 });
+
+	const rowNames = await rows.locator('.import-export__name-text').allInnerTexts();
+	expect.soft(rowNames).toEqual(['AI', 'Appearance', 'Files', 'Interaction', 'Scrolling']);
+	for (const name of rowNames) expect.soft([...names]).toContain(name);
+
+	const cells = settings.locator('.import-export__matrix [data-column="Local"] .import-export__cell');
+	const words = await cells.allInnerTexts();
+	expect(words.length).toBeGreaterThan(0);
+	for (const word of words) {
+		expect.soft(word).not.toContain('present');
+		expect.soft(word).toContain('On Local');
+	}
+
+	// Export Appearance, and import it changed, from a file with a long name.
+	const appearance = row(settings, 'settingsCategory', 'appearance');
+	await appearance.getByRole('checkbox', { name: 'Select Appearance', exact: true }).check();
+	const exportPath = path.join(tempDir, 'settings.json');
+	await electronApp.evaluate(({ dialog }, filePath) => {
+		dialog.showSaveDialog = (async () => ({ canceled: false, filePath })) as typeof dialog.showSaveDialog;
+	}, exportPath);
+	await settings.getByRole('button', { name: 'Export selected…' }).click();
+	await expect(settings.getByRole('status').filter({ hasText: 'Exported.' })).toBeVisible();
+	const bundle = JSON.parse(await readFile(exportPath, 'utf8')) as {
+		items: { name: string; content: { values: Record<string, unknown> } }[];
+	};
+	expect(bundle.items.map((item) => item.name)).toEqual(['appearance']);
+	const values = bundle.items[0].content.values;
+	const flag = Object.keys(values).find((key) => typeof values[key] === 'boolean');
+	if (flag === undefined) throw new Error('Appearance has no on/off setting to change');
+	values[flag] = !values[flag];
+	const fileName = 'settings-from-the-old-workstation.json';
+	await writeFile(path.join(tempDir, fileName), JSON.stringify(bundle));
+	await settings.getByTestId('import-export-file-input').setInputFiles(path.join(tempDir, fileName));
+	await expect(cell(appearance, fileName)).toContainText('differs');
+
+	// As the source, the file's cell names the file, cut to fit its column.
+	await column(settings, fileName).getByRole('radio', { name: 'Source' }).check();
+	await expect(cell(appearance, fileName)).toContainText(`In ${fileName}`);
+	await expect(cell(appearance, fileName).locator('.import-export__cell')).toHaveAttribute('title', `In ${fileName}`);
+	await expect(cell(appearance, 'Local')).toContainText('differs');
+	// A screen reader hears each column's name once.
+	await expect(cell(appearance, fileName).locator('.tds-sr')).toHaveCount(0);
+	await expect(cell(appearance, 'Local').locator('.tds-sr')).toHaveText('Local: ');
+	const fit = await cell(appearance, fileName).evaluate((element) => {
+		const words = element.querySelector('.import-export__words') as HTMLElement;
+		const outer = element.getBoundingClientRect();
+		const inner = words.getBoundingClientRect();
+		return {
+			cut: words.scrollWidth > words.clientWidth,
+			inside: inner.left >= outer.left && inner.right <= outer.right,
+		};
+	});
+	expect(fit).toEqual({ cut: true, inside: true });
+	await settings.screenshot({ path: path.join(SCREENSHOTS, '06-file-source-1280.png') });
+
+	// Review and results name it as the sidebar does.
+	await appearance.getByRole('checkbox', { name: 'Select Appearance', exact: true }).check();
+	await column(settings, 'Local').getByRole('checkbox', { name: 'Target' }).check();
+	await settings.getByRole('button', { name: /^Review/ }).click();
+	const node = settings.getByTestId('import-export-node-settingsCategory-appearance');
+	await expect(node.getByText('Appearance', { exact: true })).toBeVisible();
+	await node.getByRole('combobox', { name: 'What happens to Appearance', exact: true }).click();
+	await settings.getByRole('option', { name: 'Replace', exact: true }).click();
+	await settings.getByRole('button', { name: 'Apply', exact: true }).click();
+	const result = settings.getByTestId('import-export-result-settingsCategory-appearance');
+	await expect(result.getByText('Appearance', { exact: true })).toBeVisible();
+	await expect(result).toContainText('Replaced');
+	await settings.getByRole('button', { name: 'Done', exact: true }).click();
+	await expect(cell(appearance, 'Local')).toContainText('same', { timeout: 30_000 });
 });

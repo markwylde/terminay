@@ -4,7 +4,7 @@
  * the source column's.
  */
 
-import type { ColumnSnapshot } from './kinds.ts';
+import { type ColumnSnapshot, itemDisplayName } from './kinds.ts';
 import {
 	fingerprint,
 	ITEM_KINDS,
@@ -44,23 +44,39 @@ export type MatrixCell = Readonly<{
 export type MatrixRow = Readonly<{
 	key: string;
 	kind: ItemKind;
+	/** Identifies the item; a settings category's is its category id. */
 	name: string;
+	/** The name to show. */
+	label: string;
 	cells: Readonly<Record<string, MatrixCell>>;
 	/** The single source item, when the row can be copied from the source. */
 	sourceItem?: ServerItem;
 }>;
 
-export const CELL_STATE_TEXT: Readonly<Record<CellState, { glyph: string; word: string }>> =
+export type CellText = Readonly<{ glyph: string; words: string }>;
+
+const COMPARED_STATE_TEXT: Readonly<Record<Exclude<CellState, 'present'>, CellText>> =
 	Object.freeze({
-		same: { glyph: '●', word: 'same' },
-		differs: { glyph: '◐', word: 'differs' },
-		missing: { glyph: '○', word: 'missing' },
-		present: { glyph: '●', word: 'present' },
-		duplicate: { glyph: '◆', word: 'duplicate name' },
-		unsupported: { glyph: '–', word: 'not supported' },
-		denied: { glyph: '⊘', word: 'not permitted' },
-		notReady: { glyph: '…', word: 'not ready' },
+		same: { glyph: '●', words: 'same' },
+		differs: { glyph: '◐', words: 'differs' },
+		missing: { glyph: '○', words: 'missing' },
+		duplicate: { glyph: '◆', words: 'duplicate name' },
+		unsupported: { glyph: '–', words: 'not supported' },
+		denied: { glyph: '⊘', words: 'not permitted' },
+		notReady: { glyph: '…', words: 'not ready' },
 	});
+
+/**
+ * What a cell says. One that holds an item with no source copy to compare it
+ * with says where the item is.
+ */
+export function cellText(
+	state: CellState,
+	column: Pick<MatrixColumn, 'label' | 'readOnly'>,
+): CellText {
+	if (state !== 'present') return COMPARED_STATE_TEXT[state];
+	return { glyph: '●', words: `${column.readOnly ? 'In' : 'On'} ${column.label}` };
+}
 
 /** A column's items of one kind, by key; undefined when it cannot serve them. */
 function itemsByKey(
@@ -107,10 +123,10 @@ export function buildMatrix(
 				if (!keys.has(key)) keys.set(key, items[0].portable.name.trim());
 			}
 		}
-		const sortedKeys = [...keys.keys()].sort((a, b) =>
-			keys.get(a)!.localeCompare(keys.get(b)!, 'en', { sensitivity: 'base' }),
-		);
-		for (const key of sortedKeys) {
+		const named = [...keys]
+			.map(([key, name]) => ({ key, name, label: itemDisplayName(kind, name) }))
+			.sort((a, b) => a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }));
+		for (const { key, name, label } of named) {
 			const source = sourceId === undefined ? undefined : perColumn.get(sourceId);
 			const sourceItems = source?.state === 'ok' ? (source.byKey.get(key) ?? []) : [];
 			const sourceItem = sourceItems.length === 1 ? sourceItems[0] : undefined;
@@ -133,7 +149,8 @@ export function buildMatrix(
 			rows.push({
 				key,
 				kind,
-				name: keys.get(key)!,
+				name,
+				label,
 				cells,
 				...(sourceItem && !sourceItem.dangling ? { sourceItem } : {}),
 			});
@@ -173,7 +190,7 @@ export function filterRows(
 	return rows.filter(
 		(row) =>
 			(filter.kinds.size === 0 || filter.kinds.has(row.kind)) &&
-			(needle === '' || row.name.toLocaleLowerCase('en-US').includes(needle)) &&
+			(needle === '' || row.label.toLocaleLowerCase('en-US').includes(needle)) &&
 			(!filter.onlyDifferences || !rowIsSameEverywhere(row, sourceId)),
 	);
 }
