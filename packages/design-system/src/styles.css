@@ -941,14 +941,17 @@ textarea.tds-input {
 	font-size: var(--tds-size-small);
 	overflow-wrap: anywhere;
 }
-.tds-msg {
+.tds-msg,
+.tds-help[data-action] {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 0 8px;
 	align-items: center;
+}
+.tds-msg {
 	color: var(--tds-error-text);
 }
-.tds-msg .tds-button {
+:is(.tds-msg, .tds-help) > .tds-button {
 	font-size: var(--tds-size-small);
 }
 .tds-choice {

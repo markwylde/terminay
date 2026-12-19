@@ -563,6 +563,8 @@ function SettingsCardDemo() {
 	const [bell, setBell] = useState(false);
 	const [find, setFind] = useState('');
 	const [key, setKey] = useState('Enter');
+	const [asking, setAsking] = useState(false);
+	const [language, setLanguage] = useState('en');
 	return (
 		<Page header={<PageHeader title="Settings card" />}>
 			<Section title="Terminal">
@@ -590,6 +592,25 @@ function SettingsCardDemo() {
 						onChange={setSize}
 						range={{ min: 8, max: 32, step: 1 }}
 						help="From 8 to 32 points."
+					/>
+				</Form>
+			</Section>
+			<Section title="Dictation">
+				<Form card label="Dictation">
+					<Choice
+						label="Microphone"
+						value=""
+						onChange={nothing}
+						options={[{ value: '', label: 'System default' }]}
+						off="Microphone access has not been granted yet. Allow access to choose a microphone."
+						action={{ label: 'Allow access', onClick: () => setAsking(true), busy: asking }}
+					/>
+					<Field
+						label="Language"
+						value={language}
+						onChange={setLanguage}
+						help="Leave it empty to detect the language."
+						action={{ label: 'Detect', onClick: () => setLanguage('') }}
 					/>
 				</Form>
 			</Section>

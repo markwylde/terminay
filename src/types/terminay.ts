@@ -178,13 +178,6 @@ export type ParakeetRuntimeStatus = {
 	state: ParakeetRuntimeState;
 };
 
-export type DictationMicrophonePermissionStatus =
-	| 'not-determined'
-	| 'granted'
-	| 'denied'
-	| 'restricted'
-	| 'unknown';
-
 export type {
 	TerminalActivityMessage,
 	SemanticActivity,
