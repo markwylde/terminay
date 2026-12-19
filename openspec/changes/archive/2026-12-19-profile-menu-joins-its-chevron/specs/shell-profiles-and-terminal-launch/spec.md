@@ -8,6 +8,7 @@ The chevron beside **New terminal tab** in a project's panel tab strip SHALL ope
 
 - **WHEN** the user presses the chevron in a window at least 600px wide
 - **THEN** a menu of profiles opens joined to the chevron, with no dialog or dimmed backdrop over the workspace
+- **AND** the menu follows the chevron if the chevron moves while the menu is open
 
 #### Scenario: Choosing a profile from the menu
 
@@ -33,7 +34,6 @@ The chevron beside **New terminal tab** in a project's panel tab strip SHALL ope
 
 - **WHEN** the user runs **New terminal with profile…** in a window 600px or wider whose tab strip is hidden by compact chrome, or in a project with no panel group
 - **THEN** the menu opens at the top of the workspace, joined to nothing
-- **AND** it follows the chevron if the chevron moves while the menu is open
 
 #### Scenario: Many profiles
 
