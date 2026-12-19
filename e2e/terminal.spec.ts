@@ -131,7 +131,15 @@ async function blurTerminalInput(page: Page): Promise<void> {
 	// A new terminal takes focus once it has attached, which on a busy runner
 	// can be after its panel is visible. Wait for that focus, then take it
 	// away, so a focus that lands late is not mistaken for one the test's own
-	// gesture caused.
+	// gesture caused. The panel takes focus on mount and again when its
+	// attachment finishes hydrating, which can be many frames later, so wait
+	// for hydration (the loading cover goes in the same turn as that focus)
+	// before taking focus away.
+	await expect(
+		page.locator(
+			'.project-workspace--active .terminal-panel:visible .terminal-panel-loading',
+		),
+	).toHaveCount(0);
 	await expectTerminalInputFocused(page);
 	// Attaching can request focus more than once, a frame apart. The blur only
 	// counts once it has held across the frames such a request runs in.
