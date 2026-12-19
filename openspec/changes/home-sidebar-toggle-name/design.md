@@ -21,7 +21,7 @@ The design system has `SidebarToggle` for this control. It takes `open`, `side` 
 
 2. **Home renders `SidebarToggle`; a project keeps its button.** The leading box renders one or the other. `open` is `isHomeSidebarVisible`, the same value the sidebar is drawn from, so the button cannot disagree with the sidebar whether it changed by click, shortcut, command or drawer dismissal.
 
-3. **The component keeps its own size.** `SidebarToggle` is 32px for a mouse (rule 37). The 40px bar leaves 30px inside its usual 5px padding, so Home's toggle box uses 4px instead and takes the 2px from its trailing padding, which leaves the Home control where it was. The icon is 14px, like the house beside it. For touch the component asks for 44px, which the 40px bar cannot give in height: the toggle gets the 44px width and the height the bar has, no less than before. Colour, pressed look, hover and focus ring stay the design system's, so hover and corner radius differ by a shade from the project's own toggles in the same place.
+3. **The component keeps its own size.** `SidebarToggle` is 32px for a mouse (rule 37). The 40px bar leaves 30px inside its usual 5px padding, so Home's toggle box uses 4px instead and takes the 2px from its trailing padding, which leaves the Home control where it was. The icon is 14px, like the house beside it. For touch the component asks for 44px, which the 40px bar cannot give in height: the toggle gets the 44px width and the 32px the box leaves, where the old button had 30px. The box is already outside the window's drag region. Colour, pressed look, hover and focus ring stay the design system's, so hover and corner radius differ by a shade from the project's own toggles in the same place.
 
 4. **The toggle box carries `tds-dark` on Home.** The project bar has no light theme, so without it a light system setting would draw the pressed icon near-black on the near-black bar. The class goes on the box, as `HomeView` does, rather than through the `Dark` component: the toggle opens nothing that needs the scheme context, and no wrapper comes between the bar and its children.
 
@@ -30,4 +30,4 @@ No security or architectural boundary is crossed: this is renderer-only presenta
 ## Risks / Trade-offs
 
 - [Tests that find Home's toggle by its old name stop finding it] → every use of the label in `e2e/` and `scripts/` is checked, and those that run on Home use the new name.
-- [The bar's `App.css` and the component's CSS both style the button] → the bar's rules set size and drag region only, and an E2E asserts that the colour differs between states and, under a light system setting, that the pressed icon is still light.
+- [The bar's `App.css` and the component's CSS both style the button] → the bar's rules set size only, and an E2E asserts that the colour differs between states and, under a light system setting, that the pressed icon is still light.

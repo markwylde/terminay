@@ -189,6 +189,7 @@ test.describe('Home sidebar', () => {
 	test('the toggle is named for the Home sidebar and is pressed while it shows', async ({
 		mainWindow,
 	}) => {
+		await mainWindow.emulateMedia({ colorScheme: 'dark' });
 		await homeControl(mainWindow).click();
 		await expect(homeSidebar(mainWindow)).toBeVisible();
 
@@ -211,6 +212,7 @@ test.describe('Home sidebar', () => {
 		await expect.soft(toggle).toHaveAccessibleName('Toggle Home sidebar');
 		await expect.soft(toggle).toHaveAttribute('aria-pressed', 'false');
 		await expect.poll(colour).not.toBe(shownColour);
+		const hiddenColour = await colour();
 
 		// The command changes the same state, so the button follows it.
 		await sendAppCommand(mainWindow, 'toggle-file-explorer-sidebar');
@@ -219,10 +221,16 @@ test.describe('Home sidebar', () => {
 		await expect.poll(colour).toBe(shownColour);
 
 		// The bar is dark in either system setting, so the icon stays light.
+		const channels = shownColour.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+		expect(channels).toHaveLength(3);
+		expect(Math.min(...channels)).toBeGreaterThan(200);
 		await mainWindow.emulateMedia({ colorScheme: 'light' });
 		await expect.poll(colour).toBe(shownColour);
-		const channels = (await colour()).match(/\d+/g)?.map(Number) ?? [];
-		expect(Math.min(...channels.slice(0, 3))).toBeGreaterThan(200);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(colour).toBe(hiddenColour);
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
 		// In a project the same place answers for its Folders tree.
 		await mainWindow.locator('.project-tab').first().click();
@@ -529,13 +537,17 @@ test.describe('Home sidebar', () => {
 			await resize(mainWindow, electronApp, wide);
 			await homeControl(mainWindow).click();
 			await expect(homeSidebar(mainWindow)).toBeVisible();
+			await mainWindow.mouse.move(640, 400);
 			await shot('home-sidebar-shown-1280');
 
 			// A phone draws neither Home's sidebar nor a toggle for it.
 			await resize(mainWindow, electronApp, phone);
 			await expect(compact).toHaveCount(1);
 			await expect(homeSidebar(mainWindow)).toHaveCount(0);
-			await expect(leadingToggle(mainWindow)).toHaveCount(0);
+			await expect(homeToggle(mainWindow)).toHaveCount(0);
+			await expect(
+				mainWindow.locator('[data-compact-sidebar-toggle="true"]'),
+			).toHaveCount(0);
 			await shot('home-sidebar-shown-390');
 
 			await resize(mainWindow, electronApp, wide);
