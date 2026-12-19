@@ -76,6 +76,10 @@ type PendingRequest = Readonly<{ cancel: () => void }>
 type DocumentState = {
   revision: number
   isOpen: boolean
+  /** Opens not yet matched by a close. An editor that re-attaches can open a
+   * document again before its stale attachment closes it; only the last close
+   * closes it on the server. */
+  holders: number
   pending: Map<LanguageRequestKind, PendingRequest>
   /** The newest text not yet sent, while a change is in flight. */
   queuedChange?: { readonly text: string; readonly revision: number }
@@ -110,7 +114,7 @@ export function createLanguageGateway(options: Readonly<{
     const key = documentKey(projectId, path)
     const existing = documents.get(key)
     if (existing !== undefined) return existing
-    const created: DocumentState = { isOpen: false, pending: new Map(), revision: 0 }
+    const created: DocumentState = { holders: 0, isOpen: false, pending: new Map(), revision: 0 }
     documents.set(key, created)
     return created
   }
@@ -230,6 +234,10 @@ export function createLanguageGateway(options: Readonly<{
       const key = documentKey(projectId, path)
       const state = documents.get(key)
       if (state === undefined) return
+      if (state.holders > 1) {
+        state.holders -= 1
+        return
+      }
       documents.delete(key)
       cancelPending(state)
       if (!state.isOpen) return
@@ -277,6 +285,7 @@ export function createLanguageGateway(options: Readonly<{
       try {
         await client.openDocument({ languageId, path, projectId, revision: state.revision, text })
         state.isOpen = true
+        state.holders += 1
         return true
       } catch {
         state.isOpen = false
