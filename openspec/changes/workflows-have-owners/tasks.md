@@ -22,6 +22,6 @@
 
 ## 4. Finish
 
-- [ ] 4.1 Run the affected tests, typecheck, lint, `check:ui`, spec coverage and `openspec validate`; verified by their exit codes
+- [x] 4.1 Run the affected tests, typecheck, lint, `check:ui`, spec coverage and `openspec validate`; verified by their exit codes
 - [ ] 4.2 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
 - [ ] 4.3 Tell the Terminay bot's `implement-task` skill to keep a workflow per issue once the running server has the tools; verified by reading the skill back and by the next issue's chat
