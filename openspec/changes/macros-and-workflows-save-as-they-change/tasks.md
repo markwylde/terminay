@@ -10,7 +10,7 @@
 
 - [x] 3.1 `useMacroEditor` uses the store, finds problems per macro before normalisation, saves scripts and choices on leaving, and shows a reset default. Verified by unit tests of its adapter and the macros E2E suite.
 - [x] 3.2 `useWorkflowEditor` uses the store; prompts save on leaving or closing; new steps take the server's ids by row key, also after a move during the save; the editor stays enabled. Verified by unit tests of the id merge and the workflows E2E suite.
-- [ ] 3.3 Both views use the header's one status, show why an item is not saved, and offer Try again only for a refused save. Save, Discard, `SettingsDiscardButton`, the narrow-window hide rule and "Discard" wording are removed. Verified by the reproduction test passing.
+- [x] 3.3 Both views use the header's one status, show why an item is not saved, and offer Try again only for a refused save. Save, Discard, `SettingsDiscardButton`, the narrow-window hide rule and "Discard" wording are removed. Verified by the reproduction test passing.
 - [x] 3.4 Deleting a macro or workflow, and removing a step with a prompt, asks first. Verified by E2E.
 
 ## 4. Leaving and closing
@@ -23,4 +23,4 @@
 - [x] 5.1 Update the tests that press Save or Discard: `e2e/macros`, `workflows`, `workflow-dag`, `settings-collections`, `settings-places`, `import-export` and `app` specs, `scripts/workflow-ui.test.mjs` and `scripts/task14-settings-client-path.test.mjs`. Verified by those suites.
 - [x] 5.2 Sync the main specs and tag the tests. Verified by `node scripts/spec-coverage.mjs`.
 - [x] 5.3 Update the `unified-settings-window` and `settings-server-rail` deltas to this contract. Verified by `openspec validate --all`.
-- [ ] 5.4 Capture both editors, on the list and open, saved and not saved, in dark and light, at 1280 and 390 wide. Verified by the images in the pull request.
+- [x] 5.4 Capture both editors, on the list and open, saved and not saved, in dark and light, at 1280 and 390 wide. Verified by the images in the pull request.
