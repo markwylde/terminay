@@ -22,7 +22,7 @@ await build({
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
 });
-const { ExtensionManager, extensionListStatus, harnessSwitchKey, isHarnessEnabled } = require(
+const { ExtensionManager, ExtensionPreview, extensionListStatus, installCompletion, harnessSwitchKey, isHarnessEnabled } = require(
 	outfile,
 );
 test.after(async () => {
@@ -261,4 +261,47 @@ test('an extension other extensions depend on lists them and cannot be uninstall
 	assert.doesNotMatch(free, /Used by/u);
 	assert.ok(uninstallButton(free), 'Uninstall is offered');
 	assert.doesNotMatch(uninstallButton(free), /aria-disabled="true"/u);
+});
+
+// @covers extension-platform: Extensions wording names the server in a sentence
+test('the install page names a server without a name of its own as "this server"', () => {
+	const unnamed = render({ serverName: 'This server', selectedId: '__install__' });
+	assert.match(unnamed, /They run on this server and can access files and networks/u);
+	assert.match(unnamed, /Upload a \.tgz package \(maximum 12 MiB\) to this server\./u);
+	assert.doesNotMatch(unnamed, /This server/u);
+	// A name is written as it is.
+	const named = render({ serverName: 'Build Box', selectedId: '__install__' });
+	assert.match(named, /They run on Build Box and can access/u);
+	assert.match(named, /\(maximum 12 MiB\) to Build Box\./u);
+});
+
+// @covers extension-platform: Extensions wording names the server in a sentence
+test('a package review names the server in its sentence and on its button', () => {
+	const preview = {
+		previewDigest: 'digest',
+		packageName: 'example',
+		version: '2.0.0',
+		source: 'npm',
+		integrity: 'sha512-example',
+		audit: { critical: 0, high: 0, moderate: 0, low: 0 },
+	};
+	const review = (serverName, update) =>
+		renderToStaticMarkup(
+			React.createElement(ExtensionPreview, {
+				preview,
+				serverName,
+				update,
+				busy: false,
+				onCancel: () => {},
+				onConfirm: async () => {},
+			}),
+		);
+	const install = review('This server', false);
+	assert.match(install, /before running it on this server\./u);
+	assert.match(install, /Install on this server</u);
+	assert.match(review('This server', true), /Update on this server</u);
+	assert.match(review('Build Box', true), /Update on Build Box</u);
+	assert.equal(installCompletion(preview, false, 'This server'), 'example@2.0.0 was installed on this server.');
+	assert.equal(installCompletion(preview, true, 'This server'), 'example@2.0.0 was updated on this server.');
+	assert.equal(installCompletion(preview, true, 'Build Box'), 'example@2.0.0 was updated on Build Box.');
 });
