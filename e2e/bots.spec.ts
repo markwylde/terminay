@@ -190,9 +190,13 @@ async function pick(
 			{ cause },
 		);
 	}
+	// Chosen from the keyboard for the same reason: when the page settles under
+	// an open list, the list moves with its box, and a press that starts on one
+	// option and ends on another chooses neither.
 	await list
 		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
-		.click();
+		.press('Enter');
+	await expect(list).toBeHidden();
 }
 
 const readyNotice = (page: Page): Locator =>
