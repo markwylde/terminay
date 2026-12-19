@@ -138,6 +138,7 @@ const render = (props = {}) =>
 				rows,
 				loading: false,
 				onOpen: () => {},
+				onOpenSettings: () => {},
 				now: NOW,
 				initialView: view(),
 				...props,
@@ -256,6 +257,7 @@ test('3.1 loading, empty, and no-match states', () => {
 	const empty = render({ rows: [] });
 	assert.match(empty, /data-workflows-home-state="empty"/);
 	assert.match(empty, /Launch one from a terminal’s Command bar/);
+	assert.equal(count(empty, 'Open Settings › Workflows</button>'), 1);
 	const none = render({ initialView: view({ text: 'zzz' }) });
 	assert.match(none, /data-workflows-home-state="no-match"/);
 	assert.match(none, /data-workflows-home-count="true">3</);

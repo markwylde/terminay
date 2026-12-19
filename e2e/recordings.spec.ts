@@ -261,9 +261,11 @@ const timelineItems = (page: Page) =>
 /** The timeline, once it lists at least one recording. */
 async function expectListedRecording(page: Page): Promise<void> {
   await expect(async () => {
-    await recordingsTab(page).getByRole('button', { name: 'Refresh recordings' }).click()
+    // An empty timeline has no Refresh; it reads the server again on its own.
+    const refresh = recordingsTab(page).getByRole('button', { name: 'Refresh recordings' })
+    if (await refresh.isVisible()) await refresh.click({ timeout: 1_000 })
     await expect(timelineItems(page).first()).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
+  }).toPass({ timeout: 45_000 })
 }
 
 test.describe('recordings in Home', () => {
@@ -529,7 +531,9 @@ test.describe('a timeline longer than one page', () => {
     await searchBox.fill('no-such-recording')
     await expect(timeline.getByText('No recordings match.')).toBeVisible()
     await searchBox.fill('')
+    await expect(searchBox).toBeFocused()
     await expect(timelineItems(mainWindow)).toHaveCount(200)
+    await expect(searchBox).toBeFocused()
     await expect(timeline.getByText(/^No recordings yet/u)).toHaveCount(0)
     await expect(count).toHaveText('246 recordings')
 

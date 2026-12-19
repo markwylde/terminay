@@ -73,6 +73,7 @@ export function SharedRecordingsLibraryPane({
   onQueryChange,
   onRefresh,
   onDelete,
+  onOpenSettings,
   paging,
   inPage,
   updatedLabel,
@@ -94,6 +95,8 @@ export function SharedRecordingsLibraryPane({
   onRefresh: () => void
   /** Offered on each row of the `page` layout. */
   onDelete?: (recordingId: string) => void
+  /** Open Settings at Recording: the empty `page` layout's one action. */
+  onOpenSettings?: () => void
   /** The server's total and Load more; without it, what is given is all there is. */
   paging?: RecordingsPaging
   /** Drawn inside the `page` layout's page, wide or on a phone: the Undo toast's host. */
@@ -114,6 +117,16 @@ export function SharedRecordingsLibraryPane({
   // The phone page's tab lives here, so crossing the breakpoint keeps it.
   const [compactTab, setCompactTab] = useState<RecordingsCompactTab>('all')
   const detailFor = (recording: TerminalRecordingListItem) => recordingDetail(recording, durationFor)
+  const searching = query.trim() !== ''
+  // Every recording the server last said it holds, whatever the search; none
+  // until it has answered.
+  const everything =
+    paging === undefined ? recordings.length : (paging.allTotal ?? (searching ? 0 : paging.total))
+  // Search, count, updated time and Refresh wait for something to act on. A
+  // search with no match, or just cleared, has no rows but keeps its field.
+  const hasRecordings = recordings.length > 0 || searching || everything > 0
+  // The server said there are none: a re-read does not take that back.
+  const knownEmpty = !hasRecordings && paging?.allTotal === 0
   if (layout === 'page' && compact) {
     return (
       <section className="recordings-page cpage-host" data-shared-route-body="recordings-library">
@@ -127,6 +140,9 @@ export function SharedRecordingsLibraryPane({
           onQueryChange={onQueryChange}
           onRefresh={onRefresh}
           {...(onDelete === undefined ? {} : { onDelete })}
+          {...(onOpenSettings === undefined ? {} : { onOpenSettings })}
+          hasRecordings={hasRecordings}
+          knownEmpty={knownEmpty}
           {...(paging === undefined ? {} : { paging })}
           onSelect={onSelect}
           {...(updatedLabel === undefined ? {} : { updatedLabel })}
@@ -158,7 +174,6 @@ export function SharedRecordingsLibraryPane({
   }
 
   const shown = groupedRecordings.reduce((total, [, items]) => total + items.length, 0)
-  const searching = query.trim() !== ''
   const refresh = (
     <Button icon={RefreshCw} busy={isLoading} aria-label="Refresh recordings" onClick={onRefresh}>
       Refresh
@@ -189,7 +204,7 @@ export function SharedRecordingsLibraryPane({
   // Loading, nothing recorded, or nothing found: said where the rows would be.
   const state =
     recordings.length === 0 ? (
-      isLoading ? (
+      isLoading && !(layout === 'page' && knownEmpty && error === undefined) ? (
         <Placeholder rows={4} two mark={layout === 'page'} waitingFor="Loading recordings" />
       ) : error !== undefined ? null : searching && paging !== undefined ? (
         // The server searched every recording, and none matched.
@@ -198,7 +213,18 @@ export function SharedRecordingsLibraryPane({
           action={{ label: 'Clear search', kind: 'outlined', onPress: () => onQueryChange('') }}
         />
       ) : error === undefined ? (
-        <EmptyState text={NO_RECORDINGS} />
+        <EmptyState
+          text={NO_RECORDINGS}
+          {...(onOpenSettings === undefined
+            ? {}
+            : {
+                action: {
+                  label: 'Open Settings › Recording',
+                  kind: 'outlined' as const,
+                  onPress: onOpenSettings,
+                },
+              })}
+        />
       ) : null // The banner says the read failed; "none yet" would be untrue.
     ) : shown === 0 ? (
       <EmptyState
@@ -208,7 +234,6 @@ export function SharedRecordingsLibraryPane({
     ) : null
 
   if (layout === 'page') {
-    const everything = paging === undefined ? recordings.length : searching ? (paging.allTotal ?? paging.total) : paging.total
     const found = paging === undefined ? shown : paging.total
     const count = everything === 1 ? '1 recording' : `${everything} recordings`
     return (
@@ -218,7 +243,7 @@ export function SharedRecordingsLibraryPane({
           header={
             <PageHeader
               title="Recordings"
-              actions={
+              actions={hasRecordings ? (
                 <>
                   <span className="recordings-page__meta">
                     <span className="recordings-page__count" data-terminay-recordings-count>
@@ -228,18 +253,20 @@ export function SharedRecordingsLibraryPane({
                   </span>
                   {refresh}
                 </>
-              }
+              ) : undefined}
             />
           }
         >
           {problem}
-          <div className="recordings-page__find">
-            <Form card label="Find recordings">
-              {search}
-              {serverChoice}
-              {state}
-            </Form>
-          </div>
+          {hasRecordings || serverChoice !== null || state !== null ? (
+            <div className="recordings-page__find">
+              <Form card label={hasRecordings ? 'Find recordings' : 'Recordings'}>
+                {hasRecordings ? search : null}
+                {serverChoice}
+                {state}
+              </Form>
+            </div>
+          ) : null}
           {groupedRecordings.map(([date, items]) => (
             <Section key={date} title={formatGroupDate(date)}>
               <Form card label={formatGroupDate(date)}>

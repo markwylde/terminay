@@ -11531,6 +11531,8 @@ function App({
 				selectHome();
 				openInHome({ kind: 'recording', serverId: currentServerId, recordingId });
 			},
+			onOpenSettings: (categoryId) =>
+				void auxiliaryRouteController.openSettings(categoryId),
 			quickActions: {
 				onNewProject: () => void createServerProject(),
 				onNewBot: () => {
@@ -11602,6 +11604,9 @@ function App({
 					loading={workflowsLoading}
 					onOpen={(row) => activateDashboardRow(row.serverId, row.panel)}
 					onOpenPullRequest={(url) => void openExternalUrl(url)}
+					onOpenSettings={() =>
+						void auxiliaryRouteController.openSettings('workflows')
+					}
 				/>
 			) : section === 'home' ? (
 				<HomeOverview
@@ -11624,6 +11629,7 @@ function App({
 			activateDashboardAgent,
 			activateDashboardRow,
 			automationClock,
+			auxiliaryRouteController,
 			dashboardSources,
 			forgeClient,
 			forgeEnvironment,
@@ -12982,6 +12988,9 @@ function App({
 						isSidebarVisible={!isCompactChrome && isHomeSidebarVisible}
 						onDismissSidebar={() => setHomeSidebarVisibility(false)}
 						onOpenCommandBar={() => setIsViewCommandBarOpen(true)}
+						onOpenSettings={(categoryId) =>
+							void auxiliaryRouteController.openSettings(categoryId)
+						}
 						onSectionChosenInDrawer={() => setIsHomeSidebarVisible(false)}
 						onActiveTabChange={setHomeFrontTab}
 						onSidebarWidthCommit={setHomeSidebarWidth}

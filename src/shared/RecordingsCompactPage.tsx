@@ -78,6 +78,9 @@ export function RecordingsCompactPage({
 	onQueryChange,
 	onRefresh,
 	onDelete,
+	onOpenSettings,
+	hasRecordings,
+	knownEmpty,
 	paging,
 	onSelect,
 	updatedLabel,
@@ -99,6 +102,12 @@ export function RecordingsCompactPage({
 	onQueryChange: (query: string) => void;
 	onRefresh: () => void;
 	onDelete?: (recordingId: string) => void;
+	/** Open Settings at Recording: the empty page's one action. */
+	onOpenSettings?: () => void;
+	/** Something to search and refresh: a recording, or a search typed. */
+	hasRecordings: boolean;
+	/** The server has said it holds none. */
+	knownEmpty: boolean;
 	/** The server's total and Load more. */
 	paging?: RecordingsPaging;
 	onSelect: (recordingId: string) => void;
@@ -135,7 +144,11 @@ export function RecordingsCompactPage({
 	const term = query.trim();
 
 	let body: ReactNode;
-	if (isLoading && recordings.length === 0) {
+	if (
+		isLoading &&
+		recordings.length === 0 &&
+		!(knownEmpty && banner === undefined)
+	) {
 		body = <CompactEmpty title="Loading recordings…" />;
 	} else if (recordings.length === 0 && banner !== undefined) {
 		// The banner says the read failed; "none yet" would be untrue.
@@ -153,7 +166,17 @@ export function RecordingsCompactPage({
 		);
 	} else if (recordings.length === 0) {
 		body = (
-			<CompactEmpty title="No recordings yet">
+			<CompactEmpty
+				title="No recordings yet"
+				{...(onOpenSettings === undefined
+					? {}
+					: {
+							action: {
+								label: 'Open Settings › Recording',
+								onActivate: onOpenSettings,
+							},
+						})}
+			>
 				Start recording from a terminal tab’s menu, or record every new terminal
 				from Settings › Recording.
 			</CompactEmpty>
@@ -263,45 +286,55 @@ export function RecordingsCompactPage({
 			{...(recordings.length === 0
 				? {}
 				: { summary: String(paging?.total ?? recordings.length) })}
-			search={{
-				value: query,
-				onChange: onQueryChange,
-				placeholder: 'Search recordings',
-				label: 'Search recordings',
-			}}
+			{...(hasRecordings
+				? {
+						search: {
+							value: query,
+							onChange: onQueryChange,
+							placeholder: 'Search recordings',
+							label: 'Search recordings',
+						},
+					}
+				: {})}
 			{...(banner === undefined ? {} : { banner })}
 			tabs={tabs}
 			selectedTab={tab}
 			onSelectTab={onTab}
-			sheet={{
-				title: 'Recordings',
-				canReset: false,
-				onReset: () => {},
-				content: (
-					<>
-						{server === undefined ? null : (
-							<div data-terminay-recordings-server-selector="true">
-								<SheetSelect
-									label="Server"
-									value={server.value}
-									options={server.options}
-									onChange={server.onChange}
-								/>
-							</div>
-						)}
-						<SheetRow label={updatedLabel ?? 'Not loaded yet'}>
-							<Button
-								icon={RefreshCw}
-								busy={isLoading}
-								onClick={onRefresh}
-								data-terminay-recordings-refresh="true"
-							>
-								Refresh
-							</Button>
-						</SheetRow>
-					</>
-				),
-			}}
+			{...(hasRecordings || server !== undefined
+				? {
+						sheet: {
+							title: 'Recordings',
+							canReset: false,
+							onReset: () => {},
+							content: (
+								<>
+									{server === undefined ? null : (
+										<div data-terminay-recordings-server-selector="true">
+											<SheetSelect
+												label="Server"
+												value={server.value}
+												options={server.options}
+												onChange={server.onChange}
+											/>
+										</div>
+									)}
+									{hasRecordings ? (
+										<SheetRow label={updatedLabel ?? 'Not loaded yet'}>
+											<Button
+												icon={RefreshCw}
+												busy={isLoading}
+												onClick={onRefresh}
+												data-terminay-recordings-refresh="true"
+											>
+												Refresh
+											</Button>
+										</SheetRow>
+									) : null}
+								</>
+							),
+						},
+					}
+				: {})}
 		>
 			{body}
 			{/* Whatever the tab shows, older recordings may still be on the server. */}
