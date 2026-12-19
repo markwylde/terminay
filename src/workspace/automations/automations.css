@@ -135,10 +135,10 @@
 	overflow: auto;
 }
 
-/* Save stays in reach however long the form is. */
+/* Save stays in reach however long the form is. Actions sets the sides. */
 .automation-editor__foot {
 	flex: none;
-	padding: 4px var(--tds-g, 16px) calc(4px + env(safe-area-inset-bottom, 0px));
+	padding: 4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
 	border-top: 1px solid var(--tds-line);
 	background: var(--tds-page);
 }

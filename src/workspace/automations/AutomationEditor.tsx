@@ -44,14 +44,19 @@ import {
 	combinationProblem,
 	cronForPresetKind,
 	type DraftField,
+	formatTimeOfDay,
+	formContent,
 	formToDraft,
 	formTrigger,
+	parseTimeOfDay,
 	presetForCron,
 	previewSchedule,
 	refusalMessage,
 	SCHEDULE_PRESET_KINDS,
 	SCHEDULE_PRESET_LABELS,
 	type SchedulePresetKind,
+	TIME_REFUSAL,
+	timeIsRefused,
 } from './automationsModel';
 
 const WEEKDAYS = [
@@ -79,12 +84,9 @@ export type AutomationEditorProps = Readonly<{
 	onChange?: (form: AutomationForm, dirty: boolean) => void;
 }>;
 
-function pad(value: number): string {
-	return String(value).padStart(2, '0');
-}
-
 /** The form's own refusals, each on the field it names. */
 const FIELD_ATTRIBUTE: Readonly<Record<DraftField, string>> = {
+	time: 'time',
 	maxDuration: 'max-duration',
 	cooldown: 'cooldown',
 	keepHistory: 'keep-history',
@@ -199,6 +201,8 @@ export function AutomationEditor({
 	const [wrong, setWrong] = useState<
 		Readonly<{ field: DraftField; message: string }>
 	>();
+	/** The time was left as typed, so what is wrong with it is said. */
+	const [timeLeft, setTimeLeft] = useState(false);
 	const { macros, profiles } = useServerCatalogues(applicationClient);
 	const root = useRef<HTMLElement>(null);
 	const update = (patch: Partial<AutomationForm>) => {
@@ -214,7 +218,7 @@ export function AutomationEditor({
 	useEffect(() => {
 		onChangeRef.current?.(
 			form,
-			JSON.stringify(form) !== JSON.stringify(initialRef.current),
+			formContent(form) !== formContent(initialRef.current),
 		);
 	}, [form]);
 
@@ -241,22 +245,28 @@ export function AutomationEditor({
 			// Nothing to derive; the raw expression field is the schedule.
 			return;
 		}
-		update({ cron: cronForPresetKind(kind, preset) });
+		update({ cron: cronForPresetKind(kind, preset), timeText: undefined });
 	};
 	const setPreset = (next: CronPreset) => {
 		update({ cron: cronForPresetKind(next.kind, next) });
 	};
-	const setTime = (value: string) => {
-		const [hour, minute] = value.split(':').map(Number);
-		if (
-			hour === undefined ||
-			minute === undefined ||
-			Number.isNaN(hour) ||
-			Number.isNaN(minute) ||
-			!('hour' in preset)
-		)
-			return;
-		setPreset({ ...preset, hour, minute });
+	const setTime = (timeText: string) => {
+		const time = parseTimeOfDay(timeText);
+		setTimeLeft(false);
+		update({
+			timeText,
+			...(time === undefined || !('hour' in preset)
+				? {}
+				: { cron: cronForPresetKind(preset.kind, { ...preset, ...time }) }),
+		});
+	};
+	// Not an `update`: leaving the field edits nothing, so a reason another
+	// field was just given stays on it.
+	const leaveTime = () => {
+		setTimeLeft(true);
+		setForm((current) =>
+			timeIsRefused(current) ? current : { ...current, timeText: undefined },
+		);
 	};
 
 	// The button always answers (rule 34): what the form cannot send is said on
@@ -289,6 +299,10 @@ export function AutomationEditor({
 	};
 	const errorFor = (field: DraftField) =>
 		wrong?.field === field ? wrong.message : undefined;
+	const timeError =
+		timeIsRefused(form) && (timeLeft || wrong?.field === 'time')
+			? TIME_REFUSAL
+			: undefined;
 
 	return (
 		<section
@@ -425,9 +439,17 @@ export function AutomationEditor({
 								{'hour' in preset ? (
 									<Field
 										label="At"
-										type="time"
-										value={`${pad(preset.hour)}:${pad(preset.minute)}`}
+										// Text, not a native time input: that one is drawn on the
+										// device's own clock, and beside these times it may say AM.
+										inputMode="numeric"
+										autoComplete="off"
+										spellCheck={false}
+										placeholder="09:00"
+										value={form.timeText ?? formatTimeOfDay(preset)}
 										onChange={setTime}
+										onBlur={leaveTime}
+										data={{ 'data-terminay-automation-field': 'time' }}
+										{...(timeError === undefined ? {} : { error: timeError })}
 									/>
 								) : null}
 								<div
@@ -441,7 +463,7 @@ export function AutomationEditor({
 										mono
 										value={form.cron}
 										spellCheck={false}
-										onChange={(cron) => update({ cron })}
+										onChange={(cron) => update({ cron, timeText: undefined })}
 										data={{ 'data-terminay-automation-field': 'cron' }}
 										{...(preview !== null && !preview.ok
 											? { error: preview.error }
@@ -449,7 +471,7 @@ export function AutomationEditor({
 													help: 'Five fields: minute, hour, day of month, month, day of week.',
 												})}
 									/>
-									{preview?.ok === true ? (
+									{preview?.ok === true && timeError === undefined ? (
 										<CardPart
 											label="Next runs"
 											className="automation-editor__preview"
