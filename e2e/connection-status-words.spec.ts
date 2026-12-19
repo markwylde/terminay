@@ -113,7 +113,8 @@ test('a fresh local workspace says its connection state in words', async ({
 	await mainWindow.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
 
-	// The status bar's normal not-exposed state is neutral, with a word.
+	// The status bar's normal not-exposed state is a neutral dot alone; its
+	// tooltip and accessible name say it in words.
 	const item = remoteItem(mainWindow);
 	await expect(item).toBeVisible();
 	const dotColour = await item
@@ -121,7 +122,9 @@ test('a fresh local workspace says its connection state in words', async ({
 		.evaluate((dot) => getComputedStyle(dot).backgroundColor);
 	expect.soft(isRed(dotColour), `dot colour ${dotColour}`).toBe(false);
 	await expect.soft(item).toHaveClass(/workspace-status-bar__remote--not-exposed/u);
-	await expect.soft(item).toContainText('Not exposed', { timeout: 2000 });
+	await expect.soft(item).toHaveAttribute('title', 'Remote access, not exposed');
+	await expect.soft(item).toHaveAccessibleName('Remote access, not exposed');
+	await expect.soft(item).toHaveText('');
 });
 
 async function toggleStatusBar(page: Page): Promise<void> {
@@ -155,11 +158,12 @@ test('screenshots of the connection button, menu and status bar', async ({
 	await expect(connectionMenu(mainWindow)).toBeHidden();
 
 	// A phone shows no header connection button; its status bar, once shown,
-	// carries the remote access item with the same words.
+	// carries the same remote access dot and tooltip.
 	await resize(mainWindow, electronApp, 390, 780);
 	await expect(mainWindow.locator('[data-compact-chrome="true"]')).toBeVisible();
 	await toggleStatusBar(mainWindow);
 	await expect(remoteItem(mainWindow)).toBeVisible();
-	await expect(remoteItem(mainWindow)).toContainText('Not exposed');
+	await expect(remoteItem(mainWindow)).toHaveAttribute('title', 'Remote access, not exposed');
+	await expect(remoteItem(mainWindow)).toHaveText('');
 	await shot('connection-390');
 });

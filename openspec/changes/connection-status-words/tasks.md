@@ -1,6 +1,6 @@
 ## 1. Reproduce
 
-- [x] 1.1 Add `e2e/connection-status-words.spec.ts`: on a fresh local workspace at 1280px, the button name does not say Offline while the menu says Connected and says not exposed; a badge, if shown, is explained by a titled warning in the menu whose title is in the button name; no capability id in the menu; the status bar remote item is not red and says **Not exposed**; screenshots at 1280 and 390 (the workspace has one dark appearance, rule 2). Verify: `npm run test:e2e -- e2e/connection-status-words.spec.ts` fails on unchanged code for the reasons in #1329, output recorded.
+- [x] 1.1 Add `e2e/connection-status-words.spec.ts`: on a fresh local workspace at 1280px, the button name does not say Offline while the menu says Connected and says not exposed; a badge, if shown, is explained by a titled warning in the menu whose title is in the button name; no capability id in the menu; the status bar remote item is not red, shows no label, and its tooltip and accessible name say **Remote access, not exposed**; screenshots at 1280 and 390 (the workspace has one dark appearance, rule 2). Verify: `npm run test:e2e -- e2e/connection-status-words.spec.ts` fails on unchanged code for the reasons in #1329, output recorded.
 
 ## 2. Header button and menu
 
@@ -10,7 +10,7 @@
 
 ## 3. Status bar
 
-- [x] 3.1 `workspaceStatusBarModel.ts`: `not-exposed` tone with label **Not exposed**; **No devices** with no connections on every server; tests updated. Verify: bounded `node --test --experimental-strip-types src/workspace/workspaceStatusBarModel.test.ts` passes.
+- [x] 3.1 `workspaceStatusBarModel.ts`: `not-exposed` tone with no visible label on the Desktop Local server; the words are in the tooltip and accessible name, and shown in the popup; tests updated. Verify: bounded `node --test --experimental-strip-types src/workspace/workspaceStatusBarModel.test.ts` passes.
 - [x] 3.2 `App.css`: outlined `currentColor` dot for `not-exposed`, no red; menu warning styles on `--tds-*` tokens. Verify: `npm run check:ui` passes after `npm run check:ui -- --update` records the lower raw-colour count, and the E2E dot-colour assertion passes.
 
 ## 4. Verify

@@ -186,7 +186,7 @@ export type RemoteDeviceKind = 'phone' | 'tablet' | 'computer';
 
 export type RemoteIndicatorState = {
 	tone: RemoteIndicatorTone;
-	/** The state in words; the dot only repeats it (rule 7). */
+	/** Empty when the dot stands alone; the tooltip and name carry the words. */
 	label: string;
 	accessibleLabel: string;
 	devices: RemoteDeviceKind[];
@@ -206,8 +206,8 @@ function pluralDevices(count: number): string {
 }
 
 /** Not being exposed is the Desktop Local server's normal state, so it is a
- * neutral outlined dot with words, never the failure colour. Any other server
- * is reachable by definition, so it is grey or blue. */
+ * neutral outlined dot, never the failure colour. Any other server is
+ * reachable by definition, so it is grey or blue. */
 export function remoteIndicatorState(input: {
 	isDesktopLocal: boolean;
 	isExposed: boolean;
@@ -221,7 +221,7 @@ export function remoteIndicatorState(input: {
 	if (!exposed) {
 		return {
 			tone: 'not-exposed',
-			label: 'Not exposed',
+			label: '',
 			accessibleLabel: 'Remote access, not exposed',
 			devices: [],
 		};
@@ -229,7 +229,7 @@ export function remoteIndicatorState(input: {
 	if (count === 0) {
 		return {
 			tone: 'idle',
-			label: 'No devices',
+			label: input.isDesktopLocal ? '' : 'No devices',
 			accessibleLabel: 'Remote access, exposed, no devices connected',
 			devices: [],
 		};

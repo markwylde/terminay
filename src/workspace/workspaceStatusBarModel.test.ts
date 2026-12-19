@@ -122,19 +122,20 @@ test('device kinds from device names', () => {
 });
 
 // @covers workspace-status-bar: Remote access indicator
-test('Desktop Local not exposed is neutral, says so, and shows no devices', () => {
+test('Desktop Local not exposed is a neutral dot alone, named in words', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: false, connections: [] });
 	assert.equal(state.tone, 'not-exposed');
 	assert.deepEqual(state.devices, []);
-	assert.equal(state.label, 'Not exposed');
-	assert.match(state.accessibleLabel, /not exposed/u);
+	assert.equal(state.label, '');
+	assert.equal(state.accessibleLabel, 'Remote access, not exposed');
 });
 
 // @covers workspace-status-bar: Remote access indicator
-test('exposed with no connections is grey and says No devices', () => {
+test('Desktop Local exposed with no connections is a grey dot alone, named in words', () => {
 	const state = remoteIndicatorState({ isDesktopLocal: true, isExposed: true, connections: [] });
 	assert.equal(state.tone, 'idle');
-	assert.equal(state.label, 'No devices');
+	assert.equal(state.label, '');
+	assert.equal(state.accessibleLabel, 'Remote access, exposed, no devices connected');
 	assert.deepEqual(state.devices, []);
 });
 

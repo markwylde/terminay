@@ -11,7 +11,7 @@ On a fresh local workspace the header and status bar disagree with the connectio
 
 - The connection button's accessible name and tooltip name the server and say **exposed** while remote access runs and, for the Desktop Local server only, **not exposed** while it does not (matching the status bar), never **Offline**, plus the connection count and, when the warning badge shows, the warning's title.
 - A warning badge shows only while remote access is stopped and has a configuration issue, an error, or a failed exposure action; an error while running is shown in the menu instead. The menu then shows the same `!` mark beside a titled warning, **Remote access unavailable**, with the reason in words; the button's accessible name carries that title. The reason is no longer repeated as an untitled diagnostic below the exposure actions.
-- The status bar's remote access item is neutral for the normal not-exposed state: an outlined grey dot with the word **Not exposed**. Red is no longer used for it. With no connections the item says **No devices** on every server.
+- The status bar's remote access item is neutral for the normal not-exposed state: an outlined dot with no visible label, whose tooltip and accessible name say **Remote access, not exposed**. Red is no longer used for it.
 - A degraded or incompatible connection names what is missing in plain words (for example **Server desktop is unavailable**), never a capability id.
 
 ## Capabilities
@@ -23,7 +23,7 @@ On a fresh local workspace the header and status bar disagree with the connectio
 ### Modified Capabilities
 
 - `connections-and-client-hosts`: "Header server control presentation" (accessible name says exposed / not exposed, never Offline; a warning badge is named) and "Connection diagnostics in the menu" (the badge's warning is titled in the menu; degraded features are named in plain words).
-- `workspace-status-bar`: "Remote access indicator" (not exposed is a neutral outlined dot with **Not exposed**; no connections says **No devices** everywhere; no red state).
+- `workspace-status-bar`: "Remote access indicator" (not exposed is a neutral outlined dot explained by its tooltip and accessible name; no red state).
 
 ## Impact
 

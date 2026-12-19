@@ -202,10 +202,12 @@ export function WorkspaceStatusBar({
 								})}
 							</span>
 						) : null}
-						{/* The words carry the state; the dot only repeats it (rule 7). */}
-						<span className="workspace-status-bar__remote-label">
-							{remote.label}
-						</span>
+						{/* In the popup there is room to say it; in the bar the tooltip does. */}
+						{remote.label || inPopup ? (
+							<span className="workspace-status-bar__remote-label">
+								{remote.label || remote.accessibleLabel}
+							</span>
+						) : null}
 						<span className="workspace-status-bar__dot" aria-hidden="true" />
 					</button>
 				);
