@@ -316,7 +316,7 @@ test('all nine Linux dependency installs retain scripts and share only verified 
 });
 
 // @covers pull-request-ci: Transient registry failures do not fail dependency installation
-test('Linux installer pins npm only when needed, bounds each command, preserves lifecycle and propagates failure', async () => {
+test('Linux installer pins npm only when needed, bounds each command, preserves lifecycle, retries a lost network and propagates failure', async () => {
   const { mkdtemp, writeFile, chmod, readFile: readText, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
@@ -324,17 +324,19 @@ test('Linux installer pins npm only when needed, bounds each command, preserves 
   const root = await mkdtemp(join(tmpdir(), 'terminay-ci-installer-'));
   try {
     const mockNpm = join(root, 'npm');
-    await writeFile(mockNpm, `#!${process.execPath}\nimport {existsSync,readFileSync,writeFileSync,appendFileSync} from 'node:fs';\nconst args=process.argv.slice(2);const state=process.env.INSTALLER_TEST_STATE;if(args[0]==='--version'){console.log(existsSync(state)?readFileSync(state,'utf8'):process.env.INSTALLER_TEST_VERSION);process.exit(0);}appendFileSync(process.env.INSTALLER_TEST_LOG,JSON.stringify({args,cache:process.env.npm_config_cache,headers:process.env.npm_config_nodedir})+'\\n');if(args[0]==='install')writeFileSync(state,'12.2.1');if(args[0]==='ci'&&process.env.INSTALLER_TEST_FAIL==='1')process.exit(42);\n`);
+    await writeFile(mockNpm, `#!${process.execPath}\nimport {existsSync,readFileSync,writeFileSync,appendFileSync} from 'node:fs';\nconst args=process.argv.slice(2);const state=process.env.INSTALLER_TEST_STATE;if(args[0]==='--version'){console.log(existsSync(state)?readFileSync(state,'utf8'):process.env.INSTALLER_TEST_VERSION);process.exit(0);}appendFileSync(process.env.INSTALLER_TEST_LOG,JSON.stringify({args,cache:process.env.npm_config_cache,headers:process.env.npm_config_nodedir})+'\\n');if(args[0]==='install')writeFileSync(state,'12.2.1');if(args[0]==='ci'&&process.env.INSTALLER_TEST_FAIL==='1')process.exit(42);if(args[0]==='ci'&&process.env.INSTALLER_TEST_FAIL==='reset'&&!existsSync(state+'.reset')){writeFileSync(state+'.reset','');console.error('npm error code ECONNRESET\\nnpm error network aborted');process.exit(1);}\n`);
     const mockTimeout = join(root, 'timeout');
     await writeFile(mockTimeout, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';const args=process.argv.slice(2);appendFileSync(process.env.INSTALLER_TEST_BOUNDS,JSON.stringify(args.slice(0,3))+'\\n');const result=spawnSync(args[3],args.slice(4),{stdio:'inherit'});process.exit(result.status??1);\n`);
     await chmod(mockNpm, 0o755); await chmod(mockTimeout, 0o755);
-    for (const [name, version, fails] of [['pinned', '12.2.1', false], ['upgrade', '11.0.0', false], ['failure', '12.2.1', true]]) {
+    for (const [name, version, fails, resets] of [['pinned', '12.2.1', false], ['upgrade', '11.0.0', false], ['failure', '12.2.1', true], ['network reset', '12.2.1', false, true]]) {
       const log = join(root, `${name}.log`), bounds = join(root, `${name}.bounds`);
       const cache = join(root, 'cache with spaces');
-      const result = spawnSync('sh', [new URL('./install-ci-dependencies.sh', import.meta.url).pathname], { encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: `${root}:${process.env.PATH}`, npm_config_cache: cache, INSTALLER_TEST_LOG: log, INSTALLER_TEST_BOUNDS: bounds, INSTALLER_TEST_STATE: join(root, `${name}.state`), INSTALLER_TEST_VERSION: version, INSTALLER_TEST_FAIL: fails ? '1' : '0' } });
+      const result = spawnSync('sh', [new URL('./install-ci-dependencies.sh', import.meta.url).pathname], { encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: `${root}:${process.env.PATH}`, npm_config_cache: cache, INSTALLER_TEST_LOG: log, INSTALLER_TEST_BOUNDS: bounds, INSTALLER_TEST_STATE: join(root, `${name}.state`), INSTALLER_TEST_VERSION: version, INSTALLER_TEST_FAIL: fails ? '1' : resets ? 'reset' : '0', TERMINAY_INSTALL_RETRY_DELAY: '0' } });
       assert.equal(result.status, fails ? 42 : 0, result.stderr);
       const commands = (await readText(log, 'utf8')).trim().split('\n').map(JSON.parse);
       assert.equal(commands.filter(command => command.args[0] === 'install').length, version === '12.2.1' ? 0 : 1);
+      // Only a network failure is tried again; any other failure runs once.
+      assert.equal(commands.filter(command => command.args[0] === 'ci').length, resets ? 2 : 1);
       const install = commands.find(command => command.args[0] === 'ci');
       assert.equal(install.cache, cache);
       const { verifiedNodeHeaderPrefix } = await import('./node-build-header-prefix.mjs');
