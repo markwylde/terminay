@@ -61,6 +61,13 @@ export const EXTENSIONS_INSTALL_ID = '__install__';
 /** A server's label inside a sentence: the generic "This server" loses its capital, any other is kept. */
 export const serverInSentence = (label: string) => (label === 'This server' ? 'this server' : label);
 
+/** What is said once a reviewed package is in place. */
+export const installCompletion = (
+	preview: Pick<ExtensionInstallPreviewDto, 'packageName' | 'version'>,
+	update: boolean,
+	serverName: string,
+) => `${preview.packageName}@${preview.version} was ${update ? 'updated' : 'installed'} on ${serverInSentence(serverName)}.`;
+
 /** The least settled of an extension's session sources, when one is not live. */
 function unsettledSource(
 	extension: ExtensionSummaryDto,
@@ -223,7 +230,7 @@ export function ExtensionManager({
 				: onUpdate(previewUpdateId, preview.previewDigest));
 			setPreview(null);
 			setPreviewUpdateId(null);
-			setCompletion(`${preview.packageName}@${preview.version} was ${previewUpdateId === null ? 'installed' : 'updated'} on ${serverInSentence(serverName)}.`);
+			setCompletion(installCompletion(preview, previewUpdateId !== null, serverName));
 		} catch (error) {
 			setPreviewError(error instanceof Error ? error.message : String(error));
 		} finally {

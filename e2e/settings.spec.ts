@@ -135,6 +135,7 @@ test('Extensions has its own sidebar icon and says "this server" in its sentence
   for (const [scheme, width, height] of [['dark', 1280, 873], ['light', 1280, 873], ['light', 390, 780]] as const) {
     await settings.emulateMedia({ colorScheme: scheme })
     await settings.setViewportSize({ width, height })
+    await expect(settings.locator('.settings-shell')).toHaveAttribute('data-settings-layout', width < 600 ? 'narrow' : /^(?!narrow$)/u)
     const path = testInfo.outputPath(`install-${scheme}-${width}.png`)
     await settings.screenshot({ path })
     await testInfo.attach(`install-${scheme}-${width}`, { path, contentType: 'image/png' })
@@ -154,7 +155,7 @@ test('Extensions has its own sidebar icon and says "this server" in its sentence
   const icons = await settingsSidebar(settings).locator('[data-settings-category]').evaluateAll((categories) =>
     categories.map((category) => ({
       name: category.textContent ?? '',
-      drawing: category.closest('.tds-row')?.querySelector('svg')?.innerHTML ?? '',
+      drawing: category.closest('.tds-row')?.querySelector('.tds-slot svg')?.innerHTML ?? '',
     })),
   )
   expect(icons.map((icon) => icon.name)).toContain('Extensions')

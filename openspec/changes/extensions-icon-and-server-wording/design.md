@@ -19,7 +19,7 @@ Every server reports its extensions with `authorityLabel`, which is "This server
 
 ## Decisions
 
-1. **Lower-case the generic label where it is read, in the client.** A small function, `serverInSentence`, returns "this server" for exactly "This server" and any other label unchanged. `ExtensionManager` applies it once to the name it is given, since every use there is inside a sentence, and `ExtensionSettingsSection` applies it to its "Working on" message. *Alternatives:* sending "this server" from the server would need every server upgraded and would be wrong wherever the label stands alone; lower-casing the first letter of any label would damage names such as "Build Box". Both bundled servers report "This server" today; the label is free text in the protocol, so other values are kept.
+1. **Lower-case the generic label where it is read, in the client.** A small function, `serverInSentence`, returns "this server" for exactly "This server" and any other label unchanged. `ExtensionManager` and its package review apply it wherever they put the name in a sentence, and `ExtensionSettingsSection` applies it to its "Working on" message. *Alternatives:* sending "this server" from the server would need every server upgraded and would be wrong wherever the label stands alone; lower-casing the first letter of any label would damage names such as "Build Box". Both bundled servers report "This server" today; the label is free text in the protocol, so other values are kept.
 
 2. **A puzzle piece for Extensions.** It is the usual mark for extensions and no other category uses it. It is drawn in the same 24-unit box with the same stroke as the rest. *Alternative:* the `lucide-react` `Puzzle` component would be the only icon in the file drawn another way.
 

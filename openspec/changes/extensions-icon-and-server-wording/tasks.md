@@ -6,7 +6,7 @@
 ## 2. Fix
 
 - [x] 2.1 Give `extensions` a puzzle-piece icon in `src/components/settings/categoryIcons.tsx`. Verify: the icon test from 1.1 passes.
-- [x] 2.2 Add `serverInSentence` in `src/components/ExtensionManager.tsx` and use it for every sentence there. Verify: the wording test from 1.1 passes for "This server", for another label, and for the install and update reviews.
+- [x] 2.2 Add `serverInSentence` in `src/components/ExtensionManager.tsx` and use it for every sentence there. Verify: the wording test from 1.1 passes for "This server", for another label, for the install and update reviews, and for both completion messages.
 - [ ] 2.3 Use it for the "Working on" message in `src/components/ExtensionSettingsSection.tsx`. Verify: the install test in `e2e/settings.spec.ts` sees "Working on this server…" during an install, and never "This server".
 
 ## 3. Verify

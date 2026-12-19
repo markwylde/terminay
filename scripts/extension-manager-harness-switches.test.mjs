@@ -22,7 +22,7 @@ await build({
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
 });
-const { ExtensionManager, ExtensionPreview, extensionListStatus, harnessSwitchKey, isHarnessEnabled } = require(
+const { ExtensionManager, ExtensionPreview, extensionListStatus, installCompletion, harnessSwitchKey, isHarnessEnabled } = require(
 	outfile,
 );
 test.after(async () => {
@@ -301,4 +301,7 @@ test('a package review names the server in its sentence and on its button', () =
 	assert.match(install, /Install on this server</u);
 	assert.match(review('This server', true), /Update on this server</u);
 	assert.match(review('Build Box', true), /Update on Build Box</u);
+	assert.equal(installCompletion(preview, false, 'This server'), 'example@2.0.0 was installed on this server.');
+	assert.equal(installCompletion(preview, true, 'This server'), 'example@2.0.0 was updated on this server.');
+	assert.equal(installCompletion(preview, true, 'Build Box'), 'example@2.0.0 was updated on Build Box.');
 });
