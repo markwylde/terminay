@@ -1,5 +1,5 @@
 // Draws the proposed notification row from the real tokens and Lucide icons.
-// node openspec/changes/notification-categories/mockup/build.mjs
+// node openspec/changes/archive/2026-12-19-notification-categories/mockup/build.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
