@@ -55,7 +55,10 @@ test("standalone and embedded compositions create bounded server-owned real shel
     const dataRoot = await mkdtemp(join(tmpdir(), `terminay-task8-${runtimeMode}-`));
     const shellMarker = `TASK8_${runtimeMode.toUpperCase()}`;
     const shellInput = `input-${runtimeMode}`;
-    const shellScript = `printf '${shellMarker}_READY\\n'; read value; printf '${shellMarker}_ECHO:%s\\n' "$value"`;
+    // The shell waits for a second line before it exits. node-pty drops output
+    // still unread 200 ms after the child exits, so on a loaded runner an echo
+    // printed just before exit could be lost and the wait for it never end.
+    const shellScript = `printf '${shellMarker}_READY\\n'; read value; printf '${shellMarker}_ECHO:%s\\n' "$value"; read done`;
     const spawnRecords = [];
     const ptyFactory = createNodePtyFactory({
       spawn(file, args, options) {
@@ -153,8 +156,10 @@ test("standalone and embedded compositions create bounded server-owned real shel
       });
       subscriptions.push(resumed);
       await changed.until(
-        () => session.status === "exited" && outputText([...events, ...resumedEvents]).includes(`${shellMarker}_ECHO:${shellInput}`),
+        () => outputText([...events, ...resumedEvents]).includes(`${shellMarker}_ECHO:${shellInput}`),
       );
+      await terminal.input(session.identity, "\n", writeAuthorization);
+      await changed.until(() => session.status === "exited");
 
       assert.equal(session.exit.reason, "exit");
       assert.ok(resumedEvents.some((event) => event.type === "output" && event.replay));
