@@ -883,7 +883,11 @@ test('a field in a card is the same box as a choice on a light system, and keeps
 	await page.emulateMedia({ colorScheme: 'dark' });
 	for (const width of [390, 960]) {
 		await open(page, 'card', width);
-		expect((await boxes('card')).fields).toEqual([sunk]);
+		const dark = await boxes('card');
+		expect(dark.fields).toEqual([sunk]);
+		// Only the ground is the field's own; the line and corners are a choice's.
+		if (width === 960)
+			expect(dark.choices).toEqual([sunk.replace('rgb(26, 28, 32)', 'rgb(31, 34, 39)')]);
 	}
 });
 
