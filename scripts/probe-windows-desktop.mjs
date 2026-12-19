@@ -624,9 +624,9 @@ try {
 		await commandBar(window);
 		await window.keyboard.type('New terminal with profile');
 		await window.keyboard.press('Enter');
-		const chooser = window.locator('.shell-profile-chooser');
+		const chooser = window.getByRole('menu', { name: 'New terminal with profile' });
 		await chooser.waitFor({ state: 'visible' });
-		await chooser.getByRole('button', { name: /Command Prompt/u }).first().click();
+		await chooser.getByRole('menuitem', { name: /Command Prompt/u }).first().click();
 		await window.locator('.terminal-tab-content').nth(1).waitFor({ state: 'visible' });
 		await type(window, 'echo probe-cmd-%OS%');
 		await output(window, 'probe-cmd-Windows_NT');
@@ -690,9 +690,9 @@ try {
 		await commandBar(window);
 		await window.keyboard.type('New terminal with profile');
 		await window.keyboard.press('Enter');
-		const chooser = window.locator('.shell-profile-chooser');
+		const chooser = window.getByRole('menu', { name: 'New terminal with profile' });
 		await chooser.waitFor({ state: 'visible' });
-		await chooser.getByRole('button', { name: /PowerShell/u }).first().click();
+		await chooser.getByRole('menuitem', { name: /PowerShell/u }).first().click();
 		await window.locator('.terminal-tab-content').nth(before).waitFor({ state: 'visible' });
 		await type(session.window, 'Write-Output "after-$(6*7)"');
 		await output(session.window, 'after-42');

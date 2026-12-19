@@ -60,6 +60,7 @@ import {
 	ListDetail,
 	Log,
 	LostStrip,
+	Menu,
 	MenuButton,
 	Popup,
 	type MenuItem,
@@ -435,6 +436,33 @@ function PopupDemo() {
 	);
 }
 
+const shells: MenuItem[] = [
+	{ id: 'system', label: 'System default', group: 'System default', onSelect: nothing },
+	{ id: 'bash', label: 'Bash', detail: "Your account's shell", group: 'Discovered on this server', onSelect: nothing },
+	...['dash', 'Zsh', 'fish', 'tcsh', 'ksh'].map((label) => ({
+		id: label,
+		label,
+		detail: 'Found in /etc/shells',
+		group: 'Discovered on this server',
+		onSelect: nothing,
+	})),
+	{ id: 'work', label: 'Work', mark: '🛠', group: 'Custom profiles', onSelect: nothing },
+];
+
+/** A menu given its button rather than drawing one, long enough to search (rules 27 and 29). */
+function PlainButtonMenuDemo() {
+	const [open, setOpen] = useState(false);
+	const button = useRef<HTMLButtonElement>(null);
+	return (
+		<>
+			<Button ref={button} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+				New terminal with profile
+			</Button>
+			<Menu open={open} onClose={() => setOpen(false)} anchor={button} label="New terminal with profile" items={shells} />
+		</>
+	);
+}
+
 function MenusDemo() {
 	const row = useContextMenu();
 	const [view, setView] = useState('chat');
@@ -448,6 +476,7 @@ function MenusDemo() {
 				<MenuButton label="Actions" items={menuItems} />
 				<MenuButton label="View" items={viewItems(view, setView)} />
 				<PopupDemo />
+				<PlainButtonMenuDemo />
 			</Actions>
 			<div {...row.handlers}>
 				<Row title="Right-click or hold me" detail="The same menu, at the pointer" onPress={nothing} selected={row.at !== null} />
@@ -1333,7 +1362,7 @@ export const entries: Entry[] = [
 	},
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
-	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'ContextMenu', 'Popup'], Demo: MenusDemo },
+	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'Menu', 'ContextMenu', 'Popup'], Demo: MenusDemo },
 	{ id: 'confirm', title: 'Confirm', group: 'Controls', components: ['Confirm', 'ConfirmProvider', 'DesignRoot', 'DialogActions'], Demo: DialogsDemo },
 	{ id: 'dark', title: 'Dark surface', group: 'Pages', components: ['Dark'], Demo: DarkDemo },
 	{ id: 'launch', title: 'Launch page', group: 'Pages', components: ['Launch', 'Shortcut'], Demo: LaunchDemo },

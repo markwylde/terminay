@@ -323,10 +323,13 @@ import {
 	DialogActions,
 	Field,
 	Form,
+	Menu,
+	type MenuItem,
 	Popup,
 	SwitchRow,
 	Text,
 } from '@terminay/design-system';
+import { shellProfileSourceLabel } from './components/shellProfileSource';
 import { ApplicationMenuButton } from './workspace/ApplicationMenuButton';
 import {
 	CompactChromeRow,
@@ -1774,6 +1777,9 @@ const NO_MACRO_RUNS: readonly never[] = Object.freeze([]);
  * does not render it (ADR-0059). What it reads of the projection it
  * subscribes to itself, by project.
  */
+/** The profile menu's width: room for a profile's name and where it was found. */
+const PROFILE_MENU_WIDTH = 260;
+
 const ProjectWorkspace = memo(forwardRef<
 	ProjectWorkspaceHandle,
 	ProjectWorkspaceProps
@@ -3784,95 +3790,131 @@ const ProjectWorkspace = memo(forwardRef<
 						),
 			[terminalPanelClientContext?.applicationClient],
 		);
-		const [profileChooserEntries, setProfileChooserEntries] = useState<
-			readonly ShellProfileCatalogueEntry[] | null
-		>(null);
-		const [profileChooserQuery, setProfileChooserQuery] = useState('');
-		const profileChooserRef = useRef<HTMLDivElement>(null);
-		const profileChooserSearchRef = useRef<HTMLInputElement>(null);
-		const profileChooserReturnFocusRef = useRef<HTMLElement | null>(null);
-		const openProfileChooser = useCallback(async () => {
-			if (!shellProfilesClient) {
-				setErrorText('Shell profiles are unavailable on this server.');
-				return;
-			}
-			profileChooserReturnFocusRef.current =
-				document.activeElement instanceof HTMLElement
-					? document.activeElement
-					: null;
-			setIsMacroLauncherOpen(false);
-			setMacroQuery('');
-			try {
-				const catalogue = await shellProfilesClient.catalogue();
-				setProfileChooserEntries(
-					catalogue.entries.filter((entry) => entry.availability.available),
-				);
-				setProfileChooserQuery('');
-				setErrorText(null);
-			} catch (error) {
-				setErrorText(
-					`Unable to load shell profiles: ${error instanceof Error ? error.message : String(error)}`,
-				);
-			}
-		}, [setIsMacroLauncherOpen, setMacroQuery, shellProfilesClient]);
-		const filteredProfileChooserEntries = useMemo(() => {
-			const normalized = profileChooserQuery.trim().toLocaleLowerCase();
-			return (profileChooserEntries ?? []).filter(
-				(entry) =>
-					!normalized ||
-					`${entry.name} ${entry.source}`
-						.toLocaleLowerCase()
-						.includes(normalized),
-			);
-		}, [profileChooserEntries, profileChooserQuery]);
-		useEffect(() => {
-			if (profileChooserEntries === null) return;
-			// Focus search once it has rendered, unless the person has already
-			// moved within the chooser: a late frame must not take focus back.
-			const focusFrame = window.requestAnimationFrame(() => {
-				if (profileChooserRef.current?.contains(document.activeElement)) return;
-				profileChooserSearchRef.current?.focus();
+		// The profile menu grows out of a group's chevron (rule 27), or opens at
+		// the top of the workspace when the project has no group to hold one.
+		const [profileMenu, setProfileMenu] = useState<{
+			entries: readonly ShellProfileCatalogueEntry[];
+			groupId?: string;
+			at: { x: number; y: number } | null;
+		} | null>(null);
+		const profileMenuAnchorRef = useRef<HTMLElement | null>(null);
+		const profileMenuOpenRef = useRef(false);
+		profileMenuOpenRef.current = profileMenu !== null;
+		// Each open asks for the catalogue anew; only the latest answer is shown.
+		const profileMenuRequestRef = useRef(0);
+		// Opened by no element of the workspace (the Command Bar), focus has
+		// nothing to go back to, so the active terminal takes it.
+		const profileMenuFromCommandBarRef = useRef(false);
+		const closeProfileMenu = useCallback(() => {
+			profileMenuRequestRef.current += 1;
+			setProfileMenu(null);
+			const toTerminal = profileMenuFromCommandBarRef.current;
+			// A menu in a popped-out window leaves focus to that window.
+			const owner = profileMenuAnchorRef.current?.ownerDocument ?? document;
+			if (owner !== document) return;
+			window.requestAnimationFrame(() => {
+				const now = document.activeElement;
+				if (toTerminal || !now || now === document.body) focusActiveTerminal();
 			});
-			const onKeyDown = (event: KeyboardEvent) => {
-				if (event.key === 'Escape') {
-					event.preventDefault();
-					setProfileChooserEntries(null);
+		}, [focusActiveTerminal]);
+		const openProfileChooser = useCallback(
+			async (from?: Element | null) => {
+				if (!shellProfilesClient) {
+					setErrorText('Shell profiles are unavailable on this server.');
 					return;
 				}
-				if (event.key !== 'Tab') return;
-				const focusable = [
-					...(profileChooserRef.current?.querySelectorAll<HTMLElement>(
-						'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
-					) ?? []),
-				].filter((element) => element.offsetParent !== null);
-				if (focusable.length === 0) return;
-				const first = focusable[0]!;
-				const last = focusable[focusable.length - 1]!;
-				if (event.shiftKey && document.activeElement === first) {
-					event.preventDefault();
-					last.focus();
-				} else if (!event.shiftKey && document.activeElement === last) {
-					event.preventDefault();
-					first.focus();
+				const api = dockviewApiRef.current;
+				const group =
+					(from
+						? api?.groups.find((candidate) => candidate.element.contains(from))
+						: undefined) ??
+					api?.activeGroup ??
+					undefined;
+				// Looked up in the group itself: other projects' workspaces stay
+				// mounted, each with chevrons of its own.
+				const chevron =
+					group?.element.querySelector<HTMLElement>(
+						'.terminay-add-profile-tab-button',
+					) ?? null;
+				if (
+					profileMenuOpenRef.current &&
+					chevron !== null &&
+					profileMenuAnchorRef.current === chevron
+				) {
+					// A second press on the chevron closes its menu.
+					closeProfileMenu();
+					return;
 				}
-			};
-			window.addEventListener('keydown', onKeyDown);
-			return () => {
-				window.cancelAnimationFrame(focusFrame);
-				window.removeEventListener('keydown', onKeyDown);
-				const target = profileChooserReturnFocusRef.current;
-				profileChooserReturnFocusRef.current = null;
-				window.requestAnimationFrame(() =>
-					target?.isConnected &&
-					target.offsetParent !== null &&
-					target.closest(
-						'[aria-hidden="true"], [inert], .macro-launcher-overlay',
-					) === null
-						? target.focus()
-						: focusActiveTerminal(),
-				);
-			};
-		}, [focusActiveTerminal, profileChooserEntries]);
+				const request = ++profileMenuRequestRef.current;
+				setIsMacroLauncherOpen(false);
+				setMacroQuery('');
+				try {
+					const catalogue = await shellProfilesClient.catalogue();
+					if (request !== profileMenuRequestRef.current) return;
+					// A chevron hidden with its tab strip (the compact chrome) has no
+					// box to grow out of.
+					profileMenuAnchorRef.current =
+						chevron?.isConnected && chevron.getClientRects().length > 0 ? chevron : null;
+					profileMenuFromCommandBarRef.current = !from;
+					const box = workspaceRef.current?.getBoundingClientRect();
+					setProfileMenu({
+						entries: catalogue.entries.filter(
+							(entry) => entry.availability.available,
+						),
+						...(group ? { groupId: group.id } : {}),
+						at:
+							profileMenuAnchorRef.current || !box
+								? null
+								: {
+										x: box.left + Math.max(0, box.width / 2 - PROFILE_MENU_WIDTH / 2),
+										y: box.top,
+									},
+					});
+					setErrorText(null);
+				} catch (error) {
+					if (request !== profileMenuRequestRef.current) return;
+					setErrorText(
+						`Unable to load shell profiles: ${error instanceof Error ? error.message : String(error)}`,
+					);
+				}
+			},
+			[closeProfileMenu, setIsMacroLauncherOpen, setMacroQuery, shellProfilesClient],
+		);
+		const profileMenuIsOpen = profileMenu !== null;
+		useEffect(() => {
+			// A project put behind another closes its menu and drops a load in flight.
+			if (isActive) return;
+			profileMenuRequestRef.current += 1;
+			setProfileMenu(null);
+		}, [isActive]);
+		useEffect(() => {
+			if (!profileMenuIsOpen) return;
+			// Opened from the Command Bar, the terminal takes focus back as the
+			// bar closes; the menu takes it once it has drawn, unless the person
+			// has already moved within it.
+			const frame = window.requestAnimationFrame(() => {
+				const owner = profileMenuAnchorRef.current?.ownerDocument ?? document;
+				const surface = owner
+					.querySelector('[role="menu"][aria-label="New terminal with profile"]')
+					?.closest<HTMLElement>('.tds-menu, .tds-sheet');
+				if (!surface || surface.contains(owner.activeElement)) return;
+				surface
+					.querySelector<HTMLElement>('.tds-find-input, [role="menuitem"]')
+					?.focus();
+			});
+			return () => window.cancelAnimationFrame(frame);
+		}, [profileMenuIsOpen]);
+		useEffect(() => {
+			if (!profileMenu) return;
+			// Dockview may draw the header anew; a menu whose chevron has gone
+			// closes rather than jumping to the corner.
+			const subscription = dockviewApiRef.current?.onDidLayoutChange(() => {
+				const anchor = profileMenuAnchorRef.current;
+				if (anchor && (!anchor.isConnected || anchor.getClientRects().length === 0))
+					closeProfileMenu();
+			});
+			return () => subscription?.dispose();
+		}, [closeProfileMenu, profileMenu]);
 		const {
 			isOpen: isTerminalSwitcherOpen,
 			items: terminalSwitcherItems,
@@ -4425,6 +4467,34 @@ const ProjectWorkspace = memo(forwardRef<
 								(snapshot) => hasTerminalPresentation(snapshot, sessionId),
 							)) !== null,
 		});
+		const profileMenuItems = useMemo<MenuItem[]>(
+			() =>
+				(profileMenu?.entries ?? []).map((entry) => ({
+					id: entry.id,
+					label: entry.name,
+					detail: shellProfileSourceLabel(entry.source),
+					...(entry.icon ? { mark: <span aria-hidden="true">{entry.icon}</span> } : {}),
+					group:
+						entry.kind === 'system'
+							? 'System default'
+							: entry.kind === 'discovered'
+								? 'Discovered on this server'
+								: 'Custom profiles',
+					onSelect: () => {
+						// The server places a new terminal beside the active panel,
+						// so the chevron's group is made active first.
+						const groupId = profileMenu?.groupId;
+						const group = groupId ? dockviewApiRef.current?.getGroup(groupId) : undefined;
+						if (group?.activePanel && group !== dockviewApiRef.current?.activeGroup)
+							group.activePanel.api.setActive();
+						void addTerminal({
+							profileId: entry.id,
+							...(groupId ? { groupId } : {}),
+						});
+					},
+				})),
+			[addTerminal, profileMenu],
+		);
 
 		const runGitPushAgent = useCallback(
 			(action: GitPushAgentAction, target: GitPushMenuTarget) => {
@@ -5904,7 +5974,12 @@ const ProjectWorkspace = memo(forwardRef<
 				api.layout(clientWidth, clientHeight);
 			}
 
-			if (isMacroLauncherOpen || macroToRun || isTerminalSwitcherOpen) {
+			if (
+				isMacroLauncherOpen ||
+				macroToRun ||
+				isTerminalSwitcherOpen ||
+				profileMenuOpenRef.current
+			) {
 				return;
 			}
 
@@ -6674,80 +6749,17 @@ const ProjectWorkspace = memo(forwardRef<
 					open={isMcpInstallModalOpen}
 					onClose={() => setIsMcpInstallModalOpen(false)}
 				/>
-				{profileChooserEntries ? (
-					<div
-						className="macro-launcher-overlay"
-						onClick={() => setProfileChooserEntries(null)}
-					>
-						<div
-							ref={profileChooserRef}
-							className="shell-profile-chooser"
-							role="dialog"
-							aria-modal="true"
-							aria-labelledby="shell-profile-chooser-title"
-							onClick={(event) => event.stopPropagation()}
-						>
-							<header>
-								<div>
-									<h2 id="shell-profile-chooser-title">
-										New terminal with profile
-									</h2>
-									<p>
-										This choice applies once and does not change the server or
-										project default.
-									</p>
-								</div>
-								<button
-									type="button"
-									aria-label="Close shell profile chooser"
-									onClick={() => setProfileChooserEntries(null)}
-								>
-									×
-								</button>
-							</header>
-							<label>
-								<span className="sr-only">Search shell profiles</span>
-								<input
-									ref={profileChooserSearchRef}
-									type="search"
-									autoFocus
-									value={profileChooserQuery}
-									onChange={(event) =>
-										setProfileChooserQuery(event.target.value)
-									}
-									placeholder="Search shell profiles"
-								/>
-							</label>
-							<div className="shell-profile-chooser__list">
-								{filteredProfileChooserEntries.map((entry) => (
-									<button
-										type="button"
-										key={entry.id}
-										onClick={() => {
-											setProfileChooserEntries(null);
-											void addTerminal({ profileId: entry.id });
-										}}
-									>
-										<span aria-hidden="true">{entry.icon || '›_'}</span>
-										<span>
-											<strong>{entry.name}</strong>
-											<small>
-												{entry.kind === 'discovered'
-													? `Discovered · ${entry.source}`
-													: entry.kind === 'system'
-														? 'System default'
-														: 'Custom profile'}
-											</small>
-										</span>
-									</button>
-								))}
-								{filteredProfileChooserEntries.length === 0 ? (
-									<p>No available profiles match your search.</p>
-								) : null}
-							</div>
-						</div>
-					</div>
-				) : null}
+				<Dark>
+					<Menu
+						open={profileMenu !== null}
+						onClose={closeProfileMenu}
+						anchor={profileMenuAnchorRef}
+						at={profileMenu?.at ?? null}
+						label="New terminal with profile"
+						items={profileMenuItems}
+						width={PROFILE_MENU_WIDTH}
+					/>
+				</Dark>
 				<CommandBarDialog
 					inputRef={macroLauncherInputRef}
 					isOpen={isMacroLauncherOpen}
