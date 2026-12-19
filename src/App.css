@@ -658,6 +658,37 @@
   line-height: 1.4;
 }
 
+/* The warning the header badge stands for: the same mark, a title and the
+   reason at full contrast (rules 7 and 9). */
+.remote-access-menu__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 8px 8px;
+}
+
+.remote-access-menu__warning > .remote-access-button__badge {
+  margin-top: 1px;
+}
+
+.remote-access-menu__warning-body {
+  min-width: 0;
+}
+
+.remote-access-menu__warning-title {
+  color: var(--tds-text);
+  font-size: var(--tds-size-small);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.remote-access-menu__warning-reason {
+  margin: 2px 0 0;
+  color: var(--tds-text);
+  font-size: var(--tds-size-small);
+  line-height: 1.4;
+}
+
 .remote-access-menu__section--error {
   padding: 8px;
   border: 1px solid rgba(255, 106, 106, 0.35);
@@ -3295,8 +3326,12 @@ button.macro-launcher-close:focus-visible {
   background: rgba(255, 255, 255, 0.45);
 }
 
-.workspace-status-bar__remote--offline .workspace-status-bar__dot {
-  background: #ef5b5b;
+/* Not exposed is the Local server's normal state: an outlined dot in the
+   bar's own text colour, never the failure colour. */
+.workspace-status-bar__remote--not-exposed .workspace-status-bar__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  opacity: 0.7;
 }
 
 .workspace-status-bar__remote--connected .workspace-status-bar__dot {

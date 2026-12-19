@@ -11,6 +11,10 @@
 import { AppWindow } from 'lucide-react';
 import type { WorkspaceConnection } from '../shared/connections/connectionRegistry';
 import type { ConnectionProfileSummary } from '../shared/connections/hostConnections';
+import {
+	describeIncompatibility,
+	describeMissingFeatures,
+} from './featureNames';
 
 export type ConnectionsControlProps = Readonly<{
 	/** The window's own connection, for the status beside its row. */
@@ -45,14 +49,18 @@ export function describeConnection(
 	detail?: string;
 }> {
 	switch (connection.phase) {
-		case 'ready':
-			return connection.compatibility?.state === 'degraded'
-				? Object.freeze({
-						tone: 'ready',
-						summary: 'Connected',
-						detail: `Without ${connection.compatibility.missingOptionalCapabilities.join(', ')}`,
-					})
-				: Object.freeze({ tone: 'ready', summary: 'Connected' });
+		case 'ready': {
+			// Plain words, never the capability ids (rule 43).
+			const missing =
+				connection.compatibility?.state === 'degraded'
+					? describeMissingFeatures(
+							connection.compatibility.missingOptionalCapabilities,
+						)
+					: undefined;
+			return missing === undefined
+				? Object.freeze({ tone: 'ready', summary: 'Connected' })
+				: Object.freeze({ tone: 'ready', summary: 'Connected', detail: missing });
+		}
 		case 'connecting':
 			return Object.freeze({
 				tone: 'pending',
@@ -72,10 +80,11 @@ export function describeConnection(
 				tone: 'incompatible',
 				summary: 'Needs updating',
 				// The compatibility message names the side to upgrade, which is the
-				// only actionable thing about an incompatible server.
+				// only actionable thing about an incompatible server. Missing
+				// required features are named in words, not by capability id.
 				detail:
 					connection.compatibility?.state === 'incompatible'
-						? connection.compatibility.message
+						? describeIncompatibility(connection.compatibility)
 						: connection.error,
 			});
 		default:

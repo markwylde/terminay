@@ -180,3 +180,33 @@ test('a server restarting for an upgrade this window follows is not called a rec
 	// Any other reconnect is still one.
 	assert.equal(describeConnection({ phase: 'reconnecting' }).summary, 'Reconnecting…');
 });
+
+// @covers connections-and-client-hosts: Connection diagnostics in the menu
+test('missing features are named in plain words, never by capability id', () => {
+	const degraded = describeConnection({
+		phase: 'ready',
+		compatibility: {
+			state: 'degraded',
+			serverVersion: '5.0.0',
+			capabilities: [],
+			missingOptionalCapabilities: ['server-desktop.v1'],
+		},
+	});
+	assert.deepEqual(degraded, {
+		tone: 'ready',
+		summary: 'Connected',
+		detail: 'Server desktop is unavailable',
+	});
+	const incompatible = describeConnection({
+		phase: 'incompatible',
+		compatibility: {
+			state: 'incompatible',
+			reason: 'capability',
+			upgrade: 'server',
+			serverVersion: '5.0.0',
+			missingRequiredCapabilities: ['files.v1'],
+			message: 'Server 5.0.0 does not provide files.v1. Update the server.',
+		},
+	});
+	assert.equal(incompatible.detail, 'This server does not provide files. Update the server.');
+});

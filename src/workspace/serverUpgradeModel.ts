@@ -19,6 +19,7 @@
  * rules in `receiveStatus`, which exist only for it.
  */
 
+import { describeIncompatibility } from './featureNames.ts';
 import type {
 	ServerUpgradeAttempt,
 	ServerUpgradeMode,
@@ -143,7 +144,7 @@ export function serverUpgradeSources(
 			const error =
 				connection.compatibility?.state === 'incompatible' &&
 				connection.compatibility.message !== undefined
-					? connection.compatibility.message
+					? describeIncompatibility(connection.compatibility)
 					: connection.error;
 			return {
 				profileId: connection.profileId,

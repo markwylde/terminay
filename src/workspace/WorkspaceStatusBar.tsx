@@ -202,7 +202,7 @@ export function WorkspaceStatusBar({
 								})}
 							</span>
 						) : null}
-						{/* In the popup there is room to say it, and a dot alone says too little. */}
+						{/* In the popup there is room to say it; in the bar the tooltip does. */}
 						{remote.label || inPopup ? (
 							<span className="workspace-status-bar__remote-label">
 								{remote.label || remote.accessibleLabel}
