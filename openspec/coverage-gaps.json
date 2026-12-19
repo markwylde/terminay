@@ -75,7 +75,6 @@
 		"Claude owns its persistent login and refresh"
 	],
 	"connections-and-client-hosts": [
-		"Header server control presentation",
 		"Accessible connection menu semantics",
 		"File menu grouping",
 		"Pair Device dialog",

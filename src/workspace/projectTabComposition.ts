@@ -18,6 +18,7 @@ import {
 	compositionTabKey,
 	orderCompositionTabs,
 } from '../shared/connections/composition.ts';
+import { describeIncompatibility } from './featureNames.ts';
 import type { ProjectTab } from './projectTabModel';
 
 /** One connection's contribution to the strip. */
@@ -52,7 +53,7 @@ export function projectTabSourceFor(
 	const message =
 		connection.phase === 'incompatible'
 			? (connection.compatibility?.state === 'incompatible'
-					? connection.compatibility.message
+					? describeIncompatibility(connection.compatibility)
 					: connection.error) ?? 'This server needs updating.'
 			: connection.phase === 'ready'
 				? undefined

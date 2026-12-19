@@ -181,12 +181,12 @@ export function statusBarLayoutCells(
 	}));
 }
 
-export type RemoteIndicatorTone = 'offline' | 'idle' | 'connected';
+export type RemoteIndicatorTone = 'not-exposed' | 'idle' | 'connected';
 export type RemoteDeviceKind = 'phone' | 'tablet' | 'computer';
 
 export type RemoteIndicatorState = {
 	tone: RemoteIndicatorTone;
-	/** Empty when the dot alone says it; the tooltip carries the detail. */
+	/** Empty when the dot stands alone; the tooltip and name carry the words. */
 	label: string;
 	accessibleLabel: string;
 	devices: RemoteDeviceKind[];
@@ -205,8 +205,9 @@ function pluralDevices(count: number): string {
 	return count === 1 ? '1 device' : `${count} devices`;
 }
 
-/** Red only for the Desktop Local server when it is not exposed; any other
- * server is reachable by definition, so it is grey or blue. */
+/** Not being exposed is the Desktop Local server's normal state, so it is a
+ * neutral outlined dot, never the failure colour. Any other server is
+ * reachable by definition, so it is grey or blue. */
 export function remoteIndicatorState(input: {
 	isDesktopLocal: boolean;
 	isExposed: boolean;
@@ -219,7 +220,7 @@ export function remoteIndicatorState(input: {
 		.map((connection) => remoteDeviceKind(connection.deviceName));
 	if (!exposed) {
 		return {
-			tone: 'offline',
+			tone: 'not-exposed',
 			label: '',
 			accessibleLabel: 'Remote access, not exposed',
 			devices: [],
