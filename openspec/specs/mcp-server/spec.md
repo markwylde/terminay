@@ -1186,8 +1186,8 @@ The server SHALL mint exactly one capability for each provider session of an age
 
 Terminay SHALL expose three notification tools:
 
-- `send_notification` SHALL take a body of at most 280 characters and an optional title of at most 80 characters, add a notification to the calling terminal, and return its opaque handle. Given the handle of a notification the calling terminal sent, it SHALL replace that notification's title and body in place and add no second notification.
-- `list_notifications` SHALL return the published notifications of terminals the caller can address, each with an opaque handle, its kind, its title and body, and its terminal's handle. The result SHALL be bounded.
+- `send_notification` SHALL take a body of at most 280 characters an optional title of at most 80 characters and an optional category, add a notification to the calling terminal, and return its opaque handle. Given the handle of a notification the calling terminal sent, it SHALL replace that notification's title and body in place and add no second notification.
+- `list_notifications` SHALL return the published notifications of terminals the caller can address, each with an opaque handle, its kind, its category, its title and body, and its terminal's handle. The result SHALL be bounded.
 - `dismiss_notification` SHALL remove one notification by handle. The handle is one the calling terminal received from `send_notification`, or one `list_notifications` returned to the caller.
 
 The tools SHALL address only notifications that belong to a terminal. `list_notifications` SHALL NOT return a bot notification, whatever the caller's reach, and no handle SHALL resolve to one.
@@ -1748,3 +1748,47 @@ Terminay SHALL register each client in its supported user-wide scope so the adap
 
 - **WHEN** an agy session started in a Terminay terminal calls a Terminay tool
 - **THEN** agy applies its normal tool permission policy and Terminay's own MCP permission policy decides the operation
+
+### Requirement: A sent notification's category
+
+`send_notification` SHALL take an optional category: `info`, `success`, `warning`, `error`, `run-passed` or `run-failed`, where a run is a CI run, build or automation. A notification sent without one SHALL be `info`. Replacing a notification by handle SHALL replace its category only when one is given. Any other value, including a category Terminay gives its own notifications, SHALL fail at the control endpoint with a bounded error and add or change no notification. The tool's description SHALL say what each is for.
+
+#### Scenario: Sending a failed deploy
+
+- **WHEN** an agent calls `send_notification` with the body `Rolled back` and the category `error`
+- **THEN** the published notification carries the category `error` and `list_notifications` returns it
+
+#### Scenario: A CI run that failed
+
+- **WHEN** an agent calls `send_notification` with the category `run-failed`
+- **THEN** its row shows the run icon in the failed colour
+
+#### Scenario: No category
+
+- **WHEN** an agent calls `send_notification` with only a body
+- **THEN** the notification's category is `info`
+
+#### Scenario: A category that is Terminay's own
+
+- **WHEN** an agent calls `send_notification` with the category `update`
+- **THEN** the call fails with a bounded error and no notification is added
+
+#### Scenario: Updating keeps the category
+
+- **WHEN** an agent replaces the body of a notification it sent as `warning` and gives no category
+- **THEN** the notification is still `warning`
+
+#### Scenario: Updating the category
+
+- **WHEN** an agent replaces a notification it sent as `warning`, giving the category `success`
+- **THEN** the notification is `success`
+
+#### Scenario: A value that is no category
+
+- **WHEN** a process sends `send_notification` straight to the control endpoint with the category `urgent`, or with a number
+- **THEN** the call fails with a bounded error and no notification is added
+
+#### Scenario: Listing an agent's notification
+
+- **WHEN** a caller lists an agent-finished notification
+- **THEN** it has the category `agent`

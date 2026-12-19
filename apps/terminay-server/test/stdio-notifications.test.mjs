@@ -62,8 +62,10 @@ test('the notification tools tell the agent when a notification is and is not sh
 				assert.match(tool.description, /permission_declined/);
 				assert.match(tool.description, /permission_denied/);
 			}
+			assert.deepEqual(send.inputSchema.properties.category.enum, ['info', 'success', 'warning', 'error', 'run-passed', 'run-failed']);
+			assert.match(send.description, /run-passed and run-failed for CI/);
 			assert.deepEqual(send.inputSchema.required, ['body']);
-			assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ['body', 'notification', 'title']);
+			assert.deepEqual(Object.keys(send.inputSchema.properties).sort(), ['body', 'category', 'notification', 'title']);
 			assert.deepEqual(dismiss.inputSchema.required, ['notification']);
 			// No parameter names a terminal or a project.
 			assert.deepEqual(Object.keys(dismiss.inputSchema.properties), ['notification']);
@@ -92,7 +94,7 @@ test('send_notification and dismiss_notification are forwarded as given and retu
 			assert.match(text(dismissed)[0], /"dismissed":true/);
 			// Text over the bounds never leaves the adapter.
 			const before = requests.length;
-			for (const args of [{ body: 'b'.repeat(281) }, { body: 'ok', title: 't'.repeat(81) }, { body: '   ' }, { title: 'No body' }]) {
+			for (const args of [{ body: 'b'.repeat(281) }, { body: 'ok', title: 't'.repeat(81) }, { body: '   ' }, { title: 'No body' }, { body: 'ok', category: 'update' }]) {
 				const refused = await client.callTool({ name: 'send_notification', arguments: args });
 				assert.equal(refused.isError, true, JSON.stringify(args));
 			}

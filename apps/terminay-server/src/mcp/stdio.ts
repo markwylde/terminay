@@ -55,6 +55,7 @@ import {
 import {
 	MAX_NOTIFICATION_TOOL_BODY_CHARS,
 	MAX_NOTIFICATION_TOOL_TITLE_CHARS,
+	SENT_NOTIFICATION_TOOL_CATEGORIES,
 } from './notificationTools.js';
 import { readWindowDocument } from './windowDocument.js';
 import { SERVER_MCP_ENTRY } from './ownership.js';
@@ -1535,7 +1536,7 @@ function registerNotificationTools(
 	server.registerTool(
 		'send_notification',
 		{
-			description: `Send the user a notification from the terminal you are running in: a short plain-text body with an optional title, listed with Terminay's other notifications against this terminal. Use it to say that work has finished or that you need the user while they are elsewhere. Pass the handle of a notification you sent to replace its title and body in place. This terminal may hold at most 8 notifications it sent. ${NOTIFICATION_NOTE} Returns the notification's handle. ${APPROVAL_NOTE}`,
+			description: `Send the user a notification from the terminal you are running in: a short plain-text body with an optional title, listed with Terminay's other notifications against this terminal. Use it to say that work has finished or that you need the user while they are elsewhere. Pass the handle of a notification you sent to replace its title and body in place, keeping its category unless you give one. The category picks the icon: info (the default), success, warning, error, or run-passed and run-failed for CI, a build or another run. This terminal may hold at most 8 notifications it sent. ${NOTIFICATION_NOTE} Returns the notification's handle. ${APPROVAL_NOTE}`,
 			inputSchema: {
 				body: z
 					.string()
@@ -1543,6 +1544,7 @@ function registerNotificationTools(
 					.max(MAX_NOTIFICATION_TOOL_BODY_CHARS)
 					.refine((value) => value.trim().length > 0, 'body must not be blank'),
 				title: z.string().max(MAX_NOTIFICATION_TOOL_TITLE_CHARS).optional(),
+				category: z.enum(SENT_NOTIFICATION_TOOL_CATEGORIES).optional(),
 				notification: handle.optional(),
 			},
 		},
@@ -1552,7 +1554,7 @@ function registerNotificationTools(
 		'list_notifications',
 		{
 			description:
-				"List the notifications shown to the user for terminals you can address: each one's handle, kind (agent-finished, agent-waiting, agent-blocked, command-finished, attention, or message), title and body where it has them, and its terminal's handle. From a project terminal that is your own project's terminals; from a terminal under Home or a chat, every terminal on this server.",
+				"List the notifications shown to the user for terminals you can address: each one's handle, kind (agent-finished, agent-waiting, agent-blocked, command-finished, attention, or message), category, title and body where it has them, and its terminal's handle. From a project terminal that is your own project's terminals; from a terminal under Home or a chat, every terminal on this server.",
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},

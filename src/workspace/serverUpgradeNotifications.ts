@@ -13,10 +13,18 @@ import type { ServerUpgradeNotice } from './serverUpgradeModel';
 
 export const SERVER_UPGRADE_NOTIFICATION_SOURCE = 'Server upgrade';
 
+/** What happened, in a few words; the notice's own sentence says the rest. */
+export function serverUpgradeHeadline(
+	tone: ServerUpgradeNotice['tone'],
+): string {
+	return tone === 'failure' ? 'Server upgrade failed' : 'Server upgraded';
+}
+
 export function serverUpgradeNotificationItem(
 	notice: ServerUpgradeNotice,
 ): TerminalActivityOverviewItem {
 	return {
+		category: 'update',
 		color: '',
 		emoji: '',
 		isAgentStatus: false,

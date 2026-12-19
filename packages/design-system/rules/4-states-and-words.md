@@ -85,7 +85,7 @@ Closing a terminal that is running something asks first. Labels use sentence cas
 
 ## 47. Cut text where it matters least
 
-Titles stay on one line and end in an ellipsis. Paths lose their start, so the file name stays. Reasons and errors always wrap.
+Titles stay on one line and end in an ellipsis. Paths lose their start, so the file name stays. Reasons and errors always wrap. A notification is the exception: it opens from **More** (rule 65).
 
 - **Do:** **The file name and the whole reason** survive.
 - **Don't:** **Two identical paths** and half an error.

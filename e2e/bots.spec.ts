@@ -5935,7 +5935,7 @@ test.describe('Home: Bots', () => {
 		});
 		await expect(larkUnread).toHaveText('1');
 		await bell.click();
-		await botRow.locator('.terminal-activity-menu__item').click();
+		await botRow.locator('.tds-row-press').click();
 		await expect(menu).toHaveCount(0);
 		await expect(tab.locator('[data-terminay-bot-mode]')).toHaveAttribute(
 			'data-terminay-bot-mode',
@@ -7383,10 +7383,16 @@ fetch('https://terminay-external.invalid/data').then(
 		await expect(row).toContainText('File saved');
 		await expect(row).toContainText('rack.html');
 		await expect(row).toContainText('now');
-		await expect(row.locator('[data-terminay-saved-file-reveal]')).toHaveText(
+		// Its actions are in More, as every row's are.
+		const openMore = (name: string) =>
+			savedRow(name).getByRole('button', { name: `More for ${name}` }).click();
+		const reveal = mainWindow.locator('[data-terminay-saved-file-reveal]');
+		const open = mainWindow.locator('[data-terminay-saved-file-open]');
+		await openMore('rack.html');
+		await expect(reveal).toHaveText(
 			/^Show in (Finder|Explorer|Files)$/,
 		);
-		await expect(row.locator('[data-terminay-saved-file-open]')).toHaveText(
+		await expect(open).toHaveText(
 			'Open in browser',
 		);
 		await mkdir(shots, { recursive: true });
@@ -7395,9 +7401,10 @@ fetch('https://terminay-external.invalid/data').then(
 		});
 
 		// Its actions reach the saved file through the host, never the page.
-		await row.locator('[data-terminay-saved-file-reveal]').click();
+		await reveal.click();
 		await expect.poll(shellCalls).toEqual([['reveal', savedHtml]]);
-		await row.locator('[data-terminay-saved-file-open]').click();
+		await openMore('rack.html');
+		await open.click();
 		await expect.poll(shellCalls).toEqual([
 			['reveal', savedHtml],
 			['open', savedHtml],
@@ -7405,7 +7412,8 @@ fetch('https://terminay-external.invalid/data').then(
 
 		// A file moved away says so instead of opening something else.
 		await rename(savedHtml, `${savedHtml}.moved`);
-		await row.locator('[data-terminay-saved-file-reveal]').click();
+		await openMore('rack.html');
+		await reveal.click();
 		await expect(row).toContainText('Moved or deleted');
 		expect(await shellCalls()).toHaveLength(2);
 		await mainWindow.keyboard.press('Escape');
@@ -7415,12 +7423,13 @@ fetch('https://terminay-external.invalid/data').then(
 		await zipChip.click();
 		await expect(count).toHaveText(String(countBefore + 2));
 		await bell.click();
-		await expect(
-			savedRow('logs.zip').locator('[data-terminay-saved-file-reveal]'),
-		).toBeVisible();
-		await expect(
-			savedRow('logs.zip').locator('[data-terminay-saved-file-open]'),
-		).toHaveCount(0);
+		await openMore('logs.zip');
+		await expect(reveal).toBeVisible();
+		await expect(open).toHaveCount(0);
+		// Escape closes the menu and leaves the list open.
+		await mainWindow.keyboard.press('Escape');
+		await expect(reveal).toHaveCount(0);
+		await expect(savedRow('logs.zip')).toBeVisible();
 
 		// Dismissing a row drops the count.
 		await savedRow('logs.zip')
@@ -7437,6 +7446,10 @@ fetch('https://terminay-external.invalid/data').then(
 		);
 		await expect(widgetRow).toBeVisible();
 		await expect(widgetRow).toContainText('File saved');
+		await widgetRow.getByRole('button', { name: 'More for rack.html' }).click();
+		await expect(reveal).toBeVisible();
+		await mainWindow.keyboard.press('Escape');
+		await expect(reveal).toHaveCount(0);
 
 		// Clear all takes saved rows with it.
 		await bell.click();

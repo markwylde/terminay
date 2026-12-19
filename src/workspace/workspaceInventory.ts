@@ -396,6 +396,7 @@ export function selectNotableEntries(
 		if (!isNotableInventoryEntry(entry)) continue;
 		if (entry.status === 'idle') continue;
 		items.push({
+			category: entry.isAgentStatus ? 'agent' : 'terminal',
 			color: entry.color,
 			emoji: entry.emoji,
 			isAgentStatus: entry.isAgentStatus,

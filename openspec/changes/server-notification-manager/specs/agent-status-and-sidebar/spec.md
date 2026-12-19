@@ -51,7 +51,7 @@ The header SHALL present exactly one Notifications control: an icon button named
 
 ### Requirement: Notifications list
 
-Opening the Notifications control SHALL show the list of notifications the server has published, attention before finished, newest first within each, each row keyed by its server and project. A row SHALL read as a notification: its status dot, a headline saying what happened in that terminal (an agent finishing, waiting, or blocked; a command finishing; a terminal needing attention), the terminal's title and its project, and how long ago it happened when that time is known. A row for a notification a process sent SHALL show that notification's title as its headline, or its body where it has no title, followed by its body, and SHALL still name the terminal and project it belongs to; such a row SHALL be ordered with attention rows. Working terminals SHALL NOT appear in the list. When there are no notifications the list SHALL show an empty state reading that there are no notifications. Activating a row SHALL select that terminal on its own server, as selecting its tab does, and close the list. The list's contents SHALL be governed by the **Show indicator for active tabs** and **Show indicator for finished tabs** settings.
+Opening the Notifications control SHALL show the list of notifications the server has published, attention before finished, newest first within each. Each terminal or bot row SHALL be keyed by its server and its owner: the project and terminal for a terminal notification, or the bot for a bot notification. A saved-file row SHALL be keyed by its window and its own id. A terminal row SHALL read as a notification: its category icon in the colour of its outcome, a headline saying what happened in that terminal (an agent finishing, waiting, or blocked; a command finishing; a terminal needing attention), the terminal's title and its project, and how long ago it happened when that time is known. A row for a notification a process sent SHALL show that notification's title as its headline, or its body where it has no title, followed by its body, and SHALL still name the terminal and project it belongs to; such a row SHALL be ordered with attention rows. Every row SHALL be the shared notification row of the design system, at one height in the header list, the phone sheet and the Home Notifications widget. The category SHALL be the one the server published with the notification; a server upgrade's row SHALL be an update and a saved file's a file. Bot rows SHALL be listed in the attention group. Saved-file rows SHALL be listed after the finished terminal rows, newest first among themselves. Working terminals SHALL NOT appear in the list. When there are no notifications the list SHALL show an empty state reading that there are no notifications. Activating a terminal row SHALL select that terminal on its own server, as selecting its tab does, and close the list. Activating a bot row SHALL behave as the bot-row requirement states. Activating a saved-file row outside its controls SHALL do nothing. The **Show indicator for active tabs** and **Show indicator for finished tabs** settings SHALL govern terminal rows only.
 
 #### Scenario: Order and contents
 
@@ -61,7 +61,7 @@ Opening the Notifications control SHALL show the list of notifications the serve
 #### Scenario: A row says what happened
 
 - **WHEN** an agent in the terminal titled `Terminal 1` of the project `Project 2` finished 23 seconds ago and stays unacknowledged
-- **THEN** its row reads `Agent finished`, names `Terminal 1` and `Project 2`, and says `23 seconds ago`
+- **THEN** its row reads `Agent finished`, names `Terminal 1` and `Project 2`, and says `now`
 
 #### Scenario: Newest first
 
@@ -97,6 +97,31 @@ Opening the Notifications control SHALL show the list of notifications the serve
 
 - **WHEN** a bot has posted, a terminal has finished unviewed, and the user saved two attachments
 - **THEN** the list shows the bot row, then the finished terminal row, then the two saved-file rows with the newer first
+
+#### Scenario: One size for every notification
+
+- **WHEN** the list holds a bot message, a finished agent, a sent message, a failed server upgrade and a saved file
+- **THEN** every row has the same height and each shows its category's icon
+
+#### Scenario: A sent notification with no title
+
+- **WHEN** a process sends only the body `Build finished` from `Terminal 1`
+- **THEN** its row's headline is `Build finished` and its second line names `Terminal 1`
+
+#### Scenario: A server upgrade that failed
+
+- **WHEN** an upgrade this window followed fails
+- **THEN** its row reads `Server upgrade failed` with the update icon in the failed colour, and the reason is its second line
+
+#### Scenario: A category this window does not know
+
+- **WHEN** a newer server publishes a sent notification with a category this window does not know
+- **THEN** the notification is listed with the info icon
+
+#### Scenario: A server that gives no category
+
+- **WHEN** a window lists an agent-finished notification from a server that published no category
+- **THEN** its row shows the agent icon
 
 #### Scenario: A row for a sent notification
 

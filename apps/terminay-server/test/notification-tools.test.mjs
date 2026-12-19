@@ -102,6 +102,31 @@ test("send_notification with a handle replaces that notification in place", asyn
   assert.equal(notifications.pendingCount, 1)
 })
 
+// @covers mcp-server: A sent notification's category
+test("send_notification takes a category a sender may use, and refuses every other", async () => {
+  const { notifications, call } = setup()
+  const find = (id) => notifications.find(id, { projectId: "project-a", sessionId: "session-1" })
+  const sent = await call("send_notification", { title: "CI", body: "Typecheck failed", category: "run-failed" })
+  assert.equal(find(sent.notification).category, "run-failed")
+  await call("send_notification", { body: "Still failing", notification: sent.notification })
+  assert.equal(find(sent.notification).category, "run-failed")
+  await call("send_notification", { body: "Fixed", notification: sent.notification, category: "run-passed" })
+  assert.equal(find(sent.notification).category, "run-passed")
+  // Terminay's own categories are refused like any word it does not know.
+  for (const category of ["update", "agent", "run", "urgent", 3]) {
+    const refused = await call("send_notification", { body: "No", notification: sent.notification, category })
+    assert.equal(refused.error.code, "bad_request", String(category))
+    assert.match(refused.error.message, /^category must be one of info, /)
+  }
+  assert.equal(find(sent.notification).body, "Fixed")
+  assert.equal(notifications.pendingCount, 1)
+  assert.equal(find((await call("send_notification", { body: "Plain" })).notification).category, "info")
+  assert.deepEqual(describeNotificationRequest("send_notification", { body: "Hi", category: "warning" }).details, [
+    { label: "Body", value: "Hi" },
+    { label: "Category", value: "warning" },
+  ])
+})
+
 test("an over-long body, an over-long title, and an empty body are bad requests that add nothing", async () => {
   const { notifications, call } = setup()
   const cases = [
@@ -286,7 +311,7 @@ test("the notification tools never list or resolve a bot's notification, whateve
     reaches: () => true,
   })
   const listed = await adapter.listNotifications({}, context())
-  assert.deepEqual(listed.notifications.map((entry) => entry.kind), ["agent-finished"])
+  assert.deepEqual(listed.notifications.map((entry) => [entry.kind, entry.category]), [["agent-finished", "agent"]])
   const refused = await adapter.dismissNotification({ notification: botId }, context())
   assert.equal(refused.ok, false)
   assert.equal(refused.error.code, "not_found")

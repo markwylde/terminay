@@ -24,6 +24,31 @@ export type NotificationKind =
 	| 'message'
 	| 'bot-message';
 
+/** The categories a process may give a notification it sends. */
+export const SENT_NOTIFICATION_CATEGORIES = [
+	'info',
+	'success',
+	'warning',
+	'error',
+	'run-passed',
+	'run-failed',
+] as const;
+export type SentNotificationCategory =
+	(typeof SENT_NOTIFICATION_CATEGORIES)[number];
+
+/** What a notification is about, set where it is raised (ADR-0222). */
+export type NotificationCategory =
+	| 'agent'
+	| 'bot'
+	| 'terminal'
+	| SentNotificationCategory;
+
+export function isSentNotificationCategory(
+	value: unknown,
+): value is SentNotificationCategory {
+	return (SENT_NOTIFICATION_CATEGORIES as readonly unknown[]).includes(value);
+}
+
 export type NotificationOwnerKind = 'terminal' | 'bot';
 
 export const MAX_NOTIFICATION_TITLE_CHARS = 80;
@@ -46,6 +71,7 @@ export interface TerminalNotificationRecord {
 	readonly sessionId: string;
 	readonly source: 'activity' | 'message';
 	readonly kind: ActivityNotificationKind | 'message';
+	readonly category: Exclude<NotificationCategory, 'bot'>;
 	/** Present only on a notification a process sent. */
 	readonly title?: string;
 	readonly body?: string;
@@ -60,6 +86,7 @@ export interface BotNotificationRecord {
 	readonly botId: string;
 	readonly source: 'bot';
 	readonly kind: 'bot-message';
+	readonly category: 'bot';
 	/** Bounded plain-text excerpt of the latest unacknowledged post. */
 	readonly body: string;
 	/** Unacknowledged bot posts this record covers. */
@@ -139,4 +166,6 @@ export type NotificationListener = (
 export interface SentNotificationText {
 	readonly title?: string;
 	readonly body: string;
+	/** Left out, `info`, or what the notification being replaced had. */
+	readonly category?: SentNotificationCategory;
 }

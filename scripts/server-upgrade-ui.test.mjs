@@ -513,21 +513,22 @@ test('an outcome is listed and counted in Notifications, and can be dismissed', 
 	assert.match(markup, /aria-label="Notifications, 2 notifications"/);
 	assert.match(
 		markup,
-		/data-server-upgrade-notice="success"[\s\S]*?role="status"[\s\S]*?VPS is now on 5\.2\.0\./,
+		/data-server-upgrade-notice="success"[\s\S]*?role="status"[\s\S]*?Server upgraded[\s\S]*?VPS is now on 5\.2\.0\./,
 	);
 	assert.match(
 		markup,
-		/data-server-upgrade-notice="failure"[\s\S]*?role="alert"[\s\S]*?Upgrading Build box failed/,
+		/data-server-upgrade-notice="failure"[\s\S]*?role="alert"[\s\S]*?Server upgrade failed[\s\S]*?Upgrading Build box failed/,
 	);
 	assert.doesNotMatch(markup, /server-upgrade-notices/);
 	// The list's rows are a hookless component inside the hookless control.
 	const rowsElement = find(TerminalActivityOverview(props), (candidate) =>
 		Array.isArray(candidate.items),
 	)[0];
-	find(
+	const rowElement = find(
 		rowsElement.type(rowsElement.props),
-		(candidate) => candidate['aria-label'] === 'Dismiss',
-	)[0].props.onClick();
+		(candidate) => candidate.item !== undefined,
+	)[0];
+	rowElement.type(rowElement.props).props.onDismiss();
 	assert.deepEqual(dismissed, ['build:80']);
 });
 

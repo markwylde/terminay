@@ -4,6 +4,7 @@
  * dashboard. One definition so a state can never read two ways.
  */
 
+import type { NotificationCategory } from '@terminay/client-core';
 import type { BotAvatarStyle } from '@terminay/protocol';
 import type { TerminalActivityState } from '../components/TerminalTab';
 import type { AgentState } from '../types/agentStatus';
@@ -36,6 +37,8 @@ export type BotNotificationRow = Readonly<{
 }>;
 
 export type TerminalActivityOverviewItem = {
+	/** What it is about, which picks its icon (ADR-0222). */
+	category: NotificationCategory;
 	color: string;
 	emoji: string;
 	/** The server's id for this notification, when the server published it. */

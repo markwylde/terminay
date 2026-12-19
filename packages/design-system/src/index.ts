@@ -15,6 +15,7 @@ export * from './format.ts';
 export { isImeComposing } from './keys.ts';
 export { Icon, type LucideIcon } from './icons.tsx';
 export * from './menus.tsx';
+export * from './notifications.tsx';
 export { Popup, type PopupProps } from './overlays.tsx';
 export * from './page.tsx';
 export { Dark, DesignRoot, type DesignRootProps, WIDE } from './root.tsx';

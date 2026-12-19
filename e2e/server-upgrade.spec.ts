@@ -573,7 +573,7 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 			{ timeout: 45_000 },
 		);
 		const notice = await openUpgradeNotice(mainWindow);
-		await expect(notice.locator('.terminal-activity-menu__title')).toHaveText(
+		await expect(notice.locator('.tds-notification-detail')).toHaveText(
 			`${serverHost} is now on 5.2.0.`,
 		);
 		await expect(notice).toHaveCount(1);
@@ -791,7 +791,7 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 			{ timeout: 120_000 },
 		);
 		const notice = await openUpgradeNotice(mainWindow, 'failure');
-		await expect(notice.locator('.terminal-activity-menu__title')).toHaveText(
+		await expect(notice.locator('.tds-notification-detail')).toHaveText(
 			`Upgrading ${serverHost} failed: the new release did not become ready. 5.1.1 is running again.`,
 		);
 		await expect(notice).toHaveCount(1);
