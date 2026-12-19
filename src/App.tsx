@@ -324,6 +324,7 @@ import {
 	Field,
 	Form,
 	Popup,
+	SidebarToggle,
 	SwitchRow,
 	Text,
 } from '@terminay/design-system';
@@ -12365,37 +12366,46 @@ function App({
 				)}
 				{/* The leading toggle answers for the column on the leading side: a
 				    project's Folders tree, or Home's own sidebar while Home is shown. */}
-				<div className="project-tab-sidebar-toggle-box">
-					<button
-						type="button"
-						className={
-							isHomeSelected
-								? `project-tab-sidebar-toggle${isHomeSidebarVisible ? ' project-tab-sidebar-toggle--active' : ''}`
-								: `project-tab-folders-toggle${activeProject && isFoldersTreeOpenFor(activeProject.id) ? ' project-tab-folders-toggle--active' : ''}`
-						}
-						onClick={
-							isHomeSelected ? toggleHomeSidebar : toggleActiveProjectFolders
-						}
-						disabled={!isHomeSelected && !activeProject}
-						aria-label={isHomeSelected ? 'Toggle file explorer' : 'Toggle folders'}
-						title={isHomeSelected ? 'Toggle file explorer' : 'Toggle folders'}
-					>
-						<svg
-							aria-hidden="true"
-							width="14"
-							height="14"
-							viewBox="0 0 14 14"
-							fill="none"
-							xmlns="http://www.w3.org/2000/svg"
+				<div
+					className={
+						isHomeSelected
+							? 'project-tab-sidebar-toggle-box project-tab-sidebar-toggle-box--home tds-dark'
+							: 'project-tab-sidebar-toggle-box'
+					}
+				>
+					{isHomeSelected ? (
+						<SidebarToggle
+							open={isHomeSidebarVisible}
+							side="leading"
+							label="Toggle Home sidebar"
+							onClick={toggleHomeSidebar}
+						/>
+					) : (
+						<button
+							type="button"
+							className={`project-tab-folders-toggle${activeProject && isFoldersTreeOpenFor(activeProject.id) ? ' project-tab-folders-toggle--active' : ''}`}
+							onClick={toggleActiveProjectFolders}
+							disabled={!activeProject}
+							aria-label="Toggle folders"
+							title="Toggle folders"
 						>
-							<path
-								d="M2.25 2.25H11.75V11.75H2.25V2.25Z"
-								stroke="currentColor"
-								strokeWidth="1.4"
-							/>
-							<path d="M5 2.25V11.75" stroke="currentColor" strokeWidth="1.4" />
-						</svg>
-					</button>
+							<svg
+								aria-hidden="true"
+								width="14"
+								height="14"
+								viewBox="0 0 14 14"
+								fill="none"
+								xmlns="http://www.w3.org/2000/svg"
+							>
+								<path
+									d="M2.25 2.25H11.75V11.75H2.25V2.25Z"
+									stroke="currentColor"
+									strokeWidth="1.4"
+								/>
+								<path d="M5 2.25V11.75" stroke="currentColor" strokeWidth="1.4" />
+							</svg>
+						</button>
+					)}
 				</div>
 				<div className="project-tab-home-box">
 					<button

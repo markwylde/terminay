@@ -77,6 +77,21 @@
   flex-shrink: 0;
 }
 
+/* Home's toggle is the design system's, which is taller than the bar's own
+ * buttons. The box gives up padding for it, so Home's control stays put. */
+.project-tab-sidebar-toggle-box--home {
+  padding: 4px 2px 4px 0;
+}
+
+.project-tab-sidebar-toggle-box--home > .tds-sidebar-toggle {
+  max-height: 100%;
+}
+
+.project-tab-sidebar-toggle-box--home .tds-icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* Windows only: the window has no menu row, so the application menu opens
  * from here, at the title bar's left end, before the sidebar toggle. */
 .project-tab-app-menu-box {
