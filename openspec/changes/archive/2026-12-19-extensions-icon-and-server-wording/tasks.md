@@ -14,4 +14,4 @@
 - [x] 3.1 Run the E2E tests from 1.2 again. Verify: `npm run test:e2e -- e2e/settings.spec.ts` passes, and screenshots show the wording at 1280 (dark and light) and 390, and the icon at 1280 and in the 390 category list.
 - [x] 3.2 Sync the deltas into `openspec/specs/`. Verify: `openspec validate --all` and `node scripts/spec-coverage.mjs` pass.
 - [x] 3.3 Run the static checks. Verify: `npm run lint`, `npx tsc --noEmit`, `npm run check:ui` and `npm run test:ui-adherence` pass.
-- [ ] 3.4 Push the branch to `origin` and open the pull request with `tea`. Verify: every commit status on its head is `success` or `skipped`, and the "Review UI against the rules" review has no "Must fix" left. The change is archived in a pull request of its own after the merge.
+- [x] 3.4 Push the branch to `origin` and open the pull request with `tea`. Verify: every commit status on its head is `success` or `skipped`, and the "Review UI against the rules" review has no "Must fix" left. The change is archived in a pull request of its own after the merge.
