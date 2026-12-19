@@ -397,12 +397,6 @@ export function TerminalTab(
 				),
 		},
 		{
-			label: 'Close',
-			icon: <XCircle size={14} />,
-			danger: true,
-			onClick: requestClose,
-		},
-		{
 			label: 'Open settings',
 			icon: <Settings size={14} />,
 			onClick: () => {
@@ -477,6 +471,7 @@ export function TerminalTab(
 					{
 						label: 'Move to folder',
 						icon: <FolderInput size={14} />,
+						submenu: true,
 						onClick: () => {
 							if (!contextMenuPosition) {
 								return;
@@ -492,6 +487,7 @@ export function TerminalTab(
 		{
 			label: 'Move to project',
 			icon: <FolderSync size={14} />,
+			submenu: true,
 			disabled: moveProjects.length === 0,
 			onClick: () => {
 				if (!contextMenuPosition) {
@@ -503,6 +499,18 @@ export function TerminalTab(
 					top: contextMenuPosition.top + 16,
 				});
 			},
+		},
+		{
+			separator: true,
+			label: '',
+			onClick: () => {},
+			key: 'close-separator',
+		},
+		{
+			label: 'Close',
+			icon: <XCircle size={14} />,
+			danger: true,
+			onClick: requestClose,
 		},
 	];
 
@@ -673,6 +681,8 @@ export function TerminalTab(
 					x={contextMenuPosition.left}
 					y={contextMenuPosition.top}
 					items={contextMenuItems}
+					keyboard={{ autoFocus: false }}
+					label="Tab actions"
 					onClose={() => setContextMenuPosition(null)}
 					portalContainer={portalRoot ?? undefined}
 				/>
@@ -682,6 +692,8 @@ export function TerminalTab(
 					x={moveMenuPosition.left}
 					y={moveMenuPosition.top}
 					items={moveMenuItems}
+					keyboard={{ autoFocus: false }}
+					label="Move to project"
 					onClose={() => setMoveMenuPosition(null)}
 					portalContainer={portalRoot ?? undefined}
 				/>
@@ -691,6 +703,8 @@ export function TerminalTab(
 					x={folderMenuPosition.left}
 					y={folderMenuPosition.top}
 					items={folderMenuItems}
+					keyboard={{ autoFocus: false }}
+					label="Move to folder"
 					onClose={() => setFolderMenuPosition(null)}
 					portalContainer={portalRoot ?? undefined}
 				/>

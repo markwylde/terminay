@@ -33,7 +33,17 @@ import { Terminal } from '@xterm/xterm';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { Button, Icon, IconButton } from '@terminay/design-system';
 import type { TerminalPathQuoting } from '@terminay/protocol';
-import { KeyboardOff, Lock, MonitorSmartphone } from 'lucide-react';
+import {
+	ClipboardPaste,
+	Copy,
+	ExternalLink,
+	FileText,
+	Globe,
+	KeyboardOff,
+	Link,
+	Lock,
+	MonitorSmartphone,
+} from 'lucide-react';
 import type {
 	ClipboardEvent as ReactClipboardEvent,
 	CSSProperties,
@@ -114,6 +124,10 @@ import {
 	shouldClearTerminalForSession,
 } from './terminalClearInteraction';
 import { copyTerminalSelection } from './terminalClipboardInteraction';
+import {
+	isTerminalCopyShortcut,
+	terminalClipboardShortcutLabels,
+} from './terminalClipboardShortcuts';
 import { createTerminalOsc52Handler } from './terminalOsc52';
 import {
 	droppedFileSources,
@@ -1869,20 +1883,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		};
 
 		terminal.attachCustomKeyEventHandler((event) => {
-			const key = event.key.toLowerCase();
-			const isCopyShortcut =
-				(event.ctrlKey &&
-					event.shiftKey &&
-					!event.altKey &&
-					!event.metaKey &&
-					key === 'c') ||
-				(event.metaKey &&
-					!event.ctrlKey &&
-					!event.altKey &&
-					!event.shiftKey &&
-					key === 'c');
-
-			if (isCopyShortcut) {
+			if (isTerminalCopyShortcut(event)) {
 				if (terminal.hasSelection()) {
 					event.preventDefault();
 					event.stopPropagation();
@@ -3755,6 +3756,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		void copyTerminalSelection(selectedText, writeClipboardText);
 	};
 
+	const clipboardShortcuts = terminalClipboardShortcutLabels(
+		navigator.platform.toLowerCase().includes('mac'),
+	);
 	const copyContextMenuSelection = () => {
 		const selectedText = terminalRef.current?.getSelection() ?? '';
 		void copyTerminalSelection(selectedText, writeClipboardText);
@@ -4317,12 +4321,16 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 						{
 							key: 'terminal-copy',
 							label: 'Copy',
+							icon: <Copy size={14} />,
+							shortcut: clipboardShortcuts.copy,
 							disabled: !terminalContextMenu.hasSelection,
 							onClick: copyContextMenuSelection,
 						},
 						{
 							key: 'terminal-paste',
 							label: 'Paste',
+							icon: <ClipboardPaste size={14} />,
+							shortcut: clipboardShortcuts.paste,
 							disabled: !canReadTerminalClipboard(),
 							onClick: pasteFromContextMenu,
 						},
@@ -4331,6 +4339,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 									{
 										key: 'terminal-open-path',
 										label: 'Open in tab',
+										icon: <FileText size={14} />,
 										onClick: () =>
 											openSelectedPath(
 												terminalContextMenu.selectedPath as string,
@@ -4343,6 +4352,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 									{
 										key: 'terminal-copy-link',
 										label: 'Copy link',
+										icon: <Link size={14} />,
 										onClick: () =>
 											copyContextMenuLink(terminalContextMenu.link as string),
 									},
@@ -4363,16 +4373,19 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 						{
 							key: 'terminal-link-copy-text',
 							label: 'Copy text',
+							icon: <Copy size={14} />,
 							onClick: () => copyContextMenuLink(touchLinkMenu.text),
 						},
 						{
 							key: 'terminal-link-copy-link',
 							label: 'Copy link',
+							icon: <Link size={14} />,
 							onClick: () => copyContextMenuLink(touchLinkMenu.uri),
 						},
 						{
 							key: 'terminal-link-open',
 							label: 'Open link',
+							icon: <ExternalLink size={14} />,
 							// The button's click is the user activation Safari needs to allow
 							// the window this opens.
 							onClick: () => void openExternalUrl(touchLinkMenu.uri),
@@ -4382,6 +4395,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 									{
 										key: 'terminal-link-open-in-browser',
 										label: 'Open in browser',
+										icon: <Globe size={14} />,
 										onClick: () => {
 											window.open(touchLinkBrowserUrl, '_blank', 'noopener');
 										},

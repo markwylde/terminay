@@ -39,6 +39,12 @@ test('the rules and the visual guide agree on every number and title', () => {
 	);
 });
 
+test('rule 27 and the visual guide both say what marks an item that opens another menu', () => {
+	const says = /A chevron at the end of a row means it opens another menu\./;
+	assert.match(rules.find((each) => each.number === 27).body, says);
+	assert.match(read('kitchen-sink/public/guide.html'), says);
+});
+
 test('rule 35 and the visual guide both allow a sidebar toggle as a bare icon', () => {
 	const rule = rules.find((each) => each.number === 35);
 	assert.match(rule.body, /An exception is a sidebar's toggle/);

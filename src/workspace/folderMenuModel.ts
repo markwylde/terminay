@@ -80,6 +80,8 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 		(worktree === undefined || worktree.isBare || worktree.isPrunable);
 	const busy = isDeleting;
 	const entries: FolderMenuEntry[] = [];
+	// Deleting is last, after a line (rule 27).
+	let remove: FolderMenuEntry | undefined;
 
 	if (offersGit) {
 		entries.push(
@@ -114,27 +116,25 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 			worktree.isCurrent ||
 			worktree.isMain ||
 			worktree.isBare;
-		entries.push(
-			{
-				id: 'rename-worktree',
-				label: 'Rename worktree…',
-				disabled: busy || cannotMoveOrRemove || worktree?.isPrunable === true,
-			},
-			{
-				id: 'delete-worktree',
-				label: 'Delete worktree…',
-				danger: true,
-				disabled: busy || cannotMoveOrRemove,
-			},
-		);
+		entries.push({
+			id: 'rename-worktree',
+			label: 'Rename worktree…',
+			disabled: busy || cannotMoveOrRemove || worktree?.isPrunable === true,
+		});
+		remove = {
+			id: 'delete-worktree',
+			label: 'Delete worktree…',
+			danger: true,
+			disabled: busy || cannotMoveOrRemove,
+		};
 	}
 	if (kind === 'plain')
-		entries.push({
+		remove = {
 			id: 'delete-folder',
 			label: 'Delete folder…',
 			danger: true,
 			disabled: busy,
-		});
+		};
 	if (entries.length > 0) entries.push(SEPARATOR);
 	entries.push({
 		id: 'copy-path',
@@ -158,6 +158,7 @@ export function folderMenuEntries(input: FolderMenuInput): FolderMenuEntry[] {
 			label: 'Reveal in OS',
 			disabled: busy || unavailable,
 		});
+	if (remove) entries.push(SEPARATOR, remove);
 	return entries;
 }
 
