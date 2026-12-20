@@ -27,5 +27,5 @@
 ## 5. Checks
 
 - [x] 5.1 `openspec validate --all`, `node scripts/spec-coverage.mjs`, `npm run check:ui`, lint, typecheck, unit, browser and E2E suites pass. Verified by their output.
-- [ ] 5.2 Before and after screenshots of each affected screen are in the pull request. Verified by opening it.
-- [ ] 5.3 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.
+- [x] 5.2 Before and after screenshots of each affected screen are in the pull request. Verified by opening it.
+- [x] 5.3 Every pull-request status on the head SHA is `success` or `skipped`. Verified by reading back the combined commit status.
