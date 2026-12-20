@@ -430,7 +430,7 @@ A Performance Log window bound to the embedded Local profile SHALL receive its c
 
 ### Requirement: Opt-in performance logging control
 
-Desktop SHALL provide a performance-logging collector that is off by default and performs no periodic sampling, stack collection, or Chromium tracing until enabled on the device. Users SHALL enable or disable it from the Desktop Settings **Diagnostics** category, which SHALL be the single control for it, backed by one device-local preference persisted in Desktop userData. The preference SHALL NOT be a server setting and SHALL NOT be synchronized to other clients. Browser hosts SHALL NOT expose the control. Disabling it SHALL immediately stop sampling and any in-progress trace, and resetting Diagnostics settings SHALL turn it off. The lightweight always-on metrics collector and the startup phase timeline SHALL be unaffected by this preference in either direction.
+Desktop SHALL provide a performance-logging collector that performs no periodic sampling, stack collection, or Chromium tracing unless the Local server, or a server connected in one of its windows, has diagnostics on. Desktop SHALL NOT offer a control or keep a preference of its own for it. A workspace window SHALL tell Desktop main only whether any server it is connected to has diagnostics on, and main SHALL drop that report when the window closes, navigates, or loses its renderer. When no server has diagnostics on, sampling and any in-progress trace SHALL stop immediately. The collector's output SHALL stay in this device's Diagnostics folder and SHALL NOT be sent to any server. The lightweight always-on metrics collector and the startup phase timeline SHALL be unaffected in either direction.
 
 #### Scenario: First launch default
 
@@ -439,19 +439,28 @@ Desktop SHALL provide a performance-logging collector that is off by default and
 
 #### Scenario: Enabling and disabling
 
-- **WHEN** the user enables performance logging from Settings
-- **THEN** `diagnostics.performance.enabled` is written, periodic samples start, and the preference persists for later launches on this device
-- **AND** disabling it writes `diagnostics.performance.disabled` and stops sampling without requiring a relaunch
+- **WHEN** a window is connected to a server whose diagnostics are turned on
+- **THEN** `diagnostics.performance.enabled` is written and periodic samples start
+
+#### Scenario: The last such server goes
+
+- **WHEN** the only window connected to a server with diagnostics on closes, and Local's diagnostics are off
+- **THEN** `diagnostics.performance.disabled` is written and sampling stops without a relaunch
 
 #### Scenario: Single control
 
-- **WHEN** the user looks for the performance-logging control
-- **THEN** it appears only in the Settings **Diagnostics** category
+- **WHEN** the user looks for a performance-logging control under This Mac
+- **THEN** there is none, and each server's Diagnostics switch governs it
 
 #### Scenario: Browser host
 
 - **WHEN** the workspace is opened from a browser host
-- **THEN** the performance-logging control is not exposed
+- **THEN** no Desktop collector state is reported or changed
+
+#### Scenario: Several servers
+
+- **WHEN** two connected servers have diagnostics on and one is turned off
+- **THEN** sampling continues
 
 ### Requirement: Performance logging content
 
@@ -667,7 +676,7 @@ Known errors SHALL be logged as stable event names and bounded error categories.
 
 ### Requirement: Diagnostics non-goals
 
-Terminay SHALL NOT perform automatic telemetry, crash upload, hosted log aggregation, or support-bundle submission. It SHALL NOT record terminal sessions or user interaction for reproduction. It SHALL NOT maintain an always-on Chromium network log, packet capture, protocol trace, screenshot, heap snapshot, CPU profile, or verbose Chromium log; argument-filtered Chromium traces and sampled CPU profiles are written only while the user has enabled performance logging on this device. Collecting an error SHALL NOT cause an automatic restart or silent renderer reload. Standalone-server service-manager logging policy is outside this capability.
+Terminay SHALL NOT perform automatic telemetry, crash upload, hosted log aggregation, or support-bundle submission. It SHALL NOT record terminal sessions, or user interaction beyond the tap positions a server's diagnostics take from its browser clients. It SHALL NOT maintain an always-on Chromium network log, packet capture, protocol trace, screenshot, heap snapshot, CPU profile, or verbose Chromium log; argument-filtered Chromium traces and sampled CPU profiles are written only while performance logging runs. Collecting an error SHALL NOT cause an automatic restart or silent renderer reload. Standalone-server service-manager logging policy is outside this capability.
 
 #### Scenario: Error is collected
 

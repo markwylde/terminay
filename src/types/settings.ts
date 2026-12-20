@@ -247,6 +247,8 @@ export type TerminalSettings = {
 	activityIndicators: TerminalActivityIndicatorSettings;
 	autoCloseTerminalOnExitZero: boolean;
 	/** Server setting: how long terminals keep running after Terminay quits. */
+	/** The server's one diagnostics switch (ADR-0224). */
+	diagnostics: { enabled: boolean };
 	keepTerminalsAfterQuit: '1m' | '5m' | '30m' | '2h' | 'untilRestart';
 	/** Server setting: a terminal that creates a Git worktree moves into that
 	 * worktree's folder. Off, the folder offers the move instead. */

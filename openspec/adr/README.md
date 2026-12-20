@@ -229,3 +229,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0221](./0221-workflows-are-one-list-and-each-has-an-owner.md) | Workflows are one list, and each has an owner | accepted, supersedes ADR-0097 in part | 2026-12-19 |
 | [0222](./0222-a-notifications-category-is-set-where-it-is-raised.md) | A notification's category is set where it is raised, and a sender may choose only from its own | accepted | 2026-12-19 |
 | [0223](./0223-the-servers-memory-is-reserved-not-preferred.md) | The server's memory is reserved, not preferred | accepted, supersedes ADR-0218 in part | 2026-12-19 |
+| [0224](./0224-diagnostics-belong-to-the-server-and-desktop-follows-it.md) | Diagnostics belong to the server, and Desktop follows it | accepted | 2026-12-20 |

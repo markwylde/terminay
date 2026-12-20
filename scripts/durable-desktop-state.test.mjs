@@ -336,7 +336,7 @@ test('device credential: a zero-filled record reads as unpaired', async () => {
 	]);
 });
 
-test('mcp-capabilities, window-server and diagnostics preferences never throw on zeros', async () => {
+test('mcp-capabilities and window-server never throw on zeros', async () => {
 	const root = await freshRoot();
 	const digests = join(root, 'mcp-capabilities.v1.json');
 	await zeroFill(digests);
@@ -344,15 +344,9 @@ test('mcp-capabilities, window-server and diagnostics preferences never throw on
 	const windowServer = join(root, 'window-server.v1.json');
 	await zeroFill(windowServer);
 	assert.equal(state.readWindowServerMemory(windowServer), undefined);
-	await zeroFill(join(root, 'diagnostics-preferences.v1.json'));
-	assert.equal(
-		state.readDiagnosticsPreferences(root).performanceLogging,
-		false,
-	);
 	for (const file of [
 		digests,
 		windowServer,
-		join(root, 'diagnostics-preferences.v1.json'),
 	])
 		assert.equal((await corruptCopies(file)).length, 1, file);
 	state.writeWindowServerMemory(windowServer, 'local:abc');

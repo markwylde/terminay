@@ -84,7 +84,6 @@ export const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKin
 	Object.freeze({
 		servers: 'device',
 		'import-export': 'device',
-		diagnostics: 'device',
 		remote: 'server',
 		macros: 'server',
 		workflows: 'server',
@@ -95,7 +94,7 @@ export const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKin
 	});
 
 export type PlaceHost = Readonly<{
-	/** Terminay Desktop, which has an updater, diagnostics and Import & Export. */
+	/** Terminay Desktop, which has an updater and Import & Export. */
 	desktop: boolean;
 }>;
 
@@ -103,7 +102,6 @@ export type PlaceHost = Readonly<{
 const DESKTOP_ONLY_DEVICE_CATEGORIES: ReadonlySet<string> = new Set([
 	'import-export',
 	'updates',
-	'diagnostics',
 ]);
 
 /**

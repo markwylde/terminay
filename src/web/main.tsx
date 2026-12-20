@@ -56,6 +56,7 @@ import {
 	showsUpgradeModal,
 	useServerUpgradeProgress,
 } from '../workspace/ServerUpgradeBoardHost.tsx';
+import { ServerDiagnosticsBinding } from '../workspace/ServerDiagnosticsBinding';
 import { ConnectedWebRendererWorkspace } from './ConnectedWebRendererWorkspace';
 import { ConnectionStateServers } from './ConnectionStateServers';
 import {
@@ -540,6 +541,7 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 				<ServerUpgradeBoardHost>
 					{content}
 					<ServerUpgradeModal profileId={primary?.profileId} />
+					<ServerDiagnosticsBinding />
 				</ServerUpgradeBoardHost>
 			</ConnectionsProvider>
 		</WorkspaceErrorBoundary>

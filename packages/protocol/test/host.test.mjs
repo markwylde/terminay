@@ -591,21 +591,29 @@ test('a menu popup names only a point inside a window, never a command', () => {
 	);
 });
 
-test('performance logging is a closed Desktop host action and bound event', () => {
+test('the connected diagnostics report is one boolean, and updater status is a bound event', () => {
+	// An older server's workspace sends the earlier name for the same thing.
 	assert.deepEqual(
 		parseTerminayHostAction({
 			type: 'diagnostics.performance-logging.set',
 			enabled: true,
 		}),
-		{ type: 'diagnostics.performance-logging.set', enabled: true },
+		{ type: 'diagnostics.connected-servers.report', enabled: true },
+	);
+	assert.deepEqual(
+		parseTerminayHostAction({
+			type: 'diagnostics.connected-servers.report',
+			enabled: true,
+		}),
+		{ type: 'diagnostics.connected-servers.report', enabled: true },
 	);
 	assert.throws(
 		() =>
 			parseTerminayHostAction({
-				type: 'diagnostics.performance-logging.set',
+				type: 'diagnostics.connected-servers.report',
 				enabled: 'true',
 			}),
-		/performance logging/u,
+		/connected diagnostics/u,
 	);
 	const context = parseTerminayHostContext({
 		schemaVersion: 1,
@@ -630,24 +638,6 @@ test('performance logging is a closed Desktop host action and bound event', () =
 				windowId: 'window-a',
 				serverId: 'server-a',
 				profileId: 'profile-a',
-				event: {
-					type: 'diagnostics.performance-logging.changed',
-					enabled: false,
-				},
-			},
-			context,
-		).event,
-		{ type: 'diagnostics.performance-logging.changed', enabled: false },
-	);
-	assert.deepEqual(
-		parseTerminayHostEvent(
-			{
-				schemaVersion: 1,
-				bridgeVersion: 1,
-				sourceId: 'source-a',
-				windowId: 'window-a',
-				serverId: 'server-a',
-				profileId: 'profile-a',
 				event: { type: 'updater.status.changed' },
 			},
 			context,
@@ -656,7 +646,7 @@ test('performance logging is a closed Desktop host action and bound event', () =
 	);
 	assert.equal(
 		requiredTerminayHostCapability({
-			type: 'diagnostics.performance-logging.set',
+			type: 'diagnostics.connected-servers.report',
 			enabled: false,
 		}),
 		'nativeMenus',

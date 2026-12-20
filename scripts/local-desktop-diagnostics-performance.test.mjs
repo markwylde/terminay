@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -120,17 +120,16 @@ test('performance logging stays off until enabled and then records samples and s
 			heapUsed: 4,
 			rss: 5,
 		}),
-		userDataDirectory: directory,
 	});
 
 	try {
 		assert.equal(logging.isEnabled(), false);
-		await logging.restore();
+		await logging.setSource('local', false);
 		assert.equal(logging.isEnabled(), false);
 		assert.equal(records.length, 0);
 
 		contents.emit('ipc-message', {}, 'file:get-info');
-		assert.equal(await logging.setEnabled(true), true);
+		assert.equal(await logging.setSource('local', true), true);
 		assert.equal(logging.isEnabled(), true);
 		assert.ok(
 			records.some((event) => event.event === 'diagnostics.performance.enabled'),
@@ -175,14 +174,8 @@ test('performance logging stays off until enabled and then records samples and s
 			completed.fields.filename,
 			/^terminay-performance-trace-v1-\d+-launch-perf\.pftrace$/u,
 		);
-		assert.equal(
-			JSON.parse(
-				await readFile(join(directory, 'diagnostics-preferences.v1.json'), 'utf8'),
-			).performanceLogging,
-			true,
-		);
 
-		assert.equal(await logging.setEnabled(false), false);
+		assert.equal(await logging.setSource('local', false), false);
 		assert.ok(
 			records.some(
 				(event) => event.event === 'diagnostics.performance.disabled',
@@ -229,10 +222,9 @@ test('uninitialized event-loop histogram extrema are omitted rather than logged 
 			},
 		},
 		listWebContents: () => [],
-		userDataDirectory: directory,
 	});
 	try {
-		await logging.setEnabled(true);
+		await logging.setSource('local', true);
 		const sample = records.find(
 			(event) => event.event === 'diagnostics.performance.sample',
 		);
@@ -249,18 +241,12 @@ test('uninitialized event-loop histogram extrema are omitted rather than logged 
 	}
 });
 
-test('restoring a persisted On preference starts the collector without a renderer', async () => {
+// @covers local-desktop-diagnostics: Opt-in performance logging control
+test('the collector runs while any connected server has diagnostics on', async () => {
 	const directory = await mkdtemp(
-		join(tmpdir(), 'terminay-diagnostics-performance-restore-'),
+		join(tmpdir(), 'terminay-diagnostics-performance-sources-'),
 	);
-	const records = [];
-	const { writeDiagnosticsPreferences } = await importBundled(
-		'../electron/diagnostics/preferences.ts',
-	);
-	writeDiagnosticsPreferences(directory, {
-		schemaVersion: 1,
-		performanceLogging: true,
-	});
+	const events = [];
 	const logging = new DesktopPerformanceLogging({
 		app: { getAppMetrics: () => [] },
 		clock: createClock(),
@@ -275,26 +261,32 @@ test('restoring a persisted On preference starts the collector without a rendere
 			enable() {},
 			disable() {},
 			reset() {},
-			percentile() {
-				return 0;
-			},
+			percentile: () => 0,
 		}),
 		diagnostics: {
 			directory,
-			launchId: 'launch-restore',
+			launchId: 'launch-sources',
 			record: async (input) => {
-				records.push(input);
+				events.push(input.event);
 			},
 		},
 		listWebContents: () => [],
-		userDataDirectory: directory,
 	});
+	const count = (name) => events.filter((event) => event === name).length;
 	try {
-		await logging.restore();
-		assert.equal(logging.isEnabled(), true);
-		assert.ok(
-			records.some((event) => event.event === 'diagnostics.performance.enabled'),
-		);
+		await logging.setSource('local', true);
+		await logging.setSource('window:1', true);
+		assert.equal(await logging.setSource('local', false), true);
+		assert.equal(count('diagnostics.performance.enabled'), 1);
+		// The only window whose server has diagnostics on goes away.
+		assert.equal(await logging.setSource('window:1', false), false);
+		assert.equal(count('diagnostics.performance.disabled'), 1);
+		// A quick on and off settles off, whatever order the work finishes in.
+		void logging.setSource('window:2', true);
+		assert.equal(await logging.setSource('window:2', false), false);
+		// Nothing starts collection once the app is closing.
+		await logging.close();
+		assert.equal(await logging.setSource('window:3', true), false);
 	} finally {
 		await logging.close();
 		await rm(directory, { force: true, recursive: true });

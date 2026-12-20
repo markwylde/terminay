@@ -1360,6 +1360,7 @@ async function createServerComposition(
 		connectionMetrics: {
 			file: resolve(options.dataRoot, CONNECTION_METRICS_FILE),
 		},
+		diagnostics: { directory: resolve(options.dataRoot, 'diagnostics') },
 		serverId: options.serverId,
 		serverVersion: options.serverVersion,
 		capabilities: [

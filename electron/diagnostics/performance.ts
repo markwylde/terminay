@@ -1,10 +1,6 @@
 import path from 'node:path';
 import type { App, TraceConfig } from 'electron';
 import {
-	readDiagnosticsPreferences,
-	writeDiagnosticsPreferences,
-} from './preferences';
-import {
 	createEventLoopDelayHistogram,
 	type EventLoopDelayHistogram,
 	type EventLoopSample,
@@ -75,13 +71,11 @@ export interface DesktopPerformanceLoggingOptions {
 	readonly app: Pick<App, 'getAppMetrics'>;
 	readonly contentTracing: PerformanceContentTracing;
 	readonly diagnostics: DesktopDiagnostics;
-	readonly userDataDirectory: string;
 	readonly listWebContents: () => readonly PerformanceWebContents[];
 	readonly createEventLoopDelay?: () => PerformanceEventLoopDelay;
 	readonly clock?: PerformanceLoggingClock;
 	readonly cpuUsage?: () => NodeJS.CpuUsage;
 	readonly memoryUsage?: () => NodeJS.MemoryUsage;
-	readonly onEnabledChange?: (enabled: boolean) => void;
 }
 
 const IPC_CLASS_PREFIXES: ReadonlyArray<readonly [string, string]> = [
@@ -155,12 +149,15 @@ async function collectRendererStack(
 }
 
 /**
- * Opt-in Desktop performance sampler. Off by default; main owns every probe.
+ * Desktop performance sampler. Off unless a connected server has diagnostics
+ * on; main owns every probe.
  * Renderers never receive a diagnostics logging channel.
  */
 export class DesktopPerformanceLogging {
 	private enabled = false;
-	private restored = false;
+	private closed = false;
+	private readonly sources = new Set<string>();
+	private transition: Promise<unknown> = Promise.resolve();
 	private sampleTimer: unknown;
 	private traceStopTimer: unknown;
 	private traceInProgress = false;
@@ -194,51 +191,39 @@ export class DesktopPerformanceLogging {
 		return this.enabled;
 	}
 
-	async restore(): Promise<void> {
-		if (this.restored) return;
-		this.restored = true;
-		const preferences = readDiagnosticsPreferences(
-			this.options.userDataDirectory,
-		);
-		if (preferences.performanceLogging) await this.startCollector('restore');
-	}
-
-	async setEnabled(enabled: boolean): Promise<boolean> {
-		const next = enabled === true;
-		try {
-			writeDiagnosticsPreferences(this.options.userDataDirectory, {
-				schemaVersion: 1,
-				performanceLogging: next,
-			});
-		} catch (error) {
-			void this.options.diagnostics.record(
-				{
-					component: 'diagnostics',
-					event: 'diagnostics.writer.degraded',
-					fields: { operation: 'performance-preference' },
-					message: error,
-					severity: 'warning',
-					source: 'performance',
-				},
-				{ channel: 'lifecycle' },
-			);
-		}
-		if (next === this.enabled) {
-			this.options.onEnabledChange?.(this.enabled);
-			return this.enabled;
-		}
-		if (next) await this.startCollector('user');
-		else await this.stopCollector('user');
-		this.options.onEnabledChange?.(this.enabled);
-		return this.enabled;
+	/**
+	 * One server connection's word on whether its server has diagnostics on.
+	 * The collector runs while any source says so (ADR-0224); a source that
+	 * goes away counts as off.
+	 */
+	setSource(source: string, enabled: boolean): Promise<boolean> {
+		if (enabled === true && !this.closed) this.sources.add(source);
+		else this.sources.delete(source);
+		return this.settle();
 	}
 
 	async close(): Promise<void> {
-		if (!this.enabled) return;
-		await this.stopCollector('shutdown');
+		this.closed = true;
+		this.sources.clear();
+		await this.settle('shutdown');
 	}
 
-	private async startCollector(reason: 'restore' | 'user'): Promise<void> {
+	/** One transition at a time, each reading the sources as they then are, so
+	 * a quick on and off cannot leave the collector running. */
+	private settle(reason: 'server' | 'shutdown' = 'server'): Promise<boolean> {
+		const settled = this.transition.then(async () => {
+			const wanted = this.sources.size > 0;
+			if (wanted !== this.enabled) {
+				if (wanted) await this.startCollector();
+				else await this.stopCollector(reason);
+			}
+			return this.enabled;
+		});
+		this.transition = settled.catch(() => undefined);
+		return settled;
+	}
+
+	private async startCollector(): Promise<void> {
 		if (this.enabled) return;
 		this.enabled = true;
 		this.eventLoop = this.createEventLoopDelay();
@@ -256,7 +241,7 @@ export class DesktopPerformanceLogging {
 				event: 'diagnostics.performance.enabled',
 				fields: {
 					intervalMs: PERFORMANCE_SAMPLE_INTERVAL_MS,
-					reason,
+					reason: 'server',
 				},
 				severity: 'info',
 				source: 'performance',
@@ -266,7 +251,7 @@ export class DesktopPerformanceLogging {
 		await this.sample({ captureTrace: true });
 	}
 
-	private async stopCollector(reason: 'user' | 'shutdown'): Promise<void> {
+	private async stopCollector(reason: 'server' | 'shutdown'): Promise<void> {
 		if (!this.enabled) return;
 		this.enabled = false;
 		this.clock.clearInterval(this.sampleTimer);

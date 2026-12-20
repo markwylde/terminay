@@ -45,8 +45,6 @@ import {
 	type TerminalSettingsClient,
 	useTerminalSettings,
 } from '../hooks/useTerminalSettings';
-import { setDesktopPerformanceLogging } from '../host/nativeActions';
-import { subscribeDesktopPerformanceLogging } from '../host/nativeEvents';
 import { useIsDesktopHost } from '../host/useIsDesktopHost';
 import {
 	acceleratorFromKeyboardEvent,
@@ -162,6 +160,10 @@ import '../settings.css';
 import type { ExtensionSummaryDto } from './ExtensionManager';
 import { ExtensionSettingsSection } from './ExtensionSettingsSection';
 import { ConnectedMcpServersSettings } from './ConnectedMcpServersSettings';
+import {
+	ServerDiagnosticsNote,
+	useServerDiagnosticsFolder,
+} from './settings/ServerDiagnosticsNote';
 import { ShellProfilesSettings } from './ShellProfilesSettings';
 import {
 	attachTerminalWebglRenderer,
@@ -171,7 +173,6 @@ import {
 type CategoryId =
 	| (typeof terminalSettingsCategories)[number]['id']
 	| 'extensions'
-	| 'diagnostics'
 	| 'macros'
 	| 'workflows'
 	| 'bots'
@@ -249,7 +250,7 @@ function writeLastPlace(value: LastPlace): void {
 /** The places rail of Settings: this device and every attached server. */
 export type SettingsPlacesProps = Readonly<{
 	deviceKind: DeviceHostKind;
-	/** Terminay Desktop: device Updates, Diagnostics and Import & Export. */
+	/** Terminay Desktop: device Updates and Import & Export. */
 	desktop: boolean;
 	deviceSubtitle?: string;
 	servers: readonly (SettingsRailServer &
@@ -306,11 +307,6 @@ const importExportSettingsCategory = Object.freeze({
 
 const IMPORT_EXPORT_SEARCH_TERMS = 'import export copy sync servers bundle file';
 
-const diagnosticsSettingsCategory = Object.freeze({
-	id: 'diagnostics' as const,
-	label: 'Diagnostics',
-});
-
 /** Stands in when the selected server has no macro client: Macros is then not offered. */
 /** How long leaving waits for a save before it asks. */
 const LEAVE_SAVE_TIMEOUT_MS = 5_000;
@@ -321,9 +317,6 @@ const unavailableMacroSettingsClient: MacroSettingsClient = Object.freeze({
 	resetMacros: () => Promise.reject(new MacroSettingsUnavailableError()),
 	onMacrosChanged: () => () => {},
 });
-
-const DIAGNOSTICS_SEARCH_TERMS =
-	'diagnostics performance logging cpu energy trace stack sample startup timing memory disk slow';
 
 type AiModelOption = { id: string; label: string };
 type MicrophoneDeviceOption = { deviceId: string; label: string };
@@ -368,6 +361,7 @@ function setValueAtPath(
 		'agentIntegration',
 		'activityIndicators',
 		'aiTabMetadata',
+		'diagnostics',
 		'dictation',
 		'fileViewer',
 		'gitPushAgent',
@@ -565,6 +559,7 @@ export function SettingsWindow({
 	places = NO_PLACES,
 	renderServerUpdates,
 	renderServerBots,
+	serverDiagnostics = false,
 	macroSettingsClient,
 	renderRemoteAccess,
 	initialItemId,
@@ -582,6 +577,8 @@ export function SettingsWindow({
 	renderServerUpdates?: (controls: Readonly<{ openDeviceUpdates: () => void }>) => ReactNode;
 	/** The selected server's Bots page, its container engine; absent where it serves no bots. */
 	renderServerBots?: () => ReactNode;
+	/** Whether the selected server offers diagnostics, or has yet to say. */
+	serverDiagnostics?: boolean;
 	/** The selected server's macros; absent when its connection is unavailable. */
 	macroSettingsClient?: MacroSettingsClient;
 	/** Draws the Remote Access category; absent where the host cannot manage it. */
@@ -747,6 +744,7 @@ export function SettingsWindow({
 	);
 	// Workflows follow the server chosen in the selector, as macros do.
 	const workflowSettings = useWorkflowSettingsClient(applicationClient);
+	const diagnosticsFolder = useServerDiagnosticsFolder(applicationClient);
 	const workflowEditor = useWorkflowEditor(
 		workflowSettings.client,
 		workflowSettings.unavailable === undefined,
@@ -871,11 +869,8 @@ export function SettingsWindow({
 		window.addEventListener('beforeunload', onBeforeUnload);
 		return () => window.removeEventListener('beforeunload', onBeforeUnload);
 	}, [macroStore, workflowStore]);
-	const [diagnosticsAvailable, setDiagnosticsAvailable] = useState(false);
 	// Copying between servers needs every attached connection: Desktop only.
 	const importExportAvailable = desktop;
-	const [performanceLoggingEnabled, setPerformanceLoggingEnabled] =
-		useState(false);
 	const [isSaving, setIsSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	// The setting a failed save was for, and the value it still has.
@@ -1077,27 +1072,6 @@ export function SettingsWindow({
 		void loadDictationMicrophones();
 	}, [loadDictationMicrophones]);
 
-	useEffect(() => {
-		const host = window.terminayHost;
-		if (host === undefined) return undefined;
-		let cancelled = false;
-		void host
-			.getContext()
-			.then((context) => {
-				if (!cancelled && context.hostKind === 'desktop')
-					setDiagnosticsAvailable(true);
-			})
-			.catch(() => undefined);
-		const stop = subscribeDesktopPerformanceLogging((enabled) => {
-			setDiagnosticsAvailable(true);
-			setPerformanceLoggingEnabled(enabled);
-		});
-		return () => {
-			cancelled = true;
-			stop();
-		};
-	}, []);
-
 	const normalizedQuery = query.trim().toLowerCase();
 
 	const filteredSections = useMemo(() => {
@@ -1123,9 +1097,6 @@ export function SettingsWindow({
 	const importExportQueryMatches =
 		normalizedQuery.length > 0 &&
 		IMPORT_EXPORT_SEARCH_TERMS.includes(normalizedQuery);
-	const diagnosticsQueryMatches =
-		normalizedQuery.length > 0 &&
-		DIAGNOSTICS_SEARCH_TERMS.includes(normalizedQuery);
 	const extensionsQueryMatches =
 		'extensions trusted code npm project connection providers'.includes(
 			normalizedQuery,
@@ -1196,6 +1167,7 @@ export function SettingsWindow({
 			(category) =>
 				inPlace(category.id) &&
 				(category.id !== 'remote' || renderRemoteAccess !== undefined) &&
+				(category.id !== 'diagnostics' || serverDiagnostics) &&
 				(category.id !== 'updates' ||
 					placeKind === 'device' ||
 					renderServerUpdates !== undefined),
@@ -1208,9 +1180,6 @@ export function SettingsWindow({
 			...(botsAvailable ? [botsSettingsCategory] : []),
 			...(importExportAvailable && inPlace('import-export')
 				? [importExportSettingsCategory]
-				: []),
-			...(diagnosticsAvailable && inPlace('diagnostics')
-				? [diagnosticsSettingsCategory]
 				: []),
 			...(placeKind === 'server' ? [extensionSettingsCategory] : []),
 		];
@@ -1232,9 +1201,6 @@ export function SettingsWindow({
 			...(importExportAvailable && inPlace('import-export') && importExportQueryMatches
 				? [importExportSettingsCategory]
 				: []),
-			...(diagnosticsAvailable && inPlace('diagnostics') && diagnosticsQueryMatches
-				? [diagnosticsSettingsCategory]
-				: []),
 			...(placeKind === 'server' &&
 			(extensionsQueryMatches || extensionMatches.length > 0)
 				? [extensionSettingsCategory]
@@ -1242,12 +1208,11 @@ export function SettingsWindow({
 		];
 	}, [
 		desktop,
+		serverDiagnostics,
 		placeKind,
 		placedSections,
 		renderRemoteAccess,
 		renderServerUpdates,
-		diagnosticsAvailable,
-		diagnosticsQueryMatches,
 		importExportAvailable,
 		importExportQueryMatches,
 		extensionMatches.length,
@@ -1305,10 +1270,6 @@ export function SettingsWindow({
 	useEffect(() => {
 		if (activeCategoryId === 'extensions') {
 			if (activeSectionId !== 'extensions') setActiveSectionId('extensions');
-			return;
-		}
-		if (activeCategoryId === 'diagnostics') {
-			if (activeSectionId !== 'diagnostics') setActiveSectionId('diagnostics');
 			return;
 		}
 		const eligibleSections = normalizedQuery
@@ -1586,17 +1547,6 @@ export function SettingsWindow({
 			setQuery('');
 			return saved;
 		});
-	};
-
-	const resetDiagnostics = async () => {
-		// Logging can be turned back on with its switch, so nothing is asked.
-		const enabled = await setDesktopPerformanceLogging(false);
-		if (enabled !== null) setPerformanceLoggingEnabled(enabled);
-	};
-
-	const togglePerformanceLogging = async (enabled: boolean) => {
-		const next = await setDesktopPerformanceLogging(enabled);
-		if (next !== null) setPerformanceLoggingEnabled(next);
 	};
 
 	const saveDictationOpenAiKey = async () => {
@@ -2538,6 +2488,9 @@ export function SettingsWindow({
 									</Button>
 								</Actions>
 							) : null}
+							{section.id === 'diagnostics' && diagnosticsFolder !== undefined ? (
+								<ServerDiagnosticsNote folder={diagnosticsFolder} />
+							) : null}
 							{section.categoryId === 'updates' && placeKind === 'device' ? (
 								<DeviceUpdatesNote deviceName={deviceName} />
 							) : null}
@@ -2580,7 +2533,6 @@ export function SettingsWindow({
 			'bots',
 			'extensions',
 			'import-export',
-			'diagnostics',
 		]
 			.filter((id, index, all) => all.indexOf(id) === index)
 			.filter((id) => categoryBelongsToPlace(id, kind, { desktop }, sections))
@@ -2588,7 +2540,7 @@ export function SettingsWindow({
 			.filter((id) => id !== 'macros' || macroSettingsClient !== undefined)
 			.filter((id) => id !== 'workflows' || applicationClient !== undefined)
 			.filter((id) => id !== 'bots' || renderServerBots !== undefined)
-			.filter((id) => id !== 'diagnostics' || diagnosticsAvailable)
+			.filter((id) => id !== 'diagnostics' || serverDiagnostics)
 			.filter((id) => !(id === 'updates' && kind === 'server' && renderServerUpdates === undefined));
 		return groupSettingsCategories(ids.map((id) => ({ id, label: id }))).flatMap((group) =>
 			group.categories.map((category) => category.id),
@@ -2759,7 +2711,7 @@ export function SettingsWindow({
 	const openCategory = (categoryId: string) => {
 		setActiveCategoryId(categoryId as CategoryId);
 		setQuery('');
-		if (categoryId === 'extensions' || categoryId === 'diagnostics') {
+		if (categoryId === 'extensions') {
 			setActiveSectionId(categoryId);
 			return;
 		}
@@ -2802,7 +2754,6 @@ export function SettingsWindow({
 	// shown, the collection items, and the pages that are not settings fields.
 	const shownCategoryIds = new Set<string>(displayedCategories.map((category) => category.id));
 	const matchCount =
-		(shownCategoryIds.has('diagnostics') ? 1 : 0) +
 		(shownCategoryIds.has('extensions') ? 1 : 0) +
 		(shownCategoryIds.has('bots') ? 1 : 0) +
 		(shownCategoryIds.has('updates') && placeKind === 'server' ? 1 : 0) +
@@ -2878,14 +2829,9 @@ export function SettingsWindow({
 				activeCategoryId === 'import-export' ||
 				(activeCategoryId === 'updates' && placeKind === 'server')
 					? undefined
-					: activeCategoryId === 'diagnostics'
-						? () => void resetDiagnostics()
-						: () => void resetAll()
+					: () => void resetAll()
 			}
-			// Resetting diagnostics asks nothing, so its name has no ellipsis.
-			resetLabel={
-				activeCategoryId === 'diagnostics' ? 'Reset to defaults' : 'Reset to defaults…'
-			}
+			resetLabel="Reset to defaults…"
 			{...(parts === undefined
 				? page?.title === undefined
 					? {}
@@ -3130,22 +3076,6 @@ export function SettingsWindow({
 					)}
 				</Section>
 			) : null}
-			{displayedCategories.some((category) => category.id === 'diagnostics') ? (
-				<div id="section-diagnostics" data-settings-section="diagnostics">
-					<Section title="Performance logging">
-						<Form card label="Performance logging">
-							<SwitchRow
-								label="Performance logging"
-								detail="Record process CPU, memory, event-loop delay, renderer call stacks, and occasional Chromium traces in the Diagnostics folder. Off by default. Logs stay on this device and are never uploaded. Help → Reveal diagnostics folder opens the same folder. For startup timing and live terminal usage you do not need this on: open Help → Performance log."
-								checked={performanceLoggingEnabled}
-								onChange={(enabled) => {
-									void togglePerformanceLogging(enabled);
-								}}
-							/>
-						</Form>
-					</Section>
-				</div>
-			) : null}
 			{displayedCategories.some((category) => category.id === 'extensions') ? (
 				<ExtensionSettingsSection
 					applicationClient={applicationClient}
@@ -3155,7 +3085,7 @@ export function SettingsWindow({
 				/>
 			) : null}
 			{displayedCategories.map((cat) => {
-				if (cat.id === 'extensions' || cat.id === 'diagnostics' || cat.id === 'macros' || cat.id === 'workflows')
+				if (cat.id === 'extensions' || cat.id === 'macros' || cat.id === 'workflows')
 					return null;
 				// A server's Bots page is its container engine, not settings fields.
 				if (cat.id === 'bots') return <div key={cat.id}>{renderServerBots?.()}</div>;

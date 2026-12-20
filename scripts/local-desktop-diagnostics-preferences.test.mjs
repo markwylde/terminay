@@ -1,98 +1,53 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { build } from 'esbuild';
 
-const {
-	DEFAULT_DIAGNOSTICS_PREFERENCES,
-	diagnosticsPreferencesPath,
-	readDiagnosticsPreferences,
-	writeDiagnosticsPreferences,
-} = await importBundled('../electron/diagnostics/preferences.ts');
+const directory = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-source-'));
+test.after(() => rm(directory, { force: true, recursive: true }));
+const load = async (name) => {
+	const outfile = join(directory, `${name}.mjs`);
+	await build({
+		bundle: true,
+		entryPoints: [new URL(`../electron/diagnostics/${name}.ts`, import.meta.url).pathname],
+		external: ['electron'],
+		format: 'esm',
+		outfile,
+		platform: 'node',
+	});
+	return import(outfile);
+};
+const { removeDiagnosticsPreferences } = await load('preferences');
+const { createLocalServerDiagnosticsSink } = await load('localServerSink');
+const { DIAGNOSTIC_EVENT_NAMES } = await load('core');
 
 // @covers local-desktop-diagnostics: Opt-in performance logging control
-// @covers settings-shortcuts-and-desktop-integration: Desktop diagnostics category
-test('diagnostics preferences default to performance logging Off', async () => {
-	const directory = await mkdtemp(
-		join(tmpdir(), 'terminay-diagnostics-preferences-missing-'),
-	);
+test('Desktop keeps no preference of its own', async () => {
+	const userData = await mkdtemp(join(tmpdir(), 'terminay-diagnostics-preferences-'));
 	try {
-		assert.deepEqual(readDiagnosticsPreferences(directory), {
-			schemaVersion: 1,
-			performanceLogging: false,
-		});
-		assert.deepEqual(
-			DEFAULT_DIAGNOSTICS_PREFERENCES.performanceLogging,
-			false,
-		);
+		await writeFile(join(userData, 'diagnostics-preferences.v1.json'), '{"performanceLogging":true}');
+		await writeFile(join(userData, 'kept.json'), '{}');
+		removeDiagnosticsPreferences(userData);
+		removeDiagnosticsPreferences(userData);
+		assert.deepEqual(await readdir(userData), ['kept.json']);
 	} finally {
-		await rm(directory, { force: true, recursive: true });
+		await rm(userData, { force: true, recursive: true });
 	}
 });
 
-test('diagnostics preferences persist only the performance logging flag', async () => {
-	const directory = await mkdtemp(
-		join(tmpdir(), 'terminay-diagnostics-preferences-write-'),
-	);
-	try {
-		writeDiagnosticsPreferences(directory, {
-			schemaVersion: 1,
-			performanceLogging: true,
-		});
-		const path = diagnosticsPreferencesPath(directory);
-		assert.match(await readFile(path, 'utf8'), /"performanceLogging":\s*true/u);
-		assert.equal(readDiagnosticsPreferences(directory).performanceLogging, true);
-		writeDiagnosticsPreferences(directory, {
-			schemaVersion: 1,
-			performanceLogging: false,
-		});
-		assert.equal(
-			readDiagnosticsPreferences(directory).performanceLogging,
-			false,
-		);
-	} finally {
-		await rm(directory, { force: true, recursive: true });
-	}
+// @covers server-diagnostics: Server diagnostics log
+test("Local's records go into Desktop's own history under its stable names", () => {
+	const records = [];
+	const sink = createLocalServerDiagnosticsSink({
+		directory: '/logs',
+		record: async (input) => void records.push(input),
+	});
+	sink.write('client.layout', { client: 'client-1', reason: 'start' });
+	sink.write('not.a.record', { text: 'dropped' });
+	assert.equal(sink.directory, '/logs');
+	assert.equal(records.length, 1);
+	assert.equal(records[0].event, 'local-server.diagnostics.client-layout');
+	assert.ok(DIAGNOSTIC_EVENT_NAMES.includes(records[0].event));
 });
-
-test('hostile preference files cannot turn performance logging on', async () => {
-	const directory = await mkdtemp(
-		join(tmpdir(), 'terminay-diagnostics-preferences-hostile-'),
-	);
-	try {
-		const { writeFile } = await import('node:fs/promises');
-		await writeFile(
-			diagnosticsPreferencesPath(directory),
-			'{"performanceLogging":"true","path":"/Users/private"}',
-			'utf8',
-		);
-		assert.deepEqual(readDiagnosticsPreferences(directory), {
-			schemaVersion: 1,
-			performanceLogging: false,
-		});
-	} finally {
-		await rm(directory, { force: true, recursive: true });
-	}
-});
-
-async function importBundled(relativePath) {
-	const temporaryDirectory = await mkdtemp(
-		join(tmpdir(), 'terminay-diagnostics-preferences-bundle-'),
-	);
-	const outputPath = join(temporaryDirectory, 'preferences.mjs');
-	try {
-		await build({
-			bundle: true,
-			entryPoints: [new URL(relativePath, import.meta.url).pathname],
-			format: 'esm',
-			outfile: outputPath,
-			platform: 'node',
-			target: 'node24',
-		});
-		return await import(outputPath);
-	} finally {
-		await rm(temporaryDirectory, { force: true, recursive: true });
-	}
-}

@@ -9,6 +9,7 @@ import {
 	type ServerMessagePort,
 	ServerPortTransport,
 } from '../shared/serverPortTransport';
+import type { ManagerLayoutHost } from '../workspace/layoutReporter';
 import type { SessionNotificationsHost } from '../workspace/pushHost';
 
 /** Sanitized manager profile projection. It carries no origin, credential, or
@@ -69,6 +70,10 @@ export type SessionTransportHost = Readonly<{
 	 * manager resolves the enrolment for this origin alone and learns from the
 	 * session a notification count and nothing else. */
 	notifications?: SessionNotificationsHost;
+	/** The framing manager's own page geometry, sent only while the session
+	 * asks for it (ADR-0224). Read defensively: it is evidence, not a contract
+	 * the workspace depends on. */
+	layoutDiagnostics?: ManagerLayoutHost;
 }>;
 
 const SESSION_NOTIFICATION_MEMBERS = [

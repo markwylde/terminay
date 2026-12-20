@@ -35,7 +35,6 @@ const NON_FIELD_CATEGORIES = [
 	'workflows',
 	'bots',
 	'extensions',
-	'diagnostics',
 	'updates',
 ];
 
@@ -110,12 +109,13 @@ test('a mixed section keeps only the place’s own fields', () => {
 	assert.ok(!serverDictation.fields.some((field) => field.key === 'dictation.microphoneDeviceId'));
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Desktop diagnostics category
 test('categories of this Mac on Desktop', () => {
 	assert.deepEqual(groupedIds('device', true), [
 		['General', ['appearance', 'theme', 'keyboard', 'accessibility', 'ai']],
 		['Terminal', ['cursor', 'interaction', 'scrolling']],
 		['Connections', ['servers', 'import-export']],
-		['System', ['updates', 'diagnostics']],
+		['System', ['updates']],
 	]);
 });
 
@@ -129,6 +129,7 @@ test('categories of this device in a browser', () => {
 });
 
 // @covers terminay-bots: Container engine in Settings
+// @covers settings-shortcuts-and-desktop-integration: Desktop diagnostics category
 test('categories of a server, on any host', () => {
 	const expected = [
 		['General', ['files', 'ai']],
@@ -136,7 +137,7 @@ test('categories of a server, on any host', () => {
 		['Connections', ['remote']],
 		['Automation', ['macros', 'workflows', 'recording', 'bots']],
 		['Extensions', ['extensions']],
-		['System', ['updates']],
+		['System', ['updates', 'diagnostics']],
 	];
 	assert.deepEqual(groupedIds('server', true), expected);
 	assert.deepEqual(groupedIds('server', false), expected);

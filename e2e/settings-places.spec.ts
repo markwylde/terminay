@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
@@ -5,6 +7,7 @@ import {
 	settingsCategory,
 	settingsSearch,
 	settingsSidebar,
+	settingsSwitch,
 } from './support/settings';
 
 const DEVICE_NAME = /^This (Mac|PC)$/u;
@@ -168,4 +171,44 @@ test('a narrow Settings window shows the rail as a row above the categories', as
 	await serverTile(settings, 'Local').click();
 	await navItem(settings, 'Macros').click();
 	await expect(settingsSidebar(settings)).toBeHidden();
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Desktop diagnostics category
+// @covers server-diagnostics: One diagnostics switch per server
+test('a server has one diagnostics switch, off by default, and records where its page says', async ({
+	appHarness,
+	mainWindow,
+}, testInfo) => {
+	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+	const settings = await appHarness.openSettingsAt('Local', 'diagnostics');
+	const record = settingsSwitch(settings, 'Record diagnostics');
+	await expect(record).not.toBeChecked();
+	const note = settings.getByText(/^This server writes its records to /u);
+	await expect(note).toBeVisible();
+	const folder = (await note.innerText()).replace('This server writes its records to ', '').trim();
+	const recorded = async () => {
+		const names = await readdir(folder).catch(() => []);
+		const files = await Promise.all(
+			names
+				.filter((name) => name.endsWith('.jsonl'))
+				.map((name) => readFile(join(folder, name), 'utf8').catch(() => '')),
+		);
+		return files.join('\n');
+	};
+	expect(await recorded()).not.toContain('local-server.diagnostics.started');
+
+	await record.click();
+	await expect(record).toBeChecked();
+	await expect.poll(recorded).toContain('local-server.diagnostics.started');
+	// Terminay Desktop follows its server: there is no second switch.
+	await expect.poll(recorded).toContain('diagnostics.performance.enabled');
+	for (const width of [960, 390]) {
+		await settings.setViewportSize({ width, height: 844 });
+		await settings.screenshot({ path: testInfo.outputPath(`diagnostics-${width}.png`) });
+	}
+	await settings.setViewportSize({ width: 1280, height: 873 });
+
+	await record.click();
+	await expect(record).not.toBeChecked();
+	await expect.poll(recorded).toContain('local-server.diagnostics.stopped');
 });
