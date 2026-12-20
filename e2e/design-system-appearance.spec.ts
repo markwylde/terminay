@@ -14,6 +14,8 @@ import { test } from './support/isolated-test';
 let directory = '';
 let url = '';
 
+test.describe.configure({ mode: 'default' });
+
 test.beforeAll(async () => {
 	directory = await mkdtemp(join(tmpdir(), 'terminay-design-system-appearance-'));
 	await build({
