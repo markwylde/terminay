@@ -25,23 +25,39 @@ type FieldNote = {
 	error?: ReactNode;
 	/** With an error, offers this beside it. */
 	retry?: () => void;
+	/** The one action that goes with the words, beside them: the fix for a reason. */
+	action?: { label: string; onClick: () => void; busy?: boolean };
 };
 
-function Note({ id, help, error, retry }: FieldNote & { id: string }) {
-	if (error)
+/** The words under a field, and the action that goes with them. `id` names the words alone. */
+function Note({
+	id,
+	help,
+	off,
+	error,
+	retry,
+	action = error && retry ? { label: 'Try again', onClick: retry } : undefined,
+}: FieldNote & { id: string; off?: string }) {
+	const button = action ? (
+		<Button kind="quiet" busy={action.busy} onClick={action.onClick}>
+			{action.label}
+		</Button>
+	) : null;
+	if (error && !off)
 		return (
-			<div className="tds-msg" id={id} role="alert">
-				<span>{error}</span>
-				{retry ? (
-					<Button kind="quiet" onClick={retry}>
-						Try again
-					</Button>
-				) : null}
+			<div className="tds-msg" role="alert">
+				<span id={id}>{error}</span>
+				{button}
 			</div>
 		);
-	return help ? (
-		<div className="tds-help" id={id}>
-			{help}
+	const words = off || help;
+	return words ? (
+		<div className="tds-help" data-action={button ? '' : undefined}>
+			{/* Pressing the action changes the words, so they are said again. */}
+			<div id={id} role={button ? 'status' : undefined}>
+				{words}
+			</div>
+			{button}
 		</div>
 	) : null;
 }
@@ -73,6 +89,7 @@ export function Field({
 	help,
 	error,
 	retry,
+	action,
 	data,
 	inputRef,
 	...rest
@@ -126,7 +143,7 @@ export function Field({
 			) : (
 				<input {...shared} ref={inputRef} onChange={(event) => onChange(event.target.value)} />
 			)}
-			<Note id={note} help={help} error={error} retry={retry} />
+			<Note id={note} help={help} error={error} retry={retry} action={action} />
 		</div>
 	);
 }
@@ -148,7 +165,12 @@ export type ChoiceProps = FieldNote & {
 	onChange: (value: string) => void;
 	/** Shown when nothing is chosen. */
 	placeholder?: string;
-	off?: boolean;
+	/**
+	 * Why it cannot be used, and how to fix it. Takes the place of the help, and
+	 * is never an error (rule 9). `true` is only for a moment with no reason to
+	 * give, and for a bare choice, whose row says why.
+	 */
+	off?: boolean | string;
 	/**
 	 * Only its box, for a place inside a sentence or a row of the product's own.
 	 * The label is spoken, not shown. `'mark'` shows the chosen option's mark
@@ -169,15 +191,21 @@ export function Choice({
 	placeholder = 'Choose',
 	off,
 	help,
-	error,
+	error: wrong,
 	retry,
+	action,
 	bare,
 	data,
 }: ChoiceProps) {
+	const reason = typeof off === 'string' && off ? off : undefined;
+	// What nobody can change is not invalid.
+	const error = reason ? undefined : wrong;
 	const id = useId();
 	const button = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
 	const [join, setJoin] = useState<Join | null>(null);
+	// One turned off while it is open closes, and stays closed.
+	if (off && open) setOpen(false);
 	const current = options.find((option) => option.value === value);
 	const close = () => setOpen(false);
 	const searches = options.length >= SEARCH_FROM;
@@ -206,7 +234,7 @@ export function Choice({
 		'aria-haspopup': 'listbox' as const,
 		'aria-expanded': open,
 		'aria-controls': open ? `${id}-list` : undefined,
-		'aria-disabled': off || undefined,
+		'aria-disabled': off ? true : undefined,
 		'data-value': value ?? '',
 		'data-open': join ?? undefined,
 		...data,
@@ -247,7 +275,7 @@ export function Choice({
 					{...opens}
 					className="tds-choice-box tds-joined"
 					aria-labelledby={`${id}-label`}
-					aria-describedby={error || help ? `${id}-note` : undefined}
+					aria-describedby={reason || error || help ? `${id}-note` : undefined}
 					aria-invalid={error ? true : undefined}
 				>
 					{current?.mark ? <span className="tds-slot">{current.mark}</span> : null}
@@ -255,7 +283,7 @@ export function Choice({
 					<Icon of={ChevronDown} />
 				</button>
 			</div>
-			<Note id={`${id}-note`} help={help} error={error} retry={retry} />
+			<Note id={`${id}-note`} help={help} off={reason} error={error} retry={retry} action={action} />
 			{popup}
 		</div>
 	);

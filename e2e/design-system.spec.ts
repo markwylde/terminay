@@ -916,6 +916,80 @@ test('a card of settings is a band to both edges on a phone and a card with cont
 	expect(wide.choiceEnd).toBeCloseTo(16, 0);
 });
 
+// @covers design-system: A choice that cannot be used keeps its reason readable
+// @covers design-system: A field's note can hold the action that goes with it
+test('a choice that cannot be used is dimmed with a readable reason and its fix beside it', async ({
+	page,
+}, testInfo) => {
+	for (const scheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme: scheme });
+		for (const [width, touch] of [[320, true], [390, true], [960, false]] as const) {
+			await open(page, 'card', width, touch);
+			const card = page.locator('[data-entry="card"] section[aria-label="Dictation"]');
+			const choice = card.getByRole('combobox', { name: 'Microphone' });
+			const allow = card.getByRole('button', { name: 'Allow access' });
+			await allow.scrollIntoViewIfNeeded();
+			await shot(page, testInfo, `choice-off-${scheme}-${width}`);
+			const at = `${scheme} at ${width}px`;
+			const drawn = await card.evaluate((section) => {
+				const color = (selector: string) =>
+					getComputedStyle(section.querySelector(selector) as Element).color;
+				const other = document.querySelector(
+					'[data-entry="card"] .tds-choice-box:not([aria-disabled])',
+				) as Element;
+				const probe = document.createElement('i');
+				probe.style.color = 'var(--tds-disabled)';
+				section.append(probe);
+				const dimmed = getComputedStyle(probe).color;
+				probe.remove();
+				const note = section.querySelector('.tds-help') as HTMLElement;
+				const [words, button] = [...note.children].map((each) => each.getBoundingClientRect());
+				return {
+					dimmed,
+					label: color('.tds-choice-label'),
+					box: color('.tds-choice-box'),
+					reason: color('.tds-help > :first-child'),
+					help: getComputedStyle(document.querySelector('[data-entry="card"] .tds-help') as Element).color,
+					border: getComputedStyle(section.querySelector('.tds-choice-box') as Element).borderTopColor,
+					usable: getComputedStyle(other).borderTopColor,
+					boxed: getComputedStyle(other).borderTopWidth !== '0px',
+					under: button.top >= words.bottom - 1,
+					offset: button.left - words.left,
+					height: button.height,
+					overflow: note.scrollWidth - note.clientWidth,
+				};
+			});
+			expect(drawn.label, `the label is dimmed, ${at}`).toBe(drawn.dimmed);
+			expect(drawn.box, `the box is dimmed, ${at}`).toBe(drawn.dimmed);
+			expect(drawn.reason, `the reason is as readable as help, ${at}`).toBe(drawn.help);
+			expect(drawn.reason).not.toBe(drawn.dimmed);
+			if (drawn.boxed) expect(drawn.border, `no error border, ${at}`).toBe(drawn.usable);
+			expect(drawn.overflow, `nothing scrolls sideways, ${at}`).toBeLessThanOrEqual(0);
+			if (width < 600) {
+				expect(drawn.under, `the fix wraps under the reason, ${at}`).toBe(true);
+				expect(Math.abs(drawn.offset), `the fix starts on the reason's edge, ${at}`).toBeLessThanOrEqual(1);
+				expect(drawn.height, `the fix is a touch target, ${at}`).toBeGreaterThanOrEqual(44);
+			}
+			await expect(choice).toHaveAccessibleDescription(
+				'Microphone access has not been granted yet. Allow access to choose a microphone.',
+			);
+			await choice.focus();
+			await page.keyboard.press('ArrowDown');
+			await choice.press('Enter');
+			await expect(page.getByRole('listbox')).toHaveCount(0);
+			await page.keyboard.press('Tab');
+			await expect(allow).toBeFocused();
+			const before = await allow.boundingBox();
+			await page.keyboard.press('Enter');
+			await expect(allow).toHaveAttribute('aria-busy', 'true');
+			expect((await allow.boundingBox())?.width).toBe(before?.width);
+			await expect(
+				card.locator('.tds-field .tds-help').getByRole('button', { name: 'Detect' }),
+			).toBeVisible();
+		}
+	}
+});
+
 // @covers design-system: A field in a card is the same box as a choice
 test('a field in a card is the same box as a choice on a light system, and keeps its ground in the dark palette', async ({
 	page,

@@ -81,6 +81,13 @@ import { WorkflowsCategory } from './settings/WorkflowsCategory';
 import { useWorkflowEditor } from './workflows/useWorkflowEditor';
 import { useWorkflowSettingsClient } from './workflows/useWorkflowSettingsClient';
 import { templateSearchText } from './workflows/workflowLibraryModel';
+import {
+	accessAfterFailure,
+	accessAfterListing,
+	canAskForMicrophone,
+	type MicrophoneAccess,
+	microphoneOffReason,
+} from './settings/microphoneAccess';
 import { groupSettingsCategories } from './settings/settingsCategoryGroups';
 import {
 	categoryAfterPlaceChange,
@@ -121,7 +128,6 @@ import type {
 } from '../types/settings';
 import type {
 	AppCommand,
-	DictationMicrophonePermissionStatus,
 	ParakeetRuntimeStatus,
 	RemoteAccessStatus,
 } from '../types/terminay';
@@ -920,13 +926,8 @@ export function SettingsWindow({
 	const [dictationMicrophoneDevices, setDictationMicrophoneDevices] = useState<
 		MicrophoneDeviceOption[]
 	>([]);
-	const [dictationMicrophoneError, setDictationMicrophoneError] = useState<
-		string | null
-	>(null);
-	const [
-		dictationMicrophonePermissionStatus,
-		setDictationMicrophonePermissionStatus,
-	] = useState<DictationMicrophonePermissionStatus>('unknown');
+	const [microphoneAccess, setMicrophoneAccess] =
+		useState<MicrophoneAccess>('not-granted');
 	const [isLoadingDictationMicrophones, setIsLoadingDictationMicrophones] =
 		useState(false);
 
@@ -953,71 +954,49 @@ export function SettingsWindow({
 
 	const loadDictationMicrophones = useCallback(
 		async (requestPermission = false) => {
-			setIsLoadingDictationMicrophones(true);
-			setDictationMicrophoneError(null);
-
-			try {
-				let permissionStatus: DictationMicrophonePermissionStatus = 'unknown';
-				let permissionProbeError: string | null = null;
-
-				if (requestPermission && navigator.mediaDevices?.getUserMedia) {
-					let permissionProbeStream: MediaStream | null = null;
-					try {
-						permissionProbeStream = await navigator.mediaDevices.getUserMedia({
-							audio: true,
-						});
-						permissionStatus = 'granted';
-					} catch (error) {
-						permissionProbeError =
-							error instanceof Error ? error.message : String(error);
-						permissionStatus = 'denied';
-					} finally {
-						permissionProbeStream?.getTracks().forEach((track) => {
-							track.stop();
-						});
-					}
-				}
-
-				setDictationMicrophonePermissionStatus(permissionStatus);
-
-				if (!navigator.mediaDevices?.enumerateDevices) {
-					setDictationMicrophoneDevices([]);
-					setDictationMicrophoneError(
-						'Microphone device listing is not available in this browser.',
-					);
-					return;
-				}
-
-				const devices = await navigator.mediaDevices.enumerateDevices();
-				const microphones = devices
-					.filter((device) => device.kind === 'audioinput')
-					.map((device, index) => ({
-						deviceId: device.deviceId,
-						label: device.label || `Microphone ${index + 1}`,
-					}));
-
-				setDictationMicrophoneDevices(microphones);
-				if (microphones.length > 0) {
-					setDictationMicrophoneError(null);
-					if (
-						permissionStatus !== 'granted' &&
-						microphones.some((device) => device.label.length > 0)
-					) {
-						setDictationMicrophonePermissionStatus('granted');
-					}
-				} else if (permissionStatus !== 'granted') {
-					setDictationMicrophoneError(
-						permissionProbeError ??
-							'Microphone access has not been granted yet.',
-					);
-				} else {
-					setDictationMicrophoneError('No microphone devices were found.');
-				}
-			} catch (error) {
+			if (
+				!navigator.mediaDevices?.getUserMedia ||
+				!navigator.mediaDevices.enumerateDevices
+			) {
 				setDictationMicrophoneDevices([]);
-				setDictationMicrophoneError(
-					error instanceof Error ? error.message : String(error),
+				setMicrophoneAccess('unreachable');
+				return;
+			}
+			const devices = navigator.mediaDevices;
+			setIsLoadingDictationMicrophones(true);
+			let answered: MicrophoneAccess | undefined;
+			try {
+				if (requestPermission) {
+					try {
+						const stream = await devices.getUserMedia({ audio: true });
+						for (const track of stream.getTracks()) track.stop();
+						answered = 'granted';
+					} catch (error) {
+						answered = accessAfterFailure(error);
+					}
+				}
+				const microphones = (await devices.enumerateDevices()).filter(
+					(device) => device.kind === 'audioinput',
 				);
+				// Without access a microphone is listed with no id to choose it by.
+				setDictationMicrophoneDevices(
+					microphones
+						.filter((device) => device.deviceId.length > 0)
+						.map((device, index) => ({
+							deviceId: device.deviceId,
+							label: device.label || `Microphone ${index + 1}`,
+						})),
+				);
+				setMicrophoneAccess((known) =>
+					accessAfterListing(
+						known,
+						answered,
+						microphones.map((device) => device.label),
+					),
+				);
+			} catch {
+				setDictationMicrophoneDevices([]);
+				setMicrophoneAccess('failed');
 			} finally {
 				setIsLoadingDictationMicrophones(false);
 			}
@@ -1076,8 +1055,6 @@ export function SettingsWindow({
 				}
 			});
 
-		void loadDictationMicrophones();
-
 		void remoteAccessStatusClient.getStatus().then((status) => {
 			if (isMounted) {
 				setRemoteStatus(status);
@@ -1092,7 +1069,13 @@ export function SettingsWindow({
 			isMounted = false;
 			unsubscribe?.();
 		};
-	}, [loadDictationMicrophones, serverAiClient]);
+	}, [serverAiClient]);
+
+	// Microphones are this device's, whichever server is connected. Looking once
+	// here, with the action busy meanwhile, means looks never overlap.
+	useEffect(() => {
+		void loadDictationMicrophones();
+	}, [loadDictationMicrophones]);
 
 	useEffect(() => {
 		const host = window.terminayHost;
@@ -1718,54 +1701,51 @@ export function SettingsWindow({
 		value: boolean | number | string,
 	) => {
 		const selectedValue = String(value);
+		const reason = microphoneOffReason(microphoneAccess);
 		const options = [
 			{ deviceId: '', label: 'System default' },
 			...dictationMicrophoneDevices,
 		];
-		const selectedDeviceStillAvailable =
-			selectedValue.length === 0 ||
-			options.some((option) => option.deviceId === selectedValue);
-		const allowed = dictationMicrophonePermissionStatus === 'granted';
-		const access = allowed
-			? 'Microphone access is allowed.'
-			: dictationMicrophonePermissionStatus === 'denied'
-				? 'Microphone access is blocked. Allow it to choose a microphone.'
-				: 'Allow microphone access to choose a microphone.';
-		const problem = !selectedDeviceStillAvailable
-			? 'The selected microphone is no longer available.'
-			: (dictationMicrophoneError ?? undefined);
+		// Without access nothing can name the saved microphone, but it is not
+		// the system default.
+		if (
+			reason !== undefined &&
+			!options.some((option) => option.deviceId === selectedValue)
+		)
+			options.push({ deviceId: selectedValue, label: 'Saved microphone' });
+		const selectedDeviceStillAvailable = options.some(
+			(option) => option.deviceId === selectedValue,
+		);
+		const asks = canAskForMicrophone(microphoneAccess);
 
 		return (
-			<>
-				<Choice
-					label={field.label}
-					value={selectedDeviceStillAvailable ? selectedValue : ''}
-					options={options.map((device) => ({
-						value: device.deviceId,
-						label: device.label,
-					}))}
-					off={isLoadingDictationMicrophones || !allowed}
-					onChange={(next) => void updateField(field, next)}
-					help={`${field.description} ${access}`}
-					{...(problem === undefined ? {} : { error: problem })}
-				/>
-				<Actions>
-					{allowed ? null : (
-						<Button
-							busy={isLoadingDictationMicrophones}
-							onClick={() => void loadDictationMicrophones(true)}
-						>
-							Allow access
-						</Button>
-					)}
-					<Button
-						busy={isLoadingDictationMicrophones}
-						onClick={() => void loadDictationMicrophones(false)}
-					>
-						Refresh
-					</Button>
-				</Actions>
-			</>
+			<Choice
+				label={field.label}
+				value={selectedDeviceStillAvailable ? selectedValue : ''}
+				options={options.map((device) => ({
+					value: device.deviceId,
+					label: device.label,
+				}))}
+				onChange={(next) => void updateField(field, next)}
+				help={
+					dictationMicrophoneDevices.length > 0
+						? field.description
+						: 'No microphone was found. Connect one, then press Refresh.'
+				}
+				{...(reason === undefined ? {} : { off: reason })}
+				{...(selectedDeviceStillAvailable
+					? {}
+					: { error: 'The selected microphone is no longer available.' })}
+				{...(reason === undefined || asks
+					? {
+							action: {
+								label: asks ? 'Allow access' : 'Refresh',
+								busy: isLoadingDictationMicrophones,
+								onClick: () => void loadDictationMicrophones(asks),
+							},
+						}
+					: {})}
+			/>
 		);
 	};
 
