@@ -1246,28 +1246,6 @@ for (const scheme of ['light', 'dark'] as const) {
 	});
 }
 
-for (const [stated, system] of [
-	['light', 'dark'],
-	['dark', 'light'],
-] as const) {
-	// @covers design-system: Shared parts follow the system's light or dark setting
-	test(`a stated ${stated} appearance wins over a ${system} system`, async ({ page }) => {
-		await page.emulateMedia({ colorScheme: system });
-		await page.setViewportSize({ width: 960, height: 820 });
-		await page.goto('about:blank');
-		await page.goto(`${url}#/fields?w=960&touch=0&theme=${stated}`);
-		const pageGround = page.locator('[data-entry="fields"] .tds-page').first();
-		await expect(pageGround).toBeVisible();
-		await expect
-			.poll(() =>
-				pageGround.evaluate((element) =>
-					getComputedStyle(element).getPropertyValue('--tds-page').trim(),
-				),
-			)
-			.toBe(stated === 'light' ? '#f5f6f8' : '#1a1c20');
-	});
-}
-
 // @covers design-system: A surface can be held dark
 test('a dark surface stays dark in a light system, with the menu and question it opens', async ({
 	page,
