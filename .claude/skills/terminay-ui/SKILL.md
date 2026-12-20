@@ -32,6 +32,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | A list with detail | `ListDetail` | your own panes, or a third pane |
 | A list | `Section`, `Row`, `ColumnHeads`, in a `Form card` when the group has a name | a card for each row, or a table |
 | Things known by sight (bots, Home widgets, workflows) | tiles in a grid, drawn with the tokens; List only as a view the reader picks | opening them as rows |
+| Tiles of mixed sizes, and the buttons in one | `TileGrid`, `TileActions` | a grid with holes, or one button alone under a full line |
 | A collection page (Tabs, Bots, Workflows, Pull requests, Issues) | `CollectionBar` with `Search`, `ViewSwitch`, quick filters, menus and `DisplayMenu`; `GroupHead`, `CardGrid`, `CollectionCard` | a toolbar of the page's own |
 | Folders, files, agents | `TreeRow` | your own indent |
 | A setting | `SwitchRow`, `Choice`, `Field` inside `Form card`, one card per named `Section` | a native `select`, or label, control and help stacked by hand |

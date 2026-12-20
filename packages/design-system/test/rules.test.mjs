@@ -57,6 +57,17 @@ test('rule 65 lists every category the notification row accepts, with its icon',
 	assert.match(guide.slice(guide.indexOf('Allow these exceptions and no others')), /A notification, whose More shows all of it, rule 65/);
 });
 
+// @covers design-system: The rules say a grid of mixed tiles has no holes
+test('rule 23, the visual guide and the skill say mixed tiles leave no holes and name the part', () => {
+	const guide = read('kitchen-sink/public/guide.html');
+	const drawn = guide.slice(guide.indexOf('id="r23"'), guide.indexOf('id="r24"')).replace(/<\/?code>/g, '`');
+	for (const text of [rules.find((each) => each.number === 23).body, drawn]) {
+		assert.match(text, /Tiles of mixed sizes leave no holes \(`TileGrid`\)/);
+		assert.match(text, /Cards of one size \(`CardGrid`\) keep their width on a short last row/);
+	}
+	assert.match(read('.agents/skills/terminay-ui/SKILL.md', repository), /\| Tiles of mixed sizes[^|]*\| `TileGrid`, `TileActions` \|/);
+});
+
 test('rule 27 and the visual guide both say what marks an item that opens another menu', () => {
 	const says = /A chevron at the end of a row means it opens another menu\./;
 	assert.match(rules.find((each) => each.number === 27).body, says);

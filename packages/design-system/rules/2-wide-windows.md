@@ -44,6 +44,8 @@ The columns never sit further apart than their content needs: the list stops at 
 
 Things known by their picture open as tiles in a grid: bots, Home's widgets and workflows. Rows are for what is compared down the page. A collection page may also offer List as a view the reader picks, and remembers that choice.
 
+Tiles of mixed sizes leave no holes (`TileGrid`): a tile grows into the cells the next one cannot use, and the order stays. Cards of one size (`CardGrid`) keep their width on a short last row.
+
 - **Do:** **Name, schedule and last run** line up, so they can be compared down the page.
 - **Don't:** **A stretched phone list.** The switch is a whole window away from its name.
 - **Checked by:** component
