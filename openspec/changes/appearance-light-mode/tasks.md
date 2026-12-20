@@ -26,5 +26,5 @@
 
 ## 5. Verify
 
-- [ ] 5.1 `npm run lint`, typecheck, `npm run check:ui`, bounded `node --test` suites (incl. design-system and server-core), `node scripts/spec-coverage.mjs`, `openspec validate --all`, width-cap check. Verified by their output.
-- [ ] 5.2 `npm run test:e2e` for `e2e/appearance.spec.ts`, `e2e/design-system.spec.ts` and `e2e/settings-visual.spec.ts` passes; capture Home, a project with terminals, a menu and Settings in Light and Dark at 1280 and 390. Verified by the attached screenshots.
+- [x] 5.1 `npm run lint`, typecheck, `npm run check:ui`, bounded `node --test` suites (incl. design-system and server-core), `node scripts/spec-coverage.mjs`, `openspec validate --all`, width-cap check. Verified by their output.
+- [x] 5.2 `npm run test:e2e` for `e2e/appearance.spec.ts`, `e2e/design-system.spec.ts` and `e2e/settings-visual.spec.ts` passes; capture Home, a project with terminals, a menu and Settings in Light and Dark at 1280 and 390. Verified by the attached screenshots.
