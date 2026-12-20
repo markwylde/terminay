@@ -23,7 +23,7 @@ Command names are written twice: in `appCommandMetadata` (`src/keyboardShortcuts
 - **Menus keep the platform's nouns.** **Settings**, **Import & export** and Help's **Performance log** stay bare, as desktop menus write them. The View menu's entry is a command, so it is **Show tabs**.
 - **`show-dashboard` always opens the Tabs page.** A command called Show tabs that shows Bots would be wrong. Both `selectHome` routes now call `openHomeSection('tabs')`, which brings an open Tabs tab to the front instead of adding one. The Home button still returns to the last page.
 - **The id stays `show-dashboard`.** It is the key of a stored shortcut and part of the host protocol. Renaming it would drop people's bindings.
-- **Both spellings and the old name stay searchable.** Search words are not shown, so "color" and "dashboard" still find their commands.
+- **Both spellings and the old name stay searchable.** Search words are not shown, so "color" and "dashboard" still find their commands. Settings search matches the visible words, so it treats the two spellings as one in both the query and the text.
 - **The browser menu names the command.** It faked the default key press, against "In-page menu commands do not depend on a binding".
 - **The check reads the source.** The naming check takes each Command bar item's command from its own shortcut lookup, so a new item is checked without being listed. A unit test parses every product file and looks at written text, so a new "color" fails wherever it is. Code, CSS, emoji font names and the MCP parameter `color` are not interface text.
 

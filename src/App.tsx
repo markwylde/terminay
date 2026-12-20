@@ -9375,7 +9375,6 @@ function App({
 			commandWorkspace,
 			isCompactChrome,
 			isHomeSelected,
-			selectHome,
 			toggleHomeSidebar,
 			toggleStatusBar,
 		],

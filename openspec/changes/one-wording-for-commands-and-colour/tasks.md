@@ -8,10 +8,11 @@
 - [x] 2.1 Spell it "colour" in `src/terminalSettings.ts` and the shell profile and launch messages, rebuild those packages, and say so in rule 46 and the visual guide. Verify: the spelling test passes.
 - [x] 2.2 Name page commands "Show …" in `src/keyboardShortcuts.ts` and both lists in `src/App.tsx`; **Show tabs** in the Desktop and in-page View menus; rename the Tabs page's own control labels; use the Shortcuts names **Edit active tab** and **Edit active project** in the Command bar; name the other command in a shortcut clash. Verify: the naming tests pass, and searching "dashboard" still finds **Show tabs**.
 - [x] 2.3 "Not set" for a command with no shortcut. Verify: the unit test and `e2e/app.spec.ts` pass.
+- [x] 2.4 Settings search finds either spelling (`src/components/settings/settingsSearch.ts`). Verify: its unit test, and "text color" in `e2e/wording-consistency.spec.ts`.
 
 ## 3. Show tabs opens Tabs
 
-- [ ] 3.1 Route `show-dashboard` to `openHomeSection('tabs')` from the shortcut, the menus and the project Command bar, which closes. The browser's View menu dispatches the command, not a key press. Verify: `e2e/wording-consistency.spec.ts` starts with Home on Bots and ends on Tabs by both routes; `e2e/workspace-dashboard.spec.ts` passes without pressing Tabs in the sidebar; `scripts/browser-app-capability-boundary.test.mjs` checks the browser menu.
+- [x] 3.1 Route `show-dashboard` to `openHomeSection('tabs')` from the shortcut, the menus and the project Command bar, which closes. The browser's View menu dispatches the command, not a key press. Verify: `e2e/wording-consistency.spec.ts` starts with Home on Bots and ends on Tabs by both routes; `e2e/workspace-dashboard.spec.ts` passes without pressing Tabs in the sidebar; `scripts/browser-app-capability-boundary.test.mjs` checks the browser menu.
 
 ## 4. Check
 

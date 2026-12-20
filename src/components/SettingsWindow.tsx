@@ -105,6 +105,7 @@ import {
 } from './settings/settingsPlaces';
 import { SettingsPlacesRail, type SettingsRailServer } from './settings/SettingsPlacesRail';
 import { DeviceUpdatesNote, DeviceUpdateVersions } from './settings/UpdatesPages';
+import { settingsSectionMatches } from './settings/settingsSearch';
 import {
 	type CollectionSelection,
 	rememberSelection,
@@ -1076,23 +1077,9 @@ export function SettingsWindow({
 	const normalizedQuery = query.trim().toLowerCase();
 
 	const filteredSections = useMemo(() => {
-		return placedSections.filter((section) => {
-			const sectionMatches =
-				section.title.toLowerCase().includes(normalizedQuery) ||
-				section.description.toLowerCase().includes(normalizedQuery);
-
-			const fieldMatches = section.fields.some((field) => {
-				const keywords = field.keywords?.join(' ').toLowerCase() ?? '';
-				return (
-					field.label.toLowerCase().includes(normalizedQuery) ||
-					field.description.toLowerCase().includes(normalizedQuery) ||
-					field.key.toLowerCase().includes(normalizedQuery) ||
-					keywords.includes(normalizedQuery)
-				);
-			});
-
-			return !normalizedQuery || sectionMatches || fieldMatches;
-		});
+		return placedSections.filter((section) =>
+			settingsSectionMatches(section, normalizedQuery),
+		);
 	}, [normalizedQuery, placedSections]);
 
 	const importExportQueryMatches =

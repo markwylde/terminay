@@ -6,7 +6,7 @@ import {
 	presentNativeRoute,
 	sendAppCommand,
 } from './support/app';
-import { settingsCategory, shortcutRow } from './support/settings';
+import { settingsCategory, settingsSearch, shortcutRow } from './support/settings';
 
 const commandBar = (page: Page) =>
 	page.getByRole('dialog', { name: 'Command bar' });
@@ -15,8 +15,11 @@ const title = (page: Page, name: string) =>
 		.locator('.macro-launcher-item-title')
 		.filter({ hasText: new RegExp(`^${name}$`, 'u') })
 		.first();
+// A Home tab stays mounted behind the one in front, so only the visible one counts.
 const tabsPage = (page: Page) =>
-	page.locator('[data-terminay-home-active="true"] [data-terminay-dashboard]');
+	page.locator(
+		'[data-terminay-home-active="true"] [data-terminay-home-tab-visible="true"] [data-terminay-dashboard]',
+	);
 
 async function shoot(page: Page, info: TestInfo, name: string): Promise<void> {
 	for (const colorScheme of ['light', 'dark'] as const) {
@@ -59,7 +62,7 @@ test('Show tabs opens the Tabs page by command and from the Command bar', async 
 }) => {
 	await leaveHomeOnBots(mainWindow);
 	await sendAppCommand(mainWindow, 'show-dashboard');
-	await expect.soft(tabsPage(mainWindow)).toBeVisible();
+	await expect(tabsPage(mainWindow)).toBeVisible();
 
 	await leaveHomeOnBots(mainWindow);
 	await openMacroLauncher(mainWindow);
@@ -77,6 +80,8 @@ test('Show tabs opens the Tabs page by command and from the Command bar', async 
 	await title(mainWindow, 'Show tabs').click();
 	await expect(commandBar(mainWindow)).toHaveCount(0);
 	await expect(tabsPage(mainWindow)).toBeVisible();
+	// The open tab came to the front; there is not a second one.
+	await expect(mainWindow.locator('[data-terminay-home-tab="section:tabs"]')).toHaveCount(1);
 });
 
 // @covers settings-shortcuts-and-desktop-integration: Commands that open a page are named after it
@@ -88,13 +93,13 @@ test('the Command bar and View menu name pages the same way', async ({
 	await openMacroLauncher(mainWindow);
 	await shoot(mainWindow, info, 'command-bar-home');
 	for (const name of ['Show tabs', 'Show workflows', 'Show recordings', 'Show settings'])
-		await expect.soft(title(mainWindow, name)).toHaveCount(1);
+		await expect(title(mainWindow, name)).toHaveCount(1);
 	for (const name of ['Show dashboard', 'Recordings', 'Settings'])
-		await expect.soft(title(mainWindow, name)).toHaveCount(0);
+		await expect(title(mainWindow, name)).toHaveCount(0);
 
 	// Someone looking for the old name still finds it.
 	await mainWindow.getByPlaceholder('Search commands…').fill('dashboard');
-	await expect.soft(title(mainWindow, 'Show tabs')).toBeVisible();
+	await expect(title(mainWindow, 'Show tabs')).toBeVisible();
 
 	const view = await electronApp.evaluate(({ Menu }) =>
 		Menu.getApplicationMenu()
@@ -117,6 +122,11 @@ test('Theme settings spell it colour throughout', async ({
 		.evaluateAll((fields) => fields.map((field) => field.textContent ?? ''));
 	expect(words.length).toBeGreaterThan(10);
 	expect(words.filter((text) => /\bcolors?\b/iu.test(text))).toEqual([]);
+
+	// The other spelling still finds them.
+	await settingsSearch(settings).fill('text color');
+	await expect(settings.getByText('Foreground', { exact: true })).toBeVisible();
+	await expect(settings.getByText('No settings match.')).toHaveCount(0);
 });
 
 // @covers settings-shortcuts-and-desktop-integration: A command with no shortcut says Not set
