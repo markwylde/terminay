@@ -431,3 +431,40 @@ test('a stale opener closing a document leaves it open for the panel that still 
   assert.equal(gateway.revision('project-1', 'src/index.ts'), 0)
   gateway.dispose()
 })
+
+test('a stale opener closing while the live open is still in flight leaves the document open', async () => {
+  // Main CI 34363: both opens wait on a starting session. The stale
+  // attachment's open lands first and it closes at once, while the live
+  // attachment's open is still on its way. That close must not close the
+  // document on the server, or the live editor never gets diagnostics.
+  const transport = createFakeTransport()
+  const opens = []
+  const command = transport.command
+  transport.command = async (operation, payload) => {
+    if (operation !== 'language.document.open') return command(operation, payload)
+    const landed = deferred()
+    opens.push(landed)
+    await landed.promise
+    return command(operation, payload)
+  }
+  const gateway = createLanguageGateway({ timings: FAST_TIMINGS, transport })
+  const staleOpen = gateway.open('project-1', 'src/index.ts', 'typescript', 'v1')
+  const liveOpen = gateway.open('project-1', 'src/index.ts', 'typescript', 'v1')
+  while (opens.length < 2) await new Promise((resolve) => setImmediate(resolve))
+
+  opens[0].resolve()
+  assert.equal(await staleOpen, true)
+  await gateway.close('project-1', 'src/index.ts')
+  opens[1].resolve()
+  assert.equal(await liveOpen, true)
+  await gateway.change('project-1', 'src/index.ts', 'v2')
+
+  assert.deepEqual(
+    transport.commands.map((entry) => entry.operation),
+    ['language.document.open', 'language.document.open', 'language.document.change'],
+  )
+
+  await gateway.close('project-1', 'src/index.ts')
+  assert.equal(transport.commands.at(-1).operation, 'language.document.close')
+  gateway.dispose()
+})
