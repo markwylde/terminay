@@ -174,11 +174,12 @@ test('Group order: each place groups its own categories, with counts for collect
   await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Remote access'])
   await expect.poll(() => settingsCategoriesIn(settings, 'Automation')).toEqual(['Macros', 'Workflows', 'Recording', 'Bots'])
   await expect(settingsCategoryCount(settings, 'Macros')).toHaveText(/^3/u)
+  await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates', 'Diagnostics'])
 
   await settings.locator('[data-settings-place="device"]').click()
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'System'])
   await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Import & export'])
-  await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates', 'Diagnostics'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates'])
 })
 
 test('Opening Settings at a macro selects it', async ({ appHarness, mainWindow }) => {

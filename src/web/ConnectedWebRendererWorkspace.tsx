@@ -393,6 +393,13 @@ export function ConnectedWebRendererWorkspace({
 						server={settingsBotsServer}
 					/>
 				);
+	// Settings › Diagnostics waits the same way for a server still to say.
+	const settingsServerDiagnostics =
+		settingsBotsConnection !== undefined &&
+		(!settingsBotsKnown ||
+			settingsBotsContext?.serverCapabilities?.includes(
+				FEATURE_CAPABILITIES.serverDiagnostics,
+			) === true);
 	const applicationClient =
 		selectedServer.connection?.context?.applicationClient ??
 		terminalClientContext.applicationClient;
@@ -632,6 +639,7 @@ export function ConnectedWebRendererWorkspace({
 						{...(renderSettingsServerBots === undefined
 							? {}
 							: { renderServerBots: renderSettingsServerBots })}
+						serverDiagnostics={settingsServerDiagnostics}
 						macroSettingsClient={macroSettingsClient}
 						renderRemoteAccess={renderRemoteAccess}
 						remoteAccessStatusClient={remoteAccessStatusClient}

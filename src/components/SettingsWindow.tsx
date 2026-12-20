@@ -361,6 +361,7 @@ function setValueAtPath(
 		'agentIntegration',
 		'activityIndicators',
 		'aiTabMetadata',
+		'diagnostics',
 		'dictation',
 		'fileViewer',
 		'gitPushAgent',
@@ -558,6 +559,7 @@ export function SettingsWindow({
 	places = NO_PLACES,
 	renderServerUpdates,
 	renderServerBots,
+	serverDiagnostics = false,
 	macroSettingsClient,
 	renderRemoteAccess,
 	initialItemId,
@@ -575,6 +577,8 @@ export function SettingsWindow({
 	renderServerUpdates?: (controls: Readonly<{ openDeviceUpdates: () => void }>) => ReactNode;
 	/** The selected server's Bots page, its container engine; absent where it serves no bots. */
 	renderServerBots?: () => ReactNode;
+	/** Whether the selected server offers diagnostics, or has yet to say. */
+	serverDiagnostics?: boolean;
 	/** The selected server's macros; absent when its connection is unavailable. */
 	macroSettingsClient?: MacroSettingsClient;
 	/** Draws the Remote Access category; absent where the host cannot manage it. */
@@ -1163,7 +1167,7 @@ export function SettingsWindow({
 			(category) =>
 				inPlace(category.id) &&
 				(category.id !== 'remote' || renderRemoteAccess !== undefined) &&
-				(category.id !== 'diagnostics' || diagnosticsFolder !== undefined) &&
+				(category.id !== 'diagnostics' || serverDiagnostics) &&
 				(category.id !== 'updates' ||
 					placeKind === 'device' ||
 					renderServerUpdates !== undefined),
@@ -1204,7 +1208,7 @@ export function SettingsWindow({
 		];
 	}, [
 		desktop,
-		diagnosticsFolder,
+		serverDiagnostics,
 		placeKind,
 		placedSections,
 		renderRemoteAccess,
@@ -2536,7 +2540,7 @@ export function SettingsWindow({
 			.filter((id) => id !== 'macros' || macroSettingsClient !== undefined)
 			.filter((id) => id !== 'workflows' || applicationClient !== undefined)
 			.filter((id) => id !== 'bots' || renderServerBots !== undefined)
-			.filter((id) => id !== 'diagnostics' || diagnosticsFolder !== undefined)
+			.filter((id) => id !== 'diagnostics' || serverDiagnostics)
 			.filter((id) => !(id === 'updates' && kind === 'server' && renderServerUpdates === undefined));
 		return groupSettingsCategories(ids.map((id) => ({ id, label: id }))).flatMap((group) =>
 			group.categories.map((category) => category.id),
