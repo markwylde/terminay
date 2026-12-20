@@ -9,10 +9,15 @@ import {
 
 function run(
 	sizes: ReadonlyArray<readonly [width: number, height: number]>,
+	hasEditableFocus = true,
 ): boolean[] {
 	let baseline: SoftwareKeyboardBaseline = EMPTY_SOFTWARE_KEYBOARD_BASELINE;
 	return sizes.map(([width, height]) => {
-		const next = measureSoftwareKeyboard(baseline, { width, height });
+		const next = measureSoftwareKeyboard(
+			baseline,
+			{ width, height },
+			hasEditableFocus,
+		);
 		baseline = next.baseline;
 		return next.isVisible;
 	});
@@ -49,5 +54,20 @@ test('a small width change keeps the baseline', () => {
 			[400, 440],
 		]),
 		[false, true],
+	);
+});
+
+// @covers workspace-and-project-tabs: Bottom compact chrome row gives way to the software keyboard
+test('a shorter viewport with nothing editable focused is not a keyboard', () => {
+	// A split-screen or a window made shorter leaves the chrome alone.
+	assert.deepEqual(
+		run(
+			[
+				[390, 740],
+				[390, 360],
+			],
+			false,
+		),
+		[false, false],
 	);
 });

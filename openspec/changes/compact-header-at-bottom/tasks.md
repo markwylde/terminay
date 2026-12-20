@@ -4,9 +4,9 @@
 
 ## 2. Workspace
 
-- [x] 2.1 Move the visual-viewport keyboard detection from `TerminalPanel` into a module-level store read by `useSoftwareKeyboardVisible`, with its threshold logic in a pure function, and use it in the panel with no change to when the accessory shows. Verified by `src/components/softwareKeyboard.test.ts` and the existing `e2e/terminal.spec.ts` accessory tests.
+- [x] 2.1 Move the visual-viewport keyboard detection from `TerminalPanel` into a module-level store read by `useSoftwareKeyboardVisible`, with one shared set of listeners and its threshold logic in a pure function, counting a shorter viewport only while something editable (including a frame) has focus, and use it in the panel. Verified by `src/components/softwareKeyboard.test.ts` and the existing `e2e/terminal.spec.ts` accessory tests.
 - [x] 2.2 In `App.tsx` and `App.css`, mark the shell `app-shell--compact-header-bottom` when the compact layout is in effect, the setting is bottom and the shell has no macOS or Windows native-control inset; move the row to the bottom edge with CSS `order` and the bottom safe-area inset; and, while the software keyboard is up on a coarse pointer, collapse the row and compact status bar without changing the row's width. Verified by `e2e/compact-header-position.spec.ts`.
-- [x] 2.3 Give Pixel a bottom inset for a shown bottom row in `src/pixel/Pixel.tsx`. Verified by typecheck and `e2e/compact-header-position.spec.ts` screenshots.
+- [x] 2.3 Give Pixel a bottom inset of the bottom row's measured height in `src/pixel/Pixel.tsx`, dropping it and the status bar's while they are stowed. Verified by typecheck and the existing `e2e/pixel.spec.ts`.
 
 ## 3. Verification
 

@@ -248,7 +248,10 @@ import {
 import { isConnectionReconnecting } from './shared/connections/connectionRegistry';
 import { composeProjectTerminalClientContext } from './shared/projectTerminalClientContext';
 import { shouldParkOffscreenTerminals } from './components/terminalParking';
-import { useSoftwareKeyboardVisible } from './components/softwareKeyboard';
+import {
+	useSoftwareKeyboardVisible,
+	useTouchScreen,
+} from './components/softwareKeyboard';
 import { RemotePairingModal } from './shared/RemotePairingModal';
 import {
 	adaptServerAgentSnapshot,
@@ -1123,8 +1126,6 @@ type ProjectWorkspaceProps = {
 const DOCKVIEW_SASH_ACTIVITY_DEFER_MS = 300;
 /** Home's chrome: a neutral slate, never any project's colour. */
 const HOME_CHROME_COLOR = '#5f6b7e';
-/** The compact chrome row's height, `--tab-height` in App.css. */
-const COMPACT_CHROME_ROW_HEIGHT = 40;
 const PROJECT_DEACTIVATION_ACTIVITY_SETTLE_MS = 1_500;
 
 /** Terminal input is delivered only to the matching server-backed panel
@@ -8034,6 +8035,17 @@ function App({
 	// changes at phone width, so a row and the strip under it cannot disagree.
 	const isCompactChrome = useCompactChrome(projectTabBarRef);
 	const isSoftwareKeyboardVisible = useSoftwareKeyboardVisible();
+	const isTouchScreen = useTouchScreen();
+	const [compactHeaderHeight, setCompactHeaderHeight] = useState(0);
+	useEffect(() => {
+		const element = projectTabBarRef.current;
+		if (!element) return;
+		const measure = () => setCompactHeaderHeight(element.offsetHeight);
+		const observer = new ResizeObserver(measure);
+		observer.observe(element, { box: 'border-box' });
+		measure();
+		return () => observer.disconnect();
+	}, [projectTabBarRef]);
 	// The header that holds the desktop dropdown is not drawn at phone width,
 	// so a dropdown left open would come back when the window widens.
 	useEffect(() => {
@@ -12355,7 +12367,13 @@ function App({
 		!hasNativeControlsOverRow &&
 		settings.compactHeaderPosition === 'bottom';
 	const isCompactHeaderStowed =
-		isCompactHeaderAtBottom && isSoftwareKeyboardVisible;
+		isCompactHeaderAtBottom && isTouchScreen && isSoftwareKeyboardVisible;
+	// Pixel keeps clear of a bottom row by its measured height, which includes
+	// the safe-area inset; a stowed row (and status bar) has none.
+	const pixelBottomChromeInset =
+		isCompactHeaderAtBottom && !isCompactHeaderStowed
+			? compactHeaderHeight
+			: 0;
 
 	return (
 		<TerminalTitleStoreContext.Provider
@@ -13299,10 +13317,10 @@ function App({
 					server={pixelServer}
 					serverId={activeServerId}
 					headerDock={isCompactChrome ? compactPixelSlot : null}
-					statusBarDock={isStatusBarVisible ? pixelSlot : null}
-					bottomChromeInset={
-						isCompactHeaderAtBottom ? COMPACT_CHROME_ROW_HEIGHT : 0
+					statusBarDock={
+						isStatusBarVisible && !isCompactHeaderStowed ? pixelSlot : null
 					}
+					bottomChromeInset={pixelBottomChromeInset}
 				/>
 			) : null}
 

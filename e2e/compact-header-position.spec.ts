@@ -98,14 +98,19 @@ async function measure(page: Page) {
 				height: Math.round(rect.height),
 			};
 		};
-		const row = document.querySelector('.project-tabbar');
+		const shown = (selector: string): boolean => {
+			const element = document.querySelector(selector);
+			return (
+				element !== null &&
+				getComputedStyle(element).visibility !== 'hidden' &&
+				element.getBoundingClientRect().height > 0
+			);
+		};
 		return {
 			pageHeight: window.innerHeight,
 			row: box('.project-tabbar'),
-			rowVisible:
-				row !== null &&
-				getComputedStyle(row).visibility !== 'hidden' &&
-				row.getBoundingClientRect().height > 0,
+			rowVisible: shown('.project-tabbar'),
+			statusBarVisible: shown('.workspace-status-bar'),
 			workspace: box('.project-workspace--active'),
 			statusBar: box('.workspace-status-bar'),
 			accessory: box('.terminal-mobile-keyboard-accessory'),
@@ -278,9 +283,14 @@ test('a bottom header sits under the status bar and both give way to a keyboard 
 	await expect
 		.poll(async () => {
 			const open = await measure(mainWindow);
-			return [open.rowVisible, open.row?.height, open.statusBar?.height];
+			return [
+				open.rowVisible,
+				open.row?.height,
+				open.statusBarVisible,
+				open.statusBar?.height,
+			];
 		})
-		.toEqual([false, 0, 0]);
+		.toEqual([false, 0, false, 0]);
 	await expect(shell).toHaveAttribute('data-terminay-compact-chrome', 'true');
 
 	await setSize(mainWindow, electronApp, {
@@ -288,8 +298,11 @@ test('a bottom header sits under the status bar and both give way to a keyboard 
 		height: PHONE_HEIGHT,
 	});
 	await expect
-		.poll(async () => (await measure(mainWindow)).rowVisible)
-		.toBe(true);
+		.poll(async () => {
+			const back = await measure(mainWindow);
+			return [back.rowVisible, back.statusBarVisible];
+		})
+		.toEqual([true, true]);
 	await mainWindow.evaluate(() =>
 		document.getElementById('outside-terminal-field')?.remove(),
 	);

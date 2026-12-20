@@ -61,13 +61,20 @@ the current width. `useCompactChrome` decides the layout from the row's own
   matches rule 55: the header folds away while the keyboard is up.
 - **One keyboard signal.** The visual-viewport detection moves from
   `TerminalPanel` into a module-level store read through
-  `useSoftwareKeyboardVisible`, so a panel mounted while the keyboard is
-  already up shares `App`'s baseline instead of starting a new one, and the
-  row stows exactly when the accessory shows. The row stows for any software
-  keyboard, not only the terminal's, because one raised by another field
-  would cover a bottom row anyway.
+  `useSoftwareKeyboardVisible`, with one shared set of listeners, so a panel
+  mounted while the keyboard is already up shares `App`'s baseline instead of
+  starting a new one, and the row stows exactly when the accessory shows. A
+  shorter viewport counts as a keyboard only while something editable has
+  focus (a text field, a textarea, editable content, or a frame such as an
+  app window), so a split-screen or a shortened window never stows the row.
+  The row stows for any such keyboard, not only the terminal's, because one
+  raised by another field would cover a bottom row anyway. `App` gates the
+  stow on the same touch-screen query as the CSS, so what it tells Pixel
+  matches what is drawn.
 - **Pixel keeps clear of a bottom row.** Pixel's bottom inset adds the row's
-  height while a bottom row is shown, as it already adds the status bar's.
+  measured border-box height (which includes the safe-area inset) while a
+  bottom row is shown, as it already adds the status bar's, and drops both
+  while they are stowed.
 
 No security or process boundary is crossed: this is renderer presentation
 and a device-local setting.
