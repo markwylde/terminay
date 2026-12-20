@@ -1409,3 +1409,49 @@ test.describe('a project creation the server refuses', () => {
 		);
 	});
 });
+
+// @covers design-system: Content fills its pane
+test('a project name longer than the tab bar is cut before its close button', async ({
+	mainWindow,
+}, testInfo) => {
+	const strip = mainWindow.locator('.project-tabbar');
+	const close = mainWindow.locator('.project-tab--active .project-tab-close');
+	const rename = async (name: string) => {
+		const editor = await openProjectEditWindow(mainWindow);
+		await editor.getByPlaceholder('Project name').fill(name);
+		await submitEditWindow(editor);
+		await expect(
+			mainWindow.locator('.project-tab--active .project-tab-title'),
+		).toHaveText(name);
+	};
+	const closeIsInside = async () => {
+		const [button, bar] = [await close.boundingBox(), await strip.boundingBox()];
+		return (
+			button !== null &&
+			bar !== null &&
+			button.width > 0 &&
+			button.x + button.width <= bar.x + bar.width
+		);
+	};
+	// Narrower than the longest name a project may have, and wider than the
+	// compact bar, which has no tabs.
+	await mainWindow.setViewportSize({ width: 760, height: 700 });
+	const long = 'a project with a long name '.repeat(5).trim().slice(0, 120);
+	await rename(long);
+	await expect.poll(closeIsInside).toBe(true);
+	await rename('First');
+	// With another project's tab hidden behind the switcher, it still does.
+	await createStartedProject(mainWindow);
+	await rename(long);
+	await expect(mainWindow.locator('.project-switcher-button')).toBeVisible();
+	await expect.poll(closeIsInside).toBe(true);
+	await close.click({ trial: true });
+	await mainWindow.screenshot({
+		path: testInfo.outputPath('long-project-name.png'),
+	});
+	// A short name gives its tab its own width back.
+	await rename('Short');
+	await expect
+		.poll(async () => (await mainWindow.locator('.project-tab--active').boundingBox())?.width ?? 0)
+		.toBeLessThan(200);
+});

@@ -168,6 +168,7 @@ export function ProjectTabList({
 				const id = element.dataset.tabHandle;
 				if (!id || element.classList.contains('project-tab--overflowed'))
 					continue;
+				delete element.dataset.fillsStrip;
 				if (element.offsetWidth > 0)
 					widthsRef.current.set(id, element.offsetWidth);
 			}
@@ -198,12 +199,13 @@ export function ProjectTabList({
 					widthsRef.current.get(keyOf(project)) ??
 					PROJECT_TAB_OVERFLOW_ESTIMATED_WIDTH,
 			}));
+			const availableWidth = projectTabStripAvailableWidth(
+				tabbar.clientWidth,
+				reservedWidth,
+			);
 			const result = fitProjectTabOverflow({
 				activeId: activeProjectId,
-				availableWidth: projectTabStripAvailableWidth(
-					tabbar.clientWidth,
-					reservedWidth,
-				),
+				availableWidth,
 				compact,
 				items,
 				overlapWidth: Math.max(
@@ -211,6 +213,18 @@ export function ProjectTabList({
 					Math.round(switcherWidth * 0.85),
 				),
 			});
+			// A name longer than the whole strip is cut before its close button.
+			const stripWidth = Math.floor(
+				availableWidth - (result.hiddenIds.length > 0 ? switcherWidth : 0),
+			);
+			root.style.setProperty('--project-tab-strip-width', `${stripWidth}px`);
+			const widest = items.find((item) => item.id === activeProjectId);
+			if (!compact && stripWidth > 0 && widest && widest.width > stripWidth) {
+				const tab = list.querySelector<HTMLElement>(
+					`[data-tab-handle="${CSS.escape(widest.id)}"]`,
+				);
+				if (tab) tab.dataset.fillsStrip = 'true';
+			}
 			setHiddenIds((current) =>
 				sameIdList(current, result.hiddenIds) ? current : result.hiddenIds,
 			);

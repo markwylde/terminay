@@ -519,7 +519,6 @@ export const DEFAULT_COLUMN_WIDTHS: Readonly<Record<ResizableColumn, number>> =
 	};
 
 const MINIMUM_COLUMN_WIDTH = 30;
-const MAXIMUM_COLUMN_WIDTH = 2_000;
 const RESIZABLE_COLUMNS = Object.keys(
 	DEFAULT_COLUMN_WIDTHS,
 ) as ResizableColumn[];
@@ -539,8 +538,7 @@ export function parseColumnWidths(
 			const width = (parsed as Record<string, unknown>)[column];
 			if (
 				Number.isSafeInteger(width) &&
-				(width as number) >= MINIMUM_COLUMN_WIDTH &&
-				(width as number) <= MAXIMUM_COLUMN_WIDTH
+				(width as number) >= MINIMUM_COLUMN_WIDTH
 			)
 				widths[column] = width as number;
 		}
@@ -568,10 +566,7 @@ export function rememberColumnWidth(
 	column: ResizableColumn,
 	width: number,
 ): void {
-	const rounded = Math.min(
-		MAXIMUM_COLUMN_WIDTH,
-		Math.max(MINIMUM_COLUMN_WIDTH, Math.round(width)),
-	);
+	const rounded = Math.max(MINIMUM_COLUMN_WIDTH, Math.round(width));
 	try {
 		globalThis.localStorage?.setItem(
 			COLUMN_WIDTHS_STORAGE_KEY,

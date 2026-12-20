@@ -114,7 +114,6 @@
   position: relative;
   height: 30px;
   min-width: 160px;
-  max-width: 220px;
   padding: 0 10px;
   gap: 8px;
   background: color-mix(in srgb, var(--tds-on-primary) 14%, transparent);
@@ -162,7 +161,6 @@
   color: var(--tds-on-primary);
   height: 34px;
   min-width: 160px;
-  max-width: 240px;
   cursor: default;
   user-select: none;
 }

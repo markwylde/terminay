@@ -289,7 +289,7 @@ In the vertical layout, a terminal with a workflow SHALL show a workflow panel a
 
 ### Requirement: Collapsed workflow rail
 
-Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arranged as the expanded panel arranges them: steps in sequence joined by a line, and each bracket drawn as a capsule around its tracks, coloured as the bracket is, with a short rule between tracks when any track holds more than one step. The rail SHALL be 36 pixels wide, wider by 8 pixels for each level a capsule nests inside another, and never wider than 72 pixels. A marker SHALL show the step's icon, or, when the step has none, a check for `done`, a dot for `running`, a cross for `failed`, an exclamation mark for `needs_input`, a dash for `skipped`, and nothing for `not_started`. The marker SHALL be filled green for `done`, outlined amber for `running`, filled red for `failed` and `needs_input`, outlined grey for `not_started`, and dashed grey and dimmed for `skipped`. Each marker SHALL have an accessible name made of the step's title and status. At the foot of the rail, below the markers, the rail SHALL show the workflow's title, or its name when it has none, rotated to read from bottom to top, shortened with an ellipsis when the rail is too short for it.
+Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arranged as the expanded panel arranges them: steps in sequence joined by a line, and each bracket drawn as a capsule around its tracks, coloured as the bracket is, with a short rule between tracks when any track holds more than one step. The rail SHALL be 36 pixels wide, and wider by 8 pixels for each level a capsule nests inside another. A marker SHALL show the step's icon, or, when the step has none, a check for `done`, a dot for `running`, a cross for `failed`, an exclamation mark for `needs_input`, a dash for `skipped`, and nothing for `not_started`. The marker SHALL be filled green for `done`, outlined amber for `running`, filled red for `failed` and `needs_input`, outlined grey for `not_started`, and dashed grey and dimmed for `skipped`. Each marker SHALL have an accessible name made of the step's title and status. At the foot of the rail, below the markers, the rail SHALL show the workflow's title, or its name when it has none, rotated to read from bottom to top, shortened with an ellipsis when the rail is too short for it.
 
 #### Scenario: Collapsed rail
 
@@ -301,10 +301,10 @@ Collapsed, the vertical panel SHALL be a narrow rail of one marker per step, arr
 - **WHEN** a workflow's arrangement holds a bracket inside another bracket and the panel is collapsed
 - **THEN** the rail is 44 pixels wide and shows a capsule inside a capsule
 
-#### Scenario: The rail's width is bounded
+#### Scenario: Every level widens the rail
 
 - **WHEN** a workflow's brackets nest six levels deep and the panel is collapsed
-- **THEN** the rail is 72 pixels wide
+- **THEN** the rail is 76 pixels wide
 
 #### Scenario: Step without an icon
 
@@ -870,7 +870,7 @@ The panel's Skip and Restore actions SHALL go through the same server-owned step
 
 ### Requirement: Workflow panel width
 
-The expanded workflow panel SHALL offer a resize separator on its left edge; the collapsed rail and the narrow-pane overlay SHALL have none. Dragging the separator SHALL resize the panel as the pointer moves, with the terminal refitting to stay left of it, and releasing SHALL set the chosen width. A cancelled drag SHALL leave the chosen width unchanged. The chosen width SHALL stay between 200 and 640 pixels, and SHALL be 264 pixels until the user resizes it.
+The expanded workflow panel SHALL offer a resize separator on its left edge; the collapsed rail and the narrow-pane overlay SHALL have none. Dragging the separator SHALL resize the panel as the pointer moves, with the terminal refitting to stay left of it, and releasing SHALL set the chosen width. A cancelled drag SHALL leave the chosen width unchanged. The chosen width SHALL be at least 200 pixels, with no maximum of its own, and SHALL be 264 pixels until the user resizes it.
 
 #### Scenario: Dragging the panel wider
 
@@ -884,8 +884,9 @@ The expanded workflow panel SHALL offer a resize separator on its left edge; the
 
 #### Scenario: Width is bounded
 
-- **WHEN** the user drags the separator past the minimum or the maximum width
-- **THEN** the panel stops at 200 or 640 pixels
+- **WHEN** the user drags the separator past the minimum width
+- **THEN** the panel stops at 200 pixels
+- **AND** in a wide pane it can be dragged past 640 pixels, until the terminal is at 60 columns
 
 #### Scenario: The drag cannot cost the terminal its minimum
 
@@ -926,8 +927,13 @@ The workflow panel's chosen width SHALL be a device-local user setting, kept and
 
 #### Scenario: A stored width that cannot be used
 
-- **WHEN** the device's stored width is unreadable or outside 200 to 640 pixels
+- **WHEN** the device's stored width is unreadable or under 200 pixels
 - **THEN** the panel opens at 264 pixels
+
+#### Scenario: A wide choice in a narrow pane
+
+- **WHEN** the stored width is 900 pixels and the panel is expanded over a pane 400 pixels wide
+- **THEN** the overlay is 340 pixels wide, and the stored width stays 900 pixels
 
 ### Requirement: Step note density in the panel
 

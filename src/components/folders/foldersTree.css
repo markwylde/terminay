@@ -309,7 +309,8 @@
 .folders-tree-details {
 	position: fixed;
 	z-index: 9000;
-	max-width: min(360px, calc(100vw - 16px));
+	box-sizing: border-box;
+	margin-right: 8px;
 	padding: 7px 10px;
 	border: 1px solid color-mix(in srgb, var(--tds-on-primary) 12%, transparent);
 	border-radius: 6px;
@@ -457,7 +458,7 @@
 	color: var(--tds-second);
 }
 
-@container folders-tree (max-width: 300px) {
+@container folders-tree (width <= 300px) {
 	.folders-tree__chip-extra {
 		display: none;
 	}
@@ -623,7 +624,6 @@
 .folders-tree__tag {
 	flex: 0 1000 auto;
 	min-width: 40px;
-	max-width: 104px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	padding: 0 7px;
@@ -918,7 +918,6 @@
 	z-index: 9000;
 	box-sizing: border-box;
 	width: 280px;
-	max-width: calc(100vw - 16px);
 	padding: 4px 0;
 	overflow: hidden;
 	border-radius: 0 0 9px 9px;

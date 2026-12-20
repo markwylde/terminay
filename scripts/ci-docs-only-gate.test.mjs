@@ -12,7 +12,7 @@ import test from "node:test";
 
 const ci = await readFile(new URL("../.gitea/workflows/ci.yml", import.meta.url), "utf8");
 const DOCS_ONLY_IF = "if: needs.changes.outputs.code == 'true'";
-const ALWAYS_RUN = new Set(["changes", "spec-checks", "openspec-all"]);
+const ALWAYS_RUN = new Set(["changes", "spec-checks", "openspec-all", "width-caps"]);
 
 function jobs(workflow) {
   const section = workflow.slice(workflow.indexOf("\njobs:\n") + "\njobs:\n".length);
@@ -98,6 +98,20 @@ test("every other job is skipped on a docs-only change, not missing", () => {
     if (!needsOf(body).includes("changes") || jobIfs(body).join("\n") !== DOCS_ONLY_IF) ungated.push(name);
   }
   assert.deepEqual(ungated, [], `these jobs would run on a docs-only change: ${ungated.join(", ")}`);
+});
+
+// @covers pull-request-ci: A width cap fails CI
+test("a width cap fails every change, in a job of its own, within five minutes", () => {
+  const caps = jobs(ci).get("width-caps");
+  assert.ok(caps, "CI must declare a width-caps job");
+  assert.deepEqual(needsOf(caps), [], "it waits on no other job");
+  assert.deepEqual(jobIfs(caps), [], "it is never skipped, docs-only changes included");
+  assert.match(caps, /^ {4}timeout-minutes: 5$/mu);
+  assert.match(caps, /^ {6}TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5$/mu);
+  assert.doesNotMatch(caps, /continue-on-error/u, "a cap fails the job");
+  assert.match(caps, /^ {10}node scripts\/width-caps\/width-caps\.mjs$/mu);
+  assert.match(caps, /node --test --test-force-exit --test-timeout=120000 scripts\/width-caps\/width-caps\.test\.mjs$/mu);
+  assert.doesNotMatch(caps, /npm |npx |install-ci-dependencies|docker /u, "it needs no install, build or Docker");
 });
 
 // @covers pull-request-ci: Docs-only changes skip the heavy jobs

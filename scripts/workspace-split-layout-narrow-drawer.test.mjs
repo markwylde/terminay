@@ -220,10 +220,10 @@ test.after(() =>
 );
 
 test('narrow breakpoint is observed from the existing media query rather than a second width check', () => {
-	assert.match(css, /@media \(max-width: 720px\)/u);
+	assert.match(css, /@media \(width <= 720px\)/u);
 	assert.match(
 		splitSource,
-		/NARROW_LAYOUT_MEDIA_QUERY = '\(max-width: 720px\)'/u,
+		/NARROW_LAYOUT_MEDIA_QUERY = '\(width <= 720px\)'/u,
 	);
 	assert.match(splitSource, /window\.matchMedia\(NARROW_LAYOUT_MEDIA_QUERY\)/u);
 	assert.doesNotMatch(splitSource, /rootWidth\s*<\s*720/u);
@@ -438,7 +438,7 @@ test('presentation and drawer behaviour switch at the same 720px media query', a
 		await page.waitForSelector('[data-navigation-drawer="true"]');
 		assert.equal(
 			await page.evaluate(
-				() => window.matchMedia('(max-width: 720px)').matches,
+				() => window.matchMedia('(width <= 720px)').matches,
 			),
 			true,
 		);
@@ -459,7 +459,7 @@ test('presentation and drawer behaviour switch at the same 720px media query', a
 		await page.waitForSelector('[data-narrow-layout="false"]');
 		assert.equal(
 			await page.evaluate(
-				() => window.matchMedia('(max-width: 720px)').matches,
+				() => window.matchMedia('(width <= 720px)').matches,
 			),
 			false,
 		);

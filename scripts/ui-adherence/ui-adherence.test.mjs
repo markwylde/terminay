@@ -51,7 +51,7 @@ test('a count may fall but never rise, and a fall must be recorded', () => {
 test('each forbidden thing is counted, and comments and tests are not', (t) => {
 	const { directory, write } = repository(t);
 	write('src/b.tsx', "// a <select> in a comment\nexport const B = () => <select><option /></select>;\nif (window.confirm('x')) {}\nif (confirm('Delete?')) {}\nawait guard.confirm();\nprops.onConfirm('x');\n");
-	write('src/b.css', '/* #fff */\n.b { color: #ff0000; background: rgba(0, 0, 0, 0.4); z-index: 40; }\n@media (max-width: 640px) { .b { color: var(--tds-text); } }\n@container tds-page (min-width: 600px) { .b { margin: 0; } }\n');
+	write('src/b.css', '/* #fff */\n.b { color: #ff0000; background: rgba(0, 0, 0, 0.4); z-index: 40; }\n@media (width <= 640px) { .b { color: var(--tds-text); } }\n@container tds-page (min-width: 600px) { .b { margin: 0; } }\n');
 	write('src/b.test.tsx', 'const x = <select />;\n');
 	assert.deepEqual(count(directory).totals, { 'native-select': 1, 'browser-dialog': 2, 'raw-colour': 2, 'window-breakpoint': 1, 'raw-layer': 1 });
 });

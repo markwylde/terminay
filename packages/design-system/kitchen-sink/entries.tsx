@@ -872,7 +872,7 @@ function DarkDemo() {
 	);
 }
 
-/** A place to start (rule 20): one centred column, a heading, then cards whose starts are rows. */
+/** A place to start (rule 20): one column as wide as the pane, a heading, then cards whose starts are rows. */
 function LaunchDemo() {
 	const [busy, setBusy] = useState(false);
 	return (

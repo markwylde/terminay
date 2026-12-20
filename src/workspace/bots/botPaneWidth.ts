@@ -8,7 +8,6 @@ export type BotPane = 'botsRail' | 'botThread' | 'botList' | 'botFilesPreview';
 
 export type BotPaneLimits = Readonly<{
 	min: number;
-	max: number;
 	/** The space the row puts between the pane and the column beside it. */
 	gap: number;
 	/**
@@ -21,12 +20,12 @@ export type BotPaneLimits = Readonly<{
 
 export const BOT_PANES: Readonly<Record<BotPane, BotPaneLimits>> = {
 	/** The right of the Bots section, and of a bot tab's Chat mode. */
-	botsRail: { min: 240, max: 560, gap: 0, narrow: 'page' },
+	botsRail: { min: 240, gap: 0, narrow: 'page' },
 	/** Chat's thread panel, which covers the chat in a narrow bot tab. */
-	botThread: { min: 300, max: 720, gap: 0, narrow: 'row' },
+	botThread: { min: 300, gap: 0, narrow: 'row' },
 	/** The list on the left of Sessions and of Memories. */
-	botList: { min: 240, max: 560, gap: 0, narrow: 'page' },
-	botFilesPreview: { min: 260, max: 720, gap: 12, narrow: 'page' },
+	botList: { min: 240, gap: 0, narrow: 'page' },
+	botFilesPreview: { min: 260, gap: 12, narrow: 'page' },
 };
 
 /** The narrowest the column beside a pane is drawn while there is room. */
@@ -40,17 +39,16 @@ export const BOT_NARROW_WIDTH = 600;
 
 /**
  * The widths a pane can be drawn at in a row this wide. The column beside it
- * keeps its minimum first; the pane never goes below its own. An unmeasured
- * row (`undefined`) bounds the pane by its own limits only.
+ * keeps its minimum first; the pane never goes below its own. Nothing else
+ * stops it, so an unmeasured row (`undefined`) gives no maximum.
  */
 export function botPaneWidthBounds(
 	pane: BotPane,
 	rowWidth: number | undefined,
 ): { min: number; max: number } {
-	const { min, max, gap } = BOT_PANES[pane];
-	const room =
-		rowWidth === undefined ? max : rowWidth - gap - BOT_MAIN_MIN_WIDTH;
-	return { min, max: Math.max(min, Math.min(max, Math.floor(room))) };
+	const { min, gap } = BOT_PANES[pane];
+	if (rowWidth === undefined) return { min, max: Number.POSITIVE_INFINITY };
+	return { min, max: Math.max(min, Math.floor(rowWidth - gap - BOT_MAIN_MIN_WIDTH)) };
 }
 
 /** The chosen width as drawn in a row this wide, in whole pixels. */

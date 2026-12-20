@@ -36,10 +36,22 @@ test('the documentation editor follows View zoom like terminals do', async ({
   await expect(content).toContainText('Zoomable body.')
   const fontSize = () => content.evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize))
   const base = await fontSize()
+  // The text area is as wide as the pane it scrolls in, zoomed or not.
+  const unused = () =>
+    content.evaluate((node) => {
+      let pane = node.parentElement as HTMLElement
+      while (!/auto|scroll/.test(getComputedStyle(pane).overflowY)) pane = pane.parentElement as HTMLElement
+      return Math.round(pane.clientWidth - node.getBoundingClientRect().width)
+    })
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows().find((window) => window.isVisible())?.setSize(1900, 900)
+  })
+  await expect.poll(unused).toBe(0)
 
   await clickViewMenuItem(electronApp, 'Zoom in')
   await clickViewMenuItem(electronApp, 'Zoom in')
   await expect.poll(fontSize).toBeGreaterThan(base)
+  await expect.poll(unused).toBe(0)
 
   await clickViewMenuItem(electronApp, 'Reset zoom')
   await clickViewMenuItem(electronApp, 'Zoom out')

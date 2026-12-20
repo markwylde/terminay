@@ -189,9 +189,19 @@ function htmlImagePlugin(md: MarkdownItInstance) {
     })
   })
   md.renderer.rules.html_img = (tokens, index) =>
-    `<img${(tokens[index].attrs ?? [])
-      .map(([name, value]) => ` ${name}="${escapeHtml(String(value))}"`)
-      .join('')}>`
+    imageBox(
+      `<img${(tokens[index].attrs ?? [])
+        .map(([name, value]) => ` ${name}="${escapeHtml(String(value))}"`)
+        .join('')}>`,
+    )
+  const image = md.renderer.rules.image
+  if (image)
+    md.renderer.rules.image = (...args) => imageBox(image(...args))
+}
+
+/** The box an image shrinks in when it is wider than its line. */
+function imageBox(img: string): string {
+  return `<span class="file-preview-markdown__image"><span>${img}</span></span>`
 }
 
 const markdown = new MarkdownIt({

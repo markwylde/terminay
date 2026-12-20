@@ -655,7 +655,7 @@ When every Home tab is closed, Home SHALL show an empty state that names the six
 #### Scenario: Home with no tabs in a wide window
 
 - **WHEN** a user closes every Home tab in a window 1440px wide with the Home sidebar shown
-- **THEN** the sections are rows in one column centred in Home's pane, at most 640px wide
+- **THEN** the sections are rows in one column as wide as Home's pane
 
 ### Requirement: Home tabs on a compact workspace
 

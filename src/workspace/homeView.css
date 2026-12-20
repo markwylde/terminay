@@ -93,7 +93,6 @@
 		background-color 150ms ease,
 		color 150ms ease;
 	min-width: 120px;
-	max-width: 240px;
 	user-select: none;
 	touch-action: manipulation;
 }

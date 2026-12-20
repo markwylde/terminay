@@ -345,7 +345,6 @@
 }
 
 .server-desktop__overlay p {
-	max-width: 420px;
 	margin: 0;
 }
 
@@ -371,7 +370,6 @@
 	flex-direction: column;
 	gap: 14px;
 	width: 100%;
-	max-width: 460px;
 	padding: 28px;
 	border: 1px solid var(--sd-line);
 	border-radius: 12px;
@@ -538,13 +536,13 @@
 }
 
 /* Narrow windows drop the clipboard label; phones get full touch targets. */
-@media (max-width: 720px) {
+@media (width <= 720px) {
 	.server-desktop__clipboard-label {
 		display: none;
 	}
 }
 
-@media (max-width: 640px) {
+@media (width <= 640px) {
 	.server-desktop button:where(:not(.tds-button)),
 	.server-desktop__state button {
 		min-height: 40px;
@@ -681,7 +679,6 @@
 }
 
 .server-desktop-dropdown .server-desktop__card {
-	max-width: none;
 	padding: 18px;
 	border: 0;
 	background: transparent;

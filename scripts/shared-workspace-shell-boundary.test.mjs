@@ -42,13 +42,13 @@ test('shared workspace shell defines responsive wide, medium, and narrow chrome 
   assert.match(shellStyleSource, /grid-template-columns:\s*220px minmax\(0, 1fr\)/u)
   assert.match(
     shellStyleSource,
-    /@media \(min-width: 721px\) and \(max-width: 1099px\)[\s\S]*\.workspace-shell--medium[\s\S]*grid-template-columns:\s*minmax\(10rem, 12rem\) minmax\(0, 1fr\)/u,
+    /@media \(min-width: 721px\) and \(width <= 1099px\)[\s\S]*\.workspace-shell--medium[\s\S]*grid-template-columns:\s*minmax\(10rem, 12rem\) minmax\(0, 1fr\)/u,
   )
   assert.match(
     shellStyleSource,
     /\.workspace-shell--medium \.shared-workspace-nav\s*\{[\s\S]*padding:\s*8px/u,
   )
-  assert.match(shellStyleSource, /@media \(max-width: 720px\)/u)
+  assert.match(shellStyleSource, /@media \(width <= 720px\)/u)
   assert.match(shellStyleSource, /grid-template-columns:\s*1fr/u)
   assert.match(shellStyleSource, /\.shared-workspace-nav\s*\{[\s\S]*display:\s*flex/u)
   assert.match(shellStyleSource, /\.terminal-card/u)

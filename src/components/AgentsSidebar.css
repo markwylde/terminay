@@ -195,7 +195,6 @@
 .agents-sidebar__prompt {
 	display: block;
 	overflow: hidden;
-	max-width: 100%;
 	font-size: 11px;
 	line-height: 16px;
 	color: var(--tds-text);

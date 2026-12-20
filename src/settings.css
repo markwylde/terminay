@@ -229,7 +229,6 @@
 
 /* A page built from design-system parts, which hold the edge themselves. */
 .settings-content--ruled {
-  max-width: none;
   padding: 0;
 }
 
@@ -291,7 +290,7 @@
 .tds-card .shell-profile-rows__row .tds-field { display: block; flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; }
 .tds-card .shell-profile-rows__row .tds-label { padding-inline: 0; }
 .tds-card .shell-profile-rows__row .tds-input { width: 100%; margin: 0; }
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.shell-profile-environment-row { flex-wrap: wrap; }
 	.tds-card .shell-profile-environment-row .tds-field { flex-basis: 100%; }
 }

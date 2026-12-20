@@ -261,7 +261,7 @@
 
 /* In a narrow window the track keeps room, and its scale drops to the end
  * marker so the three labels do not sit on one another. */
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.perf-scale,
 	.perf-phase-row,
 	.perf-subphases li {
@@ -331,7 +331,7 @@
 	text-overflow: ellipsis;
 }
 
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.perf-table th.perf-numeric,
 	.perf-table td.perf-numeric {
 		inline-size: 72px;

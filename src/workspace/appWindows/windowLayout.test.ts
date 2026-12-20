@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
 	layoutAppWindows,
+	shareTabWidths,
 	railHeightFor,
 	rectAfterResize,
 	tabOffsetAfterDrag,
@@ -88,11 +89,25 @@ test('a dragged tab keeps its place on the edge, is clamped to the pane, and nev
 	assert.equal(tabOffsetAfterDrag(16, 5000, 150, 1250), 1088);
 });
 
-test('a long title cannot make a tab wider than its limit or than a phone pane', () => {
-	assert.equal(layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0].rect.width, 260);
+test('a tab is as wide as its title, and never wider than its pane', () => {
+	assert.equal(layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0].rect.width, 900);
 	const phone = layoutAppWindows({ paneWidth: 200, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0];
 	assert.equal(phone.rect.width, 176);
 	assert.equal(phone.rect.height, 34);
+});
+
+// @covers terminal-app-windows: Minimised windows are edge tabs in a rail
+test('tabs that do not fit share the edge, the longest giving way first, and none covers another', () => {
+	for (const [paneWidth, widths] of [[390, [400, 420]], [1250, [900, 900]], [700, [100, 900, 900]]] as const) {
+		const { windows } = layoutAppWindows({ paneWidth, paneHeight: 700, windows: widths.map((tabWidth, index) => tab(`t${index}`, { tabWidth })) });
+		for (const [index, { rect }] of windows.entries()) {
+			assert.ok(rect.x >= 12 && rect.x + rect.width <= paneWidth - 12, `${paneWidth}: tab ${index} is inside the pane`);
+			const next = windows[index + 1];
+			if (next) assert.ok(rect.x + rect.width < next.rect.x, `${paneWidth}: tab ${index} is clear of the next`);
+		}
+	}
+	assert.deepEqual(shareTabWidths([100, 900, 900], 712), [100, 300, 300]);
+	assert.deepEqual(shareTabWidths([100, 200], 712), [100, 200]);
 });
 
 test('a window that fills the pane covers it, hides the others, and drops the rail', () => {

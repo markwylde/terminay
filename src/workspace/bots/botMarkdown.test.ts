@@ -18,11 +18,11 @@ test('attachment and container images share the bounded inline image class', () 
 	);
 	assert.match(
 		html,
-		/<img src="blob:attachment" alt="a.png" class="bots-inline-image" \/>/,
+		/<span class="bots-inline-image__box"><img src="blob:attachment" alt="a.png" class="bots-inline-image" \/><\/span>/,
 	);
 	assert.match(
 		html,
-		/<img src="blob:container" alt="shot" class="bots-inline-image" \/>/,
+		/<span class="bots-inline-image__box"><img src="blob:container" alt="shot" class="bots-inline-image" \/><\/span>/,
 	);
 });
 
@@ -37,11 +37,11 @@ test("where Chat can open a preview, a message's own image is a button and a con
 	const html = renderBotMarkdown(text, images, { openAttachments: true });
 	assert.match(
 		html,
-		/<img src="blob:attachment" alt="chart.png" class="bots-inline-image" data-terminay-bot-attachment="0123456789abcdef01234567" role="button" tabindex="0" aria-label="Preview chart.png" \/>/,
+		/<span class="bots-inline-image__box"><img src="blob:attachment" alt="chart.png" class="bots-inline-image" data-terminay-bot-attachment="0123456789abcdef01234567" role="button" tabindex="0" aria-label="Preview chart.png" \/><\/span>/,
 	);
 	assert.match(
 		html,
-		/<img src="blob:container" alt="shot" class="bots-inline-image" \/>/,
+		/<span class="bots-inline-image__box"><img src="blob:container" alt="shot" class="bots-inline-image" \/><\/span>/,
 	);
 	assert.doesNotMatch(
 		renderBotMarkdown(text, images),

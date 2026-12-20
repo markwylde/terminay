@@ -164,7 +164,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	max-width: 520px;
 	line-height: 1.55;
 }
 .bots-emptychat b {
@@ -225,7 +224,7 @@
 	background: transparent;
 	color: var(--bots-muted);
 	padding: 2px 0;
-	max-width: 100%;
+	width: 100%;
 	text-align: left;
 }
 .bots-tool__head b {
@@ -303,7 +302,6 @@
 }
 .bots-tx > .bots-plan {
 	margin-left: 34px;
-	max-width: 520px;
 }
 /* A fieldset, so it outranks the fieldset reset above. */
 .bots-ui fieldset.bots-ask {
@@ -436,7 +434,7 @@
 	display: none;
 }
 /* In a narrow pane the header's actions and a row's button go under their words. */
-@container tds-pane (max-width: 479px) {
+@container tds-pane (width <= 479px) {
 	.bots-sdetail .tds-hd {
 		flex-wrap: wrap;
 		padding-block: 8px;
@@ -450,7 +448,7 @@
 		flex-wrap: wrap;
 	}
 }
-@container tds-pane (max-width: 279px) {
+@container tds-pane (width <= 279px) {
 	.bots-stool .tds-row {
 		flex-wrap: wrap;
 		padding-block: 8px;
@@ -603,7 +601,7 @@
 }
 /* Under 560px of its own pane the table folds (rule 62): each file is its
  * name over one line of details, with its actions at the end of the row. */
-@container tds-pane (max-width: 559px) {
+@container tds-pane (width <= 559px) {
 	.bots-files .bots-tbl,
 	.bots-files .bots-tbl tbody {
 		display: block;
@@ -633,7 +631,6 @@
 	.bots-files .bots-tbl tbody tr > td {
 		width: auto;
 		white-space: normal;
-		max-width: none;
 		padding: 0;
 		border-bottom: 0;
 		background: none;
@@ -643,7 +640,6 @@
 	.bots-files .bots-tbl tbody tr > td:first-child {
 		grid-column: 1 / 3;
 		min-width: 0;
-		max-width: none;
 	}
 	.bots-files .bots-tbl tbody tr > td[colspan] {
 		grid-column: 1 / -1;
@@ -693,8 +689,12 @@
 	flex: 1;
 	font-family: var(--bots-mono-font);
 }
+.bots-files__picture {
+	display: flex;
+	align-items: flex-start;
+}
 .bots-files__preview img {
-	max-width: 100%;
+	min-width: 0;
 	object-fit: contain;
 }
 .bots-shell,
@@ -752,7 +752,7 @@
 /* Under 600px a page shows one level at a time (rule 10): Chat has no rail,
  * Sessions and Memories show their list or what was opened from it, and a
  * file's preview takes the list's place. The page's own width decides, so a
- * narrow bot tab in a wide window follows it too (rule 20). */
+ * narrow bot tab in a wide window follows it too (rule 26). */
 @container tds-page (width < 600px) {
 	.bots-chatwrap > .bots-rail {
 		display: none;
@@ -992,7 +992,6 @@
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
 	gap: 4px 16px;
-	max-width: 640px;
 	padding: 0;
 	list-style: none;
 }
@@ -1021,7 +1020,6 @@
 .bots-widget__progress {
 	display: block;
 	width: 100%;
-	max-width: 320px;
 	height: 6px;
 	margin: 6px 0;
 	accent-color: var(--tds-accent);
@@ -1248,7 +1246,7 @@
 	align-items: center;
 	gap: 8px;
 	width: auto;
-	max-width: 220px;
+	min-width: 0;
 	padding: 0 30px 0 10px;
 	color: var(--bots-muted);
 }
@@ -1280,10 +1278,18 @@
 	padding: 0;
 	list-style: none;
 }
+.bots-msg__files > li {
+	min-width: 0;
+}
 .bots-msg__file--video {
 	flex: 1 1 100%;
 	min-width: 0;
-	max-width: 480px;
+}
+/* A flex line gives the player its width: as wide as a 70vh tall one, or the
+ * message when that is narrower. Its height follows, so its shape is kept. */
+.bots-video-line {
+	display: flex;
+	align-items: flex-start;
 }
 /* 16:9 until the video's own shape is known, which is then kept while its bytes
  * are released, so scrolling away and back never moves the transcript. */
@@ -1292,7 +1298,8 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	width: min(100%, calc(70vh * (var(--bots-video-ratio))));
+	min-width: 0;
+	width: calc(70vh * (var(--bots-video-ratio)));
 	aspect-ratio: var(--bots-video-ratio);
 	margin-bottom: 6px;
 	overflow: hidden;
@@ -1312,7 +1319,6 @@
 .bots-msg__file--audio {
 	flex: 1 1 100%;
 	min-width: 0;
-	max-width: 360px;
 }
 /* A two-line mini player: what it is and its download, then the transport. */
 .bots-audio {
@@ -1429,7 +1435,11 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	max-width: 260px;
+	box-sizing: border-box;
+	/* Its list item is as wide as the name or the line. A button left to size
+	   itself would be as wide as the name either way. */
+	width: 100%;
+	min-width: 0;
 	padding: 8px 10px;
 	border: 1px solid var(--bots-line2);
 	border-radius: 8px;
@@ -1640,9 +1650,9 @@
 /* The widest line never sets the column: it is cut instead. */
 .bots-trigrow__main {
 	width: 40%;
-	max-width: 0;
 }
 .bots-trigrow__cell {
+	contain: inline-size;
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -1662,14 +1672,14 @@
 	min-width: 0;
 }
 .bots-ui .bots-trigrow__name {
-	max-width: 100%;
+	align-self: stretch;
+	text-align: left;
 	padding: 0;
 	border: 0;
 	background: none;
 	color: var(--tds-strong);
 	font: inherit;
 	font-weight: 600;
-	text-align: left;
 	overflow-wrap: anywhere;
 	cursor: pointer;
 }
@@ -1687,7 +1697,7 @@
 .bots-trigrow__desc,
 .bots-trigrow__reason {
 	display: block;
-	max-width: 100%;
+	align-self: stretch;
 	overflow: hidden;
 	color: var(--tds-second);
 	font-size: var(--tds-size-small);
@@ -1695,7 +1705,7 @@
 	text-overflow: ellipsis;
 }
 .bots-trigrow__reason {
-	max-width: 28ch;
+	width: 28ch;
 }
 .bots-trigrow__problem,
 .bots-trigrow__missed {
@@ -1703,7 +1713,6 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 0 12px;
-	max-width: 100%;
 	font-size: var(--tds-size-small);
 }
 .bots-trigrow__problem {
@@ -1769,14 +1778,14 @@
 .bots-ui .bots-trignext__more {
 	display: none;
 }
-@container tds-pane (max-width: 760px) {
+@container tds-pane (width <= 760px) {
 	.bots-trigtable__opt {
 		display: none;
 	}
 }
 /* Narrow page: each trigger is a card. The table and its body must leave table
    layout too, or the widest unbroken line sets every card's width. */
-@container tds-pane (max-width: 520px) {
+@container tds-pane (width <= 520px) {
 	.bots-trig__count,
 	.bots-trignext ol[data-all="false"] li + li {
 		display: none;
@@ -1833,7 +1842,6 @@
 		grid-column: 1;
 		align-self: center;
 		width: auto;
-		max-width: none;
 	}
 	.bots-trigrow__icon,
 	.bots-trigrow__kind {
@@ -1925,7 +1933,7 @@
 	}
 	.bots-trigrow__reason {
 		display: -webkit-box;
-		max-width: none;
+		width: auto;
 		margin-top: 2px;
 		white-space: normal;
 		-webkit-box-orient: vertical;
@@ -1973,7 +1981,8 @@
 .bots-trigsheet__panel {
 	display: flex;
 	flex-direction: column;
-	width: min(640px, 100%);
+	width: 640px;
+	min-width: 0;
 	height: 100%;
 	border-left: 1px solid var(--tds-line);
 	background: var(--tds-page);
@@ -2165,21 +2174,21 @@
 .bots-outgoing__images {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: flex-start;
 	gap: 8px;
 	margin-top: 4px;
 }
 .bots-outgoing__images img {
-	max-width: 160px;
+	min-width: 0;
 	max-height: 120px;
 	border-radius: var(--tds-radius);
-	object-fit: cover;
+	object-fit: contain;
 }
 .bots-outgoing__file {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	max-width: 100%;
 	font-size: var(--tds-size-small);
 }
 .bots-outgoing__file > svg,
@@ -2689,10 +2698,11 @@
 }
 .bots-replies {
 	align-self: flex-start;
-	display: inline-flex;
+	display: inline-grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, max-content);
 	align-items: center;
 	gap: 8px;
-	max-width: 100%;
 	margin: 6px 0 0 -6px;
 	padding: 4px 8px 4px 6px;
 	border: 1px solid transparent;
@@ -3213,7 +3223,7 @@
 
 /* The bookmark dialog's Name field sits on the dialog's own inset. */
 .bots-bookmark-dialog {
-	width: min(440px, 100%);
+	width: 440px;
 }
 .bots-bookmark-dialog .tds-field {
 	padding-top: 0;

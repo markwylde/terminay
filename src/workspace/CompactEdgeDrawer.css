@@ -30,14 +30,14 @@
 
 .compact-edge-drawer--leading {
 	left: 0;
-	width: min(420px, calc(100% - 52px));
+	right: 52px;
 	border-right: 1px solid var(--tds-line);
 	box-shadow: 16px 0 40px var(--tds-shadow);
 }
 
 .compact-edge-drawer--trailing {
 	right: 0;
-	width: min(360px, calc(100% - 52px));
+	left: 52px;
 	border-left: 1px solid var(--tds-line);
 	box-shadow: -16px 0 40px var(--tds-shadow);
 	animation-name: compact-edge-in-trailing;

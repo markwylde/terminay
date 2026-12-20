@@ -11,14 +11,14 @@ import { setProjectRoot } from './support/ui';
 /**
  * Issue #808: the three pages a person lands on with nothing open yet (a new
  * project's start chooser, an empty Home, an empty folder) read as one
- * launch column. In a wide window the column is centred in its pane, its
- * parts share both edges, a row's end stays within reach of its name, and
- * every page offers its actions the same way, with no lone blue button.
+ * launch column. The column is as wide as its pane, its parts share both
+ * edges, and every page offers its actions the same way, with no lone blue
+ * button.
  */
 
 const WIDE = { width: 1440, height: 900 } as const;
-/** Rule 20's measure: prose and a row's start and end stay within it. */
-const MEASURE = 640;
+/** How far a card's box hangs inside its pane: the 24px edge, less its 16px. */
+const CARD_INSET = 8;
 const READY = 20_000;
 
 type Box = Readonly<{ left: number; right: number }>;
@@ -64,18 +64,13 @@ async function extent(locator: Locator, around?: string): Promise<Box> {
  * own card or the start itself. */
 const COLUMN = '[data-tds-launch-column]|.tds-card';
 
-function expectCentred(name: string, column: Box, pane: Box): void {
-	const before = column.left - pane.left;
-	const after = pane.right - column.right;
+function expectFills(name: string, column: Box, pane: Box, inset = 0): void {
 	expect
-		.soft(
-			Math.abs(before - after),
-			`${name} is centred in its pane (${before}px before it, ${after}px after it)`,
-		)
-		.toBeLessThanOrEqual(2);
+		.soft(Math.abs(column.left - pane.left - inset), `${name} starts on its pane's edge`)
+		.toBeLessThanOrEqual(1);
 	expect
-		.soft(column.right - column.left, `${name} stays within the measure`)
-		.toBeLessThanOrEqual(MEASURE);
+		.soft(Math.abs(pane.right - column.right - inset), `${name} ends on its pane's edge`)
+		.toBeLessThanOrEqual(1);
 }
 
 /** How a start is drawn: a row on its card's ground, or something else. */
@@ -86,10 +81,10 @@ const drawnAs = (locator: Locator) =>
 		ground: getComputedStyle(node.closest('.tds-card') ?? node).backgroundColor,
 	}));
 
-// @covers design-system: A launch page centres one column
+// @covers design-system: A launch page is one column
 // @covers design-system: A launch page's starts are rows
 // @covers project-start-chooser: The start chooser is a launch page
-test('the start chooser, an empty Home and an empty folder are one centred launch column with the same actions', async ({
+test('the start chooser, an empty Home and an empty folder are one launch column as wide as the pane with the same actions', async ({
 	createWorkspace,
 	electronApp,
 	mainWindow,
@@ -133,22 +128,12 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 	expect
 		.soft(startCard, 'the starts and the recent projects share one column')
 		.toEqual(recentCard);
-	expectCentred(
+	expectFills(
 		'the start chooser column',
 		await extent(startActions, COLUMN),
 		chooserPane,
 	);
-	const firstRow = chooser.locator('[data-terminay-recent-folder]').first();
-	const name = await extent(firstRow.locator('.project-start__recent-name'));
-	const forget = await extent(
-		firstRow.locator('[data-terminay-recent-forget]'),
-	);
-	expect
-		.soft(
-			forget.right - name.left,
-			'a recent project’s Forget stays within the measure of its name',
-		)
-		.toBeLessThanOrEqual(MEASURE);
+	expectFills('the recent projects card', recentCard, chooserPane, CARD_INSET);
 	// A focus ring on a card's top or bottom part follows the card's
 	// corners instead of being clipped square by them.
 	const search = chooser.locator('input[data-terminay-recent-search]');
@@ -186,7 +171,7 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 	const newTerminal = folderEmpty.locator(
 		'[data-terminay-folder-empty-new-terminal]',
 	);
-	expectCentred(
+	expectFills(
 		'the empty folder column',
 		await extent(newTerminal, COLUMN),
 		await extent(folderEmpty),
@@ -207,7 +192,7 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 	await expect(homeEmpty).toBeVisible({ timeout: READY });
 	await shot('empty-home');
 	const sections = homeEmpty.locator('[data-terminay-home-empty-section]');
-	expectCentred(
+	expectFills(
 		'the empty Home column',
 		await extent(sections, COLUMN),
 		await extent(homeEmpty),
@@ -220,7 +205,7 @@ test('the start chooser, an empty Home and an empty folder are one centred launc
 		.toEqual(start);
 });
 
-// @covers design-system: A launch page centres one column
+// @covers design-system: A launch page is one column
 test('on a phone the start chooser is one column on the 16px edge and does not scroll sideways', async ({
 	electronApp,
 	mainWindow,

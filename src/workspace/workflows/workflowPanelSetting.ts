@@ -7,7 +7,6 @@
 import { useSyncExternalStore } from 'react';
 import {
 	clampPanelWidth,
-	WORKFLOW_PANEL_MAX_WIDTH,
 	WORKFLOW_PANEL_MIN_WIDTH,
 	WORKFLOW_PANEL_NOTES,
 	WORKFLOW_PANEL_WIDTH,
@@ -88,9 +87,7 @@ function parseStoredWidth(raw: string | null | undefined): number {
 	if (raw === null || raw === undefined || !/^\d+$/.test(raw))
 		return WORKFLOW_PANEL_WIDTH;
 	const width = Number(raw);
-	return Number.isSafeInteger(width) &&
-		width >= WORKFLOW_PANEL_MIN_WIDTH &&
-		width <= WORKFLOW_PANEL_MAX_WIDTH
+	return Number.isSafeInteger(width) && width >= WORKFLOW_PANEL_MIN_WIDTH
 		? width
 		: WORKFLOW_PANEL_WIDTH;
 }

@@ -42,7 +42,7 @@
 	}
 }
 
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.recordings-page__count {
 		display: none;
 	}
@@ -82,7 +82,7 @@
 	visibility: hidden;
 }
 
-@container tds-page (max-width: 859px) {
+@container tds-page (width <= 859px) {
 	.recordings-window {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(220px, 38%) minmax(0, 1fr);

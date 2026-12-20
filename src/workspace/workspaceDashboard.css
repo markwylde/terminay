@@ -686,7 +686,7 @@
 /* Too narrow for five columns: two, and the page scrolls with the Board in
    it, as it does for the other views. A lane drops the shared heads, so each
    cell names its own column and an empty cell steps aside. */
-@container tds-page (max-width: 679px) {
+@container tds-page (width <= 679px) {
 	.workspace-dashboard .tds-page-in {
 		overflow: hidden auto;
 	}
@@ -727,7 +727,7 @@
 	}
 }
 
-@container tds-page (max-width: 399px) {
+@container tds-page (width <= 399px) {
 	.workspace-dashboard__board,
 	.workspace-dashboard__board--untracked-collapsed,
 	.workspace-dashboard__lane-cells {

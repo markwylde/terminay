@@ -48,16 +48,17 @@ the chosen width.
 
 ### Requirement: Home detail preview width bounds
 
-A width the user sets SHALL be between 280 and 720 pixels, and the chosen width
-SHALL be 380 pixels until the user sets one. The preview SHALL be drawn at the
+A width the user sets SHALL be at least 280 pixels, with no maximum of its own,
+and the chosen width SHALL be 380 pixels until the user sets one. The preview SHALL be drawn at the
 chosen width reduced so that the list keeps at least 320 pixels, and never
-narrower than 280 pixels; a remembered width outside 280 to 720 pixels SHALL be
-drawn within them. Drawing narrower SHALL NOT change the chosen width.
+narrower than 280 pixels; a remembered width below 280 pixels SHALL be
+drawn at 280. Drawing narrower SHALL NOT change the chosen width.
 
 #### Scenario: The width is bounded
 
-- **WHEN** the user drags the separator past 720 pixels, or to less than 280
-- **THEN** the preview stops at 720 or 280 pixels
+- **WHEN** the user drags the separator to less than 280 pixels, or as far left as
+  it goes in a Home area 1,600 pixels wide
+- **THEN** the preview stops at 280 pixels, or at 1,280 pixels with the list at 320
 
 #### Scenario: The list keeps its room
 

@@ -171,6 +171,36 @@ jobs:
         run: |
           node scripts/run-ci-command.mjs 180000 npx --yes --fetch-retries=3 --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 @fission-ai/openspec@2.2.0 validate --all --no-interactive
 
+  # ADR-0225: nothing caps a width. It needs no install and no build, waits on
+  # no other job, and runs on docs-only changes too.
+  width-caps:
+    name: No width caps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 5
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Fail on any width cap
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        run: |
+          node scripts/width-caps/width-caps.mjs
+          node --test --test-force-exit --test-timeout=120000 scripts/width-caps/width-caps.test.mjs
+
   e2e-image:
     name: Build E2E image
     needs: changes
@@ -1532,6 +1562,7 @@ jobs:
       - changes
       - spec-checks
       - openspec-all
+      - width-caps
       - e2e-image
       - linux-artifacts
       - linux-appimage

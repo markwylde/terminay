@@ -177,7 +177,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect.poll(() => panelWidth(mainWindow, caller)).toBe(380);
 	expect(await storedWidth(mainWindow)).toBe('380');
 
-	// Bounds: the minimum, and the maximum or the pane's 60-column limit.
+	// Bounds: the minimum, and the pane's 60-column limit.
 	const dragBy = async (dx: number) => {
 		const from = await boxOf(separator);
 		const x = from.x + from.width / 2;
@@ -189,9 +189,8 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await dragBy(600);
 	await expect.poll(() => storedWidth(mainWindow)).toBe('200');
 	await expect.poll(() => panelWidth(mainWindow, caller)).toBe(200);
-	await dragBy(-1200);
+	await dragBy(-2000);
 	const max = Number(await separator.getAttribute('aria-valuemax'));
-	expect(max).toBeLessThanOrEqual(640);
 	await expect.poll(() => panelWidth(mainWindow, caller)).toBe(max);
 	await expectTerminalUncovered(mainWindow, caller);
 
@@ -201,6 +200,19 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await mainWindow.reload({ waitUntil: 'domcontentloaded' });
 	await expect(workflowPanel(mainWindow, caller)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	await expect.poll(() => panelWidth(mainWindow, caller), { timeout: READY_TIMEOUT_MS }).toBe(420);
+
+	// A width chosen in a wider pane than this one still leaves the terminal its
+	// room, from the first draw on.
+	await setFromAnotherWindow(mainWindow, WIDTH_KEY, '3000');
+	await mainWindow.reload({ waitUntil: 'domcontentloaded' });
+	await expect(workflowPanel(mainWindow, caller)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
+	await expect
+		.poll(async () => (await panelWidth(mainWindow, caller)) - Number(await separatorOf(mainWindow, caller).getAttribute('aria-valuemax')), {
+			timeout: READY_TIMEOUT_MS,
+		})
+		.toBe(0);
+	expect(await terminalScreenWidth(mainWindow, caller)).toBeGreaterThan(300);
+	expect(await storedWidth(mainWindow)).toBe('3000');
 });
 
 // @covers terminal-workflows: A resize starts from the drawn width

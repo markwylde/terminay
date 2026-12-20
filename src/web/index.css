@@ -145,7 +145,6 @@ code { border-radius: 6px; background: #0b1119; color: #d5e1ee; padding: 2px 5px
 }
 
 .browser-host-shell__connection-state p {
-  max-width: 480px;
   margin: 0;
   color: #ff9f9f;
 }
@@ -211,8 +210,9 @@ code { border-radius: 6px; background: #0b1119; color: #d5e1ee; padding: 2px 5px
 .connect-modal-backdrop {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: auto;
   background: rgba(3, 5, 9, .58);
   padding:
@@ -224,7 +224,9 @@ code { border-radius: 6px; background: #0b1119; color: #d5e1ee; padding: 2px 5px
 }
 
 .connect-modal {
-  width: min(720px, 100%);
+  box-sizing: border-box;
+  width: 720px;
+  min-width: 0;
   max-height: calc(100vh - 48px);
   overflow: auto;
   border: 1px solid #2a3542;
@@ -235,7 +237,7 @@ code { border-radius: 6px; background: #0b1119; color: #d5e1ee; padding: 2px 5px
 }
 
 .connect-modal--enrollment {
-  width: min(480px, 100%);
+  width: 480px;
 }
 
 .connect-modal--enrollment > .error {
@@ -393,7 +395,7 @@ button:disabled { cursor: not-allowed; filter: grayscale(.4) opacity(.62); }
 .terminal-root { width: 100%; height: min(72vh, 760px); min-height: 420px; overflow: hidden; }
 .terminal-root .xterm { height: 100%; }
 
-@media (max-width: 720px) {
+@media (width <= 720px) {
   .browser-host-titlebar { gap: 8px; padding-inline: 10px; }
   .browser-window-controls { display: none; }
   .browser-host-titlebar .host-badge { display: none; }

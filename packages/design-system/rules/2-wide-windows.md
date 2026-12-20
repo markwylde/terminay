@@ -2,19 +2,19 @@
 
 A wide window has more room, a mouse and a keyboard. These pairs show what that changes.
 
-## 20. Cap the width, keep the edge
+## 20. Fill the pane
 
-Forms and text stop at 640px and stay on the left ruler. The space to the right is fine empty.
+Nothing caps a width. Content fills its pane.
 
-Centring moves the left edge whenever the window changes size.
+Forms, text, lists, search, code, cards and a page where a person starts all begin on the left ruler and end on the right one.
 
-A card takes the width of its pane (rule 16), and a page header's actions end on the pane's edge with it. The 640px stop is for prose and for fields that sit on the page with no card. A bot chat transcript is a conversation, not prose on a page: it fills its pane.
+Never write `max-width`, `max-inline-size`, a `max-w-*` class, or a `width` made with `min()`, `clamp()` or `fit-content()` around a length. A breakpoint is a range: `(width <= 599px)`. Text that must cut and pictures that must shrink do it in a box with `min-width: 0`.
 
-A launch page is the one exception, where a person lands before anything is open: a new project's start chooser, Home with no tabs, and an empty folder. It is one column of at most 640px, centred in its pane from 600px, with a heading and then cards. Inside it, the column is the ruler. Use `Launch`.
+A new project's start chooser, Home with no tabs, and an empty folder are one column, as wide as the pane: a heading, then cards. Use `Launch`.
 
-- **Do:** **Title, labels and fields** start on one edge. Switches end in line with the chevrons.
-- **Don't:** **A centred column** leaves the ruler that its own title sits on.
-- **Checked by:** test
+- **Do:** **Title, labels and fields** start on one edge and end on the other.
+- **Don't:** **A column that stops short** leaves the room a person made empty, and its own title on another edge.
+- **Checked by:** lint
 
 ## 21. Start tabs on the ruler
 
@@ -40,7 +40,7 @@ There is no third pane. Something opened inside a section replaces that section,
 
 When a list has 560px, its second line becomes aligned columns under quiet headings. Below that, it folds back under the title.
 
-The columns never sit further apart than their content needs: the list stops at 960px.
+The columns share the whole width of the pane.
 
 Things known by their picture open as tiles in a grid: bots, Home's widgets and workflows. Rows are for what is compared down the page. A collection page may also offer List as a view the reader picks, and remembers that choice.
 

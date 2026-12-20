@@ -24,6 +24,7 @@ export type PaneEdgeSeparatorProps = Readonly<{
 	/** The width the pane is drawn at now. */
 	width: number;
 	min: number;
+	/** Where the column beside the pane is at its minimum; `Infinity` before the row is measured. */
 	max: number;
 	/** The width under a dragging pointer, or null when no drag is live. */
 	onPreview: (width: number | null) => void;
@@ -88,7 +89,7 @@ export function PaneEdgeSeparator({
 			aria-label={label}
 			aria-orientation="vertical"
 			aria-valuemin={min}
-			aria-valuemax={max}
+			aria-valuemax={Number.isFinite(max) ? max : undefined}
 			aria-valuenow={width}
 			aria-valuetext={`${width} pixels`}
 			tabIndex={0}

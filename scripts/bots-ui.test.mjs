@@ -5506,7 +5506,7 @@ test('an empty composer folds to one line until focused, then stays at three lin
 		const composer = page.locator('[data-terminay-bot-composer]');
 		await composer.waitFor();
 		await page.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			el.style.maxWidth = '200px';
+			el.style.width = '200px';
 		});
 		// Folded: one line, its controls hidden and out of the Tab order.
 		await page.waitForFunction(() => {
@@ -9194,6 +9194,7 @@ const LIVE = () =>
 // @covers bot-live-messages: A widget shows progress at a glance
 // @covers bot-live-messages: A widget is formatted, never run
 // @covers bot-live-messages: A bot's edit is quiet
+// @covers design-system: Content fills its pane
 test('a live message shows its checklist, follows the bot’s edits in place, and fits a phone', async () => {
 	for (const [name, viewport] of [
 		['wide', { width: 1280, height: 820 }],
@@ -9250,6 +9251,20 @@ test('a live message shows its checklist, follows the bot’s edits in place, an
 			assert.deepEqual((await states()).slice(0, 4), ['true', 'true', 'true', 'false']);
 			assert.deepEqual(await order(), before);
 			await shot(page, `live-message-edited-${name}`);
+
+			// The checklist and a progress bar are as wide as the message.
+			await page.evaluate(
+				([id, html]) => window.__botEdits(id, 'm1', { widget: html }),
+				[BIRD, `${ISSUE_WIDGET(3, 'Needs you')}<progress value="3" max="6"></progress>`],
+			);
+			await widget.locator('progress, [role="progressbar"]').first().waitFor();
+			const unused = await widget.evaluate((node) =>
+				[...node.querySelectorAll('.bots-widget__checks, progress, [role="progressbar"]')].map((part) =>
+					Math.round(node.getBoundingClientRect().width - part.getBoundingClientRect().width),
+				),
+			);
+			assert.ok(unused.length >= 2, `${name}: a checklist and a bar`);
+			for (const gap of unused) assert.ok(gap <= 1, `${name}: ${unused}px short of the message`);
 
 			// A link opens in the user's browser, and Chat stays where it was.
 			await page.evaluate(() => {

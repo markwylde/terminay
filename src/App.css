@@ -717,8 +717,12 @@
   user-select: none;
   transition: color 150ms ease;
   min-width: 120px;
-  max-width: 240px;
   flex: 0 0 auto;
+}
+
+/* The name alone is longer than the strip (ProjectTabList). */
+.project-tab[data-fills-strip] {
+  width: var(--project-tab-strip-width);
 }
 
 .project-tab::before {
@@ -750,7 +754,7 @@
    of the bar so the remaining tabs close the gap. */
 .project-tab--torn-off {
   min-width: 0 !important;
-  max-width: 0 !important;
+  width: 0 !important;
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
@@ -758,7 +762,6 @@
 
 .project-tab--overflowed {
   min-width: 0 !important;
-  max-width: 0 !important;
   width: 0 !important;
   margin: 0;
   padding: 0;
@@ -1171,7 +1174,6 @@
   user-select: none;
   touch-action: manipulation;
   min-width: 76px;
-  max-width: 180px;
   padding: 0 8px 0 10px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.05);
@@ -1188,7 +1190,6 @@
 
 .project-tabbar-projects--compact .project-switcher-button {
   width: 100%;
-  max-width: none;
   justify-content: flex-start;
   background: var(--project-chrome);
   color: var(--tab-text-selected);
@@ -1484,7 +1485,10 @@ body.project-tabbar-reordering .project-tabbar {
   height: 100% !important;
   overflow: hidden;
   position: relative;
-  flex: 0 0 auto !important;
+  /* As wide as its name while the strip has room. Then the tabs shrink
+     together, longest first, so a name is cut before its close button. */
+  flex: 0 1 auto !important;
+  min-width: 120px;
   border-radius: var(--panel-tab-radius) !important;
   transition: background-color 150ms ease, color 150ms ease;
 }
@@ -1532,7 +1536,6 @@ body.project-tabbar-reordering .project-tabbar {
   border-radius: var(--panel-tab-radius);
   transition: background-color 150ms ease, color 150ms ease;
   min-width: 120px;
-  max-width: 220px;
   -webkit-touch-callout: none;
   user-select: none;
   touch-action: manipulation;
@@ -2079,7 +2082,8 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-edit-modal {
-  width: min(420px, 100%);
+  width: 420px;
+  min-width: 0;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #161b22;
@@ -2093,7 +2097,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-edit-modal--wide {
-  width: min(560px, 100%);
+  width: 560px;
 }
 
 .project-edit-modal-titlebar {
@@ -2202,7 +2206,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .macro-parameter-modal.project-edit-modal--wide {
-  width: min(640px, calc(100vw - 40px));
+  width: 640px;
   /* Clear of the workspace bars above and below it. */
   max-height: min(720px, calc(100vh - 96px));
 }
@@ -2238,7 +2242,6 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .macro-parameter-content .tds-form {
-  max-width: none;
   padding-bottom: 0;
 }
 
@@ -2383,11 +2386,12 @@ body.project-tabbar-reordering .project-tabbar {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding-top: 15vh;
+  padding: 15vh 16px 0;
 }
 
 .macro-launcher {
-  width: min(640px, calc(100% - 32px));
+  width: 640px;
+  min-width: 0;
   background: #12161c;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
@@ -2645,11 +2649,13 @@ button.macro-launcher-close:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-inline: 20px;
   pointer-events: none;
 }
 
 .terminal-switcher-panel {
-  width: min(560px, calc(100% - 40px));
+  width: 560px;
+  min-width: 0;
   border: 1px solid rgba(94, 131, 167, 0.42);
   border-radius: 18px;
   background:
@@ -2693,7 +2699,7 @@ button.macro-launcher-close:focus-visible {
 .terminal-switcher-item {
   appearance: none;
   min-width: 120px;
-  max-width: 140px;
+  width: 140px;
   padding: 12px;
   border: 1px solid rgba(94, 131, 167, 0.16);
   border-radius: 14px;
@@ -2829,7 +2835,6 @@ button.macro-launcher-close:focus-visible {
   background: var(--status-bar-segment);
   font-weight: 600;
   color: #fff;
-  max-width: 260px;
 }
 
 .workspace-status-bar__tab::after {
@@ -2947,7 +2952,6 @@ button.macro-launcher-close:focus-visible {
 .workspace-status-bar__branch {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 320px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -3215,13 +3219,9 @@ button.macro-launcher-close:focus-visible {
 
 /* At phone width there is room for the directory's own name and nothing above
    it, so the parents go rather than each keeping a sliver. */
-@media (max-width: 640px) {
+@media (width <= 640px) {
   .workspace-status-bar__focused {
     gap: 6px;
-  }
-
-  .workspace-status-bar__tab {
-    max-width: 40%;
   }
 
   .workspace-status-bar__crumb-wrap:not(:last-child),
@@ -3459,7 +3459,6 @@ button.macro-launcher-close:focus-visible {
   position: fixed;
   z-index: 9999;
   pointer-events: none;
-  max-width: min(360px, calc(100vw - 32px));
   padding: 6px 10px;
   border: 1px solid rgba(87, 183, 255, 0.35);
   border-radius: 8px;
@@ -3468,6 +3467,12 @@ button.macro-launcher-close:focus-visible {
   color: #eef5ff;
   font-size: 12px;
   font-weight: 600;
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  margin-right: 8px;
+}
+
+.file-explorer-tree-drag-preview > span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3564,7 +3569,6 @@ button.macro-launcher-close:focus-visible {
 
 .terminal-paste-progress {
   align-self: flex-end;
-  max-width: 100%;
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -3790,10 +3794,15 @@ button.macro-launcher-close:focus-visible {
   position: absolute;
   top: 14px;
   right: calc(14px + var(--terminal-reserved-right, 0px));
+  left: 14px;
+  width: fit-content;
+  margin-left: auto;
   z-index: 9;
   box-sizing: border-box;
-  max-width: calc(100% - 28px - var(--terminal-reserved-right, 0px));
-  display: flex;
+  display: grid;
+  /* The field gives up its width first, in a narrow pane. */
+  grid-template-columns: minmax(0, 220px);
+  grid-auto-flow: column;
   align-items: center;
   gap: 4px;
   padding: 4px;
@@ -3806,8 +3815,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .terminal-search-input {
-  flex: 0 1 220px;
-  width: 220px;
+  width: 100%;
   min-width: 0;
   min-height: var(--tds-hit);
   box-sizing: border-box;
@@ -4347,7 +4355,7 @@ button.macro-launcher-close:focus-visible {
 
 /* The icons give up width before the breadcrumb does, so a long project name
    truncates last rather than first. */
-@media (max-width: 380px) {
+@media (width <= 380px) {
   .compact-chrome__icon {
     width: 27px;
   }

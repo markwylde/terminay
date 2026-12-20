@@ -424,7 +424,7 @@
   right: 0;
   bottom: 0;
   z-index: 2;
-  width: min(var(--workflow-overlay-width, 264px), 85vw);
+  width: var(--workflow-overlay-width, 264px);
   background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
   border-left: 1px solid var(--workflow-line-strong);
   box-shadow: -8px 0 24px var(--tds-shadow);
@@ -910,12 +910,13 @@
 }
 
 .workflow-station-label {
-  max-width: 100%;
+  align-self: stretch;
   margin-top: 3px;
   overflow: hidden;
   font-size: 11px;
   font-weight: 500;
   line-height: 13px;
+  text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -986,8 +987,8 @@
 }
 
 .workflow-strip-map {
-  flex: none;
-  max-width: 45%;
+  flex: 0 1 auto;
+  min-width: 0;
   max-height: 32px;
   overflow: visible;
 }

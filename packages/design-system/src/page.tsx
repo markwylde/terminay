@@ -152,9 +152,8 @@ export type LaunchProps = {
 };
 
 /**
- * A place a person lands on before anything is open (rule 20): one column at
- * most 640px wide, centred in its pane from 600px and the pane itself below,
- * a heading, then cards. Inside the column, the column is the ruler.
+ * A place a person lands on before anything is open (rule 20): one column
+ * as wide as its pane, a heading, then cards.
  */
 export function Launch({ title, aside, label, data, className, children }: LaunchProps) {
 	return (
@@ -518,7 +517,7 @@ export function Body({ children }: { children: ReactNode }) {
 }
 
 /**
- * Fields and settings, up to 640px, on the left ruler (rule 20). `card` groups
+ * Fields and settings, from edge to edge of their pane (rule 20). `card` groups
  * them on one ground: a band from edge to edge under 600px, and a bordered
  * card with each control at its end above.
  */
@@ -564,7 +563,7 @@ export function Form({
 	);
 }
 
-/** Prose on the ruler, up to 640px. `reading` is for long text. */
+/** Prose, from edge to edge of its pane. `reading` is for long text. */
 export function Text({ children, reading }: { children: ReactNode; reading?: boolean }) {
 	return (
 		<div className="tds-text" data-reading={reading ? '' : undefined}>

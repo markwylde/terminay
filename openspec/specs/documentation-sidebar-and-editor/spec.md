@@ -400,11 +400,15 @@ Markdown documents SHALL NOT gain MDX syntax merely by being opened. If a user i
 
 ### Requirement: Project images and assets
 
-Relative project images and assets SHALL resolve from the document folder through server-authorized resource identities. Image insertion that creates or copies a project file SHALL be an explicit filesystem mutation with normal project scope validation. Rich-editor images SHALL preserve their intrinsic aspect ratio and SHALL be capped at the available width of the Documentation reading canvas.
+Relative project images and assets SHALL resolve from the document folder through server-authorized resource identities. Image insertion that creates or copies a project file SHALL be an explicit filesystem mutation with normal project scope validation. Rich-editor images SHALL preserve their intrinsic aspect ratio and SHALL shrink to fit the Documentation canvas when they are wider than it.
 
 #### Scenario: Rendering a relative image
 - **WHEN** a document references a relative project image
-- **THEN** it resolves from the document folder through a server-authorized resource identity, preserving aspect ratio and capped at the canvas width
+- **THEN** it resolves from the document folder through a server-authorized resource identity, preserving aspect ratio and shrunk to fit the canvas
+
+#### Scenario: A small image
+- **WHEN** a document shows an image narrower than the canvas
+- **THEN** the image keeps its own size
 
 #### Scenario: Inserting an image file
 - **WHEN** image insertion creates or copies a project file
@@ -621,12 +625,17 @@ Documentation SHALL NOT replace the general-purpose Explorer or file viewer, SHA
 
 ### Requirement: Documentation follows desktop zoom
 
-The Documentation editor SHALL follow the desktop zoom level that Zoom in, Zoom out, and Reset zoom set for terminals. Each zoom step SHALL scale rich text, source mode, and diff mode text by the same proportion it scales a default-sized terminal, and the reading column's maximum width SHALL scale with it. A Documentation tab opened after the zoom level changed SHALL start at the current level. Editor toolbars SHALL keep their size.
+The Documentation editor SHALL follow the desktop zoom level that Zoom in, Zoom out, and Reset zoom set for terminals. Each zoom step SHALL scale rich text, source mode, and diff mode text by the same proportion it scales a default-sized terminal. The document SHALL fill its pane at every zoom level. A Documentation tab opened after the zoom level changed SHALL start at the current level. Editor toolbars SHALL keep their size.
 
 #### Scenario: Zooming in on a document
 
 - **WHEN** a Documentation tab is open and the user invokes Zoom in
 - **THEN** the document text grows
+
+#### Scenario: A document in a wide pane
+
+- **WHEN** a document is open in a pane 1600 pixels wide, at the default zoom or zoomed in
+- **THEN** its text area is as wide as the pane
 
 #### Scenario: Resetting zoom
 

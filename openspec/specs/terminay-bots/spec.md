@@ -909,17 +909,19 @@ chosen width.
 
 ### Requirement: Bots rail width bounds
 
-A width the user sets SHALL be between 240 and 560 pixels, and the chosen width
-SHALL be 300 pixels until the user sets one. The rail SHALL be drawn at the
+A width the user sets SHALL be at least 240 pixels, with no maximum of its own,
+and the chosen width SHALL be 300 pixels until the user sets one. The rail SHALL be drawn at the
 chosen width reduced so that the column beside it keeps at least 420 pixels,
-and never narrower than 240 pixels; a remembered width outside 240 to 560
-pixels SHALL be drawn within them. Drawing narrower SHALL NOT change the chosen
+and never narrower than 240 pixels; a remembered width below 240
+pixels SHALL be drawn at 240. Drawing narrower SHALL NOT change the chosen
 width.
 
 #### Scenario: The width is bounded
 
-- **WHEN** the user drags the separator past 560 pixels, or to less than 240
-- **THEN** the rail stops at 560 or 240 pixels
+- **WHEN** the user drags the separator to less than 240 pixels, or as far left as
+  it goes in a Bots area 1,400 pixels wide
+- **THEN** the rail stops at 240 pixels, or at 980 pixels with the column beside it
+  at 420
 
 #### Scenario: The main column keeps its room
 
@@ -1056,20 +1058,20 @@ thread SHALL NOT focus it.
 
 ### Requirement: Bot side pane width bounds
 
-A width the user sets SHALL be between 300 and 720 pixels for the thread panel,
-240 and 560 for the Sessions and Memories lists, and 260 and 720 for the Files
-preview. Until the user sets one, the chosen widths SHALL be 400, 340 and 360
+A width the user sets SHALL be at least 300 pixels for the thread panel, 240 for
+the Sessions and Memories lists, and 260 for the Files preview, with no maximum
+of its own. Until the user sets one, the chosen widths SHALL be 400, 340 and 360
 pixels. A pane beside another column SHALL be drawn at its chosen width reduced
 so that the column beside it keeps at least 420 pixels, and never narrower than
 its minimum; where both cannot fit, the pane is drawn at its minimum and the
-column beside it takes what is left. A remembered width outside its bounds SHALL be drawn
-within them. Drawing narrower SHALL NOT change the chosen width.
+column beside it takes what is left. A remembered width below its minimum SHALL be drawn
+at the minimum. Drawing narrower SHALL NOT change the chosen width.
 
 #### Scenario: The width is bounded
 
-- **WHEN** the user drags the thread panel's separator past 720 pixels, or to
-  less than 300, in a bot tab 1,400 pixels wide
-- **THEN** the panel stops at 720 or 300 pixels
+- **WHEN** the user drags the thread panel's separator to less than 300 pixels, or
+  as far left as it goes, in a bot tab 1,400 pixels wide
+- **THEN** the panel stops at 300 pixels, or at 980 pixels with the chat at 420
 
 #### Scenario: The chat keeps its room
 

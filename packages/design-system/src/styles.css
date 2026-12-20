@@ -282,6 +282,10 @@
 	margin: 0;
 	font: inherit;
 }
+/* A long parent is cut before the page's own title is. */
+.tds-back ~ .tds-hd-title {
+	min-width: 40%;
+}
 .tds-hd-actions {
 	display: flex;
 	align-items: center;
@@ -291,17 +295,20 @@
 	font-weight: 400;
 }
 /* Under 600px a header whose actions do not fit beside its title takes them onto a line of their own, still ending on the pane's edge. */
-@container tds-page (max-width: 599.98px) {
+@container tds-page (width <= 599.98px) {
 	.tds-hd {
 		flex-wrap: wrap;
 		row-gap: 0;
 		padding-block: 4px;
 	}
+	.tds-hd:not(:has(> .tds-hd-actions)) {
+		flex-wrap: nowrap;
+	}
 	.tds-hd-actions {
+		flex: 0 1 auto;
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		min-width: 0;
-		max-width: 100%;
 		margin-left: auto;
 	}
 }
@@ -310,7 +317,6 @@
 	align-items: center;
 	gap: 4px;
 	min-width: 0;
-	max-width: 50%;
 	min-height: max(var(--tds-hit), 44px);
 	color: var(--tds-link);
 	font-weight: 400;
@@ -368,11 +374,9 @@
 	padding-bottom: 24px;
 }
 .tds-form {
-	max-width: 688px;
 	padding-bottom: 24px;
 }
 .tds-text {
-	max-width: 688px;
 	padding: 8px var(--tds-g);
 	overflow-wrap: anywhere;
 }
@@ -478,9 +482,12 @@
 	color: var(--tds-error-text);
 }
 .tds-row-value {
-	flex: none;
-	max-width: 50%;
+	flex: 0 1 auto;
 	color: var(--tds-second);
+}
+/* A long value is cut before the title gives up its part of the row. */
+.tds-row:has(> .tds-row-value) > .tds-row-text {
+	min-width: 40%;
 }
 .tds-row[data-off] .tds-row-title,
 .tds-row[data-off] .tds-slot {
@@ -632,7 +639,6 @@
 	}
 	.tds-col-heads {
 		grid-template-columns: minmax(0, 1fr) var(--tds-grid);
-		max-width: calc(960px + 2 * var(--tds-g));
 		padding: 12px var(--tds-g) 6px;
 	}
 	.tds-col-heads[data-mark] {
@@ -676,7 +682,7 @@
 	margin-left: -9px;
 	transform: rotate(90deg);
 }
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.tds-tree-row {
 		padding-left: calc(var(--tds-hang) + min(var(--tds-level), 4) * 16px);
 	}
@@ -966,6 +972,7 @@ textarea.tds-input {
 }
 .tds-choice-label {
 	flex: 1;
+	min-width: 40%;
 	color: var(--tds-strong);
 	font-weight: 600;
 }
@@ -974,7 +981,6 @@ textarea.tds-input {
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	max-width: 60%;
 	color: var(--tds-second);
 }
 .tds-choice-box::after {
@@ -1059,11 +1065,13 @@ textarea.tds-input {
 }
 /* A choice inside a sentence or a row of the product's own: only its box. */
 .tds-choice-bare {
-	display: inline-flex;
+	/* Each part is as wide as its words, and shrinks where there is less room. */
+	display: inline-grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, max-content);
 	align-items: center;
 	gap: 8px;
 	min-width: 0;
-	max-width: 100%;
 	min-height: var(--tds-hit);
 	padding: 4px 7px 4px 11px;
 	border: 1px solid var(--tds-field-line);
@@ -1469,7 +1477,6 @@ textarea.tds-input {
 .tds-dialog[data-wide] {
 	inset: 0;
 	width: 440px;
-	max-width: calc(100% - 32px);
 	height: fit-content;
 	margin: auto;
 	padding: 24px;
@@ -1541,8 +1548,7 @@ textarea.tds-input {
 }
 .tds-dialog[data-wide] .tds-choice-box {
 	position: relative;
-	width: min(320px, 100% + 24px);
-	max-width: none;
+	width: calc(100% + 24px);
 	min-height: var(--tds-hit);
 	margin-left: -12px;
 	padding: 4px 11px;
@@ -1790,7 +1796,6 @@ textarea.tds-input {
 	margin-inline: calc(var(--tds-g) - var(--tds-hang));
 	padding: 12px var(--tds-hang);
 	border-radius: var(--tds-rr);
-	max-width: calc(640px + 2 * var(--tds-hang));
 	overflow-wrap: anywhere;
 }
 .tds-say[data-mine] {
@@ -1887,7 +1892,7 @@ textarea.tds-input {
 .tds-table-fold {
 	display: none;
 }
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	/* Bands reach both edges: the pane scrolls without a bar taking the last few pixels. */
 	.tds-pane {
 		scrollbar-width: none;
@@ -1968,13 +1973,10 @@ textarea.tds-input {
 	display: contents;
 }
 
-/* A launch page: one column, at most rule 20's 640px, centred in its pane
-   from 600px and the pane itself below. The column is the ruler. */
+/* A launch page: one column, as wide as its pane. The column is the ruler. */
 .tds-launch-column {
 	box-sizing: border-box;
 	width: 100%;
-	max-width: 640px;
-	margin-inline: auto;
 	padding-bottom: 24px;
 }
 .tds-launch-head {
@@ -2036,11 +2038,6 @@ textarea.tds-input {
 	}
 	.tds-hd + .tds-hd .tds-back {
 		min-height: var(--tds-hit);
-	}
-	.tds-row,
-	.tds-find,
-	.tds-code {
-		max-width: 984px;
 	}
 	.tds-code {
 		border-radius: var(--tds-radius);
@@ -2120,8 +2117,7 @@ textarea.tds-input {
 	}
 	.tds-choice-box {
 		position: relative;
-		width: min(320px, 100% + 24px);
-		max-width: none;
+		width: calc(100% + 24px);
 		min-height: var(--tds-hit);
 		margin-left: -12px;
 		padding: 4px 11px;
@@ -2153,12 +2149,7 @@ textarea.tds-input {
 		border-top-color: var(--tds-overlay);
 	}
 	.tds-form .tds-row[data-switch] {
-		max-width: 344px;
 		margin-top: 8px;
-	}
-	/* A card of settings takes the pane's width: its controls stay at the end of each row. */
-	.tds-form:has(> .tds-card) {
-		max-width: none;
 	}
 	/* It hangs 16px past both edges, so its words start and end on them. */
 	.tds-card {
@@ -2170,7 +2161,7 @@ textarea.tds-input {
 	}
 	.tds-card :is(.tds-field, .tds-choice-field) {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 280px);
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 		column-gap: 24px;
 		align-items: center;
 		min-height: var(--tds-r2);
@@ -2196,10 +2187,6 @@ textarea.tds-input {
 		width: 100%;
 		margin: 0;
 	}
-	.tds-card .tds-choice-box {
-		justify-self: end;
-		width: min(240px, 100%);
-	}
 	/* With no help under it, a label is level with its control. */
 	.tds-card .tds-field:not(:has(> .tds-help, > .tds-msg, > textarea)) > :is(.tds-input, .tds-ranged),
 	.tds-card .tds-choice-field:not(:has(> .tds-help, > .tds-msg)) .tds-choice-box {
@@ -2221,25 +2208,14 @@ textarea.tds-input {
 		margin-top: 8px;
 	}
 	.tds-card .tds-row {
-		max-width: none;
 		min-height: var(--tds-r2);
 		margin: -1px 0 0;
 		padding-block: 10px;
 	}
 	.tds-card .tds-row[data-switch] {
-		max-width: none;
 		margin-top: -1px;
 	}
-	/* A list in a card is as wide as the card, and so are its headings. */
-	.tds-card .tds-col-heads {
-		max-width: none;
-	}
-	/* Code in a card is as wide as the card (rule 20). */
-	.tds-card .tds-code {
-		max-width: none;
-	}
 	.tds-card .tds-find {
-		max-width: none;
 		margin: -1px 0 0;
 		padding-inline: var(--tds-g);
 		border-width: 1px 0 0;
@@ -2274,7 +2250,7 @@ textarea.tds-input {
 	}
 	/* Beside a list the pane can be narrow in a wide page: the control goes
 	   back under its label, and the card stays a card. */
-	@container tds-pane (max-width: 479px) {
+	@container tds-pane (width <= 479px) {
 		.tds-card :is(.tds-field, .tds-choice-field) {
 			grid-template-columns: minmax(0, 1fr);
 			row-gap: 6px;
@@ -2298,13 +2274,11 @@ textarea.tds-input {
 	.tds-toast {
 		inset: auto auto 12px calc(var(--tds-g) - 12px);
 		width: 400px;
-		max-width: calc(100% - 24px);
 		padding: 4px 11px;
 		border: 1px solid var(--tds-overlay-edge);
 		border-radius: var(--tds-radius-overlay);
 	}
 	.tds-composer {
-		max-width: 664px;
 		margin-bottom: 16px;
 		border-width: 1px;
 		border-radius: var(--tds-radius);
@@ -2387,10 +2361,12 @@ textarea.tds-input {
 	border-top: 1px solid var(--tds-line);
 }
 .tds-chip {
-	display: inline-flex;
+	/* Each part is as wide as its words, and shrinks where there is less room. */
+	display: inline-grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, max-content);
 	align-items: center;
 	gap: 6px;
-	max-width: 100%;
 	min-height: 28px;
 	padding: 0 8px 0 12px;
 	border-radius: var(--tds-radius);

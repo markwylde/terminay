@@ -14,7 +14,7 @@ The design system package SHALL provide the tokens, layout parts, controls, stat
 - **THEN** the package depends on nothing except React and its icon set
 
 ### Requirement: One left edge at every width
-Every page part SHALL start its visible content on the page edge: 16px when its page is under 600px wide and 24px from 600px. On a launch page the edge SHALL be measured from the launch column rather than from the pane. A label that follows a mark SHALL start 28px after the edge, whatever the mark. A bot or person header is the only part whose label starts later.
+Every page part SHALL start its visible content on the page edge: 16px when its page is under 600px wide and 24px from 600px. A label that follows a mark SHALL start 28px after the edge, whatever the mark. A bot or person header is the only part whose label starts later.
 
 #### Scenario: Parts are measured on a phone
 - **WHEN** every kitchen sink page is shown at 320px, 390px and 599px
@@ -26,7 +26,7 @@ Every page part SHALL start its visible content on the page edge: 16px when its 
 
 #### Scenario: Parts are measured on a launch page
 - **WHEN** the kitchen sink's launch page is shown at 1440px
-- **THEN** every mark and heading starts 24px from the launch column's edge, and every label beside a mark starts 52px from it
+- **THEN** every mark and heading starts 24px from the pane's edge, and every label beside a mark starts 52px from it
 
 #### Scenario: Nothing scrolls sideways
 - **WHEN** a kitchen sink page is shown at any width from 320px
@@ -368,12 +368,12 @@ A popup opened from inside a dialog SHALL stack on the dialog rather than close 
 - **WHEN** a choice's options are open over a dialog and the user presses on the dialog's confirming button
 - **THEN** only the options close, the dialog is still open, and its action has not run
 
-### Requirement: A launch page centres one column
-The package SHALL offer a launch page for a place a person lands on before anything is open. A launch page SHALL be one column: a heading, then cards. From 600px of pane the column SHALL be at most 640px wide, border box included, centred in its pane, with a fixed space above it. Under 600px of pane the column SHALL be the pane. Text SHALL stay left-aligned within the column, and what the page says SHALL sit on a card's ground, never on the bare page.
+### Requirement: A launch page is one column
+The package SHALL offer a launch page for a place a person lands on before anything is open. A launch page SHALL be one column: a heading, then cards. The column SHALL be as wide as its pane at every width, with a fixed space above it from 600px of pane. Text SHALL stay left-aligned within the column, and what the page says SHALL sit on a card's ground, never on the bare page.
 
 #### Scenario: A launch page in a wide pane
 - **WHEN** a launch page is shown in a pane 1440px wide
-- **THEN** its column is 640px wide with the same space before and after it, and its heading and cards start on the column's edge
+- **THEN** its column is 1440px wide, and its heading and cards start on the page edge and its cards end on the pane's trailing edge
 
 #### Scenario: A launch page on a phone
 - **WHEN** a launch page is shown in a pane 390px wide
@@ -453,8 +453,8 @@ The package SHALL offer a switch row: a setting's label, its optional detail and
 - **WHEN** a user presses the switch drawn at the end of a switch row that cannot be used, or its label
 - **THEN** the setting does not change and the pointer over the switch is not a pressable one
 
-### Requirement: One trailing edge at every width
-The trailing edge SHALL be measured as the leading edge is: 16px in from the right of the page under 600px and 24px from 600px, from the launch column on a launch page, inside the page's scroller. A page header's last control (a bare icon by its glyph), a group's summary, and the content of a card that ends a full row of a card grid SHALL end on it. A card's box SHALL hang past it as far as past the leading edge.
+### Requirement: Content ends on one trailing edge
+The trailing edge SHALL be measured as the leading edge is: 16px in from the right of the page under 600px and 24px from 600px, inside the page's scroller. A page header's last control (a bare icon by its glyph), a group's summary, and the content of a card that ends a full row of a card grid SHALL end on it. A card's box SHALL hang past it as far as past the leading edge.
 
 #### Scenario: Shared parts are measured on a wide page
 - **WHEN** every kitchen sink page is shown at 600px, 960px and 1440px
@@ -472,9 +472,13 @@ The trailing edge SHALL be measured as the leading edge is: 16px in from the rig
 - **WHEN** a card grid at 1440px holds fewer cards than it has columns
 - **THEN** no card is expected to reach the trailing edge, and every card still starts its row on the leading edge
 
-#### Scenario: Sideways content and capped rows
-- **WHEN** a row of tiles scrolls sideways, or a list's rows stop at their capped width
-- **THEN** they are measured at the leading edge only
+#### Scenario: Sideways content
+- **WHEN** a row of tiles scrolls sideways
+- **THEN** it is measured at the leading edge only
+
+#### Scenario: Rows end on the edge
+- **WHEN** a list, search, code, a form or prose is shown in a pane 1440px wide
+- **THEN** its content ends on the trailing edge, as it starts on the leading edge
 
 #### Scenario: A card hangs evenly
 - **WHEN** a settings card or a card grid is shown at least 600px wide
@@ -878,3 +882,30 @@ Rule 23 and its drawn guide SHALL say that a grid of tiles of mixed sizes has no
 
 - **WHEN** an agent reads rule 23 and the skill before drawing tiles of mixed sizes
 - **THEN** they say to leave no holes and name the shared tile grid
+
+### Requirement: Content fills its pane
+No surface SHALL cap a width. Content SHALL fill the pane it is in, at every width and on every device. Source SHALL NOT use `max-width`, `max-inline-size`, a maximum-width utility class, or a width written with `min()`, `clamp()` or `fit-content()` around a length. A layout that depends on width SHALL be written as a range query, such as `(width <= 599px)`. The rules, the skill and the kitchen sink SHALL state this as one plain rule with no exception.
+
+#### Scenario: A form in a wide pane
+- **WHEN** a page with a form, prose, a list, search and code is shown in a pane 1440px wide
+- **THEN** each ends on the pane's trailing edge
+
+#### Scenario: A bot's checklist and progress in a wide chat
+- **WHEN** a bot's message holds a checklist and a progress bar in a chat 1280px wide
+- **THEN** both are as wide as the message
+
+#### Scenario: A picture wider than its pane
+- **WHEN** a picture wider than its pane is shown in a message, a document or a pull request
+- **THEN** it is drawn as wide as the pane with its proportions kept, and a smaller picture keeps its own size
+
+#### Scenario: A dialog wider than its window
+- **WHEN** a dialog, a menu or a toast is open in a window narrower than its own width
+- **THEN** it shrinks to the window and nothing scrolls sideways
+
+#### Scenario: A tab name longer than its strip
+- **WHEN** a terminal's, a Home tab's or a project's name is longer than the tab strip it is in
+- **THEN** the name is cut before its tab's close button, which stays inside the strip
+
+#### Scenario: A cap is written
+- **WHEN** a source or test file of the app, its hosts' pages, the design system or the kitchen sink caps a width, as `max-width`, as `width: min(640px, 100%)`, as an inline style or as a utility class
+- **THEN** the check names the file, the line and what it found, and fails

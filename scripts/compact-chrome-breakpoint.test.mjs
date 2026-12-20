@@ -119,7 +119,7 @@ test('the title block truncates the project before the folder', async () => {
 	// Icons give up width first.
 	assert.match(
 		css,
-		/@media \(max-width: 380px\) \{\n\s*\.compact-chrome__icon \{\n\s*width: 27px;/,
+		/@media \(width <= 380px\) \{\n\s*\.compact-chrome__icon \{\n\s*width: 27px;/,
 	);
 });
 

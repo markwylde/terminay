@@ -14,7 +14,6 @@ import './WorkspaceSplitLayout.css';
 const minimumNavigationWidth = 192;
 const defaultNavigationWidth = 352;
 const maximumNavigationWidthRatio = 0.8;
-const maximumPersistedNavigationWidth = 2_000;
 const navigationResizeStep = 16;
 const minimumFoldersWidth = 160;
 const defaultFoldersWidth = 232;
@@ -22,8 +21,8 @@ const defaultFoldersWidth = 232;
  * surface, so it may take at most half of the layout. */
 const maximumFoldersWidthRatio = 0.5;
 
-/** Must match `@media (max-width: 720px)` in WorkspaceSplitLayout.css. */
-export const NARROW_LAYOUT_MEDIA_QUERY = '(max-width: 720px)';
+/** Must match `@media (width <= 720px)` in WorkspaceSplitLayout.css. */
+export const NARROW_LAYOUT_MEDIA_QUERY = '(width <= 720px)';
 
 const drawerFocusableSelector =
 	'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
@@ -382,10 +381,7 @@ export function WorkspaceSplitLayout({
 	);
 	const resolvedMaximumNavigationWidth = Math.max(
 		minimumNavigationWidth,
-		Math.min(
-			maximumPersistedNavigationWidth,
-			controlledMaximumNavigationWidth ?? responsiveMaximumNavigationWidth,
-		),
+		controlledMaximumNavigationWidth ?? responsiveMaximumNavigationWidth,
 	);
 	const navigationTrack = useTrackResize({
 		rootRef,
@@ -411,11 +407,8 @@ export function WorkspaceSplitLayout({
 		minimumWidth: minimumFoldersWidth,
 		maximumWidth: Math.max(
 			minimumFoldersWidth,
-			Math.min(
-				maximumPersistedNavigationWidth,
-				Math.floor(
-					(rootWidth ?? defaultFoldersWidth * 2) * maximumFoldersWidthRatio,
-				),
+			Math.floor(
+				(rootWidth ?? defaultFoldersWidth * 2) * maximumFoldersWidthRatio,
 			),
 		),
 		onCommit: (width) => onFoldersWidthCommit?.(width),

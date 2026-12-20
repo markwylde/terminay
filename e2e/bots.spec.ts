@@ -1981,7 +1981,10 @@ test.describe('Home: Bots', () => {
 		await expect(separator).toBeVisible();
 		await expect(separator).toHaveAttribute('aria-valuenow', '300');
 		await expect(separator).toHaveAttribute('aria-valuemin', '240');
-		await expect(separator).toHaveAttribute('aria-valuemax', '560');
+		// The rail stops only where the chat beside it has 420 pixels left.
+		const railMax = Math.floor((await widthOf(tab.locator('.bots-chatwrap'))) - 420);
+		expect(railMax).toBeGreaterThan(560);
+		await expect(separator).toHaveAttribute('aria-valuemax', String(railMax));
 		await expect.poll(() => widthOf(rail)).toBe(300);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bots-rail-01-default.png'),
@@ -2024,11 +2027,11 @@ test.describe('Home: Bots', () => {
 		await expect.poll(() => widthOf(rail)).toBe(400);
 		expect(await remembered()).toBe(400);
 
-		// The drag stops at the bounds.
+		// The drag stops where the column beside the rail has 420 pixels left.
 		await mainWindow.mouse.move(x - 100, y);
 		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(x - 600, y, { steps: 5 });
-		await expect.poll(() => widthOf(rail)).toBe(560);
+		await mainWindow.mouse.move(1, y, { steps: 5 });
+		await expect.poll(() => widthOf(rail)).toBe(railMax);
 		await mainWindow.mouse.move(x + 300, y, { steps: 5 });
 		await expect.poll(() => widthOf(rail)).toBe(240);
 		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
@@ -2217,8 +2220,8 @@ test.describe('Home: Bots', () => {
 		const row = await widthOf(tab.locator('.bots-chatwrap'));
 		await mainWindow.mouse.move(x - 100, y);
 		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(x - 800, y, { steps: 5 });
-		await expect.poll(() => widthOf(panel)).toBe(Math.min(720, row - 420));
+		await mainWindow.mouse.move(1, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(Math.floor(row - 420));
 		await mainWindow.mouse.move(x + 300, y, { steps: 5 });
 		await expect.poll(() => widthOf(panel)).toBe(300);
 		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
@@ -6499,13 +6502,13 @@ test.describe('Home: Bots', () => {
 		await composer.fill('narrow '.repeat(60).trim());
 		const wide = (await box()).height;
 		await tab.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			(el as HTMLElement).style.maxWidth = '320px';
+			(el as HTMLElement).style.width = '320px';
 		});
 		await expect
 			.poll(async () => (await box()).height)
 			.toBeGreaterThan(wide + empty.line);
 		await tab.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			(el as HTMLElement).style.maxWidth = '';
+			(el as HTMLElement).style.width = '';
 		});
 		await near(wide);
 
@@ -6860,7 +6863,7 @@ test.describe('Home: Bots', () => {
 					height: shown.height,
 					width: shown.width,
 					limit: content * 0.4,
-					maxWidth: width,
+					room: width,
 					content,
 					ratio:
 						shown.width / shown.height / (img.naturalWidth / img.naturalHeight),
@@ -6881,7 +6884,7 @@ test.describe('Home: Bots', () => {
 				100,
 			);
 			expect(m.height).toBeLessThanOrEqual(m.limit + 1);
-			expect(m.width).toBeLessThanOrEqual(m.maxWidth + 1);
+			expect(m.width).toBeLessThanOrEqual(m.room + 1);
 			expect(Math.abs(m.ratio - 1)).toBeLessThan(0.02);
 			return m;
 		};
@@ -6912,7 +6915,7 @@ test.describe('Home: Bots', () => {
 		// The tall image is the one the height cap actually binds.
 		expect(tallShown.height).toBeGreaterThan(tallShown.limit - 2);
 		const wideShown = await expectBounded(wide, '.bots-msgs');
-		expect(wideShown.width).toBeGreaterThan(wideShown.maxWidth - 2);
+		expect(wideShown.width).toBeGreaterThan(wideShown.room - 2);
 		const smallShown = await expectBounded(small, '.bots-msgs');
 		expect(smallShown.width).toBeCloseTo(120, 0);
 		expect(smallShown.height).toBeCloseTo(80, 0);
@@ -8431,7 +8434,7 @@ const BANNER_EXAMPLES = {
     <span class="t-meta">2 h ago · closed #868 too</span>
   </div>
 </div>
-<style>@media (max-width: 599px) { .wide-only { display: none } }</style>
+<style>@media (width <= 599px) { .wide-only { display: none } }</style>
 <script>document.getElementById('time').textContent = terminay.data.next;</script>`,
 	sally: `<!doctype html>
 <div class="t-head"><h2>Groceries</h2><span class="t-meta">Last shop Tuesday</span></div>

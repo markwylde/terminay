@@ -82,7 +82,8 @@
 	background: var(--ie-source-bg);
 }
 .import-export__column-label {
-	max-width: 150px;
+	align-self: stretch;
+	text-align: center;
 	overflow: hidden;
 	color: var(--tds-strong);
 	font-weight: 600;

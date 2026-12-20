@@ -179,8 +179,9 @@ function Home() {
 	type Props = Parameters<typeof NotificationsWidget>[0]
 	return (
 		<Dark>
-			{/* The widget shows five at a time; `from` picks which. */}
-			<div className="home-widget" style={{ maxWidth: 420, padding: 16, background: 'var(--tds-row)' }}>
+			{/* The widget shows five at a time; `from` picks which. A Home tile is
+			   this wide, so a long message is cut. */}
+			<div className="home-widget" style={{ width: 420, padding: 16, background: 'var(--tds-row)' }}>
 				<NotificationsWidget
 					overview={{ notifications: rows.slice(Number(query.get('from') ?? 0)) } as unknown as Props['overview']}
 					actions={{ onActivateNotification: nothing, onDismissNotification: nothing, onDismissAllNotifications: nothing } as unknown as Props['actions']}

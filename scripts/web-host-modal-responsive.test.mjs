@@ -13,7 +13,7 @@ test('browser connection dialog stays within the visual viewport and device safe
 })
 
 test('narrow browser connection dialog remains internally scrollable instead of escaping the viewport', () => {
-  assert.match(css, /@media \(max-width:\s*720px\)[\s\S]*?\.connect-modal-backdrop\s*\{[\s\S]*?align-items:\s*start;[\s\S]*?env\(safe-area-inset-top\)[\s\S]*?env\(safe-area-inset-bottom\)/u)
-  assert.match(css, /@media \(max-width:\s*720px\)[\s\S]*?\.connect-modal\s*\{[\s\S]*?max-height:\s*calc\(100dvh - env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\) - 32px\);/u)
+  assert.match(css, /@media \(width <=\s*720px\)[\s\S]*?\.connect-modal-backdrop\s*\{[\s\S]*?align-items:\s*start;[\s\S]*?env\(safe-area-inset-top\)[\s\S]*?env\(safe-area-inset-bottom\)/u)
+  assert.match(css, /@media \(width <=\s*720px\)[\s\S]*?\.connect-modal\s*\{[\s\S]*?max-height:\s*calc\(100dvh - env\(safe-area-inset-top\) - env\(safe-area-inset-bottom\) - 32px\);/u)
   assert.match(css, /\.connect-modal\s*\{[\s\S]*?overflow:\s*auto;/u)
 })

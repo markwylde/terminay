@@ -15,7 +15,8 @@ import {
 
 /** A pane narrower than this is treated as a phone. */
 export const NARROW_PANE_WIDTH = 560;
-export const WINDOW_MAX_WIDTH = 440;
+/** How wide a window opens. */
+export const WINDOW_WIDTH = 440;
 export const WINDOW_MAX_HEIGHT_FRACTION = 0.6;
 export const WINDOW_EDGE = 12;
 export const WINDOW_HEADER_HEIGHT = 32;
@@ -23,7 +24,8 @@ export const WINDOW_HEADER_HEIGHT_NARROW = 40;
 export const TAB_HEIGHT = 28;
 export const TAB_HEIGHT_NARROW = 34;
 export const TAB_GAP = 6;
-export const TAB_MAX_WIDTH = 260;
+/** A tab keeps its close control and the start of its title. */
+export const TAB_MIN_WIDTH = 48;
 /** A resized window is never smaller than this. */
 export const WINDOW_MIN_WIDTH = 220;
 /** How much of a moved window's title bar, from its left, stays inside the pane. */
@@ -96,6 +98,29 @@ export interface WindowLayoutInput {
 const clamp = (value: number, low: number, high: number): number =>
 	Math.min(Math.max(value, low), Math.max(low, high));
 
+/**
+ * The widths of tabs in a row this wide: each as wide as its title while they
+ * fit, then the widest give way first, so none covers another.
+ */
+export function shareTabWidths(
+	naturals: readonly number[],
+	available: number,
+): readonly number[] {
+	const room = available - TAB_GAP * Math.max(0, naturals.length - 1);
+	let rest = room;
+	let widest = Number.POSITIVE_INFINITY;
+	const ascending = [...naturals].sort((a, b) => a - b);
+	for (const [index, width] of ascending.entries()) {
+		const share = rest / (ascending.length - index);
+		if (width > share) {
+			widest = Math.floor(share);
+			break;
+		}
+		rest -= width;
+	}
+	return naturals.map((width) => Math.max(TAB_MIN_WIDTH, Math.min(width, widest)));
+}
+
 /** Rail height for a pane with at least one minimised window. */
 export function railHeightFor(narrow: boolean): number {
 	return (narrow ? TAB_HEIGHT_NARROW : TAB_HEIGHT) + RAIL_PADDING;
@@ -119,6 +144,12 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 		Math.floor(paneHeight * WINDOW_MAX_HEIGHT_FRACTION) - header,
 	);
 
+	// The first tab stands 4px in from the edge while there is room for that.
+	const tabWidths = shareTabWidths(
+		tabs.map((window) => window.tabWidth),
+		paneWidth - WINDOW_EDGE * 2 - (tabs.length > 1 ? 4 : 0),
+	);
+	let nextTab = 0;
 	let nextTabX = WINDOW_EDGE + 4;
 	const windows = input.windows.map((window): PlacedWindow => {
 		if (fullscreen !== undefined) {
@@ -133,7 +164,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 			};
 		}
 		if (window.state === 'minimised') {
-			const width = clamp(window.tabWidth, 48, Math.min(TAB_MAX_WIDTH, paneWidth - WINDOW_EDGE * 2));
+			const width = tabWidths[nextTab++] ?? TAB_MIN_WIDTH;
 			const natural = nextTabX;
 			nextTabX += width + TAB_GAP;
 			return {
@@ -163,7 +194,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 		const { size, position } = window;
 		const width =
 			size === undefined
-				? Math.min(WINDOW_MAX_WIDTH, paneWidth - WINDOW_EDGE * 2)
+				? Math.min(WINDOW_WIDTH, paneWidth - WINDOW_EDGE * 2)
 				: Math.max(WINDOW_MIN_WIDTH, Math.round(size.width));
 		const sizedHeight =
 			size === undefined
@@ -195,7 +226,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 
 function hidden(id: string, paneWidth: number, paneHeight: number): PlacedWindow {
 	// A hidden view keeps a realistic size so it can still measure its content.
-	const width = Math.min(WINDOW_MAX_WIDTH, Math.max(0, paneWidth - WINDOW_EDGE * 2));
+	const width = Math.min(WINDOW_WIDTH, Math.max(0, paneWidth - WINDOW_EDGE * 2));
 	return {
 		id,
 		placement: 'hidden',

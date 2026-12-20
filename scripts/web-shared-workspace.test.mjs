@@ -108,7 +108,7 @@ test('browser and Desktop share the host-neutral production workspace split layo
 	assert.doesNotMatch(splitStyle, /40dvh|24rem/u);
 	assert.match(
 		splitLayout,
-		/NARROW_LAYOUT_MEDIA_QUERY\s*=\s*'\(max-width: 720px\)'/u,
+		/NARROW_LAYOUT_MEDIA_QUERY\s*=\s*'\(width <= 720px\)'/u,
 	);
 	assert.match(splitLayout, /onNavigationDismiss/u);
 });

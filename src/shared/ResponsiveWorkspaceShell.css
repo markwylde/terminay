@@ -66,7 +66,7 @@
 .shared-project-tab--active { border-color: #6d3c8c; background: #593470; color: #f5eff8; font-weight: 700; }
 .shared-project-tab__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shared-workspace-connection { display: flex; align-items: center; min-width: 0; gap: 10px; margin-left: auto; }
-.shared-workspace-connection__label { max-width: min(42vw, 34rem); overflow: hidden; color: #a6a8b2; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.shared-workspace-connection__label { min-width: 0; overflow: hidden; color: #a6a8b2; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .shared-workspace-connection__action { min-height: 36px; padding: 7px 12px; white-space: nowrap; }
 
 .shared-workspace-frame {
@@ -252,7 +252,7 @@
  * full-width desktop shell and the narrow drawer-style navigation. Keep the
  * route rail visible here, but give the content column the room it needs for
  * terminal and file panels. */
-@media (min-width: 721px) and (max-width: 1099px) {
+@media (min-width: 721px) and (width <= 1099px) {
 	.workspace-shell--medium {
 		width: 100%;
 	}
@@ -272,7 +272,7 @@
 	}
 }
 
-@media (max-width: 720px) {
+@media (width <= 720px) {
 	.workspace-header {
 		min-height: 52px;
 		padding-inline: 10px;
