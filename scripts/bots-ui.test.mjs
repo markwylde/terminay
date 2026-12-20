@@ -9194,6 +9194,7 @@ const LIVE = () =>
 // @covers bot-live-messages: A widget shows progress at a glance
 // @covers bot-live-messages: A widget is formatted, never run
 // @covers bot-live-messages: A bot's edit is quiet
+// @covers design-system: Content fills its pane
 test('a live message shows its checklist, follows the bot’s edits in place, and fits a phone', async () => {
 	for (const [name, viewport] of [
 		['wide', { width: 1280, height: 820 }],
@@ -9235,6 +9236,16 @@ test('a live message shows its checklist, follows the bot’s edits in place, an
 				.locator('.bots-widget__checks')
 				.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
 			assert.ok(name === 'phone' ? columns <= 2 : columns >= 3, `${name}: ${columns}`);
+			// The checklist, and a progress bar, are as wide as the message.
+			const unused = await widget.evaluate((node) => {
+				const bar = node.appendChild(document.createElement('progress'));
+				bar.className = 'bots-widget__progress';
+				const width = (at) => Math.round(at.getBoundingClientRect().width);
+				const left = [node.querySelector('.bots-widget__checks'), bar].map((at) => width(node.parentElement) - width(at));
+				bar.remove();
+				return left;
+			});
+			assert.deepEqual(unused, [0, 0], name);
 			await shot(page, `live-message-${name}`);
 
 			const order = () =>

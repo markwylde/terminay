@@ -55,7 +55,7 @@ markdown.renderer.rules.image = (tokens, index, _options, env) => {
 			attachment !== undefined && env?.openAttachments === true
 				? ` data-terminay-bot-attachment="${attachment}" role="button" tabindex="0" aria-label="Preview ${alt}"`
 				: '';
-		return `<img src="${markdown.utils.escapeHtml(url)}" alt="${alt}" class="bots-inline-image"${opens} />`;
+		return `<span class="bots-inline-image__box"><img src="${markdown.utils.escapeHtml(url)}" alt="${alt}" class="bots-inline-image"${opens} /></span>`;
 	}
 	return `<span class="bots-faint">${images?.has(path) ? 'Image unavailable' : 'Loading image'}: ${alt}</span>`;
 };

@@ -38,7 +38,6 @@ import {
 	showsStepNote,
 	statusLabel,
 	stepTime,
-	WORKFLOW_PANEL_MAX_WIDTH,
 	WORKFLOW_PANEL_MIN_WIDTH,
 	WORKFLOW_PANEL_RESIZE_STEP,
 	WORKFLOW_PANEL_WIDTH,
@@ -147,7 +146,7 @@ export function WorkflowPanel(props: WorkflowPanelProps) {
 							min={WORKFLOW_PANEL_MIN_WIDTH}
 							max={Math.max(
 								WORKFLOW_PANEL_MIN_WIDTH,
-								Math.min(props.maxWidth ?? WORKFLOW_PANEL_MAX_WIDTH, WORKFLOW_PANEL_MAX_WIDTH),
+								props.maxWidth ?? Number.POSITIVE_INFINITY,
 							)}
 							onPreview={(next) => props.onPreviewWidth?.(next)}
 							onCommit={setWorkflowPanelWidth}

@@ -197,7 +197,7 @@
 	outline-offset: 2px;
 }
 
-@media (max-width: 560px) {
+@media (width <= 560px) {
 	.server-install-guide__command {
 		grid-template-columns: minmax(0, 1fr);
 	}

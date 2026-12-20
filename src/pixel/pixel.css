@@ -118,7 +118,7 @@
 	background: rgba(255, 255, 255, 0.09);
 }
 
-@media (max-width: 380px) {
+@media (width <= 380px) {
 	.pixel-dock--header {
 		width: 27px;
 		padding: 3px 4px;

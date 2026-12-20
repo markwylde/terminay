@@ -334,7 +334,7 @@ The start chooser SHALL be a launch page whose heading names the project being s
 
 #### Scenario: A wide window
 - **WHEN** a new project's chooser is shown in a window 1440px wide
-- **THEN** the starts' card and the Recent projects card share one centred column at most 640px wide, and each recent project's Forget is within 640px of its name
+- **THEN** the starts' card and the Recent projects card both start on the page edge and end on the pane's trailing edge
 
 #### Scenario: A choice being committed
 - **WHEN** the user has chosen Home directory and the server has not yet answered

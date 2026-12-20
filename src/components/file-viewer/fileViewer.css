@@ -200,10 +200,9 @@
 }
 
 .documentation-editor__surface .documentation-editor__content {
-	width: min(100%, calc(1080px * var(--content-zoom, 1)));
-	max-width: none;
+	width: 100%;
 	min-height: calc(100% - 48px);
-	margin: 0 auto;
+	margin: 0;
 	padding: 28px clamp(48px, 5vw, 64px) max(128px, 80cqh);
 	color: #dce2f0;
 	caret-color: #dce2f0;
@@ -226,9 +225,24 @@
 	margin: 0 0 1.1em;
 }
 
-.documentation-editor__content img {
-	display: block;
-	max-width: 100%;
+/* An image is as wide as it is or as its line, whichever is less. The track
+   gives up its width; the flex box inside shrinks the image to it. */
+.documentation-editor__content [data-editor-block-type="image"],
+.file-preview-markdown__image {
+	display: inline-grid;
+	grid-template-columns: minmax(0, max-content);
+	vertical-align: bottom;
+}
+
+.documentation-editor__content [data-editor-block-type="image"] > div:first-child,
+.file-preview-markdown__image > span {
+	display: flex;
+	align-items: flex-start;
+}
+
+.documentation-editor__content img,
+.file-preview-markdown__image img {
+	min-width: 0;
 }
 
 /* A height alone is kept; with a width too, a narrow pane scales both.
@@ -715,7 +729,7 @@
 	border: 0;
 }
 
-@media (max-width: 900px) {
+@media (width <= 900px) {
 	.documentation-editor--with-preview {
 		grid-template-columns: 1fr;
 		grid-template-rows: minmax(360px, 1fr) minmax(280px, 1fr);
@@ -737,7 +751,7 @@
 	}
 }
 
-@media (max-width: 560px) {
+@media (width <= 560px) {
 	.documentation-editor__surface .documentation-editor__content {
 		padding: 20px 36px max(80px, 80cqh);
 	}
@@ -872,7 +886,7 @@
 .file-preview-image__asset {
 	margin: auto;
 	display: block;
-	max-width: 100%;
+	min-width: 0;
 	max-height: 100%;
 	object-fit: contain;
 	border-radius: 12px;
@@ -881,7 +895,7 @@
 }
 
 .file-preview-image__scroll-container--full .file-preview-image__asset {
-	max-width: none;
+	flex: none;
 	max-height: none;
 	object-fit: none;
 	cursor: zoom-out;
@@ -950,10 +964,6 @@
 
 .file-preview-markdown p {
 	margin: 12px 0;
-}
-
-.file-preview-markdown img {
-	max-width: 100%;
 }
 
 /* A height alone is kept; with a width too, a narrow pane scales both. */
@@ -2100,7 +2110,7 @@ button.file-kanban__card:hover {
 	line-height: 1;
 }
 
-@media (max-width: 900px) {
+@media (width <= 900px) {
 
 	.file-hex-row {
 		grid-template-columns: 92px minmax(0, 1fr);
@@ -2191,7 +2201,6 @@ button.file-kanban__card:hover {
 	z-index: 2;
 	bottom: 0;
 	width: fit-content;
-	max-width: calc(100% - 24px);
 	margin: -34px 12px 12px auto;
 	padding: 6px 10px;
 	border: 1px solid rgba(255, 255, 255, 0.09);

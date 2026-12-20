@@ -775,7 +775,9 @@ export function BotFilesView({
 							</Button>
 						</div>
 						{preview.kind === 'image' ? (
-							<img src={preview.url} alt={preview.path} />
+							<div className="bots-files__picture">
+								<img src={preview.url} alt={preview.path} />
+							</div>
 						) : (
 							<pre>
 								{preview.text}

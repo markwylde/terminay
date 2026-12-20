@@ -180,7 +180,7 @@
 
 /* Under 600px a row is its name over one line of details, most useful first:
    size, date modified, type. Nothing scrolls sideways (rule 62). */
-@container tds-page (max-width: 599px) {
+@container tds-page (width <= 599px) {
 	.folder-viewer__list-row {
 		grid-template-columns: 16px max-content max-content minmax(0, 1fr);
 		gap: 0 8px;
@@ -299,7 +299,7 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-	max-width: 100%;
+	width: 100%;
 	white-space: nowrap;
 	overflow: hidden;
 }
@@ -309,7 +309,6 @@
 }
 
 .folder-viewer__list-sort--right {
-	width: 100%;
 	justify-content: flex-end;
 }
 

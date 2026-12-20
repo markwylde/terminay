@@ -122,12 +122,13 @@
 }
 
 .compact-drawer__rail-label {
-	max-width: 58px;
+	align-self: stretch;
 	overflow: hidden;
 	color: var(--compact-faint);
 	font-size: var(--tds-size-small);
 	font-weight: 600;
 	line-height: 1.2;
+	text-align: center;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
@@ -193,11 +194,12 @@
 }
 
 .compact-drawer__rail-heading {
-	max-width: 56px;
+	align-self: stretch;
 	overflow: hidden;
 	color: var(--compact-muted);
 	font-size: var(--tds-size-small);
 	font-weight: 600;
+	text-align: center;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }

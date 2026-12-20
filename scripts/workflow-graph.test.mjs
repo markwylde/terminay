@@ -79,7 +79,7 @@ test('the transitive reduction drops dependencies held through another', () => {
 	assert.deepEqual(unimpliedDependencies(analysis, 'c'), []);
 });
 
-test('the rail width is capped at 72 pixels for deep nesting', () => {
+test('every level of nesting widens the rail', () => {
 	// Nest brackets six deep: each level is a pair of tracks, one of which holds the next level.
 	const steps = [s('root')];
 	let parent = 'root';
@@ -91,8 +91,8 @@ test('the rail width is capped at 72 pixels for deep nesting', () => {
 		parent = right;
 	}
 	const { tree } = analyzeStages(steps);
-	assert.ok(stageDepth(tree) >= 6);
-	assert.equal(railWidth(tree), 72);
+	assert.equal(stageDepth(tree), 6);
+	assert.equal(railWidth(tree), 76);
 });
 
 test('a connected graph with no cut falls back to rank layers, and its implied count can exceed the bound', () => {

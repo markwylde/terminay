@@ -15,7 +15,8 @@ import {
 
 /** A pane narrower than this is treated as a phone. */
 export const NARROW_PANE_WIDTH = 560;
-export const WINDOW_MAX_WIDTH = 440;
+/** How wide a window opens. */
+export const WINDOW_WIDTH = 440;
 export const WINDOW_MAX_HEIGHT_FRACTION = 0.6;
 export const WINDOW_EDGE = 12;
 export const WINDOW_HEADER_HEIGHT = 32;
@@ -23,7 +24,6 @@ export const WINDOW_HEADER_HEIGHT_NARROW = 40;
 export const TAB_HEIGHT = 28;
 export const TAB_HEIGHT_NARROW = 34;
 export const TAB_GAP = 6;
-export const TAB_MAX_WIDTH = 260;
 /** A resized window is never smaller than this. */
 export const WINDOW_MIN_WIDTH = 220;
 /** How much of a moved window's title bar, from its left, stays inside the pane. */
@@ -133,7 +133,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 			};
 		}
 		if (window.state === 'minimised') {
-			const width = clamp(window.tabWidth, 48, Math.min(TAB_MAX_WIDTH, paneWidth - WINDOW_EDGE * 2));
+			const width = clamp(window.tabWidth, 48, paneWidth - WINDOW_EDGE * 2);
 			const natural = nextTabX;
 			nextTabX += width + TAB_GAP;
 			return {
@@ -163,7 +163,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 		const { size, position } = window;
 		const width =
 			size === undefined
-				? Math.min(WINDOW_MAX_WIDTH, paneWidth - WINDOW_EDGE * 2)
+				? Math.min(WINDOW_WIDTH, paneWidth - WINDOW_EDGE * 2)
 				: Math.max(WINDOW_MIN_WIDTH, Math.round(size.width));
 		const sizedHeight =
 			size === undefined
@@ -195,7 +195,7 @@ export function layoutAppWindows(input: WindowLayoutInput): WindowLayout {
 
 function hidden(id: string, paneWidth: number, paneHeight: number): PlacedWindow {
 	// A hidden view keeps a realistic size so it can still measure its content.
-	const width = Math.min(WINDOW_MAX_WIDTH, Math.max(0, paneWidth - WINDOW_EDGE * 2));
+	const width = Math.min(WINDOW_WIDTH, Math.max(0, paneWidth - WINDOW_EDGE * 2));
 	return {
 		id,
 		placement: 'hidden',

@@ -12,7 +12,6 @@
 	width: 100%;
 	min-width: 0;
 	min-height: 0;
-	max-width: 100%;
 	align-items: stretch;
 	overflow: hidden;
 }
@@ -111,7 +110,6 @@
 	flex: 1 1 auto;
 	min-width: 0;
 	min-height: 0;
-	max-width: 100%;
 }
 
 .workspace-split-layout[data-navigation-visible="false"] {
@@ -213,7 +211,7 @@
 	cursor: pointer;
 }
 
-@media (max-width: 720px) {
+@media (width <= 720px) {
 	.workspace-split-layout.workspace-split-layout {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr);
@@ -235,7 +233,6 @@
 		z-index: 20;
 		inset: 0;
 		width: auto;
-		max-width: none;
 		overflow: hidden;
 		isolation: isolate;
 		background: var(--tab-bg-active, #0d1014);

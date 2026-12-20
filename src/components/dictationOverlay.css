@@ -4,14 +4,16 @@
 	/* Centred in the terminal's own area: clear of the workflow panel, drawer,
 	   minimised app-window rail and approval request a terminal pane reserves
 	   (App.css). */
-	left: calc((100% - var(--terminal-reserved-right, 0px)) / 2);
+	left: 0;
+	right: var(--terminal-reserved-right, 0px);
+	display: flex;
+	justify-content: center;
+	padding-inline: 14px;
 	bottom: calc(
 		14px + var(--terminal-reserved-bottom, 0px) + var(--app-window-rail, 0px) +
 			var(--terminal-mcp-approval, 0px)
 	);
 	z-index: 60;
-	width: min(560px, calc(100% - 28px - var(--terminal-reserved-right, 0px)));
-	transform: translateX(-50%);
 	pointer-events: none;
 	color: #f0f6fc;
 	font-size: 13px;
@@ -19,6 +21,8 @@
 
 .dictation-overlay__shell {
 	position: relative;
+	box-sizing: border-box;
+	width: 560px;
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -142,7 +146,6 @@
 	display: block;
 	flex: 1 1 5px;
 	min-width: 3px;
-	max-width: 9px;
 	height: calc(4px + (16px * var(--dictation-bar-scale)));
 	border-radius: 999px;
 	background: linear-gradient(
@@ -258,7 +261,6 @@
 }
 
 .server-dictation-capture__transcript {
-	max-width: min(420px, 60vw);
 	color: rgba(240, 246, 252, 0.82);
 	font-size: 12px;
 	line-height: 1.4;
@@ -277,13 +279,13 @@
 	}
 }
 
-@media (max-width: 520px) {
+@media (width <= 520px) {
 	.dictation-overlay {
 		bottom: calc(
 			10px + var(--terminal-reserved-bottom, 0px) + var(--app-window-rail, 0px) +
 				var(--terminal-mcp-approval, 0px)
 		);
-		width: calc(100% - 16px);
+		padding-inline: 8px;
 	}
 
 	.dictation-overlay__shell {

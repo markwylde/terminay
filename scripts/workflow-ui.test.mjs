@@ -426,9 +426,12 @@ test('below 60 columns beside the expanded panel the panel stays a rail, and the
 // @covers terminal-workflows: Workflow panel width
 test('the panel is drawn at the chosen width, narrowed to keep 60 columns, and collapsed only below its minimum', () => {
 	const cell = 8;
-	// Without geometry the chosen width is drawn, up to the maximum.
-	assert.deepEqual(model.panelLayout('expanded', 480, undefined, undefined), { mode: 'expanded', width: 480, maxWidth: 640 });
-	assert.equal(model.panelLayout('expanded', 9000, undefined, undefined).width, 640);
+	// Without geometry the chosen width is drawn: nothing else stops it.
+	assert.deepEqual(model.panelLayout('expanded', 480, undefined, undefined), { mode: 'expanded', width: 480, maxWidth: Number.POSITIVE_INFINITY });
+	assert.equal(model.panelLayout('expanded', 9000, undefined, undefined).width, 9000);
+	// A wide pane gives a wide panel, until the terminal is at 60 columns.
+	assert.equal(model.panelLayout('expanded', 900, 260, cell).width, 900);
+	assert.equal(model.panelLayout('expanded', 9000, 260, cell).width, model.WORKFLOW_RAIL_WIDTH + 200 * cell);
 	assert.equal(model.panelLayout('expanded', 10, undefined, undefined).width, 200);
 	// Plenty of room: the chosen width.
 	assert.equal(model.panelLayout('expanded', 480, 200, cell).width, 480);
@@ -446,6 +449,7 @@ test('the panel is drawn at the chosen width, narrowed to keep 60 columns, and c
 	assert.equal(model.panelLayout('expanded', 480, atMin - 1, cell).mode, 'forced-collapsed');
 	// The overlay: the chosen width, or 85% of the pane.
 	assert.equal(model.overlayWidth(480, 400), 340);
+	assert.equal(model.overlayWidth(900, 400), 340);
 	assert.equal(model.overlayWidth(264, 2000), 264);
 	assert.equal(model.overlayWidth(480, undefined), 480);
 });
@@ -476,11 +480,14 @@ test('the chosen width is device-local, clamped when set, and an unusable stored
 		assert.equal(stored.get(key), '400');
 		widthStore.setWorkflowPanelWidth(9000);
 		widthStore.setWorkflowPanelWidth(-5);
-		assert.deepEqual(heard, [400, 640, 200], 'one notice per change, clamped');
+		assert.deepEqual(heard, [400, 9000, 200], 'one notice per change, never under the minimum');
 		// Another window's write is followed.
 		otherWindowWrites('512');
 		assert.equal(widthStore.workflowPanelWidth(), 512);
-		for (const unusable of ['900', '199', 'wide', '', '3.5e2', '-300']) {
+		// No maximum: a width over the old one is kept.
+		otherWindowWrites('900');
+		assert.equal(widthStore.workflowPanelWidth(), 900);
+		for (const unusable of ['199', 'wide', '', '3.5e2', '-300']) {
 			otherWindowWrites(unusable);
 			assert.equal(widthStore.workflowPanelWidth(), 264, `stored ${JSON.stringify(unusable)}`);
 		}
@@ -517,6 +524,7 @@ test('only the expanded panel has a resize separator, keyboard-reachable and bou
 	assert.match(separator, /aria-valuemax="420"/);
 	assert.match(separator, /aria-valuenow="300"/);
 	assert.match(expanded, /--workflow-panel-width:300px/);
+	assert.ok(!render({ mode: 'expanded', view, width: 300 }).includes('aria-valuemax'), 'an unmeasured pane states no maximum');
 	assert.ok(!render({ view }).includes('workflow-panel-separator'), 'the rail has none');
 	assert.ok(!render({ mode: 'forced-collapsed', view }).includes('workflow-panel-separator'), 'a narrow pane has none');
 });

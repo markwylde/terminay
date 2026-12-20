@@ -12,7 +12,7 @@ Every screen is built from `@terminay/design-system` and follows 65 written rule
 | Chapter | Read it when you touch |
 |---|---|
 | `packages/design-system/rules/1-layout.md` (1-19) | edges, rows, headers, tabs, fields, buttons |
-| `packages/design-system/rules/2-wide-windows.md` (20-26) | anything from 600px: width caps, sidebars, columns, hover, focus |
+| `packages/design-system/rules/2-wide-windows.md` (20-26) | anything from 600px: filling the pane, sidebars, columns, hover, focus |
 | `packages/design-system/rules/3-controls-and-overlays.md` (27-38) | menus, choices, dialogs, saving, search, icons |
 | `packages/design-system/rules/4-states-and-words.md` (39-47) | status, loading, empty, errors, offline, sizes, times, verbs |
 | `packages/design-system/rules/5-terminals-and-workspace.md` (48-57) | terminals, workspace tabs, trees, splits, status bar, windows |
@@ -55,6 +55,7 @@ A piece used in one place may stay where it is. A piece used in two belongs in t
 
 - No raw colour, spacing, radius, font size, breakpoint or z-index in product CSS. Use `--tds-*` tokens.
 - Layers, bottom to top: `--tds-z-header` (a sticky header), `--tds-z-drawer` (a phone's edge drawer), `--tds-z-window` (in-page windows), `--tds-z-overlay` (menus, sheets, dialogs). No arithmetic on a layer token except a window's place in its own stack.
+- Nothing caps a width. Content fills its pane (rule 20). Never write `max-width`; CI fails on it.
 - Layout follows the width of the `Page`, never the window. Size follows the pointer, never the width.
 - The left edge is 16px under 600px and 24px from it. Labels beside a mark start 28px later. Nothing else chooses an inset.
 - A card takes its pane's width and a header's actions end on the pane's edge. On a phone a band reaches both edges; nothing is inset on one side only.

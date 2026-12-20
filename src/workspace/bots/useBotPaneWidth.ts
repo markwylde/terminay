@@ -14,7 +14,7 @@ import {
 /**
  * The room a row of columns has, and the width of the `Page` it is on. Put
  * `rowRef` on the element that holds the main column and the pane side by
- * side. The page's width, never the window's, decides the layout (rule 20).
+ * side. The page's width, never the window's, decides the layout (rule 26).
  */
 export function useBotPaneRow() {
 	const [rowWidth, setRowWidth] = useState<number>();

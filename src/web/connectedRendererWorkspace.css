@@ -310,15 +310,15 @@ html.is-framed .responsive-workspace-shell {
 	position: fixed;
 	inset: 0;
 	z-index: 10000;
-	display: grid;
-	place-items: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	padding: 24px;
 	background: rgba(3, 5, 9, 0.7);
 	backdrop-filter: blur(7px);
 }
 
 .connected-web-connection-dialog {
-	width: min(720px, 100%);
 	max-height: calc(100dvh - 48px);
 	overflow: auto;
 	border: 1px solid #2a3542;
@@ -339,7 +339,8 @@ html.is-framed .responsive-workspace-shell {
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
-	width: min(560px, 100%);
+	width: 560px;
+	box-sizing: border-box;
 	max-height: min(860px, calc(100dvh - 40px));
 	padding: 32px 32px 24px;
 	overflow: hidden;
@@ -425,12 +426,10 @@ html.is-framed .responsive-workspace-shell {
 }
 
 .in-page-window[data-in-page-window="settings"] .settings-content {
-	max-width: none;
 	margin: 0;
 }
 
 .connected-web-settings-summary {
-	max-width: 720px;
 	display: grid;
 	gap: 16px;
 }
@@ -480,7 +479,6 @@ html.is-framed .responsive-workspace-shell {
 	display: grid;
 	gap: 10px;
 	margin: 0;
-	max-width: 520px;
 }
 
 .connected-web-recordings-detail dl > div {
@@ -608,8 +606,9 @@ html.is-framed .responsive-workspace-shell {
 	position: fixed;
 	z-index: 4100;
 	inset: 0;
-	display: grid;
-	place-items: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	padding: 16px;
 	background: var(--upgrade-backdrop);
 	pointer-events: auto;
@@ -637,7 +636,8 @@ html.is-framed .responsive-workspace-shell {
 
 .server-upgrade-progress {
 	box-sizing: border-box;
-	width: min(380px, calc(100vw - 32px));
+	width: 380px;
+	min-width: 0;
 	padding: 18px 20px;
 	border: 1px solid var(--upgrade-border);
 	border-radius: 12px;

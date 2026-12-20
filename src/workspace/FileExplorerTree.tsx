@@ -29,7 +29,6 @@ const TREE_STEP = 16;
 const TREE_EDGE = 11;
 const DOCKVIEW_TAB_BAR_DROP_TARGET_SELECTOR =
 	'.workspace .dv-tabs-and-actions-container';
-const DOCKVIEW_TAB_DROP_GHOST_MAX_WIDTH = 180;
 const DOCKVIEW_TAB_DROP_GHOST_MIN_WIDTH = 96;
 
 type DockviewTabDropGhost = {
@@ -106,7 +105,7 @@ function getDockviewTabDropGhost(
 		tabBarRect.left,
 	);
 	const width = Math.min(
-		DOCKVIEW_TAB_DROP_GHOST_MAX_WIDTH,
+		tabBarRect.width - 16,
 		Math.max(DOCKVIEW_TAB_DROP_GHOST_MIN_WIDTH, label.length * 8 + 42),
 	);
 	const left = addTabButtonRect

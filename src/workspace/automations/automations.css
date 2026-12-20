@@ -184,7 +184,8 @@
 	--tds-rr: var(--tds-radius);
 	--tds-rb: var(--tds-row);
 	--tds-hl: var(--tds-line);
-	width: min(480px, 100%);
+	box-sizing: border-box;
+	width: 480px;
 	max-height: calc(100vh - 32px);
 	overflow: auto;
 	padding: 24px;

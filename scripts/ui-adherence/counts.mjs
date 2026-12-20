@@ -35,9 +35,10 @@ export const CHECKS = [
 	},
 	{
 		id: 'window-breakpoint',
-		rule: 20,
+		rule: 26,
 		files: /\.css$/,
-		pattern: /@media[^{]*\b(?:min|max)-width/g,
+		// `(width <= 599px)`, `(400px < width)` and `(min-width: 600px)` alike.
+		pattern: /@media[^{]*(?<![\w-])(?:min-width\s*:|width\s*[<>=:]|[<>=]\s*width\b)/g,
 		use: 'a container query on the `Page`',
 	},
 	{

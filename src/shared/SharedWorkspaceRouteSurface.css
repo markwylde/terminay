@@ -3,7 +3,6 @@
 	display: grid;
 	gap: 12px;
 	min-width: 0;
-	max-width: 100%;
 }
 
 .shared-workspace-route--narrow {

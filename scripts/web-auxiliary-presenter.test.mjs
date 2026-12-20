@@ -41,7 +41,7 @@ test('connected browser workspace owns an in-page auxiliary presenter and menu b
 	assert.doesNotMatch(webWorkspace, /getWindow:/u);
 	assert.match(sharedEditTab, /components\/editTabWindow\.css/u);
 	assert.match(webWorkspace, /settings: \{ width: 1480, height: 820 \}/u);
-	assert.match(webWorkspaceCss, /\[data-in-page-window="settings"\] \.settings-content[\s\S]*max-width:\s*none/u);
+	assert.match(webWorkspaceCss, /\[data-in-page-window="settings"\] \.settings-content/u);
 });
 
 test('every in-page window is drawn by the one shared frame', () => {

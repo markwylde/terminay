@@ -56,7 +56,7 @@ The question asked before deleting a folder or a worktree SHALL be the shared co
 
 #### Scenario: An empty folder in a wide window
 - **WHEN** a folder's last terminal is closed in a window 1440px wide
-- **THEN** the folder's name, "No terminals are open in this folder." and a New terminal row with its shortcut sit in one column centred in the pane, and New terminal is not a filled button
+- **THEN** the folder's name, "No terminals are open in this folder." and a New terminal row with its shortcut sit in one column as wide as the pane, and New terminal is not a filled button
 
 #### Scenario: A linked folder's empty page
 - **WHEN** a linked folder with no terminals is shown

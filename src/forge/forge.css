@@ -211,12 +211,11 @@
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 4px;
-	max-width: 100%;
+	min-width: 0;
 }
 
 /* Why an action cannot be used, at full contrast under its button. */
 .forge-reason {
-	max-width: 280px;
 	color: var(--tds-text);
 	font-size: var(--tds-size-small);
 }
@@ -298,7 +297,6 @@
 
 .forge-md table {
 	display: block;
-	max-width: 100%;
 	overflow-x: auto;
 	border-collapse: collapse;
 	overflow-wrap: normal;
@@ -316,9 +314,14 @@
 	border-top: 1px solid var(--tds-line);
 }
 
+/* An image wider than the card shrinks to it; a smaller one keeps its size. */
+.forge-md__image-box {
+	display: flex;
+	align-items: flex-start;
+}
+
 .forge-md img.forge-md__image {
-	display: block;
-	max-width: 100%;
+	min-width: 0;
 	height: auto;
 	margin: 4px 0;
 	border-radius: var(--tds-radius);

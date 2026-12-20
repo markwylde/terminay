@@ -10,13 +10,13 @@ import {
 } from './botPaneWidth.ts';
 
 // @covers terminay-bots: Bots rail width bounds
-test('the rail is bounded by its own limits in an unmeasured row', () => {
+test('the rail has a minimum and no maximum in an unmeasured row', () => {
 	assert.deepEqual(botPaneWidthBounds('botsRail', undefined), {
 		min: 240,
-		max: 560,
+		max: Number.POSITIVE_INFINITY,
 	});
 	assert.equal(drawnBotPaneWidth('botsRail', 300, undefined), 300);
-	assert.equal(drawnBotPaneWidth('botsRail', 900, undefined), 560);
+	assert.equal(drawnBotPaneWidth('botsRail', 900, undefined), 900);
 	assert.equal(drawnBotPaneWidth('botsRail', 100, undefined), 240);
 	assert.equal(drawnBotPaneWidth('botsRail', 400.4, undefined), 400);
 });
@@ -36,12 +36,12 @@ test('a row with no room for more than the minimum draws the minimum', () => {
 });
 
 // @covers terminay-bots: Bot side pane width bounds
-test('every pane stops at its own bounds', () => {
+test('every pane stops at its minimum, or where the column beside it is at its own', () => {
 	const bounds: Record<BotPane, [number, number]> = {
-		botsRail: [240, 560],
-		botThread: [300, 720],
-		botList: [240, 560],
-		botFilesPreview: [260, 720],
+		botsRail: [240, 1_580],
+		botThread: [300, 1_580],
+		botList: [240, 1_580],
+		botFilesPreview: [260, 1_568],
 	};
 	for (const pane of Object.keys(BOT_PANES) as BotPane[]) {
 		const [min, max] = bounds[pane];
@@ -55,6 +55,7 @@ test('every pane stops at its own bounds', () => {
 test('the chat beside a wide thread panel keeps its room, and the choice returns', () => {
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_000), 580);
 	assert.equal(drawnBotPaneWidth('botThread', 720, 1_400), 720);
+	assert.equal(drawnBotPaneWidth('botThread', 1_200, 1_400), 980);
 	assert.equal(drawnBotPaneWidth('botThread', 400, 861), 400);
 	assert.equal(drawnBotPaneWidth('botThread', 400, 600), 300);
 });

@@ -185,7 +185,7 @@ function renderImage(image: ImageTag, env: RenderEnv): string {
 			image.width === undefined ? '' : ` width="${image.width}"`,
 			image.height === undefined ? '' : ` height="${image.height}"`,
 		].join('');
-		return `<img src="${escapeHtml(loaded)}" alt="${escapeHtml(alt)}"${size} class="forge-md__image" data-forge-image="${escapeHtml(url)}" />`;
+		return `<span class="forge-md__image-box"><img src="${escapeHtml(loaded)}" alt="${escapeHtml(alt)}"${size} class="forge-md__image" data-forge-image="${escapeHtml(url)}" /></span>`;
 	}
 	// One that could not be loaded (a badge, a path the source does not serve)
 	// can still be opened on the forge.

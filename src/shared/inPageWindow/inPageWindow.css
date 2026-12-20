@@ -23,10 +23,10 @@
 	/* Windows sit under the package's menus, sheets and confirmations, in the
 	   order they were last brought forward. */
 	z-index: calc(var(--tds-z-window) + var(--in-page-window-depth, 0));
-	display: grid;
-	/* Definite tracks, so a tall window is held to the viewport and scrolls. */
-	grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-	place-items: center;
+	/* A window keeps its size and gives it up where the viewport is narrower. */
+	display: flex;
+	align-items: center;
+	justify-content: center;
 	padding: 24px;
 	animation: in-page-window-appear var(--tds-fast) ease-out;
 }
@@ -65,7 +65,6 @@
 	position: relative;
 	display: flex;
 	min-width: 0;
-	max-width: 100%;
 	max-height: 100%;
 	color: var(--in-page-window-text);
 	outline: none;
@@ -74,7 +73,6 @@
 .in-page-window[data-placed],
 .in-page-window[data-resizable] {
 	position: absolute;
-	max-width: none;
 	max-height: none;
 }
 
@@ -229,7 +227,6 @@
 	inset: 0;
 	width: auto;
 	height: auto;
-	max-width: none;
 	max-height: none;
 }
 

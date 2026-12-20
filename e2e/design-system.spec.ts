@@ -332,7 +332,49 @@ test('a part moved by one pixel is caught', async ({ page }) => {
 	expect((await measure(page)).length).toBeGreaterThan(0);
 });
 
-// @covers design-system: One trailing edge at every width
+// @covers design-system: Content ends on one trailing edge
+// @covers design-system: Content fills its pane
+test('a form, prose, a list, search and code fill a wide pane', async ({ page }) => {
+	for (const [entry, selector] of [
+		['form', '.tds-form'],
+		['form', '.tds-form .tds-input'],
+		['headers', '.tds-page .tds-hd'],
+		['rows', '.tds-row'],
+		['search', '.tds-find'],
+		['content', '.tds-text'],
+		['content', '.tds-code'],
+		['launch', '.tds-launch-column'],
+	] as const) {
+		await open(page, entry, 1440);
+		const short = await page.locator(`.ks-frame ${selector}`).evaluateAll((all) =>
+			all
+				.filter((each) => each.getClientRects().length > 0 && each.closest('.tds-split, .tds-menu, .tds-dialog, .tds-card, .tds-hd') === null)
+				.map((each) => {
+					const pane = (each.closest('.tds-pane, .tds-page') as HTMLElement).getBoundingClientRect();
+					const box = each.getBoundingClientRect();
+					return { text: each.textContent?.trim().slice(0, 30), from: Math.round(box.left - pane.left), to: Math.round(pane.right - box.right) };
+				})
+				.filter(({ to }) => to > 24),
+		);
+		expect(short, `${entry} ${selector}`).toEqual([]);
+	}
+});
+
+// @covers design-system: Content fills its pane
+test('a dialog and a toast shrink to a narrow window', async ({ page }) => {
+	for (const entry of ['confirm', 'toast', 'launch', 'form', 'search']) {
+		await open(page, entry, 320, true);
+		const spill = await page.locator('.ks-frame').first().evaluate((frame) => {
+			const edge = frame.getBoundingClientRect();
+			return [...frame.querySelectorAll('.tds-dialog, .tds-toast, .tds-launch-column, .tds-form, .tds-chip')]
+				.map((each) => each.getBoundingClientRect())
+				.filter((box) => box.width > 0 && (box.left < edge.left - 1 || box.right > edge.right + 1)).length;
+		});
+		expect(spill, entry).toBe(0);
+	}
+});
+
+// @covers design-system: Content ends on one trailing edge
 test('a card, card grid or header moved one pixel off the trailing edge is caught', async ({ page }) => {
 	for (const [entry, style] of [
 		['collection', '.tds-card-grid { padding-right: 9px !important; }'],

@@ -19,7 +19,7 @@ export function renderDirectBrowserBootstrapFailure(
 	panel.setAttribute('data-terminay-bootstrap-failure', failure.step);
 	panel.setAttribute('role', 'alert');
 	panel.style.cssText =
-		'box-sizing:border-box;max-width:42rem;margin:10vh auto;padding:2rem;font:16px/1.5 system-ui,sans-serif;color:#f5f8fc;background:#122033;border:1px solid #516276;border-radius:12px;';
+		'box-sizing:border-box;margin:10vh 16px;padding:2rem;font:16px/1.5 system-ui,sans-serif;color:#f5f8fc;background:#122033;border:1px solid #516276;border-radius:12px;';
 
 	const title = document.createElement('h1');
 	title.id = 'terminay-bootstrap-failure-title';

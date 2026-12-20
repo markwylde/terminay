@@ -66,7 +66,6 @@ import {
 	type PlacedWindow,
 	type ResizeEdges,
 	rectAfterResize,
-	TAB_MAX_WIDTH,
 	tabOffsetAfterDrag,
 	WINDOW_HEADER_HEIGHT,
 	WINDOW_HEADER_HEIGHT_NARROW,
@@ -128,10 +127,7 @@ const sameFrame = (left: PaneFrame | undefined, right: PaneFrame): boolean =>
  */
 function tabWidthFor(title: string, narrow: boolean): number {
 	const letters = [...title].length;
-	return Math.min(
-		TAB_MAX_WIDTH,
-		narrow ? 86 + Math.ceil(letters * 8) : 68 + Math.ceil(letters * 7.4),
-	);
+	return narrow ? 86 + Math.ceil(letters * 8) : 68 + Math.ceil(letters * 7.4);
 }
 
 /** Where the user put an open window and how big they made it, on this client. */

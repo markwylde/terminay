@@ -31,10 +31,9 @@ export interface StageAnalysis {
 	readonly implied: ReadonlyMap<string, readonly string[]>;
 }
 
-/** Collapsed rail width: 36px, 8px more per nesting level beyond the first, at most 72px. */
+/** Collapsed rail width: 36px, 8px more per nesting level beyond the first. */
 export const WORKFLOW_RAIL_BASE_WIDTH = 36;
 export const WORKFLOW_RAIL_NEST_STEP = 8;
-export const WORKFLOW_RAIL_MAX_WIDTH = 72;
 
 /** Each step's dependencies, keeping only steps above it in the list. */
 function dependenciesOf(steps: readonly GraphStep[]): Map<string, readonly string[]> {
@@ -193,11 +192,7 @@ export function stageDepth(items: readonly StageItem[]): number {
 
 /** The collapsed rail's width for a stage tree. */
 export function railWidth(items: readonly StageItem[]): number {
-	return Math.min(
-		WORKFLOW_RAIL_MAX_WIDTH,
-		WORKFLOW_RAIL_BASE_WIDTH +
-			WORKFLOW_RAIL_NEST_STEP * Math.max(0, stageDepth(items) - 1),
-	);
+	return WORKFLOW_RAIL_BASE_WIDTH + WORKFLOW_RAIL_NEST_STEP * Math.max(0, stageDepth(items) - 1);
 }
 
 /**

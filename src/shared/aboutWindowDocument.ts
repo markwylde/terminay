@@ -87,7 +87,7 @@ body{display:flex;flex-direction:column}
 main{flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:26px 36px 0}
 h1{margin:0;font-size:24px;font-weight:650;letter-spacing:-.01em}
 .version{margin:6px 0 0;padding:2px 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font:500 11.5px/1.6 ui-monospace,"SF Mono",Menlo,Consolas,monospace}
-.about{margin:20px 0 0;max-width:340px;color:var(--muted)}
+.about{margin:20px 0 0;color:var(--muted)}
 .about strong{color:var(--text);font-weight:560}
 .links{display:flex;gap:10px;margin-top:22px}
 .links a{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.035);color:var(--text);font-weight:520;text-decoration:none;transition:background 140ms ease,border-color 140ms ease}

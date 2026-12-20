@@ -145,6 +145,8 @@ test('HTML image tags render in Document and Preview, and save unchanged', async
 	await expect(content.locator('img[alt="Remote badge"]')).toHaveCount(1);
 	await expect.poll(() => renderedHeight(content.locator('img[alt="Inline logo"]'))).toBe(20);
 	await expectScaledToFit(content.locator('img[alt="Wide"]'), content);
+	// One narrower than the canvas keeps its own size.
+	expect((await content.locator('img[alt="Self closing"]').boundingBox())?.width).toBe(160);
 	await expect(content).not.toContainText('<img');
 	for (const scheme of ['light', 'dark'] as const) {
 		await mainWindow.emulateMedia({ colorScheme: scheme });
@@ -176,6 +178,7 @@ test('HTML image tags render in Document and Preview, and save unchanged', async
 	await expect(preview.locator('img[alt="Inline logo"]')).toHaveAttribute('height', '20');
 	await expect.poll(() => renderedHeight(preview.locator('img[alt="Inline logo"]'))).toBe(20);
 	await expectScaledToFit(preview.locator('img[alt="Wide"]'), preview);
+	expect((await preview.locator('img[alt="Self closing"]').boundingBox())?.width).toBe(160);
 	await expect(preview.locator('img[alt="Remote badge"]')).toHaveAttribute(
 		'src',
 		'https://example.invalid/badge.svg',

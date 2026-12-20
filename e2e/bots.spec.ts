@@ -1911,11 +1911,13 @@ test.describe('Home: Bots', () => {
 		await expect.poll(() => widthOf(rail)).toBe(400);
 		expect(await remembered()).toBe(400);
 
-		// The drag stops at the bounds.
+		// The drag stops where the column beside the rail has 420 pixels left.
+		const railMax = Number(await separator.getAttribute('aria-valuemax'));
+		expect(railMax).toBeGreaterThan(560);
 		await mainWindow.mouse.move(x - 100, y);
 		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(x - 600, y, { steps: 5 });
-		await expect.poll(() => widthOf(rail)).toBe(560);
+		await mainWindow.mouse.move(1, y, { steps: 5 });
+		await expect.poll(() => widthOf(rail)).toBe(railMax);
 		await mainWindow.mouse.move(x + 300, y, { steps: 5 });
 		await expect.poll(() => widthOf(rail)).toBe(240);
 		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
@@ -2104,8 +2106,8 @@ test.describe('Home: Bots', () => {
 		const row = await widthOf(tab.locator('.bots-chatwrap'));
 		await mainWindow.mouse.move(x - 100, y);
 		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(x - 800, y, { steps: 5 });
-		await expect.poll(() => widthOf(panel)).toBe(Math.min(720, row - 420));
+		await mainWindow.mouse.move(1, y, { steps: 5 });
+		await expect.poll(() => widthOf(panel)).toBe(Math.floor(row - 420));
 		await mainWindow.mouse.move(x + 300, y, { steps: 5 });
 		await expect.poll(() => widthOf(panel)).toBe(300);
 		await mainWindow.mouse.move(x - 100, y, { steps: 5 });
@@ -8318,7 +8320,7 @@ const BANNER_EXAMPLES = {
     <span class="t-meta">2 h ago · closed #868 too</span>
   </div>
 </div>
-<style>@media (max-width: 599px) { .wide-only { display: none } }</style>
+<style>@media (width <= 599px) { .wide-only { display: none } }</style>
 <script>document.getElementById('time').textContent = terminay.data.next;</script>`,
 	sally: `<!doctype html>
 <div class="t-head"><h2>Groceries</h2><span class="t-meta">Last shop Tuesday</span></div>

@@ -32,7 +32,6 @@ body,
 }
 .ks-bar input[type="range"] {
 	flex: 1 1 160px;
-	max-width: 480px;
 	accent-color: var(--tds-accent);
 }
 .ks-bar label {
@@ -83,7 +82,6 @@ body,
 	height: 200px;
 }
 .ks-rule {
-	max-width: 640px;
 	padding: 16px 24px;
 	border-bottom: 1px solid var(--tds-line);
 	line-height: 1.5;

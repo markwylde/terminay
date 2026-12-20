@@ -6,8 +6,6 @@ Edges, rows, headers and fields. These hold at every width.
 
 The edge is 16px on a phone and 24px from 600px up. It never depends on the component.
 
-On a launch page (rule 20) the edge is measured from its column, not from the pane.
-
 - **Do:** Phone: **One edge at 16px.** Wide: **One edge at 24px.** The first tab starts on it too.
 - **Don't:** Phone: **Four left edges:** 20, 24, 30 and 39px. Wide: **The same four edges,** and a card stretched across the page.
 - **Checked by:** test

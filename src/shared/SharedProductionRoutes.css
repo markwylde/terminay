@@ -351,7 +351,7 @@
 	opacity: 0.55;
 }
 
-@media (max-width: 560px) {
+@media (width <= 560px) {
 	.shared-connection-card {
 		grid-template-columns: minmax(0, 1fr) auto;
 		padding: 14px;

@@ -84,15 +84,18 @@ test('rule 35 and the visual guide both allow a sidebar toggle as a bare icon', 
 	assert.match(read('src/buttons.tsx'), /^export function SidebarToggle/m);
 });
 
-test('rule 20 and the visual guide both allow a launch page to centre one 640px column', () => {
+// @covers design-system: Content fills its pane
+test('rule 20, the visual guide and the skill ban width caps and describe no exception', () => {
 	const rule = rules.find((each) => each.number === 20);
-	assert.match(rule.body, /A launch page is the one exception/);
+	assert.match(rule.body, /Nothing caps a width\. Content fills its pane\./);
 	assert.match(rule.body, /`Launch`/);
-	const guide = read('kitchen-sink/public/guide.html');
-	const table = guide.slice(guide.indexOf('Allow these exceptions and no others'));
-	assert.match(table, /A launch page centres one 640px column<\/b><\/td><td[^>]*>The start chooser, Home with no tabs and an empty folder, rule 20</);
 	assert.match(read('src/page.tsx'), /^export function Launch/m);
-	assert.match(read('src/styles.css'), /\.tds-launch-column \{[^}]*max-width: 640px;/);
+	const guide = read('kitchen-sink/public/guide.html');
+	assert.match(guide, /<p>Nothing caps a width\. Content fills its pane\.<\/p>/);
+	const skill = read('../../.claude/skills/terminay-ui/SKILL.md');
+	assert.match(skill, /Nothing caps a width\. Content fills its pane \(rule 20\)\./);
+	for (const [name, text] of [['the rules', rules.map((each) => each.body).join('\n')], ['the guide', guide], ['the skill', skill]])
+		assert.doesNotMatch(text, /Cap the width|stops? at (?:640|960)px|at most 640px|centres one 640px|width caps,/i, name);
 });
 
 test("rule 35 and the visual guide both allow a bot's cog menu and composer paperclip as bare icons", () => {

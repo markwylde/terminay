@@ -66,7 +66,6 @@
 	flex-direction: column;
 	gap: 10px;
 	min-width: 0;
-	max-width: 100%;
 	box-sizing: border-box;
 	--root-folder-mono: var(--tds-mono);
 	color: var(--tds-text);
@@ -276,7 +275,7 @@
 }
 
 .root-folder-browser__foot .root-folder-browser__choose {
-	max-width: 240px;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

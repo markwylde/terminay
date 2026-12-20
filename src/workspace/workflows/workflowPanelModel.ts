@@ -15,9 +15,8 @@ import type {
 export const WORKFLOW_RAIL_WIDTH = 36;
 /** Width the expanded panel takes until the user resizes it. */
 export const WORKFLOW_PANEL_WIDTH = 264;
-/** Bounds of the width the user may give the expanded panel. */
+/** The narrowest the user may make the expanded panel. */
 export const WORKFLOW_PANEL_MIN_WIDTH = 200;
-export const WORKFLOW_PANEL_MAX_WIDTH = 640;
 /** How far one arrow key moves the panel's separator. */
 export const WORKFLOW_PANEL_RESIZE_STEP = 16;
 /** A terminal narrower than this beside the expanded panel keeps the rail. */
@@ -327,13 +326,13 @@ export interface WorkflowPanelLayout {
 /** A width the user chose, made one the panel can take. */
 export function clampPanelWidth(width: number): number {
 	if (!Number.isFinite(width)) return WORKFLOW_PANEL_WIDTH;
-	return Math.min(
-		WORKFLOW_PANEL_MAX_WIDTH,
-		Math.max(WORKFLOW_PANEL_MIN_WIDTH, Math.round(width)),
-	);
+	return Math.max(WORKFLOW_PANEL_MIN_WIDTH, Math.round(width));
 }
 
-/** The widest panel that keeps the terminal at the minimum columns. */
+/**
+ * The widest panel that keeps the terminal at the minimum columns. Nothing else
+ * stops it, so an unmeasured terminal gives no maximum.
+ */
 export function widestPanelWidth(
 	columnsBesideRail: number | undefined,
 	cellWidth: number | undefined,
@@ -343,12 +342,9 @@ export function widestPanelWidth(
 		cellWidth === undefined ||
 		cellWidth <= 0
 	)
-		return WORKFLOW_PANEL_MAX_WIDTH;
+		return Number.POSITIVE_INFINITY;
 	const spare = columnsBesideRail - WORKFLOW_MIN_TERMINAL_COLUMNS;
-	return Math.min(
-		WORKFLOW_PANEL_MAX_WIDTH,
-		Math.floor(WORKFLOW_RAIL_WIDTH + spare * cellWidth),
-	);
+	return Math.floor(WORKFLOW_RAIL_WIDTH + spare * cellWidth);
 }
 
 export function panelLayout(

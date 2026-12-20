@@ -88,8 +88,8 @@ test('a dragged tab keeps its place on the edge, is clamped to the pane, and nev
 	assert.equal(tabOffsetAfterDrag(16, 5000, 150, 1250), 1088);
 });
 
-test('a long title cannot make a tab wider than its limit or than a phone pane', () => {
-	assert.equal(layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0].rect.width, 260);
+test('a tab is as wide as its title, and never wider than its pane', () => {
+	assert.equal(layoutAppWindows({ paneWidth: 1250, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0].rect.width, 900);
 	const phone = layoutAppWindows({ paneWidth: 200, paneHeight: 700, windows: [tab('a', { tabWidth: 900 })] }).windows[0];
 	assert.equal(phone.rect.width, 176);
 	assert.equal(phone.rect.height, 34);
