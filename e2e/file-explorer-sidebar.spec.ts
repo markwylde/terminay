@@ -281,9 +281,9 @@ test('file explorer colors git new and modified files like VS Code', async ({ cr
   const docsFolder = fileExplorerItem(mainWindow, 'docs')
 
   await expect(readme).toBeVisible()
-  await expect(readme.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(226, 192, 141)')
+  await expect(readme.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(255, 209, 102)')
   await expect(srcFolder.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(115, 201, 145)')
-  await expect(docsFolder.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(226, 192, 141)')
+  await expect(docsFolder.locator('.file-explorer-tree-name')).toHaveCSS('color', 'rgb(255, 209, 102)')
 })
 
 // @covers git-worktrees-and-quick-push: Repository and change presentation
@@ -351,7 +351,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   await expect(untrackedRow.locator('.git-panel__badge')).toHaveText('U')
 
   // Modified files are colour-coded amber, matching the file tree.
-  await expect(modifiedRow.locator('.git-panel__icon')).toHaveCSS('color', 'rgb(226, 192, 141)')
+  await expect(modifiedRow.locator('.git-panel__icon')).toHaveCSS('color', 'rgb(255, 209, 102)')
 
   // The pane header counts the changes of this worktree. The sweep of clean
   // worktrees lives with the list of folders, and with only the main worktree
@@ -1137,9 +1137,9 @@ test('file explorer refreshes git colors after external changes', async ({ creat
 
   const readmeName = fileExplorerItem(mainWindow, 'README.md').locator('.file-explorer-tree-name')
   await expect(readmeName).toBeVisible()
-  await expect(readmeName).not.toHaveCSS('color', 'rgb(226, 192, 141)')
+  await expect(readmeName).not.toHaveCSS('color', 'rgb(255, 209, 102)')
 
   await workspace.writeText('README.md', 'initial readme\nwith external edits\n')
 
-  await expect(readmeName).toHaveCSS('color', 'rgb(226, 192, 141)', { timeout: 6000 })
+  await expect(readmeName).toHaveCSS('color', 'rgb(255, 209, 102)', { timeout: 6000 })
 })

@@ -196,7 +196,7 @@
 
 .git-panel__icon--modified,
 .git-panel__badge--modified {
-	color: color-mix(in srgb, var(--tds-warning) 60%, var(--tds-second));
+	color: var(--tds-warning);
 }
 
 .git-panel__icon--deleted,
