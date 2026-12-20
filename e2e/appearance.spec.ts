@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { fileExplorerItem, openFileExplorer, setProjectRoot } from './support/ui';
 import { createStartedProject } from './support/project-start';
 import { pickOption, settingsChoice } from './support/settings';
 
@@ -133,5 +134,35 @@ test('System follows the operating system and changes with it', async ({
 	await expectMainWindow(mainWindow, 'light');
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await expectMainWindow(mainWindow, 'dark');
+	await settings.close();
+});
+
+// @covers appearance: Every screen follows the appearance
+test('a code editor follows the appearance live', async ({
+	appHarness,
+	createWorkspace,
+	mainWindow,
+}) => {
+	await mainWindow.emulateMedia({ colorScheme: 'dark' });
+	const workspace = await createWorkspace({
+		name: 'appearance-editor',
+		seed: { files: { 'notes.txt': 'hello from the editor\n' } },
+	});
+	await setProjectRoot(mainWindow, workspace.rootDir);
+	await openFileExplorer(mainWindow);
+	await fileExplorerItem(mainWindow, 'notes.txt').dblclick();
+	await mainWindow.getByRole('tab', { name: 'Text', exact: true }).click();
+	const editor = mainWindow.locator('.monaco-editor').first();
+	await expect(editor).toBeVisible();
+	await expectGround(editor.locator('.monaco-editor-background').first(), 'dark', 'the code editor');
+
+	const settings = await setAppearance(
+		mainWindow,
+		(options) => appHarness.openSettingsWindow(options),
+		'light',
+	);
+	await expectGround(editor.locator('.monaco-editor-background').first(), 'light', 'the code editor');
+	await chooseAppearance(settings, 'dark');
+	await expectGround(editor.locator('.monaco-editor-background').first(), 'dark', 'the code editor');
 	await settings.close();
 });

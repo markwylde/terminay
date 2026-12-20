@@ -1,4 +1,3 @@
-import { popoutAppearance } from '../shared/appearance';
 import type { DockviewApi } from 'dockview-react';
 
 export type DockviewPanel = NonNullable<ReturnType<DockviewApi['getPanel']>>;
@@ -108,6 +107,5 @@ export async function popoutActiveDockviewPanel(options: {
 	}
 	await options.api.addPopoutGroup(activePanel, {
 		popoutUrl: options.popoutUrl,
-		...popoutAppearance,
 	});
 }

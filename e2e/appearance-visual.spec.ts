@@ -41,6 +41,18 @@ async function ground(locator: Locator): Promise<string> {
 	return locator.first().evaluate((element) => getComputedStyle(element).backgroundColor);
 }
 
+/** Whether the first opaque ground at or above an element is light. */
+async function isLightGround(locator: Locator): Promise<boolean> {
+	return locator.first().evaluate((element) => {
+		for (let node: Element | null = element; node; node = node.parentElement) {
+			const [r, g, b, a = 1] = (getComputedStyle(node).backgroundColor.match(/[\d.]+/g) ?? []).map(Number);
+			if (r === undefined || a < 0.9) continue;
+			return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+		}
+		return false;
+	});
+}
+
 const DARK_APP = 'rgb(13, 16, 20)';
 const LIGHT_APP = 'rgb(236, 238, 242)';
 
@@ -66,6 +78,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		await mainWindow.locator('.project-workspace--active .terminal-tab-title').first().click({ button: 'right' });
 		const menu = mainWindow.locator('.context-menu').first();
 		await expect(menu).toBeVisible();
+		await expect.poll(() => isLightGround(menu)).toBe(scheme === 'light');
 		await shot(mainWindow, testInfo, `${scheme}-1280-menu`);
 		await mainWindow.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
@@ -93,6 +106,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		await breadcrumb.click();
 		const drawer = mainWindow.getByRole('dialog', { name: 'Switch terminal' });
 		await expect(drawer).toBeVisible();
+		await expect.poll(() => isLightGround(drawer)).toBe(scheme === 'light');
 		await shot(mainWindow, testInfo, `${scheme}-390-drawer`);
 		await drawer.locator('[data-compact-switcher-project]').first().click();
 		await drawer.getByText('Terminal 1', { exact: true }).first().click();
