@@ -2599,7 +2599,7 @@ test('a system install, upgrade and uninstall write, keep and remove the resourc
 					grants.map((path) => readFile(path, 'utf8').catch(() => undefined)),
 				);
 			const installed = await written();
-			for (const text of installed) assert.match(text, /^MemoryLow=\d+$/mu);
+			for (const text of installed) assert.match(text, /^MemoryMin=\d+$/mu);
 			const calls = fake.invocations();
 			assert.ok(
 				calls.indexOf('systemctl daemon-reload') <
@@ -2647,7 +2647,7 @@ test('a rollback keeps the resource grants', async () => {
 		assert.equal(await activeVersion(layout), '4.1.0');
 		assert.match(
 			await readFile(`${layout.unitPath}.d/00-terminay.conf`, 'utf8'),
-			/^MemoryLow=/mu,
+			/^MemoryMin=/mu,
 		);
 	});
 });

@@ -54,8 +54,8 @@ test('root at system scope writes both drop-ins once and reloads systemd', async
 	const umask = process.umask(0o077);
 	await host.install().finally(() => process.umask(umask));
 	assert.equal((await stat(dirname(host.slice))).mode & 0o777, 0o755, "whatever root's umask");
-	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryLow=1610612736', 'IOWeight=1000', 'Delegate=io']);
-	assert.deepEqual(await settings(host.slice), ['[Slice]', 'MemoryLow=1610612736']);
+	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryMin=2684354560', 'IOWeight=1000', 'Delegate=io']);
+	assert.deepEqual(await settings(host.slice), ['[Slice]', 'MemoryMin=2684354560']);
 	assert.equal((await stat(host.slice)).mode & 0o777, 0o644);
 	assert.deepEqual(await readdir(dirname(host.slice)), ['00-terminay.conf'], 'no temporary file is left');
 	assert.equal(host.state.reloads, 1);
@@ -67,8 +67,8 @@ test('root at system scope writes both drop-ins once and reloads systemd', async
 
 	const small = await machine(t, { memoryBytes: 2 * GiB });
 	await small.install();
-	assert.ok((await settings(small.service)).includes('MemoryLow=322122547'));
-	assert.ok((await settings(small.slice)).includes('MemoryLow=322122547'));
+	assert.ok((await settings(small.service)).includes('MemoryMin=322122547'));
+	assert.ok((await settings(small.slice)).includes('MemoryMin=322122547'));
 });
 
 // @covers daemon-cli: System install grants the server memory and disk priority
@@ -90,10 +90,10 @@ test('no root, no service unit, or user scope: nothing is written', async (t) =>
 // @covers daemon-cli: Resource grants yield to the operator and never block a command
 test('what the operator set is left out, and io is only added to a list that has cpu', () => {
 	const service = (unit) => renderServiceGrants(unit, 24 * GiB);
-	assert.doesNotMatch(service(`${UNIT}MemoryLow=2G\n`), /^MemoryLow=/mu);
-	assert.match(service(`${UNIT}#MemoryLow=2G\n`), /^MemoryLow=/mu, 'a comment sets nothing');
+	assert.doesNotMatch(service(`${UNIT}MemoryMin=2G\n`), /^MemoryMin=/mu);
+	assert.match(service(`${UNIT}#MemoryMin=2G\n`), /^MemoryMin=/mu, 'a comment sets nothing');
 	assert.doesNotMatch(service(`${UNIT}IOWeight=50\n`), /^IOWeight=/mu);
-	assert.equal(service('[Service]\nMemoryLow = 2G\n IOWeight\t= 50\n'), '', 'systemd allows spaces around =');
+	assert.equal(service('[Service]\nMemoryMin = 2G\n IOWeight\t= 50\n'), '', 'systemd allows spaces around =');
 	for (const [delegate, adds] of [
 		['Delegate=cpu memory pids', true],
 		['Delegate=cpu io memory pids', false],
@@ -109,15 +109,15 @@ test('what the operator set is left out, and io is only added to a list that has
 		['', false],
 	])
 		assert.equal(/^Delegate=io$/mu.test(service(`[Service]\n${delegate}\n`)), adds, delegate);
-	assert.equal(service('[Service]\nMemoryLow=0\nIOWeight=100\nDelegate=no\n'), '');
-	assert.equal(renderSliceGrants('[Slice]\nMemoryLow=1G\n', 24 * GiB), '');
+	assert.equal(service('[Service]\nMemoryMin=0\nIOWeight=100\nDelegate=no\n'), '');
+	assert.equal(renderSliceGrants('[Slice]\nMemoryMin=1G\n', 24 * GiB), '');
 });
 
 // @covers daemon-cli: Resource grants yield to the operator and never block a command
 test('a slice file the operator adds later takes our drop-in away', async (t) => {
 	const host = await machine(t);
 	await host.install();
-	await writeFile(join(host.units, 'system.slice'), '[Slice]\nMemoryLow=4G\n');
+	await writeFile(join(host.units, 'system.slice'), '[Slice]\nMemoryMin=4G\n');
 	await host.install();
 	assert.deepEqual(await readdir(host.units), ['system.slice', 'terminay-server.service', 'terminay-server.service.d']);
 	assert.equal(host.state.reloads, 2);
@@ -133,7 +133,7 @@ test('a slice file the operator adds later takes our drop-in away', async (t) =>
 test('a unit without delegation is not given a partial one, which would hide it from repair', async (t) => {
 	const host = await machine(t, { unit: '[Service]\nKillMode=process\n' });
 	await host.install();
-	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryLow=1610612736', 'IOWeight=1000']);
+	assert.deepEqual(await settings(host.service), ['[Service]', 'MemoryMin=2684354560', 'IOWeight=1000']);
 });
 
 // @covers daemon-cli: Resource grants yield to the operator and never block a command

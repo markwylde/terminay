@@ -8,8 +8,8 @@ import { isHolderSessionId } from '../sessionHolder/paths.js';
  * Under systemd with `Delegate=` and `DelegateSubgroup=server`, the service's
  * cgroup v2 subtree belongs to the service user, and the server lays it out:
  *
- *   <service>/server                   the server                 weight 1000, memory.low
- *   <service>/holders                  session holders            weight 1000, memory.low
+ *   <service>/server                   the server                 weight 1000, memory.min
+ *   <service>/holders                  session holders            weight 1000, memory.min
  *   <service>/adopted                  found in <service> at start   removed once empty
  *   <service>/workload                 everything else            weight 100, memory.high
  *   <service>/workload/sessions/<id>   one terminal's processes
@@ -17,8 +17,10 @@ import { isHolderSessionId } from '../sessionHolder/paths.js';
  *   <service>/workload/extensions      extension hosts
  *   <service>/workload/desktop         the server-desktop holder
  *
- * The kernel honours `memory.low` against the rest of the host only when every
- * group above grants some too. The installer does that (ADR-0218).
+ * The kernel honours `memory.min` against the rest of the host only when every
+ * group above grants some too. The installer does that (ADR-0223). It is not
+ * `memory.low`, which the kernel ignores once nothing else can be reclaimed:
+ * on a host without swap, that is exactly when the server needs it.
  *
  * Independently of that, a server protected from the out-of-memory killer
  * hands no protection on: everything but its session holders runs at 0.
@@ -46,9 +48,9 @@ export const WORKLOAD_CPU_WEIGHT = 100;
 export const DEFAULT_WORKLOAD_MEMORY_HIGH_PERCENT = 80;
 /** IO weight of the server and holders; the workload keeps the kernel's 100. */
 export const CORE_IO_WEIGHT = 1000;
-/** Protected memory: a share of what is available, up to a cap (ADR-0218). */
-const SERVER_MEMORY_LOW = { percent: 10, max: 1024 ** 3 } as const;
-const HOLDERS_MEMORY_LOW = { percent: 5, max: 512 * 1024 ** 2 } as const;
+/** Reserved memory: a share of what is available, up to a cap (ADR-0223). */
+const SERVER_MEMORY_MIN = { percent: 10, max: 2 * 1024 ** 3 } as const;
+const HOLDERS_MEMORY_MIN = { percent: 5, max: 512 * 1024 ** 2 } as const;
 const CONTROLLERS = ['cpu', 'memory', 'pids'] as const;
 /** blk-iocost's weight and BFQ's. A kernel can have both; each serves its own disks. */
 const IO_WEIGHT_FILES = ['io.weight', 'io.bfq.weight'] as const;
@@ -442,20 +444,19 @@ function offered(host: ServiceCgroupHost, group: string): Set<string> {
 	}
 }
 
-/** Whether every group from `group` up to, not including, the mount grants protection. */
+/** Whether every group from `group` up to, not including, the mount reserves memory. */
 export function memoryProtectionGranted(
 	host: ServiceCgroupHost,
 	group: string,
 ): boolean {
-	const grants = (current: string) =>
-		['memory.low', 'memory.min'].some((file) => {
-			try {
-				const value = host.fs.readFile(join(current, file)).trim();
-				return value !== '' && value !== '0';
-			} catch {
-				return false;
-			}
-		});
+	const grants = (current: string) => {
+		try {
+			const value = host.fs.readFile(join(current, 'memory.min')).trim();
+			return value !== '' && value !== '0';
+		} catch {
+			return false;
+		}
+	};
 	if (!group.startsWith(`${host.mount}/`)) return false;
 	for (let current = group; current !== host.mount; current = dirname(current))
 		if (!grants(current)) return false;
@@ -625,14 +626,14 @@ export function prepareServiceCgroups(
 		write(layout.holders, 'cpu.weight', String(CORE_CPU_WEIGHT));
 		write(layout.workload, 'cpu.weight', String(WORKLOAD_CPU_WEIGHT));
 	}
-	let memoryLowSet = false;
+	let memoryMinSet = false;
 	if (controllers.includes('memory')) {
 		write(layout.workload, 'memory.high', String(sessionsMemoryHigh));
 		if (known.length > 0) {
-			const low = ({ percent, max }: { percent: number; max: number }) =>
+			const min = ({ percent, max }: { percent: number; max: number }) =>
 				String(Math.min(max, Math.floor((Math.min(...known) * percent) / 100)));
-			memoryLowSet = write(layout.server, 'memory.low', low(SERVER_MEMORY_LOW));
-			write(layout.holders, 'memory.low', low(HOLDERS_MEMORY_LOW));
+			memoryMinSet = write(layout.server, 'memory.min', min(SERVER_MEMORY_MIN));
+			write(layout.holders, 'memory.min', min(HOLDERS_MEMORY_MIN));
 		}
 	}
 	if (io)
@@ -665,7 +666,7 @@ export function prepareServiceCgroups(
 		controllers,
 		sessionsMemoryHigh,
 		memoryProtected:
-			memoryLowSet && memoryProtectionGranted(host, layout.root),
+			memoryMinSet && memoryProtectionGranted(host, layout.root),
 		failures,
 	};
 }
