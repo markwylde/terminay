@@ -5705,6 +5705,45 @@ test.describe('Home: Bots', () => {
 		await expect(gate).toHaveValue('');
 	});
 
+	// @covers bot-triggers: Triggers are listed by name
+	test('triggers are listed by name, and switching one off and on never moves it', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Kestrel');
+		for (const name of ['charlie check', 'Bravo check', 'alpha check'])
+			await newTrigger(tab, name, 'check in');
+		const rows = tab.locator('[data-terminay-bot-trigger]');
+		const order = ['alpha check', 'Bravo check', 'charlie check'];
+		const expectOrder = async () => {
+			await expect(rows).toHaveCount(order.length);
+			for (const [i, name] of order.entries())
+				await expect(rows.nth(i)).toContainText(name);
+		};
+		await expectOrder();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-order-before-toggle.png'),
+		});
+
+		const first = rows.filter({ hasText: 'alpha check' });
+		const toggle = first.getByRole('switch');
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-checked', 'false');
+		await expectOrder();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-order-after-toggle-off.png'),
+		});
+
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-checked', 'true');
+		await expectOrder();
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('triggers-order-after-toggle-on.png'),
+		});
+	});
+
 	// @covers bot-triggers: Trigger status pill agrees with the switches
 	test('a trigger status says Disabled only when the trigger or its bot is off', async ({
 		mainWindow,

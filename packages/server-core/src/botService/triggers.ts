@@ -13,6 +13,7 @@ import {
 	type BotUpcomingCursor,
 	type BotUpcomingPage,
 	botTriggerOrigin,
+	compareBotTriggers,
 } from '@terminay/protocol';
 import {
 	type EventFanout,
@@ -1375,25 +1376,29 @@ export class BotTriggers {
 		this.store.get(botId);
 		return {
 			revision: this.store.revision,
-			triggers: this.store.triggers(botId).map((t) => {
-				const health = this.observations.checkpoint(t).health;
-				return {
-					...t,
-					health: {
-						...health,
-						nextCheck: asSchedule(t.condition)
-							? (this.preview(t.condition)[0] ?? null)
-							: null,
-						// `disabled` means the trigger or its bot is off, nothing else.
-						// An active trigger with nothing newer to report is `waiting`.
-						state: !this.active(t)
-							? 'disabled'
-							: health.state === 'disabled'
-								? 'waiting'
-								: health.state,
-					},
-				};
-			}),
+			// By name, so saving or switching a trigger never moves it (#1392).
+			triggers: this.store
+				.triggers(botId)
+				.sort(compareBotTriggers)
+				.map((t) => {
+					const health = this.observations.checkpoint(t).health;
+					return {
+						...t,
+						health: {
+							...health,
+							nextCheck: asSchedule(t.condition)
+								? (this.preview(t.condition)[0] ?? null)
+								: null,
+							// `disabled` means the trigger or its bot is off, nothing else.
+							// An active trigger with nothing newer to report is `waiting`.
+							state: !this.active(t)
+								? 'disabled'
+								: health.state === 'disabled'
+									? 'waiting'
+									: health.state,
+						},
+					};
+				}),
 		};
 	}
 	preview(condition: unknown): number[] {

@@ -3344,3 +3344,41 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 	assert.equal(actions().length, 0);
 	await finish(r, sessionId);
 });
+
+// @covers bot-triggers: Triggers are listed by name
+test('switching a trigger on or off never moves it in the list (#1392)', async (t) => {
+	const r = await setup(t);
+	const names = () => r.triggers.list(r.bot.id).triggers.map((x) => x.name);
+	const made = {};
+	for (const name of ['alpha', 'Bravo', 'charlie', 'delta'])
+		made[name] = r.triggers.create(r.bot.id, draft(undefined, { name }));
+	const listed = ['alpha', 'Bravo', 'charlie', 'delta'];
+	assert.deepEqual(names(), listed);
+	r.triggers.enable(r.bot.id, made.alpha.id, false);
+	assert.deepEqual(names(), listed);
+	r.triggers.enable(r.bot.id, made.Bravo.id, false);
+	r.triggers.enable(r.bot.id, made.alpha.id, true);
+	assert.deepEqual(names(), listed);
+});
+
+// @covers bot-triggers: Triggers are listed by name
+test('triggers list by name, ignoring case; an edit keeps its place and a rename moves it', async (t) => {
+	const r = await setup(t);
+	const names = () => r.triggers.list(r.bot.id).triggers.map((x) => x.name);
+	const made = {};
+	for (const name of ['charlie', 'Bravo', 'alpha'])
+		made[name] = r.triggers.create(r.bot.id, draft(undefined, { name }));
+	assert.deepEqual(names(), ['alpha', 'Bravo', 'charlie']);
+	r.triggers.update(
+		r.bot.id,
+		made.alpha.id,
+		draft(undefined, { name: 'alpha', prompt: 'Something else entirely' }),
+	);
+	assert.deepEqual(names(), ['alpha', 'Bravo', 'charlie']);
+	r.triggers.update(
+		r.bot.id,
+		made.alpha.id,
+		draft(undefined, { name: 'zulu' }),
+	);
+	assert.deepEqual(names(), ['Bravo', 'charlie', 'zulu']);
+});
