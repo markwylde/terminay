@@ -300,6 +300,45 @@ async function signInWithApiKey(tab: Locator): Promise<void> {
 	const agent = tab.locator('[data-terminay-bot-panel="agent"]');
 	await pick(agent, 'Signs in with', 'ANTHROPIC_API_KEY');
 	const token = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
+	try {
+		await expect(token).toBeVisible({ timeout: 10_000 });
+	} catch (cause) {
+		// Say whether the pick was lost or its field never came, so an
+		// intermittent miss (main CI 34204) names its cause.
+		const state = await tab
+			.locator('[data-terminay-bot-signin]')
+			.evaluateAll((sections) =>
+				sections.map((section) => {
+					const choice = section.querySelector(
+						'[data-terminay-bot-signin-choice]',
+					);
+					return {
+						kind: section.getAttribute('data-terminay-bot-signin'),
+						saved: section.getAttribute('data-terminay-bot-signin-saved'),
+						shown: section.getAttribute('data-terminay-bot-signin-shown'),
+						choice: choice?.getAttribute('data-value'),
+						disabled: choice?.getAttribute('aria-disabled'),
+						tokens: [
+							...section.querySelectorAll('[data-terminay-bot-token]'),
+						].map((way) => way.getAttribute('data-terminay-bot-token')),
+						text: (section.textContent ?? '').slice(0, 300),
+					};
+				}),
+			)
+			.catch((error: unknown) => String(error));
+		const changes = await tab
+			.page()
+			.evaluate(() =>
+				(
+					(window as unknown as { __pickLog?: string[] }).__pickLog ?? []
+				).slice(-40),
+			)
+			.catch((error: unknown) => String(error));
+		throw new Error(
+			`the ANTHROPIC_API_KEY field did not appear after choosing it: ${JSON.stringify({ state, changes })}`,
+			{ cause },
+		);
+	}
 	await token
 		.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
 		.fill(TOKEN);
