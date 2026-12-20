@@ -29,18 +29,7 @@
 
 /* --- Grid ---------------------------------------------------------------- */
 
-/* Under 600px each tile is a band that reaches both edges. */
-.home-overview__grid {
-	container-type: inline-size;
-	flex: none;
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-	grid-auto-rows: minmax(150px, auto);
-	/* Strict order: what the user arranged is what they see and tab through. */
-	grid-auto-flow: row;
-	gap: 12px;
-	padding: 12px 0 24px;
-}
+/* `TileGrid` lays the tiles out. Under 600px each is a band that reaches both edges. */
 
 /* --- Widget tile --------------------------------------------------------- */
 
@@ -63,30 +52,12 @@
 
 @container tds-page (min-width: 600px) {
 	/* The tiles line up with the page's cards, and their text with its ruler. */
-	.home-overview__grid {
-		padding-inline: 8px;
-	}
-
 	.home-widget {
 		--tds-g: 15px;
 		--tds-hang: 9px;
 		--tds-rr: var(--tds-radius);
 		border: 1px solid var(--tds-line);
 		border-radius: var(--tds-radius);
-	}
-}
-
-.home-widget--wide {
-	grid-column: span 2;
-}
-
-.home-widget--tall {
-	grid-row: span 2;
-}
-
-@container (max-width: 551px) {
-	.home-widget--wide {
-		grid-column: span 1;
 	}
 }
 
@@ -317,12 +288,6 @@ span.home-widget__headline {
 }
 
 /* --- Quick actions ------------------------------------------------------- */
-
-.home-quick {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
-}
 
 .home-quick__kbd {
 	margin-left: 4px;

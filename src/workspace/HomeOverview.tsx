@@ -20,6 +20,7 @@ import {
 	Page,
 	PageHeader,
 	Section,
+	TileGrid,
 } from '@terminay/design-system';
 import {
 	Activity,
@@ -43,7 +44,12 @@ import {
 	Workflow,
 	Zap,
 } from 'lucide-react';
-import { type DragEvent, type ReactNode, useState } from 'react';
+import {
+	type CSSProperties,
+	type DragEvent,
+	type ReactNode,
+	useState,
+} from 'react';
 import type {
 	HomeDashboardSettings,
 	HomeDashboardWidgetSize,
@@ -309,6 +315,7 @@ function WidgetFrame({
 	dragProps,
 	isDropTarget,
 	isDragging,
+	style,
 }: Readonly<{
 	item: ResolvedHomeWidget;
 	overview: HomeOverviewModel;
@@ -318,6 +325,8 @@ function WidgetFrame({
 	dragProps: Record<string, unknown>;
 	isDropTarget: boolean;
 	isDragging: boolean;
+	/** Where the grid draws it. */
+	style: CSSProperties | undefined;
 }>) {
 	const spec = WIDGETS[item.id];
 	const meta = spec.meta?.(overview);
@@ -336,6 +345,7 @@ function WidgetFrame({
 	return (
 		<section
 			className={classes}
+			style={style}
 			data-terminay-home-widget={item.id}
 			data-terminay-home-widget-size={item.size}
 			aria-label={item.definition.title}
@@ -483,62 +493,72 @@ export function HomeOverview({
 						data={{ 'data-terminay-home-edit-hint': '' }}
 					/>
 				) : null}
-				<div className="home-overview__grid">
-					{shown.map((item, index) => {
-						const Body = WIDGETS[item.id].Body;
-						return (
-							<WidgetFrame
-								key={item.id}
-								item={item}
-								overview={overview}
-								editing={editing}
-								isDragging={dragging === item.id}
-								isDropTarget={dropTarget === item.id}
-								dragProps={dragPropsFor(item.id)}
-								tools={
-									editing ? (
-										<EditTools
-											item={item}
-											isFirst={index === 0}
-											isLast={index === shown.length - 1}
-											onMove={(delta) =>
-												onLayoutChange(moveWidgetBy(layout, item.id, delta))
-											}
-											onResize={(size) =>
-												onLayoutChange(setWidgetSize(layout, item.id, size))
-											}
-											onHide={() =>
-												onLayoutChange(setWidgetHidden(layout, item.id, true))
-											}
-										/>
-									) : null
-								}
-							>
-								<Body {...props} />
-							</WidgetFrame>
-						);
-					})}
-					{shown.length === 0 ? (
-						<div className="home-widget home-overview__none">
-							<EmptyState
-								text={
-									editing
-										? 'Every widget is hidden. Add some back from Hidden widgets.'
-										: 'Every widget is hidden. Choose Customise to add some back.'
-								}
-								{...(editing
-									? {}
-									: {
-											action: {
-												label: 'Customise',
-												onPress: () => setEditing(true),
-												kind: 'outlined' as const,
-											},
-										})}
-							/>
-						</div>
-					) : null}
-				</div>
+				<TileGrid
+					className="home-overview__grid"
+					sizes={shown.map((item) => item.size)}
+				>
+					{(styles) => (
+						<>
+							{shown.map((item, index) => {
+								const Body = WIDGETS[item.id].Body;
+								return (
+									<WidgetFrame
+										key={item.id}
+										item={item}
+										style={styles[index]}
+										overview={overview}
+										editing={editing}
+										isDragging={dragging === item.id}
+										isDropTarget={dropTarget === item.id}
+										dragProps={dragPropsFor(item.id)}
+										tools={
+											editing ? (
+												<EditTools
+													item={item}
+													isFirst={index === 0}
+													isLast={index === shown.length - 1}
+													onMove={(delta) =>
+														onLayoutChange(moveWidgetBy(layout, item.id, delta))
+													}
+													onResize={(size) =>
+														onLayoutChange(setWidgetSize(layout, item.id, size))
+													}
+													onHide={() =>
+														onLayoutChange(
+															setWidgetHidden(layout, item.id, true),
+														)
+													}
+												/>
+											) : null
+										}
+									>
+										<Body {...props} />
+									</WidgetFrame>
+								);
+							})}
+							{shown.length === 0 ? (
+								<div className="home-widget home-overview__none">
+									<EmptyState
+										text={
+											editing
+												? 'Every widget is hidden. Add some back from Hidden widgets.'
+												: 'Every widget is hidden. Choose Customise to add some back.'
+										}
+										{...(editing
+											? {}
+											: {
+													action: {
+														label: 'Customise',
+														onPress: () => setEditing(true),
+														kind: 'outlined' as const,
+													},
+												})}
+									/>
+								</div>
+							) : null}
+						</>
+					)}
+				</TileGrid>
 				{editing ? (
 					<Section title="Hidden widgets">
 						<Form card label="Hidden widgets">

@@ -2572,6 +2572,30 @@ textarea.tds-input {
 		padding-inline: 15px;
 	}
 }
+/* Tiles of mixed sizes. `TileGrid` sets the columns and each tile's place, so
+   no cell is empty. Under 600px a tile reaches both edges, as a card does. */
+.tds-tiles {
+	display: grid;
+	flex: none;
+	grid-auto-rows: minmax(150px, auto);
+	gap: 12px;
+	padding: 12px 0 24px;
+}
+@container tds-page (min-width: 600px) {
+	.tds-tiles {
+		padding-inline: 8px;
+	}
+}
+/* Buttons laid out as words, because only lines of text can be balanced. The
+   margins make the 8px gap, and the row takes back what falls outside it. */
+.tds-tile-actions {
+	margin: -4px;
+	text-wrap: balance;
+}
+.tds-tile-actions > .tds-button {
+	margin: 4px;
+	vertical-align: top;
+}
 .tds-coll-card {
 	position: relative;
 	display: flex;

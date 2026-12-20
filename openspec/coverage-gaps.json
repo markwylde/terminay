@@ -362,7 +362,6 @@
 	"workspace-dashboard": [
 		"Command target while Home is selected",
 		"Recordings widget freshness",
-		"Home overview grid order",
 		"Home overview layout storage",
 		"A workflow's checks are shown only with a pull request",
 		"Stacked workflows on a narrow width",
