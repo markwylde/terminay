@@ -1,5 +1,7 @@
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { Button, type ButtonKind } from './buttons.tsx';
+import { Button, type ButtonKind, IconButton } from './buttons.tsx';
+import { Icon } from './icons.tsx';
 
 /** The eight status words, and no others (rule 39). */
 export const STATUSES = {
@@ -45,10 +47,17 @@ export function Avatar({ name, image, status }: { name: string; image?: ReactNod
 
 type Action = { label: string; onPress: () => void; kind?: ButtonKind };
 
-export type BannerProps = {
+type Data = Record<`data-${string}`, string>;
+
+type BannerBase = {
 	mark?: ReactNode;
 	/** What happened. */
 	title: ReactNode;
+	data?: Data;
+};
+
+/** A banner that says what happened, with its ways out as buttons. */
+type BannerSays = BannerBase & {
 	/** What is safe, and what to do. */
 	detail?: ReactNode;
 	action?: Action;
@@ -60,11 +69,55 @@ export type BannerProps = {
 	progress?: { value: number; max: number; label: string };
 	/** `alert` interrupts a screen reader; `status` waits. */
 	role?: 'alert' | 'status';
-	data?: Record<`data-${string}`, string>;
+	onPress?: undefined;
+	pressData?: undefined;
+	onDismiss?: undefined;
+	dismissData?: undefined;
 };
 
-/** A page's problem, under its header (rules 43 and 44). */
-export function Banner({ mark, title, detail, action, second, technical, progress, role = 'status', data }: BannerProps) {
+/** A banner that opens what it tells of: one line, pressed anywhere on its band. */
+type BannerOpens = BannerBase & {
+	onPress: () => void;
+	pressData?: Data;
+	/** Adds a Dismiss control, pressed apart from the band. */
+	onDismiss?: () => void;
+	dismissData?: Data;
+	/** Left out, it is not read aloud when it changes: it is a control first. */
+	role?: 'alert' | 'status';
+	detail?: undefined;
+	action?: undefined;
+	second?: undefined;
+	technical?: undefined;
+	progress?: undefined;
+};
+
+export type BannerProps = BannerSays | BannerOpens;
+
+/** A page's notice, under its header and as wide as the page (rules 20, 43 and 44). */
+export function Banner(props: BannerProps) {
+	return props.onPress ? <OpeningBanner {...props} /> : <SayingBanner {...props} />;
+}
+
+function OpeningBanner({ mark, title, onPress, pressData, onDismiss, dismissData, role, data }: BannerOpens) {
+	return (
+		<div className="tds-banner" data-press="" role={role} {...data}>
+			{mark ? <span className="tds-slot">{mark}</span> : null}
+			<span className="tds-banner-text">
+				<button type="button" className="tds-row-title tds-row-press" {...pressData} onClick={onPress}>
+					{title}
+				</button>
+			</span>
+			{onDismiss ? (
+				<span className="tds-row-action">
+					<IconButton icon="close" label="Dismiss" {...dismissData} onClick={onDismiss} />
+				</span>
+			) : null}
+			<Icon of={ChevronRight} className="tds-end-next" />
+		</div>
+	);
+}
+
+function SayingBanner({ mark, title, detail, action, second, technical, progress, role = 'status', data }: BannerSays) {
 	const [open, setOpen] = useState(false);
 	return (
 		<div className="tds-banner" role={role} {...data}>

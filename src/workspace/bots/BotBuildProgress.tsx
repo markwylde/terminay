@@ -157,10 +157,9 @@ function ServerBuildBanner({
 			{dismissed ? null : (
 				<div
 					ref={banner}
-					className="bots-build-banner"
 					data-terminay-build-banner-state={progress.state}
 				>
-					<Row
+					<Banner
 						title={`${label ? `${label} · ` : ''}${
 							running
 								? (activity ?? 'Building bot image…')
@@ -175,20 +174,11 @@ function ServerBuildBanner({
 								status={running ? 'working' : completed ? 'done' : 'failed'}
 							/>
 						}
-						end="next"
 						onPress={() => setOpen(true)}
 						pressData={{ 'data-terminay-build-banner': '' }}
-						action={
-							/* Failures stay: the banner is their only route back to Retry. */
-							completed ? (
-								<IconButton
-									icon="close"
-									label="Dismiss"
-									onClick={() => dismissBuild(buildId)}
-									data-terminay-build-banner-dismiss
-								/>
-							) : undefined
-						}
+						/* Failures stay: the banner is their only route back to Retry. */
+						onDismiss={completed ? () => dismissBuild(buildId) : undefined}
+						dismissData={{ 'data-terminay-build-banner-dismiss': '' }}
 					/>
 				</div>
 			)}

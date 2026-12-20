@@ -604,16 +604,6 @@
 	object-fit: contain;
 }
 
-/* The build's one-line notice: a row on the card ground, 36px high. */
-.bots-build-banner {
-	--tds-rb: var(--tds-row);
-	border-bottom: 1px solid var(--tds-line);
-}
-.bots-build-banner > .tds-row {
-	min-height: 36px;
-	padding-block: 0;
-}
-
 /* Build progress opens as a side sheet over the app, not a takeover page. */
 .bots-sheet-backdrop {
 	position: fixed;

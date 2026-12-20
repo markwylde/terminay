@@ -491,7 +491,7 @@
 		linear-gradient(var(--tds-accent), var(--tds-accent)) 0 0 / 2px 100%
 		no-repeat var(--tds-selected);
 }
-.tds-row > .tds-end-next {
+:is(.tds-row, .tds-banner) > .tds-end-next {
 	margin-right: -6px;
 	color: var(--tds-second);
 }
@@ -1677,6 +1677,20 @@ textarea.tds-input {
 	border-bottom: 1px solid var(--tds-line);
 	background: var(--tds-overlay);
 }
+/* It opens what it tells of: one line as tall as a row, pressed anywhere. */
+.tds-banner[data-press] {
+	position: relative;
+	flex-wrap: nowrap;
+	min-height: var(--tds-r1);
+	padding-block: 0;
+}
+.tds-banner[data-press]:has(.tds-row-press:hover),
+.tds-banner[data-press] .tds-icon-button:hover {
+	background: var(--tds-overlay-hover);
+}
+.tds-banner[data-press]:has(.tds-row-press:focus-visible) {
+	box-shadow: inset 0 0 0 2px var(--tds-accent);
+}
 /* A transfer's progress: a thin track in the line colour, filled with the accent. */
 .tds-progress {
 	appearance: none;
@@ -2044,7 +2058,7 @@ textarea.tds-input {
 	.tds-panes > .tds-pane + .tds-pane {
 		box-shadow: inset 1px 0 var(--tds-line);
 	}
-	.tds-panes > .tds-pane:first-child .tds-end-next {
+	.tds-panes > .tds-pane:first-child .tds-row > .tds-end-next {
 		display: none;
 	}
 	/* A sidebar is a quiet list: marks, plain names, and small group names. */
