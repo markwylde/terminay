@@ -3164,14 +3164,17 @@ test('a worktree is named by its branch on one line, by its directory when detac
 }) => {
 	const repo = await repository(createWorkspace, 'lf-label', ['alpha']);
 	// A worktree on no branch, one forced onto the root checkout's branch, and
-	// one deep enough that its path is wider than the tooltip.
+	// one deep enough that its path is wider than the window, which is as wide
+	// as the tooltip can be.
 	const detached = repo.worktree('bisect');
 	const shared = repo.worktree('hotfix');
 	const deep = join(
 		repo.root,
 		'..',
-		'a-directory-with-a-long-name-of-its-own',
-		'and-another-one-beneath-it-just-as-long',
+		...Array.from(
+			{ length: 8 },
+			(_, level) => `a-directory-with-a-long-name-of-its-own-at-level-${level}`,
+		),
 		'deep-tree',
 	);
 	await git(repo.root, 'worktree', 'add', '--detach', detached);
