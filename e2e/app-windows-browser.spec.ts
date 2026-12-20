@@ -468,6 +468,9 @@ test('on a phone a window and its tab sit above the keyboard command bar, are op
 	const context = await mobile(browser);
 	const page = await context.newPage();
 	try {
+		// The harness states no appearance, so it follows the system: dark here,
+		// for the dark palette's terminal ground below.
+		await page.emulateMedia({ colorScheme: 'dark' });
 		await open(page);
 		await page.evaluate(() => {
 			(window as unknown as HarnessWindow).harness.setPaneSize(390, 640);
@@ -487,8 +490,9 @@ test('on a phone a window and its tab sit above the keyboard command bar, are op
 		expect(barTop).toBe(Math.round(pane.y + pane.height - 84));
 		await expect.poll(async () => Math.round((await box(sheet)).y + (await box(sheet)).height)).toBe(barTop);
 
-		// Nothing behind the window shows through it.
-		expect(await sheet.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(21, 25, 26)');
+		// Nothing behind the window shows through it: its base is the dark
+		// palette's opaque terminal ground (--tds-terminal).
+		expect(await sheet.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(15, 19, 24)');
 
 		// Minimised, the tab is in the rail, above the command bar, and no control took the focus.
 		await sheet.getByRole('button', { name: 'Minimise window' }).tap();
@@ -498,7 +502,7 @@ test('on a phone a window and its tab sit above the keyboard command bar, are op
 		const tab = await box(sheet);
 		expect(Math.round(tab.y + tab.height)).toBe(barTop);
 		expect(Math.round(tab.y)).toBeGreaterThanOrEqual(Math.round(rail.y));
-		expect(await sheet.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(21, 25, 26)');
+		expect(await sheet.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe('rgb(15, 19, 24)');
 		expect(await named(page, 'focusTerminal')).toHaveLength(0);
 
 		// Filling the pane stops at the command bar too.
