@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { setDeviceAppearance } from './support/settings';
 import { submitTerminalCommand } from './support/terminal';
 import {
 	settledTerminalSessionId,
@@ -178,6 +179,7 @@ for (const scheme of ['dark', 'light'] as const) {
 	}, testInfo) => {
 		test.setTimeout(180_000);
 		await mainWindow.emulateMedia({ colorScheme: scheme });
+		await setDeviceAppearance(mainWindow, scheme);
 		if (scheme === 'light') await useLightTerminalTheme(appHarness, mainWindow);
 		await resizeWindow(electronApp, 1440, 900);
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));

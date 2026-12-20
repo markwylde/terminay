@@ -116,7 +116,7 @@ export function highlightedSnippet(
 	return (
 		<>
 			{snippet.slice(0, matchStart)}
-			<mark className="macro-launcher-match tds-dark">
+			<mark className="macro-launcher-match">
 				{snippet.slice(matchStart, matchStart + matchLength)}
 			</mark>
 			{snippet.slice(matchStart + matchLength)}

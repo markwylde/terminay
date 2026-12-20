@@ -14,20 +14,20 @@
   box-sizing: border-box;
   overflow: hidden;
   pointer-events: auto;
-  color: #e6e6e6;
+  color: var(--tds-text);
   /* The surface is tinted from the pane's theme background, which may be
      translucent. It is laid over a solid colour so that nothing behind a
      window or a tab ever shows through it. */
   background:
-    linear-gradient(var(--app-window-surface, #1b1e24), var(--app-window-surface, #1b1e24)),
-    #15191a;
+    linear-gradient(var(--app-window-surface, var(--tds-row)), var(--app-window-surface, var(--tds-row))),
+    var(--tds-terminal);
   /* The edge is drawn as a shadow, not a border, so the body is exactly the
      height the layout gave it and a view sized to its content never scrolls. */
   border: 0;
   border-radius: 10px;
   box-shadow:
-    0 0 0 1px var(--app-window-border, rgb(255 255 255 / 0.16)),
-    0 12px 34px rgb(0 0 0 / 0.5);
+    0 0 0 1px var(--app-window-border, rgb(var(--tds-ink) / 16%)),
+    0 12px 34px var(--tds-shadow);
   transition:
     left 0.16s ease,
     top 0.16s ease,
@@ -57,16 +57,16 @@
 .app-window[data-placement="tab"] {
   border-radius: 8px 8px 0 0;
   box-shadow:
-    0 0 0 1px var(--app-window-border, rgb(255 255 255 / 0.16)),
-    0 -2px 10px rgb(0 0 0 / 0.3);
+    0 0 0 1px var(--app-window-border, rgb(var(--tds-ink) / 16%)),
+    0 -2px 10px var(--tds-shadow);
   cursor: grab;
 }
 
 .app-window[data-placement="tab"]:hover,
 .app-window[data-placement="tab"]:focus-within {
   box-shadow:
-    0 0 0 1px var(--accent-color, #8fb7e8),
-    0 -2px 10px rgb(0 0 0 / 0.3);
+    0 0 0 1px var(--accent-color, var(--tds-accent)),
+    0 -2px 10px var(--tds-shadow);
 }
 
 .app-window--dragging[data-placement="tab"] {
@@ -128,8 +128,8 @@
   white-space: nowrap;
   user-select: none;
   touch-action: none;
-  background: rgb(255 255 255 / 0.05);
-  border-bottom: 1px solid var(--app-window-border, rgb(255 255 255 / 0.12));
+  background: rgb(var(--tds-ink) / 5%);
+  border-bottom: 1px solid var(--app-window-border, rgb(var(--tds-ink) / 12%));
 }
 
 .app-window[data-narrow="true"] .app-window__header {
@@ -145,7 +145,7 @@
 }
 
 .app-window__glyph {
-  color: var(--accent-color, #8fb7e8);
+  color: var(--accent-color, var(--tds-accent));
 }
 
 .app-window__title {
@@ -185,7 +185,7 @@
 .app-window__header button:hover,
 .app-window__header button:focus-visible {
   opacity: 1;
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(var(--tds-ink) / 12%);
 }
 
 .app-window[data-narrow="true"] .app-window__header button {
@@ -233,8 +233,8 @@
   gap: 8px;
   padding: 8px 12px;
   font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
-  border-top: 1px solid rgb(255 255 255 / 0.12);
-  background: rgb(0 0 0 / 0.3);
+  border-top: 1px solid rgb(var(--tds-ink) / 12%);
+  background: color-mix(in srgb, var(--tds-backdrop) 30%, transparent);
 }
 
 .app-window__send-text {
@@ -246,14 +246,14 @@
   padding: 5px 12px;
   font: inherit;
   color: inherit;
-  background: rgb(255 255 255 / 0.08);
-  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(var(--tds-ink) / 8%);
+  border: 1px solid rgb(var(--tds-ink) / 20%);
   border-radius: 6px;
   cursor: pointer;
 }
 
 .app-window__send button.app-window__send-primary {
-  background: rgb(255 255 255 / 0.2);
+  background: rgb(var(--tds-ink) / 20%);
 }
 
 .app-window[data-narrow="true"] .app-window__send button {
@@ -296,8 +296,8 @@
   padding: 5px 12px;
   font: inherit;
   color: inherit;
-  background: rgb(255 255 255 / 0.08);
-  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(var(--tds-ink) / 8%);
+  border: 1px solid rgb(var(--tds-ink) / 20%);
   border-radius: 6px;
   cursor: pointer;
 }
@@ -308,8 +308,8 @@
   flex: 0 0 var(--app-window-rail, 0px);
   min-height: 0;
   box-sizing: border-box;
-  background: rgb(0 0 0 / 0.25);
-  border-top: 0 solid rgb(255 255 255 / 0.1);
+  background: color-mix(in srgb, var(--tds-backdrop) 25%, transparent);
+  border-top: 0 solid rgb(var(--tds-ink) / 10%);
 }
 
 .terminal-panel[style*="--app-window-rail"] .terminal-app-window-rail {
@@ -376,7 +376,7 @@
   gap: 10px;
   padding: 0 6px 0 12px;
   font: 12px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
-  border-top: 1px solid var(--app-window-border, rgb(255 255 255 / 0.2));
+  border-top: 1px solid var(--app-window-border, rgb(var(--tds-ink) / 20%));
 }
 
 .app-window__mirror-bar span {
@@ -393,8 +393,8 @@
   padding: 3px 10px;
   font: inherit;
   color: inherit;
-  background: rgb(255 255 255 / 0.08);
-  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(var(--tds-ink) / 8%);
+  border: 1px solid rgb(var(--tds-ink) / 20%);
   border-radius: 6px;
   cursor: pointer;
 }

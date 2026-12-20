@@ -4,7 +4,6 @@ import {
 	Button,
 	CardPart,
 	Code,
-	Dark,
 	Form,
 	formatDuration,
 	IconButton,
@@ -300,8 +299,7 @@ function BuildProgressPage({
 	// Outside the window's root the shared parts have no sizes.
 	const host = document.querySelector('.tds-root') ?? document.body;
 	return createPortal(
-		<Dark>
-			<div
+		<div
 				className="bots-ui bots-sheet-backdrop"
 				onMouseDown={(event) => {
 					if (event.target === event.currentTarget) onBack();
@@ -450,8 +448,7 @@ function BuildProgressPage({
 						) : null}
 					</Page>
 				</div>
-			</div>
-		</Dark>,
+			</div>,
 		host,
 	);
 }

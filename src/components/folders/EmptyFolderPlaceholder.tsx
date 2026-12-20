@@ -1,5 +1,4 @@
 import {
-	Dark,
 	EmptyState,
 	Form,
 	Icon,
@@ -42,8 +41,7 @@ export function EmptyFolderPlaceholder() {
 	const folder = useContext(EmptyFolderContext);
 	if (folder === null) return null;
 	return (
-		<Dark>
-			<div className="folder-empty tds-alone" data-terminay-folder-empty="true">
+		<div className="folder-empty tds-alone" data-terminay-folder-empty="true">
 				{/* The panel tab strip, drawn even with no tabs, so the selected
 				    folder's chrome still runs from the sidebar across the pane. */}
 				<div className="folder-empty__tab-strip" aria-hidden="true" />
@@ -86,6 +84,5 @@ export function EmptyFolderPlaceholder() {
 					</Section>
 				</Launch>
 			</div>
-		</Dark>
 	);
 }

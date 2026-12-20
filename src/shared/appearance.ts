@@ -139,3 +139,20 @@ export function resetAppearanceForTests(next?: AppearanceEnvironment): void {
 	listeners.clear();
 	extraRoots.clear();
 }
+
+const popoutStops = new Map<string, () => void>();
+
+/**
+ * Options for a popped-out dockview group: its window keeps this window's
+ * appearance while it is open.
+ */
+export const popoutAppearance = {
+	onDidOpen(event: { id: string; window: Window }): void {
+		popoutStops.get(event.id)?.();
+		popoutStops.set(event.id, followAppearance(event.window.document.documentElement));
+	},
+	onWillClose(event: { id: string }): void {
+		popoutStops.get(event.id)?.();
+		popoutStops.delete(event.id);
+	},
+};

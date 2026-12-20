@@ -22,7 +22,6 @@ import {
 	CardGrid,
 	CollectionCard,
 	ColumnHeads,
-	Dark,
 	DisplayMenu,
 	EmptyState,
 	type FilterChip,
@@ -387,8 +386,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 	const hasRows = props.rows.length > 0;
 	return (
 		<OpenPullRequestContext value={openPullRequest}>
-		<Dark>
-			<div
+		<div
 				ref={root}
 				className={`home-section workflows-home workflows-home--board workflows-home--notes-${view.notes}${
 					view.narrow ? ' workflows-home--narrow' : ''
@@ -473,7 +471,6 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 					<div className="workflows-home__body">{body}</div>
 				</Page>
 			</div>
-		</Dark>
 		</OpenPullRequestContext>
 	);
 }

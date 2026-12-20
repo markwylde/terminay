@@ -1,6 +1,72 @@
 import type { Monaco } from '@monaco-editor/react'
 
 const FILE_VIEWER_THEME = 'terminay-file-viewer-dark'
+const FILE_VIEWER_LIGHT_THEME = 'terminay-file-viewer-light'
+
+type SyntaxPalette = {
+  text: string
+  name: string
+  attribute: string
+  string: string
+  punctuation: string
+  keyword: string
+  number: string
+  comment: string
+}
+
+// Mirrors the Preview palette (`--file-syntax-*` in fileViewer.css) for each
+// appearance, so switching between Preview and Text does not recolour a file.
+const DARK_SYNTAX: SyntaxPalette = {
+  text: 'dce2f0',
+  name: '7cc7ff',
+  attribute: 'c792ea',
+  string: 'c7e88d',
+  punctuation: 'a5abb7',
+  keyword: 'ff8f70',
+  number: 'f7c46c',
+  comment: '6b7787',
+}
+
+const LIGHT_SYNTAX: SyntaxPalette = {
+  text: '262a31',
+  name: '06537e',
+  attribute: '5a2477',
+  string: '5a7a1d',
+  punctuation: '515965',
+  keyword: 'bb281e',
+  number: 'a4550a',
+  comment: '6e7480',
+}
+
+function syntaxRules(palette: SyntaxPalette) {
+  return [
+    { token: '', foreground: palette.text },
+    { token: 'identifier', foreground: palette.text },
+    { token: 'type.identifier', foreground: palette.text },
+    { token: 'key', foreground: palette.name },
+    { token: 'key.yaml', foreground: palette.name },
+    { token: 'type', foreground: palette.name },
+    { token: 'type.yaml', foreground: palette.name },
+    { token: 'tag', foreground: palette.name },
+    { token: 'attribute.name', foreground: palette.attribute },
+    { token: 'attribute.value', foreground: palette.string },
+    { token: 'string.key.json', foreground: palette.name },
+    { token: 'string.value.json', foreground: palette.string },
+    { token: 'delimiter', foreground: palette.punctuation },
+    { token: 'delimiter.yaml', foreground: palette.punctuation },
+    { token: 'operators', foreground: palette.punctuation },
+    { token: 'operators.yaml', foreground: palette.punctuation },
+    { token: 'string', foreground: palette.string },
+    { token: 'string.yaml', foreground: palette.string },
+    { token: 'regexp', foreground: palette.string },
+    { token: 'keyword', foreground: palette.keyword },
+    { token: 'keyword.yaml', foreground: palette.keyword },
+    { token: 'number', foreground: palette.number },
+    { token: 'number.yaml', foreground: palette.number },
+    { token: 'comment', foreground: palette.comment },
+    { token: 'comment.yaml', foreground: palette.comment },
+  ]
+}
 let didDefineTheme = false
 
 export function configureFileViewerMonaco(monaco: Monaco) {
@@ -107,36 +173,8 @@ export function configureFileViewerMonaco(monaco: Monaco) {
     monaco.editor.defineTheme(FILE_VIEWER_THEME, {
       base: 'vs-dark',
       inherit: true,
-      // Mirrors the Preview palette (`.file-token--*` in fileViewer.css) so
-      // switching between Preview and Text does not recolour the file.
-      rules: [
-        { token: '', foreground: 'dce2f0' },
-        { token: 'identifier', foreground: 'dce2f0' },
-        { token: 'type.identifier', foreground: 'dce2f0' },
-        { token: 'key', foreground: '7cc7ff' },
-        { token: 'key.yaml', foreground: '7cc7ff' },
-        { token: 'type', foreground: '7cc7ff' },
-        { token: 'type.yaml', foreground: '7cc7ff' },
-        { token: 'tag', foreground: '7cc7ff' },
-        { token: 'attribute.name', foreground: 'c792ea' },
-        { token: 'attribute.value', foreground: 'c7e88d' },
-        { token: 'string.key.json', foreground: '7cc7ff' },
-        { token: 'string.value.json', foreground: 'c7e88d' },
-        { token: 'delimiter', foreground: 'a5abb7' },
-        { token: 'delimiter.yaml', foreground: 'a5abb7' },
-        { token: 'operators', foreground: 'a5abb7' },
-        { token: 'operators.yaml', foreground: 'a5abb7' },
-        { token: 'string', foreground: 'c7e88d' },
-        { token: 'string.yaml', foreground: 'c7e88d' },
-        { token: 'regexp', foreground: 'c7e88d' },
-        { token: 'keyword', foreground: 'ff8f70' },
-        { token: 'keyword.yaml', foreground: 'ff8f70' },
-        { token: 'number', foreground: 'f7c46c' },
-        { token: 'number.yaml', foreground: 'f7c46c' },
-        { token: 'comment', foreground: '6b7787' },
-        { token: 'comment.yaml', foreground: '6b7787' },
-      ],
-      // The editor sits on the panel surface (`--tab-bg`), not vs-dark grey.
+      rules: syntaxRules(DARK_SYNTAX),
+      // The editor sits on the panel surface (`--tds-app`), not vs-dark grey.
       colors: {
         'editor.background': '#0d1014',
         'editor.foreground': '#dce2f0',
@@ -162,7 +200,43 @@ export function configureFileViewerMonaco(monaco: Monaco) {
         'scrollbarSlider.activeBackground': '#ffffff33',
       },
     })
+    // The design system's light set: `--tds-app` ground, `--tds-text` ink,
+    // `--tds-overlay` widgets and `--tds-info` selection.
+    monaco.editor.defineTheme(FILE_VIEWER_LIGHT_THEME, {
+      base: 'vs',
+      inherit: true,
+      rules: syntaxRules(LIGHT_SYNTAX),
+      colors: {
+        'editor.background': '#eceef2',
+        'editor.foreground': '#262a31',
+        'editorGutter.background': '#eceef2',
+        'editorStickyScroll.background': '#eceef2',
+        'editorLineNumber.foreground': '#262a3159',
+        'editorLineNumber.activeForeground': '#262a31b3',
+        'editor.lineHighlightBackground': '#1013180a',
+        'editor.lineHighlightBorder': '#00000000',
+        'editor.selectionBackground': '#0369a133',
+        'editor.inactiveSelectionBackground': '#0369a11f',
+        'editorCursor.foreground': '#262a31',
+        'editorIndentGuide.background1': '#10131814',
+        'editorIndentGuide.activeBackground1': '#10131833',
+        'editorWidget.background': '#ffffff',
+        'editorWidget.border': '#b8bec9',
+        'editorHoverWidget.background': '#ffffff',
+        'editorHoverWidget.border': '#b8bec9',
+        'editorOverviewRuler.border': '#00000000',
+        'scrollbar.shadow': '#00000000',
+        'scrollbarSlider.background': '#59616e52',
+        'scrollbarSlider.hoverBackground': '#59616e8c',
+        'scrollbarSlider.activeBackground': '#59616eb3',
+      },
+    })
   }
 }
 
-export { FILE_VIEWER_THEME }
+/** The Monaco theme for the window's appearance. */
+export function fileViewerMonacoTheme(appearance: 'dark' | 'light'): string {
+  return appearance === 'light' ? FILE_VIEWER_LIGHT_THEME : FILE_VIEWER_THEME
+}
+
+export { FILE_VIEWER_LIGHT_THEME, FILE_VIEWER_THEME }

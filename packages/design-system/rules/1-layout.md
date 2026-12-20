@@ -16,7 +16,7 @@ iPhone, Android, Mac, Windows and Linux get the same parts. Only width and point
 
 The device supplies its keyboard, safe areas, text size and Back gesture.
 
-Colour follows the same rule. The workspace, and every screen opened inside it, has one dark page colour at every width. Settings and the windows that stand on their own follow the device's light or dark setting.
+Colour follows the same rule. Every screen, menu and window uses the appearance the person chose, Dark, Light or System, through the design system's tokens, with one page colour at every width.
 
 - **Do:** **One set of rows and controls,** arranged for the space.
 - **Don't:** **A version per platform.** They drift apart, and every fix is made twice.

@@ -203,7 +203,7 @@ export function FoldersColumn({
 
 	return (
 		<div
-			className="folders-column tds-dark"
+			className="folders-column"
 			data-terminay-folders-column="true"
 			onKeyDownCapture={handleKeyDownCapture}
 		>

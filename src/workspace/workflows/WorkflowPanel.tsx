@@ -12,7 +12,6 @@ import type {
 	WorkflowStep,
 	WorkflowTarget,
 } from '@terminay/client-core';
-import { Dark } from '@terminay/design-system';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { PaneEdgeSeparator } from '../../components/PaneEdgeSeparator';
 import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -124,9 +123,7 @@ export function WorkflowPanel(props: WorkflowPanelProps) {
 	} as CSSProperties;
 
 	return (
-		// Dark whatever the system's setting, as the pane around it is.
-		<Dark>
-			<aside
+		<aside
 				className={`workflow-panel workflow-panel--${
 					props.mode === 'expanded' ? 'expanded' : 'collapsed'
 				} workflow-panel--notes-${props.notes ?? 'full'}`}
@@ -162,7 +159,6 @@ export function WorkflowPanel(props: WorkflowPanelProps) {
 					<WorkflowOverlay {...props} onClose={collapse} />
 				) : null}
 			</aside>
-		</Dark>
 	);
 }
 

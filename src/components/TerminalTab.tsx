@@ -26,7 +26,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import type { AgentState } from '../types/agentStatus';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { DockTabChrome } from './DockTabChrome';
@@ -710,8 +710,7 @@ export function TerminalTab(
 				/>
 			) : null}
 			{hasMacroHistory ? (
-				<Dark>
-					<Popup
+				<Popup
 						open={isMacroMenuOpen}
 						onClose={closeMacroMenu}
 						anchor={macroTriggerRef}
@@ -848,7 +847,6 @@ export function TerminalTab(
 							</div>
 						</div>
 					</Popup>
-				</Dark>
 			) : null}
 		</>
 	);

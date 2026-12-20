@@ -11,12 +11,12 @@ import {
 	Actions,
 	Banner,
 	Button,
-	Dark,
 	Page,
 	Placeholder,
 } from '@terminay/design-system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { openExternalUrl } from '../../host/nativeActions';
+import { useResolvedAppearance } from '../../shared/appearance';
 import { whatsNewStore } from './latestWhatsNew.ts';
 import {
 	parseWhatsNewMessage,
@@ -29,15 +29,11 @@ import {
 } from './whatsNewModel.ts';
 import './whatsNew.css';
 
-/**
- * Home and the workspace around it are drawn dark whatever the system prefers,
- * so the post is asked for in the same appearance. Following the system would
- * put a white page inside a dark workspace.
- */
-const WORKSPACE_APPEARANCE: WhatsNewAppearance = 'dark';
-
 export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
-	const appearance = WORKSPACE_APPEARANCE;
+	// The post is asked for in the workspace's own appearance, and asked for
+	// again when it changes, so it never sits light in a dark workspace or dark
+	// in a light one.
+	const appearance: WhatsNewAppearance = useResolvedAppearance();
 	const frameRef = useRef<HTMLIFrameElement>(null);
 	const [attempt, setAttempt] = useState(0);
 	const [status, setStatus] = useState<WhatsNewLoadStatus>('loading');
@@ -83,50 +79,48 @@ export function WhatsNewPanel({ isVisible }: Readonly<{ isVisible: boolean }>) {
 	}, []);
 
 	return (
-		<Dark>
-			<div className="whats-new" data-terminay-whats-new={status}>
-				{status === 'failed' ? (
-					<Page label="What's new">
-						<Banner
-							title="Couldn't load What's new"
-							detail="Nothing else is affected. Check your connection, then try again, or read it in your browser."
-							action={{ label: 'Retry', onPress: retry }}
-							data={{ 'data-terminay-whats-new-notice': '' }}
-						/>
-						<Actions>
-							<Button onClick={openInBrowser}>Open in browser</Button>
-						</Actions>
-					</Page>
-				) : (
-					<>
-						<iframe
-							key={`${appearance}:${attempt}`}
-							ref={frameRef}
-							className="whats-new__frame"
-							title="What's new in Terminay"
-							src={whatsNewEmbedUrl(appearance)}
-							sandbox={WHATS_NEW_SANDBOX}
-							referrerPolicy="no-referrer"
-							allow=""
-							data-terminay-whats-new-frame="true"
-							aria-busy={status === 'loading'}
-						/>
-						{/* The post draws itself; until it says it has, its place
+		<div className="whats-new" data-terminay-whats-new={status}>
+			{status === 'failed' ? (
+				<Page label="What's new">
+					<Banner
+						title="Couldn't load What's new"
+						detail="Nothing else is affected. Check your connection, then try again, or read it in your browser."
+						action={{ label: 'Retry', onPress: retry }}
+						data={{ 'data-terminay-whats-new-notice': '' }}
+					/>
+					<Actions>
+						<Button onClick={openInBrowser}>Open in browser</Button>
+					</Actions>
+				</Page>
+			) : (
+				<>
+					<iframe
+						key={`${appearance}:${attempt}`}
+						ref={frameRef}
+						className="whats-new__frame"
+						title="What's new in Terminay"
+						src={whatsNewEmbedUrl(appearance)}
+						sandbox={WHATS_NEW_SANDBOX}
+						referrerPolicy="no-referrer"
+						allow=""
+						data-terminay-whats-new-frame="true"
+						aria-busy={status === 'loading'}
+					/>
+					{/* The post draws itself; until it says it has, its place
 						    holds rows where its lines will be. */}
-						{status === 'loading' ? (
-							<div className="whats-new__loading">
-								<Page label="What's new">
-									<Placeholder
-										rows={5}
-										two
-										waitingFor="Loading What's new from terminay.com"
-									/>
-								</Page>
-							</div>
-						) : null}
-					</>
-				)}
-			</div>
-		</Dark>
+					{status === 'loading' ? (
+						<div className="whats-new__loading">
+							<Page label="What's new">
+								<Placeholder
+									rows={5}
+									two
+									waitingFor="Loading What's new from terminay.com"
+								/>
+							</Page>
+						</div>
+					) : null}
+				</>
+			)}
+		</div>
 	);
 }

@@ -28,7 +28,7 @@
 	grid-column: 1;
 	grid-row: 1;
 	overflow: hidden;
-	background: var(--terminal-panel-surface, var(--tab-bg-active, #0d1014));
+	background: var(--terminal-panel-surface, var(--tab-bg-active, var(--tds-terminal)));
 }
 
 .workspace-split-layout__folders-separator,
@@ -62,7 +62,7 @@
 	transform: translateX(-50%);
 	background: var(
 		--workspace-split-layout-separator-line,
-		rgba(255, 255, 255, 0.08)
+		rgb(var(--tds-ink) / 8%)
 	);
 	transition:
 		background 120ms ease,
@@ -73,7 +73,7 @@
 .workspace-split-layout__separator:hover::before,
 .workspace-split-layout__folders-separator:hover::before {
 	width: 4px;
-	background: var(--workspace-split-layout-separator-active-line, #ffffff);
+	background: var(--workspace-split-layout-separator-active-line, rgb(var(--tds-ink)));
 	transition-delay: 100ms;
 }
 
@@ -82,7 +82,7 @@
 .workspace-split-layout__folders-separator:active::before,
 .workspace-split-layout__folders-separator:focus-visible::before {
 	width: 4px;
-	background: var(--workspace-split-layout-separator-active-line, #ffffff);
+	background: var(--workspace-split-layout-separator-active-line, rgb(var(--tds-ink)));
 	transition-delay: 0ms;
 }
 
@@ -191,7 +191,7 @@
 	grid-column: 1;
 	grid-row: 1;
 	overflow: hidden;
-	background: var(--terminal-panel-surface, var(--tab-bg-active, #0d1014));
+	background: var(--terminal-panel-surface, var(--tab-bg-active, var(--tds-terminal)));
 }
 
 .workspace-split-layout__folders-separator {
@@ -207,7 +207,7 @@
 	margin: 0;
 	padding: 0;
 	border: 0;
-	background: rgba(0, 0, 0, 0.45);
+	background: var(--tds-scrim);
 	cursor: pointer;
 }
 
@@ -235,7 +235,7 @@
 		width: auto;
 		overflow: hidden;
 		isolation: isolate;
-		background: var(--tab-bg-active, #0d1014);
+		background: var(--tab-bg-active, var(--tds-terminal));
 	}
 
 	.workspace-split-layout[data-navigation-visible="true"]

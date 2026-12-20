@@ -1,4 +1,4 @@
-import { Banner, Button, Dark, DialogActions } from '@terminay/design-system';
+import { Banner, Button, DialogActions } from '@terminay/design-system';
 import { Sparkles } from 'lucide-react';
 import type { JSX, MouseEvent } from 'react';
 import { useMemo } from 'react';
@@ -75,8 +75,7 @@ export function AppUpdateDialog({
 			title={`What's new in ${status.latestVersion ?? 'Terminay'}${track === null ? '' : ` (${track})`}`}
 			onClose={onClose}
 		>
-			<Dark>
-				<div
+			<div
 					className="app-update-dialog tds-alone"
 					data-terminay-app-update-dialog="true"
 				>
@@ -142,7 +141,6 @@ export function AppUpdateDialog({
 						) : null}
 					</DialogActions>
 				</div>
-			</Dark>
 		</InPageWindow>,
 		document.body,
 	);

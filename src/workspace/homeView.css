@@ -98,12 +98,12 @@
 }
 
 .home-tab:hover {
-	background: rgba(255, 255, 255, 0.08);
+	background: rgb(var(--tds-ink) / 8%);
 	color: var(--tab-text-selected);
 }
 
 .workspace .dv-tab.dv-active-tab .home-tab {
-	background: rgba(255, 255, 255, 0.14);
+	background: rgb(var(--tds-ink) / 14%);
 	color: var(--tab-text-selected);
 }
 
@@ -144,7 +144,7 @@
 }
 
 .home-tab__close:hover {
-	background-color: rgba(255, 255, 255, 0.1);
+	background-color: rgb(var(--tds-ink) / 10%);
 	opacity: 1;
 }
 
@@ -214,7 +214,7 @@
 	flex: 0 0 auto;
 	height: var(--panel-tab-strip-height, 34px);
 	background: var(--project-chrome);
-	border-bottom: 1px solid rgba(0, 0, 0, 0.22);
+	border-bottom: 1px solid var(--tds-chrome-line);
 }
 
 .home-sidebar__sections {

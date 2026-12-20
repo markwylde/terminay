@@ -1,4 +1,4 @@
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import { ChevronRight } from 'lucide-react';
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
@@ -247,8 +247,7 @@ export function ContextMenu({
 
 	if (anchor) {
 		return (
-			<Dark>
-				<Popup
+			<Popup
 					open
 					anchor={anchor}
 					onClose={onClose}
@@ -265,7 +264,6 @@ export function ContextMenu({
 						{rows}
 					</div>
 				</Popup>
-			</Dark>
 		);
 	}
 
@@ -273,7 +271,7 @@ export function ContextMenu({
 		// biome-ignore lint/a11y/useAriaPropsSupportedByRole: The role is `menu` whenever aria-label is set; Biome cannot resolve the expression.
 		<div
 			ref={menuRef}
-			className="context-menu tds-dark"
+			className="context-menu"
 			role={keyboard ? 'menu' : undefined}
 			aria-label={keyboard ? label : undefined}
 			onKeyDown={keyboard ? moveFocus : undefined}

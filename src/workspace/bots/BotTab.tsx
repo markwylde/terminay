@@ -11,7 +11,6 @@ import { BotRecovery } from './BotRecovery';
 import {
 	Banner,
 	Body,
-	Dark,
 	EmptyState,
 	EntityHeader,
 	Icon,
@@ -307,18 +306,15 @@ export function BotTab({
 
 	if (server === undefined)
 		return (
-			<Dark>
-				<div className="bots-ui" data-terminay-bot-tab="unavailable">
+			<div className="bots-ui" data-terminay-bot-tab="unavailable">
 					<Page label="Bot">
 						<EmptyState text="This bot's server is not connected right now." />
 					</Page>
 				</div>
-			</Dark>
 		);
 	if (bot === undefined)
 		return (
-			<Dark>
-				<div className="bots-ui" data-terminay-bot-tab="missing">
+			<div className="bots-ui" data-terminay-bot-tab="missing">
 					<Page label="Bot">
 						{server.status === 'loading' ? (
 							<Placeholder mark two waitingFor="Loading bot" />
@@ -334,7 +330,6 @@ export function BotTab({
 						)}
 					</Page>
 				</div>
-			</Dark>
 		);
 
 	const activity = botActivity(sessions, environment);
@@ -455,8 +450,7 @@ export function BotTab({
 	return (
 		<MessageWorkflowServerContext value={server.serverId}>
 		<OpenPullRequestContext value={openPullRequest}>
-		<Dark>
-			<div
+		<div
 				className="bots-ui bots-tab"
 				data-terminay-bot-tab={bot.id}
 				data-terminay-bot-mode={mode}
@@ -646,7 +640,6 @@ export function BotTab({
 					</BotTabHeader>
 				</Page>
 			</div>
-		</Dark>
 		</OpenPullRequestContext>
 		</MessageWorkflowServerContext>
 	);

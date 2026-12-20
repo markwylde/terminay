@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
-import { Button, CardPart, Choice, Dark, DialogActions, Field, Form, Page, Section, SwitchRow } from '@terminay/design-system'
+import { Button, CardPart, Choice, DialogActions, Field, Form, Page, Section, SwitchRow } from '@terminay/design-system'
 import type { EditWindowState, ProjectEditWindowResult, TerminalEditWindowResult } from '../types/terminay'
 import '../components/editTabWindow.css'
 
@@ -97,7 +97,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
   }
   const hueLabel = state.kind === 'project' ? 'Project theme hue' : 'Tab theme hue'
 
-  return <Dark><div className="edit-window-shell tds-alone" data-shared-route-body="edit-tab" onKeyDown={saveOnEnter}>
+  return <div className="edit-window-shell tds-alone" data-shared-route-body="edit-tab" onKeyDown={saveOnEnter}>
     <Page label={heading}>
       <header className="edit-window-header"><h1>{heading}</h1></header>
       <Section title={state.kind === 'project' ? 'Project' : 'Terminal'}>
@@ -124,7 +124,7 @@ export function SharedEditTabRouteBody({ state, onCancel, onSubmit }: SharedEdit
       </Section>
       <DialogActions inset><Button off={isSaving} onClick={onCancel}>Cancel</Button><Button kind="primary" busy={isSaving} onClick={() => void save()}>Save</Button></DialogActions>
     </Page>
-  </div></Dark>
+  </div>
 }
 
 function PreviewClose({ className }: Readonly<{ className: string }>) {

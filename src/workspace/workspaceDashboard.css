@@ -623,21 +623,21 @@
 }
 
 .workspace-dashboard__pr--merged {
-	border-color: rgba(163, 113, 247, 0.45);
-	background: rgba(163, 113, 247, 0.16);
-	color: #c4a5fa;
+	border-color: color-mix(in srgb, #a371f7 45%, transparent);
+	background: color-mix(in srgb, #a371f7 16%, transparent);
+	color: color-mix(in srgb, #a371f7 60%, var(--tds-strong));
 }
 
 .workspace-dashboard__checks--passed {
-	color: #73c991;
+	color: var(--tds-success);
 }
 
 .workspace-dashboard__checks--failed {
-	color: #f14c4c;
+	color: var(--tds-failed);
 }
 
 .workspace-dashboard__checks--pending {
-	color: #cca700;
+	color: var(--tds-warning);
 }
 
 /* --- By the page's width -------------------------------------------------- */

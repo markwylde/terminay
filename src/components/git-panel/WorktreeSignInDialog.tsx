@@ -1,4 +1,4 @@
-import { Banner, Button, Dark, DialogActions, Field } from '@terminay/design-system';
+import { Banner, Button, DialogActions, Field } from '@terminay/design-system';
 import { KeyRound } from 'lucide-react';
 import { type JSX, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -58,7 +58,6 @@ export function WorktreeSignInDialog({
 			title={`${prompt.provider} detected`}
 			onClose={() => void respond('later')}
 		>
-			<Dark>
 			<div
 				className="worktree-sign-in-dialog tds-alone"
 				data-terminay-worktree-sign-in="true"
@@ -143,7 +142,6 @@ export function WorktreeSignInDialog({
 					)}
 				</DialogActions>
 			</div>
-			</Dark>
 		</InPageWindow>,
 		document.body,
 	);

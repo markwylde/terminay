@@ -25,6 +25,7 @@ import {
 	useState,
 } from 'react';
 import { openExternalUrl } from '../../host/nativeActions';
+import { useResolvedAppearance } from '../../shared/appearance';
 import {
 	APP_VIEW_SANDBOX,
 	appViewAvailable,
@@ -280,8 +281,10 @@ function BannerFrame({
 	// The proxy frame announces itself once, so the bridge that hears it must
 	// last as long as the frame: what changes under it, such as the client
 	// when the connection is replaced, is read from here (bot-banner).
-	const latest = useRef({ client, banner, onGone, onRefused });
-	latest.current = { client, banner, onGone, onRefused };
+	// The page's tokens and colour scheme follow the user's appearance.
+	const appearance = useResolvedAppearance();
+	const latest = useRef({ client, banner, onGone, onRefused, appearance });
+	latest.current = { client, banner, onGone, onRefused, appearance };
 	// The page is built once for its content revision, with the data of that
 	// moment. Later data reaches it as a notification.
 	const [html] = useState(
@@ -341,7 +344,7 @@ function BannerFrame({
 			context: () => {
 				const frame = frameRef.current;
 				return {
-					theme: 'dark',
+					theme: latest.current.appearance,
 					variables: {
 						...themeVariables(opaqueStyle(frame?.parentElement ?? document.body)),
 						...bannerTokens(frame?.parentElement ?? document.body),
@@ -401,6 +404,11 @@ function BannerFrame({
 		observer.observe(frame);
 		return () => observer.disconnect();
 	}, []);
+
+	// The appearance changed: the page hears the new tokens and colour scheme.
+	useEffect(() => {
+		bridgeRef.current?.contextChanged();
+	}, [appearance]);
 
 	// The bot changed only the data or summary: the page hears it, and is not reloaded.
 	useEffect(() => {

@@ -585,7 +585,7 @@ function SessionReconnecting({
 	if (action === undefined)
 		return (
 			<div
-				className="session-workspace__reconnecting session-workspace__reconnecting--strip tds-dark"
+				className="session-workspace__reconnecting session-workspace__reconnecting--strip"
 				aria-busy="true"
 			>
 				<LostStrip

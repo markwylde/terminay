@@ -40,6 +40,7 @@ import type { NodeRef } from '@mdxeditor/gurx';
 import { $createTextNode } from 'lexical';
 import type * as Mdast from 'mdast';
 import type { Options as FromMarkdownOptions } from 'mdast-util-from-markdown';
+import { documentationCodeMirrorExtensions } from './documentationCodeMirrorTheme';
 import { sameMarkdownDocument } from './documentationEditorChanges';
 import { collapseSoftLineBreaks } from './documentationMarkdownCompat';
 import { htmlImagePlugin } from './documentationHtmlImages';
@@ -173,6 +174,8 @@ export const createDocumentationEditorPlugins = (
 	tablePlugin(),
 	codeBlockPlugin(),
 	codeMirrorPlugin({
+		// The appearance's palette, ahead of MDXEditor's built-in light theme.
+		codeMirrorExtensions: documentationCodeMirrorExtensions,
 		codeBlockLanguages: {
 			'': 'Plain text',
 			bash: 'Shell',
@@ -197,7 +200,10 @@ export const createDocumentationEditorPlugins = (
 	// After jsxPlugin, so a raw `<img>` tag is read before MDX's JSX.
 	htmlImagePlugin(),
 	markdownShortcutPlugin(),
-	diffSourcePlugin({ viewMode: 'rich-text' }),
+	diffSourcePlugin({
+		viewMode: 'rich-text',
+		codeMirrorExtensions: documentationCodeMirrorExtensions,
+	}),
 	toolbarPlugin({
 		toolbarContents: () => (
 			<DiffSourceToggleWrapper>

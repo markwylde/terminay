@@ -100,7 +100,7 @@ test('choosing Light in Settings turns the main window, Home, terminals and Sett
 	await expectGround(settings.locator('.settings-shell'), 'light', 'Settings');
 	await expectMainWindow(mainWindow, 'light');
 
-	await mainWindow.getByRole('tab', { name: 'Home' }).first().click();
+	await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
 	await expectGround(mainWindow.locator('.home-view').first(), 'light', 'Home');
 
 	await setAppearance(mainWindow, (options) => appHarness.openSettingsWindow(options), 'dark');

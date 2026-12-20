@@ -4,6 +4,7 @@ import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { setDeviceAppearance } from './support/settings';
 
 const PHONE = { x: 40, y: 40, width: 390, height: 740 } as const;
 
@@ -441,12 +442,15 @@ async function expectLegibleIn(window: Page, scheme: 'light' | 'dark') {
 
 /** The card checked and captured in both appearances; the surfaces differ. */
 async function captureBothAppearances(window: Page, name: string) {
+	// System, so the emulated colour setting picks the appearance.
+	await setDeviceAppearance(window, 'system');
 	const dark = await expectLegibleIn(window, 'dark');
 	await capture(window, `${name}-dark`);
 	const light = await expectLegibleIn(window, 'light');
 	await capture(window, `${name}-light`);
 	expect(light.surface).not.toBe(dark.surface);
 	await window.emulateMedia({ colorScheme: null });
+	await setDeviceAppearance(window, 'dark');
 	return { dark, light };
 }
 

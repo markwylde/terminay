@@ -67,6 +67,11 @@ const TONES = 'good:--tds-done,warn:--tds-working,bad:--tds-failed,info:--tds-ac
  * bot writes wins over it. The page is painted in the banner's card colour,
  * and its body is padded to the edge the
  * banner's strip uses, so the page lines up with the chat under it.
+ *
+ * The root's values are the dark set, used until the host answers. The host
+ * then sets every token in `BOT_BANNER_TOKENS` to the user's appearance, and
+ * the colour scheme with them, on the root's own style, and sets them again
+ * whenever the appearance changes.
  */
 export const BOT_BANNER_KIT_CSS = [
 	':root{color-scheme:dark;--tds-page:#1a1c20;--tds-row:#1f2227;--tds-line:#2a2e35;--tds-text:#dce2f0;--tds-strong:#f2f5fb;--tds-second:#9aa2b0;--tds-link:#a9c8ff;--tds-accent:#78aaff;--tds-primary:#2563eb;--tds-on-primary:#fff;--tds-hover:#24282f;--tds-selected:#2b3038;--tds-field-line:#6b7482;--tds-working:#e8b931;--tds-failed:#ee6258;--tds-done:#45c874;--tds-error-text:#ff9a91;--tds-font:"Open Sans","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--tds-mono:ui-monospace,Menlo,Consolas,monospace;--tds-size-small:.75rem;--tds-size-body:.875rem;--tds-size-title:1rem;--tds-size-head:1.25rem;--tds-radius:6px;--tds-hit:32px;--tds-g:24px}',

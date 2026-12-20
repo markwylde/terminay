@@ -11,7 +11,6 @@ import {
 	DialogActions,
 	Banner,
 	Button,
-	Dark,
 	Form,
 	formatAgo,
 	Row,
@@ -47,8 +46,7 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 	};
 
 	return (
-		<Dark>
-			<div className="automations-missed-backdrop">
+		<div className="automations-missed-backdrop">
 				<div
 					className="automations-missed tds-alone"
 					role="dialog"
@@ -126,6 +124,5 @@ export function MissedRunsNotice({ automations }: MissedRunsNoticeProps) {
 					</DialogActions>
 				</div>
 			</div>
-		</Dark>
 	);
 }

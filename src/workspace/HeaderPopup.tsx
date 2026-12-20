@@ -1,4 +1,4 @@
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import { type ReactNode, type RefObject, useMemo, useRef } from 'react';
 
 /**
@@ -54,8 +54,7 @@ export function HeaderPopup({
 	// overlay layer: the panel is drawn in place so its content still reads.
 	if (typeof document === 'undefined') return <>{children}</>;
 	return (
-		<Dark>
-			<Popup
+		<Popup
 				anchor={button}
 				focus={() => body.current}
 				kind="panel"
@@ -69,6 +68,5 @@ export function HeaderPopup({
 					{children}
 				</div>
 			</Popup>
-		</Dark>
 	);
 }

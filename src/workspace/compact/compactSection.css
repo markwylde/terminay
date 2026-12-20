@@ -22,8 +22,9 @@
 	--c-danger: var(--tds-error-text);
 	--c-done: var(--status-done);
 	--c-idle: var(--status-idle);
-	/* A merged pull request's purple: not a status the design system names. */
-	--c-merged: #a58bff;
+	/* A merged pull request's purple: not a status the design system names. It
+	   leans toward the strong text, so it reads on either appearance's ground. */
+	--c-merged: color-mix(in srgb, #a371f7 80%, var(--tds-strong));
 	--tds-hit: 44px;
 	--tds-r1: 48px;
 	--tds-r2: 60px;

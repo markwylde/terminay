@@ -12,7 +12,6 @@ import {
 	Banner,
 	Button,
 	CardPart,
-	Dark,
 	EmptyState,
 	Form,
 	Icon,
@@ -429,8 +428,7 @@ export function HomeOverview({
 			: {};
 
 	return (
-		<Dark>
-			<Page
+		<Page
 				label="Home"
 				className="home-overview"
 				data={{
@@ -590,6 +588,5 @@ export function HomeOverview({
 					</Section>
 				) : null}
 			</Page>
-		</Dark>
 	);
 }

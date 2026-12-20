@@ -10,6 +10,8 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 	const directory = await mkdtemp(join(tmpdir(), 'terminay-sidebar-stack-'));
 	const bundle = join(directory, 'harness.js');
 	const css = await readFile('src/components/sidebar/sidebar.css', 'utf8');
+	// The sidebar's colours are design-system tokens; the page states the dark set, the app's default.
+	const tokens = await readFile('packages/design-system/src/styles.css', 'utf8');
 	await build({
 		stdin: {
 			// A controlled parent, as in the app: it installs committed heights.
@@ -35,7 +37,10 @@ test('sidebar panel stack previews locally, overlays following titles, and commi
 		// Waits are for the state itself, never against a budget.
 		page.setDefaultTimeout(0);
 		await page.setContent(
-			`<style>html,body,#root{margin:0;width:100%;height:100%;}${css}</style><div id="root"></div>`,
+			`<style>html,body,#root{margin:0;width:100%;height:100%;}${tokens}${css}</style><div id="root"></div>`,
+		);
+		await page.evaluate(() =>
+			document.documentElement.setAttribute('data-tds-theme', 'dark'),
 		);
 		// The stack mounts before its height is measured. Record every notice
 		// that reaches the DOM so an unmeasured stack cannot flash one.

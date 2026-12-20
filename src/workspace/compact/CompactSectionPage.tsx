@@ -19,7 +19,6 @@
 import {
 	Button,
 	Choice,
-	Dark,
 	IconButton,
 	Search,
 } from '@terminay/design-system';
@@ -198,8 +197,8 @@ export function CompactSectionPage<K extends string>({
 	const isApplied = applied !== undefined && applied.tokens.length > 0;
 
 	return (
-		<div className="cpage tds-dark" data-compact-section={section}>
-			<Dark>
+		<div className="cpage" data-compact-section={section}>
+			
 				<div className="cpage__top">
 					{isSearching ? (
 						// Escape ends the search as Cancel does, text or no text, so
@@ -397,7 +396,7 @@ export function CompactSectionPage<K extends string>({
 						{sheet.content}
 					</CompactSheet>
 				) : null}
-			</Dark>
+			
 		</div>
 	);
 }

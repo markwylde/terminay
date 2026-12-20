@@ -149,4 +149,15 @@ function App() {
 }
 
 const root = document.getElementById('root');
+/** `?theme=light` or `?theme=dark` states the appearance; without it the
+ * page follows the system, as a document that states none does. */
+function applyTheme() {
+	const [, query = ''] = location.hash.slice(1).split('?');
+	const theme = new URLSearchParams(query).get('theme');
+	if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-tds-theme', theme);
+	else document.documentElement.removeAttribute('data-tds-theme');
+}
+applyTheme();
+window.addEventListener('hashchange', applyTheme);
+
 if (root) createRoot(root).render(<App />);

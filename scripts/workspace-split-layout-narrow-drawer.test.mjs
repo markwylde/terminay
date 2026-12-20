@@ -8,6 +8,8 @@ import { chromium } from 'playwright';
 
 const css = await readFile('src/shared/WorkspaceSplitLayout.css', 'utf8');
 const sidebarCss = await readFile('src/components/sidebar/sidebar.css', 'utf8');
+// The layout's colours are design-system tokens; each page states the dark set.
+const tokenCss = await readFile('packages/design-system/src/styles.css', 'utf8');
 const splitSource = await readFile(
 	'src/shared/WorkspaceSplitLayout.tsx',
 	'utf8',
@@ -235,11 +237,13 @@ test('narrow navigation overlays the full workspace height instead of a 24rem ca
 		await page.setContent(`
 			<style>
 				:root { --terminal-panel-surface: tabThemeHue:10; }
+				${tokenCss}
 				${documentStyles}
 				${css}
 			</style>
 			${layoutMarkup()}
 		`);
+		await page.evaluate(() => document.documentElement.setAttribute('data-tds-theme', 'dark'));
 		const geometry = await measureGeometry(page);
 		assert.equal(geometry.layoutHeight, phoneViewport.height);
 		assert.equal(geometry.navigationWidth, phoneViewport.width);

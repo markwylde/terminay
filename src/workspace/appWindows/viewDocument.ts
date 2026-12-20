@@ -154,7 +154,8 @@ export function viewAllowAttribute(
 
 /**
  * Runs inside an agent-authored view. It performs the MCP Apps handshake,
- * reports the content's size, applies the host theme, and offers
+ * reports the content's size, applies the host theme (its variables and its
+ * light or dark colour scheme), and offers
  * `window.terminay` so a button can reply with one call.
  */
 export const AGENT_VIEW_BOOTSTRAP = `(() => {
@@ -172,6 +173,8 @@ export const AGENT_VIEW_BOOTSTRAP = `(() => {
 			if (/^--[a-z0-9-]+$/.test(name) && typeof variables[name] === 'string')
 				document.documentElement.style.setProperty(name, variables[name]);
 		}
+		const theme = context && context.theme;
+		if (theme === 'dark' || theme === 'light') document.documentElement.style.colorScheme = theme;
 		const dimensions = context && context.containerDimensions;
 		if (dimensions) document.documentElement.classList.toggle('terminay-fill', 'height' in dimensions);
 	};
@@ -277,7 +280,8 @@ export const BANNER_ACTION_FIELD = 'terminayBannerAction';
 
 /**
  * Runs inside a bot's banner (ADR-0180). It performs the handshake, applies
- * the host theme, and offers a frozen `window.terminay`: the bot's `data`, an
+ * the host theme (the kit's tokens and the colour scheme they are for), and
+ * offers a frozen `window.terminay`: the bot's `data`, an
  * `onData` listener for data the bot sends later, `act` to call an action the
  * bot declared, and `openLink`. It cannot send a message of its own words.
  *
@@ -302,6 +306,8 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 			if (/^--[a-z0-9-]+$/.test(name) && typeof variables[name] === 'string')
 				document.documentElement.style.setProperty(name, variables[name]);
 		}
+		const theme = context && context.theme;
+		if (theme === 'dark' || theme === 'light') document.documentElement.style.colorScheme = theme;
 	};
 	const frozen = (value) => {
 		if (value && typeof value === 'object') { for (const key of Object.keys(value)) frozen(value[key]); Object.freeze(value); }

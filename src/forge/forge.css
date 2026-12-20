@@ -5,8 +5,9 @@
 .forge-tab,
 .forge-git-tab,
 .forge-detail-page {
-	/* A merged pull request has no status word of its own. */
-	--forge-merged: #a371f7;
+	/* A merged pull request has no status word of its own. Its purple leans
+	   toward the strong text, so it reads on either appearance's ground. */
+	--forge-merged: color-mix(in srgb, #a371f7 80%, var(--tds-strong));
 }
 
 .forge-home {

@@ -1,11 +1,11 @@
 .shared-panel-contract {
 	box-sizing: border-box;
 	min-width: 0;
-	border: 1px solid #253342;
+	border: 1px solid var(--tds-line);
 	border-radius: 12px;
-	background: #101924;
+	background: var(--tds-row);
 	padding: 16px;
-	color: #e8eef8;
+	color: var(--tds-strong);
 }
 
 .shared-panel-contract h2 {
@@ -15,7 +15,7 @@
 
 .shared-panel-contract p {
 	margin: 8px 0 0;
-	color: #a9b8ca;
+	color: var(--tds-second);
 }
 
 .shared-panel-contract__detail,
@@ -38,10 +38,10 @@
 
 .shared-panel-contract__action {
 	box-sizing: border-box;
-	border: 1px solid #2f5c70;
+	border: 1px solid var(--tds-overlay-edge);
 	border-radius: 8px;
-	background: #132436;
-	color: #e8eef8;
+	background: var(--tds-selected);
+	color: var(--tds-strong);
 	padding: 8px 12px;
 }
 

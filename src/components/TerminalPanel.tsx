@@ -3903,7 +3903,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				</div>
 			) : null}
 			{isSearchOpen ? (
-				<search className="terminal-search tds-dark" aria-label="Search terminal output">
+				<search className="terminal-search" aria-label="Search terminal output">
 					<input
 						ref={searchInputRef}
 						type="search"
@@ -3960,7 +3960,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			{terminalPresentation?.role === 'read_only' &&
 			!presentationUnavailable ? (
 				<div
-					className="terminal-presentation-control tds-dark"
+					className="terminal-presentation-control"
 					role="status"
 					aria-live="polite"
 				>
@@ -4053,7 +4053,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			)}
 			{touchSelectionCopy ? (
 				<Button
-					className="terminal-touch-selection-copy tds-dark"
+					className="terminal-touch-selection-copy"
 					style={{
 						left: `${touchSelectionCopy.x}px`,
 						top: `${touchSelectionCopy.y}px`,
@@ -4071,7 +4071,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			fileDropProgress ||
 			terminalPasteProgress ||
 			(serverTerminalError && !connectionReconnecting) ? (
-				<div className="terminal-panel-bottom-overlays tds-dark">
+				<div className="terminal-panel-bottom-overlays">
 					{fileDropProgress ? (
 						<div className="terminal-paste-progress">
 							<span
@@ -4163,7 +4163,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			) : null}
 			{isClipboardFallbackOpen ? (
 				<div
-					className="terminal-clipboard-fallback tds-dark"
+					className="terminal-clipboard-fallback"
 					role="dialog"
 					aria-modal="true"
 					aria-label="Paste into terminal"

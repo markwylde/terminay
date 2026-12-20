@@ -7,7 +7,7 @@ test('unsupported constructs stay editable through source mode and onError', asy
 		new URL('./documentationEditorPlugins.tsx', import.meta.url),
 		'utf8',
 	);
-	assert.match(plugins, /diffSourcePlugin\(\{ viewMode: 'rich-text' \}\)/);
+	assert.match(plugins, /diffSourcePlugin\(\{\s*viewMode: 'rich-text',/u);
 	assert.match(plugins, /DiffSourceToggleWrapper/);
 	const editor = await readFile(new URL('./DocumentationEditor.tsx', import.meta.url), 'utf8');
 	assert.match(editor, /trim=\{false\}/);

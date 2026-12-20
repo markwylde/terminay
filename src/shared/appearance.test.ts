@@ -4,6 +4,7 @@ import {
 	APPEARANCE_ATTRIBUTE,
 	followAppearance,
 	getResolvedAppearance,
+	popoutAppearance,
 	resetAppearanceForTests,
 	resolveAppearance,
 	subscribeAppearance,
@@ -88,4 +89,27 @@ test('a popped-out document follows the window it came from', () => {
 	stop();
 	syncAppearance('dark');
 	assert.equal(popout.get(APPEARANCE_ATTRIBUTE), 'light');
+});
+
+// @covers appearance: Every screen follows the appearance
+test('a popped-out window follows the appearance until it closes', () => {
+	const window = fakeWindow(false);
+	resetAppearanceForTests(window.environment);
+	syncAppearance('dark');
+	const attributes = new Map<string, string>();
+	const popout = {
+		id: 'popout-1',
+		window: {
+			document: {
+				documentElement: { setAttribute: (name: string, value: string) => attributes.set(name, value) },
+			},
+		} as unknown as Window,
+	};
+	popoutAppearance.onDidOpen(popout);
+	assert.equal(attributes.get(APPEARANCE_ATTRIBUTE), 'dark');
+	syncAppearance('light');
+	assert.equal(attributes.get(APPEARANCE_ATTRIBUTE), 'light');
+	popoutAppearance.onWillClose(popout);
+	syncAppearance('dark');
+	assert.equal(attributes.get(APPEARANCE_ATTRIBUTE), 'light');
 });
