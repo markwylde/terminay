@@ -55,12 +55,22 @@ async function backToOverview(page: Page): Promise<void> {
 	await expect(overview(page)).toBeVisible();
 }
 
-/** Size the window's contents, and wait for the page to have that width. */
+/** How many columns the overview's grid is drawn in. */
+async function columnCount(page: Page): Promise<number> {
+	return overview(page)
+		.locator('.home-overview__grid')
+		.evaluate(
+			(grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+		);
+}
+
+/** Size the window's contents, and wait for the overview to have that many columns. */
 async function resizeWindow(
 	electronApp: ElectronApplication,
 	page: Page,
 	width: number,
 	height: number,
+	columns: number,
 ): Promise<void> {
 	const nativeWindow = await electronApp.browserWindow(page);
 	await nativeWindow.evaluate(
@@ -71,13 +81,7 @@ async function resizeWindow(
 		{ width, height },
 	);
 	await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
-	// Two frames: one for the resize to be observed, one for what it changed.
-	await page.evaluate(
-		() =>
-			new Promise<void>((resolve) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-			),
-	);
+	await expect.poll(() => columnCount(page)).toBe(columns);
 }
 
 /**
@@ -206,7 +210,7 @@ test.describe('Home overview', () => {
 			});
 		};
 
-		await resizeWindow(electronApp, mainWindow, 1280, 873);
+		await resizeWindow(electronApp, mainWindow, 1280, 873, 3);
 		await capture('home-overview-1280');
 		expect.soft(await emptyCells(mainWindow), 'empty cells at 1280px').toEqual([]);
 		expect
@@ -216,7 +220,7 @@ test.describe('Home overview', () => {
 			]);
 
 		// Four columns: Quick actions stays two wide, beside Needs you.
-		await resizeWindow(electronApp, mainWindow, 1440, 873);
+		await resizeWindow(electronApp, mainWindow, 1440, 873, 4);
 		expect.soft(await emptyCells(mainWindow), 'empty cells at 1440px').toEqual([]);
 		const shared = await quickActionLines(mainWindow);
 		expect.soft(shared.length, 'quick action lines at 1440px').toBe(2);
@@ -224,7 +228,7 @@ test.describe('Home overview', () => {
 			.soft(shared.at(-1)?.length, 'buttons on the last line at 1440px')
 			.toBeGreaterThan(1);
 
-		await resizeWindow(electronApp, mainWindow, 390, 780);
+		await resizeWindow(electronApp, mainWindow, 390, 780, 1);
 		await capture('home-overview-390');
 		expect.soft(await emptyCells(mainWindow), 'empty cells at 390px').toEqual([]);
 		const narrow = await quickActionLines(mainWindow);
@@ -245,6 +249,7 @@ test.describe('Home overview', () => {
 
 	// @covers workspace-dashboard: Customising the Home overview
 	test('edit mode hides, adds back, reorders, resizes, and resets, and the layout survives a reload', async ({
+		electronApp,
 		mainWindow,
 	}, testInfo) => {
 		await openOverview(mainWindow);
@@ -307,7 +312,16 @@ test.describe('Home overview', () => {
 			)
 			.toBeGreaterThanOrEqual(2);
 		// Widgets grow to fill their rows while editing too, at the size chosen.
+		await resizeWindow(electronApp, mainWindow, 1280, 873, 3);
 		expect(await emptyCells(mainWindow)).toEqual([]);
+		const grown = await widget(mainWindow, 'quick-actions').evaluate((node) => {
+			const column = getComputedStyle(node.parentElement as Element);
+			return (
+				node.getBoundingClientRect().width /
+				Number.parseFloat(column.gridTemplateColumns)
+			);
+		});
+		expect(grown).toBeGreaterThanOrEqual(3);
 		await expect(
 			tools(mainWindow, 'quick-actions').locator(
 				'[data-terminay-home-widget-resize="wide"]',

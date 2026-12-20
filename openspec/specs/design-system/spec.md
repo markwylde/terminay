@@ -773,7 +773,7 @@ The note under a shared field or choice SHALL be able to hold one action beside 
 
 ### Requirement: A tile grid has no holes
 
-The shared tile grid SHALL place small tiles (one cell), wide tiles (two columns) and tall tiles (two rows) in the order given, left to right and top to bottom, in as many equal columns of at least 260px as its own width holds. Every cell of every row, the last included, SHALL be covered by exactly one tile: a tile SHALL grow into cells that no later tile takes, and no later tile SHALL be placed before an earlier one. With one column a wide tile SHALL take that column and a tall tile SHALL keep its two rows.
+The shared tile grid SHALL place small tiles (one cell), wide tiles (two columns) and tall tiles (two rows) in the order given, left to right and top to bottom, in as many equal columns of at least 260px as its own width holds. Every cell of every row, the last included, SHALL be covered by exactly one tile: a tile SHALL grow into cells that no later tile takes, and no later tile SHALL be placed before an earlier one. With one column a wide tile SHALL take that column and a tall tile SHALL keep its two rows. The number of columns SHALL settle when a scrollbar comes or goes with a column.
 
 #### Scenario: Two wide tiles in three columns
 

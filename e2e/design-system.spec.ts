@@ -1603,4 +1603,11 @@ test("a tile's actions stand on one line, then on lines that share them", async 
 	}, needed - 20);
 	await expect.poll(async () => (await actionLines(page)).length).toBe(2);
 	expect((await actionLines(page)).at(-1)).toBeGreaterThan(1);
+	expect(
+		await actions.evaluate((row) => {
+			const boxes = [...row.children].map((button) => button.getBoundingClientRect());
+			const below = boxes.find((box) => box.top > boxes[0].top) as DOMRect;
+			return { start: Math.round(below.left - boxes[0].left), gap: Math.round(below.top - boxes[0].bottom) };
+		}),
+	).toEqual({ start: 0, gap: 8 });
 });

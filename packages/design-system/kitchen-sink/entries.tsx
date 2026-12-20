@@ -1432,15 +1432,14 @@ const TILES: { name: string; size: TileSize }[] = [
 
 function TilesDemo() {
 	return (
-		<Page>
-			<PageHeader title="Home" />
+		<Page header={<PageHeader title="Home" />}>
 			<TileGrid sizes={TILES.map((tile) => tile.size)}>
 				{(styles) =>
 					TILES.map((tile, index) => (
 						<section
 							key={tile.name}
 							data-tile={tile.size}
-							style={{ ...styles[index], minWidth: 0, padding: '12px 16px', border: '1px solid var(--tds-line)', background: 'var(--tds-row)' }}
+							style={{ ...styles[index], minWidth: 0, padding: '12px 16px', background: 'var(--tds-row)' }}
 						>
 							<p>{tile.name}</p>
 							{index === 0 ? (

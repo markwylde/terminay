@@ -5,6 +5,8 @@ export type TileSize = 'small' | 'wide' | 'tall';
 
 /** The narrowest a column of tiles may be. */
 const COLUMN = 260;
+/** As wide as any scrollbar that takes room from the page. */
+const SCROLLBAR = 20;
 
 /** Where a tile is drawn: its first cell, counted from 0, and how many it covers. */
 export type TilePlace = { row: number; column: number; rows: number; columns: number };
@@ -14,7 +16,8 @@ export type TilePlace = { row: number; column: number; rows: number; columns: nu
  * every cell of every row is covered by exactly one of them. A size is the
  * least a tile takes: it grows into cells the next tile could not use.
  */
-export function placeTiles(sizes: readonly TileSize[], columns: number): TilePlace[] {
+export function placeTiles(sizes: readonly TileSize[], count: number): TilePlace[] {
+	const columns = Math.max(1, Math.floor(count) || 1);
 	const places: TilePlace[] = [];
 	/** The tile in each cell, by row. */
 	const cells: (TilePlace | undefined)[][] = [];
@@ -85,12 +88,22 @@ export function placeTiles(sizes: readonly TileSize[], columns: number): TilePla
 	return places;
 }
 
-/** How many columns the grid's content box holds. */
-function columnsIn(grid: HTMLElement): number {
+/**
+ * How many columns `width` holds, when `shown` are drawn now. Fewer columns can
+ * make the page short enough to lose its scrollbar, whose room would then bring
+ * the column back, and so on for ever. So one is added only with room to spare.
+ */
+export function countColumns(width: number, gap: number, shown?: number): number {
+	const fit = (room: number) => Math.max(1, Math.floor((room + gap) / (COLUMN + gap)) || 1);
+	const count = fit(width);
+	return shown !== undefined && count > shown ? Math.max(shown, fit(width - SCROLLBAR)) : count;
+}
+
+function columnsIn(grid: HTMLElement, shown?: number): number {
 	const style = getComputedStyle(grid);
-	const inset = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight);
-	const gap = Number.parseFloat(style.columnGap) || 0;
-	return Math.max(1, Math.floor((grid.clientWidth - inset + gap) / (COLUMN + gap)));
+	const pixels = (length: string) => Number.parseFloat(length) || 0;
+	const width = grid.clientWidth - pixels(style.paddingLeft) - pixels(style.paddingRight);
+	return countColumns(width, pixels(style.columnGap), shown);
 }
 
 export type TileGridProps = {
@@ -112,9 +125,12 @@ export function TileGrid({ sizes, children, className }: TileGridProps) {
 		observer.current?.disconnect();
 		observer.current = null;
 		if (!element) return;
+		let shown: number | undefined;
 		const measure = () => {
 			// A page behind another has no width. It keeps the columns it had.
-			if (element.clientWidth > 0) setColumns(columnsIn(element));
+			if (element.clientWidth === 0) return;
+			shown = columnsIn(element, shown);
+			setColumns(shown);
 		};
 		measure();
 		observer.current = new ResizeObserver(measure);
