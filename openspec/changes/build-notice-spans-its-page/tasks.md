@@ -19,5 +19,5 @@
 
 - [x] 4.1 Sync the delta specs into `openspec/specs/` and tag each added requirement's tests — verified by `node scripts/spec-coverage.mjs`
 - [x] 4.2 Lint, typecheck, design-system tests, `npm run check:ui` and `openspec validate --all` pass — verified by their exit codes
-- [ ] 4.3 Before and after screenshots of a bot's page and the Bots page at 1280 and 390px are on the pull request — verified by reading the rendered description back
+- [x] 4.3 Before and after screenshots of a bot's page and the Bots page at 1280 and 390px are on the pull request — verified by reading the rendered description back
 - [ ] 4.4 Every Gitea commit status on the pull request's head is `success` or `skipped` — verified by reading the statuses back
