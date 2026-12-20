@@ -17,4 +17,4 @@
 
 - [x] 4.1 Sync the deltas into the main specs and remove "Home overview grid order" from `openspec/coverage-gaps.json`. Verified by `openspec validate --all` and `node scripts/spec-coverage.mjs`.
 - [x] 4.2 Build the design system, then run lint, `npm run check:ui`, the typecheck, the design system's tests and the Home model tests. Verified by each exiting 0.
-- [ ] 4.3 Open the pull request with the before and after output and the screenshots inline, and read back every CI status on its head commit. Verified by every status being `success` or `skipped`.
+- [x] 4.3 Open the pull request with the before and after output and the screenshots inline, and read back every CI status on its head commit. Verified by every status being `success` or `skipped`.
