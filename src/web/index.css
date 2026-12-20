@@ -94,6 +94,7 @@ code { border-radius: 6px; background: var(--tds-terminal); color: var(--tds-tex
   display: block;
   width: 72px;
   height: 72px;
+  color: var(--tds-strong);
 }
 
 .browser-host-shell__connection-brand {

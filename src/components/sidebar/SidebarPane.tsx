@@ -58,7 +58,6 @@ export function SidebarPane(props: SidebarPaneProps): JSX.Element {
 
 	const rootClassName = [
 		'sidebar-pane',
-		// The workspace has no light theme: its panes stay dark.
 		collapsed ? 'sidebar-pane--collapsed' : '',
 		reorder?.dragging ? 'sidebar-pane--dragging' : '',
 		reorder?.dropPosition ? `sidebar-pane--drop-${reorder.dropPosition}` : '',

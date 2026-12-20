@@ -17,10 +17,11 @@ import { Banner, Button } from '@terminay/design-system';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
 import type { WorkspaceConnectionContext } from '../../shared/connections/connectionRegistry';
-import { buildTerminalOptions } from '../../terminalSettings';
+import { useResolvedAppearance } from '../../shared/appearance';
+import { buildTerminalOptions, themeForAppearance } from '../../terminalSettings';
 import type { AutomationSpaceTerminal } from './automationsModel';
 
 export type ExitedAutomationTerminalViewProps = Readonly<{
@@ -59,8 +60,15 @@ export function ExitedAutomationTerminalView({
 	const { settings } = useOptionalTerminalSettings();
 	// The xterm is created once per terminal; later setting changes do not
 	// replay the output again.
-	const settingsRef = useRef(settings);
-	settingsRef.current = settings;
+	const appearance = useResolvedAppearance();
+	const themed = useMemo(() => themeForAppearance(settings, appearance), [settings, appearance]);
+	const settingsRef = useRef(themed);
+	settingsRef.current = themed;
+	const xtermRef = useRef<Terminal | undefined>(undefined);
+	// Only the palette follows the appearance live; nothing is replayed.
+	useEffect(() => {
+		if (xtermRef.current) xtermRef.current.options.theme = buildTerminalOptions(themed).theme;
+	}, [themed]);
 	const { client, clientId } = context;
 	const { sessionId } = terminal;
 
@@ -76,6 +84,7 @@ export function ExitedAutomationTerminalView({
 			cursorInactiveStyle: 'none',
 			disableStdin: true,
 		});
+		xtermRef.current = xterm;
 		const fit = new FitAddon();
 		xterm.loadAddon(fit);
 		xterm.open(host);
@@ -120,6 +129,7 @@ export function ExitedAutomationTerminalView({
 			observer?.disconnect();
 			if (attachment !== undefined)
 				void attachment.detach().catch(() => undefined);
+			xtermRef.current = undefined;
 			xterm.dispose();
 		};
 	}, [client, clientId, projectId, serverId, sessionId]);

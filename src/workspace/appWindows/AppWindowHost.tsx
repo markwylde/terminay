@@ -525,14 +525,23 @@ function AppWindowCard(props: CardProps): ReactElement {
 	}, [wantView, showView]);
 	// The host sits outside the pane, so the window borrows the pane's colours
 	// explicitly: it should look like part of the terminal it belongs to.
-	const colours = useMemo(() => {
+	// Read after the commit, so an appearance change has already reached the
+	// pane's own inline colours when they are read.
+	const [colours, setColours] = useState<Record<string, string>>({});
+	useLayoutEffect(() => {
 		const style = getComputedStyle(pane.element);
 		const { background, text } = paneColours(style);
-		return {
+		const next = {
 			color: text,
 			'--app-window-surface': `color-mix(in srgb, ${text} 7%, ${background})`,
 			'--app-window-border': `color-mix(in srgb, ${text} 24%, ${background})`,
 		};
+		setColours((current) =>
+			current.color === next.color &&
+			current['--app-window-surface'] === next['--app-window-surface']
+				? current
+				: next,
+		);
 	}, [pane.element, frame.visible, appearance]);
 
 	const restore = (): void => void client.setState(appWindow.id, 'open').catch(() => {});

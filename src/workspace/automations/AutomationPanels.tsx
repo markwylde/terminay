@@ -249,8 +249,8 @@ function RunStatus({ run }: Readonly<{ run: AutomationRunEntry }>) {
 }
 
 /**
- * The page every automation tab draws: the shared page and header, held dark
- * like the workspace around it. `onBack` is given only where no tab strip is:
+ * The page every automation tab draws: the shared page and header, in the
+ * workspace's appearance. `onBack` is given only where no tab strip is:
  * it closes the tab, which returns to the tab it was opened from.
  */
 function AutomationPage({

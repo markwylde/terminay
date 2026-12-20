@@ -26,6 +26,11 @@ export function aboutWindowBackground(dark: boolean): string {
 	return dark ? '#0d1117' : '#f5f6f8';
 }
 
+/** A window's ground behind its page: the design system's app ground. */
+export function windowBackground(dark: boolean): string {
+	return dark ? '#0d1014' : '#eceef2';
+}
+
 /** Point native chrome at the appearance. Returns whether it changed. */
 export function applyNativeAppearance(
 	theme: NativeThemeLike,

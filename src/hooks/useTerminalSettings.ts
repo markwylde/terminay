@@ -193,9 +193,8 @@ export function createServerTerminalSettingsClient(
 						try {
 							observeServerState(await client.get<JsonValue>());
 						} catch {
-							// The server is out of reach: the device's own values
-							// still change, over the defaults.
-							listener(deviceEffectiveSettings() as unknown as JsonValue);
+							// The server is out of reach. The appearance has already
+							// applied; nothing else is reported as loaded settings.
 							return;
 						}
 					}
@@ -212,7 +211,11 @@ export function createServerTerminalSettingsClient(
 			};
 			if (typeof window !== 'undefined' && !hasNativeSettingsHost())
 				window.addEventListener('storage', onStorage);
+			// A write in this document fires no storage event here, so it is
+			// handed to this document's listeners directly.
+			sameDocumentDeviceListeners.add(emitDeviceSettings);
 			return () => {
+				sameDocumentDeviceListeners.delete(emitDeviceSettings);
 				stopServer();
 				stopDevice();
 				if (typeof window !== 'undefined' && !hasNativeSettingsHost())
@@ -223,6 +226,9 @@ export function createServerTerminalSettingsClient(
 }
 
 const CONNECTION_HOST_SETTINGS_KEY = 'terminay.connection-host-settings.v1';
+
+/** Device-settings listeners in this document, told of this document's own writes. */
+const sameDocumentDeviceListeners = new Set<(settings: JsonValue) => void>();
 
 function selectConnectionHostSettings(value: JsonValue): JsonValue {
 	if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -263,6 +269,7 @@ function writeConnectionHostSettings(settings: JsonValue): void {
 	} catch {
 		// An unavailable host store must not prevent selected-server settings writes.
 	}
+	for (const listener of sameDocumentDeviceListeners) listener(settings);
 }
 
 function hasNativeSettingsHost(): boolean {
@@ -414,7 +421,7 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 	// Every window that reads settings applies the device's appearance once
 	// they have arrived; until then the window keeps what it started with.
 	const appearance = settings.appearance;
-	const loaded = !isLoading && error === null;
+	const loaded = settingsClient !== undefined && !isLoading && error === null;
 	useEffect(() => {
 		if (loaded) syncAppearance(appearance);
 	}, [appearance, loaded]);

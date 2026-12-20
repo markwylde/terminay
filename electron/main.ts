@@ -68,6 +68,7 @@ import {
 import {
 	aboutWindowBackground,
 	applyNativeAppearance,
+	windowBackground,
 	titleBarOverlayColors,
 } from './nativeAppearance';
 import {
@@ -3109,9 +3110,14 @@ function writeTerminalSettings(settings: TerminalSettings): TerminalSettings {
 function followDeviceAppearance(): void {
 	applyNativeAppearance(nativeTheme, readTerminalSettings().appearance);
 	nativeTheme.on('updated', () => {
-		const colors = titleBarOverlayColors(nativeTheme.shouldUseDarkColors);
+		const dark = nativeTheme.shouldUseDarkColors;
+		const colors = titleBarOverlayColors(dark);
 		for (const window of BrowserWindow.getAllWindows()) {
-			if (window.isDestroyed() || process.platform !== 'win32') continue;
+			if (window.isDestroyed()) continue;
+			window.setBackgroundColor(
+				window === aboutWindow ? aboutWindowBackground(dark) : windowBackground(dark),
+			);
+			if (process.platform !== 'win32') continue;
 			try {
 				window.setTitleBarOverlay(colors);
 			} catch {
@@ -4209,7 +4215,9 @@ function createWindow(options?: {
 				);
 
 	const window = new BrowserWindow({
-		backgroundColor: '#0d1117',
+		// A project window opens on its dark loading page (appearance spec:
+		// loading stays dark); an auxiliary window opens on the appearance's ground.
+		backgroundColor: isAuxiliary ? windowBackground(nativeTheme.shouldUseDarkColors) : '#0d1117',
 		icon: windowIconPath,
 		...(auxiliaryBounds ?? {
 			width: isAuxiliary ? AUXILIARY_WINDOW_PREFERRED_SIZE.width : 1400,
@@ -4266,6 +4274,12 @@ function createWindow(options?: {
 	securePrimaryWindow(window);
 	if (isAuxiliary) auxiliaryWindows.add(window);
 	else appWindows.add(window);
+	// Once a page is up, the ground behind it (seen while resizing) is the
+	// appearance's, as the page above it is.
+	window.webContents.on('did-finish-load', () => {
+		if (!window.isDestroyed())
+			window.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors));
+	});
 	applyWindowMenu(window, {
 		isProjectHost: !isAuxiliary,
 		menu: Menu.getApplicationMenu(),

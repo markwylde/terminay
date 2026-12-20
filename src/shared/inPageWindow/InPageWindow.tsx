@@ -442,10 +442,7 @@ export function InPageWindow({
 	return (
 		<div
 			ref={layerRef}
-			// The workspace under a dialog has no light theme, so a dialog and what
-			// it holds stay dark. A management window's content follows the theme;
-			// only its title bar is the workspace's.
-			className={modal ? 'in-page-window-layer' : 'in-page-window-layer'}
+			className="in-page-window-layer"
 			data-gesturing={gesturing || undefined}
 			data-in-page-window-depth={depth}
 			data-in-page-window-layer={modal ? 'dialog' : page ? 'page' : 'window'}

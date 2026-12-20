@@ -16,13 +16,15 @@ function read() {
 		width: Number(options.get('w')) || 390,
 		touch: options.get('touch') === '1',
 		rulers: options.get('rulers') !== '0',
+		theme: (['light', 'dark'] as const).find((each) => each === options.get('theme')) ?? 'system',
 	};
 }
 
 type State = ReturnType<typeof read>;
 
-function write({ id, width, touch, rulers }: State) {
-	location.hash = `/${id}?w=${width}&touch=${touch ? 1 : 0}&rulers=${rulers ? 1 : 0}`;
+function write({ id, width, touch, rulers, theme }: State) {
+	const stated = theme === 'system' ? '' : `&theme=${theme}`;
+	location.hash = `/${id}?w=${width}&touch=${touch ? 1 : 0}&rulers=${rulers ? 1 : 0}${stated}`;
 }
 
 function App() {
@@ -85,6 +87,17 @@ function App() {
 								value={state.width}
 								onChange={(event) => change({ width: Number(event.target.value) })}
 							/>
+							{(['system', 'light', 'dark'] as const).map((theme) => (
+								<button
+									type="button"
+									className="tds-filter"
+									key={theme}
+									aria-pressed={theme === state.theme}
+									onClick={() => change({ theme })}
+								>
+									{theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark'}
+								</button>
+							))}
 							{WIDTHS.map((width) => (
 								<button
 									type="button"
@@ -149,13 +162,12 @@ function App() {
 }
 
 const root = document.getElementById('root');
-/** `?theme=light` or `?theme=dark` states the appearance; without it the
- * page follows the system, as a document that states none does. */
+/** The bar's System, Light and Dark (`?theme=`) state the appearance; System
+ * follows the system, as a document that states none does. */
 function applyTheme() {
-	const [, query = ''] = location.hash.slice(1).split('?');
-	const theme = new URLSearchParams(query).get('theme');
-	if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-tds-theme', theme);
-	else document.documentElement.removeAttribute('data-tds-theme');
+	const { theme } = read();
+	if (theme === 'system') document.documentElement.removeAttribute('data-tds-theme');
+	else document.documentElement.setAttribute('data-tds-theme', theme);
 }
 applyTheme();
 window.addEventListener('hashchange', applyTheme);

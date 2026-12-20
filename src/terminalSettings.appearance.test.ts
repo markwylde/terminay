@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	getTerminalThemeColorFallback,
 	defaultTerminalSettings,
 	normalizeTerminalSettings,
 	resolveTerminalTheme,
@@ -73,4 +74,11 @@ test('the light palette is edited on its own and survives a round trip', () => {
 	assert.ok(fields.includes('theme.foreground'));
 	assert.ok(fields.includes('lightTheme.foreground'));
 	assert.ok(fields.includes('lightTheme.brightWhite'));
+});
+
+// @covers appearance: Terminals have a light palette
+test('a custom colour for the light palette starts from a light colour', () => {
+	assert.equal(getTerminalThemeColorFallback('background', 'lightTheme'), '#fbfbfc');
+	assert.equal(getTerminalThemeColorFallback('cursor', 'lightTheme'), '#0969da');
+	assert.equal(getTerminalThemeColorFallback('background'), '#000000');
 });

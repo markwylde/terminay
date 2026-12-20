@@ -53,6 +53,13 @@ const TAB_THEME_HUE_COLOR_FALLBACKS: Partial<Record<TerminalThemeKey, string>> =
 		selectionBackground: '#ffff00',
 	};
 
+/** The light palette's colours for a tab-hue value with no tab colour. */
+const LIGHT_TAB_THEME_HUE_COLOR_FALLBACKS: Partial<Record<TerminalThemeKey, string>> = {
+	background: '#fbfbfc',
+	cursor: '#0969da',
+	selectionBackground: '#0969da',
+};
+
 /** The top-level settings the selected server stores. Every other top-level
  * setting belongs to the connection host (the device). */
 export const SERVER_OWNED_TERMINAL_SETTING_KEYS: ReadonlySet<keyof TerminalSettings> = new Set<keyof TerminalSettings>([
@@ -594,7 +601,8 @@ export const defaultTerminalSettings: TerminalSettings = {
 		brightMagenta: '#e4acff',
 		brightCyan: '#87f2ec',
 		brightWhite: '#f5f7fb',
-	},	lightTheme: {
+	},
+	lightTheme: {
 		foreground: '#1f2328',
 		background: buildTabThemeHueValue(96),
 		cursor: buildTabThemeHueValue(40),
@@ -2780,7 +2788,9 @@ export function getTerminalThemeColorFallback(
 	const themeKey = key as TerminalThemeKey;
 	const defaultValue = defaultTerminalSettings[palette][themeKey];
 	return isTabThemeHueValue(defaultValue)
-		? (TAB_THEME_HUE_COLOR_FALLBACKS[themeKey] ?? '#000000')
+		? ((palette === 'lightTheme' ? LIGHT_TAB_THEME_HUE_COLOR_FALLBACKS : TAB_THEME_HUE_COLOR_FALLBACKS)[
+				themeKey
+			] ?? '#000000')
 		: defaultValue;
 }
 

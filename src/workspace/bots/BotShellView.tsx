@@ -13,7 +13,8 @@ import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
-import { buildTerminalOptions } from '../../terminalSettings';
+import { useResolvedAppearance } from '../../shared/appearance';
+import { buildTerminalOptions, themeForAppearance } from '../../terminalSettings';
 import { refusalText, type ServerBots } from './useServerBots';
 
 type ShellState = 'connecting' | 'open' | 'ended' | 'failed';
@@ -41,8 +42,15 @@ export function BotShellView({
 	const [error, setError] = useState<string>();
 	const [attempt, setAttempt] = useState(0);
 	const { settings } = useOptionalTerminalSettings();
-	const settingsRef = useRef(settings);
-	settingsRef.current = settings;
+	const appearance = useResolvedAppearance();
+	const themed = useMemo(() => themeForAppearance(settings, appearance), [settings, appearance]);
+	const settingsRef = useRef(themed);
+	settingsRef.current = themed;
+	const xtermRef = useRef<Terminal | undefined>(undefined);
+	// The palette follows the appearance live, in the terminal already open.
+	useEffect(() => {
+		if (xtermRef.current) xtermRef.current.options.theme = buildTerminalOptions(themed).theme;
+	}, [themed]);
 	const fitRef = useRef<() => void>(() => {});
 	const io = useMemo(
 		() => new BotIoClient(server.transport as never),
@@ -60,6 +68,7 @@ export function BotShellView({
 			...buildTerminalOptions(settingsRef.current),
 			cursorBlink: true,
 		});
+		xtermRef.current = xterm;
 		const fit = new FitAddon();
 		xterm.loadAddon(fit);
 		xterm.open(el);
@@ -126,6 +135,7 @@ export function BotShellView({
 			binary.dispose();
 			resize.dispose();
 			void stream?.close();
+			xtermRef.current = undefined;
 			xterm.dispose();
 		};
 	}, [io, bot.id, attempt, purpose]);

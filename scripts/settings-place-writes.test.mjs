@@ -17,6 +17,7 @@ await build({
 		contents: [
 			"export { createServerTerminalSettingsClient } from './src/hooks/useTerminalSettings';",
 			"export { defaultTerminalSettings } from './src/terminalSettings';",
+			"export { APPEARANCE_ATTRIBUTE, resetAppearanceForTests } from './src/shared/appearance';",
 		].join('\n'),
 		resolveDir: process.cwd(),
 		loader: 'ts',
@@ -29,7 +30,12 @@ await build({
 	loader: { '.css': 'empty' },
 	logLevel: 'silent',
 });
-const { createServerTerminalSettingsClient, defaultTerminalSettings } = require(outfile);
+const {
+	APPEARANCE_ATTRIBUTE,
+	createServerTerminalSettingsClient,
+	defaultTerminalSettings,
+	resetAppearanceForTests,
+} = require(outfile);
 const HOST_KEY = 'terminay.connection-host-settings.v1';
 
 /** A browser host: device settings live in localStorage. */
@@ -134,4 +140,29 @@ test('device values are readable while the server is offline', async () => {
 	const device = await client.getDevice();
 	assert.equal(device.cursorStyle, 'bar');
 	assert.deepEqual(server.calls, []);
+});
+
+// @covers appearance: Appearance setting
+test('a device appearance saved in this document applies here at once, with the server offline', async () => {
+	installBrowserHost();
+	const attributes = new Map();
+	resetAppearanceForTests({
+		matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+		root: { setAttribute: (name, value) => attributes.set(name, value) },
+	});
+	try {
+		const server = fakeServer({ offline: true });
+		const workspace = createServerTerminalSettingsClient(server.client);
+		const settingsWindow = createServerTerminalSettingsClient(server.client);
+		const observed = [];
+		const stop = workspace.onChanged((value) => observed.push(value));
+		await settingsWindow.updatePlace('device', { ...defaultTerminalSettings, appearance: 'light' });
+		assert.equal(attributes.get(APPEARANCE_ATTRIBUTE), 'light');
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		// Out of reach, the server's settings are not reported as loaded defaults.
+		assert.deepEqual(observed, []);
+		stop();
+	} finally {
+		resetAppearanceForTests();
+	}
 });

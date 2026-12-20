@@ -3738,7 +3738,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		runSearchAction((searchAddon) => {
 			searchAddon.findNext(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
-	}, [searchQuery, runSearchAction]);
+	}, [searchQuery, runSearchAction, appearance]);
 
 	const closeSearch = () => {
 		setIsSearchOpen(false);
