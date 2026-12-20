@@ -3382,3 +3382,18 @@ test('triggers list by name, ignoring case; an edit keeps its place and a rename
 	);
 	assert.deepEqual(names(), ['Bravo', 'charlie', 'zulu']);
 });
+
+// @covers bot-triggers: Triggers are listed by name
+test('triggers whose names differ only by case list in id order', async (t) => {
+	const r = await setup(t);
+	const ids = ['nightly', 'Nightly', 'NIGHTLY']
+		.map((name) => r.triggers.create(r.bot.id, draft(undefined, { name })).id)
+		.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+	for (let i = 0; i < 2; i++) {
+		assert.deepEqual(
+			r.triggers.list(r.bot.id).triggers.map((x) => x.id),
+			ids,
+		);
+		r.triggers.enable(r.bot.id, ids[0], i === 1);
+	}
+});

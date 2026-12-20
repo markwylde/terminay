@@ -9493,3 +9493,37 @@ test('the context rail lists unfinished workflows, and a server without workflow
 		await without.close();
 	}
 });
+
+// @covers bot-triggers: Triggers are listed by name
+test('the Triggers tab lists triggers by name whatever order the server sends', async () => {
+	const trigger = (id, name) => ({
+		id,
+		botId: BIRD,
+		name,
+		enabled: true,
+		prompt: 'Check in',
+		condition: { kind: 'every', intervalMs: 3_600_000, anchor: 0 },
+		evaluatedThrough: 0,
+		missedCount: 0,
+	});
+	// The fake server sends `Nightly build` (tr1) first, then these as given.
+	const page = await configure('triggers', {
+		extraTriggers: [
+			trigger('tr9', 'zeta check'),
+			trigger('tr8', 'alpha check'),
+			trigger('tr7', 'Mid check'),
+		],
+	});
+	try {
+		const rows = page.locator('[data-terminay-bot-trigger]');
+		await rows.first().waitFor();
+		assert.deepEqual(
+			await rows.evaluateAll((all) =>
+				all.map((row) => row.getAttribute('data-terminay-bot-trigger')),
+			),
+			['tr8', 'tr7', 'tr1', 'tr9'],
+		);
+	} finally {
+		await page.close();
+	}
+});
