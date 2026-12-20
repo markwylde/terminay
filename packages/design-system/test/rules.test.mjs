@@ -218,18 +218,50 @@ function contrast(a, b) {
 	return (high + 0.05) / (low + 0.05);
 }
 
+/** The token sets, by theme (ADR-0226): each is the block that selects it. */
+function tokenSets(css) {
+	const after = (marker) => {
+		const start = css.indexOf(marker);
+		assert.ok(start >= 0, `no ${marker} block`);
+		return css.slice(start, css.indexOf('}', start));
+	};
+	return {
+		dark: after('[data-joined-dark] {'),
+		light: after('[data-tds-theme="light"] {'),
+		system: after(':root:not([data-tds-theme]) {'),
+	};
+}
+
+function tokensOf(block) {
+	return Object.fromEntries([...block.matchAll(/--tds-([a-z-]+): ([^;]+);/g)].map((match) => [match[1], match[2]]));
+}
+
+// @covers design-system: Shared parts follow the system's light or dark setting
 test('text is 4.5:1 and field lines are 3:1', () => {
 	const css = read('src/styles.css');
-	const token = (name) => css.match(new RegExp(`--tds-${name}: (#[0-9a-f]{6});`))?.[1] ?? assert.fail(`no ${name} token`);
-	for (const surface of ['page', 'row', 'overlay', 'selected']) {
-		for (const text of ['text', 'strong', 'second', 'link', 'error-text'])
-			assert.ok(contrast(token(text), token(surface)) >= 4.5, `${text} on ${surface} is ${contrast(token(text), token(surface)).toFixed(2)}`);
+	for (const [theme, block] of Object.entries(tokenSets(css))) {
+		const token = (name) => block.match(new RegExp(`--tds-${name}: (#[0-9a-f]{6});`))?.[1] ?? assert.fail(`no ${name} token in ${theme}`);
+		for (const surface of ['page', 'row', 'overlay', 'selected']) {
+			for (const text of ['text', 'strong', 'second', 'link', 'error-text'])
+				assert.ok(contrast(token(text), token(surface)) >= 4.5, `${theme}: ${text} on ${surface} is ${contrast(token(text), token(surface)).toFixed(2)}`);
+		}
+		assert.ok(contrast(token('on-primary'), token('primary')) >= 4.5, theme);
+		assert.ok(contrast(token('on-primary'), token('danger')) >= 4.5, theme);
+		assert.ok(contrast(token('field-line'), token('page')) >= 3, theme);
+		assert.ok(contrast(token('field-line'), token('row')) >= 3, theme);
+		assert.ok(contrast(token('accent'), token('page')) >= 3, theme);
+		for (const status of ['info', 'success', 'warning', 'failed', 'done', 'working'])
+			assert.ok(contrast(token(status), token('page')) >= 3, `${theme}: ${status} on page`);
 	}
-	assert.ok(contrast(token('on-primary'), token('primary')) >= 4.5);
-	assert.ok(contrast(token('on-primary'), token('danger')) >= 4.5);
-	assert.ok(contrast(token('field-line'), token('page')) >= 3);
-	assert.ok(contrast(token('field-line'), token('row')) >= 3);
-	assert.ok(contrast(token('accent'), token('page')) >= 3);
+});
+
+// @covers design-system: Shared parts follow the system's light or dark setting
+test('every theme declares the same tokens, and the system light set equals the light set', () => {
+	const sets = tokenSets(read('src/styles.css'));
+	const dark = tokensOf(sets.dark);
+	const light = tokensOf(sets.light);
+	assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).sort());
+	assert.deepEqual(tokensOf(sets.system), light);
 });
 
 test('rule 18 and the visual guide both say a choice in a dialog opens over it without moving it', () => {

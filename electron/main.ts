@@ -58,12 +58,18 @@ import {
 	MessageChannelMain,
 	Notification,
 	nativeImage,
+	nativeTheme,
 	powerMonitor,
 	safeStorage,
 	screen,
 	shell,
 	webContents,
 } from 'electron';
+import {
+	aboutWindowBackground,
+	applyNativeAppearance,
+	titleBarOverlayColors,
+} from './nativeAppearance';
 import {
 	AUXILIARY_WINDOW_PREFERRED_SIZE,
 	closesAuxiliaryWindow,
@@ -2124,6 +2130,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	await app.whenReady();
 	desktopStartupTimeline.end('electron-ready');
 	process.stderr.write('[Terminay] app.whenReady resolved\n');
+	followDeviceAppearance();
 	// Clipboard images older than a day go now, not only at the next paste.
 	void sweepDesktopClipboardImages(app.getPath('userData'));
 	// Earlier versions wrote them into the shared temporary folder (#737).
@@ -2856,7 +2863,7 @@ function showAboutWindow(): void {
 		fullscreenable: false,
 		show: false,
 		title: 'About Terminay',
-		backgroundColor: '#0d1117',
+		backgroundColor: aboutWindowBackground(nativeTheme.shouldUseDarkColors),
 		icon: getWindowIconPath(),
 		autoHideMenuBar: true,
 		// Windows and Linux give it an ordinary frame, like every window but a
@@ -2985,8 +2992,18 @@ function ensureTerminalSettingsWatcher(): void {
 			{ persistent: false },
 			(_event, name) => {
 				try {
-					if (name === null || watchedNames.has(String(name)))
+					if (name === null || watchedNames.has(String(name))) {
 						invalidateTerminalSettingsCache();
+						// Read later, never during module evaluation.
+						setImmediate(() => {
+							try {
+								if (app.isReady())
+									applyNativeAppearance(nativeTheme, readTerminalSettings().appearance);
+							} catch {
+								/* the next save applies it */
+							}
+						});
+					}
 				} catch {
 					/* a settings read falls back to disk rather than take the app down */
 				}
@@ -3085,6 +3102,23 @@ function writeTerminalSettings(settings: TerminalSettings): TerminalSettings {
 		selectDeviceTerminalSettings(normalized),
 	);
 	return normalized;
+}
+
+/** Native chrome follows the device's appearance from startup on: the
+ * setting, an edit to the settings file, and the system's own change. */
+function followDeviceAppearance(): void {
+	applyNativeAppearance(nativeTheme, readTerminalSettings().appearance);
+	nativeTheme.on('updated', () => {
+		const colors = titleBarOverlayColors(nativeTheme.shouldUseDarkColors);
+		for (const window of BrowserWindow.getAllWindows()) {
+			if (window.isDestroyed() || process.platform !== 'win32') continue;
+			try {
+				window.setTitleBarOverlay(colors);
+			} catch {
+				// A window without an overlay title bar has nothing to repaint.
+			}
+		}
+	});
 }
 
 function sendDeviceTerminalSettings(webContents: Electron.WebContents): void {
@@ -4199,8 +4233,7 @@ function createWindow(options?: {
 		titleBarStyle: isMac || usesOverlayTitlebar ? 'hidden' : 'default',
 		titleBarOverlay: usesOverlayTitlebar
 			? {
-					color: '#0f1823',
-					symbolColor: '#9bb0c8',
+					...titleBarOverlayColors(nativeTheme.shouldUseDarkColors),
 					height: 38,
 				}
 			: false,
@@ -4713,6 +4746,7 @@ function createWindow(options?: {
 							...current,
 							...action.settings,
 						});
+						applyNativeAppearance(nativeTheme, settings.appearance);
 						createAppMenu(settings);
 						broadcastDeviceTerminalSettings();
 						if (settings.updateChannel !== current.updateChannel)

@@ -1,3 +1,4 @@
+import { useResolvedAppearance } from './shared/appearance';
 import type { FileViewerClient } from '@terminay/client-core';
 import {
 	type BotActionTarget,
@@ -278,6 +279,7 @@ import {
 import {
 	defaultTerminalSettings,
 	resolveTerminalTheme,
+	themeForAppearance,
 } from './terminalSettings';
 import type {
 	AgentState,
@@ -7349,6 +7351,7 @@ function App({
 		isLoading: isTerminalSettingsLoading,
 		settingsClient,
 	} = useTerminalSettings(serverSettingsClient);
+	const appearance = useResolvedAppearance();
 	const settingsRef = useRef(settings);
 	useEffect(() => {
 		settingsRef.current = settings;
@@ -12366,7 +12369,9 @@ function App({
 			}
 			style={
 				{
-					'--terminal-panel-surface': resolveTerminalTheme(settings).background,
+					'--terminal-panel-surface': resolveTerminalTheme(
+						themeForAppearance(settings, appearance),
+					).background,
 					...(isHomeSelected
 						? { '--project-color': HOME_CHROME_COLOR }
 						: !displayedActiveProject?.color

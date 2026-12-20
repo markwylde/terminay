@@ -84,6 +84,7 @@ import { formatBracketedPaste } from '../terminalInput';
 import {
 	buildTerminalOptions,
 	resolveTerminalTheme,
+	themeForAppearance,
 } from '../terminalSettings';
 import type { TerminalSettings } from '../types/settings';
 import { ContextMenu } from './ContextMenu';
@@ -211,6 +212,7 @@ import {
 	TERMINAL_PASTE_REFUSED_REASON,
 } from './terminalPasteInteraction';
 import { buildTerminalPresentationOptions } from './terminalPresentationInteraction';
+import { useResolvedAppearance } from '../shared/appearance';
 import { getTerminalScrollbackAction } from './terminalScrollbackInteraction';
 import { isTerminalSearchShortcut } from './terminalSearchInteraction';
 import {
@@ -500,15 +502,29 @@ function reportTerminalRebindDiagnostic(
 		// Metadata-only diagnostics cannot affect terminal attachment lifecycle.
 	}
 }
-const searchOptions = {
-	incremental: true,
-	decorations: {
-		matchBackground: '#24415f',
-		matchBorder: '#4db5ff',
-		matchOverviewRuler: '#4db5ff',
-		activeMatchBackground: '#ffd76a',
-		activeMatchBorder: '#ffb11a',
-		activeMatchColorOverviewRuler: '#ffb11a',
+/** Search highlights, drawn by xterm on its own canvas, for each palette. */
+const SEARCH_OPTIONS = {
+	dark: {
+		incremental: true,
+		decorations: {
+			matchBackground: '#24415f',
+			matchBorder: '#4db5ff',
+			matchOverviewRuler: '#4db5ff',
+			activeMatchBackground: '#ffd76a',
+			activeMatchBorder: '#ffb11a',
+			activeMatchColorOverviewRuler: '#ffb11a',
+		},
+	},
+	light: {
+		incremental: true,
+		decorations: {
+			matchBackground: '#cfe4ff',
+			matchBorder: '#0969da',
+			matchOverviewRuler: '#0969da',
+			activeMatchBackground: '#ffd76a',
+			activeMatchBorder: '#9a6700',
+			activeMatchColorOverviewRuler: '#9a6700',
+		},
 	},
 } as const;
 
@@ -722,7 +738,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const remoteSizeOverrideRef = useRef<{ cols: number; rows: number } | null>(
 		null,
 	);
-	const { settings, settingsClient } = useTerminalSettings();
+	const { settings: storedSettings, settingsClient } = useTerminalSettings();
+	// The palette follows the appearance; a change redraws without a restart.
+	const appearance = useResolvedAppearance();
+	const settings = useMemo(
+		() => themeForAppearance(storedSettings, appearance),
+		[storedSettings, appearance],
+	);
 	const terminalClientContext = useContext(TerminalPanelClientContext);
 	const parkOffscreenTerminals =
 		terminalClientContext?.parkOffscreenTerminals === true;
@@ -3714,7 +3736,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findNext(searchQuery, searchOptions);
+			searchAddon.findNext(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
 	}, [searchQuery, runSearchAction]);
 
@@ -3728,7 +3750,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findNext(searchQuery, searchOptions);
+			searchAddon.findNext(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
 	};
 
@@ -3738,7 +3760,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findPrevious(searchQuery, searchOptions);
+			searchAddon.findPrevious(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
 	};
 

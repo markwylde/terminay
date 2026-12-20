@@ -69,6 +69,8 @@ export const SETTING_AUTHORITY: Readonly<Record<string, SettingAuthority>> = {
 	screenReaderMode: 'connection-host',
 	sidebar: 'connection-host',
 	theme: 'connection-host',
+	lightTheme: 'connection-host',
+	appearance: 'connection-host',
 };
 
 export const SETTING_CLASSIFICATIONS = SETTING_AUTHORITY;

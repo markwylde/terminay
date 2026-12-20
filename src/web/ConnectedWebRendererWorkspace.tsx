@@ -1,3 +1,4 @@
+import { useResolvedAppearance } from '../shared/appearance';
 import {
 	RecordingsClient,
 	SettingsClient,
@@ -1313,6 +1314,7 @@ function ConnectedBrowserAuxiliaryWindow({
 function ConnectedBrowserAboutWindow({
 	onClose,
 }: Readonly<{ onClose: () => void }>) {
+	const appearance = useResolvedAppearance();
 	const aboutDocument = useMemo(
 		() =>
 			aboutWindowDocumentHtml({
@@ -1321,8 +1323,9 @@ function ConnectedBrowserAboutWindow({
 						? __TERMINAY_VERSION__
 						: 'unknown',
 				links: 'new-tab',
+				appearance,
 			}),
-		[],
+		[appearance],
 	);
 
 	return (

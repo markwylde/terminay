@@ -3,12 +3,14 @@ import { type JsonValue } from '@terminay/protocol';
 import { createContext, createElement, type ReactNode, useContext, useEffect, useState } from 'react';
 import { updateDeviceTerminalSettings } from '../host/nativeActions';
 import { subscribeDeviceTerminalSettings } from '../host/nativeEvents';
+import { syncAppearance } from '../shared/appearance';
 import {
 	defaultTerminalSettings,
+	normalizeAppearance,
 	normalizeTerminalSettings,
 	selectDeviceTerminalSettings,
 } from '../terminalSettings';
-import type { TerminalSettings } from '../types/settings';
+import type { AppearanceSetting, TerminalSettings } from '../types/settings';
 
 export interface TerminalSettingsClient {
 	get<T = JsonValue>(): Promise<T>;
@@ -183,8 +185,20 @@ export function createServerTerminalSettingsClient(
 			});
 			const emitDeviceSettings = (settings: JsonValue) => {
 				connectionHostSettings = settings;
+				// The appearance is the device's alone: it applies at once,
+				// whether or not the server answers.
+				syncAppearance(appearanceOf(settings));
 				const emit = async () => {
-					if (lastServerState === null) observeServerState(await client.get<JsonValue>());
+					if (lastServerState === null) {
+						try {
+							observeServerState(await client.get<JsonValue>());
+						} catch {
+							// The server is out of reach: the device's own values
+							// still change, over the defaults.
+							listener(deviceEffectiveSettings() as unknown as JsonValue);
+							return;
+						}
+					}
 					listener(effectiveSettings(currentServerState()) as unknown as JsonValue);
 				};
 				void emit().catch(() => {
@@ -397,5 +411,32 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 		};
 	}, [settingsClient]);
 
+	// Every window that reads settings applies the device's appearance once
+	// they have arrived; until then the window keeps what it started with.
+	const appearance = settings.appearance;
+	const loaded = !isLoading && error === null;
+	useEffect(() => {
+		if (loaded) syncAppearance(appearance);
+	}, [appearance, loaded]);
+
 	return { settings, error, isLoading, setSettings, settingsClient };
+}
+
+function appearanceOf(settings: JsonValue): AppearanceSetting {
+	return normalizeAppearance(
+		typeof settings === 'object' && settings !== null && !Array.isArray(settings)
+			? (settings as Record<string, unknown>).appearance
+			: undefined,
+	);
+}
+
+/**
+ * The appearance this device stored, for a window's first paint before its
+ * settings arrive. A browser keeps device settings itself and answers at once;
+ * Desktop holds them in the host, and `undefined` then follows the system,
+ * which Electron has already set to the user's choice.
+ */
+export function storedAppearance(): AppearanceSetting | undefined {
+	if (hasNativeSettingsHost()) return undefined;
+	return appearanceOf(readConnectionHostSettings());
 }

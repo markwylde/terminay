@@ -261,6 +261,8 @@ export type TerminalSettings = {
 	shellIntegration: boolean;
 	/** Device setting: which Terminay Desktop release channel this machine follows. */
 	updateChannel: 'stable' | 'nightly' | 'canary';
+	/** Device setting: the app's look. System follows the operating system. */
+	appearance: AppearanceSetting;
 	convertEol: boolean;
 	cursorBlink: boolean;
 	cursorStyle: 'block' | 'underline' | 'bar';
@@ -309,7 +311,11 @@ export type TerminalSettings = {
 	shell: ShellSettings;
 	sidebar: SidebarSettings;
 	theme: TerminalThemeSettings;
+	/** Device setting: the terminal palette used while the appearance is light. */
+	lightTheme: TerminalThemeSettings;
 };
+
+export type AppearanceSetting = 'dark' | 'light' | 'system';
 
 export type TerminalActivityIndicatorSettings = {
 	amberDelaySeconds: number;
