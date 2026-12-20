@@ -1477,8 +1477,13 @@ for (const { width, touch, edge, tall } of [
 				const box = element.getBoundingClientRect();
 				const slot = element.querySelector('.tds-slot');
 				const title = element.querySelector('.tds-row-press') as HTMLElement;
-				const ink = [...element.querySelectorAll('.tds-end-next path')].map(
-					(path) => path.getBoundingClientRect().right,
+				// A path's box leaves out its stroke, half of which is past its end.
+				const chevron = element.querySelector('.tds-end-next') as SVGSVGElement;
+				const scale = chevron.getBoundingClientRect().width / chevron.viewBox.baseVal.width;
+				const ink = [...chevron.querySelectorAll('path')].map(
+					(path) =>
+						path.getBoundingClientRect().right +
+						(parseFloat(getComputedStyle(path).strokeWidth) / 2) * scale,
 				);
 				return {
 					left: box.left - left,
