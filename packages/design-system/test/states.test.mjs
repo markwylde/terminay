@@ -34,7 +34,16 @@ test('a banner that opens something is a button and not a live region', () => {
 // @covers design-system: A banner that opens something can be dismissed
 test('Dismiss comes after the words, and only when asked for', () => {
 	const props = { title: 'Bot image ready', onPress: () => {} };
-	const markup = renderToStaticMarkup(createElement(Banner, { ...props, onDismiss: () => {} }));
+	const markup = renderToStaticMarkup(
+		createElement(Banner, {
+			...props,
+			pressData: { 'data-open': '' },
+			onDismiss: () => {},
+			dismissData: { 'data-dismiss': '' },
+		}),
+	);
+	assert.match(markup, /<button[^>]*data-open=""[^>]*>Bot image ready</u);
+	assert.match(markup, /<button[^>]*data-dismiss=""[^>]*aria-label="Dismiss"/u);
 	assert.ok(markup.indexOf('aria-label="Dismiss"') > markup.indexOf('Bot image ready</button>'));
 	assert.ok(markup.indexOf('tds-end-next') > markup.indexOf('aria-label="Dismiss"'));
 	assert.doesNotMatch(renderToStaticMarkup(createElement(Banner, props)), /Dismiss/u);

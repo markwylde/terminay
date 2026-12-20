@@ -1480,6 +1480,8 @@ for (const { width, touch, edge, tall } of [
 				// A path's box leaves out its stroke, half of which is past its end.
 				const chevron = element.querySelector('.tds-end-next') as SVGSVGElement;
 				const scale = chevron.getBoundingClientRect().width / chevron.viewBox.baseVal.width;
+				const words = document.createRange();
+				words.selectNodeContents(title);
 				const ink = [...chevron.querySelectorAll('path')].map(
 					(path) =>
 						path.getBoundingClientRect().right +
@@ -1493,7 +1495,7 @@ for (const { width, touch, edge, tall } of [
 					mark: slot && slot.getBoundingClientRect().left - left,
 					title: title.getBoundingClientRect().left - left,
 					end: right - Math.max(...ink),
-					lines: title.getClientRects().length,
+					lines: words.getClientRects().length,
 					sideways: scroller.scrollWidth > scroller.clientWidth,
 				};
 			});

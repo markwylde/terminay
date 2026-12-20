@@ -2058,7 +2058,7 @@ textarea.tds-input {
 	.tds-panes > .tds-pane + .tds-pane {
 		box-shadow: inset 1px 0 var(--tds-line);
 	}
-	.tds-panes > .tds-pane:first-child .tds-end-next {
+	.tds-panes > .tds-pane:first-child .tds-row > .tds-end-next {
 		display: none;
 	}
 	/* A sidebar is a quiet list: marks, plain names, and small group names. */

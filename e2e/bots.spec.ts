@@ -261,7 +261,9 @@ async function expectNoticeOnRulers(
 			ground = ground.parentElement ?? surface;
 		const words = document.createRange();
 		words.selectNodeContents(press);
-		const frame = surface.getBoundingClientRect();
+		// Inside any scrollbar that takes width.
+		const left = surface.getBoundingClientRect().left + surface.clientLeft;
+		const frame = { left, right: left + surface.clientWidth };
 		const box = ground.getBoundingClientRect();
 		const ink = [...chevron.querySelectorAll('path, polyline')].map(
 			(shape) => shape.getBoundingClientRect().right,
@@ -613,12 +615,19 @@ test.describe('Home: Bots', () => {
 		await expect(
 			dashboard.locator('[data-terminay-build-banner-state="failed"]'),
 		).toBeVisible();
+		const closeProgress = progress.getByRole('button', {
+			name: 'Close',
+			exact: true,
+		});
+		await closeProgress.click();
+		await expect(progress).toHaveCount(0);
 		await expectNoticeOnRulers(
 			mainWindow,
 			testInfo,
 			'failed-notice',
 			'failed',
 		);
+		await banner.click();
 		await expect(
 			dashboard.locator('[data-terminay-build-banner-dismiss]'),
 		).toHaveCount(0);
@@ -628,7 +637,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			progress.getByRole('heading', { name: 'Building your bot environment' }),
 		).toBeVisible();
-		await progress.getByRole('button', { name: 'Close', exact: true }).click();
+		await closeProgress.click();
 		await expect(progress).toHaveCount(0);
 		await dashboard.locator('[data-terminay-build-banner]').click();
 		const buildId = await progress.getAttribute('data-terminay-build-id');

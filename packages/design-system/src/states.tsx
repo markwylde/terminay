@@ -70,6 +70,9 @@ type BannerSays = BannerBase & {
 	/** `alert` interrupts a screen reader; `status` waits. */
 	role?: 'alert' | 'status';
 	onPress?: undefined;
+	pressData?: undefined;
+	onDismiss?: undefined;
+	dismissData?: undefined;
 };
 
 /** A banner that opens what it tells of: one line, pressed anywhere on its band. */
@@ -81,6 +84,11 @@ type BannerOpens = BannerBase & {
 	dismissData?: Data;
 	/** Left out, it is not read aloud when it changes: it is a control first. */
 	role?: 'alert' | 'status';
+	detail?: undefined;
+	action?: undefined;
+	second?: undefined;
+	technical?: undefined;
+	progress?: undefined;
 };
 
 export type BannerProps = BannerSays | BannerOpens;
