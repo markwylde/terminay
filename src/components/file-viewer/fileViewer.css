@@ -5,11 +5,11 @@
 .folder-viewer,
 .documentation-editor {
 	--file-syntax-keyword: color-mix(in srgb, var(--tds-error-text) 65%, var(--tds-failed));
-	--file-syntax-string: color-mix(in srgb, #a8f100 40%, var(--tds-text));
+	--file-syntax-string: color-mix(in srgb, var(--tds-code-string) 40%, var(--tds-text));
 	--file-syntax-number: color-mix(in srgb, var(--tds-warning) 80%, var(--tds-error-text));
 	--file-syntax-name: color-mix(in srgb, var(--tds-info) 75%, var(--tds-strong));
 	--file-syntax-type: color-mix(in srgb, var(--tds-warning) 90%, var(--tds-strong));
-	--file-syntax-attribute: color-mix(in srgb, #a81ae1 40%, var(--tds-text));
+	--file-syntax-attribute: color-mix(in srgb, var(--tds-code-attribute) 40%, var(--tds-text));
 	--file-syntax-punctuation: rgb(var(--tds-text-rgb) / 72%);
 	--file-syntax-comment: rgb(var(--tds-text-rgb) / 58%);
 }
@@ -132,7 +132,7 @@
 	/* MDXEditor's palette, built from the appearance's tokens: a neutral
 	   ladder from the app ground towards the strongest text, and a purple
 	   ladder for links, quotes and selection. */
-	--documentation-purple: #9656a8;
+	--documentation-purple: var(--tds-purple);
 	--documentation-ink: rgb(var(--tds-ink));
 	--basePageBg: var(--tds-app);
 	--baseBase: color-mix(in srgb, var(--documentation-ink) 2%, var(--tds-app));
@@ -157,7 +157,7 @@
 	--accentBorderHover: color-mix(in srgb, var(--documentation-purple) 80%, var(--tds-app));
 	--accentSolid: var(--documentation-purple);
 	--accentSolidHover: color-mix(in srgb, var(--documentation-purple) 85%, var(--tds-strong));
-	--accentText: color-mix(in srgb, #c85dd5 50%, var(--tds-strong));
+	--accentText: color-mix(in srgb, var(--tds-purple-bright) 50%, var(--tds-strong));
 	--accentTextContrast: color-mix(in srgb, var(--documentation-purple) 10%, var(--tds-strong));
 	--admonitionTipBg: color-mix(in srgb, var(--tds-success) 11%, transparent);
 	--admonitionTipBorder: var(--tds-success);

@@ -372,6 +372,8 @@ async function expectCardHeader(
  */
 async function expectLegibleIn(window: Page, scheme: 'light' | 'dark') {
 	await window.emulateMedia({ colorScheme: scheme });
+	// System follows the change through a listener: measure once it has.
+	await expect(window.locator('html')).toHaveAttribute('data-tds-theme', scheme);
 	const { surface, ratios, focusStyle } = await progressCard(window).evaluate(
 		(element) => {
 			const channels = (value: string) =>

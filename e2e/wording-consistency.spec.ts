@@ -125,7 +125,13 @@ test('Theme settings spell it colour throughout', async ({
 
 	// The other spelling still finds them.
 	await settingsSearch(settings).fill('text color');
-	await expect(settings.getByText('Foreground', { exact: true })).toBeVisible();
+	// Both palettes, Dark and Light, have a foreground.
+	await expect(settings.getByText('Foreground', { exact: true })).toHaveCount(2);
+	await expect(
+		settings
+			.getByRole('form', { name: 'Theme › Surface' })
+			.getByText('Foreground', { exact: true }),
+	).toBeVisible();
 	await expect(settings.getByText('No settings match.')).toHaveCount(0);
 });
 

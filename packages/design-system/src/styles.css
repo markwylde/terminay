@@ -75,6 +75,12 @@
 	--tds-info: #57b7ff;
 	--tds-success: #73c991;
 	--tds-warning: #ffd166;
+	/* Hues the code and documentation palettes mix with the text, so they
+	   read on either ground. */
+	--tds-code-string: #a8f100;
+	--tds-code-attribute: #a81ae1;
+	--tds-purple: #9656a8;
+	--tds-purple-bright: #c85dd5;
 }
 /* The light set. */
 [data-tds-theme="light"] {
@@ -122,6 +128,10 @@
 	--tds-info: #0369a1;
 	--tds-success: #15803d;
 	--tds-warning: #a16207;
+	--tds-code-string: #a8f100;
+	--tds-code-attribute: #a81ae1;
+	--tds-purple: #9656a8;
+	--tds-purple-bright: #c85dd5;
 }
 /* A document that states no appearance follows the system. Keep this set
    equal to the one above. */
@@ -171,6 +181,10 @@
 		--tds-info: #0369a1;
 		--tds-success: #15803d;
 		--tds-warning: #a16207;
+		--tds-code-string: #a8f100;
+		--tds-code-attribute: #a81ae1;
+		--tds-purple: #9656a8;
+		--tds-purple-bright: #c85dd5;
 	}
 }
 .tds-dark,
