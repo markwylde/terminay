@@ -28,8 +28,6 @@ The visible edge counts: the glyph of an icon, the side of an avatar or dot, the
 
 The right side has a ruler too, the same distance in. A header's last action, a group's summary, a card's status and a row's chevron or switch all end on it. A card's box hangs past both rulers by the same amount, so its words start on the left one and end on the right one.
 
-On a launch page the ruler is its column's edge.
-
 - **Do:** Phone: **Every mark and heading starts at 16px,** and every last action ends 16px from the right. Wide: **Every mark and heading starts at 24px,** and every last action ends 24px from the right.
 - **Don't:** **Each block picks its own inset,** so dots, icons and headings drift apart, and a card's status stops short of the button above it while its box runs past.
 - **Checked by:** test

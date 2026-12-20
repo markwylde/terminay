@@ -49,8 +49,13 @@ export function FolderDetailsTooltip({
 	anchor,
 }: Readonly<{ details: FolderTreeDetails; anchor: DOMRect }>) {
 	const ref = useRef<HTMLDivElement>(null);
-	const [position, setPosition] = useState<{ left: number; top: number }>({
-		left: anchor.left,
+	const [position, setPosition] = useState<{
+		left: number;
+		top: number;
+		width?: number;
+	}>({
+		// Measured from the window's edge, where a long path has all of it.
+		left: WINDOW_MARGIN,
 		top: anchor.bottom + ANCHOR_GAP,
 	});
 	useLayoutEffect(() => {
@@ -63,6 +68,7 @@ export function FolderDetailsTooltip({
 				WINDOW_MARGIN,
 				Math.min(anchor.left, window.innerWidth - box.width - WINDOW_MARGIN),
 			),
+			width: Math.ceil(box.width),
 			top:
 				below + box.height + WINDOW_MARGIN > window.innerHeight &&
 				above >= WINDOW_MARGIN

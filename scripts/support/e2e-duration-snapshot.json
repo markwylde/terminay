@@ -709,6 +709,7 @@
     "[\"project-start-chooser.spec.ts\",\"the active project tab joins the panel tab strip only once the project has one\"]": 1761,
     "[\"project-start-chooser.spec.ts\",\"the folder browser keeps one height between folders and completes a typed path\"]": 2628,
     "[\"project-start-chooser.spec.ts\",\"with many recent folders the search box takes focus, and type, ↓ ↓, Enter opens the second match\"]": 2283,
+    "[\"project-tabs.spec.ts\",\"a project name longer than the tab bar is cut before its close button\"]": 3000,
     "[\"project-tabs.spec.ts\",\"a project creation the server refuses\",\"leaves every other project selectable and usable\"]": 3729,
     "[\"project-tabs.spec.ts\",\"a project creation the server refuses\",\"retry runs the creation again in place\"]": 3256,
     "[\"project-tabs.spec.ts\",\"a project creation the server refuses\",\"the + control replaces the failed tab, and dismiss removes it\"]": 3533,

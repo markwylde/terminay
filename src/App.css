@@ -720,6 +720,11 @@
   flex: 0 0 auto;
 }
 
+/* The name alone is longer than the strip (ProjectTabList). */
+.project-tab[data-fills-strip] {
+  width: var(--project-tab-strip-width);
+}
+
 .project-tab::before {
   content: '';
   position: absolute;
@@ -1480,7 +1485,10 @@ body.project-tabbar-reordering .project-tabbar {
   height: 100% !important;
   overflow: hidden;
   position: relative;
-  flex: 0 0 auto !important;
+  /* As wide as its name while the strip has room. Then the tabs shrink
+     together, longest first, so a name is cut before its close button. */
+  flex: 0 1 auto !important;
+  min-width: 120px;
   border-radius: var(--panel-tab-radius) !important;
   transition: background-color 150ms ease, color 150ms ease;
 }
@@ -2075,6 +2083,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .project-edit-modal {
   width: 420px;
+  min-width: 0;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: #161b22;
@@ -2382,6 +2391,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .macro-launcher {
   width: 640px;
+  min-width: 0;
   background: #12161c;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 14px;
@@ -2645,6 +2655,7 @@ button.macro-launcher-close:focus-visible {
 
 .terminal-switcher-panel {
   width: 560px;
+  min-width: 0;
   border: 1px solid rgba(94, 131, 167, 0.42);
   border-radius: 18px;
   background:
@@ -3456,6 +3467,12 @@ button.macro-launcher-close:focus-visible {
   color: #eef5ff;
   font-size: 12px;
   font-weight: 600;
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  margin-right: 8px;
+}
+
+.file-explorer-tree-drag-preview > span {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

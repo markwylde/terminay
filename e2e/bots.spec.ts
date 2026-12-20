@@ -1981,7 +1981,10 @@ test.describe('Home: Bots', () => {
 		await expect(separator).toBeVisible();
 		await expect(separator).toHaveAttribute('aria-valuenow', '300');
 		await expect(separator).toHaveAttribute('aria-valuemin', '240');
-		await expect(separator).toHaveAttribute('aria-valuemax', '560');
+		// The rail stops only where the chat beside it has 420 pixels left.
+		const railMax = Math.floor((await widthOf(tab.locator('.bots-chatwrap'))) - 420);
+		expect(railMax).toBeGreaterThan(560);
+		await expect(separator).toHaveAttribute('aria-valuemax', String(railMax));
 		await expect.poll(() => widthOf(rail)).toBe(300);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bots-rail-01-default.png'),
@@ -2025,8 +2028,6 @@ test.describe('Home: Bots', () => {
 		expect(await remembered()).toBe(400);
 
 		// The drag stops where the column beside the rail has 420 pixels left.
-		const railMax = Number(await separator.getAttribute('aria-valuemax'));
-		expect(railMax).toBeGreaterThan(560);
 		await mainWindow.mouse.move(x - 100, y);
 		await mainWindow.mouse.down();
 		await mainWindow.mouse.move(1, y, { steps: 5 });

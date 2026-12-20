@@ -1993,6 +1993,35 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		// forced one (ownership, takeover, hydration, a settings refresh).
 		let deferredFit: { force: boolean } | null = null;
 
+		// How wide the terminal would be with only the workflow rail beside it,
+		// which decides how wide the expanded panel may be. Measured on the pane,
+		// with the renderer's own cell width and the fit's own overhead, so the
+		// answer does not drift as the panel's width changes the fit.
+		const measureWorkflowPane = () => {
+			const cellWidth = terminal.dimensions?.css.cell.width ?? 0;
+			const cellHeight = terminal.dimensions?.css.cell.height ?? 0;
+			const paneWidth = root.parentElement?.clientWidth ?? 0;
+			if (cellWidth <= 0 || paneWidth <= 0) return;
+			// The pane's height with nothing reserved at its bottom, which decides
+			// whether the expanded drawer leaves the terminal its ten rows.
+			const paneHeight = root.clientHeight + workflowReservedHeightRef.current;
+			const columnsBesideRail = Math.floor(
+				(paneWidth -
+					(workflowRailRef.current ?? WORKFLOW_RAIL_WIDTH) -
+					terminalFitOverhead(terminal)) /
+					cellWidth,
+			);
+			setWorkflowGeometry((previous) =>
+				previous?.columnsBesideRail === columnsBesideRail &&
+				previous.paneWidth === paneWidth &&
+				previous.paneHeight === paneHeight &&
+				Math.abs(previous.cellWidth - cellWidth) < 0.01 &&
+				Math.abs(previous.cellHeight - cellHeight) < 0.01
+					? previous
+					: { columnsBesideRail, cellWidth, paneWidth, paneHeight, cellHeight },
+			);
+		};
+
 		const fitAndResizeNow = (force = false) => {
 			resizeFrame = null;
 
@@ -2006,6 +2035,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			// dimensions. Fitting that transient zero-sized root produces xterm's
 			// minimum grid, which must never become this PTY's claimed viewport.
 			if (nextRootSize.width <= 0 || nextRootSize.height <= 0) {
+				// A saved panel wider than this pane leaves the terminal nothing.
+				// Measuring the pane narrows it, and the new size is fitted.
+				if (workflowReservedRef.current > 0) measureWorkflowPane();
 				return;
 			}
 			if (
@@ -2040,33 +2072,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			clearRemoteTerminalElementSize(root, terminal);
 			fitAddon.fit();
 			updateTerminalGridMetadata(root, terminal.cols, terminal.rows);
-			// How wide the terminal would be with only the workflow rail beside
-			// it, which decides how wide the expanded panel may be. Measured with
-			// the renderer's own cell width and the fit's own overhead, so the
-			// answer does not drift as the panel's width changes the fit.
-			const cellWidth = terminal.dimensions?.css.cell.width ?? 0;
-			const cellHeight = terminal.dimensions?.css.cell.height ?? 0;
-			if (cellWidth > 0) {
-				const paneWidth = root.clientWidth + workflowReservedRef.current;
-				// The pane's height with nothing reserved at its bottom, which decides
-				// whether the expanded drawer leaves the terminal its ten rows.
-				const paneHeight = root.clientHeight + workflowReservedHeightRef.current;
-				const columnsBesideRail = Math.floor(
-					(paneWidth -
-						(workflowRailRef.current ?? WORKFLOW_RAIL_WIDTH) -
-						terminalFitOverhead(terminal)) /
-						cellWidth,
-				);
-				setWorkflowGeometry((previous) =>
-					previous?.columnsBesideRail === columnsBesideRail &&
-					previous.paneWidth === paneWidth &&
-					previous.paneHeight === paneHeight &&
-					Math.abs(previous.cellWidth - cellWidth) < 0.01 &&
-					Math.abs(previous.cellHeight - cellHeight) < 0.01
-						? previous
-						: { columnsBesideRail, cellWidth, paneWidth, paneHeight, cellHeight },
-				);
-			}
+			measureWorkflowPane();
 			if (
 				force ||
 				terminal.cols !== lastSentSize.cols ||

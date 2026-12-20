@@ -30,6 +30,7 @@
 
 .remote-pairing-modal__qr-card {
 	width: 240px;
+	min-width: 0;
 	aspect-ratio: 1;
 	border-radius: var(--tds-radius-overlay);
 	background: var(--tds-on-primary);

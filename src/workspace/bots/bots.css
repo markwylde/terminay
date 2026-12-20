@@ -477,6 +477,7 @@
 }
 .bots-dialog {
 	width: 460px;
+	min-width: 0;
 	background: var(--tds-overlay);
 	border: 1px solid var(--tds-overlay-edge);
 	border-radius: 10px;
@@ -621,6 +622,7 @@
 	display: flex;
 	flex-direction: column;
 	width: 620px;
+	min-width: 0;
 	height: 100%;
 	border-left: 1px solid var(--tds-overlay-edge);
 	box-shadow: -24px 0 60px var(--tds-shadow);

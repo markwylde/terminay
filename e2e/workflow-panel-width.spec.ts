@@ -200,6 +200,19 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await mainWindow.reload({ waitUntil: 'domcontentloaded' });
 	await expect(workflowPanel(mainWindow, caller)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	await expect.poll(() => panelWidth(mainWindow, caller), { timeout: READY_TIMEOUT_MS }).toBe(420);
+
+	// A width chosen in a wider pane than this one still leaves the terminal its
+	// room, from the first draw on.
+	await setFromAnotherWindow(mainWindow, WIDTH_KEY, '3000');
+	await mainWindow.reload({ waitUntil: 'domcontentloaded' });
+	await expect(workflowPanel(mainWindow, caller)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
+	await expect
+		.poll(async () => (await panelWidth(mainWindow, caller)) - Number(await separatorOf(mainWindow, caller).getAttribute('aria-valuemax')), {
+			timeout: READY_TIMEOUT_MS,
+		})
+		.toBe(0);
+	expect(await terminalScreenWidth(mainWindow, caller)).toBeGreaterThan(300);
+	expect(await storedWidth(mainWindow)).toBe('3000');
 });
 
 // @covers terminal-workflows: A resize starts from the drawn width

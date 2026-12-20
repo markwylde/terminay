@@ -19,12 +19,13 @@ const SKIPPED_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 /** A length, or a variable that may hold one. A percentage alone caps nothing. */
 const LENGTH = /\d(?:px|rem|em|ch|ex|[dsl]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|pt|cm|mm|in)\b|\bvar\(/;
 
-/** The text of a function's arguments, from its opening bracket. */
-function argumentsAt(text, open) {
+/** The text inside a bracket, whatever brackets it holds. */
+function insideAt(text, open) {
+	const [start, end] = text[open] === '{' ? '{}' : '()';
 	let depth = 0;
 	for (let index = open; index < text.length; index += 1) {
-		if (text[index] === '(') depth += 1;
-		else if (text[index] === ')') {
+		if (text[index] === start) depth += 1;
+		else if (text[index] === end) {
 			depth -= 1;
 			if (depth === 0) return text.slice(open + 1, index);
 		}
@@ -54,15 +55,22 @@ export function widthCaps(source) {
 	// as a range, `(width <= 599px)`, so the property has no honest use left.
 	for (const match of text.matchAll(/(?<![\w-])max-(?:width|inline-size)\s*:[^;{})]*/g)) add(match.index, match[0]);
 	// The same property from script: `style={{ maxWidth: … }}`, `style.maxWidth = …`.
-	for (const match of text.matchAll(/\bstyle\s*(?:=\s*\{\{|:\s*\{)[^}]*\bmax(?:Width|InlineSize)\b[^,}]*/g)) add(match.index, match[0]);
+	for (const match of text.matchAll(/\bstyle\s*(?:=\s*\{\s*\{|:\s*\{)|\bCSSProperties\b[^={;\n]*=\s*\{/g)) {
+		const open = match.index + match[0].length - 1;
+		for (const cap of insideAt(text, open).matchAll(/\bmax(?:Width|InlineSize)\b[^,}\n]*/g)) add(open + 1 + cap.index, cap[0]);
+	}
 	for (const match of text.matchAll(/\.style\.max(?:Width|InlineSize)\b|setProperty\(\s*['"]max-(?:width|inline-size)/g)) add(match.index, match[0]);
 	// A style object kept apart from its element; a number of protocol pixels is not a string.
 	for (const match of text.matchAll(/\bmax(?:Width|InlineSize)\s*:\s*['"`][^,}\n]*/g)) add(match.index, match[0]);
 	// Utility classes.
 	for (const match of text.matchAll(/(?<![\w-])max-w-[\w[]/g)) add(match.index, match[0]);
 	// `width: min(640px, 100%)` and its kin: the cap under another name.
-	for (const match of text.matchAll(/(?<![\w-])(?:width|inline-size|inlineSize|flex-basis|flexBasis)\s*:\s*['"`]?(?:calc\(\s*)?(?:min|clamp|fit-content)\(/g)) {
-		const inside = argumentsAt(text, match.index + match[0].length - 1);
+	// A variable a width reads is a width too.
+	const names = ['width', 'inline-size', 'inlineSize', 'flex-basis', 'flexBasis'];
+	for (const match of text.matchAll(/(?<![\w-])(?:width|inline-size|flex-basis|flex)\s*:[^;{}]*?\bvar\(\s*(--[\w-]+)/g)) names.push(match[1]);
+	const sized = new RegExp(`(?<![\\w-])(?:(?:${[...new Set(names)].join('|')})\\s*:\\s*['"\`]?|flex\\s*:\\s*['"\`]?[\\d.]+\\s+[\\d.]+\\s+)(?:calc\\(\\s*)?(?:min|clamp|fit-content)\\(`, 'g');
+	for (const match of text.matchAll(sized)) {
+		const inside = insideAt(text, match.index + match[0].length - 1);
 		if (LENGTH.test(inside)) add(match.index, `${match[0]}${inside})`);
 	}
 	return caps.sort((a, b) => a.index - b.index);

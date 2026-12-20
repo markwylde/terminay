@@ -132,7 +132,7 @@ On a pane at least 560 CSS pixels wide, the user SHALL be able to move an open w
 
 ### Requirement: Minimised windows are edge tabs in a rail
 
-A minimised window SHALL appear as a tab attached to the bottom edge of its terminal's pane, showing the window's title and a control that closes the window without opening it. While a terminal has at least one minimised window, the pane SHALL reserve a rail along its bottom edge that holds the tabs, and the terminal viewport SHALL end above the rail so that no terminal output, cursor, or input surface is covered. While a terminal has no minimised window there SHALL be no rail and the terminal SHALL fill the pane. Tabs SHALL line up from the left in creation order. A tab SHALL be draggable along the bottom edge only, and its position SHALL be a preference of the client that moved it. Activating a tab SHALL restore its window. An open window SHALL sit above the rail. Where the pane shows rows of its own under the terminal, such as the software keyboard's accessory row, the rail and its tabs SHALL sit directly above those rows and SHALL NOT cover them. A tab's surface SHALL be opaque.
+A minimised window SHALL appear as a tab attached to the bottom edge of its terminal's pane, showing the window's title and a control that closes the window without opening it. While a terminal has at least one minimised window, the pane SHALL reserve a rail along its bottom edge that holds the tabs, and the terminal viewport SHALL end above the rail so that no terminal output, cursor, or input surface is covered. While a terminal has no minimised window there SHALL be no rail and the terminal SHALL fill the pane. Tabs SHALL line up from the left in creation order. A tab SHALL be draggable along the bottom edge only, and its position SHALL be a preference of the client that moved it. Activating a tab SHALL restore its window. An open window SHALL sit above the rail. Where the pane shows rows of its own under the terminal, such as the software keyboard's accessory row, the rail and its tabs SHALL sit directly above those rows and SHALL NOT cover them. A tab's surface SHALL be opaque. A tab SHALL be as wide as its title while the tabs fit along the edge. When they do not, they SHALL share the edge, the widest giving way first, so that no tab covers another the user has not dragged.
 
 #### Scenario: Minimising the only window
 
@@ -163,6 +163,11 @@ A minimised window SHALL appear as a tab attached to the bottom edge of its term
 
 - **WHEN** a terminal has no windows
 - **THEN** its pane has no rail and no tab
+
+#### Scenario: Two long titles on a phone
+
+- **WHEN** a terminal in a pane 390 pixels wide has two minimised windows whose titles are each longer than the pane
+- **THEN** both tabs are inside the pane, side by side, with their titles cut and their close controls in view
 
 ### Requirement: The rail resize follows the canonical grid rules
 

@@ -245,6 +245,18 @@
 	min-width: 0;
 }
 
+/* A percentage is a share of the line, so nothing may stand between the two.
+   The editor's box holds the image's own buttons, so it takes the line itself. */
+.file-preview-markdown__image:has(img[width$="%"]),
+.file-preview-markdown__image:has(img[width$="%"]) > span {
+	display: contents;
+}
+
+.documentation-editor__content [data-editor-block-type="image"]:has(img[width$="%"]) {
+	grid-template-columns: minmax(0, 1fr);
+	width: 100%;
+}
+
 /* A height alone is kept; with a width too, a narrow pane scales both.
    MDXEditor writes an unset size as "inherit", which counts as no size. */
 .documentation-editor__content img:not([height]),

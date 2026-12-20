@@ -1278,9 +1278,18 @@
 	padding: 0;
 	list-style: none;
 }
+.bots-msg__files > li {
+	min-width: 0;
+}
 .bots-msg__file--video {
 	flex: 1 1 100%;
 	min-width: 0;
+}
+/* A flex line gives the player its width: as wide as a 70vh tall one, or the
+ * message when that is narrower. Its height follows, so its shape is kept. */
+.bots-video-line {
+	display: flex;
+	align-items: flex-start;
 }
 /* 16:9 until the video's own shape is known, which is then kept while its bytes
  * are released, so scrolling away and back never moves the transcript. */
@@ -1289,8 +1298,8 @@
 	position: relative;
 	display: grid;
 	place-items: center;
-	width: 100%;
-	max-height: 70vh;
+	min-width: 0;
+	width: calc(70vh * (var(--bots-video-ratio)));
 	aspect-ratio: var(--bots-video-ratio);
 	margin-bottom: 6px;
 	overflow: hidden;
@@ -1426,6 +1435,10 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
+	box-sizing: border-box;
+	/* Its list item is as wide as the name or the line. A button left to size
+	   itself would be as wide as the name either way. */
+	width: 100%;
 	min-width: 0;
 	padding: 8px 10px;
 	border: 1px solid var(--bots-line2);
@@ -1692,7 +1705,7 @@
 	text-overflow: ellipsis;
 }
 .bots-trigrow__reason {
-	contain: inline-size;
+	width: 28ch;
 }
 .bots-trigrow__problem,
 .bots-trigrow__missed {
@@ -1920,6 +1933,7 @@
 	}
 	.bots-trigrow__reason {
 		display: -webkit-box;
+		width: auto;
 		margin-top: 2px;
 		white-space: normal;
 		-webkit-box-orient: vertical;
@@ -1968,6 +1982,7 @@
 	display: flex;
 	flex-direction: column;
 	width: 640px;
+	min-width: 0;
 	height: 100%;
 	border-left: 1px solid var(--tds-line);
 	background: var(--tds-page);
@@ -2159,14 +2174,15 @@
 .bots-outgoing__images {
 	display: flex;
 	flex-wrap: wrap;
+	align-items: flex-start;
 	gap: 8px;
 	margin-top: 4px;
 }
 .bots-outgoing__images img {
-	width: 160px;
-	height: 120px;
+	min-width: 0;
+	max-height: 120px;
 	border-radius: var(--tds-radius);
-	object-fit: cover;
+	object-fit: contain;
 }
 .bots-outgoing__file {
 	display: flex;

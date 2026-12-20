@@ -553,36 +553,38 @@ function VideoPlayer({
 	const [ratio, setRatio] = useState<number>();
 	if (failed) return null;
 	return (
-		<div
-			ref={frame}
-			className="bots-video"
-			data-terminay-bot-video={attachment.name}
-			style={
-				ratio ? ({ '--bots-video-ratio': ratio } as CSSProperties) : undefined
-			}
-		>
-			{url ? (
-				<video
-					ref={video}
-					src={url}
-					controls
-					loop
-					muted
-					playsInline
-					preload="metadata"
-					aria-label={attachment.name}
-					onError={fail}
-					onLoadedMetadata={({
-						currentTarget: { videoWidth, videoHeight },
-					}) => {
-						if (videoWidth > 0 && videoHeight > 0)
-							setRatio(videoWidth / videoHeight);
-					}}
-					onPause={paused}
-				/>
-			) : (
-				<LoaderCircle size={18} className="bots-spin" aria-hidden="true" />
-			)}
+		<div className="bots-video-line">
+			<div
+				ref={frame}
+				className="bots-video"
+				data-terminay-bot-video={attachment.name}
+				style={
+					ratio ? ({ '--bots-video-ratio': ratio } as CSSProperties) : undefined
+				}
+			>
+				{url ? (
+					<video
+						ref={video}
+						src={url}
+						controls
+						loop
+						muted
+						playsInline
+						preload="metadata"
+						aria-label={attachment.name}
+						onError={fail}
+						onLoadedMetadata={({
+							currentTarget: { videoWidth, videoHeight },
+						}) => {
+							if (videoWidth > 0 && videoHeight > 0)
+								setRatio(videoWidth / videoHeight);
+						}}
+						onPause={paused}
+					/>
+				) : (
+					<LoaderCircle size={18} className="bots-spin" aria-hidden="true" />
+				)}
+			</div>
 		</div>
 	);
 }

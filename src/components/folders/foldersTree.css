@@ -309,6 +309,8 @@
 .folders-tree-details {
 	position: fixed;
 	z-index: 9000;
+	box-sizing: border-box;
+	margin-right: 8px;
 	padding: 7px 10px;
 	border: 1px solid color-mix(in srgb, var(--tds-on-primary) 12%, transparent);
 	border-radius: 6px;

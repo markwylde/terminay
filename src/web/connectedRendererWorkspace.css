@@ -340,6 +340,7 @@ html.is-framed .responsive-workspace-shell {
 	flex-direction: column;
 	gap: 24px;
 	width: 560px;
+	min-width: 0;
 	box-sizing: border-box;
 	max-height: min(860px, calc(100dvh - 40px));
 	padding: 32px 32px 24px;

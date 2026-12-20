@@ -282,6 +282,10 @@
 	margin: 0;
 	font: inherit;
 }
+/* A long parent is cut before the page's own title is. */
+.tds-back ~ .tds-hd-title {
+	min-width: 40%;
+}
 .tds-hd-actions {
 	display: flex;
 	align-items: center;
@@ -296,6 +300,9 @@
 		flex-wrap: wrap;
 		row-gap: 0;
 		padding-block: 4px;
+	}
+	.tds-hd:not(:has(> .tds-hd-actions)) {
+		flex-wrap: nowrap;
 	}
 	.tds-hd-actions {
 		flex: 0 1 auto;

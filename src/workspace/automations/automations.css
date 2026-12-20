@@ -186,6 +186,7 @@
 	--tds-hl: var(--tds-line);
 	box-sizing: border-box;
 	width: 480px;
+	min-width: 0;
 	max-height: calc(100vh - 32px);
 	overflow: auto;
 	padding: 24px;

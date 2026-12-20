@@ -24,6 +24,10 @@ No surface SHALL cap a width. Content SHALL fill the pane it is in, at every wid
 - **WHEN** a dialog, a menu or a toast is open in a window narrower than its own width
 - **THEN** it shrinks to the window and nothing scrolls sideways
 
+#### Scenario: A tab name longer than its strip
+- **WHEN** a terminal's, a Home tab's or a project's name is longer than the tab strip it is in
+- **THEN** the name is cut before its tab's close button, which stays inside the strip
+
 #### Scenario: A cap is written
 - **WHEN** a source file of the app, its hosts' pages, the design system or the kitchen sink caps a width, as `max-width`, as `width: min(640px, 100%)`, as an inline style or as a utility class
 - **THEN** the check names the file, the line and what it found, and fails

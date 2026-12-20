@@ -226,6 +226,7 @@ code { border-radius: 6px; background: #0b1119; color: #d5e1ee; padding: 2px 5px
 .connect-modal {
   box-sizing: border-box;
   width: 720px;
+  min-width: 0;
   max-height: calc(100vh - 48px);
   overflow: auto;
   border: 1px solid #2a3542;

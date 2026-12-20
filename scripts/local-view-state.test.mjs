@@ -914,15 +914,18 @@ test('each column remembers its own width, rounded, without touching the others'
   }
 })
 
-test('a garbage or out-of-range stored width falls back to the default', async () => {
+test('a garbage or too narrow stored width falls back to the default, and a wide one is kept', async () => {
   const { module } = await loadModule()
   globalThis.localStorage = fakeStorage({
-    'terminay.view.column-widths.v1': JSON.stringify({ folders: 'wide', sidebar: 5, home: 1e9 }),
+    'terminay.view.column-widths.v1': JSON.stringify({ folders: 'wide', sidebar: 5, home: 1.5, botThread: 3_000 }),
   })
   try {
     assert.equal(module.recallColumnWidth('folders'), 232)
     assert.equal(module.recallColumnWidth('sidebar'), 280)
     assert.equal(module.recallColumnWidth('home'), 220)
+    assert.equal(module.recallColumnWidth('botThread'), 3_000)
+    module.rememberColumnWidth('botList', 2_500)
+    assert.equal(module.recallColumnWidth('botList'), 2_500)
     assert.deepEqual(module.parseColumnWidths('{not json'), {})
     assert.deepEqual(module.parseColumnWidths(null), {})
     assert.deepEqual(module.parseColumnWidths('{"sidebar":400,"other":3}'), { sidebar: 400 })

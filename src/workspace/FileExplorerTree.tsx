@@ -654,7 +654,7 @@ export function FileExplorerTree({
 						top: `${activeDrag.y + 14}px`,
 					}}
 				>
-					{activeDrag.name}
+					<span>{activeDrag.name}</span>
 				</div>
 			) : null}
 			{tabDropGhost ? (

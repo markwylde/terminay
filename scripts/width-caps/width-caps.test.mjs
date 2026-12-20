@@ -36,6 +36,10 @@ test('each way of writing a cap is found, and named with its line', () => {
 		'.a { width: min(100%, calc(70vh * 2)); }',
 		"const a = <div style={{ width: 'min(640px, 100%)' }} />;",
 		"const box = { maxWidth: '640px' };",
+		'const a = <div style={{ color: `${c}`, maxWidth: 420 }} />;',
+		'const s: CSSProperties = { maxWidth: 640 };',
+		'.a { flex: 0 1 min(640px, 100%); }',
+		'.a { --w: min(640px, 100%); width: var(--w); }',
 		'.a { background: url(//example.com/a.png); max-width: 4px; }',
 	])
 		assert.equal(widthCaps(`\n${cap}`).map(({ line }) => line).join(), '2', cap);
@@ -49,6 +53,7 @@ test('a width, a smallest width, a range query and prose are not caps', () => {
 		'.a { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }',
 		'/* max-width: 640px is banned. */',
 		'// max-width: 640px is banned.',
+		'.a { --gap: min(40px, 10%); gap: var(--gap); }',
 		'const limits = { maxWidth: 3840, maxHeight: 2160 };',
 		'<p>Never write <code>max-width</code>.</p>',
 	])

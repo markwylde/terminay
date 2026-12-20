@@ -56,7 +56,7 @@ function measure(page: Page) {
 		const frame = document.querySelector('.ks-frame') as HTMLElement;
 		const from = (element: Element) =>
 			(
-				element.closest('.tds-launch-column, .tds-pane, .tds-page') as HTMLElement
+				element.closest('.tds-pane, .tds-page') as HTMLElement
 			).getBoundingClientRect().left;
 		const edge = frame.clientWidth < 600 ? 16 : 24;
 		const textLeft = (element: Element) => {
@@ -165,7 +165,7 @@ function measure(page: Page) {
 		// Measured inside the page's scroller, so a scrollbar that takes width
 		// is not counted as page.
 		const to = (element: Element) => {
-			const page = element.closest('.tds-launch-column, .tds-pane, .tds-page') as HTMLElement;
+			const page = element.closest('.tds-pane, .tds-page') as HTMLElement;
 			const scroller = element.closest('.tds-page-in') as HTMLElement | null;
 			const box = scroller && page.contains(scroller) ? scroller : page;
 			return box.getBoundingClientRect().left + box.clientWidth;
@@ -347,36 +347,43 @@ test('a form, prose, a list, search and code fill a wide pane', async ({ page })
 		['headers', '.tds-page .tds-hd'],
 		['rows', '.tds-row'],
 		['search', '.tds-find'],
-		['content', '.tds-text'],
+		['status', '.tds-text'],
 		['content', '.tds-code'],
 		['launch', '.tds-launch-column'],
 	] as const) {
 		await open(page, entry, 1440);
-		const short = await page.locator(`.ks-frame ${selector}`).evaluateAll((all) =>
+		const ends = await page.locator(`.ks-frame ${selector}`).evaluateAll((all) =>
 			all
-				.filter((each) => each.getClientRects().length > 0 && each.closest('.tds-split, .tds-menu, .tds-dialog, .tds-card, .tds-hd') === null)
+				.filter((each) => each.getClientRects().length > 0 && each.closest('.tds-split, .tds-menu, .tds-dialog, .tds-card') === null)
 				.map((each) => {
 					const pane = (each.closest('.tds-pane, .tds-page') as HTMLElement).getBoundingClientRect();
-					const box = each.getBoundingClientRect();
-					return { text: each.textContent?.trim().slice(0, 30), from: Math.round(box.left - pane.left), to: Math.round(pane.right - box.right) };
-				})
-				.filter(({ to }) => to > 24),
+					return Math.round(pane.right - each.getBoundingClientRect().right);
+				}),
 		);
+		expect(ends.length, `${entry} shows a ${selector}`).toBeGreaterThan(0);
+		const short = ends.filter((end) => end > 24);
 		expect(short, `${entry} ${selector}`).toEqual([]);
 	}
 });
 
 // @covers design-system: Content fills its pane
 test('a dialog and a toast shrink to a narrow window', async ({ page }) => {
-	for (const entry of ['confirm', 'toast', 'launch', 'form', 'search']) {
+	for (const [entry, button, part] of [
+		['confirm', 'Delete worktree…', '[role="alertdialog"], .tds-dialog'],
+		['confirm', 'Update ready…', '.tds-dialog'],
+		['toast', 'Remove', '.tds-toast'],
+	] as const) {
 		await open(page, entry, 320, true);
-		const spill = await page.locator('.ks-frame').first().evaluate((frame) => {
-			const edge = frame.getBoundingClientRect();
-			return [...frame.querySelectorAll('.tds-dialog, .tds-toast, .tds-launch-column, .tds-form, .tds-chip')]
-				.map((each) => each.getBoundingClientRect())
-				.filter((box) => box.width > 0 && (box.left < edge.left - 1 || box.right > edge.right + 1)).length;
-		});
-		expect(spill, entry).toBe(0);
+		await page.setViewportSize({ width: 320, height: 820 });
+		await page.getByRole('button', { name: button }).click();
+		const shown = page.locator(part).first();
+		await expect(shown).toBeVisible();
+		await expect
+			.poll(() => shown.evaluate((each) => {
+				const { left, right } = each.getBoundingClientRect();
+				return left >= 0 && right <= window.innerWidth && each.scrollWidth <= each.clientWidth;
+			}), `${button} fits a 320px window`)
+			.toBe(true);
 	}
 });
 

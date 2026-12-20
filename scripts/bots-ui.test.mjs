@@ -9236,16 +9236,6 @@ test('a live message shows its checklist, follows the bot’s edits in place, an
 				.locator('.bots-widget__checks')
 				.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
 			assert.ok(name === 'phone' ? columns <= 2 : columns >= 3, `${name}: ${columns}`);
-			// The checklist, and a progress bar, are as wide as the message.
-			const unused = await widget.evaluate((node) => {
-				const bar = node.appendChild(document.createElement('progress'));
-				bar.className = 'bots-widget__progress';
-				const width = (at) => Math.round(at.getBoundingClientRect().width);
-				const left = [node.querySelector('.bots-widget__checks'), bar].map((at) => width(node.parentElement) - width(at));
-				bar.remove();
-				return left;
-			});
-			assert.deepEqual(unused, [0, 0], name);
 			await shot(page, `live-message-${name}`);
 
 			const order = () =>
@@ -9261,6 +9251,20 @@ test('a live message shows its checklist, follows the bot’s edits in place, an
 			assert.deepEqual((await states()).slice(0, 4), ['true', 'true', 'true', 'false']);
 			assert.deepEqual(await order(), before);
 			await shot(page, `live-message-edited-${name}`);
+
+			// The checklist and a progress bar are as wide as the message.
+			await page.evaluate(
+				([id, html]) => window.__botEdits(id, 'm1', { widget: html }),
+				[BIRD, `${ISSUE_WIDGET(3, 'Needs you')}<progress value="3" max="6"></progress>`],
+			);
+			await widget.locator('progress, [role="progressbar"]').first().waitFor();
+			const unused = await widget.evaluate((node) =>
+				[...node.querySelectorAll('.bots-widget__checks, progress, [role="progressbar"]')].map((part) =>
+					Math.round(node.getBoundingClientRect().width - part.getBoundingClientRect().width),
+				),
+			);
+			assert.ok(unused.length >= 2, `${name}: a checklist and a bar`);
+			for (const gap of unused) assert.ok(gap <= 1, `${name}: ${unused}px short of the message`);
 
 			// A link opens in the user's browser, and Chat stays where it was.
 			await page.evaluate(() => {

@@ -23,6 +23,7 @@
 	position: relative;
 	box-sizing: border-box;
 	width: 560px;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: 12px;
