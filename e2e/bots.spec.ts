@@ -227,6 +227,71 @@ async function notices(
 }
 
 /**
+ * The notice is a band of its page: its ground runs from edge to edge, its dot
+ * and words start on the page's left ruler, and its last mark ends on the
+ * right one (rules 1, 3, 4 and 20).
+ */
+async function expectNoticeOnRulers(
+	page: Page,
+	testInfo: TestInfo,
+	name: string,
+	state: 'completed' | 'failed' = 'completed',
+): Promise<void> {
+	const notice = page.locator('[data-terminay-build-banner-state]:visible');
+	await expect(notice).toHaveAttribute(
+		'data-terminay-build-banner-state',
+		state,
+	);
+	await page.mouse.move(0, 0);
+	await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+	const at = await notice.evaluate((element) => {
+		const page = element.closest('.tds-page, .cpage');
+		const surface = element.closest('.tds-pane') ?? page;
+		const press = element.querySelector('[data-terminay-build-banner]');
+		const dot = element.querySelector('.tds-dot');
+		const chevron = element.querySelector('.tds-end-next');
+		if (!page || !surface || !press || !dot || !chevron)
+			throw new Error('the notice is missing a part');
+		// The ground is the nearest painted box around the words.
+		let ground = press;
+		while (
+			ground !== surface &&
+			getComputedStyle(ground).backgroundColor === 'rgba(0, 0, 0, 0)'
+		)
+			ground = ground.parentElement ?? surface;
+		const words = document.createRange();
+		words.selectNodeContents(press);
+		const frame = surface.getBoundingClientRect();
+		const box = ground.getBoundingClientRect();
+		const ink = [...chevron.querySelectorAll('path, polyline')].map(
+			(shape) => shape.getBoundingClientRect().right,
+		);
+		return {
+			width: page.getBoundingClientRect().width,
+			ground: {
+				left: box.left - frame.left,
+				right: frame.right - box.right,
+				radius: getComputedStyle(ground).borderTopLeftRadius,
+			},
+			dot: dot.getBoundingClientRect().left - frame.left,
+			words: words.getBoundingClientRect().left - frame.left,
+			end: frame.right - Math.max(...ink),
+		};
+	});
+	const edge = at.width < 600 ? 16 : 24;
+	const near = (actual: number, expected: number, what: string) =>
+		expect
+			.soft(Math.abs(actual - expected), `${name}: ${what} is at ${actual}px, not ${expected}px`)
+			.toBeLessThanOrEqual(2);
+	near(at.ground.left, 0, 'the left side of the ground');
+	near(at.ground.right, 0, 'the right side of the ground');
+	expect.soft(at.ground.radius, `${name}: corners of the ground`).toBe('0px');
+	near(at.dot, edge, 'the dot');
+	near(at.words, edge + 28, 'the label');
+	near(at.end, edge, 'the chevron, from the right,');
+}
+
+/**
  * Settings › Bots, where the container engine lives, in its own window.
  * Close it when done: a second request would bring this one forward.
  */
@@ -548,6 +613,12 @@ test.describe('Home: Bots', () => {
 		await expect(
 			dashboard.locator('[data-terminay-build-banner-state="failed"]'),
 		).toBeVisible();
+		await expectNoticeOnRulers(
+			mainWindow,
+			testInfo,
+			'failed-notice',
+			'failed',
+		);
 		await expect(
 			dashboard.locator('[data-terminay-build-banner-dismiss]'),
 		).toHaveCount(0);
@@ -749,6 +820,39 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('settings-bots-engine-phone.png'),
 		});
 		await settings.close();
+	});
+
+	// @covers bot-image-build-progress: The build banner spans its page
+	test('the ready notice spans a bot page and sits on its rulers', async ({
+		mainWindow,
+	}, testInfo) => {
+		await prepareWindow(mainWindow);
+		// The bot is open before the image is built: a notice seen elsewhere retires.
+		await chat(await createBot(mainWindow, 'Wren', 'none'));
+		const settings = await openEngineSettings(mainWindow);
+		await settings.getByRole('button', { name: 'Check again' }).click();
+		await settings.getByRole('button', { name: 'Build image' }).click();
+		await expect(
+			settings.locator('[data-terminay-bots-image="current"]'),
+		).toBeVisible({ timeout: 30_000 });
+		await expectNoticeOnRulers(settings, testInfo, 'settings-notice');
+		await settings.close();
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		await expectNoticeOnRulers(mainWindow, testInfo, 'bot-notice-1280');
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		await expectNoticeOnRulers(mainWindow, testInfo, 'bot-notice-390');
+	});
+
+	// @covers bot-image-build-progress: The build banner spans its page
+	test('the ready notice spans the Bots page and sits on its rulers', async ({
+		mainWindow,
+	}, testInfo) => {
+		await prepareWindow(mainWindow);
+		await engineReady(mainWindow);
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		await expectNoticeOnRulers(mainWindow, testInfo, 'bots-notice-1280');
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		await expectNoticeOnRulers(mainWindow, testInfo, 'bots-notice-390');
 	});
 
 	// @covers bot-environment: Build progress notice

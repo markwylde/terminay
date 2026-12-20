@@ -1150,6 +1150,9 @@ function StatesDemo() {
 				second={{ label: 'Keep local edits', onPress: nothing }}
 				role="alert"
 			/>
+			<Banner mark={<StatusDot status="done" />} title="Bot image ready" onPress={nothing} onDismiss={nothing} />
+			<Banner mark={<StatusDot status="working" />} title="Installing the browser and everything a bot needs to use it on its own desktop" onPress={nothing} />
+			<Banner title="Image build failed" onPress={nothing} />
 			<Section title="Empty">
 				<EmptyState text="No triggers yet." action={{ label: 'New trigger', onPress: nothing }} />
 			</Section>

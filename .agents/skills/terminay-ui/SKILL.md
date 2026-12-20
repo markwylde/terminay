@@ -44,6 +44,7 @@ Each rule has a **Do**, a **Don't** and what checks it. `npm run design-system` 
 | Something that happened | `useToast` | a toast for an error |
 | A notification in a list | `NotificationRow`, with the category it was raised with | a row, icon or height of your own |
 | A status | `Status`, `StatusDot` | a colour of your own, or a word outside the eight |
+| A page's notice, under its header | `Banner`; with `onPress` when it opens something, and `onDismiss` when it can go | a `Row` or a strip of your own |
 | Loading, empty, error | `Placeholder`, `EmptyState`, `Banner` | a centred paragraph |
 | Search, filters | `Search`, `FilterStrip` | filters that look like tabs |
 | A size or time | `formatSize`, `formatAgo`, `formatWhen`, `formatDuration`, `formatFull` | formatting it yourself |
