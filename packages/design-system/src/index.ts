@@ -21,3 +21,4 @@ export * from './page.tsx';
 export { Dark, DesignRoot, type DesignRootProps, WIDE } from './root.tsx';
 export * from './rows.tsx';
 export * from './states.tsx';
+export * from './tiles.tsx';

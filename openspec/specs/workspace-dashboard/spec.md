@@ -923,8 +923,8 @@ The Home overview SHALL offer an edit mode in which the user can hide any widget
 
 #### Scenario: Resizing
 
-- **WHEN** a user in edit mode sets the Workflows widget to wide
-- **THEN** it spans two columns of the grid
+- **WHEN** a user in edit mode sets the Workflows widget to wide and the grid has two columns or more
+- **THEN** it spans at least two of them
 
 #### Scenario: Resetting
 
@@ -933,12 +933,22 @@ The Home overview SHALL offer an edit mode in which the user can hide any widget
 
 ### Requirement: Home overview grid order
 
-Widgets SHALL be placed in the stored order, left to right and top to bottom, and the visual order SHALL equal the stored order and the keyboard focus order; a later widget SHALL NOT be moved ahead of an earlier one to fill a gap. When the overview is narrow enough to fit only one column, a wide widget SHALL take that one column and a tall widget SHALL keep its height.
+Widgets SHALL be placed in the stored order, left to right and top to bottom, and the visual order SHALL equal the stored order and the keyboard focus order; a later widget SHALL NOT be moved ahead of an earlier one to fill a gap. The grid SHALL have no empty cell: a widget SHALL be drawn larger than its size where cells would otherwise be left over, in edit mode too, and its stored size SHALL NOT change. When the overview is narrow enough to fit only one column, a wide widget SHALL take that one column and a tall widget SHALL keep its height.
 
 #### Scenario: Mixed sizes keep their order
 
 - **WHEN** a small widget follows a wide widget that does not fit on the current row
-- **THEN** the small widget is placed after the wide widget, not in the gap before it
+- **THEN** the small widget is placed after the wide widget, and the widget before the wide one grows into the gap
+
+#### Scenario: The default layout in a 1280px window
+
+- **WHEN** a user opens Home in a window 1280px wide with the Home sidebar shown and the default layout
+- **THEN** Quick actions, Run history and Recordings each reach the trailing edge of the grid, and no cell of the grid is empty
+
+#### Scenario: A widget grows without changing size
+
+- **WHEN** a user in edit mode moves or resizes a widget so that another is drawn larger than its size
+- **THEN** no cell of the grid is empty, and the larger widget still shows its own size as the one chosen
 
 #### Scenario: One column
 
@@ -1955,3 +1965,22 @@ On the Home overview, the Bots, Automations, Workflows and Run history widgets S
 
 - **WHEN** a user presses the empty Run history widget's action
 - **THEN** the Automations section is in front
+
+### Requirement: Quick actions leaves no button alone
+
+The Quick actions widget SHALL show its buttons on one line when they fit, and otherwise on as few lines as they need, as even in width as possible, so that Settings does not stand alone under a full line.
+
+#### Scenario: A 1280px window
+
+- **WHEN** a user opens Home in a window 1280px wide with the Home sidebar shown and the default layout
+- **THEN** all five quick actions are on one line
+
+#### Scenario: Two columns wide
+
+- **WHEN** Quick actions is two columns wide beside another widget and its buttons do not fit on one line
+- **THEN** they stand on two lines, and Settings shares the second with another
+
+#### Scenario: A phone
+
+- **WHEN** a user opens Home 390px wide
+- **THEN** Settings shares its line with another quick action, and nothing scrolls sideways

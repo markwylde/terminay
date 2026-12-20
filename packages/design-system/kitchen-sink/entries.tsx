@@ -95,6 +95,9 @@ import {
 	useContextMenu,
 	usePageWide,
 	useToast,
+	TileActions,
+	TileGrid,
+	type TileSize,
 } from '../src/index.ts';
 import { Layer, useOnlyOverlay, useRoot } from '../src/root.tsx';
 
@@ -1417,6 +1420,43 @@ function CollectionDemo() {
 	);
 }
 
+const TILES: { name: string; size: TileSize }[] = [
+	{ name: 'Quick actions', size: 'wide' },
+	{ name: 'Workflows', size: 'wide' },
+	{ name: 'Agents', size: 'small' },
+	{ name: 'Projects', size: 'small' },
+	{ name: 'Notifications', size: 'tall' },
+	{ name: 'Bots', size: 'small' },
+	{ name: 'Pull requests', size: 'wide' },
+];
+
+function TilesDemo() {
+	return (
+		<Page header={<PageHeader title="Home" />}>
+			<TileGrid sizes={TILES.map((tile) => tile.size)}>
+				{(styles) =>
+					TILES.map((tile, index) => (
+						<section
+							key={tile.name}
+							data-tile={tile.size}
+							style={{ ...styles[index], minWidth: 0, padding: '12px 16px', background: 'var(--tds-row)' }}
+						>
+							<p>{tile.name}</p>
+							{index === 0 ? (
+								<TileActions>
+									{['New project', 'New bot', 'New automation', 'Command bar', 'Settings'].map((label) => (
+										<Button key={label}>{label}</Button>
+									))}
+								</TileActions>
+							) : null}
+						</section>
+					))
+				}
+			</TileGrid>
+		</Page>
+	);
+}
+
 export const entries: Entry[] = [
 	{ id: 'entity', title: 'Entity page', group: 'Pages', components: ['EntityPage', 'ListDetail'], Demo: EntityDemo },
 	{ id: 'sidebar', title: 'Sidebar page', group: 'Pages', components: ['SidebarPage'], Demo: SidebarDemo },
@@ -1435,6 +1475,7 @@ export const entries: Entry[] = [
 		components: ['CollectionBar', 'SearchToggle', 'FilterMenu', 'DisplayMenu', 'CollectionCount', 'ViewSwitch', 'GroupHead', 'CardGrid', 'CollectionCard'],
 		Demo: CollectionDemo,
 	},
+	{ id: 'tiles', title: 'Tiles', group: 'Lists', components: ['TileGrid', 'TileActions'], Demo: TilesDemo },
 	{ id: 'buttons', title: 'Buttons', group: 'Controls', components: ['Button', 'IconButton', 'SidebarToggle', 'Actions'], Demo: ButtonsDemo },
 	{ id: 'fields', title: 'Fields', group: 'Controls', components: ['Field', 'Choice', 'SwitchRow'], Demo: FieldsDemo },
 	{ id: 'menus', title: 'Menus', group: 'Controls', components: ['MenuButton', 'Menu', 'ContextMenu', 'Popup'], Demo: MenusDemo },

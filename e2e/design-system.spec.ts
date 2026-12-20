@@ -246,6 +246,7 @@ const ENTRIES = [
 	'tree',
 	'search',
 	'collection',
+	'tiles',
 	'buttons',
 	'fields',
 	'menus',
@@ -1527,3 +1528,86 @@ for (const scheme of ['light', 'dark'] as const)
 			await expect(dialog).toBeHidden();
 			await expect(page.getByRole('status')).toHaveText('Kept');
 		});
+
+/** The lines the tile's buttons stand on, as how many each holds. */
+function actionLines(page: Page): Promise<number[]> {
+	return page.locator('.tds-tile-actions > .tds-button').evaluateAll((buttons) => {
+		const lines = new Map<number, number>();
+		for (const button of buttons) {
+			const top = Math.round(button.getBoundingClientRect().top);
+			lines.set(top, (lines.get(top) ?? 0) + 1);
+		}
+		return [...lines.values()];
+	});
+}
+
+// @covers design-system: A tile grid has no holes
+test('a tile grid is placed again as its pane narrows, and never leaves a hole', async ({ page }) => {
+	await open(page, 'tiles', 1440);
+	const grid = page.locator('.tds-tiles');
+	/** Columns, and how much of the grid's content box its tiles and gaps leave bare. */
+	const drawn = () =>
+		grid.evaluate((element) => {
+			const style = getComputedStyle(element);
+			const columns = style.gridTemplateColumns.split(' ').map(Number.parseFloat);
+			const rows = style.gridTemplateRows.split(' ').map(Number.parseFloat);
+			const gap = Number.parseFloat(style.columnGap);
+			const span = (tracks: number[]) => tracks.reduce((sum, track) => sum + track + gap, 0);
+			// Each tile with one gap on two sides tiles the plane exactly once.
+			const covered = [...element.children].reduce((sum, tile) => {
+				const box = tile.getBoundingClientRect();
+				return sum + (box.width + gap) * (box.height + gap);
+			}, 0);
+			return {
+				columns: columns.length,
+				bare: Math.abs(Math.round((span(columns) * span(rows) - covered) / 1000)),
+				sideways: element.scrollWidth > element.clientWidth,
+			};
+		});
+	for (const [width, columns] of [
+		[1440, 5],
+		[1100, 4],
+		[900, 3],
+		[600, 2],
+		[390, 1],
+		[240, 1],
+	]) {
+		await page.locator('[data-entry="tiles"]').evaluate((frame, next) => {
+			(frame as HTMLElement).style.width = `${next}px`;
+		}, width);
+		await expect.poll(drawn, { message: `${width}px` }).toEqual({ columns, bare: 0, sideways: false });
+	}
+});
+
+// @covers design-system: A tile's actions share their lines
+test("a tile's actions stand on one line, then on lines that share them", async ({ page }) => {
+	await open(page, 'tiles', 900);
+	const actions = page.locator('.tds-tile-actions');
+	expect(await actionLines(page)).toEqual([5]);
+	const edges = await actions.evaluate((row) => {
+		const boxes = [...row.children].map((button) => button.getBoundingClientRect());
+		return {
+			start: Math.round(boxes[0].left - (row.previousElementSibling as Element).getBoundingClientRect().left),
+			gaps: boxes.slice(1).map((box, index) => Math.round(box.left - boxes[index].right)),
+		};
+	});
+	expect(edges).toEqual({ start: 0, gaps: [8, 8, 8, 8] });
+
+	// Just too narrow for the last button, so a greedy line would leave it alone.
+	const needed = await actions.evaluate((row) => {
+		const last = row.lastElementChild as Element;
+		return last.getBoundingClientRect().right - (row.firstElementChild as Element).getBoundingClientRect().left;
+	});
+	await actions.evaluate((row, width) => {
+		(row as HTMLElement).style.width = `${width}px`;
+	}, needed - 20);
+	await expect.poll(async () => (await actionLines(page)).length).toBe(2);
+	expect((await actionLines(page)).at(-1)).toBeGreaterThan(1);
+	expect(
+		await actions.evaluate((row) => {
+			const boxes = [...row.children].map((button) => button.getBoundingClientRect());
+			const below = boxes.find((box) => box.top > boxes[0].top) as DOMRect;
+			return { start: Math.round(below.left - boxes[0].left), gap: Math.round(below.top - boxes[0].bottom) };
+		}),
+	).toEqual({ start: 0, gap: 8 });
+});

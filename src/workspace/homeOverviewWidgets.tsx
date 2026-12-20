@@ -19,6 +19,7 @@ import {
 	STATUSES,
 	StatusDot,
 	type StatusName,
+	TileActions,
 } from '@terminay/design-system';
 import type { BotBookmark } from '@terminay/protocol';
 import {
@@ -327,7 +328,7 @@ export function QuickActionsWidget({ actions }: HomeWidgetProps) {
 		},
 	];
 	return (
-		<div className="home-quick">
+		<TileActions>
 			{items.map((item) => (
 				<Button
 					key={item.id}
@@ -342,7 +343,7 @@ export function QuickActionsWidget({ actions }: HomeWidgetProps) {
 					) : null}
 				</Button>
 			))}
-		</div>
+		</TileActions>
 	);
 }
 

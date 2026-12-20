@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { activeHome, frontHomeTab } from './support/home-tabs';
 
@@ -55,6 +55,104 @@ async function backToOverview(page: Page): Promise<void> {
 	await expect(overview(page)).toBeVisible();
 }
 
+/** How many columns the overview's grid is drawn in. */
+async function columnCount(page: Page): Promise<number> {
+	return overview(page)
+		.locator('.home-overview__grid')
+		.evaluate(
+			(grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+		);
+}
+
+/** Size the window's contents, and wait for the overview to have that many columns. */
+async function resizeWindow(
+	electronApp: ElectronApplication,
+	page: Page,
+	width: number,
+	height: number,
+	columns: number,
+): Promise<void> {
+	const nativeWindow = await electronApp.browserWindow(page);
+	await nativeWindow.evaluate(
+		(target, size) => {
+			target.setMinimumSize(1, 1);
+			target.setContentSize(size.width, size.height);
+		},
+		{ width, height },
+	);
+	await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+	await expect.poll(() => columnCount(page)).toBe(columns);
+}
+
+/**
+ * The grid's cells that no widget covers, each named by the widget it is
+ * beside. A cell is sampled at its centre, from the tracks the browser laid
+ * out, so this reads what is drawn and not how it was asked for.
+ */
+async function emptyCells(page: Page): Promise<string[]> {
+	return overview(page)
+		.locator('.home-overview__grid')
+		.evaluate((grid) => {
+			const style = getComputedStyle(grid);
+			const box = grid.getBoundingClientRect();
+			const centres = (tracks: string, gap: string, start: number) => {
+				let at = start;
+				return tracks.split(' ').map((track) => {
+					const size = Number.parseFloat(track);
+					const centre = at + size / 2;
+					at += size + Number.parseFloat(gap);
+					return centre;
+				});
+			};
+			const xs = centres(
+				style.gridTemplateColumns,
+				style.columnGap,
+				box.left + Number.parseFloat(style.paddingLeft),
+			);
+			const ys = centres(
+				style.gridTemplateRows,
+				style.rowGap,
+				box.top + Number.parseFloat(style.paddingTop),
+			);
+			const tiles = [
+				...grid.querySelectorAll('[data-terminay-home-widget]'),
+			].map((node) => ({
+				id: node.getAttribute('data-terminay-home-widget'),
+				box: node.getBoundingClientRect(),
+			}));
+			const empty: string[] = [];
+			ys.forEach((y, row) => {
+				const inRow = tiles.filter(
+					(tile) => tile.box.top <= y && tile.box.bottom >= y,
+				);
+				xs.forEach((x, column) => {
+					if (inRow.some((tile) => tile.box.left <= x && tile.box.right >= x))
+						return;
+					const beside = inRow.filter((tile) => tile.box.right < x).at(-1);
+					empty.push(
+						`row ${row + 1} column ${column + 1}, beside ${beside?.id ?? 'nothing'}`,
+					);
+				});
+			});
+			return empty;
+		});
+}
+
+/** The quick actions' ids, one list for each line they are drawn on. */
+async function quickActionLines(page: Page): Promise<string[][]> {
+	return widget(page, 'quick-actions')
+		.locator('[data-terminay-home-quick-action]')
+		.evaluateAll((buttons) => {
+			const lines = new Map<number, string[]>();
+			for (const button of buttons) {
+				const top = Math.round(button.getBoundingClientRect().top);
+				const id = button.getAttribute('data-terminay-home-quick-action') ?? '';
+				lines.set(top, [...(lines.get(top) ?? []), id]);
+			}
+			return [...lines.values()];
+		});
+}
+
 test.describe('Home overview', () => {
 	test('shows the default widgets in order, with Tabs and Connections hidden', async ({
 		mainWindow,
@@ -98,8 +196,60 @@ test.describe('Home overview', () => {
 		});
 	});
 
+	// @covers workspace-dashboard: Home overview grid order
+	// @covers workspace-dashboard: Quick actions leaves no button alone
+	test('leaves no empty cells beside a widget at 1280px, and takes one column at 390px', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		await openOverview(mainWindow);
+		const capture = async (name: string) => {
+			await testInfo.attach(name, {
+				body: await mainWindow.screenshot(),
+				contentType: 'image/png',
+			});
+		};
+
+		await resizeWindow(electronApp, mainWindow, 1280, 873, 3);
+		await capture('home-overview-1280');
+		expect.soft(await emptyCells(mainWindow), 'empty cells at 1280px').toEqual([]);
+		expect
+			.soft(await quickActionLines(mainWindow), 'quick action lines at 1280px')
+			.toEqual([
+				['new-project', 'new-bot', 'new-automation', 'command-bar', 'settings'],
+			]);
+
+		// Four columns: Quick actions stays two wide, beside Needs you.
+		await resizeWindow(electronApp, mainWindow, 1440, 873, 4);
+		expect.soft(await emptyCells(mainWindow), 'empty cells at 1440px').toEqual([]);
+		const shared = await quickActionLines(mainWindow);
+		expect.soft(shared.length, 'quick action lines at 1440px').toBe(2);
+		expect
+			.soft(shared.at(-1)?.length, 'buttons on the last line at 1440px')
+			.toBeGreaterThan(1);
+
+		await resizeWindow(electronApp, mainWindow, 390, 780, 1);
+		await capture('home-overview-390');
+		expect.soft(await emptyCells(mainWindow), 'empty cells at 390px').toEqual([]);
+		const narrow = await quickActionLines(mainWindow);
+		expect
+			.soft(narrow.at(-1)?.length, 'buttons on the last line at 390px')
+			.toBeGreaterThan(1);
+		const lefts = await widgets(mainWindow).evaluateAll((nodes) =>
+			nodes.map((node) => Math.round(node.getBoundingClientRect().left)),
+		);
+		expect(new Set(lefts).size).toBe(1);
+		expect(
+			await overview(mainWindow).evaluate(
+				(node) => node.scrollWidth - node.clientWidth,
+			),
+		).toBeLessThanOrEqual(0);
+		expect(await widgetOrder(mainWindow)).toEqual(DEFAULT_ORDER);
+	});
+
 	// @covers workspace-dashboard: Customising the Home overview
 	test('edit mode hides, adds back, reorders, resizes, and resets, and the layout survives a reload', async ({
+		electronApp,
 		mainWindow,
 	}, testInfo) => {
 		await openOverview(mainWindow);
@@ -150,6 +300,33 @@ test.describe('Home overview', () => {
 			'data-terminay-home-widget-size',
 			'wide',
 		);
+		await expect
+			.poll(() =>
+				widget(mainWindow, 'bots').evaluate((node) => {
+					const grid = node.parentElement as Element;
+					const column = getComputedStyle(grid).gridTemplateColumns;
+					return (
+						node.getBoundingClientRect().width / Number.parseFloat(column)
+					);
+				}),
+			)
+			.toBeGreaterThanOrEqual(2);
+		// Widgets grow to fill their rows while editing too, at the size chosen.
+		await resizeWindow(electronApp, mainWindow, 1280, 873, 3);
+		expect(await emptyCells(mainWindow)).toEqual([]);
+		const grown = await widget(mainWindow, 'quick-actions').evaluate((node) => {
+			const column = getComputedStyle(node.parentElement as Element);
+			return (
+				node.getBoundingClientRect().width /
+				Number.parseFloat(column.gridTemplateColumns)
+			);
+		});
+		expect(grown).toBeGreaterThanOrEqual(3);
+		await expect(
+			tools(mainWindow, 'quick-actions').locator(
+				'[data-terminay-home-widget-resize="wide"]',
+			),
+		).toHaveAttribute('aria-pressed', 'true');
 		await expect(
 			tools(mainWindow, 'quick-actions').locator(
 				'[data-terminay-home-widget-resize="tall"]',
