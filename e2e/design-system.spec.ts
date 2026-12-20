@@ -1495,7 +1495,8 @@ for (const { width, touch, edge, tall } of [
 					mark: slot && slot.getBoundingClientRect().left - left,
 					title: title.getBoundingClientRect().left - left,
 					end: right - Math.max(...ink),
-					lines: words.getClientRects().length,
+					// A cut title has a box for its words and one for its ellipsis.
+					lines: new Set([...words.getClientRects()].map((line) => Math.round(line.bottom))).size,
 					sideways: scroller.scrollWidth > scroller.clientWidth,
 				};
 			});
