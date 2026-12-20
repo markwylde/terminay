@@ -16,11 +16,11 @@ Extensions, Remote Access, and Macros SHALL each be a category of the one Settin
 
 ### Requirement: Management commands open Settings
 
-The Command Bar SHALL expose **New Terminal Tab**, **New Project**, **Settings**, **Remote Access**, **Macros**, **Extensions**, and **Recordings** through the same semantic route and command model as the application menu. **Settings** SHALL open Settings, or focus it if it is open, at the category it last showed. **Remote Access**, **Macros**, and **Extensions** SHALL open or focus Settings at that category. **Macros** SHALL keep the default accelerator `CmdOrCtrl+;`. **Recordings** SHALL select Home in the focused workspace and bring its Recordings section to the front. Each command SHALL be rebindable in the shortcut settings surface. Settings SHALL manage the selected Terminay Server and the host's saved servers, never project or tab editor sheet chrome.
+The Command Bar SHALL expose **New terminal tab**, **New project**, **Show settings**, **Show remote access**, **Show macros**, **Show extensions**, and **Show recordings** through the same semantic route and command model as the application menu. **Show settings** SHALL open Settings, or focus it if it is open, at the category it last showed. **Show remote access**, **Show macros**, and **Show extensions** SHALL open or focus Settings at that category. **Show macros** SHALL keep the default accelerator `CmdOrCtrl+;`. **Show recordings** SHALL select Home in the focused workspace and bring its Recordings section to the front. Each command SHALL be rebindable in the shortcut settings surface. Settings SHALL manage the selected Terminay Server and the host's saved servers, never project or tab editor sheet chrome.
 
 #### Scenario: Opening Remote Access
 
-- **WHEN** a user invokes Remote Access from the Command Bar or its accelerator
+- **WHEN** a user invokes **Show remote access** from the Command Bar or its accelerator
 - **THEN** Settings opens, or is focused, at Remote Access
 
 #### Scenario: Opening Macros with its shortcut
@@ -30,7 +30,7 @@ The Command Bar SHALL expose **New Terminal Tab**, **New Project**, **Settings**
 
 #### Scenario: Opening Recordings
 
-- **WHEN** a user invokes Recordings
+- **WHEN** a user invokes **Show recordings**
 - **THEN** Home is selected and its Recordings section is in front
 
 #### Scenario: Web management routes

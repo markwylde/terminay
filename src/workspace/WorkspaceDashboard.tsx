@@ -1085,7 +1085,7 @@ function viewSwitchFor(
 	onChange: (next: DashboardViewMode) => void,
 ) {
 	return {
-		label: 'Dashboard view',
+		label: 'Tabs view',
 		value: mode,
 		onChange: (next: string) => onChange(next as DashboardViewMode),
 		options: DASHBOARD_VIEW_MODES.map((candidate) => ({
@@ -1218,7 +1218,7 @@ export function WorkspaceDashboard({
 	if (compact)
 		return (
 			<section
-				aria-label="Dashboard"
+				aria-label="Tabs"
 				className="workspace-dashboard workspace-dashboard--compact cpage-host"
 				data-terminay-dashboard="true"
 				data-terminay-dashboard-view={mode === 'projects' ? 'projects' : 'list'}
@@ -1322,7 +1322,7 @@ export function WorkspaceDashboard({
 	const searchShown = searchOpen || filter !== '';
 	return (
 		<section
-			aria-label="Dashboard"
+			aria-label="Tabs"
 			className="workspace-dashboard"
 			data-terminay-dashboard="true"
 			data-terminay-dashboard-view={mode}
@@ -1375,7 +1375,7 @@ export function WorkspaceDashboard({
 						search={
 							searchShown ? (
 								<Search
-									label="Filter the dashboard"
+									label="Filter tabs"
 									hint="Filter projects, tabs, agents…"
 									value={filter}
 									onChange={setFilter}
@@ -1823,7 +1823,7 @@ function TabsCompactPage({
 				value: filter,
 				onChange: onFilter,
 				placeholder: 'Search projects, tabs, agents',
-				label: 'Filter the dashboard',
+				label: 'Filter tabs',
 			}}
 			tabs={tabs}
 			selectedTab={selected}

@@ -47,6 +47,7 @@ import {
 } from '../hooks/useTerminalSettings';
 import { useIsDesktopHost } from '../host/useIsDesktopHost';
 import {
+	appCommandMetadata,
 	acceleratorFromKeyboardEvent,
 	defaultKeyboardShortcuts,
 	getCommandShortcutLabel,
@@ -2163,7 +2164,7 @@ export function SettingsWindow({
 						command,
 						navigator.platform.toLowerCase().includes('mac'),
 					)
-				: 'Disabled';
+				: 'Not set';
 			const conflict = normalizedValue
 				? Object.entries(draft.keyboardShortcuts).find(
 						([otherCommand, otherValue]) =>
@@ -2178,7 +2179,7 @@ export function SettingsWindow({
 					wrap
 					detail={
 						conflict
-							? `Also used by ${conflict[0].replace(/-/g, ' ')}`
+							? `Also used by ${appCommandMetadata.find(({ command: other }) => other === conflict[0])?.title ?? conflict[0]}`
 							: field.description
 					}
 					value={listening ? 'Press keys' : displayValue}

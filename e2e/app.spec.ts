@@ -139,6 +139,8 @@ test('opens the settings window', async ({ electronApp, mainWindow }) => {
   await expect(settingsSearch(settingsWindow)).toBeVisible()
 })
 
+// @covers settings-shortcuts-and-desktop-integration: A command has one name
+// @covers settings-shortcuts-and-desktop-integration: A command with no shortcut says Not set
 test('captures and resets command shortcuts in settings', async ({ electronApp, mainWindow }) => {
   const settingsWindow = await openChildWindow(electronApp, async () => {
     await presentNativeRoute(mainWindow, '/?auxiliary=settings', 'settings')
@@ -158,7 +160,7 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
 
   await shortcutMenu(terminalShortcutRow, 'Clear shortcut')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', '')
-  await expect(terminalShortcutRow.locator('.tds-row-value')).toHaveText('Disabled')
+  await expect(terminalShortcutRow.locator('.tds-row-value')).toHaveText('Not set')
 
   await settingsWindow.getByRole('button', { name: 'Reset all shortcuts' }).click()
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
@@ -174,7 +176,7 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
   await recordShortcut(projectShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+T' : 'Control+T')
   await expect(projectShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
-  await expect(projectShortcutRow.locator('.tds-row-detail')).toHaveText('Also used by new terminal')
+  await expect(projectShortcutRow.locator('.tds-row-detail')).toHaveText('Also used by New terminal tab')
 })
 
 test('updates menu accelerators when command shortcuts are cleared and reset', async ({ electronApp, mainWindow }) => {
@@ -311,7 +313,7 @@ test('prioritizes direct title matches in command bar search', async ({ mainWind
 
   const commandButtons = mainWindow.locator('.macro-launcher-list button')
   await expect(commandButtons.first()).toContainText('Set project root folder to working directory')
-  await expect(commandButtons.nth(1)).toContainText('Edit project settings')
+  await expect(commandButtons.nth(1)).toContainText('Edit active project')
 })
 
 test('preserves macro library order in command bar search', async ({ mainWindow }) => {

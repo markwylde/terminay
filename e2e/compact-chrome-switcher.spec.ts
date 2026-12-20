@@ -306,7 +306,7 @@ test.describe('compact chrome', () => {
 			.getByRole('searchbox', { name: 'Search commands' })
 			.fill('edit tab');
 		await expect(
-			commandBar.getByText('Edit tab settings', { exact: true }),
+			commandBar.getByText('Edit active tab', { exact: true }),
 		).toBeVisible();
 		await mainWindow.keyboard.press('Escape');
 		await expect(commandBar).toHaveCount(0);
@@ -326,10 +326,10 @@ test.describe('compact chrome', () => {
 		// It lists what belongs to the workspace view, and nothing that needs
 		// the project behind Home.
 		await expect(
-			commandBar.getByText('Show dashboard', { exact: true }),
+			commandBar.getByText('Show tabs', { exact: true }),
 		).toBeVisible();
 		await expect(
-			commandBar.getByText('Edit tab settings', { exact: true }),
+			commandBar.getByText('Edit active tab', { exact: true }),
 		).toHaveCount(0);
 		await mainWindow.keyboard.press('Escape');
 		await expect(commandBar).toHaveCount(0);

@@ -311,7 +311,7 @@ test.describe('recordings in Home', () => {
     // Through its configurable shortcut.
     const isMac = await mainWindow.evaluate(() => navigator.userAgent.includes('Mac'))
     const shortcuts = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'keyboard-shortcuts' })
-    const row = shortcutRow(shortcuts, /^Recordings/)
+    const row = shortcutRow(shortcuts, /^Show recordings/)
     await recordShortcut(row)
     await shortcuts.keyboard.press(isMac ? 'Meta+Shift+Y' : 'Control+Shift+Y')
     await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Shift+Y')

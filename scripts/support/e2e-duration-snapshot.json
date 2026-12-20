@@ -998,7 +998,7 @@
     "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the Board groups by project, keeps every card, and remembers it\"]": 3756,
     "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the Filter menu counts each status and narrows to the ones chosen\"]": 3183,
     "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the Home control sits between the sidebar toggle and the first project tab\"]": 2105,
-    "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the Show dashboard command works and Home survives a reload\"]": 3865,
+    "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the Show tabs command works and Home survives a reload\"]": 3865,
     "[\"workspace-dashboard.spec.ts\",\"workspace dashboard\",\"the dashboard switches between its three views and remembers the choice\"]": 3227,
     "[\"workspace-sidebar-resize.spec.ts\",\"a released sidebar drag commits its width when a terminal takes focus mid-drag\"]": 441,
     "[\"workspace-sidebar-resize.spec.ts\",\"a released sidebar drag commits its width while a terminal writes output\"]": 493,

@@ -456,7 +456,7 @@ test.describe('Home tabs', () => {
 		await expect(commandBar).toBeVisible();
 		await input.fill('edit tab');
 		await expect(
-			commandBar.getByText('Edit tab settings', { exact: true }),
+			commandBar.getByText('Edit active tab', { exact: true }),
 		).toHaveCount(0);
 		await input.fill('new automation');
 		await commandBar.getByText('New automation', { exact: true }).click();

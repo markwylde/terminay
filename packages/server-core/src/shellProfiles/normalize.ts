@@ -146,9 +146,9 @@ export function normalizeShellProfile(
 		})
 	)
 		throw new TypeError('profile icon is invalid');
-	const color = optionalBoundedString(raw.color, 'profile color', 9);
+	const color = optionalBoundedString(raw.color, 'profile colour', 9);
 	if (color !== undefined && !/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color))
-		throw new TypeError('profile color is invalid');
+		throw new TypeError('profile colour is invalid');
 	const requiresReview = raw.requiresReview === true;
 	const result: ShellProfileDefinition = {
 		id: profileId,

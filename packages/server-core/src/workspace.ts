@@ -3323,7 +3323,7 @@ function validateLaunchMetadata(
 			: { icon: boundedPresentation(value.icon, 'launch icon') }),
 		...(value.color === undefined
 			? {}
-			: { color: boundedPresentation(value.color, 'launch color') }),
+			: { color: boundedPresentation(value.color, 'launch colour') }),
 		// ADR-0190: a quoting this build does not know, such as one a newer
 		// build wrote, is dropped rather than refusing the workspace; it then
 		// reads as POSIX.
