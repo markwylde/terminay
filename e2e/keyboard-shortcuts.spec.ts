@@ -132,19 +132,25 @@ test('the Macros shortcut opens Settings at Macros', async ({ electronApp, mainW
   await expect(settings.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
 })
 
-test('the Command bar finds each Settings entry', async ({ mainWindow }) => {
+// @covers settings-shortcuts-and-desktop-integration: Management surface commands
+// @covers settings-shortcuts-and-desktop-integration: Commands that open a page are named after it
+test('the Command bar finds each Settings entry and opens it', async ({ electronApp, mainWindow }) => {
   await openMacroLauncher(mainWindow)
   const commandBar = mainWindow.getByRole('dialog', { name: 'Command bar' })
   const search = mainWindow.getByPlaceholder('Search commands…')
   for (const [query, title] of [
-    ['settings', 'Settings'],
-    ['remote access', 'Remote access'],
-    ['macros', 'Macros'],
-    ['extensions', 'Extensions'],
+    ['settings', 'Show settings'],
+    ['remote access', 'Show remote access'],
+    ['macros', 'Show macros'],
+    ['extensions', 'Show extensions'],
   ] as const) {
     await search.fill(query)
     await expect(
       commandBar.locator('.macro-launcher-item-title', { hasText: new RegExp(`^${title}$`) }).first(),
     ).toBeVisible()
   }
+  const settings = await openChildWindow(electronApp, () =>
+    commandBar.locator('.macro-launcher-item-title', { hasText: /^Show extensions$/ }).first().click(),
+  )
+  await expect(settings.locator('[data-settings-category][aria-current="true"]')).toContainText('Extensions')
 })

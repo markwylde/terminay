@@ -771,6 +771,25 @@ The note under a shared field or choice SHALL be able to hold one action beside 
 - **WHEN** the note of a choice that is off holds an action
 - **THEN** the action is in the same note as the reason, can be pressed and reached from the keyboard, and is not part of the choice's spoken description
 
+### Requirement: Interface text uses one spelling of colour
+
+Text Terminay shows a user SHALL spell the word "colour", in labels, descriptions, options, and messages. Search SHALL find a command or a setting by either spelling. Identifiers, style properties, protocol fields, and tool parameters are not interface text.
+
+#### Scenario: Theme settings
+
+- **WHEN** a user opens Theme in Settings
+- **THEN** every label, description, and option spells it "colour"
+
+#### Scenario: Searching with the other spelling
+
+- **WHEN** a user types "color" into the Command bar
+- **THEN** **Edit active tab** is found
+
+#### Scenario: Searching Settings with the other spelling
+
+- **WHEN** a user types "text color" into the Settings search
+- **THEN** the Theme settings that mention text colour are found
+
 ### Requirement: A tile grid has no holes
 
 The shared tile grid SHALL place small tiles (one cell), wide tiles (two columns) and tall tiles (two rows) in the order given, left to right and top to bottom, in as many equal columns of at least 260px as its own width holds. Every cell of every row, the last included, SHALL be covered by exactly one tile: a tile SHALL grow into cells that no later tile takes, and no later tile SHALL be placed before an earlier one. With one column a wide tile SHALL take that column and a tall tile SHALL keep its two rows. The number of columns SHALL settle when a scrollbar comes or goes with a column.

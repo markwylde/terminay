@@ -971,7 +971,7 @@ type ProjectWorkspaceProps = {
 	macros: MacroDefinition[];
 	macroCategories: readonly string[];
 	onAddProject: () => Promise<void>;
-	onShowDashboard: () => void;
+	onShowTabs: () => void;
 	/** Recordings live in Home, so a project hands this one back up too. */
 	onShowRecordings: () => void;
 	/** Workflows live in Home too. */
@@ -1827,7 +1827,7 @@ const ProjectWorkspace = memo(forwardRef<
 			onMoveTerminalToProject,
 			onPopoutProject,
 			onTerminalTabDrag,
-			onShowDashboard,
+			onShowTabs,
 			onShowRecordings,
 			onShowWorkflows,
 			onCloseActiveWithNoPanel,
@@ -4864,9 +4864,9 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Terminal',
 					icon: <Settings size={18} strokeWidth={2.1} />,
 					id: 'edit-tab-settings',
-					title: 'Edit tab settings',
+					title: 'Edit active tab',
 					description: 'Open settings for the active tab.',
-					searchText: `edit tab settings rename emoji color file folder terminal ${getCommandShortcut(settings.keyboardShortcuts, 'edit-active-tab')}`,
+					searchText: `edit tab settings rename emoji colour color file folder terminal ${getCommandShortcut(settings.keyboardShortcuts, 'edit-active-tab')}`,
 					shortcutLabel: getCommandShortcutLabel(
 						settings.keyboardShortcuts,
 						'edit-active-tab',
@@ -4880,7 +4880,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <History size={18} strokeWidth={2.1} />,
 					id: 'open-recordings',
-					title: 'Recordings',
+					title: 'Show recordings',
 					description: 'Browse and replay saved terminal recordings in Home.',
 					searchText: `open recordings timeline terminal replay asciinema cast history ${getCommandShortcut(settings.keyboardShortcuts, 'open-recordings')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4900,7 +4900,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Settings size={18} strokeWidth={2.1} />,
 					id: 'open-settings',
-					title: 'Settings',
+					title: 'Show settings',
 					description: 'Configure Terminay and the selected server.',
 					searchText: `open settings preferences configuration ${getCommandShortcut(settings.keyboardShortcuts, 'open-settings')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4918,7 +4918,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Radio size={18} strokeWidth={2.1} />,
 					id: 'open-remote-control',
-					title: 'Remote access',
+					title: 'Show remote access',
 					description: 'Expose this server and manage saved servers.',
 					searchText: `remote access control connections pairing servers expose trusted devices ${getCommandShortcut(settings.keyboardShortcuts, 'open-remote-control')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4936,7 +4936,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Workflow size={18} strokeWidth={2.1} />,
 					id: 'open-macros',
-					title: 'Macros',
+					title: 'Show macros',
 					description: 'Manage reusable terminal macros.',
 					searchText: `macros commands snippets automation ${getCommandShortcut(settings.keyboardShortcuts, 'open-macros')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4954,7 +4954,7 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Plug size={18} strokeWidth={2.1} />,
 					id: 'open-extensions',
-					title: 'Extensions',
+					title: 'Show extensions',
 					description: 'Manage extensions on the selected server.',
 					searchText: `extensions plugins npm providers ${getCommandShortcut(settings.keyboardShortcuts, 'open-extensions')}`,
 					shortcutLabel: getCommandShortcutLabel(
@@ -4974,7 +4974,7 @@ const ProjectWorkspace = memo(forwardRef<
 								group: 'Workspace',
 								icon: <ArrowLeftRight size={18} strokeWidth={2.1} />,
 								id: 'open-import-export',
-								title: 'Import & export',
+								title: 'Show import & export',
 								description:
 									'Copy macros, workflows, profiles, automations, and settings between servers.',
 								searchText: `import export copy sync servers remotes bundle ${getCommandShortcut(settings.keyboardShortcuts, 'open-import-export')}`,
@@ -4995,9 +4995,9 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <Settings size={18} strokeWidth={2.1} />,
 					id: 'edit-project-settings',
-					title: 'Edit project settings',
+					title: 'Edit active project',
 					description: 'Open settings for the current project tab.',
-					searchText: `edit project settings project tab root folder emoji color ${getCommandShortcut(settings.keyboardShortcuts, 'edit-active-project')}`,
+					searchText: `edit project settings project tab root folder emoji colour color ${getCommandShortcut(settings.keyboardShortcuts, 'edit-active-project')}`,
 					shortcutLabel: getCommandShortcutLabel(
 						settings.keyboardShortcuts,
 						'edit-active-project',
@@ -5011,9 +5011,8 @@ const ProjectWorkspace = memo(forwardRef<
 					group: 'Workspace',
 					icon: <LayoutDashboard size={18} strokeWidth={2.1} />,
 					id: 'show-dashboard',
-					title: 'Show dashboard',
-					description:
-						'See every project and tab in this workspace at a glance.',
+					title: 'Show tabs',
+					description: 'See every project and tab in this workspace, in Home.',
 					searchText: `show dashboard home overview projects tabs status at a glance ${getCommandShortcut(settings.keyboardShortcuts, 'show-dashboard')}`,
 					shortcutLabel: getCommandShortcutLabel(
 						settings.keyboardShortcuts,
@@ -5021,7 +5020,9 @@ const ProjectWorkspace = memo(forwardRef<
 						isMac,
 					),
 					onSelect: () => {
-						onShowDashboard();
+						setIsMacroLauncherOpen(false);
+						setMacroQuery('');
+						onShowTabs();
 					},
 				},
 				{
@@ -5151,7 +5152,7 @@ const ProjectWorkspace = memo(forwardRef<
 			runMacro,
 			settings.keyboardShortcuts,
 			setProjectRootFolderToWorkingDirectory,
-			onShowDashboard,
+			onShowTabs,
 			onShowRecordings,
 			onShowWorkflows,
 			onToggleStatusBar,
@@ -5373,7 +5374,7 @@ const ProjectWorkspace = memo(forwardRef<
 					// The dashboard is a view of the whole workspace, so a project
 					// hands this one back up rather than answering it itself.
 					case 'show-dashboard':
-						onShowDashboard();
+						onShowTabs();
 						break;
 					// The status bar belongs to the window, so it is handed back up too.
 					case 'toggle-status-bar':
@@ -5389,7 +5390,7 @@ const ProjectWorkspace = memo(forwardRef<
 				clearActiveTerminal,
 				closeActivePanel,
 				onAddProject,
-				onShowDashboard,
+				onShowTabs,
 				onShowRecordings,
 				onToggleStatusBar,
 				openActiveTerminalSettings,
@@ -9295,10 +9296,10 @@ function App({
 	);
 	const executeCommandOnActiveProject = useCallback(
 		(command: AppCommand): Promise<void> => {
-			// The dashboard belongs to the workspace view, not to a project, so it
-			// runs with no active panel and with no projects open at all.
+			// Tabs is a Home section, not a project's, so it opens with no active
+			// panel and with no projects open at all.
 			if (command === 'show-dashboard') {
-				selectHome();
+				openHomeSectionRef.current('tabs');
 				return Promise.resolve();
 			}
 			// Recordings are a Home section, so they open there in any project.
@@ -9374,7 +9375,6 @@ function App({
 			commandWorkspace,
 			isCompactChrome,
 			isHomeSelected,
-			selectHome,
 			toggleHomeSidebar,
 			toggleStatusBar,
 		],
@@ -10200,6 +10200,10 @@ function App({
 			},
 		};
 	}, [currentServerId, openInHome, selectHome, projectsRef]);
+	const showTabs = useCallback(
+		() => openHomeSection('tabs'),
+		[openHomeSection],
+	);
 	const showRecordings = useCallback(
 		() => openHomeSection('recordings'),
 		[openHomeSection],
@@ -11738,8 +11742,8 @@ function App({
 				group: 'Workspace',
 				icon: <LayoutDashboard size={18} strokeWidth={2.1} />,
 				id: 'show-dashboard',
-				title: 'Show dashboard',
-				description: 'See every project and tab in this workspace at a glance.',
+				title: 'Show tabs',
+				description: 'See every project and tab in this workspace, in Home.',
 				searchText: `show dashboard home overview projects tabs status at a glance ${getCommandShortcut(settings.keyboardShortcuts, 'show-dashboard')}`,
 				shortcutLabel: getCommandShortcutLabel(
 					settings.keyboardShortcuts,
@@ -11761,7 +11765,7 @@ function App({
 				group: 'Workspace',
 				icon: <History size={18} strokeWidth={2.1} />,
 				id: 'open-recordings',
-				title: 'Recordings',
+				title: 'Show recordings',
 				description: 'Browse and replay saved terminal recordings in Home.',
 				searchText: `open recordings timeline terminal replay asciinema cast history ${getCommandShortcut(settings.keyboardShortcuts, 'open-recordings')}`,
 				shortcutLabel: getCommandShortcutLabel(
@@ -11806,7 +11810,7 @@ function App({
 				group: 'Workspace',
 				icon: <Settings size={18} strokeWidth={2.1} />,
 				id: 'open-settings',
-				title: 'Settings',
+				title: 'Show settings',
 				description: 'Change how Terminay looks and behaves.',
 				searchText: `open settings preferences ${getCommandShortcut(settings.keyboardShortcuts, 'open-settings')}`,
 				shortcutLabel: getCommandShortcutLabel(
@@ -11822,7 +11826,7 @@ function App({
 							group: 'Workspace',
 							icon: <ArrowLeftRight size={18} strokeWidth={2.1} />,
 							id: 'open-import-export',
-							title: 'Import & export',
+							title: 'Show import & export',
 							description:
 								'Copy macros, workflows, profiles, automations, and settings between servers.',
 							searchText: `import export copy sync servers remotes bundle ${getCommandShortcut(settings.keyboardShortcuts, 'open-import-export')}`,
@@ -13218,7 +13222,7 @@ function App({
 							macros={macros}
 							macroCategories={macroCategories}
 							onAddProject={createServerProject}
-							onShowDashboard={selectHome}
+							onShowTabs={showTabs}
 							onShowRecordings={showRecordings}
 							onShowWorkflows={showWorkflows}
 							onCloseActiveWithNoPanel={closeProjectWithNoPanels}

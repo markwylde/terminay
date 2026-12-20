@@ -77,7 +77,7 @@ Times are in your device's zone. A schedule that runs in another zone names it: 
 - **Stop:** it stops running and stays here.
 - **Close:** it goes out of view.
 
-Closing a terminal that is running something asks first. Labels use sentence case and no full stop.
+Closing a terminal that is running something asks first. Labels use sentence case and no full stop. Text spells it “colour”.
 
 - **Do:** **One verb, one outcome.**
 - **Don't:** **Does Delete Server** wipe a machine or forget an address?

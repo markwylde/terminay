@@ -3735,7 +3735,7 @@ function createAppMenu(
 				},
 				{ type: 'separator' },
 				{
-					label: 'Show dashboard',
+					label: 'Show tabs',
 					accelerator: getMenuShortcut(settings, 'show-dashboard'),
 					click: () => sendCommandToFocusedWindow('show-dashboard'),
 				},

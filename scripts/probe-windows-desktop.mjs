@@ -543,7 +543,7 @@ try {
 		await window.keyboard.type('Extensions');
 		await window
 			.getByRole('dialog', { name: 'Command bar' })
-			.locator('.macro-launcher-item-title', { hasText: /^Extensions$/u })
+			.locator('.macro-launcher-item-title', { hasText: /^Show extensions$/u })
 			.first()
 			.click();
 		const settings = (await opened) ?? window;

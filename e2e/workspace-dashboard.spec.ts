@@ -315,9 +315,9 @@ test.describe('workspace dashboard', () => {
 		);
 	});
 
-	// @covers settings-shortcuts-and-desktop-integration: Show Dashboard command
+	// @covers settings-shortcuts-and-desktop-integration: Show tabs command
 	// @covers workspace-dashboard: Home selection is per-device and remembered
-	test('the Show dashboard command works and Home survives a reload', async ({
+	test('the Show tabs command works and Home survives a reload', async ({
 		mainWindow,
 	}) => {
 		await sendAppCommand(mainWindow, 'show-dashboard');
@@ -325,7 +325,6 @@ test.describe('workspace dashboard', () => {
 			'data-terminay-selected-view',
 			'home',
 		);
-		await tabsSection(mainWindow).click();
 		await expect(dashboard(mainWindow)).toBeVisible();
 
 		await mainWindow.reload({ waitUntil: 'domcontentloaded' });

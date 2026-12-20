@@ -341,7 +341,7 @@ While Home is selected on a workspace wider than the compact breakpoint, the tog
 
 ### Requirement: Tabs section is the workspace dashboard
 
-The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define.
+The Tabs section SHALL present the workspace dashboard — its rows, view modes, and activation behaviour — exactly as the dashboard requirements define them. Activating a project or panel from the Tabs section SHALL leave Home as those requirements define. The section and its controls SHALL be named Tabs, never dashboard.
 
 #### Scenario: Tabs shows the dashboard
 
@@ -357,7 +357,7 @@ The Tabs section SHALL present the workspace dashboard — its rows, view modes,
 
 The Home section SHALL present a set of overview widgets derived from the same workspace inventory, agent state, connection state, automation state, bot state, workflow state, and notifications that the rest of the workspace uses, so that no count ever reads differently here than elsewhere. The widget catalogue SHALL be:
 
-- **Quick actions**: New project, New bot, New automation, Open Command Bar, and Settings. Each SHALL do exactly what the command of the same name in Home's Command Bar does.
+- **Quick actions**: New project, New bot, New automation, Open Command Bar, and Settings. Each SHALL do exactly what its command in Home's Command Bar does.
 - **Needs you**: every agent in Needs you, every bot session waiting on the user, and every workflow that has a step needing input or failed.
 - **Agents**: agents counted by canonical state group (Needs you, Working, Done, Idle) as a ring with a labelled legend.
 - **Workflows**: the workflows attached to running terminals.
@@ -1406,7 +1406,7 @@ The Workflows item in the Home sidebar SHALL show how many workflows the section
 
 ### Requirement: Show workflows command
 
-The Command Bar SHALL offer **Show workflows** wherever it offers **Show dashboard**: with a project selected, with Home selected, and with no project in the window. It SHALL select Home and open the Workflows section, or bring its tab to the front where one is open.
+The Command Bar SHALL offer **Show workflows** wherever it offers **Show tabs**: with a project selected, with Home selected, and with no project in the window. It SHALL select Home and open the Workflows section, or bring its tab to the front where one is open.
 
 #### Scenario: From a project
 

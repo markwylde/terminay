@@ -156,7 +156,7 @@ function parseProfile(value: JsonValue, catalogueEntry: boolean): ShellProfileCa
   const common = {
     id, name, target, args: Object.freeze(args), startupMode: value.startupMode,
     ...(optionalText(value.icon, "profile icon", 8) === undefined ? {} : { icon: optionalText(value.icon, "profile icon", 8) }),
-    ...(optionalText(value.color, "profile color", 9) === undefined ? {} : { color: optionalText(value.color, "profile color", 9) }),
+    ...(optionalText(value.color, "profile colour", 9) === undefined ? {} : { color: optionalText(value.color, "profile colour", 9) }),
   };
   if (!catalogueEntry) {
 		if (!isRecord(value.environment)) throw new TypeError("shell profile environment is invalid");

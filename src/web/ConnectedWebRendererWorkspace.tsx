@@ -979,8 +979,8 @@ function ConnectedBrowserMenuBar({
 				{
 					id: 'show-dashboard',
 					shortcut: { key: '0' },
-					label: 'Show dashboard',
-					onSelect: () => dispatchShortcut('0'),
+					label: 'Show tabs',
+					onSelect: () => dispatchCommand('show-dashboard'),
 				},
 				{
 					id: 'toggle-status-bar',

@@ -180,7 +180,6 @@ test('the browser menu carries every Desktop command it has the capability for',
 		// The older entries synthesise the command's accelerator instead.
 		'new-terminal',
 		'new-project',
-		'show-dashboard',
 		'set-project-root-folder-to-working-directory',
 		'toggle-file-explorer-sidebar',
 	]);
@@ -213,10 +212,12 @@ test('the browser menu carries every Desktop command it has the capability for',
 	);
 });
 
-test('a command with no default binding is named, not keystroke-synthesised', () => {
+// @covers settings-shortcuts-and-desktop-integration: Show tabs command
+test('a command whose binding may be missing is named, not keystroke-synthesised', () => {
 	// dispatchShortcut fabricates a keydown, which only reaches a command that is
 	// bound. An unbound command named that way would silently do nothing.
 	for (const command of [
+		'show-dashboard',
 		'open-command-bar',
 		'edit-active-tab',
 		'edit-active-project',

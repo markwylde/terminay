@@ -347,7 +347,7 @@ export const terminalSettingsCategories: SettingsCategoryDefinition[] = [
 	{
 		id: 'theme',
 		label: 'Theme',
-		description: 'Base colors, selection, and ANSI palette.',
+		description: 'Base colours, selection, and ANSI palette.',
 	},
 	{
 		id: 'updates',
@@ -2028,9 +2028,9 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		fields: [
 			makeField({
 				key: 'drawBoldTextInBrightColors',
-				label: 'Bright bold ANSI colors',
+				label: 'Bright bold ANSI colours',
 				description:
-					'Render bold ANSI colors using their bright palette variants.',
+					'Render bold ANSI colours using their bright palette variants.',
 				sectionId: 'rendering',
 				categoryId: 'appearance',
 				input: 'boolean',
@@ -2397,7 +2397,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			makeField({
 				key: 'minimumContrastRatio',
 				label: 'Minimum contrast ratio',
-				description: 'Adjust text colors dynamically to preserve readability.',
+				description: 'Adjust text colours dynamically to preserve readability.',
 				sectionId: 'readability',
 				categoryId: 'accessibility',
 				input: 'number',
@@ -2430,12 +2430,12 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		id: 'surface',
 		categoryId: 'theme',
 		title: 'Surface',
-		description: 'Core canvas, selection, and scrollbar colors.',
+		description: 'Core canvas, selection, and scrollbar colours.',
 		fields: [
 			{
 				key: 'theme.foreground',
 				label: 'Foreground',
-				description: 'Default text color.',
+				description: 'Default text colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2443,7 +2443,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.background',
 				label: 'Background',
-				description: 'Default terminal background color.',
+				description: 'Default terminal background colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2451,7 +2451,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.cursor',
 				label: 'Cursor',
-				description: 'Active cursor color.',
+				description: 'Active cursor colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2459,7 +2459,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.cursorAccent',
 				label: 'Cursor accent',
-				description: 'Text color inside a block cursor.',
+				description: 'Text colour inside a block cursor.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2467,7 +2467,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.selectionBackground',
 				label: 'Selection',
-				description: 'Selection highlight color.',
+				description: 'Selection highlight colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2475,7 +2475,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.selectionInactiveBackground',
 				label: 'Inactive selection',
-				description: 'Selection color when the terminal is unfocused.',
+				description: 'Selection colour when the terminal is unfocused.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2483,7 +2483,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.selectionForeground',
 				label: 'Selection text',
-				description: 'Text color while selected.',
+				description: 'Text colour while selected.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2491,7 +2491,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.scrollbarSliderBackground',
 				label: 'Scrollbar',
-				description: 'Scrollbar thumb color.',
+				description: 'Scrollbar thumb colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2499,7 +2499,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.scrollbarSliderHoverBackground',
 				label: 'Scrollbar hover',
-				description: 'Scrollbar thumb hover color.',
+				description: 'Scrollbar thumb hover colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2507,7 +2507,7 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 			{
 				key: 'theme.scrollbarSliderActiveBackground',
 				label: 'Scrollbar active',
-				description: 'Scrollbar thumb pressed color.',
+				description: 'Scrollbar thumb pressed colour.',
 				sectionId: 'surface',
 				categoryId: 'theme',
 				input: 'color',
@@ -2517,8 +2517,8 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	{
 		id: 'ansi-normal',
 		categoryId: 'theme',
-		title: 'ANSI colors',
-		description: 'Standard 16-color ANSI palette used by terminal output.',
+		title: 'ANSI colours',
+		description: 'Standard 16-colour ANSI palette used by terminal output.',
 		fields: [
 			{
 				key: 'theme.black',

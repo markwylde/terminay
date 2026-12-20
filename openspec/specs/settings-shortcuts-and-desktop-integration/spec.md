@@ -72,14 +72,14 @@ Settings SHALL list a **Diagnostics** category under each server that offers `se
 - **WHEN** a user selects This Mac in Settings
 - **THEN** no Diagnostics category is listed
 
-### Requirement: Show Dashboard command
+### Requirement: Show tabs command
 
-**Show dashboard** SHALL be a first-class application command that selects the Home dashboard in the focused workspace view. It SHALL appear in the View menu on Desktop and in the browser host's in-page menu, SHALL be searchable in the Command bar, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+0`. It SHALL require no active panel and SHALL remain available when a workspace view holds no projects.
+**Show tabs** SHALL be a first-class application command that selects Home in the focused workspace view and opens its Tabs page, or brings that page's tab to the front where one is open. Every route to the command SHALL do the same. It SHALL appear in the View menu on Desktop and in the browser host's in-page menu, SHALL be searchable in the Command bar, and SHALL be rebindable in the shortcut settings surface like every other command, with a default accelerator of `CmdOrCtrl+0`. It SHALL require no active panel and SHALL remain available when a workspace view holds no projects.
 
 #### Scenario: Invoking the command
 
-- **WHEN** a user invokes **Show dashboard**
-- **THEN** the focused workspace view selects the Home dashboard
+- **WHEN** a user invokes **Show tabs**
+- **THEN** the focused workspace view selects Home with the Tabs page in front
 
 #### Scenario: Default accelerator
 
@@ -89,11 +89,26 @@ Settings SHALL list a **Diagnostics** category under each server that offers `se
 #### Scenario: No projects open
 
 - **WHEN** a workspace view holds no projects
-- **THEN** **Show dashboard** is still available and still selects the Home dashboard
+- **THEN** **Show tabs** is still available and still opens the Tabs page
+
+#### Scenario: Home was left on another page
+
+- **WHEN** Home was last showing Bots, a project is in front, and a user invokes **Show tabs** by its shortcut, a menu or the Command bar
+- **THEN** Home is selected with the Tabs page in front, and no second Tabs tab opens
+
+#### Scenario: Searching for the dashboard
+
+- **WHEN** a user types "dashboard" into the Command bar
+- **THEN** **Show tabs** is listed
+
+#### Scenario: Rebound in a browser
+
+- **WHEN** a user has cleared the shortcut of **Show tabs** and chooses it in the browser host's View menu
+- **THEN** the Tabs page opens
 
 ### Requirement: Command Bar contents
 
-The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show dashboard**, SHALL remain available when no panel or project is active.
+The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show tabs**, SHALL remain available when no panel or project is active.
 
 Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
 
@@ -111,7 +126,7 @@ The Command bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: View-scoped command without an active panel
 
-- **WHEN** a user runs **Show dashboard** with no active panel
+- **WHEN** a user runs **Show tabs** with no active panel
 - **THEN** it runs rather than being withheld
 
 #### Scenario: Finding a tab in another project
@@ -218,16 +233,16 @@ In a macOS Desktop terminal, **Cmd+V** SHALL use the bound Electron smart-paste 
 
 ### Requirement: Management surface commands
 
-File and the Command bar SHALL expose **Create a new terminal tab**, **Create a new project**, and then the management surfaces **Remote control**, **Extensions…**, **Macros**, **Recordings**, and **Settings** through the same semantic route and command model. **Remote control** SHALL open or focus the connection-management window on Desktop, and **Extensions…** SHALL open or focus the established Settings window at the Extensions section. Web SHALL use the corresponding in-page routes. These surfaces SHALL manage the selected Terminay Server or host connection list, not project or tab editor sheet chrome.
+The Command bar SHALL expose **New terminal tab**, **New project**, and the management surfaces **Show remote access**, **Show extensions**, **Show macros**, **Show recordings**, and **Show settings** through the same semantic route and command model as the application menu. **Show remote access** SHALL open or focus the established Settings window at Remote access on Desktop, and **Show extensions** SHALL open or focus the established Settings window at the Extensions section. Web SHALL use the corresponding in-page routes. These surfaces SHALL manage the selected Terminay Server or host connection list, not project or tab editor sheet chrome.
 
 #### Scenario: Opening Remote Control on Desktop
 
-- **WHEN** a user invokes **Remote control** on Desktop
-- **THEN** the connection-management window opens or is focused
+- **WHEN** a user invokes **Show remote access** on Desktop
+- **THEN** the established Settings window opens or is focused at Remote access
 
 #### Scenario: Opening Extensions
 
-- **WHEN** a user invokes **Extensions…**
+- **WHEN** a user invokes **Show extensions**
 - **THEN** the established Settings window opens or is focused at the Extensions section
 
 #### Scenario: Web management routes
@@ -1805,3 +1820,45 @@ Each category in the Settings sidebar SHALL have an icon drawn for it. The icon 
 
 - **WHEN** the categories of this device and of a server are compared
 - **THEN** no two different categories have the same icon
+
+### Requirement: Commands that open a page are named after it
+
+A command that opens a page SHALL be called "Show" followed by that page's own name in sentence case, such as **Show tabs**, **Show workflows**, **Show recordings**, **Show settings**, **Show remote access**, and **Show performance log**. An application menu MAY list **Settings**, **Import & export**, and **Performance log** by the page's name alone.
+
+#### Scenario: The name matches the page
+
+- **WHEN** a user runs **Show recordings**
+- **THEN** the page that opens is titled Recordings
+
+#### Scenario: Searching for a page
+
+- **WHEN** a user types "macros" into the Command bar with a project in front
+- **THEN** **Show macros** is listed
+
+### Requirement: A command has one name
+
+A command listed in both the Command bar and the shortcut settings surface SHALL have the same name in both. Anywhere else Settings names a command, it SHALL use that name.
+
+#### Scenario: The same name in both places
+
+- **WHEN** a user compares **Edit active tab** in the Command bar with the Shortcuts category in Settings
+- **THEN** it has the same name in both
+
+#### Scenario: Two commands share a shortcut
+
+- **WHEN** a user records the keys of **Show tabs** for another command
+- **THEN** that command's row says "Also used by Show tabs"
+
+### Requirement: A command with no shortcut says Not set
+
+In the shortcut settings surface, a command with no shortcut SHALL show "Not set" where its keys would be. It SHALL NOT read as though the command were disabled.
+
+#### Scenario: A command that ships without a shortcut
+
+- **WHEN** a user opens Shortcuts in Settings
+- **THEN** **Show recordings** shows "Not set"
+
+#### Scenario: Clearing a shortcut
+
+- **WHEN** a user clears the shortcut of **New terminal tab**
+- **THEN** its row shows "Not set"

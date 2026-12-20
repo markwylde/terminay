@@ -2,7 +2,7 @@
 
 ### Requirement: Command Bar contents
 
-The Command Bar SHALL search built-in commands, saved macros, and places. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show Dashboard**, SHALL remain available when no panel or project is active.
+The Command Bar SHALL search built-in commands, saved macros, and places. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show tabs**, SHALL remain available when no panel or project is active.
 
 Places SHALL be Home's sections and every project, tab, and agent of the window's server, and every automation of that server where it serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command Bar opens showing commands and macros alone. Results SHALL be grouped, with commands and macros first and then places by kind — sections, projects, tabs, agents, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, and an automation opens in its Home tab. A place SHALL NOT carry a server name, and no place of any other server SHALL be listed.
 
@@ -20,7 +20,7 @@ The Command Bar SHALL open whichever view is selected, including Home and a wind
 
 #### Scenario: View-scoped command without an active panel
 
-- **WHEN** a user runs **Show dashboard** with no active panel
+- **WHEN** a user runs **Show tabs** with no active panel
 - **THEN** it runs rather than being withheld
 
 #### Scenario: Finding a tab in another project
