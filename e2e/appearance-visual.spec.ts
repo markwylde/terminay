@@ -79,6 +79,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		await expect(settings.locator('html')).toHaveAttribute('data-tds-theme', scheme);
 		await settings.setViewportSize({ width: 1280, height: 820 });
 		await expect(settings.locator('.settings-shell')).toBeVisible();
+		await expect(settings.getByRole('combobox', { name: 'Appearance', exact: true })).toHaveAttribute('data-value', scheme);
 		await shot(settings, testInfo, `${scheme}-1280-settings`);
 		await settings.setViewportSize({ width: 390, height: 844 });
 		await shot(settings, testInfo, `${scheme}-390-settings`);
@@ -94,7 +95,9 @@ for (const scheme of ['dark', 'light'] as const) {
 		await expect(drawer).toBeVisible();
 		await shot(mainWindow, testInfo, `${scheme}-390-drawer`);
 		await drawer.locator('[data-compact-switcher-project]').first().click();
-		await settle(mainWindow);
+		await drawer.getByText('Terminal 1', { exact: true }).first().click();
+		await expect(drawer).toBeHidden();
+		await expect(mainWindow.locator('.project-workspace--active .terminal-panel:visible')).toBeVisible();
 		await shot(mainWindow, testInfo, `${scheme}-390-project`);
 	});
 }

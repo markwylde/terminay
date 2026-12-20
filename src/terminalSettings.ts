@@ -1670,6 +1670,29 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		],
 	},
 	{
+		id: 'appearance-mode',
+		categoryId: 'appearance',
+		title: 'Appearance',
+		description: 'Light or dark, for every window on this device.',
+		fields: [
+			makeField({
+				key: 'appearance',
+				label: 'Appearance',
+				description:
+					'Dark or Light for every screen, menu, dialog and terminal. System follows this device and changes when it does.',
+				sectionId: 'appearance-mode',
+				categoryId: 'appearance',
+				input: 'select',
+				options: [
+					{ label: 'Dark', value: 'dark' },
+					{ label: 'Light', value: 'light' },
+					{ label: 'System', value: 'system' },
+				],
+				keywords: ['appearance', 'theme', 'light', 'dark', 'system', 'mode', 'colour scheme', 'color scheme', 'night'],
+			}),
+		],
+	},
+	{
 		id: 'sidebar',
 		categoryId: 'files',
 		title: 'Sidebar',
@@ -1772,29 +1795,6 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 				description: 'Initial height in pixels of the Documentation pane in new projects.',
 				sectionId: 'sidebar', categoryId: 'files', input: 'number', min: 80, max: 1000, step: 10,
 				keywords: ['sidebar', 'documentation', 'markdown', 'height', 'splitter', 'divider', 'default'],
-			}),
-		],
-	},
-	{
-		id: 'appearance-mode',
-		categoryId: 'appearance',
-		title: 'Appearance',
-		description: 'Light or dark, for every window on this device.',
-		fields: [
-			makeField({
-				key: 'appearance',
-				label: 'Appearance',
-				description:
-					'Dark or Light for every screen, menu, dialog and terminal. System follows this device and changes when it does.',
-				sectionId: 'appearance-mode',
-				categoryId: 'appearance',
-				input: 'select',
-				options: [
-					{ label: 'Dark', value: 'dark' },
-					{ label: 'Light', value: 'light' },
-					{ label: 'System', value: 'system' },
-				],
-				keywords: ['appearance', 'theme', 'light', 'dark', 'system', 'mode', 'colour scheme', 'color scheme', 'night'],
 			}),
 		],
 	},
