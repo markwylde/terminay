@@ -67,11 +67,16 @@ async function setAppearance(
 	value: 'system' | 'light' | 'dark',
 ): Promise<Page> {
 	const settings = await openSettings({ page, sectionId: 'appearance-mode' });
+	await chooseAppearance(settings, value);
+	return settings;
+}
+
+/** Choose the appearance in an open Settings window. */
+async function chooseAppearance(settings: Page, value: 'system' | 'light' | 'dark'): Promise<void> {
 	const choice = settingsChoice(settings, 'Appearance');
 	await pickOption(choice, value);
 	await expect(choice).toHaveAttribute('data-value', value);
 	await expect(settings.locator('.settings-status')).toHaveText('Saved');
-	return settings;
 }
 
 // @covers appearance: Appearance setting
@@ -103,8 +108,13 @@ test('choosing Light in Settings turns the main window, Home, terminals and Sett
 	await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
 	await expectGround(mainWindow.locator('.home-view').first(), 'light', 'Home');
 
-	await setAppearance(mainWindow, (options) => appHarness.openSettingsWindow(options), 'dark');
+	// Back to Dark while Home is in front: the project's terminal, hidden
+	// behind Home, is dark when its project comes back.
+	await chooseAppearance(settings, 'dark');
+	await expectGround(mainWindow.locator('.home-view').first(), 'dark', 'Home');
+	await mainWindow.locator('.project-tab').first().click();
 	await expectMainWindow(mainWindow, 'dark');
+	await expectGround(settings.locator('.settings-shell'), 'dark', 'Settings');
 	await settings.close();
 });
 

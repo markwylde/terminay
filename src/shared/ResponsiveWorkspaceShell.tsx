@@ -65,6 +65,7 @@ export function ResponsiveWorkspaceShell({
 			// A host that states a scheme picks the design system's token set for
 			// the shell (ADR-0226); System leaves it to the document's appearance.
 			data-tds-theme={shell.accessibility.colorScheme === 'system' ? undefined : shell.accessibility.colorScheme}
+			style={shell.accessibility.colorScheme === 'system' ? undefined : { colorScheme: shell.accessibility.colorScheme }}
 			data-shared-ui="responsive-workspace"
 			data-shared-route={shell.route.route}
 			data-shared-route-presentation={shell.route.presentation}
