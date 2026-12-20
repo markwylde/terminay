@@ -59,3 +59,10 @@ test('a width, a smallest width, a range query and prose are not caps', () => {
 	])
 		assert.deepEqual(widthCaps(fine), [], fine);
 });
+
+// @covers pull-request-ci: A width cap fails CI
+test('tests and scripts are scanned as well as the app', () => {
+	const files = scannedFiles(fileURLToPath(new URL('../..', import.meta.url)));
+	for (const path of ['src/App.css', 'e2e/bots.spec.ts', 'scripts/bots-ui.test.mjs'])
+		assert.ok(files.includes(path), path);
+});

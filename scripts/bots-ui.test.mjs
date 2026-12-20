@@ -5506,7 +5506,7 @@ test('an empty composer folds to one line until focused, then stays at three lin
 		const composer = page.locator('[data-terminay-bot-composer]');
 		await composer.waitFor();
 		await page.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			el.style.maxWidth = '200px';
+			el.style.width = '200px';
 		});
 		// Folded: one line, its controls hidden and out of the Tab order.
 		await page.waitForFunction(() => {

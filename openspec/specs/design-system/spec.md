@@ -907,5 +907,5 @@ No surface SHALL cap a width. Content SHALL fill the pane it is in, at every wid
 - **THEN** the name is cut before its tab's close button, which stays inside the strip
 
 #### Scenario: A cap is written
-- **WHEN** a source file of the app, its hosts' pages, the design system or the kitchen sink caps a width, as `max-width`, as `width: min(640px, 100%)`, as an inline style or as a utility class
+- **WHEN** a source or test file of the app, its hosts' pages, the design system or the kitchen sink caps a width, as `max-width`, as `width: min(640px, 100%)`, as an inline style or as a utility class
 - **THEN** the check names the file, the line and what it found, and fails

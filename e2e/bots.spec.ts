@@ -6502,13 +6502,13 @@ test.describe('Home: Bots', () => {
 		await composer.fill('narrow '.repeat(60).trim());
 		const wide = (await box()).height;
 		await tab.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			(el as HTMLElement).style.maxWidth = '320px';
+			(el as HTMLElement).style.width = '320px';
 		});
 		await expect
 			.poll(async () => (await box()).height)
 			.toBeGreaterThan(wide + empty.line);
 		await tab.locator('[data-terminay-bot-composer-form]').evaluate((el) => {
-			(el as HTMLElement).style.maxWidth = '';
+			(el as HTMLElement).style.width = '';
 		});
 		await near(wide);
 
@@ -6863,7 +6863,7 @@ test.describe('Home: Bots', () => {
 					height: shown.height,
 					width: shown.width,
 					limit: content * 0.4,
-					maxWidth: width,
+					room: width,
 					content,
 					ratio:
 						shown.width / shown.height / (img.naturalWidth / img.naturalHeight),
@@ -6884,7 +6884,7 @@ test.describe('Home: Bots', () => {
 				100,
 			);
 			expect(m.height).toBeLessThanOrEqual(m.limit + 1);
-			expect(m.width).toBeLessThanOrEqual(m.maxWidth + 1);
+			expect(m.width).toBeLessThanOrEqual(m.room + 1);
 			expect(Math.abs(m.ratio - 1)).toBeLessThan(0.02);
 			return m;
 		};
@@ -6915,7 +6915,7 @@ test.describe('Home: Bots', () => {
 		// The tall image is the one the height cap actually binds.
 		expect(tallShown.height).toBeGreaterThan(tallShown.limit - 2);
 		const wideShown = await expectBounded(wide, '.bots-msgs');
-		expect(wideShown.width).toBeGreaterThan(wideShown.maxWidth - 2);
+		expect(wideShown.width).toBeGreaterThan(wideShown.room - 2);
 		const smallShown = await expectBounded(small, '.bots-msgs');
 		expect(smallShown.width).toBeCloseTo(120, 0);
 		expect(smallShown.height).toBeCloseTo(80, 0);

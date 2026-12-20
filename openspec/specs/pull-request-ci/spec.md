@@ -721,7 +721,7 @@ Every pull-request and `main` CI run SHALL end with a report job that runs after
 - **THEN** the report warns, names the chain and its slowest job, and the run's result is unchanged
 
 ### Requirement: A width cap fails CI
-CI SHALL run a width-cap job on every run of the CI workflow, whatever the change touched. It SHALL fail when any source of the app, the design system, the kitchen sink or the hosts' pages caps a width, naming each file, line and cap, with no list of allowed files or counts. The job SHALL wait on no other job, SHALL need no dependency install, build or Docker, and SHALL have a hard five-minute limit.
+CI SHALL run a width-cap job on every run of the CI workflow, whatever the change touched. It SHALL fail when any source or test of the app, the design system, the kitchen sink or the hosts' pages caps a width, naming each file, line and cap, with no list of allowed files or counts. The job SHALL wait on no other job, SHALL need no dependency install, build or Docker, and SHALL have a hard five-minute limit.
 
 #### Scenario: A change adds a cap
 - **WHEN** a pull request adds `max-width: 640px` to a stylesheet

@@ -11,10 +11,11 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FILES = /\.(?:css|html|[cm]?[jt]sx?)$/;
-/** The app, its hosts, the shared packages and the pages the E2E suite renders. */
-const ROOTS = ['src', 'packages', 'apps', 'electron', 'extensions', 'e2e/fixtures', 'public'];
-const SKIPPED_DIRECTORY = /^(?:node_modules|dist|vendor|test|tests|__tests__|\..*)$/;
-const SKIPPED_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+/** The app, its hosts, the shared packages, and the scripts and tests around them. */
+const ROOTS = ['src', 'packages', 'apps', 'electron', 'extensions', 'e2e', 'scripts', 'public'];
+const SKIPPED_DIRECTORY = /^(?:node_modules|dist|vendor|\..*)$/;
+/** This check and its test spell out the caps they look for. */
+const SKIPPED_FILE = /^width-caps(?:\.test)?\.mjs$/;
 
 /** A length, or a variable that may hold one. A percentage alone caps nothing. */
 const LENGTH = /\d(?:px|rem|em|ch|ex|[dsl]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|pt|cm|mm|in)\b|\bvar\(/;
