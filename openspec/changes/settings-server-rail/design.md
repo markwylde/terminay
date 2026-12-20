@@ -60,10 +60,10 @@ against `SERVER_OWNED_TERMINAL_SETTING_KEYS`, and treats
 `dictation.microphoneDeviceId` as `device`. Categories and fields for a place
 are filtered from the existing definitions. Categories that are not field lists
 are placed by what they manage. Remote Access (exposure), Macros, Workflows,
-Recording, Extensions, Shell and server Updates go to a server. Theme,
-Shortcuts, Servers (saved servers, host-owned), Import & Export, device Updates
-and Diagnostics go to the device. Host availability then filters the device
-list: Import & Export, device Updates and Diagnostics are Desktop only.
+Recording, Extensions, Shell, Diagnostics and server Updates go to a server. Theme,
+Shortcuts, Servers (saved servers, host-owned), Import & Export and device
+Updates go to the device. Host availability then filters the device
+list: Import & Export and device Updates are Desktop only.
 
 Import & Export goes to the device because it spans every attached server
 (ADR-0111) and is Desktop only. Listing it under one server would misstate

@@ -52,6 +52,7 @@ import {
 	type ServerCoreComposition,
 } from '../packages/server-core/src/composition';
 import { CONNECTION_METRICS_FILE } from '../packages/server-core/src/connectionMetrics/index';
+import type { ServerDiagnosticsSink } from '../packages/server-core/src/serverDiagnostics/service';
 import { OrderedEventJournal } from '../packages/server-core/src/events';
 import type { ExtensionHostDiagnosticListener } from '../packages/server-core/src/extensions/diagnostics';
 import {
@@ -294,6 +295,8 @@ type ServerTerminalHostObserver<TEvent> = (
 export interface ServerTerminalAuthorityOptions {
 	readonly serverId: string;
 	readonly dataRoot?: string;
+	/** Where Local's diagnostics go: Desktop's own history. */
+	readonly diagnosticsSink?: ServerDiagnosticsSink;
 	readonly extensionHostChildEntrypoint?: string;
 	/** The extension installer worker; it resolves npm's libraries from ASAR. */
 	readonly installerWorkerEntrypoint?: string;
@@ -1126,6 +1129,9 @@ export class ServerTerminalAuthority {
 				options.dataRoot === undefined
 					? {}
 					: { file: resolve(options.dataRoot, CONNECTION_METRICS_FILE) },
+			...(options.diagnosticsSink === undefined
+				? {}
+				: { diagnostics: { sink: options.diagnosticsSink } }),
 			serverId: options.serverId,
 			serverVersion: 'desktop',
 			// Restart recovery is server policy and lives in server-core. Desktop

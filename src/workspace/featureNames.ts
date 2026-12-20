@@ -49,6 +49,7 @@ const FEATURE_NAMES: Readonly<Record<FeatureCapability, string>> = Object.freeze
 	'project-start-choice.v1': 'New project start choice',
 	'host-stats.v1': 'Host stats',
 	'server-performance.v1': 'Server performance log',
+	'server-diagnostics.v1': 'Server diagnostics',
 	'server-desktop.v1': 'Server desktop',
 	'connection.heartbeat': 'Connection heartbeat',
 	'server.health': 'Server health',

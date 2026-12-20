@@ -182,11 +182,6 @@ export const DESKTOP_STATE_FILES: readonly DesktopStateFile[] = Object.freeze([
 		label: 'window-server',
 	},
 	{
-		file: 'diagnostics-preferences.v1.json',
-		kind: 'rebuildable',
-		label: 'diagnostics-preferences',
-	},
-	{
 		file: 'recording-roots.json',
 		kind: 'rebuildable',
 		label: 'recording-roots',

@@ -517,24 +517,12 @@ export async function updateDeviceTerminalSettings(
 		: null;
 }
 
-export async function setDesktopPerformanceLogging(
+/** Tell Terminay Desktop whether any server this window is connected to has
+ * diagnostics on (ADR-0224). Other hosts, and older ones, ignore it. */
+export async function reportConnectedDiagnostics(
 	enabled: boolean,
-): Promise<boolean | null> {
-	const response = await request({
-		type: 'diagnostics.performance-logging.set',
-		enabled,
-	});
-	if (!response.handled) return null;
-	const result = response.result;
-	if (
-		typeof result === 'object' &&
-		result !== null &&
-		!Array.isArray(result) &&
-		typeof (result as { enabled?: unknown }).enabled === 'boolean'
-	) {
-		return (result as { enabled: boolean }).enabled;
-	}
-	return enabled;
+): Promise<void> {
+	await request({ type: 'diagnostics.connected-servers.report', enabled });
 }
 
 /** A bounded, main-computed projection of Desktop startup timing, lightweight

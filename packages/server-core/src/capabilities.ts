@@ -70,6 +70,7 @@ const OPERATION_NAMESPACES: ReadonlyMap<string, OperationCapability> = new Map<
 	['app-windows', FEATURE_CAPABILITIES.appWindows],
 	['host-stats', FEATURE_CAPABILITIES.hostStats],
 	['server-performance', FEATURE_CAPABILITIES.serverPerformance],
+	['server-diagnostics', FEATURE_CAPABILITIES.serverDiagnostics],
 	['server', CONNECTION_MECHANICS],
 	['events', CONNECTION_MECHANICS],
 	['connection', CONNECTION_MECHANICS],

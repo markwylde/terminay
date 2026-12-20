@@ -177,12 +177,12 @@ sidebar defaults under this device's Appearance category.
 
 Under this device, Settings SHALL list Appearance, Theme, Shortcuts,
 Accessibility and AI under General; Cursor, Interaction and Scrolling under
-Terminal; Servers under Connections; and Updates and Diagnostics under System.
+Terminal; Servers under Connections; and Updates under System.
 On Terminay Desktop it SHALL also list Import & Export under Connections. Under
 a server, Settings SHALL list Files and AI under General; Shell, Interaction and
 Scrolling under Terminal; Remote Access under Connections; Macros, Workflows
-and Recording under Automation; Extensions under Extensions; and Updates under
-System. Group labels SHALL keep the order General, Terminal, Connections,
+and Recording under Automation; Extensions under Extensions; and Updates
+and Diagnostics under System. Group labels SHALL keep the order General, Terminal, Connections,
 Automation, Extensions, System, and an empty group SHALL be omitted. A category
 not available on the current host or server SHALL be omitted.
 
@@ -190,7 +190,7 @@ not available on the current host or server SHALL be omitted.
 
 - **WHEN** a Desktop user selects This Mac
 - **THEN** Connections lists Servers and Import & Export, and System lists
-  Updates and Diagnostics
+  Updates only
 
 #### Scenario: This device in a browser
 
@@ -475,22 +475,19 @@ category, per place, for as long as Settings stays open.
 
 ### Requirement: Desktop diagnostics category
 
-Desktop Settings SHALL expose a **Diagnostics** category under this device
-whose Performance logging toggle is a device-local Desktop preference, off by
-default, and writes only to the local Diagnostics folder. No server SHALL list
-a Diagnostics category, and browser hosts SHALL omit it.
+Settings SHALL list a **Diagnostics** category under each server that offers `server-diagnostics.v1`, in Terminay Desktop and browser hosts alike, with one **Diagnostics** switch that changes that server's setting. Its description SHALL say that connected phones and browsers report their layout and that Terminay Desktop also records its own performance, and the page SHALL name the folder the server writes to. This device SHALL NOT list a Diagnostics category.
 
 #### Scenario: Desktop diagnostics toggle
 
-- **WHEN** a user enables Performance logging under This Mac › Diagnostics
-- **THEN** the device-local preference is set and output is written only to the local Diagnostics folder
+- **WHEN** a user turns on Diagnostics under a server
+- **THEN** that server's setting changes and no other server's does
 
 #### Scenario: Browser host
 
-- **WHEN** Settings is opened in a browser host
-- **THEN** the Diagnostics category is not present
+- **WHEN** Settings is opened on a phone
+- **THEN** the server's Diagnostics category is present and usable
 
-#### Scenario: Server place
+#### Scenario: This device
 
-- **WHEN** a user selects a server in Settings
+- **WHEN** a user selects This Mac in Settings
 - **THEN** no Diagnostics category is listed

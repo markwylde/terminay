@@ -71,7 +71,7 @@ None.
 - `settings-shortcuts-and-desktop-integration`: Settings and Extensions select a
   server through a place rail rather than a selector, with This Mac/This device
   as a place of its own. Each setting is shown only under the place whose
-  authority stores it. Desktop diagnostics sits under This Mac. A server's
+  authority stores it. Diagnostics sits under each server. A server's
   Updates page shows that server's track and the command to change it.
 
 ## Impact

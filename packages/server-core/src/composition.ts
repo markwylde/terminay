@@ -58,6 +58,12 @@ import { PushSender, type PushTransport } from './push/sender.js';
 import { createServerUpgradeOperationRegistry } from './serverUpgrade/protocol.js';
 import { ServerUpgradeService } from './serverUpgrade/service.js';
 import { HostStatsService } from './hostStats/service.js';
+import {
+	ServerDiagnosticsLog,
+	type ServerDiagnosticsSink,
+	ServerDiagnosticsService,
+	serverDiagnosticsEnabledFrom,
+} from './serverDiagnostics/index.js';
 import { ServerPerformanceService } from './serverPerformance/service.js';
 import {
 	type AiService,
@@ -455,6 +461,12 @@ export interface ServerCoreCompositionOptions
 	 * Record connection timings setting is on. `file` is where they live;
 	 * absent, they are kept in memory only. */
 	readonly connectionMetrics?: { readonly file?: string };
+	/** Where this server's diagnostics are written while its Record diagnostics
+	 * setting is on (ADR-0224). Absent, or with no settings, the server offers
+	 * no diagnostics. */
+	readonly diagnostics?:
+		| { readonly directory: string }
+		| { readonly sink: ServerDiagnosticsSink };
 	/** Host stats sampling; tests pass one with a fake reader and timer. */
 	readonly hostStats?: HostStatsService;
 	/**
@@ -1975,6 +1987,22 @@ export function createServerCoreComposition(
 						),
 				}),
 	});
+	const diagnosticsSettings = options.settings;
+	const serverDiagnostics =
+		options.diagnostics === undefined || diagnosticsSettings === undefined
+			? undefined
+			: new ServerDiagnosticsService({
+					log:
+						'sink' in options.diagnostics
+							? options.diagnostics.sink
+							: new ServerDiagnosticsLog({
+									directory: options.diagnostics.directory,
+								}),
+					enabled: () =>
+						serverDiagnosticsEnabledFrom(diagnosticsSettings.settings),
+					terminalCount: () => terminal.listSessions().length,
+				});
+	let unsubscribeDiagnostics: (() => void) | undefined;
 	const activityOperations =
 		options.activity === undefined
 			? undefined
@@ -2249,7 +2277,10 @@ export function createServerCoreComposition(
 											connectionMetrics?.operations() ?? {},
 											mergeOperationRegistries(
 												hostStats.operations(),
-												serverPerformance.operations(),
+												mergeOperationRegistries(
+													serverPerformance.operations(),
+													serverDiagnostics?.operations() ?? {},
+												),
 											),
 										),
 									),
@@ -2303,6 +2334,7 @@ export function createServerCoreComposition(
 		push?.connectionClosed(connectionId);
 		serverUpgrade.clientDetached(connectionId);
 		hostStats.closeConnection(connectionId);
+		serverDiagnostics?.connectionClosed(connectionId);
 		macroOperations?.closeConnection(connectionId);
 		options.fileObservations?.closeConnection(connectionId);
 		appWindows?.closeConnection(connectionId);
@@ -2356,8 +2388,10 @@ export function createServerCoreComposition(
 		...completeOperations,
 		// A client is attached from its authenticated hello to its close. The
 		// release check runs only while one is.
-		onConnectionOpened: (connectionId) =>
-			serverUpgrade.clientAttached(connectionId),
+		onConnectionOpened: (connectionId) => {
+			serverUpgrade.clientAttached(connectionId);
+			serverDiagnostics?.connectionOpened(connectionId);
+		},
 		onConnectionClosed,
 		onTerminalCongestion: (attachmentId, clientId, connectionId) => {
 			terminalOperations.suppressOutput(attachmentId, connectionId);
@@ -2422,6 +2456,12 @@ export function createServerCoreComposition(
 						);
 					})().catch(() => undefined);
 				await options.settings?.load();
+				if (serverDiagnostics !== undefined) {
+					serverDiagnostics.start();
+					unsubscribeDiagnostics ??= options.settings?.onChange(() =>
+						serverDiagnostics.settingsChanged(),
+					);
+				}
 				// The unattached limit is a server setting; the holder is told it
 				// now and again whenever it changes.
 				if (
@@ -2678,6 +2718,10 @@ export function createServerCoreComposition(
 				serverUpgrade.dispose();
 			});
 			await attempt(() => hostStats.dispose());
+			await attempt(() => {
+				unsubscribeDiagnostics?.();
+				return serverDiagnostics?.dispose();
+			});
 			await attempt(() => agentOperations?.close());
 			await attempt(() => options.fileObservations?.close());
 			await attempt(() => options.activity?.shutdown());
@@ -3143,6 +3187,9 @@ function uniqueCapabilities(
 			FEATURE_CAPABILITIES.hostStats,
 			// Every server can measure its own process and terminals.
 			FEATURE_CAPABILITIES.serverPerformance,
+			...(options.diagnostics === undefined || options.settings === undefined
+				? []
+				: [FEATURE_CAPABILITIES.serverDiagnostics]),
 			...(options.connectionMetrics === undefined
 				? []
 				: [CONNECTION_METRICS_CAPABILITY]),

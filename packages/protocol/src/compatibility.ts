@@ -91,6 +91,9 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	/** The server's own process and terminal usage, measured only when a
 	 * client asks (ADR-0211). */
 	serverPerformance: 'server-performance.v1',
+	/** Records kept, and layout reports taken, while the server's one
+	 * diagnostics switch is on (ADR-0224). */
+	serverDiagnostics: 'server-diagnostics.v1',
 	/** One virtual desktop on a standalone server's own host, shown to the
 	 * clients attached to it and reached only through Terminay. */
 	serverDesktop: 'server-desktop.v1',
@@ -159,6 +162,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 			FEATURE_CAPABILITIES.projectStartChoice,
 			FEATURE_CAPABILITIES.hostStats,
 			FEATURE_CAPABILITIES.serverPerformance,
+			FEATURE_CAPABILITIES.serverDiagnostics,
 			FEATURE_CAPABILITIES.serverDesktop,
 		]),
 	});

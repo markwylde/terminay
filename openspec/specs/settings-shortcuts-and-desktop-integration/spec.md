@@ -55,17 +55,22 @@ Users SHALL be able to manage server-owned shell profiles and terminal launch, i
 
 ### Requirement: Desktop diagnostics category
 
-Desktop Settings SHALL expose a **Diagnostics** category whose Performance logging toggle is a device-local Desktop preference, off by default, and writes only to the local Diagnostics folder. Browser hosts SHALL omit that category.
+Settings SHALL list a **Diagnostics** category under each server that offers `server-diagnostics.v1`, in Terminay Desktop and browser hosts alike, with one **Diagnostics** switch that changes that server's setting. Its description SHALL say that connected phones and browsers report their layout and that Terminay Desktop also records its own performance, and the page SHALL name the folder the server writes to. This device SHALL NOT list a Diagnostics category.
 
 #### Scenario: Desktop diagnostics toggle
 
-- **WHEN** a user enables Performance logging in Desktop Settings
-- **THEN** the device-local preference is set and output is written only to the local Diagnostics folder
+- **WHEN** a user turns on Diagnostics under a server
+- **THEN** that server's setting changes and no other server's does
 
 #### Scenario: Browser host
 
-- **WHEN** Settings is opened in a browser host
-- **THEN** the Diagnostics category is not present
+- **WHEN** Settings is opened on a phone
+- **THEN** the server's Diagnostics category is present and usable
+
+#### Scenario: This device
+
+- **WHEN** a user selects This Mac in Settings
+- **THEN** no Diagnostics category is listed
 
 ### Requirement: Show Dashboard command
 

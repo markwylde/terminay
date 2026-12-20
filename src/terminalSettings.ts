@@ -60,6 +60,7 @@ export const SERVER_OWNED_TERMINAL_SETTING_KEYS: ReadonlySet<keyof TerminalSetti
 	'activityIndicators',
 	'autoCloseTerminalOnExitZero',
 	'convertEol',
+	'diagnostics',
 	'dictation',
 	'disableStdin',
 	'fileViewer',
@@ -239,6 +240,7 @@ export function applyTabThemeHueBrightness(
 }
 
 type SettingsCategoryId =
+	| 'diagnostics'
 	| 'ai'
 	| 'recording'
 	| 'remote'
@@ -351,6 +353,11 @@ export const terminalSettingsCategories: SettingsCategoryDefinition[] = [
 		id: 'updates',
 		label: 'Updates',
 		description: 'Which Terminay Desktop releases this device installs.',
+	},
+	{
+		id: 'diagnostics',
+		label: 'Diagnostics',
+		description: 'What this server and the devices connected to it record.',
 	},
 ];
 
@@ -478,6 +485,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 		tabSwitchSuppressionSeconds: 1,
 	},
 	autoCloseTerminalOnExitZero: false,
+	diagnostics: { enabled: false },
 	keepTerminalsAfterQuit: '5m',
 	moveTerminalsIntoNewWorktreeFolders: true,
 	homeDashboard: { widgets: [] },
@@ -2321,6 +2329,34 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		],
 	},
 	{
+		id: 'diagnostics',
+		title: 'Diagnostics',
+		description: 'What this server and the devices connected to it record.',
+		categoryId: 'diagnostics',
+		fields: [
+			makeField({
+				key: 'diagnostics.enabled',
+				label: 'Record diagnostics',
+				description:
+					'Keep up to a day of performance and layout records on this server. Connected phones and browsers report screen sizes and tap positions, never what is typed or shown. Terminay Desktop also records its own performance while connected, and keeps that on its own computer. Nothing is uploaded.',
+				sectionId: 'diagnostics',
+				categoryId: 'diagnostics',
+				input: 'boolean',
+				keywords: [
+					'diagnostics',
+					'performance',
+					'logging',
+					'cpu',
+					'memory',
+					'trace',
+					'slow',
+					'layout',
+					'phone',
+				],
+			}),
+		],
+	},
+	{
 		id: 'update-channel',
 		categoryId: 'updates',
 		title: 'Update channel',
@@ -3157,6 +3193,11 @@ export function normalizeTerminalSettings(
 			typeof input.autoCloseTerminalOnExitZero === 'boolean'
 				? input.autoCloseTerminalOnExitZero
 				: defaultTerminalSettings.autoCloseTerminalOnExitZero,
+		diagnostics: {
+			enabled:
+				(input.diagnostics as { enabled?: unknown } | undefined)?.enabled ===
+				true,
+		},
 		keepTerminalsAfterQuit: (
 			['1m', '5m', '30m', '2h', 'untilRestart'] as const
 		).includes(input.keepTerminalsAfterQuit as never)

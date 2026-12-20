@@ -12,11 +12,13 @@ import { isSettingsObject, type SettingsObject } from './types.js';
  * Enable switch and every permission policy), Remote Access, recording (which
  * would be recording control in all but name), the shell and shell profile
  * settings, which the shell profile tools manage, and shell integration, which
- * decides what runs in every new shell. Device-local settings are
+ * decides what runs in every new shell, and diagnostics, which starts
+ * collection on every connected device. Device-local settings are
  * never server-owned, so they cannot appear.
  */
 export const MCP_EXCLUDED_SETTING_KEYS: ReadonlySet<string> = new Set([
 	'terminayMcp',
+	'diagnostics',
 	'remoteAccess',
 	'recording',
 	'shell',

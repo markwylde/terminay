@@ -245,10 +245,6 @@ export type TerminayHostEvent = Readonly<{
 				settings: JsonValue;
 		  }>
 		| Readonly<{
-				type: 'diagnostics.performance-logging.changed';
-				enabled: boolean;
-		  }>
-		| Readonly<{
 				/** The updater's status changed outside the renderer's own polling;
 				 * the renderer re-reads it with `updater.check`. */
 				type: 'updater.status.changed';
@@ -396,7 +392,9 @@ export type TerminayHostAction =
 	  }>
 	| Readonly<{ type: 'workspace.drag.end' }>
 	| Readonly<{
-			type: 'diagnostics.performance-logging.set';
+			/** Whether any server this window is connected to has diagnostics on
+			 * (ADR-0224). The host is told nothing else about them. */
+			type: 'diagnostics.connected-servers.report';
 			enabled: boolean;
 	  }>
 	| Readonly<{ type: 'diagnostics.performance-snapshot.read' }>
@@ -589,14 +587,6 @@ export function parseTerminayHostEvent(
 		parsedEvent = Object.freeze({
 			type: 'device.settings.changed',
 			settings: event.settings,
-		});
-	} else if (event.type === 'diagnostics.performance-logging.changed') {
-		exactKeys(event, ['type', 'enabled'], 'host performance logging event');
-		if (typeof event.enabled !== 'boolean')
-			throw new TypeError('host performance logging state is invalid');
-		parsedEvent = Object.freeze({
-			type: 'diagnostics.performance-logging.changed',
-			enabled: event.enabled,
 		});
 	} else if (event.type === 'updater.status.changed') {
 		exactKeys(event, ['type'], 'host updater status event');
@@ -1441,12 +1431,15 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 		case 'workspace.drag.end':
 			exactKeys(action, ['type'], 'workspace drag action');
 			return Object.freeze({ type: 'workspace.drag.end' });
+		// A window showing an older server's workspace asks by the earlier name;
+		// it too speaks only for that window (ADR-0224).
 		case 'diagnostics.performance-logging.set':
-			exactKeys(action, ['type', 'enabled'], 'performance logging action');
+		case 'diagnostics.connected-servers.report':
+			exactKeys(action, ['type', 'enabled'], 'connected diagnostics action');
 			if (typeof action.enabled !== 'boolean')
-				throw new TypeError('performance logging enabled flag is invalid');
+				throw new TypeError('connected diagnostics flag is invalid');
 			return Object.freeze({
-				type: 'diagnostics.performance-logging.set',
+				type: 'diagnostics.connected-servers.report',
 				enabled: action.enabled,
 			});
 		case 'diagnostics.performance-snapshot.read':
@@ -1614,7 +1607,7 @@ export function requiredTerminayHostCapability(
 		case 'workspace.drag.start':
 		case 'workspace.drag.end':
 			return 'nativeWindows';
-		case 'diagnostics.performance-logging.set':
+		case 'diagnostics.connected-servers.report':
 		case 'diagnostics.performance-snapshot.read':
 			return 'nativeMenus';
 		case 'connections.list':

@@ -251,6 +251,8 @@ import { worktreeCaptureDiagnosticEvent } from './diagnostics/worktreeCapture';
 import { createSessionHolderDiagnostics } from './diagnostics/sessionHolderObservation';
 import { createDiagnosticsHelpMenuItems } from './diagnostics/menu';
 import { DesktopPerformanceLogging } from './diagnostics/performance';
+import { createLocalServerDiagnosticsSink } from './diagnostics/localServerSink';
+import { removeDiagnosticsPreferences } from './diagnostics/preferences';
 import { DesktopRuntimeMetrics } from './diagnostics/runtimeMetrics';
 import {
 	bindFatalProcessDiagnostics,
@@ -601,11 +603,6 @@ const desktopPerformanceLogging = new DesktopPerformanceLogging({
 	contentTracing,
 	diagnostics: desktopDiagnostics,
 	listWebContents: () => webContents.getAllWebContents(),
-	// The Help menu no longer shows this state, so only renderers are told.
-	onEnabledChange: () => {
-		broadcastPerformanceLogging();
-	},
-	userDataDirectory: app.getPath('userData'),
 });
 
 /** Always-on, in-memory only. Never reaches the diagnostics writer. */
@@ -2172,6 +2169,14 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	// The harness switches below are read at construction, so the settings
 	// must be loaded first. Composition's own load is idempotent after this.
 	await embeddedServerSettings.load();
+	// Desktop keeps no switch of its own any more. It is not carried over:
+	// agreeing to log this computer was not agreeing to take reports from phones.
+	removeDiagnosticsPreferences(app.getPath('userData'));
+	followLocalDiagnostics(embeddedServerSettings.settings);
+	removeLocalDiagnosticsObserver?.();
+	removeLocalDiagnosticsObserver = embeddedServerSettings.onChange((state) =>
+		followLocalDiagnostics(state.settings),
+	);
 	const host = createMcpHost({
 		serverId: embeddedServerId,
 		dataRoot: app.getPath('userData'),
@@ -2257,6 +2262,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			: path.join(process.env.APP_ROOT ?? process.cwd(), 'docker', 'terminay-bot'),
 		vault: embeddedVault,
 		parakeetRuntime,
+		diagnosticsSink: createLocalServerDiagnosticsSink(desktopDiagnostics),
 		defaultProjectRoot: () => app.getPath('home'),
 		shellProfiles: embeddedShellProfiles,
 		terminalLaunchEnvironmentFor: (intent, placement) =>
@@ -3095,14 +3101,6 @@ function broadcastDeviceTerminalSettings(): void {
 	}
 }
 
-function sendPerformanceLogging(webContents: Electron.WebContents): void {
-	if (webContents.isDestroyed()) return;
-	webContents.send('server-ui-host:event', {
-		type: 'diagnostics.performance-logging.changed',
-		enabled: desktopPerformanceLogging.isEnabled(),
-	});
-}
-
 function sendWindowFullScreenState(webContents: Electron.WebContents): void {
 	const window = BrowserWindow.fromWebContents(webContents);
 	if (window === null || webContents.isDestroyed()) return;
@@ -3112,10 +3110,42 @@ function sendWindowFullScreenState(webContents: Electron.WebContents): void {
 	});
 }
 
-function broadcastPerformanceLogging(): void {
-	for (const window of BrowserWindow.getAllWindows()) {
-		sendPerformanceLogging(window.webContents);
+/** Windows whose end already drops their diagnostics report. */
+const diagnosticsReportWindows = new Set<number>();
+
+/** One window's word on its connected servers. It lasts as long as the page
+ * that gave it: a closed, navigated or crashed window says nothing. */
+async function reportConnectedDiagnostics(
+	webContents: Electron.WebContents,
+	enabled: boolean,
+): Promise<void> {
+	const { id } = webContents;
+	const source = `window:${id}`;
+	if (!diagnosticsReportWindows.has(id)) {
+		diagnosticsReportWindows.add(id);
+		const drop = () => void desktopPerformanceLogging.setSource(source, false);
+		webContents.on('did-start-navigation', (details) => {
+			if (details.isMainFrame && !details.isSameDocument) drop();
+		});
+		webContents.on('render-process-gone', drop);
+		webContents.once('destroyed', () => {
+			diagnosticsReportWindows.delete(id);
+			drop();
+		});
 	}
+	await desktopPerformanceLogging.setSource(source, enabled);
+}
+
+let removeLocalDiagnosticsObserver: (() => void) | undefined;
+
+/** Local's switch is read here, so it governs collection with no window. */
+function followLocalDiagnostics(settings: unknown): void {
+	const diagnostics = (settings as { diagnostics?: { enabled?: unknown } })
+		.diagnostics;
+	void desktopPerformanceLogging.setSource(
+		'local',
+		diagnostics?.enabled === true,
+	);
 }
 
 /** The bounded projection the Performance Log window may receive. Values only:
@@ -4731,12 +4761,9 @@ function createWindow(options?: {
 					case 'connections.composition.write':
 						connections.writeComposition(action.composition);
 						return;
-					case 'diagnostics.performance-logging.set':
-						return {
-							enabled: await desktopPerformanceLogging.setEnabled(
-								action.enabled,
-							),
-						};
+					case 'diagnostics.connected-servers.report':
+						await reportConnectedDiagnostics(window.webContents, action.enabled);
+						return;
 					case 'diagnostics.performance-snapshot.read': {
 						// Desktop-local evidence about this process and its local
 						// terminals. A window bound to a remote profile is refused.
@@ -5485,7 +5512,6 @@ ipcMain.on('server-ui-host:subscribe-events', (event) => {
 	assertBoundServerUiEvent(event);
 	sendTerminalZoom(event.sender);
 	sendDeviceTerminalSettings(event.sender);
-	sendPerformanceLogging(event.sender);
 	sendWindowFullScreenState(event.sender);
 });
 
@@ -6430,7 +6456,6 @@ async function completeDesktopStartup(): Promise<void> {
 	beginStartupPhase('native-menu');
 	ensureNodePtySpawnHelperIsExecutable();
 	setDockIcon();
-	await desktopPerformanceLogging.restore();
 	createAppMenu();
 	endStartupPhase('native-menu');
 	beginStartupPhase('agent-integration');

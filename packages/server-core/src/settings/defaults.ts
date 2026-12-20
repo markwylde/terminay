@@ -35,6 +35,8 @@ export const DEFAULT_SERVER_SETTINGS: SettingsObject = {
 	// integration after the user's own startup files (ADR-0082).
 	shellIntegration: true,
 	convertEol: false,
+	// Off: the server records nothing and its clients report nothing (ADR-0224).
+	diagnostics: { enabled: false },
 	dictation: {
 		endpointUrl: '',
 		customModel: '',

@@ -12,6 +12,8 @@ export const SETTING_AUTHORITY: Readonly<Record<string, SettingAuthority>> = {
 	activityIndicators: 'server',
 	autoCloseTerminalOnExitZero: 'server',
 	convertEol: 'server',
+	// One switch per server; Desktop's collector follows it (ADR-0224).
+	diagnostics: 'server',
 	dictation: 'server',
 	disableStdin: 'server',
 	fileViewer: 'server',

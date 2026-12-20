@@ -66,7 +66,6 @@ const isReplayableHostEvent = (
 	event.event.type === 'workspace.drag-state' ||
 	event.event.type === 'window.fullscreen-state' ||
 	event.event.type === 'device.settings.changed' ||
-	event.event.type === 'diagnostics.performance-logging.changed' ||
 	event.event.type === 'connection.pairing-progress';
 let hostEventsSubscribed = false;
 const deliverEvent = (
