@@ -114,6 +114,12 @@ function measure(page: Page) {
 				'label',
 			);
 		}
+		for (const element of all('.tds-banner')) {
+			const slot = element.querySelector(':scope > .tds-slot');
+			const words = element.querySelector('.tds-banner-text') as HTMLElement;
+			if (slot) check(slot, slot.getBoundingClientRect().left, edge, 'banner mark');
+			check(words, words.getBoundingClientRect().left, slot ? edge + 28 : edge, 'banner words');
+		}
 		for (const element of all('.tds-notification')) {
 			const slot = element.querySelector(':scope > .tds-slot') as HTMLElement;
 			const title = element.querySelector('.tds-notification-title') as HTMLElement;
@@ -1494,6 +1500,93 @@ test('a switch at the end of a row turns on without opening the row, and the hea
 		.getByRole('switch', { name: 'Tidy branches enabled' })
 		.evaluate((element) => element.getBoundingClientRect().height);
 	expect(height).toBeGreaterThanOrEqual(44);
+});
+
+for (const { width, touch, edge, tall } of [
+	{ width: 1280, touch: false, edge: 24, tall: 36 },
+	{ width: 390, touch: true, edge: 16, tall: 48 },
+])
+	// @covers design-system: A banner that opens something is one line across its page
+	test(`a banner that opens something is one line across a ${width}px page`, async ({ page }) => {
+		await open(page, 'states', width, touch);
+		const banners = page.locator('[data-entry="states"] .tds-banner[data-press]');
+		await expect(banners).toHaveCount(3);
+		for (const banner of await banners.all()) {
+			const at = await banner.evaluate((element) => {
+				const scroller = element.closest('.tds-page-in') as HTMLElement;
+				const left = scroller.getBoundingClientRect().left;
+				const right = left + scroller.clientWidth;
+				const box = element.getBoundingClientRect();
+				const slot = element.querySelector('.tds-slot');
+				const title = element.querySelector('.tds-row-press') as HTMLElement;
+				// A path's box leaves out its stroke, half of which is past its end.
+				const chevron = element.querySelector('.tds-end-next') as SVGSVGElement;
+				const scale = chevron.getBoundingClientRect().width / chevron.viewBox.baseVal.width;
+				const words = document.createRange();
+				words.selectNodeContents(title);
+				const ink = [...chevron.querySelectorAll('path')].map(
+					(path) =>
+						path.getBoundingClientRect().right +
+						(parseFloat(getComputedStyle(path).strokeWidth) / 2) * scale,
+				);
+				return {
+					left: box.left - left,
+					right: right - box.right,
+					height: box.height,
+					radius: getComputedStyle(element).borderTopLeftRadius,
+					mark: slot && slot.getBoundingClientRect().left - left,
+					title: title.getBoundingClientRect().left - left,
+					end: right - Math.max(...ink),
+					// A cut title has a box for its words and one for its ellipsis.
+					lines: new Set([...words.getClientRects()].map((line) => Math.round(line.bottom))).size,
+					sideways: scroller.scrollWidth > scroller.clientWidth,
+				};
+			});
+			expect(at).toMatchObject({ left: 0, right: 0, height: tall, radius: '0px', lines: 1, sideways: false });
+			if (at.mark !== null) expect(at.mark).toBeCloseTo(edge, 0);
+			expect(at.title).toBeCloseTo(at.mark === null ? edge : edge + 28, 0);
+			expect(Math.abs(at.end - edge)).toBeLessThanOrEqual(1);
+		}
+		// A title that does not fit is cut, and its button keeps the whole name.
+		const name = 'Installing the browser and everything a bot needs to use it on its own desktop';
+		const long = banners.getByRole('button', { name, exact: true });
+		await expect(long).toBeVisible();
+		if (width === 390)
+			expect(await long.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+	});
+
+// @covers design-system: A banner can open what it tells of
+// @covers design-system: A banner that opens something can be dismissed
+test('the whole band opens a banner, and Dismiss does not', async ({ page }) => {
+	await open(page, 'states', 960);
+	const banner = page
+		.locator('[data-entry="states"] .tds-banner[data-press]')
+		.filter({ hasText: 'Bot image ready' });
+	const press = banner.getByRole('button', { name: 'Bot image ready' });
+	const dismiss = banner.getByRole('button', { name: 'Dismiss' });
+	await banner.evaluate((element) => {
+		const seen: string[] = [];
+		(window as unknown as { __pressed: string[] }).__pressed = seen;
+		element.addEventListener('click', (event) => {
+			const button = (event.target as Element).closest('button');
+			seen.push(button?.getAttribute('aria-label') ?? button?.textContent ?? 'nothing');
+		});
+	});
+	const pressed = () =>
+		page.evaluate(() => (window as unknown as { __pressed: string[] }).__pressed);
+	const box = await banner.boundingBox();
+	// On the chevron, and in the space between the words and Dismiss.
+	await page.mouse.click(box!.x + box!.width - 28, box!.y + box!.height / 2);
+	await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+	await dismiss.click();
+	await press.focus();
+	await page.keyboard.press('Enter');
+	expect(await pressed()).toEqual(['Bot image ready', 'Bot image ready', 'Dismiss', 'Bot image ready']);
+	await page.keyboard.press('Tab');
+	await expect(dismiss).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(press).toBeFocused();
+	expect(await banner.evaluate((element) => getComputedStyle(element).boxShadow)).toContain('inset');
 });
 
 // @covers design-system: A banner can offer two ways out
