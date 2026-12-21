@@ -17,4 +17,4 @@
 - [x] 3.3 Sync the delta into `openspec/specs/bot-message-log/spec.md` - verified by `node scripts/spec-coverage.mjs`
 - [x] 3.4 `npm run lint`, typecheck, `npm run check:ui` and `openspec validate --all` pass
 - [x] 3.5 Before and after screenshots attached to the pull request
-- [ ] 3.6 Every Gitea commit status on the pull request head is `success` or `skipped` - verified by `pr-wait-ci.sh`
+- [x] 3.6 Every Gitea commit status on the pull request head is `success` or `skipped` - verified by `pr-wait-ci.sh`
