@@ -158,3 +158,26 @@ test('an in-page navigation leaves the endpoint in use', async (t) => {
 	window.finishLoad();
 	assert.equal(window.delivered.length, 1);
 });
+
+// The outgoing page hears its port close as the reload starts, and asks for
+// another before the new page's preload runs. That port goes to the old page.
+test('a page reloading while the old one recovers is handed its own port', (t) => {
+	const window = boundWindow(t);
+	window.navigate();
+	window.documentReady();
+	window.finishLoad();
+	window.navigate();
+	window.replace();
+	const beforeNewPage = window.delivered.length;
+	window.documentReady();
+	assert.equal(window.delivered.length, beforeNewPage + 1);
+	window.finishLoad();
+	assert.equal(window.delivered.length, beforeNewPage + 1);
+});
+
+test('a preload signal that follows the fallback does not swap the port', (t) => {
+	const window = boundWindow(t);
+	window.finishLoad();
+	window.documentReady();
+	assert.equal(window.delivered.length, 1);
+});

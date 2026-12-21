@@ -95,14 +95,14 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 }): () => void {
 	const sender = options.sender;
 	const lifecycle = navigationLifecycle(sender, options.diagnostic);
-	let attachedForDocument = false;
-	const attach = (replace = false) => {
+	// What handed this document its port, if anything has.
+	let handedOverBy: 'preload' | 'load-end' | 'request' | undefined;
+	const attach = (by: NonNullable<typeof handedOverBy>) => {
 		if (lifecycle.destroyed()) return;
-		if (attachedForDocument && !replace) return;
 		const document = lifecycle.replace();
 		const channel = new MessageChannelMain();
 		document.add('message-port', () => channel.port1.close());
-		attachedForDocument = handoffDocumentResource({
+		const handedOver = handoffDocumentResource({
 			acceptAuthority: () => options.acceptPort(channel.port1),
 			sendRenderer: () =>
 				sender.postMessage(
@@ -116,12 +116,17 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 			},
 			onFailure: (message) => options.diagnostic?.('message-port', message),
 		});
+		handedOverBy = handedOver ? by : undefined;
 	};
 	const onReplace = (event: Electron.IpcMainEvent) => {
-		if (event.sender === sender) attach(true);
+		if (event.sender === sender) attach('request');
 	};
 	const onDocumentReady = (event: Electron.IpcMainEvent) => {
-		if (event.sender === sender) attach();
+		// A preload signals once, so this is a new document even when a port has
+		// gone out since the navigation began: the outgoing page asks for one as
+		// its own closes. Only a port this document got at load end stands.
+		if (event.sender === sender && handedOverBy !== 'load-end')
+			attach('preload');
 	};
 	const onDocumentNavigation = (
 		_event: unknown,
@@ -129,17 +134,18 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 		inPlace: boolean,
 		isMainFrame: boolean,
 	) => {
-		if (isMainFrame && !inPlace) attachedForDocument = false;
+		if (isMainFrame && !inPlace) handedOverBy = undefined;
 	};
 	ipcMain.on(REPLACE_BYTE_ENDPOINT, onReplace);
 	ipcMain.on(DOCUMENT_READY, onDocumentReady);
 	sender.on('did-start-navigation', onDocumentNavigation);
 	// document-ready is the fast preload-owned handoff. did-finish-load is an
 	// idempotent fallback for a newly-created child whose early preload signal
-	// arrives before main has installed its endpoint binding. Electron passes
-	// its event to the listener, which must never read as `replace`: a second
-	// port here loses whatever the document already said on the first (#1413).
-	const unbind = lifecycle.bind(() => attach());
+	// arrives before main has installed its endpoint binding. A second port
+	// here would lose whatever the document already said on the first (#1413).
+	const unbind = lifecycle.bind(() => {
+		if (handedOverBy === undefined) attach('load-end');
+	});
 	return () => {
 		ipcMain.off(REPLACE_BYTE_ENDPOINT, onReplace);
 		ipcMain.off(DOCUMENT_READY, onDocumentReady);

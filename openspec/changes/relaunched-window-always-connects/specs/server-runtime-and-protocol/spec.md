@@ -15,6 +15,11 @@ Desktop SHALL hand a Local document one byte endpoint per load, as soon as the d
 - **WHEN** a document's load finishes and no endpoint has been handed over
 - **THEN** Desktop hands one over
 
+#### Scenario: Reload while the outgoing page recovers
+
+- **WHEN** a document reloads and the outgoing page asks for a replacement before the new page can receive one
+- **THEN** the new page is handed its own endpoint and does not wait for its deadline
+
 #### Scenario: Reload or replacement
 
 - **WHEN** a document reloads, or asks for a replacement
