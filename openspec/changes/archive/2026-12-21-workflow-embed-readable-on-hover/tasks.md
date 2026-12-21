@@ -14,4 +14,4 @@
 - [x] 3.2 `e2e/bots.spec.ts`: a workflow in a bot's message stays drawn on hover in the packaged app — verified by `npm run test:e2e -- e2e/bots.spec.ts -g "shown workflow"`
 - [x] 3.3 Sync the delta into `openspec/specs/bot-workflows/spec.md` — verified by `node scripts/spec-coverage.mjs`
 - [x] 3.4 `npm run lint`, `npx tsc`, `npm run check:ui`, `node scripts/width-caps/width-caps.mjs` and `openspec validate --all` pass
-- [ ] 3.5 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by `pr-wait-ci.sh`
+- [x] 3.5 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by `pr-wait-ci.sh`
