@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { BotComposer } from './BotComposer';
 import { type ScrollSeen, scrolledUp } from './scrollIntent';
+import type { RevealAction } from './BotActionRow';
 import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotOutgoing } from './BotOutgoing';
 import { BotStartFailures } from './BotStartFailures';
@@ -33,7 +34,7 @@ import {
 	fullMessages,
 	isNotFound,
 	messageItem,
-	replyCountLabel,
+	threadCountLabel,
 	visibleStartFailures,
 } from './threadModel';
 import { useToolCallsShown } from './toolCallsShown';
@@ -67,7 +68,9 @@ export function BotThreadPanel({
 	onClose,
 	onRootGone,
 	onObserved,
+	onActionsObserved,
 	onMessageMenu,
+	onRevealAction,
 	onSignIn,
 	bots,
 	menuOpenKey,
@@ -114,9 +117,15 @@ export function BotThreadPanel({
 	onRootGone: () => void;
 	/** The newest sequence the panel shows, so acknowledgement covers it. */
 	onObserved: (sequence: number) => void;
+	/** The thread's latest action, read on this device but not acknowledged. */
+	onActionsObserved: (sequence: number) => void;
 	onMessageMenu: (request: MessageMenuRequest, message: BotMessage) => void;
+	/** Show what a recorded action touched. */
+	onRevealAction: RevealAction;
 	onSignIn: () => void;
 }>) {
+	// Chat starts the panel over when this changes, so its pages match it.
+	const showToolCalls = useToolCallsShown();
 	const [root, setRoot] = useState(initialRoot);
 	const [replies, setReplies] = useState<ReadonlyMap<string, BotMessage>>(
 		new Map(),
@@ -179,7 +188,11 @@ export function BotThreadPanel({
 		const load = async () => {
 			const [rootMessage, page] = await Promise.all([
 				fullMessage(client, bot.id, rootId),
-				client.list(bot.id, { threadId: rootId, limit: 25 }),
+				client.list(bot.id, {
+					threadId: rootId,
+					limit: 25,
+					...(showToolCalls ? {} : { actions: false }),
+				}),
 			]);
 			const details = await fullMessages(
 				client,
@@ -239,9 +252,12 @@ export function BotThreadPanel({
 							)
 								await refreshRoot();
 						} else if (
-							['message.posted', 'message.edited', 'message.dispatch'].includes(
-								event.type,
-							)
+							[
+								'message.posted',
+								'message.edited',
+								'message.dispatch',
+								...(showToolCalls ? ['action.recorded'] : []),
+							].includes(event.type)
 						) {
 							try {
 								const message = await fullMessage(client, bot.id, id);
@@ -278,7 +294,7 @@ export function BotThreadPanel({
 			live = false;
 			unwatch();
 		};
-	}, [client, bot.id, rootId, upsert]);
+	}, [client, bot.id, rootId, upsert, showToolCalls]);
 	// Opening a thread focuses the panel, never a text field: that would raise a
 	// touch device's keyboard over the thread. Escape and Tab work from here.
 	useEffect(() => {
@@ -288,19 +304,24 @@ export function BotThreadPanel({
 		() => [...replies.values()].sort((a, b) => a.sequence - b.sequence),
 		[replies],
 	);
-	const showToolCalls = useToolCallsShown();
+	const posts = useMemo(
+		() => ordered.filter((m) => m.activity === undefined),
+		[ordered],
+	);
 	const items = useMemo(
 		() =>
-			(showToolCalls
-				? ordered
-				: ordered.filter((m) => m.activity === undefined)
-			).map(messageItem),
-		[ordered, showToolCalls],
+			(showToolCalls ? ordered : posts).map(messageItem),
+		[ordered, posts, showToolCalls],
 	);
-	const shown = ordered.at(-1)?.sequence ?? root?.sequence;
+	// Posts alone: Chat acknowledges this to the server (see actionsThrough).
+	const shown = posts.at(-1)?.sequence ?? root?.sequence;
 	useEffect(() => {
 		if (shown !== undefined) onObserved(shown);
 	}, [shown, onObserved]);
+	const acted = root?.thread?.actions?.lastSequence;
+	useEffect(() => {
+		if (acted !== undefined && showToolCalls) onActionsObserved(acted);
+	}, [acted, onActionsObserved, showToolCalls]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
 	const rootFromBanner = useMemo(
 		() => bannerOrigins(root ? [root] : []),
@@ -351,6 +372,7 @@ export function BotThreadPanel({
 				threadId: rootId,
 				cursor: next,
 				limit: 25,
+				...(showToolCalls ? {} : { actions: false }),
 			});
 			const details = await fullMessages(
 				client,
@@ -359,7 +381,7 @@ export function BotThreadPanel({
 			);
 			return { details, next: page.nextCursor };
 		},
-		[client, bot.id, rootId],
+		[client, bot.id, rootId, showToolCalls],
 	);
 	const applyOlder = useCallback(
 		({ details, next }: { details: BotMessage[]; next: string | null }) => {
@@ -464,7 +486,8 @@ export function BotThreadPanel({
 	}, [postedReply, rootId, upsert]);
 	useDragSelectGuard(scroller);
 	useToolbarFollowsScroll(scroller);
-	const count = root?.thread?.replyCount ?? replies.size;
+	const count = root?.thread?.replyCount ?? posts.length;
+	const actionCount = showToolCalls ? (root?.thread?.actions?.count ?? 0) : 0;
 	return (
 		<aside
 			ref={panel}
@@ -550,7 +573,7 @@ export function BotThreadPanel({
 					className="bots-thread__divider"
 					data-terminay-bot-thread-count={count}
 				>
-					<span>{count ? replyCountLabel(count) : 'No replies yet'}</span>
+					<span>{threadCountLabel(count, actionCount)}</span>
 				</div>
 				<BotHistoryEdge
 					sentinel={sentinel}
@@ -561,7 +584,7 @@ export function BotThreadPanel({
 					noun="replies"
 					start={false}
 				/>
-				{loading && !replies.size && count > 0 ? (
+				{loading && !replies.size && count + actionCount > 0 ? (
 					<p className="bots-faint">Loading replies…</p>
 				) : null}
 				<BotTranscript
@@ -569,6 +592,7 @@ export function BotThreadPanel({
 					items={items}
 					messageTimes={times}
 					meta={replies}
+					onRevealAction={onRevealAction}
 					bots={bots}
 					bot={bot}
 					transport={transport}

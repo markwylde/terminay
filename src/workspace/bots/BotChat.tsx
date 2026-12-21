@@ -50,12 +50,15 @@ import { listedBots } from './botsModel';
 import { highestSequence, needsSignIn, outboxShown } from './outboxModel';
 import { appendQuote, quoteMessage } from './quoteMessage';
 import {
+	actionsThrough,
 	bannerOrigins,
 	deleteLabel,
 	fullMessage,
 	fullMessages,
 	messageItem,
 	observedThrough,
+	shownThread,
+	threadActionsNew,
 	threadIsNew,
 	visibleStartFailures,
 } from './threadModel';
@@ -179,11 +182,17 @@ export function BotChat({
 	// The newest reply the thread panel has shown: the main stream may not
 	// have refreshed that thread's summary yet.
 	const [panelSeen, setPanelSeen] = useState<number>();
+	// The latest action the thread panel has shown, for the read position.
+	const [panelActions, setPanelActions] = useState(0);
 	const observePanel = useCallback(
 		(sequence: number) =>
 			setPanelSeen((now) =>
 				now === undefined || sequence > now ? sequence : now,
 			),
+		[],
+	);
+	const observePanelActions = useCallback(
+		(sequence: number) => setPanelActions((now) => Math.max(now, sequence)),
 		[],
 	);
 	const threadRef = useRef(thread);
@@ -345,6 +354,7 @@ export function BotChat({
 						setFloor(undefined);
 						setThread(undefined);
 						setPanelSeen(undefined);
+						setPanelActions(0);
 						// This view's own clear forgets only what was sent before it.
 						forgetSent.current(undefined, clearedHere.current);
 						clearedHere.current = undefined;
@@ -438,6 +448,9 @@ export function BotChat({
 			setFloor(undefined);
 			setLoading(true);
 			setThread(undefined);
+			// Another bot's sequences say nothing about this one's.
+			setPanelSeen(undefined);
+			setPanelActions(0);
 			pinned.current = true;
 		}
 		const unwatch = client.watch(bot.id, () => {
@@ -469,8 +482,20 @@ export function BotChat({
 		if (panelSeen === undefined) return main;
 		return main === undefined ? panelSeen : Math.max(main, panelSeen);
 	}, [ordered, floor, panelSeen]);
-	const latestRef = useRef(latest);
-	latestRef.current = latest;
+	const showToolCalls = useToolCallsShown();
+	// What this device has read also covers the actions in those threads, unless
+	// tool calls are hidden: those were never shown.
+	const position = useMemo(
+		() =>
+			latest === undefined
+				? undefined
+				: showToolCalls
+					? Math.max(latest, panelActions, actionsThrough(ordered, floor))
+					: latest,
+		[latest, panelActions, ordered, floor, showToolCalls],
+	);
+	const positionRef = useRef(position);
+	positionRef.current = position;
 	// Read position: snapshotted when Chat is entered so the divider stays put
 	// while the user reads; written back when they leave.
 	const [readThrough, setReadThrough] = useState<number>();
@@ -505,20 +530,20 @@ export function BotChat({
 		);
 		jumpPending.current = true;
 		return () => {
-			if (latestRef.current !== undefined)
-				rememberBotChatRead(id, latestRef.current);
+			if (positionRef.current !== undefined)
+				rememberBotChatRead(id, positionRef.current);
 			setReadThrough(undefined);
 		};
 	}, [here, bot.id]);
 	useEffect(() => {
 		// A bot never shown on this device starts read, so old history gets no
 		// divider; record that once the first page has loaded.
-		if (here && !loading && readThrough === undefined && latest !== undefined)
+		if (here && !loading && readThrough === undefined && position !== undefined)
 			if (recallBotChatRead(bot.id) === undefined) {
-				rememberBotChatRead(bot.id, latest);
-				setReadThrough(latest);
+				rememberBotChatRead(bot.id, position);
+				setReadThrough(position);
 			}
-	}, [here, loading, readThrough, latest, bot.id]);
+	}, [here, loading, readThrough, position, bot.id]);
 	// Something the user does in Chat acknowledges the bot's posts for every
 	// client, so its notification clears everywhere. Being on screen does not:
 	// a reply that lands while they are in another application, or while they
@@ -542,18 +567,18 @@ export function BotChat({
 			if (acknowledged.current?.through === latest) acknowledged.current = last;
 		});
 	}, [interaction, here, loading, latest, bot.id, client]);
-	const seenLatest = useRef<number | undefined>(undefined);
+	const seenPosition = useRef<number | undefined>(undefined);
 	useEffect(() => {
 		// A reply arriving while the user is reading at the bottom is seen, not
 		// new; a divider marks only what arrived while they were away.
-		const before = seenLatest.current;
-		seenLatest.current = latest;
+		const before = seenPosition.current;
+		seenPosition.current = position;
 		if (
 			!here ||
-			latest === undefined ||
+			position === undefined ||
 			before === undefined ||
 			readThrough === undefined ||
-			latest <= before
+			position <= before
 		)
 			return;
 		const divided = ordered.some(
@@ -564,8 +589,8 @@ export function BotChat({
 				m.activity === undefined,
 		);
 		if (!divided && pinned.current && document.hasFocus())
-			setReadThrough(latest);
-	}, [here, latest, readThrough, ordered]);
+			setReadThrough(position);
+	}, [here, position, readThrough, ordered]);
 	const unread = useMemo(() => {
 		if (readThrough === undefined) return undefined;
 		const fresh = ordered.filter(
@@ -581,7 +606,6 @@ export function BotChat({
 		[ordered],
 	);
 	const fromBanner = useMemo(() => bannerOrigins(ordered), [ordered]);
-	const showToolCalls = useToolCallsShown();
 	const items = useMemo(
 		() =>
 			(showToolCalls
@@ -598,14 +622,18 @@ export function BotChat({
 			: listedBots(server.bots, server.orderSupported === true);
 	const threads = useMemo(() => {
 		const found = new Map<string, TranscriptThread>();
-		for (const m of ordered)
-			if (m.thread?.replyCount)
-				found.set(m.id, {
-					summary: m.thread,
-					isNew: threadIsNew(m.thread, readThrough) && !openedThreads.has(m.id),
-				});
+		for (const m of ordered) {
+			const summary = shownThread(m.thread, showToolCalls);
+			if (!summary) continue;
+			const opened = openedThreads.has(m.id);
+			found.set(m.id, {
+				summary,
+				isNew: !opened && threadIsNew(summary, readThrough),
+				actionsNew: !opened && threadActionsNew(summary, readThrough),
+			});
+		}
 		return found;
-	}, [ordered, readThrough, openedThreads]);
+	}, [ordered, readThrough, openedThreads, showToolCalls]);
 	// Roots of threads with replies this device has not read, oldest first.
 	const newThreads = useMemo(
 		() => [...threads].filter(([, each]) => each.isNew).map(([root]) => root),
@@ -687,6 +715,7 @@ export function BotChat({
 				setThread(undefined);
 				setThreadDrafts(new Map());
 				setPanelSeen(undefined);
+				setPanelActions(0);
 				forgetSent.current(undefined, at);
 			}),
 		);
@@ -701,8 +730,9 @@ export function BotChat({
 			(most, m) => Math.max(most, m.thread?.lastBotReplySequence ?? 0),
 			latest,
 		);
-		setReadThrough(through);
-		rememberBotChatRead(bot.id, through);
+		const read = Math.max(through, actionsThrough(ordered));
+		setReadThrough(read);
+		rememberBotChatRead(bot.id, read);
 		const last = acknowledged.current;
 		if (last?.botId === bot.id && last.through >= through) return;
 		acknowledged.current = { botId: bot.id, through };
@@ -1477,7 +1507,7 @@ export function BotChat({
 			</div>
 			{thread ? (
 				<BotThreadPanel
-					key={`${server.serverId}/${bot.id}/${thread}`}
+					key={`${server.serverId}/${bot.id}/${thread}/${showToolCalls}`}
 					separator={<BotPaneSeparator pane="botThread" width={threadPane} />}
 					client={client}
 					bot={bot}
@@ -1503,6 +1533,8 @@ export function BotChat({
 						setThread(undefined);
 					}}
 					onObserved={observePanel}
+					onActionsObserved={observePanelActions}
+					onRevealAction={revealAction}
 					onMessageMenu={(request, message) =>
 						openMenu(request, message, thread)
 					}

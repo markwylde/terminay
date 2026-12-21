@@ -42,6 +42,8 @@ export interface PendingSourceEvent {
 	recovery?: { after: number; through: number };
 	/** The trigger's gate when this firing occurred. Run now never has one. */
 	gate?: string;
+	/** The thread the trigger named when this firing occurred. */
+	threadId?: string;
 }
 export interface SourceCheckpoint {
 	generation: string;
@@ -375,7 +377,10 @@ export class BotSourceStore {
 						typeof e.prompt !== 'string' ||
 						!Number.isSafeInteger(e.dueAt) ||
 						!Number.isSafeInteger(e.observedAt) ||
-						(e.gate !== undefined && typeof e.gate !== 'string')
+						(e.gate !== undefined && typeof e.gate !== 'string') ||
+						(e.threadId !== undefined &&
+							(typeof e.threadId !== 'string' ||
+								!/^[a-f0-9]{24}$/.test(e.threadId)))
 					)
 						throw new Error('Invalid pending context');
 				}
@@ -439,6 +444,7 @@ export class BotSourceStore {
 				origin,
 				...(recovery ? { recovery } : {}),
 				...(origin === 'trigger' && t.gate ? { gate: t.gate } : {}),
+				...(t.threadId ? { threadId: t.threadId } : {}),
 			};
 		});
 		cp.health = {

@@ -388,6 +388,18 @@ export function formCondition(
 	}
 }
 
+/**
+ * A draft that keeps the thread its bot gave the trigger, which the form does
+ * not show. Taken from the trigger as last listed, not as the form opened, so
+ * saving never undoes a change the bot made meanwhile.
+ */
+export function keepingThread(
+	draft: BotTriggerDraft,
+	trigger: Pick<BotTriggerDraft, 'threadId'>,
+): BotTriggerDraft {
+	return trigger.threadId ? { ...draft, threadId: trigger.threadId } : draft;
+}
+
 export function formToDraft(
 	form: TriggerForm,
 ): { ok: true; draft: BotTriggerDraft } | { ok: false; problem: string } {

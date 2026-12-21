@@ -212,6 +212,7 @@ test('a standing rule is remembered beside the reply: one append and one Remembe
 	const entries = remembered(r);
 	assert.equal(entries.length, 1);
 	assert.equal(entries[0].excerpt, `Remembered: ${RULE}`);
+	assert.equal(entries[0].threadId, undefined, 'not in the message’s thread');
 	assert.equal(entries[0].executionId, pass.id);
 	assert.deepEqual(entries[0].activity.target, { kind: 'memory' });
 	assert.equal(entries[0].activity.outcome, 'done');

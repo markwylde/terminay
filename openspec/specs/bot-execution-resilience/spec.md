@@ -182,7 +182,7 @@ The reason SHALL be at most 512 bytes of UTF-8. `needs-human` SHALL also require
 
 ### Requirement: Needing a human is reported once per block
 
-A `needs-human` report for a trigger that has no blocker SHALL record one, with the reason, the action, the reporting execution, the time and a pending notice. It SHALL then post one bot message, with an idempotency key derived from the blocker, and mark the notice posted. After a restart, a pending notice SHALL be posted with the same key, so exactly one message appears. Reports for the same bot SHALL be applied one at a time. A report for a trigger that already has a blocker SHALL update its reason and action without posting. A report without a trigger SHALL post once per execution and record no blocker; that post SHALL be a reply in the thread of the request it concerns (the execution's own `replyThreadId`, or for a check-in or failure execution the one request thread of the work it looks into), falling back to top-level when there is none or that thread no longer exists. `fixed` SHALL clear the trigger's blocker.
+A `needs-human` report for a trigger that has no blocker SHALL record one, with the reason, the action, the reporting execution, the time and a pending notice. It SHALL then post one bot message, with an idempotency key derived from the blocker, and mark the notice posted. That message SHALL be a reply in the thread the trigger names, or top-level when it names none or that thread no longer exists. After a restart, a pending notice SHALL be posted with the same key, so exactly one message appears. Reports for the same bot SHALL be applied one at a time. A report for a trigger that already has a blocker SHALL update its reason and action without posting. A report without a trigger SHALL post once per execution and record no blocker; that post SHALL be a reply in the thread of the request it concerns (the execution's own `replyThreadId`, or for a check-in or failure execution the one request thread of the work it looks into), falling back to top-level when there is none or that thread no longer exists. `fixed` SHALL clear the trigger's blocker.
 
 #### Scenario: Keep-running trigger asks again
 
@@ -218,3 +218,18 @@ A `needs-human` report for a trigger that has no blocker SHALL record one, with 
 
 - **WHEN** the request message is deleted while a `needs-human` post for its thread is being made
 - **THEN** the message is posted top-level instead and the report succeeds
+
+#### Scenario: Blocked trigger with a thread
+
+- **WHEN** a run of a trigger that names thread M reports `needs-human`
+- **THEN** the message is posted in M's thread
+
+#### Scenario: Thread deleted before a pending post
+
+- **WHEN** the server stops after recording a blocker for a trigger that names thread M, M is deleted, and the server restarts
+- **THEN** exactly one message for that blocker is posted, top-level
+
+#### Scenario: Blocked trigger whose thread is gone
+
+- **WHEN** a run of a trigger that names thread M reports `needs-human` after M was deleted
+- **THEN** the message is posted top-level

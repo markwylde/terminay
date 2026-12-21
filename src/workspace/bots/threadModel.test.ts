@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { BotThreadSummary } from '@terminay/protocol';
 import {
+	actionsThrough,
 	deleteLabel,
 	fullMessages,
 	messageItem,
@@ -8,7 +10,11 @@ import {
 	pinExcerpt,
 	replyCountLabel,
 	replyFaces,
+	shownThread,
+	threadActionsNew,
+	threadCountLabel,
 	threadIsNew,
+	threadLatest,
 	visibleStartFailures,
 } from './threadModel.ts';
 
@@ -85,6 +91,56 @@ test('a thread is new only for a bot reply past the read position', () => {
 		'no read position yet',
 	);
 	assert.equal(threadIsNew(undefined, 1), false);
+});
+
+const acting = {
+	replyCount: 0,
+	lastReplyAt: null,
+	lastReplySequence: null,
+	lastBotReplySequence: null,
+	authors: [],
+	replyBots: [],
+	actions: { count: 5, lastAt: 20, lastSequence: 30 },
+};
+
+// @covers bot-message-log: Reply bar shows a thread's actions
+test('new actions mark the actions, never the thread', () => {
+	assert.equal(threadActionsNew(acting, 29), true);
+	assert.equal(threadActionsNew(acting, 30), false);
+	assert.equal(threadActionsNew(acting, undefined), false);
+	const replies: BotThreadSummary = summary(8);
+	assert.equal(threadActionsNew(replies, 1), false);
+	assert.equal(threadIsNew(acting, 1), false);
+});
+
+// @covers bot-message-log: Reply bar shows a thread's actions
+test('a thread shows its actions, who acted and what came last, unless tool calls are hidden', () => {
+	assert.equal(threadCountLabel(3, 5), '3 replies · 5 actions');
+	assert.equal(threadCountLabel(0, 1), '1 action');
+	assert.equal(threadCountLabel(0, 0), 'No replies yet');
+	assert.deepEqual(replyFaces(acting, 'bird'), [
+		{ kind: 'bot', botId: 'bird' },
+	]);
+	assert.deepEqual(threadLatest(acting), { kind: 'action', at: 20 });
+	const mixed = { ...summary(8), lastReplyAt: 21, actions: acting.actions };
+	assert.deepEqual(threadLatest(mixed), { kind: 'reply', at: 21 });
+	assert.equal(shownThread(mixed, true), mixed);
+	assert.equal(shownThread(mixed, false)?.actions, undefined);
+	assert.equal(shownThread(mixed, false)?.replyCount, 2);
+	assert.equal(shownThread(acting, false), undefined);
+	assert.equal(shownThread(undefined, true), undefined);
+});
+
+// @covers bot-message-log: Reply bar shows a thread's actions
+test('actions count towards what this device has read, not what it acknowledges', () => {
+	const roots = [
+		{ sequence: 3, thread: { ...acting, actions: { count: 1, lastAt: 0, lastSequence: 90 } } },
+		{ sequence: 22, thread: acting },
+	];
+	assert.equal(observedThrough(roots), 22);
+	assert.equal(actionsThrough(roots, 20), 30);
+	assert.equal(actionsThrough(roots), 90);
+	assert.equal(actionsThrough([{ sequence: 5 }]), 0);
 });
 
 test('observed sequence covers roots and their latest replies', () => {

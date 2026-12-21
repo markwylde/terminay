@@ -443,8 +443,9 @@ export const BOT_MENTION_LIMIT = 5;
 /** A root's replies, as derived when the root is read. */
 export interface BotThreadSummary {
 	readonly replyCount: number;
-	readonly lastReplyAt: number;
-	readonly lastReplySequence: number;
+	/** Null when the thread holds only recorded actions. */
+	readonly lastReplyAt: number | null;
+	readonly lastReplySequence: number | null;
 	/** The latest bot reply's sequence; null when only the user replied. */
 	readonly lastBotReplySequence: number | null;
 	/** Who has replied, most recent first, each once. */
@@ -454,6 +455,15 @@ export interface BotThreadSummary {
 	 * bot by its ID, and any other bot that posted in the thread (ADR-0177).
 	 */
 	readonly replyBots: readonly string[];
+	/** The Terminay actions recorded in the thread. Absent when it has none. */
+	readonly actions?: BotThreadActions;
+}
+export interface BotThreadActions {
+	/** Every action, counting each repeat folded into one entry. */
+	readonly count: number;
+	/** When the latest was recorded, a folded repeat included. */
+	readonly lastAt: number;
+	readonly lastSequence: number;
 }
 export interface BotMessageSummary
 	extends Omit<BotMessage, 'text' | 'attachments'> {

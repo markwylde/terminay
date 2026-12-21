@@ -141,6 +141,12 @@ const draft = schema(
 			description:
 				'Optional path of a script in your container (absolute, or relative to /home/bot). It runs, with a 30-second limit, each time this trigger fires and before any AI session starts. If it prints any text to stdout, the run is skipped and that text is recorded as the reason. If it prints nothing and exits 0, the run starts. If it is broken (missing, non-zero exit with no output, or over its limit) the run starts anyway with a note so you can repair it. Run now ignores the gate. Add a gate whenever a cheap, read-only check can tell that a run would have nothing to do: it prevents wasteful AI sessions. Send an empty string to remove it.',
 		},
+		threadId: {
+			type: 'string',
+			maxLength: 24,
+			description:
+				"Optional ID of a message in your own chat whose thread this trigger's runs work in. Their briefing tells them to post there, their Terminay actions are recorded there, and a needs-human report posts there, instead of filling the top level. Set it whenever the trigger follows up work that has a thread. A reply's ID names its thread. If that message is deleted, runs work top-level. Send an empty string to remove it.",
+		},
 	},
 	['name', 'enabled', 'prompt', 'condition'],
 );
@@ -196,13 +202,13 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_create',
 		description:
-			'Create a trigger for your bot. Takes no revision. A name one of your triggers already has is refused with its ID. Maximum 50 triggers; intervals must be at least 1 minute. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
+			'Create a trigger for your bot. Takes no revision. A name one of your triggers already has is refused with its ID. Maximum 50 triggers; intervals must be at least 1 minute. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions. When it follows up work that has a thread, give it that thread (see draft.threadId) so its runs post and act there.',
 		inputSchema: schema({ draft }, ['draft']),
 	},
 	{
 		name: 'triggers_update',
 		description:
-			'Replace your trigger definition with a complete draft, using its revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate too: repeat it to keep it. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
+			'Replace your trigger definition with a complete draft, using its revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate and the threadId too: repeat them to keep them. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
 		inputSchema: schema({ triggerId: string, revision, draft }, [
 			'triggerId',
 			'revision',

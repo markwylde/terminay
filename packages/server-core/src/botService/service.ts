@@ -1739,24 +1739,30 @@ export class BotService extends EventEmitter {
 		this.guestPosted.add(executionId);
 		try {
 			const host = this.bots.get(hostId);
-			this.messages.recordActivity(record.botId, executionId, {
-				text: message.threadId
-					? `Replied in ${host.name}'s thread`
-					: `Posted in ${host.name}'s channel`,
-				tool: 'chat_post',
-				outcome: 'done',
-				target: {
-					kind: 'botMessage',
-					botId: hostId,
-					messageId: message.id,
-					...(message.threadId ? { threadId: message.threadId } : {}),
+			this.messages.recordActivity(
+				record.botId,
+				executionId,
+				{
+					text: message.threadId
+						? `Replied in ${host.name}'s thread`
+						: `Posted in ${host.name}'s channel`,
+					tool: 'chat_post',
+					outcome: 'done',
+					target: {
+						kind: 'botMessage',
+						botId: hostId,
+						messageId: message.id,
+						...(message.threadId ? { threadId: message.threadId } : {}),
+					},
 				},
-			});
+				this.runtime.replyThreadId(record) ?? undefined,
+			);
 		} catch {}
 		return message;
 	}
 	/**
-	 * Record a Terminay action one of this bot's executions took (ADR-0134).
+	 * Record a Terminay action one of this bot's executions took (ADR-0134),
+	 * in the thread the execution works in, or top-level without one.
 	 * Only an execution of `botId` records; the text and reason are redacted
 	 * like the bot's own posts, and a redaction failure records nothing (it
 	 * rejects). Returns undefined when nothing was recorded.
@@ -1775,13 +1781,21 @@ export class BotService extends EventEmitter {
 		);
 		if (epoch !== undefined && this.messages.epoch(botId) !== epoch)
 			return undefined;
-		return this.messages.recordActivity(botId, executionId, {
-			text,
-			tool: action.tool,
-			outcome: action.outcome,
-			...(reason === undefined ? {} : { reason }),
-			...(action.target === undefined ? {} : { target: action.target }),
-		});
+		// Resolved now, not when the call began: a root deleted meanwhile leaves
+		// the entry top-level.
+		const threadId = this.runtime.replyThreadId(this.sessions.get(executionId));
+		return this.messages.recordActivity(
+			botId,
+			executionId,
+			{
+				text,
+				tool: action.tool,
+				outcome: action.outcome,
+				...(reason === undefined ? {} : { reason }),
+				...(action.target === undefined ? {} : { target: action.target }),
+			},
+			threadId ?? undefined,
+		);
 	}
 
 	/** The user's bookmarks of one bot, or of every bot (bot-bookmarks). */

@@ -2698,6 +2698,14 @@
 	color: var(--bots-accent);
 	font-weight: 600;
 }
+.bots-replies--new .bots-replies__actions {
+	color: var(--bots-muted);
+	font-weight: 400;
+}
+.bots-replies__actions--new {
+	color: var(--bots-accent);
+	font-weight: 600;
+}
 .bots-replies__time {
 	white-space: nowrap;
 	overflow: hidden;

@@ -65,6 +65,7 @@ import {
 	storedTrigger,
 	triggerCondition,
 	triggerId,
+	triggerThread,
 	triggerTime,
 } from './triggerState.js';
 
@@ -1002,6 +1003,7 @@ export class BotTriggers {
 								triggerId: id,
 								triggerName: event.triggerName,
 								fireTime: event.dueAt,
+								...(event.threadId ? { threadId: event.threadId } : {}),
 							},
 							() => {
 								const current = this.find(id);
@@ -1342,14 +1344,30 @@ export class BotTriggers {
 		const t = this.find(id);
 		const b = t?.blocker;
 		if (!t || !b || b.notice !== 'pending') return;
-		try {
+		const post = (threadId?: string) =>
 			this.service.messages.post(
 				botId,
 				'bot',
 				blockerMessage(t.name, b.reason, b.action),
 				b.sessionId,
 				`blocker:${b.id}`,
+				[],
+				[],
+				threadId,
 			);
+		try {
+			try {
+				post(t.threadId);
+			} catch (error) {
+				// The thread is gone: the user still hears, top-level. The key stays
+				// the same, so a post that was deleted with its thread is not repeated.
+				if (
+					!t.threadId ||
+					!(error instanceof BotError && error.code === 'not_found')
+				)
+					throw error;
+				post();
+			}
 		} catch (error) {
 			// A replay with a since-edited reason conflicts: the message exists.
 			if (!(error instanceof BotError && error.code === 'conflict'))
@@ -1433,6 +1451,7 @@ export class BotTriggers {
 		if (id && guard.revision !== undefined)
 			this.store.expectTrigger(botId, id, guard.revision);
 		if (guard.uniqueName) this.assertNameFree(botId, id, draft.name);
+		this.threadRoot(botId, id, draft.threadId);
 		const condition = triggerCondition(draft.condition, this.now());
 		const tid = id ?? randomBytes(12).toString('hex');
 		const protectedSource =
@@ -1447,6 +1466,32 @@ export class BotTriggers {
 			tid,
 			guard,
 		);
+	}
+	/**
+	 * The root of the thread a draft names, which must be a live message of the
+	 * bot's own log. One the trigger already names is kept even once deleted, so
+	 * the rest of the trigger can still be edited.
+	 */
+	private threadRoot(
+		botId: string,
+		id: string | undefined,
+		value: unknown,
+	): string | undefined {
+		const { threadId } = triggerThread(value);
+		if (threadId === undefined) return undefined;
+		if (id && this.store.trigger(botId, id).threadId === threadId)
+			return threadId;
+		const messages = this.service.messages;
+		// Asking never creates a message log for a bot without one.
+		if (!messages.hasState(botId))
+			throw new BotError('not_found', 'Message not found');
+		const message = messages.get(botId, threadId);
+		if (message.activity !== undefined)
+			throw new BotError(
+				'validation',
+				'A recorded Terminay action has no thread; name a message',
+			);
+		return message.threadId ?? message.id;
 	}
 	/** What stops a bot's repeated create from making a duplicate (ADR-0153). */
 	private assertNameFree(
@@ -1485,6 +1530,7 @@ export class BotTriggers {
 			'startupRetries',
 			'onNeedsHuman',
 			'gate',
+			'threadId',
 		]);
 		const settings = failureSettings(d);
 		if (typeof d.enabled !== 'boolean')
@@ -1527,6 +1573,7 @@ export class BotTriggers {
 			missedLatest: previous?.missedLatest ?? null,
 			...settings,
 			gate: d.gate,
+			threadId: this.threadRoot(botId, id, d.threadId),
 			...(previous?.blocker ? { blocker: previous.blocker } : {}),
 		});
 		const schedule = asSchedule(t.condition);
