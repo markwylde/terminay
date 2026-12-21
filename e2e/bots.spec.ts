@@ -3583,7 +3583,9 @@ test.describe('Home: Bots', () => {
 				});
 			}, { bytes: [...png], boxes });
 		};
+		const fill = () => card.locator('.workflow-embed__face').evaluate((node) => getComputedStyle(node).backgroundColor);
 		await mainWindow.mouse.move(2, 2);
+		const restFill = await fill();
 		const rest = await ink('workflow-rest');
 		for (const count of rest) expect(count).toBeGreaterThan(0);
 		const restBox = await card.boundingBox();
@@ -3593,6 +3595,7 @@ test.describe('Home: Bots', () => {
 		const pointed = await ink('workflow-hover');
 		for (const [index, part] of parts.entries())
 			expect(pointed[index], `${part} is still drawn`).toBeGreaterThan((rest[index] ?? 0) * 0.7);
+		expect(await fill(), 'it answers the pointer').not.toBe(restFill);
 		// The app's fill for a hovered button would be a strip behind the title.
 		await expect(card.locator('.workflow-embed__toggle')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 		expect(await card.boundingBox()).toEqual(restBox);

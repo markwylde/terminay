@@ -9461,8 +9461,9 @@ async function ink(page, locator) {
 	}, png);
 }
 
-/** Points at each part of `card`: it all stays drawn, unmoved, under one steady tint. Answers the tint. */
-async function pointAt(page, card, parts, name) {
+/** Points at each part of `card`: it all stays drawn, unmoved, under one steady tint,
+ * which is off over its `others`. Answers the tint. */
+async function pointAt(page, card, parts, others, name) {
 	const face = card.locator('.workflow-embed__face');
 	const fill = () => face.evaluate((node) => getComputedStyle(node).backgroundColor);
 	await page.mouse.move(2, 2);
@@ -9498,6 +9499,12 @@ async function pointAt(page, card, parts, name) {
 	);
 	const hollow = card.locator('.workflow-strip-dot').last();
 	assert.equal(await hollow.evaluate((node) => getComputedStyle(node).fill), tint, `${name}: a step not started stays hollow`);
+	for (const other of others) {
+		const box = await card.locator(other).boundingBox();
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await page.waitForTimeout(50);
+		assert.equal(await fill(), rest.fill, `${name}: no tint over ${other}, where a press does something else`);
+	}
 	return tint;
 }
 
@@ -9534,8 +9541,16 @@ test('pointing at a shown workflow keeps everything it shows, and it can be pres
 			const parts = ['.workflow-embed__title', '.workflow-embed__toggle > svg', '.workflow-embed__map', '.workflow-strip-now'];
 			const card = page.locator('[data-workflow-embed="wf-1"]');
 			await card.waitFor();
-			const tint = await pointAt(page, card, [...parts, '.workflow-pr__link', '.workflow-pr__checks'], `message-${theme}`);
+			const tint = await pointAt(page, card, [...parts, '.workflow-pr__link', '.workflow-pr__checks'], ['.workflow-pr__link', '.workflow-pr__checks'], `message-${theme}`);
 			const message = await page.locator('.bots-msg', { has: card }).evaluate((node) => getComputedStyle(node).backgroundColor);
+			const colour = (token) => page.evaluate((value) => {
+				const probe = document.querySelector('.bots-ui').appendChild(document.createElement('i'));
+				probe.style.background = `var(${value})`;
+				const { backgroundColor } = getComputedStyle(probe);
+				probe.remove();
+				return backgroundColor;
+			}, token);
+			assert.equal(tint, await colour('--tds-selected'), theme);
 			assert.notEqual(tint, message, `${theme}: the card stands out from the message pointed at`);
 
 			// A press anywhere on it opens the steps, and another hides them.
@@ -9565,7 +9580,9 @@ test('pointing at a shown workflow keeps everything it shows, and it can be pres
 			await page.locator('[data-terminay-bot-config-tab="workflows"]').click();
 			const row = page.locator('[data-terminay-bot-workflow="wf-2"]');
 			await row.waitFor();
-			await pointAt(page, row.locator('[data-workflow-embed]'), [...parts, '.tds-status', '.workflow-embed__head > :last-child'], `page-${theme}`);
+			const more = '.workflow-embed__head > :last-child';
+			const pageTint = await pointAt(page, row.locator('[data-workflow-embed]'), [...parts, '.tds-status', more], [more], `page-${theme}`);
+			assert.equal(pageTint, await colour('--tds-hover'), theme);
 			await page.getByRole('button', { name: 'More for #1331 Login lockout' }).click();
 			await page.locator('[data-terminay-bot-workflow-delete="wf-2"]').waitFor();
 			assert.equal(await row.locator('.workflow-embed__toggle').getAttribute('aria-expanded'), 'false');

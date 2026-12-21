@@ -6,7 +6,7 @@
 
 - [x] 2.1 `WorkflowEmbed.css`: tint the face and its ground behind the content, and leave the pressing overlay transparent and pressable — verified by the test in 1.1 passing
 - [x] 2.2 `WorkflowEmbed.css`, `botPanels.css`: `--tds-selected` in a message, `--tds-hover` on the Workflows page — verified by the test comparing the card's tint with the message's
-- [x] 2.3 `WorkflowEmbed.css`: the pull request stays above the overlay, so its link is pressed by itself and its checks keep their tooltip — verified by the test pressing the link and pointing at the checks
+- [x] 2.3 The pull request stays above the overlay, so its link is pressed by itself and its checks keep their tooltip — verified by the test pressing the link and pointing at the checks
 
 ## 3. Verification
 

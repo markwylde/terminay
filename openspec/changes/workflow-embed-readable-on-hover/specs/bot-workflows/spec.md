@@ -2,7 +2,7 @@
 
 ### Requirement: Pointing at a shown workflow keeps it readable
 
-While the pointer is on a shown workflow, in a message or on a bot's Workflows page, everything it shows SHALL stay drawn and in the same place, in both the dark and the light appearance. The workflow SHALL answer the pointer with a tint behind its content that holds while the pointer is on its face and off its pull request and other controls and, in a message, differs from the message's own. Pressing anywhere else on its face SHALL open or close its steps. Its pull request and other controls SHALL keep their own press, and the checks SHALL give every count when pointed at.
+While the pointer is on a shown workflow, in a message or on a bot's Workflows page, everything it shows SHALL stay drawn and in place, in both appearances. Its face SHALL take a steady tint behind its content, except over its pull request and other controls, and in a message the tint SHALL differ from the message's own. Pressing the tinted face SHALL open or close its steps; its pull request and other controls SHALL keep their own press, and the checks SHALL give every count when pointed at.
 
 #### Scenario: Pointing at the title
 - **WHEN** the user points at a workflow's title in a bot's message
