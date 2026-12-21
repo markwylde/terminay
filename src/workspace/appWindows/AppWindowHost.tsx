@@ -8,7 +8,7 @@
  * switches. Only the client that controls a terminal runs its views.
  */
 
-import { Banner, Dark, formatSize, Progress, StatusDot } from '@terminay/design-system';
+import { Banner, formatSize, Progress, StatusDot } from '@terminay/design-system';
 import {
 	type AppWindow,
 	type AppWindowClient,
@@ -28,6 +28,7 @@ import {
 	useSyncExternalStore,
 } from 'react';
 import { openExternalUrl } from '../../host/nativeActions';
+import { useResolvedAppearance } from '../../shared/appearance';
 import {
 	APP_VIEW_SANDBOX,
 	appViewAvailable,
@@ -480,6 +481,8 @@ type CardProps = Readonly<{
 function AppWindowCard(props: CardProps): ReactElement {
 	const { entry, pane, frame, placed, narrow, available } = props;
 	const { window: appWindow, client } = entry;
+	// The pane's colours follow the appearance, so they are read again on a change.
+	const appearance = useResolvedAppearance();
 	const isTab = placed.placement === 'tab';
 	// Only a floating window is moved and resized: not a sheet, not one that
 	// fills the pane.
@@ -522,16 +525,24 @@ function AppWindowCard(props: CardProps): ReactElement {
 	}, [wantView, showView]);
 	// The host sits outside the pane, so the window borrows the pane's colours
 	// explicitly: it should look like part of the terminal it belongs to.
-	const colours = useMemo(() => {
+	// Read after the commit, so an appearance change has already reached the
+	// pane's own inline colours when they are read.
+	const [colours, setColours] = useState<Record<string, string>>({});
+	useLayoutEffect(() => {
 		const style = getComputedStyle(pane.element);
-		const background = style.backgroundColor || '#111316';
-		const text = style.color || '#e6e6e6';
-		return {
+		const { background, text } = paneColours(style);
+		const next = {
 			color: text,
 			'--app-window-surface': `color-mix(in srgb, ${text} 7%, ${background})`,
 			'--app-window-border': `color-mix(in srgb, ${text} 24%, ${background})`,
 		};
-	}, [pane.element, frame.visible]);
+		setColours((current) =>
+			current.color === next.color &&
+			current['--app-window-surface'] === next['--app-window-surface']
+				? current
+				: next,
+		);
+	}, [pane.element, frame.visible, appearance]);
 
 	const restore = (): void => void client.setState(appWindow.id, 'open').catch(() => {});
 	// On a touch device the focus stays where it was: focusing the terminal
@@ -825,6 +836,7 @@ type ViewProps = Readonly<{
 function AppWindowView(props: ViewProps): ReactElement {
 	const { entry, pane, placed, narrow } = props;
 	const { window: appWindow, client } = entry;
+	const appearance = useResolvedAppearance();
 	const frameRef = useRef<HTMLIFrameElement | null>(null);
 	const bridgeRef = useRef<AppViewBridge | null>(null);
 	const recorderRef = useRef<ViewRecorderLink | null>(null);
@@ -855,11 +867,16 @@ function AppWindowView(props: ViewProps): ReactElement {
 	// The view's frame was removed by its proxy: the page tried to become another.
 	const [gone, setGone] = useState(false);
 
-	const latest = useRef({ placed, narrow, pane, entry, props });
-	latest.current = { placed, narrow, pane, entry, props };
+	const latest = useRef({ placed, narrow, pane, entry, props, appearance });
+	latest.current = { placed, narrow, pane, entry, props, appearance };
 
 	const hostContext = useCallback((): ViewHostContext => {
-		const { placed: place, narrow: isNarrow, pane: currentPane } = latest.current;
+		const {
+			placed: place,
+			narrow: isNarrow,
+			pane: currentPane,
+			appearance: theme,
+		} = latest.current;
 		const style = getComputedStyle(currentPane.element);
 		const fill = place.placement === 'fullscreen';
 		return {
@@ -874,7 +891,7 @@ function AppWindowView(props: ViewProps): ReactElement {
 				: fill
 					? { height: 0 }
 					: { maxHeight: place.bodyMaxHeight }),
-			theme: 'dark',
+			theme,
 			variables: themeVariables(style),
 		};
 	}, []);
@@ -1177,8 +1194,8 @@ function AppWindowView(props: ViewProps): ReactElement {
 		};
 	}, []);
 
-	// Tell the view when its container changes.
-	const contextKey = `${placed.placement}:${placed.bodyWidth}:${placed.bodyHeight ?? ''}:${placed.bodyMaxHeight ?? ''}:${narrow}`;
+	// Tell the view when its container or the appearance changes.
+	const contextKey = `${placed.placement}:${placed.bodyWidth}:${placed.bodyHeight ?? ''}:${placed.bodyMaxHeight ?? ''}:${narrow}:${appearance}`;
 	useEffect(() => {
 		bridgeRef.current?.contextChanged();
 	}, [contextKey]);
@@ -1231,8 +1248,6 @@ function WindowLoadBar(props: {
 	const { load, onStop, onLoadAgain } = props;
 	const sizes = `${formatSize(load.received)} of ${formatSize(load.total)}`;
 	return (
-		// The workspace has one dark palette, whatever the system's setting.
-		<Dark>
 		<div className="app-window__load">
 			{load.phase === 'loading' ? (
 				<Banner
@@ -1252,7 +1267,6 @@ function WindowLoadBar(props: {
 				/>
 			)}
 		</div>
-		</Dark>
 	);
 }
 
@@ -1318,8 +1332,7 @@ function AttachmentSendBar(props: { sending: AttachmentSend }): ReactElement {
 
 /** The standard MCP Apps theme variables, taken from the pane the view is in. */
 export function themeVariables(style: CSSStyleDeclaration): Record<string, string> {
-	const background = style.backgroundColor || '#111316';
-	const text = style.color || '#e6e6e6';
+	const { background, text } = paneColours(style);
 	return {
 		'--color-background-primary': background,
 		'--color-background-secondary': `color-mix(in srgb, ${text} 6%, ${background})`,
@@ -1329,13 +1342,31 @@ export function themeVariables(style: CSSStyleDeclaration): Record<string, strin
 		'--color-text-tertiary': `color-mix(in srgb, ${text} 48%, ${background})`,
 		'--color-border-primary': `color-mix(in srgb, ${text} 22%, ${background})`,
 		'--color-border-secondary': `color-mix(in srgb, ${text} 13%, ${background})`,
-		'--color-ring-primary': style.getPropertyValue('--accent-color').trim() || '#8fb7e8',
+		'--color-ring-primary':
+			style.getPropertyValue('--accent-color').trim() || designToken('--tds-focus', '#78aaff'),
 		'--font-sans': 'system-ui, -apple-system, "Segoe UI", sans-serif',
 		'--font-mono': 'ui-monospace, Menlo, Consolas, monospace',
 		'--border-radius-sm': '4px',
 		'--border-radius-md': '6px',
 		'--border-radius-lg': '10px',
 	};
+}
+
+/**
+ * A pane's ground and text. A pane that has no colour of its own takes the
+ * appearance's terminal ground and text.
+ */
+function paneColours(style: CSSStyleDeclaration): { background: string; text: string } {
+	return {
+		background: style.backgroundColor || designToken('--tds-terminal', '#0f1318'),
+		text: style.color || designToken('--tds-text', '#dce2f0'),
+	};
+}
+
+/** A design-system token's value under the current appearance. */
+function designToken(name: string, fallback: string): string {
+	if (typeof document === 'undefined') return fallback;
+	return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
 export const APP_WINDOW_HEADER_HEIGHTS = {

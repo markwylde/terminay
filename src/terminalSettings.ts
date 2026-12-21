@@ -23,6 +23,7 @@ import {
 	SIDEBAR_PANEL_IDS,
 	type SidebarGroupId,
 	type SidebarPanelId,
+	type AppearanceSetting,
 	type TerminalSettings,
 	type TerminayMcpPermissionPolicy,
 	type TerminayMcpPermissions,
@@ -53,6 +54,13 @@ const TAB_THEME_HUE_COLOR_FALLBACKS: Partial<Record<TerminalThemeKey, string>> =
 		cursor: '#6ac1ff',
 		selectionBackground: '#ffff00',
 	};
+
+/** The light palette's colours for a tab-hue value with no tab colour. */
+const LIGHT_TAB_THEME_HUE_COLOR_FALLBACKS: Partial<Record<TerminalThemeKey, string>> = {
+	background: '#fbfbfc',
+	cursor: '#0969da',
+	selectionBackground: '#0969da',
+};
 
 /** The top-level settings the selected server stores. Every other top-level
  * setting belongs to the connection host (the device). */
@@ -495,6 +503,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 	programSetTabTitles: true,
 	shellIntegration: true,
 	updateChannel: 'stable',
+	appearance: 'dark',
 	convertEol: false,
 	cursorBlink: true,
 	cursorStyle: 'block',
@@ -596,6 +605,35 @@ export const defaultTerminalSettings: TerminalSettings = {
 		brightCyan: '#87f2ec',
 		brightWhite: '#f5f7fb',
 	},
+	lightTheme: {
+		foreground: '#1f2328',
+		background: buildTabThemeHueValue(96),
+		cursor: buildTabThemeHueValue(40),
+		cursorAccent: '#ffffff',
+		selectionBackground: buildTabThemeHueValue(82),
+		selectionInactiveBackground: '#0969da22',
+		selectionForeground: '#1f2328',
+		scrollbarSliderBackground: '#1f232833',
+		scrollbarSliderHoverBackground: '#1f232866',
+		scrollbarSliderActiveBackground: '#1f232880',
+		black: '#1f2328',
+		red: '#c4314b',
+		green: '#1a7f37',
+		yellow: '#8a6100',
+		blue: '#0969da',
+		magenta: '#8250df',
+		cyan: '#0f7b8a',
+		white: '#6e7781',
+		brightBlack: '#57606a',
+		brightRed: '#a40e26',
+		brightGreen: '#116329',
+		brightYellow: '#6e4d00',
+		brightBlue: '#0550ae',
+		brightMagenta: '#6639ba',
+		brightCyan: '#0b5d69',
+		brightWhite: '#8c959f',
+	},
+
 };
 
 /**
@@ -1643,6 +1681,29 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		],
 	},
 	{
+		id: 'appearance-mode',
+		categoryId: 'appearance',
+		title: 'Appearance',
+		description: 'Light or dark, for every window on this device.',
+		fields: [
+			makeField({
+				key: 'appearance',
+				label: 'Appearance',
+				description:
+					'Dark or Light for every screen, menu, dialog and terminal. System follows this device and changes when it does.',
+				sectionId: 'appearance-mode',
+				categoryId: 'appearance',
+				input: 'select',
+				options: [
+					{ label: 'Dark', value: 'dark' },
+					{ label: 'Light', value: 'light' },
+					{ label: 'System', value: 'system' },
+				],
+				keywords: ['appearance', 'theme', 'light', 'dark', 'system', 'mode', 'colour scheme', 'color scheme', 'night'],
+			}),
+		],
+	},
+	{
 		id: 'sidebar',
 		categoryId: 'files',
 		title: 'Sidebar',
@@ -2677,6 +2738,32 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 	},
 ];
 
+/** The light palette's titles, beside the dark palette's. */
+const LIGHT_PALETTE_TITLES: Record<string, string> = {
+	surface: 'Light palette: surface',
+	'ansi-normal': 'Light palette: ANSI colours',
+};
+
+// The light palette has the dark palette's fields, under `lightTheme.`; it is
+// what terminals use while the appearance is light.
+for (const section of terminalSettingsSections.filter(
+	(candidate) => candidate.categoryId === 'theme',
+)) {
+	const id = `light-${section.id}`;
+	terminalSettingsSections.push({
+		...section,
+		id,
+		title: LIGHT_PALETTE_TITLES[section.id] ?? `Light palette: ${section.title}`,
+		description: `${section.description} Used while the appearance is light.`,
+		fields: section.fields.map((field) => ({
+			...field,
+			key: field.key.replace(/^theme\./u, 'lightTheme.'),
+			sectionId: id,
+			keywords: [...(field.keywords ?? []), 'light', 'light palette'],
+		})),
+	});
+}
+
 export function buildTerminalOptions(
 	settings: TerminalSettings,
 ): ITerminalOptions {
@@ -2715,15 +2802,20 @@ export function buildTerminalOptions(
 	};
 }
 
-export function getTerminalThemeColorFallback(key: string): string {
-	if (!(key in defaultTerminalSettings.theme)) {
+export function getTerminalThemeColorFallback(
+	key: string,
+	palette: 'theme' | 'lightTheme' = 'theme',
+): string {
+	if (!(key in defaultTerminalSettings[palette])) {
 		return '#000000';
 	}
 
 	const themeKey = key as TerminalThemeKey;
-	const defaultValue = defaultTerminalSettings.theme[themeKey];
+	const defaultValue = defaultTerminalSettings[palette][themeKey];
 	return isTabThemeHueValue(defaultValue)
-		? (TAB_THEME_HUE_COLOR_FALLBACKS[themeKey] ?? '#000000')
+		? ((palette === 'lightTheme' ? LIGHT_TAB_THEME_HUE_COLOR_FALLBACKS : TAB_THEME_HUE_COLOR_FALLBACKS)[
+				themeKey
+			] ?? '#000000')
 		: defaultValue;
 }
 
@@ -2940,6 +3032,35 @@ export function normalizeUpdateChannel(
 	if (value === 'nightly' || value === 'canary') return value;
 	if (value === 'beta') return 'nightly';
 	return 'stable';
+}
+
+/** The app's appearance a stored value names. Anything else reads as Dark. */
+export function normalizeAppearance(value: unknown): AppearanceSetting {
+	return value === 'light' || value === 'system' ? value : 'dark';
+}
+
+/** The light terminal palette: each colour as stored, else its default. */
+function normalizeLightTheme(value: unknown): TerminalSettings['lightTheme'] {
+	const input =
+		typeof value === 'object' && value !== null && !Array.isArray(value)
+			? (value as Record<string, unknown>)
+			: {};
+	const defaults = defaultTerminalSettings.lightTheme;
+	const next = { ...defaults };
+	for (const key of Object.keys(defaults) as TerminalThemeKey[]) {
+		const color = input[key];
+		if (typeof color === 'string' && color.trim().length > 0) next[key] = color.trim();
+	}
+	return next;
+}
+
+/** The settings a terminal is drawn with under an appearance: `theme` is the
+ * dark palette, or the light one when the appearance resolves to light. */
+export function themeForAppearance(
+	settings: TerminalSettings,
+	appearance: 'dark' | 'light',
+): TerminalSettings {
+	return appearance === 'light' ? { ...settings, theme: settings.lightTheme } : settings;
 }
 
 /** Host stats are off until switched on; the interval is whole seconds, 1–3600
@@ -3247,6 +3368,8 @@ export function normalizeTerminalSettings(
 				? input.shellIntegration
 				: defaultTerminalSettings.shellIntegration,
 		updateChannel: normalizeUpdateChannel(input.updateChannel),
+		appearance: normalizeAppearance(input.appearance),
+		lightTheme: normalizeLightTheme(input.lightTheme),
 		convertEol:
 			typeof input.convertEol === 'boolean'
 				? input.convertEol

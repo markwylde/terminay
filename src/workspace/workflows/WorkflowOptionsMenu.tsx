@@ -10,7 +10,7 @@ import type {
 	WorkflowClient,
 	WorkflowTarget,
 } from '@terminay/client-core';
-import { Button, Dark, Popup } from '@terminay/design-system';
+import { Button, Popup } from '@terminay/design-system';
 import { Check, Ellipsis } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import {
@@ -153,8 +153,7 @@ export function WorkflowOptionsMenu(props: WorkflowOptionsMenuProps) {
 			</button>
 			{/* Mounted only while open: the popup needs the design root, which a static render of the panel has not. */}
 			{open ? (
-				<Dark>
-					<Popup
+				<Popup
 						open={open}
 						onClose={() => close(false)}
 						anchor={buttonRef}
@@ -280,7 +279,6 @@ export function WorkflowOptionsMenu(props: WorkflowOptionsMenuProps) {
 							)}
 						</div>
 					</Popup>
-				</Dark>
 			) : null}
 		</span>
 	);

@@ -22,6 +22,8 @@ import {
 	pairDesktopConnection,
 } from '../host/nativeActions';
 import { startContentZoom } from '../host/contentZoom';
+import { storedAppearance } from '../hooks/useTerminalSettings';
+import { syncAppearance } from '../shared/appearance';
 import {
 	subscribePairingApproval,
 	subscribePairingProgress,
@@ -97,7 +99,7 @@ function TerminayMark({
 			viewBox="0 0 24 24"
 			xmlns="http://www.w3.org/2000/svg"
 			fill="none"
-			stroke="#ffffff"
+			stroke="currentColor"
 			strokeWidth="1.75"
 			strokeLinecap="round"
 			strokeLinejoin="round"
@@ -583,7 +585,7 @@ function SessionReconnecting({
 	if (action === undefined)
 		return (
 			<div
-				className="session-workspace__reconnecting session-workspace__reconnecting--strip tds-dark"
+				className="session-workspace__reconnecting session-workspace__reconnecting--strip"
 				aria-busy="true"
 			>
 				<LostStrip
@@ -699,6 +701,8 @@ async function openPrimaryConnection(
 export function mountSessionWorkspace(root: HTMLElement): void {
 	// One content zoom subscription per window publishes `--content-zoom`.
 	startContentZoom();
+	// The appearance is on the root before the first paint (ADR-0226).
+	syncAppearance(storedAppearance());
 	// The design system's root holds its menus, sheets and dialogs, so it wraps
 	// every screen, built from its parts or not.
 	createRoot(root).render(

@@ -16,7 +16,6 @@
 import {
 	Banner,
 	Confirm,
-	Dark,
 	EmptyState,
 	Form,
 	Icon,
@@ -520,8 +519,7 @@ function HomeTabChip({
 function HomeEmptyState() {
 	const home = useHomeTabs();
 	return (
-		<Dark>
-			<Launch
+		<Launch
 				title="Home"
 				className="home-empty"
 				data={{ 'data-terminay-home-empty': 'true' }}
@@ -555,7 +553,6 @@ function HomeEmptyState() {
 					</Form>
 				</Section>
 			</Launch>
-		</Dark>
 	);
 }
 
@@ -1131,8 +1128,7 @@ export const HomeWorkspace = forwardRef<
 				<CompactHomeContext.Provider value={isCompact}>
 					<CompactDrawerEpochContext.Provider value={compactDrawerEpoch}>
 						{notice === undefined ? null : (
-							<Dark>
-								<div className="home-notice">
+							<div className="home-notice">
 									<Banner
 										title={notice}
 										action={{
@@ -1142,7 +1138,6 @@ export const HomeWorkspace = forwardRef<
 										data={{ 'data-terminay-home-notice': 'true' }}
 									/>
 								</div>
-							</Dark>
 						)}
 						<div
 							ref={tabsRootRef}
@@ -1157,8 +1152,7 @@ export const HomeWorkspace = forwardRef<
 								onReady={handleReady}
 							/>
 						</div>
-						<Dark>
-							<Confirm
+						<Confirm
 								open={confirming !== undefined}
 								title={`Discard unsaved edits to “${confirming?.title ?? ''}”?`}
 								body="Closing the tab discards them. Cancel keeps the tab open with what you typed."
@@ -1171,7 +1165,6 @@ export const HomeWorkspace = forwardRef<
 									else setConfirming(undefined);
 								}}
 							/>
-						</Dark>
 					</CompactDrawerEpochContext.Provider>
 				</CompactHomeContext.Provider>
 			</HomeTabsContext.Provider>

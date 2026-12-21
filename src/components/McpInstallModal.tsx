@@ -4,7 +4,6 @@ import {
 	Banner,
 	Button,
 	CardPart,
-	Dark,
 	Form,
 	Icon,
 	Page,
@@ -172,8 +171,7 @@ export function McpInstallModal({
 			title="Install Terminay MCP"
 			onClose={onClose}
 		>
-			<Dark>
-				<div className="mcp-install-modal">
+			<div className="mcp-install-modal">
 					<Page label="Install Terminay MCP">
 						{loadError ? (
 							<Banner
@@ -201,7 +199,6 @@ export function McpInstallModal({
 						) : null}
 					</Page>
 				</div>
-			</Dark>
 		</InPageWindow>
 	);
 }

@@ -86,3 +86,14 @@ test('only the rendered links may leave the window', () => {
     assert.equal(aboutWindowExternalUrl(url), null, String(url))
   }
 })
+
+// @covers appearance: Native window chrome follows the appearance
+test('the About document draws in the appearance it is given, else the system one', () => {
+  const light = aboutWindowDocumentHtml({ version: '1.0.0', appearance: 'light' })
+  assert.match(light, /<html lang="en" data-appearance="light">/)
+  assert.match(light, /<meta name="color-scheme" content="light">/)
+  assert.match(light, /:root\[data-appearance=light\]\{color-scheme:light;--bg:#f5f6f8/)
+  const system = aboutWindowDocumentHtml({ version: '1.0.0' })
+  assert.doesNotMatch(system, /data-appearance="/)
+  assert.match(system, /@media \(prefers-color-scheme:light\)\{:root:not\(\[data-appearance\]\)\{color-scheme:light/)
+})

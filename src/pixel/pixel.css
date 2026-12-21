@@ -11,7 +11,7 @@
 }
 
 .pixel-dock:focus-visible {
-	outline: 2px solid rgba(255, 255, 255, 0.6);
+	outline: 2px solid rgb(var(--tds-ink) / 60%);
 	outline-offset: -2px;
 }
 
@@ -45,7 +45,7 @@
 }
 
 .pixel-dock--status-bar:hover {
-	background: rgba(0, 0, 0, 0.2);
+	background: color-mix(in srgb, var(--tds-shadow) 40%, transparent);
 }
 
 /* With the status bar hidden: a small Pixel in the workspace's corner. */
@@ -58,8 +58,8 @@
 	height: 38px;
 	padding: 3px;
 	border-radius: 10px;
-	background: color-mix(in srgb, var(--panel-bg, #151b23) 88%, transparent);
-	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+	background: color-mix(in srgb, var(--panel-bg, var(--tds-page)) 88%, transparent);
+	box-shadow: 0 2px 10px var(--tds-shadow);
 }
 
 .pixel-dock__badge {
@@ -69,8 +69,8 @@
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
-	background: var(--accent, #4db5ff);
-	box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45);
+	background: var(--accent, var(--tds-info));
+	box-shadow: 0 0 0 1.5px var(--tds-shadow);
 }
 
 .pixel-dock[data-state="working"] .pixel-dock__badge {
@@ -78,7 +78,7 @@
 }
 
 .pixel-dock[data-state="attention"] .pixel-dock__badge {
-	background: #f5a524;
+	background: var(--tds-warning);
 }
 
 @keyframes pixel-dock-pulse {
@@ -98,8 +98,8 @@
 }
 
 .mwpet {
-	--mwpet-accent: var(--accent, #4db5ff);
-	--mwpet-accent-text: #fff;
+	--mwpet-accent: var(--accent, var(--tds-info));
+	--mwpet-accent-text: var(--tds-on-primary);
 	--mwpet-font:
 		"Open Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	--mwpet-radius: 10px;
@@ -115,7 +115,7 @@
 }
 
 .pixel-dock--header:hover {
-	background: rgba(255, 255, 255, 0.09);
+	background: rgb(var(--tds-ink) / 9%);
 }
 
 @media (width <= 380px) {

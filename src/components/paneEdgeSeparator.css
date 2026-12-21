@@ -33,14 +33,14 @@
 
 .pane-edge-separator:hover::before {
 	width: 4px;
-	background: var(--workspace-split-layout-separator-active-line, #ffffff);
+	background: var(--workspace-split-layout-separator-active-line, rgb(var(--tds-ink)));
 	transition-delay: 100ms;
 }
 
 .pane-edge-separator:active::before,
 .pane-edge-separator:focus-visible::before {
 	width: 4px;
-	background: var(--workspace-split-layout-separator-active-line, #ffffff);
+	background: var(--workspace-split-layout-separator-active-line, rgb(var(--tds-ink)));
 	transition-delay: 0ms;
 }
 

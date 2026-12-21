@@ -70,7 +70,7 @@ export function McpApprovalStrip({ pending }: { readonly pending: TerminalMcpApp
 	return (
 		<section
 			ref={stripRef}
-			className="terminal-mcp-approval tds-dark"
+			className="terminal-mcp-approval"
 			role="alert"
 			aria-label="MCP permission request"
 			data-mcp-approval-id={approval.id}

@@ -13,7 +13,6 @@ import type {
 	WorkflowStep,
 	WorkflowTarget,
 } from '@terminay/client-core';
-import { Dark } from '@terminay/design-system';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import {
 	type CSSProperties,
@@ -88,9 +87,7 @@ export function WorkflowDrawer(props: WorkflowDrawerProps) {
 		'--workflow-drawer-overlay-height': `${props.overlayHeight}px`,
 	} as CSSProperties;
 	return (
-		// Dark whatever the system's setting, as the pane around it is.
-		<Dark>
-			<aside
+		<aside
 				className={`workflow-drawer workflow-drawer--${expanded ? 'expanded' : 'collapsed'}`}
 				aria-label="Workflow"
 				data-workflow-mode={props.mode}
@@ -106,7 +103,6 @@ export function WorkflowDrawer(props: WorkflowDrawerProps) {
 				)}
 				{overlay ? <DrawerOverlay {...props} onClose={collapse} /> : null}
 			</aside>
-		</Dark>
 	);
 }
 

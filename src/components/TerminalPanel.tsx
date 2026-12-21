@@ -84,6 +84,7 @@ import { formatBracketedPaste } from '../terminalInput';
 import {
 	buildTerminalOptions,
 	resolveTerminalTheme,
+	themeForAppearance,
 } from '../terminalSettings';
 import type { TerminalSettings } from '../types/settings';
 import { ContextMenu } from './ContextMenu';
@@ -212,6 +213,7 @@ import {
 	TERMINAL_PASTE_REFUSED_REASON,
 } from './terminalPasteInteraction';
 import { buildTerminalPresentationOptions } from './terminalPresentationInteraction';
+import { useResolvedAppearance } from '../shared/appearance';
 import { getTerminalScrollbackAction } from './terminalScrollbackInteraction';
 import { isTerminalSearchShortcut } from './terminalSearchInteraction';
 import {
@@ -501,15 +503,29 @@ function reportTerminalRebindDiagnostic(
 		// Metadata-only diagnostics cannot affect terminal attachment lifecycle.
 	}
 }
-const searchOptions = {
-	incremental: true,
-	decorations: {
-		matchBackground: '#24415f',
-		matchBorder: '#4db5ff',
-		matchOverviewRuler: '#4db5ff',
-		activeMatchBackground: '#ffd76a',
-		activeMatchBorder: '#ffb11a',
-		activeMatchColorOverviewRuler: '#ffb11a',
+/** Search highlights, drawn by xterm on its own canvas, for each palette. */
+const SEARCH_OPTIONS = {
+	dark: {
+		incremental: true,
+		decorations: {
+			matchBackground: '#24415f',
+			matchBorder: '#4db5ff',
+			matchOverviewRuler: '#4db5ff',
+			activeMatchBackground: '#ffd76a',
+			activeMatchBorder: '#ffb11a',
+			activeMatchColorOverviewRuler: '#ffb11a',
+		},
+	},
+	light: {
+		incremental: true,
+		decorations: {
+			matchBackground: '#cfe4ff',
+			matchBorder: '#0969da',
+			matchOverviewRuler: '#0969da',
+			activeMatchBackground: '#ffd76a',
+			activeMatchBorder: '#9a6700',
+			activeMatchColorOverviewRuler: '#9a6700',
+		},
 	},
 } as const;
 
@@ -721,7 +737,13 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const remoteSizeOverrideRef = useRef<{ cols: number; rows: number } | null>(
 		null,
 	);
-	const { settings, settingsClient } = useTerminalSettings();
+	const { settings: storedSettings, settingsClient } = useTerminalSettings();
+	// The palette follows the appearance; a change redraws without a restart.
+	const appearance = useResolvedAppearance();
+	const settings = useMemo(
+		() => themeForAppearance(storedSettings, appearance),
+		[storedSettings, appearance],
+	);
 	const terminalClientContext = useContext(TerminalPanelClientContext);
 	const parkOffscreenTerminals =
 		terminalClientContext?.parkOffscreenTerminals === true;
@@ -3684,9 +3706,9 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findNext(searchQuery, searchOptions);
+			searchAddon.findNext(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
-	}, [searchQuery, runSearchAction]);
+	}, [searchQuery, runSearchAction, appearance]);
 
 	const closeSearch = () => {
 		setIsSearchOpen(false);
@@ -3698,7 +3720,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findNext(searchQuery, searchOptions);
+			searchAddon.findNext(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
 	};
 
@@ -3708,7 +3730,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		}
 
 		runSearchAction((searchAddon) => {
-			searchAddon.findPrevious(searchQuery, searchOptions);
+			searchAddon.findPrevious(searchQuery, SEARCH_OPTIONS[appearance]);
 		});
 	};
 
@@ -3851,7 +3873,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 				</div>
 			) : null}
 			{isSearchOpen ? (
-				<search className="terminal-search tds-dark" aria-label="Search terminal output">
+				<search className="terminal-search" aria-label="Search terminal output">
 					<input
 						ref={searchInputRef}
 						type="search"
@@ -3908,7 +3930,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			{terminalPresentation?.role === 'read_only' &&
 			!presentationUnavailable ? (
 				<div
-					className="terminal-presentation-control tds-dark"
+					className="terminal-presentation-control"
 					role="status"
 					aria-live="polite"
 				>
@@ -4001,7 +4023,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			)}
 			{touchSelectionCopy ? (
 				<Button
-					className="terminal-touch-selection-copy tds-dark"
+					className="terminal-touch-selection-copy"
 					style={{
 						left: `${touchSelectionCopy.x}px`,
 						top: `${touchSelectionCopy.y}px`,
@@ -4019,7 +4041,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			fileDropProgress ||
 			terminalPasteProgress ||
 			(serverTerminalError && !connectionReconnecting) ? (
-				<div className="terminal-panel-bottom-overlays tds-dark">
+				<div className="terminal-panel-bottom-overlays">
 					{fileDropProgress ? (
 						<div className="terminal-paste-progress">
 							<span
@@ -4111,7 +4133,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			) : null}
 			{isClipboardFallbackOpen ? (
 				<div
-					className="terminal-clipboard-fallback tds-dark"
+					className="terminal-clipboard-fallback"
 					role="dialog"
 					aria-modal="true"
 					aria-label="Paste into terminal"

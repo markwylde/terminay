@@ -1,3 +1,4 @@
+import { useResolvedAppearance } from './shared/appearance';
 import type { FileViewerClient } from '@terminay/client-core';
 import {
 	type BotActionTarget,
@@ -282,6 +283,7 @@ import {
 import {
 	defaultTerminalSettings,
 	resolveTerminalTheme,
+	themeForAppearance,
 } from './terminalSettings';
 import type {
 	AgentState,
@@ -323,7 +325,6 @@ import {
 	CardPart,
 	Choice,
 	Code,
-	Dark,
 	DialogActions,
 	Field,
 	Form,
@@ -1709,7 +1710,7 @@ function FileExplorerNameModal({
 	return (
 		<ModalBackdrop onClose={onCancel}>
 			<form
-				className="project-edit-modal file-explorer-name-modal tds-dark"
+				className="project-edit-modal file-explorer-name-modal"
 				ref={(element) => {
 					modal.modalRef.current = element;
 				}}
@@ -6757,8 +6758,7 @@ const ProjectWorkspace = memo(forwardRef<
 					open={isMcpInstallModalOpen}
 					onClose={() => setIsMcpInstallModalOpen(false)}
 				/>
-				<Dark>
-					<Menu
+				<Menu
 						open={profileMenu !== null}
 						onClose={closeProfileMenu}
 						anchor={profileMenuAnchorRef}
@@ -6767,7 +6767,6 @@ const ProjectWorkspace = memo(forwardRef<
 						items={profileMenuItems}
 						width={PROFILE_MENU_WIDTH}
 					/>
-				</Dark>
 				<CommandBarDialog
 					inputRef={macroLauncherInputRef}
 					isOpen={isMacroLauncherOpen}
@@ -6925,7 +6924,7 @@ const ProjectWorkspace = memo(forwardRef<
 				{macroToRun ? (
 					<ModalBackdrop onClose={closeMacroParameterModal}>
 						<div
-							className="project-edit-modal project-edit-modal--wide macro-parameter-modal tds-dark tds-alone"
+							className="project-edit-modal project-edit-modal--wide macro-parameter-modal tds-alone"
 							ref={(element) => {
 								macroParameterModal.modalRef.current = element;
 							}}
@@ -7353,6 +7352,7 @@ function App({
 		isLoading: isTerminalSettingsLoading,
 		settingsClient,
 	} = useTerminalSettings(serverSettingsClient);
+	const appearance = useResolvedAppearance();
 	const settingsRef = useRef(settings);
 	useEffect(() => {
 		settingsRef.current = settings;
@@ -12405,7 +12405,9 @@ function App({
 			}
 			style={
 				{
-					'--terminal-panel-surface': resolveTerminalTheme(settings).background,
+					'--terminal-panel-surface': resolveTerminalTheme(
+						themeForAppearance(settings, appearance),
+					).background,
 					...(isHomeSelected
 						? { '--project-color': HOME_CHROME_COLOR }
 						: !displayedActiveProject?.color
@@ -12459,7 +12461,7 @@ function App({
 				<div
 					className={
 						isHomeSelected
-							? 'project-tab-sidebar-toggle-box project-tab-sidebar-toggle-box--home tds-dark'
+							? 'project-tab-sidebar-toggle-box project-tab-sidebar-toggle-box--home'
 							: 'project-tab-sidebar-toggle-box'
 					}
 				>
@@ -12599,8 +12601,7 @@ function App({
 					>
 						+
 					</button>
-					<Dark>
-						<Popup
+					<Popup
 							anchor={projectServerMenuButtonRef}
 							open={namesServers && isProjectServerMenuOpen}
 							onClose={() => setIsProjectServerMenuOpen(false)}
@@ -12649,7 +12650,6 @@ function App({
 								))}
 							</div>
 						</Popup>
-					</Dark>
 				</div>
 				<div className="header-actions">
 					{appUpdateAction}

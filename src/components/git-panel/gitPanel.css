@@ -186,37 +186,37 @@
 
 .git-panel__icon--added,
 .git-panel__badge--added {
-	color: #73c991;
+	color: var(--tds-success);
 }
 
 .git-panel__icon--untracked,
 .git-panel__badge--untracked {
-	color: #73c991;
+	color: var(--tds-success);
 }
 
 .git-panel__icon--modified,
 .git-panel__badge--modified {
-	color: #e2c08d;
+	color: var(--tds-warning);
 }
 
 .git-panel__icon--deleted,
 .git-panel__badge--deleted {
-	color: #f14c4c;
+	color: var(--tds-failed);
 }
 
 .git-panel__icon--renamed,
 .git-panel__badge--renamed {
-	color: #57b7ff;
+	color: var(--tds-info);
 }
 
 .git-panel__icon--copied,
 .git-panel__badge--copied {
-	color: #57b7ff;
+	color: var(--tds-info);
 }
 
 .git-panel__icon--conflicted,
 .git-panel__badge--conflicted {
-	color: #e2a03f;
+	color: color-mix(in srgb, var(--tds-warning) 70%, var(--tds-failed));
 }
 
 /* --- The Changes pane: one worktree's branch, then its changes ------------- */

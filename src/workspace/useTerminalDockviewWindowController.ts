@@ -1,3 +1,4 @@
+import { popoutAppearance } from '../shared/appearance';
 import type { DockviewApi } from 'dockview-react';
 import { getPanelData } from 'dockview-react';
 import { type MutableRefObject, useEffect } from 'react';
@@ -411,7 +412,7 @@ export function useTerminalDockviewWindowController({
 					return;
 				}
 
-				void api.addPopoutGroup(item, { popoutUrl });
+				void api.addPopoutGroup(item, { popoutUrl, ...popoutAppearance });
 			};
 
 			targetWindow.addEventListener('click', onClick, true);

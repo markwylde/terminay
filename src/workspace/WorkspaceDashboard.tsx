@@ -2,7 +2,6 @@ import {
 	Choice,
 	CollectionBar,
 	CollectionCount,
-	Dark,
 	DisplayMenu,
 	EmptyState,
 	type FilterChip,
@@ -1327,8 +1326,7 @@ export function WorkspaceDashboard({
 			data-terminay-dashboard="true"
 			data-terminay-dashboard-view={mode}
 		>
-			<Dark>
-				<Page
+			<Page
 					// The Board's columns scroll, so its page does not.
 					panes={mode === 'board'}
 					label="Tabs"
@@ -1423,7 +1421,6 @@ export function WorkspaceDashboard({
 						untracked={untracked}
 					/>
 				</Page>
-			</Dark>
 		</section>
 	);
 }

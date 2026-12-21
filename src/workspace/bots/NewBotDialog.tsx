@@ -7,7 +7,6 @@ import {
 	Banner,
 	Button,
 	Choice,
-	Dark,
 	DialogActions,
 	Field,
 	Form,
@@ -120,8 +119,7 @@ export function NewBotDialog({
 	};
 
 	return (
-		<Dark>
-			<div
+		<div
 				className="bots-modal"
 				role="presentation"
 				onMouseDown={(event) => {
@@ -265,6 +263,5 @@ export function NewBotDialog({
 					</Form>
 				</div>
 			</div>
-		</Dark>
 	);
 }

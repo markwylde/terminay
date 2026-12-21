@@ -118,7 +118,16 @@ test('Documentation groups Markdown by folder and opens the rich document surfac
 	await editor.getByRole('combobox').first().click();
 	const blockTypeMenu = mainWindow.getByRole('listbox').last();
 	await expect(blockTypeMenu).toBeVisible();
-	await expect(blockTypeMenu).toHaveCSS('background-color', 'rgb(17, 21, 27)');
+	// The menu has the editor's own opaque ground, dark in the Dark appearance.
+	const menuGround = await blockTypeMenu.evaluate((element) => {
+		const probe = document.createElement('canvas').getContext('2d');
+		if (!probe) return [0, 0, 0, 0];
+		probe.fillStyle = getComputedStyle(element).backgroundColor;
+		probe.fillRect(0, 0, 1, 1);
+		return Array.from(probe.getImageData(0, 0, 1, 1).data);
+	});
+	expect(menuGround[3]).toBe(255);
+	expect(Math.max(...menuGround.slice(0, 3))).toBeLessThan(40);
 	await mainWindow.keyboard.press('Escape');
 	const selectedToolbarButton = editor
 		.locator('.mdxeditor-toolbar button[data-state="on"]')
@@ -135,13 +144,14 @@ test('Documentation groups Markdown by folder and opens the rich document surfac
 		'.documentation-editor__admonition--info',
 	);
 	await expect(infoAdmonition).toBeVisible();
+	// An info admonition is tinted with the appearance's info colour (Dark here).
 	await expect(infoAdmonition).toHaveCSS(
 		'background-color',
-		'rgba(59, 130, 246, 0.12)',
+		'color(srgb 0.341176 0.717647 1 / 0.12)',
 	);
 	await expect(infoAdmonition).toHaveCSS(
 		'border-left-color',
-		'rgb(96, 165, 250)',
+		'rgb(87, 183, 255)',
 	);
 	await expect(infoAdmonition.locator('[contenteditable="true"]')).toHaveCSS(
 		'background-color',
@@ -202,7 +212,7 @@ test('Documentation groups Markdown by folder and opens the rich document surfac
 				':is(td, th):not([data-tool-cell="true"]):not([class*="_toolCell_"])',
 			)
 			.first(),
-	).toHaveCSS('background-color', 'rgb(23, 28, 36)');
+	).toHaveCSS('background-color', 'color(srgb 0.0984314 0.109608 0.12451)');
 
 	await editor.getByRole('button', { name: 'Insert Code Block' }).click();
 	await expect(editor.locator('.cm-editor')).toBeVisible();

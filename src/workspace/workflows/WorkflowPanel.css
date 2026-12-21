@@ -1,16 +1,16 @@
-/* Tones as the terminal chrome draws them. A mark drawn outside a panel (a
-   tab's dial, a marker in a list) keeps these. */
+/* Tones for a mark drawn outside a panel (a tab's dial, a marker in a list):
+   the design system's status colours, so they follow the appearance. */
 :root {
-  --workflow-done: #3fb950;
-  --workflow-running: #d29922;
-  --workflow-alert: #f85149;
-  --workflow-idle: #6e7681;
-  --workflow-on-tone: #0d0f12;
+  --workflow-done: var(--tds-done);
+  --workflow-running: var(--tds-working);
+  --workflow-alert: var(--tds-failed);
+  --workflow-idle: var(--tds-disabled);
+  --workflow-on-tone: var(--tds-backdrop);
   --workflow-alert-text: var(--workflow-alert);
 }
 
 /* The panel, the drawer and Home's Workflows board take the design system's
-   palette. Each is held dark, as the workspace around it is. */
+   palette, in the appearance the workspace is drawn in. */
 .workflow-panel,
 .workflow-drawer,
 .workflows-home--board,
@@ -186,7 +186,7 @@
   border: 2px solid var(--workflow-tone);
   border-radius: 50%;
   color: var(--workflow-tone);
-  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  background: var(--workflow-ground, var(--terminal-panel-surface, var(--tds-terminal)));
   font-weight: 700;
   font-size: 12px;
 }
@@ -425,7 +425,7 @@
   bottom: 0;
   z-index: 2;
   width: var(--workflow-overlay-width, 264px);
-  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  background: var(--workflow-ground, var(--terminal-panel-surface, var(--tds-terminal)));
   border-left: 1px solid var(--workflow-line-strong);
   box-shadow: -8px 0 24px var(--tds-shadow);
   outline: none;
@@ -994,7 +994,7 @@
 }
 
 .workflow-strip-dot {
-  fill: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  fill: var(--workflow-ground, var(--terminal-panel-surface, var(--tds-terminal)));
   stroke: var(--workflow-tone);
   stroke-width: 1.6;
 }
@@ -1030,7 +1030,7 @@
   left: 0;
   z-index: 2;
   height: var(--workflow-drawer-overlay-height, 240px);
-  background: var(--workflow-ground, var(--terminal-panel-surface, #111316));
+  background: var(--workflow-ground, var(--terminal-panel-surface, var(--tds-terminal)));
   border-top: 1px solid var(--workflow-line-strong);
   box-shadow: 0 -8px 24px var(--tds-shadow);
   outline: none;

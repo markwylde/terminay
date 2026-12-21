@@ -1,4 +1,4 @@
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import { ChevronDown, GripVertical, Plus } from 'lucide-react';
 import type {
 	CSSProperties,
@@ -334,8 +334,7 @@ export function ProjectSwitcherMenu({
 					/>
 				</span>
 			</button>
-			<Dark>
-				<Popup
+			<Popup
 					open={open}
 					onClose={() => {
 						setOpen(false);
@@ -429,7 +428,6 @@ export function ProjectSwitcherMenu({
 					) : null}
 				</div>
 				</Popup>
-			</Dark>
 		</div>
 	);
 }

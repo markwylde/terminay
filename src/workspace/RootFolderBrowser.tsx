@@ -432,7 +432,7 @@ export function RootFolderBrowserView({
 
 	return (
 		<div
-			className="project-edit-modal root-folder-browser tds-dark"
+			className="project-edit-modal root-folder-browser"
 			data-terminay-root-folder-browser="true"
 			data-state={listing?.state ?? 'none'}
 			aria-busy={listing?.state === 'loading' || choosing || undefined}

@@ -14,7 +14,6 @@
 
 import { RecordingsClient, TerminayClientFacade } from '@terminay/client-core';
 import {
-	Dark,
 	EmptyState,
 	Form,
 	Page,
@@ -100,8 +99,7 @@ export function RecordingsListPanel({
 
 	if (serverId === undefined || client === undefined)
 		return (
-			<Dark>
-				<div className="home-section home-recordings" data-terminay-recordings>
+			<div className="home-section home-recordings" data-terminay-recordings>
 					<Page label="Recordings" header={<PageHeader title="Recordings" />}>
 						<Section>
 							<Form card label="Recordings">
@@ -118,12 +116,10 @@ export function RecordingsListPanel({
 						</Section>
 					</Page>
 				</div>
-			</Dark>
 		);
 
 	return (
-		<Dark>
-			<div className="home-section home-recordings" data-terminay-recordings>
+		<div className="home-section home-recordings" data-terminay-recordings>
 				<RecordingsTimeline
 					// A different server is a different timeline.
 					key={serverId}
@@ -148,7 +144,6 @@ export function RecordingsListPanel({
 					onOpenSettings={() => host.openSettings('recording')}
 				/>
 			</div>
-		</Dark>
 	);
 }
 
@@ -169,8 +164,7 @@ export function RecordingReplayPanel({
 	const client = useRecordingsClient(server?.context);
 	if (client === undefined)
 		return (
-			<Dark>
-				<Page label="Recording" header={<PageHeader title="Recording" />}>
+			<Page label="Recording" header={<PageHeader title="Recording" />}>
 					<Section title="Recording">
 						<Form card label="Recording">
 							<div role="status">
@@ -185,11 +179,9 @@ export function RecordingReplayPanel({
 						</Form>
 					</Section>
 				</Page>
-			</Dark>
 		);
 	return (
-		<Dark>
-			<RecordingReplay
+		<RecordingReplay
 				client={client}
 				recordingId={recordingId}
 				undoScope={recordingsUndoScope(serverId)}
@@ -199,6 +191,5 @@ export function RecordingReplayPanel({
 				onDeleted={host.close}
 				onTitle={host.setTitle}
 			/>
-		</Dark>
 	);
 }

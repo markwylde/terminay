@@ -1,10 +1,11 @@
 :root {
 	/* The one source of status colours (ADR-0126). Every surface that shows
-	   agent, terminal, workflow, or bot status reads these. */
-	--status-working: #e8b931;
-	--status-attention: #ee6258;
-	--status-done: #45c874;
-	--status-idle: #77818c;
+	   agent, terminal, workflow, or bot status reads these. They alias the
+	   design system's status tokens, so they follow the appearance. */
+	--status-working: var(--tds-working);
+	--status-attention: var(--tds-failed);
+	--status-done: var(--tds-done);
+	--status-idle: var(--tds-disabled);
 }
 
 .agent-status-indicator {

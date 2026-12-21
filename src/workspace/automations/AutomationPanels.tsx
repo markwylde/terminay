@@ -28,7 +28,6 @@ import {
 	Choice,
 	Code,
 	ColumnHeads,
-	Dark,
 	EmptyState,
 	Field,
 	Form,
@@ -250,8 +249,8 @@ function RunStatus({ run }: Readonly<{ run: AutomationRunEntry }>) {
 }
 
 /**
- * The page every automation tab draws: the shared page and header, held dark
- * like the workspace around it. `onBack` is given only where no tab strip is:
+ * The page every automation tab draws: the shared page and header, in the
+ * workspace's appearance. `onBack` is given only where no tab strip is:
  * it closes the tab, which returns to the tab it was opened from.
  */
 function AutomationPage({
@@ -274,8 +273,7 @@ function AutomationPage({
 	children: ReactNode;
 }>) {
 	return (
-		<Dark>
-			<div
+		<div
 				className={`home-section home-automations${fixed ? ' home-automations--terminal' : ''}`}
 				data-terminay-automations
 				{...data}
@@ -306,7 +304,6 @@ function AutomationPage({
 					{children}
 				</Page>
 			</div>
-		</Dark>
 	);
 }
 
@@ -941,8 +938,7 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 
 	if (compact)
 		return (
-			<Dark>
-				<div
+			<div
 					className="home-section home-automations home-automations--compact cpage-section tds-alone"
 					data-terminay-automations
 					data-terminay-automations-list="true"
@@ -1000,7 +996,6 @@ export function AutomationsListPanel({ data: shared, host }: PanelProps) {
 					/>
 					</CompactToastPage>
 				</div>
-			</Dark>
 		);
 
 	return (

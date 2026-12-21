@@ -1,4 +1,4 @@
-import { Banner, Dark } from '@terminay/design-system';
+import { Banner } from '@terminay/design-system';
 import { GitBranch } from 'lucide-react';
 import type { JSX } from 'react';
 import type { GitChangeEntry } from '../../types/terminay';
@@ -31,14 +31,12 @@ export type ChangesPaneProps = {
  */
 export function ChangesPane(props: ChangesPaneProps): JSX.Element {
 	return (
-		<Dark>
-			<div
+		<div
 				className="changes-pane tds-alone"
 				data-changes-state={props.changes.kind}
 			>
 				<ChangesBody {...props} />
 			</div>
-		</Dark>
 	);
 }
 

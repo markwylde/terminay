@@ -10,7 +10,6 @@ import {
 	Banner,
 	Button,
 	cutPath,
-	Dark,
 	EmptyState,
 	Field,
 	formatSize,
@@ -2062,38 +2061,36 @@ function CanonicalFolderPanel(
 				{ '--tab-color': color ?? projectColor ?? '#717b85' } as CSSProperties
 			}
 		>
-			<Dark>
-				<Page
-					panes
-					label={folderTitle}
-					header={
-						<FolderHeader
-							title={folderTitle}
-							path={folderPath}
-							summary={summaryText}
-							viewMode={viewMode}
-							onViewMode={setViewMode}
-							onRefresh={() => {
-								if (viewMode === 'tasks') {
-									setTaskScanRefreshNonce((current) => current + 1);
-								} else {
-									setRefreshNonce((current) => current + 1);
-								}
-							}}
-							listSort={listSort.key}
-							onListSort={handleToggleListSort}
-							pathDraft={pathDraft}
-							pathInputRef={pathInputRef}
-							onPathDraft={setPathDraft}
-							onCommitPath={commitPathDraft}
-							sizeJob={sizeModal}
-							onCancelSize={handleCancelSizeModal}
-						/>
-					}
-				>
-					<div className="folder-viewer__body">{renderBody()}</div>
-				</Page>
-			</Dark>
+			<Page
+				panes
+				label={folderTitle}
+				header={
+					<FolderHeader
+						title={folderTitle}
+						path={folderPath}
+						summary={summaryText}
+						viewMode={viewMode}
+						onViewMode={setViewMode}
+						onRefresh={() => {
+							if (viewMode === 'tasks') {
+								setTaskScanRefreshNonce((current) => current + 1);
+							} else {
+								setRefreshNonce((current) => current + 1);
+							}
+						}}
+						listSort={listSort.key}
+						onListSort={handleToggleListSort}
+						pathDraft={pathDraft}
+						pathInputRef={pathInputRef}
+						onPathDraft={setPathDraft}
+						onCommitPath={commitPathDraft}
+						sizeJob={sizeModal}
+						onCancelSize={handleCancelSizeModal}
+					/>
+				}
+			>
+				<div className="folder-viewer__body">{renderBody()}</div>
+			</Page>
 
 			{contextMenu && (
 				<ContextMenu

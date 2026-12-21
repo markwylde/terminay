@@ -160,8 +160,9 @@ const newTerminalRow = (page: Page, folder: string): Locator =>
 		exact: true,
 	});
 
-/** The colour a dirty checkout's branch is drawn in. */
-const ACCENT = 'rgb(226, 164, 95)';
+/** The colour a dirty checkout's branch is drawn in, in the Dark appearance:
+ * the folders' dirty orange mixed towards the strongest text. */
+const ACCENT = 'color(srgb 0.898824 0.706667 0.494902)';
 
 /** What a card says its checkout's branch with: General's branch line, and a
  * linked folder's own name. */

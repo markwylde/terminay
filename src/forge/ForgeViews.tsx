@@ -13,7 +13,6 @@ import {
 	Choice,
 	CollectionBar,
 	CollectionCard,
-	Dark,
 	DisplayMenu,
 	EmptyState,
 	type FilterChip,
@@ -1359,13 +1358,11 @@ export function ForgeDetailPane({
 	);
 	if (page)
 		return (
-			<Dark>
-				<div className="forge-detail-page">
+			<div className="forge-detail-page">
 					<Page label={label} data={{ 'data-forge-detail': String(item.reference.number) }} header={header}>
 						{content}
 					</Page>
 				</div>
-			</Dark>
 		);
 	return (
 		<aside className="forge-detail tds-pane" aria-label={label} data-forge-detail={item.reference.number}>

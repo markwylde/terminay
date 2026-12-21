@@ -1,3 +1,4 @@
+import { useResolvedAppearance } from '../shared/appearance';
 import {
 	RecordingsClient,
 	SettingsClient,
@@ -11,6 +12,7 @@ import {
 	type TerminayHostContext,
 } from '@terminay/protocol';
 import type { AppCommand } from '../types/terminay';
+import { Fragment } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import {
 	useCallback,
@@ -19,7 +21,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import 'dockview/dist/styles/dockview.css';
 import '@xterm/xterm/css/xterm.css';
 import '../index.css';
@@ -1207,7 +1209,7 @@ function ConnectedBrowserMenuBar({
 	const popup =
 		openMenu === null ? null : (
 			// One popup per menu, so moving to the next menu measures its button.
-			<Dark key={openMenu}>
+			<Fragment key={openMenu}>
 				<Popup
 					open
 					anchor={openButtonRef}
@@ -1226,7 +1228,7 @@ function ConnectedBrowserMenuBar({
 						{renderMenuItems(openMenu)}
 					</div>
 				</Popup>
-			</Dark>
+			</Fragment>
 		);
 
 	if (variant === 'sheet') {
@@ -1313,6 +1315,7 @@ function ConnectedBrowserAuxiliaryWindow({
 function ConnectedBrowserAboutWindow({
 	onClose,
 }: Readonly<{ onClose: () => void }>) {
+	const appearance = useResolvedAppearance();
 	const aboutDocument = useMemo(
 		() =>
 			aboutWindowDocumentHtml({
@@ -1321,8 +1324,9 @@ function ConnectedBrowserAboutWindow({
 						? __TERMINAY_VERSION__
 						: 'unknown',
 				links: 'new-tab',
+				appearance,
 			}),
-		[],
+		[appearance],
 	);
 
 	return (

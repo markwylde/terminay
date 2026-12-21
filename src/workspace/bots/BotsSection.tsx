@@ -14,7 +14,6 @@ import {
 	CollectionBar,
 	CollectionCount,
 	ColumnHeads,
-	Dark,
 	DisplayMenu,
 	EmptyState,
 	FilterMenu,
@@ -212,8 +211,7 @@ export function BotsSection({
 
 	if (servers.size === 0)
 		return (
-			<Dark>
-				<div className="bots-ui bots-section" data-terminay-bots="unavailable">
+			<div className="bots-ui bots-section" data-terminay-bots="unavailable">
 					<Page label="Bots" header={<PageHeader title="Bots" />}>
 						<Section>
 							<Form card label="Bots">
@@ -222,13 +220,11 @@ export function BotsSection({
 						</Section>
 					</Page>
 				</div>
-			</Dark>
 		);
 
 	if (compact)
 		return (
-			<Dark>
-				<div
+			<div
 					className="bots-ui bots-section bots-section--compact tds-alone"
 					data-terminay-bots="dashboard"
 					data-terminay-bots-engine-state={engineState}
@@ -256,7 +252,6 @@ export function BotsSection({
 					/>
 					{dialog}
 				</div>
-			</Dark>
 		);
 
 	const toggle = (entry: BotEntry) => {
@@ -281,8 +276,7 @@ export function BotsSection({
 		});
 	const needsYouCount = counts['needs-you'];
 	return (
-		<Dark>
-			<div
+		<div
 				className="bots-ui bots-section"
 				data-terminay-bots="dashboard"
 				data-terminay-bots-engine-state={engineState}
@@ -502,7 +496,6 @@ export function BotsSection({
 				</Page>
 				{dialog}
 			</div>
-		</Dark>
 	);
 }
 

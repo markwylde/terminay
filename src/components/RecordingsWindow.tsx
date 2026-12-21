@@ -35,7 +35,8 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react'
-import { buildTerminalOptions, defaultTerminalSettings, resolveTerminalTheme } from '../terminalSettings'
+import { buildTerminalOptions, defaultTerminalSettings, resolveTerminalTheme, themeForAppearance } from '../terminalSettings'
+import { useResolvedAppearance } from '../shared/appearance'
 import { useOptionalTerminalSettings } from '../hooks/useTerminalSettings'
 import type { TerminalSettings, TerminalThemeSettings } from '../types/settings'
 import type { TerminalRecordingListItem } from '../types/terminay'
@@ -1067,6 +1068,7 @@ function RecordingsReplayPane({
   readonly selectedRecording: TerminalRecordingListItem | null
 }) {
   const { settings } = useOptionalTerminalSettings()
+  const appearance = useResolvedAppearance()
   const readRecordingChunk = useCallback(
     (request: { recordingId: string; start?: number; maxBytes?: number }) => client.replay(request.recordingId, request),
     [client],
@@ -1192,14 +1194,14 @@ function RecordingsReplayPane({
       }
 
       return resolveTerminalTheme(
-        settings?.theme ? settings : defaultTerminalSettings,
+        themeForAppearance(settings?.theme ? settings : defaultTerminalSettings, appearance),
         getRecordingTabColor(selectedRecording),
       )
     } catch (error) {
       console.error('Failed to resolve the recordings replay theme', error)
       return defaultTerminalSettings.theme
     }
-  }, [recordedTheme, replayThemeMode, selectedRecording, settings])
+  }, [appearance, recordedTheme, replayThemeMode, selectedRecording, settings])
 
   const seekToTime = useCallback(async (time: number) => {
     const terminal = terminalRef.current

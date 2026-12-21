@@ -1,4 +1,3 @@
-import { Dark } from '@terminay/design-system';
 import { Bell } from 'lucide-react';
 import { type RefObject, useEffect, useRef } from 'react';
 import { activityCountDigits, formatActivityCount } from './activityCountBadge';
@@ -255,14 +254,12 @@ export function CompactNotifications({
 						</p>
 					) : (
 						// The sheet is dark whatever the system's setting.
-						<Dark>
-							<ActivityRows
+						<ActivityRows
 								items={notifications}
 								now={now}
 								onActivate={onActivate}
 								onDismiss={onDismiss}
 							/>
-						</Dark>
 					)}
 				</div>
 			</div>

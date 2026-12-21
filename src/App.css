@@ -2,23 +2,23 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #0d1014;
-  color: #dce2f0;
+  background: var(--tds-app);
+  color: var(--tds-text);
 
-  --tabbar-bg: #090b0e;
-  --tab-bg: #0d1014;
-  --tab-bg-active: #0d1014;
-  --terminal-tab-bg-active: #161c25;
-  --tab-bg-hover: rgba(255, 255, 255, 0.05);
-  --tab-text: rgba(214, 227, 240, 0.45);
-  --tab-text-active: #dce2f0;
-  --tab-text-selected: #ffffff;
-  --tab-border: rgba(255, 255, 255, 0.08);
-  --terminal-tab-active-accent: #57b7ff;
+  --tabbar-bg: var(--tds-backdrop);
+  --tab-bg: var(--tds-app);
+  --tab-bg-active: var(--tds-app);
+  --terminal-tab-bg-active: color-mix(in srgb, var(--tds-row) 60%, var(--tds-app));
+  --tab-bg-hover: rgb(var(--tds-ink) / 5%);
+  --tab-text: rgb(var(--tds-text-rgb) / 45%);
+  --tab-text-active: var(--tds-text);
+  --tab-text-selected: var(--tds-strong);
+  --tab-border: rgb(var(--tds-ink) / 8%);
+  --terminal-tab-active-accent: var(--tds-info);
   --tab-height: 40px;
   --window-corner-radius: 10px;
   --project-tab-overflow-fade: 96px;
-  --terminal-panel-surface: #111316;
+  --terminal-panel-surface: var(--tds-terminal);
   --project-chrome: color-mix(
     in srgb,
     var(--project-color, var(--tabbar-bg)) 45%,
@@ -56,8 +56,8 @@
 
 /* Highlighted while another window drags a project tab over this tab bar. */
 .project-tabbar--drop-target {
-  box-shadow: inset 0 -2px 0 0 var(--accent, #4db5ff);
-  background: color-mix(in srgb, var(--accent, #4db5ff) 12%, var(--tabbar-bg));
+  box-shadow: inset 0 -2px 0 0 var(--accent, var(--tds-info));
+  background: color-mix(in srgb, var(--accent, var(--tds-info)) 12%, var(--tabbar-bg));
 }
 
 .app-shell--macos .header-actions > :last-child > .remote-access-button {
@@ -112,15 +112,15 @@
   border: 0;
   outline: none;
   border-radius: 4px;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   background: transparent;
   -webkit-app-region: no-drag;
 }
 
 .project-tab-app-menu:hover,
 .project-tab-app-menu:focus-visible {
-  color: rgba(220, 226, 240, 0.9);
-  background: rgba(220, 226, 240, 0.08);
+  color: rgb(var(--tds-text-rgb) / 90%);
+  background: rgb(var(--tds-text-rgb) / 8%);
 }
 
 /* Leading chrome, like the sidebar toggle beside it: never a project tab, so
@@ -169,9 +169,9 @@
 .app-update-button {
   all: unset;
   padding: 0 10px;
-  background: rgba(255, 196, 87, 0.22);
+  background: color-mix(in srgb, var(--tds-warning) 22%, transparent);
   border-radius: 4px;
-  color: #fff0bf;
+  color: color-mix(in srgb, var(--tds-warning) 35%, var(--tds-strong));
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -183,16 +183,16 @@
 }
 
 .app-update-button:hover {
-  background: rgba(255, 196, 87, 0.3);
-  color: #fff7df;
+  background: color-mix(in srgb, var(--tds-warning) 30%, transparent);
+  color: color-mix(in srgb, var(--tds-warning) 20%, var(--tds-strong));
 }
 
 .app-update-button__dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #ffcc57;
-  box-shadow: 0 0 0 3px rgba(255, 204, 87, 0.14);
+  background: var(--tds-warning);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tds-warning) 14%, transparent);
   flex-shrink: 0;
 }
 
@@ -215,7 +215,7 @@
   padding: 0 7px;
   box-sizing: border-box;
   position: relative;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
   border-radius: 4px;
   color: var(--tab-text-active);
   cursor: pointer;
@@ -227,7 +227,7 @@
 }
 
 .terminal-activity-button:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--tds-ink) / 12%);
   color: var(--tab-text-selected);
 }
 
@@ -248,8 +248,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: #ff6b5e;
-  color: #101318;
+  background: var(--tds-failed);
+  color: var(--tds-row);
   font-size: 9px;
   font-weight: 800;
   line-height: 1;
@@ -284,7 +284,7 @@
 
 .terminal-activity-menu__section-label {
   padding: 4px 8px 8px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -302,7 +302,7 @@
   all: unset;
   padding: 2px 8px;
   border-radius: 6px;
-  color: rgba(220, 226, 240, 0.72);
+  color: rgb(var(--tds-text-rgb) / 72%);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -310,13 +310,13 @@
 
 .terminal-activity-menu__clear-all:hover,
 .terminal-activity-menu__clear-all:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
-  color: #dce2f0;
+  background: rgb(var(--tds-ink) / 8%);
+  color: var(--tds-text);
 }
 
 .terminal-activity-menu__empty {
   padding: 6px 8px 10px;
-  color: rgba(220, 226, 240, 0.52);
+  color: rgb(var(--tds-text-rgb) / 52%);
   font-size: 12px;
 }
 
@@ -340,7 +340,7 @@
 .remote-access-button {
   all: unset;
   padding: 0 8px 0 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
   border-radius: 4px;
   color: var(--tab-text-active);
   cursor: pointer;
@@ -355,7 +355,7 @@
 }
 
 .remote-access-button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--tds-ink) / 12%);
   color: var(--tab-text-selected);
 }
 
@@ -367,8 +367,8 @@
 /* Exposure is shown by the workspace status bar, so the header control stays
    neutral while exposed and only a warning tints it. */
 .remote-access-button--warning {
-  color: #ffe7a6;
-  background: rgba(255, 231, 166, 0.12);
+  color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
+  background: color-mix(in srgb, var(--tds-warning) 12%, transparent);
 }
 
 .remote-access-button__label {
@@ -387,8 +387,8 @@
   width: 15px;
   height: 15px;
   border-radius: 999px;
-  background: rgba(255, 196, 87, 0.18);
-  color: #ffe7a6;
+  background: color-mix(in srgb, var(--tds-warning) 18%, transparent);
+  color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
   font-size: 10px;
   font-weight: 800;
 }
@@ -413,14 +413,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  color: #dce2f0;
+  color: var(--tds-text);
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
 }
 
 .remote-access-menu__item:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
 }
 
 .remote-access-menu__item:disabled {
@@ -429,7 +429,7 @@
 }
 
 .remote-access-menu__meta {
-  color: rgba(220, 226, 240, 0.45);
+  color: rgb(var(--tds-text-rgb) / 45%);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -437,7 +437,7 @@
 }
 
 .remote-access-menu__meta--live {
-  color: rgba(114, 213, 255, 0.88);
+  color: color-mix(in srgb, var(--tds-info) 88%, transparent);
 }
 
 .remote-access-menu__section {
@@ -446,7 +446,7 @@
   gap: 1px;
   margin-top: 6px;
   padding-top: 6px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid rgb(var(--tds-ink) / 7%);
 }
 
 .remote-access-menu__section:first-child {
@@ -478,19 +478,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   cursor: pointer;
 }
 
 .remote-access-menu__manage:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #dce2f0;
+  background: rgb(var(--tds-ink) / 8%);
+  color: var(--tds-text);
 }
 
 .remote-access-menu__section-label {
   margin: 0;
   padding: 4px 8px 6px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -499,7 +499,7 @@
 
 .remote-access-menu__empty {
   padding: 2px 8px 6px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -507,7 +507,7 @@
 .remote-access-menu__diagnostic {
   margin: 0;
   padding: 4px 8px 6px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -545,9 +545,9 @@
 
 .remote-access-menu__section--error {
   padding: 8px;
-  border: 1px solid rgba(255, 106, 106, 0.35);
+  border: 1px solid color-mix(in srgb, var(--tds-failed) 35%, transparent);
   border-radius: 10px;
-  background: rgba(138, 31, 31, 0.24);
+  background: color-mix(in srgb, var(--tds-danger) 16%, transparent);
 }
 
 .remote-access-menu__section--error .remote-access-menu__section-label,
@@ -557,12 +557,12 @@
 }
 
 .remote-access-menu__section--error .remote-access-menu__section-label {
-  color: rgba(255, 205, 205, 0.72);
+  color: color-mix(in srgb, var(--tds-error-text) 72%, transparent);
 }
 
 .remote-access-menu__error {
   padding: 0 8px 4px;
-  color: #ffd1d1;
+  color: color-mix(in srgb, var(--tds-error-text) 50%, var(--tds-strong));
   font-size: 12px;
   line-height: 1.45;
 }
@@ -591,7 +591,7 @@
 /* The window's own connection. Marked the way a selected menu row is marked,
    by weight and colour, rather than by a box around the label. */
 .remote-access-menu__item--current .remote-access-menu__connection-device {
-  color: #eaf4ff;
+  color: var(--tds-strong);
   font-weight: 620;
 }
 
@@ -611,21 +611,21 @@
 }
 
 .remote-access-menu__connection-device {
-  color: #dce2f0;
+  color: var(--tds-text);
   font-size: 13px;
   font-weight: 500;
   min-width: 0;
 }
 
 .remote-access-menu__connection-meta {
-  color: rgba(220, 226, 240, 0.56);
+  color: rgb(var(--tds-text-rgb) / 56%);
   font-size: 11px;
   white-space: nowrap;
 }
 
 .remote-access-menu__connection-id {
   margin-top: 4px;
-  color: rgba(220, 226, 240, 0.42);
+  color: rgb(var(--tds-text-rgb) / 42%);
   font-size: 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   white-space: nowrap;
@@ -657,14 +657,14 @@
   margin-right: calc(0px - var(--project-tab-overflow-fade));
   -webkit-mask-image: linear-gradient(
     90deg,
-    #000 0,
-    #000 calc(100% - var(--project-tab-overflow-fade)),
+    black 0,
+    black calc(100% - var(--project-tab-overflow-fade)),
     transparent
   );
   mask-image: linear-gradient(
     90deg,
-    #000 0,
-    #000 calc(100% - var(--project-tab-overflow-fade)),
+    black 0,
+    black calc(100% - var(--project-tab-overflow-fade)),
     transparent
   );
 }
@@ -797,7 +797,7 @@
   left: 4px;
   right: 4px;
   border-radius: 8px;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--tds-shadow) 75%, transparent);
   background: var(--project-chrome);
 }
 
@@ -846,7 +846,7 @@
   left: 4px;
   right: 4px;
   border-radius: 8px;
-  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--tds-shadow) 75%, transparent);
 }
 
 .project-tab-main {
@@ -881,7 +881,7 @@
 }
 
 .project-tab-creation-error {
-  color: #ff8f8f;
+  color: var(--tds-error-text);
   font-size: 13px;
   font-weight: 800;
   line-height: 1;
@@ -979,7 +979,7 @@
 }
 
 .project-tab-close:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgb(var(--tds-ink) / 10%);
   opacity: 1 !important;
 }
 
@@ -993,14 +993,14 @@
   aspect-ratio: 1;
   padding: 0;
   border-radius: 4px;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   background: transparent;
   -webkit-app-region: no-drag;
 }
 
 .project-tab-add:hover:not(:disabled) {
-  color: #dce2f0;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--tds-text);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 .project-tab-add:disabled {
@@ -1016,27 +1016,27 @@
   aspect-ratio: 1;
   padding: 0;
   border-radius: 4px;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   background: transparent;
   -webkit-app-region: no-drag;
 }
 
 .project-tab-sidebar-toggle:hover:not(:disabled),
 .project-tab-folders-toggle:hover:not(:disabled) {
-  color: #dce2f0;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--tds-text);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 .project-tab-sidebar-toggle--active,
 .project-tab-folders-toggle--active {
-  color: #ffffff;
+  color: var(--tds-strong);
   background: transparent;
   box-shadow: none;
 }
 
 .project-tab-sidebar-toggle--active:hover:not(:disabled),
 .project-tab-folders-toggle--active:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 .project-tab-sidebar-toggle:disabled,
@@ -1061,7 +1061,7 @@
   aspect-ratio: 1;
   padding: 0;
   border-radius: 4px;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   background: transparent;
   -webkit-app-region: no-drag;
 }
@@ -1080,8 +1080,8 @@
   padding: 0 3px;
   box-sizing: border-box;
   border-radius: 7px;
-  color: #0d0f12;
-  background: #f85149;
+  color: var(--tds-row);
+  background: var(--tds-failed);
   font-family: var(--terminal-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 9px;
   font-weight: 700;
@@ -1097,8 +1097,8 @@
 }
 
 .project-tab-home:hover {
-  color: #dce2f0;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--tds-text);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 /* Selected, Home's control becomes a tab: it opens downward into Home's band
@@ -1116,7 +1116,7 @@
   z-index: 2;
   aspect-ratio: auto;
   width: 38px;
-  color: #ffffff;
+  color: var(--tds-strong);
   background: transparent;
 }
 
@@ -1176,7 +1176,7 @@
   min-width: 76px;
   padding: 0 8px 0 10px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
   color: var(--tab-text-active);
   cursor: pointer;
   display: inline-flex;
@@ -1199,19 +1199,19 @@
 
 /* An open switcher takes its menu's fill instead (rule 27). */
 .project-switcher-button:not([data-joined]):hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--tds-ink) / 12%);
   color: var(--tab-text-selected);
 }
 
 .project-tabbar-projects--overflow .project-switcher-button:not([data-joined]) {
-  background: color-mix(in srgb, var(--tabbar-bg) 55%, rgba(255, 255, 255, 0.08));
+  background: color-mix(in srgb, var(--tabbar-bg) 55%, rgb(var(--tds-ink) / 8%));
   box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 8px 18px rgba(0, 0, 0, 0.28);
+    0 0 0 1px rgb(var(--tds-ink) / 8%),
+    0 8px 18px color-mix(in srgb, var(--tds-shadow) 53%, transparent);
 }
 
 .project-tabbar-projects--overflow .project-switcher-button:not([data-joined]):hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--tds-ink) / 12%);
 }
 
 .project-tabbar-projects--compact .project-switcher-button:not([data-joined]):hover {
@@ -1268,9 +1268,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  background: #72d5ff;
-  box-shadow: 0 0 0 3px rgba(87, 183, 255, 0.14);
-  color: #101318;
+  background: var(--tds-info);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tds-info) 14%, transparent);
+  color: var(--tds-row);
   font-size: 10px;
   font-weight: 800;
   line-height: 1;
@@ -1294,18 +1294,18 @@
   min-height: 28px;
   padding: 4px 10px;
   border-radius: 6px;
-  color: #dce2f0;
+  color: var(--tds-text);
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
   font-weight: 600;
-  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 0 rgb(var(--tds-ink) / 8%);
 }
 
 .project-switcher-menu__create:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 .project-switcher-menu__create:disabled {
@@ -1315,7 +1315,7 @@
 
 .project-switcher-menu__section-label {
   padding: 2px 8px 4px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -1331,7 +1331,7 @@
 
 .project-switcher-menu__row:hover,
 .project-switcher-menu__row--active {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
 }
 
 .project-switcher-menu__grip,
@@ -1339,7 +1339,7 @@
 .project-switcher-menu__item {
   all: unset;
   box-sizing: border-box;
-  color: #dce2f0;
+  color: var(--tds-text);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -1351,7 +1351,7 @@
   width: 22px;
   height: 36px;
   justify-content: center;
-  color: rgba(220, 226, 240, 0.35);
+  color: rgb(var(--tds-text-rgb) / 35%);
   cursor: grab;
   flex-shrink: 0;
   touch-action: none;
@@ -1362,11 +1362,11 @@
 }
 
 .project-switcher-menu__row--drop-before {
-  box-shadow: inset 0 2px 0 0 #72d5ff;
+  box-shadow: inset 0 2px 0 0 var(--tds-info);
 }
 
 .project-switcher-menu__row--drop-after {
-  box-shadow: inset 0 -2px 0 0 #72d5ff;
+  box-shadow: inset 0 -2px 0 0 var(--tds-info);
 }
 
 body.project-switcher-reordering,
@@ -1401,7 +1401,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-switcher-menu__check {
-  color: #62d8b6;
+  color: var(--tds-success);
   font-size: 13px;
   flex-shrink: 0;
 }
@@ -1417,7 +1417,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-switcher-menu__close:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--tds-ink) / 10%);
   opacity: 1;
 }
 
@@ -1546,24 +1546,24 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-content:hover:not(.terminal-tab-content--active) {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--tds-ink) / 8%);
   color: var(--tab-text-selected);
 }
 
 .terminal-tab-content[data-has-color='true']:hover:not(.terminal-tab-content--active) {
-  background-color: color-mix(in srgb, var(--tab-color) 22%, rgba(255, 255, 255, 0.06));
+  background-color: color-mix(in srgb, var(--tab-color) 22%, rgb(var(--tds-ink) / 6%));
 }
 
 .terminal-tab-content--active,
 .workspace .dv-tab.dv-active-tab .terminal-tab-content:not(.terminal-tab-content--active) {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgb(var(--tds-ink) / 14%);
   color: var(--tab-text-selected);
   box-shadow: none;
 }
 
 .terminal-tab-content--active[data-has-color='true'],
 .workspace .dv-tab.dv-active-tab .terminal-tab-content[data-has-color='true'] {
-  background-color: color-mix(in srgb, var(--tab-color) 36%, rgba(255, 255, 255, 0.1));
+  background-color: color-mix(in srgb, var(--tab-color) 36%, rgb(var(--tds-ink) / 10%));
   box-shadow: none;
 }
 
@@ -1584,8 +1584,8 @@ body.project-tabbar-reordering .project-tabbar {
 .hue-slider-value {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  color: rgba(220, 226, 240, 0.5);
-  background: rgba(255, 255, 255, 0.05);
+  color: rgb(var(--tds-text-rgb) / 50%);
+  background: rgb(var(--tds-ink) / 5%);
   padding: 2px 6px;
   border-radius: 4px;
 }
@@ -1607,7 +1607,7 @@ body.project-tabbar-reordering .project-tabbar {
   );
   outline: none;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--tds-ink) / 10%);
 }
 
 .hue-slider::-webkit-slider-thumb {
@@ -1618,7 +1618,7 @@ body.project-tabbar-reordering .project-tabbar {
   border-radius: 50%;
   background: #fff;
   border: 2px solid #161c25;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--tds-shadow) 75%, transparent);
   cursor: pointer;
   transition: transform 100ms ease;
 }
@@ -1663,14 +1663,14 @@ body.project-tabbar-reordering .project-tabbar {
   justify-content: center;
   gap: 5px;
   color: inherit;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--tds-ink) / 5%);
   opacity: 0.82;
   transition: background-color 150ms ease, opacity 150ms ease, color 150ms ease;
 }
 
 /* An open trigger takes its queue's fill instead (rule 27). */
 .terminal-tab-macro-trigger:not([data-joined]):hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--tds-ink) / 10%);
   opacity: 1;
 }
 
@@ -1682,15 +1682,15 @@ body.project-tabbar-reordering .project-tabbar {
   width: 10px;
   height: 10px;
   border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border: 1.5px solid rgb(var(--tds-ink) / 22%);
   border-top-color: currentColor;
   animation: terminal-tab-spinner 700ms linear infinite;
 }
 
 .terminal-tab-macro-spinner--idle {
   animation: none;
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.16);
+  border-color: rgb(var(--tds-ink) / 30%);
+  background: rgb(var(--tds-ink) / 16%);
 }
 
 .terminal-tab-macro-spinner--canceling {
@@ -1711,17 +1711,17 @@ body.project-tabbar-reordering .project-tabbar {
   border-radius: 50%;
   margin-left: 6px;
   flex: 0 0 auto;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 0 2px rgb(var(--tds-ink) / 8%);
 }
 
 .terminal-tab-recording-indicator--recording {
-  background: #ff5f57;
-  box-shadow: 0 0 0 2px rgba(255, 95, 87, 0.18), 0 0 10px rgba(255, 95, 87, 0.45);
+  background: var(--tds-failed);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tds-failed) 18%, transparent), 0 0 10px color-mix(in srgb, var(--tds-failed) 45%, transparent);
 }
 
 .terminal-tab-recording-indicator--failed {
-  background: #ffd166;
-  box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.18);
+  background: var(--tds-warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tds-warning) 18%, transparent);
 }
 
 /* Framed and placed by the shared popup, joined to the macro trigger. */
@@ -1731,7 +1731,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-popover__label {
-  color: rgba(220, 226, 240, 0.45);
+  color: rgb(var(--tds-text-rgb) / 45%);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1756,15 +1756,15 @@ body.project-tabbar-reordering .project-tabbar {
 .terminal-tab-macro-popover__clear {
   padding: 4px 6px;
   border-radius: 8px;
-  color: rgba(220, 226, 240, 0.72);
+  color: rgb(var(--tds-text-rgb) / 72%);
   font-size: 11px;
   font-weight: 700;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
 .terminal-tab-macro-popover__clear:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #dce2f0;
+  background: rgb(var(--tds-ink) / 5%);
+  color: var(--tds-text);
 }
 
 .terminal-tab-macro-popover__list {
@@ -1780,12 +1780,12 @@ body.project-tabbar-reordering .project-tabbar {
   gap: 10px;
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--tds-ink) / 3%);
 }
 
 .terminal-tab-macro-run {
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--tds-ink) / 3%);
   overflow: hidden;
 }
 
@@ -1801,11 +1801,11 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-run__header:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgb(var(--tds-ink) / 4%);
 }
 
 .terminal-tab-macro-run__expand {
-  color: rgba(220, 226, 240, 0.7);
+  color: rgb(var(--tds-text-rgb) / 70%);
   width: 14px;
   height: 14px;
   flex-shrink: 0;
@@ -1814,7 +1814,7 @@ body.project-tabbar-reordering .project-tabbar {
 .terminal-tab-macro-run__title {
   min-width: 0;
   flex: 1;
-  color: #dce2f0;
+  color: var(--tds-text);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1829,14 +1829,14 @@ body.project-tabbar-reordering .project-tabbar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: rgba(220, 226, 240, 0.38);
+  color: rgb(var(--tds-text-rgb) / 38%);
   transition: background-color 150ms ease, color 150ms ease;
   flex-shrink: 0;
 }
 
 .terminal-tab-macro-run__clear:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(220, 226, 240, 0.82);
+  background: rgb(var(--tds-ink) / 5%);
+  color: rgb(var(--tds-text-rgb) / 82%);
 }
 
 .terminal-tab-macro-run__clear-icon {
@@ -1847,7 +1847,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .terminal-tab-macro-run__status {
   flex-shrink: 0;
-  color: rgba(220, 226, 240, 0.55);
+  color: rgb(var(--tds-text-rgb) / 55%);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1855,20 +1855,20 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-run__status--running {
-  color: #9ed2ff;
+  color: color-mix(in srgb, var(--tds-info) 60%, var(--tds-strong));
 }
 
 .terminal-tab-macro-run__status--canceling {
-  color: #ffd7a8;
+  color: color-mix(in srgb, var(--tds-warning) 40%, var(--tds-strong));
 }
 
 .terminal-tab-macro-run__status--completed {
-  color: #a8e1b6;
+  color: color-mix(in srgb, var(--tds-success) 60%, var(--tds-strong));
 }
 
 .terminal-tab-macro-run__status--canceled,
 .terminal-tab-macro-run__status--failed {
-  color: #ffb8b8;
+  color: color-mix(in srgb, var(--tds-error-text) 70%, var(--tds-strong));
 }
 
 .terminal-tab-macro-run__body {
@@ -1888,7 +1888,7 @@ body.project-tabbar-reordering .project-tabbar {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  color: rgba(220, 226, 240, 0.8);
+  color: rgb(var(--tds-text-rgb) / 80%);
   font-size: 12px;
 }
 
@@ -1914,38 +1914,38 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-step__icon--completed {
-  color: #a8e1b6;
+  color: color-mix(in srgb, var(--tds-success) 60%, var(--tds-strong));
 }
 
 .terminal-tab-macro-step__icon--running {
-  color: #9ed2ff;
+  color: color-mix(in srgb, var(--tds-info) 60%, var(--tds-strong));
   animation: terminal-tab-spinner 900ms linear infinite;
 }
 
 .terminal-tab-macro-step__icon--failed,
 .terminal-tab-macro-step__icon--canceled {
-  color: #ffb8b8;
+  color: color-mix(in srgb, var(--tds-error-text) 70%, var(--tds-strong));
 }
 
 .terminal-tab-macro-step__icon--pending {
-  color: rgba(220, 226, 240, 0.38);
+  color: rgb(var(--tds-text-rgb) / 38%);
 }
 
 .terminal-tab-macro-step__title--completed {
-  color: #dce2f0;
+  color: var(--tds-text);
 }
 
 .terminal-tab-macro-step__title--running {
-  color: #bfe7ff;
+  color: color-mix(in srgb, var(--tds-info) 40%, var(--tds-strong));
 }
 
 .terminal-tab-macro-step__title--failed,
 .terminal-tab-macro-step__title--canceled {
-  color: #ffb8b8;
+  color: color-mix(in srgb, var(--tds-error-text) 70%, var(--tds-strong));
 }
 
 .terminal-tab-macro-step__title--pending {
-  color: rgba(220, 226, 240, 0.74);
+  color: rgb(var(--tds-text-rgb) / 74%);
 }
 
 .terminal-tab-macro-popover__details {
@@ -1956,7 +1956,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-popover__title {
-  color: #dce2f0;
+  color: var(--tds-text);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -1965,7 +1965,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-macro-popover__meta {
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 11px;
 }
 
@@ -1973,16 +1973,16 @@ body.project-tabbar-reordering .project-tabbar {
   flex-shrink: 0;
   padding: 6px 8px;
   border-radius: 8px;
-  color: #ffb8b8;
-  background: rgba(255, 120, 120, 0.08);
+  color: color-mix(in srgb, var(--tds-error-text) 70%, var(--tds-strong));
+  background: color-mix(in srgb, var(--tds-failed) 8%, transparent);
   font-size: 11px;
   font-weight: 700;
   transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
 .terminal-tab-macro-popover__cancel:hover:not(:disabled) {
-  background: rgba(255, 120, 120, 0.16);
-  color: #ffd0d0;
+  background: color-mix(in srgb, var(--tds-failed) 16%, transparent);
+  color: color-mix(in srgb, var(--tds-error-text) 50%, var(--tds-strong));
 }
 
 .terminal-tab-macro-popover__cancel:disabled {
@@ -1996,7 +1996,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-close:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: rgb(var(--tds-ink) / 10%);
   opacity: 1 !important;
 }
 
@@ -2015,7 +2015,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminay-add-tab-button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--tds-ink) / 10%);
   color: var(--tab-text-selected);
 }
 .terminay-add-profile-tab-button { width: 22px; }
@@ -2073,7 +2073,7 @@ body.project-tabbar-reordering .project-tabbar {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--tds-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2085,15 +2085,15 @@ body.project-tabbar-reordering .project-tabbar {
   width: 420px;
   min-width: 0;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: #161b22;
-  color: #d6e3f0;
+  border: 1px solid rgb(var(--tds-ink) / 10%);
+  background: var(--tds-page);
+  color: var(--tds-text);
   display: flex;
   flex-direction: column;
   overflow: hidden;
   box-shadow:
-    0 0 0 1px rgba(0, 0, 0, 0.2),
-    0 12px 32px rgba(0, 0, 0, 0.5);
+    0 0 0 1px color-mix(in srgb, var(--tds-shadow) 38%, transparent),
+    0 12px 32px color-mix(in srgb, var(--tds-shadow) 94%, transparent);
 }
 
 .project-edit-modal--wide {
@@ -2106,8 +2106,8 @@ body.project-tabbar-reordering .project-tabbar {
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  background: rgba(255, 255, 255, 0.02);
+  border-bottom: 1px solid rgb(var(--tds-ink) / 6%);
+  background: rgb(var(--tds-ink) / 2%);
   cursor: move;
   user-select: none;
 }
@@ -2116,7 +2116,7 @@ body.project-tabbar-reordering .project-tabbar {
   margin: 0;
   font-size: 13px;
   font-weight: 600;
-  color: #f0f6fc;
+  color: var(--tds-strong);
 }
 
 .project-edit-modal-close {
@@ -2127,7 +2127,7 @@ body.project-tabbar-reordering .project-tabbar {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: rgba(214, 227, 240, 0.45);
+  color: rgb(var(--tds-text-rgb) / 45%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2138,8 +2138,8 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-edit-modal-close:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: rgb(var(--tds-ink) / 8%);
+  color: var(--tds-strong);
 }
 
 .project-edit-modal > :not(.project-edit-modal-titlebar) {
@@ -2157,15 +2157,15 @@ body.project-tabbar-reordering .project-tabbar {
   gap: 8px;
   font-size: 12px;
   font-weight: 500;
-  color: rgba(214, 227, 240, 0.6);
+  color: rgb(var(--tds-text-rgb) / 60%);
 }
 
 .project-edit-modal input[type='text'] {
   appearance: none;
   border: 1px solid var(--tab-border);
   border-radius: 6px;
-  background: #090b0e;
-  color: #fff;
+  background: var(--tds-backdrop);
+  color: var(--tds-strong);
   padding: 10px 12px;
   font-family: inherit;
   font-size: 14px;
@@ -2178,8 +2178,8 @@ body.project-tabbar-reordering .project-tabbar {
   appearance: none;
   border: 1px solid var(--tab-border);
   border-radius: 6px;
-  background: #090b0e;
-  color: #fff;
+  background: var(--tds-backdrop);
+  color: var(--tds-strong);
   padding: 10px 12px;
   font-family: inherit;
   font-size: 14px;
@@ -2187,13 +2187,13 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .project-edit-modal input[type='text']:focus {
-  border-color: #4db5ff;
+  border-color: var(--tds-focus);
 }
 
 .project-edit-modal input[type='number']:focus,
 .project-edit-modal textarea:focus,
 .project-edit-modal select:focus {
-  border-color: #4db5ff;
+  border-color: var(--tds-focus);
 }
 
 .project-edit-textarea {
@@ -2267,11 +2267,11 @@ body.project-tabbar-reordering .project-tabbar {
   gap: 10px;
   height: 38px;
   border-radius: 6px;
-  background: #090b0e;
+  background: var(--tds-backdrop);
   padding: 0 12px;
   font-size: 13px;
   font-weight: 500;
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgb(var(--tds-ink) / 5%);
   border-top: 2px solid var(--project-color, transparent);
 }
 
@@ -2298,7 +2298,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .remote-pin-modal__error {
   margin: 0;
-  color: #ff7b72;
+  color: var(--tds-error-text);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -2325,7 +2325,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .macro-file-field--over input[type='text'] {
   border-style: dashed;
-  border-color: var(--accent-color, #0a84ff);
+  border-color: var(--accent-color, var(--tds-accent));
 }
 
 .macro-file-field-notice {
@@ -2342,10 +2342,10 @@ body.project-tabbar-reordering .project-tabbar {
   z-index: 5;
   max-height: 220px;
   overflow-y: auto;
-  border: 1px solid rgba(77, 181, 255, 0.35);
+  border: 1px solid color-mix(in srgb, var(--tds-info) 35%, transparent);
   border-radius: 6px;
-  background: #10151c;
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+  background: var(--tds-overlay);
+  box-shadow: 0 16px 36px color-mix(in srgb, var(--tds-shadow) 84%, transparent);
   padding: 4px;
 }
 
@@ -2354,7 +2354,7 @@ body.project-tabbar-reordering .project-tabbar {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: rgba(214, 227, 240, 0.84);
+  color: rgb(var(--tds-text-rgb) / 84%);
   cursor: pointer;
   display: block;
   font-family: inherit;
@@ -2368,12 +2368,12 @@ body.project-tabbar-reordering .project-tabbar {
 
 .macro-file-field-option--active,
 .macro-file-field-option:hover {
-  background: rgba(77, 181, 255, 0.15);
-  color: #fff;
+  background: color-mix(in srgb, var(--tds-info) 15%, transparent);
+  color: var(--tds-strong);
 }
 
 .macro-file-field-empty {
-  color: rgba(214, 227, 240, 0.58);
+  color: rgb(var(--tds-text-rgb) / 58%);
   font-size: 13px;
   padding: 8px;
 }
@@ -2382,7 +2382,7 @@ body.project-tabbar-reordering .project-tabbar {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--tds-scrim);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -2392,13 +2392,13 @@ body.project-tabbar-reordering .project-tabbar {
 .macro-launcher {
   width: 640px;
   min-width: 0;
-  background: #12161c;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--tds-page);
+  border: 1px solid rgb(var(--tds-ink) / 10%);
   border-radius: 14px;
   box-shadow: 
-    0 0 0 1px rgba(0, 0, 0, 0.2),
-    0 20px 60px rgba(0, 0, 0, 0.5),
-    0 10px 30px rgba(0, 0, 0, 0.3);
+    0 0 0 1px color-mix(in srgb, var(--tds-shadow) 38%, transparent),
+    0 20px 60px color-mix(in srgb, var(--tds-shadow) 94%, transparent),
+    0 10px 30px color-mix(in srgb, var(--tds-shadow) 56%, transparent);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -2409,11 +2409,11 @@ body.project-tabbar-reordering .project-tabbar {
   align-items: center;
   gap: 12px;
   padding: 16px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgb(var(--tds-ink) / 8%);
 }
 
 .macro-launcher-search-icon {
-  color: rgba(255, 255, 255, 0.35);
+  color: rgb(var(--tds-ink) / 35%);
   display: flex;
   align-items: center;
 }
@@ -2421,22 +2421,22 @@ body.project-tabbar-reordering .project-tabbar {
 .macro-launcher-input {
   all: unset;
   flex: 1;
-  color: #fff;
+  color: var(--tds-strong);
   font-size: 18px;
   font-weight: 400;
   height: 28px;
 }
 
 .macro-launcher-input::placeholder {
-  color: rgba(255, 255, 255, 0.25);
+  color: rgb(var(--tds-ink) / 25%);
 }
 
 .macro-launcher-shortcut {
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgb(var(--tds-ink) / 8%);
+  border: 1px solid rgb(var(--tds-ink) / 10%);
   border-radius: 6px;
   padding: 4px 8px;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--tds-ink) / 40%);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -2461,8 +2461,8 @@ button.macro-launcher-close::after {
 
 button.macro-launcher-close:hover,
 button.macro-launcher-close:focus-visible {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.8);
+  background: rgb(var(--tds-ink) / 14%);
+  color: rgb(var(--tds-ink) / 80%);
 }
 
 .macro-launcher-list {
@@ -2477,7 +2477,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-list::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgb(var(--tds-ink) / 10%);
   border-radius: 10px;
 }
 
@@ -2490,12 +2490,12 @@ button.macro-launcher-close:focus-visible {
 .macro-launcher-group + .macro-launcher-group {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgb(var(--tds-ink) / 6%);
 }
 
 .macro-launcher-group-label {
   padding: 0 8px;
-  color: rgba(255, 255, 255, 0.34);
+  color: rgb(var(--tds-ink) / 34%);
   font-size: 10px;
   font-weight: 800;
   line-height: 1.2;
@@ -2524,7 +2524,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-item--active {
-  background: rgba(255, 255, 255, 0.08);
+  background: rgb(var(--tds-ink) / 8%);
 }
 
 .macro-launcher-item-icon {
@@ -2533,16 +2533,16 @@ button.macro-launcher-close:focus-visible {
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgb(var(--tds-ink) / 8%);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(127, 207, 255, 0.78);
+  background: rgb(var(--tds-ink) / 5%);
+  color: color-mix(in srgb, var(--tds-info) 78%, transparent);
 }
 
 .macro-launcher-item--active .macro-launcher-item-icon {
-  border-color: rgba(127, 207, 255, 0.28);
-  background: rgba(127, 207, 255, 0.12);
-  color: rgba(181, 229, 255, 0.95);
+  border-color: color-mix(in srgb, var(--tds-info) 28%, transparent);
+  background: color-mix(in srgb, var(--tds-info) 12%, transparent);
+  color: color-mix(in srgb, var(--tds-info) 50%, var(--tds-strong));
 }
 
 .macro-launcher-item-content {
@@ -2554,7 +2554,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-item-title {
-  color: rgba(255, 255, 255, 0.9);
+  color: rgb(var(--tds-ink) / 90%);
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -2563,20 +2563,18 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-item--active .macro-launcher-item-title {
-  color: #fff;
+  color: var(--tds-strong);
 }
 
 /* The matched words of a bot message found in the Command Bar. */
 .macro-launcher .macro-launcher-match {
   background: transparent;
-  /* The launcher is dark in either theme; the mark carries tds-dark so its
-     link colour is the dark one. */
   color: var(--tds-link);
   font-weight: 600;
 }
 
 .macro-launcher-item-description {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgb(var(--tds-ink) / 45%);
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
@@ -2584,11 +2582,11 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-item--active .macro-launcher-item-description {
-  color: rgba(255, 255, 255, 0.6);
+  color: rgb(var(--tds-ink) / 60%);
 }
 
 .macro-launcher-item-hint {
-  color: rgba(255, 255, 255, 0.3);
+  color: rgb(var(--tds-ink) / 30%);
   font-size: 14px;
 }
 
@@ -2603,10 +2601,10 @@ button.macro-launcher-close:focus-visible {
 .macro-launcher-command-shortcut {
   min-width: 28px;
   padding: 3px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--tds-ink) / 10%);
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.46);
+  background: rgb(var(--tds-ink) / 6%);
+  color: rgb(var(--tds-ink) / 46%);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
@@ -2616,7 +2614,7 @@ button.macro-launcher-close:focus-visible {
 .macro-launcher-empty {
   padding: 40px 20px;
   text-align: center;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--tds-ink) / 40%);
   font-size: 14px;
 }
 
@@ -2625,20 +2623,20 @@ button.macro-launcher-close:focus-visible {
   align-items: center;
   gap: 16px;
   padding: 10px 20px;
-  background: rgba(0, 0, 0, 0.2);
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--tds-shadow) 38%, transparent);
+  border-top: 1px solid rgb(var(--tds-ink) / 5%);
 }
 
 .macro-launcher-footer-hint {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgb(var(--tds-ink) / 35%);
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
 .macro-launcher-key {
-  color: rgba(255, 255, 255, 0.6);
+  color: rgb(var(--tds-ink) / 60%);
   font-weight: 700;
 }
 
@@ -2656,12 +2654,12 @@ button.macro-launcher-close:focus-visible {
 .terminal-switcher-panel {
   width: 560px;
   min-width: 0;
-  border: 1px solid rgba(94, 131, 167, 0.42);
+  border: 1px solid var(--tds-overlay-line);
   border-radius: 18px;
   background:
-    linear-gradient(180deg, rgba(20, 27, 37, 0.94), rgba(9, 12, 18, 0.98)),
-    #0b1016;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+    linear-gradient(180deg, color-mix(in srgb, var(--tds-row) 60%, var(--tds-backdrop)), var(--tds-backdrop)),
+    var(--tds-backdrop);
+  box-shadow: 0 30px 80px color-mix(in srgb, var(--tds-shadow) 84%, transparent);
   backdrop-filter: blur(18px);
   pointer-events: auto;
   overflow: hidden;
@@ -2673,19 +2671,19 @@ button.macro-launcher-close:focus-visible {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 18px 12px;
-  border-bottom: 1px solid rgba(94, 131, 167, 0.18);
+  border-bottom: 1px solid var(--tds-overlay-line);
 }
 
 .terminal-switcher-kicker {
   margin: 0;
-  color: rgba(151, 182, 214, 0.72);
+  color: var(--tds-second);
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.12em;
 }
 
 .terminal-switcher-hint {
-  color: rgba(201, 216, 232, 0.68);
+  color: var(--tds-second);
   font-size: 12px;
 }
 
@@ -2701,10 +2699,10 @@ button.macro-launcher-close:focus-visible {
   min-width: 120px;
   width: 140px;
   padding: 12px;
-  border: 1px solid rgba(94, 131, 167, 0.16);
+  border: 1px solid var(--tds-line);
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.035);
-  color: #d9e6f5;
+  background: rgb(var(--tds-ink) / 3.5%);
+  color: var(--tds-text);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2719,17 +2717,17 @@ button.macro-launcher-close:focus-visible {
 .terminal-switcher-item--active,
 .terminal-switcher-item:hover {
   transform: translateY(-2px);
-  border-color: rgba(77, 181, 255, 0.45);
-  background: rgba(77, 181, 255, 0.12);
+  border-color: color-mix(in srgb, var(--tds-info) 45%, transparent);
+  background: color-mix(in srgb, var(--tds-info) 12%, transparent);
 }
 
 .terminal-switcher-item-preview {
   min-height: 72px;
   border-radius: 10px;
-  border-top: 3px solid var(--tab-color, #4db5ff);
+  border-top: 3px solid var(--tab-color, var(--tds-info));
   background:
-    linear-gradient(180deg, rgba(26, 35, 49, 0.9), rgba(10, 15, 21, 0.95)),
-    #0c1219;
+    linear-gradient(180deg, color-mix(in srgb, var(--tds-row) 70%, var(--tds-terminal)), var(--tds-terminal)),
+    var(--tds-terminal);
   padding: 12px 10px;
   display: flex;
   align-items: flex-start;
@@ -2740,7 +2738,7 @@ button.macro-launcher-close:focus-visible {
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.6);
+  background: rgb(var(--tds-ink) / 60%);
   margin-top: 4px;
   flex-shrink: 0;
 }
@@ -2773,13 +2771,13 @@ button.macro-launcher-close:focus-visible {
 }
 
 .project-edit-actions button[type='submit'] {
-  background: #316dca;
-  border-color: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: var(--tds-primary);
+  border-color: rgb(var(--tds-ink) / 10%);
+  color: var(--tds-on-primary);
 }
 
 .project-edit-actions button[type='submit']:hover {
-  background: #4c8eda;
+  background: color-mix(in srgb, var(--tds-primary) 85%, var(--tds-on-primary));
 }
 
 /* Terminal & Workspace */
@@ -2795,16 +2793,16 @@ button.macro-launcher-close:focus-visible {
    the right, tinted with the active project's colour. */
 .workspace-status-bar {
   --status-bar-height: 26px;
-  --status-bar-segment: color-mix(in srgb, var(--project-color, #4db5ff) 62%, var(--tab-bg-active));
+  --status-bar-segment: color-mix(in srgb, var(--project-color, var(--tds-info)) 62%, var(--tab-bg-active));
   flex: 0 0 var(--status-bar-height);
   height: var(--status-bar-height);
   display: flex;
   align-items: stretch;
   min-width: 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--project-chrome) 72%, #000);
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--project-chrome) 72%, var(--tds-backdrop));
+  border-top: 1px solid rgb(var(--tds-ink) / 6%);
+  color: rgb(var(--tds-ink) / 92%);
   font-family: 'Open Sans', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   font-size: 11.5px;
   line-height: 1;
@@ -2834,7 +2832,7 @@ button.macro-launcher-close:focus-visible {
   margin-right: 8px;
   background: var(--status-bar-segment);
   font-weight: 600;
-  color: #fff;
+  color: var(--tds-strong);
 }
 
 .workspace-status-bar__tab::after {
@@ -2859,7 +2857,7 @@ button.macro-launcher-close:focus-visible {
   flex: none;
   width: 20px;
   height: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.4);
+  border: 1px solid rgb(var(--tds-ink) / 40%);
   border-radius: 3px;
   box-sizing: border-box;
 }
@@ -2869,12 +2867,12 @@ button.macro-launcher-close:focus-visible {
   box-sizing: border-box;
   border: 1px solid transparent;
   background-clip: padding-box;
-  background-color: rgba(0, 0, 0, 0.28);
+  background-color: color-mix(in srgb, var(--tds-shadow) 53%, transparent);
   transition: background-color 160ms ease;
 }
 
 .workspace-status-bar__layout i.is-focused {
-  background-color: #fff;
+  background-color: var(--tds-strong);
 }
 
 /* The path gives up width before the title and the branch do. */
@@ -2927,7 +2925,7 @@ button.macro-launcher-close:focus-visible {
 
 .workspace-status-bar__crumb.is-last {
   opacity: 1;
-  color: #fff;
+  color: var(--tds-strong);
   font-weight: 600;
 }
 
@@ -2957,7 +2955,7 @@ button.macro-launcher-close:focus-visible {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.25);
+  background: color-mix(in srgb, var(--tds-shadow) 47%, transparent);
   font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, monospace;
   font-size: 11px;
   white-space: nowrap;
@@ -3003,15 +3001,15 @@ button.macro-launcher-close:focus-visible {
 }
 
 .workspace-status-bar__file-unsaved {
-  color: #f3cf5f;
+  color: var(--tds-warning);
 }
 
 .workspace-status-bar__git-count--dirty {
-  color: #f3cf5f;
+  color: var(--tds-warning);
 }
 
 .workspace-status-bar__git-count--ahead {
-  color: #a8ccff;
+  color: var(--tds-link);
 }
 
 .workspace-status-bar__host {
@@ -3044,10 +3042,10 @@ button.macro-launcher-close:focus-visible {
   opacity: 0.9;
 }
 
-.workspace-status-bar__host-item--cpu .workspace-status-bar__host-graph { color: #7fd1ff; }
-.workspace-status-bar__host-item--memory .workspace-status-bar__host-graph { color: #c3a6ff; }
-.workspace-status-bar__host-item--network .workspace-status-bar__host-graph { color: #7ee2a8; }
-.workspace-status-bar__host-item--disk .workspace-status-bar__host-graph { color: #f3cf5f; }
+.workspace-status-bar__host-item--cpu .workspace-status-bar__host-graph { color: var(--tds-info); }
+.workspace-status-bar__host-item--memory .workspace-status-bar__host-graph { color: color-mix(in srgb, var(--tds-accent) 60%, var(--tds-failed)); }
+.workspace-status-bar__host-item--network .workspace-status-bar__host-graph { color: var(--tds-success); }
+.workspace-status-bar__host-item--disk .workspace-status-bar__host-graph { color: var(--tds-warning); }
 
 .workspace-status-bar__host-figure {
   min-width: 4.5ch;
@@ -3156,11 +3154,11 @@ button.macro-launcher-close:focus-visible {
 }
 
 .workspace-status-bar__remote:hover {
-  background: rgba(0, 0, 0, 0.2);
+  background: color-mix(in srgb, var(--tds-shadow) 38%, transparent);
 }
 
 .workspace-status-bar__remote:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.6);
+  outline: 2px solid rgb(var(--tds-ink) / 60%);
   outline-offset: -2px;
 }
 
@@ -3172,7 +3170,7 @@ button.macro-launcher-close:focus-visible {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  color: #9fcbff;
+  color: var(--tds-link);
 }
 
 .workspace-status-bar__dot {
@@ -3181,7 +3179,7 @@ button.macro-launcher-close:focus-visible {
   height: 8px;
   border-radius: 50%;
   flex: none;
-  background: rgba(255, 255, 255, 0.45);
+  background: rgb(var(--tds-ink) / 45%);
 }
 
 /* Not exposed is the Local server's normal state: an outlined dot in the
@@ -3193,8 +3191,8 @@ button.macro-launcher-close:focus-visible {
 }
 
 .workspace-status-bar__remote--connected .workspace-status-bar__dot {
-  background: #4a9dff;
-  box-shadow: 0 0 0 3px rgba(74, 157, 255, 0.22);
+  background: var(--tds-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--tds-accent) 22%, transparent);
 }
 
 .workspace-status-bar__remote--connected .workspace-status-bar__dot::after {
@@ -3202,7 +3200,7 @@ button.macro-launcher-close:focus-visible {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 1.5px solid #4a9dff;
+  border: 1.5px solid var(--tds-accent);
   animation: workspace-status-bar-ring 2.2s ease-out infinite;
 }
 
@@ -3252,13 +3250,13 @@ button.macro-launcher-close:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(220, 226, 240, 0.68);
+  color: rgb(var(--tds-text-rgb) / 68%);
   font-size: 13px;
   z-index: 2;
 }
 
 .workspace-empty-state--error {
-  color: #ff9a9a;
+  color: var(--tds-error-text);
 }
 
 .workspace-empty-state--actionable {
@@ -3417,7 +3415,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .file-explorer-tree-item--directory .file-explorer-tree-icon {
-  color: #57b7ff;
+  color: var(--tds-info);
 }
 
 .file-explorer-tree-item--directory .file-explorer-tree-name {
@@ -3426,22 +3424,22 @@ button.macro-launcher-close:focus-visible {
 
 .file-explorer-tree-item--git-new .file-explorer-tree-name,
 .file-explorer-tree-item--git-new.file-explorer-tree-item--directory .file-explorer-tree-name {
-  color: #73c991;
+  color: var(--tds-success);
 }
 
 .file-explorer-tree-item--git-new .file-explorer-tree-icon,
 .file-explorer-tree-item--git-new .file-explorer-tree-chevron {
-  color: #73c991;
+  color: var(--tds-success);
 }
 
 .file-explorer-tree-item--git-modified .file-explorer-tree-name,
 .file-explorer-tree-item--git-modified.file-explorer-tree-item--directory .file-explorer-tree-name {
-  color: #e2c08d;
+  color: var(--tds-warning);
 }
 
 .file-explorer-tree-item--git-modified .file-explorer-tree-icon,
 .file-explorer-tree-item--git-modified .file-explorer-tree-chevron {
-  color: #e2c08d;
+  color: var(--tds-warning);
 }
 
 .file-explorer-tree-feedback {
@@ -3460,11 +3458,11 @@ button.macro-launcher-close:focus-visible {
   z-index: 9999;
   pointer-events: none;
   padding: 6px 10px;
-  border: 1px solid rgba(87, 183, 255, 0.35);
+  border: 1px solid color-mix(in srgb, var(--tds-info) 35%, transparent);
   border-radius: 8px;
-  background: rgba(17, 23, 30, 0.92);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  color: #eef5ff;
+  background: color-mix(in srgb, var(--tds-overlay) 92%, transparent);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--tds-shadow) 66%, transparent);
+  color: var(--tds-strong);
   font-size: 12px;
   font-weight: 600;
   display: grid;
@@ -3488,7 +3486,7 @@ button.macro-launcher-close:focus-visible {
   padding: 0 10px;
   border: 0;
   border-radius: var(--panel-tab-radius);
-  background: rgba(255, 255, 255, 0.14);
+  background: rgb(var(--tds-ink) / 14%);
   box-shadow: none;
   box-sizing: border-box;
   color: var(--tab-text-selected);
@@ -3540,7 +3538,7 @@ button.macro-launcher-close:focus-visible {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--terminal-panel-surface, #111316);
+  background: var(--terminal-panel-surface, var(--tds-terminal));
 }
 
 .terminal-panel-root {
@@ -4095,8 +4093,8 @@ button.macro-launcher-close:focus-visible {
     margin: 0;
     gap: 4px 6px;
     border: 0;
-    border-top: 1px solid #282e2f;
-    background: #15191a;
+    border-top: 1px solid var(--tds-chrome-line);
+    background: var(--tds-chrome);
     padding: 4px max(8px, env(safe-area-inset-right, 0px)) 4px max(8px, env(safe-area-inset-left, 0px));
   }
 
@@ -4108,10 +4106,10 @@ button.macro-launcher-close:focus-visible {
     min-width: 0;
     height: 28px;
     min-height: 0;
-    border: 1px solid #2b3233;
+    border: 1px solid var(--tds-line);
     border-radius: 6px;
-    background: #1d2223;
-    color: #c5c9c9;
+    background: var(--tds-row);
+    color: var(--tds-text);
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 13px;
     font-weight: 650;
@@ -4125,11 +4123,11 @@ button.macro-launcher-close:focus-visible {
    * outranks these single-class selectors. Restate each state under :hover so
    * a key looks the same after a tap as it does before one. */
   .terminal-mobile-keyboard-accessory__key:hover {
-    background: #1d2223;
+    background: var(--tds-row);
   }
 
   .terminal-mobile-keyboard-accessory__key--icon {
-    color: #aeb5b5;
+    color: var(--tds-second);
   }
 
   .terminal-mobile-keyboard-accessory__key--icon svg {
@@ -4139,19 +4137,19 @@ button.macro-launcher-close:focus-visible {
 
   .terminal-mobile-keyboard-accessory__key--active,
   .terminal-mobile-keyboard-accessory__key--active:hover {
-    border-color: #48a98f;
-    background: #1e4f45;
-    color: #e9fff8;
+    border-color: color-mix(in srgb, var(--tds-done) 70%, transparent);
+    background: color-mix(in srgb, var(--tds-done) 28%, var(--tds-row));
+    color: var(--tds-strong);
   }
 
   /* Locked for every key, like Caps Lock: lit solid with a lock glyph, so it
    * reads apart from the outlined one-shot state at a glance. */
   .terminal-mobile-keyboard-accessory__key--locked,
   .terminal-mobile-keyboard-accessory__key--locked:hover {
-    border-color: #8ae6c8;
-    background: #56c29f;
-    color: #03241b;
-    box-shadow: 0 0 8px rgb(113 217 187 / 45%);
+    border-color: var(--tds-done);
+    background: var(--tds-done);
+    color: var(--tds-row);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tds-done) 45%, transparent);
   }
 
   .terminal-mobile-keyboard-accessory__key--locked svg {
@@ -4160,12 +4158,12 @@ button.macro-launcher-close:focus-visible {
   }
 
   .terminal-mobile-keyboard-accessory__key:disabled {
-    color: #687071;
+    color: var(--tds-disabled);
     opacity: 0.56;
   }
 
   .terminal-mobile-keyboard-accessory__key:focus-visible {
-    outline: 2px solid #71d9bb;
+    outline: 2px solid var(--tds-focus);
     outline-offset: -2px;
   }
 }
@@ -4174,7 +4172,7 @@ button.macro-launcher-close:focus-visible {
   position: absolute;
   inset: 0;
   z-index: 2;
-  background: var(--terminal-panel-surface, #111316);
+  background: var(--terminal-panel-surface, var(--tds-terminal));
 }
 
 /* A terminal pane reserves its right edge for the workflow panel and its bottom
@@ -4246,7 +4244,7 @@ button.macro-launcher-close:focus-visible {
   z-index: 3;
   margin-top: -1px;
   padding: 2px 14px 3px;
-  background: color-mix(in srgb, var(--terminal-note-color) 42%, var(--terminal-panel-surface, #111316));
+  background: color-mix(in srgb, var(--terminal-note-color) 42%, var(--terminal-panel-surface, var(--tds-terminal)));
 }
 
 .terminal-note-editor {
@@ -4258,7 +4256,7 @@ button.macro-launcher-close:focus-visible {
   width: 100%;
   margin: 0;
   padding: 0;
-  color: #f4f7fb;
+  color: var(--tds-strong);
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -4276,14 +4274,14 @@ button.macro-launcher-close:focus-visible {
 }
 
 .terminal-note-editor::placeholder {
-  color: rgba(244, 247, 251, 0.52);
+  color: color-mix(in srgb, var(--tds-strong) 52%, transparent);
 }
 
 .terminal-panel .xterm .xterm-viewport,
 .terminal-panel .xterm .xterm-screen,
 .terminal-panel .xterm .xterm-helpers,
 .terminal-panel .xterm .composition-view {
-  background: var(--terminal-panel-surface, #111316);
+  background: var(--terminal-panel-surface, var(--tds-terminal));
 }
 
 .sidebar-feature-unavailable {
@@ -4376,7 +4374,7 @@ button.macro-launcher-close:focus-visible {
   width: 30px;
   height: 30px;
   border-radius: 6px;
-  color: rgba(214, 227, 240, 0.6);
+  color: rgb(var(--tds-text-rgb) / 60%);
   cursor: pointer;
   transition:
     background-color 120ms ease,
@@ -4393,8 +4391,8 @@ button.macro-launcher-close:focus-visible {
 
 .compact-chrome__icon:hover,
 .compact-chrome__icon[aria-expanded='true'] {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: rgb(var(--tds-ink) / 9%);
+  color: var(--tds-strong);
 }
 
 /* A chrome control that cannot answer says so rather than looking live and
@@ -4406,17 +4404,17 @@ button.macro-launcher-close:focus-visible {
 
 .compact-chrome__icon:disabled:hover {
   background: none;
-  color: rgba(214, 227, 240, 0.6);
+  color: rgb(var(--tds-text-rgb) / 60%);
 }
 
 .compact-chrome__icon--active {
   color: var(--tab-text-selected);
-  background: rgba(255, 255, 255, 0.07);
+  background: rgb(var(--tds-ink) / 7%);
 }
 
 .compact-chrome__icon:focus-visible,
 .compact-breadcrumb:focus-visible {
-  outline: 2px solid var(--accent, #4db5ff);
+  outline: 2px solid var(--accent, var(--tds-info));
   outline-offset: -2px;
 }
 
@@ -4454,7 +4452,7 @@ button.macro-launcher-close:focus-visible {
   gap: 4px;
   min-width: 0;
   font-size: 11px;
-  color: rgba(220, 226, 240, 0.72);
+  color: rgb(var(--tds-text-rgb) / 72%);
 }
 
 .compact-title__secondary .workflow-dial {
@@ -4471,13 +4469,13 @@ button.macro-launcher-close:focus-visible {
 }
 
 .compact-title__where {
-  color: rgba(220, 226, 240, 0.72);
+  color: rgb(var(--tds-text-rgb) / 72%);
 }
 
 .compact-breadcrumb:hover {
   background: color-mix(
     in srgb,
-    var(--project-color, #4db5ff) 55%,
+    var(--project-color, var(--tds-info)) 55%,
     var(--tab-bg-active)
   );
 }
@@ -4490,12 +4488,12 @@ button.macro-launcher-close:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: rgba(220, 226, 240, 0.72);
+  color: rgb(var(--tds-text-rgb) / 72%);
 }
 
 .compact-breadcrumb__separator {
   flex: 0 0 auto;
-  color: rgba(220, 226, 240, 0.32);
+  color: rgb(var(--tds-text-rgb) / 32%);
 }
 
 .compact-chrome__pixel-slot {
@@ -4508,7 +4506,7 @@ button.macro-launcher-close:focus-visible {
 .compact-breadcrumb__alert {
   flex: none;
   margin-left: 4px;
-  color: #ffb454;
+  color: var(--tds-warning);
 }
 
 /* The bell carries the same count pill as the wide header's. */
@@ -4537,7 +4535,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .compact-notifications__title {
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -4549,7 +4547,7 @@ button.macro-launcher-close:focus-visible {
   box-sizing: border-box;
   padding: 6px 10px;
   border-radius: 6px;
-  color: rgba(220, 226, 240, 0.86);
+  color: rgb(var(--tds-text-rgb) / 86%);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -4557,8 +4555,8 @@ button.macro-launcher-close:focus-visible {
 
 .compact-notifications__clear-all:hover,
 .compact-notifications__clear-all:focus-visible {
-  background: rgba(255, 255, 255, 0.09);
-  color: #fff;
+  background: rgb(var(--tds-ink) / 9%);
+  color: var(--tds-strong);
 }
 
 .compact-notifications__body {
@@ -4574,7 +4572,7 @@ button.macro-launcher-close:focus-visible {
 .compact-notifications__empty {
   margin: 0;
   padding: 18px 8px 22px;
-  color: rgba(220, 226, 240, 0.5);
+  color: rgb(var(--tds-text-rgb) / 50%);
   font-size: 14px;
   text-align: center;
 }
@@ -4588,7 +4586,7 @@ button.macro-launcher-close:focus-visible {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: rgba(5, 7, 10, 0.62);
+  background: var(--tds-scrim);
 }
 
 .compact-switcher {
@@ -4597,9 +4595,9 @@ button.macro-launcher-close:focus-visible {
   max-height: 82%;
   padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   border-radius: 18px 18px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-  background: #14171e;
-  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
+  border-top: 1px solid rgb(var(--tds-ink) / 12%);
+  background: var(--tds-page);
+  box-shadow: 0 -16px 40px color-mix(in srgb, var(--tds-shadow) 100%, transparent);
   font-family: 'Open Sans', 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -4611,7 +4609,7 @@ button.macro-launcher-close:focus-visible {
   height: 4px;
   margin-left: -19px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgb(var(--tds-ink) / 22%);
 }
 
 /* WebKit refuses a programmatic clipboard read without a live user activation,
@@ -4669,7 +4667,7 @@ button.macro-launcher-close:focus-visible {
 .server-upgrade-row__icon,
 .server-upgrade-dialog__title-icon {
 	flex: none;
-	color: #ffe7a6;
+	color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
 }
 
 .server-upgrade-row__icon--quiet {
@@ -4707,7 +4705,7 @@ button.macro-launcher-close:focus-visible {
 .server-upgrade-row__progress {
 	margin: 0;
 	padding: 2px 8px 6px;
-	color: #ffe7a6;
+	color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
 	font-size: 12px;
 }
 
@@ -4721,7 +4719,7 @@ button.macro-launcher-close:focus-visible {
 	padding: 6px 6px 6px 10px;
 	border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
 	border-radius: 6px;
-	background: rgba(0, 0, 0, 0.28);
+	background: color-mix(in srgb, var(--tds-shadow) 53%, transparent);
 }
 
 .server-upgrade-row__command code {
@@ -4792,7 +4790,7 @@ button.macro-launcher-close:focus-visible {
 }
 
 .server-upgrade-dialog__consequence {
-	color: rgba(214, 227, 240, 0.68);
+	color: rgb(var(--tds-text-rgb) / 68%);
 }
 
 .server-upgrade-dialog__modes {
@@ -4806,9 +4804,9 @@ button.macro-launcher-close:focus-visible {
 	gap: 10px;
 	min-height: 44px;
 	padding: 8px 10px;
-	border: 1px solid rgba(255, 255, 255, 0.08);
+	border: 1px solid rgb(var(--tds-ink) / 8%);
 	border-radius: 8px;
-	color: #d6e3f0;
+	color: var(--tds-text);
 	font-size: 13px;
 	cursor: pointer;
 }
@@ -4824,7 +4822,7 @@ button.macro-launcher-close:focus-visible {
 
 .server-upgrade-dialog__mode-note {
 	margin-top: 2px;
-	color: #ffe7a6;
+	color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
 	font-size: 12px;
 	font-weight: 400;
 }
@@ -4832,31 +4830,31 @@ button.macro-launcher-close:focus-visible {
 .server-upgrade-dialog__warning {
 	margin: 0;
 	padding: 8px 10px;
-	border: 1px solid rgba(255, 214, 102, 0.35);
+	border: 1px solid color-mix(in srgb, var(--tds-warning) 35%, transparent);
 	border-radius: 6px;
-	color: #ffe7a6;
+	color: color-mix(in srgb, var(--tds-warning) 50%, var(--tds-strong));
 	font-size: 12px;
 	line-height: 1.4;
 }
 
 .server-upgrade-dialog__error {
 	padding: 8px 10px;
-	border: 1px solid rgba(255, 106, 106, 0.35);
+	border: 1px solid color-mix(in srgb, var(--tds-failed) 35%, transparent);
 	border-radius: 6px;
-	color: #ffb3b3;
+	color: color-mix(in srgb, var(--tds-error-text) 70%, var(--tds-strong));
 	font-size: 12px;
 	line-height: 1.4;
 }
 
 .server-upgrade-dialog .project-edit-actions .server-upgrade-dialog__primary {
-	border-color: #3b82f6;
-	background: #3b82f6;
-	color: #fff;
+	border-color: color-mix(in srgb, var(--tds-primary) 85%, var(--tds-on-primary));
+	background: color-mix(in srgb, var(--tds-primary) 85%, var(--tds-on-primary));
+	color: var(--tds-on-primary);
 }
 
 .server-upgrade-dialog
 	.project-edit-actions
 	.server-upgrade-dialog__primary:hover:not(:disabled) {
-	border-color: #2563eb;
-	background: #2563eb;
+	border-color: var(--tds-primary);
+	background: var(--tds-primary);
 }

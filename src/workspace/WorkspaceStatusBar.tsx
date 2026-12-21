@@ -1,4 +1,4 @@
-import { Dark, formatSize, IconButton, isImeComposing, Popup } from '@terminay/design-system';
+import { formatSize, IconButton, isImeComposing, Popup } from '@terminay/design-system';
 import type { DockviewApi, IDockviewPanel } from 'dockview-react';
 import { Folder, GitBranch, Monitor, Smartphone, Tablet } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useEffect, useRef, useState } from 'react';
@@ -111,7 +111,7 @@ function StatusBarPopup({
 	const body = useRef<HTMLDivElement>(null);
 	const [join, setJoin] = useState<string | null>(null);
 	return (
-		<Dark>
+		<>
 			<IconButton
 				aria-expanded={open}
 				aria-haspopup="dialog"
@@ -141,7 +141,7 @@ function StatusBarPopup({
 					{children}
 				</div>
 			</Popup>
-		</Dark>
+		</>
 	);
 }
 

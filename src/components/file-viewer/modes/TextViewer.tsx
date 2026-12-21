@@ -13,7 +13,8 @@ import {
 	type LanguageAttachment,
 } from '../languageProviders';
 import { monacoLanguageId } from '../monacoRuntime';
-import { configureFileViewerMonaco, FILE_VIEWER_THEME } from '../monacoSetup';
+import { useResolvedAppearance } from '../../../shared/appearance';
+import { configureFileViewerMonaco, fileViewerMonacoTheme } from '../monacoSetup';
 
 /** Everything Text mode needs to consume the server's language intelligence
  * for this file. Absent when the connection advertises no language capability
@@ -340,6 +341,13 @@ export function TextViewer({
 		editor: Parameters<OnMount>[0];
 		monaco: Parameters<OnMount>[1];
 	}> | null>(null);
+	// Monaco themes are global, so an appearance change recolours every editor.
+	const monacoTheme = fileViewerMonacoTheme(useResolvedAppearance());
+	const monacoThemeRef = useRef(monacoTheme);
+	monacoThemeRef.current = monacoTheme;
+	useEffect(() => {
+		mountedEditorRef.current?.monaco.editor.setTheme(monacoTheme);
+	}, [monacoTheme]);
 	// Language features are the server's, and the connection that serves them is
 	// replaced on every reconnect. Attaching only in `onMount` would leave an
 	// open panel holding a disposed gateway for as long as it stays open, so the
@@ -454,7 +462,7 @@ export function TextViewer({
 				height="100%"
 				language={monacoLanguage}
 				defaultValue={text}
-				theme={FILE_VIEWER_THEME}
+				theme={monacoTheme}
 				beforeMount={configureFileViewerMonaco}
 				onMount={(editor, monaco) => {
 					configureFileViewerMonaco(monaco);
@@ -462,7 +470,7 @@ export function TextViewer({
 					if (model && monacoLanguage) {
 						monaco.editor.setModelLanguage(model, monacoLanguage);
 					}
-					monaco.editor.setTheme(FILE_VIEWER_THEME);
+					monaco.editor.setTheme(monacoThemeRef.current);
 					onCurrentTextGetterChange?.(() => editor.getValue());
 					mountedEditorRef.current = Object.freeze({ editor, monaco });
 					// The file's text can load while Monaco itself is still loading.

@@ -1,4 +1,4 @@
-import { Button, Dark, DialogActions, Field, isImeComposing } from '@terminay/design-system';
+import { Button, DialogActions, Field, isImeComposing } from '@terminay/design-system';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -60,8 +60,7 @@ export function BotBookmarkDialog({
 	// Portalled out of the workspace but into the design root, so it keeps
 	// its sizes, and takes the workspace's dark colours with it.
 	return createPortal(
-		<Dark>
-			<div className="bots-ui bots-chat-overlays">
+		<div className="bots-ui bots-chat-overlays">
 				<div className="bots-modal bots-chat-modal">
 					<div
 						className="bots-dialog bots-bookmark-dialog"
@@ -98,8 +97,7 @@ export function BotBookmarkDialog({
 						</form>
 					</div>
 				</div>
-			</div>
-		</Dark>,
+			</div>,
 		document.querySelector('.tds-root') ?? document.body,
 	);
 }

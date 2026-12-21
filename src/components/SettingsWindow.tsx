@@ -1,3 +1,4 @@
+import { useResolvedAppearance } from '../shared/appearance';
 import { DictationCredentialControl, TranscriptionEndpointControl } from './settings/DictationCredentialControl';
 import { StatusBarItemsSetting } from './settings/StatusBarItemsSetting';
 import type {
@@ -117,6 +118,7 @@ import {
 	defaultTerminalSettings,
 	getTabThemeHueBrightness,
 	getTerminalThemeColorFallback,
+	themeForAppearance,
 	isTabThemeHueValue,
 	TAB_THEME_HUE_COLOR_VALUE,
 	terminalSettingsCategories,
@@ -588,6 +590,7 @@ export function SettingsWindow({
 	/** The item to select in the initial collection category. */
 	initialItemId?: string;
 }>) {
+	const appearance = useResolvedAppearance();
 	const confirm = useConfirm();
 	const serverAiClient = useMemo(
 		() =>
@@ -2298,8 +2301,11 @@ export function SettingsWindow({
 					getDefaultValueAtPath(field.key) || '#000000',
 				);
 				const fallbackValue =
-					defaultValue === TAB_THEME_HUE_COLOR_VALUE
-						? getTerminalThemeColorFallback(field.key.replace(/^theme\./, ''))
+					isTabThemeHueValue(defaultValue)
+						? getTerminalThemeColorFallback(
+								field.key.replace(/^(?:light)?theme\./iu, ''),
+								field.key.startsWith('lightTheme.') ? 'lightTheme' : 'theme',
+							)
 						: defaultValue;
 				const colorValue = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(
 					stringValue,
@@ -2428,7 +2434,7 @@ export function SettingsWindow({
 					Hide
 				</Button>
 			</header>
-			<TerminalPreview settings={draft} />
+			<TerminalPreview settings={themeForAppearance(draft, appearance)} />
 		</div>
 	) : (
 		<div className="settings-preview-dock settings-preview-dock--closed">

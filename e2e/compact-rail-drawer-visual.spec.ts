@@ -7,6 +7,7 @@ import type {
 	TestInfo,
 } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { setDeviceAppearance } from './support/settings';
 import { folderRow, git, initRepository } from './support/folders';
 import { createStartedProject } from './support/project-start';
 import { setProjectRoot } from './support/ui';
@@ -93,6 +94,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		mainWindow,
 	}, testInfo) => {
 		await mainWindow.emulateMedia({ colorScheme: scheme });
+		await setDeviceAppearance(mainWindow, scheme);
 		const workspace = await createWorkspace({
 			name: `drawer-visual-${scheme}`,
 		});

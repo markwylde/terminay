@@ -20,7 +20,7 @@ import path from 'node:path'
 import { createRampSchedule, type RampSchedule } from '../../packages/server-core/src/activity/rampSchedule.ts'
 import { summarizeCastSync } from '../../packages/server-core/src/recordingService/castSummary.ts'
 import { isStateReadError, loadRebuildableStateSync, writeFileDurablySync } from '../../packages/server-core/src/durableFile.ts'
-import { defaultTerminalSettings, resolveTerminalTheme } from '../../src/terminalSettings'
+import { defaultTerminalSettings, resolveTerminalTheme, themeForAppearance } from '../../src/terminalSettings'
 import type { TerminalSettings, TerminalThemeSettings } from '../../src/types/settings'
 import type {
   TerminalRecordingChunk,
@@ -47,6 +47,8 @@ type RecordingServiceOptions = {
   getHomePath: () => string
   getLibraryIndexPath?: () => string
   getSettings: () => TerminalSettings
+  /** The appearance the device shows now, which picks the terminal palette. */
+  getAppearance?: () => 'dark' | 'light'
   onStateChanged?: (state: TerminalRecordingState) => void
   writeMetadataAtomically?: (filePath: string, value: unknown) => void
 }
@@ -364,7 +366,10 @@ export class TerminalRecordingService {
         shell,
         signal: null,
         startedAt,
-        theme: resolveTerminalTheme(terminalSettings, sessionMetadata.color ?? sessionMetadata.projectColor),
+        theme: resolveTerminalTheme(
+          themeForAppearance(terminalSettings, this.options.getAppearance?.() ?? 'dark'),
+          sessionMetadata.color ?? sessionMetadata.projectColor,
+        ),
         title,
       },
       metadataPath,

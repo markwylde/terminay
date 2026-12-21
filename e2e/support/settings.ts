@@ -175,3 +175,23 @@ export async function settingsSaveNow(page: Page): Promise<void> {
   await page.keyboard.press('ControlOrMeta+s')
   await expect(settingsSaveStatus(page)).toHaveText('Saved')
 }
+
+/** Set this device's appearance through the host, as Settings does. */
+export async function setDeviceAppearance(page: Page, appearance: 'dark' | 'light' | 'system'): Promise<void> {
+  await page.evaluate(async (value) => {
+    const host = window.terminayHost
+    if (!host) throw new Error('canonical Terminay host is unavailable')
+    const context = await host.getContext()
+    await host.requestAction({
+      bridgeVersion: context.hostBridgeVersion,
+      profileId: context.profileId,
+      schemaVersion: context.schemaVersion,
+      serverId: context.serverId,
+      sourceId: context.sourceId,
+      userGesture: true,
+      windowId: context.windowId,
+      action: { type: 'device.settings.update', settings: { appearance: value } },
+    })
+  }, appearance)
+  await expect(page.locator('html')).toHaveAttribute('data-tds-theme', /^(dark|light)$/)
+}

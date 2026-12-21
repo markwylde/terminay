@@ -1270,6 +1270,12 @@ test('a dark surface stays dark in a light system, with the menu and question it
 			document.querySelector('[data-entry="dark"] .tds-page') as Element,
 		);
 		const root = getComputedStyle(document.documentElement);
+		// The dark set as declared, to skip tokens both sets share.
+		let darkSet: CSSStyleDeclaration | undefined;
+		for (const sheet of Array.from(document.styleSheets))
+			for (const rule of Array.from(sheet.cssRules))
+				if (rule instanceof CSSStyleRule && rule.selectorText.includes('.tds-dark') && rule.style.getPropertyValue('--tds-page'))
+					darkSet ??= rule.style;
 		const same: string[] = [];
 		for (const sheet of Array.from(document.styleSheets))
 			for (const rule of Array.from(sheet.cssRules))
@@ -1277,10 +1283,13 @@ test('a dark surface stays dark in a light system, with the menu and question it
 					for (const inner of Array.from(rule.cssRules))
 						if (
 							inner instanceof CSSStyleRule &&
-							inner.selectorText === ':root'
+							inner.selectorText.startsWith(':root')
 						)
 							for (const name of Array.from(inner.style))
 								if (
+									name.startsWith('--tds-') &&
+									inner.style.getPropertyValue(name).trim() !==
+										darkSet?.getPropertyValue(name).trim() &&
 									dark.getPropertyValue(name) === root.getPropertyValue(name)
 								)
 									same.push(name);

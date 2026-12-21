@@ -8,7 +8,7 @@
 import type { TerminayForgeClient } from '@terminay/client-core';
 import type { IDockviewPanelHeaderProps, IDockviewPanelProps } from 'dockview-react';
 import { CircleDot, GitPullRequest } from 'lucide-react';
-import { Banner, Dark, Page, PageHeader, Placeholder } from '@terminay/design-system';
+import { Banner, Page, PageHeader, Placeholder } from '@terminay/design-system';
 import { type CSSProperties, createContext, type MouseEvent, type ReactNode, useContext, useEffect, useState } from 'react';
 import { DockTabChrome } from '../components/DockTabChrome';
 import {
@@ -72,11 +72,11 @@ export function ForgeItemView({
 	const noun = reference.kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	const named = `${noun} #${reference.number}`;
 	const alone = (inside: ReactNode) => (
-		<Dark>
+		<>
 			<Page label={named} header={<PageHeader title={named} />}>
 				{inside}
 			</Page>
-		</Dark>
+		</>
 	);
 	let content: ReactNode;
 	if (client === undefined)
@@ -122,11 +122,9 @@ export function ForgeItemPanel({ api, params }: IDockviewPanelProps<ForgeItemPan
 	if (target === undefined || context === null)
 		return (
 			<div className="forge-tab forge-item-tab">
-				<Dark>
-					<Page label="Pull request or issue">
+				<Page label="Pull request or issue">
 						<Banner role="alert" title="This tab cannot show its item." detail="Close it and open the item again from its list." />
 					</Page>
-				</Dark>
 			</div>
 		);
 	return (

@@ -9,7 +9,7 @@ import type {
 	ServerDesktopMode,
 	ServerDesktopStatus,
 } from '@terminay/client-core';
-import { Button, Dark } from '@terminay/design-system';
+import { Button } from '@terminay/design-system';
 import {
 	Check,
 	ClipboardCheck,
@@ -488,8 +488,7 @@ export function ServerDesktopBar({
 				)}
 				<span className="server-desktop__grow" />
 				{typing ? (
-					<Dark>
-						<Button
+					<Button
 							icon={Keyboard}
 							pressed={keyboardRaised}
 							// Pressing it must not take focus from the keyboard's field,
@@ -501,7 +500,6 @@ export function ServerDesktopBar({
 						>
 							Keyboard
 						</Button>
-					</Dark>
 				) : null}
 				{clipboard === undefined || compact ? null : (
 					<span

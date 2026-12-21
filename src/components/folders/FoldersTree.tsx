@@ -556,7 +556,7 @@ export function FoldersTree({
 		);
 	const treeProps = {
 		ref: treeRef,
-		className: `folders-tree folders-tree--${variant} tds-dark`,
+		className: `folders-tree folders-tree--${variant}`,
 		role: 'tree',
 		'aria-label': 'Folders',
 	};

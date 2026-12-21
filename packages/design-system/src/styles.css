@@ -1,38 +1,6 @@
 /* Terminay design system. Tokens first, then one block per component.
    Layout follows the page (container queries); size follows the pointer. */
 :root {
-	--tds-page: #1a1c20;
-	--tds-row: #1f2227;
-	--tds-line: #2a2e35;
-	--tds-text: #dce2f0;
-	--tds-strong: #f2f5fb;
-	--tds-second: #9aa2b0;
-	--tds-link: #a9c8ff;
-	--tds-error-text: #ff9a91;
-	--tds-hover: #24282f;
-	--tds-selected: #2b3038;
-	--tds-overlay: #262a31;
-	--tds-overlay-edge: #4a515c;
-	--tds-terminal: #0f1318;
-	--tds-removed: #3a2226;
-	--tds-added: #1c3327;
-	--tds-danger: #c8322b;
-	--tds-on-primary: #ffffff;
-	--tds-scrim: #000000aa;
-	--tds-accent: #78aaff;
-	--tds-primary: #2563eb;
-	--tds-field-line: #6b7482;
-	/* The ground of a field in a card: white beside a white choice, sunk in the dark. */
-	--tds-card-field: var(--tds-page);
-	--tds-disabled: #77818c;
-	--tds-working: #e8b931;
-	--tds-failed: #ee6258;
-	--tds-done: #45c874;
-	--tds-danger-hover: #b12a24;
-	--tds-overlay-line: #343942;
-	--tds-overlay-hover: #323842;
-	--tds-shadow: #00000088;
-	--tds-backdrop: #0d0f12;
 	--tds-font:
 		"Open Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 	--tds-mono: ui-monospace, Menlo, Consolas, monospace;
@@ -55,9 +23,121 @@
 	--tds-fast: 120ms;
 	--tds-slow: 200ms;
 }
-/* The app follows the system's light or dark setting, and so do these. */
+/* One token set per theme (ADR-0226). `data-tds-theme` picks a set for an
+   element and everything in it; the app writes the user's appearance to the
+   root. `ink` and `text-rgb` are channels, for tints: rgb(var(--tds-ink) / 8%).
+   The dark set, also for a surface held dark and a button joined to one. */
+:root,
+[data-tds-theme="dark"],
+.tds-dark,
+[data-joined-dark] {
+	color-scheme: dark;
+	--tds-page: #1a1c20;
+	--tds-row: #1f2227;
+	--tds-line: #2a2e35;
+	--tds-text: #dce2f0;
+	--tds-strong: #f2f5fb;
+	--tds-second: #9aa2b0;
+	--tds-link: #a9c8ff;
+	--tds-error-text: #ff9a91;
+	--tds-hover: #24282f;
+	--tds-selected: #2b3038;
+	--tds-overlay: #262a31;
+	--tds-overlay-edge: #4a515c;
+	--tds-terminal: #0f1318;
+	--tds-removed: #3a2226;
+	--tds-added: #1c3327;
+	--tds-danger: #c8322b;
+	--tds-on-primary: #ffffff;
+	--tds-scrim: #000000aa;
+	--tds-accent: #78aaff;
+	--tds-primary: #2563eb;
+	--tds-field-line: #6b7482;
+	--tds-card-field: var(--tds-page);
+	--tds-disabled: #77818c;
+	--tds-working: #e8b931;
+	--tds-failed: #ee6258;
+	--tds-done: #45c874;
+	--tds-danger-hover: #b12a24;
+	--tds-overlay-line: #343942;
+	--tds-overlay-hover: #323842;
+	--tds-shadow: #00000088;
+	--tds-backdrop: #0d0f12;
+	--tds-app: #0d1014;
+	--tds-chrome: #111419;
+	--tds-chrome-line: #1d222a;
+	--tds-ink: 255 255 255;
+	--tds-text-rgb: 220 226 240;
+	--tds-scroll-thumb: #8c96aa52;
+	--tds-scroll-thumb-hover: #8c96aa8c;
+	--tds-focus: #78aaff;
+	--tds-mark: #ffd16640;
+	--tds-info: #57b7ff;
+	--tds-success: #73c991;
+	--tds-warning: #ffd166;
+	/* Hues the code and documentation palettes mix with the text, so they
+	   read on either ground. */
+	--tds-code-string: #a8f100;
+	--tds-code-attribute: #a81ae1;
+	--tds-purple: #9656a8;
+	--tds-purple-bright: #c85dd5;
+}
+/* The light set. */
+[data-tds-theme="light"] {
+	color-scheme: light;
+	--tds-page: #f5f6f8;
+	--tds-row: #ffffff;
+	--tds-line: #dde1e7;
+	--tds-text: #262a31;
+	--tds-strong: #101318;
+	--tds-second: #59616e;
+	--tds-link: #1d4ed8;
+	--tds-error-text: #b42318;
+	--tds-hover: #eceef2;
+	--tds-selected: #e1e5ec;
+	--tds-overlay: #ffffff;
+	--tds-overlay-edge: #b8bec9;
+	--tds-terminal: #fbfbfc;
+	--tds-removed: #fde4e4;
+	--tds-added: #dff5e6;
+	--tds-danger: #c8322b;
+	--tds-on-primary: #ffffff;
+	--tds-scrim: #00000066;
+	--tds-accent: #2563eb;
+	--tds-primary: #2563eb;
+	--tds-field-line: #7b8492;
+	--tds-card-field: var(--tds-row);
+	--tds-disabled: #8a929e;
+	--tds-working: #a16207;
+	--tds-failed: #c8322b;
+	--tds-done: #15803d;
+	--tds-danger-hover: #b12a24;
+	--tds-overlay-line: #e4e7ec;
+	--tds-overlay-hover: #eceef2;
+	--tds-shadow: #00000033;
+	--tds-backdrop: #e9ebef;
+	--tds-app: #eceef2;
+	--tds-chrome: #e4e7ec;
+	--tds-chrome-line: #d3d8df;
+	--tds-ink: 16 19 24;
+	--tds-text-rgb: 38 42 49;
+	--tds-scroll-thumb: #59616e52;
+	--tds-scroll-thumb-hover: #59616e8c;
+	--tds-focus: #2563eb;
+	--tds-mark: #facc1566;
+	--tds-info: #0369a1;
+	--tds-success: #15803d;
+	--tds-warning: #a16207;
+	--tds-code-string: #a8f100;
+	--tds-code-attribute: #a81ae1;
+	--tds-purple: #9656a8;
+	--tds-purple-bright: #c85dd5;
+}
+/* A document that states no appearance follows the system. Keep this set
+   equal to the one above. */
 @media (prefers-color-scheme: light) {
-	:root {
+	:root:not([data-tds-theme]) {
+		color-scheme: light;
 		--tds-page: #f5f6f8;
 		--tds-row: #ffffff;
 		--tds-line: #dde1e7;
@@ -70,59 +150,47 @@
 		--tds-selected: #e1e5ec;
 		--tds-overlay: #ffffff;
 		--tds-overlay-edge: #b8bec9;
+		--tds-terminal: #fbfbfc;
 		--tds-removed: #fde4e4;
 		--tds-added: #dff5e6;
+		--tds-danger: #c8322b;
+		--tds-on-primary: #ffffff;
 		--tds-scrim: #00000066;
 		--tds-accent: #2563eb;
+		--tds-primary: #2563eb;
 		--tds-field-line: #7b8492;
 		--tds-card-field: var(--tds-row);
 		--tds-disabled: #8a929e;
 		--tds-working: #a16207;
 		--tds-failed: #c8322b;
 		--tds-done: #15803d;
+		--tds-danger-hover: #b12a24;
 		--tds-overlay-line: #e4e7ec;
 		--tds-overlay-hover: #eceef2;
 		--tds-shadow: #00000033;
 		--tds-backdrop: #e9ebef;
+		--tds-app: #eceef2;
+		--tds-chrome: #e4e7ec;
+		--tds-chrome-line: #d3d8df;
+		--tds-ink: 16 19 24;
+		--tds-text-rgb: 38 42 49;
+		--tds-scroll-thumb: #59616e52;
+		--tds-scroll-thumb-hover: #59616e8c;
+		--tds-focus: #2563eb;
+		--tds-mark: #facc1566;
+		--tds-info: #0369a1;
+		--tds-success: #15803d;
+		--tds-warning: #a16207;
+		--tds-code-string: #a8f100;
+		--tds-code-attribute: #a81ae1;
+		--tds-purple: #9656a8;
+		--tds-purple-bright: #c85dd5;
 	}
 }
-/* A screen inside a workspace that has no light theme stays dark, with what it opens,
-   and so does a button joined to a dark popup, so the two stay one shape. */
 .tds-dark,
-[data-joined-dark] {
+[data-joined-dark],
+[data-tds-theme] {
 	color: var(--tds-text);
-	color-scheme: dark;
-}
-@media (prefers-color-scheme: light) {
-	.tds-dark,
-	[data-joined-dark] {
-		--tds-page: #1a1c20;
-		--tds-row: #1f2227;
-		--tds-line: #2a2e35;
-		--tds-text: #dce2f0;
-		--tds-strong: #f2f5fb;
-		--tds-second: #9aa2b0;
-		--tds-link: #a9c8ff;
-		--tds-error-text: #ff9a91;
-		--tds-hover: #24282f;
-		--tds-selected: #2b3038;
-		--tds-overlay: #262a31;
-		--tds-overlay-edge: #4a515c;
-		--tds-removed: #3a2226;
-		--tds-added: #1c3327;
-		--tds-scrim: #000000aa;
-		--tds-accent: #78aaff;
-		--tds-field-line: #6b7482;
-		--tds-card-field: var(--tds-page);
-		--tds-disabled: #77818c;
-		--tds-working: #e8b931;
-		--tds-failed: #ee6258;
-		--tds-done: #45c874;
-		--tds-overlay-line: #343942;
-		--tds-overlay-hover: #323842;
-		--tds-shadow: #00000088;
-		--tds-backdrop: #0d0f12;
-	}
 }
 .tds-root {
 	--tds-hit: 32px;

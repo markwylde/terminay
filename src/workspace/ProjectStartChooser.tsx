@@ -6,7 +6,6 @@ import {
 	Actions,
 	Button,
 	CardPart,
-	Dark,
 	Form,
 	Icon,
 	isImeComposing,
@@ -326,8 +325,7 @@ export function ProjectStartChooserView({
 			aria-busy={busy || undefined}
 			style={{ '--project-color': projectColor } as CSSProperties}
 		>
-			<Dark>
-				<Launch
+			<Launch
 					label={`Start ${projectTitle}`}
 					title={`Start ${projectTitle}`}
 					aside={
@@ -497,7 +495,6 @@ export function ProjectStartChooserView({
 						</Section>
 					</div>
 				</Launch>
-			</Dark>
 		</section>
 	);
 }

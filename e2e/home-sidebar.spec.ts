@@ -220,7 +220,7 @@ test.describe('Home sidebar', () => {
 		await expect.soft(toggle).toHaveAttribute('aria-pressed', 'true');
 		await expect.poll(colour).toBe(shownColour);
 
-		// The bar is dark in either system setting, so the icon stays light.
+		// In the Dark appearance the bar is dark in either system setting, so the icon stays light.
 		const channels = shownColour.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
 		expect(channels).toHaveLength(3);
 		expect(Math.min(...channels)).toBeGreaterThan(200);

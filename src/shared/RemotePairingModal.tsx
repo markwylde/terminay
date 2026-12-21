@@ -202,7 +202,7 @@ export function RemotePairingModal({
 			title="Pair device"
 			onClose={onClose}
 		>
-			<div className="remote-pairing-modal tds-dark tds-alone">
+			<div className="remote-pairing-modal tds-alone">
 				<div className="remote-pairing-modal__container">
 					<p className="remote-pairing-modal__copy">
 						{success

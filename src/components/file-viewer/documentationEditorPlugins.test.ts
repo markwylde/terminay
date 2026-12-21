@@ -28,7 +28,7 @@ test('MDXEditor plugins are configured once with the required first-party set', 
 	]) {
 		assert.match(source, new RegExp(name, 'u'));
 	}
-	assert.match(source, /diffSourcePlugin\(\{ viewMode: 'rich-text' \}\)/);
+	assert.match(source, /diffSourcePlugin\(\{\s*viewMode: 'rich-text',/u);
 	assert.match(source, /AdmonitionDirectiveDescriptor/);
 	assert.match(source, /InsertAdmonition/);
 	assert.doesNotMatch(source, /sandpackPlugin/);

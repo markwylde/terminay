@@ -72,7 +72,9 @@ const GLOBE_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 const GITHUB_ICON = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.64-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.58 9.58 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>`;
 
 const STYLE = `
-:root{color-scheme:dark;--bg:#0d1117;--text:#e6edf3;--muted:#8b98a9;--faint:#4d5b6e;--line:rgba(255,255,255,.08)}
+:root{color-scheme:dark;--bg:#0d1117;--text:#e6edf3;--muted:#8b98a9;--faint:#4d5b6e;--line:rgba(255,255,255,.08);--tint:255,255,255}
+:root[data-appearance=light]{color-scheme:light;--bg:#f5f6f8;--text:#1f2328;--muted:#4f5967;--faint:#6b7482;--line:rgba(16,19,24,.12);--tint:16,19,24}
+@media (prefers-color-scheme:light){:root:not([data-appearance]){color-scheme:light;--bg:#f5f6f8;--text:#1f2328;--muted:#4f5967;--faint:#6b7482;--line:rgba(16,19,24,.12);--tint:16,19,24}}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:400 13px/1.55 system-ui,-apple-system,"SF Pro Text","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;user-select:none;cursor:default}
 body{display:flex;flex-direction:column}
@@ -90,8 +92,8 @@ h1{margin:0;font-size:24px;font-weight:650;letter-spacing:-.01em}
 .about{margin:20px 0 0;color:var(--muted)}
 .about strong{color:var(--text);font-weight:560}
 .links{display:flex;gap:10px;margin-top:22px}
-.links a{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.035);color:var(--text);font-weight:520;text-decoration:none;transition:background 140ms ease,border-color 140ms ease}
-.links a:hover{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.16)}
+.links a{display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:rgba(var(--tint),.035);color:var(--text);font-weight:520;text-decoration:none;transition:background 140ms ease,border-color 140ms ease}
+.links a:hover{background:rgba(var(--tint),.07);border-color:rgba(var(--tint),.16)}
 .links a:focus-visible{outline:2px solid #578cdb;outline-offset:2px}
 .links svg{width:15px;height:15px}
 footer{padding:0 24px 20px;text-align:center;color:var(--faint);font-size:11.5px}
@@ -106,16 +108,20 @@ export type AboutWindowDocumentOptions = {
 	year?: number;
 	/** `new-tab` targets every link at a new browsing context. */
 	links?: 'navigate' | 'new-tab';
+	/** The appearance to draw in. Unset follows `prefers-color-scheme`, which
+	 * Terminay Desktop sets to the device's appearance. */
+	appearance?: 'dark' | 'light';
 };
 
 export function aboutWindowDocumentHtml({
 	version,
 	year = new Date().getFullYear(),
 	links = 'navigate',
+	appearance,
 }: AboutWindowDocumentOptions): string {
 	const target =
 		links === 'new-tab' ? ' target="_blank" rel="noopener noreferrer"' : '';
-	return `<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="color-scheme" content="dark"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>About Terminay</title><style>${STYLE}</style></head><body><div class="hero">${waveArtwork()}${LOGO}</div><main><h1>Terminay</h1><p class="version">Version ${escapeHtml(version)}</p><p class="about">Made with <span class="heart" aria-label="love">♥</span> by <strong>Mark Wylde</strong>. Terminay is free, open source software, built out of a love for open&nbsp;source.</p><nav class="links"><a href="${ABOUT_WINDOW_LINKS.website}"${target}>${GLOBE_ICON}terminay.com</a><a href="${ABOUT_WINDOW_LINKS.repository}"${target}>${GITHUB_ICON}GitHub</a></nav></main><footer>© ${year} Mark Wylde · Licensed under the <a href="${ABOUT_WINDOW_LINKS.license}"${target}>GNU AGPL v3.0 or later</a></footer></body></html>`;
+	return `<!doctype html><html lang="en"${appearance === undefined ? '' : ` data-appearance="${appearance}"`}><head><meta charset="UTF-8"><meta name="color-scheme" content="${appearance ?? 'dark light'}"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>About Terminay</title><style>${STYLE}</style></head><body><div class="hero">${waveArtwork()}${LOGO}</div><main><h1>Terminay</h1><p class="version">Version ${escapeHtml(version)}</p><p class="about">Made with <span class="heart" aria-label="love">♥</span> by <strong>Mark Wylde</strong>. Terminay is free, open source software, built out of a love for open&nbsp;source.</p><nav class="links"><a href="${ABOUT_WINDOW_LINKS.website}"${target}>${GLOBE_ICON}terminay.com</a><a href="${ABOUT_WINDOW_LINKS.repository}"${target}>${GITHUB_ICON}GitHub</a></nav></main><footer>© ${year} Mark Wylde · Licensed under the <a href="${ABOUT_WINDOW_LINKS.license}"${target}>GNU AGPL v3.0 or later</a></footer></body></html>`;
 }
 
 export function aboutWindowDocument(

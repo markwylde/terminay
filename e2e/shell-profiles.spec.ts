@@ -471,7 +471,7 @@ test.describe('shell profiles', () => {
 		expect(rowTexts.map((row) => row.detail)).toContain('Found in /etc/shells');
 		expect(rowTexts.map((row) => row.detail)).toContain("Your account's shell");
 
-		// On a light system the menu stays dark with the workspace (rule 2).
+		// On a light system the menu keeps the Dark appearance with the workspace.
 		await mainWindow.emulateMedia({ colorScheme: 'light' });
 		await expect(mainWindow.locator('.tds-menu')).toHaveCSS(
 			'background-color',

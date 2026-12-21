@@ -4,7 +4,7 @@
  * every other place draws a copy of its picture while it is on screen.
  */
 
-import { Dark, Popup } from '@terminay/design-system';
+import { Popup } from '@terminay/design-system';
 import { ChevronLeft, ExternalLink, MousePointer2 } from 'lucide-react';
 import {
 	createContext,
@@ -207,7 +207,7 @@ function useMenu() {
 		) ?? []),
 	];
 	const wrap = (content: ReactNode) => (
-		<Dark>
+		<>
 			<Popup
 			anchor={button}
 			open={open}
@@ -226,7 +226,7 @@ function useMenu() {
 		>
 			<div ref={list}>{content}</div>
 			</Popup>
-		</Dark>
+		</>
 	);
 	return { open, setOpen, root, button, wrap };
 }

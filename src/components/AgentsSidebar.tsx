@@ -1,4 +1,4 @@
-import { Dark, EmptyState, STATUSES, type StatusName } from '@terminay/design-system';
+import { EmptyState, STATUSES, type StatusName } from '@terminay/design-system';
 import { ChevronDown } from 'lucide-react';
 import { memo, useMemo } from 'react';
 import { resolveAgentPresentation } from '../agents/agentPresentation';
@@ -290,17 +290,14 @@ export const AgentsSidebar = memo(function AgentsSidebar({
 
 	if (tree.length === 0) {
 		return (
-			<Dark>
-				<div className={`${classes} agents-sidebar--empty tds-alone`}>
+			<div className={`${classes} agents-sidebar--empty tds-alone`}>
 					<EmptyState text={emptyLabel} />
 				</div>
-			</Dark>
 		);
 	}
 
 	return (
-		<Dark>
-			<nav className={`${classes} tds-alone`} aria-label="Project agents">
+		<nav className={`${classes} tds-alone`} aria-label="Project agents">
 				<ul className="agents-sidebar__tree agents-sidebar__tree--root">
 					{tree.map((root, index) => (
 						<AgentRow
@@ -316,6 +313,5 @@ export const AgentsSidebar = memo(function AgentsSidebar({
 					))}
 				</ul>
 			</nav>
-		</Dark>
 	);
 });

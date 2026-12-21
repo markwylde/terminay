@@ -1943,7 +1943,7 @@ export function CompactSwitcher(props: CompactSwitcherProps) {
 		<CompactEdgeDrawer
 			edge="leading"
 			label="Switch terminal"
-			scrimClassName="compact-drawer-scrim tds-dark"
+			scrimClassName="compact-drawer-scrim"
 			className="compact-drawer"
 			scrimProps={{ 'data-compact-switcher': 'true' }}
 			drawerProps={{ 'data-compact-drawer': 'true' }}

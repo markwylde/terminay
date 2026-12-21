@@ -39,7 +39,6 @@ import {
 	Banner,
 	Button,
 	CollectionCount,
-	Dark,
 	MenuButton,
 	type MenuItem,
 	Page,
@@ -332,8 +331,7 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 				<div className="forge-home forge-home--compact cpage-host" data-forge-home={kind}>
 					<div className="forge-compact-detail" data-compact-section="forge-detail">
 						{entry === undefined ? (
-							<Dark>
-								<Page
+							<Page
 									label={title}
 									header={<PageHeader title={noun} back={{ label: title, onPress: () => setSelection(undefined) }} />}
 								>
@@ -344,7 +342,6 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 										action={{ label: 'Retry', onPress: detail.reload }}
 									/>
 								</Page>
-							</Dark>
 						) : (
 							<ForgeDetailPane
 								page
@@ -418,7 +415,6 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 		onAccountChange: chooseAccount,
 	};
 	return (
-		<Dark>
 		<div className="forge-home" data-forge-home={kind}>
 			<Page
 				panes
@@ -543,7 +539,6 @@ export function ForgeHomeSection({ client, kind, environment, sources, focus, vi
 			</div>
 			</Page>
 		</div>
-		</Dark>
 	);
 }
 
@@ -650,11 +645,9 @@ export function useProjectGitTab(options: ProjectForgeTabsOptions): ReactNode | 
 	const panes = useProjectGitPanes(options);
 	if (panes === undefined) return undefined;
 	return (
-		<Dark>
-			<div className="forge-git-tab" data-forge-git-tab="true">
+		<div className="forge-git-tab" data-forge-git-tab="true">
 				<SidebarPanelStack items={panes.items} onHeightsCommit={panes.onHeightsCommit} onReorder={panes.onReorder} />
 			</div>
-		</Dark>
 	);
 }
 
@@ -895,8 +888,7 @@ function ProjectForgeDetail({
 	const noun = reference.kind === 'pullRequest' ? 'Pull request' : 'Issue';
 	if (detail.detail === undefined)
 		return (
-			<Dark>
-				<Page
+			<Page
 					label={noun}
 					header={<PageHeader title={`${noun} #${reference.number}`} back={{ label: parent, onPress: onClose }} />}
 				>
@@ -911,7 +903,6 @@ function ProjectForgeDetail({
 						/>
 					)}
 				</Page>
-			</Dark>
 		);
 	return (
 		<ForgeDetailPane

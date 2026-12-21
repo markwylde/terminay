@@ -8,8 +8,8 @@
 	min-width: 0;
 	padding: clamp(16px, 4vw, 40px);
 	overflow: auto;
-	color: var(--text-primary, #e6edf3);
-	background: var(--background-primary, #0d1117);
+	color: var(--text-primary, var(--tds-text));
+	background: var(--background-primary, var(--tds-app));
 }
 
 .shared-production-route header,
@@ -29,19 +29,19 @@
 	min-width: 0;
 	min-height: 44px;
 	padding: 12px;
-	border: 1px solid var(--border-primary, #30363d);
+	border: 1px solid var(--border-primary, var(--tds-line));
 	border-radius: 8px;
 }
 
 .shared-connections {
-	--connection-accent: #3b82f6;
-	--connection-surface: #0f172a;
-	--connection-surface-hover: #1e293b;
-	--connection-muted: #94a3b8;
-	--connection-border: #1e293b;
-	--connection-text: #f8fafc;
-	--connection-code-bg: #0b1220;
-	--connection-code-text: #e2e8f0;
+	--connection-accent: var(--tds-primary);
+	--connection-surface: var(--tds-row);
+	--connection-surface-hover: var(--tds-hover);
+	--connection-muted: var(--tds-second);
+	--connection-border: var(--tds-line);
+	--connection-text: var(--tds-strong);
+	--connection-code-bg: var(--tds-terminal);
+	--connection-code-text: var(--tds-text);
 	font-family:
 		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
 		sans-serif;
@@ -58,7 +58,7 @@
 
 .shared-production-route.shared-connections header h1 {
 	margin: 0;
-	color: #fff;
+	color: var(--tds-strong);
 	font-size: 20px;
 	font-weight: 700;
 	letter-spacing: -0.02em;
@@ -102,7 +102,7 @@
 }
 
 .shared-connections__empty-title {
-	color: #f8fafc;
+	color: var(--tds-strong);
 	font-size: 14px;
 	font-weight: 600;
 }
@@ -130,8 +130,8 @@
 }
 
 .shared-connection-card--current {
-	border-color: #334155;
-	background: #111827;
+	border-color: var(--tds-overlay-edge);
+	background: var(--tds-selected);
 }
 
 .shared-connection-card__identity {
@@ -150,7 +150,7 @@
 
 .shared-connection-card__title strong {
 	overflow: hidden;
-	color: #f8fafc;
+	color: var(--tds-strong);
 	font-size: 14px;
 	font-weight: 600;
 	text-overflow: ellipsis;
@@ -160,8 +160,8 @@
 .shared-connection-card__current {
 	padding: 3px 7px;
 	border-radius: 999px;
-	background: #1e293b;
-	color: #94a3b8;
+	background: var(--tds-selected);
+	color: var(--tds-second);
 	font-size: 9px;
 	font-weight: 700;
 	letter-spacing: 0.04em;
@@ -197,11 +197,11 @@
 }
 
 .shared-connection-card__status--connected {
-	color: #4ade80;
+	color: var(--tds-done);
 }
 
 .shared-connection-card__status--reconnecting {
-	color: #e8bb6a;
+	color: var(--tds-warning);
 }
 
 .shared-connection-card__actions {
@@ -233,24 +233,24 @@
 .shared-connection-card__actions button:hover,
 .shared-connections__profile-actions button:hover,
 .shared-connections__action-panel button:hover {
-	border-color: #334155;
-	background: rgba(255, 255, 255, 0.05);
-	color: #f1f5f9;
+	border-color: var(--tds-overlay-edge);
+	background: rgb(var(--tds-ink) / 5%);
+	color: var(--tds-strong);
 }
 
 .shared-connection-card__actions .shared-connection-card__switch {
-	border-color: #334155;
-	color: #cbd5e1;
+	border-color: var(--tds-overlay-edge);
+	color: var(--tds-text);
 }
 
 .shared-connection-card__actions .shared-connection-card__danger-action {
-	color: #fca5a5;
+	color: var(--tds-error-text);
 }
 
 .shared-connection-card__actions .shared-connection-card__danger-action:hover {
-	border-color: rgba(239, 68, 68, 0.35);
-	background: rgba(239, 68, 68, 0.08);
-	color: #fecaca;
+	border-color: color-mix(in srgb, var(--tds-danger) 35%, transparent);
+	background: color-mix(in srgb, var(--tds-danger) 8%, transparent);
+	color: var(--tds-error-text);
 }
 
 .shared-connections__profile-actions {
@@ -264,15 +264,15 @@
 .shared-connections__action-panel-actions button[type="submit"] {
 	border-color: var(--connection-accent);
 	background: var(--connection-accent);
-	color: #fff;
+	color: var(--tds-on-primary);
 }
 
 .shared-connections__profile-actions button:first-child:hover,
 .shared-connections__action-panel-actions button[type="submit"]:hover {
-	border-color: #2563eb;
-	background: #2563eb;
-	color: #fff;
-	box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+	border-color: color-mix(in srgb, var(--tds-primary) 88%, black);
+	background: color-mix(in srgb, var(--tds-primary) 88%, black);
+	color: var(--tds-on-primary);
+	box-shadow: 0 4px 12px color-mix(in srgb, var(--tds-primary) 30%, transparent);
 }
 
 .shared-connections__action-panel {
@@ -315,7 +315,7 @@
 	border-radius: 8px;
 	outline: none;
 	background: var(--connection-surface);
-	color: #f8fafc;
+	color: var(--tds-strong);
 	font: inherit;
 	font-size: 14px;
 	font-weight: 400;
@@ -328,8 +328,8 @@
 .shared-connections__action-panel input:focus,
 .shared-connections__action-panel textarea:focus {
 	border-color: var(--connection-accent);
-	background: #1e293b;
-	box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+	background: var(--connection-surface);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--tds-focus) 15%, transparent);
 }
 
 .shared-connections__action-panel--fields {
@@ -390,7 +390,7 @@
 	margin-top: 12px;
 	padding: 12px 16px;
 	border-radius: 8px;
-	background: rgba(127, 127, 127, 0.12);
+	background: rgb(var(--tds-ink) / 6%);
 	text-align: center;
 }
 

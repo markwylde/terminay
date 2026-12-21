@@ -1,9 +1,10 @@
 /* The two colours of this tree that are not statuses: a checkout with
-   uncommitted work, and a merged pull request. */
+   uncommitted work, and a merged pull request. Each hue is fixed; it leans
+   toward the strong text so it reads on either appearance's ground. */
 :root {
-	--folders-dirty: #e2a45f;
+	--folders-dirty: color-mix(in srgb, #e2a45f 80%, var(--tds-strong));
 	--folders-merged: #a371f7;
-	--folders-merged-text: #c4a5fa;
+	--folders-merged-text: color-mix(in srgb, var(--folders-merged) 60%, var(--tds-strong));
 }
 
 /* The tree is a size container so the facts can shorten where it is narrow

@@ -6,7 +6,7 @@
 	gap: var(--panel-tab-inset, 4px);
 	padding: var(--panel-tab-inset, 4px);
 	background: var(--project-chrome);
-	border-bottom: 1px solid rgba(0, 0, 0, 0.22);
+	border-bottom: 1px solid var(--tds-chrome-line);
 }
 
 .sidebar-group-tab {
@@ -18,7 +18,7 @@
 	width: var(--panel-tab-height, 30px);
 	height: 100%;
 	border-radius: var(--panel-tab-radius, 4px);
-	color: color-mix(in srgb, var(--tab-text-selected, #ffffff) 62%, transparent);
+	color: color-mix(in srgb, var(--tab-text-selected, var(--tds-strong)) 62%, transparent);
 	cursor: pointer;
 }
 
@@ -34,8 +34,8 @@
 	min-width: 14px;
 	padding: 0 3px;
 	border-radius: 7px;
-	background: rgb(255 255 255 / 0.18);
-	color: #ffffff;
+	background: rgb(var(--tds-ink) / 18%);
+	color: var(--tds-strong);
 	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 	font-size: 9px;
 	font-weight: 600;
@@ -45,19 +45,19 @@
 }
 
 .sidebar-group-tab:hover {
-	color: var(--tab-text-selected, #ffffff);
-	background: rgba(255, 255, 255, 0.1);
+	color: var(--tab-text-selected, var(--tds-strong));
+	background: rgb(var(--tds-ink) / 10%);
 }
 
 .sidebar-group-tab--active {
-	color: var(--tab-text-selected, #ffffff);
-	background: rgba(255, 255, 255, 0.1);
+	color: var(--tab-text-selected, var(--tds-strong));
+	background: rgb(var(--tds-ink) / 10%);
 }
 
 .sidebar-group-tab:focus-visible {
-	outline: 1px solid rgba(87, 183, 255, 0.7);
+	outline: 1px solid color-mix(in srgb, var(--tds-info) 70%, transparent);
 	outline-offset: -1px;
-	color: #ffffff;
+	color: var(--tds-strong);
 }
 
 .sidebar-panel-stack {
@@ -83,7 +83,7 @@
 	align-items: center;
 	min-height: 0;
 	padding: 12px;
-	color: rgba(214, 227, 240, 0.72);
+	color: rgb(var(--tds-text-rgb) / 72%);
 	font-size: 12px;
 	line-height: 1.4;
 }
@@ -134,13 +134,13 @@
 }
 
 .sidebar-panel-stack__resize-handle:hover::before {
-	background-color: #ffffff;
+	background-color: rgb(var(--tds-ink));
 	transition-delay: 100ms;
 }
 
 .sidebar-panel-stack__resize-handle:active::before,
 .sidebar-panel-stack__resize-handle:focus-visible::before {
-	background-color: #ffffff;
+	background-color: rgb(var(--tds-ink));
 	transition-delay: 0ms;
 }
 
@@ -172,7 +172,7 @@
 
 .sidebar-panel-stack__resize-handle--disabled::before,
 .sidebar-panel-stack__resize-handle:disabled::before {
-	background: rgba(255, 255, 255, 0.05);
+	background: rgb(var(--tds-ink) / 5%);
 	box-shadow: none;
 }
 

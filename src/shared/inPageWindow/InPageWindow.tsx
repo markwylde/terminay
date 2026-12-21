@@ -442,10 +442,7 @@ export function InPageWindow({
 	return (
 		<div
 			ref={layerRef}
-			// The workspace under a dialog has no light theme, so a dialog and what
-			// it holds stay dark. A management window's content follows the theme;
-			// only its title bar is the workspace's.
-			className={modal ? 'in-page-window-layer tds-dark' : 'in-page-window-layer'}
+			className="in-page-window-layer"
 			data-gesturing={gesturing || undefined}
 			data-in-page-window-depth={depth}
 			data-in-page-window-layer={modal ? 'dialog' : page ? 'page' : 'window'}
@@ -492,7 +489,7 @@ export function InPageWindow({
 				) : null}
 				<div className="in-page-window__chrome">
 					<header
-						className="in-page-window__titlebar tds-dark"
+						className="in-page-window__titlebar"
 						onDoubleClick={(event) => {
 							if ((event.target as Element).closest('button') === null) {
 								toggleMaximized();

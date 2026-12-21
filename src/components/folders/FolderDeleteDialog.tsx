@@ -1,4 +1,4 @@
-import { Confirm, Dark, SwitchRow } from '@terminay/design-system';
+import { Confirm, SwitchRow } from '@terminay/design-system';
 import { useEffect, useState } from 'react';
 import type { FolderPanelsAnswer } from '../../workspace/folderDeleteFlow';
 
@@ -48,8 +48,7 @@ export function FolderDeleteDialog({
 	}, [onAnswer]);
 
 	return (
-		<Dark>
-			<Confirm
+		<Confirm
 				open
 				title={`Delete ${folderName}?`}
 				body={
@@ -82,7 +81,6 @@ export function FolderDeleteDialog({
 					/>
 				)}
 			</Confirm>
-		</Dark>
 	);
 }
 

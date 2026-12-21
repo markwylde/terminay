@@ -19,7 +19,7 @@ export function NoRootFolderState({
 	onOpenFolder,
 }: NoRootFolderStateProps): JSX.Element {
 	return (
-		<div className="no-root-folder tds-dark" data-terminay-no-root-folder={pane}>
+		<div className="no-root-folder" data-terminay-no-root-folder={pane}>
 			<p className="no-root-folder__text">No root folder</p>
 			<Button
 				icon={FolderOpen}
