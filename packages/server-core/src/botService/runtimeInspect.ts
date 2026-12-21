@@ -505,6 +505,8 @@ async function read(
 						a.threadId === undefined
 							? undefined
 							: text(a.threadId, 24, 'thread id'),
+					// Only `chat_list` offers it.
+					actions: a.actions !== false,
 				},
 				redact,
 			);

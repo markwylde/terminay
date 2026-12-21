@@ -349,7 +349,7 @@ test('a run of a trigger that names a thread is told to work there, until its ro
 	const run = start();
 	const line = replyLine(r.runtime.briefing(run));
 	assert.match(line, new RegExp(`your trigger works in thread ${m.id}: pass threadId "${m.id}" to chat_post, for progress updates and results`));
-	assert.match(line, new RegExp(`chat_list threadId "${m.id}"`));
+	assert.match(line, new RegExp(`chat_list threadId "${m.id}" and actions false`));
 	assert.doesNotMatch(line, /Post top-level for unprompted news/);
 	const got = async (id) => (await r.runtime.call(r.create().id, 'sessions_get', { sessionId: id })).replyThreadId;
 	assert.equal(await got(run), m.id);
@@ -402,7 +402,7 @@ test('a briefing says a follow-up trigger names the request thread, and failures
 	const r = setup(t), failed = r.create(bot, 'implement X');
 	r.sessions.patch(failed.id, { state: 'failed', endedAt: Date.now(), reason: 'boom' });
 	const me = triggerExecution(r);
-	assert.match(r.runtime.briefing(me.id), /When a trigger follows up work a user message asked for, set its threadId to that message's thread ID/);
+	assert.match(r.runtime.briefing(me.id), /When a trigger follows up work that has a message, whether a user message asked for it or it is your own live message, set its threadId to that message's thread ID/);
 	const listed = contextOf(r, me.id).recentFailures.find((f) => f.id === failed.id);
 	assert.equal(listed.replyThreadId, r.sessions.get(failed.id).origin.messageId);
 });

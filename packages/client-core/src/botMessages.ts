@@ -145,6 +145,8 @@ export class BotMessagesClient {
 			search?: string;
 			/** List this root's replies instead of top-level messages. */
 			threadId?: string;
+			/** False leaves recorded actions out. */
+			actions?: boolean;
 		} = {},
 	): Promise<BotMessagePage> {
 		const value = record(

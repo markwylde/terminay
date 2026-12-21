@@ -182,11 +182,17 @@ export function BotChat({
 	// The newest reply the thread panel has shown: the main stream may not
 	// have refreshed that thread's summary yet.
 	const [panelSeen, setPanelSeen] = useState<number>();
+	// The latest action the thread panel has shown, for the read position.
+	const [panelActions, setPanelActions] = useState(0);
 	const observePanel = useCallback(
 		(sequence: number) =>
 			setPanelSeen((now) =>
 				now === undefined || sequence > now ? sequence : now,
 			),
+		[],
+	);
+	const observePanelActions = useCallback(
+		(sequence: number) => setPanelActions((now) => Math.max(now, sequence)),
 		[],
 	);
 	const threadRef = useRef(thread);
@@ -348,6 +354,7 @@ export function BotChat({
 						setFloor(undefined);
 						setThread(undefined);
 						setPanelSeen(undefined);
+						setPanelActions(0);
 						// This view's own clear forgets only what was sent before it.
 						forgetSent.current(undefined, clearedHere.current);
 						clearedHere.current = undefined;
@@ -477,8 +484,8 @@ export function BotChat({
 		() =>
 			latest === undefined
 				? undefined
-				: Math.max(latest, actionsThrough(ordered, floor)),
-		[latest, ordered, floor],
+				: Math.max(latest, panelActions, actionsThrough(ordered, floor)),
+		[latest, panelActions, ordered, floor],
 	);
 	const positionRef = useRef(position);
 	positionRef.current = position;
@@ -702,6 +709,7 @@ export function BotChat({
 				setThread(undefined);
 				setThreadDrafts(new Map());
 				setPanelSeen(undefined);
+				setPanelActions(0);
 				forgetSent.current(undefined, at);
 			}),
 		);
@@ -1493,7 +1501,7 @@ export function BotChat({
 			</div>
 			{thread ? (
 				<BotThreadPanel
-					key={`${server.serverId}/${bot.id}/${thread}`}
+					key={`${server.serverId}/${bot.id}/${thread}/${showToolCalls}`}
 					separator={<BotPaneSeparator pane="botThread" width={threadPane} />}
 					client={client}
 					bot={bot}
@@ -1519,6 +1527,7 @@ export function BotChat({
 						setThread(undefined);
 					}}
 					onObserved={observePanel}
+					onActionsObserved={observePanelActions}
 					onRevealAction={revealAction}
 					onMessageMenu={(request, message) =>
 						openMenu(request, message, thread)

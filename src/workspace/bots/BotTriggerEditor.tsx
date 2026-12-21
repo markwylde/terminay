@@ -51,6 +51,7 @@ import {
 	formCondition,
 	formFromTrigger,
 	formToDraft,
+	keepingThread,
 	SOURCE_GROUPS,
 	type SourceGroup,
 	TRIGGER_KIND_LABELS,
@@ -352,7 +353,11 @@ export function BotTriggerEditor({
 		setError(undefined);
 		try {
 			if (trigger)
-				await server.client.updateTrigger(bot.id, trigger.id, result.draft);
+				await server.client.updateTrigger(
+					bot.id,
+					trigger.id,
+					keepingThread(result.draft, trigger),
+				);
 			else await server.client.createTrigger(bot.id, result.draft);
 			onSaved();
 		} catch (e) {

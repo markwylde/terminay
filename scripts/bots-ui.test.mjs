@@ -5445,8 +5445,68 @@ test("a reply bar counts its thread's actions, marks new ones where it stands, a
 		assert.equal(await count(hidden, 'Fix the build'), '3 replies');
 		assert.equal(await bar(hidden, 'Watch issue').count(), 0);
 		assert.equal(await bar(hidden, 'Tidy the logs').count(), 0);
+		// The panel asks for posts alone, never paging through hidden actions.
+		await bar(hidden, 'Fix the build').click();
+		await hidden.locator('[data-terminay-bot-thread="m1"]').waitFor();
+		await hidden.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.query' &&
+					c.args[0] === 'bots.messages.list' &&
+					c.args[1].threadId === 'm1' &&
+					c.args[1].actions === false,
+			),
+		);
 	} finally {
 		await hidden.close();
+	}
+});
+
+// @covers bot-message-log: Reply bar shows a thread's actions
+test('actions read in a thread found by scrolling back stay read after leaving Chat', async () => {
+	const rows = HISTORY(60, (i) =>
+		i === 1
+			? {
+					thread: {
+						replyCount: 0,
+						lastReplyAt: null,
+						lastReplySequence: null,
+						lastBotReplySequence: null,
+						authors: [],
+						replyBots: [],
+						actions: { count: 5, lastAt: NOW, lastSequence: 90 },
+					},
+				}
+			: {},
+	);
+	const page = await open(
+		TAB({ messages: { [BIRD]: rows }, botReads: { [BIRD]: 60 } }),
+	);
+	const show = (state) =>
+		page.evaluate((state) => {
+			Object.defineProperty(document, 'visibilityState', {
+				configurable: true,
+				get: () => state,
+			});
+			document.dispatchEvent(new Event('visibilitychange'));
+		}, state);
+	try {
+		await page.getByText('Historical message 59', { exact: true }).waitFor();
+		await wheelUp(page);
+		await waitForCount(page, 50);
+		await wheelUp(page);
+		await page.locator('[data-terminay-bot-thread-actions-new]').click();
+		await page.locator('[data-terminay-bot-thread="m2"]').waitFor();
+		await page.locator('[data-terminay-bot-thread-close]').click();
+		await show('hidden');
+		await show('visible');
+		await page.locator('[data-terminay-bot-thread-actions="5"]').waitFor();
+		assert.equal(
+			await page.locator('[data-terminay-bot-thread-actions-new]').count(),
+			0,
+		);
+	} finally {
+		await page.close();
 	}
 });
 

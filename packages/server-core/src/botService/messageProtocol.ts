@@ -56,6 +56,8 @@ export function createBotMessageOperations(
 				limit: p.limit as number | undefined,
 				search: p.search as string | undefined,
 				threadId: thread(p),
+				// Posts alone, for a client that hides tool calls.
+				...(p.actions === false ? { actions: false } : {}),
 			});
 			return json({
 				...page,

@@ -3850,6 +3850,8 @@ test.describe('Home: Bots', () => {
 		await expect(panel.getByText('Loading replies…')).toHaveCount(0);
 		await mainWindow.screenshot({
 			path: testInfo.outputPath('bot-actions-thread.png'),
+			// Not halfway through the panel's opening.
+			animations: 'disabled',
 		});
 		await expect(
 			transcript.locator('[data-terminay-bot-action]'),

@@ -7,6 +7,7 @@ import {
 	emptyTriggerForm,
 	formFromTrigger,
 	formToDraft,
+	keepingThread,
 	groupByDay,
 	lastFirings,
 	nextFirings,
@@ -296,12 +297,14 @@ test('editing a trigger in the form keeps the thread its bot gave it', () => {
 		missedCount: 0,
 		missedLatest: null,
 	};
-	const kept = formToDraft(formFromTrigger(trigger, 0));
-	assert.ok(kept.ok);
-	assert.equal(kept.draft.threadId, trigger.threadId);
-	const none = formToDraft({ ...formFromTrigger(trigger, 0), threadId: '' });
-	assert.ok(none.ok);
-	assert.equal('threadId' in none.draft, false);
+	const form = formToDraft(formFromTrigger(trigger, 0));
+	assert.ok(form.ok);
+	assert.equal('threadId' in form.draft, false);
+	assert.equal(
+		keepingThread(form.draft, trigger).threadId,
+		trigger.threadId,
+	);
+	assert.equal('threadId' in keepingThread(form.draft, {}), false);
 });
 
 test('a closed card marks only a trigger that needs attention', () => {

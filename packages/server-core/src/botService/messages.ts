@@ -954,6 +954,13 @@ export class BotMessageStore extends EventEmitter {
 			for (const reply of this.latest(next).filter(
 				(r) => r.threadId === messageId,
 			)) {
+				// An action keeps no history, so it leaves nothing behind either: the
+				// cap on actions counts only live ones.
+				if (reply.activity !== undefined) {
+					this.change(next, 'message.deleted', reply.id, reply.revision + 1);
+					next.rows = next.rows.filter((r) => r.id !== reply.id);
+					continue;
+				}
 				gone.push(reply);
 				next.rows.push({
 					...reply,

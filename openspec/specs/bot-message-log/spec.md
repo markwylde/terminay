@@ -1236,7 +1236,7 @@ Posting or deleting a reply, and recording or folding an action entry in a threa
 
 ### Requirement: Thread runtime tools
 
-`chat_post` SHALL accept an optional `threadId`. With it, the bot's post SHALL be a reply in that thread under the rules of Message threads; without it, a top-level message. `chat_list` SHALL accept an optional `threadId` and then list that thread's replies and action entries. `chat_list` summaries and `chat_get` SHALL show each message's `threadId` and a root's thread summary. A thread named by a runtime tool SHALL belong to the calling execution's bot; any other SHALL be refused without revealing whether it exists. Runtime tools SHALL stay within their existing item, byte and authority bounds.
+`chat_post` SHALL accept an optional `threadId`. With it, the bot's post SHALL be a reply in that thread under the rules of Message threads; without it, a top-level message. `chat_list` SHALL accept an optional `threadId` and then list that thread's replies and action entries, or its replies alone when asked to leave actions out. `chat_list` summaries and `chat_get` SHALL show each message's `threadId` and a root's thread summary. A thread named by a runtime tool SHALL belong to the calling execution's bot; any other SHALL be refused without revealing whether it exists. Runtime tools SHALL stay within their existing item, byte and authority bounds.
 
 #### Scenario: Bot replies in a thread
 - **WHEN** a live execution calls `chat_post` with text "Done" and `threadId` M
@@ -2245,7 +2245,7 @@ An action entry of an execution SHALL be recorded in the thread that execution w
 
 When a root's thread holds action entries, its reply bar SHALL give the number of actions after the reply count, and SHALL show the time of the latest reply or the latest action, whichever is later, labelled as which it is. A root whose thread holds only action entries SHALL show a reply bar with the bot's avatar and the number of actions. While tool calls are hidden, the bar SHALL leave actions out, and a thread with only actions SHALL show none.
 
-A reply bar that is not marked new, and whose latest action was recorded after this device's read position for that bot, SHALL show its action count in the accent colour, bold, followed by "· new", until that thread is opened on this device or the read position passes it. This SHALL NOT make the thread one marked new: it SHALL NOT pin the bar, count or announce a thread with new replies, or offer Clear all unreads.
+A reply bar that is not marked new, and whose latest action was recorded after this device's read position for that bot, SHALL show its action count in the accent colour, bold, followed by "· new", until that thread is opened on this device, which its read position then remembers, or the read position passes it. This SHALL NOT make the thread one marked new: it SHALL NOT pin the bar, count or announce a thread with new replies, or offer Clear all unreads.
 
 #### Scenario: Replies and actions
 - **WHEN** a root has three replies and its execution recorded five actions in the thread, the latest one minute ago
@@ -2265,7 +2265,7 @@ A reply bar that is not marked new, and whose latest action was recorded after t
 
 ### Requirement: Thread panel shows a thread's actions
 
-The thread panel SHALL show the thread's action entries at their place among its replies, as Action rows in Chat describes, and SHALL show one recorded or folded while it is open without reloading. Its divider SHALL give the reply count and, when it shows any, the number of actions; a thread with neither SHALL say it has no replies yet. While tool calls are hidden, neither the rows nor their count SHALL show.
+The thread panel SHALL show the thread's action entries at their place among its replies, as Action rows in Chat describes, and SHALL show one recorded or folded while it is open without reloading. Its divider SHALL give the reply count and, when it shows any, the number of actions; a thread with neither SHALL say it has no replies yet. While tool calls are hidden, neither the rows nor their count SHALL show, and the panel SHALL load the thread's replies alone.
 
 #### Scenario: Action arrives live
 - **WHEN** the panel for M is open and an execution working in M types into a terminal twice

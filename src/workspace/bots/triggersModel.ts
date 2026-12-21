@@ -96,8 +96,6 @@ export type TriggerForm = Readonly<{
 	onNeedsHuman: import('@terminay/protocol').BotNeedsHumanPolicy;
 	/** Path of the trigger's gate script; empty means no gate. */
 	gate: string;
-	/** The thread its runs work in, set by the bot. Kept, not shown. */
-	threadId: string;
 	command: string;
 	cwd: string;
 	url: string;
@@ -143,7 +141,6 @@ export function emptyTriggerForm(now: number): TriggerForm {
 		startupRetries: 3,
 		onNeedsHuman: 'pause',
 		gate: '',
-		threadId: '',
 		command: '',
 		cwd: '/home/bot',
 		url: '',
@@ -188,7 +185,6 @@ export function formFromTrigger(trigger: BotTrigger, now: number): TriggerForm {
 		startupRetries: trigger.startupRetries ?? 3,
 		onNeedsHuman: trigger.onNeedsHuman ?? 'pause',
 		gate: trigger.gate ?? '',
-		threadId: trigger.threadId ?? '',
 	};
 	switch (condition.kind) {
 		case 'cron':
@@ -392,6 +388,18 @@ export function formCondition(
 	}
 }
 
+/**
+ * A draft that keeps the thread its bot gave the trigger, which the form does
+ * not show. Taken from the trigger as last listed, not as the form opened, so
+ * saving never undoes a change the bot made meanwhile.
+ */
+export function keepingThread(
+	draft: BotTriggerDraft,
+	trigger: Pick<BotTriggerDraft, 'threadId'>,
+): BotTriggerDraft {
+	return trigger.threadId ? { ...draft, threadId: trigger.threadId } : draft;
+}
+
 export function formToDraft(
 	form: TriggerForm,
 ): { ok: true; draft: BotTriggerDraft } | { ok: false; problem: string } {
@@ -414,7 +422,6 @@ export function formToDraft(
 			startupRetries: form.startupRetries,
 			onNeedsHuman: form.onNeedsHuman,
 			...(form.gate.trim() ? { gate: form.gate.trim() } : {}),
-			...(form.threadId ? { threadId: form.threadId } : {}),
 		},
 	};
 }

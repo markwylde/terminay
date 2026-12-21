@@ -169,6 +169,11 @@ test('deleting a root deletes its replies and its actions', async (t) => {
 	await r.act(r.run({ kind: 'chat', messageId: m.id }));
 	r.messages.edit(bot, m.id, 1, null);
 	assert.equal(r.messages.list(bot, { search: 'n' }).total, 0);
+	// An action leaves nothing in storage: the cap would never remove it.
+	assert.equal(
+		r.messages.states.get(bot).rows.some((row) => row.activity !== undefined),
+		false,
+	);
 	assert.throws(() => r.messages.list(bot, { threadId: m.id }), {
 		code: 'not_found',
 	});
@@ -290,6 +295,13 @@ test('a busy thread’s briefing and a mention’s context carry its replies, no
 		redact: (value) => value,
 		release() {},
 	});
+	const page = async (args) =>
+		(
+			await r.service.runtime.call(id, 'chat_list', { threadId: m.id, ...args })
+		).items.map((each) => each.excerpt);
+	assert.deepEqual(await page({ actions: false }), ['Any news?', 'On it']);
+	// Its six actions folded into one row.
+	assert.equal((await page({})).length, 3);
 	const context = await mentionThreadContext(r.service, bot, m.id);
 	assert.equal(context.replyCount, 2);
 	assert.deepEqual(

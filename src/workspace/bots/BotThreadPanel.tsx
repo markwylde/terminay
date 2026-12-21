@@ -68,6 +68,7 @@ export function BotThreadPanel({
 	onClose,
 	onRootGone,
 	onObserved,
+	onActionsObserved,
 	onMessageMenu,
 	onRevealAction,
 	onSignIn,
@@ -116,11 +117,15 @@ export function BotThreadPanel({
 	onRootGone: () => void;
 	/** The newest sequence the panel shows, so acknowledgement covers it. */
 	onObserved: (sequence: number) => void;
+	/** The thread's latest action, read on this device but not acknowledged. */
+	onActionsObserved: (sequence: number) => void;
 	onMessageMenu: (request: MessageMenuRequest, message: BotMessage) => void;
 	/** Show what a recorded action touched. */
 	onRevealAction: RevealAction;
 	onSignIn: () => void;
 }>) {
+	// Chat starts the panel over when this changes, so its pages match it.
+	const showToolCalls = useToolCallsShown();
 	const [root, setRoot] = useState(initialRoot);
 	const [replies, setReplies] = useState<ReadonlyMap<string, BotMessage>>(
 		new Map(),
@@ -183,7 +188,11 @@ export function BotThreadPanel({
 		const load = async () => {
 			const [rootMessage, page] = await Promise.all([
 				fullMessage(client, bot.id, rootId),
-				client.list(bot.id, { threadId: rootId, limit: 25 }),
+				client.list(bot.id, {
+					threadId: rootId,
+					limit: 25,
+					...(showToolCalls ? {} : { actions: false }),
+				}),
 			]);
 			const details = await fullMessages(
 				client,
@@ -285,7 +294,7 @@ export function BotThreadPanel({
 			live = false;
 			unwatch();
 		};
-	}, [client, bot.id, rootId, upsert]);
+	}, [client, bot.id, rootId, upsert, showToolCalls]);
 	// Opening a thread focuses the panel, never a text field: that would raise a
 	// touch device's keyboard over the thread. Escape and Tab work from here.
 	useEffect(() => {
@@ -299,7 +308,6 @@ export function BotThreadPanel({
 		() => ordered.filter((m) => m.activity === undefined),
 		[ordered],
 	);
-	const showToolCalls = useToolCallsShown();
 	const items = useMemo(
 		() =>
 			(showToolCalls ? ordered : posts).map(messageItem),
@@ -310,6 +318,10 @@ export function BotThreadPanel({
 	useEffect(() => {
 		if (shown !== undefined) onObserved(shown);
 	}, [shown, onObserved]);
+	const acted = root?.thread?.actions?.lastSequence;
+	useEffect(() => {
+		if (acted !== undefined) onActionsObserved(acted);
+	}, [acted, onActionsObserved]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
 	const rootFromBanner = useMemo(
 		() => bannerOrigins(root ? [root] : []),
@@ -360,6 +372,7 @@ export function BotThreadPanel({
 				threadId: rootId,
 				cursor: next,
 				limit: 25,
+				...(showToolCalls ? {} : { actions: false }),
 			});
 			const details = await fullMessages(
 				client,
@@ -368,7 +381,7 @@ export function BotThreadPanel({
 			);
 			return { details, next: page.nextCursor };
 		},
-		[client, bot.id, rootId],
+		[client, bot.id, rootId, showToolCalls],
 	);
 	const applyOlder = useCallback(
 		({ details, next }: { details: BotMessage[]; next: string | null }) => {

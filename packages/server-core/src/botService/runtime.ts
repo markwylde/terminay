@@ -90,7 +90,7 @@ export const Wave = () => {
 const BOT_LIVE_MESSAGE_NOTE = [
 	'Keep chat quiet. Work with several steps, or that later runs follow up, gets ONE message per piece of work, showing its workflow: do not post a new message for each step. Use chat_edit when the words themselves must change. Work you started yourself (a schedule, an issue you picked) gets one top-level message; work a user message asked for gets one reply in its thread. Separate pieces of work get separate messages.',
 	'Routine progress is a workflow step, not a post: started, tests or checks passed, merged, cleaned up. Reply in that message\'s thread only for what the user must read: a problem you cannot fix, a question, or something to review. An edit notifies nobody, so when you need the user, reply in the thread AND say "Needs you" in the live message; take that out once it is settled.',
-	'Record the message ID where later runs will find it, such as the follow-up trigger\'s prompt. A later run reads it with chat_get, then passes its revision to chat_edit; on a conflict, read it again. If the message is gone, post a new one.',
+	'Record the message ID where later runs will find it, such as the follow-up trigger\'s prompt, and set that trigger\'s threadId to it. A later run reads it with chat_get, then passes its revision to chat_edit; on a conflict, read it again. If the message is gone, post a new one.',
 	`A message may carry mdx (chat_post or chat_edit): MDX drawn under its text however you write it. It can hold Markdown, HTML, <style> with any CSS, animations, SVG, and React components with state and event handlers (import { useState } from 'react'; nothing else can be imported). Use it when the user asks for something visual or interactive, or when a layout, chart or drawing says it better than words; show steps with a workflow tag in the text, not in mdx. Plain Markdown and HTML already take Terminay's font, colours and the banner guide's tokens and classes, and your own CSS wins over them. It fills the message's width, on phones too, and grows with its content up to ${BOT_MESSAGE_MDX_HEIGHT} px. It runs in a sandbox with no network: put images in as SVG or data: URLs, and keep scripts light. It cannot post, or act on Terminay (that is what banner actions are for); a link opens in the user's browser when they press it. Close every tag (<br />) and leave a blank line around Markdown. Mdx that does not compile is refused with the reason. The text is what notifications show, so it must make sense on its own. Example: text "Hello!", mdx ${JSON.stringify(BOT_MESSAGE_MDX_EXAMPLE)}.`,
 ].join(' ');
 
@@ -119,6 +119,10 @@ export const BOT_RUNTIME_TOOLS = [
 			search: string,
 			threadId: string,
 			botId: string,
+			actions: {
+				type: 'boolean',
+				description: 'false lists posts only, without recorded actions.',
+			},
 		}),
 	},
 	{
@@ -682,7 +686,7 @@ export class BotExecutionRuntime {
 			return `Where to post: you are answering the user's top-level message ${trigger.id}, so reply in its thread: pass threadId "${trigger.id}" to chat_post, for progress updates and the final result as well as your answer. Post top-level only if the user asks for it. ${unsure}`;
 		const own = this.replyThreadId(r);
 		if (own)
-			return `Where to post: your trigger works in thread ${own}: pass threadId "${own}" to chat_post, for progress updates and results alike. Read what is already there with chat_list threadId "${own}". Your Terminay actions and a needs-human report show there too. Post top-level only for news unrelated to that thread.`;
+			return `Where to post: your trigger works in thread ${own}: pass threadId "${own}" to chat_post, for progress updates and results alike. Read what was said there with chat_list threadId "${own}" and actions false. Your Terminay actions and a needs-human report show there too. Post top-level only for news unrelated to that thread.`;
 		const related = this.relatedThreadId(r);
 		const general =
 			"No user message started this execution. Post top-level for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure. Work you started yourself gets one top-level message that later runs keep current with chat_edit, showing its workflow, not one for each step. A report on work that has a thread, such as work a user message started, goes in that thread: executions show it as replyThreadId (sessions_get, otherExecutions, recentFailures).";
@@ -1006,7 +1010,7 @@ export class BotExecutionRuntime {
 			terminay
 				? "Use the scoped bot-runtime MCP tools for communication, coordination and managing your own triggers. You also have the `terminay` MCP server, with full control of the user's Terminay: projects, terminals, tabs, the window layout and settings. When the user asks for anything in Terminay, do it with those tools; never tell them you cannot or to ask Pixel."
 				: 'Use the scoped bot-runtime MCP tools for communication, coordination and managing your own triggers. You have no Terminay workspace/project/terminal authority.',
-			"Use triggers_list to find your schedules, triggers_get to read prompt slices, and triggers_preview to check the next five dates in the server time zone. You can create/update/delete, enable/disable or run your own triggers. Creating takes no revision, and refuses a name you already use. Every other change takes that trigger's own revision, returned by list/get or a previous change to it. On conflict, re-read and inspect before retrying; do not create duplicate schedules. Give a trigger a gate, a cheap read-only script that prints why there is nothing to do, whenever one can rule out a pointless run: it stops the trigger starting wasteful AI sessions. When a trigger follows up work a user message asked for, set its threadId to that message's thread ID: its runs then work in that thread, where their posts and Terminay actions belong.",
+			"Use triggers_list to find your schedules, triggers_get to read prompt slices, and triggers_preview to check the next five dates in the server time zone. You can create/update/delete, enable/disable or run your own triggers. Creating takes no revision, and refuses a name you already use. Every other change takes that trigger's own revision, returned by list/get or a previous change to it. On conflict, re-read and inspect before retrying; do not create duplicate schedules. Give a trigger a gate, a cheap read-only script that prints why there is nothing to do, whenever one can rule out a pointless run: it stops the trigger starting wasteful AI sessions. When a trigger follows up work that has a message, whether a user message asked for it or it is your own live message, set its threadId to that message's thread ID: its runs then work in that thread, where their posts and Terminay actions belong.",
 			`There ${active.length === 1 ? 'is' : 'are'} currently ${active.length} other active execution${active.length === 1 ? '' : 's'} of this bot (otherExecutions; queuedExecutions are waiting to start). They run alongside you, and you can use the shell and desktop without waiting for them. Decide how your task relates to each one: stop it with sessions_stop, steer it with sessions_post, replace it with sessions_replace using its observed revision, or leave it running and do your own work.`,
 			'The desktop and browser are shared with every other execution of this bot. Do not drive them while another active execution is using them. This briefing is a snapshot from when you started, so re-check with sessions_list or events_next before taking the desktop, and coordinate first if another execution is on it. Shell work in separate directories can run side by side.',
 			'sessions_post means accepted into an inbox, not delivered to the provider. Read/ack your inbox before posting a result. Check events_next when relevant; it supports bounded waiting and cursor continuation.',
@@ -1290,6 +1294,7 @@ export class BotExecutionRuntime {
 						a.threadId === undefined
 							? undefined
 							: text(a.threadId, 24, 'thread id'),
+					actions: a.actions !== false,
 				});
 				break;
 			case 'mention_hand_over': {
