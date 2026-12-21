@@ -3790,6 +3790,78 @@ test.describe('Home: Bots', () => {
 		await expect(card.locator('.workflow-embed__steps > li')).toHaveCount(3);
 	});
 
+	// @covers bot-workflows: A bot's Workflows page
+	// @covers terminay-bots: Bot settings tab
+	test("Workflows in Shortcuts opens that bot's workflows, in the settings tab already open (#1429)", async ({
+		electronApp,
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(240_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const front = () => frontHomeTab(mainWindow);
+		const shortcut = () =>
+			front().locator('[data-terminay-bot-rail-shortcut="workflows"]');
+		const entry = () =>
+			front().locator('[data-terminay-bot-config-tab="workflows"]');
+		const card = () =>
+			front().locator('[data-terminay-bot-panel="workflows"] [data-terminay-bot-workflow]');
+		/** One picture in each appearance, once its fade is over. */
+		const shots = async (name: string) => {
+			for (const scheme of ['light', 'dark'] as const) {
+				await setDeviceAppearance(mainWindow, scheme);
+				await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', scheme);
+				await mainWindow.screenshot({
+					path: testInfo.outputPath(`${name}-${scheme}.png`),
+					animations: 'disabled',
+				});
+			}
+		};
+
+		const tab = await chat(await createBot(mainWindow, 'Worker'));
+		await send(tab, 'show-workflow please');
+		await expect(shortcut()).toHaveText(/^Workflows\s*1$/, { timeout: 60_000 });
+
+		// Another bot is offered its own page, with no count and none of Worker's.
+		await chat(await createBot(mainWindow, 'Idle'));
+		await expect(shortcut()).toHaveText('Workflows');
+		await shortcut().locator('.tds-row-press').click();
+		await expect(front().getByText(/No workflows yet\./)).toBeVisible();
+		await expect(card()).toHaveCount(0);
+
+		await mainWindow
+			.locator('[data-terminay-home-sidebar-bot]', { hasText: 'Worker' })
+			.click();
+		await expect(front().locator('[data-terminay-bot-name]')).toHaveText('Worker');
+		await settings(tab);
+		await front().locator('[data-terminay-bot-config-tab="triggers"]').click();
+		const settingsTab = await frontHomeTabId(mainWindow);
+		await chat(tab);
+		await shortcut().scrollIntoViewIfNeeded();
+		await shots('shortcuts-wide');
+
+		await shortcut().locator('.tds-row-press').click();
+		await expect(entry()).toHaveAttribute('aria-selected', 'true');
+		expect(await frontHomeTabId(mainWindow), 'the open settings tab came forward').toBe(settingsTab);
+		await expect(card()).toHaveCount(1);
+		await expect(card()).toContainText('Ship the hover fix');
+		await shots('workflows-wide');
+
+		// Under 600px Chat has no rail: Bot settings' places lead there.
+		await atWindowWidth(electronApp, mainWindow, 390, async () => {
+			await expect(card()).toBeVisible();
+			await shots('workflows-narrow');
+			await chat(front());
+			await expect(shortcut()).toBeHidden();
+			await botMenu(front(), 'settings');
+			await expect(entry()).toBeVisible();
+			await shots('places-narrow');
+			await entry().click();
+			await expect(card()).toContainText('Ship the hover fix');
+		});
+	});
+
 	// @covers bot-message-log: Action links
 	// @covers bot-message-log: Action rows in Chat
 	test("a bot's Terminay actions show as compact rows in Chat, fold repeats, explain failures, and link to what they touched", async ({
