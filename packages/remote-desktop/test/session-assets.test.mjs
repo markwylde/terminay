@@ -26,6 +26,8 @@ test('the shipped control program is the bot image\'s, byte for byte', async () 
 	assert.deepEqual(shipped, source);
 });
 
+// @covers server-desktop: Display settings open only when asked for
+// @covers bot-desktop: Display settings open only when asked for
 test('the session tells XFCE to do nothing when its screen comes back, over the user\'s saved choice', async (t) => {
 	const home = await mkdtemp(join(tmpdir(), 'terminay-session-config-'));
 	t.after(() => rm(home, { recursive: true, force: true }));

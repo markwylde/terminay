@@ -89,6 +89,7 @@ test('an oversized resize is clamped to 3840x2160, and a small one passes as ask
 	]);
 });
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a size too small to show is passed on as an empty screen, which the display server refuses', () => {
 	// noVNC asks nothing more until it is answered, so it is never dropped.
 	for (const [width, height] of [
@@ -103,6 +104,7 @@ test('a size too small to show is passed on as an empty screen, which the displa
 	}
 });
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a refused size neither waits nor displaces a real one that is waiting', () => {
 	const { filter, sent, advance } = admitting();
 	assert.deepEqual(size(filter.push(resize(1600, 900))), [1600, 900, 1600, 900]);
