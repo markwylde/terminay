@@ -44,6 +44,11 @@ A `needs-human` report for a trigger that has no blocker SHALL record one, with 
 - **WHEN** a run of a trigger that names thread M reports `needs-human`
 - **THEN** the message is posted in M's thread
 
+#### Scenario: Thread deleted before a pending post
+
+- **WHEN** the server stops after recording a blocker for a trigger that names thread M, M is deleted, and the server restarts
+- **THEN** exactly one message for that blocker is posted, top-level
+
 #### Scenario: Blocked trigger whose thread is gone
 
 - **WHEN** a run of a trigger that names thread M reports `needs-human` after M was deleted

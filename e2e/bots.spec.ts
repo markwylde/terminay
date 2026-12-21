@@ -3790,9 +3790,10 @@ test.describe('Home: Bots', () => {
 		await expect(card.locator('.workflow-embed__steps > li')).toHaveCount(3);
 	});
 
+	// @covers bot-message-log: Actions are recorded in the execution's thread
 	// @covers bot-message-log: Action links
 	// @covers bot-message-log: Action rows in Chat
-	test("a bot's Terminay actions show as compact rows in Chat, fold repeats, explain failures, and link to what they touched", async ({
+	test("a bot's Terminay actions show as compact rows in the thread of the message it answers, fold repeats, explain failures, and link to what they touched", async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3811,7 +3812,7 @@ test.describe('Home: Bots', () => {
 
 		await chat(tab);
 		await send(tab, 'set up terminay-actions');
-		const transcript = tab.locator('[data-terminay-bot-transcript]');
+		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
 		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const trace = path.join(fakeRoot(tempDir), 'terminay-actions.log');
 		// A failed poll prints the trace of what the agent's calls returned.
@@ -3825,13 +3826,44 @@ test.describe('Home: Bots', () => {
 			)
 			.toContain('"id":6');
 		console.log(`terminay-actions trace:\n${await readFile(trace, 'utf8')}`);
-		const actions = transcript.locator('[data-terminay-bot-action]');
+		// The execution answers the user's message, so its actions are in that
+		// message's thread and the main stream shows only the two messages.
+		const request = transcript.locator(':scope > .bots-msg--user').first();
+		await expect(async () => {
+			expect(
+				await tab
+					.locator(
+						'[data-terminay-bot-action], [data-terminay-bot-thread-actions]',
+					)
+					.count(),
+			).toBeGreaterThan(0);
+		}).toPass({ timeout: 15_000 });
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-actions-top-level.png'),
+		});
+		await request.hover();
+		await request.locator('[data-terminay-bot-reply-in-thread]').click();
+		const panel = tab.locator('[data-terminay-bot-thread]');
+		await expect(panel.locator('.bots-thread__root')).toContainText(
+			'set up terminay-actions',
+		);
+		await expect(panel.getByText('Loading replies…')).toHaveCount(0);
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('bot-actions-thread.png'),
+		});
+		await expect(
+			transcript.locator('[data-terminay-bot-action]'),
+		).toHaveCount(0);
+		await expect(
+			request.locator('[data-terminay-bot-thread-actions="5"]'),
+		).toContainText('5 actions');
+		const actions = panel.locator('[data-terminay-bot-action]');
 		const row = (tool: string) =>
-			transcript.locator(`[data-terminay-bot-action="${tool}"]`);
+			panel.locator(`[data-terminay-bot-action="${tool}"]`);
 		// One run of four actions (the repeated keystrokes fold into one counted
 		// row) shows its latest three until the earlier one is asked for.
 		await expect(actions).toHaveCount(3, { timeout: 15_000 });
-		const more = transcript.locator('.bots-actions__more');
+		const more = panel.locator('.bots-actions__more');
 		await expect(more).toHaveText('Show 1 earlier action');
 		await expect(row('open_terminal')).toContainText('Opened a terminal');
 		await expect(

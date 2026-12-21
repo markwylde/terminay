@@ -8,7 +8,8 @@ Action entries carry no thread, and a trigger has no thread to give its runs, so
 
 - An execution's action entries are recorded in the thread it works in: the thread of the message it answers, else the thread its trigger names, else top-level.
 - A trigger may name a thread: `threadId` on `triggers_create` and `triggers_update`, shown by `triggers_get`. Its runs use it as their reply thread: the briefing's Where to post, needs-human posts and action entries. A deleted root falls back to top-level.
-- A thread's root summary reports its actions, and the reply bar shows them and marks them new, also when the thread has no replies yet.
+- A thread's root summary reports its actions. The reply bar shows them and marks new ones, also when the thread has no replies yet; the thread panel shows them live. New actions alone never pin a thread or count as new replies.
+- **BREAKING** (client protocol type): a thread summary's `lastReplyAt` and `lastReplySequence` are null when the thread holds only actions. The UI ships with the server.
 - Repeated actions fold within their own thread, so activity elsewhere does not break a fold.
 
 ## Capabilities
@@ -25,7 +26,7 @@ None.
 
 ## Impact
 
-- Protocol: optional `threadId` on `BotTriggerDraft`, trigger session origins; optional `actions` on `BotThreadSummary`, whose `lastReplyAt` and `lastReplySequence` are null without replies.
+- Protocol: optional `threadId` on `BotTriggerDraft`, trigger session origins; optional `actions` on `BotThreadSummary`.
 - `packages/server-core/src/botService/`: `messages.ts`, `service.ts`, `runtime.ts`, `runtimeTriggers.ts`, `runtimeInspect.ts`, `triggers.ts`, `triggerState.ts`, `sourceState.ts`, `sessions.ts`, `checkIns.ts`, `failureFollowUps.ts`.
 - `src/workspace/bots/`: `threadModel.ts`, `BotTranscript.tsx`, `BotChat.tsx`, `BotThreadPanel.tsx`, `triggersModel.ts`, `outboxModel.ts`.
 - Stored data: new optional fields only. Existing action rows stay where they are.
