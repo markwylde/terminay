@@ -17,9 +17,10 @@ Destroying a socket normally removes its read callback first, so this needs the 
 
 - Swallowing `ERR_OUT_OF_RANGE` or any other uncaught exception. The fatal handler is unchanged.
 - Changing when observations are requested or replaced.
-- Changing child processes that are not host queries. The other callers that pass a signal use `spawn`, which stops the process on abort without destroying its pipes.
+- Changing child processes that are not host queries. The extension installer worker (`npmClient.ts`) still gives `execFile` a signal: it is one install at a time with its own SIGKILL deadline and error codes, and aborting it under a debugger keeps the hazard. Every other caller that passes a signal uses `spawn`, which stops the process on abort without destroying its pipes.
 - Merging the Desktop and server copies of the working-directory lookup, or changing what each returns when it fails.
 - Killing a query process that ignores SIGTERM. That is unchanged.
+- Changing `execFile`'s own `timeout`, which the macOS host statistics use to keep the output so far. It destroys the pipes from a timer, which cannot run inside a read.
 
 ## Decisions
 

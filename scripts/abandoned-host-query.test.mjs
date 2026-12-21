@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 /** Replacements that must land inside a pipe read. Unprotected code ends
@@ -15,7 +16,7 @@ const SAMPLES = 2_000;
 const EVALUATIONS_IN_FLIGHT = 8;
 
 const sourcePath = (path) =>
-	JSON.stringify(new URL(`../${path}`, import.meta.url).pathname);
+	JSON.stringify(fileURLToPath(new URL(`../${path}`, import.meta.url)));
 
 /**
  * The real foreground observer and the real host query, watching a process
@@ -88,7 +89,7 @@ test(
 		});
 		child.stderr.on('data', (chunk) => {
 			stderr += chunk;
-			const url = /ws:\/\/\S+/u.exec(stderr)?.[0];
+			const url = /ws:\/\/\S+(?=\s)/u.exec(stderr)?.[0];
 			if (url !== undefined) socket ??= evaluateRepeatedly(url);
 		});
 		const ended = await new Promise((resolve) => {

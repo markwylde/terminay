@@ -41,6 +41,14 @@ test('a failed host query carries the output so far and keeps no abort listener'
 	assert.equal(getEventListeners(signal, 'abort').length, 0);
 });
 
+test('a host query for a tool that is not there fails and keeps no abort listener', async () => {
+	const { signal } = new AbortController();
+	await assert.rejects(runHostQuery('/nonexistent/tool', [], { signal }), {
+		code: 'ENOENT',
+	});
+	assert.equal(getEventListeners(signal, 'abort').length, 0);
+});
+
 // @covers terminal-workspace: Abandoned host queries
 test('a host query abandoned before it starts runs nothing', async (t) => {
 	const marker = await temporaryFile(t);
@@ -67,7 +75,7 @@ test('abandoning a host query releases its caller with the reason, asks the proc
 	const query = node(
 		`const { writeFileSync } = require('fs');
 		process.on('SIGTERM', () => {
-			process.stdout.write('late'.repeat(5000), () => {
+			process.stdout.write('late'.repeat(50000), () => {
 				writeFileSync(${JSON.stringify(stopped)}, 'stopped');
 				process.exit(0);
 			});
@@ -89,7 +97,7 @@ test('abandoning a host query releases its caller with the reason, asks the proc
 	controller.abort(reason);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.equal(outcome, reason);
-	// All of the late output was read: an unread pipe would hold the process.
+	// More than a pipe holds was written, so all of it was read.
 	assert.equal(await contentsOf(stopped), 'stopped');
 	await delay(50);
 	assert.equal(outcome, reason);
