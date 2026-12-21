@@ -24,4 +24,4 @@
 
 - [x] 5.1 Sync the deltas into the main specs and tag the tests; verified by `node scripts/spec-coverage.mjs`
 - [x] 5.2 Run the affected tests, typecheck, lint, `check:ui`, spec coverage and `openspec validate --all`; verified by their exit codes
-- [ ] 5.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
+- [x] 5.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
