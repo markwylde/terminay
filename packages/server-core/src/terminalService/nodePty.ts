@@ -65,6 +65,8 @@ export interface NodePtyFactoryOptions {
 	 * is delegated (ADR-0194). Absent, shells are spawned directly.
 	 */
 	readonly sessionCgroups?: SessionPlacement;
+	/** Injectable only so adapter tests cover Windows elsewhere. */
+	readonly platform?: NodeJS.Platform;
 }
 
 /**
@@ -113,6 +115,29 @@ export interface NodePtySpawnOptions extends TerminalDimensions {
 	readonly env?: Readonly<Record<string, string>>;
 }
 
+export interface NodePtyEndAllOptions {
+	/** How long a hung-up process has before it is killed. */
+	readonly killAfterMs?: number;
+	/** How long to wait in all, from the hang-up. */
+	readonly giveUpAfterMs?: number;
+}
+
+export interface NodePtyFactory {
+	readonly spawn: (options: PtySpawnOptions) => NodePtyProcess;
+	/**
+	 * End every process this factory started and wait until node-pty has
+	 * delivered each end, including those already disposed. Never rejects.
+	 *
+	 * An Electron host must await this before it quits. node-pty calls into
+	 * JavaScript from native code when a process ends, and an end that arrives
+	 * while Node is being torn down aborts the whole application.
+	 */
+	readonly endAll: (options?: NodePtyEndAllOptions) => Promise<void>;
+}
+
+const END_ALL_KILL_AFTER_MS = 1_000;
+const END_ALL_GIVE_UP_AFTER_MS = 2_000;
+
 /**
  * Adapt node-pty to the server-owned PTY contract.
  *
@@ -124,13 +149,67 @@ export interface NodePtySpawnOptions extends TerminalDimensions {
 export function createNodePtyFactory(
 	module: NodePtyModuleLike,
 	factoryOptions: NodePtyFactoryOptions = {},
-): { readonly spawn: (options: PtySpawnOptions) => NodePtyProcess } {
+): NodePtyFactory {
 	if (module === undefined || typeof module.spawn !== 'function')
 		throw new TypeError('node-pty module must provide spawn');
 	const foregroundPolling = createForegroundPolling(
 		factoryOptions.foregroundPolling,
 	);
+	// Every process whose end node-pty has not delivered yet. A terminal's own
+	// listeners go when it is disposed; this record does not.
+	const unended = new Set<NodePtyProcessLike>();
+	const endObservers = new Set<() => void>();
+	const platform = factoryOptions.platform ?? process.platform;
+	const closedConsoles = new WeakSet<NodePtyProcessLike>();
+	/**
+	 * Signal a process. On Windows node-pty takes no signal: it queues the call
+	 * until the terminal's first output and then throws where nothing catches
+	 * it. There `kill()` closes the console, which ends the process at once, and
+	 * closing one twice is not safe, so only the first call reaches node-pty.
+	 */
+	const kill = (child: NodePtyProcessLike, signal?: number | string): void => {
+		if (platform !== 'win32') {
+			child.kill(signal);
+			return;
+		}
+		if (closedConsoles.has(child)) return;
+		closedConsoles.add(child);
+		child.kill();
+	};
 	return {
+		endAll: ({
+			killAfterMs = END_ALL_KILL_AFTER_MS,
+			giveUpAfterMs = END_ALL_GIVE_UP_AFTER_MS,
+		} = {}) =>
+			new Promise<void>((resolve) => {
+				const signalAll = (signal?: string): void => {
+					for (const child of [...unended]) {
+						if (!unended.has(child)) continue;
+						try {
+							kill(child, signal);
+						} catch {
+							// It ended first, or cannot be signalled; the wait is bounded.
+						}
+					}
+				};
+				const timers: ReturnType<typeof setTimeout>[] = [];
+				const finish = (): void => {
+					for (const timer of timers) clearTimeout(timer);
+					endObservers.delete(finishIfEnded);
+					resolve();
+				};
+				const finishIfEnded = (): void => {
+					if (unended.size === 0) finish();
+				};
+				if (unended.size === 0) {
+					resolve();
+					return;
+				}
+				endObservers.add(finishIfEnded);
+				timers.push(setTimeout(finish, giveUpAfterMs));
+				timers.push(setTimeout(() => signalAll('SIGKILL'), killAfterMs));
+				signalAll('SIGHUP');
+			}),
 		spawn(options: PtySpawnOptions): NodePtyProcess {
 			const cgroupName = options.sessionId ?? randomUUID();
 			const command = factoryOptions.sessionCgroups?.spawnCommand(
@@ -159,6 +238,11 @@ export function createNodePtyFactory(
 				command.file,
 				options.shellPath,
 			);
+			unended.add(child);
+			child.onExit(() => {
+				unended.delete(child);
+				for (const observer of [...endObservers]) observer();
+			});
 			const foreground = createForegroundObserver(
 				child,
 				shellName(options.shellPath),
@@ -199,7 +283,7 @@ export function createNodePtyFactory(
 				...(typeof child.pid === 'number' ? { pid: child.pid } : {}),
 				write: (bytes) => child.write(Buffer.from(bytes)),
 				resize: (dimensions) => child.resize(dimensions.cols, dimensions.rows),
-				kill: (signal) => child.kill(signal),
+				kill: (signal) => kill(child, signal),
 				...(typeof child.pause === 'function'
 					? { pause: () => child.pause?.() }
 					: {}),
