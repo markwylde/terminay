@@ -5,7 +5,7 @@
 ## 2. Keep the output connected
 
 - [x] 2.1 Add `minSide` to `DesktopResizeLimits` and have `RfbClientFilter.admitResize` send a request below it as one the display server refuses, outside the rate limit. Verify: `resize.test.mjs`, whose 0 by 0 case expected 1 by 1, covers 0 by 0, one short side, exactly 32, and a refusal while a real size waits; the collapsed-tab real-display test passes.
-- [x] 2.2 Have the canvas follow its size only while its layer is at least 32 pixels each way. Verify: a unit test drives sizes through the observer and asserts when the viewer asks.
+- [x] 2.2 Have the canvas follow its size only while its layer is at least 32 pixels each way. Verify: a unit test drives sizes through the observer and asserts when the viewer asks, and `e2e/server-desktop-keyboard.spec.ts` hides and shows a tab and asserts every size asked for. Verified: with the original viewer it fails, having asked for 0 by 0.
 - [x] 2.3 Correct the minimum in `add-server-desktop`'s delta and design. Verify: `openspec validate add-server-desktop` passes.
 
 ## 3. Never open Display for a returning screen

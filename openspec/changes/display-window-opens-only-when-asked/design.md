@@ -25,6 +25,8 @@ A refused request changes nothing, so it is sent at once and does not count towa
 
 **The viewer does not ask for such a size.** noVNC asks again after a request that succeeded, but not after one refused, so a tab that reopens before the refusal arrives would keep the old size. The canvas therefore turns `resizeSession` off while its layer is under 32 pixels either way and on again when it is not. Turning it on makes noVNC ask for the current size. Its observer is attached before noVNC's own, so it acts first.
 
+A hidden viewer is parked in an element that has a size of its own, 1280 by 800, so its size alone does not say it is hidden. The canvas stops following in a layout effect, which runs before its owner parks it, and starts again in a passive effect, once it is back in its tab.
+
 **The session's generated `displays` channel sets `/Notify` to 0 and locks it.** The property is `<property name="Notify" type="int" value="0" unlocked=";"/>` in the generated system channel (`XDG_CONFIG_DIRS`), which Xfconf honours over the value saved in the user's settings. `unlocked` lists who may change it, here nobody. Xfconf has no wildcard, so `locked="*"` would lock nothing. Without the lock, every desktop on which Display was ever opened would keep the fault. The lock covers that one property; resolution and profiles are not locked. The Display window opens normally with it.
 
 *Boundary:* the session script is one file for both desktops (ADR-0147). The lock is a default that Terminay owns, not a security control: a program on the desktop can still open Display.

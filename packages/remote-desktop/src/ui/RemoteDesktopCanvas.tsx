@@ -8,7 +8,7 @@
  */
 
 import RFB from '@novnc/novnc';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { RfbStreamChannel } from '../client/rfbChannel.js';
 import { attachDesktopClipboard } from './desktopClipboard.js';
 import {
@@ -288,10 +288,19 @@ export function RemoteDesktopCanvas({
 	}, [streamKey, streamMode, thumbnail, attempt]);
 
 	// Whether the desktop follows this element's size can change while a
-	// stream is open: a canvas parked out of sight must not resize it.
-	useEffect(() => {
+	// stream is open: a canvas parked out of sight must not resize it. Its owner
+	// moves it in a layout effect, which runs after this component's own. So it
+	// stops following before it is moved away, and starts once it is in place;
+	// otherwise the desktop would take the size of where it is parked.
+	const follow = (wanted: boolean) => {
 		for (const l of layers.current)
-			if (l.controls === true) l.follower?.want(resize);
+			if (l.controls === true) l.follower?.want(wanted);
+	};
+	useLayoutEffect(() => {
+		if (!resize) follow(false);
+	}, [resize]);
+	useEffect(() => {
+		if (resize) follow(true);
 	}, [resize]);
 
 	useEffect(
