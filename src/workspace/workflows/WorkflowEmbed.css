@@ -1,6 +1,8 @@
 /* A workflow's progress inside a message or on a bot's Workflows page. */
 .workflow-embed {
 	--workflow-ground: var(--tds-card-field);
+	/* A step past a hovered message's own fill, so the card stands out from it. */
+	--workflow-embed-tint: var(--tds-selected);
 	box-sizing: border-box;
 	margin: 8px 0;
 	overflow: hidden;
@@ -48,9 +50,16 @@
 	inset: 0;
 }
 
-.workflow-embed__toggle:hover::after {
-	background: var(--workflow-hover);
-	pointer-events: none;
+/* Not the app's fill for a hovered button, which would be a strip behind the title. */
+.workflow-embed__toggle:hover {
+	background: none;
+}
+
+/* The tint goes behind what the face shows: on the ::after it would cover it.
+   The dots are filled with the ground, so that changes too. */
+.workflow-embed__face:has(.workflow-embed__toggle:hover) {
+	--workflow-ground: var(--workflow-embed-tint);
+	background: var(--workflow-ground);
 }
 
 .workflow-embed__face .workflow-embed__head .workflow-embed__toggle:focus-visible {

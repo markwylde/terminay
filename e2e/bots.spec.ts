@@ -3549,6 +3549,63 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
+	// @covers bot-workflows: Pointing at a shown workflow keeps it readable
+	test('a shown workflow stays drawn while the pointer is on it, and opens from anywhere on it (#1421)', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const tab = await chat(await createBot(mainWindow, 'Pointer'));
+		await send(tab, 'show-workflow please');
+		const card = tab.locator('[data-terminay-bot-transcript] [data-workflow-embed]').first();
+		await expect(card).toContainText('Ship the hover fix', { timeout: 60_000 });
+		await expect(tab.locator('[data-terminay-bot-transcript]').first()).toContainText('That is all.');
+
+		const parts = ['.workflow-embed__title', '.workflow-embed__map', '.workflow-strip-now'];
+		/** Pixels of each part that are not its top left one, 0 when nothing is drawn, all in one frame. */
+		const ink = async (name: string) => {
+			const boxes = await Promise.all(parts.map((part) => card.locator(part).first().boundingBox()));
+			const png = await mainWindow.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: 'disabled', scale: 'css' });
+			return mainWindow.evaluate(async ({ bytes, boxes }) => {
+				const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+				const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+				if (context === null) throw new Error('no canvas');
+				context.drawImage(image, 0, 0);
+				return boxes.map((box) => {
+					if (box === null) return 0;
+					const { data } = context.getImageData(Math.ceil(box.x), Math.ceil(box.y), Math.floor(box.width), Math.floor(box.height));
+					let drawn = 0;
+					for (let at = 0; at < data.length; at += 4)
+						if ([0, 1, 2].some((each) => Math.abs((data[at + each] ?? 0) - (data[each] ?? 0)) > 24)) drawn += 1;
+					return drawn;
+				});
+			}, { bytes: [...png], boxes });
+		};
+		const fill = () => card.locator('.workflow-embed__face').evaluate((node) => getComputedStyle(node).backgroundColor);
+		await mainWindow.mouse.move(2, 2);
+		const restFill = await fill();
+		const rest = await ink('workflow-rest');
+		for (const count of rest) expect(count).toBeGreaterThan(0);
+		const restBox = await card.boundingBox();
+
+		await card.locator('.workflow-embed__title').hover();
+		await mainWindow.waitForTimeout(200);
+		const pointed = await ink('workflow-hover');
+		for (const [index, part] of parts.entries())
+			expect(pointed[index], `${part} is still drawn`).toBeGreaterThan((rest[index] ?? 0) * 0.7);
+		expect(await fill(), 'it answers the pointer').not.toBe(restFill);
+		// The app's fill for a hovered button would be a strip behind the title.
+		await expect(card.locator('.workflow-embed__toggle')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+		expect(await card.boundingBox()).toEqual(restBox);
+
+		const map = await card.locator('.workflow-embed__map').boundingBox();
+		if (map === null) throw new Error('the dots are not drawn');
+		await mainWindow.mouse.click(map.x + map.width / 2, map.y + map.height / 2);
+		await expect(card.locator('.workflow-embed__steps > li')).toHaveCount(3);
+	});
+
 	// @covers bot-message-log: Action links
 	// @covers bot-message-log: Action rows in Chat
 	test("a bot's Terminay actions show as compact rows in Chat, fold repeats, explain failures, and link to what they touched", async ({

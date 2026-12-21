@@ -21,6 +21,7 @@ async function postReply(
 	/** Another bot's channel: a mention is answered in the host's thread. */
 	botId = undefined,
 	banner = false,
+	workflow = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -107,6 +108,38 @@ async function postReply(
 							],
 							revision: read.revision,
 							key: `fixture-banner-${read.revision}`,
+						},
+					},
+				}),
+			);
+		// `show-workflow`: make a workflow of its own and show it in the reply.
+		if (workflow)
+			requests.splice(
+				2,
+				1,
+				{
+					method: 'tools/call',
+					params: {
+						name: 'workflows_create',
+						arguments: {
+							title: 'Ship the hover fix',
+							steps: [
+								{ title: 'Reproduce it' },
+								{ title: 'Fix it' },
+								{ title: 'Check it' },
+							],
+							key: 'fixture-workflow',
+						},
+					},
+				},
+				(made) => ({
+					method: 'tools/call',
+					params: {
+						name: 'chat_post',
+						arguments: {
+							text: `secret\n\n${made.tag}\n\nThat is all.`,
+							key: 'fixture-reply',
+							...(threadId ? { threadId } : {}),
 						},
 					},
 				}),
@@ -553,6 +586,7 @@ lines.on('line', async (line) => {
 			false,
 			context?.mention?.host?.id,
 			prompt.includes('set-banner'),
+			prompt.includes('show-workflow'),
 		);
 		result();
 	}
