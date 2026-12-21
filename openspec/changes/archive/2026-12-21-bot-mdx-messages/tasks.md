@@ -24,4 +24,4 @@
 - [x] 4.1 Update the main specs, the purpose of `bot-live-messages`, and `@covers` tags, without growing `coverage-gaps.json`; verified by `node scripts/spec-coverage.mjs` and `openspec validate --all`
 - [x] 4.2 Add an E2E test in Electron covering styling, state, a link, no network and both appearances, with screenshots beside the widget's from `main`; verified by `npm run test:e2e`
 - [x] 4.3 Run lint, typecheck, `check:ui` and the affected suites; verified by their exit codes
-- [ ] 4.4 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
+- [x] 4.4 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
