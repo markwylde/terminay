@@ -146,6 +146,8 @@ export type BotSessionOrigin =
 			readonly triggerId: string;
 			readonly triggerName: string;
 			readonly fireTime: number;
+			/** The thread its trigger named when it fired: a root message's ID. */
+			readonly threadId?: string;
 	  }
 	| {
 			readonly kind: 'failure';
@@ -494,6 +496,9 @@ export interface BotTriggerDraft {
 	 * home. It runs before a firing starts a session: any text on stdout skips
 	 * the firing with that text as the reason. Absent means no gate. */
 	readonly gate?: string;
+	/** A message in the bot's own log whose thread its runs work in. Stored as
+	 * the thread's root. Absent means they post top-level. */
+	readonly threadId?: string;
 }
 export const BOT_TRIGGER_GATE_MAX_BYTES = 4096;
 export interface BotTrigger extends Omit<BotTriggerDraft, 'condition'> {

@@ -57,10 +57,12 @@ import {
 import { mentionPieces, sentMentionSpans } from './mentionPicker';
 import {
 	botNames,
+	actionCountLabel,
 	guestAuthor,
 	type MessageMeta,
 	pinExcerpt,
 	replyCountLabel,
+	threadLatest,
 	replyFaces,
 	waitingLabel,
 } from './threadModel';
@@ -72,6 +74,8 @@ export type TranscriptThread = Readonly<{
 	summary: BotThreadSummary;
 	/** It holds a bot reply this device has not read. */
 	isNew: boolean;
+	/** It holds an action recorded since this device's read position. */
+	actionsNew: boolean;
 }>;
 
 type TranscriptBot = Pick<
@@ -213,24 +217,67 @@ function ReplyFaces({
 	);
 }
 
-/** "3 replies", or "3 replies · new" while the thread is new to this device. */
+/**
+ * "3 replies · 5 actions". "· new" follows the replies while the thread is new
+ * to this device, or the actions when only they are.
+ */
 function ReplyCount({
-	count,
+	summary,
 	isNew,
-}: Readonly<{ count: number; isNew: boolean }>) {
+	actionsNew = false,
+}: Readonly<{
+	summary: BotThreadSummary;
+	isNew: boolean;
+	actionsNew?: boolean;
+}>) {
+	const { replyCount, actions } = summary;
 	return (
 		<span className="bots-replies__count">
-			{replyCountLabel(count)}
+			{replyCount ? replyCountLabel(replyCount) : ''}
 			{isNew ? ' · new' : ''}
+			{replyCount && actions ? ' · ' : ''}
+			{actions ? (
+				<span
+					className={
+						actionsNew
+							? 'bots-replies__actions bots-replies__actions--new'
+							: 'bots-replies__actions'
+					}
+				>
+					{actionCountLabel(actions.count)}
+					{actionsNew ? ' · new' : ''}
+				</span>
+			) : null}
 		</span>
 	);
 }
 
-function replyBarLabel(count: number, isNew: boolean) {
-	return `${replyCountLabel(count)}${isNew ? ', new' : ''}. Open thread`;
+/** "Last reply 05:16 PM", or "Last action" when one came later. */
+function ReplyTime({ summary }: Readonly<{ summary: BotThreadSummary }>) {
+	const latest = threadLatest(summary);
+	return latest ? (
+		<span className="bots-replies__time">
+			Last {latest.kind} {messageTime(latest.at)}
+		</span>
+	) : null;
 }
 
-/** Under a root with replies: who replied, how many, and when. */
+/** The count for a screen reader: "3 replies, new, 5 actions". */
+function replyBarCount(
+	summary: BotThreadSummary,
+	isNew: boolean,
+	actionsNew = false,
+) {
+	const { replyCount, actions } = summary;
+	return [
+		...(replyCount ? [replyCountLabel(replyCount)] : []),
+		...(isNew ? ['new'] : []),
+		...(actions ? [actionCountLabel(actions.count)] : []),
+		...(actionsNew ? ['new'] : []),
+	].join(', ');
+}
+
+/** Under a root with a thread: who replied, how much is in it, and when. */
 function ReplyBar({
 	messageKey,
 	thread,
@@ -246,20 +293,21 @@ function ReplyBar({
 	onOpenThread: (key: string) => void;
 }>) {
 	const { summary, isNew } = thread;
+	const actionsNew = thread.actionsNew && !isNew;
 	return (
 		<button
 			type="button"
 			className={isNew ? 'bots-replies bots-replies--new' : 'bots-replies'}
 			data-terminay-bot-thread-replies={summary.replyCount}
+			data-terminay-bot-thread-actions={summary.actions?.count}
 			data-terminay-bot-thread-new={isNew ? 'true' : undefined}
-			aria-label={replyBarLabel(summary.replyCount, isNew)}
+			data-terminay-bot-thread-actions-new={actionsNew ? 'true' : undefined}
+			aria-label={`${replyBarCount(summary, isNew, actionsNew)}. Open thread`}
 			onClick={() => onOpenThread(messageKey)}
 		>
 			<ReplyFaces summary={summary} bot={bot} bots={bots} />
-			<ReplyCount count={summary.replyCount} isNew={isNew} />
-			<span className="bots-replies__time">
-				Last reply {messageTime(summary.lastReplyAt)}
-			</span>
+			<ReplyCount summary={summary} isNew={isNew} actionsNew={actionsNew} />
+			<ReplyTime summary={summary} />
 			<span className="bots-replies__open" aria-hidden="true">
 				View thread
 				<ChevronRight size={13} />
@@ -308,7 +356,7 @@ function ThreadPin({
 				className="bots-replies bots-replies--new bots-pin__bar"
 				data-terminay-bot-thread-replies={summary.replyCount}
 				data-terminay-bot-thread-new="true"
-				aria-label={`${replyCountLabel(summary.replyCount)}, new, on ${
+				aria-label={`${replyBarCount(summary, true)}, on ${
 					who === 'You' ? 'your message' : `${who}'s message`
 				}${excerpt ? `: ${excerpt}` : ''}. Open thread`}
 				onClick={(event) => {
@@ -322,10 +370,8 @@ function ThreadPin({
 				)}
 				<span className="bots-pin__text">{excerpt}</span>
 				<ReplyFaces summary={summary} bot={bot} bots={bots} />
-				<ReplyCount count={summary.replyCount} isNew />
-				<span className="bots-replies__time">
-					Last reply {messageTime(summary.lastReplyAt)}
-				</span>
+				<ReplyCount summary={summary} isNew />
+				<ReplyTime summary={summary} />
 				<span className="bots-replies__open" aria-hidden="true">
 					View thread
 					<ChevronRight size={13} />

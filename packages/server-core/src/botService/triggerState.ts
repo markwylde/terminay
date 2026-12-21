@@ -132,6 +132,7 @@ export function storedTrigger(value: unknown): BotTrigger {
 		missedLatest: d.missedLatest === null ? null : triggerTime(d.missedLatest),
 		...failureSettings(d),
 		...triggerGate(d.gate),
+		...triggerThread(d.threadId),
 		...(d.blocker === undefined || d.blocker === null
 			? {}
 			: { blocker: triggerBlocker(d.blocker) }),
@@ -151,9 +152,17 @@ export function triggerSubstance(t: BotTrigger): string {
 		t.startupRetries,
 		t.onNeedsHuman,
 		t.gate,
+		t.threadId,
 		t.generation,
 		t.blocker ? [t.blocker.id, t.blocker.reason, t.blocker.action] : null,
 	]);
+}
+/** The thread a trigger's runs work in; empty or absent means none. */
+export function triggerThread(value: unknown): { threadId?: string } {
+	if (value === undefined || value === null || value === '') return {};
+	if (typeof value !== 'string' || !/^[a-f0-9]{24}$/.test(value))
+		throw new BotError('validation', 'threadId must be a message ID');
+	return { threadId: value };
 }
 /** A gate is a container path: trimmed, omitted when empty, bounded, and free
  * of line breaks and NUL so it stays one shell word. */

@@ -27,6 +27,7 @@ import {
 	messageWords,
 	type BotRuntimeEvent,
 	type BotRuntimeEventPage,
+	type BotThreadActions,
 	type BotThreadSummary,
 	botAttachmentLimit,
 	botAttachmentType,
@@ -62,6 +63,11 @@ interface SearchCursor {
 interface Row extends BotMessage {
 	change: number;
 	deleted: boolean;
+	/**
+	 * An action's latest repeat, as the sequence of its event. The row keeps
+	 * its own `sequence` and `change`, on which open pages depend.
+	 */
+	readonly folded?: number;
 	/** The source of the message's MDX, on its latest row only. */
 	readonly mdx?: string;
 }
@@ -317,6 +323,7 @@ function parse(value: unknown): State {
 			!Number.isSafeInteger(r.sequence) ||
 			!Number.isSafeInteger(r.change) ||
 			!Array.isArray(r.attachments) ||
+			(r.folded !== undefined && !Number.isSafeInteger(r.folded)) ||
 			(r.threadId !== undefined &&
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
@@ -465,12 +472,23 @@ export class BotMessageStore extends EventEmitter {
 		if (!row) throw new BotError('not_found', 'Message not found');
 		return row;
 	}
-	/** Every root's thread summary, derived from the current replies. */
+	/** Every root's thread summary, derived from its replies and actions. */
 	private threads(rows: readonly Row[]): Map<string, BotThreadSummary> {
 		const found = new Map<string, Row[]>();
 		// A recorded action in a thread is shown there but is not a reply.
+		const actions = new Map<string, BotThreadActions>();
 		for (const row of rows)
-			if (row.threadId && row.activity === undefined) {
+			if (row.threadId && row.activity !== undefined) {
+				const seen = actions.get(row.threadId),
+					sequence = row.folded ?? row.sequence,
+					latest = seen === undefined || sequence > seen.lastSequence;
+				actions.set(row.threadId, {
+					count: (seen?.count ?? 0) + row.activity.count,
+					lastAt: latest ? row.updatedAt : seen.lastAt,
+					lastSequence: latest ? sequence : seen.lastSequence,
+				});
+				if (!found.has(row.threadId)) found.set(row.threadId, []);
+			} else if (row.threadId) {
 				const replies = found.get(row.threadId) ?? [];
 				replies.push(row);
 				found.set(row.threadId, replies);
@@ -486,14 +504,16 @@ export class BotMessageStore extends EventEmitter {
 					reply.author === 'bot' ? (reply.authorBotId ?? reply.botId) : null;
 				if (bot !== null && !replyBots.includes(bot)) replyBots.push(bot);
 			}
+			const recorded = actions.get(root);
 			summaries.set(root, {
 				replyCount: replies.length,
-				lastReplyAt: replies[0]!.createdAt,
-				lastReplySequence: replies[0]!.sequence,
+				lastReplyAt: replies[0]?.createdAt ?? null,
+				lastReplySequence: replies[0]?.sequence ?? null,
 				lastBotReplySequence:
 					replies.find((r) => r.author === 'bot')?.sequence ?? null,
 				authors,
 				replyBots,
+				...(recorded ? { actions: recorded } : {}),
 			});
 		}
 		return summaries;
@@ -733,14 +753,15 @@ export class BotMessageStore extends EventEmitter {
 	}
 	/**
 	 * Record one Terminay action of an execution (ADR-0134). When the newest
-	 * entry is the same action of the same execution, with the same text,
-	 * outcome, reason and target, it is folded into that entry instead.
+	 * entry in the same place (the top level, or the thread) is the same action
+	 * of the same execution, with the same text, outcome, reason and target, it
+	 * is folded into that entry instead.
 	 */
 	recordActivity(
 		botId: string,
 		executionId: string | null,
 		action: BotActionRecord,
-		/** A thread root: record the entry in that thread (bot-mentions). */
+		/** A thread root: record the entry in that thread. */
 		threadId?: string,
 	): BotMessage {
 		if (threadId !== undefined) {
@@ -769,11 +790,10 @@ export class BotMessageStore extends EventEmitter {
 		if (!body || activity === undefined)
 			throw new BotError('validation', 'Invalid Terminay action');
 		const s = this.state(botId),
-			newest = this.latest(s)[0],
+			newest = this.latest(s).find((r) => r.threadId === threadId),
 			same =
 				newest?.activity !== undefined &&
 				newest.executionId === executionId &&
-				newest.threadId === threadId &&
 				newest.text === body &&
 				newest.activity.tool === activity.tool &&
 				newest.activity.outcome === activity.outcome &&
@@ -781,6 +801,13 @@ export class BotMessageStore extends EventEmitter {
 				JSON.stringify(newest.activity.target ?? null) ===
 					JSON.stringify(activity.target ?? null);
 		const next = structuredClone(s);
+		/** Tell readers of these roots that their thread summary changed. */
+		const announce = (roots: Iterable<string>) => {
+			for (const rootId of roots) {
+				const root = this.latest(next).find((r) => r.id === rootId);
+				if (root) this.change(next, 'message.thread', root.id, root.revision);
+			}
+		};
 		if (same) {
 			// In place: an action keeps no revision history, so repeats cost no
 			// storage. It keeps its place in the log.
@@ -792,9 +819,15 @@ export class BotMessageStore extends EventEmitter {
 				},
 				revision: newest.revision + 1,
 				updatedAt: this.now(),
+				folded: this.change(
+					next,
+					'action.recorded',
+					newest.id,
+					newest.revision + 1,
+				),
 			};
-			this.change(next, 'action.recorded', newest.id, row.revision);
 			next.rows = next.rows.map((r) => (r.id === newest.id ? row : r));
+			if (threadId) announce([threadId]);
 			this.save(botId, next);
 			return this.public(row);
 		}
@@ -819,16 +852,22 @@ export class BotMessageStore extends EventEmitter {
 		next.rows.push(row);
 		// The oldest actions go first; a message is never removed for one.
 		const actions = this.latest(next).filter((r) => r.activity !== undefined);
-		if (actions.length > BOT_MAX_ACTIONS) {
-			const gone = new Set(actions.slice(BOT_MAX_ACTIONS).map((r) => r.id));
+		const dropped = actions.slice(BOT_MAX_ACTIONS);
+		if (dropped.length) {
+			const gone = new Set(dropped.map((r) => r.id));
 			next.rows = next.rows.filter((r) => !gone.has(r.id));
 		}
+		announce(
+			new Set(
+				[row, ...dropped].flatMap((r) => (r.threadId ? [r.threadId] : [])),
+			),
+		);
 		this.save(botId, next);
 		return this.public(row);
 	}
 	private public(row: Row, thread?: BotThreadSummary): BotMessage {
 		// The MDX itself is read on its own: it does not fit a bounded answer.
-		const { change: _, deleted: __, mdx: ___, ...message } = row;
+		const { change: _, deleted: __, mdx: ___, folded: ____, ...message } = row;
 		return structuredClone(thread ? { ...message, thread } : message);
 	}
 	/**
@@ -915,6 +954,13 @@ export class BotMessageStore extends EventEmitter {
 			for (const reply of this.latest(next).filter(
 				(r) => r.threadId === messageId,
 			)) {
+				// An action keeps no history, so it leaves nothing behind either: the
+				// cap on actions counts only live ones.
+				if (reply.activity !== undefined) {
+					this.change(next, 'message.deleted', reply.id, reply.revision + 1);
+					next.rows = next.rows.filter((r) => r.id !== reply.id);
+					continue;
+				}
 				gone.push(reply);
 				next.rows.push({
 					...reply,

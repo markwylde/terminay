@@ -11,8 +11,8 @@
  * environment value: the readers request only pid, parent pid, CPU and memory,
  * and (Linux only) the kernel's cumulative disk byte counters. */
 
-import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
+import { runHostQuery } from '../processObservation/hostQuery.js';
 
 /** One tick has a single deadline across every session. */
 export const TERMINAL_RESOURCE_DEADLINE_MS = 750;
@@ -103,18 +103,14 @@ function parseProcessTable(text: string): Map<number, ProcessTableEntry> {
 export function createDarwinProcessTableReader(): ProcessTableReader {
 	return {
 		diskAvailable: false,
-		read: (signal) =>
-			new Promise((resolve, reject) => {
-				execFile(
-					'/bin/ps',
-					['-Ao', 'pid=,ppid=,pcpu=,rss='],
-					{ signal, maxBuffer: 4 * 1024 * 1024 },
-					(error, stdout) => {
-						if (error) reject(error);
-						else resolve(parseProcessTable(stdout));
-					},
-				);
-			}),
+		async read(signal) {
+			const { stdout } = await runHostQuery(
+				'/bin/ps',
+				['-Ao', 'pid=,ppid=,pcpu=,rss='],
+				{ signal, maxBuffer: 4 * 1024 * 1024 },
+			);
+			return parseProcessTable(stdout);
+		},
 	};
 }
 

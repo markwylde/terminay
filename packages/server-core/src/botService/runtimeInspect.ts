@@ -330,7 +330,8 @@ async function messageFields(m: MessageFields, redact: Redact) {
 		createdAt: m.createdAt,
 		updatedAt: m.updatedAt,
 		...(m.threadId ? { threadId: m.threadId } : {}),
-		...(m.thread
+		// A thread with only recorded actions has no replies to report.
+		...(m.thread?.replyCount
 			? {
 					thread: {
 						replyCount: m.thread.replyCount,
@@ -504,6 +505,8 @@ async function read(
 						a.threadId === undefined
 							? undefined
 							: text(a.threadId, 24, 'thread id'),
+					// Only `chat_list` offers it.
+					actions: withActions(a.actions),
 				},
 				redact,
 			);
@@ -608,6 +611,12 @@ async function read(
 	}
 }
 
+/** Whether a list includes recorded actions: it does unless told not to. */
+export function withActions(value: unknown): boolean {
+	if (value !== undefined && typeof value !== 'boolean')
+		throw new BotError('validation', 'actions must be boolean');
+	return value !== false;
+}
 /**
  * Read another bot's channel through `chat_list` / `chat_get` with a
  * `botId` (ADR-0177), using the inspection projection and redaction. The
@@ -699,7 +708,11 @@ export async function mentionThreadContext(
 				...(root.authorBotId ? { authorBotId: root.authorBotId } : {}),
 				excerpt: (await cut(redact, root.text, 1024)) ?? '',
 			};
-			const page = service.messages.list(hostId, { threadId, limit: 4 });
+			const page = service.messages.list(hostId, {
+				threadId,
+				limit: 4,
+				actions: false,
+			});
 			context.replyCount = page.total;
 			for (const item of page.items) {
 				const full = service.messages.get(hostId, item.id);

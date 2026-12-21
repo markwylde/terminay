@@ -349,6 +349,12 @@ function parseRecord(value: unknown): BotSessionRecord {
 			!Number.isFinite(origin.fireTime)
 		)
 			throw new Error('invalid fire time');
+		if (
+			origin.threadId !== undefined &&
+			(typeof origin.threadId !== 'string' ||
+				!/^[a-f0-9]{24}$/.test(origin.threadId))
+		)
+			throw new Error('invalid trigger thread');
 	}
 	if (
 		![
