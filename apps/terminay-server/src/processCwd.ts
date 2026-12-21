@@ -1,8 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { windowsTerminalCwd } from '@terminay/server-core';
-
-const execFileAsync = promisify(execFile);
+import { runHostQuery, windowsTerminalCwd } from '@terminay/server-core';
 
 export async function resolveTerminalProcessCwd(
 	rootPid: number,
@@ -44,7 +40,7 @@ async function childProcessIds(
 					? (['pgrep', ['-P', String(pid)]] as const)
 					: null;
 		if (command === null) return [];
-		const { stdout } = await execFileAsync(command[0], command[1], { signal });
+		const { stdout } = await runHostQuery(command[0], command[1], { signal });
 		return stdout
 			.split('\n')
 			.map((value) => Number.parseInt(value.trim(), 10))
@@ -60,13 +56,13 @@ async function resolveProcessCwd(
 ): Promise<string | null> {
 	try {
 		if (process.platform === 'linux') {
-			const { stdout } = await execFileAsync('readlink', [`/proc/${pid}/cwd`], {
+			const { stdout } = await runHostQuery('readlink', [`/proc/${pid}/cwd`], {
 				signal,
 			});
 			return stdout.trim() || null;
 		}
 		if (process.platform === 'darwin') {
-			const { stdout } = await execFileAsync(
+			const { stdout } = await runHostQuery(
 				'/usr/sbin/lsof',
 				['-a', '-d', 'cwd', '-Fn', '-p', String(pid)],
 				{ signal },
