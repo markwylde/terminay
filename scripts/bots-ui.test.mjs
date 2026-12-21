@@ -185,6 +185,7 @@ const AGENTS = [
 	},
 ];
 
+/** A scenario's `now` fixes the page's date, for text that depends on the day. */
 async function open(
 	scenario,
 	viewport = { width: 1280, height: 820 },
@@ -192,6 +193,7 @@ async function open(
 ) {
 	const page = await browser.newPage({ viewport, ...device });
 	page.setDefaultTimeout(10_000);
+	if (scenario.now !== undefined) await page.clock.setFixedTime(scenario.now);
 	await page.setContent(`
 		<style>html, body, #root { width: 100%; height: 100%; margin: 0; background: #1a1c20; font-family: sans-serif; }${css}</style>
 		<div id="root"></div>
@@ -3672,7 +3674,10 @@ test('opening a remember session by request shows it without the Remember filter
 
 // @covers terminay-bots: Session transcript shows entry times
 test('Sessions shows when each transcript entry happened, with the full time on hover', async () => {
-	const day = new Date(NOW);
+	// The page's clock is fixed too, so "today" is the same day in the fixtures
+	// and on screen even when the suite runs across midnight (#1409).
+	const day = new Date(2026, 5, 15, 15);
+	const now = day.getTime();
 	const at = (h, m, sec) =>
 		new Date(
 			day.getFullYear(),
@@ -3705,19 +3710,24 @@ test('Sessions shows when each transcript entry happened, with the full time on 
 		receivedAt,
 	});
 	const page = await configure('sessions', {
+		now,
 		sessions: {
 			[BIRD]: [
-				session('s2', BIRD, { state: 'completed', open: false }),
+				session('s2', BIRD, {
+					state: 'completed',
+					open: false,
+					startedAt: at(14, 2, 5),
+				}),
 				session('s3', BIRD, {
 					state: 'completed',
 					open: false,
 					truncated: true,
-					startedAt: NOW - 86_400_000 * 20,
+					startedAt: now - 86_400_000 * 20,
 				}),
 				session('s1', BIRD, {
 					state: 'completed',
 					open: false,
-					startedAt: NOW - 86_400_000 * 30,
+					startedAt: now - 86_400_000 * 30,
 				}),
 			],
 		},
@@ -3738,8 +3748,8 @@ test('Sessions shows when each transcript entry happened, with the full time on 
 				text('agent_message_chunk', 'All green.', at(14, 9, 30)),
 			],
 			s3: [
-				{ kind: 'user', text: 'Weeks ago', receivedAt: NOW - 86_400_000 * 20 },
-				{ kind: 'truncated', receivedAt: NOW - 86_400_000 * 20 + 5000 },
+				{ kind: 'user', text: 'Weeks ago', receivedAt: now - 86_400_000 * 20 },
+				{ kind: 'truncated', receivedAt: now - 86_400_000 * 20 + 5000 },
 			],
 			s1: [
 				{ kind: 'user', text: 'Old prompt' },
@@ -3815,7 +3825,7 @@ test('Sessions shows when each transcript entry happened, with the full time on 
 					day: 'numeric',
 					month: 'short',
 				}),
-			NOW - 86_400_000 * 20,
+			now - 86_400_000 * 20,
 		);
 		assert.ok((await promptTime.innerText()).startsWith(date));
 		assert.equal(
@@ -3826,7 +3836,7 @@ test('Sessions shows when each transcript entry happened, with the full time on 
 					)
 					.getAttribute('data-terminay-bot-entry-time'),
 			),
-			NOW - 86_400_000 * 20 + 5000,
+			now - 86_400_000 * 20 + 5000,
 		);
 	} finally {
 		await page.close();
