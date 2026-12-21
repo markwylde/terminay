@@ -12,9 +12,9 @@
 
 ## 3. Verification
 
-- [ ] 3.1 The case from 1.1 passes, and a second E2E case covers every shape, one, three and four images, 390px and 1280px windows, dark and light, content zoom, a thread panel, a bot's image and opening one - verified by `npm run test:e2e -- e2e/bots.spec.ts`
+- [x] 3.1 The case from 1.1 passes, and a second E2E case covers every shape, one, three and four images, 390px and 1280px windows, dark and light, content zoom, a thread panel, a bot's image and opening one - verified by `npm run test:e2e -- e2e/bots.spec.ts`
 - [x] 3.2 Remove the E2E case for the 40% bound on attachments; cover the bound for container images (large, tall, wide, small, resize, long draft, thread panel) in `scripts/bots-ui.test.mjs` - verified by that suite
 - [x] 3.3 Sync the delta into `openspec/specs/bot-message-log/spec.md` - verified by `node scripts/spec-coverage.mjs`
 - [x] 3.4 `npm run lint`, typecheck, `npm run check:ui` and `openspec validate --all` pass
-- [ ] 3.5 Before and after screenshots attached to the pull request
+- [x] 3.5 Before and after screenshots attached to the pull request
 - [ ] 3.6 Every Gitea commit status on the pull request head is `success` or `skipped` - verified by `pr-wait-ci.sh`
