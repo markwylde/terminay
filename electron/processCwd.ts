@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runHostQuery } from '../packages/server-core/src/processObservation/hostQuery'
 import {
 	windowsTerminalCwd,
 	windowsTerminalForegroundCommand,
 } from '../packages/server-core/src/processObservation/windowsTerminal'
 
-const execFileAsync = promisify(execFile)
 const PROCESS_TABLE_LINE =
 	/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/u
 const SESSION_PROCESS_LIMIT = 64
@@ -288,7 +286,7 @@ async function execHost(
 ): Promise<{ stdout: string }> {
 	throwIfAborted(signal)
 	try {
-		return await execFileAsync(command, [...args], signal === undefined ? {} : { signal })
+		return await runHostQuery(command, args, { signal })
 	} catch (error) {
 		throwIfAborted(signal, error)
 		throw error

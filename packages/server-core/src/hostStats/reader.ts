@@ -1,6 +1,6 @@
-import { execFile } from 'node:child_process';
 import { readdir, readFile } from 'node:fs/promises';
 import os from 'node:os';
+import { runHostQuery } from '../processObservation/hostQuery.js';
 import {
 	type CpuTimes,
 	type DiskTotals,
@@ -108,32 +108,29 @@ const DARWIN_SCRIPT = [
  */
 export function createDarwinHostCounterReader(): HostCounterReader {
 	return {
-		read: (signal) =>
-			new Promise<HostCounters>((resolve) => {
-				// Aborting kills the shell, so a read whose watchers have all left
-				// starts none of the tools still to come.
-				execFile(
-					'/bin/sh',
-					['-c', DARWIN_SCRIPT],
-					{
-						timeout: SOURCE_TIMEOUT_MS,
-						maxBuffer: 4 * 1024 * 1024,
-						...(signal === undefined ? {} : { signal }),
-					},
-					(_error, stdout) => {
-						// A tool that failed leaves its own section empty; the others stand.
-						const [sysctl = '', netstat = '', ioreg = ''] = String(stdout ?? '').split(
-							`${DARWIN_MARKER}\n`,
-						);
-						resolve({
-							cpu: cpu(),
-							memory: parseDarwinSysctlMemory(sysctl, os.totalmem()),
-							network: parseDarwinNetstat(netstat),
-							disk: parseDarwinIoreg(ioreg),
-						});
-					},
-				);
-			}),
+		async read(signal) {
+			// Aborting kills the shell, so a read whose watchers have all left
+			// starts none of the tools still to come.
+			const stdout = await runHostQuery('/bin/sh', ['-c', DARWIN_SCRIPT], {
+				signal,
+				timeout: SOURCE_TIMEOUT_MS,
+				maxBuffer: 4 * 1024 * 1024,
+			}).then(
+				(answer) => answer.stdout,
+				(error: { readonly stdout?: string } | undefined) =>
+					error?.stdout ?? '',
+			);
+			// A tool that failed leaves its own section empty; the others stand.
+			const [sysctl = '', netstat = '', ioreg = ''] = stdout.split(
+				`${DARWIN_MARKER}\n`,
+			);
+			return {
+				cpu: cpu(),
+				memory: parseDarwinSysctlMemory(sysctl, os.totalmem()),
+				network: parseDarwinNetstat(netstat),
+				disk: parseDarwinIoreg(ioreg),
+			};
+		},
 	};
 }
 
