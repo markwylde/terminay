@@ -173,6 +173,23 @@ export type BotSessionOrigin =
 			/** The thread the hand-over answers in. */
 			readonly threadId: string;
 	  };
+const TRIGGER_NAME_ORDER = new Intl.Collator('en', {
+	sensitivity: 'accent',
+	numeric: true,
+});
+/**
+ * The order every list of a bot's triggers is shown in: by name, ignoring
+ * case, then by id. Saving or switching a trigger never moves it.
+ */
+export function compareBotTriggers(
+	a: Readonly<{ name: string; id: string }>,
+	b: Readonly<{ name: string; id: string }>,
+): number {
+	return (
+		TRIGGER_NAME_ORDER.compare(a.name, b.name) ||
+		(a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+	);
+}
 export type BotTriggerOrigin = Extract<
 	BotSessionOrigin,
 	{ readonly kind: 'trigger' | 'run-now' }
