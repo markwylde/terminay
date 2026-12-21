@@ -9625,9 +9625,18 @@ test('dragging up on a message’s MDX on a phone leaves the latest message', as
 		const scroller = page.locator('.bots-msgs');
 		await until(async () => (await heightOf(view('m12').frame)) >= 1000, 'drawn');
 		await until(() => atEnd(scroller), 'at the end');
+		const box = await scroller.boundingBox();
 		const cdp = await page.context().newCDPSession(page);
-		await cdp.send('Input.synthesizeScrollGesture', { x: 200, y: 300, yDistance: 700, speed: 2000, gestureSourceType: 'touch' });
-		await page.waitForTimeout(800);
+		const touch = (type, y) =>
+			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] });
+		const top = box.y + 80;
+		await touch('touchStart', top);
+		for (let y = 0; y <= 500; y += 20) await touch('touchMove', top + y);
+		await touch('touchEnd');
+		// Content that grows now would be followed, had Chat not seen the reader leave.
+		await edit(page, 'm12', '<div style={{ height: 1150 }}>Longer</div>');
+		await until(async () => (await heightOf(view('m12').frame)) >= 1150, 'grown');
+		await page.waitForTimeout(300);
 		assert.ok(
 			(await scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)) > 300,
 			'Chat stays where the reader went',

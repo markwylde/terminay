@@ -1383,7 +1383,8 @@ export function BotChat({
 						if (el.scrollHeight - el.scrollTop - el.clientHeight < 80)
 							pinned.current = true;
 						// A gesture over a message's frame scrolls Chat but is not heard here.
-						else if (up) pinned.current = false;
+						else if (up && el.querySelector('.bots-mdx__frame'))
+							pinned.current = false;
 					}}
 				>
 					<BotHistoryEdge
