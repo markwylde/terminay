@@ -634,7 +634,8 @@ test('A workflow is deleted from its card, row, column or phone page, once confi
 	}
 	await showWorkflows(mainWindow);
 	const named = (title: string) => section(mainWindow).getByRole('button', { name: `More for ${title}`, exact: true });
-	const question = mainWindow.getByRole('alertdialog').or(mainWindow.getByRole('dialog'));
+	await (await appHarness.dialogs()).leaveConfirmsOpen();
+	const question = mainWindow.getByRole('alertdialog');
 	const askToDelete = async (title: string, name?: string) => {
 		await named(title).click();
 		const item = mainWindow.getByRole('menuitem', { name: 'Delete…' });

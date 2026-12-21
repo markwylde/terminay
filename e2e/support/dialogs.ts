@@ -12,6 +12,8 @@ export type DialogCall = {
 type DialogState = {
   calls: DialogCall[]
   confirmDefault: boolean
+  /** The design system's confirmations stay open for the test to answer. */
+  confirmsLeftOpen: boolean
   confirmQueue: boolean[]
   promptDefault: string | null
   promptQueue: Array<string | null>
@@ -34,6 +36,7 @@ function installDialogStubsInPage(): void {
   const dialogState: DialogState = {
     calls: [],
     confirmDefault: true,
+    confirmsLeftOpen: false,
     confirmQueue: [],
     promptDefault: null,
     promptQueue: [],
@@ -71,6 +74,7 @@ function installDialogStubsInPage(): void {
   // recorded the same way, with the title and body as the message.
   const answered = new WeakSet<Element>()
   const answerDesignSystemConfirms = () => {
+    if (dialogState.confirmsLeftOpen) return
     for (const dialog of document.querySelectorAll('.tds-dialog[role="alertdialog"]')) {
       if (answered.has(dialog)) continue
       // Deleting a folder asks one question of its own, with a choice in it.
@@ -116,6 +120,7 @@ async function updateDialogState(
   page: Page,
   update:
     | { kind: 'clear-calls' }
+    | { kind: 'leave-confirms-open' }
     | { kind: 'queue-confirm'; value: boolean }
     | { kind: 'queue-prompt'; value: string | null }
     | { kind: 'reset' }
@@ -133,6 +138,9 @@ async function updateDialogState(
       case 'clear-calls':
         state.calls.length = 0
         break
+      case 'leave-confirms-open':
+        state.confirmsLeftOpen = true
+        break
       case 'queue-confirm':
         state.confirmQueue.push(nextUpdate.value)
         break
@@ -142,6 +150,7 @@ async function updateDialogState(
       case 'reset':
         state.calls.length = 0
         state.confirmDefault = true
+        state.confirmsLeftOpen = false
         state.confirmQueue.length = 0
         state.promptDefault = null
         state.promptQueue.length = 0
@@ -181,6 +190,11 @@ export function createDialogController(page: Page) {
 
     async reset(): Promise<void> {
       await updateDialogState(page, { kind: 'reset' })
+    },
+
+    /** Leave the design system's confirmations for the test to read and answer. */
+    async leaveConfirmsOpen(): Promise<void> {
+      await updateDialogState(page, { kind: 'leave-confirms-open' })
     },
 
     async setConfirmDefault(value: boolean): Promise<void> {

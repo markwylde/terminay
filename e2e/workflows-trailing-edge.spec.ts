@@ -115,18 +115,18 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 				groups: [...root.querySelectorAll('.tds-group-head > .tds-group-summary')].map((summary) => right(summary)),
 				cardContent: content,
 				status: right(root.querySelector('.workflows-home__card-end')),
-				steps: right(root.querySelector('[data-workflows-home-expand]')),
+				more: right(root.querySelector('[data-workflows-home-more]')),
 			};
 		});
 
 	// Stack, grouped by project as in the issue: Display, the group's summary,
-	// and the card's content, status and Steps end on one line.
+	// and the card's content and its last control, More, end on one line.
 	await choose('group', 'project');
 	await expect(section.locator('.tds-group-head > .tds-group-summary')).toHaveText('1 working');
 	await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'workflows-stack.png') });
 	const stack = await offsets();
 	testInfo.annotations.push({ type: 'stack', description: JSON.stringify(stack) });
-	expect(stack).toEqual({ groups: [0], cardContent: 0, status: 0, steps: 0 });
+	expect(stack).toEqual({ groups: [0], cardContent: 0, status: 0, more: 0 });
 
 	// Columns laid out as Rows: each group's summary still ends on Display's edge.
 	if ((await display.getAttribute('aria-expanded')) !== 'true') await display.click();

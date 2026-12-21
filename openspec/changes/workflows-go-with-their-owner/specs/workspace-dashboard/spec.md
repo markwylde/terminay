@@ -203,3 +203,14 @@ On Home, a workflow's label SHALL be its title, or its terminal's title when it 
 
 - **WHEN** a user opens a titled workflow's page on a phone
 - **THEN** the page's heading is its label, and its project is shown above the heading, and its name and terminal title below it, less prominently
+
+### Requirement: Workflows ends on its header's trailing edge
+From 600px, the Workflows section's header controls, its group summaries in every layout, and the content of its cards in Stack SHALL end on one trailing edge, the page's 24px edge, as their words start on its leading edge. Tiles that scroll sideways in Columns are measured at their leading edge only.
+
+#### Scenario: A card in Stack
+- **WHEN** Home's Workflows section shows a workflow as a card in Stack in a window at least 600px wide
+- **THEN** the Display button, each group's summary, the card's content, and More, the last control after its status and Steps, end on one line
+
+#### Scenario: Grouped rows of tiles
+- **WHEN** the section is grouped by project and laid out as Columns in Rows in a window at least 600px wide
+- **THEN** each group's summary ends on the same line as the Display button
