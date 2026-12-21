@@ -448,6 +448,9 @@ export function BotChat({
 			setFloor(undefined);
 			setLoading(true);
 			setThread(undefined);
+			// Another bot's sequences say nothing about this one's.
+			setPanelSeen(undefined);
+			setPanelActions(0);
 			pinned.current = true;
 		}
 		const unwatch = client.watch(bot.id, () => {
@@ -479,13 +482,17 @@ export function BotChat({
 		if (panelSeen === undefined) return main;
 		return main === undefined ? panelSeen : Math.max(main, panelSeen);
 	}, [ordered, floor, panelSeen]);
-	// What this device has read also covers the actions in those threads.
+	const showToolCalls = useToolCallsShown();
+	// What this device has read also covers the actions in those threads, unless
+	// tool calls are hidden: those were never shown.
 	const position = useMemo(
 		() =>
 			latest === undefined
 				? undefined
-				: Math.max(latest, panelActions, actionsThrough(ordered, floor)),
-		[latest, panelActions, ordered, floor],
+				: showToolCalls
+					? Math.max(latest, panelActions, actionsThrough(ordered, floor))
+					: latest,
+		[latest, panelActions, ordered, floor, showToolCalls],
 	);
 	const positionRef = useRef(position);
 	positionRef.current = position;
@@ -599,7 +606,6 @@ export function BotChat({
 		[ordered],
 	);
 	const fromBanner = useMemo(() => bannerOrigins(ordered), [ordered]);
-	const showToolCalls = useToolCallsShown();
 	const items = useMemo(
 		() =>
 			(showToolCalls

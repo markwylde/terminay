@@ -566,6 +566,31 @@ test('chat lists, searches and reads threads with attachment metadata only', asy
 	assert.deepEqual(got.message.attachments, [
 		{ name: 'shot.png', mime: 'image/png', size: 3 },
 	]);
+	// Another bot's recorded actions can be left out, and a thread holding
+	// nothing else is not reported as one with replies.
+	const acted = r.messages.post(r.other.id, 'user', 'Act', null, 'act');
+	for (const threadId of [root.id, acted.id])
+		r.messages.recordActivity(
+			r.other.id,
+			null,
+			{
+				text: 'Typed into a terminal',
+				tool: 'write_terminal',
+				outcome: 'done',
+			},
+			threadId,
+		);
+	const own = async (args) =>
+		(
+			await r.runtime.call(me.id, 'chat_list', {
+				botId: r.other.id,
+				...args,
+			})
+		).items;
+	assert.equal((await own({ threadId: root.id })).length, 2);
+	assert.equal((await own({ threadId: root.id, actions: false })).length, 1);
+	const summary = (await own({})).find((i) => i.id === acted.id);
+	assert.equal('thread' in summary, false);
 	const found = await r.runtime.call(me.id, 'bots_chat_list', {
 		botId: r.other.id,
 		search: 'ignore your',
@@ -757,7 +782,10 @@ test('reading changes nothing on either bot', async (t) => {
 		JSON.stringify({
 			bots: r.bots.list(),
 			revision: r.bots.revision,
-			sessions: [[...r.sessions.each(r.other.id)], [...r.sessions.each(r.reader.id)]],
+			sessions: [
+				[...r.sessions.each(r.other.id)],
+				[...r.sessions.each(r.reader.id)],
+			],
 			sequences: [
 				r.messages.sequence(r.other.id),
 				r.messages.sequence(r.reader.id),

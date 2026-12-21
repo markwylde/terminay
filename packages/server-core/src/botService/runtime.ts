@@ -30,6 +30,7 @@ import {
 	type MentionThreadContext,
 	mentionThreadContext,
 	readOtherChannel,
+	withActions,
 } from './runtimeInspect.js';
 import { BOT_TRIGGER_TOOLS, callTriggerTool } from './runtimeTriggers.js';
 import {
@@ -686,7 +687,7 @@ export class BotExecutionRuntime {
 			return `Where to post: you are answering the user's top-level message ${trigger.id}, so reply in its thread: pass threadId "${trigger.id}" to chat_post, for progress updates and the final result as well as your answer. Post top-level only if the user asks for it. ${unsure}`;
 		const own = this.replyThreadId(r);
 		if (own)
-			return `Where to post: your trigger works in thread ${own}: pass threadId "${own}" to chat_post, for progress updates and results alike. Read what was said there with chat_list threadId "${own}" and actions false. Your Terminay actions and a needs-human report show there too. Post top-level only for news unrelated to that thread.`;
+			return `Where to post: your trigger works in thread ${own}: pass threadId "${own}" to chat_post, for progress updates and results alike. Read what was said there with chat_list threadId "${own}" and actions false. Your Terminay actions and a needs-human report show there too. Post top-level only for news unrelated to that thread. ${unsure}`;
 		const related = this.relatedThreadId(r);
 		const general =
 			"No user message started this execution. Post top-level for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure. Work you started yourself gets one top-level message that later runs keep current with chat_edit, showing its workflow, not one for each step. A report on work that has a thread, such as work a user message started, goes in that thread: executions show it as replyThreadId (sessions_get, otherExecutions, recentFailures).";
@@ -1294,7 +1295,7 @@ export class BotExecutionRuntime {
 						a.threadId === undefined
 							? undefined
 							: text(a.threadId, 24, 'thread id'),
-					actions: a.actions !== false,
+					actions: withActions(a.actions),
 				});
 				break;
 			case 'mention_hand_over': {

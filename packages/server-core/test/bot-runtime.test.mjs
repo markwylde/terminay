@@ -350,6 +350,7 @@ test('a run of a trigger that names a thread is told to work there, until its ro
 	const line = replyLine(r.runtime.briefing(run));
 	assert.match(line, new RegExp(`your trigger works in thread ${m.id}: pass threadId "${m.id}" to chat_post, for progress updates and results`));
 	assert.match(line, new RegExp(`chat_list threadId "${m.id}" and actions false`));
+	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
 	assert.doesNotMatch(line, /Post top-level for unprompted news/);
 	const got = async (id) => (await r.runtime.call(r.create().id, 'sessions_get', { sessionId: id })).replyThreadId;
 	assert.equal(await got(run), m.id);
@@ -357,6 +358,10 @@ test('a run of a trigger that names a thread is told to work there, until its ro
 	r.runtime.register(checking.id);
 	r.sessions.patch(checking.id, { state: 'running' });
 	assert.match(replyLine(r.runtime.briefing(checking.id)), new RegExp(`works in thread ${m.id}: post anything about it there`));
+	const failure = r.sessions.create(bot, { kind: 'failure', failures: [{ kind: 'execution', sessionId: run, firingId: null, triggerId: null, triggerName: null, at: Date.now(), reason: 'boom' }], overflow: 0 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+	r.runtime.register(failure.id);
+	r.sessions.patch(failure.id, { state: 'running' });
+	assert.match(replyLine(r.runtime.briefing(failure.id)), new RegExp(`works in thread ${m.id}: post anything about it there`));
 	r.messages.edit(bot, m.id, 1, null);
 	assert.equal(await got(run), null);
 	assert.match(replyLine(r.runtime.briefing(start())), /Post top-level for unprompted news/);

@@ -3534,6 +3534,36 @@ test('every run of a 5-minute trigger that names a thread types in that thread, 
 });
 
 // @covers bot-triggers: A trigger can name a thread
+// @covers bot-message-log: Actions are recorded in the execution's thread
+test('a run that deletes its own trigger records that in the thread, and one fired after the root is gone acts top-level', async (t) => {
+	const r = await setup(t, { autoComplete: false });
+	const m = posted(r, 'Watch issue 1374');
+	const make = (name) =>
+		r.triggers.create(r.bot.id, draft(undefined, { name, threadId: m.id }));
+	const run = async (id, turn) => {
+		await r.triggers.runNow(r.bot.id, id);
+		for (let i = 0; i < 50 && r.turns.length < turn; i++) await flush();
+		return r.turns[turn - 1].sessionId;
+	};
+	const doomed = make('Closing'),
+		kept = make('Kept');
+	const first = await run(doomed.id, 1);
+	r.triggers.remove(r.bot.id, doomed.id);
+	const entry = await r.service.recordAction(r.bot.id, first, {
+		params: { triggerId: doomed.id },
+		tool: 'triggers_delete',
+		outcome: 'done',
+	});
+	assert.equal(entry.threadId, m.id);
+	await finish(r, first);
+	r.service.messages.edit(r.bot.id, m.id, 1, null);
+	const second = await run(kept.id, 2);
+	const loose = await r.service.recordAction(r.bot.id, second, typed);
+	assert.equal(loose.threadId, undefined);
+	await finish(r, second);
+});
+
+// @covers bot-triggers: A trigger can name a thread
 test('a firing keeps the thread its trigger named when it fired, across a restart', async (t) => {
 	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-'));
 	const r = await setup(t, { root, keepRoot: true });

@@ -302,6 +302,7 @@ test('a busy thread’s briefing and a mention’s context carry its replies, no
 	assert.deepEqual(await page({ actions: false }), ['Any news?', 'On it']);
 	// Its six actions folded into one row.
 	assert.equal((await page({})).length, 3);
+	await assert.rejects(page({ actions: 'false' }), { code: 'validation' });
 	const context = await mentionThreadContext(r.service, bot, m.id);
 	assert.equal(context.replyCount, 2);
 	assert.deepEqual(

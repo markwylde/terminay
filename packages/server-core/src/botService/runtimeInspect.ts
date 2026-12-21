@@ -506,7 +506,7 @@ async function read(
 							? undefined
 							: text(a.threadId, 24, 'thread id'),
 					// Only `chat_list` offers it.
-					actions: a.actions !== false,
+					actions: withActions(a.actions),
 				},
 				redact,
 			);
@@ -611,6 +611,12 @@ async function read(
 	}
 }
 
+/** Whether a list includes recorded actions: it does unless told not to. */
+export function withActions(value: unknown): boolean {
+	if (value !== undefined && typeof value !== 'boolean')
+		throw new BotError('validation', 'actions must be boolean');
+	return value !== false;
+}
 /**
  * Read another bot's channel through `chat_list` / `chat_get` with a
  * `botId` (ADR-0177), using the inspection projection and redaction. The

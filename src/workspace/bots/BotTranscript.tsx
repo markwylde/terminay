@@ -235,6 +235,7 @@ function ReplyCount({
 		<span className="bots-replies__count">
 			{replyCount ? replyCountLabel(replyCount) : ''}
 			{isNew ? ' · new' : ''}
+			{replyCount && actions ? ' · ' : ''}
 			{actions ? (
 				<span
 					className={
@@ -243,7 +244,6 @@ function ReplyCount({
 							: 'bots-replies__actions'
 					}
 				>
-					{replyCount ? ' · ' : ''}
 					{actionCountLabel(actions.count)}
 					{actionsNew ? ' · new' : ''}
 				</span>

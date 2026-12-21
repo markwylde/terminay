@@ -11,6 +11,7 @@ import type {
 	QueryRequest,
 } from '../types.js';
 import { assertBotAuthority } from './authority.js';
+import { withActions } from './runtimeInspect.js';
 import type { BotService } from './service.js';
 import { BotError, object, text } from './store.js';
 export function createBotMessageOperations(
@@ -57,7 +58,7 @@ export function createBotMessageOperations(
 				search: p.search as string | undefined,
 				threadId: thread(p),
 				// Posts alone, for a client that hides tool calls.
-				...(p.actions === false ? { actions: false } : {}),
+				actions: withActions(p.actions),
 			});
 			return json({
 				...page,

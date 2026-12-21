@@ -143,6 +143,8 @@ declare global {
 	interface Window {
 		__calls: Call[];
 		__harness: {
+			/** Show another bot in the same tab. */
+			showBot: (botId: string) => void;
 			setSessions: (botId: string, sessions: BotSessionRecord[]) => void;
 			setTranscript: (sessionId: string, updates: unknown[]) => void;
 			/** The workflows change, as an agent's report would change them. */
@@ -1254,10 +1256,12 @@ function Harness() {
 	const [revision, setRevision] = useState(1);
 	const [visible, setVisible] = useState(true);
 	const [tabView, setTabView] = useState<BotTabView>('chat');
+	const [tabBot, setTabBot] = useState(scenario.bots[0]?.id ?? '');
 	const [connection, setConnection] = useState<
 		ReturnType<typeof serverConnection> & { client?: typeof client }
 	>(() => serverConnection('local'));
 	window.__harness = {
+		showBot: setTabBot,
 		setSessions: (botId, next) => {
 			sessionsNow = new Map(sessionsNow).set(botId, next);
 			setSessions(sessionsNow);
@@ -1346,7 +1350,7 @@ function Harness() {
 			) : (
 				<BotTab
 					server={server}
-					botId={scenario.bots[0]?.id ?? ''}
+					botId={tabBot}
 					view={tabView}
 					host={host}
 				/>

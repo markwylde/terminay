@@ -28,6 +28,10 @@
 - **The device's read position covers a thread's actions; server acknowledgement does not.** A thread action's sequence can pass a bot reply in a thread this client never loaded, and acknowledging that would clear its notification. So actions advance only the per-device read position.
 - **Dropping the oldest actions past the 2,000 cap announces `message.thread` for the roots they leave**, so no bar shows actions that are gone.
 - **Folding compares with the newest entry of the same place.** Threads interleave in one log, so comparing with the log's newest row would stop folding whenever two executions run at once.
+- **A list can leave actions out** (`actions: false` on `chat_list` and the client's list). A trigger's briefing asks for it when it says to read its thread, so what the user said there is not buried under rows, and the panel uses it while tool calls are hidden rather than paging through rows it will not draw.
+- **The panel reports the actions it showed apart from the posts it showed**, so a thread reached by scrolling back stays read. Only the read position uses them. Hidden actions are not reported, and another bot's are dropped when Chat changes bot.
+- **Deleting a root removes its action rows outright**, as the cap does. A deleted post leaves a marker, but the cap counts live actions only, so markers for thousands of actions would fill the log for good.
+- **The trigger editor sends back the thread of the trigger as last listed**, not as the form opened, so saving a prompt does not undo a thread the bot changed meanwhile.
 - **Briefing thread excerpts ask for posts only** (`actions: false`), for replies and for mentions, whose reply count comes from the same page, or a thread's latest four entries would soon all be actions.
 
 Another bot's inspection sees neither a trigger's `threadId` nor a summary for a thread with only actions, so its answers keep their shape.

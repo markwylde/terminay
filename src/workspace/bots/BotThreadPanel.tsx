@@ -256,7 +256,7 @@ export function BotThreadPanel({
 								'message.posted',
 								'message.edited',
 								'message.dispatch',
-								'action.recorded',
+								...(showToolCalls ? ['action.recorded'] : []),
 							].includes(event.type)
 						) {
 							try {
@@ -320,8 +320,8 @@ export function BotThreadPanel({
 	}, [shown, onObserved]);
 	const acted = root?.thread?.actions?.lastSequence;
 	useEffect(() => {
-		if (acted !== undefined) onActionsObserved(acted);
-	}, [acted, onActionsObserved]);
+		if (acted !== undefined && showToolCalls) onActionsObserved(acted);
+	}, [acted, onActionsObserved, showToolCalls]);
 	const rootItems = useMemo(() => (root ? [messageItem(root)] : []), [root]);
 	const rootFromBanner = useMemo(
 		() => bannerOrigins(root ? [root] : []),

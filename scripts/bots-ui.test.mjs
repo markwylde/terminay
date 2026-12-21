@@ -5510,6 +5510,45 @@ test('actions read in a thread found by scrolling back stay read after leaving C
 	}
 });
 
+// @covers bot-message-log: Reply bar shows a thread's actions
+test('actions read in one bot’s thread never move another bot’s read position', async () => {
+	const page = await open(
+		TAB({
+			bots: [bot(BIRD, 'Bird'), bot(OWL, 'Owl')],
+			messages: {
+				[BIRD]: HISTORY(1, () => ({
+					thread: {
+						replyCount: 0,
+						lastReplyAt: null,
+						lastReplySequence: null,
+						lastBotReplySequence: null,
+						authors: [],
+						replyBots: [],
+						actions: { count: 5, lastAt: NOW, lastSequence: 900 },
+					},
+				})),
+				[OWL]: HISTORY(4),
+			},
+			botReads: { [BIRD]: 1, [OWL]: 2 },
+		}),
+	);
+	try {
+		await page.locator('[data-terminay-bot-thread-actions="5"]').click();
+		await page.locator('[data-terminay-bot-thread="m1"]').waitFor();
+		await page.evaluate((id) => window.__harness.showBot(id), OWL);
+		await page.getByText('Historical message 3', { exact: true }).waitFor();
+		await page.evaluate((id) => window.__harness.showBot(id), BIRD);
+		await page.locator('[data-terminay-bot-thread-actions="5"]').waitFor();
+		const reads = await page.evaluate(() =>
+			JSON.parse(localStorage.getItem('terminay.view.bot-chat-read.v1')),
+		);
+		assert.equal(reads[BIRD], 900);
+		assert.equal(reads[OWL], 4);
+	} finally {
+		await page.close();
+	}
+});
+
 // @covers bot-message-log: Thread panel shows a thread's actions
 test('an open thread shows actions as they are recorded and folded, and counts them', async () => {
 	for (const width of [390, 960]) {
