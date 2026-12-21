@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { BotThreadSummary } from '@terminay/protocol';
 import {
 	actionsThrough,
 	deleteLabel,
@@ -107,7 +108,8 @@ test('new actions mark the actions, never the thread', () => {
 	assert.equal(threadActionsNew(acting, 29), true);
 	assert.equal(threadActionsNew(acting, 30), false);
 	assert.equal(threadActionsNew(acting, undefined), false);
-	assert.equal(threadActionsNew(summary(8), 1), false);
+	const replies: BotThreadSummary = summary(8);
+	assert.equal(threadActionsNew(replies, 1), false);
 	assert.equal(threadIsNew(acting, 1), false);
 });
 
