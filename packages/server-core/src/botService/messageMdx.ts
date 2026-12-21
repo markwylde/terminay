@@ -73,9 +73,10 @@ export class MessageMdxCompiler {
 
 	private run(source: string): Promise<string> {
 		return new Promise((resolve, reject) => {
-			const worker = (this.worker ??= new Worker(workerFile(), {
+			this.worker ??= new Worker(workerFile(), {
 				resourceLimits: { maxOldGenerationSizeMb: 256 },
-			}));
+			});
+			const worker = this.worker;
 			const settle = (work: () => void): void => {
 				clearTimeout(timer);
 				worker.off('message', answered).off('error', failed).off('exit', ended);
