@@ -11,8 +11,7 @@ fill also flickers, so the card blinks between empty and drawn.
 - Pointing at a shown workflow tints the card behind its content. Everything
   it shows stays drawn, in the same place.
 - The tint holds for as long as the pointer is where a press opens the steps:
-  the whole face but its other controls. The checks beside a pull request are
-  text, so a press on them now opens the steps too.
+  the whole face but its pull request and its other controls.
 - In a message, which has its own hover fill, the card's tint is one step
   stronger, so the card still stands out from the message.
 

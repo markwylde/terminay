@@ -25,9 +25,9 @@ pressable; both appearances; every place the card is used.
   rejected: it would still wash out the text, and the palette has no such tone.
 - **The `::after` keeps its pointer events.** The hover is then steady. The
   pull request link and the More button are positioned later in the face, so
-  they stay above it and keep their own hover and press. Only the link is
-  positioned, not the row it shares with the checks, so the checks do not
-  swallow a press. Their tooltip repeats their text and is lost here.
+  they stay above it and keep their own hover and press. The checks
+  beside the link stay above it too: their tooltip gives every count, where
+  their text gives only the first. So a press on them does nothing.
 - **The face's ground changes with its tint.** Hollow dots are filled with
   `--workflow-ground`; the hovered face sets it to the tint, so they stay hollow.
 - **In a message the tint is `--tds-selected`.** A hovered message is already

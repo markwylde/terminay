@@ -81,13 +81,7 @@
 }
 
 .workflow-embed .workflow-pr {
-	position: static;
 	justify-self: start;
-}
-
-/* Only the link is pressed by itself; the checks beside it are text. */
-.workflow-embed .workflow-pr__link {
-	position: relative;
 }
 
 .workflow-embed__head > :not(.workflow-embed__toggle, .workflow-embed__title) {

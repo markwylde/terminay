@@ -9530,16 +9530,22 @@ test('pointing at a shown workflow keeps everything it shows, and it can be pres
 
 			// A press anywhere on it opens the steps, and another hides them.
 			const expanded = () => card.locator('.workflow-embed__toggle').getAttribute('aria-expanded');
-			for (const part of ['.workflow-embed__map', '.workflow-pr__checks']) {
-				for (const now of ['true', 'false']) {
-					// The chat scrolls to keep its end in view as the steps open.
-					await page.waitForTimeout(200);
-					await card.locator(part).evaluate((node) => node.scrollIntoView({ block: 'center' }));
-					const box = await card.locator(part).boundingBox();
-					await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-					assert.equal(await expanded(), now, `${theme}: a press on ${part}`);
-				}
+			const map = card.locator('.workflow-embed__map');
+			for (const now of ['true', 'false']) {
+				// The chat scrolls to keep its end in view as the steps open.
+				await page.waitForTimeout(200);
+				await map.evaluate((node) => node.scrollIntoView({ block: 'center' }));
+				const box = await map.boundingBox();
+				await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+				assert.equal(await expanded(), now, theme);
 			}
+			// Nothing covers the checks, whose tooltip gives every count.
+			const checks = await card.locator('.workflow-pr__checks').boundingBox();
+			const tip = await page.evaluate(
+				([x, y]) => document.elementFromPoint(x, y)?.closest('[title]')?.getAttribute('title'),
+				[checks.x + checks.width / 2, checks.y + checks.height / 2],
+			);
+			assert.match(tip ?? '', /2 failed.*1 passed/, theme);
 			// The pull request is its own control.
 			await card.locator('.workflow-pr__link').click();
 			assert.deepEqual(await page.evaluate(() => window.__pressed), [pullRequest]);
