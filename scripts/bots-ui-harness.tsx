@@ -41,6 +41,8 @@ import type { SessionWorkflow } from '@terminay/client-core';
 
 type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
+	/** The page's fixed date, set by the test before the page loads. */
+	now?: number;
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
 	/** How far this device has read each bot's chat, as Chat left it. */
 	botReads?: Record<string, number>;
