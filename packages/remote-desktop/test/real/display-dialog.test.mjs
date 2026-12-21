@@ -80,12 +80,13 @@ async function desktop(t, { saved } = {}) {
 	});
 	child.stdout.on('data', (chunk) => log.push(chunk));
 	child.stderr.on('data', (chunk) => log.push(chunk));
-	t.after(() => {
+	t.after(async () => {
 		try {
 			process.kill(-child.pid, 'SIGTERM');
 		} catch {
 			// Already gone.
 		}
+		await until('session ended', () => child.exitCode !== null || child.signalCode !== null);
 	});
 	const text = () => Buffer.concat(log).toString();
 	const seen = (line) => text().split(line).length - 1;
@@ -96,12 +97,26 @@ async function desktop(t, { saved } = {}) {
 		(await display.x('xwininfo', ['-root', '-tree']))
 			.split('\n')
 			.filter((line) => line.includes('xfce4-display-settings'));
-	return { display, home, busFile, seen, windows };
+	const running = () => child.exitCode === null && child.signalCode === null;
+	return { display, home, busFile, seen, windows, running };
 }
 
 /** The desktop's one output, as `xrandr` names its state. */
 const output = async (display) =>
 	/^VNC-0 (\w+)/m.exec(await display.x('xrandr', []))[1];
+
+/** ExtendedDesktopSize answers to this viewer (1) saying "invalid layout" (3). */
+function refusals(bytes) {
+	let count = 0;
+	for (let at = 0; at + 12 <= bytes.length; at++)
+		if (
+			bytes.readUInt16BE(at) === 1 &&
+			bytes.readUInt16BE(at + 2) === 3 &&
+			bytes.readInt32BE(at + 8) === ENCODING.extendedDesktopSize
+		)
+			count++;
+	return count;
+}
 
 test('a tab that collapses leaves the desktop its size and its output', { skip }, async (t) => {
 	const display = await startDisplay();
@@ -125,15 +140,24 @@ test('a tab that collapses leaves the desktop its size and its output', { skip }
 		[1, 1],
 		[20, 700],
 		[700, 20],
+		[31, 32],
+		[32, 31],
 	]) {
+		viewer.raw = Buffer.alloc(0);
 		await viewer.resize(width, height);
-		await settle(400);
+		// One pixel, so the answer is not lost among the picture's bytes.
+		await viewer.send(Buffer.from([3, 1, 0, 0, 0, 0, 0, 1, 0, 1]));
+		// noVNC asks for no other size until this one is answered.
+		await until(`answer to ${width}x${height}`, () => refusals(viewer.raw) > 0);
 		assert.equal(await output(display), 'connected', `${width}x${height}`);
 		assert.equal(await display.size(), '1139x900', `${width}x${height}`);
 	}
 	// The tab comes back, narrower, and the desktop follows it.
 	await viewer.resize(450, 900);
 	await until('narrow size', async () => (await display.size()) === '450x900');
+	await viewer.resize(32, 32);
+	await until('smallest size', async () => (await display.size()) === '32x32');
+	assert.equal(await output(display), 'connected');
 });
 
 for (const [name, saved] of [
@@ -141,7 +165,7 @@ for (const [name, saved] of [
 	['a desktop whose Display settings were opened before', SAVED_BY_THE_WINDOW],
 ])
 	test(`an output that goes and comes back opens no Display window on ${name}`, { skip }, async (t) => {
-		const { display, seen, windows } = await desktop(t, { saved });
+		const { display, seen, windows, running } = await desktop(t, { saved });
 		// Straight to the display server, past the relay: whatever makes the
 		// output come and go, the desktop does not answer with a window.
 		const viewer = await new Viewer(createConnection(display.socket)).connect(
@@ -162,6 +186,7 @@ for (const [name, saved] of [
 		if (noticed) await until('daemon sees it back', () => seen('New output connected') > 0);
 		await settle(3000);
 		assert.deepEqual(await windows(), []);
+		assert.ok(running(), 'the desktop was there to answer');
 	});
 
 test('the Display window opens when a program asks for it', { skip }, async (t) => {

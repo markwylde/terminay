@@ -359,7 +359,7 @@ test('losing the desktop in any way lowers the keyboard', async ({ browser }) =>
 	await page.context().close();
 });
 
-test('a hidden tab never asks the desktop for a size, and asks for its own when it returns', async ({
+test('a hidden or collapsed tab never asks the desktop for a size, and asks for its own when it returns', async ({
 	browser,
 }) => {
 	const page = await open(
@@ -394,6 +394,15 @@ test('a hidden tab never asks the desktop for a size, and asks for its own when 
 		// Nothing in between: not nothing, nor the size of where it was kept.
 		expect((await sizes()).slice(before)).toEqual([await room()]);
 	}
+
+	// A tab still on screen, but too short to be a desktop.
+	const before = (await sizes()).length;
+	await page.setViewportSize({ width: 1000, height: 50 });
+	await expect.poll(async () => (await room())[1]).toBeLessThan(32);
+	await page.waitForTimeout(300);
+	expect((await sizes()).slice(before)).toEqual([]);
+	await page.setViewportSize({ width: 940, height: 680 });
+	await expect.poll(async () => (await sizes()).at(-1)).toEqual(await room());
 	await page.context().close();
 });
 
