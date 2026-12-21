@@ -794,6 +794,14 @@ test('a bot workflow opens the bot, and an ended one says so and needs nobody', 
 		assert.match(html, /PR #77/, mode);
 		assert.match(html, />1 needs you</, mode);
 	}
+	// With no tab to name, "Ended" is above and nothing is between the separators.
+	const line = (group) => {
+		const html = render({ rows: ownedRows.filter((row) => row.owner === 'ended'), initialView: view({ view: 'stack', group }) });
+		return html.match(/<span class="workflows-home__where">([\s\S]*?elapsed)</)[1].replace(/<[^>]*>/g, '');
+	};
+	assert.match(line('none'), /^Alpha · \d+\w+ elapsed$/);
+	assert.match(line('project'), /^\d+\w+ elapsed$/);
+	assert.equal(model.homeWorkflowLabel({ title: '', name: 'Flow', ownerTitle: 'Ended', owner: 'terminal' }), 'Ended', "a tab's own title");
 	const { WorkflowsCompactPage } = await bundle(undefined, 'compact-owned.cjs', "export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';");
 	const page = (detailKey) =>
 		renderToStaticMarkup(React.createElement(WorkflowsCompactPage, {

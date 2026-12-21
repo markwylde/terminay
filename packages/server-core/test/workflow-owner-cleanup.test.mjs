@@ -316,3 +316,30 @@ test('an unreadable workflow of an open tab ended when it was last written, howe
 		assert.deepEqual([view.state, view.endedAt], ['unrestorable', 1_000_000]);
 	}
 });
+
+// @covers workflow-owners: A workflow is deleted with its owner
+test('a start sets aside a file that is not what its path says, and leaves one it cannot read', (t) => {
+	const directory = mkdtempSync(join(tmpdir(), 'workflow-owners-'));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	const gone = { kind: 'bot', botId: 'gone' };
+	const before = new WorkflowStore({ directory });
+	before.create(gone, workflow('wf-real'));
+	before.create(gone, workflow('wf-unread'));
+	const folder = join(directory, 'owners', `b-${Buffer.from('gone').toString('base64url')}`);
+	const [real, unread, wrong] = ['wf-real', 'wf-unread', 'wf-wrong'].map(workflowFileName);
+	const stored = readFileSync(join(folder, real));
+	writeFileSync(join(folder, wrong), stored);
+	// A folder in the file's place fails the read, as a disk error would.
+	rmSync(join(folder, unread));
+	mkdirSync(join(folder, unread));
+	const store = new WorkflowStore({ directory });
+	store.restore([], { botExists: () => false });
+	assert.deepEqual(ids(store), []);
+	const left = readdirSync(folder);
+	assert.equal(left.includes(real), false, 'deleted');
+	assert.equal(left.includes(unread), true, 'left where it is');
+	assert.equal(left.includes(wrong), false, 'out of the way');
+	const aside = left.filter((name) => name !== unread);
+	assert.equal(aside.length, 1);
+	assert.deepEqual(readFileSync(join(folder, aside[0])), stored);
+});

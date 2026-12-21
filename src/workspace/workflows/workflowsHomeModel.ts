@@ -253,7 +253,8 @@ export function homeWorkflowLabel(
 	}>,
 ): string {
 	if (workflow.title !== '') return workflow.title;
-	return workflow.owner === 'bot' || workflow.ownerTitle === WORKFLOW_ENDED
+	return workflow.owner === 'bot' ||
+		(workflow.owner === 'ended' && workflow.ownerTitle === WORKFLOW_ENDED)
 		? workflow.name
 		: workflow.ownerTitle;
 }

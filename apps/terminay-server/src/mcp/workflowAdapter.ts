@@ -73,6 +73,16 @@ function reachesWorkflow(
 	);
 }
 
+/** A chat or a bot gave neither a terminal nor a workflow id. */
+export function noTerminalOfItsOwn(
+	context: Pick<ControlRequestContext, 'bot'>,
+): ControlEndpointError {
+	return new ControlEndpointError(
+		'bad_request',
+		`${context.bot === undefined ? 'A chat' : 'A bot'} has no terminal of its own: name one with terminal, from list_terminals, or give a workflow_id, from list_workflows.`,
+	);
+}
+
 /**
  * A workflow by its id alone. One outside the caller's reach fails exactly as
  * one that does not exist.
@@ -119,10 +129,7 @@ export function createWorkflowControlAdapter(
 		reference: string | undefined,
 	): WorkflowControlTarget => {
 		if (reference === undefined && hasNoCallingTerminal(context))
-			throw new ControlEndpointError(
-				'bad_request',
-				`${context.bot === undefined ? 'A chat' : 'A bot'} has no terminal of its own: name one with terminal, from list_terminals, or give a workflow_id, from list_workflows.`,
-			);
+			throw noTerminalOfItsOwn(context);
 		return options.resolveTerminal(
 			context,
 			reference ?? context.terminalSessionId,

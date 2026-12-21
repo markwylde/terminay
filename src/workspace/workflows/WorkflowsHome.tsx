@@ -899,6 +899,8 @@ function WorkflowCard(props: {
 		.filter((part) => part !== undefined)
 		.join(' · ');
 	const project = view.group === 'project' ? undefined : row.projectTitle;
+	// The line above says "Ended" when there is no tab to name.
+	const unsaid = row.owner === 'ended' && row.tone !== 'done' && row.ownerTitle === WORKFLOW_ENDED;
 	const time =
 		workflow === undefined ? undefined : row.tone === 'done' ? `finished in ${since ?? '0s'}` : since === undefined ? 'not started' : `${since} elapsed`;
 	return (
@@ -923,10 +925,10 @@ function WorkflowCard(props: {
 						{project === undefined ? null : <span className="workflows-home__where-project">{project} · </span>}
 						{row.owner !== 'ended' || row.tone === 'done' ? (
 							<WorkflowStripNow workflow={workflow} />
-						) : row.ownerTitle === WORKFLOW_ENDED ? null : (
+						) : unsaid ? null : (
 							<span>{WORKFLOW_ENDED}</span>
 						)}
-						<span className="workflows-home__elapsed"> · {time}</span>
+						<span className="workflows-home__elapsed">{unsaid ? time : <> · {time}</>}</span>
 					</span>
 				),
 			].filter((line) => line !== '')}

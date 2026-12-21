@@ -536,6 +536,8 @@ test('an approval names the workflow and its owner, and none is asked for one ou
 			const refused = await send(env, 'delete_workflow', { workflow_id }, approvals);
 			assert.equal(refused.error?.code, 'no_workflow', JSON.stringify(refused));
 		}
+		const malformed = await send(env, 'delete_workflow', { terminal: '', workflow_id: 'wf-mine' }, approvals);
+		assert.equal(malformed.error?.code, 'bad_request', JSON.stringify(malformed));
 	});
 	await withAskingHost(
 		async ({ approvals, env }) => {
@@ -547,6 +549,9 @@ test('an approval names the workflow and its owner, and none is asked for one ou
 				prompt.summary,
 				'title the workflow Tidy up (wf-bot) of the bot Bird',
 			);
+			const step = { step_id: 'step-1', status: 'done' };
+			const refused = await send(env, 'update_workflow_step', step, approvals);
+			assert.equal(refused.error?.code, 'bad_request', JSON.stringify(refused));
 		},
 		{ caller: 'chat' },
 	);

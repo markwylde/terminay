@@ -178,7 +178,7 @@ export class WorkflowStore {
 			for (const id of fileIds(join(directory, OWNERS, key))) {
 				if (!kept) {
 					this.discard(this.pathOf(owner, id) as string, (raw) =>
-						validateWorkflowRecord(raw),
+						recordAt(raw, id, owner),
 					);
 					continue;
 				}
@@ -189,7 +189,7 @@ export class WorkflowStore {
 		for (const sessionId of fileIds(directory)) {
 			if (!exists({ kind: 'terminal', sessionId })) {
 				this.discard(join(directory, workflowFileName(sessionId)), (raw) =>
-					validateSessionRecord(raw),
+					sessionRecordAt(raw, sessionId),
 				);
 				continue;
 			}
@@ -236,12 +236,7 @@ export class WorkflowStore {
 		const read = readStateFileSync<WorkflowRecord>(path, {
 			kind: 'canonical',
 			mode: 0o600,
-			validate: (raw) => {
-				const record = validateWorkflowRecord(raw);
-				return record?.workflow.id === id && sameOwner(record.owner, owner)
-					? record
-					: undefined;
-			},
+			validate: (raw) => recordAt(raw, id, owner),
 		});
 		if (read.status === 'missing') return undefined;
 		const over = owner.kind === 'terminal' && !running.has(owner.sessionId);
@@ -285,10 +280,7 @@ export class WorkflowStore {
 		const read = readStateFileSync<SessionWorkflowRecord>(path, {
 			kind: 'canonical',
 			mode: 0o600,
-			validate: (raw) => {
-				const record = validateSessionRecord(raw);
-				return record?.sessionId === sessionId ? record : undefined;
-			},
+			validate: (raw) => sessionRecordAt(raw, sessionId),
 		});
 		const isRunning = running.has(sessionId);
 		if (read.status === 'missing') return undefined;
@@ -710,4 +702,24 @@ function viewOf(entry: Entry): SessionWorkflowView {
 		readyStepIds: readyStepIds(entry.workflow),
 		unfinished: isUnfinished(entry.workflow),
 	};
+}
+
+/** A stored record, if it is the one its path says it is. */
+function recordAt(
+	raw: unknown,
+	id: string,
+	owner: WorkflowOwner,
+): WorkflowRecord | undefined {
+	const record = validateWorkflowRecord(raw);
+	return record?.workflow.id === id && sameOwner(record.owner, owner)
+		? record
+		: undefined;
+}
+
+function sessionRecordAt(
+	raw: unknown,
+	sessionId: string,
+): SessionWorkflowRecord | undefined {
+	const record = validateSessionRecord(raw);
+	return record?.sessionId === sessionId ? record : undefined;
 }
