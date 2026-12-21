@@ -26,7 +26,8 @@ shows both carrying a page a bot wrote.
 3. **It cannot act.** The workspace accepts its start-up, its size and a request
    to open a link, which needs a recorded gesture. Anything that acts for the
    user stays with the banner's declared actions (ADR-0180).
-4. **The server compiles it when it is posted, and never runs it.** MDX that
+4. **The server compiles it when it is posted, on a worker thread with a
+   deadline, and never runs it.** MDX that
    does not compile is refused to the bot. `react` is the only import, and it
    comes with the frame.
 5. **Only frames near the visible messages exist.**

@@ -367,8 +367,8 @@ const pageBootstrap = (page: 'banner' | 'message'): string => `(() => {
 		${
 			page === 'message'
 				? // Past its cap it scrolls; a bar under wide content takes room of its own.
-					`root.classList.toggle('terminay-tall', height > ${BOT_MESSAGE_MDX_HEIGHT});
-		height += Math.max(0, innerHeight - root.clientHeight);`
+					`height += Math.max(0, innerHeight - root.clientHeight);
+		root.classList.toggle('terminay-tall', height > ${BOT_MESSAGE_MDX_HEIGHT});`
 				: ''
 		}
 		if (height === reported || height <= 0) return;
@@ -416,6 +416,8 @@ const MESSAGE_VIEW_BASE_STYLE =
 	':where(body){color-scheme:var(--terminay-scheme,dark);background:transparent;padding:0;overflow-wrap:break-word}' +
 	':where(#terminay-mdx>:not(style)~*){margin-top:10px}' +
 	':where(ul:not(.t-list),ol:not(.t-list)){padding-left:20px}' +
+	// Text in a bot's own coloured box keeps the colour the bot gave the box.
+	':where(strong,b,h1,h2,h3,h4){color:inherit}' +
 	':where(pre){overflow-x:auto}' +
 	':where(progress,input){accent-color:var(--tds-accent)}' +
 	'html{overflow-x:auto!important;overflow-y:hidden!important}' +

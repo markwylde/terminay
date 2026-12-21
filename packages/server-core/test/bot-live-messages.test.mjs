@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { compileMessageMdx, MessageMdxCompiler } from '../dist/botService/messageMdx.js';
+import { MessageMdxCompiler } from '../dist/botService/messageMdx.js';
+import { compileMessageMdx } from '../dist/botService/messageMdxCompile.js';
 import { createBotMessageOperations } from '../dist/botService/messageProtocol.js';
 import { BotMessageStore } from '../dist/botService/messages.js';
 import { BOT_MESSAGE_MDX_EXAMPLE, BOT_RUNTIME_TOOLS, BotExecutionRuntime } from '../dist/botService/runtime.js';
@@ -315,7 +316,9 @@ test('mdx that does not compile is refused with its place, and nothing changes',
 	await refused("export * from 'x'", /cannot re-export from "x"/);
 	await refused("{import('https://x.test/a.js')}", /import\(\)/);
 	await refused('{import.meta.url}', /import\.meta/);
-	await refused('<Chart />', /<Chart>, which it does not define/);
+	await refused('<Chart />', /<Chart> at line 1, which it does not define/);
+	await refused('export const Card = () => <Chart />\n\n<Card />', /<Chart> at line 1, which it does not define/);
+	await refused('\n<Charts.Line />', /<Charts> at line 2, which it does not define/);
 	assert.equal(r.messages.list(bot).total, 0);
 
 	const own = await me.call('chat_post', { text: 'x', key: 'k', mdx });
@@ -334,7 +337,7 @@ test('react imports read the frame’s React, and a style element holds CSS', as
 		"import React, { useState as s, useRef } from 'react'\nimport * as R from 'react'\n\n<style>\nh1 { color: red; content: '`${x}\\\\' }\n</style>\n\n```html\n<style>a { b }</style>\n```\n",
 	);
 	assert.match(code, /const React = terminayReact;/);
-	assert.match(code, /const s = terminayReact\.useState;/);
+	assert.match(code, /const s = terminayReact\["useState"\];/);
 	assert.match(code, /const R = terminayReact;/);
 	assert.doesNotMatch(code, /await import/);
 	// The code runs here only to read what it built.
@@ -349,6 +352,51 @@ test('react imports read the frame’s React, and a style element holds CSS', as
 	await assert.rejects(compileMessageMdx('<style>\na { b }\n</style>\n\n<i>'), /\(5:1/);
 });
 
+// @covers bot-live-messages: MDX is checked when it is posted
+test('components defined anywhere in the message are accepted', async () => {
+	for (const source of [
+		"import { createContext } from 'react'\n\nexport const Ctx = createContext(0)\n\n<Ctx.Provider value={1}>hi</Ctx.Provider>",
+		"import * as React from 'react'\n\n<React.Fragment>hi</React.Fragment>",
+		'export const Card = { Title: () => <b>t</b> }\n\n<Card.Title />',
+		'export const List = ({ as: Tag = "ul", ...rest }) => <Tag {...rest} />\n\n<List />',
+		'export function Row() { const Cell = "td"; return <Cell /> }\n\n{[1].map((n) => <Row key={n} />)}',
+		'<my-element>custom</my-element>',
+	])
+		await compileMessageMdx(source);
+});
+
+// @covers bot-live-messages: MDX is checked when it is posted
+test('a style element is found by its place, not by a mention of it', async () => {
+	for (const source of [
+		'Use `<style>` for CSS.\n\n<style>h1 { color: red }</style>',
+		'- a list\n\n  ```html\n  <style>\n  ```\n\n<style>h1 { color: red }</style>',
+		'<style media="print" />\n\n<style>h1 { color: red }</style>',
+	])
+		assert.match(await compileMessageMdx(source), /"h1 \{ color: red \}"|`h1 \{ color: red \}`/);
+	assert.doesNotMatch(await compileMessageMdx('Write `<style>a{}</style>` so.'), /\{`/);
+});
+
+// @covers bot-live-messages: MDX is checked when it is posted
+test('mdx that takes too long is refused while the server keeps running', async () => {
+	const compiler = new MessageMdxCompiler(700);
+	let ticks = 0;
+	const timer = setInterval(() => (ticks += 1), 20);
+	try {
+		await assert.rejects(compiler.compile('_a*'.repeat(10_900)), (error) => {
+			assert.equal(error.code, 'validation');
+			assert.match(error.message, /too long to compile/);
+			return true;
+		});
+	} finally {
+		clearInterval(timer);
+	}
+	assert.ok(ticks > 10, `${ticks} ticks`);
+	// The next message gets a thread of its own.
+	assert.match(await new MessageMdxCompiler().compile('# Hi'), /Hi/);
+	const again = new MessageMdxCompiler();
+	assert.equal(await again.compile('# Hi'), await again.compile('# Hi'));
+});
+
 test('an execution revoked while its mdx compiles posts nothing', async (t) => {
 	const r = setup(t), me = r.run();
 	const compile = r.service.messageMdx.compile.bind(r.service.messageMdx);
@@ -357,8 +405,29 @@ test('an execution revoked while its mdx compiles posts nothing', async (t) => {
 		r.sessions.patch(me.id, { state: 'stopped' });
 		return code;
 	};
+	const own = r.messages.post(bot, 'bot', 'mine', me.id, 'own');
+	await assert.rejects(me.call('chat_edit', { messageId: own.id, revision: 1, mdx }));
+	assert.equal(r.messages.get(bot, own.id).revision, 1);
+	r.sessions.patch(me.id, { state: 'running' });
 	await assert.rejects(me.call('chat_post', { text: 'x', key: 'k', mdx }));
+	assert.equal(r.messages.list(bot).total, 1);
+});
+
+// @covers bot-live-messages: A message can carry MDX
+test('mdx that redaction makes too long is refused', async (t) => {
+	const r = setup(t), me = r.run();
+	r.service.redactMessage = async (_bot, value) => value.replaceAll('tok', '[redacted]');
+	await assert.rejects(
+		me.call('chat_post', { text: 'x', key: 'k', mdx: 'tok '.repeat(8000) }),
+		/over 32768 bytes/,
+	);
 	assert.equal(r.messages.list(bot).total, 0);
+});
+
+// @covers bot-live-messages: MDX is checked when it is posted
+test('text that only mentions what is refused is accepted', async () => {
+	await compileMessageMdx('Called _importMetaUrl, and `import()`.\n\n{"_missingMdxReference(\\"Foo\\")"}');
+	await assert.rejects(compileMessageMdx(`{"${'x'.repeat(530_000)}"}`), /compiles to over/);
 });
 
 // @covers bot-live-messages: Reading message MDX follows bot authority

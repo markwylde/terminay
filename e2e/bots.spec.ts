@@ -8901,6 +8901,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 // @covers bot-live-messages: Message MDX has no network
 // @covers bot-live-messages: Message MDX fits its message
 test('a bot posts MDX, which runs in its sandbox under the message in both appearances', async ({
+	electronApp,
 	mainWindow,
 	tempDir,
 }, testInfo) => {
@@ -8918,6 +8919,23 @@ test('a bot posts MDX, which runs in its sandbox under the message in both appea
 	await expect(content.locator('#reach')).toHaveText('Network: offline');
 	await content.locator('#count').click();
 	await content.locator('#count').click();
+	await expect(content.locator('#count')).toHaveText('Pressed 2');
+	// A press on its link opens the user's browser, and Chat stays.
+	await electronApp.evaluate(({ shell }) => {
+		const state = globalThis as typeof globalThis & { __mdxOpened?: string[] };
+		state.__mdxOpened = [];
+		shell.openExternal = async (url: string) => {
+			state.__mdxOpened?.push(url);
+		};
+	});
+	await content.getByRole('link', { name: 'link' }).click();
+	await expect
+		.poll(() =>
+			electronApp.evaluate(
+				() => (globalThis as typeof globalThis & { __mdxOpened?: string[] }).__mdxOpened,
+			),
+		)
+		.toEqual(['https://example.com/pulls/1353']);
 	await expect(content.locator('#count')).toHaveText('Pressed 2');
 	// The whole content shows, without a scroll bar of its own.
 	await expect

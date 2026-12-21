@@ -24,7 +24,7 @@ The banner (ADR-0180) already runs a bot's page in the ADR-0038 proxy under the 
 
 **The frame's script is a committed bundle** of React and a small renderer, built by a script and checked by a test, as ADR-0039's mirror scripts are. A document assembled as text cannot load a chunk. It is loaded only when a message has MDX. The renderer shows a one-line error when the content throws, at its top level or in a component.
 
-**Bots write HTML, so common HTML works.** MDX reads `{` in `<style>` as JavaScript, so a `<style>` element's contents are wrapped as a string before compiling, leaving fenced code alone. React throws on a string `style`, so the frame sets it as the attribute it is. `class` already works.
+**Bots write HTML, so common HTML works.** MDX reads `{` in `<style>` as JavaScript, so a `<style>` element's contents are wrapped as a string before compiling, leaving fenced and inline code alone. React throws on a string `style`, so the frame sets it as the attribute it is. `class` already works.
 
 **Compiled code is passed as an inert string** and added as a script element from inside the frame, so nothing in it can end the element that carries it.
 
@@ -44,7 +44,7 @@ The banner (ADR-0180) already runs a bot's page in the ADR-0038 proxy under the 
 - [WebRTC is not blocked by Chromium's policy] → The same recorded gap as the banner. No new channel is added.
 - [A message imitates Terminay's own controls] → It is drawn only inside its bot's message, under the bot's name, and cannot act.
 - [A script loops forever] → The frame may share Terminay's renderer process, as the banner's does, so a loop can stall the window. The bot is told to keep scripts light. This is accepted, not solved.
-- [Compiling costs server time] → Source is bounded at 32 KiB, and results are cached.
+- [Compiling costs server time] → Source is bounded at 32 KiB, and results are cached. That is not enough alone: MDX takes quadratic time on some input, and 32 KiB of `_a*` held the thread for 8 s. So it compiles on a worker thread, one message at a time, with 256 MiB of memory and five seconds; past either it is refused and the thread is replaced. Desktop's build has an entry for the worker beside its bundle.
 - [A host cannot run the proxy] → The text stands alone and a note says why.
 
 ## Migration Plan

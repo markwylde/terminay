@@ -45,6 +45,8 @@ type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
 	/** Compiled MDX by message id. */
 	mdx?: Record<string, string>;
+	/** This many reads of compiled MDX are refused first. */
+	mdxFailures?: number;
 	/** The page's fixed date, set by the test before the page loads. */
 	now?: number;
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
@@ -174,7 +176,7 @@ declare global {
 		__botEdits: (
 			botId: string,
 			messageId: string,
-			change: { text?: string; mdx?: string },
+			change: { text?: string; mdx?: string | null },
 		) => void;
 		/** Another client deletes a message. */
 		__deleteElsewhere: (botId: string, messageId: string) => void;
@@ -347,9 +349,11 @@ window.__botEdits = (botId, messageId, change) => {
 	Object.assign(row, words, {
 		revision: row.revision + 1,
 		updatedAt: Date.now(),
-		...(mdx === undefined ? {} : { mdxRevision: row.revision + 1 }),
+		...(mdx === undefined
+			? {}
+			: { mdxRevision: mdx === null ? undefined : row.revision + 1 }),
 	});
-	if (mdx !== undefined) mdxCode.set(messageId, mdx);
+	if (typeof mdx === 'string') mdxCode.set(messageId, mdx);
 	emitMessage(botId, 'message.edited', row.id, row.revision);
 };
 const emitMessage = (
@@ -462,6 +466,10 @@ const transport = {
 			return { message, text, nextCursor: null, truncated: false };
 		}
 		if (op === 'bots.messages.mdx') {
+			if ((scenario.mdxFailures ?? 0) > 0) {
+				scenario.mdxFailures = (scenario.mdxFailures ?? 0) - 1;
+				throw new Error('Read refused');
+			}
 			const row = messageRows
 				.get(args.botId)
 				?.find((m) => m.id === args.messageId);

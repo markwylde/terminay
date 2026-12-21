@@ -17,6 +17,9 @@ import { useBotViewFrame } from './useBotViewFrame';
 /** The height held for content that has never been measured. */
 const FIRST_HEIGHT = 20;
 const REMEMBERED = 500;
+/** A failed read is tried again after this long, then twice as long each time. */
+const RETRY_MS = 1_000;
+const RETRY_MOST_MS = 30_000;
 
 /** What is known of content that is not running: how tall it was, and whether it left. */
 const remembered = new Map<string, { height?: number; gone?: boolean }>();
@@ -41,7 +44,8 @@ export function MessageMdx({
 	const near = useNearView(holder);
 	const [available, setAvailable] = useState<boolean>();
 	const [page, setPage] = useState<{ revision: number; html: string }>();
-	const [failed, setFailed] = useState<number>();
+	/** Reads of the wanted revision that failed in a row. */
+	const [failures, setFailures] = useState(0);
 	// Re-read from `remembered`, which outlives this component.
 	const [, setGone] = useState<string>();
 
@@ -57,23 +61,41 @@ export function MessageMdx({
 
 	// An edit of only the text keeps the revision, and so the running page. Until
 	// a new page has been read, the old one stays.
-	const wanted = near && available === true && page?.revision !== mdxRevision;
+	const wanted =
+		near &&
+		available === true &&
+		(page?.revision ?? 0) < mdxRevision &&
+		!remembered.get(`${messageId}:${mdxRevision}`)?.gone;
+	// What was replaced while it was out of view does not run again.
+	const stale = !near && page !== undefined && page.revision < mdxRevision;
+	useEffect(() => {
+		if (stale) setPage(undefined);
+	}, [stale]);
 	useEffect(() => {
 		if (!wanted) return;
 		let live = true;
-		Promise.all([load(messageId), pageAround()])
-			.then(([mdx, around]) => {
-				if (!live) return;
-				setFailed(undefined);
-				setPage({ revision: mdxRevision, html: around(mdx.code) });
-			})
-			.catch(() => {
-				if (live) setFailed(mdxRevision);
-			});
+		const read = () =>
+			Promise.all([load(messageId), pageAround()])
+				.then(([mdx, around]) => {
+					if (!live) return;
+					setFailures(0);
+					setPage({
+						revision: Math.max(mdxRevision, mdx.mdxRevision),
+						html: around(mdx.code),
+					});
+				})
+				.catch(() => {
+					if (live) setFailures(failures + 1);
+				});
+		const timer = setTimeout(
+			() => void read(),
+			failures === 0 ? 0 : Math.min(RETRY_MS * 2 ** (failures - 1), RETRY_MOST_MS),
+		);
 		return () => {
 			live = false;
+			clearTimeout(timer);
 		};
-	}, [wanted, load, messageId, mdxRevision]);
+	}, [wanted, load, messageId, mdxRevision, failures]);
 
 	const key = `${messageId}:${page?.revision ?? mdxRevision}`;
 	const known = remembered.get(key);
@@ -82,8 +104,8 @@ export function MessageMdx({
 			? 'This content needs a sandboxed frame, which this host cannot run.'
 			: known?.gone
 				? 'This content closed itself because it tried to leave.'
-				: failed === mdxRevision
-					? 'This content could not be loaded.'
+				: failures > 0 && page === undefined
+					? 'This content could not be loaded. Trying again…'
 					: undefined;
 	return (
 		<div
@@ -107,6 +129,7 @@ export function MessageMdx({
 					onGone={() => {
 						remember(key, { gone: true });
 						setGone(key);
+						setPage(undefined);
 					}}
 				/>
 			) : (

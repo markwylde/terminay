@@ -116,7 +116,7 @@ Reading a message's compiled MDX SHALL require the same authority on the owning 
 
 ### Requirement: MDX is checked when it is posted
 
-The server SHALL compile MDX before a post or an edit stores it, without running it, and SHALL refuse MDX that does not compile, saying what is wrong and, where it is known, on which line. `react` SHALL be the only module MDX can import; any other import, any re-export, `import()`, `import.meta`, and a component that is never defined SHALL be refused by name. A `<style>` element's contents SHALL be read as CSS, as in HTML.
+The server SHALL compile MDX before a post or an edit stores it, without running it, and SHALL refuse MDX that does not compile, saying what is wrong and, where it is known, on which line. `react` SHALL be the only module MDX can import; any other import, any re-export, `import()`, `import.meta`, and a component that is never defined SHALL be refused by name. A `<style>` element's contents SHALL be read as CSS, as in HTML. Compiling SHALL NOT hold up the server, and MDX that takes more than five seconds to compile SHALL be refused.
 
 #### Scenario: A mistake
 - **WHEN** a bot posts MDX whose third line opens a `<div>` that is never closed
@@ -133,6 +133,10 @@ The server SHALL compile MDX before a post or an edit stores it, without running
 #### Scenario: Another package
 - **WHEN** a bot posts MDX that imports `lodash`
 - **THEN** the call is refused, naming `lodash` and saying only `react` can be imported
+
+#### Scenario: Slow to compile
+- **WHEN** a bot posts MDX that would take ten seconds to compile
+- **THEN** the call is refused as too slow, and the server's other work goes on meanwhile
 
 ### Requirement: A message renders its MDX as the bot wrote it
 

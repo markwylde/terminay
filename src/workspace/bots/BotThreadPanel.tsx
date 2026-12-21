@@ -17,6 +17,7 @@ import {
 	useState,
 } from 'react';
 import { BotComposer } from './BotComposer';
+import { type ScrollSeen, scrolledUp } from './scrollIntent';
 import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotOutgoing } from './BotOutgoing';
 import { BotStartFailures } from './BotStartFailures';
@@ -133,6 +134,7 @@ export function BotThreadPanel({
 		// taken for the reader leaving the end.
 		followedWidth = useRef<number>(undefined),
 		pinned = useRef(true),
+		seen = useRef<ScrollSeen>({ top: 0, height: 0, width: 0 }),
 		// Bumped whenever the panel starts over; late responses are dropped.
 		generation = useRef(0),
 		// The events cursor read so far. A new client for this thread (a
@@ -519,8 +521,12 @@ export function BotThreadPanel({
 						followedWidth.current !== el.clientWidth
 					)
 						return;
-					pinned.current =
-						el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+					// Only the reader leaves the end: a frame that grew after the last jump
+					// to it leaves the end further away, and is followed.
+					const up = scrolledUp(el, seen.current);
+					if (el.scrollHeight - el.scrollTop - el.clientHeight < 80)
+						pinned.current = true;
+					else if (up) pinned.current = false;
 				}}
 			>
 				{root ? (

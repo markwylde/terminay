@@ -57,7 +57,7 @@ const css = [
 // The server's MDX compiler, so that messages hold what a server would send.
 const compilerFile = join(directory, 'message-mdx.mjs');
 await build({
-	entryPoints: ['packages/server-core/src/botService/messageMdx.ts'],
+	entryPoints: ['packages/server-core/src/botService/messageMdxCompile.ts'],
 	bundle: true,
 	platform: 'node',
 	format: 'esm',
@@ -9309,7 +9309,7 @@ test('a composing Escape in a bookmark dialog over a thread closes neither', asy
 // bot-live-messages: a message's MDX, in the real sandbox proxy (ADR-0229). The
 // page needs an address, so that it can frame the proxy and leave can be seen.
 /** Chat with one bot post per entry, each with its MDX. Every request made is kept. */
-async function openMdx(sources, { viewport, colorScheme = 'dark', proxy = true, posts } = {}) {
+async function openMdx(sources, { viewport, colorScheme = 'dark', proxy = true, posts, touch = false, mdxFailures } = {}) {
 	const mdx = Object.fromEntries(
 		await Promise.all(
 			sources.map(async (source, index) => [`m${index + 1}`, await compileMessageMdx(source)]),
@@ -9317,6 +9317,7 @@ async function openMdx(sources, { viewport, colorScheme = 'dark', proxy = true, 
 	);
 	const scenario = TAB({
 		mdx,
+		...(mdxFailures ? { mdxFailures } : {}),
 		messages: {
 			[BIRD]: sources.map((_, index) => ({
 				text: `Post ${index + 1}`,
@@ -9326,7 +9327,7 @@ async function openMdx(sources, { viewport, colorScheme = 'dark', proxy = true, 
 			})),
 		},
 	});
-	const page = await browser.newPage({ viewport: viewport ?? { width: 1280, height: 820 }, colorScheme });
+	const page = await browser.newPage({ viewport: viewport ?? { width: 1280, height: 820 }, colorScheme, hasTouch: touch });
 	page.setDefaultTimeout(10_000);
 	const requests = [];
 	await page.route('**/*', (route) => {
@@ -9430,6 +9431,10 @@ test('a message draws its MDX: styles, state, a link, and an edit in place, wide
 			assert.deepEqual(drawn, [true, 'drift', '40px']);
 			assert.equal(await content.locator('.card strong').innerText(), 'my own');
 			assert.equal(
+				await content.locator('.card strong').evaluate((el) => getComputedStyle(el).color),
+				'rgb(255, 255, 255)',
+			);
+			assert.equal(
 				await content.locator('#string').evaluate((el) => getComputedStyle(el).color),
 				'rgb(1, 2, 3)',
 			);
@@ -9460,6 +9465,8 @@ test('a message draws its MDX: styles, state, a link, and an edit in place, wide
 			await edit(page, 'm1', '# Second');
 			await content.getByRole('heading', { name: 'Second' }).waitFor();
 			assert.equal(await count.count(), 0);
+			await page.evaluate((id) => window.__botEdits(id, 'm1', { mdx: null }), BIRD);
+			await holder.waitFor({ state: 'detached' });
 		} finally {
 			await page.close();
 		}
@@ -9603,6 +9610,46 @@ test('content that reaches for the keyboard leaves typing in the composer', asyn
 		assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
 		await page.keyboard.type('for the bot');
 		assert.equal(await composer.inputValue(), 'for the bot');
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX fits its message
+test('dragging up on a message’s MDX on a phone leaves the latest message', async () => {
+	const { page, view } = await openMdx(
+		Array.from({ length: 12 }, (_, index) => `<div style={{ height: 1000 }}>Block ${index + 1}</div>`),
+		{ viewport: { width: 390, height: 844 }, touch: true },
+	);
+	try {
+		const scroller = page.locator('.bots-msgs');
+		await until(async () => (await heightOf(view('m12').frame)) >= 1000, 'drawn');
+		await until(() => atEnd(scroller), 'at the end');
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send('Input.synthesizeScrollGesture', { x: 200, y: 300, yDistance: 700, speed: 2000, gestureSourceType: 'touch' });
+		await page.waitForTimeout(800);
+		assert.ok(
+			(await scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)) > 300,
+			'Chat stays where the reader went',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+test('a string style goes when its component takes it away, and a failed read is tried again', async () => {
+	const { page, view } = await openMdx(
+		[
+			`import { useState } from 'react'\n\nexport const Panel = () => {\n  const [open, setOpen] = useState(false)\n  return <div><button id="open" onClick={() => setOpen(true)}>Open</button><p id="panel" style={open ? undefined : "display:none"}>Inside</p></div>\n}\n\n<Panel />`,
+		],
+		{ mdxFailures: 1 },
+	);
+	try {
+		const { content } = view('m1');
+		await content.locator('#open').click();
+		await content.getByText('Inside').waitFor();
+		assert.ok((await calls(page, 'transport.query')).filter((c) => c.args[0] === 'bots.messages.mdx').length >= 2);
 	} finally {
 		await page.close();
 	}

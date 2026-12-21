@@ -23,6 +23,7 @@ import { ContextMenu } from '../../components/ContextMenu';
 import { UndoToast, useHeldRemovals } from '../../shared/useUndoableRemovals';
 import { recallBotChatRead, rememberBotChatRead } from '../localViewState';
 import { BotBookmarkDialog } from './BotBookmarkDialog';
+import { type ScrollSeen, scrolledUp } from './scrollIntent';
 import { BotComposer, type BotPostResult } from './BotComposer';
 import { BotContextRail } from './BotContextRail';
 import type { BotEnvironmentSubTab } from './BotEnvironmentPanel';
@@ -277,7 +278,7 @@ export function BotChat({
 		sentinel = useRef<HTMLDivElement>(null),
 		jumpPending = useRef(false),
 		pinned = useRef(true),
-		scrolledTo = useRef(0),
+		seen = useRef<ScrollSeen>({ top: 0, height: 0, width: 0 }),
 		cursor = useRef<string | undefined>(undefined),
 		reload = useRef<() => void>(() => {});
 	const generation = useRef(0),
@@ -1378,13 +1379,11 @@ export function BotChat({
 						const el = event.currentTarget;
 						// Layout, anchoring and our own jumps also emit scroll events.
 						// Only a user gesture above unpins; reaching the end resumes following.
-						const up = el.scrollTop < scrolledTo.current;
-						scrolledTo.current = el.scrollTop;
+						const up = scrolledUp(el, seen.current);
 						if (el.scrollHeight - el.scrollTop - el.clientHeight < 80)
 							pinned.current = true;
-						// A wheel over a message's frame scrolls Chat without a wheel here.
-						else if (up && el.querySelector('.bots-mdx__frame:hover'))
-							pinned.current = false;
+						// A gesture over a message's frame scrolls Chat but is not heard here.
+						else if (up) pinned.current = false;
 					}}
 				>
 					<BotHistoryEdge

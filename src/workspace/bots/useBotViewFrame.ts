@@ -7,6 +7,7 @@
 
 import { BOT_BANNER_TOKENS } from '@terminay/protocol';
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
+import { useContentZoomLevel } from '../../host/contentZoom';
 import { openExternalUrl } from '../../host/nativeActions';
 import { useResolvedAppearance } from '../../shared/appearance';
 import { themeVariables } from '../appWindows/AppWindowHost';
@@ -14,6 +15,8 @@ import { type BannerViewHost, BannerViewBridge } from './bannerViewBridge';
 
 /** A Tab pressed in the workspace this recently is what moved the focus into the page. */
 const FOCUS_BY_TAB_MS = 500;
+/** How often the focused frame is looked at: less than the time between two keys. */
+const FOCUS_LOOK_MS = 30;
 
 export interface BotViewEvents extends Pick<BannerViewHost, 'act' | 'refused'> {
 	/** The page reported its content's height. */
@@ -104,10 +107,12 @@ export function useBotViewFrame(
 		return () => observer.disconnect();
 	}, []);
 
-	// The appearance changed: the page hears the new tokens and colour scheme.
+	// The appearance or the zoom changed: the page hears the new tokens.
+	const zoom = useContentZoomLevel();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the tokens are read from the page, which these change.
 	useEffect(() => {
 		bridgeRef.current?.contextChanged();
-	}, [appearance]);
+	}, [appearance, zoom]);
 
 	// When the focus moves into the frame other than by Tab, the proxy is asked
 	// whether a person has just used the page; the answer is handled above.
@@ -116,24 +121,64 @@ export function useBotViewFrame(
 		const onKeyDown = (event: KeyboardEvent): void => {
 			if (event.key === 'Tab') lastTab = Date.now();
 		};
-		const onBlur = (): void => {
-			setTimeout(() => {
-				const frame = frameRef.current;
-				if (frame === null || document.activeElement !== frame) return;
-				if (Date.now() - lastTab < FOCUS_BY_TAB_MS) return;
-				const question = bridgeRef.current?.askActivation();
-				if (question !== undefined) focusQuestion.current = question;
-			}, 0);
-		};
+		const unwatch = watchFocusedFrame((focused) => {
+			if (focused !== frameRef.current) return;
+			if (Date.now() - lastTab < FOCUS_BY_TAB_MS) return;
+			const question = bridgeRef.current?.askActivation();
+			if (question !== undefined) focusQuestion.current = question;
+		});
 		window.addEventListener('keydown', onKeyDown, true);
-		window.addEventListener('blur', onBlur);
 		return () => {
 			window.removeEventListener('keydown', onKeyDown, true);
-			window.removeEventListener('blur', onBlur);
+			unwatch();
 		};
 	}, []);
 
 	return { frameRef, bridgeRef };
+}
+
+const focusListeners = new Set<(frame: Element) => void>();
+let stopWatching: (() => void) | undefined;
+
+/**
+ * Tells when a frame takes the focus, also from another frame. The window's
+ * `blur` comes only when the focus leaves the workspace for the first frame,
+ * so while a frame has it, which one has it is looked at again and again.
+ */
+function watchFocusedFrame(listener: (frame: Element) => void): () => void {
+	focusListeners.add(listener);
+	stopWatching ??= startWatching();
+	return () => {
+		focusListeners.delete(listener);
+		if (focusListeners.size > 0) return;
+		stopWatching?.();
+		stopWatching = undefined;
+	};
+}
+
+function startWatching(): () => void {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let held: Element | null = null;
+	const look = (): void => {
+		clearTimeout(timer);
+		const active = document.activeElement;
+		const frame = active?.tagName === 'IFRAME' ? active : null;
+		if (frame !== held) {
+			held = frame;
+			if (frame !== null) for (const each of [...focusListeners]) each(frame);
+		}
+		if (frame !== null) timer = setTimeout(look, FOCUS_LOOK_MS);
+	};
+	const onBlur = (): void => {
+		timer = setTimeout(look, 0);
+	};
+	window.addEventListener('blur', onBlur);
+	window.addEventListener('focus', look);
+	return () => {
+		clearTimeout(timer);
+		window.removeEventListener('blur', onBlur);
+		window.removeEventListener('focus', look);
+	};
 }
 
 /** The composer of the thread or chat a frame is in. */

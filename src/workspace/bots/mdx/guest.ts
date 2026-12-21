@@ -22,11 +22,20 @@ function withStyle(type: unknown, props: Props): Props {
 	const { style, ref, ...rest } = props;
 	return {
 		...rest,
-		ref: (node: Element | null) => {
-			node?.setAttribute('style', style as string);
-			if (typeof ref === 'function') ref(node);
-			else if (ref && typeof ref === 'object')
-				(ref as { current: unknown }).current = node;
+		ref: (node: Element) => {
+			const give = (value: Element | null): unknown => {
+				if (typeof ref === 'function') return ref(value);
+				if (ref && typeof ref === 'object')
+					(ref as { current: unknown }).current = value;
+				return undefined;
+			};
+			node.setAttribute('style', style as string);
+			const undo = give(node);
+			return () => {
+				node.removeAttribute('style');
+				if (typeof undo === 'function') undo();
+				else give(null);
+			};
 		},
 	};
 }
