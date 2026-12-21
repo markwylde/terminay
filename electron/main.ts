@@ -332,6 +332,7 @@ import {
 	assertBoundServerUiEvent,
 	bindServerUiWindow,
 	getServerUiPartitionName,
+	forgetServerUiContextMenu,
 	grantServerUiClipboardRead,
 	releaseServerUiWindowBinding,
 } from './serverUiHost';
@@ -372,6 +373,7 @@ import {
 } from './applicationMenuPopup';
 import { canonicalAuxiliaryRequest } from './auxiliaryRouteAllowList';
 import { buildTerminayMenu } from './terminayMenu';
+import { buildTextFieldMenu } from './textFieldMenu';
 import {
 	createEmbeddedWorkspaceStateBackend,
 	embeddedBuiltInExtensionArtifactRoot,
@@ -949,6 +951,45 @@ function securePrimaryWindow(window: BrowserWindow): void {
 	contents.setWindowOpenHandler(() => ({ action: 'deny' }));
 	contents.on('will-attach-webview', (event) => event.preventDefault());
 	secureSession(contents.session, allowPrimaryWindowPermission);
+	bindTextFieldMenu(window);
+}
+
+/** Open a text field's context menu, with the spell checker's corrections. */
+function bindTextFieldMenu(window: BrowserWindow): void {
+	const contents = window.webContents;
+	contents.on('context-menu', (_event, params) => {
+		if (window.isDestroyed()) return;
+		const template = buildTextFieldMenu(params, contents);
+		if (template === null) return;
+		const [width, height] = window.getContentSize();
+		const menu = Menu.buildFromTemplate(template);
+		// A reload or a server switch keeps these contents, and the menu belongs
+		// to the page it was opened on.
+		const closeWithPage = (
+			_navigation: unknown,
+			_url: string,
+			isInPlace: boolean,
+			isMainFrame: boolean,
+		) => {
+			if (!isMainFrame || isInPlace) return;
+			for (const item of menu.items) item.enabled = false;
+			menu.closePopup(window);
+		};
+		contents.on('did-start-navigation', closeWithPage);
+		forgetServerUiContextMenu(contents);
+		menu.popup({
+			window,
+			callback: () => {
+				if (contents.isDestroyed()) return;
+				contents.off('did-start-navigation', closeWithPage);
+				forgetServerUiContextMenu(contents);
+			},
+			sourceType: params.menuSourceType,
+			// The event's own point: the keyboard, a pen and touch leave the
+			// pointer elsewhere.
+			...clampMenuPopupPoint(params, { width, height }),
+		});
+	});
 }
 
 function getBrandAssetPath(filename: string): string | null {

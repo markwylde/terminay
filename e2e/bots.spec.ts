@@ -29,7 +29,17 @@ import {
 	tabBarScreenPoints,
 	tearOffProjectTab,
 } from './support/project-tab-drag';
-import { settingsSwitch } from './support/settings';
+import { setDeviceAppearance, settingsSwitch } from './support/settings';
+import {
+	chooseNativeMenuItem,
+	dismissNativeMenu,
+	flaggedWords,
+	isNativeMenuOpen,
+	lastNativeMenu,
+	recordNativeMenus,
+	screenShot,
+	useTestDictionary,
+} from './support/spelling';
 import { atWindowWidth } from './support/window-width';
 
 /**
@@ -1333,6 +1343,111 @@ test.describe('Home: Bots', () => {
 		});
 		// The token never reaches the page.
 		expect(await mainWindow.content()).not.toContain(TOKEN);
+	});
+
+	// @covers settings-shortcuts-and-desktop-integration: Desktop spelling corrections
+	test('right-clicking a misspelled word in the composer offers corrections', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		const stopDictionary = await useTestDictionary(electronApp, mainWindow);
+		try {
+			await engineReady(mainWindow);
+			const tab = await chat(await createBot(mainWindow, 'Speller'));
+			const composer = tab.locator('[data-terminay-bot-composer]');
+			await recordNativeMenus(electronApp, mainWindow);
+
+			const type = async (text: string) => {
+				await composer.click();
+				await composer.fill('');
+				await composer.pressSequentially(text);
+			};
+			// Right-clicks the first word, once Chromium has flagged it.
+			const rightClickWord = async (word: string) => {
+				await expect(async () => {
+					await dismissNativeMenu(electronApp);
+					const before = (await flaggedWords(electronApp)).length;
+					await composer.click({ button: 'right', position: { x: 24, y: 14 } });
+					await expect
+						.poll(async () => (await flaggedWords(electronApp)).slice(before), {
+							timeout: 1_000,
+						})
+						.toEqual([word]);
+				}).toPass({ timeout: 30_000 });
+			};
+
+			const edit = [
+				'Undo',
+				'Redo',
+				'---',
+				'Cut',
+				'Copy',
+				'Paste',
+				'Select all',
+			];
+			const menu = async () =>
+				(await lastNativeMenu(electronApp)).map((label) =>
+					label.replace(/ \(off\)$/, ''),
+				);
+
+			for (const scheme of ['light', 'dark'] as const) {
+				await dismissNativeMenu(electronApp);
+				await setDeviceAppearance(mainWindow, scheme);
+				await expect(mainWindow.locator('html')).toHaveAttribute(
+					'data-tds-theme',
+					scheme,
+				);
+				await type('nessisary to think');
+				await rightClickWord('nessisary');
+				await expect
+					.poll(() => lastNativeMenu(electronApp), {
+						message: 'a menu opens on the misspelled word',
+						timeout: 5_000,
+					})
+					.toContain('necessary');
+				await screenShot(electronApp, testInfo, `${scheme}-misspelled`);
+				expect(await isNativeMenuOpen(electronApp), 'it stays open').toBe(true);
+			}
+			expect((await menu()).slice(-10)).toEqual([
+				'---',
+				'Add to dictionary',
+				'---',
+				...edit,
+			]);
+			await chooseNativeMenuItem(electronApp, 'necessary');
+			await expect(composer).toHaveValue('necessary to think');
+
+			// The corrected word has nothing to correct.
+			await rightClickWord('');
+			await expect.poll(menu).toEqual(edit);
+			await dismissNativeMenu(electronApp);
+
+			// A field that turns spell checking off has nothing to correct either.
+			await composer.evaluate((node: HTMLTextAreaElement) => {
+				node.spellcheck = false;
+			});
+			await type('nessisary to think');
+			await rightClickWord('');
+			await expect.poll(menu).toEqual(edit);
+			await dismissNativeMenu(electronApp);
+			await composer.evaluate((node: HTMLTextAreaElement) => {
+				node.spellcheck = true;
+			});
+
+			// A word nothing resembles still offers the dictionary, which ends it.
+			await type('xqzzvkj to think');
+			await rightClickWord('xqzzvkj');
+			await expect
+				.poll(() => lastNativeMenu(electronApp))
+				.toContain('No suggestions (off)');
+			await chooseNativeMenuItem(electronApp, 'Add to dictionary');
+			await rightClickWord('');
+			await expect.poll(menu).toEqual(edit);
+			await dismissNativeMenu(electronApp);
+		} finally {
+			await stopDictionary();
+		}
 	});
 
 	// @covers terminal-workspace: Content zoom leaves chrome alone

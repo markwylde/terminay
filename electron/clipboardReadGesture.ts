@@ -123,6 +123,12 @@ export class ClipboardReadGate {
 		if (age >= 0 && age <= CONTEXT_MENU_PENDING_MS) this.grant();
 	}
 
+	/** Desktop drew the context menu, so no click in the page chooses from it. */
+	forgetContextMenu(): void {
+		this.contextMenuOpenedAt = undefined;
+		this.choosing = false;
+	}
+
 	/** Spend the grant. True only once per gesture, and only while fresh. */
 	consume(): boolean {
 		const grantedAt = this.grantedAt;
@@ -135,7 +141,6 @@ export class ClipboardReadGate {
 	/** Forget every gesture: the window lost focus or the document changed. */
 	clear(): void {
 		this.grantedAt = undefined;
-		this.contextMenuOpenedAt = undefined;
-		this.choosing = false;
+		this.forgetContextMenu();
 	}
 }

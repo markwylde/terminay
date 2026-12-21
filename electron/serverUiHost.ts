@@ -186,6 +186,12 @@ export function grantServerUiClipboardRead(webContents: WebContents): void {
 	binding.clipboardReads.grant();
 }
 
+/** The host drew this right-click's menu, so the next click in the page is not
+ * a choice from it and arms no clipboard read (ADR-0162). */
+export function forgetServerUiContextMenu(webContents: WebContents): void {
+	bindings.get(webContents.id)?.clipboardReads.forgetContextMenu();
+}
+
 function installIpcHandlers(): void {
 	if (ipcInstalled) {
 		return;

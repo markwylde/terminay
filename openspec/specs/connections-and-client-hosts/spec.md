@@ -1887,7 +1887,7 @@ Every state SHALL reach an ending within the reconnect deadline once the server 
 
 ### Requirement: Desktop clipboard reads need a paste gesture
 
-Desktop SHALL answer a server UI document's terminal clipboard read only within two seconds of a paste gesture the Electron main process observed in that document's focused window. A paste gesture SHALL be the platform's paste shortcut, Edit › Paste, or the first click after the person opens a context menu in that window. Each gesture SHALL permit one read; a refused read SHALL reveal nothing. Copied file parts SHALL need only the token that document's own permitted upload read received.
+Desktop SHALL answer a server UI document's terminal clipboard read only within two seconds of a paste gesture the Electron main process observed in that document's focused window. A paste gesture SHALL be the platform's paste shortcut, Edit › Paste, or the first click after the person opens a context menu the page draws in that window. A context menu Desktop draws SHALL arm none. Each gesture SHALL permit one read; a refused read SHALL reveal nothing. Copied file parts SHALL need only the token that document's own permitted upload read received.
 
 #### Scenario: Page script reads without a paste
 
@@ -1908,6 +1908,11 @@ Desktop SHALL answer a server UI document's terminal clipboard read only within 
 
 - **WHEN** the person right-clicks (or Control-clicks on macOS) a Desktop terminal and chooses Paste
 - **THEN** the clipboard read for that paste succeeds and its contents are pasted
+
+#### Scenario: A menu Desktop draws
+
+- **WHEN** the person right-clicks a text field, uses or dismisses the native context menu, and then clicks in the page
+- **THEN** the click permits no clipboard read
 
 #### Scenario: One read per gesture
 
