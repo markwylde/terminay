@@ -14,15 +14,19 @@ The server SHALL keep workflows as records in one list. Each SHALL have its own 
 
 ### Requirement: An ended workflow stays readable
 
-When a terminal session ends, its workflows SHALL be marked ended with the time, and SHALL NOT be deleted. An ended workflow SHALL keep its title, steps, statuses and notes, SHALL NOT change again except by being deleted, and SHALL NOT be shown on any terminal. It SHALL still be read by its id, across server restarts.
+When a terminal session ends while its terminal is still in the workspace, its workflows SHALL be marked ended with the time, and SHALL NOT be deleted until the terminal is closed. An ended workflow SHALL keep its title, steps, statuses and notes, and SHALL NOT be shown on any terminal. It SHALL still be read, changed and deleted by its id, across server restarts, and changing it SHALL NOT make it open again.
+
+#### Scenario: Shell ended half way
+- **WHEN** the shell of a terminal whose workflow has four of six steps done exits, its tab stays open, and a client reads that workflow by its id
+- **THEN** it receives the workflow with four steps done, marked ended
 
 #### Scenario: Terminal closed half way
 - **WHEN** a terminal whose workflow has four of six steps done is closed, and a client reads that workflow by its id
-- **THEN** it receives the workflow with four steps done, marked ended
+- **THEN** it is told the workflow does not exist
 
 #### Scenario: Updating an ended workflow
-- **WHEN** an agent reports a step of an ended workflow
-- **THEN** the report is refused and the workflow is unchanged
+- **WHEN** an agent changes the title of an ended workflow by its id
+- **THEN** the workflow has the new title and is still marked ended
 
 ### Requirement: Finished workflows make way for new work
 

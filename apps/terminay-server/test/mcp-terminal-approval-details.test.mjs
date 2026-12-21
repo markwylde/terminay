@@ -33,6 +33,26 @@ const terminalPanel = (id, sessionId, projectId) => ({
 	title: `Terminal ${id}`,
 });
 
+const workflowView = (id, owner, title, extra = {}) => ({
+	id,
+	owner,
+	sessionId: owner.sessionId ?? '',
+	projectId: '',
+	endedAt: null,
+	state: 'attached',
+	workflow: { id, name: 'Flow', title, steps: [] },
+	...extra,
+});
+const WORKFLOWS = {
+	'wf-mine': workflowView(
+		'wf-mine',
+		{ kind: 'terminal', sessionId: 's1' },
+		'Mine',
+		{ projectId: 'project-a' },
+	),
+	'wf-bot': workflowView('wf-bot', { kind: 'bot', botId: 'bird' }, 'Tidy up'),
+};
+
 function fakeServer(approvals, { automationSpace = true } = {}) {
 	const sessions = [
 		['s1', 'project-a'],
@@ -73,6 +93,22 @@ function fakeServer(approvals, { automationSpace = true } = {}) {
 							result: { entries: [{ id: 'zsh-login', name: 'Zsh login' }] },
 						}),
 					},
+				},
+			},
+			bots: { bots: { list: () => [{ id: 'bird', name: 'Bird' }] } },
+			workflowOperations: {
+				operations: {
+					queries: {
+						'workflows.get': async ({ envelope }) => {
+							const view = WORKFLOWS[envelope.payload.workflowId];
+							if (view === undefined)
+								throw Object.assign(new Error('unavailable'), {
+									reason: 'no_workflow',
+								});
+							return { result: view };
+						},
+					},
+					commands: {},
 				},
 			},
 			appWindows: { endAll() {}, takeModelContext: () => undefined },
@@ -484,4 +520,39 @@ test("a split beside a tab outside the caller's reach is refused before asking",
 		assert.equal(response.ok, false, JSON.stringify(response));
 		assert.equal(response.error.code, 'not_found');
 	});
+});
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test('an approval names the workflow and its owner, and none is asked for one out of reach', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		const mine = await promptFor(approvals, env, 'delete_workflow', {
+			workflow_id: 'wf-mine',
+		});
+		assert.equal(
+			mine.summary,
+			'delete the workflow Mine (wf-mine) of this terminal',
+		);
+		for (const workflow_id of ['wf-bot', 'wf-none']) {
+			const refused = await send(env, 'delete_workflow', { workflow_id }, approvals);
+			assert.equal(refused.error?.code, 'no_workflow', JSON.stringify(refused));
+		}
+		const malformed = await send(env, 'delete_workflow', { terminal: '', workflow_id: 'wf-mine' }, approvals);
+		assert.equal(malformed.error?.code, 'bad_request', JSON.stringify(malformed));
+	});
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			const prompt = await promptFor(approvals, env, 'set_workflow_title', {
+				workflow_id: 'wf-bot',
+				title: 'Tidier',
+			});
+			assert.equal(
+				prompt.summary,
+				'title the workflow Tidy up (wf-bot) of the bot Bird',
+			);
+			const step = { step_id: 'step-1', status: 'done' };
+			const refused = await send(env, 'update_workflow_step', step, approvals);
+			assert.equal(refused.error?.code, 'bad_request', JSON.stringify(refused));
+		},
+		{ caller: 'chat' },
+	);
 });

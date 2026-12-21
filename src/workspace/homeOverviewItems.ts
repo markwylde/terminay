@@ -9,7 +9,7 @@
  */
 
 import {
-	TERMINAL_CLOSED,
+	WORKFLOW_ENDED,
 	type WorkflowsHomeRow,
 } from './workflows/workflowsHomeModel.ts';
 import type {
@@ -105,7 +105,7 @@ export type HomeWorkflowItem = HomeItemServer &
 		projectId: string;
 		/** The project's title, or the bot's name. */
 		projectTitle: string;
-		/** Empty for a bot's workflow or a closed terminal's. */
+		/** Empty for a bot's workflow, or one whose terminal is not listed. */
 		panelId: string;
 		sessionId: string;
 		/** Set for a bot's workflow. */
@@ -309,22 +309,26 @@ export function buildWorkflowItems(
 			ownerTitle: row.ownerTitle,
 			name: row.name,
 			summary:
-				row.owner === 'closed' && row.tone !== 'done'
+				row.owner === 'ended' && row.tone !== 'done'
 					? {
 							...summary,
 							tone: 'idle' as const,
 							ticking: false,
-							label: `${TERMINAL_CLOSED} · ${summary.done} of ${summary.total}`,
+							label: `${WORKFLOW_ENDED} · ${summary.done} of ${summary.total}`,
 						}
 					: summary,
 		};
 		if (view.state === 'unrestorable') {
-			items.push(Object.freeze({ ...base, steps: [], rank: 'alert' }));
+			items.push(Object.freeze({
+					...base,
+					steps: [],
+					rank: row.tone === 'alert' ? 'alert' : 'unfinished',
+				}));
 			continue;
 		}
 		const { steps } = view.workflow;
 		// Nothing is current where nobody is left to work.
-		const current = row.owner === 'closed' ? undefined : currentStep(steps);
+		const current = row.owner === 'ended' ? undefined : currentStep(steps);
 		const finished = summary.completionKey !== undefined;
 		const alert = row.tone === 'alert';
 		const running = row.tone === 'running';
@@ -340,7 +344,7 @@ export function buildWorkflowItems(
 			(current.status === 'running' || current.status === 'needs_input') &&
 			current.startedAt !== null;
 		const firstFailed =
-			row.owner === 'closed'
+			row.owner === 'ended'
 				? undefined
 				: steps.find((step) => step.status === 'failed');
 		const finishedAt = finished ? latestEnd(steps) : undefined;

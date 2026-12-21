@@ -24,7 +24,7 @@ import { workflowEntryLabel } from './workflowOwnership';
 import { isActive, isFinished, statusLabel, stepTime } from './workflowPanelModel';
 import { namedPullRequest, type PullRequestFacts } from './workflowPullRequestModel';
 import { workflowViewStatus } from './workflowStatus';
-import { TERMINAL_CLOSED } from './workflowsHomeModel';
+import { WORKFLOW_ENDED } from './workflowsHomeModel';
 import './WorkflowPanel.css';
 import './WorkflowEmbed.css';
 
@@ -120,7 +120,7 @@ export function WorkflowEmbed({
 	const { workflow } = view;
 	const pullRequest = namedPullRequest(workflow.pullRequestUrl, facts);
 	const Chevron = open ? ChevronUp : ChevronDown;
-	const closed = view.endedAt !== null && !isFinished(workflow);
+	const ended = view.endedAt !== null && !isFinished(workflow);
 	return (
 		<div
 			className="workflow-embed"
@@ -148,8 +148,8 @@ export function WorkflowEmbed({
 				<div className="workflow-embed__map">
 					<WorkflowStripSummary view={view} words={false} />
 				</div>
-				{closed ? (
-					<span className="workflow-strip-now">{TERMINAL_CLOSED}</span>
+				{ended ? (
+					<span className="workflow-strip-now">{WORKFLOW_ENDED}</span>
 				) : (
 					<WorkflowStripNow workflow={workflow} />
 				)}

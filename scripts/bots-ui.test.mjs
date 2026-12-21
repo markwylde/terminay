@@ -9395,7 +9395,7 @@ test('a message shows workflows in place, follows them, opens their steps, and s
 			assert.match(await one.innerText(), /#1329 Connection status wording step 12/);
 			const second = page.locator('[data-terminay-message-key="m2"]');
 			await second.locator('[data-workflow-embed="wf-terminal"]').waitFor();
-			assert.match(await second.innerText(), /Terminal closed/);
+			assert.match(await second.innerText(), /Ended/);
 			assert.match(await second.innerText(), /This workflow is not available\./);
 			assert.match(await second.innerText(), /<workflow id="wf-1">/);
 			assert.equal(await second.locator('[data-workflow-embed]').count(), 2);

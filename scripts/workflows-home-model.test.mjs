@@ -454,7 +454,7 @@ const owned = (id, steps, extra = {}, more = {}) => {
 };
 
 // @covers workspace-dashboard: Workflows section lists the window's workflows
-test('a terminal has a row per workflow, and bots and closed terminals are listed for a day', () => {
+test('a terminal has a row per workflow, and bots and ended workflows are listed for a day', () => {
 	const bots = [{ serverId: 's1', bot: { id: 'bird', name: 'Bird', colour: '#abcdef' } }];
 	const closed = (id, endedAt, projectId = 'a') =>
 		owned(id, [step('1', 'needs_input', { startedAt: 1 })], { owner: { kind: 'terminal', sessionId: 'gone' }, sessionId: 'gone', projectId, endedAt });
@@ -479,20 +479,48 @@ test('a terminal has a row per workflow, and bots and closed terminals are liste
 			['w1', 'terminal', 'issues', 'Alpha'],
 			['w2', 'terminal', 'issues', 'Alpha'],
 			['bot-now', 'bot', 'Bird', 'Bird'],
-			['closed-now', 'closed', 'Terminal closed', 'Alpha'],
+			['closed-now', 'ended', 'Ended', 'Alpha'],
 		],
 	);
-	// A bot's can need the user; nobody is left to answer in a closed terminal.
+	// A bot's can need the user; nobody is left to answer an ended one.
 	assert.deepEqual(list.map((row) => row.tone), ['running', 'done', 'alert', 'idle']);
 	assert.equal(needsYouCount(list), 1);
 	const groups = applyWorkflowsHomeView(list, view({ group: 'project' })).groups;
 	assert.deepEqual(groups.map((group) => [group.title, group.rows.length]).sort(), [['Alpha', 3], ['Bird', 1]]);
 });
 
+// @covers workspace-dashboard: Opening a workflow's terminal
+// @covers workspace-dashboard: Unrestorable workflow column
+test('an ended workflow whose tab is still open names and opens it, and an unrestorable one needs nobody', () => {
+	const ended = { owner: { kind: 'terminal', sessionId: 'session-a1' }, sessionId: 'session-a1', projectId: 'a', endedAt: NOW - HOUR };
+	const list = buildWorkflowRows(
+		[source('s1', [['a', 'Alpha', [terminal('a1', 'issues')]]])],
+		new Map([['s1', server(
+			owned('w1', [step('1', 'failed')], ended),
+			{ ...ended, id: 'w2', state: 'unrestorable' },
+		)]]),
+		[],
+		NOW,
+	);
+	assert.deepEqual(
+		list.map((row) => [row.owner, row.ownerTitle, row.panel?.sessionId, row.tone]),
+		[['ended', 'issues', 'session-a1', 'idle'], ['ended', 'issues', 'session-a1', 'idle']],
+	);
+	// It is where its tab is now, even when its last project has closed.
+	const [moved] = buildWorkflowRows(
+		[source('s1', [['b', 'Beta', [terminal('a1', 'issues')]]])],
+		new Map([['s1', server(owned('w1', [step('1', 'failed')], ended))]]),
+		[],
+		NOW,
+	);
+	assert.equal(moved.projectTitle, 'Beta');
+});
+
 // @covers workspace-dashboard: A workflow's label on Home
 test('an untitled workflow with no terminal to name is called by its name', () => {
 	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'bot', ownerTitle: 'Bird' }), 'Flow');
-	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'closed', ownerTitle: 'Terminal closed' }), 'Flow');
+	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'ended', ownerTitle: 'Ended' }), 'Flow');
+	assert.equal(homeWorkflowLabel({ title: '', name: 'Flow', owner: 'ended', ownerTitle: 'issues' }), 'issues');
 	assert.equal(homeWorkflowLabel({ title: 'Tidy', name: 'Flow', owner: 'bot', ownerTitle: 'Bird' }), 'Tidy');
 });
 

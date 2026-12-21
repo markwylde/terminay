@@ -567,7 +567,7 @@ test("a workflow item carries its folder's pull request, shared by every workflo
 });
 
 // @covers workspace-dashboard: Workflows widget
-test('a bot workflow is listed and can need you; a closed terminal one never does', () => {
+test('a bot workflow is listed and can need you; an ended one never does', () => {
 	const ask = [step('ask', 'needs_input', { startedAt: 100 })];
 	const now = 10_000;
 	const overview = buildHomeOverview({
@@ -582,8 +582,8 @@ test('a bot workflow is listed and can need you; a closed terminal one never doe
 		now,
 	});
 	const items = overview.workflows.items;
-	assert.deepEqual(items.map((item) => [item.owner, item.rank, item.botId]), [['bot', 'alert', 'b'], ['closed', 'unfinished', undefined]]);
+	assert.deepEqual(items.map((item) => [item.owner, item.rank, item.botId]), [['bot', 'alert', 'b'], ['ended', 'unfinished', undefined]]);
 	assert.equal(items[1].current, undefined);
-	assert.match(items[1].summary.label, /^Terminal closed/);
+	assert.match(items[1].summary.label, /^Ended/);
 	assert.deepEqual(overview.attention.items.map((item) => item.workflow?.key), ['server-a:wf-bot']);
 });

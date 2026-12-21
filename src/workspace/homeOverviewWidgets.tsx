@@ -57,7 +57,7 @@ import {
 	type HomeOverviewRunOutcome,
 } from './homeOverviewModel';
 import { NotificationItemRow, notificationItemKey } from './NotificationItemRow';
-import { homeWorkflowLabel, TERMINAL_CLOSED } from './workflows/workflowsHomeModel';
+import { homeWorkflowLabel, WORKFLOW_ENDED } from './workflows/workflowsHomeModel';
 
 /** What activating an automation widget asks the Automations section to show. */
 export type HomeOverviewAutomationTarget =
@@ -279,7 +279,7 @@ function workflowStepLine(workflow: HomeWorkflowItem): ReactNode {
 		return <WorkflowLabel workflow={workflow} />;
 	if (workflow.rank === 'finished')
 		return `All ${workflow.summary.total} steps done`;
-	if (workflow.owner === 'closed') return TERMINAL_CLOSED;
+	if (workflow.owner === 'ended') return WORKFLOW_ENDED;
 	const current = workflow.current;
 	if (current === undefined) return undefined;
 	const verb =
@@ -503,14 +503,14 @@ export function AgentsWidget({ overview, actions }: HomeWidgetProps) {
 	);
 }
 
-/** Open a workflow's terminal or its bot's page; a closed terminal opens nothing. */
+/** Open a workflow's terminal or its bot's page; one with no terminal left opens nothing. */
 function openWorkflowOwner(
 	actions: HomeWidgetActions,
 	workflow: HomeWorkflowItem,
 ): void {
 	if (workflow.botId !== undefined)
 		actions.onOpenBotWorkflows(workflow.serverId, workflow.botId);
-	else if (workflow.owner === 'terminal')
+	else if (workflow.panelId !== '')
 		actions.onActivatePanel(
 			workflow.serverId,
 			workflow.projectId,

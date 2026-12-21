@@ -47,10 +47,20 @@ export interface WorkflowStoreOptions {
 	/** Directory for the workflow files; omitted keeps workflows in memory. */
 	readonly directory?: string;
 	readonly now?: () => number;
-	/** The project a running terminal session is in now. */
+	/** The project a terminal is in now. */
 	readonly sessionProject?: (sessionId: string) => string | undefined;
 	/** File operations for durable writes; tests inject failures here. */
 	readonly fileOps?: DurableFileOps;
+}
+
+/**
+ * Which owners still exist, asked once on restore. Left out, every owner is
+ * taken to exist, and nothing is deleted.
+ */
+export interface WorkflowOwners {
+	/** Whether a terminal that is not running is still open in the workspace. */
+	readonly terminalExists?: (sessionId: string) => boolean;
+	readonly botExists?: (botId: string) => boolean;
 }
 
 interface Entry {
@@ -121,11 +131,12 @@ function namesIn(directory: string): string[] {
 }
 
 /**
- * Every workflow of this server, each with one owner (ADR-0097, ADR-0221).
+ * Every workflow of this server, each with one owner (ADR-0097, ADR-0221),
+ * deleted with it (ADR-0228).
  * Each workflow's file is canonical state (ADR-0088): a change is written
  * durably before it is acknowledged, and a failed write leaves the workflow as
- * it was. The end of a terminal session ends its workflows without deleting
- * them, so what refers to one by id still finds it.
+ * it was. A terminal session that ends while its terminal is still open only
+ * ends its workflows, which can still be read, changed and deleted by id.
  */
 export class WorkflowStore {
 	private readonly entries = new Map<string, Entry>();
@@ -143,23 +154,45 @@ export class WorkflowStore {
 
 	/**
 	 * Load every workflow, after held sessions are reattached. Those of a
-	 * terminal session that is not running have ended.
+	 * terminal session that is not running have ended, and those whose owner
+	 * no longer exists are deleted.
 	 */
-	restore(runningSessionIds: Iterable<string>): void {
+	restore(
+		runningSessionIds: Iterable<string>,
+		owners: WorkflowOwners = {},
+	): void {
 		this.entries.clear();
 		const directory = this.options.directory;
 		if (directory === undefined) return;
 		const running = new Set(runningSessionIds);
+		const exists = (owner: WorkflowOwner): boolean =>
+			owner.kind === 'bot'
+				? (owners.botExists?.(owner.botId) ?? true)
+				: running.has(owner.sessionId) ||
+					(owners.terminalExists?.(owner.sessionId) ?? true);
 		const found: Entry[] = [];
 		for (const key of namesIn(join(directory, OWNERS))) {
 			const owner = ownerOfKey(key);
 			if (owner === undefined) continue;
+			const kept = exists(owner);
 			for (const id of fileIds(join(directory, OWNERS, key))) {
+				if (!kept) {
+					this.discard(this.pathOf(owner, id) as string, (raw) =>
+						recordAt(raw, id, owner),
+					);
+					continue;
+				}
 				const entry = this.readEntry(id, owner, running);
 				if (entry !== undefined) found.push(entry);
 			}
 		}
 		for (const sessionId of fileIds(directory)) {
+			if (!exists({ kind: 'terminal', sessionId })) {
+				this.discard(join(directory, workflowFileName(sessionId)), (raw) =>
+					sessionRecordAt(raw, sessionId),
+				);
+				continue;
+			}
 			const entry = this.readSessionFile(sessionId, running);
 			if (entry !== undefined) found.push(entry);
 		}
@@ -172,6 +205,28 @@ export class WorkflowStore {
 		this.prune();
 	}
 
+	/**
+	 * Delete a file whose owner has gone. Corrupt copies are kept for
+	 * diagnosis, out of the way; what cannot be read or deleted now is left for
+	 * the next start.
+	 */
+	private discard(
+		path: string,
+		validate: (raw: unknown) => unknown | undefined,
+	): void {
+		try {
+			const read = readStateFileSync(path, {
+				kind: 'canonical',
+				mode: 0o600,
+				validate,
+			});
+			if (read.status === 'corrupt') this.setAside(path);
+			else this.deleteFiles(path);
+		} catch {
+			// Tried again at the next start.
+		}
+	}
+
 	private readEntry(
 		id: string,
 		owner: WorkflowOwner,
@@ -181,26 +236,35 @@ export class WorkflowStore {
 		const read = readStateFileSync<WorkflowRecord>(path, {
 			kind: 'canonical',
 			mode: 0o600,
-			validate: (raw) => {
-				const record = validateWorkflowRecord(raw);
-				return record?.workflow.id === id && sameOwner(record.owner, owner)
-					? record
-					: undefined;
-			},
+			validate: (raw) => recordAt(raw, id, owner),
 		});
 		if (read.status === 'missing') return undefined;
-		const gone = owner.kind === 'terminal' && !running.has(owner.sessionId);
-		if (read.status === 'corrupt') {
-			// The path says whose it was. Both copies stay where they are until
-			// the user removes the workflow; no terminal is left to offer that.
-			if (gone) this.setAside(path);
-			return gone
-				? undefined
-				: { id, owner, projectId: '', endedAt: null, path };
-		}
+		const over = owner.kind === 'terminal' && !running.has(owner.sessionId);
+		// The path says whose it was. Both copies stay where they are until the
+		// workflow is removed, by the user or with its owner.
+		if (read.status === 'corrupt')
+			return {
+				id,
+				owner,
+				projectId: '',
+				endedAt: over ? this.lastWritten(path) : null,
+				path,
+			};
 		const { projectId, endedAt, workflow } = read.value;
 		const entry: Readable = { id, owner, projectId, endedAt, workflow, path };
-		return gone && endedAt === null ? this.ended(entry) : entry;
+		return over && endedAt === null ? this.ended(entry) : entry;
+	}
+
+	/** When an unreadable workflow was last written: nothing in it says when it
+	 * ended, and the time of this start would make it new at every one. */
+	private lastWritten(path: string): number {
+		for (const copy of [path, `${path}${PREVIOUS_SUFFIX}`])
+			try {
+				return Math.trunc(fs.statSync(copy).mtimeMs);
+			} catch {
+				// The other copy.
+			}
+		return this.now();
 	}
 
 	/** A file from when a terminal had one workflow moves to the new layout. */
@@ -216,25 +280,18 @@ export class WorkflowStore {
 		const read = readStateFileSync<SessionWorkflowRecord>(path, {
 			kind: 'canonical',
 			mode: 0o600,
-			validate: (raw) => {
-				const record = validateSessionRecord(raw);
-				return record?.sessionId === sessionId ? record : undefined;
-			},
+			validate: (raw) => sessionRecordAt(raw, sessionId),
 		});
 		const isRunning = running.has(sessionId);
 		if (read.status === 'missing') return undefined;
-		if (read.status === 'corrupt') {
-			if (isRunning)
-				return {
-					id: `unreadable-${encoded(sessionId)}`.slice(0, 128),
-					owner,
-					projectId: '',
-					endedAt: null,
-					path,
-				};
-			this.setAside(path);
-			return undefined;
-		}
+		if (read.status === 'corrupt')
+			return {
+				id: `unreadable-${encoded(sessionId)}`.slice(0, 128),
+				owner,
+				projectId: '',
+				endedAt: isRunning ? null : this.lastWritten(path),
+				path,
+			};
 		const { workflow } = read.value;
 		if (workflow === null) {
 			this.deleteFiles(path);
@@ -260,17 +317,17 @@ export class WorkflowStore {
 
 	get(id: string): SessionWorkflowView | undefined {
 		const entry = this.entries.get(id);
-		return entry === undefined ? undefined : viewOf(entry);
+		return entry === undefined ? undefined : this.view(entry);
 	}
 
 	/** Every workflow, oldest first. */
 	list(): SessionWorkflowView[] {
-		return [...this.entries.values()].map(viewOf);
+		return [...this.entries.values()].map((entry) => this.view(entry));
 	}
 
 	/** The workflows of one owner that have not ended, oldest first. */
 	openOf(owner: WorkflowOwner): SessionWorkflowView[] {
-		return this.openEntries(owner).map(viewOf);
+		return this.openEntries(owner).map((entry) => this.view(entry));
 	}
 
 	/**
@@ -395,17 +452,16 @@ export class WorkflowStore {
 		);
 	}
 
-	/** Change an open workflow; returning the same one writes nothing. */
+	/** Change a workflow, ended or not; returning the same one writes nothing. */
 	change(
 		id: string,
 		next: (workflow: Workflow) => Workflow,
 	): SessionWorkflowView {
 		const entry = this.entries.get(id);
-		if (entry === undefined || entry.endedAt !== null)
-			throw noWorkflow('that workflow does not exist, or it has ended');
+		if (entry === undefined) throw noWorkflow('that workflow does not exist');
 		const { workflow } = readable(entry);
 		const changed = next(workflow);
-		if (changed === workflow) return viewOf(entry);
+		if (changed === workflow) return this.view(entry);
 		const view = this.commit({
 			...entry,
 			projectId: this.projectOf(entry.owner, entry.projectId),
@@ -419,32 +475,55 @@ export class WorkflowStore {
 	remove(id: string): void {
 		const entry = this.entries.get(id);
 		if (entry === undefined) return;
-		if (entry.path !== undefined)
-			try {
-				// Unreadable copies are kept for diagnosis, out of the way.
-				if (entry.workflow === undefined) this.setAside(entry.path);
-				else this.deleteFiles(entry.path);
-			} catch (error) {
-				throw writeFailed(error);
-			}
+		try {
+			this.removeFiles(entry);
+		} catch (error) {
+			throw writeFailed(error);
+		}
 		this.entries.delete(id);
 		this.emit(entry, 'none');
 	}
 
-	/** The terminal closed or its session ended. */
+	private removeFiles(entry: Entry): void {
+		if (entry.path === undefined) return;
+		// Unreadable copies are kept for diagnosis, out of the way.
+		if (entry.workflow === undefined) this.setAside(entry.path);
+		else this.deleteFiles(entry.path);
+	}
+
+	/** The session ended, and its terminal is still open. */
 	endSession(sessionId: string): void {
 		for (const entry of this.openEntries({ kind: 'terminal', sessionId })) {
 			if (isReadable(entry)) this.end(entry);
-			else this.remove(entry.id);
+			else {
+				this.entries.set(entry.id, { ...entry, endedAt: this.now() });
+				this.emit(entry, 'none');
+			}
 		}
 		this.prune();
 	}
 
+	/** The terminal closed. */
+	removeTerminal(sessionId: string): void {
+		this.removeOwner({ kind: 'terminal', sessionId });
+	}
+
 	/** The bot was deleted. */
 	removeBot(botId: string): void {
-		const owner: WorkflowOwner = { kind: 'bot', botId };
-		for (const entry of [...this.entries.values()])
-			if (sameOwner(entry.owner, owner)) this.remove(entry.id);
+		this.removeOwner({ kind: 'bot', botId });
+	}
+
+	/** Nobody is left to refuse, so a file that cannot be deleted stops
+	 * nothing: the next start finds no owner for it and deletes it. */
+	private removeOwner(owner: WorkflowOwner): void {
+		for (const entry of [...this.entries.values()]) {
+			if (!sameOwner(entry.owner, owner)) continue;
+			try {
+				this.removeFiles(entry);
+			} catch {}
+			this.entries.delete(entry.id);
+			this.emit(entry, 'none');
+		}
 	}
 
 	private openEntries(owner: WorkflowOwner): Entry[] {
@@ -509,8 +588,16 @@ export class WorkflowStore {
 		this.write(entry);
 		// Only a durable write changes what the server holds.
 		this.entries.set(entry.id, entry);
-		this.emit(entry, 'attached');
-		return viewOf(entry);
+		this.emit(entry, entry.endedAt === null ? 'attached' : 'none');
+		return this.view(entry);
+	}
+
+	/** With the project its terminal is in now, wherever it was last stored. */
+	private view(entry: Entry): SessionWorkflowView {
+		return viewOf({
+			...entry,
+			projectId: this.projectOf(entry.owner, entry.projectId),
+		});
 	}
 
 	private write(entry: Readable): void {
@@ -615,4 +702,24 @@ function viewOf(entry: Entry): SessionWorkflowView {
 		readyStepIds: readyStepIds(entry.workflow),
 		unfinished: isUnfinished(entry.workflow),
 	};
+}
+
+/** A stored record, if it is the one its path says it is. */
+function recordAt(
+	raw: unknown,
+	id: string,
+	owner: WorkflowOwner,
+): WorkflowRecord | undefined {
+	const record = validateWorkflowRecord(raw);
+	return record?.workflow.id === id && sameOwner(record.owner, owner)
+		? record
+		: undefined;
+}
+
+function sessionRecordAt(
+	raw: unknown,
+	sessionId: string,
+): SessionWorkflowRecord | undefined {
+	const record = validateSessionRecord(raw);
+	return record?.sessionId === sessionId ? record : undefined;
 }

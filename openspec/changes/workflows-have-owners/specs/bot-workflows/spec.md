@@ -58,7 +58,11 @@ In a bot's message, `<workflow id="…">`, with or without a closing tag or slas
 
 #### Scenario: A terminal's workflow
 - **WHEN** a bot's message names a workflow owned by a terminal, and that terminal is then closed
-- **THEN** the message still shows the workflow as it last was
+- **THEN** the message says the workflow is not available
+
+#### Scenario: A terminal's workflow that has ended
+- **WHEN** a bot's message names a workflow of a terminal whose shell has exited and whose tab is still open
+- **THEN** the message shows the workflow as it was, and says it has ended
 
 #### Scenario: In code
 - **WHEN** a message shows the tag inside a code block

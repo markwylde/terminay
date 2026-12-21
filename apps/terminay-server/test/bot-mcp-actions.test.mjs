@@ -231,6 +231,10 @@ test('targets: created project by handle, moved terminal in its new project, unk
 		}),
 		botContext(),
 	);
+	await withBotActions(async () => ({ deleted: 'wf-1' }), deps)(
+		op('delete_workflow', { workflow_id: 'wf-1' }),
+		botContext(),
+	);
 	flush();
 	const targets = recorded.map((r) => r.action.target);
 	assert.deepEqual(targets[0], { kind: 'project', projectId: 'project-a' });
@@ -254,6 +258,8 @@ test('targets: created project by handle, moved terminal in its new project, unk
 	assert.deepEqual(targets[7], { kind: 'settings' });
 	assert.deepEqual(targets[8], targets[6]);
 	assert.match(recorded[8].action.text, /^Titled the workflow in .*“Ship”$/u);
+	assert.equal(targets[9], undefined, 'no terminal was named');
+	assert.equal(recorded[9].action.text, 'Deleted a workflow');
 	assert.equal(recorded[0].action.text, 'Created the project “api”');
 	assert.equal(recorded[7].action.text, 'Changed the setting theme');
 });

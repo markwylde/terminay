@@ -68,6 +68,7 @@ import {
 	type ControlRequestContext,
 	createControlEndpoint,
 	type LocalControlEndpoint,
+	hasNoCallingTerminal,
 } from './controlEndpoint.js';
 import {
 	type ControlSocketPlacement,
@@ -102,7 +103,11 @@ import {
 } from './settingsAdapter.js';
 import { type SettingsControlAdapter } from './settingsTools.js';
 import { createTerminalMetadataAdapter } from './terminalMetadataAdapter.js';
-import { createWorkflowControlAdapter } from './workflowAdapter.js';
+import {
+	createWorkflowControlAdapter,
+	noTerminalOfItsOwn,
+	reachedWorkflow,
+} from './workflowAdapter.js';
 import { type WorkflowControlAdapter } from './workflowTools.js';
 import {
 	assertAutomationSpaceCapacity,
@@ -2007,8 +2012,42 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			return mcpTerminalTitle(target.id, target.projectId) ?? target.id;
 		};
 		// The workflow tools default to the calling terminal.
-		const workflowTerminal = () =>
-			params.terminal === undefined ? 'this terminal' : targetTitle();
+		const workflowTerminal = () => {
+			if (params.terminal !== undefined) return targetTitle();
+			// The call can only fail, so nobody is asked.
+			if (hasNoCallingTerminal(context)) throw noTerminalOfItsOwn(context);
+			return 'this terminal';
+		};
+		// One named by its id alone, by what it is called and whose it is. A
+		// workflow out of reach fails here, so the user is asked nothing.
+		const namedWorkflow = async (fallback: () => string): Promise<string> => {
+			const id = text(params.workflow_id);
+			if (params.terminal !== undefined || id === '') return fallback();
+			const view = await reachedWorkflow(
+				(operation, payload, signal) =>
+					runMcpRegistryQuery(
+						requireMcpComposition('workflowOperations').operations,
+						operation,
+						payload,
+						signal,
+					),
+				context,
+				id,
+				context.signal,
+			);
+			const called =
+				view.state === 'attached'
+					? view.workflow.title || view.workflow.name
+					: 'that could not be restored';
+			const owner =
+				view.owner.kind === 'bot'
+					? `the bot ${mcpBotName(view.owner.botId)}`
+					: view.sessionId === context.terminalSessionId
+						? 'this terminal'
+						: (mcpTerminalTitle(view.sessionId, view.projectId) ??
+							view.sessionId);
+			return `the workflow ${called} (${id}) of ${owner}`;
+		};
 		const titleDetail = (title: unknown) =>
 			text(title).trim() === ''
 				? []
@@ -2263,12 +2302,16 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				return { summary: 'cancel a macro run', details: [] };
 			case 'list_workflows':
 				return {
-					summary: `list the workflows of ${workflowTerminal()}`,
+					summary:
+						params.all === true ||
+						(params.terminal === undefined && hasNoCallingTerminal(context))
+							? 'list every workflow it can reach'
+							: `list the workflows of ${workflowTerminal()}`,
 					details: [],
 				};
 			case 'update_workflow':
 				return {
-					summary: `change a workflow in ${workflowTerminal()}`,
+					summary: `change ${await namedWorkflow(() => `a workflow in ${workflowTerminal()}`)}`,
 					details: [
 						...titleDetail(params.title),
 						...(params.name === undefined
@@ -2292,12 +2335,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'delete_workflow':
 				return {
-					summary: `delete the workflow ${text(params.workflow_id)} from ${workflowTerminal()}`,
+					summary: `delete ${await namedWorkflow(() => `the workflow ${text(params.workflow_id)} from ${workflowTerminal()}`)}`,
 					details: [],
 				};
 			case 'get_workflow':
 				return {
-					summary: `read the workflow of ${workflowTerminal()}`,
+					summary: `read ${await namedWorkflow(() => `the workflow of ${workflowTerminal()}`)}`,
 					details: [],
 				};
 			case 'create_workflow':
@@ -2366,7 +2409,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'update_workflow_step':
 				return {
-					summary: `mark a workflow step ${text(params.status)} in ${workflowTerminal()}`,
+					summary: `mark a step ${text(params.status)} in ${await namedWorkflow(() => `a workflow of ${workflowTerminal()}`)}`,
 					details:
 						typeof params.note === 'string' && params.note !== ''
 							? [{ label: 'Note', value: params.note }]
@@ -2374,7 +2417,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'set_workflow_title':
 				return {
-					summary: `title the workflow in ${workflowTerminal()}`,
+					summary: `title ${await namedWorkflow(() => `the workflow in ${workflowTerminal()}`)}`,
 					details: [
 						{ label: 'Title', value: text(params.title).trim() || 'None' },
 					],
@@ -2620,6 +2663,14 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				panel.type === 'terminal' &&
 				panel.projectId === projectId &&
 				panel.sessionId === sessionId,
+		);
+	}
+
+	function mcpBotName(botId: string): string {
+		return (
+			requireMcpServer()
+				.composition.bots?.bots.list()
+				.find((bot) => bot.id === botId)?.name ?? botId
 		);
 	}
 

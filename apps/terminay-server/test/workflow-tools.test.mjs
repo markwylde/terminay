@@ -52,7 +52,7 @@ function context(overrides = {}) {
 }
 
 /** The workflow service, composed as a host composes it, and its MCP adapter. */
-function service({ beforeCommand, store = new WorkflowStore() } = {}) {
+function service({ beforeCommand, store = new WorkflowStore({ sessionProject: (id) => sessions.get(id) }) } = {}) {
   const typed = [];
   const templates = new WorkflowTemplateRepository(createMemoryWorkflowTemplateBackend());
   const registry = createWorkflowOperationRegistry({
@@ -215,6 +215,142 @@ test("a terminal outside reach is not found, and its workflow is not disclosed",
   failure(await call("get_workflow", { terminal: "session-b" }), "terminal_not_found");
   failure(await call("update_workflow_step", { terminal: "session-b", step_id: "step-x", status: "done" }), "terminal_not_found");
   failure(await call("get_workflow", { terminal: "session-z" }), "terminal_not_found");
+});
+
+const bot = (overrides = {}) =>
+  context({ terminalSessionId: "bot:abcdefabcdef:x", projectId: "", reach: "workspace", bot: { botId: "abcdefabcdef" }, ...overrides });
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("a bot reads, changes and deletes a workflow whose terminal is closed", async () => {
+  const { call, store } = service();
+  const { workflow } = await call("create_workflow", { name: "Left behind", steps }, context());
+  sessions.delete("session-a");
+  try {
+    store.endSession("session-a");
+    const listed = await call("list_workflows", {}, bot());
+    assert.deepEqual(listed.workflows?.map((each) => each.id), [workflow.id], JSON.stringify(listed));
+    const read = await call("get_workflow", { workflow_id: workflow.id }, bot());
+    assert.equal(read.workflow?.id, workflow.id, JSON.stringify(read));
+    const changed = await call("update_workflow", { workflow_id: workflow.id, title: "#1428" }, bot());
+    assert.equal(changed.workflow?.title, "#1428", JSON.stringify(changed));
+    const deleted = await call("delete_workflow", { workflow_id: workflow.id }, bot());
+    assert.equal(deleted.deleted, workflow.id, JSON.stringify(deleted));
+    assert.equal(store.get(workflow.id), undefined);
+  } finally {
+    sessions.set("session-a", "project-a");
+  }
+});
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("a bot's workflow is reached with workspace reach, and hidden with project reach", async () => {
+  const { call, store } = service();
+  const mine = await call("create_workflow", { name: "Mine", steps });
+  const theirs = await call("create_workflow", { name: "Theirs", steps, terminal: "session-b" }, context({ reach: "workspace" }));
+  const { id: botId } = store.create({ kind: "bot", botId: "abcdefabcdef" }, structuredClone({ ...store.get(mine.workflow.id).workflow, id: "wf-bot" }));
+  const hidden = [theirs.workflow.id, botId, "wf-none"];
+  for (const id of hidden) {
+    const before = store.get(id);
+    for (const [op, params] of [
+      ["get_workflow", {}],
+      ["update_workflow", { title: "Taken" }],
+      ["set_workflow_title", { title: "Taken" }],
+      ["update_workflow_step", { step_id: "step-x", status: "done" }],
+      ["delete_workflow", {}],
+    ]) {
+      const error = failure(await call(op, { workflow_id: id, ...params }), "no_workflow");
+      assert.equal(error.message, "No workflow has that id. List them with list_workflows and all.", op);
+    }
+    assert.deepEqual(store.get(id), before);
+  }
+  assert.deepEqual((await call("list_workflows", { all: true })).workflows.map((each) => each.id), [mine.workflow.id]);
+  const all = await call("list_workflows", {}, bot());
+  assert.deepEqual(all.workflows.map((each) => [each.id, each.terminal, each.bot]), [
+    [mine.workflow.id, "session-a", undefined],
+    [theirs.workflow.id, "session-b", undefined],
+    [botId, undefined, "abcdefabcdef"],
+  ]);
+  // With a terminal, only that terminal's own.
+  failure(await call("get_workflow", { terminal: "session-a", workflow_id: botId }, bot()), "no_workflow");
+  await call("delete_workflow", { workflow_id: botId }, bot());
+  assert.equal(store.get(botId), undefined);
+});
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("a terminal that moved takes its workflow to its new project's reach", async () => {
+  const { call } = service();
+  const { workflow } = await call("create_workflow", { name: "Moving", steps });
+  sessions.set("session-a", "project-b");
+  try {
+    const inB = context({ terminalSessionId: "session-b", projectId: "project-b" });
+    assert.equal((await call("get_workflow", { workflow_id: workflow.id }, inB)).workflow.id, workflow.id);
+    failure(await call("get_workflow", { workflow_id: workflow.id }, context()), "no_workflow");
+  } finally {
+    sessions.set("session-a", "project-a");
+  }
+});
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("every workflow is listed in pages of 50, cut shorter by size", async () => {
+  const { call, store } = service();
+  const { workflow } = await call("create_workflow", { name: "Flow", steps });
+  store.remove(workflow.id);
+  const fill = (count, prefix, contents) => {
+    for (let index = 0; index < count; index += 1)
+      store.create({ kind: "bot", botId: `bot${prefix}${Math.floor(index / 40)}` }, { ...structuredClone(contents), id: `wf-${prefix}-${index}` });
+  };
+  fill(60, "a", workflowOf(2));
+  const first = await call("list_workflows", { all: true }, bot());
+  assert.deepEqual([first.workflows.length, first.next_offset, first.total], [50, 50, 60]);
+  const second = await call("list_workflows", { all: true, offset: first.next_offset }, bot());
+  assert.deepEqual([second.workflows.length, "next_offset" in second], [10, false]);
+  // Fifty of the largest are more than one answer can carry.
+  const large = service();
+  for (let index = 0; index < 20; index += 1)
+    large.store.create({ kind: "bot", botId: "big" }, { ...structuredClone(workflowOf(50, "\u{1F600}".repeat(120), "failed")), id: `wf-big-${index}` });
+  let offset = 0;
+  const seen = [];
+  while (offset !== undefined) {
+    const page = await large.call("list_workflows", { all: true, offset }, bot());
+    assert.ok(Buffer.byteLength(JSON.stringify(page)) < 200 * 1024);
+    seen.push(...page.workflows.map((each) => each.id));
+    offset = page.next_offset;
+  }
+  assert.equal(new Set(seen).size, 20);
+  failure(await call("list_workflows", { all: true, terminal: "session-a" }), "bad_request");
+  failure(await call("list_workflows", { offset: 5 }), "bad_request");
+  failure(await call("list_workflows", { all: true, offset: -1 }), "bad_request");
+  failure(await call("update_workflow_step", { step_id: "step-1", status: "done" }, bot()), "bad_request");
+});
+
+function workflowOf(count, title = "Step", status = "not_started") {
+  return {
+    name: "Flow", title: "", openingPrompt: "", templateId: null, createdAt: 1, pullRequestUrl: "",
+    steps: Array.from({ length: count }, (_, index) => ({
+      id: `step-${index}`, title, prompt: "", icon: "", after: [], status, note: "", startedAt: null, endedAt: null,
+    })),
+  };
+}
+
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("a workflow that could not be restored is listed and can only be deleted", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "terminay-workflow-unreadable-"));
+  try {
+    const written = new WorkflowStore({ directory });
+    written.create({ kind: "bot", botId: "abcdefabcdef" }, { ...workflowOf(1), id: "wf-broken" });
+    for (const entry of fs.readdirSync(join(directory, "owners"), { recursive: true }))
+      if (/\.json/u.test(entry)) fs.writeFileSync(join(directory, "owners", entry), "{");
+    const store = new WorkflowStore({ directory });
+    store.restore([]);
+    const { call } = service({ store });
+    const listed = await call("list_workflows", {}, bot());
+    assert.deepEqual(listed.workflows, [{ id: "wf-broken", unreadable: true, bot: "abcdefabcdef" }]);
+    for (const [op, params] of [["get_workflow", {}], ["update_workflow", { title: "x" }], ["update_workflow_step", { step_id: "step-0", status: "done" }]])
+      failure(await call(op, { workflow_id: "wf-broken", ...params }, bot()), "no_workflow");
+    await call("delete_workflow", { workflow_id: "wf-broken" }, bot());
+    assert.deepEqual((await call("list_workflows", {}, bot())).workflows, []);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 test("no_workflow reaches the agent unchanged", async () => {

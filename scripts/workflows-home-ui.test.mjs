@@ -37,10 +37,10 @@ async function bundle(entryPoint, outputName, source) {
 
 // The section draws design-system parts, which need the root that every
 // window has. It comes from the same bundle, so both share one context.
-const { WorkflowsHome, WorkflowsDisplayOptions, DesignRoot } = await bundle(
+const { WorkflowsHome, WorkflowsDisplayOptions, DesignRoot, ConfirmProvider, deleteWorkflowBody } = await bundle(
 	undefined,
 	'home.cjs',
-	"export * from './src/workspace/workflows/WorkflowsHome.tsx'; export { DesignRoot } from '@terminay/design-system';",
+	"export * from './src/workspace/workflows/WorkflowsHome.tsx'; export { deleteWorkflowBody } from './src/workspace/workflows/WorkflowDelete.tsx'; export { DesignRoot, ConfirmProvider } from '@terminay/design-system';",
 );
 const model = await bundle('src/workspace/workflows/workflowsHomeModel.ts', 'model.cjs');
 const viewModule = await bundle('src/workspace/workflows/workflowsHomeView.ts', 'view.cjs');
@@ -140,15 +140,16 @@ const render = (props = {}) =>
 		React.createElement(
 			DesignRoot,
 			null,
-			React.createElement(WorkflowsHome, {
+			React.createElement(ConfirmProvider, null, React.createElement(WorkflowsHome, {
 				rows,
 				loading: false,
 				onOpen: () => {},
+				onDelete: async () => {},
 				onOpenSettings: () => {},
 				now: NOW,
 				initialView: view(),
 				...props,
-			}),
+			})),
 		),
 	);
 const count = (html, needle) => html.split(needle).length - 1;
@@ -784,15 +785,23 @@ const ownedRows = model.buildWorkflowRows(
 // @covers workspace-dashboard: Opening a workflow's terminal
 // @covers workspace-dashboard: Workflows section lists the window's workflows
 // @covers workflow-owners: A workflow can name its pull request
-test('a bot workflow opens the bot, and a closed terminal’s says so and needs nobody', async () => {
+test('a bot workflow opens the bot, and an ended one says so and needs nobody', async () => {
 	for (const mode of ['stack', 'columns', 'list']) {
 		const html = render({ rows: ownedRows, initialView: view({ view: mode }) });
 		assert.match(html, /aria-label="Tidy up, open Bird’s workflows"/, mode);
-		assert.match(html, /aria-label="Release beta, terminal closed"/, mode);
-		assert.match(html, /Terminal closed/, mode);
+		assert.match(html, /aria-label="Release beta, ended"/, mode);
+		assert.match(html, />Ended</, mode);
 		assert.match(html, /PR #77/, mode);
 		assert.match(html, />1 needs you</, mode);
 	}
+	// With no tab to name, "Ended" is above and nothing is between the separators.
+	const line = (group) => {
+		const html = render({ rows: ownedRows.filter((row) => row.owner === 'ended'), initialView: view({ view: 'stack', group }) });
+		return html.match(/<span class="workflows-home__where">([\s\S]*?elapsed)</)[1].replace(/<[^>]*>/g, '');
+	};
+	assert.match(line('none'), /^Alpha · \d+\w+ elapsed$/);
+	assert.match(line('project'), /^\d+\w+ elapsed$/);
+	assert.equal(model.homeWorkflowLabel({ title: '', name: 'Flow', ownerTitle: 'Ended', owner: 'terminal' }), 'Ended', "a tab's own title");
 	const { WorkflowsCompactPage } = await bundle(undefined, 'compact-owned.cjs', "export { WorkflowsCompactPage } from './src/workspace/workflows/WorkflowsCompactPage.tsx';");
 	const page = (detailKey) =>
 		renderToStaticMarkup(React.createElement(WorkflowsCompactPage, {
@@ -801,4 +810,27 @@ test('a bot workflow opens the bot, and a closed terminal’s says so and needs 
 		}));
 	assert.match(page('s:wf-bot'), /Open bot</);
 	assert.doesNotMatch(page('s:wf-closed'), /cdetail__open|Open terminal/);
+});
+
+// @covers workspace-dashboard: Deleting a workflow from the Workflows section
+test('every workflow, whatever its state and owner, has its own Delete… menu in each view', () => {
+	const broken = rowsFor([['a', 'Alpha', [terminal('a1', 'pairing')]]], [unrestorable('session-a1')]);
+	const all = [...rows, ...ownedRows, ...broken];
+	for (const mode of ['stack', 'columns', 'list']) {
+		const html = render({ rows: all, initialView: view({ view: mode }) });
+		assert.equal((html.match(/data-workflows-home-more=/g) ?? []).length, all.length, mode);
+		assert.match(html, /aria-label="More for Tidy up"/, mode);
+		assert.match(html, /aria-label="More for Workflow could not be restored"/, mode);
+	}
+});
+
+// @covers workspace-dashboard: Deleting a workflow from the Workflows section
+test('the question says what is lost, and that a working agent goes on', () => {
+	const [working] = rows;
+	const goesOn = /An agent working through it is not stopped\./;
+	assert.match(deleteWorkflowBody(working), /cannot be undone/);
+	assert.match(deleteWorkflowBody(working), goesOn);
+	assert.doesNotMatch(deleteWorkflowBody({ ...working, view: { ...working.view, unfinished: false } }), goesOn);
+	assert.doesNotMatch(deleteWorkflowBody({ ...working, view: { ...working.view, endedAt: NOW } }), goesOn);
+	assert.match(deleteWorkflowBody({ ...working, view: { state: 'unrestorable' } }), /could not be restored.*cannot be undone/);
 });

@@ -1030,6 +1030,19 @@ const HANDLER_BY_OPERATION: Readonly<
 	stage_window_content: 'stageWindowContent',
 });
 
+/** What each workflow tool's request must parse as before its approval is written. */
+const WORKFLOW_PARSERS: Partial<
+	Record<ControlOperation, (params: Record<string, unknown>) => unknown>
+> = {
+	list_workflows: parseListWorkflows,
+	get_workflow: parseGetWorkflow,
+	create_workflow: parseCreateWorkflow,
+	update_workflow: parseUpdateWorkflow,
+	delete_workflow: parseDeleteWorkflow,
+	update_workflow_step: parseUpdateWorkflowStep,
+	set_workflow_title: parseSetWorkflowTitle,
+};
+
 /** Build the server-owned dispatcher consumed by the local socket. It never
  * receives a raw capability token and has no renderer/window fallback. */
 export function createServerControlDispatcher(
@@ -1438,7 +1451,8 @@ export function createTerminalControlAdapter(
 		unavailableReason: (op) =>
 			isDesktopControlOperation(op) ? desktopUnavailableReason() : undefined,
 		// A terminal write or open, or a notification, is described in full in
-		// its approval, so it is parsed before anyone is asked.
+		// its approval, so it is parsed before anyone is asked. A workflow tool's
+		// approval names what it acts on, which takes the same.
 		validateBeforeAsking: (op, params) => {
 			if (isDesktopControlOperation(op)) return validateDesktopRequest(op, params);
 			if (op === 'send_notification') {
@@ -1450,7 +1464,7 @@ export function createTerminalControlAdapter(
 					? parseWriteTerminal(params, maxTextBytes)
 					: op === 'open_terminal'
 						? parseOpenTerminal(params)
-						: undefined;
+						: WORKFLOW_PARSERS[op]?.(params);
 			return parsed !== undefined && isControlFailure(parsed)
 				? parsed
 				: undefined;

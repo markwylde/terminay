@@ -37,9 +37,10 @@ export type WorkflowsHomeRow = Readonly<{
 	name: string;
 	/** The workflow's title; empty for none. */
 	title: string;
-	/** Whose it is; `closed` is a terminal that has gone. */
-	owner: 'terminal' | 'bot' | 'closed';
-	/** The terminal's title, the bot's name, or that the terminal closed. */
+	/** Whose it is; `ended` is a terminal's workflow that is over. */
+	owner: 'terminal' | 'bot' | 'ended';
+	/** The terminal's title, the bot's name, or that it has ended when no
+	 * terminal is left to name. */
 	ownerTitle: string;
 	/** The project, or for a bot's workflow the bot, which groups as one. */
 	projectKey: string;
@@ -71,10 +72,11 @@ export function isHighlighted(status: WorkflowStepStatus): boolean {
 }
 
 export function workflowTone(view: SessionWorkflow): WorkflowsHomeTone {
-	if (view.state === 'unrestorable') return 'alert';
+	if (view.state === 'unrestorable')
+		return view.endedAt === null ? 'alert' : 'idle';
 	const { steps } = view.workflow;
 	if (isFinished(view.workflow)) return 'done';
-	// Nobody is left to answer in a terminal that has closed.
+	// Nobody is left to answer in a terminal whose session has ended.
 	if (view.endedAt !== null) return 'idle';
 	if (steps.some((step) => step.status === 'failed' || step.status === 'needs_input'))
 		return 'alert';
@@ -101,8 +103,8 @@ export type WorkflowsHomeBot = Readonly<{
 	bot: Readonly<{ id: string; name: string; colour: string }>;
 }>;
 
-/** What a row says in place of a terminal that has closed. */
-export const TERMINAL_CLOSED = 'Terminal closed';
+/** What a row says of a workflow that is over before it was finished. */
+export const WORKFLOW_ENDED = 'Ended';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** When a finished workflow's last step ended; null while unfinished. */
@@ -114,8 +116,8 @@ function finishedAt(view: SessionWorkflow): number | null {
 
 /**
  * Every workflow Home lists (ADR-0221): those on a terminal the dashboard
- * lists, in dashboard order, then the bots', then those whose terminal has
- * closed in a project it lists. The last two leave after a day.
+ * lists, in dashboard order, then the bots', then those that have ended in a
+ * project it lists. The last two leave after a day.
  */
 export function buildWorkflowRows(
 	sources: readonly DashboardServerSource[],
@@ -172,11 +174,20 @@ export function buildWorkflowRows(
 			);
 		};
 		const byTerminal = workflowsByTerminal(server.all);
+		const panels = new Map<
+			string,
+			{ panel: DashboardPanelRow; projectId: string }
+		>();
 		for (const group of buildDashboardGroups(
 			source.projects,
 			source.inventoryByProject,
 		))
-			for (const panel of group.panels)
+			for (const panel of group.panels) {
+				if (panel.sessionId !== undefined)
+					panels.set(panel.sessionId, {
+						panel,
+						projectId: group.project.projectId,
+					});
 				for (const view of byTerminal.get(panel.sessionId ?? '') ?? [])
 					add(view, {
 						owner: 'terminal',
@@ -187,6 +198,7 @@ export function buildWorkflowRows(
 						projectColor: group.project.color,
 						panel,
 					});
+			}
 		for (const view of server.all) {
 			if (view.owner.kind === 'bot') {
 				const { botId } = view.owner;
@@ -206,17 +218,20 @@ export function buildWorkflowRows(
 					botId,
 				});
 			} else if (view.endedAt !== null && view.endedAt >= now - DAY_MS) {
-				const project = source.projects.find(
-					(each) => each.id === view.projectId,
-				);
+				// Its tab may have moved since the workflow was read.
+				const place = panels.get(view.sessionId);
+				const projectId = place?.projectId ?? view.projectId;
+				const project = source.projects.find((each) => each.id === projectId);
 				if (project === undefined) continue;
+				const panel = place?.panel;
 				add(view, {
-					owner: 'closed',
-					ownerTitle: TERMINAL_CLOSED,
+					owner: 'ended',
+					ownerTitle: panel?.title ?? WORKFLOW_ENDED,
 					projectKey: projectKeyOf(serverId, project.id),
 					projectId: project.id,
 					projectTitle: project.title,
 					projectColor: project.color,
+					...(panel === undefined ? {} : { panel }),
 				});
 			}
 		}
@@ -238,7 +253,10 @@ export function homeWorkflowLabel(
 	}>,
 ): string {
 	if (workflow.title !== '') return workflow.title;
-	return workflow.owner === 'terminal' ? workflow.ownerTitle : workflow.name;
+	return workflow.owner === 'bot' ||
+		(workflow.owner === 'ended' && workflow.ownerTitle === WORKFLOW_ENDED)
+		? workflow.name
+		: workflow.ownerTitle;
 }
 
 /** A row's label; an unrestorable workflow keeps saying so. */

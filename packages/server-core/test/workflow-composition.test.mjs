@@ -307,6 +307,36 @@ test("a terminal outside the caller's boundary, or a project it is not in, is re
   }
 });
 
+// @covers terminal-workflows: Workflow MCP tools reach any workflow by its id
+test("a workflow is changed and deleted by its id alone, inside the caller's boundary only", async () => {
+  const server = await composed();
+  try {
+    const { client } = await server.connect("desktop");
+    const bound = await server.connect("bound-phone");
+    const steps = [{ title: "One" }];
+    const { id: workflowId } = await client.command(WORKFLOW_OPERATIONS.create, { target, workflow: { name: "Flow", steps } });
+    server.process().emitExit({ exitCode: 0, signal: null });
+    while (server.composition.workflowStore.get(workflowId).endedAt === null) await new Promise((resolve) => setTimeout(resolve, 5));
+    const step = server.composition.workflowStore.get(workflowId).workflow.steps[0].id;
+    await rejectsWith(client.command(WORKFLOW_OPERATIONS.updateStep, { target, stepId: step, status: "done" }), "not_found");
+    for (const [operation, payload] of [
+      [WORKFLOW_OPERATIONS.update, { title: "Taken" }],
+      [WORKFLOW_OPERATIONS.setTitle, { title: "Taken" }],
+      [WORKFLOW_OPERATIONS.updateStep, { stepId: step, status: "done" }],
+      [WORKFLOW_OPERATIONS.remove, {}],
+    ])
+      await rejectsWith(bound.client.command(operation, { workflowId, ...payload }), "not_found");
+    assert.deepEqual((await bound.client.query(WORKFLOW_OPERATIONS.list, { all: true })).workflows, []);
+    assert.equal((await client.command(WORKFLOW_OPERATIONS.updateStep, { workflowId, stepId: step, status: "done" })).workflow.steps[0].status, "done");
+    assert.equal((await client.command(WORKFLOW_OPERATIONS.setTitle, { workflowId, title: "#1428" })).workflow.title, "#1428");
+    assert.deepEqual((await client.query(WORKFLOW_OPERATIONS.list, { all: true })).workflows.map((view) => view.id), [workflowId]);
+    await client.command(WORKFLOW_OPERATIONS.remove, { workflowId });
+    assert.deepEqual((await client.query(WORKFLOW_OPERATIONS.list, { all: true })).workflows, []);
+  } finally {
+    await server.close();
+  }
+});
+
 test("a change reaches a client that can see the terminal and no workflow reaches one that cannot", async () => {
   const server = await composed();
   try {

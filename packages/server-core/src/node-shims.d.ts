@@ -145,6 +145,7 @@ declare module 'node:fs' {
 		readonly size: number;
 		readonly uid: number;
 		readonly mode: number;
+		readonly mtimeMs: number;
 		readonly birthtimeMs: number;
 		isFile(): boolean;
 		isDirectory(): boolean;

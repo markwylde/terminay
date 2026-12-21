@@ -6,6 +6,7 @@ import { expect, test } from './fixtures';
 import { openMacroLauncher } from './support/app';
 import { activeHome, closeFrontHomeTab, frontHomeTab } from './support/home-tabs';
 import { createStartedProject } from './support/project-start';
+import { pickOption, settingsChoice } from './support/settings';
 import { submitTerminalCommand } from './support/terminal';
 import { atWindowWidth } from './support/window-width';
 import {
@@ -590,17 +591,12 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await expect(terminalPanelForSession(mainWindow, a)).toBeVisible();
 	await expect.poll(() => activeTerminalSessionId(mainWindow)).toBe(a);
 
-	// A terminal that is closed leaves its workflow, which says so and opens nothing.
+	// A terminal that is closed takes its workflow with it.
 	await agent('close_terminal', { terminal: a });
 	await homeControl(mainWindow).click();
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'claude · home 2')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
-	await expect(columns(mainWindow)).toHaveCount(3);
-	await expect(columns(mainWindow).filter({ hasText: 'Terminal closed' })).toHaveCount(1);
-	const closedHeading = section(mainWindow).locator('[data-workflows-home-open="Terminal closed"]');
-	await expect(closedHeading).toHaveAccessibleName(/, terminal closed$/u);
-	await closedHeading.click();
-	await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
+	await expect(columns(mainWindow)).toHaveCount(2);
 
 	// A workflow removed from its terminal loses its column.
 	await section(mainWindow).locator('[data-workflows-home-open="release"]').click();
@@ -615,7 +611,101 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	await homeControl(mainWindow).click();
 	await workflowsItem(mainWindow).click();
 	await expect(column(mainWindow, 'release')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
-	await expect(columns(mainWindow)).toHaveCount(2);
+	await expect(columns(mainWindow)).toHaveCount(1);
+});
+
+// @covers workspace-dashboard: Deleting a workflow from the Workflows section
+// @covers workflow-owners: A workflow is deleted with its owner
+test('A workflow is deleted from its card, row, column or phone page, once confirmed, and its terminal keeps running', async ({
+	appHarness,
+	electronApp,
+	mainWindow,
+	userDataDir,
+}, testInfo) => {
+	test.setTimeout(300_000);
+	const mcp = mcpFrom(mainWindow, userDataDir);
+	const a = await activeTerminalSessionId(mainWindow);
+	const panelA = terminalPanelForSession(mainWindow, a);
+	const titles = ['#35 Login lockout', '#42 Security headers', '#51 Paste path', '#60 Release notes', '#61 Changelog'];
+	for (const title of titles) {
+		const made = await mcp(panelA, 'create_workflow', { name: 'OpenSpec', title, steps: [{ title: 'Propose' }, { title: 'Implement' }] });
+		const [first] = made.result?.workflow?.steps ?? [];
+		await mcp(panelA, 'update_workflow_step', { workflow_id: made.result?.workflow?.id, step_id: first?.id, status: 'running' });
+	}
+	await showWorkflows(mainWindow);
+	const named = (title: string) => section(mainWindow).getByRole('button', { name: `More for ${title}`, exact: true });
+	await (await appHarness.dialogs()).leaveConfirmsOpen();
+	const question = mainWindow.getByRole('alertdialog');
+	const askToDelete = async (title: string, name?: string) => {
+		await named(title).click();
+		const item = mainWindow.getByRole('menuitem', { name: 'Delete…' });
+		await expect(item).toBeVisible();
+		if (name !== undefined) await shot(mainWindow, testInfo, `${name}-menu`);
+		await item.click();
+		await expect(question).toContainText(`Delete “${title}”?`);
+		await expect(question).toContainText('cannot be undone');
+		await expect(question).toContainText('An agent working through it is not stopped.');
+		if (name !== undefined) await shot(mainWindow, testInfo, `${name}-confirm`);
+	};
+	const answer = (verb: 'Delete' | 'Cancel') => question.getByRole('button', { name: verb, exact: true }).click();
+
+	await atWindowWidth(electronApp, mainWindow, 960, async () => {
+		// Cancelling keeps it.
+		await askToDelete('#35 Login lockout', '20-dark-stack');
+		await answer('Cancel');
+		await expect(question).toHaveCount(0);
+		await expect(named('#35 Login lockout')).toBeVisible();
+
+		// In light too, where the card's workflow is deleted.
+		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'appearance-mode' });
+		await pickOption(settingsChoice(settings, 'Appearance'), 'light');
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'light');
+		await askToDelete('#35 Login lockout', '21-light-stack');
+		await answer('Delete');
+		await expect(named('#35 Login lockout')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
+		await expect(named('#42 Security headers')).toBeVisible();
+		await pickOption(settingsChoice(settings, 'Appearance'), 'dark');
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'dark');
+		await settings.close();
+
+		await pickView(mainWindow, 'list');
+		await askToDelete('#42 Security headers', '22-dark-list');
+		await answer('Delete');
+		await expect(named('#42 Security headers')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
+
+		await pickView(mainWindow, 'columns');
+		// The menu is on the line above, so the heading keeps the header's width (#839).
+		const edges = await columns(mainWindow).first().evaluate((element) => {
+			const right = (selector: string) => element.querySelector(selector)?.getBoundingClientRect().right ?? 0;
+			return [right('.workflows-home__title'), right('.workflows-home__summary')];
+		});
+		expect(Math.abs((edges[0] ?? 0) - (edges[1] ?? 1))).toBeLessThanOrEqual(1);
+		await askToDelete('#51 Paste path', '23-dark-columns');
+		await answer('Delete');
+		await expect(named('#51 Paste path')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
+	});
+
+	// On a phone the menu is on the workflow's page, and deleting goes back to the list.
+	const nativeWindow = await electronApp.browserWindow(mainWindow);
+	const desktop = await nativeWindow.evaluate((window) => window.getBounds());
+	await setWindowSize(mainWindow, electronApp, { x: desktop.x, y: desktop.y, ...PHONE });
+	const rows = section(mainWindow).locator('[data-workflows-home-row]');
+	await expect(rows).toHaveCount(2, { timeout: READY_TIMEOUT_MS });
+	await rows.filter({ hasText: '#60 Release notes' }).locator('.crow__main').click();
+	await askToDelete('#60 Release notes', '24-phone');
+	await answer('Delete');
+	await expect(section(mainWindow).locator('[data-workflows-home-detail]')).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
+	await expect(rows).toHaveCount(1);
+	await setWindowSize(mainWindow, electronApp, desktop);
+
+	// Its terminal was left alone. Closing that takes the last one.
+	await section(mainWindow).locator('[data-workflows-home-open]').first().click();
+	await expect(panelA).toBeVisible({ timeout: READY_TIMEOUT_MS });
+	const b = await createTerminal(mainWindow);
+	const agent = await agentIn(mainWindow, userDataDir, terminalPanelForSession(mainWindow, b));
+	await agent('close_terminal', { terminal: a });
+	await showWorkflows(mainWindow);
+	await expect(section(mainWindow).locator('[data-workflows-home-state="empty"]')).toBeVisible({ timeout: READY_TIMEOUT_MS });
 });
 
 test('An agent closing a terminal removes its tab with no prompt, or keeps it ended when asked', async ({
