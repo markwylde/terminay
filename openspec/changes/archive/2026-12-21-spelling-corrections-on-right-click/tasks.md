@@ -16,4 +16,4 @@
 - [x] 3.3 Capture the fixed menu in the dark and light appearances — verified by the images rendering inline in the pull request
 - [x] 3.4 Sync the delta into `openspec/specs/` so the `@covers` tags resolve — verified by `node scripts/spec-coverage.mjs`
 - [x] 3.5 `npm run lint`, `npx tsc --noEmit`, the `smoke` menu tests, the E2E shard-list tests and `openspec validate --all` pass — verified by their output
-- [ ] 3.6 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by reading them back with `tea`
+- [x] 3.6 Every Gitea commit status on the pull request head SHA is `success` or `skipped` — verified by reading them back with `tea`
