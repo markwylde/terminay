@@ -1396,7 +1396,8 @@ export function createServerCoreComposition(
 						? {}
 						: { directory: options.workflows.directory }),
 					sessionProject: (sessionId) =>
-						terminal.getSession(sessionId)?.projectId,
+						terminal.getSession(sessionId)?.projectId ??
+						options.workspace?.state.terminalSessions[sessionId]?.projectId,
 				});
 	const workflowOperations =
 		options.workflows === undefined || workflowStore === undefined
@@ -1441,12 +1442,27 @@ export function createServerCoreComposition(
 			options.workflows === undefined || workflowStore === undefined
 				? undefined
 				: { store: workflowStore, templates: options.workflows.templates };
-	// A terminal's workflows end with its session (ADR-0221).
+	// A terminal's workflows are deleted once it has closed and is not running,
+	// whichever comes last; while it is still open they only end (ADR-0228).
+	const terminalOpen = (sessionId: string): boolean =>
+		options.workspace === undefined ||
+		options.workspace.state.terminalSessions[sessionId] !== undefined;
 	const removeWorkflowExitObserver =
 		workflowStore === undefined
 			? undefined
 			: terminal.onEvent((event) => {
-					if (event.type === 'exit') workflowStore.endSession(event.sessionId);
+					if (event.type !== 'exit') return;
+					if (terminalOpen(event.sessionId))
+						workflowStore.endSession(event.sessionId);
+					else workflowStore.removeTerminal(event.sessionId);
+				});
+	const removeWorkflowCloseObserver =
+		workflowStore === undefined
+			? undefined
+			: options.workspace?.subscribe((_event, record) => {
+					for (const id of record.removed.terminalSessions ?? [])
+						if (terminal.getSession(id)?.status !== 'running')
+							workflowStore.removeTerminal(id);
 				});
 	const appWindowOptions = options.appWindows ?? {};
 	const appWindows = new AppWindowService({
@@ -2554,12 +2570,23 @@ export function createServerCoreComposition(
 							: undefined;
 					},
 				});
-				// So do workflows: those of a session that is not running ended.
+				// So do workflows: those of a session that is not running ended,
+				// and those whose terminal or bot is gone are deleted (ADR-0228).
+				const knownBots =
+					options.bots === undefined
+						? undefined
+						: new Set(options.bots.bots.list().map((bot) => bot.id));
 				workflowStore?.restore(
 					terminal
 						.listSessions()
 						.filter((session) => session.status === 'running')
 						.map((session) => session.sessionId),
+					{
+						terminalExists: terminalOpen,
+						...(knownBots === undefined
+							? {}
+							: { botExists: (botId) => knownBots.has(botId) }),
+					},
 				);
 				// Startup restore and reattach change the workspace without
 				// notifying it, so what they left is looked at once here.
@@ -2746,6 +2773,7 @@ export function createServerCoreComposition(
 				mcpApprovals?.revokeAll();
 				removeAppWindowExitObserver?.();
 				removeWorkflowExitObserver?.();
+				removeWorkflowCloseObserver?.();
 				workflowOperations?.dispose();
 				// With a session holder the terminals' workflows stay open for the
 				// next server; without one every session ends here, and they too.

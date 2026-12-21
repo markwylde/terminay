@@ -1,6 +1,6 @@
 /**
  * Home's Workflows section: every workflow on a terminal the dashboard lists,
- * the bots', and those of terminals closed within a day, with filters, grouping, sort and density. It is a collection page: its
+ * the bots', and those that ended within a day, with filters, grouping, sort and density. It is a collection page: its
  * header holds the count, Search, Filter and Display, and the collection bar
  * under it shows only while search is open or a filter is on. Then Stack (a
  * long card per workflow, with its terminal's workflow bar), Columns (tall
@@ -9,8 +9,8 @@
  * The page, its header, the cards and every control are the design system's;
  * the columns are the section's own tiles.
  *
- * Read-only (ADR-0097): it never changes a step and never types into a
- * terminal. A workflow opens its terminal through the dashboard's own
+ * It never changes a step and never types into a terminal (ADR-0097); the one
+ * change it makes is deleting a workflow once the user confirms. A workflow opens its terminal through the dashboard's own
  * activation, or its bot's Workflows page, and an empty section opens Settings. Every piece of workflow text is a text node.
  */
 
@@ -45,6 +45,7 @@ import { ChevronDown, ChevronUp, Columns3, List, Rows3 } from 'lucide-react';
 import { type ReactElement, type RefObject, useContext, useEffect, useMemo, useRef, useState, useId } from 'react';
 import { TerminalTitleStoreContext } from '../../shared/useWorkspaceProjection';
 import { useCompactHome } from '../compact/CompactHomeContext';
+import { WorkflowDeleteFailure, WorkflowDeleteProvider, WorkflowMore } from './WorkflowDelete';
 import { WorkflowMap, WorkflowStripNow, WorkflowStripSummary } from './WorkflowDrawer';
 import { renderStages } from './WorkflowPanel';
 import { WorkflowsCompactPage, type WorkflowsCompactTab } from './WorkflowsCompactPage';
@@ -56,7 +57,7 @@ import { elapsed, statusLabel, stepTime, stripWords, tabSummary } from './workfl
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
-	TERMINAL_CLOSED,
+	WORKFLOW_ENDED,
 	type WorkflowsHomeGroupModel,
 	type WorkflowsHomeRow,
 	workflowRowContext,
@@ -88,6 +89,8 @@ export type WorkflowsHomeProps = Readonly<{
 	loading: boolean;
 	/** Open what owns the row: its terminal, as its dashboard row would, or its bot. */
 	onOpen: (row: WorkflowsHomeRow) => void;
+	/** Delete the row's workflow; rejects when it could not be deleted. */
+	onDelete: (row: WorkflowsHomeRow) => Promise<void>;
 	/** Open Settings at Workflows, where the templates a terminal launches are made. */
 	onOpenSettings: () => void;
 	/** Open a pull request's URL through the guarded external-link path. */
@@ -155,6 +158,7 @@ function useSectionNow(rows: readonly WorkflowsHomeRow[], fixed: number | undefi
 		rows.some(
 			(row) =>
 				row.view.state === 'attached' &&
+				row.view.endedAt === null &&
 				row.view.workflow.steps.some(
 					(step) => step.status === 'running' || step.status === 'needs_input',
 				),
@@ -196,6 +200,14 @@ function useLiveTitles(rows: readonly WorkflowsHomeRow[]): readonly WorkflowsHom
 }
 
 export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
+	return (
+		<WorkflowDeleteProvider onDelete={props.onDelete}>
+			<WorkflowsSection {...props} />
+		</WorkflowDeleteProvider>
+	);
+}
+
+function WorkflowsSection(props: WorkflowsHomeProps): ReactElement {
 	const openPullRequest = props.onOpenPullRequest ?? ignoreUrl;
 	const [view, setView] = useState<WorkflowsHomeView>(
 		() => props.initialView ?? readWorkflowsHomeView(),
@@ -468,6 +480,7 @@ export function WorkflowsHome(props: WorkflowsHomeProps): ReactElement {
 							}
 						/>
 					) : null}
+					<WorkflowDeleteFailure />
 					<div className="workflows-home__body">{body}</div>
 				</Page>
 			</div>
@@ -827,7 +840,7 @@ function WorkflowGroup(props: {
 /** What the workflow is doing now, in words, as the terminal's strip says it. */
 function currentWords(row: WorkflowsHomeRow): string {
 	if (row.view.state !== 'attached') return 'Could not be restored';
-	if (row.owner === 'closed') return TERMINAL_CLOSED;
+	if (row.owner === 'ended' && row.tone !== 'done') return WORKFLOW_ENDED;
 	const words = stripWords(row.view.workflow.steps);
 	if (typeof words === 'string') return words;
 	return words.map((word) => (word.needsYou ? `${word.title} needs you` : word.title)).join(' · ');
@@ -908,7 +921,11 @@ function WorkflowCard(props: {
 				) : (
 					<span className="workflows-home__where">
 						{project === undefined ? null : <span className="workflows-home__where-project">{project} · </span>}
-						{row.owner === 'closed' ? null : <WorkflowStripNow workflow={workflow} />}
+						{row.owner !== 'ended' || row.tone === 'done' ? (
+							<WorkflowStripNow workflow={workflow} />
+						) : row.ownerTitle === WORKFLOW_ENDED ? null : (
+							<span>{WORKFLOW_ENDED}</span>
+						)}
 						<span className="workflows-home__elapsed"> · {time}</span>
 					</span>
 				),
@@ -928,6 +945,7 @@ function WorkflowCard(props: {
 							Steps
 						</Button>
 					)}
+					<WorkflowMore row={row} />
 				</span>
 			}
 			onPress={() => props.onOpen(row)}
@@ -976,6 +994,7 @@ function WorkflowList(props: {
 					]}
 					grid={LIST_GRID}
 					mark={view.group !== 'project'}
+					action={36}
 				/>
 				{props.rows.map((row) => {
 					const attached = row.view.state === 'attached';
@@ -1021,6 +1040,7 @@ function WorkflowList(props: {
 								{ value: current },
 								{ value: since, number: true },
 							]}
+							action={<WorkflowMore row={row} />}
 						/>
 					);
 				})}
@@ -1036,9 +1056,10 @@ function statusWord(status: StatusName): string {
 /** The heading's spoken name: what it shows first, then what it does (WCAG 2.5.3), naming the terminal only when the label does not. */
 function workflowOpenName(row: WorkflowsHomeRow): string {
 	const label = workflowRowLabel(row);
-	if (row.owner === 'closed') return `${label}, terminal closed`;
 	if (row.owner === 'bot') return `${label}, open ${row.ownerTitle}’s workflows`;
-	return label === row.ownerTitle ? `${label}, open terminal` : `${label}, open terminal ${row.ownerTitle}`;
+	const said = row.owner === 'ended' ? `${label}, ended` : label;
+	if (row.owner === 'ended' && row.panel === undefined) return said;
+	return label === row.ownerTitle ? `${said}, open terminal` : `${said}, open terminal ${row.ownerTitle}`;
 }
 
 function WorkflowColumn(props: {
@@ -1064,14 +1085,15 @@ function WorkflowColumn(props: {
 		[workflow],
 	);
 	const since = elapsedWords(row, now);
-	// An unrestorable column's heading stays its only control.
 	const { pullRequest } = row;
 	const progress =
 		workflow === undefined
 			? undefined
 			: row.tone === 'done'
 				? `${row.done} of ${row.total} done · finished`
-				: `${row.done} of ${row.total} done${since === undefined ? '' : ` · ${since} elapsed`}`;
+				: `${row.done} of ${row.total} done${since === undefined ? '' : ` · ${since} elapsed`}${
+						row.owner === 'ended' && row.panel !== undefined ? ' · ended' : ''
+					}`;
 	return (
 		<article
 			className="workflows-home__column"
@@ -1081,19 +1103,22 @@ function WorkflowColumn(props: {
 		>
 			<header className="workflows-home__column-head">
 				<div className="workflows-home__summary">
-					<span className="workflow-eyebrow">
-						Workflow
-						{showProject ? (
-							<span className="workflows-home__project">
-								<span
-									className="workflows-home__swatch"
-									style={{ background: row.projectColor }}
-									aria-hidden="true"
-								/>
-								{row.projectTitle}
-							</span>
-						) : null}
-					</span>
+					<div className="workflows-home__eyebrow">
+						<span className="workflow-eyebrow">
+							Workflow
+							{showProject ? (
+								<span className="workflows-home__project">
+									<span
+										className="workflows-home__swatch"
+										style={{ background: row.projectColor }}
+										aria-hidden="true"
+									/>
+									{row.projectTitle}
+								</span>
+							) : null}
+						</span>
+						<WorkflowMore row={row} />
+					</div>
 					{/* The heading is the column's open control (#839): no separate button takes its width. */}
 					<Button
 						kind="quiet"

@@ -2,6 +2,7 @@ import { storageFailure } from '../storageFailure.js';
 import { type JsonValue, protocolError } from '@terminay/protocol';
 import { withinClientBoundary } from '../appWindows/mirror.js';
 import { assertBotAuthority } from '../botService/authority.js';
+import { MCP_PRINCIPAL } from '../mcpPrincipal.js';
 import type {
 	CommandRequest,
 	OperationRegistries,
@@ -57,7 +58,7 @@ export const WORKFLOW_EVENTS = Object.freeze({
 	changed: 'workflows.changed',
 } as const);
 
-/** How long Home lists a workflow after it finished or its terminal closed. */
+/** How long Home lists a workflow after it finished or ended. */
 const RECENT_MS = 24 * 60 * 60 * 1000;
 /** A bot's workflows in one answer. */
 const OWNED_PAGE = 50;
@@ -194,7 +195,14 @@ export function createWorkflowOperationRegistry(
 		});
 	}
 
+	/** A client that may use bots, or MCP, whose tools check the reach of the
+	 * agent that called them before they ask (ADR-0228). */
 	function canUseBots(context: RequestContext): boolean {
+		if (
+			context.clientId === MCP_PRINCIPAL.clientId &&
+			context.connectionId === MCP_PRINCIPAL.connectionId
+		)
+			return true;
 		try {
 			assertBotAuthority(context);
 			return true;
@@ -206,20 +214,24 @@ export function createWorkflowOperationRegistry(
 	/**
 	 * Without `owners`, one workflow for each running terminal, which is all an
 	 * older client can read. With it, every open terminal workflow, and the
-	 * bots' and closed terminals' ones that Home still lists.
+	 * bots' and ended ones that Home still lists. With `all`, everything.
 	 */
 	async function list(request: QueryRequest): Promise<JsonValue> {
 		const seen = store
 			.list()
 			.filter((view) => canSee(request.context, view));
-		if (objectPayload(request.envelope.payload).owners === true) {
+		const asked = objectPayload(request.envelope.payload);
+		if (asked.all === true)
+			return asJson({ workflows: seen.map(withoutPrompts) });
+		if (asked.owners === true) {
 			const since = Date.now() - RECENT_MS;
 			return asJson({
 				workflows: seen.flatMap((view) => {
 					if (view.owner.kind === 'terminal' && view.endedAt === null)
 						return [view];
-					if (view.state !== 'attached') return [];
-					const over = view.endedAt ?? finishedAt(view.workflow);
+					const over =
+						view.endedAt ??
+						(view.state === 'attached' ? finishedAt(view.workflow) : null);
 					return over === null || over > since ? [withoutPrompts(view)] : [];
 				}),
 			});
@@ -239,12 +251,8 @@ export function createWorkflowOperationRegistry(
 		try {
 			const payload = objectPayload(request.envelope.payload);
 			const workflowId = optionalId(payload.workflowId, 'workflow id');
-			if (payload.terminalSessionId === undefined && workflowId !== undefined) {
-				const view = store.get(workflowId);
-				if (view === undefined || !canSee(request.context, view))
-					throw notFound('that workflow is unavailable');
-				return asJson(view);
-			}
+			if (payload.terminalSessionId === undefined && workflowId !== undefined)
+				return asJson(byId(request.context, workflowId));
 			const sessionId = boundedId(
 				payload.terminalSessionId,
 				'terminal session id',
@@ -358,6 +366,39 @@ export function createWorkflowOperationRegistry(
 		return { serverId: options.serverId, projectId, sessionId };
 	}
 
+	/** A workflow by its id alone, whoever owns it and whether it has ended. One
+	 * this caller may not see is one that does not exist. */
+	function byId(
+		context: RequestContext,
+		workflowId: string,
+	): SessionWorkflowView {
+		const view = store.get(workflowId);
+		if (view === undefined || !canSee(context, view))
+			throw new WorkflowServiceError(
+				'no_workflow',
+				'that workflow is unavailable',
+			);
+		return view;
+	}
+
+	/** The id of the workflow a command changes: named by its id alone, or one
+	 * of the open ones of the terminal it names. */
+	function addressed(
+		request: CommandRequest,
+		stepId?: string,
+	): string {
+		const { workflowId } = namedWorkflow(request);
+		if (
+			workflowId !== undefined &&
+			objectPayload(request.envelope.payload).target === undefined
+		)
+			return byId(request.context, workflowId).id;
+		return store.resolve(terminalOwner(target(request)), {
+			...(workflowId === undefined ? {} : { workflowId }),
+			...(stepId === undefined ? {} : { stepId }),
+		}).id;
+	}
+
 	async function launch(request: CommandRequest): Promise<JsonValue> {
 		try {
 			const payload = objectPayload(request.envelope.payload);
@@ -468,7 +509,6 @@ export function createWorkflowOperationRegistry(
 	async function updateStep(request: CommandRequest): Promise<JsonValue> {
 		try {
 			const payload = objectPayload(request.envelope.payload);
-			const where = target(request);
 			const stepId = boundedId(payload.stepId, 'step id');
 			if (!isWorkflowStepStatus(payload.status))
 				throw new WorkflowServiceError(
@@ -485,10 +525,7 @@ export function createWorkflowOperationRegistry(
 				);
 			return asJson(
 				store.updateStep(
-					store.resolve(terminalOwner(where), {
-						...namedWorkflow(request),
-						stepId,
-					}).id,
+					addressed(request, stepId),
 					stepId,
 					payload.status,
 					payload.note,
@@ -503,10 +540,8 @@ export function createWorkflowOperationRegistry(
 	async function update(request: CommandRequest): Promise<JsonValue> {
 		try {
 			const payload = objectPayload(request.envelope.payload);
-			const where = target(request);
-			const { id } = store.resolve(terminalOwner(where), {
-				workflowId: boundedId(payload.workflowId, 'workflow id'),
-			});
+			boundedId(payload.workflowId, 'workflow id');
+			const id = addressed(request);
 			return asJson(
 				store.change(id, (workflow) => editWorkflow(workflow, payload)),
 			);
@@ -518,8 +553,7 @@ export function createWorkflowOperationRegistry(
 	async function setTitle(request: CommandRequest): Promise<JsonValue> {
 		try {
 			const payload = objectPayload(request.envelope.payload);
-			const where = target(request);
-			const workflowId = boundedId(payload.workflowId, 'workflow id');
+			boundedId(payload.workflowId, 'workflow id');
 			// Clearing is an empty title, never a missing one.
 			if (typeof payload.title !== 'string')
 				throw new WorkflowServiceError(
@@ -528,7 +562,7 @@ export function createWorkflowOperationRegistry(
 					{ field: 'title' },
 				);
 			const title = validateWorkflowTitle(payload.title);
-			const { id } = store.resolve(terminalOwner(where), { workflowId });
+			const id = addressed(request);
 			return asJson(
 				store.change(id, (workflow) =>
 					workflow.title === title ? workflow : { ...workflow, title },
@@ -544,10 +578,7 @@ export function createWorkflowOperationRegistry(
 			const payload = objectPayload(request.envelope.payload);
 			const workflowId = optionalId(payload.workflowId, 'workflow id');
 			if (payload.target === undefined && workflowId !== undefined) {
-				const view = store.get(workflowId);
-				if (view === undefined || !canSee(request.context, view))
-					throw notFound('that workflow is unavailable');
-				store.remove(workflowId);
+				store.remove(byId(request.context, workflowId).id);
 				return asJson({ workflowId, state: 'none' });
 			}
 			const where = target(request);

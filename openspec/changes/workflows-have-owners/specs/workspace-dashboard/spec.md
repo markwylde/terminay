@@ -26,7 +26,7 @@ The Workflows widget SHALL list every workflow the Workflows section lists, each
 
 ### Requirement: Workflows section lists the window's workflows
 
-The Workflows section SHALL show every open workflow of a terminal panel that the window's dashboard lists, and every workflow of the server's bots, in the section's chosen view. It SHALL also show a workflow whose terminal has closed, when the window's dashboard lists its project, saying that the terminal is closed and never that it needs the user. A bot's workflow SHALL leave the section one day after its last step ended, and a closed terminal's one day after the terminal closed. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. An open workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
+The Workflows section SHALL show every open workflow of a terminal panel that the window's dashboard lists, and every workflow of the server's bots, in the section's chosen view. It SHALL also show an ended workflow, when the window's dashboard lists its project, saying that it has ended and never that it needs the user. A bot's workflow SHALL leave the section one day after its last step ended, and an ended one a day after it ended. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. An open workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
 
 #### Scenario: Workflows from two projects
 
@@ -50,8 +50,13 @@ The Workflows section SHALL show every open workflow of a terminal panel that th
 
 #### Scenario: A closed terminal
 
-- **WHEN** a terminal with a workflow was closed an hour ago
-- **THEN** the section shows the workflow as it was, with "Terminal closed"
+- **WHEN** a terminal with a workflow is closed
+- **THEN** the section does not show that workflow
+
+#### Scenario: An ended workflow
+
+- **WHEN** the shell of a terminal with a workflow exited an hour ago and its tab is still open
+- **THEN** the section shows the workflow as it was, with "Ended"
 
 #### Scenario: Terminal the dashboard does not list
 
@@ -60,7 +65,7 @@ The Workflows section SHALL show every open workflow of a terminal panel that th
 
 ### Requirement: Opening a workflow's terminal
 
-Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. For a bot's workflow the heading SHALL open that bot's Workflows page instead, and its accessible name SHALL say so. A column whose terminal has closed, or went away since it was drawn, SHALL do nothing when activated. The section SHALL NOT change any workflow or step, and SHALL NOT type into any terminal.
+Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. For a bot's workflow the heading SHALL open that bot's Workflows page instead, and its accessible name SHALL say so. The heading of an ended workflow SHALL say so in its accessible name, and SHALL open its terminal when the dashboard lists it. A column whose terminal went away since it was drawn SHALL do nothing when activated. Apart from deleting a workflow the user has confirmed, the section SHALL NOT change any workflow or step, and it SHALL NOT type into any terminal.
 
 #### Scenario: Opening the terminal
 
@@ -104,7 +109,7 @@ Each column's heading, the workflow's label, SHALL be the control that opens its
 
 ### Requirement: A workflow's label on Home
 
-On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. A bot's workflow without a title, and an untitled one whose terminal is closed, SHALL use its name. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and its owner, the terminal's title or the bot's name, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
+On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. A bot's workflow without a title, and an untitled ended one whose terminal the dashboard does not list, SHALL use its name. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and its owner, the terminal's title or the bot's name, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
 
 #### Scenario: Titled workflow on a phone
 

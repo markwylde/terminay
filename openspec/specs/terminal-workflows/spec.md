@@ -144,7 +144,7 @@ A workflow SHALL be a server-owned record with its own id, owned by exactly one 
 
 ### Requirement: A terminal's workflow is open while its session is
 
-A terminal's workflow SHALL be open as long as its terminal session. After held terminal sessions are reattached on server start, the server SHALL restore every workflow and mark ended those of terminal sessions that are not running. A server shutdown that leaves sessions running in the session holder SHALL keep their workflows. Closing a terminal or the end of its session SHALL end its workflows. A user SHALL be able to remove a terminal's workflow from the panel, which deletes that workflow without affecting the terminal or its other workflows.
+A terminal's workflow SHALL be open as long as its terminal session. After held terminal sessions are reattached on server start, the server SHALL restore the workflows of every terminal in the workspace and mark ended those of terminal sessions that are not running. A server shutdown that leaves sessions running in the session holder SHALL keep their workflows. The end of a terminal's session SHALL end its workflows, and closing the terminal SHALL delete them (see workflow-owners). A user SHALL be able to remove a terminal's workflow from the panel, which deletes that workflow without affecting the terminal or its other workflows.
 
 #### Scenario: Server restart with the terminal still running
 
@@ -154,7 +154,7 @@ A terminal's workflow SHALL be open as long as its terminal session. After held 
 #### Scenario: Terminal closed
 
 - **WHEN** a user closes a terminal that has a workflow
-- **THEN** the workflow is marked ended, and after a server restart it is on no terminal and can still be read by its id
+- **THEN** the workflow is deleted, and after a server restart it is on no terminal and cannot be read by its id
 
 #### Scenario: Removing a workflow
 
@@ -575,15 +575,15 @@ A workflow's resume point SHALL be its first active step in step order when it h
 
 ### Requirement: Workflow MCP tools
 
-Terminay SHALL expose `list_workflows`, `create_workflow`, `get_workflow`, `update_workflow`, `update_workflow_step`, `set_workflow_title`, and `delete_workflow`. Each SHALL take an optional terminal and act on the calling terminal's workflows when none is given. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. `get_workflow` and `update_workflow_step` SHALL take an optional workflow id; `update_workflow`, `set_workflow_title` and `delete_workflow` SHALL require one. An id that names no open workflow of that terminal SHALL fail with `no_workflow`. A step SHALL be addressed only by its id, never by its title or position.
+Terminay SHALL expose `list_workflows`, `create_workflow`, `get_workflow`, `update_workflow`, `update_workflow_step`, `set_workflow_title`, and `delete_workflow`. Each SHALL take an optional terminal and, without a terminal or a workflow id, act on the calling terminal's workflows. A given terminal SHALL be resolved within the caller's reach, and one outside it SHALL fail with `terminal_not_found`. `get_workflow` and `update_workflow_step` SHALL take an optional workflow id; `update_workflow`, `set_workflow_title` and `delete_workflow` SHALL require one. A workflow id given without a terminal SHALL name that workflow whoever owns it, as the requirement on reaching a workflow by its id sets out. With a terminal, an id that names no open workflow of that terminal SHALL fail with `no_workflow`. A step SHALL be addressed only by its id, never by its title or position.
 
-- `list_workflows` returns the open workflows of the terminal, oldest first, each with its id, name, title, steps done and in total, whether it is unfinished, its current steps' titles and statuses, and its pull request.
+- `list_workflows` returns the open workflows of the terminal, or with `all` every workflow the caller reaches, oldest first, each with its id, name, title, steps done and in total, whether it is unfinished, its current steps' titles and statuses, and its pull request.
 - `create_workflow` takes either a `template_id`, or a name, an optional opening prompt, and one to 50 steps each with a title, a prompt, an optional icon, an optional `id`, and an optional `after`, under the workflow size bounds. A step's `after` SHALL name earlier steps of the same request by the `id` given to them; the server SHALL assign every step a new id and map `after` to the new ids. It also takes, with either form, an optional `title`, an optional pull request address and an optional `replace_workflow_id`. It adds a new workflow to the terminal with every step `not_started` and returns the workflow with its id and step ids. With a `template_id`, the workflow SHALL be a copy of that template's name, opening prompt, steps, and dependencies, recording the template it came from, with new workflow and step ids. A call that gives both a `template_id` and a name, opening prompt, or steps SHALL fail with `bad_request`. A call whose `after` names an id given to no earlier step of the request, or whose given ids repeat, SHALL fail with `bad_request` naming the step. An unknown `template_id` SHALL fail with `template_not_found`. It SHALL delete the workflow `replace_workflow_id` names once the new one is stored, and SHALL fail with `no_workflow` when the terminal has no such workflow. Every refusal SHALL change nothing.
-- `get_workflow` returns the terminal's workflow: its id, name, title, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. Without a workflow id it returns the terminal's only unfinished workflow, or its newest when all are finished, and SHALL fail with `bad_request`, naming the ids and titles, when several are unfinished. It SHALL fail with `no_workflow` when the terminal has none.
+- `get_workflow` returns the terminal's workflow: its id, name, title, opening prompt, resume point, ready step ids, every step's id, title, prompt, icon, `after`, status, note, and times, and the id of the template it was copied from, or none. With one and no terminal it returns that workflow, with its owner and when it ended if it has. Without a workflow id it returns the terminal's only unfinished workflow, or its newest when all are finished, and SHALL fail with `bad_request`, naming the ids and titles, when several are unfinished. It SHALL fail with `no_workflow` when the terminal has none.
 - `update_workflow` changes any of a workflow's name, title, pull request address and steps, leaving what it is not given unchanged. Steps given with an id the workflow has keep their status, note and times.
 - `delete_workflow` deletes a workflow.
 - `update_workflow_step` takes a step id, a status, and an optional note, and applies the step status and time rules to the workflow that has that step. An unknown step id SHALL fail with `step_not_found` and change nothing.
-- `set_workflow_title` takes a workflow id and a title, and replaces that workflow's title; a title that is empty once trimmed clears it. It returns the workflow, and SHALL fail with `no_workflow` and change nothing when the id names none of the terminal's workflows or one that could not be restored.
+- `set_workflow_title` takes a workflow id and a title, and replaces that workflow's title; a title that is empty once trimmed clears it. It returns the workflow, and SHALL fail with `no_workflow` and change nothing when the id names no workflow the caller reaches or one that could not be restored.
 
 #### Scenario: Agent creates its own workflow
 
@@ -677,7 +677,7 @@ Terminay SHALL expose `list_workflows`, `create_workflow`, `get_workflow`, `upda
 
 ### Requirement: Workflow tools for chats
 
-The workflow tools SHALL NOT need a calling terminal, and SHALL be reported available to a chat capability under the same reach rules as to a terminal capability of the same scope. A chat SHALL name the terminal explicitly, and a call from a chat without a terminal SHALL fail with `bad_request` and change nothing.
+The workflow tools SHALL NOT need a calling terminal, and SHALL be reported available to a chat capability under the same reach rules as to a terminal capability of the same scope. A chat SHALL name a terminal or a workflow id explicitly, and a call from a chat with neither SHALL fail with `bad_request` and change nothing, except `list_workflows`, which SHALL then list every workflow the chat reaches. The same SHALL hold for a bot.
 
 #### Scenario: Project chat reads a terminal's workflow
 
@@ -686,7 +686,7 @@ The workflow tools SHALL NOT need a calling terminal, and SHALL be reported avai
 
 #### Scenario: Chat omits the terminal
 
-- **WHEN** a chat calls `update_workflow_step` without a terminal
+- **WHEN** a chat calls `update_workflow_step` without a terminal or a workflow id
 - **THEN** the call fails with `bad_request` and no step changes
 
 ### Requirement: Workflow errors reach the agent intact
@@ -784,7 +784,7 @@ A template tool SHALL take a category by name. A name that matches an existing c
 
 ### Requirement: Templates and workflows are distinct on the MCP surface
 
-Every tool that acts on workflow templates SHALL carry `workflow_template` in its name, and no tool that acts on a terminal's workflow SHALL. Each such tool's description SHALL state which it acts on: a **workflow template**, the reusable definition in Settings > Workflows, or a **workflow**, the one checklist instance attached to a single terminal. No template tool SHALL change a terminal's workflow, and no workflow tool SHALL change a template.
+Every tool that acts on workflow templates SHALL carry `workflow_template` in its name, and no tool that acts on a workflow SHALL. Each such tool's description SHALL state which it acts on: a **workflow template**, the reusable definition in Settings > Workflows, or a **workflow**, the one checklist instance owned by a single terminal or bot. No template tool SHALL change a workflow, and no workflow tool SHALL change a template.
 
 #### Scenario: Updating a workflow step leaves its template alone
 
@@ -1544,3 +1544,39 @@ A template the server would refuse SHALL NOT be sent: it SHALL keep its edits, t
 
 - **WHEN** another client changes one template while the user has an unsaved change to a different one
 - **THEN** both changes are stored
+
+### Requirement: Workflow MCP tools reach any workflow by its id
+
+`get_workflow`, `update_workflow`, `update_workflow_step`, `set_workflow_title` and `delete_workflow`, given a workflow id and no terminal, SHALL act on that workflow whether a terminal or a bot owns it, and whether it is open or ended. Reading or changing one that could not be restored SHALL fail with `no_workflow`. `list_workflows` with `all` SHALL list every workflow the caller reaches, open and ended, oldest first, in pages that hold at most 50 and fit the response limit, each with its owner, when it ended if it has, and whether it can be read, and SHALL say where the next page starts. Giving `all` together with a terminal, or an offset without `all`, SHALL fail with `bad_request`. A caller with workspace reach SHALL reach every workflow on its server. A caller with project reach SHALL reach only those of terminals that are in its project now. A workflow outside the caller's reach SHALL NOT be listed, and naming it SHALL fail with `no_workflow`, exactly as one that does not exist. `delete_workflow` SHALL also delete a workflow that could not be restored. `create_workflow` SHALL need a running terminal. Permission and approval SHALL be those of the tool. An approval SHALL name the workflow and its owner, and SHALL NOT be asked for a workflow the caller does not reach.
+
+#### Scenario: Clearing up after a terminal
+- **WHEN** a bot with Terminay MCP access lists workflows without a terminal, and one belongs to a terminal whose session has ended
+- **THEN** the list holds it, marked ended, and the bot can read it, change its title and delete it by its id
+
+#### Scenario: A bot's workflow
+- **WHEN** a caller with workspace reach deletes a workflow owned by a bot by its id
+- **THEN** the workflow is deleted
+
+#### Scenario: Project reach
+- **WHEN** an agent with project reach gives the id of a workflow owned by a bot, or by a terminal in another project
+- **THEN** the call fails with `no_workflow`, the workflow is unchanged, and `list_workflows` with `all` does not hold it
+
+#### Scenario: Asking about a workflow out of reach
+- **WHEN** Full terminal management is Ask permission and an agent with project reach deletes a workflow of another project by its id
+- **THEN** the call fails with `no_workflow` and the user is asked nothing
+
+#### Scenario: A terminal that moved
+- **WHEN** a terminal with a workflow moves from project A to project B
+- **THEN** a caller with reach of project B reaches the workflow, and one with reach of project A does not
+
+#### Scenario: A named terminal and another's workflow
+- **WHEN** an agent gives a terminal and the id of a workflow that is not one of its open workflows
+- **THEN** the call fails with `no_workflow`
+
+#### Scenario: More than a page
+- **WHEN** a bot lists workflows and there are 60
+- **THEN** it receives 50 and where the next page starts, and the next page holds the other 10
+
+#### Scenario: A workflow that could not be restored
+- **WHEN** a bot deletes, by its id, a workflow that could not be restored
+- **THEN** it is no longer listed

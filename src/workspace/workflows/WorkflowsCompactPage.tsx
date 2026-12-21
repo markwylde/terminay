@@ -4,8 +4,8 @@
  *
  * The tabs are this page's own state; the stored view (text, projects,
  * finished, sort, group, and a status filter chosen on a wide window) is the
- * section's, shared with the wide page. Read-only (ADR-0097): the one action
- * opens the workflow's terminal or bot. Every piece of workflow text is a text node.
+ * section's, shared with the wide page. A workflow's page opens its terminal or
+ * bot, and deletes it once the user confirms; nothing here changes a step. Every piece of workflow text is a text node.
  */
 
 import { formatAgo } from '@terminay/design-system';
@@ -30,13 +30,14 @@ import {
 	countTabs,
 	rowsForTab,
 } from '../compact/compactSectionModel';
+import { WorkflowDeleteFailure, WorkflowMore } from './WorkflowDelete';
 import { WorkflowPullRequest } from './WorkflowPullRequest';
 import { WorkflowStepMarker } from './workflowIcons';
 import { elapsed, statusLabel, stepTime } from './workflowPanelModel';
 import {
 	applyWorkflowsHomeView,
 	isHighlighted,
-	TERMINAL_CLOSED,
+	WORKFLOW_ENDED,
 	workflowRowContext,
 	workflowRowLabel,
 	workflowRowSpoken,
@@ -115,9 +116,12 @@ function currentLine(row: WorkflowsHomeRow): Readonly<{
 	attention: boolean;
 }> {
 	if (row.view.state !== 'attached')
-		return { text: 'Workflow could not be restored', attention: true };
-	if (row.owner === 'closed' && row.tone !== 'done')
-		return { text: TERMINAL_CLOSED, attention: false };
+		return {
+			text: 'Workflow could not be restored',
+			attention: row.tone === 'alert',
+		};
+	if (row.owner === 'ended' && row.tone !== 'done')
+		return { text: WORKFLOW_ENDED, attention: false };
 	const { steps } = row.view.workflow;
 	const blocked = steps.find(
 		(step) => step.status === 'failed' || step.status === 'needs_input',
@@ -530,9 +534,11 @@ function WorkflowDetail(props: {
 						<ChevronLeft size={20} aria-hidden="true" />
 						Workflows
 					</button>
+					<WorkflowMore row={row} />
 				</div>
 			</div>
 			<div className="cpage__body cdetail__body">
+				<WorkflowDeleteFailure />
 				<p className="cdetail__eyebrow">
 					<span
 						className="crow-group__swatch"
@@ -567,7 +573,7 @@ function WorkflowDetail(props: {
 						<span className="cdetail__progress-text">
 							{row.tone === 'done'
 								? `${row.done} of ${row.total} done · finished`
-								: `${row.done} of ${row.total} done${since === undefined ? '' : ` · ${since} elapsed`}`}
+								: `${row.done} of ${row.total} done${since === undefined ? '' : ` · ${since} elapsed`}${row.owner === 'ended' && row.panel !== undefined ? ' · ended' : ''}`}
 						</span>
 					</div>
 				)}
@@ -576,7 +582,7 @@ function WorkflowDetail(props: {
 						<WorkflowPullRequest pullRequest={pullRequest} />
 					</div>
 				)}
-				{row.owner === 'closed' ? null : (
+				{row.owner === 'ended' && row.panel === undefined ? null : (
 					<button
 						type="button"
 						className="cdetail__open"
@@ -623,7 +629,7 @@ function WorkflowDetail(props: {
 														{step.note}
 													</span>
 												)}
-												{needsUser && row.owner !== 'closed' ? (
+												{needsUser && row.owner !== 'ended' ? (
 													<button
 														type="button"
 														className="cdetail__step-open"

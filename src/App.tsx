@@ -11663,6 +11663,11 @@ function App({
 						else if (row.panel !== undefined)
 							activateDashboardRow(row.serverId, row.panel);
 					}}
+					onDelete={async (row) => {
+						const client = serverWorkflows.get(row.serverId)?.client;
+						if (client === undefined) throw new Error('server unavailable');
+						await client.removeById(row.view.id);
+					}}
 					onOpenPullRequest={(url) => void openExternalUrl(url)}
 					onOpenSettings={() =>
 						void auxiliaryRouteController.openSettings('workflows')
@@ -11705,6 +11710,7 @@ function App({
 			openBotWorkflows,
 			openForgeItemInHome,
 			openHomeSection,
+			serverWorkflows,
 			workflowRows,
 			workflowsLoading,
 		],

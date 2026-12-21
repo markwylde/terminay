@@ -3,11 +3,12 @@ import type { StatusName } from '@terminay/design-system';
 import { isFinished } from './workflowPanelModel.ts';
 
 /**
- * A workflow's state in one of the eight shared words. One whose terminal has
- * closed never asks for the user: nothing there can answer.
+ * A workflow's state in one of the eight shared words. One that has ended
+ * never asks for the user: nothing there can answer.
  */
 export function workflowViewStatus(view: SessionWorkflow): StatusName {
-	if (view.state !== 'attached') return 'needs-you';
+	if (view.state !== 'attached') 
+		return view.endedAt === null ? 'needs-you' : 'stopped';
 	const { steps } = view.workflow;
 	if (isFinished(view.workflow)) return 'done';
 	if (view.endedAt !== null) return 'stopped';

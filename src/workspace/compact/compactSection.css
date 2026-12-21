@@ -848,6 +848,7 @@
 /* A detail page (a workflow's) */
 
 .cdetail__head {
+	justify-content: space-between;
 	padding-left: 4px;
 }
 

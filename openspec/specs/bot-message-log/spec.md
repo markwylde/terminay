@@ -980,7 +980,7 @@ When a live execution of a bot makes a recorded Terminay call, the server SHALL 
 - terminals: `open_terminal`, `split_terminal`, `write_terminal`, `run_command`, `close_terminal`, `focus_terminal`, `rename_terminal`, `update_terminal`, `move_terminal_to_project`, `run_macro`, `cancel_macro`;
 - tabs, folders and files: `focus_tab`, `move_tab`, `resize_pane`, `arrange_tabs`, `close_tab`, `focus_home`, `select_folder`, `create_folder`, `rename_folder`, `delete_folder`, `reorder_folders`, `move_tab_to_folder`, `open_file`;
 - projects and windows: `create_project`, `update_project`, `move_project`, `close_project`, `focus_project`, `open_workspace_window`, `rename_workspace_window`, `close_workspace_window`;
-- workflows: `create_workflow`, `update_workflow_step`, `set_workflow_title`, `create_workflow_template`, `update_workflow_template`, `delete_workflow_template`;
+- workflows: `create_workflow`, `update_workflow`, `delete_workflow`, `update_workflow_step`, `set_workflow_title`, `create_workflow_template`, `update_workflow_template`, `delete_workflow_template`;
 - automations: `create_automation`, `update_automation`, `delete_automation`, `set_automation_enabled`, `run_automation`, `stop_automation_run`, `remove_automation_run`, `prune_automation_runs`, `dismiss_missed_runs`;
 - settings: `update_settings`, `save_shell_profile`, `delete_shell_profile`, `reorder_shell_profiles`, `set_default_shell_profile`;
 - the bot's runtime trigger tools `triggers_create`, `triggers_update`, `triggers_delete`, `triggers_enable` and `triggers_run`.
@@ -1017,6 +1017,11 @@ A call refused before its operation is dispatched, because the capability is inv
 
 - **WHEN** an execution calls `set_workflow_title` with "#35 Login rate limiter lockout" for a terminal and it succeeds
 - **THEN** the bot's log gains one action entry that quotes that title, names the terminal, and links to it
+
+#### Scenario: Bot deletes a workflow by its id
+
+- **WHEN** an execution calls `delete_workflow` with a workflow id and no terminal and it succeeds
+- **THEN** the bot's log gains one action entry reading Deleted a workflow, which names no terminal and links to nothing
 
 ### Requirement: Action entry content
 

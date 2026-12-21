@@ -76,6 +76,11 @@ function phraseFor(
 	const terminal = names.terminal
 		? `the terminal “${quoted(names.terminal, 60)}”`
 		: 'a terminal';
+	// A workflow can be named by its id alone, with no terminal (ADR-0228).
+	const at = (word: string) =>
+		names.terminal === undefined && params.terminal === undefined
+			? ''
+			: ` ${word} ${terminal}`;
 	const project = names.project
 		? `the project “${quoted(names.project, 60)}”`
 		: 'a project';
@@ -222,16 +227,16 @@ function phraseFor(
 		case 'create_workflow':
 			return phrase('attach', `a workflow to ${terminal}`);
 		case 'update_workflow':
-			return phrase('change', `a workflow in ${terminal}`);
+			return phrase('change', `a workflow${at('in')}`);
 		case 'delete_workflow':
-			return phrase('delete', `a workflow from ${terminal}`);
+			return phrase('delete', `a workflow${at('from')}`);
 		case 'update_workflow_step':
-			return phrase('update', `a workflow step in ${terminal}`);
+			return phrase('update', `a workflow step${at('in')}`);
 		case 'set_workflow_title': {
 			const title = quoted(params.title, 60);
 			return title === ''
-				? phrase('clear', `the workflow’s title in ${terminal}`)
-				: phrase('title', `the workflow in ${terminal} “${title}”`);
+				? phrase('clear', `the workflow’s title${at('in')}`)
+				: phrase('title', `the workflow${at('in')} “${title}”`);
 		}
 		case 'create_workflow_template':
 			return phrase('save', named('workflow template', params.name));

@@ -615,12 +615,14 @@ test("a held session's workflow stays open over shutdown; the end of the session
   afterRestart.endSession("held");
   assert.deepEqual(changes, ["none"]);
   assert.deepEqual(afterRestart.openOf(T("held")), []);
-  assert.throws(() => afterRestart.updateStep("wf-Flow", "step-1", "done"), code("no_workflow"));
+  // It can still be put right, by its id.
+  afterRestart.updateStep("wf-Flow", "step-1", "skipped");
+  assert.deepEqual(changes, ["none", "none"]);
   const later = new WorkflowStore({ directory });
   later.restore(["held"]);
   const view = later.get("wf-Flow");
   assert.notEqual(view.endedAt, null);
-  assert.deepEqual(view.workflow.steps.map((item) => [item.status, item.note]), [["done", "seen"], ["not_started", ""]]);
+  assert.deepEqual(view.workflow.steps.map((item) => [item.status, item.note]), [["done", "seen"], ["skipped", ""]]);
   later.remove("wf-Flow");
   assert.equal(later.get("wf-Flow"), undefined);
 });

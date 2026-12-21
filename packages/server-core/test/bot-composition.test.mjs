@@ -26,6 +26,8 @@ import {
 	createServerCoreComposition,
 	NotificationManager,
 	TerminalActivityService,
+	createMemoryWorkflowTemplateBackend,
+	WorkflowTemplateRepository,
 } from '../dist/index.js';
 import { BotMessagesClient } from '@terminay/client-core';
 import { startBotSocketServer } from './fixtures/bot-socket-server.mjs';
@@ -1221,6 +1223,57 @@ test('a bot post is published as a notification only to bot-authorized clients, 
 	assert.deepEqual([left.count, left.body], [1, 'Deployed']);
 	await writer.client.command('notifications.dismiss', { id: left.id, botId: bot.id });
 	await eventually(() => snapshot(writer), (rows) => rows.length === 0);
+});
+
+// @covers workflow-owners: A workflow is deleted with its owner
+test("deleting a bot deletes its workflows, and no other owner's", async (t) => {
+	const r = await setup(t, {
+		composition: {
+			workflows: {
+				templates: new WorkflowTemplateRepository(
+					createMemoryWorkflowTemplateBackend(),
+				),
+			},
+		},
+	});
+	const c = await r.connect();
+	const [mine, other] = await Promise.all(
+		['Goes', 'Stays'].map((name) =>
+			c.bots.save({ name, agentId: agent.id, signIn: { kind: 'none' } }),
+		),
+	);
+	const store = r.composition.workflowStore;
+	const make = (owner, id, status) =>
+		store.create(owner, {
+			id,
+			name: 'Flow',
+			openingPrompt: '',
+			title: '',
+			pullRequestUrl: '',
+			templateId: null,
+			createdAt: 1,
+			steps: [
+				{
+					id: `${id}-step`,
+					title: 'Ship',
+					prompt: '',
+					icon: '',
+					after: [],
+					status,
+					note: '',
+					startedAt: 1,
+					endedAt: status === 'done' ? 2 : null,
+				},
+			],
+		});
+	make({ kind: 'bot', botId: mine.id }, 'wf-done', 'done');
+	make({ kind: 'bot', botId: mine.id }, 'wf-running', 'running');
+	make({ kind: 'bot', botId: other.id }, 'wf-other', 'running');
+	await c.bots.remove(mine.id, true, true);
+	assert.deepEqual(
+		store.list().map((view) => view.id),
+		['wf-other'],
+	);
 });
 
 // @covers terminay-bots: Refused reorders

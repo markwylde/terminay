@@ -999,7 +999,7 @@ When saving a layout change fails, the overview SHALL return to the layout the s
 
 ### Requirement: Workflows section lists the window's workflows
 
-The Workflows section SHALL show every open workflow of a terminal panel that the window's dashboard lists, and every workflow of the server's bots, in the section's chosen view. It SHALL also show a workflow whose terminal has closed, when the window's dashboard lists its project, saying that the terminal is closed and never that it needs the user. A bot's workflow SHALL leave the section one day after its last step ended, and a closed terminal's one day after the terminal closed. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. An open workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
+The Workflows section SHALL show every open workflow of a terminal panel that the window's dashboard lists, and every workflow of the server's bots, in the section's chosen view. It SHALL also show an ended workflow, when the window's dashboard lists its project, saying that it has ended and never that it needs the user. A bot's workflow SHALL leave the section one day after its last step ended, and an ended one a day after it ended. While the section is not narrow and shows Columns, the columns SHALL form one horizontally scrolling row. An open workflow whose terminal the dashboard does not list SHALL NOT be shown. The section SHALL cover the window's one server and SHALL NOT merge workflows across servers.
 
 #### Scenario: Workflows from two projects
 
@@ -1023,8 +1023,13 @@ The Workflows section SHALL show every open workflow of a terminal panel that th
 
 #### Scenario: A closed terminal
 
-- **WHEN** a terminal with a workflow was closed an hour ago
-- **THEN** the section shows the workflow as it was, with "Terminal closed"
+- **WHEN** a terminal with a workflow is closed
+- **THEN** the section does not show that workflow
+
+#### Scenario: An ended workflow
+
+- **WHEN** the shell of a terminal with a workflow exited an hour ago and its tab is still open
+- **THEN** the section shows the workflow as it was, with "Ended"
 
 #### Scenario: Terminal the dashboard does not list
 
@@ -1092,7 +1097,7 @@ The Workflows widget, and the Workflows section's columns, Stack cards, List row
 #### Scenario: Unrestorable workflow
 
 - **WHEN** a workflow that could not be restored is in a folder with a pull request
-- **THEN** its column shows no pull request, and its heading stays its only control
+- **THEN** its column shows no pull request, and its heading and the control that deletes it are its only controls
 
 ### Requirement: A workflow's checks are shown only with a pull request
 
@@ -1162,16 +1167,16 @@ Each shown workflow SHALL have one tone, used by every status filter, count, mar
 
 ### Requirement: Unrestorable workflow column
 
-A workflow that could not be restored SHALL be shown as a column whose heading is "Workflow could not be restored", names its terminal and project, and has the Needs you tone. Its heading SHALL be its only control, and SHALL open its terminal. For text filtering it SHALL match on its terminal title and project name, and grouped by Workflow it SHALL be in a group of that name.
+A workflow that could not be restored SHALL be shown as a column whose heading is "Workflow could not be restored", names its terminal and project, and has the Needs you tone. Its heading SHALL open its terminal, and its only other control SHALL be the one that deletes it. For text filtering it SHALL match on its terminal title and project name, and grouped by Workflow it SHALL be in a group of that name.
 
 #### Scenario: Unrestorable
 
 - **WHEN** a terminal's workflow could not be restored
-- **THEN** its column's heading says "Workflow could not be restored", the column names the terminal and counts toward Needs you, and the heading is the control that opens that terminal
+- **THEN** its column's heading says "Workflow could not be restored", the column names the terminal and counts toward Needs you, the heading is the control that opens that terminal, and the workflow can be deleted
 
 ### Requirement: Opening a workflow's terminal
 
-Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. For a bot's workflow the heading SHALL open that bot's Workflows page instead, and its accessible name SHALL say so. A column whose terminal has closed, or went away since it was drawn, SHALL do nothing when activated. The section SHALL NOT change any workflow or step, and SHALL NOT type into any terminal.
+Each column's heading, the workflow's label, SHALL be the control that opens its terminal, exactly as activating that terminal's row on the dashboard does, including for a terminal in the automation space or in a project another workspace view shows. The heading SHALL be reachable with the keyboard and activated with Enter or Space, and its accessible name SHALL begin with the label's visible text and say that it opens the terminal. No other control SHALL open the terminal or sit beside the heading, so the heading has the header's full width. For a bot's workflow the heading SHALL open that bot's Workflows page instead, and its accessible name SHALL say so. The heading of an ended workflow SHALL say so in its accessible name, and SHALL open its terminal when the dashboard lists it. A column whose terminal went away since it was drawn SHALL do nothing when activated. Apart from deleting a workflow the user has confirmed, the section SHALL NOT change any workflow or step, and it SHALL NOT type into any terminal.
 
 #### Scenario: Opening the terminal
 
@@ -1653,7 +1658,7 @@ Each bot row in the Home sidebar's Bots roster SHALL render the bot's avatar at 
 
 ### Requirement: A workflow's label on Home
 
-On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. A bot's workflow without a title, and an untitled one whose terminal is closed, SHALL use its name. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and its owner, the terminal's title or the bot's name, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
+On Home, a workflow's label SHALL be its title, or its terminal's title when it has none. A bot's workflow without a title, and an untitled ended one whose terminal the dashboard does not list, SHALL use its name. Beneath or beside the label, less prominently, the Workflows section SHALL show the workflow's name and its owner, the terminal's title or the bot's name, leaving out whichever equals the label, and leaving out the name where the workflow's group shows it. The Workflows and Needs you widgets SHALL lead a workflow's row with its label. The label SHALL follow the workflow's title and the terminal's title as they change. The name SHALL still group workflows, so that titled workflows from one template form one group. A workflow that could not be restored SHALL keep "Workflow could not be restored" as its label.
 
 #### Scenario: Titled workflow on a phone
 
@@ -1984,3 +1989,35 @@ The Quick actions widget SHALL show its buttons on one line when they fit, and o
 
 - **WHEN** a user opens Home 390px wide
 - **THEN** Settings shares its line with another quick action, and nothing scrolls sideways
+
+### Requirement: Deleting a workflow from the Workflows section
+
+Every workflow the section shows SHALL have a control named for it that offers **Delete…**: on each Stack card, List row and column, and on the narrow workflow page. It SHALL be offered whatever the workflow's state and owner, including one that has ended and one that could not be restored. Choosing it SHALL ask first, naming the workflow, saying that its steps and notes are deleted and cannot be brought back and, for an unfinished one that has not ended, that an agent working through it is not stopped. Cancelling SHALL change nothing. Confirming SHALL delete that workflow only, and leave its terminal or bot as it was. When it cannot be deleted, the section SHALL say so and keep showing it. In Columns the control SHALL NOT take width from the heading.
+
+#### Scenario: Deleting a finished workflow
+- **WHEN** a user chooses Delete… for a finished workflow in Stack and confirms
+- **THEN** the workflow leaves the section, its terminal keeps running, and the other workflows stay
+
+#### Scenario: Cancelling
+- **WHEN** a user chooses Delete… for a workflow and then cancels
+- **THEN** the workflow is still shown and unchanged
+
+#### Scenario: Any state, any view
+- **WHEN** the section shows a running workflow, a bot's, an ended one and one that could not be restored, in Stack, List or Columns
+- **THEN** each has its own Delete…
+
+#### Scenario: Asking about a running workflow
+- **WHEN** a user chooses Delete… for a workflow titled "#35 Login rate limiter lockout" with a step running
+- **THEN** the question names it, says the delete cannot be undone, and says an agent working through it is not stopped
+
+#### Scenario: A bot's workflow
+- **WHEN** a user deletes a bot's workflow from the section
+- **THEN** it leaves the section and the bot's Workflows page, and the bot is unchanged
+
+#### Scenario: On a phone
+- **WHEN** a user opens a workflow in the narrow section, chooses Delete… and confirms
+- **THEN** the workflow is deleted and the list is shown again
+
+#### Scenario: The server refuses
+- **WHEN** a confirmed delete fails
+- **THEN** the section says the workflow could not be deleted, and still shows it

@@ -233,3 +233,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0225](./0225-nothing-caps-a-width.md) | Nothing caps a width | accepted, supersedes 0171 and 0214 in part | 2026-12-20 |
 | [0226](./0226-one-appearance-chosen-by-data-tds-theme.md) | One appearance, chosen by data-tds-theme | accepted | 2026-12-20 |
 | [0227](./0227-a-window-reports-connection-milestones-from-a-closed-set.md) | A window reports connection milestones from a closed set | accepted | 2026-12-21 |
+| [0228](./0228-a-workflow-is-deleted-with-its-owner.md) | A workflow is deleted with its owner | accepted, supersedes ADR-0221 in part | 2026-12-21 |

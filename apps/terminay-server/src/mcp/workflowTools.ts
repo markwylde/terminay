@@ -33,15 +33,21 @@ export const WORKFLOW_TOOL_LIMITS = Object.freeze({
 	maxPullRequestUrlChars: 2048,
 });
 
-export interface ListWorkflowsParams {
-	/** Absent means the calling terminal. */
+interface WorkflowTerminalParams {
+	/** Absent means the calling terminal, or any owner when an id is given. */
 	readonly terminal?: string;
 }
-export interface GetWorkflowParams extends ListWorkflowsParams {
+export interface ListWorkflowsParams extends WorkflowTerminalParams {
+	/** Every workflow the caller reaches, whoever owns it and however it ended. */
+	readonly all?: boolean;
+	/** Where the page starts, from `next_offset`. */
+	readonly offset?: number;
+}
+export interface GetWorkflowParams extends WorkflowTerminalParams {
 	/** Needed when the terminal has several unfinished workflows. */
 	readonly workflowId?: string;
 }
-export interface DeleteWorkflowParams extends ListWorkflowsParams {
+export interface DeleteWorkflowParams extends WorkflowTerminalParams {
 	readonly workflowId: string;
 }
 /** Fields left out stay as they are. */
@@ -174,18 +180,40 @@ export function isWorkflowParamFailure(value: unknown): value is Failure {
 	);
 }
 
-export function parseListWorkflows(
+function parseTerminal(
 	params: Record<string, unknown>,
-): Parsed<ListWorkflowsParams> {
+): Parsed<WorkflowTerminalParams> {
 	const terminal = optionalTerminal(params.terminal);
 	if (isWorkflowParamFailure(terminal)) return terminal;
 	return terminal === undefined ? {} : { terminal };
 }
 
+export function parseListWorkflows(
+	params: Record<string, unknown>,
+): Parsed<ListWorkflowsParams> {
+	const where = parseTerminal(params);
+	if (isWorkflowParamFailure(where)) return where;
+	const { all, offset } = params;
+	if (all !== undefined && typeof all !== 'boolean')
+		return badRequest('all must be true or false');
+	if (all === true && where.terminal !== undefined)
+		return badRequest('give terminal or all, not both');
+	if (offset !== undefined) {
+		if (!Number.isSafeInteger(offset) || (offset as number) < 0)
+			return badRequest('offset must be a whole number from next_offset');
+		if (all !== true) return badRequest('offset needs all');
+	}
+	return {
+		...where,
+		...(all === true ? { all } : {}),
+		...(offset === undefined ? {} : { offset: offset as number }),
+	};
+}
+
 export function parseGetWorkflow(
 	params: Record<string, unknown>,
 ): Parsed<GetWorkflowParams> {
-	const where = parseListWorkflows(params);
+	const where = parseTerminal(params);
 	if (isWorkflowParamFailure(where)) return where;
 	if (params.workflow_id === undefined) return where;
 	const workflowId = workflowIdOf(params.workflow_id);
@@ -196,7 +224,7 @@ export function parseGetWorkflow(
 export function parseDeleteWorkflow(
 	params: Record<string, unknown>,
 ): Parsed<DeleteWorkflowParams> {
-	const where = parseListWorkflows(params);
+	const where = parseTerminal(params);
 	if (isWorkflowParamFailure(where)) return where;
 	const workflowId = workflowIdOf(params.workflow_id);
 	if (isWorkflowParamFailure(workflowId)) return workflowId;

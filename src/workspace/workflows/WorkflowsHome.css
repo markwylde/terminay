@@ -161,6 +161,14 @@
 	min-width: 0;
 }
 
+/* The column's menu sits on this line, so the heading keeps the full width. */
+.workflows-home__eyebrow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
 .workflows-home__summary .workflow-eyebrow {
 	display: flex;
 	align-items: center;
