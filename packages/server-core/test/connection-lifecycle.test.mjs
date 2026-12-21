@@ -298,3 +298,52 @@ async function nextFrameOrTimeout(iterator, timeout = 25) {
   ]);
   return result.done ? undefined : decodeFrame(result.value).envelope;
 }
+
+function handshakeCore(authenticate) {
+  return createServerCore({
+    serverId: "handshake-server", serverVersion: "test", capabilities: [],
+    authenticate: authenticate ?? (({ hello }) => ({ clientId: hello.clientId, authScope: "read" })),
+  });
+}
+
+test("the handshake observer hears the hello and then the open connection", async () => {
+  const stages = [];
+  const pair = createInMemoryTransportPair();
+  const connection = handshakeCore().accept(pair.server, {
+    onHandshake: (stage) => { stages.push(stage); throw new Error("an observer that fails"); },
+    onClosed: () => stages.push("closed"),
+  });
+  const task = connection.start();
+  await pair.open();
+  assert.deepEqual(stages, []);
+  const client = new TerminayClient({ transport: pair.client, clientId: "handshake-client" });
+  await client.connect();
+  // The client has the answer a moment before the server's send settles.
+  for (let turn = 0; stages.length < 2 && turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(stages, ["hello-received", "opened"]);
+  await client.close();
+  await task;
+  assert.deepEqual(stages, ["hello-received", "opened", "closed"]);
+});
+
+test("a refused hello, and one whose connection closes while it is answered, never open", async () => {
+  for (const authenticate of [
+    () => { throw new Error("refused"); },
+    async ({ hello }) => { await closeIt(); return { clientId: hello.clientId, authScope: "read" }; },
+  ]) {
+    const stages = [];
+    const pair = createInMemoryTransportPair();
+    const connection = handshakeCore(authenticate).accept(pair.server, {
+      onHandshake: (stage) => stages.push(stage),
+      onClosed: () => stages.push("closed"),
+    });
+    closeIt = () => connection.close();
+    const task = connection.start().catch(() => undefined);
+    await pair.open();
+    const client = new TerminayClient({ transport: pair.client, clientId: "handshake-client" });
+    await client.connect().then(() => assert.fail("must not connect"), () => undefined);
+    await task;
+    assert.deepEqual(stages, ["hello-received", "closed"]);
+  }
+});
+let closeIt = async () => undefined;

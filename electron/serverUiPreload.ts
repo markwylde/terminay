@@ -16,6 +16,10 @@ import type {
 } from './serverUiHostContract';
 
 import {
+	isConnectionMilestone,
+	REPORT_CONNECTION_MILESTONE,
+} from './connectionMilestones';
+import {
 	DESKTOP_ENDPOINT_HANDOFF_TIMEOUT_MS,
 	DESKTOP_PAIRING_REQUIRED,
 	DESKTOP_REMOTE_SETUP_TIMEOUT_MS,
@@ -129,6 +133,10 @@ const bridge: ServerUiHostBridge = Object.freeze({
 		};
 	},
 	getContext: context,
+	reportConnectionMilestone: (milestone) => {
+		if (isConnectionMilestone(milestone))
+			ipcRenderer.send(REPORT_CONNECTION_MILESTONE, milestone);
+	},
 	requestAction: async (request: TerminayHostActionRequest) => {
 		const bound = await context();
 		return ipcRenderer.invoke(
@@ -279,12 +287,13 @@ ipcRenderer.on(REMOTE_RESUME, () => {
 const bytePortWaiters = new Set<{
 	afterGeneration: number;
 	resolve: (port: MessagePort) => void;
+	reject: (error: Error) => void;
 }>();
 const waitForBytePort = (afterGeneration = -1): Promise<MessagePort> => {
 	if (bytePort !== undefined && bytePortGeneration > afterGeneration)
 		return Promise.resolve(bytePort);
-	return new Promise((resolve) =>
-		bytePortWaiters.add({ afterGeneration, resolve }),
+	return new Promise((resolve, reject) =>
+		bytePortWaiters.add({ afterGeneration, resolve, reject }),
 	);
 };
 const byteListeners = new Set<(frame: Uint8Array | null) => void>();
@@ -293,6 +302,15 @@ ipcRenderer.on(
 	(event, payload: { generation?: number }) => {
 		const port = event.ports[0];
 		if (!port) return;
+		// A client still using the Local endpoint this one replaces has to hear
+		// that it ended: once replaced, that port's own close is not listened to
+		// (#1413). A client that asked for the replacement has unsubscribed.
+		const replacedListeners =
+			bytePort !== undefined &&
+			remoteGeneration === undefined &&
+			payload?.generation === undefined
+				? [...byteListeners]
+				: [];
 		bytePort?.close();
 		bytePort = port;
 		closedRemotePort = undefined;
@@ -330,6 +348,15 @@ ipcRenderer.on(
 			for (const listener of [...byteListeners]) listener(null);
 		});
 		port.start();
+		// Only once the new endpoint is in place: a listener may throw, or ask
+		// for another endpoint while it is being told.
+		for (const listener of replacedListeners) {
+			try {
+				listener(null);
+			} catch {
+				// The page's own callback cannot undo the handoff.
+			}
+		}
 		if (remoteGeneration !== undefined)
 			ipcRenderer.send(REMOTE_ENDPOINT_RECEIVED, remoteGeneration);
 	},
@@ -565,6 +592,12 @@ const bytes: ServerUiByteBridge = Object.freeze({
 	},
 	replaceEndpoint: async () => {
 		const generation = bytePortGeneration;
+		// Whatever still waits for a port belongs to the attempt this replaces.
+		// Sent on the new port, its hello would precede the new client's.
+		for (const waiter of [...bytePortWaiters]) {
+			bytePortWaiters.delete(waiter);
+			waiter.reject(new Error('The server connection was replaced.'));
+		}
 		ipcRenderer.send('server-ui-host:replace-byte-endpoint');
 		await waitForBytePort(generation);
 	},

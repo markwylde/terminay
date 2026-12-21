@@ -94,6 +94,40 @@ async function waitUntilGone(pid: number, label: string): Promise<void> {
 		.toBe(false);
 }
 
+interface ConnectionRecord {
+	readonly event: string;
+	readonly launchId: string;
+	readonly fields: Readonly<Record<string, unknown>>;
+}
+
+/** The connection milestones the newest launch recorded, oldest first. */
+function connectionRecordsOfLastLaunch(userDataDir: string): ConnectionRecord[] {
+	const directory = path.join(userDataDir, 'logs');
+	const records = readdirSync(directory)
+		.filter((name) => name.endsWith('.jsonl'))
+		.sort()
+		.flatMap((name) =>
+			readFileSync(path.join(directory, name), 'utf8').split('\n'),
+		)
+		.flatMap((line) => {
+			try {
+				return [JSON.parse(line) as ConnectionRecord & { timestamp: string }];
+			} catch {
+				// Blank, or still being written.
+				return [];
+			}
+		})
+		.sort((left, right) => left.timestamp.localeCompare(right.timestamp));
+	const launchId = records.findLast(
+		({ event }) => event === 'diagnostics.launch.started',
+	)?.launchId;
+	return records.filter(
+		(record) =>
+			record.launchId === launchId &&
+			/^(?:local-server|renderer)\.connection\./u.test(record.event),
+	);
+}
+
 async function typeLine(page: Page, sessionId: string, line: string) {
 	const panel = page.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -104,6 +138,9 @@ async function typeLine(page: Page, sessionId: string, line: string) {
 }
 
 // @covers server-runtime-and-protocol: Server-owned session lifetime
+// @covers server-runtime-and-protocol: A document keeps its Desktop byte endpoint
+// @covers local-desktop-diagnostics: Local server connection milestones are recorded
+// @covers local-desktop-diagnostics: Window connection milestones are recorded
 test('quitting and relaunching brings back the same terminal, its output, and its running process', async ({
 	electronApp,
 	mainWindow,
@@ -160,6 +197,30 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 		await expect(window.locator('.project-tabbar')).toBeVisible({
 			timeout: READY_TIMEOUT_MS,
 		});
+
+		// The window connected at the first attempt, on the one endpoint it was
+		// given, and the history says how far each side got (#1413).
+		const milestones = (prefix: string) =>
+			connectionRecordsOfLastLaunch(userDataDir)
+				.map(({ event }) => event)
+				.filter((event) => event.startsWith(prefix));
+		await expect
+			.poll(() => milestones('renderer.'), { timeout: READY_TIMEOUT_MS })
+			.toEqual([
+				'renderer.connection.transport-opened',
+				'renderer.connection.handshake-done',
+				'renderer.connection.workspace-ready',
+			]);
+		expect(milestones('local-server.')).toEqual([
+			'local-server.connection.accepted',
+			'local-server.connection.hello-received',
+			'local-server.connection.opened',
+		]);
+		expect(
+			connectionRecordsOfLastLaunch(userDataDir).find(({ event }) =>
+				event.endsWith('.accepted'),
+			)?.fields,
+		).toMatchObject({ lane: 'primary', replaced: false });
 
 		// The same terminal, and only that terminal.
 		const restoredPanel = window.locator(

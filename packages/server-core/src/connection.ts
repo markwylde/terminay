@@ -139,6 +139,7 @@ export class ServerConnection implements ServerConnectionLike {
 	private readonly heartbeatNow: () => number;
 	private readonly heartbeatTimers: HeartbeatTimers;
 	private readonly onClosed: (() => void) | undefined;
+	private readonly onHandshake: ConnectionOptions['onHandshake'];
 	private readonly onDeliveryDiagnostic: ConnectionOptions['onDeliveryDiagnostic'];
 	private readonly compressFrames: boolean;
 	private framesCompressed = false;
@@ -171,6 +172,7 @@ export class ServerConnection implements ServerConnectionLike {
 		this.heartbeatTimers = options.heartbeatTimers ?? GLOBAL_HEARTBEAT_TIMERS;
 		this.dispatcher = createOperationDispatcher(options);
 		this.onClosed = connectionOptions.onClosed;
+		this.onHandshake = connectionOptions.onHandshake;
 		this.onDeliveryDiagnostic = connectionOptions.onDeliveryDiagnostic;
 		this.compressFrames = connectionOptions.compressFrames === true;
 		this.onTrafficSummary = connectionOptions.onTrafficSummary;
@@ -453,7 +455,16 @@ export class ServerConnection implements ServerConnectionLike {
 			: { type: 'command_result', commandId: envelope.commandId, correlationId: envelope.correlationId, ok: false, error });
 	}
 
+	private reportHandshake(stage: 'hello-received' | 'opened'): void {
+		try {
+			this.onHandshake?.(stage);
+		} catch {
+			/* an observer of the handshake cannot affect the connection */
+		}
+	}
+
 	private async handleHello(hello: ClientHello): Promise<void> {
+		this.reportHandshake('hello-received');
 		let auth: AuthenticatedClient | ReturnType<typeof authError>;
 		try {
 			auth =
@@ -508,6 +519,7 @@ export class ServerConnection implements ServerConnectionLike {
 		}
 		this.currentState = 'open';
 		this.startTrafficSummary();
+		if (!this.connectionCleaned) this.reportHandshake('opened');
 		try {
 			// A connection torn down while its hello was being answered has
 			// already been reported closed, and is not reported open after it.

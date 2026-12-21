@@ -247,6 +247,9 @@ export interface ConnectionOptions {
 	/** Internal lifecycle observer; runs exactly once even for unauthenticated
 	 * handshakes so connection limits and host tracking cannot leak. */
 	readonly onClosed?: () => void;
+	/** How far the handshake got: a client hello arrived, then it was answered
+	 * and the connection is open. Carries nothing the client sent. */
+	readonly onHandshake?: (stage: 'hello-received' | 'opened') => void;
 	/** Metadata-only delivery diagnostics. Frames and application payloads are
 	 * intentionally unavailable at this boundary. */
 	readonly onDeliveryDiagnostic?: (

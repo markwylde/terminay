@@ -26,7 +26,7 @@ test('Local connection fault injection is one narrow test-only generation seam',
 	assert.match(transport, /options\.replaceEndpoint === true[\s\S]*?await bytes\.replaceEndpoint\(\)/u);
 	assert.match(preload, /bytePort\?\.close\(\);[\s\S]*bytePort = port/u);
 	assert.match(endpoint, /ipcMain\.on\(REPLACE_BYTE_ENDPOINT, onReplace\)/u);
-	assert.match(endpoint, /if \(event\.sender === sender\) attach\(\)/u);
+	assert.match(endpoint, /event\.sender === sender && handedOverBy !== 'load-end'/u);
 	assert.match(recovery, /terminayLocalConnectionFaultTest\.failActiveConnection\(\)/u);
 	assert.match(declarations, /terminayLocalConnectionFaultTest\?:/u);
 	assert.doesNotMatch(preload, /terminayTest['"]/u);

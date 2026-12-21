@@ -32,6 +32,11 @@ import {
 	type DesktopDocumentLifecycleDiagnostic,
 	type DesktopDocumentReleaseReason,
 } from '../apps/terminay-desktop/src/main/documentLifecycle';
+import {
+	type ConnectionMilestone,
+	isConnectionMilestone,
+	REPORT_CONNECTION_MILESTONE,
+} from './connectionMilestones';
 import { ClipboardReadGate } from './clipboardReadGesture';
 import type { DesktopClipboardSync } from './desktopClipboardSync';
 import { HostFileSaves } from './hostFileSaves';
@@ -57,6 +62,7 @@ type ServerUiBinding = {
 		action: TerminayHostActionRequest,
 		context: TerminayHostContext,
 	) => Promise<unknown> | unknown;
+	onConnectionMilestone?: (milestone: ConnectionMilestone) => void;
 	clipboardSync?: DesktopClipboardSync;
 	readTerminalClipboard?: (
 		pathQuoting: TerminalPathQuoting,
@@ -87,6 +93,7 @@ export type CreateServerUiWindowOptions = {
 	initialUrl: string;
 	context: TerminayHostContext;
 	onHostAction?: ServerUiBinding['onHostAction'];
+	onConnectionMilestone?: ServerUiBinding['onConnectionMilestone'];
 	clipboardSync?: DesktopClipboardSync;
 	readTerminalClipboard?: ServerUiBinding['readTerminalClipboard'];
 	readTerminalClipboardForUpload?: ServerUiBinding['readTerminalClipboardForUpload'];
@@ -231,6 +238,15 @@ function installIpcHandlers(): void {
 		},
 	);
 
+	ipcMain.on(REPORT_CONNECTION_MILESTONE, (event, milestone: unknown) => {
+		try {
+			const binding = bindingForEvent(event);
+			if (isConnectionMilestone(milestone))
+				binding.onConnectionMilestone?.(milestone);
+		} catch {
+			// Not this window's bound document. A throw here would end main.
+		}
+	});
 	ipcMain.handle(SERVER_UI_GET_CONTEXT_CHANNEL, (event) => {
 		return bindingForEvent(event).context;
 	});
@@ -463,6 +479,7 @@ export function bindServerUiWindow(
 		expectedOrigin,
 		...(allowedFileRoot === undefined ? {} : { allowedFileRoot }),
 		onHostAction: options.onHostAction,
+		onConnectionMilestone: options.onConnectionMilestone,
 		clipboardSync: options.clipboardSync,
 		readTerminalClipboard: options.readTerminalClipboard,
 		readTerminalClipboardForUpload: options.readTerminalClipboardForUpload,

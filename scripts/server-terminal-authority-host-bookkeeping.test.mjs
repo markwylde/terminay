@@ -284,6 +284,61 @@ test('ServerTerminalAuthority exposes redacted workspace command records only in
 	}
 });
 
+// @covers local-desktop-diagnostics: Local server connection milestones are recorded
+test('the authority reports each connection by window, lane and number', async () => {
+	const seen = [];
+	const authority = new ServerTerminalAuthority({
+		serverId: 'observed-renderer',
+		terminalService: new TerminalService({
+			serverId: 'observed-renderer',
+			ptyFactory: createPtyFactory(),
+		}),
+		onRendererConnection: (observation) => seen.push(observation),
+	});
+	const channels = [new MessageChannel(), new MessageChannel(), new MessageChannel()];
+	const renderers = channels.map(bindRendererChannel);
+	try {
+		authority.acceptRendererPort(renderers[0].port, { ownerId: 17, webContentsId: 17 });
+		const client = new TerminayClient({
+			clientId: 'observed-renderer-client',
+			clientVersion: 'test',
+			capabilities: ['workspace'],
+			transport: new ServerPortTransport(
+				new ServerScopedMessagePort(channels[0].port2, 'observed-renderer'),
+			),
+		});
+		await client.connect();
+		authority.acceptRendererPort(renderers[1].port, {
+			ownerId: '17:secret-connection',
+			lane: 'attached',
+			webContentsId: 17,
+		});
+		authority.acceptRendererPort(renderers[2].port, { ownerId: 17, webContentsId: 17 });
+		await renderers[0].firstClose;
+		while (!seen.some(({ stage }) => stage === 'closed'))
+			await new Promise((resolve) => setImmediate(resolve));
+		const primary = { lane: 'primary', webContentsId: 17 };
+		assert.deepEqual(seen.filter(({ connection }) => connection === 1), [
+			{ stage: 'accepted', ...primary, connection: 1, replaced: false },
+			{ stage: 'hello-received', ...primary, connection: 1 },
+			{ stage: 'opened', ...primary, connection: 1 },
+			{ stage: 'closed', ...primary, connection: 1 },
+		]);
+		assert.deepEqual(seen.filter(({ connection }) => connection !== 1), [
+			{ stage: 'accepted', lane: 'attached', webContentsId: 17, connection: 2, replaced: false },
+			{ stage: 'accepted', ...primary, connection: 3, replaced: true },
+		]);
+		assert.equal(JSON.stringify(seen).includes('secret-connection'), false);
+		await client.close().catch(() => undefined);
+	} finally {
+		for (const channel of channels) {
+			channel.port1.close();
+			channel.port2.close();
+		}
+		await authority.shutdown();
+	}
+});
+
 test('replacing a renderer port for the same window closes the previous connection', async () => {
 	const authority = new ServerTerminalAuthority({
 		serverId: 'reload-renderer-owner',

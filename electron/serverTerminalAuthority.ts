@@ -2,6 +2,10 @@ import {
 	createBotServerService,
 	installedBotAgentCatalog,
 } from '../packages/server-core/src/botService/composition';
+import {
+	type LocalConnectionObservation,
+	observeLocalConnection,
+} from './diagnostics/connectionMilestones';
 import type { BotTerminayMcpHost } from '../packages/server-core/src/botService/service';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes } from 'node:crypto';
@@ -342,6 +346,10 @@ export interface ServerTerminalAuthorityOptions {
 	 * been re-homed with it. Anything the host issued for the terminal under
 	 * its old project, such as an MCP capability, ends here. */
 	readonly onTerminalRehomed?: (move: TerminalSessionRehome) => void;
+	/** How far each connection a window makes to this server got. */
+	readonly onRendererConnection?: (
+		observation: LocalConnectionObservation,
+	) => void;
 	/** Metadata-only observation of bounded protocol delivery pressure. */
 	readonly onDeliveryDiagnostic?: (
 		diagnostic: ConnectionDeliveryDiagnostic,
@@ -488,6 +496,7 @@ export class ServerTerminalAuthority {
 	/** Clients on this machine's renderer ports, as opposed to remote peers. */
 	private readonly embeddedRendererClientIds = new Set<string>();
 	private readonly rendererPortListeners = new Set<() => void>();
+	private rendererConnectionSequence = 0;
 	private readonly rendererConnectionsByOwner = new Map<
 		string,
 		ServerConnectionLike
@@ -1810,7 +1819,14 @@ export class ServerTerminalAuthority {
 	/** Bind one private, fixed-server MessagePort to the server protocol. */
 	acceptRendererPort(
 		port: ServerMessagePort,
-		options: { readonly ownerId?: string | number } = {},
+		options: {
+			/** The slot this connection holds; claiming it again evicts it. */
+			readonly ownerId?: string | number;
+			/** The window, for diagnostics. A slot key is not one: an attached
+			 * connection's names its connection. */
+			readonly webContentsId?: number;
+			readonly lane?: LocalConnectionObservation['lane'];
+		} = {},
 	): void {
 		mainServerPortDiagnostics.acceptedPorts += 1;
 		writePortDiagnostic({
@@ -1820,7 +1836,18 @@ export class ServerTerminalAuthority {
 		});
 		const ownerId =
 			options.ownerId === undefined ? 'default' : String(options.ownerId);
+		const observe = observeLocalConnection(
+			{
+				connection: ++this.rendererConnectionSequence,
+				lane: options.lane ?? 'primary',
+				...(options.webContentsId === undefined
+					? {}
+					: { webContentsId: options.webContentsId }),
+			},
+			this.options.onRendererConnection,
+		);
 		const previous = this.rendererConnectionsByOwner.get(ownerId);
+		observe('accepted', previous !== undefined);
 		if (previous !== undefined) {
 			this.rendererConnectionsByOwner.delete(ownerId);
 			void previous.close();
@@ -1842,7 +1869,9 @@ export class ServerTerminalAuthority {
 					'extensions:manage',
 				],
 			},
+			onHandshake: observe,
 			onClosed: () => {
+				observe('closed');
 				this.embeddedRendererClientIds.delete(clientId);
 				if (this.rendererConnectionsByOwner.get(ownerId) === connection) {
 					this.rendererConnectionsByOwner.delete(ownerId);
