@@ -172,6 +172,8 @@ declare global {
 		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
 		__botPosts: (botId: string, text: string, threadId?: string) => void;
+		/** An execution types into a terminal, again when `fold` names its row. */
+		__botActs: (botId: string, threadId: string, fold?: string) => string;
 		/** The bot brings one of its own posts up to date. */
 		__botEdits: (
 			botId: string,
@@ -341,6 +343,57 @@ window.__botPosts = (botId, text, threadId) => {
 	} as BotMessage;
 	messageRows.set(botId, [...rows, message]);
 	emitMessage(botId, 'message.posted', message.id, 1);
+};
+window.__botActs = (botId, threadId, fold) => {
+	const rows = messageRows.get(botId) ?? [];
+	const root = rows.find((m) => m.id === threadId);
+	if (!root) throw new Error('Message missing');
+	const at = Date.now();
+	const old = rows.find((m) => m.id === fold);
+	const sequence = Math.max(...rows.map((m) => m.sequence)) + 1;
+	const message = {
+		...(old ?? { id: crypto.randomUUID(), sequence, createdAt: at }),
+		botId,
+		threadId,
+		revision: (old?.revision ?? 0) + 1,
+		author: 'bot',
+		executionId: 'e1',
+		updatedAt: at,
+		text: 'Typed into the terminal “api”',
+		attachments: [],
+		activity: {
+			tool: 'write_terminal',
+			outcome: 'done',
+			count: (old?.activity?.count ?? 0) + 1,
+		},
+	} as BotMessage;
+	const { actions, ...replies } = root.thread ?? {
+		replyCount: 0,
+		lastReplyAt: null,
+		lastReplySequence: null,
+		lastBotReplySequence: null,
+		authors: [],
+		replyBots: [],
+	};
+	Object.assign(root, {
+		thread: {
+			...replies,
+			actions: {
+				count: (actions?.count ?? 0) + 1,
+				lastAt: at,
+				lastSequence: Math.max(sequence, (actions?.lastSequence ?? 0) + 1),
+			},
+		},
+	});
+	messageRows.set(
+		botId,
+		old
+			? rows.map((m) => (m.id === old.id ? message : m))
+			: [...rows, message],
+	);
+	emitMessage(botId, 'action.recorded', message.id, message.revision);
+	emitMessage(botId, 'message.thread', root.id, root.revision);
+	return message.id;
 };
 window.__botEdits = (botId, messageId, change) => {
 	const row = messageRows.get(botId)?.find((m) => m.id === messageId);

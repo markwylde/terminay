@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { BotCleanupError } from '../dist/botService/agentProcess.js';
 import { EngineCommandError } from '../dist/botService/index.js';
+import { BOT_RUNTIME_TOOLS } from '../dist/botService/runtime.js';
 import { adapterCheckFailure } from '../dist/botService/runtimeBridge.js';
 import { SourceRunError } from '../dist/botService/sourceRunner.js';
 import {
@@ -352,7 +353,14 @@ test('runtime trigger CRUD shares UI persistence, validation and events', async 
 		new BotStore(join(r.root, 'bots.json')).triggers(r.bot.id).length,
 		0,
 	);
-	const events = await call('events_next', { cursor: initial.eventsCursor });
+	// More than one page: each recorded action also updates its thread.
+	const events = { items: [] };
+	for (let cursor = initial.eventsCursor, more = true; more; ) {
+		const page = await call('events_next', { cursor });
+		events.items.push(...page.items);
+		cursor = page.nextCursor;
+		more = page.hasMore;
+	}
 	assert.deepEqual(
 		events.items
 			.filter((e) => e.type.startsWith('trigger.'))
@@ -974,7 +982,11 @@ test('a run refused because its source is running consumes no revision', async (
 
 test('listed source tools reach the trigger service and reset and retry are recorded', async (t) => {
 	const r = await setup(t);
-	const { sessionId } = await r.service.send(r.bot.id, 'Manage schedules');
+	const { sessionId, message } = await r.service.postUserMessage(
+		r.bot.id,
+		'Manage schedules',
+		'manage',
+	);
 	const call = (name, args = {}) =>
 		r.service.runtime.call(sessionId, name, args);
 	const { trigger } = await call('triggers_create', { draft: draft() });
@@ -997,7 +1009,7 @@ test('listed source tools reach the trigger service and reset and retry are reco
 	assert.equal(retried.trigger.revision, trigger.revision + 2);
 	for (let i = 0; i < 5; i++) await flush();
 	const tools = r.service.messages
-		.list(r.bot.id, { limit: 25 })
+		.list(r.bot.id, { threadId: message.id, limit: 25 })
 		.items.map((m) => m.activity?.tool);
 	assert.ok(tools.includes('triggers_reset'));
 	assert.ok(tools.includes('triggers_retry'));
@@ -3271,7 +3283,11 @@ test('a restart ends an execution waiting for a startup retry as interrupted and
 
 test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', async (t) => {
 	const r = await setup(t);
-	const { sessionId } = await r.service.send(r.bot.id, 'Manage my triggers');
+	const { sessionId, message } = await r.service.postUserMessage(
+		r.bot.id,
+		'Manage my triggers',
+		'manage',
+	);
 	const call = (name, args = {}) =>
 		r.service.runtime.call(sessionId, name, args);
 	const settle = async () => {
@@ -3279,7 +3295,7 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 	};
 	const actions = () =>
 		r.service.messages
-			.list(r.bot.id, { limit: 25 })
+			.list(r.bot.id, { threadId: message.id, limit: 25 })
 			.items.filter((m) => m.activity !== undefined);
 	await call('triggers_preview', { condition: draft().condition });
 	await settle();
@@ -3341,8 +3357,273 @@ test('runtime trigger changes are recorded as actions in the chat (ADR-0134)', a
 		await r.service.recordAction(r.bot.id, sessionId, opened, epoch),
 		undefined,
 	);
-	assert.equal(actions().length, 0);
+	assert.equal(r.service.messages.list(r.bot.id).total, 0);
 	await finish(r, sessionId);
+});
+
+const posted = (r, text, threadId) =>
+	r.service.messages.post(
+		r.bot.id,
+		'user',
+		text,
+		null,
+		text,
+		[],
+		[],
+		threadId,
+	);
+const typed = {
+	params: { terminal: 'api', text: 'npm test' },
+	tool: 'write_terminal',
+	outcome: 'done',
+};
+
+// @covers bot-triggers: A trigger can name a thread
+// @covers bot-message-log: Follow-up triggers name the request's thread
+test('a trigger keeps the root of the thread it names, and refuses what is not a message of its bot', async (t) => {
+	const r = await setup(t);
+	const root = posted(r, 'Watch issue 1374');
+	const reply = posted(r, 'and the pull request', root.id);
+	const { sessionId } = await r.service.send(r.bot.id, 'Watch it');
+	const call = (name, args = {}) =>
+		r.service.runtime.call(sessionId, name, args);
+	const created = await call('triggers_create', {
+		draft: draft(undefined, { threadId: reply.id }),
+	});
+	const triggerId = created.trigger.id;
+	assert.equal(created.trigger.threadId, root.id, 'a reply names its root');
+	assert.equal(
+		(await call('triggers_get', { triggerId })).trigger.threadId,
+		root.id,
+	);
+	assert.equal((await call('triggers_list')).items[0].threadId, root.id);
+	assert.equal(
+		new BotStore(join(r.root, 'bots.json')).trigger(r.bot.id, triggerId)
+			.threadId,
+		root.id,
+	);
+	const action = await r.service.recordAction(r.bot.id, sessionId, typed);
+	const other = r.bots.save({
+		name: 'Owl',
+		agentId: agent.id,
+		signIn: { kind: 'token', environmentVariable: 'FAKE_KEY' },
+	});
+	const foreign = r.service.messages.post(other.id, 'user', 'Hi', null, 'hi');
+	for (const [threadId, code] of [
+		['f'.repeat(24), 'not_found'],
+		[foreign.id, 'not_found'],
+		[action.id, 'validation'],
+		['nope', 'validation'],
+		[7, 'validation'],
+	])
+		await assert.rejects(
+			call('triggers_create', {
+				draft: draft(undefined, { name: 'Refused', threadId }),
+			}),
+			(error) => error.code === code,
+			String(threadId),
+		);
+	assert.equal(r.triggers.list(r.bot.id).triggers.length, 1);
+
+	const update = async (extra) => {
+		const { revision } = r.triggers.list(r.bot.id).triggers[0];
+		const { trigger } = await call('triggers_update', {
+			triggerId,
+			revision,
+			draft: draft(undefined, extra),
+		});
+		assert.equal(trigger.revision, revision + 1);
+		return trigger;
+	};
+	// Enabling keeps it; a draft without it, or with an empty one, removes it.
+	r.triggers.enable(r.bot.id, triggerId, false);
+	assert.equal(r.bots.trigger(r.bot.id, triggerId).threadId, root.id);
+	assert.equal('threadId' in (await update({})), false);
+	assert.equal((await update({ threadId: root.id })).threadId, root.id);
+	assert.equal('threadId' in (await update({ threadId: '' })), false);
+	// A thread deleted since is kept while the rest is edited, not named anew.
+	await update({ threadId: root.id });
+	r.service.messages.edit(r.bot.id, root.id, 1, null);
+	assert.equal(
+		(await update({ threadId: root.id, prompt: 'Look again' })).threadId,
+		root.id,
+	);
+	await assert.rejects(
+		call('triggers_create', {
+			draft: draft(undefined, { name: 'Late', threadId: root.id }),
+		}),
+		(error) => error.code === 'not_found',
+	);
+	const tools = (name) => BOT_RUNTIME_TOOLS.find((each) => each.name === name);
+	assert.match(tools('triggers_create').description, /draft\.threadId/);
+	assert.match(
+		tools('triggers_update').description,
+		/replaces the gate and the threadId too/,
+	);
+	await finish(r, sessionId);
+});
+
+// @covers bot-triggers: A trigger can name a thread
+test('a refused thread stores no header secret, and asking creates no message log', async (t) => {
+	let stored = 0;
+	const r = await setup(t, {
+		sources: {
+			protect: async (_b, _t, s) => {
+				stored++;
+				return s;
+			},
+		},
+	});
+	await assert.rejects(
+		r.triggers.prepare(
+			r.bot.id,
+			undefined,
+			draft(
+				{
+					kind: 'http',
+					url: 'https://example.com',
+					headers: { authorization: 'x' },
+					intervalMs: 5 * MINUTE,
+				},
+				{ threadId: 'a'.repeat(24) },
+			),
+		),
+		(error) => error.code === 'not_found',
+	);
+	assert.equal(stored, 0);
+	assert.equal(r.service.messages.hasState(r.bot.id), false);
+});
+
+// @covers bot-message-log: Actions are recorded in the execution's thread
+// @covers bot-message-log: A trigger's runs post in its thread
+// @covers bot-triggers: A trigger can name a thread
+test('every run of a 5-minute trigger that names a thread types in that thread, never top-level', async (t) => {
+	const r = await setup(t, { autoComplete: false });
+	const m = posted(r, 'Watch issue 1374'),
+		n = posted(r, 'Another request');
+	const trigger = r.triggers.create(
+		r.bot.id,
+		draft(undefined, { threadId: m.id }),
+	);
+	const inThread = (threadId) =>
+		r.service.messages
+			.list(r.bot.id, { threadId, limit: 25 })
+			.items.filter((each) => each.activity !== undefined);
+	const act = async (n) => {
+		for (let i = 0; i < 50 && r.turns.length < n; i++) await flush();
+		const { sessionId } = r.turns[n - 1];
+		await r.service.recordAction(r.bot.id, sessionId, typed);
+		await finish(r, sessionId);
+	};
+	for (let run = 1; run <= 3; run++) {
+		await r.time.advance(start + run * 5 * MINUTE, r.engine);
+		await act(run);
+	}
+	assert.equal(inThread(m.id).length, 3);
+	// Run now works there too.
+	await r.triggers.runNow(r.bot.id, trigger.id);
+	await act(4);
+	assert.equal(inThread(m.id).length, 4);
+	assert.equal(r.service.messages.get(r.bot.id, m.id).thread.actions.count, 4);
+	assert.ok(
+		r.service.messages
+			.list(r.bot.id, { limit: 25 })
+			.items.every((each) => each.activity === undefined),
+	);
+	assert.equal(inThread(n.id).length, 0);
+});
+
+// @covers bot-triggers: A trigger can name a thread
+test('a firing keeps the thread its trigger named when it fired, across a restart', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-'));
+	const r = await setup(t, { root, keepRoot: true });
+	const m = posted(r, 'First'),
+		n = posted(r, 'Second');
+	for (let i = 0; i < 4; i++) await r.service.send(r.bot.id, 'hold');
+	const trigger = r.triggers.create(
+		r.bot.id,
+		draft(undefined, { threadId: m.id }),
+	);
+	await r.time.advance(start + 5 * MINUTE, r.engine);
+	const [queued] = r.service.queue.list(r.bot.id);
+	r.triggers.update(
+		r.bot.id,
+		trigger.id,
+		draft(undefined, { threadId: n.id }),
+	);
+	assert.equal(queued.origin.threadId, m.id);
+	assert.equal(r.triggers.list(r.bot.id).triggers[0].threadId, n.id);
+	const { sessionId } = r.service.queue.list(r.bot.id)[0];
+	r.sessions.commit(sessionId);
+	r.triggers.stop();
+	const again = await setup(t, { root, keepRoot: true });
+	// After both services have shut down: hooks run in the order they are added.
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	assert.equal(again.sessions.get(sessionId).origin.threadId, m.id);
+	assert.equal(again.triggers.list(again.bot.id).triggers[0].threadId, n.id);
+});
+
+// @covers bot-execution-resilience: Needing a human is reported once per block
+// @covers bot-message-log: A trigger's runs post in its thread
+test('a blocker is posted in its trigger’s thread, or top-level once that is deleted', async (t) => {
+	const r = await setup(t);
+	const m = posted(r, 'Watch issue 1374');
+	const block = (name) => {
+		const { id } = r.triggers.create(
+			r.bot.id,
+			draft(undefined, { name, enabled: false }),
+		);
+		r.bots.putTrigger({ ...r.bots.trigger(r.bot.id, id), threadId: m.id });
+		r.triggers.block(r.bot.id, id, 'Login', 'Add it', BLOCKER_SESSION);
+		return r.bots.trigger(r.bot.id, id);
+	};
+	const botPosts = (options = {}) =>
+		r.service.messages
+			.list(r.bot.id, { limit: 25, ...options })
+			.items.filter((each) => each.author === 'bot');
+	assert.equal(block('One').blocker.notice, 'posted');
+	assert.equal(botPosts({ threadId: m.id }).length, 1);
+	assert.equal(botPosts().length, 0);
+	r.service.messages.edit(r.bot.id, m.id, 1, null);
+	assert.equal(block('Two').blocker.notice, 'posted');
+	assert.equal(botPosts().length, 1);
+});
+
+// @covers bot-execution-resilience: Needing a human is reported once per block
+test('a blocker pending at a crash is posted once, top-level, when its thread was deleted', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bot-triggers-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const first = await setup(t, { root, keepRoot: true });
+	const m = posted(first, 'Watch issue 1374');
+	const { id } = first.triggers.create(
+		first.bot.id,
+		draft(undefined, { threadId: m.id }),
+	);
+	first.bots.putTrigger({
+		...first.bots.trigger(first.bot.id, id),
+		blocker: {
+			id: 'b'.repeat(24),
+			reason: 'Login refused',
+			action: 'Add the password',
+			sessionId: BLOCKER_SESSION,
+			at: start,
+			notice: 'pending',
+		},
+	});
+	first.service.messages.edit(first.bot.id, m.id, 1, null);
+	first.triggers.stop();
+	for (let n = 0; n < 2; n++) {
+		const again = await setup(t, { root, keepRoot: true });
+		const posts = again.service.messages
+			.list(again.bot.id, { limit: 25 })
+			.items.filter((each) => each.author === 'bot');
+		assert.equal(posts.length, 1, `start ${n + 1}`);
+		assert.equal(
+			again.triggers.list(again.bot.id).triggers[0].blocker.notice,
+			'posted',
+		);
+		again.triggers.stop();
+	}
 });
 
 // @covers bot-triggers: Triggers are listed by name

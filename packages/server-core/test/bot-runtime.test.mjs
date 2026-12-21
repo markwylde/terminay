@@ -335,6 +335,33 @@ test('a briefing without a trigger message allows top-level for unprompted news'
 	assert.match(line, /If unsure, prefer the thread of the message that caused the work\./);
 });
 
+// @covers bot-message-log: A trigger's runs post in its thread
+// @covers bot-message-log: Executions name their reply thread
+test('a run of a trigger that names a thread is told to work there, until its root is deleted', async t => {
+	const r = setup(t);
+	const m = r.messages.post(bot, 'user', 'Watch issue 1374', null, 'watch');
+	const start = () => {
+		const record = r.sessions.create(bot, { kind: 'trigger', triggerId: 't'.repeat(24), triggerName: 'Check', fireTime: Date.now(), threadId: m.id }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+		r.runtime.register(record.id);
+		r.sessions.patch(record.id, { state: 'running' });
+		return record.id;
+	};
+	const run = start();
+	const line = replyLine(r.runtime.briefing(run));
+	assert.match(line, new RegExp(`your trigger works in thread ${m.id}: pass threadId "${m.id}" to chat_post, for progress updates and results`));
+	assert.match(line, new RegExp(`chat_list threadId "${m.id}"`));
+	assert.doesNotMatch(line, /Post top-level for unprompted news/);
+	const got = async (id) => (await r.runtime.call(r.create().id, 'sessions_get', { sessionId: id })).replyThreadId;
+	assert.equal(await got(run), m.id);
+	const checking = r.sessions.create(bot, { kind: 'check-in', watchedSessionId: run, runningMinutes: 15 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
+	r.runtime.register(checking.id);
+	r.sessions.patch(checking.id, { state: 'running' });
+	assert.match(replyLine(r.runtime.briefing(checking.id)), new RegExp(`works in thread ${m.id}: post anything about it there`));
+	r.messages.edit(bot, m.id, 1, null);
+	assert.equal(await got(run), null);
+	assert.match(replyLine(r.runtime.briefing(start())), /Post top-level for unprompted news/);
+});
+
 // @covers bot-message-log: Executions name their reply thread
 test('execution summaries carry the thread their request is answered in', async t => {
 	const r = setup(t);
@@ -366,7 +393,7 @@ test('a check-in on a chat request is told the thread to post in', t => {
 	const request = r.sessions.get(watched.id).origin.messageId;
 	const record = r.sessions.create(bot, { kind: 'check-in', watchedSessionId: watched.id, runningMinutes: 15 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
 	r.runtime.register(record.id); r.sessions.patch(record.id, { state: 'running' });
-	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`answers a user request in thread ${request}: post anything about it there with threadId "${request}"`));
+	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`works in thread ${request}: post anything about it there with threadId "${request}"`));
 });
 
 // @covers bot-message-log: Follow-up triggers name the request's thread
@@ -375,7 +402,7 @@ test('a briefing says a follow-up trigger names the request thread, and failures
 	const r = setup(t), failed = r.create(bot, 'implement X');
 	r.sessions.patch(failed.id, { state: 'failed', endedAt: Date.now(), reason: 'boom' });
 	const me = triggerExecution(r);
-	assert.match(r.runtime.briefing(me.id), /When a trigger follows up work a user message asked for, name that message's thread ID in its prompt/);
+	assert.match(r.runtime.briefing(me.id), /When a trigger follows up work a user message asked for, set its threadId to that message's thread ID/);
 	const listed = contextOf(r, me.id).recentFailures.find((f) => f.id === failed.id);
 	assert.equal(listed.replyThreadId, r.sessions.get(failed.id).origin.messageId);
 });
@@ -395,5 +422,5 @@ test('a failure run whose failures share one request thread is told to post ther
 	const at = Date.now();
 	const record = r.sessions.create(bot, { kind: 'failure', failures: [{ kind: 'execution', sessionId: failed.id, firingId: null, triggerId: null, triggerName: null, at, reason: 'boom' }], overflow: 0 }, { agentId: 'fake', modelId: null, signIn: { kind: 'none' }, approvalMode: 'autonomous', instructions: '', context: '' });
 	r.runtime.register(record.id); r.sessions.patch(record.id, { state: 'running' });
-	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`The failed work you are investigating answers a user request in thread ${request}: post anything about it there with threadId "${request}"`));
+	assert.match(replyLine(r.runtime.briefing(record.id)), new RegExp(`The failed work you are investigating works in thread ${request}: post anything about it there with threadId "${request}"`));
 });

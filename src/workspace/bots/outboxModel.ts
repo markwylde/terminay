@@ -234,7 +234,9 @@ export function outboxShown(
 /** The highest sequence among messages, counting each root's replies. */
 export function highestSequence(
 	messages: Iterable<
-		StoredMessage & { readonly thread?: { readonly lastReplySequence: number } }
+		StoredMessage & {
+			readonly thread?: { readonly lastReplySequence: number | null };
+		}
 	>,
 	floor = 0,
 ): number {

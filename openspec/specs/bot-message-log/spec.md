@@ -1052,7 +1052,7 @@ A link target SHALL name a project, a terminal with its project, a terminal's wo
 - **THEN** its link target is the memory index of the same bot, whatever the recorded line says
 
 ### Requirement: Folding repeated actions
-When the newest entry of the log is an action entry from the same execution with the same tool, description, outcome, reason and link target, the server SHALL fold the new action into it, increasing its count and revision, instead of adding an entry. The folded entry SHALL keep its place in the log.
+When the newest entry of the place an action is recorded in, its thread or the top level, is an action entry from the same execution with the same tool, description, outcome, reason and link target, the server SHALL fold the new action into it, increasing its count and revision, instead of adding an entry. The folded entry SHALL keep its place in the log.
 
 #### Scenario: Repeated typing folds
 - **WHEN** an execution calls `write_terminal` five times in a row on the terminal titled "api" and each call succeeds
@@ -1062,6 +1062,10 @@ When the newest entry of the log is an action entry from the same execution with
 - **WHEN** an execution runs `npm test` and then `npm run build` in the same terminal
 - **THEN** the log holds two action entries
 
+#### Scenario: Another thread's action lands between repeats
+- **WHEN** an execution working in thread M types into the same terminal twice, and an execution working in thread N records an action between the two
+- **THEN** M holds one action entry with a count of two, and N holds its own entry
+
 ### Requirement: Action entry storage
 Recording SHALL NOT delay or change the result of the call it records, and a failure to record SHALL NOT fail the call. A bot's log SHALL hold at most 2,000 action entries; recording one beyond that SHALL remove the oldest action entries, and never a message. Action entries SHALL NOT count against the history limit that refuses new messages.
 
@@ -1070,7 +1074,7 @@ Recording SHALL NOT delay or change the result of the call it records, and a fai
 - **THEN** its oldest action entry is removed, every message remains, and the user can still post
 
 ### Requirement: Action entries are not posts
-An action entry SHALL NOT raise or change a bot notification, SHALL NOT count as an unacknowledged post or an unread message, and SHALL NOT start an execution. It SHALL be refused by message edit and delete, and SHALL be removed by Clear chat. Execution briefings SHALL leave action entries out of their recent message excerpts and message counts. Runtime message list, search and get SHALL return action entries marked as actions, with their description as text. A client SHALL NOT show an entry whose action data is malformed.
+An action entry SHALL NOT raise or change a bot notification, SHALL NOT count as an unacknowledged post or an unread message, and SHALL NOT start an execution. It SHALL be refused by message edit and delete, and SHALL be removed by Clear chat. Execution briefings SHALL leave action entries out of their recent message excerpts, thread excerpts, reply counts and message counts, a mentioned bot's thread included. Runtime message list, search and get SHALL return action entries marked as actions, with their description as text. A client SHALL NOT show an entry whose action data is malformed.
 
 #### Scenario: No notification
 - **WHEN** a bot whose posts are all acknowledged records three action entries and posts nothing
@@ -1087,6 +1091,10 @@ An action entry SHALL NOT raise or change a bot notification, SHALL NOT count as
 #### Scenario: Clear chat
 - **WHEN** the user clears a bot's chat
 - **THEN** its action entries are removed with its messages
+
+#### Scenario: Briefing for a busy thread
+- **WHEN** the user replies in thread M, whose newest ten entries are actions recorded after four replies
+- **THEN** the execution's briefing carries the latest replies of M and no action, and gives the reply count without the actions
 
 ### Requirement: Action rows in Chat
 Chat SHALL show each action entry at its place in the log as one compact row, without an avatar or author header, aligned with message text and set in smaller, muted type than a message. A row SHALL show an icon for its link target's kind, the description, a done or failed mark, a ×N count when it holds more than one action, and the time on hover. A failed row SHALL show its reason. A row SHALL offer no message menu.
@@ -1108,7 +1116,7 @@ Where Chat is 600px wide or more, each row's icon and the text of the control fo
 - **THEN** a row for it appears without reloading Chat
 
 #### Scenario: Wide Chat keeps the message column
-- **WHEN** Chat is 1280px wide and shows your message with a thread bar, followed by its execution's action group and the bot's reply, collapsed or expanded
+- **WHEN** Chat is 1280px wide and shows your message with a thread bar, followed by a top-level action group and the bot's reply, collapsed or expanded
 - **THEN** each row's icon and the control for earlier actions start at the left edge of your message's text, and the gap and padding around the group equal those of a message
 
 ### Requirement: Narrow Chat gives its width to the words
@@ -1119,7 +1127,7 @@ An action group of more than one row SHALL fold to one full-width summary row th
 An action group SHALL sit inside the block of the message before it: joined to it with no gap, edge to edge, with that message's tint and selection fill.
 
 #### Scenario: Phone-width message with a thread and actions
-- **WHEN** Chat is 390px wide and shows your message with a thread bar, followed by its execution's four actions, one of them failed
+- **WHEN** Chat is 390px wide and shows your message with a thread bar, followed by four top-level actions, one of them failed
 - **THEN** your message's text starts within 16px of its row's left edge, its avatar sits on the header line before your name, and below the thread bar one summary row says 4 actions, the latest action and 1 failed, joined to your message's tinted block
 
 #### Scenario: Opening the summary
@@ -1188,11 +1196,11 @@ Deleting a root SHALL delete every reply in its thread. Deleting a reply SHALL l
 
 ### Requirement: Thread reads and events
 
-A message list without a thread SHALL return top-level messages only. A list naming a thread SHALL return that thread's replies, newest first, with the same page size, response-size bound, scope-bound cursors and snapshot rules as the top-level list; its cursor SHALL be refused for any other thread or for the top-level list. A list with a search SHALL match top-level messages and replies alike, unless it names a thread, when it SHALL match only that thread's replies. Every message and summary SHALL carry its `threadId`, or none for a top-level message.
+A message list without a thread SHALL return top-level messages only. A list naming a thread SHALL return that thread's replies and action entries, newest first, with the same page size, response-size bound, scope-bound cursors and snapshot rules as the top-level list; its cursor SHALL be refused for any other thread or for the top-level list. A list with a search SHALL match top-level messages and replies alike, unless it names a thread, when it SHALL match only that thread's entries. Every message and summary SHALL carry its `threadId`, or none for a top-level message.
 
-A root with at least one reply SHALL carry a thread summary: its reply count, the time and sequence of its latest reply, the sequence of its latest bot reply, and which authors, the user or the bot, have replied, most recent first. A root without replies SHALL carry none. The summary SHALL be derived from the replies present when it is read, so edits, deletions and clears are reflected without stored counters, and SHALL NOT be persisted with the root or change the root's revision.
+A root with at least one reply or action entry in its thread SHALL carry a thread summary: its reply count, the time and sequence of its latest reply, the sequence of its latest bot reply, and which authors, the user or the bot, have replied, most recent first. Action entries SHALL NOT count as replies: when the thread holds any, the summary SHALL also carry how many actions they stand for, repeats included, and the time and sequence of the latest, a folded repeat being the latest when it happened last. A thread with no replies SHALL report a reply count of 0, no authors, and a null time and sequence for its latest reply. A root with neither SHALL carry none. The summary SHALL be derived from the replies and action entries present when it is read, so edits, deletions and clears are reflected without stored counters, and SHALL NOT be persisted with the root or change the root's revision.
 
-Posting or deleting a reply SHALL emit, besides the reply's own event, a `message.thread` event whose subject is the root, so clients and executions following events can refresh the root's summary. Events SHALL remain bounded summaries without bodies.
+Posting or deleting a reply, and recording or folding an action entry in a thread, SHALL emit, besides the entry's own event, a `message.thread` event whose subject is the root, so clients and executions following events can refresh the root's summary. Events SHALL remain bounded summaries without bodies.
 
 #### Scenario: Main stream excludes replies
 - **WHEN** Bird's log holds two top-level messages and one of them has four replies
@@ -1218,9 +1226,17 @@ Posting or deleting a reply SHALL emit, besides the reply's own event, a `messag
 - **WHEN** Bird posts a reply in thread M
 - **THEN** the event stream carries `message.posted` for the reply and `message.thread` for M
 
+#### Scenario: Action in a thread
+- **WHEN** an execution working in thread M, which has two replies, types into a terminal three times in a row
+- **THEN** M's summary still reports two replies and their latest time, and reports three actions, and the event stream carries `message.thread` for M
+
+#### Scenario: Thread with only actions
+- **WHEN** an execution records an action in the thread of top-level message M before anyone replied
+- **THEN** M carries a summary with a reply count of 0 and one action, and the action is absent from the top-level list
+
 ### Requirement: Thread runtime tools
 
-`chat_post` SHALL accept an optional `threadId`. With it, the bot's post SHALL be a reply in that thread under the rules of Message threads; without it, a top-level message. `chat_list` SHALL accept an optional `threadId` and then list that thread's replies. `chat_list` summaries and `chat_get` SHALL show each message's `threadId` and a root's thread summary. A thread named by a runtime tool SHALL belong to the calling execution's bot; any other SHALL be refused without revealing whether it exists. Runtime tools SHALL stay within their existing item, byte and authority bounds.
+`chat_post` SHALL accept an optional `threadId`. With it, the bot's post SHALL be a reply in that thread under the rules of Message threads; without it, a top-level message. `chat_list` SHALL accept an optional `threadId` and then list that thread's replies and action entries. `chat_list` summaries and `chat_get` SHALL show each message's `threadId` and a root's thread summary. A thread named by a runtime tool SHALL belong to the calling execution's bot; any other SHALL be refused without revealing whether it exists. Runtime tools SHALL stay within their existing item, byte and authority bounds.
 
 #### Scenario: Bot replies in a thread
 - **WHEN** a live execution calls `chat_post` with text "Done" and `threadId` M
@@ -1256,7 +1272,7 @@ A user reply in a thread SHALL start a fresh execution, as any accepted user mes
 
 ### Requirement: Reply in thread
 
-Each top-level message in Chat SHALL offer **Reply in thread**, both as the toolbar's **Reply** action and as an item of its message menu after Quote. A reply SHALL NOT offer Reply in thread. A root with replies SHALL show a reply bar beneath it naming who has replied, the reply count and when the latest reply was posted; activating the reply bar SHALL open that thread. Thread replies SHALL NOT appear in the main stream, and the unread divider SHALL count top-level messages only.
+Each top-level message in Chat SHALL offer **Reply in thread**, both as the toolbar's **Reply** action and as an item of its message menu after Quote. A reply SHALL NOT offer Reply in thread. A root with replies SHALL show a reply bar beneath it naming who has replied, the reply count and when the latest reply was posted, or a later action recorded (see Reply bar shows a thread's actions); activating the reply bar SHALL open that thread. Thread replies SHALL NOT appear in the main stream, and the unread divider SHALL count top-level messages only.
 
 #### Scenario: Start a thread from the hover action
 
@@ -2047,10 +2063,10 @@ When a chat-triggered Claude Code execution finishes a successful turn with noth
 
 ### Requirement: Top-level is for news not tied to a message
 
-The briefing of an execution with no trigger message SHALL say that top-level is right for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure, and that a report on work a user message started belongs in that message's thread. It SHALL also say that work the bot started itself gets one top-level message that later runs keep current, as bot-live-messages requires, and not a top-level message for each step. Every briefing SHALL add that, when unsure, the agent prefers the thread of the message that caused the work. The `chat_post` description SHALL agree with the briefing.
+The briefing of an execution with no trigger message, and whose trigger names no thread, SHALL say that top-level is right for unprompted news not tied to any message, such as something a scheduled trigger found or a new failure, and that a report on work a user message started belongs in that message's thread. It SHALL also say that work the bot started itself gets one top-level message that later runs keep current, as bot-live-messages requires, and not a top-level message for each step. Every briefing SHALL add that, when unsure, the agent prefers the thread of the message that caused the work. The `chat_post` description SHALL agree with the briefing.
 
 #### Scenario: Scheduled trigger
-- **WHEN** a scheduled trigger starts an execution with no trigger message
+- **WHEN** a scheduled trigger that names no thread starts an execution
 - **THEN** its briefing says top-level is right for unprompted news not tied to a message, and that a report on work a user message started goes in that message's thread
 
 #### Scenario: Unsure
@@ -2067,7 +2083,7 @@ The briefing of an execution with no trigger message SHALL say that top-level is
 
 ### Requirement: Executions name their reply thread
 
-Each execution summary a bot's runtime tools return for its own executions (`otherExecutions`, `recentFailures`, `sessions_list`, `sessions_get`) SHALL carry `replyThreadId`: the trigger message's thread when it is a reply, the trigger message's own ID when it is top-level, or null when no user message started the execution or that message no longer exists. Summaries of another bot's executions, read through inspection, SHALL NOT carry it.
+Each execution summary a bot's runtime tools return for its own executions (`otherExecutions`, `recentFailures`, `sessions_list`, `sessions_get`) SHALL carry `replyThreadId`: the trigger message's thread when it is a reply, the trigger message's own ID when it is top-level, or, when no user message started it, the thread its trigger named for the run (see bot-triggers, A trigger can name a thread). It SHALL be null when there is neither, or when the trigger message or the trigger's thread no longer exists. Summaries of another bot's executions, read through inspection, SHALL NOT carry it.
 
 #### Scenario: Top-level request
 - **WHEN** a bot reads an execution started by top-level message M with `sessions_get`
@@ -2078,12 +2094,16 @@ Each execution summary a bot's runtime tools return for its own executions (`oth
 - **THEN** it shows `replyThreadId` T
 
 #### Scenario: No request
-- **WHEN** a bot reads an execution started by a scheduled trigger, or one whose trigger message was deleted
+- **WHEN** a bot reads an execution started by a scheduled trigger that names no thread, or one whose trigger message was deleted
 - **THEN** it shows `replyThreadId` null
+
+#### Scenario: Trigger with a thread
+- **WHEN** a bot reads an execution started by a trigger that names thread T
+- **THEN** it shows `replyThreadId` T, or null once T's root is deleted
 
 ### Requirement: Follow-ups post in the request's thread
 
-A check-in for an execution with a `replyThreadId`, and a failure investigation whose failed executions share one `replyThreadId`, SHALL be briefed to post anything about that work in that thread, naming its ID. The check-in prompt and the failure investigation prompt SHALL say that a post about an execution that answers a user request goes in its `replyThreadId`, and top-level otherwise. The silent-chat follow-up SHALL say to post the reply in the thread of the message being answered.
+A check-in for an execution with a `replyThreadId`, and a failure investigation whose failed executions share one `replyThreadId`, SHALL be briefed to post anything about that work in that thread, naming its ID. The check-in prompt and the failure investigation prompt SHALL say that a post about an execution goes in its `replyThreadId` when it has one, and top-level otherwise. The silent-chat follow-up SHALL say to post the reply in the thread of the message being answered.
 
 #### Scenario: Check-in on a chat request
 - **WHEN** a check-in runs for an execution started by top-level message M
@@ -2097,13 +2117,17 @@ A check-in for an execution with a `replyThreadId`, and a failure investigation 
 - **WHEN** a chat execution ends without posting and receives the follow-up
 - **THEN** the follow-up says to post the reply in the thread of the message it is answering
 
+#### Scenario: Failure of a run with a thread
+- **WHEN** a failure investigation starts for a run of a trigger that names thread T
+- **THEN** its briefing tells the agent to post about that work with `threadId` T
+
 ### Requirement: Follow-up triggers name the request's thread
 
-The briefing SHALL tell the agent that a trigger it creates to follow up a user's request names that request's thread ID in its prompt, so the trigger's runs can post there.
+The briefing SHALL tell the agent that a trigger it creates to follow up a user's request names that request's thread as the trigger's `threadId`, so the trigger's runs post there and their actions are recorded there. It SHALL say the same of a trigger that keeps working on something the bot already has a message for.
 
 #### Scenario: Follow-up trigger
 - **WHEN** an execution reads its briefing
-- **THEN** the briefing says a trigger created to follow up a user's request names that request's thread ID in its prompt
+- **THEN** the briefing says a trigger created to follow up a user's request names that request's thread as its `threadId`
 
 ### Requirement: Posting in another bot's channel
 
@@ -2176,3 +2200,89 @@ A reply bar SHALL be marked new when the thread's latest bot reply was posted af
 
 - **WHEN** the user opens thread M, then closes it
 - **THEN** M's reply bar shows its count in the secondary text colour at normal weight, with no "new"
+
+### Requirement: Actions are recorded in the execution's thread
+
+An action entry of an execution SHALL be recorded in the thread that execution works in: its `replyThreadId`, which is the thread of the message it answers, or else the thread its trigger named. An execution without one SHALL have its actions recorded top-level. The thread SHALL be resolved when the entry is recorded, so an entry whose thread was deleted while the call ran SHALL be recorded top-level, and no action is lost for want of a thread. This SHALL hold for every entry the execution's own calls record: Terminay calls, trigger tools, and posts in another bot's channel. Remembered entries SHALL be top-level. A thread's action entries SHALL be deleted with its root.
+
+#### Scenario: Answering a top-level message
+- **WHEN** an execution started by the user's top-level message M calls `write_terminal`
+- **THEN** the action row appears in thread M and not among top-level messages
+
+#### Scenario: Answering a thread reply
+- **WHEN** an execution started by a reply in thread M calls `open_terminal`
+- **THEN** the action entry has `threadId` M
+
+#### Scenario: Scheduled run with a thread
+- **WHEN** a trigger that names thread M runs every 5 minutes and each run calls `write_terminal`
+- **THEN** each run's action entry is in thread M and the top-level log gains none
+
+#### Scenario: No thread
+- **WHEN** a run of a trigger that names no thread calls `write_terminal`
+- **THEN** the action entry is top-level
+
+#### Scenario: Thread deleted during a call
+- **WHEN** the user deletes message M while a `run_command` call of the execution answering it is running
+- **THEN** the action entry is recorded top-level
+
+#### Scenario: Run deletes its own trigger
+- **WHEN** a run of a trigger that names thread M calls `triggers_delete` on that trigger
+- **THEN** the action entry for the deletion is in thread M
+
+#### Scenario: Post in another bot's channel
+- **WHEN** an execution answering message M posts in another bot's channel
+- **THEN** its own bot's action entry for that post is in thread M
+
+#### Scenario: Remembered entry
+- **WHEN** a rule from the user's reply in thread M is remembered
+- **THEN** the Remembered entry is top-level
+
+#### Scenario: Deleting the root
+- **WHEN** the user deletes M, whose thread holds two replies and three action entries
+- **THEN** all five are deleted with it
+
+### Requirement: Reply bar shows a thread's actions
+
+When a root's thread holds action entries, its reply bar SHALL give the number of actions after the reply count, and SHALL show the time of the latest reply or the latest action, whichever is later, labelled as which it is. A root whose thread holds only action entries SHALL show a reply bar with the bot's avatar and the number of actions. While tool calls are hidden, the bar SHALL leave actions out, and a thread with only actions SHALL show none.
+
+A reply bar that is not marked new, and whose latest action was recorded after this device's read position for that bot, SHALL show its action count in the accent colour, bold, followed by "· new", until that thread is opened on this device or the read position passes it. This SHALL NOT make the thread one marked new: it SHALL NOT pin the bar, count or announce a thread with new replies, or offer Clear all unreads.
+
+#### Scenario: Replies and actions
+- **WHEN** a root has three replies and its execution recorded five actions in the thread, the latest one minute ago
+- **THEN** the reply bar under it reads "3 replies · 5 actions" and shows the latest action's time
+
+#### Scenario: Only actions
+- **WHEN** a root has no replies and two actions in its thread
+- **THEN** a reply bar under it shows the bot's avatar and "2 actions", and activating it opens the thread with those action rows
+
+#### Scenario: Tool calls hidden
+- **WHEN** tool calls are hidden, one root's thread holds only actions and another's holds a reply and actions
+- **THEN** no reply bar shows under the first, and the second's reads "1 reply" and is not marked for its actions
+
+#### Scenario: New actions only
+- **WHEN** a scheduled trigger's run records an action in thread M, or repeats one it folds into, while the user is away, and posts nothing
+- **THEN** M's reply bar marks its actions "· new" where it stands, no bar is pinned, and Chat does not say that a thread has new replies
+
+### Requirement: Thread panel shows a thread's actions
+
+The thread panel SHALL show the thread's action entries at their place among its replies, as Action rows in Chat describes, and SHALL show one recorded or folded while it is open without reloading. Its divider SHALL give the reply count and, when it shows any, the number of actions; a thread with neither SHALL say it has no replies yet. While tool calls are hidden, neither the rows nor their count SHALL show.
+
+#### Scenario: Action arrives live
+- **WHEN** the panel for M is open and an execution working in M types into a terminal twice
+- **THEN** one action row appears in the panel and then shows ×2, without reloading
+
+#### Scenario: Only actions
+- **WHEN** the panel opens for a thread with two actions and no replies
+- **THEN** its divider says "2 actions"
+
+### Requirement: A trigger's runs post in its thread
+
+The briefing of an execution whose trigger named a thread SHALL name that thread under Where to post and tell the agent to pass its ID as `threadId` to `chat_post`, for progress and results alike, and to read it with `chat_list` when it needs what was said there. When the thread's root no longer exists, the briefing SHALL be that of a run without a thread.
+
+#### Scenario: Run with a thread
+- **WHEN** a trigger that names thread M starts an execution
+- **THEN** its briefing's Where to post names M and tells the agent to pass `threadId` M to `chat_post`
+
+#### Scenario: Root deleted
+- **WHEN** M has been deleted and the trigger that names it starts an execution
+- **THEN** the briefing names no thread and says top-level is right for unprompted news

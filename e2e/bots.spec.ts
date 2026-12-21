@@ -3943,13 +3943,22 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
 		await expect(toggle).toHaveAttribute('aria-checked', 'true');
 
-		// A request whose execution acts in Terminay, then a reply in its thread.
+		// A message, then a run of a trigger without a thread: its actions stay
+		// top-level, right under that message once the bot's answer is deleted.
 		await chat(tab);
-		await send(tab, 'set up terminay-actions');
+		await send(tab, 'hello');
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript.locator(':scope > .bots-msg')).toHaveCount(2, {
-			timeout: 60_000,
-		});
+		const messages = transcript.locator(':scope > .bots-msg');
+		await expect(messages).toHaveCount(2, { timeout: 60_000 });
+		await messages.nth(1).click({ button: 'right' });
+		await mainWindow
+			.getByRole('menuitem', { name: 'Delete message', exact: true })
+			.click();
+		await expect(messages).toHaveCount(1);
+		const trigger = await newTrigger(tab, 'Act', 'set up terminay-actions');
+		await trigger.locator('[data-terminay-bot-trigger-run]').click();
+		await chat(tab);
+		await expect(messages).toHaveCount(2, { timeout: 60_000 });
 		const group = transcript.locator(':scope > .bots-actions');
 		await expect(group).toHaveAttribute('data-terminay-bot-actions', '4', {
 			timeout: 30_000,

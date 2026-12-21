@@ -336,5 +336,5 @@ test('Claude alone launches with its background ceiling off', () => {
 
 // @covers bot-message-log: Follow-ups post in the request's thread
 test('the prompt says to post about a chat request in its replyThreadId (#817)', () => {
-	assert.match(checkInPrompt(ID, 15), /post in that request's thread: sessions_get shows it as replyThreadId; pass it as threadId\. Post top-level only when it has none\./);
+	assert.match(checkInPrompt(ID, 15), /works in a thread, such as that of the user request it answers, post there: sessions_get shows it as replyThreadId; pass it as threadId\. Post top-level only when it has none\./);
 });

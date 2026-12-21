@@ -33,7 +33,7 @@ import {
 	fullMessages,
 	isNotFound,
 	messageItem,
-	replyCountLabel,
+	threadCountLabel,
 	visibleStartFailures,
 } from './threadModel';
 import { useToolCallsShown } from './toolCallsShown';
@@ -239,9 +239,12 @@ export function BotThreadPanel({
 							)
 								await refreshRoot();
 						} else if (
-							['message.posted', 'message.edited', 'message.dispatch'].includes(
-								event.type,
-							)
+							[
+								'message.posted',
+								'message.edited',
+								'message.dispatch',
+								'action.recorded',
+							].includes(event.type)
 						) {
 							try {
 								const message = await fullMessage(client, bot.id, id);
@@ -288,16 +291,18 @@ export function BotThreadPanel({
 		() => [...replies.values()].sort((a, b) => a.sequence - b.sequence),
 		[replies],
 	);
+	const posts = useMemo(
+		() => ordered.filter((m) => m.activity === undefined),
+		[ordered],
+	);
 	const showToolCalls = useToolCallsShown();
 	const items = useMemo(
 		() =>
-			(showToolCalls
-				? ordered
-				: ordered.filter((m) => m.activity === undefined)
-			).map(messageItem),
-		[ordered, showToolCalls],
+			(showToolCalls ? ordered : posts).map(messageItem),
+		[ordered, posts, showToolCalls],
 	);
-	const shown = ordered.at(-1)?.sequence ?? root?.sequence;
+	// Posts alone: Chat acknowledges this to the server (see actionsThrough).
+	const shown = posts.at(-1)?.sequence ?? root?.sequence;
 	useEffect(() => {
 		if (shown !== undefined) onObserved(shown);
 	}, [shown, onObserved]);
@@ -464,7 +469,8 @@ export function BotThreadPanel({
 	}, [postedReply, rootId, upsert]);
 	useDragSelectGuard(scroller);
 	useToolbarFollowsScroll(scroller);
-	const count = root?.thread?.replyCount ?? replies.size;
+	const count = root?.thread?.replyCount ?? posts.length;
+	const actionCount = showToolCalls ? (root?.thread?.actions?.count ?? 0) : 0;
 	return (
 		<aside
 			ref={panel}
@@ -550,7 +556,7 @@ export function BotThreadPanel({
 					className="bots-thread__divider"
 					data-terminay-bot-thread-count={count}
 				>
-					<span>{count ? replyCountLabel(count) : 'No replies yet'}</span>
+					<span>{threadCountLabel(count, actionCount)}</span>
 				</div>
 				<BotHistoryEdge
 					sentinel={sentinel}
@@ -561,7 +567,7 @@ export function BotThreadPanel({
 					noun="replies"
 					start={false}
 				/>
-				{loading && !replies.size && count > 0 ? (
+				{loading && !replies.size && count + actionCount > 0 ? (
 					<p className="bots-faint">Loading replies…</p>
 				) : null}
 				<BotTranscript

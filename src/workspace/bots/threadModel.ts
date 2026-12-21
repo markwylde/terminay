@@ -132,12 +132,52 @@ export function replyFaces(
 		: summary.authors[0] === 'user'
 			? [{ kind: 'user' }, ...bots]
 			: [...bots, { kind: 'user' }];
+	// Only this bot's actions are recorded in its log.
+	if (!faces.length) return [{ kind: 'bot', botId: ownBotId }];
 	return faces.slice(0, REPLY_FACE_LIMIT);
 }
 
 /** "1 reply", "3 replies". */
 export function replyCountLabel(count: number): string {
 	return `${count} ${count === 1 ? 'reply' : 'replies'}`;
+}
+
+/** "1 action", "5 actions". */
+export function actionCountLabel(count: number): string {
+	return `${count} ${count === 1 ? 'action' : 'actions'}`;
+}
+
+/** "3 replies · 5 actions"; a thread with neither has no replies yet. */
+export function threadCountLabel(replies: number, actions: number): string {
+	const parts = [
+		...(replies ? [replyCountLabel(replies)] : []),
+		...(actions ? [actionCountLabel(actions)] : []),
+	];
+	return parts.length ? parts.join(' · ') : 'No replies yet';
+}
+
+/**
+ * A root's summary as Chat shows it: without its actions while tool calls are
+ * hidden, and nothing at all when that leaves the thread empty.
+ */
+export function shownThread(
+	summary: BotThreadSummary | undefined,
+	showActions: boolean,
+): BotThreadSummary | undefined {
+	if (!summary) return undefined;
+	const { actions, ...replies } = summary;
+	if (showActions && actions) return summary;
+	return summary.replyCount ? replies : undefined;
+}
+
+/** What happened last in a thread, and when. */
+export function threadLatest(
+	summary: Pick<BotThreadSummary, 'lastReplyAt' | 'actions'>,
+): { kind: 'reply' | 'action'; at: number } | undefined {
+	const { lastReplyAt, actions } = summary;
+	if (actions && (lastReplyAt === null || actions.lastAt > lastReplyAt))
+		return { kind: 'action', at: actions.lastAt };
+	return lastReplyAt === null ? undefined : { kind: 'reply', at: lastReplyAt };
 }
 
 /**
@@ -175,6 +215,39 @@ export function threadIsNew(
 		readThrough !== undefined &&
 		summary?.lastBotReplySequence != null &&
 		summary.lastBotReplySequence > readThrough
+	);
+}
+
+/**
+ * Whether a thread's latest action is past the read position. This marks the
+ * reply bar's action count only: the thread itself is new for its replies.
+ */
+export function threadActionsNew(
+	summary: Pick<BotThreadSummary, 'actions'> | undefined,
+	readThrough: number | undefined,
+): boolean {
+	return (
+		readThrough !== undefined &&
+		summary?.actions !== undefined &&
+		summary.actions.lastSequence > readThrough
+	);
+}
+
+/**
+ * The latest action in the threads of these roots, for this device's read
+ * position. Never acknowledged to the server: an action can be later than a
+ * bot's reply in a thread this view has not loaded. `floor` as below.
+ */
+export function actionsThrough(
+	messages: readonly Pick<BotMessage, 'sequence' | 'thread'>[],
+	floor?: number,
+): number {
+	return messages.reduce(
+		(most, m) =>
+			floor === undefined || m.sequence >= floor
+				? Math.max(most, m.thread?.actions?.lastSequence ?? 0)
+				: most,
+		0,
 	);
 }
 

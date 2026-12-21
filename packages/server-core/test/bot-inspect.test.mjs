@@ -265,12 +265,16 @@ test('config, list and exact keys withhold every secret field', async (t) => {
 
 // @covers bot-inspection: Inspection returns no secret fields
 // @covers bot-triggers: Runtime trigger tools explain the gate
+// @covers bot-triggers: A trigger can name a thread
 test('triggers withhold commands, URLs, headers and paths and redact the prompt', async (t) => {
 	const r = setup(t);
 	const me = r.run(r.reader.id);
 	const ids = ['a'.repeat(24), 'b'.repeat(24), 'c'.repeat(24), 'd'.repeat(24)];
 	r.triggers.set(r.other.id, [
-		trigger(r.other.id, ids[0], { gate: '/home/bot/GATEMARK.sh' }),
+		trigger(r.other.id, ids[0], {
+			gate: '/home/bot/GATEMARK.sh',
+			threadId: 'f'.repeat(24),
+		}),
 		trigger(r.other.id, ids[1], {
 			condition: {
 				kind: 'command',
@@ -314,6 +318,7 @@ test('triggers withhold commands, URLs, headers and paths and redact the prompt'
 		'GLOBMARK',
 		'SSEMARK',
 		'GATEMARK',
+		'f'.repeat(24),
 		TOKEN,
 	])
 		assert.equal(raw.includes(mark), false, mark);
@@ -337,6 +342,7 @@ test('triggers withhold commands, URLs, headers and paths and redact the prompt'
 	assert.equal(got.text, 'Check the feed [redacted]');
 	assert.equal(JSON.stringify(got).includes('URLSECRET'), false);
 	assert.equal(JSON.stringify(got).includes('GATEMARK'), false);
+	assert.equal(JSON.stringify(got).includes('f'.repeat(24)), false);
 	await assert.rejects(
 		r.runtime.call(me.id, 'bots_triggers_get', {
 			botId: r.other.id,

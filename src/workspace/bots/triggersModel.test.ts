@@ -282,6 +282,28 @@ test('the gate is optional, trimmed, and round-trips through the form', () => {
 	assert.equal(back.gate, './check-new-pulls.sh');
 });
 
+// @covers bot-triggers: A trigger can name a thread
+test('editing a trigger in the form keeps the thread its bot gave it', () => {
+	const trigger = {
+		name: 'Docs',
+		enabled: true,
+		prompt: 'Sync',
+		condition: { kind: 'cron' as const, cron: '0 0 * * *' },
+		threadId: 'a'.repeat(24),
+		id: 't'.repeat(24),
+		botId: 'b'.repeat(12),
+		evaluatedThrough: 0,
+		missedCount: 0,
+		missedLatest: null,
+	};
+	const kept = formToDraft(formFromTrigger(trigger, 0));
+	assert.ok(kept.ok);
+	assert.equal(kept.draft.threadId, trigger.threadId);
+	const none = formToDraft({ ...formFromTrigger(trigger, 0), threadId: '' });
+	assert.ok(none.ok);
+	assert.equal('threadId' in none.draft, false);
+});
+
 test('a closed card marks only a trigger that needs attention', () => {
 	const ok = { label: 'Waiting', tone: 'done' } as const;
 	const quiet = { health: undefined, blocker: undefined, missedCount: 0 };

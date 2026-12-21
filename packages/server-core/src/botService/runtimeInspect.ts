@@ -330,7 +330,8 @@ async function messageFields(m: MessageFields, redact: Redact) {
 		createdAt: m.createdAt,
 		updatedAt: m.updatedAt,
 		...(m.threadId ? { threadId: m.threadId } : {}),
-		...(m.thread
+		// A thread with only recorded actions has no replies to report.
+		...(m.thread?.replyCount
 			? {
 					thread: {
 						replyCount: m.thread.replyCount,
@@ -699,7 +700,11 @@ export async function mentionThreadContext(
 				...(root.authorBotId ? { authorBotId: root.authorBotId } : {}),
 				excerpt: (await cut(redact, root.text, 1024)) ?? '',
 			};
-			const page = service.messages.list(hostId, { threadId, limit: 4 });
+			const page = service.messages.list(hostId, {
+				threadId,
+				limit: 4,
+				actions: false,
+			});
 			context.replyCount = page.total;
 			for (const item of page.items) {
 				const full = service.messages.get(hostId, item.id);

@@ -5362,6 +5362,135 @@ test('an older root with a newer reply stays new and is not acknowledged by scro
 	}
 });
 
+/** Three roots: replies and actions, new actions alone, and actions already read. */
+function actingThreads() {
+	const at = NOW - 3_600_000;
+	const thread = (replyCount, count, lastSequence) => ({
+		replyCount,
+		lastReplyAt: replyCount ? at : null,
+		lastReplySequence: replyCount ? 4 : null,
+		lastBotReplySequence: replyCount ? 4 : null,
+		authors: replyCount ? ['bot'] : [],
+		replyBots: replyCount ? [BIRD] : [],
+		actions: { count, lastAt: at + 60_000, lastSequence },
+	});
+	const root = (text, summary) => ({
+		author: 'user',
+		text,
+		createdAt: at,
+		thread: summary,
+	});
+	return [
+		root('Fix the build', thread(3, 5, 5)),
+		root('Watch issue 1374', thread(0, 2, 60)),
+		root('Tidy the logs', thread(0, 1, 6)),
+	];
+}
+
+// @covers bot-message-log: Reply bar shows a thread's actions
+test("a reply bar counts its thread's actions, marks new ones where it stands, and drops them with tool calls hidden", async () => {
+	const rows = actingThreads();
+	const reads = { [BIRD]: 20 };
+	const page = await open(TAB({ messages: { [BIRD]: rows }, botReads: reads }));
+	const bar = (on, text) =>
+		on
+			.locator('.bots-msg')
+			.filter({ hasText: text })
+			.locator('[data-terminay-bot-thread-replies]');
+	const count = (on, text) =>
+		bar(on, text).locator('.bots-replies__count').textContent();
+	try {
+		await bar(page, 'Fix the build').waitFor();
+		assert.equal(await count(page, 'Fix the build'), '3 replies · 5 actions');
+		assert.match(
+			await bar(page, 'Fix the build')
+				.locator('.bots-replies__time')
+				.textContent(),
+			/^Last action /,
+		);
+		assert.equal(await count(page, 'Watch issue'), '2 actions · new');
+		assert.equal(await count(page, 'Tidy the logs'), '1 action');
+		assert.equal(
+			await bar(page, 'Watch issue')
+				.locator(`[data-terminay-bot-thread-replier="${BIRD}"]`)
+				.count(),
+			1,
+		);
+		// New actions are not new replies: nothing is pinned or announced.
+		assert.equal(await page.locator('.bots-pin').count(), 0);
+		assert.equal(
+			await page.locator('[data-terminay-bot-unread-threads]').textContent(),
+			'',
+		);
+		await shot(page, 'thread-actions-reply-bars');
+		await bar(page, 'Watch issue').click();
+		await page.locator('[data-terminay-bot-thread="m2"]').waitFor();
+		await page.waitForFunction(
+			() =>
+				document.querySelector('[data-terminay-bot-thread-actions-new]') ===
+				null,
+		);
+	} finally {
+		await page.close();
+	}
+	const hidden = await open(
+		TAB({
+			messages: { [BIRD]: rows },
+			botReads: reads,
+			storage: { 'terminay.bots.tool-calls-shown.v1': 'false' },
+		}),
+	);
+	try {
+		await bar(hidden, 'Fix the build').waitFor();
+		assert.equal(await count(hidden, 'Fix the build'), '3 replies');
+		assert.equal(await bar(hidden, 'Watch issue').count(), 0);
+		assert.equal(await bar(hidden, 'Tidy the logs').count(), 0);
+	} finally {
+		await hidden.close();
+	}
+});
+
+// @covers bot-message-log: Thread panel shows a thread's actions
+test('an open thread shows actions as they are recorded and folded, and counts them', async () => {
+	for (const width of [390, 960]) {
+		const page = await open(
+			TAB({ messages: { [BIRD]: [{ author: 'user', text: 'Watch it' }] } }),
+			{ width, height: 820 },
+		);
+		try {
+			const id = await page.evaluate((b) => window.__botActs(b, 'm1'), BIRD);
+			const bar = page.locator('[data-terminay-bot-thread-actions="1"]');
+			await bar.click();
+			const thread = page.locator('[data-terminay-bot-thread="m1"]');
+			const divider = thread.locator('.bots-thread__divider');
+			await divider.getByText('1 action', { exact: true }).waitFor();
+			const row = thread.locator('[data-terminay-bot-action]');
+			assert.equal(await row.count(), 1);
+			await page.evaluate(([b, id]) => window.__botActs(b, 'm1', id), [
+				BIRD,
+				id,
+			]);
+			await divider.getByText('2 actions', { exact: true }).waitFor();
+			await row
+				.locator('[data-terminay-bot-action-count]')
+				.getByText('×2')
+				.waitFor();
+			assert.equal(await row.count(), 1);
+			await page.evaluate((b) => window.__botPosts(b, 'Done', 'm1'), BIRD);
+			await thread.getByText('Done', { exact: true }).waitFor();
+			assert.equal(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+				true,
+			);
+			await shot(page, `thread-actions-panel-${width}`);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
 // @covers bot-message-log: Reply bar shows each replier
 test("a reply bar shows the avatar of each bot that replied, not the channel bot's", async () => {
 	// Bird's channel; Owl and Finch answer mentions in its threads (ADR-0177).
