@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { createStartedProject } from './support/project-start';
@@ -109,9 +111,11 @@ test('clean canonical development launch is ready without renderer self-healing'
 	expect(reloaded).toEqual(expanded);
 });
 
+// @covers settings-shortcuts-and-desktop-integration: Quitting waits for the terminal processes Desktop runs
 test('canonical Desktop quits cleanly with a hydrated workspace', async ({
 	electronApp,
 	mainWindow,
+	tempDir,
 }) => {
 	await canonicalIdentity(mainWindow);
 	const process = electronApp.process();
@@ -126,8 +130,42 @@ test('canonical Desktop quits cleanly with a hydrated workspace', async ({
 			response: 0,
 		});
 	});
+	// A shell that ends while Node is torn down aborts the application (#1436).
+	// That window is milliseconds wide, so look for its cause instead: the
+	// terminal's process, by the pid it had, still there at Node's own exit.
+	const shellsAtExit = path.join(tempDir, 'shells-at-exit.json');
+	const shells = await electronApp.evaluate((_electron, reportPath) => {
+		const fs = process.getBuiltinModule('node:fs');
+		const terminalProcesses = () =>
+			fs
+				.readdirSync(`/proc/${process.pid}/task`)
+				.flatMap((task) =>
+					fs
+						.readFileSync(`/proc/${process.pid}/task/${task}/children`, 'utf8')
+						.split(' ')
+						.filter(Boolean),
+				)
+				.filter((pid) => {
+					try {
+						// Only a terminal's process leads a session with a controlling tty.
+						const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+						const [, , , session, tty] = stat
+							.slice(stat.lastIndexOf(')') + 2)
+							.split(' ');
+						return session === pid && tty !== '0';
+					} catch {
+						return false;
+					}
+				});
+		process.on('exit', () =>
+			fs.writeFileSync(reportPath, JSON.stringify(terminalProcesses())),
+		);
+		return terminalProcesses();
+	}, shellsAtExit);
+	expect(shells).toHaveLength(1);
 	await electronApp.close();
 	expect(await exited).toEqual({ code: 0, signal: null });
+	expect(JSON.parse(await readFile(shellsAtExit, 'utf8'))).toEqual([]);
 });
 
 test('populated canonical workspace reloads without duplicate projects or sessions', async ({

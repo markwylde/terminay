@@ -138,6 +138,7 @@ import {
 	BoundedChunkQueue,
 	type ByteChunk,
 	createNodePtyFactory,
+	type NodePtyFactory,
 	DetachableTerminalConsumerRegistry,
 	type TerminalAuthorization,
 	type TerminalCreateOptions,
@@ -538,6 +539,9 @@ export class ServerTerminalAuthority {
 	private serviceReleaseUnsubscribe: Unsubscribe | undefined;
 	private shuttingDown = false;
 	private shutdownPromise: Promise<void> | undefined;
+	/** The factory of the terminals this process runs itself; absent when a
+	 * session holder or an injected service runs them. */
+	private readonly ownPtyFactory: NodePtyFactory | undefined;
 	/** Publishes asynchronous state changes from server-owned application features. */
 	private readonly eventJournal: OrderedEventJournal;
 	/** Undefined outside Docker/E2E runs so production performs no recording. */
@@ -1105,6 +1109,17 @@ export class ServerTerminalAuthority {
 						resolveForegroundProcess: resolveTerminalForegroundProcess,
 					});
 		this.sessionHolder = sessionHolder;
+		// Do not load the native module for an injected service. Apart from
+		// making the boundary testable, this prevents an unused native
+		// dependency from becoming part of host-only compositions.
+		const ownPtyFactory =
+			options.terminalService !== undefined || sessionHolder !== undefined
+				? undefined
+				: createNodePtyFactory(require('node-pty') as NodePtyModule, {
+						resolveCwd: resolveTerminalProcessCwd,
+						resolveForegroundProcess: resolveTerminalForegroundProcess,
+					});
+		this.ownPtyFactory = ownPtyFactory;
 		const bots =
 			options.dataRoot && options.vault && extensionManagement &&
 			['linux', 'darwin'].includes(process.platform)
@@ -1417,21 +1432,9 @@ export class ServerTerminalAuthority {
 			},
 			...(options.terminalService === undefined
 				? {
-						// Do not load the native module for an injected service. Apart
-						// from making the boundary testable, this prevents an unused
-						// native dependency from becoming part of host-only compositions.
-						...(sessionHolder === undefined
-							? {
-									ptyFactory: createNodePtyFactory(
-										require('node-pty') as NodePtyModule,
-										{
-											resolveCwd: resolveTerminalProcessCwd,
-											resolveForegroundProcess:
-												resolveTerminalForegroundProcess,
-										},
-									),
-								}
-							: { sessionHolder }),
+						...(ownPtyFactory === undefined
+							? { sessionHolder }
+							: { ptyFactory: ownPtyFactory }),
 						terminalOptions: {
 							maxReplayBytes: this.maxReplayBytes,
 							...(options.resolveDefaultShell === undefined
@@ -2325,7 +2328,14 @@ export class ServerTerminalAuthority {
 		this.shuttingDown = true;
 		this.consumers.clear();
 		this.shutdownPromise = (async () => {
-			await this.composition.shutdown();
+			try {
+				await this.composition.shutdown();
+			} finally {
+				// The composition signals its terminals but does not wait for their
+				// processes. One that ends while Electron tears Node down aborts
+				// the application, so none may be left, however the stop went.
+				await this.ownPtyFactory?.endAll();
+			}
 		})().finally(() => {
 			this.folders.dispose();
 			this.worktreeCapture.close();
