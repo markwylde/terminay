@@ -359,6 +359,7 @@ test('losing the desktop in any way lowers the keyboard', async ({ browser }) =>
 	await page.context().close();
 });
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a hidden or collapsed tab never asks the desktop for a size, and asks for its own when it returns', async ({
 	browser,
 }) => {

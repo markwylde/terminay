@@ -36,6 +36,7 @@ function following(width: number, height: number) {
 	return { follower, rfb, asked, become, observed: () => observed };
 }
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a tab that collapses stops asking, and asks for its new size when it returns', () => {
 	const { follower, rfb, asked, become } = following(1139, 900);
 	follower.attach(rfb, true);
@@ -55,6 +56,7 @@ test('a tab that collapses stops asking, and asks for its new size when it retur
 	assert.equal(rfb.resizeSession, true, 'the smallest size is still followed');
 });
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a tab that opens hidden asks once it has a size', () => {
 	const { follower, rfb, asked, become } = following(0, 0);
 	follower.attach(rfb, true);

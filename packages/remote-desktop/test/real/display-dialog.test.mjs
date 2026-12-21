@@ -118,6 +118,7 @@ function refusals(bytes) {
 	return count;
 }
 
+// @covers server-desktop: A size too small to show leaves the desktop's size
 test('a tab that collapses leaves the desktop its size and its output', { skip }, async (t) => {
 	const display = await startDisplay();
 	t.after(() => display.stop());
@@ -164,6 +165,8 @@ for (const [name, saved] of [
 	['a new desktop', undefined],
 	['a desktop whose Display settings were opened before', SAVED_BY_THE_WINDOW],
 ])
+	// @covers server-desktop: Display settings open only when asked for
+	// @covers bot-desktop: Display settings open only when asked for
 	test(`an output that goes and comes back opens no Display window on ${name}`, { skip }, async (t) => {
 		const { display, seen, windows, running } = await desktop(t, { saved });
 		// Straight to the display server, past the relay: whatever makes the
@@ -189,6 +192,8 @@ for (const [name, saved] of [
 		assert.ok(running(), 'the desktop was there to answer');
 	});
 
+// @covers server-desktop: Display settings open only when asked for
+// @covers bot-desktop: Display settings open only when asked for
 test('the Display window opens when a program asks for it', { skip }, async (t) => {
 	const { display, home, busFile, windows } = await desktop(t);
 	const child = spawn('xfce4-display-settings', [], {
