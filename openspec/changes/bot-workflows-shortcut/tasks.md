@@ -1,0 +1,9 @@
+## 1. Shortcut
+
+- [ ] 1.1 Add the Workflows row to the Shortcuts in `src/workspace/bots/BotContextRail.tsx`: `ListChecks` icon, unfinished count left out at zero, chevron, `onConfigure('workflows')`, `data-terminay-bot-rail-shortcut="workflows"`, shown only when `WorkflowsContext` has the bot's server. Verified by 1.2 and by `npm run lint`, `npm run check:ui` and `npx tsc --noEmit` exiting 0.
+- [ ] 1.2 In `scripts/bots-ui.test.mjs`, under `// @covers bot-workflows: A bot's Workflows page` and `// @covers terminay-bots: Bot settings tab`, assert that the row is last in Shortcuts, shows 2 with two unfinished workflows and another bot's not counted, opens the Workflows page listing the bot's three and not the other bot's, changes to 1 when one finishes, has no count and still opens the page when all are finished or there are none, and is absent when the server keeps none. Verified: a bounded `node --test --test-force-exit --test-timeout=120000 --test-name-pattern='Shortcuts' scripts/bots-ui.test.mjs` fails without 1.1 and passes with it.
+
+## 2. End to end and spec sync
+
+- [ ] 2.1 In `e2e/bots.spec.ts`, add a test named with "Workflows in Shortcuts" and the same tags in which a bot makes a workflow through its runtime tools, the user presses Workflows in Shortcuts while the bot's settings tab is open on another place, and that one tab comes forward listing it; a second bot's shortcut has no count and opens an empty page; at 390px, reach the page through Bot settings' places. Capture the Shortcuts and the page in light and dark, wide and narrow. Verified: `npm run test:e2e -- e2e/bots.spec.ts --grep "Workflows in Shortcuts"` passes and the pictures are looked at.
+- [ ] 2.2 Sync the deltas into `openspec/specs/` and take `Bot settings tab` off `openspec/coverage-gaps.json`. Verified: `openspec validate --all` and `node scripts/spec-coverage.mjs` exit 0.
