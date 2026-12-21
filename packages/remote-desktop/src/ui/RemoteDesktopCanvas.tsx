@@ -15,6 +15,7 @@ import {
 	attachDesktopClipboardSharing,
 	type DesktopClipboardSharing,
 } from './desktopClipboardSharing.js';
+import { followElementSize, type SizeFollower } from './followSize.js';
 import {
 	attachSoftKeyboard,
 	type SoftKeyboard,
@@ -165,6 +166,11 @@ export function RemoteDesktopCanvas({
 					void stream.close();
 					return;
 				}
+				layer.follower = followElementSize(el, (measure) => {
+					const observer = new ResizeObserver(measure);
+					observer.observe(el);
+					return () => observer.disconnect();
+				});
 				const channel = new RfbStreamChannel(stream);
 				const rfb = new RFB(el, channel, { shared: true });
 				layer.rfb = rfb;
@@ -177,7 +183,7 @@ export function RemoteDesktopCanvas({
 				});
 				rfb.viewOnly = settings.viewOnly;
 				rfb.scaleViewport = settings.scaleViewport;
-				rfb.resizeSession = settings.resizeSession;
+				layer.follower.attach(rfb, settings.resizeSession);
 				layer.controls = !settings.viewOnly;
 				rfb.focusOnClick = !thumbnail;
 				rfb.background = '#0d0f12';
@@ -285,8 +291,7 @@ export function RemoteDesktopCanvas({
 	// stream is open: a canvas parked out of sight must not resize it.
 	useEffect(() => {
 		for (const l of layers.current)
-			if (l.rfb !== undefined && l.controls === true)
-				l.rfb.resizeSession = resize;
+			if (l.controls === true) l.follower?.want(resize);
 	}, [resize]);
 
 	useEffect(
@@ -313,6 +318,7 @@ type DesktopLayer = {
 	/** The stream was granted control. */
 	controls?: boolean;
 	channel?: RfbStreamChannel;
+	follower?: SizeFollower;
 	detachClipboard?: () => void;
 	detachSharing?: () => void;
 	keyboard?: SoftKeyboard;
@@ -337,6 +343,7 @@ function retire(list: DesktopLayer[], layer: DesktopLayer): void {
 	layer.detachClipboard?.();
 	layer.detachSharing?.();
 	layer.keyboard?.detach();
+	layer.follower?.stop();
 	try {
 		layer.rfb?.disconnect();
 	} catch {

@@ -35,14 +35,19 @@ export interface RfbClientLimits {
 export interface DesktopResizeLimits {
 	readonly maxWidth: number;
 	readonly maxHeight: number;
+	/** Fewest pixels each way. Asked for less, the display server drops its
+	 * only output, and the desktop sees a monitor unplugged. */
+	readonly minSide: number;
 	/** Most resizes passed on per second; the latest request wins. */
 	readonly perSecond: number;
 }
 
-/** Up to 3840x2160, at most ten a second. */
+/** From 32x32, the least TigerVNC can show, up to 3840x2160, at most ten a
+ * second. */
 export const DESKTOP_RESIZE_LIMITS: DesktopResizeLimits = Object.freeze({
 	maxWidth: 3840,
 	maxHeight: 2160,
+	minSide: 32,
 	perSecond: 10,
 });
 
@@ -73,14 +78,18 @@ export class RfbClientFilter {
 		 * Without it a resize is an unknown message and closes the stream. */
 		private readonly resize?: RfbResizeAdmission,
 	) {}
-	/** One screen, no larger than the limits and never empty, at most `perSecond` a second with
-	 * the latest request applied. Returns the message to send now, if any. */
+	/** One screen, no larger than the limits, at most `perSecond` a second with
+	 * the latest request applied. A size too small to show is refused. Returns
+	 * the message to send now, if any. */
 	private admitResize(message: Buffer): Buffer | undefined {
 		const resize = this.resize as RfbResizeAdmission;
 		const { limits } = resize;
-		// A screen has at least one pixel each way; there is no other floor.
-		const width = Math.min(limits.maxWidth, Math.max(1, u16(message, 2)));
-		const height = Math.min(limits.maxHeight, Math.max(1, u16(message, 4)));
+		const width = Math.min(limits.maxWidth, u16(message, 2));
+		const height = Math.min(limits.maxHeight, u16(message, 4));
+		// A hidden tab has no size. The viewer waits for an answer before it asks
+		// again, so the request is not dropped: it is sent naming an empty screen,
+		// which the display server refuses, changing nothing.
+		const refused = width < limits.minSide || height < limits.minSide;
 		const out = Buffer.alloc(24);
 		out[0] = SET_DESKTOP_SIZE;
 		const target = view(out);
@@ -89,9 +98,11 @@ export class RfbClientFilter {
 		out[6] = 1;
 		// The one screen keeps its id and flags and covers the whole desktop.
 		target.setUint32(8, view(message).getUint32(8));
-		target.setUint16(16, width);
-		target.setUint16(18, height);
+		target.setUint16(16, refused ? 0 : width);
+		target.setUint16(18, refused ? 0 : height);
 		target.setUint32(20, view(message).getUint32(20));
+		// Nothing changes, so it neither waits nor displaces a size that does.
+		if (refused) return out;
 		const interval = 1000 / limits.perSecond;
 		const wait = this.resizeSentAt + interval - resize.now();
 		if (wait <= 0 && this.resizeHeld === undefined) {
