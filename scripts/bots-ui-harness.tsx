@@ -38,6 +38,8 @@ import {
 	WorkflowsContext,
 } from '../src/workspace/workflows/useServerWorkflows';
 import type { SessionWorkflow } from '@terminay/client-core';
+import { PullRequestFactsContext } from '../src/workspace/workflows/WorkflowEmbed';
+import type { WorkspaceInventoryWorktreeFacts } from '../src/workspace/workspaceInventory';
 
 type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
@@ -52,6 +54,8 @@ type Scenario = {
 	bookmarks?: Record<string, unknown>[];
 	/** The fake server keeps workflows, starting with these. */
 	workflows?: SessionWorkflow[];
+	/** Pull requests its folders have, by URL. */
+	pullRequests?: Record<string, WorkspaceInventoryWorktreeFacts>;
 	/** Workflows it keeps but no longer lists, as old ones are. */
 	unlistedWorkflows?: SessionWorkflow[];
 	platform?: 'mac' | 'linux';
@@ -1135,6 +1139,7 @@ function makeServer(
 	};
 }
 
+const pullRequests = new Map(Object.entries(scenario.pullRequests ?? {}));
 let workflowsNow: SessionWorkflow[] = [...(scenario.workflows ?? [])];
 const isUnfinished = (view: SessionWorkflow) =>
 	view.state === 'attached' && view.unfinished;
@@ -1233,6 +1238,7 @@ function Harness() {
 		[workflows],
 	);
 	return (
+		<PullRequestFactsContext.Provider value={pullRequests}>
 		<WorkflowsContext.Provider value={serverWorkflows}>
 		<div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
 			{scenario.view === 'dashboard' ? (
@@ -1265,6 +1271,7 @@ function Harness() {
 			)}
 		</div>
 		</WorkflowsContext.Provider>
+		</PullRequestFactsContext.Provider>
 	);
 }
 

@@ -51,6 +51,7 @@ const css = [
 	),
 	await readFile('src/workspace/bots/botPanels.css', 'utf8'),
 	await readFile('src/workspace/workflows/WorkflowPanel.css', 'utf8'),
+	await readFile('src/workspace/workflows/WorkflowPullRequest.css', 'utf8'),
 	await readFile('src/workspace/workflows/WorkflowEmbed.css', 'utf8'),
 ].join('\n');
 const browser = await chromium.launch({ headless: true });
@@ -9434,6 +9435,124 @@ test('a message shows workflows in place, follows them, opens their steps, and s
 			);
 			await first.getByText('This workflow is not available.').waitFor();
 			assert.match(await first.innerText(), /Issue 2:[\s\S]*1\/4[\s\S]*After both\./);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+/** How many pixels of `locator` are not its top left one: 0 when nothing is drawn in it. */
+async function ink(page, locator) {
+	const png = (await locator.screenshot({ animations: 'disabled' })).toString('base64');
+	return page.evaluate(async (data) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${data}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = image.width;
+		canvas.height = image.height;
+		const context = canvas.getContext('2d');
+		context.drawImage(image, 0, 0);
+		const { data: all } = context.getImageData(0, 0, image.width, image.height);
+		let drawn = 0;
+		for (let at = 0; at < all.length; at += 4)
+			if ([0, 1, 2].some((part) => Math.abs(all[at + part] - all[part]) > 24)) drawn += 1;
+		return drawn;
+	}, png);
+}
+
+/** Points at each part of `card`: it all stays drawn, unmoved, under one steady tint. Answers the tint. */
+async function pointAt(page, card, parts, name) {
+	const face = card.locator('.workflow-embed__face');
+	const fill = () => face.evaluate((node) => getComputedStyle(node).backgroundColor);
+	await page.mouse.move(2, 2);
+	await page.waitForTimeout(200);
+	const rest = { ink: [], box: await card.boundingBox(), fill: await fill() };
+	for (const part of parts) rest.ink.push(await ink(page, card.locator(part).first()));
+	assert.ok(rest.ink.every((count) => count > 0), `${name}: ${rest.ink}`);
+	await shot(page, `workflow-rest-${name}`);
+	let tint;
+	// Over the title, then over the dots, where the pointer is not on the button's own box.
+	for (const part of ['.workflow-embed__title', '.workflow-embed__map']) {
+		const box = await card.locator(part).boundingBox();
+		const at = [box.x + box.width / 2, box.y + box.height / 2];
+		await page.mouse.move(...at);
+		await page.waitForTimeout(200);
+		if (part === '.workflow-embed__title') await shot(page, `workflow-hover-${name}`);
+		for (const [index, each] of parts.entries()) {
+			const count = await ink(page, card.locator(each).first());
+			assert.ok(count >= rest.ink[index] * 0.7, `${name}: ${each} is still drawn with the pointer over ${part}: ${count} of ${rest.ink[index]} pixels`);
+		}
+		for (const step of [1, 2, 3]) {
+			await page.mouse.move(at[0] + step, at[1]);
+			await page.waitForTimeout(50);
+			tint = await fill();
+			assert.notEqual(tint, rest.fill, `${name}: the tint stays on over ${part}, move ${step}`);
+		}
+		assert.deepEqual(await card.boundingBox(), rest.box, `${name}: it does not move`);
+	}
+	const hollow = card.locator('.workflow-strip-dot').last();
+	assert.equal(await hollow.evaluate((node) => getComputedStyle(node).fill), tint, `${name}: a step not started stays hollow`);
+	return tint;
+}
+
+// @covers bot-workflows: Pointing at a shown workflow keeps it readable
+test('pointing at a shown workflow keeps everything it shows, and it can be pressed anywhere', async () => {
+	const pullRequest = 'https://git.test/team/app/pulls/1377';
+	for (const theme of ['dark', 'light']) {
+		const page = await open(
+			TAB({
+				workflows: WORKING,
+				pullRequests: {
+					[pullRequest]: {
+						pullRequest: { number: 1377, title: 'Status wording', url: pullRequest, state: 'open' },
+						checks: { failed: 2, passed: 1, pending: 0, skipped: 0, total: 3 },
+					},
+				},
+				messages: { [BIRD]: [{ text: 'Working on two.\n<workflow id="wf-1">\n<workflow id="wf-2">', createdAt: NOW - 60_000 }] },
+			}),
+		);
+		try {
+			await page.evaluate((name) => {
+				window.__pressed = [];
+				window.open = (url) => void window.__pressed.push(url);
+				for (const node of [document.documentElement, ...document.querySelectorAll('.tds-dark, [data-tds-theme]')]) {
+					node.classList.remove('tds-dark');
+					node.dataset.tdsTheme = name;
+				}
+			}, theme);
+			const parts = ['.workflow-embed__title', '.workflow-embed__toggle > svg', '.workflow-embed__map', '.workflow-strip-now'];
+			const card = page.locator('[data-workflow-embed="wf-1"]');
+			await card.waitFor();
+			const tint = await pointAt(page, card, [...parts, '.workflow-pr__link', '.workflow-pr__checks'], `message-${theme}`);
+			const message = await page.locator('.bots-msg', { has: card }).evaluate((node) => getComputedStyle(node).backgroundColor);
+			assert.notEqual(tint, message, `${theme}: the card stands out from the message pointed at`);
+
+			// A press anywhere on it opens the steps, and another hides them.
+			const expanded = () => card.locator('.workflow-embed__toggle').getAttribute('aria-expanded');
+			for (const part of ['.workflow-embed__map', '.workflow-pr__checks']) {
+				for (const now of ['true', 'false']) {
+					// The chat scrolls to keep its end in view as the steps open.
+					await page.waitForTimeout(200);
+					await card.locator(part).evaluate((node) => node.scrollIntoView({ block: 'center' }));
+					const box = await card.locator(part).boundingBox();
+					await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+					assert.equal(await expanded(), now, `${theme}: a press on ${part}`);
+				}
+			}
+			// The pull request is its own control.
+			await card.locator('.workflow-pr__link').click();
+			assert.deepEqual(await page.evaluate(() => window.__pressed), [pullRequest]);
+			assert.equal(await expanded(), 'false');
+
+			await botMenu(page, 'settings');
+			await page.locator('[data-terminay-bot-config-tab="workflows"]').click();
+			const row = page.locator('[data-terminay-bot-workflow="wf-2"]');
+			await row.waitFor();
+			await pointAt(page, row.locator('[data-workflow-embed]'), [...parts, '.tds-status', '.workflow-embed__head > :last-child'], `page-${theme}`);
+			await page.getByRole('button', { name: 'More for #1331 Login lockout' }).click();
+			await page.locator('[data-terminay-bot-workflow-delete="wf-2"]').waitFor();
+			assert.equal(await row.locator('.workflow-embed__toggle').getAttribute('aria-expanded'), 'false');
 		} finally {
 			await page.close();
 		}

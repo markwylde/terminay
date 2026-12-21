@@ -3258,6 +3258,7 @@
 
 .bots-workflows .workflow-embed {
 	--workflow-ground: transparent;
+	--workflow-embed-tint: var(--tds-hover);
 	margin: 0;
 	border: 0;
 	border-radius: 0;
