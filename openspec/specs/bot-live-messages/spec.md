@@ -204,7 +204,7 @@ The content security policy of message MDX SHALL be fixed by the workspace and a
 
 ### Requirement: Message MDX fits its message
 
-Message MDX SHALL be given the whole width of its message, and SHALL be as tall as its content up to 1200 pixels, beyond which it scrolls inside itself. It SHALL never scroll Chat sideways, and Chat that is at its latest message SHALL stay there as the content takes its height.
+Message MDX SHALL be given the whole width of its message, and SHALL be as tall as its content up to 1200 pixels, beyond which it scrolls inside itself. It SHALL never scroll Chat sideways, and Chat that is at its latest message SHALL stay there as the content takes its height. MDX that is replaced SHALL keep the height it had until the new content takes its own.
 
 #### Scenario: Phone
 - **WHEN** Chat is 390px wide and shows MDX with a table wider than the message
@@ -217,6 +217,10 @@ Message MDX SHALL be given the whole width of its message, and SHALL be as tall 
 #### Scenario: At the latest message
 - **WHEN** Chat, or a thread, is at its latest message and that message's MDX takes its height
 - **THEN** the end of that message stays in view
+
+#### Scenario: Replaced while reading above
+- **WHEN** the reader has scrolled up and a bot replaces the latest message's MDX
+- **THEN** the message does not close up in between, and Chat stays where the reader is
 
 #### Scenario: Very tall content
 - **WHEN** MDX renders 3000 pixels of content

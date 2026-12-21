@@ -9633,10 +9633,19 @@ test('dragging up on a message’s MDX on a phone leaves the latest message', as
 		await touch('touchStart', top);
 		for (let y = 0; y <= 500; y += 20) await touch('touchMove', top + y);
 		await touch('touchEnd');
+		// The new content takes the old one's place without the message closing up.
+		await scroller.evaluate((el) => {
+			const frames = [...el.querySelectorAll('.bots-mdx')];
+			window.shortest = Number.POSITIVE_INFINITY;
+			new ResizeObserver(() => {
+				window.shortest = Math.min(window.shortest, frames.at(-1).getBoundingClientRect().height);
+			}).observe(frames.at(-1));
+		});
 		// Content that grows now would be followed, had Chat not seen the reader leave.
 		await edit(page, 'm12', '<div style={{ height: 1150 }}>Longer</div>');
 		await until(async () => (await heightOf(view('m12').frame)) >= 1150, 'grown');
 		await page.waitForTimeout(300);
+		assert.ok((await page.evaluate(() => window.shortest)) >= 1000, 'an edit does not close the message up');
 		assert.ok(
 			(await scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)) > 300,
 			'Chat stays where the reader went',

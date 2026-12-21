@@ -21,7 +21,11 @@ const REMEMBERED = 500;
 const RETRY_MS = 1_000;
 const RETRY_MOST_MS = 30_000;
 
-/** What is known of content that is not running: how tall it was, and whether it left. */
+/**
+ * What is known of content that is not running: how tall a message's content
+ * last was, by message, and whether it left, by message and revision. An edit
+ * starts at the height it replaces, so Chat does not move under the reader.
+ */
 const remembered = new Map<string, { height?: number; gone?: boolean }>();
 function remember(key: string, fact: { height?: number; gone?: boolean }): void {
 	const known = { ...remembered.get(key), ...fact };
@@ -98,11 +102,12 @@ export function MessageMdx({
 	}, [wanted, load, messageId, mdxRevision, failures]);
 
 	const key = `${messageId}:${page?.revision ?? mdxRevision}`;
-	const known = remembered.get(key);
+	const gone = remembered.get(key)?.gone;
+	const height = remembered.get(messageId)?.height;
 	const note =
 		available === false
 			? 'This content needs a sandboxed frame, which this host cannot run.'
-			: known?.gone
+			: gone
 				? 'This content closed itself because it tried to leave.'
 				: failures > 0 && page === undefined
 					? 'This content could not be loaded. Trying again…'
@@ -124,8 +129,8 @@ export function MessageMdx({
 				<MdxFrame
 					key={key}
 					html={page.html}
-					height={known?.height}
-					onHeight={(height) => remember(key, { height })}
+					height={height}
+					onHeight={(next) => remember(messageId, { height: next })}
 					onGone={() => {
 						remember(key, { gone: true });
 						setGone(key);
@@ -133,7 +138,7 @@ export function MessageMdx({
 					}}
 				/>
 			) : (
-				<div style={{ height: `${known?.height ?? FIRST_HEIGHT}px` }} />
+				<div style={{ height: `${height ?? FIRST_HEIGHT}px` }} />
 			)}
 		</div>
 	);
