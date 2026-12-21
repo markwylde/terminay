@@ -13,6 +13,8 @@ export type StandInDesktop = Readonly<{
 	clicks: Array<readonly [number, number]>;
 	/** Text put on the desktop's clipboard. */
 	pastes: string[];
+	/** Sizes the viewer asked the desktop to take, in order. */
+	sizes: Array<readonly [number, number]>;
 	/** What the desktop's text box holds. */
 	text: () => string;
 	open: () => DesktopStream;
@@ -29,7 +31,13 @@ export type DesktopStream = {
 const BACKSPACE = 0xff08;
 const RETURN = 0xff0d;
 
-export function standInDesktop(width: number, height: number): StandInDesktop {
+/** With `resizes`, the desktop takes any size its viewer asks for. */
+export function standInDesktop(
+	width: number,
+	height: number,
+	resizes = false,
+): StandInDesktop {
+	const sizes: Array<readonly [number, number]> = [];
 	const keys: number[] = [];
 	const clicks: Array<readonly [number, number]> = [];
 	const pastes: string[] = [];
@@ -74,6 +82,7 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 		};
 		let dirty = true;
 		let asked = false;
+		let told = false;
 		let button = false;
 		const update = () => {
 			if (!dirty || !asked) return;
@@ -85,6 +94,19 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 			head.setUint16(10, height);
 			send(new Uint8Array(head.buffer));
 			send(draw());
+		};
+		/** Says the desktop's size: unasked (0), or answering this viewer (1). */
+		const sendSize = (reason: 0 | 1) => {
+			const message = new DataView(new ArrayBuffer(36));
+			message.setUint16(2, 1);
+			message.setUint16(4, reason);
+			message.setUint16(8, width);
+			message.setUint16(10, height);
+			message.setInt32(12, -308);
+			message.setUint8(16, 1);
+			message.setUint16(28, width);
+			message.setUint16(30, height);
+			send(new Uint8Array(message.buffer));
 		};
 		const press = (keysym: number) => {
 			keys.push(keysym);
@@ -122,10 +144,24 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 										? size < 8
 											? 0
 											: 8 + Math.abs(view.getInt32(4))
-										: -1;
+										: type === 251 && resizes
+											? 24
+											: -1;
 			if (length === -1) throw new Error(`Unexpected client message ${type}`);
 			if (length === 0 || size < length) return 0;
-			if (type === 3) {
+			if (type === 251) {
+				width = view.getUint16(2);
+				height = view.getUint16(4);
+				sizes.push([width, height]);
+				picture.width = width;
+				picture.height = height;
+				dirty = true;
+				sendSize(1);
+			} else if (type === 3) {
+				if (resizes && !told) {
+					told = true;
+					sendSize(0);
+				}
 				asked = true;
 				update();
 			} else if (type === 4) {
@@ -206,5 +242,5 @@ export function standInDesktop(width: number, height: number): StandInDesktop {
 			close: async () => finish(),
 		};
 	};
-	return { keys, held: () => [...down], clicks, pastes, text: () => text, open, drop: () => end?.() };
+	return { keys, held: () => [...down], clicks, pastes, sizes, text: () => text, open, drop: () => end?.() };
 }
