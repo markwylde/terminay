@@ -10224,12 +10224,17 @@ test('Workflows is last in Shortcuts, counts unfinished ones live, and opens the
 		const change = (next) => page.evaluate((views) => window.__harness.setWorkflows(views), next);
 		await change([WORKING[0], WORKING[1], finished, theirs]);
 		await shows(/1/);
-		await change([WORKING[0], finished, theirs]);
+		await change([
+			WORKING[0],
+			workflowView('wf-1', '#1329 Connection status wording', ['done']),
+			finished,
+			theirs,
+		]);
 		await page.locator('[data-terminay-bot-rail-workflows]').waitFor({ state: 'detached' });
 		assert.equal(await text(), 'Workflows');
 		await row.locator('.tds-row-press').click();
 		await page.locator('[data-terminay-bot-workflow="wf-done"]').waitFor();
-		assert.deepEqual(await ids(), ['wf-2', 'wf-done']);
+		assert.deepEqual(await ids(), ['wf-2', 'wf-1', 'wf-done']);
 	} finally {
 		await page.close();
 	}

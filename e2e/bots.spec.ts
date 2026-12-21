@@ -3819,15 +3819,21 @@ test.describe('Home: Bots', () => {
 			}
 		};
 
-		// A bot with none is still offered its page, with no count.
+		const tab = await chat(await createBot(mainWindow, 'Worker'));
+		await send(tab, 'show-workflow please');
+		await expect(shortcut()).toHaveText(/^Workflows\s*1$/, { timeout: 60_000 });
+
+		// Another bot is offered its own page, with no count and none of Worker's.
 		await chat(await createBot(mainWindow, 'Idle'));
 		await expect(shortcut()).toHaveText('Workflows');
 		await shortcut().locator('.tds-row-press').click();
 		await expect(front().getByText(/No workflows yet\./)).toBeVisible();
+		await expect(card()).toHaveCount(0);
 
-		const tab = await chat(await createBot(mainWindow, 'Worker'));
-		await send(tab, 'show-workflow please');
-		await expect(shortcut()).toHaveText(/^Workflows\s*1$/, { timeout: 60_000 });
+		await mainWindow
+			.locator('[data-terminay-home-sidebar-bot]', { hasText: 'Worker' })
+			.click();
+		await expect(front().locator('[data-terminay-bot-name]')).toHaveText('Worker');
 		await settings(tab);
 		await front().locator('[data-terminay-bot-config-tab="triggers"]').click();
 		const settingsTab = await frontHomeTabId(mainWindow);
@@ -3849,7 +3855,6 @@ test.describe('Home: Bots', () => {
 			await chat(front());
 			await expect(shortcut()).toBeHidden();
 			await botMenu(front(), 'settings');
-			await front().locator('.tds-back', { hasText: 'Worker' }).click();
 			await expect(entry()).toBeVisible();
 			await shots('places-narrow');
 			await entry().click();
