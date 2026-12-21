@@ -11,6 +11,39 @@ if (process.env.FAKE_IGNORE_EOF === '1') {
 	port1.on('message', () => {});
 }
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+/** What `post-mdx` shows under its reply: styles, state, a link and a try at the network. */
+const MESSAGE_MDX = `import { useEffect, useState } from 'react'
+
+export const Counter = () => {
+  const [n, setN] = useState(0)
+  return <button id="count" onClick={() => setN(n + 1)}>Pressed {n}</button>
+}
+export const Reach = () => {
+  const [said, say] = useState('trying')
+  useEffect(() => { fetch('https://example.com/').then(() => say('online'), () => say('offline')) }, [])
+  return <p className="t-meta" id="reach">Network: {said}</p>
+}
+
+<style>
+  @keyframes drift { to { background-position: 200% 0 } }
+  h1 { font-size: 44px; background: linear-gradient(90deg, #ff4d8d, #7c5cff, #21c7ff, #ff4d8d) 0 0 / 200%; background-clip: text; color: transparent; animation: drift 6s linear infinite }
+  .card { border-radius: 16px; padding: 20px; color: white; background: linear-gradient(135deg, #2b1055, #7597de) }
+</style>
+
+# Hello, world
+
+<div className="card">
+
+This card has **its own** CSS, and a [link](https://example.com/pulls/1353).
+
+</div>
+
+- Plain Markdown
+- in the appearance's colours
+
+<Counter />
+
+<Reach />`;
 /** `threadId`: answer in the thread the briefing names, as a real agent is told to.
  * `attachment`: a file name to attach from the fixture's attachment directory. */
 async function postReply(
@@ -22,6 +55,7 @@ async function postReply(
 	botId = undefined,
 	banner = false,
 	workflow = false,
+	mdx = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -53,6 +87,7 @@ async function postReply(
 							arguments: {
 								text: botId ? 'Answer from the mentioned bot' : 'secret',
 								key: 'fixture-reply',
+								...(mdx ? { mdx: MESSAGE_MDX } : {}),
 								...(threadId ? { threadId } : {}),
 								...(botId ? { botId } : {}),
 								...(attachment
@@ -587,6 +622,7 @@ lines.on('line', async (line) => {
 			context?.mention?.host?.id,
 			prompt.includes('set-banner'),
 			prompt.includes('show-workflow'),
+			prompt.includes('post-mdx'),
 		);
 		result();
 	}

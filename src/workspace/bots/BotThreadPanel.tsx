@@ -332,6 +332,16 @@ export function BotThreadPanel({
 		if (outgoingRows.current) observer.observe(outgoingRows.current);
 		return () => observer.disconnect();
 	}, []);
+	// Images and MDX take their height after their message is drawn.
+	useEffect(() => {
+		const viewport = scroller.current;
+		if (!viewport || typeof ResizeObserver === 'undefined') return;
+		const observer = new ResizeObserver(() => {
+			if (pinned.current) viewport.scrollTop = viewport.scrollHeight;
+		});
+		for (const child of viewport.children) observer.observe(child);
+		return () => observer.disconnect();
+	}, [items, rootItems]);
 	// Older replies arrive as the reader scrolls up; see useOlderHistory.
 	const fetchOlder = useCallback(
 		async (next: string) => {

@@ -118,3 +118,19 @@ test('a Remembered entry targets the memory index, and a malformed memory target
 	assert.equal(botActionTarget({ kind: 'memory' }).kind, 'memory');
 	assert.equal(botActionTarget('memory'), undefined);
 });
+
+test('a message’s compiled MDX is asked for by its message, and checked', async () => {
+	const asked = [];
+	const reading = (value) =>
+		new BotMessagesClient({
+			query: async (...args) => {
+				asked.push(args.slice(0, 2));
+				return value;
+			},
+			command: async () => null,
+		}).mdx(base.botId, base.id);
+	assert.deepEqual(await reading({ mdxRevision: 3, code: 'x', more: 1 }), { mdxRevision: 3, code: 'x' });
+	assert.deepEqual(asked, [['bots.messages.mdx', { botId: base.botId, messageId: base.id }]]);
+	for (const bad of [{ mdxRevision: '3', code: 'x' }, { mdxRevision: 3 }])
+		await assert.rejects(reading(bad), TypeError);
+});

@@ -48,7 +48,7 @@ import {
 } from 'react';
 import { BotAvatar } from './BotAvatar';
 import { MessageWorkflow } from '../workflows/WorkflowEmbed';
-import { MessageWidget } from './MessageWidget';
+import { MessageMdx } from './MessageMdx';
 import {
 	attachmentPreviewKind,
 	attachmentView,
@@ -984,6 +984,11 @@ export const BotTranscript = memo(function BotTranscript({
 				signal,
 			);
 	}, [transport, bot.id]);
+	const mdxLoader = useMemo(() => {
+		if (!transport) return undefined;
+		const messages = new BotMessagesClient(transport as never);
+		return (messageId: string) => messages.mdx(bot.id, messageId);
+	}, [transport, bot.id]);
 	// An inline image knows only its id and name; its size comes with the read.
 	// An inline image is named and sized by the attachment it shows, never by
 	// the Markdown that drew it. One a message's own list does not carry keeps
@@ -1307,14 +1312,11 @@ export const BotTranscript = memo(function BotTranscript({
 											onOpenAttachment={openInlineImage}
 										/>
 									) : null}
-									{part.widget ? (
-										<MessageWidget
-											widget={part.widget}
-											{...messageMenuHandlers(
-												part.key,
-												(element) => element,
-												onMessageMenu,
-											)}
+									{part.mdxRevision !== undefined && mdxLoader ? (
+										<MessageMdx
+											messageId={part.key}
+											mdxRevision={part.mdxRevision}
+											load={mdxLoader}
 										/>
 									) : null}
 									{part.attachments?.length ? (

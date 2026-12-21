@@ -359,3 +359,20 @@ test('the banner kit paints the page in the card colour and pads it to the strip
 	assert.match(BOT_BANNER_KIT_CSS, /:where\(body\)\{[^}]*padding:\S+ var\(--tds-g\)/u);
 	assert.match(BOT_BANNER_KIT_CSS, /--tds-row:#1f2227/u);
 });
+
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+// @covers bot-live-messages: Message MDX has no network
+test('a message’s MDX has the banner’s policy and kit, only links, and scrolls past its cap', () => {
+	const source = { kind: 'message' } as const;
+	assert.equal(viewContentSecurityPolicy(source), viewContentSecurityPolicy({ kind: 'banner' }));
+	assert.equal(viewAllowAttribute(source, { camera: {} }), '');
+	const { html } = buildViewDocument({ html: '<!doctype html><div id="terminay-mdx"></div>', source });
+	assert.ok(html.startsWith('<!doctype html><meta http-equiv="Content-Security-Policy"'));
+	assert.equal(html.includes('terminayMirror'), false);
+	assert.ok(html.includes(BOT_BANNER_KIT_CSS));
+	assert.match(html, /openLink: \(url\)/u);
+	assert.equal(html.includes("'ui/message'"), false);
+	assert.equal(html.includes('act: (id, values)'), false);
+	assert.equal(html.includes('html{overflow:hidden!important}'), false);
+	assert.ok(html.includes("toggle('terminay-tall', height > 1200)"));
+});

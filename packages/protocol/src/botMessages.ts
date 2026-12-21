@@ -399,10 +399,10 @@ export interface BotMessage {
 	};
 	readonly text: string;
 	/**
-	 * A small piece of HTML a bot shows under the text (bot-live-messages).
-	 * Untrusted: a client draws known parts of it and never gives it to a page.
+	 * Present when the bot shows MDX under the text (bot-live-messages): the
+	 * revision that last changed it. `mdx` reads it, compiled.
 	 */
-	readonly widget?: string;
+	readonly mdxRevision?: number;
 	readonly attachments: readonly BotMessageAttachment[];
 	/** Present on a recorded Terminay action, never on a post (ADR-0134). */
 	readonly activity?: BotMessageActivity;
@@ -424,8 +424,20 @@ export interface BotMessage {
 	/** Derived for a root with replies; never stored. */
 	readonly thread?: BotThreadSummary;
 }
-/** A message widget's limit, in bytes of its JSON encoding. */
-export const BOT_MESSAGE_WIDGET_BYTES = 4096;
+/** The source of a message's MDX, in bytes of UTF-8. */
+export const BOT_MESSAGE_MDX_BYTES = 32 * 1024;
+/** What compiled MDX calls the React its frame provides. */
+export const BOT_MESSAGE_MDX_REACT = 'terminayReact';
+/** The tallest a message's MDX is drawn; beyond it, it scrolls inside itself. */
+export const BOT_MESSAGE_MDX_HEIGHT = 1200;
+/**
+ * A message's MDX, compiled: the body of an async function (ADR-0229).
+ * Untrusted code. A client runs it only in the app-view sandbox.
+ */
+export interface BotMessageMdx {
+	readonly mdxRevision: number;
+	readonly code: string;
+}
 /** At most this many bots are handed one user message. */
 export const BOT_MENTION_LIMIT = 5;
 /** A root's replies, as derived when the root is read. */
@@ -444,10 +456,8 @@ export interface BotThreadSummary {
 	readonly replyBots: readonly string[];
 }
 export interface BotMessageSummary
-	extends Omit<BotMessage, 'text' | 'widget' | 'attachments'> {
+	extends Omit<BotMessage, 'text' | 'attachments'> {
 	readonly excerpt: string;
-	/** Set when the message has a widget; `get` returns it. */
-	readonly hasWidget?: true;
 	readonly textBytes: number;
 	readonly attachmentCount: number;
 }
@@ -504,6 +514,8 @@ export interface BotRuntimeEventPage {
 export const BOT_MESSAGE_OPERATIONS = Object.freeze({
 	list: 'bots.messages.list',
 	get: 'bots.messages.get',
+	/** A message's MDX, compiled. */
+	mdx: 'bots.messages.mdx',
 	post: 'bots.messages.post',
 	edit: 'bots.messages.edit',
 	remove: 'bots.messages.remove',

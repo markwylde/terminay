@@ -134,7 +134,7 @@ export function isWorkflowTool(name: string): boolean {
 
 /** What every briefing says about workflows (bot-workflows). */
 export const BOT_WORKFLOW_NOTE =
-	'For work with several steps, or steps that wait on each other, use a workflow of your own: workflows_create, then workflows_step as each step starts and ends, and workflows_update when the plan or its pull request changes. One workflow for each piece of work. Show it in the message about that work by putting <workflow id="ID"> on a line of its own in the text: Terminay draws its progress there and keeps it current, so never write progress as text or edit the message for it. A message can hold several, with words between, and can show any workflow you know the id of, such as a terminal\'s. A later run finds unfinished ones with workflows_list.';
+	'For work with several steps, or steps that wait on each other, use a workflow of your own: workflows_create, then workflows_step as each step starts and ends, and workflows_update when the plan or its pull request changes. One workflow for each piece of work. Show it in the message about that work by putting <workflow id="ID"> on a line of its own in the text: Terminay draws its progress there and keeps it current, so never write progress as text, draw it in mdx, or edit the message for it. The tag works only in the text; keep mdx for what is not a set of steps. A message can hold several, with words between, and can show any workflow you know the id of, such as a terminal\'s. A later run finds unfinished ones with workflows_list.';
 
 /** Room in the 8 KiB answer for its own fields. */
 const ANSWER_BYTES = 6 * 1024;

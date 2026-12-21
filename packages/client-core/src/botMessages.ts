@@ -6,6 +6,7 @@ import {
 	type BotBannerState,
 	type BotMessage,
 	type BotMessageDetail,
+	type BotMessageMdx,
 	type BotMessagePage,
 	type BotMessageSearchPage,
 	type BotMessageSearchResult,
@@ -308,6 +309,13 @@ export class BotMessagesClient {
 		if (!knownMime(r.mime) || body.length > botAttachmentLimit(String(r.mime)))
 			throw new TypeError('Invalid attachment');
 		return { mime: String(r.mime), bytes: body };
+	}
+	/** A message's MDX, compiled: untrusted code, for a sandboxed frame only. */
+	async mdx(botId: string, messageId: string): Promise<BotMessageMdx> {
+		const r = record(await this.transport.query(op.mdx, { botId, messageId }));
+		if (!Number.isSafeInteger(r.mdxRevision) || typeof r.code !== 'string')
+			throw new TypeError('Invalid message content');
+		return { mdxRevision: r.mdxRevision as number, code: r.code };
 	}
 	/** The bot's banner, or none, and the events cursor taken with it. */
 	async banner(botId: string): Promise<BotBannerState> {

@@ -1,17 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { compileMessageMdx, MessageMdxCompiler } from '../dist/botService/messageMdx.js';
+import { createBotMessageOperations } from '../dist/botService/messageProtocol.js';
 import { BotMessageStore } from '../dist/botService/messages.js';
-import { BOT_RUNTIME_TOOLS, BotExecutionRuntime } from '../dist/botService/runtime.js';
+import { BOT_MESSAGE_MDX_EXAMPLE, BOT_RUNTIME_TOOLS, BotExecutionRuntime } from '../dist/botService/runtime.js';
 import { BotService } from '../dist/botService/service.js';
 import { BotSessionStore } from '../dist/botService/sessions.js';
 
 const bot = 'abc123def456',
 	guest = 'abc123def457',
 	exec = 'a'.repeat(24),
-	widget = '<ul><li><input type="checkbox" checked> Reproduced</li></ul>';
+	mdx = "import { useState } from 'react'\n\n# Hello\n\n<b style={{ color: 'red' }}>there</b>";
 
 function setup(t) {
 	const root = mkdtempSync(join(tmpdir(), 'bot-live-'));
@@ -29,6 +31,8 @@ function setup(t) {
 		redactMessage: async (_bot, text) => text.replaceAll('secret-token', '[redacted]'),
 		serialize: async (_bot, work) => work(),
 		// The real service paths, over this test's stores.
+		messageMdx: new MessageMdxCompiler(),
+		checkedMdx: BotService.prototype.checkedMdx,
 		postBotMessage: BotService.prototype.postBotMessage,
 		editBotMessage: BotService.prototype.editBotMessage,
 		get runtime() {
@@ -56,13 +60,13 @@ function setup(t) {
 		JSON.parse(
 			readFileSync(join(root, 'messages', bot, 'messages.json'), 'utf8'),
 		).rows.filter((r) => r.id === id);
-	return { messages, sessions, runtime, run, rows };
+	return { root, service, messages, sessions, runtime, run, rows };
 }
 
 // @covers bot-live-messages: A bot edits its own messages
 test('a later run updates a message an earlier run posted', async (t) => {
 	const r = setup(t), first = r.run(), later = r.run();
-	const posted = await first.call('chat_post', { text: '#12 Login', key: 'k', widget });
+	const posted = await first.call('chat_post', { text: '#12 Login', key: 'k', mdx });
 	const reply = r.messages.post(bot, 'user', 'How is it?', null, 'r', [], [], posted.messageId);
 	const before = r.messages.get(bot, posted.messageId);
 	const edited = await later.call('chat_edit', {
@@ -73,7 +77,8 @@ test('a later run updates a message an earlier run posted', async (t) => {
 	assert.equal(edited.revision, 2);
 	const after = r.messages.get(bot, posted.messageId);
 	assert.equal(after.text, '#12 Login, merged');
-	assert.equal(after.widget, widget, 'what an edit leaves out stays');
+	assert.equal(after.mdxRevision, 1, 'what an edit leaves out stays');
+	assert.equal(r.messages.mdx(bot, posted.messageId).source, mdx);
 	for (const field of ['sequence', 'createdAt', 'executionId', 'author'])
 		assert.equal(after[field], before[field], field);
 	assert.deepEqual(after.thread, before.thread);
@@ -117,11 +122,11 @@ test('an edit is redacted, and refused once the execution may not post', async (
 		messageId: own.messageId,
 		revision: 1,
 		text: 'has secret-token',
-		widget: '<p>secret-token</p>',
+		mdx: '<p>secret-token</p>',
 	});
 	const stored = r.messages.get(bot, own.messageId);
 	assert.equal(stored.text, 'has [redacted]');
-	assert.equal(stored.widget, '<p>[redacted]</p>');
+	assert.equal(r.messages.mdx(bot, stored.id).source, '<p>[redacted]</p>');
 	await other.call('sessions_post', { sessionId: me.id, text: 'Wait', key: 'i' });
 	await assert.rejects(
 		me.call('chat_edit', { messageId: own.messageId, revision: 2, text: 'late' }),
@@ -139,7 +144,7 @@ test('an edit is redacted, and refused once the execution may not post', async (
 test('a retried edit succeeds and changes the message once', async (t) => {
 	const r = setup(t), me = r.run();
 	const own = await me.call('chat_post', { text: 'one', key: 'k' });
-	const edit = { messageId: own.messageId, revision: 1, text: 'two', widget };
+	const edit = { messageId: own.messageId, revision: 1, text: 'two', mdx };
 	assert.equal((await me.call('chat_edit', edit)).revision, 2);
 	const cursor = r.messages.eventCursor(bot);
 	assert.equal((await me.call('chat_edit', edit)).revision, 2);
@@ -152,7 +157,7 @@ test('editing a read message raises nothing, and clients are told of the edit', 
 	const own = await me.call('chat_post', { text: 'one', key: 'k' });
 	r.messages.acknowledge(bot, own.sequence);
 	const cursor = r.messages.eventCursor(bot);
-	await me.call('chat_edit', { messageId: own.messageId, revision: 1, text: 'two', widget });
+	await me.call('chat_edit', { messageId: own.messageId, revision: 1, text: 'two', mdx });
 	assert.equal(r.messages.unacknowledged(bot), undefined);
 	assert.deepEqual(
 		r.messages.events(bot, cursor, 25).items.map((e) => [e.type, e.subjectId]),
@@ -183,69 +188,203 @@ test('a page begun before 20 edits still shows the message once', (t) => {
 	assert.equal(ids.length, 4);
 });
 
-// @covers bot-live-messages: A message can carry a widget
-test('a widget is returned by chat_get and only noted in lists', async (t) => {
+async function source(me, messageId) {
+	let text = '', cursor, pages = 0;
+	do {
+		const page = await me.call('chat_get', { messageId, part: 'mdx', ...(cursor ? { cursor } : {}) });
+		assert.ok(Buffer.byteLength(JSON.stringify(page)) <= 8192);
+		text += page.text;
+		cursor = page.nextCursor;
+		pages += 1;
+	} while (cursor);
+	return { text, pages };
+}
+
+// @covers bot-live-messages: A message can carry MDX
+test('mdx is read back in slices, and other reads only say that it is there', async (t) => {
 	const r = setup(t), me = r.run();
-	const own = await me.call('chat_post', { text: '#12 Login', key: 'k', widget });
+	const long = `# Hello\n\n${'<p>"quoted" and £</p>\n\n'.repeat(850)}`.trim();
+	assert.ok(Buffer.byteLength(long) > 20_000);
+	const own = await me.call('chat_post', { text: '#12 Login', key: 'k', mdx: long });
 	const detail = await me.call('chat_get', { messageId: own.messageId });
 	assert.equal(detail.text, '#12 Login');
-	assert.equal(detail.message.widget, widget);
-	const item = (await me.call('chat_list', {})).items.find((m) => m.id === own.messageId);
+	assert.equal(detail.message.mdxRevision, 1);
+	assert.equal('mdx' in detail.message, false);
+	const read = await source(me, own.messageId);
+	assert.equal(read.text, long);
+	assert.ok(read.pages > 1);
+	const item = (await me.call('chat_list')).items[0];
 	assert.equal(item.excerpt, '#12 Login');
-	assert.equal(item.hasWidget, true);
-	assert.equal('widget' in item, false);
-	const retried = await me.call('chat_post', { text: '#12 Login', key: 'k', widget });
+	assert.equal(item.mdxRevision, 1);
+	assert.equal('mdx' in item, false);
+
+	const retried = await me.call('chat_post', { text: '#12 Login', key: 'k', mdx: long });
 	assert.equal(retried.messageId, own.messageId);
 	await assert.rejects(
-		me.call('chat_post', { text: '#12 Login', key: 'k', widget: '<p>other</p>' }),
+		me.call('chat_post', { text: '#12 Login', key: 'k', mdx: 'other' }),
 		{ code: 'conflict' },
 	);
-	await me.call('chat_edit', { messageId: own.messageId, revision: 1, widget: null });
-	assert.equal(r.messages.get(bot, own.messageId).widget, undefined);
-	assert.equal(r.messages.get(bot, own.messageId).text, '#12 Login');
+	// Only a change of the MDX moves its revision.
+	await me.call('chat_edit', { messageId: own.messageId, revision: 1, text: 'new words' });
+	assert.equal(r.messages.get(bot, own.messageId).mdxRevision, 1);
+	const { nextCursor } = await me.call('chat_get', { messageId: own.messageId, part: 'mdx' });
+	await me.call('chat_edit', { messageId: own.messageId, revision: 2, mdx });
+	assert.equal(r.messages.get(bot, own.messageId).mdxRevision, 3);
+	await assert.rejects(
+		me.call('chat_get', { messageId: own.messageId, part: 'mdx', cursor: nextCursor }),
+		{ code: 'conflict' },
+	);
+	await me.call('chat_edit', { messageId: own.messageId, revision: 3, mdx: null });
+	assert.equal(r.messages.get(bot, own.messageId).mdxRevision, undefined);
+	assert.equal(r.messages.get(bot, own.messageId).text, 'new words');
+	await assert.rejects(me.call('chat_get', { messageId: own.messageId, part: 'mdx' }), { code: 'not_found' });
+	await assert.rejects(
+		me.call('chat_get', { messageId: own.messageId, part: 'mdx', botId: guest }),
+		{ code: 'forbidden' },
+	);
 });
 
-// @covers bot-live-messages: A message can carry a widget
-test('a widget needs text, a size and plain characters, and its own channel', async (t) => {
+// @covers bot-live-messages: A message can carry MDX
+test('mdx needs text, a size and plain characters, and its own channel', async (t) => {
 	const r = setup(t), me = r.run();
-	const post = (args) => me.call('chat_post', { key: JSON.stringify(args).slice(0, 60), ...args });
-	await assert.rejects(post({ text: ' ', widget }), /needs text/);
-	await assert.rejects(post({ text: 'x', widget: 'y'.repeat(4097) }), /over 4096 bytes/);
-	await assert.rejects(post({ text: 'x', widget: 'a\u0000b' }), /control character/);
-	await assert.rejects(post({ text: 'x', widget, botId: guest }), { code: 'forbidden' });
+	const post = (args) => me.call('chat_post', { key: 'k', ...args });
+	await assert.rejects(post({ text: ' ', mdx }), /needs text/);
+	await assert.rejects(post({ text: 'x', mdx: ' \n' }), /not blank/);
+	await assert.rejects(post({ text: 'x', mdx: 'y'.repeat(32 * 1024 + 1) }), /over 32768 bytes/);
+	await assert.rejects(post({ text: 'x', mdx: 'a\u0000b' }), /control character/);
+	await assert.rejects(post({ text: 'x', mdx, botId: guest }), { code: 'forbidden' });
 	assert.throws(
-		() => r.messages.post(bot, 'bot', 'x', exec, 'g', [], [], undefined, { authorBotId: guest, widget }),
-		/its own channel/,
+		() => r.messages.post(bot, 'bot', 'x', exec, 'g', [], [], undefined, { authorBotId: guest, mdx }),
+		/own channel/,
 	);
-	assert.equal(r.messages.count(bot), 0);
-	const own = await post({ text: 'x', widget: 'y'.repeat(4096) });
+	assert.equal(r.messages.list(bot).total, 0);
+	// A bot that still sends a widget is told what it can send.
+	await assert.rejects(post({ text: 'x', widget: '<p>x</p>' }), /Accepted: .*mdx/);
+	const own = await post({ text: 'x', mdx: 'y'.repeat(32 * 1024) });
 	await assert.rejects(
-		me.call('chat_edit', { messageId: own.messageId, revision: 1, text: '' }),
+		me.call('chat_edit', { messageId: own.messageId, revision: 1, text: ' ' }),
 		/needs text/,
 	);
-	await assert.rejects(
-		me.call('chat_edit', { messageId: own.messageId, revision: 1, widget: 'y'.repeat(4097) }),
-		/over 4096 bytes/,
-	);
 	assert.equal(r.messages.get(bot, own.messageId).revision, 1);
-	// The largest widget beside a long text still fits chat_get's response.
-	await me.call('chat_edit', { messageId: own.messageId, revision: 1, text: 'é"\\'.repeat(9000) });
-	const detail = await me.call('chat_get', { messageId: own.messageId });
-	assert.ok(detail.text.length > 0 && detail.nextCursor);
 });
 
-// @covers bot-live-messages: A message can carry a widget
-test("a user's edit keeps the widget and a delete removes it", (t) => {
+// @covers bot-live-messages: A message can carry MDX
+test("only a message's latest row holds its mdx, and a delete leaves none", (t) => {
 	const r = setup(t);
-	const own = r.messages.post(bot, 'bot', 'x', exec, 'k', [], [], undefined, { widget });
-	assert.equal(r.messages.edit(bot, own.id, 1, 'y').widget, widget);
-	r.messages.edit(bot, own.id, 2, null);
-	assert.equal(r.rows(own.id).at(-1).widget, undefined);
+	const post = (key, thread) => r.messages.post(bot, 'bot', 'x', exec, key, [], [], thread, { mdx: `${key} SECRET` });
+	const own = post('k');
+	assert.equal(r.messages.edit(bot, own.id, 1, 'y').mdxRevision, 1);
+	assert.equal(r.messages.mdx(bot, own.id).source, 'k SECRET');
+	for (let i = 2; i < 12; i += 1) r.messages.editOwn(bot, own.id, i, { text: `step ${i}` });
+	assert.deepEqual(
+		r.rows(own.id).filter((row) => row.mdx !== undefined).map((row) => row.revision),
+		[12],
+	);
+	const reply = post('reply', own.id);
+	r.messages.edit(bot, own.id, 12, null);
+	for (const id of [own.id, reply.id]) {
+		assert.ok(r.rows(id).length > 0);
+		assert.equal(JSON.stringify(r.rows(id)).includes('SECRET'), false);
+	}
+	// What a notification says is the text.
+	r.messages.acknowledge(bot, r.messages.post(bot, 'user', 'hi', null, 'u').sequence);
+	post('news');
+	assert.equal(r.messages.unacknowledged(bot).body, 'x');
+});
+
+test('a stored widget is dropped and its message shows its text', (t) => {
+	const r = setup(t);
+	const own = r.messages.post(bot, 'bot', '#12 Login', exec, 'k');
+	const file = join(r.root, 'messages', bot, 'messages.json');
+	const stored = JSON.parse(readFileSync(file, 'utf8'));
+	stored.rows[0].widget = '<p>old</p>';
+	writeFileSync(file, JSON.stringify(stored));
+	const reopened = new BotMessageStore(join(r.root, 'messages'));
+	assert.equal(reopened.get(bot, own.id).text, '#12 Login');
+	assert.equal('widget' in reopened.get(bot, own.id), false);
+});
+
+// @covers bot-live-messages: MDX is checked when it is posted
+test('mdx that does not compile is refused with its place, and nothing changes', async (t) => {
+	const r = setup(t), me = r.run();
+	const refused = (source, why) =>
+		assert.rejects(me.call('chat_post', { text: 'x', key: 'k', mdx: source }), why);
+	await refused('# One\n\n<div>\n\ntwo', /closing tag for `<div>` \(3:1/);
+	await refused("import _ from 'lodash'\n\nhi", /cannot import "lodash"; only react/);
+	await refused("export { useState } from 'react'", /cannot re-export from "react"/);
+	await refused("export * from 'x'", /cannot re-export from "x"/);
+	await refused("{import('https://x.test/a.js')}", /import\(\)/);
+	await refused('{import.meta.url}', /import\.meta/);
+	await refused('<Chart />', /<Chart>, which it does not define/);
+	assert.equal(r.messages.list(bot).total, 0);
+
+	const own = await me.call('chat_post', { text: 'x', key: 'k', mdx });
+	await assert.rejects(
+		me.call('chat_edit', { messageId: own.messageId, revision: 1, text: 'new', mdx: '<b>' }),
+		/does not compile/,
+	);
+	const kept = r.messages.get(bot, own.messageId);
+	assert.deepEqual([kept.text, kept.revision, kept.mdxRevision], ['x', 1, 1]);
+	assert.equal(r.messages.mdx(bot, own.messageId).source, mdx);
+});
+
+// @covers bot-live-messages: MDX is checked when it is posted
+test('react imports read the frame’s React, and a style element holds CSS', async () => {
+	const code = await compileMessageMdx(
+		"import React, { useState as s, useRef } from 'react'\nimport * as R from 'react'\n\n<style>\nh1 { color: red; content: '`${x}\\\\' }\n</style>\n\n```html\n<style>a { b }</style>\n```\n",
+	);
+	assert.match(code, /const React = terminayReact;/);
+	assert.match(code, /const s = terminayReact\.useState;/);
+	assert.match(code, /const R = terminayReact;/);
+	assert.doesNotMatch(code, /await import/);
+	// The code runs here only to read what it built.
+	const jsx = (type, props) => ({ type, props });
+	const run = new Function('terminayReact', `return (function(){${code}\n})`)({});
+	const root = run({ Fragment: 'f', jsx, jsxs: jsx }).default({});
+	const parts = [root.props.children].flat(3);
+	assert.equal(parts.find((part) => part.type === 'style').props.children, "\nh1 { color: red; content: '`${x}\\\\' }\n");
+	const fence = parts.find((part) => part.type === 'pre').props.children;
+	assert.equal(fence.props.children, '<style>a { b }</style>\n');
+	// An error below a style element still names its own line.
+	await assert.rejects(compileMessageMdx('<style>\na { b }\n</style>\n\n<i>'), /\(5:1/);
+});
+
+test('an execution revoked while its mdx compiles posts nothing', async (t) => {
+	const r = setup(t), me = r.run();
+	const compile = r.service.messageMdx.compile.bind(r.service.messageMdx);
+	r.service.messageMdx.compile = async (value) => {
+		const code = await compile(value);
+		r.sessions.patch(me.id, { state: 'stopped' });
+		return code;
+	};
+	await assert.rejects(me.call('chat_post', { text: 'x', key: 'k', mdx }));
+	assert.equal(r.messages.list(bot).total, 0);
+});
+
+// @covers bot-live-messages: Reading message MDX follows bot authority
+test('a client reads compiled mdx only with bot authority', async (t) => {
+	const r = setup(t), me = r.run();
+	const own = await me.call('chat_post', { text: 'x', key: 'k', mdx });
+	const plain = await me.call('chat_post', { text: 'y', key: 'k2' });
+	r.service.bots = { get: () => ({ id: bot }) };
+	const { queries } = createBotMessageOperations(r.service);
+	const allowed = { connectionId: 'c', clientId: 'c', authScope: 'write', signal: new AbortController().signal };
+	const denied = { ...allowed, authScope: 'read' };
+	const read = (context, messageId) =>
+		queries['bots.messages.mdx']({ context, envelope: { payload: { botId: bot, messageId } } });
+	const got = await read(allowed, own.messageId);
+	assert.equal(got.mdxRevision, 1);
+	assert.equal(got.code, await compileMessageMdx(mdx));
+	await assert.rejects(read(allowed, plain.messageId), { code: 'not_found' });
+	const reasons = [];
+	for (const id of [own.messageId, plain.messageId])
+		await assert.rejects(read(denied, id), (error) => reasons.push(error.message) > 0);
+	assert.equal(reasons[0], reasons[1]);
 });
 
 // @covers bot-live-messages: Briefings ask for one live message
 // @covers bot-message-log: Top-level is for news not tied to a message
-test('the briefing and the tools ask for one message kept current', (t) => {
+test('the briefing and the tools ask for one message kept current', async (t) => {
 	const r = setup(t);
 	const briefing = r.runtime.briefing(r.run().id);
 	assert.match(briefing, /ONE message per piece of work, showing its workflow/);
@@ -253,7 +392,15 @@ test('the briefing and the tools ask for one message kept current', (t) => {
 	assert.match(briefing, /a problem you cannot fix, a question, or something to review/);
 	assert.match(briefing, /Record the message ID where later runs will find it/);
 	assert.match(briefing, /Work you started yourself gets one top-level message that later runs keep current with chat_edit, showing its workflow, not one for each step/);
-	assert.match(briefing, /<input type="checkbox" checked> Reproduced/);
+	assert.match(briefing, /A message may carry mdx/);
+	assert.match(briefing, /React components with state/);
+	assert.match(briefing, /sandbox with no network/);
+	assert.match(briefing, /It cannot post, or act on Terminay/);
+	assert.match(briefing, /keep scripts light/);
+	assert.match(briefing, /must make sense on its own/);
+	assert.doesNotMatch(briefing, /widget/);
+	assert.ok(briefing.includes(JSON.stringify(BOT_MESSAGE_MDX_EXAMPLE)));
+	await compileMessageMdx(BOT_MESSAGE_MDX_EXAMPLE);
 	const about = (name) => BOT_RUNTIME_TOOLS.find((tool) => tool.name === name).description;
 	assert.match(about('chat_post'), /update that message with chat_edit instead of posting again/);
 	assert.match(about('chat_edit'), /notifies nobody, so news the user must see is a chat_post reply/);

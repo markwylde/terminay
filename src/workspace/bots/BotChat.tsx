@@ -277,6 +277,7 @@ export function BotChat({
 		sentinel = useRef<HTMLDivElement>(null),
 		jumpPending = useRef(false),
 		pinned = useRef(true),
+		scrolledTo = useRef(0),
 		cursor = useRef<string | undefined>(undefined),
 		reload = useRef<() => void>(() => {});
 	const generation = useRef(0),
@@ -1377,8 +1378,13 @@ export function BotChat({
 						const el = event.currentTarget;
 						// Layout, anchoring and our own jumps also emit scroll events.
 						// Only a user gesture above unpins; reaching the end resumes following.
+						const up = el.scrollTop < scrolledTo.current;
+						scrolledTo.current = el.scrollTop;
 						if (el.scrollHeight - el.scrollTop - el.clientHeight < 80)
 							pinned.current = true;
+						// A wheel over a message's frame scrolls Chat without a wheel here.
+						else if (up && el.querySelector('.bots-mdx__frame:hover'))
+							pinned.current = false;
 					}}
 				>
 					<BotHistoryEdge

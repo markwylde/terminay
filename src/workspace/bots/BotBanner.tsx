@@ -6,11 +6,8 @@
 
 import type { BotMessagesClient } from '@terminay/client-core';
 import { Button, formatAgo, formatFull, usePageWide } from '@terminay/design-system';
-import openSans400 from '@fontsource/open-sans/files/open-sans-latin-400-normal.woff2?inline';
-import openSans600 from '@fontsource/open-sans/files/open-sans-latin-600-normal.woff2?inline';
 import {
 	BOT_BANNER_NARROW_WIDTH,
-	BOT_BANNER_TOKENS,
 	type BotBanner as BotBannerRecord,
 	botBannerCap,
 } from '@terminay/protocol';
@@ -19,21 +16,17 @@ import {
 	type ReactNode,
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from 'react';
-import { openExternalUrl } from '../../host/nativeActions';
-import { useResolvedAppearance } from '../../shared/appearance';
 import {
 	APP_VIEW_SANDBOX,
 	appViewAvailable,
 	appViewProxyUrl,
 } from '../appWindows/appViewAvailability';
-import { themeVariables } from '../appWindows/AppWindowHost';
 import { buildViewDocument } from '../appWindows/viewDocument';
-import { type BannerActionValues, BannerViewBridge } from './bannerViewBridge';
+import type { BannerActionValues } from './bannerViewBridge';
 import {
 	BannerFitReporter,
 	bannerFrameHeight,
@@ -41,12 +34,11 @@ import {
 	rememberBannerCollapsed,
 } from './botBannerModel';
 import { type SummaryPart, summaryParts, summaryText } from './botBannerSummary';
+import { BOT_VIEW_FONTS } from './botViewFonts';
 import { useBotBanner } from './useBotBanner';
+import { useBotViewFrame } from './useBotViewFrame';
 import { useNow } from './useNow';
 import { refusalText, type ServerBots } from './useServerBots';
-
-/** A Tab pressed in the workspace this recently is what moved the focus into the page. */
-const FOCUS_BY_TAB_MS = 500;
 
 export const BOT_BANNER_UNAVAILABLE_NOTE =
 	'The banner needs a sandboxed frame, which this host cannot run.';
@@ -275,16 +267,11 @@ function BannerFrame({
 	onGone: () => void;
 	onRefused: (reason: string | undefined) => void;
 }>) {
-	const frameRef = useRef<HTMLIFrameElement | null>(null);
-	const bridgeRef = useRef<BannerViewBridge | null>(null);
 	const [reported, setReported] = useState<number>();
-	// The proxy frame announces itself once, so the bridge that hears it must
-	// last as long as the frame: what changes under it, such as the client
-	// when the connection is replaced, is read from here (bot-banner).
-	// The page's tokens and colour scheme follow the user's appearance.
-	const appearance = useResolvedAppearance();
-	const latest = useRef({ client, banner, onGone, onRefused, appearance });
-	latest.current = { client, banner, onGone, onRefused, appearance };
+	// What changes under the frame, such as the client when the connection is
+	// replaced, is read from here (bot-banner).
+	const latest = useRef({ client, banner, onGone, onRefused });
+	latest.current = { client, banner, onGone, onRefused };
 	// The page is built once for its content revision, with the data of that
 	// moment. Later data reaches it as a notification.
 	const [html] = useState(
@@ -293,11 +280,10 @@ function BannerFrame({
 				html: banner.content,
 				source: { kind: 'banner' },
 				data: banner.data,
-				fonts: BANNER_FONTS,
+				fonts: BOT_VIEW_FONTS,
 			}).html,
 	);
 	const sentRevision = useRef(banner.revision);
-	const focusQuestion = useRef(0);
 
 	const reporter = useMemo(
 		() =>
@@ -334,112 +320,29 @@ function BannerFrame({
 		[],
 	);
 
-	// A layout effect, not a passive one: the proxy says it is ready once, as
-	// soon as it loads, and the frame is inserted in this same commit. A
-	// passive effect can run after that message on a busy renderer, and the
-	// banner would then wait forever for a page it was never sent.
-	useLayoutEffect(() => {
-		const bridge = new BannerViewBridge(html, () => frameRef.current?.contentWindow, {
-			post: (message) => frameRef.current?.contentWindow?.postMessage(message, '*'),
-			context: () => {
-				const frame = frameRef.current;
-				return {
-					theme: latest.current.appearance,
-					variables: {
-						...themeVariables(opaqueStyle(frame?.parentElement ?? document.body)),
-						...bannerTokens(frame?.parentElement ?? document.body),
-					},
-					width: frame?.getBoundingClientRect().width ?? 0,
-					touch: matchMedia('(pointer: coarse)').matches,
-				};
-			},
-			resized: (height) => {
-				setReported(height);
-				// The page's width, as the cap is chosen from: the server picks the
-				// same layout and overflow from it.
-				const frame = frameRef.current;
-				const page = frame?.closest<HTMLElement>('.tds-page') ?? frame;
-				const width = page?.getBoundingClientRect().width ?? 0;
-				reporter.measured({
-					contentRevision: latest.current.banner.contentRevision,
-					width,
-					contentHeight: height,
-				});
-			},
-			act,
-			refused: (reason) => latest.current.onRefused(reason),
-			openLink: (url) => void openExternalUrl(url),
-			gone: () => latest.current.onGone(),
-			activation: (id, active) => {
-				const frame = frameRef.current;
-				if (id !== focusQuestion.current || active || frame === null) return;
-				if (document.activeElement !== frame) return;
-				// The page took the keyboard itself. A key meant for the workspace
-				// would count as the gesture that lets it act, so the focus goes
-				// back to the composer.
-				frame.blur();
-				if (!matchMedia('(pointer: coarse)').matches)
-					frame
-						.closest('.bots-tab')
-						?.querySelector<HTMLTextAreaElement>('textarea[data-terminay-bot-composer]')
-						?.focus();
-			},
-		});
-		bridgeRef.current = bridge;
-		const onMessage = (event: MessageEvent): void =>
-			bridge.receive({ source: event.source, data: event.data });
-		window.addEventListener('message', onMessage);
-		return () => {
-			window.removeEventListener('message', onMessage);
-			bridgeRef.current = null;
-		};
-	}, [html, act, reporter]);
-
-	// The frame's width moves the banner's edge (the page's gutter narrows on a
-	// phone): the page hears the new tokens and width, so it stays on the edge.
-	useEffect(() => {
-		const frame = frameRef.current;
-		if (frame === null || typeof ResizeObserver === 'undefined') return;
-		const observer = new ResizeObserver(() => bridgeRef.current?.contextChanged());
-		observer.observe(frame);
-		return () => observer.disconnect();
-	}, []);
-
-	// The appearance changed: the page hears the new tokens and colour scheme.
-	useEffect(() => {
-		bridgeRef.current?.contextChanged();
-	}, [appearance]);
+	const { frameRef, bridgeRef } = useBotViewFrame(html, {
+		onHeight: (height, frame) => {
+			setReported(height);
+			// The page's width, as the cap is chosen from: the server picks the
+			// same layout and overflow from it.
+			const page = frame.closest<HTMLElement>('.tds-page') ?? frame;
+			reporter.measured({
+				contentRevision: latest.current.banner.contentRevision,
+				width: page.getBoundingClientRect().width,
+				contentHeight: height,
+			});
+		},
+		act,
+		refused: (reason) => latest.current.onRefused(reason),
+		onGone: () => latest.current.onGone(),
+	});
 
 	// The bot changed only the data or summary: the page hears it, and is not reloaded.
 	useEffect(() => {
 		if (banner.revision === sentRevision.current) return;
 		sentRevision.current = banner.revision;
 		bridgeRef.current?.sendData(banner.data, banner.summary);
-	}, [banner.revision, banner.data, banner.summary]);
-
-	// When the focus moves into the frame other than by Tab, the proxy is asked
-	// whether a person has just used the page; the answer is handled above.
-	useEffect(() => {
-		let lastTab = 0;
-		const onKeyDown = (event: KeyboardEvent): void => {
-			if (event.key === 'Tab') lastTab = Date.now();
-		};
-		const onBlur = (): void => {
-			setTimeout(() => {
-				const frame = frameRef.current;
-				if (frame === null || document.activeElement !== frame) return;
-				if (Date.now() - lastTab < FOCUS_BY_TAB_MS) return;
-				const question = bridgeRef.current?.askActivation();
-				if (question !== undefined) focusQuestion.current = question;
-			}, 0);
-		};
-		window.addEventListener('keydown', onKeyDown, true);
-		window.addEventListener('blur', onBlur);
-		return () => {
-			window.removeEventListener('keydown', onKeyDown, true);
-			window.removeEventListener('blur', onBlur);
-		};
-	}, []);
+	}, [banner.revision, banner.data, banner.summary, bridgeRef]);
 
 	return (
 		<iframe
@@ -453,43 +356,4 @@ function BannerFrame({
 			style={{ height: `${bannerFrameHeight(reported, cap)}px` }}
 		/>
 	);
-}
-
-/** Terminay's font for the kit, inline: a banner page loads nothing. */
-const BANNER_FONTS =
-	`@font-face{font-family:"Open Sans";font-weight:400;font-display:block;src:url(${openSans400}) format("woff2")}` +
-	`@font-face{font-family:"Open Sans";font-weight:600;font-display:block;src:url(${openSans600}) format("woff2")}`;
-
-/**
- * The kit's tokens as the banner itself resolves them, so a page drawn with
- * them takes the workspace's theme and the banner's own edge (bot-banner).
- */
-function bannerTokens(at: Element): Record<string, string> {
-	const style = getComputedStyle(at);
-	const tokens: Record<string, string> = {};
-	for (const name of BOT_BANNER_TOKENS) {
-		const value = style.getPropertyValue(name).trim();
-		if (value !== '') tokens[name] = value;
-	}
-	return tokens;
-}
-
-/**
- * The banner's colours for its page's theme: its own text colour and accent,
- * on the background of the nearest element that paints one. The banner's own
- * box is transparent, which would leave the page on the frame's default white.
- */
-function opaqueStyle(start: Element): CSSStyleDeclaration {
-	const own = getComputedStyle(start);
-	let backgroundColor = '';
-	for (let at: Element | null = start; at && !backgroundColor; at = at.parentElement) {
-		const value = getComputedStyle(at).backgroundColor;
-		if (value && value !== 'transparent' && !/^rgba\([^)]*,\s*0\)$/u.test(value))
-			backgroundColor = value;
-	}
-	return {
-		backgroundColor,
-		color: own.color,
-		getPropertyValue: (name: string) => own.getPropertyValue(name),
-	} as CSSStyleDeclaration;
 }

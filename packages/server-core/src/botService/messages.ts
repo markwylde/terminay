@@ -24,7 +24,6 @@ import {
 	type BotMessageSearchResult,
 	type BotMessageSummary,
 	BOT_MESSAGE_SEARCH_SNIPPET_CHARS,
-	BOT_MESSAGE_WIDGET_BYTES,
 	messageWords,
 	type BotRuntimeEvent,
 	type BotRuntimeEventPage,
@@ -43,6 +42,7 @@ import {
 	loadCanonicalStateSync,
 	writeFileDurablySync,
 } from '../durableFile.js';
+import { messageMdx } from './messageMdx.js';
 import { BotError, object, text } from './store.js';
 
 /** How long an uploaded image waits for the post that references it. */
@@ -62,6 +62,8 @@ interface SearchCursor {
 interface Row extends BotMessage {
 	change: number;
 	deleted: boolean;
+	/** The source of the message's MDX, on its latest row only. */
+	readonly mdx?: string;
 }
 interface State {
 	version: 1;
@@ -246,30 +248,14 @@ const BOT_ID = /^[a-z0-9]{12}$/;
 function isBotId(value: unknown): value is string {
 	return typeof value === 'string' && BOT_ID.test(value);
 }
-/** Control characters a widget may not hold: all but tab and line feed. */
-const WIDGET_CONTROL = new RegExp(
-	'[\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]',
-	'u',
-);
-/**
- * A message widget as stored (ADR-0220). Only its size and characters are
- * checked: clients decide what is drawn. Sized as JSON, because it travels in
- * the bounded detail response beside the message's text.
- */
-export function messageWidget(value: unknown): string {
-	if (typeof value !== 'string' || !value.trim())
-		throw new BotError('validation', 'A widget must be HTML text');
-	if (WIDGET_CONTROL.test(value))
-		throw new BotError(
-			'validation',
-			'A widget may hold no control character other than a tab or line break',
-		);
-	if (Buffer.byteLength(JSON.stringify(value)) - 2 > BOT_MESSAGE_WIDGET_BYTES)
-		throw new BotError(
-			'validation',
-			`The widget is over ${BOT_MESSAGE_WIDGET_BYTES} bytes`,
-		);
-	return value;
+/** Only a message's latest row keeps its MDX, so edits and deletes leave none behind. */
+function withoutOldMdx(rows: State['rows']): State['rows'] {
+	const last = new Map(rows.map((row) => [row.id, row]));
+	return rows.map((row) => {
+		if (row.mdx === undefined || last.get(row.id) === row) return row;
+		const { mdx: _, ...rest } = row;
+		return rest;
+	});
 }
 /** Rows kept for a message its bot edits: the first and the latest ones. */
 const KEPT_BOT_REVISIONS = 8;
@@ -291,7 +277,7 @@ export interface BotPostProvenance {
 	/** Only the server's banner action path passes one (bot-banner). */
 	readonly origin?: BotMessageOrigin;
 	/** Shown under a bot's own post (bot-live-messages). */
-	readonly widget?: string;
+	readonly mdx?: string;
 }
 function parse(value: unknown): State {
 	const d = object(value);
@@ -323,6 +309,8 @@ function parse(value: unknown): State {
 		const r = object(raw);
 		id(r.id);
 		botEnvironmentId(r.botId);
+		// Messages once held a small piece of HTML; they show their text alone.
+		delete r.widget;
 		text(r.text, 65536, 'stored message', true);
 		if (
 			!Number.isSafeInteger(r.revision) ||
@@ -332,8 +320,10 @@ function parse(value: unknown): State {
 			(r.threadId !== undefined &&
 				(typeof r.threadId !== 'string' ||
 					!/^[a-f0-9]{24}$/.test(r.threadId))) ||
-			(r.widget !== undefined &&
-				(r.author !== 'bot' || typeof r.widget !== 'string')) ||
+			(r.mdx !== undefined &&
+				(r.author !== 'bot' ||
+					typeof r.mdx !== 'string' ||
+					!Number.isSafeInteger(r.mdxRevision))) ||
 			(r.activity !== undefined &&
 				(r.author !== 'bot' || botMessageActivity(r.activity) === undefined)) ||
 			(r.origin !== undefined &&
@@ -429,6 +419,7 @@ export class BotMessageStore extends EventEmitter {
 				bookmarks: next.bookmarks.filter((b) => live.has(b.messageId)),
 			};
 		}
+		next = { ...next, rows: withoutOldMdx(next.rows) };
 		const bytes = JSON.stringify(next);
 		if (Buffer.byteLength(bytes) > STATE_BYTES)
 			throw new BotError(
@@ -627,17 +618,17 @@ export class BotMessageStore extends EventEmitter {
 	): BotMessage {
 		text(body, 65536, 'message', true);
 		if (threadId !== undefined) id(threadId);
-		const { authorBotId, mentions, mentionsOverflow, origin, widget } =
+		const { authorBotId, mentions, mentionsOverflow, origin, mdx } =
 			provenance;
-		if (widget !== undefined) {
+		if (mdx !== undefined) {
 			if (author !== 'bot' || authorBotId !== undefined)
 				throw new BotError(
 					'validation',
-					"Only a bot's post in its own channel can carry a widget",
+					"Only a bot's post in its own channel can carry mdx",
 				);
-			messageWidget(widget);
+			messageMdx(mdx);
 			if (!body.trim())
-				throw new BotError('validation', 'A message with a widget needs text');
+				throw new BotError('validation', 'A message with mdx needs text');
 		}
 		if (
 			origin !== undefined &&
@@ -671,7 +662,7 @@ export class BotMessageStore extends EventEmitter {
 					// derived from the body, so they never change the hash.
 					...(authorBotId === undefined ? {} : { authorBotId }),
 					...(origin === undefined ? {} : { origin }),
-					...(widget === undefined ? {} : { widget }),
+					...(mdx === undefined ? {} : { mdx }),
 				}),
 			),
 			prior = s.keys[key];
@@ -714,7 +705,7 @@ export class BotMessageStore extends EventEmitter {
 			createdAt: this.now(),
 			updatedAt: this.now(),
 			text: body,
-			...(widget === undefined ? {} : { widget }),
+			...(mdx === undefined ? {} : { mdx, mdxRevision: 1 }),
 			attachments: [...attachments],
 			...(root ? { threadId: root } : {}),
 			...(authorBotId ? { authorBotId } : {}),
@@ -836,7 +827,8 @@ export class BotMessageStore extends EventEmitter {
 		return this.public(row);
 	}
 	private public(row: Row, thread?: BotThreadSummary): BotMessage {
-		const { change: _, deleted: __, ...message } = row;
+		// The MDX itself is read on its own: it does not fit a bounded answer.
+		const { change: _, deleted: __, mdx: ___, ...message } = row;
 		return structuredClone(thread ? { ...message, thread } : message);
 	}
 	/**
@@ -881,6 +873,16 @@ export class BotMessageStore extends EventEmitter {
 			(r) => r.executionId === executionId && r.activity?.tool === tool,
 		);
 	}
+	/** The source of a message's MDX, and the revision that last changed it. */
+	mdx(
+		botId: string,
+		messageId: string,
+	): { readonly source: string; readonly mdxRevision: number } {
+		const { mdx, mdxRevision } = this.row(this.state(botId), messageId);
+		if (mdx === undefined || mdxRevision === undefined)
+			throw new BotError('not_found', 'This message has no mdx');
+		return { source: mdx, mdxRevision };
+	}
 	get(botId: string, messageId: string): BotMessage {
 		const s = this.state(botId),
 			row = this.row(s, messageId);
@@ -917,7 +919,8 @@ export class BotMessageStore extends EventEmitter {
 				next.rows.push({
 					...reply,
 					text: '',
-					widget: undefined,
+					mdx: undefined,
+					mdxRevision: undefined,
 					attachments: [],
 					revision: reply.revision + 1,
 					updatedAt: this.now(),
@@ -948,7 +951,7 @@ export class BotMessageStore extends EventEmitter {
 		const row: Row = {
 			...(mentions !== undefined && body !== null ? kept : previous),
 			// A deleted message keeps nothing it showed.
-			...(body === null ? { widget: undefined } : {}),
+			...(body === null ? { mdx: undefined, mdxRevision: undefined } : {}),
 			...(mentions !== undefined && body !== null
 				? {
 						...(mentions.mentions?.length
@@ -984,7 +987,7 @@ export class BotMessageStore extends EventEmitter {
 		botId: string,
 		messageId: string,
 		revision: number,
-		change: { readonly text?: string; readonly widget?: string | null },
+		change: { readonly text?: string; readonly mdx?: string | null },
 	): BotMessage {
 		const previous = this.row(this.state(botId), messageId);
 		if (
@@ -998,17 +1001,17 @@ export class BotMessageStore extends EventEmitter {
 			);
 		const body = change.text ?? previous.text;
 		text(body, 65536, 'message', true);
-		const widget =
-			change.widget === undefined
-				? previous.widget
-				: change.widget === null
+		const mdx =
+			change.mdx === undefined
+				? previous.mdx
+				: change.mdx === null
 					? undefined
-					: messageWidget(change.widget);
-		if (!body.trim() && widget !== undefined)
-			throw new BotError('validation', 'A message with a widget needs text');
+					: messageMdx(change.mdx);
+		if (!body.trim() && mdx !== undefined)
+			throw new BotError('validation', 'A message with mdx needs text');
 		if (!body.trim() && !previous.attachments.length)
 			throw new BotError('validation', 'Message cannot be empty');
-		if (body === previous.text && widget === previous.widget)
+		if (body === previous.text && mdx === previous.mdx)
 			return this.get(botId, messageId);
 		if (previous.revision !== revision)
 			throw new BotError(
@@ -1016,11 +1019,16 @@ export class BotMessageStore extends EventEmitter {
 				'Message changed; read it again with chat_get before editing',
 			);
 		const next = structuredClone(this.state(botId));
-		const { widget: _widget, ...kept } = previous;
+		const { mdx: _mdx, mdxRevision, ...kept } = previous;
 		next.rows.push({
 			...kept,
 			text: body,
-			...(widget === undefined ? {} : { widget }),
+			...(mdx === undefined
+				? {}
+				: {
+						mdx,
+						mdxRevision: mdx === previous.mdx ? mdxRevision : revision + 1,
+					}),
 			revision: revision + 1,
 			updatedAt: this.now(),
 			change: this.change(next, 'message.edited', messageId, revision + 1),
@@ -1380,7 +1388,6 @@ export class BotMessageStore extends EventEmitter {
 		for (const row of candidates) {
 			const {
 				text: body,
-				widget,
 				attachments,
 				...message
 			} = this.public(row, row.threadId ? undefined : threads.get(row.id));
@@ -1391,7 +1398,6 @@ export class BotMessageStore extends EventEmitter {
 					row.author === 'user' ? excerpts.user : excerpts.bot,
 				),
 				textBytes: Buffer.byteLength(body),
-				...(widget === undefined ? {} : { hasWidget: true as const }),
 				attachmentCount: attachments.length,
 			};
 			const size = Buffer.byteLength(JSON.stringify(item));

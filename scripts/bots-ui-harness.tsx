@@ -43,6 +43,8 @@ import type { WorkspaceInventoryWorktreeFacts } from '../src/workspace/workspace
 
 type Call = { op: string; args: unknown[]; via?: number };
 type Scenario = {
+	/** Compiled MDX by message id. */
+	mdx?: Record<string, string>;
 	/** The page's fixed date, set by the test before the page loads. */
 	now?: number;
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
@@ -172,7 +174,7 @@ declare global {
 		__botEdits: (
 			botId: string,
 			messageId: string,
-			change: { text?: string; widget?: string },
+			change: { text?: string; mdx?: string },
 		) => void;
 		/** Another client deletes a message. */
 		__deleteElsewhere: (botId: string, messageId: string) => void;
@@ -341,10 +343,13 @@ window.__botPosts = (botId, text, threadId) => {
 window.__botEdits = (botId, messageId, change) => {
 	const row = messageRows.get(botId)?.find((m) => m.id === messageId);
 	if (!row) throw new Error('Message missing');
-	Object.assign(row, change, {
+	const { mdx, ...words } = change;
+	Object.assign(row, words, {
 		revision: row.revision + 1,
 		updatedAt: Date.now(),
+		...(mdx === undefined ? {} : { mdxRevision: row.revision + 1 }),
 	});
+	if (mdx !== undefined) mdxCode.set(messageId, mdx);
 	emitMessage(botId, 'message.edited', row.id, row.revision);
 };
 const emitMessage = (
@@ -393,6 +398,8 @@ const emitBookmarks = (botId: string) => {
 	for (const listener of bookmarkListeners) listener({ botId });
 };
 window.__bookmarks = () => bookmarkRows;
+/** The compiled MDX of each message that has any, as the server answers it. */
+const mdxCode = new Map<string, string>(Object.entries(scenario.mdx ?? {}));
 
 const transport = {
 	query: record('transport.query', (op, payload) => {
@@ -453,6 +460,14 @@ const transport = {
 			if (!row) throw new Error('Message missing');
 			const { text, ...message } = row;
 			return { message, text, nextCursor: null, truncated: false };
+		}
+		if (op === 'bots.messages.mdx') {
+			const row = messageRows
+				.get(args.botId)
+				?.find((m) => m.id === args.messageId);
+			const code = mdxCode.get(args.messageId);
+			if (code === undefined) throw new Error('This message has no mdx');
+			return { mdxRevision: row?.mdxRevision, code };
 		}
 		if (op === 'bots.messages.events') {
 			const items = messageEvents.filter(

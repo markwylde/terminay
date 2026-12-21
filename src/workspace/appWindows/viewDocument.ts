@@ -8,7 +8,7 @@
  * the author knowing the MCP Apps protocol.
  */
 
-import { BOT_BANNER_KIT_CSS } from '@terminay/protocol';
+import { BOT_BANNER_KIT_CSS, BOT_MESSAGE_MDX_HEIGHT } from '@terminay/protocol';
 import { MIRROR_LOADER_SCRIPT } from './mirror/bundles.generated.ts';
 
 export type ViewSource =
@@ -17,7 +17,9 @@ export type ViewSource =
 	/** A project file previewed as a page (ADR-0042). */
 	| { readonly kind: 'file' }
 	/** A bot's banner, under its chat header (ADR-0180). */
-	| { readonly kind: 'banner' };
+	| { readonly kind: 'banner' }
+	/** A bot message's MDX, under its text (ADR-0229). */
+	| { readonly kind: 'message' };
 
 export interface ViewCsp {
 	readonly connectDomains?: readonly string[];
@@ -36,7 +38,7 @@ export interface ViewDocumentInput {
 	/** Whether a message from an agent-authored view may carry files. */
 	readonly attachments?: boolean;
 	/**
-	 * `@font-face` rules for a banner's kit, with each font inline: a banner
+	 * `@font-face` rules for the kit, with each font inline: a page a bot wrote
 	 * loads nothing, so Terminay's font reaches it only this way.
 	 */
 	readonly fonts?: string;
@@ -105,8 +107,9 @@ export function viewContentSecurityPolicy(
 	csp: ViewCsp = {},
 ): string {
 	if (source.kind === 'agent') return AGENT_POLICY;
-	// A banner's live data comes from its bot, never the network (ADR-0180).
-	if (source.kind === 'file' || source.kind === 'banner') return FILE_POLICY;
+	// What a bot shows comes from the bot, never the network (ADR-0180, ADR-0229).
+	if (source.kind === 'file' || source.kind === 'banner' || source.kind === 'message')
+		return FILE_POLICY;
 	const resource = origins(csp.resourceDomains);
 	const connect = origins(csp.connectDomains);
 	const frame = origins(csp.frameDomains);
@@ -289,7 +292,7 @@ export const BANNER_ACTION_FIELD = 'terminayBannerAction';
  * starts at the tallest a banner is drawn, and a page laid out to fill it
  * still reports the height its content takes.
  */
-export const BANNER_VIEW_BOOTSTRAP = `(() => {
+const pageBootstrap = (page: 'banner' | 'message'): string => `(() => {
 	const pending = new Map();
 	let next = 0;
 	const post = (message) => parent.postMessage(message, '*');
@@ -307,7 +310,9 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 				document.documentElement.style.setProperty(name, variables[name]);
 		}
 		const theme = context && context.theme;
-		if (theme === 'dark' || theme === 'light') document.documentElement.style.colorScheme = theme;
+		if (theme === 'dark' || theme === 'light') document.documentElement.style.${
+			page === 'message' ? "setProperty('--terminay-scheme', theme)" : 'colorScheme = theme'
+		};
 	};
 	const frozen = (value) => {
 		if (value && typeof value === 'object') { for (const key of Object.keys(value)) frozen(value[key]); Object.freeze(value); }
@@ -339,13 +344,17 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 		else waiter.resolve(message.result);
 	});
 	Object.defineProperty(window, 'terminay', { value: Object.freeze({
-		get data() { return current; },
+		${
+			page === 'message'
+				? ''
+				: `get data() { return current; },
 		onData: (listener) => {
 			if (typeof listener !== 'function') throw new TypeError('onData needs a function');
 			listeners.push(listener);
 			return () => { const at = listeners.indexOf(listener); if (at >= 0) listeners.splice(at, 1); };
 		},
-		act: (id, values) => request('${BANNER_ACTION_METHOD}', { ${BANNER_ACTION_FIELD}: { id: String(id), values: values === undefined ? {} : values } }),
+		act: (id, values) => request('${BANNER_ACTION_METHOD}', { ${BANNER_ACTION_FIELD}: { id: String(id), values: values === undefined ? {} : values } }),`
+		}
 		openLink: (url) => request('ui/open-link', { url: String(url) }),
 	}) });
 	let reported = -1;
@@ -354,7 +363,14 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 		const body = document.body;
 		// The root's box is its content's height, and the body's scroll height
 		// is the content of a body sized to the frame.
-		const height = Math.ceil(Math.max(root.getBoundingClientRect().height, body ? body.scrollHeight : 0));
+		let height = Math.ceil(Math.max(root.getBoundingClientRect().height, body ? body.scrollHeight : 0));
+		${
+			page === 'message'
+				? // Past its cap it scrolls; a bar under wide content takes room of its own.
+					`root.classList.toggle('terminay-tall', height > ${BOT_MESSAGE_MDX_HEIGHT});
+		height += Math.max(0, innerHeight - root.clientHeight);`
+				: ''
+		}
 		if (height === reported || height <= 0) return;
 		reported = height;
 		notify('ui/notifications/size-changed', { width: Math.ceil(root.scrollWidth), height });
@@ -362,7 +378,7 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 	const start = () => {
 		request('ui/initialize', {
 			protocolVersion: '2026-01-26',
-			appInfo: { name: 'terminay-bot-banner', version: '1' },
+			appInfo: { name: 'terminay-bot-${page}', version: '1' },
 			appCapabilities: {},
 		}).then((result) => {
 			apply(result && result.hostContext);
@@ -375,12 +391,35 @@ export const BANNER_VIEW_BOOTSTRAP = `(() => {
 	if (document.readyState === 'loading') addEventListener('DOMContentLoaded', start, { once: true });
 	else start();
 })();`;
+export const BANNER_VIEW_BOOTSTRAP = pageBootstrap('banner');
+/** Runs inside a message's MDX (ADR-0229): the same, with only `openLink`. */
+export const MESSAGE_VIEW_BOOTSTRAP = pageBootstrap('message');
 
 /**
  * A banner page starts with Terminay's kit (bot-banner), and never scrolls:
  * what does not fit is cut off at the frame's foot.
  */
 const BANNER_VIEW_BASE_STYLE = `${BOT_BANNER_KIT_CSS}html{overflow:hidden!important}`;
+
+/**
+ * A message's MDX starts with the same kit, without the banner's edge, and is
+ * see-through, so its message shows behind it, also while a pointer is over it.
+ * A browser backs a frame with a solid colour when its root's colour scheme is
+ * not its embedder's, so the theme's scheme is set on the body instead. Markdown gets the space between its blocks
+ * that the kit, made for laid-out pages, leaves out. Everything here yields
+ * to the bot's CSS but the frame's own scrolling.
+ */
+const MESSAGE_VIEW_BASE_STYLE =
+	BOT_BANNER_KIT_CSS +
+	'html{color-scheme:normal!important}' +
+	':where(html){background:transparent;scrollbar-color:var(--color-border-primary,#6b7482) transparent}' +
+	':where(body){color-scheme:var(--terminay-scheme,dark);background:transparent;padding:0;overflow-wrap:break-word}' +
+	':where(#terminay-mdx>:not(style)~*){margin-top:10px}' +
+	':where(ul:not(.t-list),ol:not(.t-list)){padding-left:20px}' +
+	':where(pre){overflow-x:auto}' +
+	':where(progress,input){accent-color:var(--tds-accent)}' +
+	'html{overflow-x:auto!important;overflow-y:hidden!important}' +
+	'html.terminay-tall{overflow-y:auto!important}';
 
 function escapeAttribute(value: string): string {
 	return value
@@ -530,6 +569,10 @@ export function buildViewDocument(input: ViewDocumentInput): ViewDocument {
 					// written out in full is a web link.
 					`${policyTag}<script>${FILE_VIEW_LINK_HANDLER}</script>` +
 					`<meta charset="utf-8"><style>${input.fonts ?? ''}${BANNER_VIEW_BASE_STYLE}</style><script>${bannerBootstrap(input.data)}</script>`
+				: input.source.kind === 'message'
+					? // Drawn by each client from the server's copy, and never mirrored.
+						`${policyTag}<script>${FILE_VIEW_LINK_HANDLER}</script>` +
+						`<meta charset="utf-8"><style>${input.fonts ?? ''}${MESSAGE_VIEW_BASE_STYLE}</style><script>${MESSAGE_VIEW_BOOTSTRAP}</script>`
 				: policyTag +
 				`<script>${VIEW_LINK_HANDLER}</script>` +
 				(input.source.kind === 'agent'
