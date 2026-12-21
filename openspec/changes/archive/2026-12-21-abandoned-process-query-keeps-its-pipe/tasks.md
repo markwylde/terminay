@@ -12,4 +12,4 @@
 
 - [x] 3.1 Sync the delta into the main spec and tag the tests; verified by `node scripts/spec-coverage.mjs` and `openspec validate --all`
 - [x] 3.2 Build server-core, then run the affected tests, the root and workspace typechecks, lint and `check:boundaries`; verified by their exit codes
-- [ ] 3.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
+- [x] 3.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
