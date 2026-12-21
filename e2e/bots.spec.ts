@@ -7143,10 +7143,22 @@ test.describe('Home: Bots', () => {
 		const tab = mainWindow.locator(
 			`[data-terminay-home-tab-panel="${chatId}"]`,
 		);
-		const shot = (name: string) =>
-			mainWindow.screenshot({
+		// A change of appearance fades, so a picture waits for it to finish.
+		const shot = async (name: string) => {
+			await mainWindow.evaluate(() =>
+				Promise.allSettled(
+					document
+						.getAnimations()
+						.filter(
+							(each) => each.effect?.getComputedTiming().iterations !== Infinity,
+						)
+						.map((each) => each.finished),
+				),
+			);
+			await mainWindow.screenshot({
 				path: testInfo.outputPath('thumbnails', `${name}.png`),
 			});
+		};
 		const tops = (images: readonly Locator[]) =>
 			Promise.all(
 				images.map(async (image) => Math.round((await image.boundingBox())!.y)),
@@ -7246,8 +7258,10 @@ test.describe('Home: Bots', () => {
 		await expect(preview).toBeVisible();
 		const full = preview.locator('img').first();
 		await expect(full).toBeVisible();
+		await expect
+			.poll(async () => (await full.boundingBox())?.width ?? 0)
+			.toBeGreaterThan(400);
 		await shot('opened-dark');
-		expect((await full.boundingBox())!.width).toBeGreaterThan(400);
 		await setDeviceAppearance(mainWindow, 'light');
 		await shot('opened-light');
 	});

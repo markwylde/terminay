@@ -6261,11 +6261,12 @@ test('Retry waits behind a message already waiting', async () => {
 	}
 });
 
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
 test('Retry of a message with an image reuses its upload', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
 		await addImages(page, [
-			{ name: 'small.png', small: true, width: 40, height: 40 },
+			{ name: 'small.png', small: true, width: 40, height: 20 },
 		]);
 		await page
 			.locator('[data-terminay-bot-pending-images] img')
@@ -6281,10 +6282,15 @@ test('Retry of a message with an image reuses its upload', async () => {
 		const outgoing = page.locator('[data-terminay-bot-outgoing]');
 		await outgoing.locator('img[alt="small.png"]').waitFor();
 		// It is already the size it has once stored.
+		await page.waitForFunction(
+			() =>
+				document.querySelector('[data-terminay-bot-outgoing] img')?.style
+					.visibility === '',
+		);
 		const { width, height } = await outgoing
 			.locator('img[alt="small.png"]')
 			.boundingBox();
-		assert.deepEqual([width, height], [100, 100]);
+		assert.deepEqual([width, height], [100, 50]);
 		await shot(page, 'chat-image-sending');
 		await releasePost(page, 'Unreachable');
 		await page
@@ -7352,6 +7358,39 @@ test('bot Markdown cannot render an opaque durable attachment as an image', asyn
 			).length,
 			1,
 		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('an attachment holds a square while it loads, and one that does not decode says so', async () => {
+	const page = await open(
+		TAB({
+			attachmentCorrupt: true,
+			imageDelayMs: 1500,
+			transcripts: {
+				s1: [
+					{
+						sessionUpdate: 'agent_message_chunk',
+						content: {
+							type: 'text',
+							text: `![Torn photo](bot-attachment:${'b'.repeat(24)})`,
+						},
+					},
+				],
+			},
+		}),
+	);
+	try {
+		const { width, height } = await page
+			.getByRole('img', { name: 'Loading image: Torn photo' })
+			.boundingBox();
+		assert.deepEqual([width, height], [100, 100]);
+		await page
+			.getByText('Image unavailable: Torn photo', { exact: true })
+			.waitFor();
+		assert.equal(await page.locator('.bots-thumb').count(), 0);
 	} finally {
 		await page.close();
 	}

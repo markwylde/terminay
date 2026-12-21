@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	deleteLabel,
 	fullMessages,
+	messageItem,
 	observedThrough,
 	pinExcerpt,
 	replyCountLabel,
@@ -18,6 +19,27 @@ const summary = (lastBotReplySequence: number | null) => ({
 	lastBotReplySequence,
 	authors: ['user' as const],
 	replyBots: [],
+});
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test("a bot's images follow its words as one paragraph, and its other files stay files", () => {
+	const file = (id: string, name: string, mime: string) => ({ id: id.repeat(24), name, mime, size: 1 });
+	const attachments = [
+		file('a', 'one.png', 'image/png'),
+		file('b', 'logs.zip', 'application/octet-stream'),
+		file('c', 'two.png', 'image/png'),
+	];
+	const shown = (text: string) =>
+		messageItem({ id: 'm', author: 'bot', text, attachments } as never) as {
+			text: string;
+			attachments: { name: string }[];
+		};
+	const [words, images, ...rest] = shown('Two charts').text.split('\n\n');
+	assert.equal(words, 'Two charts');
+	assert.equal(images?.match(/bot-attachment:/g)?.length, 2);
+	assert.deepEqual(rest, []);
+	assert.equal(shown('').text, images);
+	assert.deepEqual(shown('').attachments.map(({ name }) => name), ['logs.zip']);
 });
 
 test('a pin excerpt is one line of the root without Markdown marks', () => {

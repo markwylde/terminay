@@ -38,8 +38,31 @@ test("a message's images are one paragraph, so they share a line", () => {
 	);
 	assert.equal(html.match(/<p>/g)?.length, 1);
 	assert.equal(html.match(/class="bots-thumb"/g)?.length, 3);
-	assert.match(html, /alt="a.png"/);
+	assert.match(html, /alt="\[a\].png"/);
 	assert.equal(attachmentImagesMarkdown([]), '');
+});
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('every image shows, under its own name, whatever its name holds', () => {
+	const names = ['a`1.png', 'b`2.png', '*c_d*.png', '![x](y).png', '\\e<f>&.png', 'g\n\nh.png'];
+	const files = names.map((name, index) => ({ id: `${index}`.repeat(24), name }));
+	const html = renderBotMarkdown(
+		attachmentImagesMarkdown(files),
+		new Map(files.map(({ id }) => [`bot-attachment:${id}`, THUMBNAIL])),
+	);
+	assert.deepEqual(
+		[...html.matchAll(/alt="([^"]*)"/g)].map(([, alt]) => alt),
+		['a`1.png', 'b`2.png', '*c_d*.png', '![x](y).png', '\\e&lt;f&gt;&amp;.png', 'g h.png'],
+	);
+});
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('an attachment holds its room while it loads, and says when it cannot be shown', () => {
+	const path = `bot-attachment:${'a'.repeat(24)}`;
+	const loading = renderBotMarkdown(`![a.png](${path})`);
+	assert.match(loading, /class="bots-thumb bots-thumb--loading" role="img" aria-label="Loading image: a.png"/);
+	const failed = renderBotMarkdown(`![a.png](${path})`, new Map([[path, null]]));
+	assert.match(failed, /Image unavailable: a.png/);
 });
 
 // @covers bot-message-log: Communication UI

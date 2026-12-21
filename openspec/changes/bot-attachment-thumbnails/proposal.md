@@ -22,7 +22,7 @@ None.
 
 ## Impact
 
-- Renderer only: `src/workspace/bots/botMarkdown.ts`, `BotTranscript.tsx`, `BotOutgoing.tsx`, `threadModel.ts`, a new `attachmentThumbnail.ts`, `bots.css` and `botPanels.css`.
+- Renderer only: `src/workspace/bots/botMarkdown.ts`, `BotTranscript.tsx`, `BotOutgoing.tsx`, `threadModel.ts`, a new `attachmentThumbnail.ts`, and `botPanels.css`.
 - No change to the server, the attachment protocol, storage or the preload boundary.
 - `openspec/specs/bot-message-log/spec.md` is updated in the same pull request.
 - Tests: `e2e/bots.spec.ts`, `scripts/bots-ui.test.mjs`, `scripts/fill-pane-layout.test.mjs`, `src/workspace/bots/*.test.ts`.

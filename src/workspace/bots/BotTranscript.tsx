@@ -1598,8 +1598,8 @@ function AgentMarkdown({
 						new Blob([bytes as BlobPart], { type: mime }),
 					);
 					urls.push(url);
-					// An attachment is drawn at its thumbnail's size from the first
-					// frame, so it never moves what is under it.
+					// An attachment's shape is read before it is drawn, so the picture
+					// is never seen at any size but its thumbnail's.
 					const thumbnail = path.startsWith('bot-attachment:')
 						? thumbnailSize(await pictureSize(url))
 						: undefined;

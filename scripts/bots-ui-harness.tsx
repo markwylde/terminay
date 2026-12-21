@@ -106,6 +106,8 @@ type Scenario = {
 	holdPosts?: boolean | 'stored';
 	imageDelayMs?: number;
 	attachmentMime?: string;
+	/** Attachments are read as bytes no image decoder accepts. */
+	attachmentCorrupt?: boolean;
 	imageSize?: { width: number; height: number };
 	/** Delays for the Overview's state-only and full reads. */
 	overviewDelayMs?: { state?: number; full?: number };
@@ -735,7 +737,10 @@ const transport = {
 								? (scenario.attachmentMime ?? 'image/png')
 								: 'image/png',
 					},
-					body: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+					body:
+						op === 'bots.messages.attachment' && scenario.attachmentCorrupt
+							? new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])
+							: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
 				};
 			}
 			return { result: { done: true }, body: new Uint8Array() };

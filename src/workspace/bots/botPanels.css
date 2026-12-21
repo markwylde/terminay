@@ -1512,8 +1512,13 @@
 	min-width: var(--tds-hit);
 	min-height: var(--tds-hit);
 	margin: 4px 4px 4px 0;
-	border-radius: 6px;
+	border-radius: var(--tds-radius);
 	object-fit: contain;
+}
+.bots-thumb--loading {
+	width: 100px;
+	height: 100px;
+	background: var(--bots-hover);
 }
 .bots-md img[data-terminay-bot-attachment] {
 	cursor: zoom-in;

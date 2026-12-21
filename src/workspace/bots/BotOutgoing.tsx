@@ -88,7 +88,7 @@ export function BotOutgoing({
 											</div>
 										) : null}
 										{images.length ? (
-											<div className="bots-outgoing__images">
+											<div>
 												{images.map((file) => (
 													<Fragment key={file.key}>
 														<SendingImage url={file.url} name={file.name} />{' '}

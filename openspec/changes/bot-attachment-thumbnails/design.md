@@ -34,11 +34,15 @@ A 3000 by 100 strip would be 3px tall, too thin to see or press. A thumbnail is 
 
 ### A message's images are one paragraph
 
-Images are joined by a space rather than a blank line, and each is an inline block without the `bots-inline-image__box` wrapper, aligned to the top, so the browser's own line wrapping lays them out. Text a bot wrote stays in its own paragraph above them.
+Images are joined by a space rather than a blank line, and each is an inline block without the `bots-inline-image__box` wrapper, aligned to the top, so the browser's own line wrapping lays them out. File names are escaped, since in one paragraph a character in one name could otherwise pair with one in the next. Text a bot wrote stays in its own paragraph above them.
 
 ### A message being sent measures the picture as it loads
 
 `BotOutgoing` already holds the picture's blob URL. It keeps the picture unpainted, in a 100px square, until its `load` event gives the shape, so it is never seen at another size. A picture that fails to load shows its name.
+
+### A 100px square stands in while a picture loads
+
+The server records no dimensions, so a stored picture's shape is unknown until it is read. A square of the longer side keeps the line and most of the height in place, where a line of text would collapse.
 
 ### Sessions
 

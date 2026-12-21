@@ -18,13 +18,17 @@ export type BotImages = ReadonlyMap<string, BotImage | null>;
 
 const ATTACHMENT_PATH = /^bot-attachment:([a-f0-9]{24})$/;
 
+/** A file's name as Markdown that reads as exactly that name. */
+const literal = (name: string) =>
+	name.replace(/\s+/g, ' ').replace(/[!-/:-@[-`{-~]/g, '\\$&');
+
 /** The Markdown that shows a message's image attachments: one paragraph, so
  * its thumbnails share a line and wrap. */
 export function attachmentImagesMarkdown(
 	images: readonly Readonly<{ id: string; name: string }>[],
 ): string {
 	return images
-		.map((a) => `![${a.name.replace(/[[\]]/g, '')}](bot-attachment:${a.id})`)
+		.map((a) => `![${literal(a.name)}](bot-attachment:${a.id})`)
 		.join(' ');
 }
 
@@ -62,7 +66,9 @@ function localImagePath(path: string): boolean {
 markdown.renderer.rules.image = (tokens, index, _options, env) => {
 	const token = tokens[index]!;
 	const path = String(token.attrGet('src') ?? '');
-	const alt = markdown.utils.escapeHtml(token.content || 'Image');
+	const alt = markdown.utils.escapeHtml(
+		markdown.utils.unescapeMd(token.content) || 'Image',
+	);
 	if (!localImagePath(path)) return `<span>${alt}</span>`;
 	const images = env?.images as BotImages | undefined;
 	const image = images?.get(path);
@@ -79,6 +85,9 @@ markdown.renderer.rules.image = (tokens, index, _options, env) => {
 			return `<img src="${src}" alt="${alt}" class="bots-thumb" width="${image.thumbnail.width}" height="${image.thumbnail.height}"${opens} />`;
 		return `<span class="bots-inline-image__box"><img src="${src}" alt="${alt}" class="bots-inline-image"${opens} /></span>`;
 	}
+	// An attachment holds a thumbnail's room until its own shape is known.
+	if (ATTACHMENT_PATH.test(path) && !images?.has(path))
+		return `<span class="bots-thumb bots-thumb--loading" role="img" aria-label="Loading image: ${alt}"></span>`;
 	return `<span class="bots-faint">${images?.has(path) ? 'Image unavailable' : 'Loading image'}: ${alt}</span>`;
 };
 

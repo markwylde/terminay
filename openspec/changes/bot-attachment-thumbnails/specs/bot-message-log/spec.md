@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Image attachments show as fixed-size thumbnails
-An image attachment on a user or bot message SHALL show as a thumbnail whose longer side is 100px, scaled up or down to the nearest whole pixel, never stretched or cropped. A side too thin to press SHALL be as long as the smallest press target, with the image inside at its own shape. The size SHALL NOT follow the window, the transcript, the composer or content zoom. One message's thumbnails SHALL share a line and wrap inside the message. This applies in Chat, in a thread panel and while a message is being sent.
+An image attachment on a user or bot message SHALL show as a thumbnail whose longer side is 100px, scaled up or down to the nearest whole pixel, never stretched or cropped. A side too thin to press SHALL be as long as the smallest press target, with the image inside at its own shape. The size SHALL NOT follow the window, the transcript, the composer or content zoom. While its size is not yet known, a 100px square SHALL hold its place. One message's thumbnails SHALL share a line and wrap inside the message. This applies in Chat, in a thread panel and while a message is being sent.
 
 #### Scenario: Landscape, portrait and square images
 - **WHEN** messages carry images of 1200 by 800, 800 by 1200 and 640 by 640 pixels
@@ -50,6 +50,14 @@ An image attachment on a user or bot message SHALL show as a thumbnail whose lon
 #### Scenario: Message being sent
 - **WHEN** a message with an image is marked as sending and is then stored
 - **THEN** the image has the same size before and after
+
+#### Scenario: Image still loading
+- **WHEN** a stored message's image has not been read yet
+- **THEN** a 100px square stands where its thumbnail will be, named as loading
+
+#### Scenario: Names that look like Markdown
+- **WHEN** a message carries two images whose names each hold a backtick
+- **THEN** both thumbnails show, each under its own name
 
 #### Scenario: Opening a thumbnail
 - **WHEN** the user activates a thumbnail
