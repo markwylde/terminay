@@ -142,7 +142,14 @@ async function printFailureDiagnostics(
 	// Whether the main process is blocked, and where: each thread's state and
 	// the kernel call it waits in. A main thread stuck in a system call leaves
 	// the window on its startup phase and the close hanging.
-	const pid = electronApp.process().pid;
+	// An app that has already exited has no process to ask, and its own record
+	// of why is still to be read below.
+	let pid: number | undefined;
+	try {
+		pid = electronApp.process().pid;
+	} catch {
+		lines.push('the application has exited');
+	}
 	if (pid !== undefined && process.platform === 'linux') {
 		const tasks = await readdir(`/proc/${pid}/task`).catch(() => [] as string[]);
 		for (const task of tasks.slice(0, 40)) {
@@ -284,8 +291,16 @@ async function printFailureDiagnostics(
 					fields?: unknown;
 					message?: string;
 					severity?: string;
+					stack?: string;
 					timestamp?: string;
 				};
+				// Why the main process aborted: kept whole, with where it was thrown.
+				if (event.severity === 'fatal') {
+					events.push(
+						`${event.timestamp ?? ''} fatal ${event.event ?? ''} ${event.message ?? ''}\n${event.stack ?? ''}`,
+					);
+					continue;
+				}
 				// Per-frame port tracing and Electron's development notice are
 				// recorded as warnings and would bury everything else.
 				if (
