@@ -219,3 +219,16 @@ test('grants are per document', () => {
 	assert.equal(second.consume(), false);
 	assert.equal(first.consume(), true);
 });
+
+// @covers connections-and-client-hosts: Desktop clipboard reads need a paste gesture
+test('a click after a menu Desktop drew grants nothing, and keeps an earlier paste', () => {
+	const { gate: g } = gate();
+	g.observeMouse({ type: 'mouseDown', button: 'right' });
+	g.forgetContextMenu();
+	g.observeMouse({ type: 'mouseDown', button: 'left' });
+	g.observeMouse({ type: 'mouseUp', button: 'left' });
+	assert.equal(g.consume(), false);
+	g.observeKey(key('v', { control: true }));
+	g.forgetContextMenu();
+	assert.equal(g.consume(), true);
+});
