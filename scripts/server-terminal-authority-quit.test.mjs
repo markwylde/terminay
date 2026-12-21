@@ -89,11 +89,18 @@ async function desktopAuthority(t) {
 		});
 		// Never leave a shell behind, whatever the test found.
 		t.after(() => {
-			if (running(pid)) process.kill(pid, 'SIGKILL');
+			try {
+				process.kill(pid, 'SIGKILL');
+			} catch {
+				// It has ended.
+			}
 		});
 		// Only signal it once it ignores SIGTERM.
-		while (!existsSync(`${shellPath}.${pid}.ready`))
+		const deadline = Date.now() + 10_000;
+		while (!existsSync(`${shellPath}.${pid}.ready`)) {
+			assert.ok(running(pid) && Date.now() < deadline, 'the shell never started');
 			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
 		return { id, pid };
 	};
 	return { authority, open };

@@ -5,7 +5,7 @@
 
 ## 2. Fix
 
-- [x] 2.1 Add `endAll` to the factory from `createNodePtyFactory`. Verified by `packages/server-core/test/node-pty-adapter.test.mjs`, tagged for `The wait for terminal processes is bounded`: a process that ends on the hang-up (timers cleared), one that needs the kill, one that never ends, one already disposed, nothing running, an exit inside `kill`, a `kill` that throws, and Windows without signals.
+- [x] 2.1 Add `endAll` to the factory from `createNodePtyFactory`. Verified by `packages/server-core/test/node-pty-adapter.test.mjs`, tagged for `The wait for terminal processes is bounded`: a process that ends on the hang-up (timers cleared), one that needs the kill, one that never ends, two where only one needs the kill, one already disposed, nothing running, an exit inside `kill`, a `kill` that throws, and Windows, where a console is closed once and never signalled.
 - [x] 2.2 End every process at the end of `ServerTerminalAuthority.shutdown`, also after a failure. Verified by `scripts/server-terminal-authority-quit.test.mjs` with real shells that ignore SIGTERM: an open terminal, one closed just before, and a composition whose shutdown fails. Existing `e2e/terminals-survive-restart.spec.ts` covers held terminals.
 - [x] 2.3 Add that test to the `package.json` script that runs `server-terminal-authority-release.test.mjs`. Verified by `scripts/script-test-reachability.test.mjs` and `npm run check:test-build-order`.
 

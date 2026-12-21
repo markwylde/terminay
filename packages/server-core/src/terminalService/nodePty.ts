@@ -65,6 +65,8 @@ export interface NodePtyFactoryOptions {
 	 * is delegated (ADR-0194). Absent, shells are spawned directly.
 	 */
 	readonly sessionCgroups?: SessionPlacement;
+	/** Injectable only so adapter tests cover Windows elsewhere. */
+	readonly platform?: NodeJS.Platform;
 }
 
 /**
@@ -118,8 +120,6 @@ export interface NodePtyEndAllOptions {
 	readonly killAfterMs?: number;
 	/** How long to wait in all, from the hang-up. */
 	readonly giveUpAfterMs?: number;
-	/** Injectable only so adapter tests cover Windows elsewhere. */
-	readonly platform?: NodeJS.Platform;
 }
 
 export interface NodePtyFactory {
@@ -159,17 +159,34 @@ export function createNodePtyFactory(
 	// listeners go when it is disposed; this record does not.
 	const unended = new Set<NodePtyProcessLike>();
 	const endObservers = new Set<() => void>();
+	const platform = factoryOptions.platform ?? process.platform;
+	const closedConsoles = new WeakSet<NodePtyProcessLike>();
+	/**
+	 * Signal a process. On Windows node-pty takes no signal: it queues the call
+	 * until the terminal's first output and then throws where nothing catches
+	 * it. There `kill()` closes the console, which ends the process at once, and
+	 * closing one twice is not safe, so only the first call reaches node-pty.
+	 */
+	const kill = (child: NodePtyProcessLike, signal?: number | string): void => {
+		if (platform !== 'win32') {
+			child.kill(signal);
+			return;
+		}
+		if (closedConsoles.has(child)) return;
+		closedConsoles.add(child);
+		child.kill();
+	};
 	return {
 		endAll: ({
 			killAfterMs = END_ALL_KILL_AFTER_MS,
 			giveUpAfterMs = END_ALL_GIVE_UP_AFTER_MS,
-			platform = process.platform,
 		} = {}) =>
 			new Promise<void>((resolve) => {
 				const signalAll = (signal?: string): void => {
 					for (const child of [...unended]) {
+						if (!unended.has(child)) continue;
 						try {
-							child.kill(signal);
+							kill(child, signal);
 						} catch {
 							// It ended first, or cannot be signalled; the wait is bounded.
 						}
@@ -190,11 +207,6 @@ export function createNodePtyFactory(
 				}
 				endObservers.add(finishIfEnded);
 				timers.push(setTimeout(finish, giveUpAfterMs));
-				// node-pty on Windows takes no signal, and ends the process at once.
-				if (platform === 'win32') {
-					signalAll();
-					return;
-				}
 				timers.push(setTimeout(() => signalAll('SIGKILL'), killAfterMs));
 				signalAll('SIGHUP');
 			}),
@@ -271,7 +283,7 @@ export function createNodePtyFactory(
 				...(typeof child.pid === 'number' ? { pid: child.pid } : {}),
 				write: (bytes) => child.write(Buffer.from(bytes)),
 				resize: (dimensions) => child.resize(dimensions.cols, dimensions.rows),
-				kill: (signal) => child.kill(signal),
+				kill: (signal) => kill(child, signal),
 				...(typeof child.pause === 'function'
 					? { pause: () => child.pause?.() }
 					: {}),

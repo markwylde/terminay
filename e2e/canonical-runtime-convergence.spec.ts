@@ -139,12 +139,17 @@ test('canonical Desktop quits cleanly with a hydrated workspace', async ({
 		const terminalProcesses = () =>
 			fs
 				.readdirSync(`/proc/${process.pid}/task`)
-				.flatMap((task) =>
-					fs
-						.readFileSync(`/proc/${process.pid}/task/${task}/children`, 'utf8')
-						.split(' ')
-						.filter(Boolean),
-				)
+				.flatMap((task) => {
+					try {
+						return fs
+							.readFileSync(`/proc/${process.pid}/task/${task}/children`, 'utf8')
+							.split(' ')
+							.filter(Boolean);
+					} catch {
+						// The thread ended since it was listed; its children moved on.
+						return [];
+					}
+				})
 				.filter((pid) => {
 					try {
 						// Only a terminal's process leads a session with a controlling tty.

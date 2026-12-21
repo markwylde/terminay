@@ -571,11 +571,11 @@ test('node-pty writes input bytes without UTF-8 replacement or aliasing', () => 
   process.dispose();
 });
 
-function spawnTracked(kill) {
+function spawnTracked(kill, platform = "linux") {
   const child = createChild();
   const signals = [];
-  child.kill = (signal) => { signals.push(signal); kill?.(signal, child); };
-  const factory = createNodePtyFactory({ spawn: () => child });
+  child.kill = (...args) => { signals.push(args[0]); kill?.(args[0], child); };
+  const factory = createNodePtyFactory({ spawn: () => child }, { platform });
   const process = factory.spawn({
     shellPath: "/bin/sh", shell: "/bin/sh", args: [], cwd: "/tmp", cols: 80, rows: 24,
   });
@@ -594,7 +594,7 @@ async function settled(promise) {
 test("ending every node-pty process hangs up, kills after a second, and gives up after two", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { child, factory, signals } = spawnTracked();
-  const ended = factory.endAll({ platform: "linux" });
+  const ended = factory.endAll();
   assert.deepEqual(signals, ["SIGHUP"]);
   t.mock.timers.tick(999);
   assert.deepEqual(signals, ["SIGHUP"]);
@@ -605,7 +605,7 @@ test("ending every node-pty process hangs up, kills after a second, and gives up
   assert.equal(await settled(ended), true);
 
   const stuck = spawnTracked();
-  const abandoned = stuck.factory.endAll({ platform: "linux" });
+  const abandoned = stuck.factory.endAll();
   t.mock.timers.tick(1_999);
   assert.equal(await settled(abandoned), false);
   t.mock.timers.tick(1);
@@ -617,18 +617,37 @@ test("ending every node-pty process stops as soon as the last one has ended", as
   t.mock.timers.enable({ apis: ["setTimeout"] });
   // It ends inside the call that hangs it up.
   const { factory, signals } = spawnTracked((_signal, child) => child.exit());
-  assert.equal(await settled(factory.endAll({ platform: "linux" })), true);
+  assert.equal(await settled(factory.endAll()), true);
   t.mock.timers.tick(5_000);
   assert.deepEqual(signals, ["SIGHUP"], "no kill follows a process that ended");
-  assert.equal(await settled(factory.endAll({ platform: "linux" })), true);
+  assert.equal(await settled(factory.endAll()), true);
   assert.deepEqual(signals, ["SIGHUP"], "nothing is left to signal");
   assert.equal(await settled(createNodePtyFactory({ spawn: createChild }).endAll()), true);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: The wait for terminal processes is bounded
+test("ending every node-pty process waits for the last, and kills only those still running", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const children = [createChild(), createChild()];
+  const signals = children.map(() => []);
+  children.forEach((child, index) => { child.kill = (signal) => signals[index].push(signal); });
+  let next = 0;
+  const factory = createNodePtyFactory({ spawn: () => children[next++] }, { platform: "linux" });
+  for (const _ of children)
+    factory.spawn({ shellPath: "/bin/sh", shell: "/bin/sh", args: [], cwd: "/tmp", cols: 80, rows: 24 });
+  const ended = factory.endAll();
+  children[0].exit();
+  t.mock.timers.tick(1_000);
+  assert.deepEqual(signals, [["SIGHUP"], ["SIGHUP", "SIGKILL"]]);
+  assert.equal(await settled(ended), false);
+  children[1].exit({ exitCode: 0, signal: 9 });
+  assert.equal(await settled(ended), true);
 });
 
 test("ending every node-pty process waits for a disposed one", async () => {
   const { child, factory, process, signals } = spawnTracked();
   process.dispose();
-  const ended = factory.endAll({ platform: "linux" });
+  const ended = factory.endAll();
   assert.deepEqual(signals, ["SIGHUP"]);
   assert.equal(await settled(ended), false);
   child.exit();
@@ -638,18 +657,33 @@ test("ending every node-pty process waits for a disposed one", async () => {
 test("ending every node-pty process survives a kill that throws", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { factory, signals } = spawnTracked(() => { throw new Error("ESRCH"); });
-  const ended = factory.endAll({ platform: "linux" });
+  const ended = factory.endAll();
   t.mock.timers.tick(2_000);
   assert.equal(await settled(ended), true);
   assert.deepEqual(signals, ["SIGHUP", "SIGKILL"]);
 });
 
-test("ending every node-pty process on Windows sends no signal, once", async (t) => {
+// @covers settings-shortcuts-and-desktop-integration: The wait for terminal processes is bounded
+test("ending every node-pty process on Windows closes each console once, without a signal", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const { child, factory, signals } = spawnTracked();
-  const ended = factory.endAll({ platform: "win32" });
+  const { child, factory, signals } = spawnTracked(undefined, "win32");
+  const ended = factory.endAll();
+  assert.deepEqual(signals, [undefined]);
+  t.mock.timers.tick(1_500);
+  assert.deepEqual(signals, [undefined], "a console is not closed twice");
+  child.exit();
+  assert.equal(await settled(ended), true);
+});
+
+test("node-pty on Windows is never signalled, nor closed again after its terminal was", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { child, factory, process, signals } = spawnTracked(undefined, "win32");
+  process.kill("SIGTERM");
+  assert.deepEqual(signals, [undefined], "node-pty throws on a signal");
+  const ended = factory.endAll();
   t.mock.timers.tick(1_500);
   assert.deepEqual(signals, [undefined]);
+  assert.equal(await settled(ended), false, "it still waits for the process");
   child.exit();
   assert.equal(await settled(ended), true);
 });
