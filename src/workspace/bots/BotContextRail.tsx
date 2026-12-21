@@ -15,11 +15,14 @@ import {
 	Brain,
 	FolderOpen,
 	History,
+	ListChecks,
 	Monitor,
 	Repeat,
 	SquareTerminal,
 	Zap,
 } from 'lucide-react';
+import { useContext } from 'react';
+import { WorkflowsContext } from '../workflows/useServerWorkflows';
 import { workflowEntryLabel } from '../workflows/workflowOwnership';
 import { tabSummary } from '../workflows/workflowPanelModel';
 import { WorkflowDial } from '../workflows/WorkflowTabBadge';
@@ -65,6 +68,7 @@ export function BotContextRail({
 }) {
 	const now = useNow();
 	const workflows = useBotUnfinishedWorkflows(server.serverId, bot.id);
+	const keepsWorkflows = useContext(WorkflowsContext).has(server.serverId);
 	const upcoming = distinctUpcoming(server.upcoming.get(bot.id) ?? []).slice(
 		0,
 		3,
@@ -280,6 +284,16 @@ export function BotContextRail({
 						end="next"
 						onPress={() => onConfigure('triggers')}
 					/>
+					{keepsWorkflows ? (
+						<Row
+							mark={<Icon of={ListChecks} />}
+							title="Workflows"
+							value={workflows.length > 0 ? String(workflows.length) : undefined}
+							end="next"
+							onPress={() => onConfigure('workflows')}
+							data-terminay-bot-rail-shortcut="workflows"
+						/>
+					) : null}
 				</Form>
 			</Section>
 		</aside>
