@@ -803,9 +803,13 @@ function MessageFiles({
 	);
 }
 
+import { pictureSize, thumbnailSize } from './attachmentThumbnail';
 import { BotActionGroup, type RevealAction } from './BotActionRow';
 import type { BotActionItem } from './botActions';
 import {
+	attachmentImagesMarkdown,
+	type BotImage,
+	type BotImages,
 	botMarkdownAttachmentTarget,
 	botMarkdownImagePaths,
 	handleBotMarkdownClick,
@@ -1173,13 +1177,11 @@ export const BotTranscript = memo(function BotTranscript({
 							(a) => attachmentView(a.mime) === 'image',
 						) ? (
 							<AgentText
-								text={block.item.attachments
-									.filter((a) => attachmentView(a.mime) === 'image')
-									.map(
-										(a) =>
-											`![${a.name.replace(/[[\]]/g, '')}](bot-attachment:${a.id})`,
-									)
-									.join('\n\n')}
+								text={attachmentImagesMarkdown(
+									block.item.attachments.filter(
+										(a) => attachmentView(a.mime) === 'image',
+									),
+								)}
 								imageLoader={imageLoader}
 								onOpenAttachment={openInlineImage}
 							/>
@@ -1573,13 +1575,11 @@ function AgentMarkdown({
 	onMessageMenu?: (request: MessageMenuRequest) => void;
 }>) {
 	const pathKey = JSON.stringify(botMarkdownImagePaths(text));
-	const [images, setImages] = useState<ReadonlyMap<string, string | null>>(
-		new Map(),
-	);
+	const [images, setImages] = useState<BotImages>(new Map());
 	useEffect(() => {
 		const controller = new AbortController();
 		const urls: string[] = [];
-		const resolved = new Map<string, string | null>();
+		const resolved = new Map<string, BotImage | null>();
 		setImages(new Map());
 		for (const path of JSON.parse(pathKey) as string[]) {
 			if (!imageLoader) {
@@ -1588,7 +1588,7 @@ function AgentMarkdown({
 				continue;
 			}
 			imageLoader(path, controller.signal)
-				.then(({ mime, bytes }) => {
+				.then(async ({ mime, bytes }) => {
 					if (controller.signal.aborted) return;
 					// Markdown can name an arbitrary durable attachment, including
 					// an opaque file. Recheck here before giving its bytes to an img.
@@ -1598,7 +1598,13 @@ function AgentMarkdown({
 						new Blob([bytes as BlobPart], { type: mime }),
 					);
 					urls.push(url);
-					resolved.set(path, url);
+					// An attachment's shape is read before it is drawn, so the picture
+					// is never seen at any size but its thumbnail's.
+					const thumbnail = path.startsWith('bot-attachment:')
+						? thumbnailSize(await pictureSize(url))
+						: undefined;
+					if (controller.signal.aborted) return;
+					resolved.set(path, { url, ...(thumbnail ? { thumbnail } : {}) });
 					setImages(new Map(resolved));
 				})
 				.catch(() => {
@@ -1639,8 +1645,8 @@ function AgentMarkdown({
 				const source = target.getAttribute('src');
 				setImages((current) => {
 					const next = new Map(current);
-					for (const [path, url] of current)
-						if (url === source) next.set(path, null);
+					for (const [path, image] of current)
+						if (image?.url === source) next.set(path, null);
 					return next;
 				});
 			}}

@@ -4,8 +4,39 @@
 
 import { Button, formatSize } from '@terminay/design-system';
 import { FileText, User } from 'lucide-react';
-import type { Ref } from 'react';
+import { Fragment, type Ref, useState } from 'react';
+import {
+	type PictureSize,
+	THUMBNAIL_SIDE,
+	thumbnailSize,
+} from './attachmentThumbnail';
 import { needsSignIn, type OutboxEntry } from './outboxModel';
+
+/** An image on its way, at the size it keeps once stored. It is not painted
+ * until its shape is known, so it is never seen at another size. */
+function SendingImage({ url, name }: Readonly<{ url: string; name: string }>) {
+	const [size, setSize] = useState<PictureSize>();
+	const [failed, setFailed] = useState(false);
+	return (
+		<img
+			className="bots-thumb"
+			src={url}
+			alt={name}
+			width={size?.width ?? THUMBNAIL_SIDE}
+			height={size?.height ?? THUMBNAIL_SIDE}
+			style={size || failed ? undefined : { visibility: 'hidden' }}
+			onLoad={({ currentTarget: image }) =>
+				setSize(
+					thumbnailSize({
+						width: image.naturalWidth,
+						height: image.naturalHeight,
+					}),
+				)
+			}
+			onError={() => setFailed(true)}
+		/>
+	);
+}
 
 export function BotOutgoing({
 	entries,
@@ -29,7 +60,9 @@ export function BotOutgoing({
 				<div className="bots-tx bots-tx--chat bots-outgoing">
 					{entries.map((entry) => {
 						const failed = entry.state === 'failed';
-						const images = entry.files.filter((file) => file.url),
+						const images = entry.files.flatMap(({ key, name, url }) =>
+								url ? [{ key, name, url }] : [],
+							),
 							files = entry.files.filter((file) => !file.url);
 						return (
 							<div
@@ -55,9 +88,11 @@ export function BotOutgoing({
 											</div>
 										) : null}
 										{images.length ? (
-											<div className="bots-outgoing__images">
+											<div>
 												{images.map((file) => (
-													<img key={file.key} src={file.url} alt={file.name} />
+													<Fragment key={file.key}>
+														<SendingImage url={file.url} name={file.name} />{' '}
+													</Fragment>
 												))}
 											</div>
 										) : null}

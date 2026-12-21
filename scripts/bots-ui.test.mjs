@@ -6261,11 +6261,12 @@ test('Retry waits behind a message already waiting', async () => {
 	}
 });
 
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
 test('Retry of a message with an image reuses its upload', async () => {
 	const page = await open(TAB({ holdPosts: true }));
 	try {
 		await addImages(page, [
-			{ name: 'small.png', small: true, width: 40, height: 40 },
+			{ name: 'small.png', small: true, width: 40, height: 20 },
 		]);
 		await page
 			.locator('[data-terminay-bot-pending-images] img')
@@ -6280,6 +6281,16 @@ test('Retry of a message with an image reuses its upload', async () => {
 		);
 		const outgoing = page.locator('[data-terminay-bot-outgoing]');
 		await outgoing.locator('img[alt="small.png"]').waitFor();
+		// It is already the size it has once stored.
+		await page.waitForFunction(
+			() =>
+				document.querySelector('[data-terminay-bot-outgoing] img')?.style
+					.visibility === '',
+		);
+		const { width, height } = await outgoing
+			.locator('img[alt="small.png"]')
+			.boundingBox();
+		assert.deepEqual([width, height], [100, 50]);
 		await shot(page, 'chat-image-sending');
 		await releasePost(page, 'Unreachable');
 		await page
@@ -6545,6 +6556,76 @@ test('layout scroll events before a delayed screenshot do not disable bottom fol
 			.waitFor();
 	} finally {
 		await page.close();
+	}
+});
+
+// @covers bot-message-log: Inline transcript images are bounded by their transcript
+test('a container image in Markdown is bounded by 40% of its transcript and keeps its shape', async () => {
+	for (const [name, width, height] of [
+		['large', 1600, 2400],
+		['tall', 300, 1800],
+		['wide', 2400, 300],
+		['small', 120, 80],
+	]) {
+		const page = await open(
+			TAB({
+				imageSize: { width, height },
+				transcripts: { s1: imageHistory() },
+			}),
+		);
+		const measure = (within) =>
+			page.locator(`${within}.bots-inline-image`).evaluate((image) => {
+				const area = image.closest('.bots-msgs, .bots-thread__body');
+				const style = getComputedStyle(area);
+				const box = image.getBoundingClientRect();
+				return {
+					width: box.width,
+					height: box.height,
+					room: image.parentElement.clientWidth,
+					limit:
+						(area.clientHeight -
+							Number.parseFloat(style.paddingTop) -
+							Number.parseFloat(style.paddingBottom)) *
+						0.4,
+				};
+			});
+		const bounded = async (when, within = '.bots-msgs ') => {
+			const shown = await measure(within);
+			assert.ok(shown.height <= shown.limit + 1, `${name} height ${when}`);
+			assert.ok(shown.width <= shown.room + 1, `${name} width ${when}`);
+			assert.ok(
+				Math.abs(shown.width / shown.height / (width / height) - 1) < 0.02,
+				`${name} shape ${when}`,
+			);
+			return shown;
+		};
+		try {
+			await page.locator('.bots-inline-image').waitFor();
+			const first = await bounded('at first');
+			if (name === 'small') assert.equal(first.width, 120);
+			if (name === 'tall') assert.ok(first.height > first.limit - 2);
+			if (name === 'wide') assert.ok(first.width > first.room - 2);
+			const viewport = page.viewportSize();
+			await page.setViewportSize({ ...viewport, height: 500 });
+			const short = await bounded('in a short window');
+			if (name === 'tall') assert.ok(short.height < first.height);
+			await page.setViewportSize(viewport);
+			await page
+				.locator('[data-terminay-bot-composer]')
+				.fill(Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n'));
+			const drafted = await bounded('above a long draft');
+			if (name === 'tall') assert.ok(drafted.height < first.height);
+			await page.locator('[data-terminay-bot-composer]').fill('');
+			const row = page
+				.locator('.bots-msgs [data-terminay-bot-row]')
+				.filter({ has: page.locator('.bots-inline-image') });
+			await row.hover();
+			await row.locator('[data-terminay-bot-reply-in-thread]').click();
+			await page.locator('.bots-thread__body .bots-inline-image').waitFor();
+			await bounded('in a thread', '.bots-thread__body ');
+		} finally {
+			await page.close();
+		}
 	}
 });
 
@@ -7267,13 +7348,49 @@ test('bot Markdown cannot render an opaque durable attachment as an image', asyn
 		await page
 			.getByText('Image unavailable: Opaque file', { exact: true })
 			.waitFor();
-		assert.equal(await page.locator('.bots-inline-image').count(), 0);
+		assert.equal(
+			await page.locator('.bots-inline-image, .bots-thumb').count(),
+			0,
+		);
 		assert.equal(
 			(await calls(page, 'transport.queryWithBody')).filter(
 				(c) => c.args[0] === 'bots.messages.attachment',
 			).length,
 			1,
 		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('an attachment holds a square while it loads, and one that does not decode says so', async () => {
+	const page = await open(
+		TAB({
+			attachmentCorrupt: true,
+			imageDelayMs: 1500,
+			transcripts: {
+				s1: [
+					{
+						sessionUpdate: 'agent_message_chunk',
+						content: {
+							type: 'text',
+							text: `![Torn photo](bot-attachment:${'b'.repeat(24)})`,
+						},
+					},
+				],
+			},
+		}),
+	);
+	try {
+		const { width, height } = await page
+			.getByRole('img', { name: 'Loading image: Torn photo' })
+			.boundingBox();
+		assert.deepEqual([width, height], [100, 100]);
+		await page
+			.getByText('Image unavailable: Torn photo', { exact: true })
+			.waitFor();
+		assert.equal(await page.locator('.bots-thumb').count(), 0);
 	} finally {
 		await page.close();
 	}

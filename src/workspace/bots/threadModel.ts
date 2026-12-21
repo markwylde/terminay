@@ -9,6 +9,7 @@ import type {
 } from '@terminay/protocol';
 import { isBotImageMime } from '@terminay/protocol';
 import type { BotActionItem } from './botActions';
+import { attachmentImagesMarkdown } from './botMarkdown.ts';
 
 /** A message with its whole text, read in as many slices as it takes. */
 /** Whether a refusal says the message is gone, not that the read failed.
@@ -80,15 +81,14 @@ export function messageItem(
 		: {
 				kind: 'agent',
 				key: message.id,
-				text:
-					message.text +
-					message.attachments
-						.filter((a) => isBotImageMime(a.mime))
-						.map(
-							(a) =>
-								`\n\n![${a.name.replace(/[[\]]/g, '')}](bot-attachment:${a.id})`,
-						)
-						.join(''),
+				text: [
+					message.text,
+					attachmentImagesMarkdown(
+						message.attachments.filter((a) => isBotImageMime(a.mime)),
+					),
+				]
+					.filter(Boolean)
+					.join('\n\n'),
 				...(message.widget === undefined ? {} : { widget: message.widget }),
 				attachments: message.attachments.filter((a) => !isBotImageMime(a.mime)),
 			};
