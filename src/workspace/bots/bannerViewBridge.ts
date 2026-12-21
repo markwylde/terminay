@@ -1,5 +1,6 @@
 /**
- * The host side of a bot's banner page (bot-banner, ADR-0180).
+ * The host side of a page a bot wrote: its banner (bot-banner, ADR-0180), or
+ * a message's MDX, which has no actions (bot-live-messages, ADR-0229).
  *
  * The page is untrusted. It runs in the app-view sandbox proxy and may say
  * only four things: start up, report its size, call one of the actions its
@@ -45,7 +46,10 @@ export interface BannerHostContext {
 	readonly touch: boolean;
 }
 
-/** The only things a banner page can cause. */
+/**
+ * The only things a page can cause. Without `act`, as for a message's MDX
+ * (ADR-0229), it cannot act at all.
+ */
 export interface BannerViewHost {
 	/** Post to the banner's proxy frame. */
 	post(message: unknown): void;
@@ -56,9 +60,9 @@ export interface BannerViewHost {
 	 * Call a declared action. Resolves once the server has stored its message;
 	 * rejects with the server's reason.
 	 */
-	act(actionId: string, values: BannerActionValues): Promise<void>;
+	act?(actionId: string, values: BannerActionValues): Promise<void>;
 	/** An action was refused here, before it reached the server. */
-	refused(reason: string): void;
+	refused?(reason: string): void;
 	openLink(url: string): void;
 	/** The proxy removed the page: it tried to become another document. */
 	gone(): void;
@@ -196,6 +200,7 @@ export class BannerViewBridge {
 				return;
 			}
 			case BANNER_ACTION_METHOD: {
+				if (this.host.act === undefined) return fail(-32601, 'This page cannot act');
 				// Only an action: a page never sends a message in its own words.
 				const call = params[BANNER_ACTION_FIELD];
 				if (!call || typeof call !== 'object' || Array.isArray(call))
@@ -212,7 +217,7 @@ export class BannerViewBridge {
 				// can pass on one action at most.
 				const now = this.now();
 				if (now - this.lastActionAt < BOT_BANNER_ACTION_INTERVAL_MS) {
-					this.host.refused(BANNER_ACTION_TOO_SOON);
+					this.host.refused?.(BANNER_ACTION_TOO_SOON);
 					return fail(-32000, BANNER_ACTION_TOO_SOON);
 				}
 				this.lastActionAt = now;

@@ -89,7 +89,9 @@ export function messageItem(
 				]
 					.filter(Boolean)
 					.join('\n\n'),
-				...(message.widget === undefined ? {} : { widget: message.widget }),
+				...(message.mdxRevision === undefined
+					? {}
+					: { mdxRevision: message.mdxRevision }),
 				attachments: message.attachments.filter((a) => !isBotImageMime(a.mime)),
 			};
 }

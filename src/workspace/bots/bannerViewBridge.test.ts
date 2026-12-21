@@ -261,3 +261,20 @@ test("the page is told when the banner's width and edge change, once per change,
 	assert.equal(message.params.styles.variables['--tds-g'], '16px');
 	assert.deepEqual(message.params.containerDimensions, { width: 358 });
 });
+
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+test('a page whose host gives no actions, as a message’s MDX, cannot act', async () => {
+	const frame = {};
+	const posted: Posted[] = [];
+	const bridge = new BannerViewBridge('<p>page</p>', () => frame, {
+		post: (message) => posted.push(message as Posted),
+		context: () => ({ theme: 'dark', variables: {}, width: 1, touch: false }),
+		resized: () => {},
+		openLink: () => {},
+		gone: () => {},
+		activation: () => {},
+	});
+	bridge.receive({ source: frame, data: rpc('1', 'ui/message', { terminayBannerAction: { id: 'solve', values: {} } }) });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal((posted[0] as { error?: { code: number } }).error?.code, -32601);
+});

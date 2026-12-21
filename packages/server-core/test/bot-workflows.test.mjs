@@ -166,14 +166,15 @@ test('the largest workflow is read step by step, and no answer is over the bound
 });
 
 // @covers bot-workflows: Briefings ask for a workflow
-test('a briefing names the tools and the tag, and keeps the widget for the rest', (t) => {
+test('a briefing names the tools and the tag, and keeps mdx for the rest', (t) => {
 	const r = setup(t);
 	const briefing = r.runtime.briefing(r.run().id);
 	assert.match(briefing, /workflows_create/);
 	assert.match(briefing, /workflows_step/);
 	assert.match(briefing, /<workflow id="ID">/);
 	assert.match(briefing, /never write progress as text/);
-	assert.match(briefing, /widget/);
+	assert.match(briefing, /The tag works only in the text; keep mdx for what is not a set of steps/);
+	assert.match(briefing, /show steps with a workflow tag in the text, not in mdx/);
 });
 
 // @covers bot-workflows: The tag is never read out as text

@@ -8895,6 +8895,74 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	await mainWindow.setViewportSize({ width: 1280, height: 850 });
 });
 
+// @covers bot-live-messages: A message can carry MDX
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+// @covers bot-live-messages: Message MDX has no network
+// @covers bot-live-messages: Message MDX fits its message
+test('a bot posts MDX, which runs in its sandbox under the message in both appearances', async ({
+	electronApp,
+	mainWindow,
+	tempDir,
+}, testInfo) => {
+	test.setTimeout(180_000);
+	await mainWindow.setViewportSize({ width: 1280, height: 850 });
+	await setEngineDown(tempDir, false);
+	await engineReady(mainWindow);
+	const tab = await chat(await createBot(mainWindow, 'Personelly'));
+	await send(tab, 'post-mdx: a fun CSS hello world');
+
+	const message = tab.locator('[data-terminay-message-mdx]').first();
+	const content = message.frameLocator('iframe').frameLocator('iframe');
+	await expect(content.locator('h1')).toHaveText('Hello, world', { timeout: 60_000 });
+	await expect(content.locator('h1')).toHaveCSS('animation-name', 'drift');
+	await expect(content.locator('#reach')).toHaveText('Network: offline');
+	await content.locator('#count').click();
+	await content.locator('#count').click();
+	await expect(content.locator('#count')).toHaveText('Pressed 2');
+	// A press on its link opens the user's browser, and Chat stays.
+	await electronApp.evaluate(({ shell }) => {
+		const state = globalThis as typeof globalThis & { __mdxOpened?: string[] };
+		state.__mdxOpened = [];
+		shell.openExternal = async (url: string) => {
+			state.__mdxOpened?.push(url);
+		};
+	});
+	await content.getByRole('link', { name: 'link' }).click();
+	await expect
+		.poll(() =>
+			electronApp.evaluate(
+				() => (globalThis as typeof globalThis & { __mdxOpened?: string[] }).__mdxOpened,
+			),
+		)
+		.toEqual(['https://example.com/pulls/1353']);
+	await expect(content.locator('#count')).toHaveText('Pressed 2');
+	// The whole content shows, without a scroll bar of its own.
+	await expect
+		.poll(() => content.locator('html').evaluate((el) => el.scrollHeight - el.clientHeight))
+		.toBe(0);
+	expect(await message.evaluate((el) => el.innerHTML.includes('Hello, world'))).toBe(false);
+
+	const colours = new Set<string>();
+	for (const scheme of ['dark', 'light'] as const) {
+		await setDeviceAppearance(mainWindow, scheme);
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', scheme);
+		for (const width of [1280, 390]) {
+			await mainWindow.setViewportSize({ width, height: 850 });
+			await message.scrollIntoViewIfNeeded();
+			await expect(content.locator('#count')).toBeVisible();
+			const outer = await message.boundingBox();
+			const inner = await message.locator('iframe').boundingBox();
+			expect(Math.abs(outer!.width - inner!.width)).toBeLessThanOrEqual(1);
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`message-mdx-${scheme}-${width}.png`),
+			});
+		}
+		colours.add(await content.locator('li').first().evaluate((el) => getComputedStyle(el).color));
+	}
+	expect(colours.size).toBe(2);
+});
+
 // @covers bot-banner: The banner is a card across the tab
 test('bot banners for three more kinds of bot look like part of Terminay', async ({
 	mainWindow,

@@ -47,6 +47,9 @@ const electronInput = {
   main: path.join(__dirname, 'electron/main.ts'),
   extensionHostEntry: path.join(__dirname, 'packages/server-core/src/extensions/child.ts'),
   installerWorkerEntry: path.join(__dirname, 'packages/server-core/src/extensions/installerWorker.ts'),
+  // Bot messages' MDX is compiled on a thread that starts from this file. Its
+  // name is the one the server looks for beside its own code.
+  messageMdxWorker: path.join(__dirname, 'packages/server-core/src/botService/messageMdxWorker.ts'),
   // The Desktop MCP adapter is a renderer-free Node entry launched from the
   // packaged application's unpacked resources.
   serverMcpEntry: path.join(__dirname, 'apps/terminay-server/src/desktopMcpEntry.ts'),

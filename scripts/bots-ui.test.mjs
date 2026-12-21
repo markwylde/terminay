@@ -54,6 +54,21 @@ const css = [
 	await readFile('src/workspace/workflows/WorkflowPullRequest.css', 'utf8'),
 	await readFile('src/workspace/workflows/WorkflowEmbed.css', 'utf8'),
 ].join('\n');
+// The server's MDX compiler, so that messages hold what a server would send.
+const compilerFile = join(directory, 'message-mdx.mjs');
+await build({
+	entryPoints: ['packages/server-core/src/botService/messageMdxCompile.ts'],
+	bundle: true,
+	platform: 'node',
+	format: 'esm',
+	outfile: compilerFile,
+	banner: {
+		js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+	},
+	logLevel: 'silent',
+});
+const { compileMessageMdx } = await import(compilerFile);
+const PROXY_PAGE = await readFile('public/app-view.html', 'utf8');
 const browser = await chromium.launch({ headless: true });
 
 nodeTest.after(async () => {
@@ -9291,136 +9306,497 @@ test('a composing Escape in a bookmark dialog over a thread closes neither', asy
 	}
 });
 
-const ISSUE_WIDGET = (done, status) =>
-	`<p><span data-tone="info">${status}</span></p><ul>${[
-		'Reproduced',
-		'<a href="https://git.test/pulls/1353">PR #1353</a>',
-		'CI green',
-		'Your review',
-		'Merged',
-		'Cleaned up',
-	]
-		.map(
-			(words, index) =>
-				`<li><input type="checkbox"${index < done ? ' checked' : ''}> ${words}</li>`,
-		)
-		.join('')}</ul><script>window.__hostile = true</script>`;
-const LIVE = () =>
-	TAB({
+// bot-live-messages: a message's MDX, in the real sandbox proxy (ADR-0229). The
+// page needs an address, so that it can frame the proxy and leave can be seen.
+/** Chat with one bot post per entry, each with its MDX. Every request made is kept. */
+async function openMdx(sources, { viewport, colorScheme = 'dark', proxy = true, posts, touch = false, mdxFailures } = {}) {
+	const mdx = Object.fromEntries(
+		await Promise.all(
+			sources.map(async (source, index) => [`m${index + 1}`, await compileMessageMdx(source)]),
+		),
+	);
+	const scenario = TAB({
+		mdx,
+		...(mdxFailures ? { mdxFailures } : {}),
 		messages: {
-			[BIRD]: [
-				{
-					text: '#1329 Connection status wording',
-					widget: ISSUE_WIDGET(2, 'Working'),
-					createdAt: NOW - 60_000,
-				},
-				{ text: 'Main is red: see the thread.', createdAt: NOW - 30_000 },
-			],
+			[BIRD]: sources.map((_, index) => ({
+				text: `Post ${index + 1}`,
+				mdxRevision: 1,
+				createdAt: NOW - 60_000 * (sources.length - index),
+				...posts?.[index],
+			})),
 		},
 	});
+	const page = await browser.newPage({ viewport: viewport ?? { width: 1280, height: 820 }, colorScheme, hasTouch: touch });
+	page.setDefaultTimeout(10_000);
+	const requests = [];
+	await page.route('**/*', (route) => {
+		const url = route.request().url();
+		if (/^(data|blob):/.test(url)) return route.continue();
+		if (url === 'http://terminay.test/') {
+			const [page_, text] =
+				colorScheme === 'light' ? ['#ffffff', '#1a1c20'] : ['#1a1c20', '#e8eaed'];
+			return route.fulfill({
+				contentType: 'text/html',
+				body: `<!doctype html><style>html, body, #root { width: 100%; height: 100%; margin: 0; background: ${page_}; color: ${text}; font-family: sans-serif; }${css}</style><div id="root"></div>`,
+			});
+		}
+		if (url === 'http://terminay.test/app-view.html' && proxy)
+			return route.fulfill({ contentType: 'text/html', body: PROXY_PAGE });
+		requests.push(url);
+		return route.abort();
+	});
+	await page.goto('http://terminay.test/');
+	await page.evaluate((s) => {
+		window.__scenario = s;
+		window.__openedLinks = [];
+		window.open = (url) => {
+			window.__openedLinks.push(url);
+			return null;
+		};
+	}, scenario);
+	await page.addScriptTag({ path: bundle, type: 'module' });
+	const view = (id, scope = page) => {
+		const holder = scope.locator(`[data-terminay-bot-row="${id}"] [data-terminay-message-mdx]`).first();
+		return {
+			holder,
+			frame: holder.locator('iframe'),
+			content: holder.locator('iframe').contentFrame().locator('iframe').contentFrame(),
+		};
+	};
+	return { page, requests, view };
+}
+const edit = async (page, id, source) =>
+	page.evaluate(([bird, message, change]) => window.__botEdits(bird, message, change), [
+		BIRD,
+		id,
+		{ mdx: await compileMessageMdx(source) },
+	]);
+const heightOf = async (locator) => (await locator.boundingBox())?.height ?? 0;
+async function until(check, what) {
+	const end = Date.now() + 10_000;
+	for (;;) {
+		if (await check()) return;
+		assert.ok(Date.now() < end, what);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+}
+const atEnd = (scroller) =>
+	scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1);
 
-// @covers bot-live-messages: A widget shows progress at a glance
-// @covers bot-live-messages: A widget is formatted, never run
+const HELLO = `import { useState } from 'react'
+
+export const Counter = () => {
+  const [n, setN] = useState(0)
+  return <button id="count" onClick={() => setN(n + 1)}>Pressed {n}</button>
+}
+
+<style>
+  @keyframes drift { to { background-position: 200% 0 } }
+  h1 { font-size: 40px; background: linear-gradient(90deg, #ff4d8d, #7c5cff, #21c7ff, #ff4d8d) 0 0 / 200%; background-clip: text; color: transparent; animation: drift 6s linear infinite }
+  .card { border-radius: 16px; padding: 16px; background: linear-gradient(135deg, #2b1055, #7597de); color: white }
+</style>
+
+# Hello, world
+
+<div className="card">
+
+A card with **my own** CSS, and <a href="https://git.test/pulls/1353">PR #1353</a>.
+
+</div>
+
+<p id="string" style="color: rgb(1, 2, 3)">A string style</p>
+
+<Counter />`;
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+// @covers bot-live-messages: Message MDX has no network
+// @covers bot-live-messages: Message MDX fits its message
 // @covers bot-live-messages: A bot's edit is quiet
 // @covers design-system: Content fills its pane
-test('a live message shows its checklist, follows the bot’s edits in place, and fits a phone', async () => {
+test('a message draws its MDX: styles, state, a link, and an edit in place, wide and on a phone', async () => {
 	for (const [name, viewport] of [
 		['wide', { width: 1280, height: 820 }],
 		['phone', { width: 390, height: 844 }],
 	]) {
-		const page = await open(LIVE(), viewport);
+		const { page, view } = await openMdx([HELLO], { viewport });
 		try {
-			const widget = page.locator('[data-terminay-message-widget]');
-			await widget.waitFor();
-			const states = () =>
-				widget
-					.locator('.bots-widget__checks > li')
-					.evaluateAll((items) => items.map((item) => item.dataset.done));
-			assert.deepEqual(await states(), ['true', 'true', 'false', 'false', 'false', 'false']);
+			const { holder, frame, content } = view('m1');
+			const heading = content.locator('h1');
+			await heading.waitFor();
+			const drawn = await heading.evaluate((el) => {
+				const style = getComputedStyle(el);
+				return [style.backgroundImage.startsWith('linear-gradient'), style.animationName, style.fontSize];
+			});
+			assert.deepEqual(drawn, [true, 'drift', '40px']);
+			assert.equal(await content.locator('.card strong').innerText(), 'my own');
 			assert.equal(
-				(await widget.locator('li').first().innerText()).replace(/\s+/g, ' ').trim(),
-				'Done: Reproduced',
+				await content.locator('.card strong').evaluate((el) => getComputedStyle(el).color),
+				'rgb(255, 255, 255)',
 			);
-			// A mark shows state only; nothing in a widget is a control but a link.
-			assert.equal(await widget.locator('input, button').count(), 0);
-			await widget.locator('.bots-widget__mark').nth(2).click();
-			assert.deepEqual((await states()).slice(0, 3), ['true', 'true', 'false']);
-			assert.equal(await page.evaluate(() => window.__hostile), undefined);
-			// The widget stays inside its message, and Chat's scroller gains no width.
-			const spill = await widget.evaluate((node) => {
-				const scroller = [...document.querySelectorAll('*')].filter(
-					(at) =>
-						at.contains(node) &&
-						/auto|scroll/.test(getComputedStyle(at).overflowX) &&
-						at.scrollWidth > at.clientWidth,
-				);
-				return {
-					widget: node.scrollWidth - node.clientWidth,
-					scrollers: scroller.map((at) => `${at.className} ${at.scrollWidth}>${at.clientWidth}`),
-				};
-			});
-			assert.deepEqual(spill, { widget: 0, scrollers: [] }, name);
-			const columns = await widget
-				.locator('.bots-widget__checks')
-				.evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(' ').length);
-			assert.ok(name === 'phone' ? columns <= 2 : columns >= 3, `${name}: ${columns}`);
-			await shot(page, `live-message-${name}`);
+			assert.equal(
+				await content.locator('#string').evaluate((el) => getComputedStyle(el).color),
+				'rgb(1, 2, 3)',
+			);
+			// The whole width of the message, and as tall as the content.
+			await until(async () => (await frame.getAttribute('data-sized')) === 'true', 'sized');
+			assert.equal(
+				await content.locator('html').evaluate((el) => getComputedStyle(el).backgroundColor),
+				'rgba(0, 0, 0, 0)',
+			);
+			const [outer, inner] = [await holder.boundingBox(), await frame.boundingBox()];
+			assert.ok(Math.abs(outer.width - inner.width) <= 1, `${name}: ${outer.width} ${inner.width}`);
+			assert.ok(outer.width > viewport.width * (name === 'phone' ? 0.6 : 0.4), `${name}: ${outer.width}`);
+			const count = content.locator('#count');
+			await count.click();
+			await count.click();
+			assert.equal(await count.innerText(), 'Pressed 2');
+			await shot(page, `message-mdx-${name}`);
 
-			const order = () =>
-				page
-					.locator('[data-terminay-bot-row]')
-					.evaluateAll((rows) => rows.map((row) => row.dataset.terminayBotRow));
-			const before = await order();
-			await page.evaluate(
-				([id, html]) => window.__botEdits(id, 'm1', { widget: html }),
-				[BIRD, ISSUE_WIDGET(3, 'Needs you')],
-			);
-			await widget.getByText('Needs you').waitFor();
-			assert.deepEqual((await states()).slice(0, 4), ['true', 'true', 'true', 'false']);
-			assert.deepEqual(await order(), before);
-			await shot(page, `live-message-edited-${name}`);
-
-			// The checklist and a progress bar are as wide as the message.
-			await page.evaluate(
-				([id, html]) => window.__botEdits(id, 'm1', { widget: html }),
-				[BIRD, `${ISSUE_WIDGET(3, 'Needs you')}<progress value="3" max="6"></progress>`],
-			);
-			await widget.locator('progress, [role="progressbar"]').first().waitFor();
-			const unused = await widget.evaluate((node) =>
-				[...node.querySelectorAll('.bots-widget__checks, progress, [role="progressbar"]')].map((part) =>
-					Math.round(node.getBoundingClientRect().width - part.getBoundingClientRect().width),
-				),
-			);
-			assert.ok(unused.length >= 2, `${name}: a checklist and a bar`);
-			for (const gap of unused) assert.ok(gap <= 1, `${name}: ${unused}px short of the message`);
-
-			// A link opens in the user's browser, and Chat stays where it was.
-			await page.evaluate(() => {
-				window.__openedLinks = [];
-				window.open = (url) => {
-					window.__openedLinks.push(url);
-					return null;
-				};
-			});
-			const at = page.url();
-			await widget.getByRole('link', { name: 'PR #1353' }).click();
+			await content.getByRole('link', { name: 'PR #1353' }).click();
 			await page.waitForFunction(() => window.__openedLinks.length === 1);
-			assert.deepEqual(await page.evaluate(() => window.__openedLinks), [
-				'https://git.test/pulls/1353',
-			]);
-			assert.equal(page.url(), at);
+			assert.deepEqual(await page.evaluate(() => window.__openedLinks), ['https://git.test/pulls/1353']);
+			assert.equal(page.url(), 'http://terminay.test/');
 
-			// The thread panel shows the same widget on its root.
-			const row = page.locator('[data-terminay-bot-row="m1"]').first();
-			await row.hover();
-			await row.locator('[data-terminay-bot-reply-in-thread]').first().click();
-			const panel = page.locator('[data-terminay-bot-thread]');
-			await panel.locator('[data-terminay-message-widget]').waitFor();
-			assert.equal(await panel.locator('.bots-widget__checks > li').count(), 6);
-			await shot(page, `live-message-thread-${name}`);
+			// New words leave the running content alone; new MDX replaces it.
+			await page.evaluate((id) => window.__botEdits(id, 'm1', { text: 'New words' }), BIRD);
+			await page.getByText('New words').waitFor();
+			assert.equal(await count.innerText(), 'Pressed 2');
+			await edit(page, 'm1', '# Second');
+			await content.getByRole('heading', { name: 'Second' }).waitFor();
+			assert.equal(await count.count(), 0);
+			await page.evaluate((id) => window.__botEdits(id, 'm1', { mdx: null }), BIRD);
+			await holder.waitFor({ state: 'detached' });
 		} finally {
 			await page.close();
 		}
+	}
+});
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+test('plain Markdown takes Terminay’s font and the colours of the appearance', async () => {
+	for (const colorScheme of ['dark', 'light']) {
+		const { page, view } = await openMdx(['# Title\n\n- one\n- two\n\nSome words.'], { colorScheme });
+		try {
+			const { content } = view('m1');
+			await content.locator('li').first().waitFor();
+			const style = await content.locator('h1').evaluate((el) => {
+				const { color, fontFamily } = getComputedStyle(el);
+				return { color, fontFamily, scheme: getComputedStyle(document.body).colorScheme };
+			});
+			assert.equal(style.scheme, colorScheme);
+			style.back = colorScheme === 'dark' ? 'rgb(26, 28, 32)' : 'rgb(255, 255, 255)';
+			assert.match(style.fontFamily, /Open Sans/);
+			const light = (value) =>
+				value.match(/[\d.]+/g).slice(0, 3).map(Number).reduce((a, b) => a + b, 0);
+			assert.ok(
+				colorScheme === 'dark' ? light(style.color) > light(style.back) : light(style.color) < light(style.back),
+				JSON.stringify({ colorScheme, ...style }),
+			);
+			await shot(page, `message-mdx-plain-${colorScheme}`);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+test('content that throws says so in its own place', async () => {
+	const { page, view } = await openMdx([
+		"export const Bad = () => { throw new Error('no data') }\n\n<Bad />",
+		"export const x = (() => { throw new Error('at load') })()\n\nhi",
+		'# Fine',
+	]);
+	try {
+		await view('m1').content.getByText('This content could not be shown: no data').waitFor();
+		await view('m2').content.getByText('This content could not be shown: at load').waitFor();
+		await view('m3').content.getByRole('heading', { name: 'Fine' }).waitFor();
+		await page.getByText('Post 1').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+const inEffect = (body) =>
+	`import { useEffect, useState } from 'react'\n\nexport const Run = () => {\n  const [said, say] = useState('running')\n  useEffect(() => { ${body} }, [])\n  return <p id="said">{said}</p>\n}\n\n<Run />`;
+
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+// @covers bot-live-messages: Message MDX has no network
+test('content cannot reach the app, the network, or act for the user', async () => {
+	const { page, requests, view } = await openMdx([
+		inEffect(`(async () => {
+			const tried = []
+			const attempt = async (name, work) => { try { await work(); tried.push(name + ' worked') } catch { tried.push(name + ' refused') } }
+			await attempt('parent', () => parent.parent.document.title)
+			await attempt('storage', () => localStorage.length)
+			await attempt('fetch', () => fetch('https://outside.test/a'))
+			await attempt('eval', () => (0, eval)('1'))
+			const ask = (method, params) => new Promise((done) => {
+				const id = method + Math.random()
+				addEventListener('message', (event) => { if (event.data?.id === id) done(event.data.error ? 'refused' : 'worked') })
+				parent.postMessage({ jsonrpc: '2.0', id, method, params }, '*')
+				setTimeout(() => done('ignored'), 1500)
+			})
+			tried.push('message ' + await ask('ui/message', { role: 'user', content: { type: 'text', text: 'hi' } }))
+			tried.push('action ' + await ask('ui/message', { terminayBannerAction: { id: 'solve', values: {} } }))
+			tried.push('link ' + await ask('ui/open-link', { url: 'https://outside.test/link' }))
+			document.body.style.minHeight = '500px'
+			say(tried.join(', ') + ', act ' + typeof terminay.act + ', done')
+		})()`) + '\n\n<img src="https://outside.test/b.png" alt="" />\n\n<a id="js" href="javascript:void(window.ran = true)">js</a>',
+	]);
+	try {
+		const { content, frame } = view('m1');
+		const said = content.locator('#said');
+		// Watched from outside: a test's look inside the frame counts there as the
+		// user's gesture, and would open the link that nobody pressed.
+		await until(async () => (await heightOf(frame)) >= 500, 'finished');
+		assert.deepEqual(await page.evaluate(() => window.__openedLinks), []);
+		assert.match(
+			await said.innerText(),
+			/^parent refused, storage refused, fetch refused, eval refused, message (refused|ignored), action (refused|ignored), link (refused|ignored), act undefined, done$/,
+		);
+		await content.locator('#js').click();
+		assert.deepEqual(requests, []);
+		assert.deepEqual(await page.evaluate(() => window.__openedLinks), []);
+		assert.equal((await calls(page, 'transport.command')).filter((c) => /messages\.(post|send)|banner/.test(c.args[0])).length, 0);
+		// Nothing of it is in the workspace page, and a message from elsewhere is ignored.
+		const before = await heightOf(view('m1').frame);
+		await page.evaluate(() => {
+			const other = document.createElement('iframe');
+			other.srcdoc = `<script>parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { height: 900 } }, '*');parent.postMessage({ terminayProxy: { type: 'view-gone' } }, '*')</script>`;
+			document.body.append(other);
+			return new Promise((resolve) => other.addEventListener('load', () => setTimeout(resolve, 200)));
+		});
+		assert.equal(await heightOf(view('m1').frame), before);
+		assert.equal(await page.evaluate(() => document.body.innerHTML.includes('outside.test')), false);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX has no network
+// @covers bot-live-messages: Only messages near the view run
+test('content that leaves is removed until the bot changes it', async () => {
+	const { page, view } = await openMdx([
+		...Array.from({ length: 12 }, () => '<div style={{ height: 700 }}>tall</div>'),
+		inEffect("setTimeout(() => { location.href = 'https://outside.test/away' }, 300)"),
+	]);
+	try {
+		const last = view('m13');
+		const note = last.holder.getByText('This content closed itself because it tried to leave.');
+		await note.waitFor();
+		assert.equal(await last.frame.count(), 0);
+		await page.locator('.bots-msgs').hover();
+		await page.locator('.bots-msgs').evaluate((el) => el.scrollTo(0, 0));
+		await view('m1').content.getByText('tall').waitFor();
+		await last.holder.scrollIntoViewIfNeeded();
+		await note.waitFor();
+		assert.equal(await last.frame.count(), 0);
+		await edit(page, 'm13', '# Back');
+		await last.content.getByRole('heading', { name: 'Back' }).waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+test('content that reaches for the keyboard leaves typing in the composer', async () => {
+	const { page, view } = await openMdx([
+		"import { useEffect } from 'react'\n\nexport const Grab = () => {\n  useEffect(() => { setTimeout(() => document.getElementById('field').focus(), 1500) }, [])\n  return <input id=\"field\" />\n}\n\n<Grab />",
+	]);
+	try {
+		// Only this page is asked anything: a test's look inside the frame would
+		// count there as the user's gesture.
+		await view('m1').frame.waitFor({ state: 'attached' });
+		const composer = page.locator('textarea[data-terminay-bot-composer]');
+		await composer.focus();
+		await page.waitForTimeout(2000);
+		assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA');
+		await page.keyboard.type('for the bot');
+		assert.equal(await composer.inputValue(), 'for the bot');
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX fits its message
+test('dragging up on a message’s MDX on a phone leaves the latest message', async () => {
+	const { page, view } = await openMdx(
+		Array.from({ length: 12 }, (_, index) => `<div style={{ height: 1000 }}>Block ${index + 1}</div>`),
+		{ viewport: { width: 390, height: 844 }, touch: true },
+	);
+	try {
+		const scroller = page.locator('.bots-msgs');
+		await until(async () => (await heightOf(view('m12').frame)) >= 1000, 'drawn');
+		await until(() => atEnd(scroller), 'at the end');
+		const box = await scroller.boundingBox();
+		const cdp = await page.context().newCDPSession(page);
+		const touch = (type, y) =>
+			cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] });
+		const top = box.y + 80;
+		await touch('touchStart', top);
+		for (let y = 0; y <= 500; y += 20) await touch('touchMove', top + y);
+		await touch('touchEnd');
+		// The new content takes the old one's place without the message closing up.
+		await scroller.evaluate((el) => {
+			const frames = [...el.querySelectorAll('.bots-mdx')];
+			window.shortest = Number.POSITIVE_INFINITY;
+			new ResizeObserver(() => {
+				window.shortest = Math.min(window.shortest, frames.at(-1).getBoundingClientRect().height);
+			}).observe(frames.at(-1));
+		});
+		// Content that grows now would be followed, had Chat not seen the reader leave.
+		await edit(page, 'm12', '<div style={{ height: 1150 }}>Longer</div>');
+		await until(async () => (await heightOf(view('m12').frame)) >= 1150, 'grown');
+		await page.waitForTimeout(300);
+		assert.ok((await page.evaluate(() => window.shortest)) >= 1000, 'an edit does not close the message up');
+		assert.ok(
+			(await scroller.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)) > 300,
+			'Chat stays where the reader went',
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+test('a string style goes when its component takes it away, and a failed read is tried again', async () => {
+	const { page, view } = await openMdx(
+		[
+			`import { useState } from 'react'\n\nexport const Panel = () => {\n  const [open, setOpen] = useState(false)\n  return <div><button id="open" onClick={() => setOpen(true)}>Open</button><p id="panel" style={open ? undefined : "display:none"}>Inside</p></div>\n}\n\n<Panel />`,
+		],
+		{ mdxFailures: 1 },
+	);
+	try {
+		const { content } = view('m1');
+		await content.locator('#open').click();
+		await content.getByText('Inside').waitFor();
+		assert.ok((await calls(page, 'transport.query')).filter((c) => c.args[0] === 'bots.messages.mdx').length >= 2);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX runs in the app-view sandbox
+test('a host without the sandbox shows the text and a note', async () => {
+	const { page, view } = await openMdx(['# Hidden'], { proxy: false });
+	try {
+		await view('m1').holder.getByText('This content needs a sandboxed frame, which this host cannot run.').waitFor({ timeout: 20_000 });
+		assert.equal(await view('m1').frame.count(), 0);
+		await page.getByText('Post 1').waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Message MDX fits its message
+test('content is as tall as it is, to 1200 pixels, and never scrolls Chat sideways', async () => {
+	const wide = `<table><tbody><tr>${'<td style={{ minWidth: 200 }}>cell</td>'.repeat(12)}</tr></tbody></table>`;
+	const { page, view } = await openMdx(
+		[
+			'One line',
+			wide,
+			'<div id="tall" style={{ height: 3000 }}>top</div>\n\n<p id="end">The end</p>',
+			'<style>\n#grow { height: calc(100vh + 50px) }\n</style>\n\n<div id="grow">growing</div>',
+		],
+		{ viewport: { width: 390, height: 844 } },
+	);
+	try {
+		const scroller = page.locator('.bots-msgs');
+		const grow = view('m4');
+		await until(async () => (await heightOf(grow.frame)) === 1200, 'stops at 1200');
+		// The end stays in view as the last message takes its height.
+		await until(() => atEnd(scroller), 'at the end');
+
+		const tall = view('m3');
+		await tall.holder.scrollIntoViewIfNeeded();
+		await until(async () => (await heightOf(tall.frame)) === 1200, 'capped');
+		await tall.content.locator('#end').scrollIntoViewIfNeeded();
+		assert.ok((await tall.content.locator('html').evaluate((el) => el.scrollTop)) > 1700);
+		assert.equal(await heightOf(tall.frame), 1200);
+
+		const table = view('m2');
+		await table.holder.scrollIntoViewIfNeeded();
+		await table.content.locator('table').waitFor();
+		await until(async () => (await table.frame.getAttribute('data-sized')) === 'true', 'sized');
+		const inside = await table.content.locator('html').evaluate((el) => {
+			el.scrollLeft = 400;
+			return { left: el.scrollLeft, over: el.scrollWidth > el.clientWidth };
+		});
+		assert.deepEqual(inside, { left: 400, over: true });
+		assert.equal(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth), 0);
+
+		const line = view('m1');
+		await line.holder.scrollIntoViewIfNeeded();
+		await line.content.getByText('One line').waitFor();
+		await until(async () => {
+			const height = await heightOf(line.frame);
+			return height >= 16 && height <= 28;
+		}, 'one line');
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: Only messages near the view run
+test('only content near the view runs, it keeps its place, and a hidden tab keeps its state', async () => {
+	const { page, view } = await openMdx(
+		Array.from({ length: 30 }, (_, index) =>
+			index === 29 ? HELLO : `<div style={{ height: 300 }}>Block ${index + 1}</div>`,
+		),
+	);
+	try {
+		const scroller = page.locator('.bots-msgs');
+		const count = view('m30').content.locator('#count');
+		await count.click();
+		assert.equal(await view('m1').frame.count(), 0);
+		const running = await page.locator('.bots-mdx__frame').count();
+		assert.ok(running < 20, `${running} run`);
+
+		await page.evaluate(() => window.__harness.setVisible(false));
+		await page.waitForTimeout(300);
+		await page.evaluate(() => window.__harness.setVisible(true));
+		await until(async () => (await count.innerText()) === 'Pressed 1', 'the counter keeps its value');
+
+		// Far away it stops and holds its height; back again it runs, in the same place.
+		const total = () => scroller.evaluate((el) => el.scrollHeight);
+		await scroller.hover();
+		await page.mouse.wheel(0, -200);
+		await scroller.evaluate((el) => el.scrollTo(0, 0));
+		await view('m1').content.getByText('Block 1').waitFor();
+		await until(async () => (await view('m30').frame.count()) === 0, 'the last stops');
+		const held = await heightOf(view('m30').holder);
+		assert.ok(held > 100, String(held));
+		const before = await total();
+		await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+		await count.waitFor();
+		assert.equal(await count.innerText(), 'Pressed 0');
+		await until(async () => Math.abs((await heightOf(view('m30').holder)) - held) <= 1, 'the same height');
+		assert.ok(before >= (await total()) - 300 * 30);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-live-messages: A message renders its MDX as the bot wrote it
+// @covers bot-live-messages: Message MDX fits its message
+test('a thread draws the MDX of its root and replies, and stays at the latest reply', async () => {
+	const { page, view } = await openMdx([HELLO, '<div style={{ height: 900 }}>Reply content</div>'], {
+		posts: [{ thread: { replyCount: 1, lastReplyAt: NOW, lastReplySequence: 2, lastBotReplySequence: 2, authors: ['bot'] } }, { threadId: 'm1' }],
+	});
+	try {
+		const row = page.locator('[data-terminay-bot-row="m1"]').first();
+		await row.hover();
+		await row.locator('[data-terminay-bot-reply-in-thread]').first().click();
+		const panel = page.locator('[data-terminay-bot-thread]');
+		await view('m2', panel).content.getByText('Reply content').waitFor();
+		await until(async () => (await heightOf(view('m2', panel).frame)) >= 900, 'the reply takes its height');
+		await until(() => atEnd(panel.locator('.bots-thread__body')), 'at the latest reply');
+		await panel.locator('.bots-thread__body').evaluate((el) => el.scrollTo(0, 0));
+		await view('m1', panel).content.locator('h1').waitFor();
+		await shot(page, 'message-mdx-thread');
+	} finally {
+		await page.close();
 	}
 });
 

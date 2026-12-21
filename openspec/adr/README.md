@@ -225,7 +225,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0217](./0217-a-forge-claim-fails-when-the-source-cannot-tell-and-the-host-asks-again.md) | A forge claim fails when the source cannot tell, and the host asks again (bounded) | accepted | 2026-12-16 |
 | [0218](./0218-the-servers-memory-is-protected-by-a-grant-at-every-level-above-it.md) | The server's memory is protected by a grant at every level above it | accepted | 2026-12-17 |
 | [0219](./0219-settings-collections-open-one-level-at-a-time.md) | Settings collections open one level at a time | accepted, supersedes ADR-0075 in part | 2026-12-18 |
-| [0220](./0220-a-bot-message-widget-is-drawn-from-known-parts-never-run.md) | A bot message widget is drawn from known parts, never run | accepted | 2026-12-19 |
+| [0220](./0220-a-bot-message-widget-is-drawn-from-known-parts-never-run.md) | A bot message widget is drawn from known parts, never run | accepted (superseded by 0229 in part) | 2026-12-19 |
 | [0221](./0221-workflows-are-one-list-and-each-has-an-owner.md) | Workflows are one list, and each has an owner | accepted, supersedes ADR-0097 in part | 2026-12-19 |
 | [0222](./0222-a-notifications-category-is-set-where-it-is-raised.md) | A notification's category is set where it is raised, and a sender may choose only from its own | accepted | 2026-12-19 |
 | [0223](./0223-the-servers-memory-is-reserved-not-preferred.md) | The server's memory is reserved, not preferred | accepted, supersedes ADR-0218 in part | 2026-12-19 |
@@ -234,3 +234,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0226](./0226-one-appearance-chosen-by-data-tds-theme.md) | One appearance, chosen by data-tds-theme | accepted | 2026-12-20 |
 | [0227](./0227-a-window-reports-connection-milestones-from-a-closed-set.md) | A window reports connection milestones from a closed set | accepted | 2026-12-21 |
 | [0228](./0228-a-workflow-is-deleted-with-its-owner.md) | A workflow is deleted with its owner | accepted, supersedes ADR-0221 in part | 2026-12-21 |
+| [0229](./0229-a-bot-messages-mdx-runs-in-the-banners-sandbox.md) | A bot message's MDX runs in the banner's sandbox, with no way to act | accepted, supersedes ADR-0220 in part | 2026-12-21 |

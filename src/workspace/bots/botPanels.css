@@ -941,88 +941,21 @@
 	padding-left: 10px;
 	color: var(--bots-muted);
 }
-.bots-widget {
+.bots-mdx {
+	min-width: 0;
 	margin-top: 8px;
-	min-width: 0;
-	color: var(--tds-text);
-	font-size: calc(13.5px * var(--content-zoom, 1));
-	overflow-wrap: anywhere;
 }
-.bots-widget p,
-.bots-widget div,
-.bots-widget ul,
-.bots-widget ol {
-	margin: 0 0 6px;
-}
-.bots-widget > :last-child {
-	margin-bottom: 0;
-}
-.bots-widget ul,
-.bots-widget ol {
-	padding-left: 20px;
-}
-.bots-widget code {
-	font-family: var(--tds-mono);
-	font-size: calc(12px * var(--content-zoom, 1));
-}
-.bots-widget a {
-	color: var(--bots-accent);
-	text-decoration: none;
-}
-.bots-widget a:hover {
-	text-decoration: underline;
-}
-.bots-widget [data-tone="good"] {
-	color: var(--tds-done);
-}
-.bots-widget [data-tone="warn"] {
-	color: var(--tds-working);
-}
-.bots-widget [data-tone="bad"] {
-	color: var(--tds-failed);
-}
-.bots-widget [data-tone="info"] {
-	color: var(--tds-accent);
-}
-.bots-widget [data-tone="muted"] {
-	color: var(--tds-second);
-}
-/* A checklist: as many columns as fit, one on a phone. */
-.bots-widget .bots-widget__checks {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
-	gap: 4px 16px;
-	padding: 0;
-	list-style: none;
-}
-.bots-widget__checks > li {
-	display: flex;
-	gap: 8px;
-	min-width: 0;
-}
-.bots-widget__checks > li[data-done="false"] {
-	color: var(--tds-second);
-}
-.bots-widget__words {
-	min-width: 0;
-}
-.bots-widget__mark {
-	position: relative;
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	height: 1.5em;
-	color: var(--tds-second);
-}
-.bots-widget__mark[data-done="true"] {
-	color: var(--tds-done);
-}
-.bots-widget__progress {
+.bots-mdx__frame {
 	display: block;
 	width: 100%;
-	height: 6px;
-	margin: 6px 0;
-	accent-color: var(--tds-accent);
+	border: 0;
+	background: transparent;
+	/* The proxy page's own scheme: with another, the browser paints behind it. */
+	color-scheme: light;
+}
+/* Nothing of a page shows before it knows its colours and its height. */
+.bots-mdx__frame[data-sized="false"] {
+	visibility: hidden;
 }
 .bots-tx .bots-tool,
 .bots-tx .bots-thought {

@@ -14,7 +14,7 @@ await build({
 	format: 'esm',
 	jsx: 'automatic',
 	outfile: bundle,
-	loader: { '.css': 'empty' },
+	loader: { '.css': 'empty', '.woff2': 'empty' },
 });
 const browser = await chromium.launch({ headless: true });
 test.after(async () => {

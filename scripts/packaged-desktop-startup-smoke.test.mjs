@@ -91,6 +91,8 @@ async function requireCanonicalArtifactInventory() {
 		// The extension installer is npm's libraries, not the npm program
 		// (ADR-0080).
 		'dist-electron/installerWorkerEntry.js',
+		// Compiles the MDX of bot messages (ADR-0229).
+		'dist-electron/messageMdxWorker.js',
 		'node_modules/pacote/package.json',
 		'node_modules/@npmcli/arborist/package.json',
 	]) {

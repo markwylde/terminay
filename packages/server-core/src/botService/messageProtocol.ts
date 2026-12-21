@@ -88,6 +88,16 @@ export function createBotMessageOperations(
 			const [message] = service.withHandOvers(p.botId, [detail.message]);
 			return json({ ...detail, message });
 		},
+		[op.mdx]: async (r) => {
+			const p = data(r);
+			const { source, mdxRevision } = service.messages.mdx(
+				p.botId,
+				text(p.messageId, 24, 'message id'),
+			);
+			const code = await service.messageMdx.compile(source);
+			assertBotAuthority(r.context);
+			return json({ mdxRevision, code });
+		},
 		[op.events]: async (r) => {
 			const p = data(r);
 			const result = await service.messages.waitEvents(

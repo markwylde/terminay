@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
 	BOT_BANNER_CONTENT_BYTES,
 	BOT_BANNER_GUIDE,
+	BOT_MESSAGE_MDX_HEIGHT,
 	BOT_OPAQUE_ATTACHMENT_MIME,
 	type BotBackgroundWait,
 	type BotExecutionRuntimeState,
@@ -17,7 +18,8 @@ import { executionAttachmentPath, readBotAttachment } from './images.js';
 /** A `banner_get` slice: leaves room in the 8 KiB response for the envelope. */
 const BANNER_SLICE_BYTES = 6 * 1024;
 const BANNER_RESPONSE_BYTES = 7800;
-import { messageWidget, utf8 } from './messages.js';
+import { messageMdx } from './messageMdx.js';
+import { utf8 } from './messages.js';
 import {
 	assertCanInspect,
 	BOT_INSPECT_NOTE,
@@ -69,12 +71,27 @@ const BRIEFING_RECENT_MESSAGES = 8;
 /** Excerpt bounds: a user's message, and a bot post (or a cut user message). */
 const BRIEFING_USER_EXCERPT_BYTES = 1024;
 const BRIEFING_EXCERPT_BYTES = 256;
+/** The briefing's example of a message's MDX; a test compiles it. */
+export const BOT_MESSAGE_MDX_EXAMPLE = `import { useState } from 'react'
+
+export const Wave = () => {
+  const [n, setN] = useState(0)
+  return <button onClick={() => setN(n + 1)}>Waved {n} times</button>
+}
+
+<style>
+  .hello { font-size: 2rem; background: linear-gradient(90deg, #f06, #48f); background-clip: text; color: transparent }
+</style>
+
+<div className="hello">Hello, world</div>
+
+<Wave />`;
 /** What every briefing says about live messages (bot-live-messages). */
 const BOT_LIVE_MESSAGE_NOTE = [
 	'Keep chat quiet. Work with several steps, or that later runs follow up, gets ONE message per piece of work, showing its workflow: do not post a new message for each step. Use chat_edit when the words themselves must change. Work you started yourself (a schedule, an issue you picked) gets one top-level message; work a user message asked for gets one reply in its thread. Separate pieces of work get separate messages.',
 	'Routine progress is a workflow step, not a post: started, tests or checks passed, merged, cleaned up. Reply in that message\'s thread only for what the user must read: a problem you cannot fix, a question, or something to review. An edit notifies nobody, so when you need the user, reply in the thread AND say "Needs you" in the live message; take that out once it is settled.',
 	'Record the message ID where later runs will find it, such as the follow-up trigger\'s prompt. A later run reads it with chat_get, then passes its revision to chat_edit; on a conflict, read it again. If the message is gone, post a new one.',
-	'A message may carry a widget (chat_post or chat_edit), a small piece of HTML drawn under its text in Terminay\'s look. Use it for what is not a set of steps, such as a short list of results, a figure with a progress bar, or links. A list whose items start with a checkbox becomes a checklist. Example: text "#12 Login fails on Safari", widget `<p><span data-tone="info">Working</span></p><ul><li><input type="checkbox" checked> Reproduced</li><li><input type="checkbox"> <a href="https://example.com/pr/5">PR #5</a></li><li><input type="checkbox"> Merged</li></ul>`. It keeps only p, div, ul, ol, li, br, b, strong, i, em, code, s, small, span data-tone="good|warn|bad|info|muted", a href (http or https), progress value max, and input type="checkbox" checked. No scripts, styles, classes or images. The text must make sense on its own.',
+	`A message may carry mdx (chat_post or chat_edit): MDX drawn under its text however you write it. It can hold Markdown, HTML, <style> with any CSS, animations, SVG, and React components with state and event handlers (import { useState } from 'react'; nothing else can be imported). Use it when the user asks for something visual or interactive, or when a layout, chart or drawing says it better than words; show steps with a workflow tag in the text, not in mdx. Plain Markdown and HTML already take Terminay's font, colours and the banner guide's tokens and classes, and your own CSS wins over them. It fills the message's width, on phones too, and grows with its content up to ${BOT_MESSAGE_MDX_HEIGHT} px. It runs in a sandbox with no network: put images in as SVG or data: URLs, and keep scripts light. It cannot post, or act on Terminay (that is what banner actions are for); a link opens in the user's browser when they press it. Close every tag (<br />) and leave a blank line around Markdown. Mdx that does not compile is refused with the reason. The text is what notifications show, so it must make sense on its own. Example: text "Hello!", mdx ${JSON.stringify(BOT_MESSAGE_MDX_EXAMPLE)}.`,
 ].join(' ');
 
 /** What every briefing says about the banner (bot-banner). */
@@ -107,22 +124,28 @@ export const BOT_RUNTIME_TOOLS = [
 	{
 		name: 'chat_get',
 		description:
-			"Read one message body in bounded slices. Pass botId to read a message in another bot's channel, under the same access as chat_list.",
-		inputSchema: schema({ messageId: string, cursor: string, botId: string }, [
-			'messageId',
-		]),
+			"Read one message body in bounded slices. Pass botId to read a message in another bot's channel, under the same access as chat_list. mdxRevision says the message has mdx; part \"mdx\" reads its source, from your own channel only.",
+		inputSchema: schema(
+			{
+				messageId: string,
+				cursor: string,
+				botId: string,
+				part: { enum: ['mdx'] },
+			},
+			['messageId'],
+		),
 	},
 	{
 		name: 'chat_post',
 		description:
-			"Post a user-visible bot message. Stdout is private diagnostics. Attachments are captured durably from regular files under /tmp or /home/bot: up to 4 per message, images (PNG, JPEG, GIF, WebP) up to 2 MiB, any other file up to 5 MiB. MP4 and WebM play inline in chat as video; MP3, WAV, Ogg, FLAC and M4A play inline as audio; other files show as downloads. Pass threadId (a message ID) to reply in that message's thread; without it the post is top-level. A reply to a user message goes in that message's thread, as the briefing names it; post top-level only for news not tied to any message. For progress on work you already posted about, update that message with chat_edit instead of posting again. widget is optional HTML shown under the text (checklist, progress; at most 4 KiB; see the briefing), in your own channel only. Pass botId to post in another bot's channel: allowed anywhere when your Other bots access can post, or, for a mention, only in that thread. Such a post shows you as its author and starts nothing.",
+			"Post a user-visible bot message. Stdout is private diagnostics. Attachments are captured durably from regular files under /tmp or /home/bot: up to 4 per message, images (PNG, JPEG, GIF, WebP) up to 2 MiB, any other file up to 5 MiB. MP4 and WebM play inline in chat as video; MP3, WAV, Ogg, FLAC and M4A play inline as audio; other files show as downloads. Pass threadId (a message ID) to reply in that message's thread; without it the post is top-level. A reply to a user message goes in that message's thread, as the briefing names it; post top-level only for news not tied to any message. For progress on work you already posted about, update that message with chat_edit instead of posting again. mdx is optional MDX rendered under the text in a sandboxed frame, however you write it (Markdown, HTML, CSS, SVG, React; at most 32 KiB; no network; see the briefing), in your own channel only. Pass botId to post in another bot's channel: allowed anywhere when your Other bots access can post, or, for a mention, only in that thread. Such a post shows you as its author and starts nothing.",
 		inputSchema: schema(
 			{
 				text: string,
 				key: string,
 				threadId: string,
 				botId: string,
-				widget: string,
+				mdx: string,
 				attachments: {
 					type: 'array',
 					maxItems: 4,
@@ -140,13 +163,13 @@ export const BOT_RUNTIME_TOOLS = [
 	{
 		name: 'chat_edit',
 		description:
-			"Update a message you posted in your own channel, from this or an earlier execution: its text, its widget, or both. Use it to keep one message current as work moves on. What you leave out stays; widget null removes the widget. revision is the message's current one, from chat_post, chat_get, chat_list or your last chat_edit; on a conflict, read the message again. It notifies nobody, so news the user must see is a chat_post reply in the message's thread.",
+			"Update a message you posted in your own channel, from this or an earlier execution: its text, its mdx, or both. Use it to keep one message current as work moves on. What you leave out stays; mdx null removes the mdx. revision is the message's current one, from chat_post, chat_get, chat_list or your last chat_edit; on a conflict, read the message again. It notifies nobody, so news the user must see is a chat_post reply in the message's thread.",
 		inputSchema: schema(
 			{
 				messageId: string,
 				revision: { type: 'integer', minimum: 1 },
 				text: string,
-				widget: { type: ['string', 'null'] },
+				mdx: { type: ['string', 'null'] },
 			},
 			['messageId', 'revision'],
 		),
@@ -1195,6 +1218,31 @@ export class BotExecutionRuntime {
 				break;
 			case 'chat_list':
 			case 'chat_get':
+				if (a.part !== undefined) {
+					if (a.part !== 'mdx')
+						throw new BotError('validation', 'part is mdx');
+					if (a.botId !== undefined && a.botId !== source.botId)
+						throw new BotError(
+							'forbidden',
+							'You can read mdx only from your own channel',
+						);
+					const messageId = text(a.messageId, 24, 'message id');
+					const mdx = this.service.messages.mdx(source.botId, messageId);
+					const head = { messageId, part: 'mdx', mdxRevision: mdx.mdxRevision };
+					result = {
+						...head,
+						...this.service.messages.sliceText(
+							source.botId,
+							'message-mdx',
+							messageId,
+							mdx.mdxRevision,
+							mdx.source,
+							head,
+							page.cursor,
+						),
+					};
+					break;
+				}
 				if (a.botId !== undefined && a.botId !== source.botId) {
 					const target = text(a.botId, 24, 'bot id');
 					const grant = this.channelAccess(source, target, 'read', a.threadId);
@@ -1282,16 +1330,15 @@ export class BotExecutionRuntime {
 						'post',
 						threadId,
 					);
-				const widget =
-					a.widget === undefined ? undefined : messageWidget(a.widget);
+				const mdx = a.mdx === undefined ? undefined : messageMdx(a.mdx);
 				if (
-					widget !== undefined &&
+					mdx !== undefined &&
 					a.botId !== undefined &&
 					a.botId !== source.botId
 				)
 					throw new BotError(
 						'validation',
-						'A widget can be shown only in your own channel',
+						'mdx can be shown only in your own channel',
 					);
 				const paths = a.attachments ?? [];
 				if (!Array.isArray(paths) || paths.length > 4)
@@ -1324,7 +1371,7 @@ export class BotExecutionRuntime {
 								`${id}:${key}`,
 								captured,
 								threadId,
-								widget,
+								mdx,
 							)
 						: await this.service.postGuestMessage(
 								id,
@@ -1352,8 +1399,8 @@ export class BotExecutionRuntime {
 						'validation',
 						"revision must be the message's current revision",
 					);
-				if (a.text === undefined && a.widget === undefined)
-					throw new BotError('validation', 'Pass text, widget or both');
+				if (a.text === undefined && a.mdx === undefined)
+					throw new BotError('validation', 'Pass text, mdx or both');
 				const body =
 					a.text === undefined
 						? undefined
@@ -1369,11 +1416,9 @@ export class BotExecutionRuntime {
 					a.revision as number,
 					{
 						...(body === undefined ? {} : { text: body }),
-						...(a.widget === undefined
+						...(a.mdx === undefined
 							? {}
-							: {
-									widget: a.widget === null ? null : messageWidget(a.widget),
-								}),
+							: { mdx: a.mdx === null ? null : messageMdx(a.mdx) }),
 					},
 				);
 				result = {

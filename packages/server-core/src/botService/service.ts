@@ -80,6 +80,7 @@ import {
 	writeExecutionAttachments,
 } from './images.js';
 import type { BotMemories } from './memories.js';
+import { MessageMdxCompiler, messageMdx } from './messageMdx.js';
 import { type BotActionRecord, BotMessageStore } from './messages.js';
 import {
 	BOT_BACKGROUND_STOPPED_REASON,
@@ -274,6 +275,7 @@ export function botAgentConfigFiles(
 /** The server owns profiles, arbitration, ACP, permissions and all stored content. */
 export class BotService extends EventEmitter {
 	readonly messages: BotMessageStore;
+	readonly messageMdx = new MessageMdxCompiler();
 	readonly banners: BotBannerStore;
 	/** Remember executions' prompts and recordings (ADR-0152). */
 	readonly remember: BotRemember;
@@ -1614,16 +1616,16 @@ export class BotService extends EventEmitter {
 		captured: readonly { name: string; bytes: Uint8Array }[] = [],
 		/** A root's ID: post as a reply in that thread. */
 		threadId?: string,
-		widget?: string,
+		mdx?: string,
 	): Promise<BotMessage> {
 		this.runtime.assertPosting(executionId);
 		const record = this.sessions.get(executionId);
 		const safe = await this.redactMessage(record.botId, body),
 			safeKey = await this.redactMessage(record.botId, key),
-			safeWidget =
-				widget === undefined
+			safeMdx =
+				mdx === undefined
 					? undefined
-					: await this.redactMessage(record.botId, widget);
+					: await this.checkedMdx(record.botId, mdx);
 		const files = await Promise.all(
 			captured.map(async (file) => ({
 				...file,
@@ -1644,7 +1646,7 @@ export class BotService extends EventEmitter {
 				attachments,
 				[],
 				threadId,
-				safeWidget === undefined ? {} : { widget: safeWidget },
+				safeMdx === undefined ? {} : { mdx: safeMdx },
 			);
 		} catch (error) {
 			this.messages.pruneAttachments(record.botId);
@@ -1652,12 +1654,19 @@ export class BotService extends EventEmitter {
 		}
 	}
 
+	/** MDX as it is stored: redacted, and known to compile (ADR-0229). */
+	private async checkedMdx(botId: string, mdx: string): Promise<string> {
+		const safe = messageMdx(await this.redactMessage(botId, messageMdx(mdx)));
+		await this.messageMdx.compile(safe);
+		return safe;
+	}
+
 	/** An execution brings one of its bot's own posts up to date. */
 	async editBotMessage(
 		executionId: string,
 		messageId: string,
 		revision: number,
-		change: { readonly text?: string; readonly widget?: string | null },
+		change: { readonly text?: string; readonly mdx?: string | null },
 	): Promise<BotMessage> {
 		this.runtime.assertPosting(executionId);
 		const { botId } = this.sessions.get(executionId);
@@ -1665,9 +1674,9 @@ export class BotService extends EventEmitter {
 			...(change.text === undefined
 				? {}
 				: { text: await this.redactMessage(botId, change.text) }),
-			...(change.widget == null
-				? { widget: change.widget }
-				: { widget: await this.redactMessage(botId, change.widget) }),
+			...(change.mdx == null
+				? { mdx: change.mdx }
+				: { mdx: await this.checkedMdx(botId, change.mdx) }),
 		};
 		return this.serialize(botId, async () => {
 			this.runtime.assertPosting(executionId);
