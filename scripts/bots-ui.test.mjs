@@ -9540,13 +9540,17 @@ test('content cannot reach the app, the network, or act for the user', async () 
 			tried.push('message ' + await ask('ui/message', { role: 'user', content: { type: 'text', text: 'hi' } }))
 			tried.push('action ' + await ask('ui/message', { terminayBannerAction: { id: 'solve', values: {} } }))
 			tried.push('link ' + await ask('ui/open-link', { url: 'https://outside.test/link' }))
+			document.body.style.minHeight = '500px'
 			say(tried.join(', ') + ', act ' + typeof terminay.act + ', done')
 		})()`) + '\n\n<img src="https://outside.test/b.png" alt="" />\n\n<a id="js" href="javascript:void(window.ran = true)">js</a>',
 	]);
 	try {
-		const { content } = view('m1');
+		const { content, frame } = view('m1');
 		const said = content.locator('#said');
-		await until(async () => (await said.innerText()).endsWith('done'), 'finished');
+		// Watched from outside: a test's look inside the frame counts there as the
+		// user's gesture, and would open the link that nobody pressed.
+		await until(async () => (await heightOf(frame)) >= 500, 'finished');
+		assert.deepEqual(await page.evaluate(() => window.__openedLinks), []);
 		assert.match(
 			await said.innerText(),
 			/^parent refused, storage refused, fetch refused, eval refused, message (refused|ignored), action (refused|ignored), link (refused|ignored), act undefined, done$/,
