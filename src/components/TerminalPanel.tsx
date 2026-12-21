@@ -175,6 +175,7 @@ import {
 	type TerminalMobileModifierLatch,
 	type TerminalMobileModifiers,
 } from './terminalMobileKeyboardInteraction';
+import { useSoftwareKeyboardVisible } from './softwareKeyboard';
 import { suppressNonFiniteMouseReportCoords } from './terminalMouseReportCoords';
 import { shouldInsertTerminalMultilineNewline } from './terminalMultilineInteraction';
 import { shouldReturnFocusToTerminalFromNote } from './terminalNoteInteraction';
@@ -702,8 +703,6 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 	const mobileTerminalModifiersRef = useRef<TerminalMobileModifiers>(
 		EMPTY_TERMINAL_MOBILE_MODIFIERS,
 	);
-	const mobileKeyboardViewportMaximumRef = useRef(0);
-	const mobileKeyboardViewportWidthRef = useRef(0);
 	const retryServerAttachmentRef = useRef<() => void>(() => {});
 	const rebindServerAttachmentRef = useRef<
 		(
@@ -1111,7 +1110,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		useState<DictationOverlayProps | null>(null);
 	const [mobileTerminalModifiers, setMobileTerminalModifiers] =
 		useState<TerminalMobileModifiers>(EMPTY_TERMINAL_MOBILE_MODIFIERS);
-	const [isMobileKeyboardVisible, setIsMobileKeyboardVisible] = useState(false);
+	const isMobileKeyboardVisible = useSoftwareKeyboardVisible();
 	// The software keyboard may be up for something outside this panel, such as
 	// a text field in an app window. The accessory row belongs to the terminal.
 	const [isPanelFocused, setIsPanelFocused] = useState(false);
@@ -1398,35 +1397,6 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		},
 		[],
 	);
-
-	useEffect(() => {
-		const viewport = window.visualViewport;
-		if (viewport === null) return;
-
-		const updateKeyboardVisibility = () => {
-			const widthChanged =
-				mobileKeyboardViewportWidthRef.current !== 0 &&
-				Math.abs(viewport.width - mobileKeyboardViewportWidthRef.current) > 80;
-			if (
-				widthChanged ||
-				viewport.height > mobileKeyboardViewportMaximumRef.current
-			) {
-				mobileKeyboardViewportMaximumRef.current = viewport.height;
-			}
-			mobileKeyboardViewportWidthRef.current = viewport.width;
-			setIsMobileKeyboardVisible(
-				mobileKeyboardViewportMaximumRef.current - viewport.height > 150,
-			);
-		};
-
-		updateKeyboardVisibility();
-		viewport.addEventListener('resize', updateKeyboardVisibility);
-		viewport.addEventListener('scroll', updateKeyboardVisibility);
-		return () => {
-			viewport.removeEventListener('resize', updateKeyboardVisibility);
-			viewport.removeEventListener('scroll', updateKeyboardVisibility);
-		};
-	}, []);
 
 	useEffect(() => {
 		const container = containerRef.current;

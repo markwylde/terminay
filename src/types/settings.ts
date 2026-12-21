@@ -113,6 +113,10 @@ export type FileViewerCustomExtensionDefault = {
 	defaultMode: FileViewerDefaultMode;
 };
 
+/** Where the compact (phone) chrome row sits. */
+export type CompactHeaderPosition = 'top' | 'bottom';
+export const COMPACT_HEADER_POSITIONS = ['top', 'bottom'] as const satisfies readonly CompactHeaderPosition[];
+
 export type AiTabMetadataProvider = 'disabled' | 'codex' | 'claudeCode';
 
 export type AiTabMetadataTargetSettings = {
@@ -294,6 +298,8 @@ export type TerminalSettings = {
 	showStatusBar: boolean;
 	/** Device setting: whether the status bar is shown in compact chrome. */
 	showStatusBarCompact: boolean;
+	/** Device setting: whether the compact chrome row sits at the top or the bottom. */
+	compactHeaderPosition: CompactHeaderPosition;
 	/** Device setting: host stats in the status bar. */
 	hostStats: HostStatsSettings;
 	/** Device setting: which items the status bar shows, where, and in what order. */

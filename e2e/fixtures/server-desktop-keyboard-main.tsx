@@ -14,11 +14,16 @@ import { type StandInDesktop, standInDesktop } from './stand-in-desktop';
 /**
  * The server desktop's tab as a client mounts it, over a desktop that lives
  * in the page. The hub, the tab and the viewer are the production ones; only
- * the server is a stand-in. `?copy` shows a second tab beside the first.
+ * the server is a stand-in. `?copy` shows a second tab beside the first;
+ * `?resize` is a desktop that takes the size its viewer asks for.
  */
 
 const BAR = 56;
-const desktop = standInDesktop(window.innerWidth, window.innerHeight - BAR);
+const desktop = standInDesktop(
+	window.innerWidth,
+	window.innerHeight - BAR,
+	new URLSearchParams(location.search).has('resize'),
+);
 const ME: ServerDesktopController = { clientId: 'me', deviceName: 'Phone' };
 const OTHER: ServerDesktopController = { clientId: 'other', deviceName: 'Laptop' };
 let controller: ServerDesktopController | null = null;

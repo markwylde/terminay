@@ -37,6 +37,7 @@ import {
 	lastFirings,
 	MAX_TRIGGERS,
 	SOURCE_GROUPS,
+	sortedTriggers,
 	statusOf,
 	TRIGGER_KIND_LABELS,
 	type TriggerKind,
@@ -130,7 +131,7 @@ export function BotTriggersPanel({
 	const reread = useLiveReads(
 		read,
 		([list, history, next]) => {
-			setTriggers(list.triggers);
+			setTriggers(sortedTriggers(list.triggers));
 			setFirings(history);
 			setUpcoming(next.firings);
 			setError(undefined);

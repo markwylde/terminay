@@ -81,10 +81,41 @@ test('an oversized resize is clamped to 3840x2160, and a small one passes as ask
 	assert.deepEqual(size(admitting().filter.push(resize(100, 50))), [
 		100, 50, 100, 50,
 	]);
-	assert.deepEqual(size(admitting().filter.push(resize(0, 0))), [1, 1, 1, 1]);
+	assert.deepEqual(size(admitting().filter.push(resize(32, 32))), [
+		32, 32, 32, 32,
+	]);
 	assert.deepEqual(size(admitting().filter.push(resize(5000, 600))), [
 		3840, 600, 3840, 600,
 	]);
+});
+
+// @covers server-desktop: A size too small to show leaves the desktop's size
+test('a size too small to show is passed on as an empty screen, which the display server refuses', () => {
+	// noVNC asks nothing more until it is answered, so it is never dropped.
+	for (const [width, height] of [
+		[0, 0],
+		[1, 1],
+		[20, 700],
+		[700, 31],
+	]) {
+		const out = admitting().filter.push(resize(width, height));
+		assert.equal(out.length, 24);
+		assert.deepEqual(size(out), [width, height, 0, 0]);
+	}
+});
+
+// @covers server-desktop: A size too small to show leaves the desktop's size
+test('a refused size neither waits nor displaces a real one that is waiting', () => {
+	const { filter, sent, advance } = admitting();
+	assert.deepEqual(size(filter.push(resize(1600, 900))), [1600, 900, 1600, 900]);
+	assert.equal(filter.push(resize(1700, 950)).length, 0, 'held by the rate');
+	assert.deepEqual(size(filter.push(resize(0, 0))), [0, 0, 0, 0]);
+	advance(100);
+	assert.deepEqual(sent.map(size), [[1700, 950, 1700, 950]]);
+	// Nor does it use up the interval.
+	const fresh = admitting();
+	fresh.filter.push(resize(0, 0));
+	assert.equal(fresh.filter.push(resize(450, 900)).length, 24);
 });
 
 test('a resize naming two screens, or none, closes the stream', () => {

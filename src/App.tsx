@@ -249,6 +249,10 @@ import {
 import { isConnectionReconnecting } from './shared/connections/connectionRegistry';
 import { composeProjectTerminalClientContext } from './shared/projectTerminalClientContext';
 import { shouldParkOffscreenTerminals } from './components/terminalParking';
+import {
+	useSoftwareKeyboardVisible,
+	useTouchScreen,
+} from './components/softwareKeyboard';
 import { RemotePairingModal } from './shared/RemotePairingModal';
 import {
 	adaptServerAgentSnapshot,
@@ -8030,6 +8034,18 @@ function App({
 	// One observation of the bar decides compact chrome for every surface that
 	// changes at phone width, so a row and the strip under it cannot disagree.
 	const isCompactChrome = useCompactChrome(projectTabBarRef);
+	const isSoftwareKeyboardVisible = useSoftwareKeyboardVisible();
+	const isTouchScreen = useTouchScreen();
+	const [compactHeaderHeight, setCompactHeaderHeight] = useState(0);
+	useEffect(() => {
+		const element = projectTabBarRef.current;
+		if (!element) return;
+		const measure = () => setCompactHeaderHeight(element.offsetHeight);
+		const observer = new ResizeObserver(measure);
+		observer.observe(element, { box: 'border-box' });
+		measure();
+		return () => observer.disconnect();
+	}, [projectTabBarRef]);
 	// The header that holds the desktop dropdown is not drawn at phone width,
 	// so a dropdown left open would come back when the window widens.
 	useEffect(() => {
@@ -12339,6 +12355,26 @@ function App({
 		</div>
 	) : null;
 
+	// A phone user may keep the compact row at the bottom, in thumb reach. A
+	// Desktop window whose native controls sit over the row keeps it on top,
+	// clear of them. While a software keyboard is up the row steps aside (on
+	// a touch screen; see App.css) so the terminal's accessory row still meets
+	// the keyboard.
+	const hasNativeControlsOverRow =
+		hasNativeWindowControls && (isWindows || (isMac && !isWindowFullScreen));
+	const isCompactHeaderAtBottom =
+		isCompactChrome &&
+		!hasNativeControlsOverRow &&
+		settings.compactHeaderPosition === 'bottom';
+	const isCompactHeaderStowed =
+		isCompactHeaderAtBottom && isTouchScreen && isSoftwareKeyboardVisible;
+	// Pixel keeps clear of a bottom row by its measured height, which includes
+	// the safe-area inset; a stowed row (and status bar) has none.
+	const pixelBottomChromeInset =
+		isCompactHeaderAtBottom && !isCompactHeaderStowed
+			? compactHeaderHeight
+			: 0;
+
 	return (
 		<TerminalTitleStoreContext.Provider
 			value={terminalClientContext?.terminalTitleStore}
@@ -12355,9 +12391,12 @@ function App({
 		>
 		<ServerDesktopPlacesContext.Provider value={serverDesktopPlaces}>
 		<div
-			className={`app-shell${isMac && hasNativeWindowControls && !isWindowFullScreen ? ' app-shell--macos' : ''}${isWindows && hasNativeWindowControls ? ' app-shell--windows' : ''}`}
+			className={`app-shell${isMac && hasNativeWindowControls && !isWindowFullScreen ? ' app-shell--macos' : ''}${isWindows && hasNativeWindowControls ? ' app-shell--windows' : ''}${isCompactHeaderAtBottom ? ' app-shell--compact-header-bottom' : ''}${isCompactHeaderStowed ? ' app-shell--compact-header-stowed' : ''}`}
 			data-terminay-app-component={TERMINAY_APP_COMPONENT_ID}
 			data-terminay-compact-chrome={isCompactChrome ? 'true' : 'false'}
+			data-terminay-compact-header={
+				isCompactChrome ? (isCompactHeaderAtBottom ? 'bottom' : 'top') : undefined
+			}
 			data-terminay-active-project-id={displayedActiveProjectId}
 			data-terminay-selected-view={isHomeSelected ? 'home' : 'project'}
 			data-terminay-server-id={terminalClientContext?.serverId}
@@ -13278,7 +13317,10 @@ function App({
 					server={pixelServer}
 					serverId={activeServerId}
 					headerDock={isCompactChrome ? compactPixelSlot : null}
-					statusBarDock={isStatusBarVisible ? pixelSlot : null}
+					statusBarDock={
+						isStatusBarVisible && !isCompactHeaderStowed ? pixelSlot : null
+					}
+					bottomChromeInset={pixelBottomChromeInset}
 				/>
 			) : null}
 

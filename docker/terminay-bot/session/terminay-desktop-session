@@ -91,6 +91,16 @@ EOF
   </property>
 </channel>
 EOF
+  # The one virtual screen can go and come back. XFCE takes that for a new
+  # monitor and opens Display settings unless told to do nothing (0). Locked
+  # for everyone (the list of users it is unlocked for is empty), because
+  # opening that window saves XFCE's own choice in the user's settings.
+  cat > "$xfconf/displays.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="displays" version="1.0">
+  <property name="Notify" type="int" value="0" unlocked=";"/>
+</channel>
+EOF
   cat > "$xfconf/xsettings.xml" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xsettings" version="1.0">

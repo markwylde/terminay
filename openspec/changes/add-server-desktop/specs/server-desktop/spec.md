@@ -236,7 +236,7 @@ The server SHALL forward only a bounded allowlist of client messages and SHALL c
 
 ### Requirement: The desktop follows its window's size
 
-While a client holds control, resizing the desktop tab in use SHALL resize the desktop to fit, as a single screen no larger than 3840 by 2160 pixels. A larger request SHALL be clamped. The desktop SHALL have no minimum size beyond one pixel each way. A request that names more than one screen or is otherwise malformed SHALL close the stream. The server SHALL apply at most ten resizes per second from a stream and SHALL apply the latest request it received. A view-only client SHALL scale the desktop to fit its window and SHALL NOT resize it.
+While a client holds control, resizing the desktop tab in use SHALL resize the desktop to fit, as a single screen no larger than 3840 by 2160 pixels. A larger request SHALL be clamped. The desktop SHALL have no minimum size beyond the 32 pixels each way its display server can show. A request that names more than one screen or is otherwise malformed SHALL close the stream. The server SHALL apply at most ten resizes per second from a stream and SHALL apply the latest request it received. A view-only client SHALL scale the desktop to fit its window and SHALL NOT resize it.
 
 #### Scenario: Controller resizes
 

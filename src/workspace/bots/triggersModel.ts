@@ -12,6 +12,7 @@ import type {
 	BotTriggerFiring,
 	BotUpcomingFiring,
 } from '@terminay/protocol';
+import { compareBotTriggers } from '@terminay/protocol';
 import { AUTOMATION_EVENT_LABELS } from '../automations/automationsModel.ts';
 
 export const MIN_INTERVAL_MS = 60 * 1000;
@@ -546,4 +547,11 @@ export function attentionOf(
 	if (t.missedCount > 0)
 		return { label: `${t.missedCount} missed`, tone: 'work' };
 	return undefined;
+}
+
+/** A bot's triggers in list order, whatever order the server sent. */
+export function sortedTriggers<
+	T extends Readonly<{ name: string; id: string }>,
+>(triggers: readonly T[]): T[] {
+	return [...triggers].sort(compareBotTriggers);
 }

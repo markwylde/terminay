@@ -10,6 +10,7 @@ import {
 	groupByDay,
 	lastFirings,
 	nextFirings,
+	sortedTriggers,
 	statusOf,
 } from './triggersModel.ts';
 
@@ -305,5 +306,27 @@ test('a closed card marks only a trigger that needs attention', () => {
 	assert.equal(
 		attentionOf(blocked, { label: 'Disabled', tone: 'idle' })?.label,
 		'Needs you',
+	);
+});
+
+// @covers bot-triggers: Triggers are listed by name
+test('triggers sort by name ignoring case, numbers in order, ties by id', () => {
+	const input = [
+		{ id: 'b', name: 'nightly' },
+		{ id: 'c', name: 'Check 10' },
+		{ id: 'd', name: 'Écho' },
+		{ id: 'a', name: 'Nightly' },
+		{ id: 'e', name: 'check 2' },
+		{ id: 'f', name: 'echo' },
+	];
+	const before = input.map((t) => t.id);
+	assert.deepEqual(
+		sortedTriggers(input).map((t) => `${t.name}#${t.id}`),
+		['check 2#e', 'Check 10#c', 'echo#f', 'Écho#d', 'Nightly#a', 'nightly#b'],
+	);
+	// The list the server sent is left as it was.
+	assert.deepEqual(
+		input.map((t) => t.id),
+		before,
 	);
 });

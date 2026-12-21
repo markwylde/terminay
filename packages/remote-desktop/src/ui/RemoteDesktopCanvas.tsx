@@ -8,13 +8,14 @@
  */
 
 import RFB from '@novnc/novnc';
-import { type RefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { RfbStreamChannel } from '../client/rfbChannel.js';
 import { attachDesktopClipboard } from './desktopClipboard.js';
 import {
 	attachDesktopClipboardSharing,
 	type DesktopClipboardSharing,
 } from './desktopClipboardSharing.js';
+import { followElementSize, type SizeFollower } from './followSize.js';
 import {
 	attachSoftKeyboard,
 	type SoftKeyboard,
@@ -165,6 +166,11 @@ export function RemoteDesktopCanvas({
 					void stream.close();
 					return;
 				}
+				layer.follower = followElementSize(el, (measure) => {
+					const observer = new ResizeObserver(measure);
+					observer.observe(el);
+					return () => observer.disconnect();
+				});
 				const channel = new RfbStreamChannel(stream);
 				const rfb = new RFB(el, channel, { shared: true });
 				layer.rfb = rfb;
@@ -177,7 +183,7 @@ export function RemoteDesktopCanvas({
 				});
 				rfb.viewOnly = settings.viewOnly;
 				rfb.scaleViewport = settings.scaleViewport;
-				rfb.resizeSession = settings.resizeSession;
+				layer.follower.attach(rfb, settings.resizeSession);
 				layer.controls = !settings.viewOnly;
 				rfb.focusOnClick = !thumbnail;
 				rfb.background = '#0d0f12';
@@ -282,11 +288,19 @@ export function RemoteDesktopCanvas({
 	}, [streamKey, streamMode, thumbnail, attempt]);
 
 	// Whether the desktop follows this element's size can change while a
-	// stream is open: a canvas parked out of sight must not resize it.
-	useEffect(() => {
+	// stream is open: a canvas parked out of sight must not resize it. Its owner
+	// moves it in a layout effect, which runs after this component's own. So it
+	// stops following before it is moved away, and starts once it is in place;
+	// otherwise the desktop would take the size of where it is parked.
+	const follow = (wanted: boolean) => {
 		for (const l of layers.current)
-			if (l.rfb !== undefined && l.controls === true)
-				l.rfb.resizeSession = resize;
+			if (l.controls === true) l.follower?.want(wanted);
+	};
+	useLayoutEffect(() => {
+		if (!resize) follow(false);
+	}, [resize]);
+	useEffect(() => {
+		if (resize) follow(true);
 	}, [resize]);
 
 	useEffect(
@@ -313,6 +327,7 @@ type DesktopLayer = {
 	/** The stream was granted control. */
 	controls?: boolean;
 	channel?: RfbStreamChannel;
+	follower?: SizeFollower;
 	detachClipboard?: () => void;
 	detachSharing?: () => void;
 	keyboard?: SoftKeyboard;
@@ -337,6 +352,7 @@ function retire(list: DesktopLayer[], layer: DesktopLayer): void {
 	layer.detachClipboard?.();
 	layer.detachSharing?.();
 	layer.keyboard?.detach();
+	layer.follower?.stop();
 	try {
 		layer.rfb?.disconnect();
 	} catch {

@@ -31,6 +31,9 @@ type PixelProps = Readonly<{
 	headerDock?: HTMLElement | null;
 	/** The status bar's dock slot, or null while the status bar is hidden. */
 	statusBarDock: HTMLElement | null;
+	/** Height of chrome below the workspace other than the status bar: a
+	 * compact chrome row placed at the bottom. */
+	bottomChromeInset?: number;
 }>;
 
 /** Leaving Pixel out and idle with the balloon closed sends it home. */
@@ -66,6 +69,7 @@ export function PixelCompanion({
 	server,
 	headerDock,
 	statusBarDock,
+	bottomChromeInset = 0,
 }: PixelProps) {
 	const [pet, setPet] = useState<PetInstance | null>(null);
 	const [fallbackDock, setFallbackDock] = useState<HTMLButtonElement | null>(
@@ -184,10 +188,15 @@ export function PixelCompanion({
 		return () => observer.disconnect();
 	}, [pet]);
 
-	// Stay clear of the status bar while it is shown.
+	// Stay clear of the status bar while it is shown, and of a bottom compact
+	// chrome row.
 	useEffect(() => {
-		pet?.set({ insets: { bottom: statusBarDock === null ? 0 : 26 } });
-	}, [pet, statusBarDock]);
+		pet?.set({
+			insets: {
+				bottom: (statusBarDock === null ? 0 : 26) + bottomChromeInset,
+			},
+		});
+	}, [pet, statusBarDock, bottomChromeInset]);
 
 	// The server's conversation, shown as it is.
 	useEffect(() => {

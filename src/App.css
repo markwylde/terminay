@@ -4311,6 +4311,36 @@ button.macro-launcher-close:focus-visible {
   padding: 0;
 }
 
+/* A phone user can keep the row at the bottom edge, in thumb reach. Flex
+   order moves it below the workspace and any status bar without remounting
+   it, so its focus, refs and Pixel's dock survive the switch. It clears
+   the home indicator the way the compact drawers do. */
+.app-shell--compact-header-bottom > .project-tabbar {
+  order: 1;
+  box-sizing: content-box;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* While a software keyboard is up, a bottom row (and a compact status bar,
+   which sits just above it) would come between the terminal's accessory row
+   and the keyboard. Both collapse instead. The row keeps its width, so the
+   layout still reads as compact, and visibility hides both from touch, focus
+   and assistive technology until the keyboard goes. Only a touch screen has
+   such a keyboard; the accessory row has the same gate. */
+@media (hover: none) and (pointer: coarse) {
+  .app-shell--compact-header-stowed > .project-tabbar,
+  .app-shell--compact-header-stowed > .workspace-status-bar {
+    flex-basis: 0;
+    height: 0;
+    min-height: 0;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+    visibility: hidden;
+    border: 0;
+  }
+}
+
 /* The traffic lights sit over the row's left edge whatever the width, so the
    row starts clear of them; its own padding makes up the rest of the inset. */
 .app-shell--macos .project-tabbar--compact {

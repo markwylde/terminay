@@ -12,6 +12,8 @@ import {
 	normalizeAccelerator,
 } from './keyboardShortcuts.ts';
 import {
+	COMPACT_HEADER_POSITIONS,
+	type CompactHeaderPosition,
 	FOLDERS_COLUMN_TAB_IDS,
 	type FoldersColumnTabId,
 	type HomeDashboardSettings,
@@ -478,6 +480,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 	altClickMovesCursor: true,
 	showStatusBar: true,
 	showStatusBarCompact: false,
+	compactHeaderPosition: 'top',
 	hostStats: {
 		enabled: false,
 		intervalSeconds: 5,
@@ -1803,6 +1806,28 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 				description: 'Initial height in pixels of the Documentation pane in new projects.',
 				sectionId: 'sidebar', categoryId: 'files', input: 'number', min: 80, max: 1000, step: 10,
 				keywords: ['sidebar', 'documentation', 'markdown', 'height', 'splitter', 'divider', 'default'],
+			}),
+		],
+	},
+	{
+		id: 'phone-layout',
+		categoryId: 'appearance',
+		title: 'Phone layout',
+		description: 'How the workspace is arranged on a phone-sized screen, 640px wide or narrower.',
+		fields: [
+			makeField({
+				key: 'compactHeaderPosition',
+				label: 'Header position',
+				description:
+					'Put the header at the top or the bottom of the screen on this device. At the bottom it steps aside while the keyboard is open, so the keyboard controls stay on top of the keyboard.',
+				sectionId: 'phone-layout',
+				categoryId: 'appearance',
+				input: 'select',
+				options: [
+					{ label: 'Top', value: 'top' },
+					{ label: 'Bottom', value: 'bottom' },
+				],
+				keywords: ['header', 'phone', 'mobile', 'compact', 'bottom', 'top', 'position', 'toolbar', 'thumb'],
 			}),
 		],
 	},
@@ -3270,6 +3295,11 @@ export function normalizeTerminalSettings(
 			typeof input.showStatusBarCompact === 'boolean'
 				? input.showStatusBarCompact
 				: defaultTerminalSettings.showStatusBarCompact,
+		compactHeaderPosition: COMPACT_HEADER_POSITIONS.includes(
+			input.compactHeaderPosition as CompactHeaderPosition,
+		)
+			? (input.compactHeaderPosition as CompactHeaderPosition)
+			: defaultTerminalSettings.compactHeaderPosition,
 		hostStats: normalizeHostStatsSettings(input.hostStats),
 		statusBarItems: normalizeStatusBarArrangement(input.statusBarItems),
 		activityIndicators: {
