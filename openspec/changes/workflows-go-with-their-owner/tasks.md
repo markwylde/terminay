@@ -18,10 +18,10 @@
 
 - [x] 4.1 Offer Delete… with a confirmation in Stack, List, Columns and the narrow workflow page, and say when it fails; verified by the workflows Home UI suite
 - [x] 4.2 Say "Ended" for an ended workflow on Home, in its widgets and in messages, and open its tab if it is there; verified by the Home model, overview and Bots browser suites
-- [ ] 4.3 Drive the delete in the built app and capture it in light and dark; verified by `npm run test:e2e` on the Home workflows test and its screenshots
+- [x] 4.3 Drive the delete in the built app and capture it in light and dark; verified by `npm run test:e2e` on the Home workflows test and its screenshots
 
 ## 5. Finish
 
 - [x] 5.1 Sync the deltas into the main specs and tag the tests; verified by `node scripts/spec-coverage.mjs`
-- [ ] 5.2 Run the affected tests, typecheck, lint, `check:ui`, spec coverage and `openspec validate --all`; verified by their exit codes
+- [x] 5.2 Run the affected tests, typecheck, lint, `check:ui`, spec coverage and `openspec validate --all`; verified by their exit codes
 - [ ] 5.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
