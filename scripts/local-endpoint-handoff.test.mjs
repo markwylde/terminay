@@ -58,6 +58,7 @@ function boundWindow(t) {
 	const refusals = { next: false };
 	const sender = Object.assign(new EventEmitter(), {
 		id: 7,
+		mainFrame: {},
 		postMessage: (_channel, _payload, [port]) => {
 			if (refusals.next) {
 				refusals.next = false;
@@ -89,8 +90,8 @@ function boundWindow(t) {
 			ipcMain.emit('server-ui-host:document-ready', { sender }),
 		// Electron calls every listener with its event object first.
 		finishLoad: () => sender.emit('did-finish-load', { preventDefault() {} }),
-		replace: () =>
-			ipcMain.emit('server-ui-host:replace-byte-endpoint', { sender }),
+		replace: (senderFrame = sender.mainFrame) =>
+			ipcMain.emit('server-ui-host:replace-byte-endpoint', { sender, senderFrame }),
 	};
 }
 
@@ -180,4 +181,13 @@ test('a preload signal that follows the fallback does not swap the port', (t) =>
 	window.finishLoad();
 	window.documentReady();
 	assert.equal(window.delivered.length, 1);
+});
+
+test('a request from a page already swapped out leaves its successor alone', (t) => {
+	const window = boundWindow(t);
+	window.documentReady();
+	window.replace({});
+	assert.equal(window.delivered.length, 1);
+	window.replace();
+	assert.equal(window.delivered.length, 2);
 });

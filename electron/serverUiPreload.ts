@@ -305,14 +305,14 @@ ipcRenderer.on(
 		// A client still using the Local endpoint this one replaces has to hear
 		// that it ended: once replaced, that port's own close is not listened to
 		// (#1413). A client that asked for the replacement has unsubscribed.
-		const replacesLocal =
+		const replacedListeners =
 			bytePort !== undefined &&
 			remoteGeneration === undefined &&
-			payload?.generation === undefined;
+			payload?.generation === undefined
+				? [...byteListeners]
+				: [];
 		bytePort?.close();
 		bytePort = port;
-		if (replacesLocal)
-			for (const listener of [...byteListeners]) listener(null);
 		closedRemotePort = undefined;
 		remoteGeneration = payload?.generation;
 		for (const wake of [...remotePortWaiters]) wake();
@@ -348,6 +348,15 @@ ipcRenderer.on(
 			for (const listener of [...byteListeners]) listener(null);
 		});
 		port.start();
+		// Only once the new endpoint is in place: a listener may throw, or ask
+		// for another endpoint while it is being told.
+		for (const listener of replacedListeners) {
+			try {
+				listener(null);
+			} catch {
+				// The page's own callback cannot undo the handoff.
+			}
+		}
 		if (remoteGeneration !== undefined)
 			ipcRenderer.send(REMOTE_ENDPOINT_RECEIVED, remoteGeneration);
 	},

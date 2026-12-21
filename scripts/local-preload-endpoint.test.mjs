@@ -109,6 +109,32 @@ test('a client is told when its Local endpoint is replaced under it', async (t) 
 	assert.deepEqual(heard, [null]);
 });
 
+test('a listener that throws, or asks for another endpoint, leaves the new one working', async (t) => {
+	const bytes = await loadPreload();
+	ipcRenderer.answer = async () => HOST_CONTEXT;
+	let replaced;
+	const stopFailing = bytes.subscribe(() => {
+		throw new Error('a listener that fails');
+	});
+	bytes.subscribe((frame) => {
+		if (frame === null) replaced ??= bytes.replaceEndpoint();
+	});
+	handOver(t);
+	handOver(t);
+	stopFailing();
+	let settled = false;
+	void replaced.then(() => {
+		settled = true;
+	});
+	await new Promise((resolveTurn) => setImmediate(resolveTurn));
+	assert.equal(settled, false, 'the port just delivered is not the one asked for');
+	const server = handOver(t);
+	await replaced;
+	const first = new Promise((resolveFrame) => server.once('message', resolveFrame));
+	await bytes.send(new Uint8Array([3]));
+	assert.deepEqual([...(await first).frame], [3]);
+});
+
 test('a client that left before its replacement hears nothing', async (t) => {
 	const bytes = await loadPreload();
 	const heard = [];

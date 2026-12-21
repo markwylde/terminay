@@ -105,6 +105,7 @@ function connectionRecordsOfLastLaunch(userDataDir: string): ConnectionRecord[] 
 	const directory = path.join(userDataDir, 'logs');
 	const records = readdirSync(directory)
 		.filter((name) => name.endsWith('.jsonl'))
+		.sort()
 		.flatMap((name) =>
 			readFileSync(path.join(directory, name), 'utf8').split('\n'),
 		)

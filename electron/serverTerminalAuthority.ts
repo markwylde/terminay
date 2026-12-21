@@ -496,6 +496,7 @@ export class ServerTerminalAuthority {
 	/** Clients on this machine's renderer ports, as opposed to remote peers. */
 	private readonly embeddedRendererClientIds = new Set<string>();
 	private readonly rendererPortListeners = new Set<() => void>();
+	private rendererConnectionSequence = 0;
 	private readonly rendererConnectionsByOwner = new Map<
 		string,
 		ServerConnectionLike
@@ -1837,7 +1838,7 @@ export class ServerTerminalAuthority {
 			options.ownerId === undefined ? 'default' : String(options.ownerId);
 		const observe = observeLocalConnection(
 			{
-				connection: mainServerPortDiagnostics.acceptedPorts,
+				connection: ++this.rendererConnectionSequence,
 				lane: options.lane ?? 'primary',
 				...(options.webContentsId === undefined
 					? {}

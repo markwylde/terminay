@@ -313,7 +313,7 @@ test('a disposed registry can be started again, and attaches nothing meanwhile',
 test('an attempt the endpoint never answered is retried on a fresh endpoint', async () => {
 	const armed = []
 	const replaced = []
-	const { registry } = registryFor([new Error('Session connect timed out after 20000ms.'), hello('server-a')], {
+	const { registry } = registryFor([new Error('Session connect timed out after 20000ms.'), new Error('still nothing'), hello('server-a')], {
 		createSchedule: () =>
 			new RecoveryRetrySchedule({
 				setTimeout: (callback) => armed.push(callback),
@@ -328,10 +328,12 @@ test('an attempt the endpoint never answered is retried on a fresh endpoint', as
 	await settled(registry, (current) => current.primary?.error !== undefined)
 	// The window says what happened while it waits to try again.
 	assert.match(registry.snapshot.primary.error, /timed out/)
-	while (armed.length === 0) await new Promise((resolve) => setImmediate(resolve))
-	armed.shift()()
+	for (let retry = 0; retry < 2; retry += 1) {
+		while (armed.length === 0) await new Promise((resolve) => setImmediate(resolve))
+		armed.shift()()
+	}
 	await settled(registry, (current) => current.primary?.phase === 'ready')
-	assert.deepEqual(replaced, [false, true])
+	assert.deepEqual(replaced, [false, true, true])
 	await registry.dispose()
 })
 
@@ -370,4 +372,18 @@ test('a failed or incompatible attempt ends its milestones with attempt-failed',
 		assert.deepEqual(milestones, reached)
 		await registry.dispose()
 	}
+})
+
+test('a workspace this window cannot read ends its milestones with attempt-failed', async () => {
+	const milestones = []
+	const { registry } = registryFor([hello('server-a')], {
+		createContext: async () => {
+			throw Object.assign(new Error('newer workspace'), { code: 'workspace_schema_incompatible' })
+		},
+		onMilestone: (milestone) => milestones.push(milestone),
+	})
+	registry.startPrimary('local')
+	await settled(registry, (current) => current.primary?.error !== undefined)
+	assert.deepEqual(milestones, ['transport-opened', 'handshake-done', 'attempt-failed'])
+	await registry.dispose()
 })

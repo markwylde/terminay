@@ -119,7 +119,11 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 		handedOverBy = handedOver ? by : undefined;
 	};
 	const onReplace = (event: Electron.IpcMainEvent) => {
-		if (event.sender === sender) attach('request');
+		if (event.sender !== sender) return;
+		// A page already swapped out must not take its successor's endpoint.
+		// (document-ready is not checked: it can precede the commit.)
+		if (event.senderFrame && event.senderFrame !== sender.mainFrame) return;
+		attach('request');
 	};
 	const onDocumentReady = (event: Electron.IpcMainEvent) => {
 		// A preload signals once, so this is a new document even when a port has
