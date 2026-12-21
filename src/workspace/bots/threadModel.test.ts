@@ -30,7 +30,7 @@ test("a bot's images follow its words as one paragraph, and its other files stay
 		file('c', 'two.png', 'image/png'),
 	];
 	const shown = (text: string) =>
-		messageItem({ id: 'm', author: 'bot', text, attachments } as never) as {
+		messageItem({ id: 'm', author: 'bot', text, attachments } as never) as unknown as {
 			text: string;
 			attachments: { name: string }[];
 		};
