@@ -80,13 +80,19 @@ test('a picture shrinks to its line, a small one keeps its size, and a percentag
 	}
 });
 
-// @covers design-system: Content fills its pane
-test('a picture being sent keeps its shape inside its height', async () => {
-	const sending = (width, height) => `<div class="bots-outgoing__images"><img src="${picture(width, height)}"></div>`;
-	for (const [width, height, shown] of [[1170, 2532, [55, 120]], [32, 32, [32, 32]], [3000, 300, [390, 39]]]) {
-		const [image] = await boxes(sending(width, height), 'img', 390);
-		near(image.width, shown[0], `${width}x${height} width`);
-		near(image.height, shown[1], `${width}x${height} height`);
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('thumbnails keep their size in any pane, share a line and wrap inside it', async () => {
+	const thumb = (width, height) => `<img class="bots-thumb" width="${width}" height="${height}" src="${picture(width * 9, height * 9)}">`;
+	const four = `<div class="tds-root bots-md"><p>${[[100, 56], [56, 100], [100, 100], [100, 67]].map((size) => thumb(...size)).join(' ')}</p></div>`;
+	for (const [pane, height, lines] of [[800, 900, 1], [800, 300, 1], [300, 900, 2]]) {
+		const shown = await boxes(four, '.bots-thumb', pane, height);
+		assert.deepEqual(shown.map((box) => [box.width, box.height]), [[100, 56], [56, 100], [100, 100], [100, 67]], `in ${pane} by ${height}`);
+		assert.equal(shown.filter((box) => box.left === 0).length, lines, `lines in ${pane}px`);
+		for (const box of shown) assert.ok(box.right <= pane, `a thumbnail ends at ${box.right} in ${pane}px`);
+	}
+	for (const [size, box] of [[[100, 3], [100, 32]], [[3, 100], [32, 100]]]) {
+		const [strip] = await boxes(`<div class="tds-root bots-md"><p>${thumb(...size)}</p></div>`, '.bots-thumb', 390);
+		assert.deepEqual([strip.width, strip.height], box, 'a strip can be pressed');
 	}
 });
 

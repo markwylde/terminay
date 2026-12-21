@@ -580,6 +580,75 @@ async function openBotChat(page: Page, name: string): Promise<Locator> {
 	return tab;
 }
 
+/** A picture drawn in the renderer: a sky, a sun and an outline, so a cropped or stretched one shows. */
+async function drawnPicture(page: Page, width: number, height: number, hue: number) {
+	return Buffer.from(
+		await page.evaluate(
+			({ width, height, hue }) => {
+				const canvas = document.createElement('canvas');
+				canvas.width = width;
+				canvas.height = height;
+				const g = canvas.getContext('2d')!;
+				const sky = g.createLinearGradient(0, 0, 0, height);
+				sky.addColorStop(0, `hsl(${hue} 70% 35%)`);
+				sky.addColorStop(1, `hsl(${hue + 40} 80% 65%)`);
+				g.fillStyle = sky;
+				g.fillRect(0, 0, width, height);
+				const short = Math.min(width, height);
+				g.fillStyle = '#fff6d6';
+				g.beginPath();
+				g.arc(width / 2, height / 2, short / 4, 0, Math.PI * 2);
+				g.fill();
+				g.strokeStyle = '#fff';
+				g.lineWidth = Math.max(1, short / 25);
+				g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, width - g.lineWidth, height - g.lineWidth);
+				return canvas.toDataURL('image/png').split(',')[1]!;
+			},
+			{ width, height, hue },
+		),
+		'base64',
+	);
+}
+
+/** Sends pictures, named by their keys, as one message; answers with their images in the transcript. */
+async function sendPictures(
+	tab: Locator,
+	text: string,
+	pictures: Readonly<Record<string, readonly [width: number, height: number]>>,
+): Promise<Locator[]> {
+	const input = tab.locator('[data-terminay-bot-attach-input]');
+	let hue = 200;
+	for (const [name, [width, height]] of Object.entries(pictures)) {
+		await input.setInputFiles({
+			name: `${name}.png`,
+			mimeType: 'image/png',
+			buffer: await drawnPicture(tab.page(), width, height, hue),
+		});
+		hue += 65;
+	}
+	await send(tab, text);
+	const transcript = tab.locator('.bots-msgs [data-terminay-bot-row]');
+	const images = Object.keys(pictures).map((name) =>
+		transcript.locator(`img[alt="${name}.png"]`),
+	);
+	for (const image of images) {
+		await expect(image).toBeVisible({ timeout: 30_000 });
+		await expect
+			.poll(() =>
+				image.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+			)
+			.toBeGreaterThan(0);
+	}
+	return images;
+}
+
+/** The size an image is shown at, to a tenth of a pixel. */
+const shownSize = (image: Locator) =>
+	image.evaluate((el) => {
+		const { width, height } = el.getBoundingClientRect();
+		return `${Math.round(width * 10) / 10}x${Math.round(height * 10) / 10}`;
+	});
+
 test.describe('Home: Bots', () => {
 	// @covers bot-image-build-progress: Build details show an accessible step timeline
 	// @covers bot-image-build-progress: Build details survive navigation and connection loss
@@ -7009,214 +7078,178 @@ test.describe('Home: Bots', () => {
 		await shot('large-image-sent');
 	});
 
-	// @covers bot-message-log: Every inline transcript image shares the bound
-	// @covers bot-message-log: Inline transcript images are bounded by their transcript
-	test('inline images are bounded by 40% of their transcript and keep their aspect ratio', async ({
+	// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+	test('an attached image keeps its size when the window or the message box changes height', async ({
+		electronApp,
 		mainWindow,
 		tempDir,
-	}, testInfo) => {
+	}) => {
 		test.setTimeout(180_000);
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Heron'));
-		const composer = tab.locator('[data-terminay-bot-composer]');
-		const input = tab.locator('[data-terminay-bot-attach-input]');
-		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		const msgs = tab.locator('.bots-msgs');
+		const [image] = await sendPictures(tab, 'Look at this', {
+			portrait: [600, 1200],
+		});
+		const messages = tab.locator('.bots-msgs');
+		const height = () => messages.evaluate((el) => el.clientHeight);
+		const size = await shownSize(image!);
+		const tall = await height();
+
+		await mainWindow.setViewportSize({ width: 1280, height: 560 });
+		await expect.poll(height).toBeLessThan(tall - 100);
+		expect(await shownSize(image!), 'in a shorter window').toBe(size);
+
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		await expect.poll(height).toBe(tall);
+		await tab
+			.locator('[data-terminay-bot-composer]')
+			.fill(Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n'));
+		await expect.poll(height).toBeLessThan(tall - 60);
+		expect(await shownSize(image!), 'above a longer draft').toBe(size);
+
+		const zoom = (label: string) =>
+			electronApp.evaluate(({ Menu }, itemLabel) => {
+				Menu.getApplicationMenu()
+					?.items.find((item) => item.label === 'View')
+					?.submenu?.items.find((item) => item.label === itemLabel)
+					?.click();
+			}, label);
+		const words = tab.locator('.bots-msgs .bots-msg__body--plain').first();
+		const letters = () =>
+			words.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize));
+		const unzoomed = await letters();
+		await zoom('Zoom in');
+		await expect.poll(letters).toBeGreaterThan(unzoomed);
+		expect(await shownSize(image!), 'zoomed in').toBe(size);
+		await zoom('Reset zoom');
+
+		expect(size).toBe('50x100');
+	});
+
+	// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+	test('attached images are thumbnails on one line that wraps, and open full size', async ({
+		mainWindow,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(300_000);
+		await mainWindow.setViewportSize({ width: 1280, height: 850 });
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		await setDeviceAppearance(mainWindow, 'dark');
+		await chat(await createBot(mainWindow, 'Heron'));
+		const chatId = await frontHomeTabId(mainWindow);
+		const tab = mainWindow.locator(
+			`[data-terminay-home-tab-panel="${chatId}"]`,
+		);
 		const shot = (name: string) =>
-			mainWindow.screenshot({ path: testInfo.outputPath(`${name}.png`) });
-		// Real PNGs drawn in the renderer, with an outline so cropping shows.
-		const png = async (width: number, height: number, fill: string) =>
-			Buffer.from(
-				await mainWindow.evaluate(
-					({ width, height, fill }) => {
-						const canvas = document.createElement('canvas');
-						canvas.width = width;
-						canvas.height = height;
-						const g = canvas.getContext('2d')!;
-						g.fillStyle = fill;
-						g.fillRect(0, 0, width, height);
-						g.strokeStyle = '#fff';
-						g.lineWidth = 8;
-						g.strokeRect(4, 4, width - 8, height - 8);
-						g.fillStyle = '#fff';
-						g.font = 'bold 28px sans-serif';
-						g.fillText(`${width}x${height}`, 16, 44);
-						return canvas.toDataURL('image/png').split(',')[1]!;
-					},
-					{ width, height, fill },
-				),
-				'base64',
+			mainWindow.screenshot({
+				path: testInfo.outputPath('thumbnails', `${name}.png`),
+			});
+		const tops = (images: readonly Locator[]) =>
+			Promise.all(
+				images.map(async (image) => Math.round((await image.boundingBox())!.y)),
 			);
-		/** The image's shown box against its transcript's content box. */
-		const measure = (image: Locator, area: string) =>
-			image.evaluate((el, selector) => {
-				const img = el as HTMLImageElement;
-				const box = img.closest(selector) as HTMLElement | null;
-				// An image the panel replaced between finding and measuring it is
-				// no longer in the page; measure the next one found.
-				if (box === null || img.parentElement === null) return null;
-				const style = getComputedStyle(box);
-				const content =
-					box.clientHeight -
-					Number.parseFloat(style.paddingTop) -
-					Number.parseFloat(style.paddingBottom);
-				const parent = img.parentElement as HTMLElement;
-				const parentStyle = getComputedStyle(parent);
-				const width =
-					parent.clientWidth -
-					Number.parseFloat(parentStyle.paddingLeft) -
-					Number.parseFloat(parentStyle.paddingRight);
-				const shown = img.getBoundingClientRect();
-				return {
-					loaded: img.complete && img.naturalWidth > 0,
-					height: shown.height,
-					width: shown.width,
-					limit: content * 0.4,
-					room: width,
-					content,
-					ratio:
-						shown.width / shown.height / (img.naturalWidth / img.naturalHeight),
-					natural: [img.naturalWidth, img.naturalHeight],
-				};
-			}, area);
-		const expectBounded = async (image: Locator, area: string) => {
-			await expect(image).toBeVisible({ timeout: 30_000 });
-			let found: Awaited<ReturnType<typeof measure>> = null;
-			await expect
-				.poll(async () => {
-					found = await measure(image, area);
-					return found?.loaded ?? false;
-				})
-				.toBe(true);
-			const m = found!;
-			expect(m.content, 'transcript keeps a usable height').toBeGreaterThan(
-				100,
-			);
-			expect(m.height).toBeLessThanOrEqual(m.limit + 1);
-			expect(m.width).toBeLessThanOrEqual(m.room + 1);
-			expect(Math.abs(m.ratio - 1)).toBeLessThan(0.02);
-			return m;
-		};
 
-		// A user sends a tall, a wide and a small image in one message.
-		await input.setInputFiles({
-			name: 'tall.png',
-			mimeType: 'image/png',
-			buffer: await png(300, 1800, '#3b82f6'),
-		});
-		await input.setInputFiles({
-			name: 'wide.png',
-			mimeType: 'image/png',
-			buffer: await png(2400, 300, '#45c874'),
-		});
-		await input.setInputFiles({
-			name: 'small.png',
-			mimeType: 'image/png',
-			buffer: await png(120, 80, '#e8b931'),
-		});
-		await composer.fill('Three sizes');
-		await composer.press('Enter');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
-		const tall = transcript.locator('img[alt="tall.png"]');
-		const wide = transcript.locator('img[alt="wide.png"]');
-		const small = transcript.locator('img[alt="small.png"]');
-		const tallShown = await expectBounded(tall, '.bots-msgs');
-		// The tall image is the one the height cap actually binds.
-		expect(tallShown.height).toBeGreaterThan(tallShown.limit - 2);
-		const wideShown = await expectBounded(wide, '.bots-msgs');
-		expect(wideShown.width).toBeGreaterThan(wideShown.room - 2);
-		const smallShown = await expectBounded(small, '.bots-msgs');
-		expect(smallShown.width).toBeCloseTo(120, 0);
-		expect(smallShown.height).toBeCloseTo(80, 0);
+		// Every shape: the longer side is 100px and the shape is the picture's own.
+		// expect.soft, so one run of this test pictures every scenario.
+		const shapes: [string, string, readonly [number, number], string][] = [
+			['landscape', 'One landscape photo', [1200, 800], '100x67'],
+			['portrait', 'One portrait photo', [800, 1200], '67x100'],
+			['square', 'One square picture', [640, 640], '100x100'],
+			['tiny', 'A tiny 16 by 16 icon', [16, 16], '100x100'],
+			['huge', 'A huge 5000 by 3000 picture', [5000, 3000], '100x60'],
+			['strip', 'A very long strip', [3000, 100], '100x32'],
+			['ribbon', 'A very tall ribbon', [100, 3000], '32x100'],
+		];
+		for (const [name, text, size, shown] of shapes) {
+			const [image] = await sendPictures(tab, text, { [name]: size });
+			await image!.scrollIntoViewIfNeeded();
+			expect.soft(await shownSize(image!), name).toBe(shown);
+			await shot(`one-${name}`);
+		}
 
-		// A bot posts a tall image of its own.
+		const three = await sendPictures(tab, 'Three pictures', {
+			'three-a': [1200, 800],
+			'three-b': [800, 1200],
+			'three-c': [640, 640],
+		});
+		await three[2]!.scrollIntoViewIfNeeded();
+		await shot('three-wide-dark');
+		expect.soft(new Set(await tops(three)).size, 'three on one line').toBe(1);
+
+		// Four is the most a message carries.
+		const four = await sendPictures(tab, 'Four pictures', {
+			'four-a': [1600, 900],
+			'four-b': [900, 1600],
+			'four-c': [1000, 1000],
+			'four-d': [1500, 1000],
+		});
+		await four[3]!.scrollIntoViewIfNeeded();
+		await shot('four-wide-dark');
+		expect.soft(new Set(await tops(four)).size, 'four on one line').toBe(1);
+
+		// A bot's own picture is a thumbnail too.
 		const files = path.join(fakeRoot(tempDir), 'attachments');
 		await mkdir(files, { recursive: true });
 		await writeFile(
-			path.join(files, 'bot-tall.png'),
-			await png(400, 2000, '#a855f7'),
+			path.join(files, 'bot-chart.png'),
+			await drawnPicture(mainWindow, 1000, 500, 280),
 		);
-		await send(tab, 'post-file:bot-tall.png');
-		const botTall = transcript.locator('img[alt="bot-tall.png"]');
-		await expectBounded(botTall, '.bots-msgs');
+		await send(tab, 'post-file:bot-chart.png');
+		const botImage = tab.locator(
+			'.bots-msgs [data-terminay-bot-row] img[alt="bot-chart.png"]',
+		);
+		await expect(botImage).toBeVisible({ timeout: 30_000 });
+		await botImage.scrollIntoViewIfNeeded();
+		await shot('bot-posted-dark');
+		expect.soft(await shownSize(botImage), 'a bot picture').toBe('100x50');
 
-		// The transcript still scrolls under size containment.
-		expect(
-			await msgs.evaluate((el) => {
-				el.scrollTop = 0;
-				const top = el.scrollTop;
-				el.scrollTop = el.scrollHeight;
-				return el.scrollHeight > el.clientHeight && el.scrollTop > top;
-			}),
-		).toBe(true);
-		await tall.scrollIntoViewIfNeeded();
-		await shot('image-bounds-default');
+		await setDeviceAppearance(mainWindow, 'light');
+		await four[3]!.scrollIntoViewIfNeeded();
+		await shot('four-wide-light');
 
-		// A shorter window shrinks the cap with the transcript, and back again.
-		await mainWindow.setViewportSize({ width: 1280, height: 560 });
-		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
-			.toBeLessThan(tallShown.content - 100);
-		const shortShown = await expectBounded(tall, '.bots-msgs');
-		expect(shortShown.height).toBeLessThan(tallShown.height);
-		await tall.scrollIntoViewIfNeeded();
-		await shot('image-bounds-short-window');
+		// A phone's width: the line wraps inside the message.
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		await four[3]!.scrollIntoViewIfNeeded();
+		await shot('four-narrow-light');
+		await setDeviceAppearance(mainWindow, 'dark');
+		await four[3]!.scrollIntoViewIfNeeded();
+		await shot('four-narrow-dark');
+		expect
+			.soft(new Set(await tops(four)).size, 'four wrap at 390px')
+			.toBeGreaterThan(1);
+		for (const image of four) {
+			const box = (await image.boundingBox())!;
+			expect.soft(box.x + box.width, 'inside the window').toBeLessThan(390);
+		}
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
-		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
-			.toBeCloseTo(tallShown.content, 0);
-		await expectBounded(tall, '.bots-msgs');
 
-		// With the window fixed, a long draft grows the composer and shortens
-		// the transcript; the cap follows.
-		await composer.fill(
-			Array.from({ length: 12 }, (_, i) => `line ${i + 1}`).join('\n'),
-		);
-		await expect
-			.poll(async () => (await measure(tall, '.bots-msgs'))?.content)
-			.toBeLessThan(tallShown.content - 60);
-		const grownShown = await expectBounded(tall, '.bots-msgs');
-		expect(grownShown.height).toBeLessThan(tallShown.height);
-		await tall.scrollIntoViewIfNeeded();
-		await shot('image-bounds-grown-composer');
-		await composer.fill('');
-
-		// The thread panel bounds its images by its own body.
-		const root = transcript.locator(':scope > .bots-msg').first();
-		await root.hover();
-		await root.locator('[data-terminay-bot-reply-in-thread]').click();
+		// In a thread the same message shows the same thumbnails.
+		const row = tab
+			.locator('.bots-msgs [data-terminay-bot-row]')
+			.filter({ has: mainWindow.locator('img[alt="four-a.png"]') });
+		await row.hover();
+		await row.locator('[data-terminay-bot-reply-in-thread]').click();
 		const panel = tab.locator('[data-terminay-bot-thread]');
-		await expect(panel).toBeVisible();
-		await expectBounded(
-			panel.locator('img[alt="tall.png"]'),
-			'.bots-thread__body',
+		const inThread = panel.locator('img[alt="four-b.png"]');
+		await expect(inThread).toBeVisible();
+		await shot('four-thread-dark');
+		expect.soft(await shownSize(inThread), 'in a thread').toBe('56x100');
+
+		// Clicking a thumbnail opens the picture itself.
+		await four[0]!.click();
+		const preview = frontHomeTab(mainWindow).locator(
+			'[data-terminay-bot-attachment-preview="four-a.png"]',
 		);
-		await expectBounded(
-			panel.locator('img[alt="wide.png"]'),
-			'.bots-thread__body',
-		);
-		// A bot's image reply in the thread is bounded too, and the thread
-		// body still scrolls under size containment.
-		const panelComposer = panel.locator('[data-terminay-bot-composer]');
-		await panelComposer.fill('post-file:bot-tall.png');
-		await panelComposer.press('Enter');
-		const threadReply = panel.locator('img[alt="bot-tall.png"]').last();
-		await expectBounded(threadReply, '.bots-thread__body');
-		const body = panel.locator('.bots-thread__body');
-		await expect
-			.poll(() =>
-				body.evaluate((el) => {
-					el.scrollTop = 0;
-					const top = el.scrollTop;
-					el.scrollTop = el.scrollHeight;
-					return el.scrollHeight > el.clientHeight && el.scrollTop > top;
-				}),
-			)
-			.toBe(true);
-		await threadReply.scrollIntoViewIfNeeded();
-		await shot('image-bounds-thread');
+		await expect(preview).toBeVisible();
+		const full = preview.locator('img').first();
+		await expect(full).toBeVisible();
+		await shot('opened-dark');
+		expect((await full.boundingBox())!.width).toBeGreaterThan(400);
+		await setDeviceAppearance(mainWindow, 'light');
+		await shot('opened-light');
 	});
 
 	test('any file is attached as a chip, sent beside an image and downloaded intact', async ({

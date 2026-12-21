@@ -8,6 +8,25 @@
 import MarkdownIt from 'markdown-it';
 import type { MouseEvent } from 'react';
 import { openExternalUrl } from '../../host/nativeActions.ts';
+import type { PictureSize } from './attachmentThumbnail.ts';
+
+/** An image the renderer may show: its blob URL and, for a message's own
+ * attachment, the size of its thumbnail. */
+export type BotImage = Readonly<{ url: string; thumbnail?: PictureSize }>;
+/** Images by path; null is one that could not be read. */
+export type BotImages = ReadonlyMap<string, BotImage | null>;
+
+const ATTACHMENT_PATH = /^bot-attachment:([a-f0-9]{24})$/;
+
+/** The Markdown that shows a message's image attachments: one paragraph, so
+ * its thumbnails share a line and wrap. */
+export function attachmentImagesMarkdown(
+	images: readonly Readonly<{ id: string; name: string }>[],
+): string {
+	return images
+		.map((a) => `![${a.name.replace(/[[\]]/g, '')}](bot-attachment:${a.id})`)
+		.join(' ');
+}
 
 const markdown = new MarkdownIt({
 	html: false,
@@ -30,7 +49,7 @@ export function botMarkdownImagePaths(text: string): string[] {
 	return [...paths];
 }
 function localImagePath(path: string): boolean {
-	if (/^bot-attachment:[a-f0-9]{24}$/.test(path)) return true;
+	if (ATTACHMENT_PATH.test(path)) return true;
 	return (
 		(path.startsWith('/tmp/') || path.startsWith('/home/bot/')) &&
 		![...path].some((char) => char.charCodeAt(0) < 32) &&
@@ -45,24 +64,27 @@ markdown.renderer.rules.image = (tokens, index, _options, env) => {
 	const path = String(token.attrGet('src') ?? '');
 	const alt = markdown.utils.escapeHtml(token.content || 'Image');
 	if (!localImagePath(path)) return `<span>${alt}</span>`;
-	const images = env?.images as ReadonlyMap<string, string | null> | undefined;
-	const url = images?.get(path);
-	if (url?.startsWith('blob:')) {
+	const images = env?.images as BotImages | undefined;
+	const image = images?.get(path);
+	if (image?.url.startsWith('blob:')) {
+		const src = markdown.utils.escapeHtml(image.url);
 		// A message's own image opens its preview tab (ADR-0201) where Chat
 		// can open one: a button, named for what it opens.
-		const attachment = /^bot-attachment:([a-f0-9]{24})$/.exec(path)?.[1];
+		const attachment = ATTACHMENT_PATH.exec(path)?.[1];
 		const opens =
 			attachment !== undefined && env?.openAttachments === true
 				? ` data-terminay-bot-attachment="${attachment}" role="button" tabindex="0" aria-label="Preview ${alt}"`
 				: '';
-		return `<span class="bots-inline-image__box"><img src="${markdown.utils.escapeHtml(url)}" alt="${alt}" class="bots-inline-image"${opens} /></span>`;
+		if (image.thumbnail)
+			return `<img src="${src}" alt="${alt}" class="bots-thumb" width="${image.thumbnail.width}" height="${image.thumbnail.height}"${opens} />`;
+		return `<span class="bots-inline-image__box"><img src="${src}" alt="${alt}" class="bots-inline-image"${opens} /></span>`;
 	}
 	return `<span class="bots-faint">${images?.has(path) ? 'Image unavailable' : 'Loading image'}: ${alt}</span>`;
 };
 
 export function renderBotMarkdown(
 	text: string,
-	images?: ReadonlyMap<string, string | null>,
+	images?: BotImages,
 	options: Readonly<{ openAttachments?: boolean }> = {},
 ): string {
 	return markdown.render(text, {

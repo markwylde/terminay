@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	attachmentImagesMarkdown,
+	type BotImage,
 	botMarkdownAttachmentTarget,
 	renderBotMarkdown,
 } from './botMarkdown.ts';
 
-// Attachment images and container Markdown previews share one class, so one
-// rule bounds every inline transcript image.
-test('attachment and container images share the bounded inline image class', () => {
-	const images = new Map([
-		['bot-attachment:0123456789abcdef01234567', 'blob:attachment'],
-		['/tmp/shot.png', 'blob:container'],
+const THUMBNAIL = { url: 'blob:attachment', thumbnail: { width: 100, height: 67 } };
+
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test('an attachment is a thumbnail with its own size, and a container image is bounded by its transcript', () => {
+	const images = new Map<string, BotImage>([
+		['bot-attachment:0123456789abcdef01234567', THUMBNAIL],
+		['/tmp/shot.png', { url: 'blob:container' }],
 	]);
 	const html = renderBotMarkdown(
 		'![a.png](bot-attachment:0123456789abcdef01234567)\n\n![shot](/tmp/shot.png)',
@@ -18,7 +21,7 @@ test('attachment and container images share the bounded inline image class', () 
 	);
 	assert.match(
 		html,
-		/<span class="bots-inline-image__box"><img src="blob:attachment" alt="a.png" class="bots-inline-image" \/><\/span>/,
+		/<img src="blob:attachment" alt="a.png" class="bots-thumb" width="100" height="67" \/>/,
 	);
 	assert.match(
 		html,
@@ -26,18 +29,31 @@ test('attachment and container images share the bounded inline image class', () 
 	);
 });
 
+// @covers bot-message-log: Image attachments show as fixed-size thumbnails
+test("a message's images are one paragraph, so they share a line", () => {
+	const ids = ['a', 'b', 'c'].map((letter) => letter.repeat(24));
+	const html = renderBotMarkdown(
+		attachmentImagesMarkdown(ids.map((id) => ({ id, name: `[${id[0]}].png` }))),
+		new Map(ids.map((id) => [`bot-attachment:${id}`, THUMBNAIL])),
+	);
+	assert.equal(html.match(/<p>/g)?.length, 1);
+	assert.equal(html.match(/class="bots-thumb"/g)?.length, 3);
+	assert.match(html, /alt="a.png"/);
+	assert.equal(attachmentImagesMarkdown([]), '');
+});
+
 // @covers bot-message-log: Communication UI
 test("where Chat can open a preview, a message's own image is a button and a container image is not", () => {
-	const images = new Map([
-		['bot-attachment:0123456789abcdef01234567', 'blob:attachment'],
-		['/tmp/shot.png', 'blob:container'],
+	const images = new Map<string, BotImage>([
+		['bot-attachment:0123456789abcdef01234567', THUMBNAIL],
+		['/tmp/shot.png', { url: 'blob:container' }],
 	]);
 	const text =
 		'![chart.png](bot-attachment:0123456789abcdef01234567)\n\n![shot](/tmp/shot.png)';
 	const html = renderBotMarkdown(text, images, { openAttachments: true });
 	assert.match(
 		html,
-		/<span class="bots-inline-image__box"><img src="blob:attachment" alt="chart.png" class="bots-inline-image" data-terminay-bot-attachment="0123456789abcdef01234567" role="button" tabindex="0" aria-label="Preview chart.png" \/><\/span>/,
+		/<img src="blob:attachment" alt="chart.png" class="bots-thumb" width="100" height="67" data-terminay-bot-attachment="0123456789abcdef01234567" role="button" tabindex="0" aria-label="Preview chart.png" \/>/,
 	);
 	assert.match(
 		html,

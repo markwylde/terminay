@@ -1503,6 +1503,18 @@
 	cursor: default;
 	opacity: 0.7;
 }
+/* An attached image: its width and height attributes carry its size, so
+   nothing about the pane changes it. A very thin one keeps a side that can be
+   pressed, its picture unstretched inside. */
+.bots-thumb {
+	display: inline-block;
+	vertical-align: top;
+	min-width: var(--tds-hit);
+	min-height: var(--tds-hit);
+	margin: 4px 4px 4px 0;
+	border-radius: 6px;
+	object-fit: contain;
+}
 .bots-md img[data-terminay-bot-attachment] {
 	cursor: zoom-in;
 }
@@ -2170,19 +2182,6 @@
 }
 .bots-msg[data-state="sending"] .bots-outgoing__content {
 	opacity: 0.6;
-}
-.bots-outgoing__images {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-start;
-	gap: 8px;
-	margin-top: 4px;
-}
-.bots-outgoing__images img {
-	min-width: 0;
-	max-height: 120px;
-	border-radius: var(--tds-radius);
-	object-fit: contain;
 }
 .bots-outgoing__file {
 	display: flex;
