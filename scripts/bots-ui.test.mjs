@@ -5476,6 +5476,7 @@ test('an open thread shows actions as they are recorded and folded, and counts t
 				.getByText('×2')
 				.waitFor();
 			assert.equal(await row.count(), 1);
+			await row.getByRole('button', { name: /Typed into/ }).waitFor();
 			await page.evaluate((b) => window.__botPosts(b, 'Done', 'm1'), BIRD);
 			await thread.getByText('Done', { exact: true }).waitFor();
 			assert.equal(

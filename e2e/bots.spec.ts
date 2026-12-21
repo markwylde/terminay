@@ -3950,7 +3950,10 @@ test.describe('Home: Bots', () => {
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
 		const messages = transcript.locator(':scope > .bots-msg');
 		await expect(messages).toHaveCount(2, { timeout: 60_000 });
-		await messages.nth(1).click({ button: 'right' });
+		await messages
+			.nth(1)
+			.locator('[data-terminay-message-key]')
+			.click({ button: 'right' });
 		await mainWindow
 			.getByRole('menuitem', { name: 'Delete message', exact: true })
 			.click();

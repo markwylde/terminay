@@ -18,6 +18,7 @@ import {
 } from 'react';
 import { BotComposer } from './BotComposer';
 import { type ScrollSeen, scrolledUp } from './scrollIntent';
+import type { RevealAction } from './BotActionRow';
 import { BotHistoryEdge } from './BotHistoryEdge';
 import { BotOutgoing } from './BotOutgoing';
 import { BotStartFailures } from './BotStartFailures';
@@ -68,6 +69,7 @@ export function BotThreadPanel({
 	onRootGone,
 	onObserved,
 	onMessageMenu,
+	onRevealAction,
 	onSignIn,
 	bots,
 	menuOpenKey,
@@ -115,6 +117,8 @@ export function BotThreadPanel({
 	/** The newest sequence the panel shows, so acknowledgement covers it. */
 	onObserved: (sequence: number) => void;
 	onMessageMenu: (request: MessageMenuRequest, message: BotMessage) => void;
+	/** Show what a recorded action touched. */
+	onRevealAction: RevealAction;
 	onSignIn: () => void;
 }>) {
 	const [root, setRoot] = useState(initialRoot);
@@ -575,6 +579,7 @@ export function BotThreadPanel({
 					items={items}
 					messageTimes={times}
 					meta={replies}
+					onRevealAction={onRevealAction}
 					bots={bots}
 					bot={bot}
 					transport={transport}

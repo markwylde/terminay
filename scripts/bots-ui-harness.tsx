@@ -364,6 +364,7 @@ window.__botActs = (botId, threadId, fold) => {
 		activity: {
 			tool: 'write_terminal',
 			outcome: 'done',
+			target: { kind: 'trigger', triggerId: 't'.repeat(24) },
 			count: (old?.activity?.count ?? 0) + 1,
 		},
 	} as BotMessage;

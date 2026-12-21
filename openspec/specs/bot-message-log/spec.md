@@ -2275,6 +2275,10 @@ The thread panel SHALL show the thread's action entries at their place among its
 - **WHEN** the panel opens for a thread with two actions and no replies
 - **THEN** its divider says "2 actions"
 
+#### Scenario: Opening what an action touched
+- **WHEN** the user presses an action row in the panel that names a terminal still open
+- **THEN** that terminal shows, as from a row in Chat
+
 ### Requirement: A trigger's runs post in its thread
 
 The briefing of an execution whose trigger named a thread SHALL name that thread under Where to post and tell the agent to pass its ID as `threadId` to `chat_post`, for progress and results alike, and to read it with `chat_list` when it needs what was said there. When the thread's root no longer exists, the briefing SHALL be that of a run without a thread.

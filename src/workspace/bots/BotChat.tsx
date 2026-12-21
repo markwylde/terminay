@@ -1519,6 +1519,7 @@ export function BotChat({
 						setThread(undefined);
 					}}
 					onObserved={observePanel}
+					onRevealAction={revealAction}
 					onMessageMenu={(request, message) =>
 						openMenu(request, message, thread)
 					}
