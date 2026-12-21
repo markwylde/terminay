@@ -10411,3 +10411,81 @@ test('the Triggers tab lists triggers by name whatever order the server sends', 
 		await page.close();
 	}
 });
+
+// @covers bot-workflows: A bot's Workflows page
+// @covers terminay-bots: Bot settings tab
+test('Workflows is last in Shortcuts, counts unfinished ones live, and opens the bot’s Workflows page', async () => {
+	const theirs = workflowView('wf-owl', 'Not mine', ['running'], { view: { owner: { kind: 'bot', botId: OWL } } });
+	const page = await open(TAB({ workflows: [...WORKING, theirs] }), { width: 1600, height: 900 });
+	try {
+		const row = page.locator('[data-terminay-bot-rail-shortcut="workflows"]');
+		const text = async () => (await row.innerText()).trim();
+		const shows = (pattern) => row.filter({ hasText: pattern }).waitFor();
+		const ids = () =>
+			page
+				.locator('[data-terminay-bot-workflow]')
+				.evaluateAll((items) => items.map((item) => item.dataset.terminayBotWorkflow));
+		await row.waitFor();
+		assert.match(await text(), /^Workflows\s*2$/);
+		const order = await page
+			.locator('.bots-rail--context .tds-row', { has: page.locator('.tds-row-press') })
+			.evaluateAll((rows) => rows.map((each) => each.innerText.split('\n')[0].trim()));
+		assert.deepEqual(order.slice(-3), ['Memories', 'Triggers', 'Workflows']);
+		await row.scrollIntoViewIfNeeded();
+		await shot(page, 'bot-rail-shortcuts-workflows');
+
+		// Settings left on another place comes back on Workflows.
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-config-tab="triggers"]').click();
+		await botMenu(page, 'chat');
+		await row.locator('.tds-row-press').click();
+		await page.locator('[data-terminay-bot-workflow="wf-done"]').waitFor();
+		assert.deepEqual(await ids(), ['wf-2', 'wf-1', 'wf-done']);
+		assert.equal(
+			await page.locator('[data-terminay-bot-config-tab="workflows"]').getAttribute('aria-selected'),
+			'true',
+		);
+
+		// One finishes, then the other, and the count follows.
+		await botMenu(page, 'chat');
+		await shows(/2/);
+		const finished = workflowView('wf-2', '#1331 Login lockout', ['done']);
+		const change = (next) => page.evaluate((views) => window.__harness.setWorkflows(views), next);
+		await change([WORKING[0], WORKING[1], finished, theirs]);
+		await shows(/1/);
+		await change([
+			WORKING[0],
+			workflowView('wf-1', '#1329 Connection status wording', ['done']),
+			finished,
+			theirs,
+		]);
+		await page.locator('[data-terminay-bot-rail-workflows]').waitFor({ state: 'detached' });
+		assert.equal(await text(), 'Workflows');
+		await row.locator('.tds-row-press').click();
+		await page.locator('[data-terminay-bot-workflow="wf-done"]').waitFor();
+		assert.deepEqual(await ids(), ['wf-2', 'wf-1', 'wf-done']);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-workflows: A bot's Workflows page
+test('Shortcuts offers Workflows to a bot with none, and not where the server keeps none', async () => {
+	const none = await open(TAB({ workflows: [] }), { width: 1600, height: 900 });
+	try {
+		const row = none.locator('[data-terminay-bot-rail-shortcut="workflows"]');
+		await row.waitFor();
+		assert.equal((await row.innerText()).trim(), 'Workflows');
+		await row.locator('.tds-row-press').click();
+		await none.getByText(/No workflows yet\./).waitFor();
+	} finally {
+		await none.close();
+	}
+	const without = await open(TAB(), { width: 1600, height: 900 });
+	try {
+		await without.locator('.bots-rail--context').getByText('Triggers', { exact: true }).waitFor();
+		assert.equal(await without.locator('[data-terminay-bot-rail-shortcut="workflows"]').count(), 0);
+	} finally {
+		await without.close();
+	}
+});
