@@ -50,6 +50,7 @@ import {
 	type RecoveryLoopRunOptions,
 	type SessionConnectAttempt,
 } from '../../web/sessionConnectAttempt.ts';
+import type { ConnectionMilestone } from '../../../electron/connectionMilestones';
 import { ConnectionTimingTracker } from './connectionTimings.ts';
 
 /** The feature clients and stores one connection projects for the UI. */
@@ -161,6 +162,8 @@ export type ConnectionRegistryOptions = Readonly<{
 	isDocumentHidden?: () => boolean;
 	heartbeatIntervalMs?: number;
 	onRemoteRetryJoin?: () => void;
+	/** Told how far each attempt of the window's own connection got. */
+	onMilestone?: (milestone: ConnectionMilestone) => void;
 	/** Which kind of host this window is, for connection timing samples. */
 	metricsHost?: ConnectionMetricHost;
 	/** Overridable so a unit test can drive the timing marks. */
@@ -237,6 +240,7 @@ class ConnectionEntry {
 			},
 			onAttemptFailed: ({ message, retrying }) => {
 				this.timings.attemptFailed(new Error(message));
+				this.milestone('attempt-failed');
 				if (!retrying || !this.usesRemoteRecovery()) this.clearContext();
 				this.error = message;
 				this.recoveryProgress = undefined;
@@ -368,6 +372,15 @@ class ConnectionEntry {
 		await client?.close().catch(() => undefined);
 	}
 
+	private milestone(milestone: ConnectionMilestone): void {
+		if (this.role !== 'primary') return;
+		try {
+			this.options.onMilestone?.(milestone);
+		} catch {
+			// Diagnostics cannot change connection state.
+		}
+	}
+
 	private clearContext(): void {
 		this.context = undefined;
 		this.hello = undefined;
@@ -410,6 +423,7 @@ class ConnectionEntry {
 		) {
 			throw new Error('Session transport closed during connect.');
 		}
+		this.milestone('transport-opened');
 
 		const clientOptions: TerminayClientOptions = {
 			transport: opened.transport,
@@ -438,6 +452,7 @@ class ConnectionEntry {
 				return;
 			}
 			this.timings.helloReceived();
+			if (hello !== undefined) this.milestone('handshake-done');
 			this.compatibility = compatibility;
 			this.serverId = hello?.serverId;
 			this.hello = hello;
@@ -452,6 +467,7 @@ class ConnectionEntry {
 						? compatibility.message
 						: 'This server refused the connection.';
 				this.context = undefined;
+				this.milestone('attempt-failed');
 				this.loop.gate.finish({ generation });
 				this.changed();
 				return;
@@ -480,6 +496,7 @@ class ConnectionEntry {
 				// whole story; the error names the side to update.
 				this.compatibility = undefined;
 				this.publishProfileStatus('incompatible');
+				this.milestone('attempt-failed');
 				this.loop.gate.finish({ generation });
 				this.changed();
 				return;
@@ -515,6 +532,7 @@ class ConnectionEntry {
 			this.error = undefined;
 			this.changed();
 			this.report(client, hello, this.timings.ready());
+			this.milestone('workspace-ready');
 		};
 		try {
 			if (remoteRecovery)

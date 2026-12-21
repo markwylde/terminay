@@ -258,6 +258,10 @@ import { worktreeCaptureDiagnosticEvent } from './diagnostics/worktreeCapture';
 import { createSessionHolderDiagnostics } from './diagnostics/sessionHolderObservation';
 import { createDiagnosticsHelpMenuItems } from './diagnostics/menu';
 import { DesktopPerformanceLogging } from './diagnostics/performance';
+import {
+	localConnectionEvent,
+	windowConnectionEvent,
+} from './diagnostics/connectionMilestones';
 import { createLocalServerDiagnosticsSink } from './diagnostics/localServerSink';
 import { removeDiagnosticsPreferences } from './diagnostics/preferences';
 import { DesktopRuntimeMetrics } from './diagnostics/runtimeMetrics';
@@ -1635,7 +1639,11 @@ async function openDesktopConnectionLane(
 		// so replacing one endpoint never closes another connection's port.
 		serverTerminalAuthority.acceptRendererPort(
 			channel.port1 as unknown as ServerMessagePort,
-			{ ownerId: `${ownerId}:${connectionId}` },
+			{
+				ownerId: `${ownerId}:${connectionId}`,
+				lane: 'attached',
+				webContentsId: ownerId,
+			},
 		);
 		try {
 			deliver(embeddedServerId, channel.port2);
@@ -2482,6 +2490,11 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				},
 				{ channel: 'lifecycle' },
 			);
+		},
+		onRendererConnection: (observation) => {
+			void desktopDiagnostics
+				.record(localConnectionEvent(observation), { channel: 'lifecycle' })
+				.catch(() => undefined);
 		},
 		onDeliveryDiagnostic: (diagnostic) => {
 			if (diagnostic.phase !== 'terminal_congestion') return;
@@ -4657,6 +4670,12 @@ function createWindow(options?: {
 					{ channel: 'lifecycle' },
 				);
 			},
+			// On the text allowance, so a page cannot use up lifecycle's.
+			onConnectionMilestone: (milestone) => {
+				void desktopDiagnostics
+					.record(windowConnectionEvent(milestone, windowWebContentsId))
+					.catch(() => undefined);
+			},
 			onHostAction: async (request) => {
 				const action = request.action;
 				switch (action.type) {
@@ -4890,7 +4909,10 @@ function createWindow(options?: {
 				acceptPort: (port) =>
 					serverTerminalAuthority?.acceptRendererPort(
 						port as unknown as ServerMessagePort,
-						{ ownerId: windowWebContentsId },
+						{
+							ownerId: windowWebContentsId,
+							webContentsId: windowWebContentsId,
+						},
 					),
 				diagnostic: endpointDiagnostic,
 				handle: launch.byteEndpointHandle,

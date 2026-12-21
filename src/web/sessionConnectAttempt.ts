@@ -338,7 +338,14 @@ export function createRecoveryLoop(
 			}
 			options.onAttemptFailed({ message, retrying: true });
 			schedule.arm(
-				() => start({ ...runOptions, manual: false }),
+				// Never on the endpoint that just failed: the server may have bound
+				// it to the hello whose answer was lost, and ignores a second one.
+				() =>
+					start({
+						...runOptions,
+						replaceDesktopEndpoint: true,
+						manual: false,
+					}),
 				() => gate.isCurrent(attempt),
 			);
 		})();

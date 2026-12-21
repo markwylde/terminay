@@ -478,7 +478,7 @@ On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perf
 
 ### Requirement: Bounded host bridge surface
 
-The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
+The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, naming one of a closed set of connection milestones, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
 
 #### Scenario: Bridge exposes no Electron internals
 
@@ -499,6 +499,11 @@ The bridge surface SHALL be limited to semantic window and view focus, route pre
 
 - **WHEN** the renderer asks the `connections` capability to switch its window to a remembered profile
 - **THEN** the host performs the switch and the renderer receives only success or a failure reason
+
+#### Scenario: Naming a connection milestone
+
+- **WHEN** a renderer names a connection milestone
+- **THEN** the host accepts only a value from the closed set, returns nothing, and exposes no diagnostic data
 
 ### Requirement: One responsive workspace implementation
 

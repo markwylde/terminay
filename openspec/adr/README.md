@@ -232,3 +232,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0224](./0224-diagnostics-belong-to-the-server-and-desktop-follows-it.md) | Diagnostics belong to the server, and Desktop follows it | accepted | 2026-12-20 |
 | [0225](./0225-nothing-caps-a-width.md) | Nothing caps a width | accepted, supersedes 0171 and 0214 in part | 2026-12-20 |
 | [0226](./0226-one-appearance-chosen-by-data-tds-theme.md) | One appearance, chosen by data-tds-theme | accepted | 2026-12-20 |
+| [0227](./0227-a-window-reports-connection-milestones-from-a-closed-set.md) | A window reports connection milestones from a closed set | accepted | 2026-12-21 |

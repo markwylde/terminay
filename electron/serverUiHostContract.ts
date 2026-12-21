@@ -1,3 +1,4 @@
+import type { ConnectionMilestone } from './connectionMilestones';
 import type { ClipboardSyncSnapshot } from './desktopClipboardSync';
 import type { TerminalClipboardForUpload } from './terminalClipboardUpload';
 import type {
@@ -15,6 +16,8 @@ import type {
  * renderer security boundary. */
 export type ServerUiHostBridge = Readonly<{
 	getContext(): Promise<TerminayHostContext>;
+	/** Name how far this window's own connection got, for diagnostics. */
+	reportConnectionMilestone(milestone: ConnectionMilestone): void;
 	requestAction(request: TerminayHostActionRequest): Promise<unknown>;
 	subscribeEvent(
 		listener: (event: TerminayHostEvent) => Promise<void> | void,

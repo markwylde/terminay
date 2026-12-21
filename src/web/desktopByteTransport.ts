@@ -18,6 +18,7 @@ export interface DesktopByteChannel {
 	close?(): void;
 }
 
+import type { ConnectionMilestone } from '../../electron/connectionMilestones';
 import type { DesktopRemoteByteBridge } from '../../electron/serverUiHostContract';
 
 export interface DesktopByteBridge
@@ -39,6 +40,7 @@ export interface DesktopByteBridge
 
 export interface DesktopHostBridge {
 	getContext(): Promise<TerminayHostContext>;
+	reportConnectionMilestone?(milestone: ConnectionMilestone): void;
 	subscribeEvent(
 		listener: (event: TerminayHostEvent) => Promise<void> | void,
 	): () => void;

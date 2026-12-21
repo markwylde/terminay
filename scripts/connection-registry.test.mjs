@@ -306,3 +306,68 @@ test('a disposed registry can be started again, and attaches nothing meanwhile',
 	)
 	await registry.dispose()
 })
+
+// @covers connections-and-client-hosts: A failed connection attempt is retried on a fresh endpoint
+// #1413: a first connect whose endpoint never answers must not be tried again
+// on that same endpoint: the server has already bound it to the lost hello.
+test('an attempt the endpoint never answered is retried on a fresh endpoint', async () => {
+	const armed = []
+	const replaced = []
+	const { registry } = registryFor([new Error('Session connect timed out after 20000ms.'), hello('server-a')], {
+		createSchedule: () =>
+			new RecoveryRetrySchedule({
+				setTimeout: (callback) => armed.push(callback),
+				clearTimeout: () => {},
+			}),
+		open: async ({ replaceEndpoint }) => {
+			replaced.push(replaceEndpoint)
+			return { transport: transport(), label: 'Local' }
+		},
+	})
+	registry.startPrimary('local')
+	await settled(registry, (current) => current.primary?.error !== undefined)
+	// The window says what happened while it waits to try again.
+	assert.match(registry.snapshot.primary.error, /timed out/)
+	while (armed.length === 0) await new Promise((resolve) => setImmediate(resolve))
+	armed.shift()()
+	await settled(registry, (current) => current.primary?.phase === 'ready')
+	assert.deepEqual(replaced, [false, true])
+	await registry.dispose()
+})
+
+// @covers local-desktop-diagnostics: Window connection milestones are recorded
+test('the window names how far its own connection got, and no other', async () => {
+	const milestones = []
+	const { registry } = registryFor([hello('server-a'), new Error('attached server is down')], {
+		createSchedule: () =>
+			new RecoveryRetrySchedule({ setTimeout: () => 0, clearTimeout: () => {} }),
+		onMilestone: (milestone) => {
+			milestones.push(milestone)
+			throw new Error('a reporter that fails')
+		},
+	})
+	registry.startPrimary('local')
+	await settled(registry, (current) => current.primary?.phase === 'ready')
+	registry.attach('build-box')
+	await settled(registry, (current) => current.connections[1]?.error !== undefined)
+	assert.deepEqual(milestones, ['transport-opened', 'handshake-done', 'workspace-ready'])
+	await registry.dispose()
+})
+
+test('a failed or incompatible attempt ends its milestones with attempt-failed', async () => {
+	for (const [answer, reached] of [
+		[new Error('no answer'), ['transport-opened', 'attempt-failed']],
+		[hello('server-old', ['terminal.v1']), ['transport-opened', 'handshake-done', 'attempt-failed']],
+	]) {
+		const milestones = []
+		const { registry } = registryFor([answer], {
+			createSchedule: () =>
+				new RecoveryRetrySchedule({ setTimeout: () => 0, clearTimeout: () => {} }),
+			onMilestone: (milestone) => milestones.push(milestone),
+		})
+		registry.startPrimary('local')
+		await settled(registry, (current) => current.primary?.error !== undefined)
+		assert.deepEqual(milestones, reached)
+		await registry.dispose()
+	}
+})

@@ -183,6 +183,10 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 				isDocumentHidden: () =>
 					typeof document !== 'undefined' &&
 					document.visibilityState === 'hidden',
+				onMilestone: (milestone) =>
+					(
+						window.terminayHost as DesktopHostBridge | undefined
+					)?.reportConnectionMilestone?.(milestone),
 				metricsHost:
 					getSessionTransportHost() === undefined ? 'desktop' : 'browser',
 				...(typeof window !== 'undefined' &&

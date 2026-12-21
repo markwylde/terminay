@@ -99,11 +99,10 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 	const attach = (replace = false) => {
 		if (lifecycle.destroyed()) return;
 		if (attachedForDocument && !replace) return;
-		attachedForDocument = true;
 		const document = lifecycle.replace();
 		const channel = new MessageChannelMain();
 		document.add('message-port', () => channel.port1.close());
-		handoffDocumentResource({
+		attachedForDocument = handoffDocumentResource({
 			acceptAuthority: () => options.acceptPort(channel.port1),
 			sendRenderer: () =>
 				sender.postMessage(
@@ -127,18 +126,20 @@ export function bindLocalServerUiDocumentEndpoint(options: {
 	const onDocumentNavigation = (
 		_event: unknown,
 		_url: string,
-		_inPlace: boolean,
+		inPlace: boolean,
 		isMainFrame: boolean,
 	) => {
-		if (isMainFrame) attachedForDocument = false;
+		if (isMainFrame && !inPlace) attachedForDocument = false;
 	};
 	ipcMain.on(REPLACE_BYTE_ENDPOINT, onReplace);
 	ipcMain.on(DOCUMENT_READY, onDocumentReady);
 	sender.on('did-start-navigation', onDocumentNavigation);
 	// document-ready is the fast preload-owned handoff. did-finish-load is an
 	// idempotent fallback for a newly-created child whose early preload signal
-	// arrives before main has installed its endpoint binding.
-	const unbind = lifecycle.bind(attach);
+	// arrives before main has installed its endpoint binding. Electron passes
+	// its event to the listener, which must never read as `replace`: a second
+	// port here loses whatever the document already said on the first (#1413).
+	const unbind = lifecycle.bind(() => attach());
 	return () => {
 		ipcMain.off(REPLACE_BYTE_ENDPOINT, onReplace);
 		ipcMain.off(DOCUMENT_READY, onDocumentReady);
@@ -694,10 +695,11 @@ function navigationLifecycle(sender: WebContents, diagnostic?: Diagnostic) {
 	const onNavigation = (
 		_event: unknown,
 		_url: string,
-		_inPlace: boolean,
+		inPlace: boolean,
 		isMainFrame: boolean,
 	) => {
-		if (isMainFrame) current.release('reload');
+		// An in-page navigation keeps its document, and so its resources.
+		if (isMainFrame && !inPlace) current.release('reload');
 	};
 	const onGone = () => current.release('reload');
 	const owner = {
