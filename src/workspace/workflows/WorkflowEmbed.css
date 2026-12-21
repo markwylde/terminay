@@ -50,6 +50,11 @@
 	inset: 0;
 }
 
+/* Not the app's fill for a hovered button, which would be a strip behind the title. */
+.workflow-embed__toggle:hover {
+	background: none;
+}
+
 /* The tint goes behind what the face shows: on the ::after it would cover it.
    The dots are filled with the ground, so that changes too. */
 .workflow-embed__face:has(.workflow-embed__toggle:hover) {

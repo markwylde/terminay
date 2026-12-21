@@ -3563,34 +3563,38 @@ test.describe('Home: Bots', () => {
 		await expect(card).toContainText('Ship the hover fix', { timeout: 60_000 });
 		await expect(tab.locator('[data-terminay-bot-transcript]').first()).toContainText('That is all.');
 
-		/** Pixels of a part that are not its top left one: 0 when nothing is drawn. */
-		const ink = async (part: string) => {
-			const png = await card.locator(part).first().screenshot({ animations: 'disabled' });
-			return mainWindow.evaluate(async (bytes) => {
+		const parts = ['.workflow-embed__title', '.workflow-embed__map', '.workflow-strip-now'];
+		/** Pixels of each part that are not its top left one, 0 when nothing is drawn, all in one frame. */
+		const ink = async (name: string) => {
+			const boxes = await Promise.all(parts.map((part) => card.locator(part).first().boundingBox()));
+			const png = await mainWindow.screenshot({ path: testInfo.outputPath(`${name}.png`), animations: 'disabled', scale: 'css' });
+			return mainWindow.evaluate(async ({ bytes, boxes }) => {
 				const image = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
 				const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
 				if (context === null) throw new Error('no canvas');
 				context.drawImage(image, 0, 0);
-				const { data } = context.getImageData(0, 0, image.width, image.height);
-				let drawn = 0;
-				for (let at = 0; at < data.length; at += 4)
-					if ([0, 1, 2].some((each) => Math.abs((data[at + each] ?? 0) - (data[each] ?? 0)) > 24)) drawn += 1;
-				return drawn;
-			}, [...png]);
+				return boxes.map((box) => {
+					if (box === null) return 0;
+					const { data } = context.getImageData(Math.ceil(box.x), Math.ceil(box.y), Math.floor(box.width), Math.floor(box.height));
+					let drawn = 0;
+					for (let at = 0; at < data.length; at += 4)
+						if ([0, 1, 2].some((each) => Math.abs((data[at + each] ?? 0) - (data[each] ?? 0)) > 24)) drawn += 1;
+					return drawn;
+				});
+			}, { bytes: [...png], boxes });
 		};
-		const parts = ['.workflow-embed__title', '.workflow-embed__map', '.workflow-strip-now'];
 		await mainWindow.mouse.move(2, 2);
-		const rest: number[] = [];
-		for (const part of parts) rest.push(await ink(part));
+		const rest = await ink('workflow-rest');
 		for (const count of rest) expect(count).toBeGreaterThan(0);
 		const restBox = await card.boundingBox();
-		await mainWindow.screenshot({ path: testInfo.outputPath('workflow-rest.png'), animations: 'disabled' });
 
 		await card.locator('.workflow-embed__title').hover();
 		await mainWindow.waitForTimeout(200);
-		await mainWindow.screenshot({ path: testInfo.outputPath('workflow-hover.png'), animations: 'disabled' });
+		const pointed = await ink('workflow-hover');
 		for (const [index, part] of parts.entries())
-			expect(await ink(part), `${part} is still drawn`).toBeGreaterThan((rest[index] ?? 0) * 0.7);
+			expect(pointed[index], `${part} is still drawn`).toBeGreaterThan((rest[index] ?? 0) * 0.7);
+		// The app's fill for a hovered button would be a strip behind the title.
+		await expect(card.locator('.workflow-embed__toggle')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 		expect(await card.boundingBox()).toEqual(restBox);
 
 		const map = await card.locator('.workflow-embed__map').boundingBox();

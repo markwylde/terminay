@@ -9491,6 +9491,11 @@ async function pointAt(page, card, parts, name) {
 		}
 		assert.deepEqual(await card.boundingBox(), rest.box, `${name}: it does not move`);
 	}
+	assert.equal(
+		await card.locator('.workflow-embed__toggle').evaluate((node) => getComputedStyle(node).backgroundColor),
+		'rgba(0, 0, 0, 0)',
+		`${name}: the title has no fill of its own over the tint`,
+	);
 	const hollow = card.locator('.workflow-strip-dot').last();
 	assert.equal(await hollow.evaluate((node) => getComputedStyle(node).fill), tint, `${name}: a step not started stays hollow`);
 	return tint;
@@ -9513,6 +9518,11 @@ test('pointing at a shown workflow keeps everything it shows, and it can be pres
 			}),
 		);
 		try {
+			// The app's own rules for every button, which this one must not take a fill from.
+			const app = await readFile('src/index.css', 'utf8');
+			const rules = app.match(/^button:where\(:not\(\[class\*="tds-"\]\)\)[^{]*\{[^}]*\}/gm);
+			assert.ok(rules?.some((rule) => rule.includes(':hover')));
+			await page.addStyleTag({ content: rules.join('\n') });
 			await page.evaluate((name) => {
 				window.__pressed = [];
 				window.open = (url) => void window.__pressed.push(url);
