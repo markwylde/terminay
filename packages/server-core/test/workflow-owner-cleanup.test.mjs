@@ -5,6 +5,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	utimesSync,
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -292,4 +293,26 @@ test('a file that cannot be deleted stops neither the bot nor its other workflow
 	next.restore([], { botExists: () => false });
 	assert.deepEqual(ids(next), []);
 	assert.deepEqual(readdirSync(join(directory, 'owners')), []);
+});
+
+// @covers terminal-workflows: A terminal's workflow is open while its session is
+test('an unreadable workflow of an open tab ended when it was last written, however often the server starts', (t) => {
+	const directory = mkdtempSync(join(tmpdir(), 'workflow-owners-'));
+	t.after(() => rmSync(directory, { recursive: true, force: true }));
+	new WorkflowStore({ directory }).create(terminal('s1'), workflow('wf-1'));
+	const folder = join(
+		directory,
+		'owners',
+		`t-${Buffer.from('s1').toString('base64url')}`,
+	);
+	for (const name of readdirSync(folder)) {
+		writeFileSync(join(folder, name), '{');
+		utimesSync(join(folder, name), 1_000, 1_000);
+	}
+	for (let start = 0; start < 2; start += 1) {
+		const store = new WorkflowStore({ directory });
+		store.restore([], { terminalExists: () => true });
+		const view = store.get('wf-1');
+		assert.deepEqual([view.state, view.endedAt], ['unrestorable', 1_000_000]);
+	}
 });

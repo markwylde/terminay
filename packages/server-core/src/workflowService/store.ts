@@ -252,12 +252,24 @@ export class WorkflowStore {
 				id,
 				owner,
 				projectId: '',
-				endedAt: over ? this.now() : null,
+				endedAt: over ? this.lastWritten(path) : null,
 				path,
 			};
 		const { projectId, endedAt, workflow } = read.value;
 		const entry: Readable = { id, owner, projectId, endedAt, workflow, path };
 		return over && endedAt === null ? this.ended(entry) : entry;
+	}
+
+	/** When an unreadable workflow was last written: nothing in it says when it
+	 * ended, and the time of this start would make it new at every one. */
+	private lastWritten(path: string): number {
+		for (const copy of [path, `${path}${PREVIOUS_SUFFIX}`])
+			try {
+				return Math.trunc(fs.statSync(copy).mtimeMs);
+			} catch {
+				// The other copy.
+			}
+		return this.now();
 	}
 
 	/** A file from when a terminal had one workflow moves to the new layout. */
@@ -285,7 +297,7 @@ export class WorkflowStore {
 				id: `unreadable-${encoded(sessionId)}`.slice(0, 128),
 				owner,
 				projectId: '',
-				endedAt: isRunning ? null : this.now(),
+				endedAt: isRunning ? null : this.lastWritten(path),
 				path,
 			};
 		const { workflow } = read.value;

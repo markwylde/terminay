@@ -1080,7 +1080,7 @@ function registerWorkflowTools(
 	server.registerTool(
 		'list_workflows',
 		{
-			description: `${WORKFLOW_NOUN} List a terminal's workflows, oldest first: each one's id, name, title, steps_done, steps_total, whether it is unfinished, its current_steps (running, waiting on the user, or failed) and its pull_request_url. With all: true, and always from a chat that names no terminal, list instead every workflow you can reach, open or ended, whoever owns it: each also has its terminal or bot, workflow_ended_at if it has ended, and unreadable if it could not be restored. That comes in pages of at most 50; pass next_offset as offset, with all, for the next. ${WORKFLOW_TERMINAL_NOTE}`,
+			description: `${WORKFLOW_NOUN} List a terminal's workflows, oldest first: each one's id, name, title, steps_done, steps_total, whether it is unfinished, its current_steps (running, waiting on the user, or failed) and its pull_request_url. With all: true, and always from a chat that names no terminal, list instead every workflow you can reach, open or ended, whoever owns it: each also has its terminal or bot, workflow_ended_at if it has ended, and unreadable if it could not be restored. That comes in pages of at most 50; pass next_offset as offset, with all, for the next. Deleting a workflow moves the later ones up, so after deleting, list again from the start. ${WORKFLOW_TERMINAL_NOTE}`,
 			inputSchema: {
 				terminal,
 				all: z.boolean().optional(),

@@ -480,7 +480,7 @@ function WorkflowsSection(props: WorkflowsHomeProps): ReactElement {
 							}
 						/>
 					) : null}
-					<WorkflowDeleteFailure />
+					<WorkflowDeleteFailure rows={rows} />
 					<div className="workflows-home__body">{body}</div>
 				</Page>
 			</div>

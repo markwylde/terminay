@@ -174,13 +174,20 @@ export function buildWorkflowRows(
 			);
 		};
 		const byTerminal = workflowsByTerminal(server.all);
-		const panels = new Map<string, DashboardPanelRow>();
+		const panels = new Map<
+			string,
+			{ panel: DashboardPanelRow; projectId: string }
+		>();
 		for (const group of buildDashboardGroups(
 			source.projects,
 			source.inventoryByProject,
 		))
 			for (const panel of group.panels) {
-				if (panel.sessionId !== undefined) panels.set(panel.sessionId, panel);
+				if (panel.sessionId !== undefined)
+					panels.set(panel.sessionId, {
+						panel,
+						projectId: group.project.projectId,
+					});
 				for (const view of byTerminal.get(panel.sessionId ?? '') ?? [])
 					add(view, {
 						owner: 'terminal',
@@ -211,11 +218,12 @@ export function buildWorkflowRows(
 					botId,
 				});
 			} else if (view.endedAt !== null && view.endedAt >= now - DAY_MS) {
-				const project = source.projects.find(
-					(each) => each.id === view.projectId,
-				);
+				// Its tab may have moved since the workflow was read.
+				const place = panels.get(view.sessionId);
+				const projectId = place?.projectId ?? view.projectId;
+				const project = source.projects.find((each) => each.id === projectId);
 				if (project === undefined) continue;
-				const panel = panels.get(view.sessionId);
+				const panel = place?.panel;
 				add(view, {
 					owner: 'ended',
 					ownerTitle: panel?.title ?? WORKFLOW_ENDED,

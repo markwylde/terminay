@@ -18,8 +18,8 @@ import { workflowRowLabel, type WorkflowsHomeRow } from './workflowsHomeModel';
 
 type WorkflowDelete = Readonly<{
 	ask: (row: WorkflowsHomeRow) => void;
-	/** What the last delete that failed says, until another is confirmed. */
-	failure?: string;
+	/** The last delete that failed, until another is confirmed. */
+	failure?: Readonly<{ key: string; words: string }>;
 }>;
 
 const WorkflowDeleteContext = createContext<WorkflowDelete | undefined>(undefined);
@@ -42,7 +42,7 @@ export function WorkflowDeleteProvider(
 ): ReactElement {
 	const { onDelete } = props;
 	const confirm = useConfirm();
-	const [failure, setFailure] = useState<string>();
+	const [failure, setFailure] = useState<WorkflowDelete['failure']>();
 	const ask = useCallback(
 		async (row: WorkflowsHomeRow) => {
 			const label = workflowRowLabel(row);
@@ -57,7 +57,7 @@ export function WorkflowDeleteProvider(
 			try {
 				await onDelete(row);
 			} catch {
-				setFailure(`“${label}” could not be deleted.`);
+				setFailure({ key: row.key, words: `“${label}” could not be deleted.` });
 			}
 		},
 		[confirm, onDelete],
@@ -96,10 +96,13 @@ export function WorkflowMore({
 	);
 }
 
-/** Why the last delete did not happen, at the top of the page it was asked on. */
-export function WorkflowDeleteFailure(): ReactElement | null {
-	const deletion = useContext(WorkflowDeleteContext);
-	return deletion?.failure === undefined ? null : (
-		<Banner role="alert" title={deletion.failure} />
+/** That the last delete failed, on any page that shows the workflow it was for,
+ * while that workflow is still there. */
+export function WorkflowDeleteFailure({
+	rows,
+}: Readonly<{ rows: readonly WorkflowsHomeRow[] }>): ReactElement | null {
+	const failure = useContext(WorkflowDeleteContext)?.failure;
+	return failure === undefined || !rows.some((row) => row.key === failure.key) ? null : (
+		<Banner role="alert" title={failure.words} />
 	);
 }

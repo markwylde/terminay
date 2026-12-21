@@ -2573,7 +2573,7 @@ export function createServerCoreComposition(
 				// So do workflows: those of a session that is not running ended,
 				// and those whose terminal or bot is gone are deleted (ADR-0228).
 				const knownBots =
-					options.bots === undefined
+					workflowStore === undefined || options.bots === undefined
 						? undefined
 						: new Set(options.bots.bots.list().map((bot) => bot.id));
 				workflowStore?.restore(

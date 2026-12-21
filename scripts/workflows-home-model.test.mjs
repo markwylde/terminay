@@ -506,6 +506,14 @@ test('an ended workflow whose tab is still open names and opens it, and an unres
 		list.map((row) => [row.owner, row.ownerTitle, row.panel?.sessionId, row.tone]),
 		[['ended', 'issues', 'session-a1', 'idle'], ['ended', 'issues', 'session-a1', 'idle']],
 	);
+	// It is where its tab is now, even when its last project has closed.
+	const [moved] = buildWorkflowRows(
+		[source('s1', [['b', 'Beta', [terminal('a1', 'issues')]]])],
+		new Map([['s1', server(owned('w1', [step('1', 'failed')], ended))]]),
+		[],
+		NOW,
+	);
+	assert.equal(moved.projectTitle, 'Beta');
 });
 
 // @covers workspace-dashboard: A workflow's label on Home

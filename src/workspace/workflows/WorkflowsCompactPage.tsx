@@ -488,6 +488,7 @@ export function WorkflowsCompactPage(props: {
 					),
 				}}
 			>
+				<WorkflowDeleteFailure rows={rows} />
 				{body}
 			</CompactSectionPage>
 		</div>
@@ -538,7 +539,7 @@ function WorkflowDetail(props: {
 				</div>
 			</div>
 			<div className="cpage__body cdetail__body">
-				<WorkflowDeleteFailure />
+				<WorkflowDeleteFailure rows={[row]} />
 				<p className="cdetail__eyebrow">
 					<span
 						className="crow-group__swatch"
