@@ -27,6 +27,6 @@ Server tests run after `npx turbo run build --filter=@terminay/server-core...`, 
 
 ## 5. End to end and sync
 
-- [ ] 5.1 Pass the 1.2 E2E, and give the narrow and wide Chat E2E a top-level action group. Verified: `npm run test:e2e -- e2e/bots.spec.ts --grep "Terminay actions|narrow Chat puts"` passes, with after screenshots of the main chat and the thread.
+- [x] 5.1 Pass the 1.2 E2E, and give the narrow and wide Chat E2E a top-level action group. Verified: `npm run test:e2e -- e2e/bots.spec.ts --grep "Terminay actions|narrow Chat puts"` passes, with after screenshots of the main chat and the thread.
 - [x] 5.2 Sync the deltas into `openspec/specs/`. Verified: `openspec validate --all` and `node scripts/spec-coverage.mjs` exit 0.
 - [x] 5.3 Run lint, typecheck, `npm run test:workspace-models`, the server-core bot tests and the bots-ui tests. Verified: all exit 0.
