@@ -423,6 +423,8 @@ export class LocalUiServer {
 		}
 	}
 
+	private streamCount = 0;
+
 	private handleStreamConnection(socket: WebSocket, token: string): void {
 		const core = this.options.protocolCore;
 		if (core === undefined) {
@@ -440,10 +442,14 @@ export class LocalUiServer {
 			);
 		const connectionId = protocolConnectionId(
 			token,
-			`stream-${Date.now().toString(36)}`,
+			`stream-${Date.now().toString(36)}-${++this.streamCount}`,
 		);
+		// A connection the server ends leaves the list at once, without waiting
+		// for the peer to answer the close.
+		let release: (() => void) | undefined;
 		const connection = core.accept(transport, {
 			connectionId,
+			onClosed: () => release?.(),
 			...(authenticatedClient === undefined ? {} : { authenticatedClient }),
 			...(this.options.onConnectionDiagnostic === undefined
 				? {}
@@ -471,7 +477,7 @@ export class LocalUiServer {
 					.close(protocolError('unauthorized', 'the device connection ended'))
 					.catch(report);
 			};
-			const release = devices.admit({ connectionId, deviceId, close });
+			release = devices.admit({ connectionId, deviceId, close });
 			if (release === undefined) {
 				close();
 				return;

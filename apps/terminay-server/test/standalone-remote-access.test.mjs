@@ -662,3 +662,21 @@ test('an identity reset closes direct connections after its answer', async () =>
 	release();
 	assert.deepEqual(controller.status().connections, []);
 });
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('shutdown closes direct connections and admits no more', async () => {
+	const { controller, remote } = fixture();
+	const device = enrollDevice(remote);
+	const closed = [];
+	controller.admitDirectConnection(
+		directConnection('direct-1', device.deviceId, closed),
+	);
+	await controller.shutdown();
+	assert.deepEqual(closed, ['direct-1']);
+	assert.equal(
+		controller.admitDirectConnection(
+			directConnection('direct-2', device.deviceId, closed),
+		),
+		undefined,
+	);
+});

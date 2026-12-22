@@ -325,3 +325,43 @@ test('a refused device connection is closed without being started', async (t) =>
 	assert.equal(admitted.deviceId, 'revoked-device');
 	assert.equal(started, 0);
 });
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('a connection the server ends is released before its socket closes', async (t) => {
+	const token = 'local-stream-token-123456';
+	let released = 0;
+	let end;
+	const started = new Promise((resolve) => {
+		end = resolve;
+	});
+	const server = createLocalUiServer({
+		serverId: 'stream-server',
+		serverVersion: '1.0.0',
+		authToken: token,
+		deviceConnections: {
+			deviceIdForCredential: () => 'device-a',
+			admit: () => () => {
+				released += 1;
+			},
+		},
+		protocolCore: {
+			accept: (_transport, options) => ({
+				start: async () => end(options.onClosed),
+				close: async () => undefined,
+			}),
+		},
+	});
+	const address = await server.start();
+	t.after(() => server.stop());
+	const socket = new WebSocket(
+		`${address.origin.replace(/^http:/, 'ws:')}/protocol/stream`,
+		['terminay.v1', `terminay.auth.${base64url(token)}`],
+	);
+	const opened = new Promise((resolve) => socket.once('open', resolve));
+	const onClosed = await started;
+	await opened;
+	assert.equal(released, 0);
+	onClosed();
+	assert.equal(released, 1);
+	socket.close();
+});

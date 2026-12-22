@@ -334,27 +334,27 @@ export class StandaloneRemoteAccess {
 
 	async shutdown(): Promise<void> {
 		this.closed = true;
-		for (const stop of this.unsubscribe.splice(0)) stop();
 		await this.queue.run(async () => {
 			this.exposed = false;
 			await this.closeHosts();
+			this.closeDirectConnections();
 		});
+		// After the queue: a queued identity reset revokes through this listener.
+		for (const stop of this.unsubscribe.splice(0)) stop();
 		this.listeners.clear();
 	}
 
 	private trustedDevice(deviceId: string) {
-		return this.options.remote.devices
-			.list()
-			.find(
-				(device) => device.deviceId === deviceId && device.revokedAt === null,
-			);
+		const device = this.options.remote.devices.get(deviceId);
+		return device?.revokedAt === null ? device : undefined;
 	}
 
 	/** Entries leave the list before their handles run, so a status read now is
 	 * already right. */
-	private closeDirectConnections(deviceId: string): boolean {
+	private closeDirectConnections(deviceId?: string): boolean {
 		const closing = [...this.directConnections.values()].filter(
-			(connection) => connection.deviceId === deviceId,
+			(connection) =>
+				deviceId === undefined || connection.deviceId === deviceId,
 		);
 		for (const connection of closing)
 			this.directConnections.delete(connection.connectionId);
