@@ -235,4 +235,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0227](./0227-a-window-reports-connection-milestones-from-a-closed-set.md) | A window reports connection milestones from a closed set | accepted | 2026-12-21 |
 | [0228](./0228-a-workflow-is-deleted-with-its-owner.md) | A workflow is deleted with its owner | accepted, supersedes ADR-0221 in part | 2026-12-21 |
 | [0229](./0229-a-bot-messages-mdx-runs-in-the-banners-sandbox.md) | A bot message's MDX runs in the banner's sandbox, with no way to act | accepted, supersedes ADR-0220 in part | 2026-12-21 |
-| [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part | 2026-12-22 |
+| [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part (superseded by 0231 in part) | 2026-12-22 |
+| [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part | 2026-12-22 |

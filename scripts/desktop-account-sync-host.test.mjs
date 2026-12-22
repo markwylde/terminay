@@ -116,7 +116,6 @@ async function setup(t) {
 		const world = { servers: [], errors: [], store, dial, used: [] };
 		const sync = new AccountSync({
 			store: new AccountStateStore({ file: join(directory, 'account-sync.v1.json'), codec }),
-			enabled: () => true,
 			endpoints: () => endpoints,
 			servers: () => world.servers,
 			openBrowser: account.browser,
@@ -131,6 +130,18 @@ async function setup(t) {
 					request,
 				});
 				return { answer, serverId, hostPublicKey, sessionOrigin: server.origin };
+			},
+			identity: async ({ origin, serverId }) => {
+				const pinned = await store.loadPinnedHostKey(origin);
+				return pinned === null ? undefined : { serverId, sessionOrigin: origin, hostPublicKey: pinned.publicKey };
+			},
+			rename: (profileId, label) => {
+				world.servers = world.servers.map((server) => (server.profileId === profileId ? { ...server, label } : server));
+			},
+			forget: async (profileId) => {
+				const [gone] = world.servers.filter((server) => server.profileId === profileId);
+				await store.remove(gone.origin);
+				world.servers = world.servers.filter((server) => server !== gone);
 			},
 			hasCredential: async (origin) => (await store.loadDevice(origin)) !== null,
 			enrol: (record) => {
@@ -151,7 +162,8 @@ async function setup(t) {
 			onChanged: () => undefined,
 			onBackgroundError: (error) => world.errors.push(error),
 			fetch: account.fetch,
-			delay: async () => undefined,
+			// A dial here can outlast the time forgetting a server gives it.
+			delay: (ms) => new Promise((done) => setTimeout(done, ms === 5_000 ? 30_000 : 0).unref()),
 		});
 		return { sync, world };
 	};
@@ -192,12 +204,13 @@ async function setup(t) {
 }
 
 // @covers account-sync: Opening a synced server enrols the device
-// @covers account-sync: Syncing is chosen per server
+// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: A deletion reaches every device
 test('a paired Desktop syncs its server and another one joins with the invite, then connects', options, async (t) => {
 	const { connections, desktop, exposure, hostKey, invites, paired, sessionOrigin, stored } = await setup(t);
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	const record = await stored();
 	assert.equal(record.hostPublicKey, hostKey.publicKey);
 	assert.equal(record.sessionOrigin, sessionOrigin);
@@ -218,23 +231,25 @@ test('a paired Desktop syncs its server and another one joins with the invite, t
 	assert.equal(connections.length, 1);
 	await connected.transport.close({ code: 'normal' });
 
-	// Turning it off on the first Desktop stops the invite the second stored.
-	await one.sync.setSync('remote:server-a', false);
-	assert.equal(await stored(), undefined);
+	// Forgetting it on the first Desktop ends the invite the second stored, and
+	// the second forgets it with its key.
+	assert.equal(two.sync.inAccount(profileId), true);
+	await one.sync.removeServer('remote:server-a');
+	assert.equal('deletedAt' in (await stored()), true);
 	assert.equal(invites.hasLiveChain, false);
-	await two.sync.connected(profileId);
-	assert.equal(two.sync.snapshot().servers[0].sync, 'off');
-	assert.equal(invites.hasLiveChain, false);
+	await two.sync.refreshList(true);
+	assert.deepEqual(two.world.servers, []);
+	assert.equal(await two.world.store.loadDevice(sessionOrigin), null);
 });
 
-// @covers account-sync: Desktop keeps a synced server's invite usable
+// @covers account-sync: An invite in the account is kept usable
 // @covers account-sync: Revoking a device ends sync for the server
 test('an ageing invite is replaced on connect, and a revocation is shown, not undone', options, async (t) => {
 	const { clock, exposure, invites, paired, sessionOrigin, stored } = await setup(t);
 	const one = await paired('First Desktop');
-	await one.sync.signIn();
 	clock.offset = -10 * DAY;
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.signIn();
+	await one.sync.connected('remote:server-a');
 	const first = await stored();
 	await one.sync.connected('remote:server-a');
 	assert.equal((await stored()).invite.inviteId, first.invite.inviteId);
@@ -254,28 +269,28 @@ test('an ageing invite is replaced on connect, and a revocation is shown, not un
 	await one.sync.connected('remote:server-a');
 	assert.equal(one.sync.snapshot().servers[0].sync, 'ended');
 	assert.equal(invites.hasLiveChain, false);
+	// Only a person lets new devices in again.
+	const again = await one.sync.addServer('remote:server-a');
+	assert.equal(again, undefined);
+	assert.equal(one.sync.snapshot().servers[0].sync, 'on');
+	assert.equal(invites.hasLiveChain, true);
 	assert.deepEqual(one.world.errors, []);
 	assert.equal((await one.world.store.loadDevice(sessionOrigin)).deviceName, 'First Desktop');
 });
 
 // @covers account-sync: A refused invite is answered
-// @covers account-sync: Syncing is chosen per server
-test('a refused invite is known at once, and a chain ends once its server is back', options, async (t) => {
+test('a refused invite is known at once', options, async (t) => {
 	const { desktop, exposure, invites, paired } = await setup(t);
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	const two = desktop('Second Desktop');
 	await two.sync.signIn();
 	const [entry] = two.sync.syncedProfiles();
-	one.world.away = true;
-	await one.sync.setSync('remote:server-a', false);
-	assert.equal(invites.hasLiveChain, true);
-	one.world.away = false;
-	await one.sync.connected('remote:server-a');
+	invites.endAll();
 	assert.equal(invites.hasLiveChain, false);
 	const started = Date.now();
-	await assert.rejects(two.sync.open(entry.id), /no longer accepts the synced invite/u);
+	await assert.rejects(two.sync.open(entry.id), /Studio needs a pairing link/u);
 	assert.ok(Date.now() - started < 10_000, 'the refusal is not a timeout');
 	assert.equal(two.world.used.length, 1);
 	assert.deepEqual(exposure.listJoinedDevices(), []);
@@ -283,23 +298,20 @@ test('a refused invite is known at once, and a chain ends once its server is bac
 
 // @covers account-sync: Opening a synced server enrols the device
 test('through a relay that loses the refusal, opening still ends with what to do', options, async (t) => {
-	const { desktop, paired, relay } = await setup(t);
+	const { desktop, invites, paired, relay } = await setup(t);
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	const two = desktop('Second Desktop');
 	await two.sync.signIn();
 	const [entry] = two.sync.syncedProfiles();
-	one.world.away = true;
-	await one.sync.setSync('remote:server-a', false);
-	one.world.away = false;
-	await one.sync.connected('remote:server-a');
+	invites.endAll();
 	for (const [loses, limit] of [['strip', 10_000], ['drop', 60_000]]) {
 		relay.state.inviteRefusals = loses;
 		const started = Date.now();
 		await assert.rejects(
 			two.sync.open(entry.id),
-			/could not be opened\. Check that it is running, or add it with a pairing link/u,
+			/is offline or could not be reached\. Check that it is running/u,
 		);
 		const took = Date.now() - started;
 		assert.ok(took < limit, `${loses}: ${took} ms`);
@@ -313,7 +325,7 @@ test('a host with another key is told nothing about the device', options, async 
 	const { desktop, exposure, invites, paired, sessionOrigin } = await setup(t);
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	const two = desktop('Second Desktop');
 	await two.sync.signIn();
 	two.world.pin = randomBytes(32).toString('base64url');
@@ -329,7 +341,7 @@ test('a refusal meant for another device is ignored, and one for this device is 
 	const { desktop, hostKey, invites, paired, relay } = await setup(t);
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	const refusal = ({ sessionId, deviceId }, clientNonce, key) =>
 		sign(null, inviteRefusalPayload({ sessionId, inviteId: deviceId, clientNonce }), key).toString('base64url');
 	let sent = 0;
@@ -359,7 +371,7 @@ test('a refusal meant for another device is ignored, and one for this device is 
 	await three.sync.signIn();
 	invites.endAll();
 	const started = Date.now();
-	await assert.rejects(three.sync.open(three.sync.syncedProfiles()[0].id), /no longer accepts the synced invite/u);
+	await assert.rejects(three.sync.open(three.sync.syncedProfiles()[0].id), /Studio needs a pairing link/u);
 	assert.ok(Date.now() - started < 10_000);
 });
 
@@ -380,7 +392,7 @@ test('nothing written about sync names an invite, a chain, a key, a token or the
 	};
 	const one = await paired('First Desktop');
 	await one.sync.signIn();
-	await one.sync.setSync('remote:server-a', true);
+	await one.sync.connected('remote:server-a');
 	await learn();
 	const two = desktop('Second Desktop');
 	await two.sync.signIn();

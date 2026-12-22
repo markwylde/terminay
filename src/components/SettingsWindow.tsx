@@ -105,7 +105,7 @@ import {
 	type SettingsPlaceKind,
 } from './settings/settingsPlaces';
 import { SettingsPlacesRail, type SettingsRailServer } from './settings/SettingsPlacesRail';
-import { AccountSyncPanel } from './settings/AccountSyncPanel';
+import { AccountElsewherePanel, AccountSyncPanel } from './settings/AccountSyncPanel';
 import { DeviceUpdatesNote, DeviceUpdateVersions } from './settings/UpdatesPages';
 import { settingsSectionMatches } from './settings/settingsSearch';
 import {
@@ -182,7 +182,8 @@ type CategoryId =
 	| 'workflows'
 	| 'bots'
 	| 'import-export'
-	| 'servers';
+	| 'servers'
+	| 'sync';
 
 /** Each place's sections, holding only the fields that place stores. */
 const DEVICE_SECTIONS = sectionsForPlace(terminalSettingsSections, 'device');
@@ -198,6 +199,7 @@ const REQUESTABLE_CATEGORY_IDS: ReadonlySet<string> = new Set([
 	'remote',
 	'import-export',
 	'servers',
+	'sync',
 ]);
 
 /** The category a request for a section or category id opens, if any. */
@@ -282,6 +284,13 @@ const serversSettingsCategory = Object.freeze({
 	id: 'servers' as const,
 	label: 'Servers',
 });
+
+const syncSettingsCategory = Object.freeze({
+	id: 'sync' as const,
+	label: 'Sync',
+});
+
+const SYNC_SEARCH_TERMS = 'sync account sign in login devices servers';
 
 const macrosSettingsCategory = Object.freeze({
 	id: 'macros' as const,
@@ -1098,7 +1107,18 @@ export function SettingsWindow({
 	const botsAvailable = renderServerBots !== undefined && placeKind === 'server';
 	const botsQueryMatches =
 		normalizedQuery.length > 0 && BOTS_SEARCH_TERMS.includes(normalizedQuery);
-	const { account: accountHost, profiles: savedServers } = useConnections();
+	const {
+		account: accountHost,
+		openAccountPage,
+		profiles: savedServers,
+		selectServer,
+	} = useConnections();
+	const syncAvailable =
+		placeKind === 'device' &&
+		desktop &&
+		(accountHost !== undefined || openAccountPage !== undefined);
+	const syncQueryMatches =
+		normalizedQuery.length > 0 && SYNC_SEARCH_TERMS.includes(normalizedQuery);
 	// Search reaches into collections: macro names, descriptions and script
 	// text, and saved server names.
 	const macroMatches = useMemo(() => {
@@ -1160,7 +1180,6 @@ export function SettingsWindow({
 				inPlace(category.id) &&
 				(category.id !== 'remote' || renderRemoteAccess !== undefined) &&
 				(category.id !== 'diagnostics' || serverDiagnostics) &&
-				(category.id !== 'sync' || accountHost !== undefined) &&
 				(category.id !== 'updates' ||
 					placeKind === 'device' ||
 					renderServerUpdates !== undefined),
@@ -1168,6 +1187,7 @@ export function SettingsWindow({
 		const serversAvailable = placeKind === 'device' && renderRemoteAccess !== undefined;
 		const extra = [
 			...(serversAvailable ? [serversSettingsCategory] : []),
+			...(syncAvailable ? [syncSettingsCategory] : []),
 			...(macrosAvailable ? [macrosSettingsCategory] : []),
 			...(workflowsAvailable ? [workflowsSettingsCategory] : []),
 			...(botsAvailable ? [botsSettingsCategory] : []),
@@ -1186,6 +1206,7 @@ export function SettingsWindow({
 		return [
 			...settingsCategories,
 			...(serversAvailable && serverMatches.length > 0 ? [serversSettingsCategory] : []),
+			...(syncAvailable && syncQueryMatches ? [syncSettingsCategory] : []),
 			...(macrosAvailable && macrosQueryMatches ? [macrosSettingsCategory] : []),
 			...(workflowsAvailable && workflowsQueryMatches
 				? [workflowsSettingsCategory]
@@ -1217,6 +1238,8 @@ export function SettingsWindow({
 		workflowsQueryMatches,
 		botsAvailable,
 		botsQueryMatches,
+		syncAvailable,
+		syncQueryMatches,
 		normalizedQuery,
 		serverMatches.length,
 	]);
@@ -2524,6 +2547,7 @@ export function SettingsWindow({
 		const ids = [
 			...terminalSettingsCategories.map((category) => category.id as string),
 			'servers',
+			'sync',
 			'macros',
 			'workflows',
 			'bots',
@@ -2533,6 +2557,12 @@ export function SettingsWindow({
 			.filter((id, index, all) => all.indexOf(id) === index)
 			.filter((id) => categoryBelongsToPlace(id, kind, { desktop }, sections))
 			.filter((id) => (id !== 'remote' && id !== 'servers') || renderRemoteAccess !== undefined)
+			.filter(
+				(id) =>
+					id !== 'sync' ||
+					accountHost !== undefined ||
+					openAccountPage !== undefined,
+			)
 			.filter((id) => id !== 'macros' || macroSettingsClient !== undefined)
 			.filter((id) => id !== 'workflows' || applicationClient !== undefined)
 			.filter((id) => id !== 'bots' || renderServerBots !== undefined)
@@ -3085,6 +3115,22 @@ export function SettingsWindow({
 					return null;
 				// A server's Bots page is its container engine, not settings fields.
 				if (cat.id === 'bots') return <div key={cat.id}>{renderServerBots?.()}</div>;
+				if (cat.id === 'sync')
+					return (
+						<div key={cat.id}>
+							{accountHost !== undefined ? (
+								<AccountSyncPanel
+									account={accountHost}
+									profiles={savedServers}
+									{...(selectServer === undefined
+										? {}
+										: { openServer: selectServer })}
+								/>
+							) : openAccountPage !== undefined ? (
+								<AccountElsewherePanel open={openAccountPage} />
+							) : null}
+						</div>
+					);
 				// A server's Updates page is its release track, not settings fields.
 				if (cat.id === 'updates' && placeKind === 'server')
 					return (
@@ -3103,15 +3149,6 @@ export function SettingsWindow({
 					renderSettingsSection(
 						section,
 						normalizedQuery ? `${cat.label} › ${section.title}` : section.title,
-					);
-				if (cat.id === 'sync')
-					return (
-						<div key={cat.id}>
-							{sections.map(renderSection)}
-							{accountHost === undefined || normalizedQuery ? null : (
-								<AccountSyncPanel account={accountHost} profiles={savedServers} />
-							)}
-						</div>
 					);
 				if (cat.id === 'updates')
 					return (

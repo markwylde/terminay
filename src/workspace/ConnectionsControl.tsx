@@ -29,8 +29,8 @@ export type ConnectionsControlProps = Readonly<{
 	onOpenWindow?: (profileId: string) => void;
 	/** The server a switch is in progress to. */
 	switchingProfileId?: string;
-	/** Why the last switch did not happen. */
-	switchError?: string;
+	/** Why the last switch did not happen, and to which server. */
+	switchError?: Readonly<{ profileId: string; message: string }>;
 	currentServerLabel: string;
 	/** The window's server is restarting for an upgrade this window follows. */
 	upgradeRestarting?: boolean;
@@ -235,13 +235,13 @@ export function ConnectionsControl({
 					{row.isCurrent && described?.detail !== undefined ? (
 						<p className="remote-access-menu__diagnostic">{described.detail}</p>
 					) : null}
+					{switchError?.profileId === row.profileId ? (
+						<p className="remote-access-menu__error" role="alert">
+							{switchError.message}
+						</p>
+					) : null}
 				</div>
 			))}
-			{switchError === undefined ? null : (
-				<p className="remote-access-menu__diagnostic" role="alert">
-					{switchError}
-				</p>
-			)}
 		</>
 	);
 }

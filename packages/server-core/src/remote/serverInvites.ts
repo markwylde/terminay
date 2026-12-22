@@ -103,8 +103,14 @@ export class ServerInviteAuthority {
 		return this.state.chains.length > 0;
 	}
 
-	/** Start a chain. Only an explicit request from a user reaches this. */
-	start(): ServerInvite {
+	/** Start a chain. After a device was removed only a person's request may:
+	 * that device could still be signed in and would follow the new invite. */
+	start(options: Readonly<{ again?: boolean }> = {}): ServerInvite {
+		if (this.state.endedByRevocation && options.again !== true)
+			throw new ServerInviteError(
+				'chain-ended',
+				'A device was removed from this server, so new devices need a pairing link.',
+			);
 		const chainId = `chain-${token()}`;
 		const minted = this.mint();
 		const chains = [...this.state.chains]
@@ -163,7 +169,9 @@ export class ServerInviteAuthority {
 	 * even when it cannot be saved, and then throws so nobody reports it done.
 	 */
 	endAll(): void {
-		if (this.state.chains.length === 0) {
+		// With no chain it still counts: the removed device may be signed in to
+		// the account that the next chain would be written to.
+		if (this.state.chains.length === 0 && this.state.endedByRevocation) {
 			if (this.unsaved) this.save(this.state);
 			return;
 		}

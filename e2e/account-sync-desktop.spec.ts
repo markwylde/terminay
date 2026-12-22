@@ -127,9 +127,6 @@ async function signIn({
 
 	await exposure.locator('[data-settings-place="device"]').click();
 	await settingsCategory(exposure, 'Sync').click();
-	await exposure
-		.getByRole('switch', { name: 'Sync servers between devices' })
-		.click();
 	await exposure.getByRole('button', { name: 'Sign in…' }).click();
 	const opened = () =>
 		electronApp.evaluate(
@@ -141,39 +138,28 @@ async function signIn({
 	return exposure;
 }
 
-// @covers account-sync: Signing in is optional
-test('Desktop offers account sync off, asks nothing until it is on, and signs nobody in', async ({
+// @covers account-sync: An account is optional
+test('Desktop offers an account, and signs nobody in', async ({
 	appHarness,
 	mainWindow,
 }) => {
 	const settings = await appHarness.openSettingsWindow({
 		page: mainWindow,
-		sectionId: 'account-sync',
+		sectionId: 'sync',
 	});
 	await expect(settingsCategory(settings, 'Sync')).toHaveAttribute(
 		'aria-current',
 		'true',
 	);
-	const enabled = settings.getByRole('switch', {
-		name: 'Sync servers between devices',
-	});
-	await expect(enabled).not.toBeChecked();
-	await expect(settings.getByRole('button', { name: 'Sign in…' })).toHaveCount(0);
-
-	await enabled.click();
-	await expect(enabled).toBeChecked();
 	await expect(settings.getByRole('button', { name: 'Sign in…' })).toBeVisible();
-	// Nothing is listed as syncable before someone signs in.
-	await expect(settings.getByRole('switch')).toHaveCount(1);
-
-	await enabled.click();
-	await expect(settings.getByRole('button', { name: 'Sign in…' })).toHaveCount(0);
+	await expect(settings.getByText('Not signed in')).toBeVisible();
+	await expect(settings.locator('[data-sync-state]')).toHaveCount(0);
 });
 
 // @covers account-sync: Desktop sign-in uses the system browser
-// @covers account-sync: Syncing is chosen per server
 // @covers account-sync: Synced servers appear on a signed-in device
-test('signing in through the browser syncs the Local server when asked and lists a synced one', async ({
+// @covers account-sync: A rename reaches every device
+test('signing in through the browser lists the account’s servers, which can be renamed and deleted', async ({
 	appHarness,
 	electronApp,
 	mainWindow,
@@ -183,12 +169,10 @@ test('signing in through the browser syncs the Local server when asked and lists
 	try {
 		const exposure = await signIn({ appHarness, electronApp, page: mainWindow, account });
 
-		const local = exposure.getByRole('switch', { name: 'Local', exact: true });
-		await expect(local).not.toBeChecked();
-		expect(service.records.size).toBe(1);
-		await local.click();
-		await expect(local).toBeChecked();
-		await expect.poll(() => service.records.size).toBe(2);
+		const row = (name: string) =>
+			exposure.locator('[data-sync-state]').filter({ hasText: name });
+		await expect(row('Local')).toContainText('Expose this server');
+		await expect(row('Studio')).toHaveAttribute('data-sync-state', 'available');
 
 		await openRemoteMenu(mainWindow);
 		const studio = mainWindow.getByRole('menuitemradio', { name: 'Studio' });
@@ -196,14 +180,24 @@ test('signing in through the browser syncs the Local server when asked and lists
 		await expect(studio).toContainText('Synced');
 		await mainWindow.keyboard.press('Escape');
 
+		const [listed] = await askHost(mainWindow, [{ type: 'connections.list' }]);
+		const { profiles } = (listed as { value: { profiles: { id: string; synced?: boolean }[] } })
+			.value;
+		const id = profiles.find((profile) => profile.synced === true)?.id;
+		const [renamed] = await askHost(mainWindow, [
+			{ type: 'connections.rename', profileId: id, label: 'Edit suite' },
+		]);
+		expect(renamed?.error).toBeUndefined();
+		await expect(row('Edit suite')).toBeVisible();
+
 		await exposure.getByRole('button', { name: 'Delete…' }).click();
 		await expect.poll(() => service.records.size).toBe(0);
 		expect(
 			await electronApp.evaluate(
 				() => (globalThis as typeof globalThis & { __asked: string[] }).__asked,
 			),
-		).toEqual(['Delete every synced server from your account?']);
-		await expect(local).not.toBeChecked();
+		).toEqual(['Delete every server from your account?']);
+		await expect(row('Edit suite')).toHaveCount(0);
 
 		await exposure.getByRole('button', { name: 'Sign out' }).click();
 		await expect(exposure.getByRole('button', { name: 'Sign in…' })).toBeVisible();
@@ -308,8 +302,10 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 			{ type: 'account.sign-out' },
 			{ type: 'account.key-confirm' },
 			{ type: 'account.key-decline' },
-			{ type: 'account.sync-set', profileId: local.id, enabled: true },
+			{ type: 'account.server-add', profileId: local.id },
 			{ type: 'account.records-delete' },
+			{ type: 'connections.rename', profileId: synced.id, label: 'Mine' },
+			{ type: 'connections.forget', profileId: synced.id },
 			{ type: 'connections.select', profileId: synced.id },
 			{ type: 'connections.open-window', profileId: synced.id },
 			{ type: 'connections.attach', profileId: synced.id },
@@ -320,25 +316,25 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 			{ type: 'connections.list' },
 			{
 				type: 'device.settings.update',
-				settings: { accountSync: false, fontSize: 17 },
+				settings: { fontSize: 17 },
 			},
 		]);
 		expect(JSON.stringify(list)).not.toMatch(/synced|Studio/u);
-		expect(changed?.value).toMatchObject({ accountSync: true, fontSize: 17 });
+		expect(changed?.value).toMatchObject({ fontSize: 17 });
 		expect(account.service.requests).toEqual([]);
 		expect([...account.service.records]).toEqual(records);
 
 		// What Local does with the account is not told to the other window.
-		const [turnedOn] = await askHost(localWindow, [
-			{ type: 'account.sync-set', profileId: local.id, enabled: true },
+		const [renamed] = await askHost(localWindow, [
+			{ type: 'connections.rename', profileId: synced.id, label: 'Edit suite' },
 		]);
-		expect(turnedOn?.error).toBeUndefined();
+		expect(renamed?.error).toBeUndefined();
 		const [state] = await askHost(localWindow, [{ type: 'account.read' }]);
 		expect(state?.value).toMatchObject({ status: 'signed-in', displayName: 'Alex' });
 		const heard = await mainWindow.evaluate(() =>
 			(window as unknown as { __heard: string[] }).__heard.join('\n'),
 		);
-		expect(heard).not.toMatch(/account\.changed|synced|Studio|Alex/u);
+		expect(heard).not.toMatch(/account\.changed|synced|Studio|Edit suite|Alex/u);
 
 		// Its document is still there while its window changes to Local, which
 		// may use the account. It gains nothing from that.

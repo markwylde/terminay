@@ -23,6 +23,9 @@ export const TERMINAY_HOST_CAPABILITY_NAMES = [
 	/** Optional sign-in that syncs servers between the user's devices. State
 	 * only: no key, token, subject, record or invite crosses (ADR-0230). */
 	'account',
+	/** Open the account page in a window that may use the account. For a window
+	 * on another server's bundle, which has no `account` (ADR-0231). */
+	'accountPage',
 ] as const;
 
 export type TerminayHostKind = 'browser' | 'desktop';
@@ -113,9 +116,12 @@ export const TERMINAY_HOST_ACCOUNT_STATUSES = [
 	'unavailable',
 ] as const;
 export const TERMINAY_HOST_SYNC_STATES = [
+	/** In the account. */
 	'on',
+	/** Not in the account, and could be. */
 	'off',
-	/** Off because a device was removed from that server. */
+	/** In the account, but no new device may join until the user allows it,
+	 * because a device was removed from that server. */
 	'ended',
 	'unavailable',
 ] as const;
@@ -123,13 +129,11 @@ export const TERMINAY_HOST_SYNC_STATES = [
 export type TerminayHostAccountServer = Readonly<{
 	profileId: string;
 	sync: (typeof TERMINAY_HOST_SYNC_STATES)[number];
-	/** Why it cannot sync, or what the user should know about it. */
+	/** Why it is not in the account, or what the user should know about it. */
 	detail?: string;
 }>;
 
 export type TerminayHostAccountState = Readonly<{
-	/** The device setting. Everything else is at rest while it is off. */
-	enabled: boolean;
 	status: (typeof TERMINAY_HOST_ACCOUNT_STATUSES)[number];
 	displayName?: string;
 	problem?: string;
@@ -489,7 +493,11 @@ export type TerminayHostAction =
 	| Readonly<{ type: 'account.key-confirm' }>
 	/** Signs this device out. */
 	| Readonly<{ type: 'account.key-decline' }>
-	| Readonly<{ type: 'account.sync-set'; profileId: string; enabled: boolean }>
+	/** Add a server that is not in the account, or let new devices join one
+	 * again after a device was removed from it. */
+	| Readonly<{ type: 'account.server-add'; profileId: string }>
+	/** Show the account page in a window that may use the account. */
+	| Readonly<{ type: 'account-page.open' }>
 	/** Deletes every record held for the account. Unpairs nothing. */
 	| Readonly<{ type: 'account.records-delete' }>;
 
@@ -812,12 +820,11 @@ export function parseTerminayHostAccountState(
 	const input = record(value, 'account state');
 	exactOptionalKeys(
 		input,
-		['enabled', 'status', 'unreadable', 'servers'],
+		['status', 'unreadable', 'servers'],
 		['displayName', 'problem'],
 		'account state',
 	);
 	if (
-		typeof input.enabled !== 'boolean' ||
 		!(TERMINAY_HOST_ACCOUNT_STATUSES as readonly unknown[]).includes(
 			input.status,
 		) ||
@@ -828,7 +835,6 @@ export function parseTerminayHostAccountState(
 	)
 		throw new TypeError('account state is invalid');
 	return Object.freeze({
-		enabled: input.enabled,
 		status: input.status as TerminayHostAccountState['status'],
 		unreadable: input.unreadable as number,
 		...(input.displayName === undefined
@@ -1643,20 +1649,14 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 		case 'account.key-confirm':
 		case 'account.key-decline':
 		case 'account.records-delete':
+		case 'account-page.open':
 			exactKeys(action, ['type'], 'account action');
 			return Object.freeze({ type: action.type });
-		case 'account.sync-set':
-			exactKeys(
-				action,
-				['type', 'profileId', 'enabled'],
-				'account sync action',
-			);
-			if (typeof action.enabled !== 'boolean')
-				throw new TypeError('account sync flag is invalid');
+		case 'account.server-add':
+			exactKeys(action, ['type', 'profileId'], 'account server action');
 			return Object.freeze({
-				type: 'account.sync-set',
+				type: 'account.server-add',
 				profileId: identifier(action.profileId, 'connection profile id', ID),
-				enabled: action.enabled,
 			});
 		default:
 			throw new TypeError('host action is not allowed');
@@ -1775,9 +1775,11 @@ export function requiredTerminayHostCapability(
 		case 'account.sign-out':
 		case 'account.key-confirm':
 		case 'account.key-decline':
-		case 'account.sync-set':
+		case 'account.server-add':
 		case 'account.records-delete':
 			return 'account';
+		case 'account-page.open':
+			return 'accountPage';
 	}
 }
 

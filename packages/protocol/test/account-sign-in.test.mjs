@@ -119,7 +119,7 @@ test('a delivery bound to anything else is refused', async () => {
 });
 
 // The manager that asks is app.terminay.com, whose own tests cover when it does.
-// @covers account-sync: The manager recovers the key only on request
+// @covers account-sync: The manager works from the keys it kept
 test('a sign-in is silent only when asked for, and says when the provider needs the user', async () => {
 	const prompt = async (silent) =>
 		new URL((await beginAccountSignIn({ provider, endpoints, redirectUri, ...silent })).url).searchParams.get('prompt');

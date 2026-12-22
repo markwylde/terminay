@@ -388,6 +388,7 @@ export class DesktopServerOwnedExposure {
 	createSyncInvite(
 		chainId?: string,
 		holding?: string,
+		again = false,
 	): Readonly<{
 		serverId: string;
 		sessionOrigin: string;
@@ -403,7 +404,7 @@ export class DesktopServerOwnedExposure {
 				: {
 						invite:
 							chainId === undefined
-								? this.invites.start()
+								? this.invites.start({ again })
 								: this.invites.refresh(chainId),
 					}),
 		};

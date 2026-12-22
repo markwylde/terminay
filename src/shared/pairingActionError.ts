@@ -18,6 +18,6 @@ export function friendlyPairingActionError(cause: unknown): string {
 	if (USED_OR_EXPIRED_LINK.test(message))
 		return 'This pairing link has already been used or has expired. Generate a new link on the server.';
 	if (UNREACHABLE_SERVER.test(message))
-		return 'Could not connect to the server. Check that its signaling address and UDP media route are reachable, then try again.';
+		return 'Could not connect. Check that the server is running, online and exposed, then try again.';
 	return message || 'The connection action failed.';
 }

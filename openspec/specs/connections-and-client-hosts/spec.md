@@ -519,7 +519,7 @@ The bridge surface SHALL be limited to semantic window and view focus, route pre
 #### Scenario: Remote bundle has no account capability
 
 - **WHEN** a window running a remote server's bundle reads its context, asks for an account action, or opens a synced server
-- **THEN** it finds no `account` capability, receives no account change or synced entry, and the main process refuses the request
+- **THEN** it finds no `account` capability, receives no account change or synced entry, and the main process refuses the request, except that `accountPage` lets it ask for the Sync page to be opened in a Local window
 
 #### Scenario: Compromised renderer accepts a changed key
 
@@ -585,7 +585,7 @@ The web host's installable application shell and saved profile list SHALL remain
 
 ### Requirement: Web host storage split
 
-The web host SHALL store bookmark metadata in `localStorage` or an equivalent browser store, and framed-session device credentials in manager-origin IndexedDB. For a signed-in user it SHALL also store there the account subject and display name, a refresh token, a key check value, and the label and origin of each synced server, and SHALL store no account key or invite. The non-extractable browser device key for a framed PWA session SHALL live in that manager vault, while a first-party session document SHALL store its key in IndexedDB and WebCrypto on the exact server session origin. The connection host SHALL NOT read terminal output, project names, paths, PINs, or workspace data, and MAY clone a vaulted device key only into the session iframe whose origin matches the vault slot.
+The web host SHALL store bookmark metadata in `localStorage` or an equivalent browser store, and framed-session device credentials in manager-origin IndexedDB. For a signed-in user it SHALL also store there the account subject and display name, a refresh token, a key check value, the keys derived from the account key as non-extractable browser keys, and the id, label, and origin of each server in the account, and SHALL store no account key or invite. The non-extractable browser device key for a framed PWA session SHALL live in that manager vault, while a first-party session document SHALL store its key in IndexedDB and WebCrypto on the exact server session origin. The connection host SHALL NOT read terminal output, project names, paths, PINs, or workspace data, and MAY clone a vaulted device key only into the session iframe whose origin matches the vault slot.
 
 #### Scenario: Vault clone is origin-matched
 
@@ -750,7 +750,7 @@ Terminay SHALL support two browser entry journeys that begin with a pairing link
 
 ### Requirement: Manager is not part of the credential path
 
-The manager SHALL NOT participate in approval or match-code display and SHALL never receive the connection ticket, terminal data, or workspace data. For a signed-in user the manager SHALL decrypt server invites and hand each one to its own session origin, and SHALL take no other part in enrolment. A missing or revoked device identity SHALL request a newly generated pairing URL, unless no identity is vaulted and a live invite for that server is synced to the signed-in user. The saved manager profile SHALL remain until the user chooses **Forget**.
+The manager SHALL NOT participate in approval or match-code display and SHALL never receive the connection ticket, terminal data, or workspace data. For a signed-in user the manager SHALL decrypt server invites and hand each one to its own session origin, SHALL accept from a paired session frame a fresh invite to that frame's own server, and SHALL take no other part in enrolment. A missing or revoked device identity SHALL request a newly generated pairing URL, unless no identity is vaulted and a live invite for that server is synced to the signed-in user. The saved manager profile SHALL remain until the user chooses **Forget**.
 
 #### Scenario: Manager never sees the PIN or ticket
 
@@ -1116,7 +1116,7 @@ There SHALL be no browser-owned Local Terminay server, no required account, no c
 
 #### Scenario: No cloud-synchronized connection list
 
-- **WHEN** a user adds a connection on one device and has not chosen to sync that server
+- **WHEN** a user who is not signed in adds a connection on one device
 - **THEN** it is stored host-locally and nothing about it leaves the device
 
 #### Scenario: No translation layer between versions

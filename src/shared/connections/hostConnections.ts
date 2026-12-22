@@ -78,6 +78,9 @@ export interface WorkspaceConnectionHost {
 	openProfileWindow?(profileId: string): Promise<void>;
 	/** Optional sign-in and sync, where the host offers it. */
 	readonly account?: AccountHost;
+	/** Present in a window that may not use the account but can ask the host
+	 * to open its page in one that may. */
+	openAccountPage?(): Promise<void>;
 }
 
 export const NO_ATTACHED_CONNECTIONS: WorkspaceConnectionHost = Object.freeze({
@@ -146,6 +149,13 @@ export function createDesktopConnectionHost(
 	const connectionHost: WorkspaceConnectionHost = {
 		supportsAttach,
 		...(account === undefined ? {} : { account }),
+		...(account !== undefined || context.capabilities.accountPage === undefined
+			? {}
+			: {
+					openAccountPage: async () => {
+						await requestAction({ type: 'account-page.open' });
+					},
+				}),
 		listProfiles: async () => {
 			if (!supportsAttach) return listedProfiles;
 			const result = await requestAction({ type: 'connections.list' }).catch(

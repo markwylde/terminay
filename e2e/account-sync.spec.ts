@@ -23,8 +23,8 @@ const hostActions = (page: Page) =>
 	page.evaluate(
 		() => (window as unknown as { __hostActions: string[] }).__hostActions,
 	);
-const syncSwitch = (page: Page, name: string) =>
-	page.getByRole('switch', { name, exact: true });
+const row = (page: Page, name: string) =>
+	page.locator('[data-sync-state]').filter({ hasText: name });
 
 for (const size of [
 	{ name: 'phone', width: 390, height: 844 },
@@ -33,33 +33,37 @@ for (const size of [
 	test.describe(size.name, () => {
 		test.use({ viewport: { width: size.width, height: size.height } });
 
-		// @covers account-sync: Syncing is chosen per server
-		test('signing in shows a switch for each server, and nothing is synced until one is turned on', async ({
+		// @covers account-sync: Every connection is in the account while signed in
+		// @covers account-sync: An action that fails says so where it was asked for
+		test('signing in lists every server, and a press that fails says so on its row', async ({
 			page,
 		}, testInfo) => {
 			await page.goto(fixtureUrl());
-			await expect(page.getByRole('switch')).toHaveCount(0);
+			await expect(page.locator('[data-sync-state]')).toHaveCount(0);
 			await page.getByRole('button', { name: 'Sign in…' }).click();
 			await expect(page.getByText('Waiting for your browser')).toBeVisible();
 			await expect(page.getByText('Sam Example')).toBeVisible();
-			await expect(syncSwitch(page, 'Local')).not.toBeChecked();
-			await expect(syncSwitch(page, 'LAN box')).toHaveAttribute(
-				'aria-disabled',
-				'true',
-			);
-			await expect(
-				page.getByText(/Sync stopped because a device was removed/u),
-			).toBeVisible();
+			await expect(row(page, 'Local')).toHaveAttribute('data-sync-state', 'on');
+			await expect(row(page, 'LAN box')).toContainText('reached directly');
+			await expect(row(page, 'Build box')).toContainText('a device was removed');
 
-			await syncSwitch(page, 'Local').click();
-			await expect(syncSwitch(page, 'Local')).toBeChecked();
-			await syncSwitch(page, 'Build box').click();
-			await expect(page.getByText('Build box is offline.')).toBeVisible();
-			await expect(syncSwitch(page, 'Build box')).not.toBeChecked();
+			const allow = page.getByRole('button', { name: 'Allow new devices Build box' });
+			await allow.click();
+			await expect(row(page, 'Build box').getByRole('alert')).toHaveText(
+				'Build box is offline.',
+			);
+			const open = page.getByRole('button', { name: 'Open Laptop' });
+			await open.click();
+			await expect(open).toHaveText('Opening…');
+			await expect(row(page, 'Laptop').getByRole('alert')).toHaveText(
+				'Laptop is offline or could not be reached.',
+			);
+			// One failure does not clear another.
+			await expect(row(page, 'Build box').getByRole('alert')).toBeVisible();
 			expect(await hostActions(page)).toEqual([
 				'sign-in',
-				'sync:local:a:true',
-				'sync:remote:build:true',
+				'add:remote:build',
+				'open:synced:laptop',
 			]);
 			expect(
 				await page.evaluate(
@@ -73,8 +77,11 @@ for (const size of [
 				}),
 				contentType: 'image/png',
 			});
+			await allow.click();
+			await expect(row(page, 'Build box')).toHaveAttribute('data-sync-state', 'on');
+			await expect(row(page, 'Build box').getByRole('alert')).toHaveCount(0);
 			await page.getByRole('button', { name: 'Sign out' }).click();
-			await expect(page.getByRole('switch')).toHaveCount(0);
+			await expect(page.locator('[data-sync-state]')).toHaveCount(0);
 		});
 
 		// @covers account-sync: Joining through sync is announced
@@ -106,14 +113,14 @@ for (const size of [
 		});
 	});
 
-// @covers account-sync: A changed account key needs confirmation
+// @covers account-sync: A changed account key is confirmed first
 test('a changed key is reviewed or declined, never accepted here', async ({
 	page,
 }) => {
 	await page.goto(fixtureUrl('?status=key-changed'));
 	await expect(page.getByText('Your account’s key changed')).toBeVisible();
-	await expect(page.getByRole('switch')).toHaveCount(0);
+	await expect(page.locator('[data-sync-state]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Review…' }).click();
-	await expect(syncSwitch(page, 'Local')).toBeVisible();
+	await expect(row(page, 'Local')).toBeVisible();
 	expect(await hostActions(page)).toEqual(['key-confirm']);
 });

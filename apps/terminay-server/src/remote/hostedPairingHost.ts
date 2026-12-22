@@ -1983,8 +1983,6 @@ function handleInvites(
 ): unknown {
 	const { remote } = context.options;
 	remote.consumeConnectionTicket(String(request.ticket ?? ''), auth.peerId);
-	if (pathname === '/api/invites/start')
-		return { status: 'live', invite: remote.startInviteChain() };
 	const chainId = String(request.chainId ?? '');
 	if (pathname === '/api/invites/end') {
 		const { endedByRevocation } = remote.invites;
@@ -1993,6 +1991,11 @@ function handleInvites(
 		return { status: 'ended', deviceRemoved };
 	}
 	try {
+		if (pathname === '/api/invites/start')
+			return {
+				status: 'live',
+				invite: remote.startInviteChain({ again: request.again === true }),
+			};
 		// A client that names the invite it stored gets another only if it needs one.
 		if (
 			typeof request.inviteId === 'string' &&

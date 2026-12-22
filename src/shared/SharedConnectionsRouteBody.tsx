@@ -20,6 +20,8 @@ import {
 	PAIRING_CONNECTION_LOST_COPY,
 	PairingAttemptStatus,
 } from './PairingAttemptStatus';
+import { useConnections } from './connections/ConnectionsContext';
+import { useAccountState } from './connections/useAccountState';
 import { friendlyPairingActionError } from './pairingActionError';
 import type { PairingAttemptProgress } from './pairingAttemptState';
 import { ServerInstallGuide } from './ServerInstallGuide';
@@ -46,7 +48,7 @@ export interface SavedServerSummary {
 	readonly attached?: boolean;
 	/** The held connection's state; meaningful only while attached. */
 	readonly status?: string;
-	/** Known through account sync; this device has not opened it yet. */
+	/** In the user's account; this device has not opened it yet. */
 	readonly synced?: boolean;
 }
 
@@ -218,6 +220,20 @@ export function SharedConnectionsRouteBody({
 	settings,
 }: SharedConnectionsRouteBodyProps) {
 	const [, setRevision] = useState(0);
+	const { account, selectServer } = useConnections();
+	const { state: accountState } = useAccountState(account);
+	/** What is done to it here is done on the user's other devices too. */
+	const inAccount = (row: ServerRow) =>
+		row.synced === true ||
+		accountState?.servers.some(
+			(server) =>
+				server.profileId === row.id &&
+				(server.sync === 'on' || server.sync === 'ended'),
+		) === true;
+	const forgetText = (row: ServerRow) =>
+		inAccount(row)
+			? `${row.label} is in your account, so it is removed from every device signed in to it. The server still lets in devices that already opened it, until you revoke them there.`
+			: `${row.label} and this device's key for it are removed from this computer. Forgetting does not revoke server access.`;
 	const [busy, setBusy] = useState<string>();
 	const [actionError, setActionError] = useState<string>();
 	const [message, setMessage] = useState<string>();
@@ -293,12 +309,10 @@ export function SharedConnectionsRouteBody({
 								: {}),
 						}))
 				: connections.map((connection) => ({ ...connection, isLocal: false }));
-	// A synced server becomes this computer's own to name or forget once it is
-	// opened here.
 	const canRename = (row: ServerRow) =>
-		!row.isLocal && !row.synced && (row.profile !== undefined || onRenameServer !== undefined);
+		!row.isLocal && (row.profile !== undefined || onRenameServer !== undefined);
 	const canForget = (row: ServerRow) =>
-		!row.isLocal && !row.synced && (row.profile !== undefined || onForgetServer !== undefined);
+		!row.isLocal && (row.profile !== undefined || onForgetServer !== undefined);
 	const currentId = snapshot?.currentProfileId ?? activeConnectionId;
 	const canShowPair = canPair && onPairingHandoff !== undefined;
 	const profileActions =
@@ -605,7 +619,7 @@ export function SharedConnectionsRouteBody({
 			<p>
 				{confirm.action === 'revoke'
 					? 'This invalidates this device on the server.'
-					: `${confirm.row.label} and this device's key for it are removed from this computer. Forgetting does not revoke server access.`}
+					: forgetText(confirm.row)}
 			</p>
 			<div className="shared-connections__action-panel-actions">
 				<button
@@ -873,7 +887,7 @@ export function SharedConnectionsRouteBody({
 					label: connection.label,
 					status:
 						connection.synced
-							? 'Synced · not opened here'
+							? 'In your account · not opened here'
 							: connection.status === undefined
 							? 'Saved · not attached'
 							: connection.attached === true
@@ -909,7 +923,7 @@ export function SharedConnectionsRouteBody({
 				canRevoke &&
 				onRevoke !== undefined;
 			const statusDescription = row.synced
-				? 'Synced from your account. Open it from the connection menu to pair this computer with it.'
+				? 'In your account and not opened on this computer yet. Opening it connects this computer, with no pairing link.'
 				: row.status === undefined
 					? 'Saved on this computer and not attached to this window. Attach it from the connection menu.'
 					: row.attached === true
@@ -936,7 +950,7 @@ export function SharedConnectionsRouteBody({
 						<p>
 							{action === 'revoke'
 								? 'This invalidates this device on the server and closes its connections. Connecting again needs a new pairing link.'
-								: `${row.label} and this device's key for it are removed from this computer. Forgetting does not revoke server access.`}
+								: forgetText(row)}
 						</p>
 						<div className="settings-danger-confirm-actions">
 							<Button
@@ -1014,6 +1028,22 @@ export function SharedConnectionsRouteBody({
 							Expose server
 						</Button>
 					),
+				row.synced === true && selectServer !== undefined && (
+					<Button
+						key="open"
+						kind="primary"
+						off={busy !== undefined}
+						onClick={() =>
+							void mutate(
+								`open:${row.id}`,
+								() => selectServer(row.id),
+								`Opened ${row.label}.`,
+							)
+						}
+					>
+						{busy === `open:${row.id}` ? 'Opening…' : 'Open'}
+					</Button>
+				),
 				canRename(row) && (
 					<Button
 						key="rename"
@@ -1065,7 +1095,7 @@ export function SharedConnectionsRouteBody({
 								value={
 									<span data-settings-server-status="">
 										{row.synced ? (
-											'Synced'
+											'In your account'
 										) : row.status === undefined ? (
 											'Saved'
 										) : (
@@ -1115,7 +1145,9 @@ export function SharedConnectionsRouteBody({
 										dangerRow(
 											'forget',
 											'Forget this server',
-											"Remove it and this device's key for it from this computer. The server keeps this device's access.",
+											inAccount(row)
+												? 'Remove it from your account and from every device signed in to it.'
+												: "Remove it and this device's key for it from this computer. The server keeps this device's access.",
 										)}
 									{revocable &&
 										dangerRow(

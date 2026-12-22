@@ -1,9 +1,9 @@
 /**
- * The host's optional account, as a window may use it (ADR-0230).
+ * The host's optional account, as a window may use it (ADR-0230, ADR-0231).
  *
  * The host holds every secret and does every request. This names actions and
- * reads display state: whether someone is signed in, which servers are
- * synced, and why one is not.
+ * reads display state: whether someone is signed in, which servers are in the
+ * account, and why one is not.
  */
 
 import {
@@ -21,7 +21,9 @@ export type AccountHost = Readonly<{
 	/** The host asks the user itself before it accepts another key. */
 	confirmKey(): Promise<void>;
 	declineKey(): Promise<void>;
-	setSync(profileId: string, enabled: boolean): Promise<void>;
+	/** Add a server that is not in the account, or let new devices join one
+	 * again after a device was removed from it. */
+	addServer(profileId: string): Promise<void>;
 	/** The host asks the user itself before it deletes anything. */
 	deleteRecords(): Promise<void>;
 }>;
@@ -61,8 +63,8 @@ export function createHostAccount(
 		signOut: () => act({ type: 'account.sign-out' }),
 		confirmKey: () => act({ type: 'account.key-confirm' }),
 		declineKey: () => act({ type: 'account.key-decline' }),
-		setSync: (profileId: string, enabled: boolean) =>
-			act({ type: 'account.sync-set', profileId, enabled }),
+		addServer: (profileId: string) =>
+			act({ type: 'account.server-add', profileId }),
 		deleteRecords: () => act({ type: 'account.records-delete' }),
 	});
 }

@@ -969,7 +969,8 @@ export async function connectDesktopHostedRemote(
 
 /** What a paired Desktop may ask about a server's invites. */
 export type DesktopInviteRequest =
-	| Readonly<{ action: 'start' }>
+	/** `again` says a person asked, which a server needs after a removal. */
+	| Readonly<{ action: 'start'; again?: true }>
 	/** `inviteId` names the invite already stored, so it is kept while good. */
 	| Readonly<{ action: 'refresh'; chainId: string; inviteId?: string }>
 	| Readonly<{ action: 'end'; chainId: string }>;

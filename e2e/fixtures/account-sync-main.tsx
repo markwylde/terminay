@@ -24,11 +24,11 @@ const profiles = [
 	{ id: 'local:a', label: 'Local', status: 'connected' as const, isLocal: true },
 	{ id: 'remote:build', label: 'Build box', status: 'offline' as const },
 	{ id: 'remote:lan', label: 'LAN box', status: 'offline' as const },
+	{ id: 'synced:laptop', label: 'Laptop', status: 'offline' as const, synced: true },
 ];
 
 function fakeAccount(): AccountHost {
 	let state: TerminayHostAccountState = {
-		enabled: true,
 		status: (query.get('status') ?? 'signed-out') as TerminayHostAccountState['status'],
 		unreadable: 0,
 		servers: [],
@@ -42,18 +42,18 @@ function fakeAccount(): AccountHost {
 		status: 'signed-in',
 		displayName: 'Sam Example',
 		servers: [
-			{ profileId: 'local:a', sync: 'off' },
+			{ profileId: 'local:a', sync: 'on' },
 			{
 				profileId: 'remote:build',
 				sync: 'ended',
 				detail:
-					'Sync stopped because a device was removed from this server. If that device was lost, sign it out of your account before you turn sync on again.',
+					'New devices need a pairing link, because a device was removed from this server. If that device was lost, sign it out of your account before you allow new devices again.',
 			},
 			{
 				profileId: 'remote:lan',
 				sync: 'unavailable',
 				detail:
-					'This server is reached directly, not through app.terminay.com, so it cannot be synced.',
+					'This server is reached directly, not through app.terminay.com, so it cannot be in your account.',
 			},
 		],
 	};
@@ -78,14 +78,14 @@ function fakeAccount(): AccountHost {
 		confirmKey: act('key-confirm', signedIn),
 		declineKey: act('key-decline', { status: 'signed-out', servers: [] }),
 		deleteRecords: act('records-delete', {}),
-		setSync: async (profileId, enabled) => {
-			hostActions.push(`sync:${profileId}:${enabled}`);
-			if (profileId === 'remote:build') throw new Error('Build box is offline.');
+		addServer: async (profileId) => {
+			hostActions.push(`add:${profileId}`);
+			// The first press fails, as with a server that is away.
+			if (hostActions.filter((action) => action.startsWith('add:')).length === 1)
+				throw new Error('Build box is offline.');
 			become({
 				servers: state.servers.map((server) =>
-					server.profileId === profileId
-						? { profileId, sync: enabled ? 'on' : 'off' }
-						: server,
+					server.profileId === profileId ? { profileId, sync: 'on' } : server,
 				),
 			});
 		},
@@ -164,7 +164,15 @@ function Fixture() {
 					statusClient={statusClient}
 				/>
 			) : (
-				<AccountSyncPanel account={account} profiles={profiles} />
+				<AccountSyncPanel
+					account={account}
+					openServer={async (profileId) => {
+						hostActions.push(`open:${profileId}`);
+						await new Promise((resolve) => setTimeout(resolve, 200));
+						throw new Error('Laptop is offline or could not be reached.');
+					}}
+					profiles={profiles}
+				/>
 			)}
 		</SharedSettingsRouteBody>
 	);

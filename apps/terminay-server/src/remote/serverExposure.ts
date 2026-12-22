@@ -562,8 +562,8 @@ export class ServerRemoteExposure {
 		});
 	}
 
-	startInviteChain(): ServerInvite {
-		const invite = this.invites.start();
+	startInviteChain(options?: Readonly<{ again?: boolean }>): ServerInvite {
+		const invite = this.invites.start(options);
 		this.audit.record({ action: 'invite-chain-started' });
 		return invite;
 	}
