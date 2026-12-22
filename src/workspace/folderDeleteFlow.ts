@@ -76,6 +76,14 @@ export type FolderDeleteSteps = {
 	ask: (panelIds: readonly string[]) => Promise<FolderPanelsAnswer>;
 	/** True when deleting removes something the user must confirm, a worktree. */
 	alwaysAsk?: boolean;
+	/**
+	 * Asked about unsaved edits in the panels the answer will close, before
+	 * anything is done. False keeps everything as it is.
+	 */
+	settleUnsaved?: (
+		answer: 'move' | 'close',
+		panelIds: readonly string[],
+	) => Promise<boolean>;
 	/** Move one panel to General, resolving once the move is the projection. */
 	movePanel: (panelId: string) => Promise<void>;
 	/**
@@ -94,6 +102,8 @@ export async function deleteFolderAndItsPanels(
 	if (held.length > 0 || steps.alwaysAsk === true) {
 		const answer = await steps.ask(held);
 		if (answer === 'cancel') return 'cancelled';
+		if ((await steps.settleUnsaved?.(answer, held)) === false)
+			return 'cancelled';
 		// One at a time, so the first failure stops the rest.
 		for (const panelId of held) {
 			// A panel that left by itself while the question was open is done.
