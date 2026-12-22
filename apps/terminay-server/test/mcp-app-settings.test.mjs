@@ -434,7 +434,11 @@ test('a path through a prototype is refused without a prompt, whatever the polic
 			Object.defineProperty(Object.prototype, 'toString', original);
 		}
 		assert.equal(polluted, false, settingsChange);
-		assert.match(failure?.message ?? 'accepted', /__proto__/, settingsChange);
+		assert.match(
+			failure?.message ?? 'accepted',
+			/__proto__\.toString is not a setting/,
+			settingsChange,
+		);
 		assert.equal(prompted.length, 0, settingsChange);
 		assert.equal(f.settings.settings.scrollback, 5000, settingsChange);
 		assert.equal(f.settings.revision, 3, settingsChange);

@@ -12,4 +12,5 @@
 ## 3. Finish
 
 - [x] 3.1 Build, run the MCP settings tests, the server and server-core suites, `typecheck:workspaces`, lint, `check:boundaries` and `openspec validate --all`; verified by their exit codes
-- [ ] 3.2 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
+- [x] 3.2 Sync the delta into the main spec; verified by `openspec validate --all`
+- [ ] 3.3 Open a pull request on `origin` and get every status to success or skipped; verified by reading the statuses back
