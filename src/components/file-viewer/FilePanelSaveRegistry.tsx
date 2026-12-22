@@ -5,6 +5,8 @@ export type FilePanelSaveHandler = () => Promise<boolean>;
 export type FilePanelSaveRegistration = Readonly<{
 	save: FilePanelSaveHandler;
 	autosaves: boolean;
+	/** Whether the draft holds edits that are not on disk. */
+	isDirty: () => boolean;
 }>;
 export type FilePanelSaveRegistry = Readonly<{
 	register: (panelId: string, registration: FilePanelSaveRegistration) => () => void;
@@ -16,7 +18,7 @@ export function FilePanelSaveRegistryProvider({ children, registry }: Readonly<{
 	return <FilePanelSaveRegistryContext.Provider value={registry}>{children}</FilePanelSaveRegistryContext.Provider>;
 }
 
-export function useFilePanelSaveRegistration(panelId: string, save: FilePanelSaveHandler, autosaves: boolean): void {
+export function useFilePanelSaveRegistration(panelId: string, save: FilePanelSaveHandler, autosaves: boolean, isDirty: () => boolean): void {
 	const registry = useContext(FilePanelSaveRegistryContext);
-	useEffect(() => registry?.register(panelId, { save, autosaves }), [autosaves, save, panelId, registry]);
+	useEffect(() => registry?.register(panelId, { save, autosaves, isDirty }), [autosaves, isDirty, save, panelId, registry]);
 }

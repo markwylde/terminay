@@ -2,9 +2,11 @@ export * from './buttons.tsx';
 export * from './collection.tsx';
 export * from './content.tsx';
 export {
+	askChoice,
 	askConfirm,
 	Confirm,
 	type ConfirmProps,
+	type ConfirmAnswer,
 	type ConfirmQuestion,
 	ConfirmProvider,
 	DialogActions,

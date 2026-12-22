@@ -57,13 +57,16 @@ export type ConfirmProps = {
 	/** Deletes or loses something. Left out, the button is primary. */
 	danger?: boolean;
 	onAnswer: (yes: boolean) => void;
+	/** A second answer that loses something: "Discard". It reads before Cancel. */
+	other?: string;
+	onOther?: () => void;
 	data?: Record<`data-${string}`, string>;
 	/** One control the answer depends on, such as a `Choice`, between the body and the buttons. */
 	children?: ReactNode;
 };
 
 /** Asks before something that cannot be undone, starting on Cancel (rule 31). */
-export function Confirm({ open, title, body, verb, danger = true, onAnswer, data, children }: ConfirmProps) {
+export function Confirm({ open, title, body, verb, danger = true, onAnswer, other, onOther, data, children }: ConfirmProps) {
 	const { narrow } = useRoot();
 	const id = useId();
 	const box = useRef<HTMLDivElement>(null);
@@ -101,6 +104,11 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 					</div>
 				)}
 				<DialogActions>
+					{other === undefined ? null : (
+						<Button kind="danger" onClick={onOther}>
+							{other}
+						</Button>
+					)}
 					<Button ref={cancel} onClick={() => onAnswer(false)}>
 						Cancel
 					</Button>
@@ -115,8 +123,10 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, data
 
 export type ConfirmQuestion = Pick<ConfirmProps, 'title' | 'body' | 'verb' | 'danger'>;
 /** A question, and the colours of the place that asked it. */
-type Question = ConfirmQuestion & { scheme?: 'dark' | null };
-type Ask = (question: Question) => Promise<boolean>;
+type Question = ConfirmQuestion & { other?: string; scheme?: 'dark' | null };
+/** Which button answered: the verb, the second answer, or Cancel. */
+export type ConfirmAnswer = 'verb' | 'other' | 'cancel';
+type Ask = (question: Question) => Promise<ConfirmAnswer>;
 
 /** The mounted provider's `ask`, for code that is not a component. */
 let mountedAsk: Ask | null = null;
@@ -125,20 +135,25 @@ let mountedAsk: Ask | null = null;
  * Asks from outside a component. With no `ConfirmProvider` mounted there is
  * nowhere to ask, so the answer is no: nothing destructive goes ahead unasked.
  */
-export function askConfirm(question: Question): Promise<boolean> {
-	return mountedAsk ? mountedAsk(question) : Promise.resolve(false);
+export async function askConfirm(question: Question): Promise<boolean> {
+	return (await mountedAsk?.(question)) === 'verb';
 }
 
-const ConfirmContext = createContext<((question: Question) => Promise<boolean>) | null>(null);
+/** Asks a question with a second answer beside the verb, as `askConfirm` asks. */
+export function askChoice(question: Question & { other: string }): Promise<ConfirmAnswer> {
+	return mountedAsk ? mountedAsk(question) : Promise.resolve('cancel');
+}
+
+const ConfirmContext = createContext<Ask | null>(null);
 
 /** Lets any component below ask with `useConfirm`. */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
 	const [question, setQuestion] = useState<Question | null>(null);
-	const answer = useRef<((yes: boolean) => void) | null>(null);
+	const answer = useRef<((given: ConfirmAnswer) => void) | null>(null);
 	const ask = useCallback((next: Question) => {
-		answer.current?.(false);
+		answer.current?.('cancel');
 		setQuestion(next);
-		return new Promise<boolean>((resolve) => {
+		return new Promise<ConfirmAnswer>((resolve) => {
 			answer.current = resolve;
 		});
 	}, []);
@@ -148,6 +163,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 			if (mountedAsk === ask) mountedAsk = null;
 		};
 	}, [ask]);
+	const settle = (given: ConfirmAnswer) => {
+		setQuestion(null);
+		answer.current?.(given);
+		answer.current = null;
+	};
 	return (
 		<ConfirmContext.Provider value={ask}>
 			{children}
@@ -158,11 +178,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 					verb=""
 					{...question}
 					open={question !== null}
-					onAnswer={(yes) => {
-						setQuestion(null);
-						answer.current?.(yes);
-						answer.current = null;
-					}}
+					onAnswer={(yes) => settle(yes ? 'verb' : 'cancel')}
+					onOther={() => settle('other')}
 				/>
 			</SchemeContext.Provider>
 		</ConfirmContext.Provider>
@@ -173,5 +190,8 @@ export function useConfirm(): (question: ConfirmQuestion) => Promise<boolean> {
 	const ask = useContext(ConfirmContext);
 	const scheme = useContext(SchemeContext);
 	if (!ask) throw new Error('useConfirm needs a ConfirmProvider above it.');
-	return useCallback((question: ConfirmQuestion) => ask({ ...question, scheme }), [ask, scheme]);
+	return useCallback(
+		async (question: ConfirmQuestion) => (await ask({ ...question, scheme })) === 'verb',
+		[ask, scheme],
+	);
 }

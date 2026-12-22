@@ -666,6 +666,27 @@ test('a confirmation starts on Cancel, holds focus, and follows a closed menu', 
 	await expect(page.getByRole('status')).toHaveText('Kept');
 });
 
+// @covers design-system: Confirmation starts on the safe answer
+test('a second answer reads before Cancel, and Escape still cancels', async ({
+	page,
+}) => {
+	await open(page, 'confirm', 960);
+	const ask = page.getByRole('button', { name: 'Close unsaved file…' });
+	await ask.click();
+	const dialog = page.getByRole('alertdialog');
+	await expect(dialog.getByRole('button')).toHaveText([
+		'Discard',
+		'Cancel',
+		'Save',
+	]);
+	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('status')).toHaveText('Kept');
+	await ask.click();
+	await dialog.getByRole('button', { name: 'Discard' }).click();
+	await expect(page.getByRole('status')).toHaveText('Discarded');
+});
+
 async function shot(page: Page, testInfo: TestInfo, name: string) {
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
 	await page.screenshot({ path, animations: 'disabled' });

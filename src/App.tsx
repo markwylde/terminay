@@ -314,6 +314,7 @@ import {
 	confirmTerminalClose,
 	observeTerminalClosePreflight,
 } from './workspace/closeProtection';
+import { settleUnsavedFiles, type UnsavedFile } from './workspace/unsavedFiles';
 import { FileExplorerTree } from './workspace/FileExplorerTree';
 import { requestFrameOrTimeout } from './workspace/frameOrTimeout';
 import {
@@ -934,11 +935,18 @@ type ProjectWorkspaceHandle = {
 	 * protection for a busy terminal and a save for an unsaved document. It
 	 * resolves once the panel has closed or the user has kept it. `confirmed`
 	 * is for a caller that has already asked, and skips close protection.
+	 * Unsaved file edits are asked about unless `discardUnsaved` says the caller
+	 * has settled them.
 	 */
 	requestClosePanel: (
 		panelId: string,
-		options?: { confirmed?: boolean },
+		options?: { confirmed?: boolean; discardUnsaved?: boolean },
 	) => Promise<void>;
+	/** This workspace's file panels with unsaved edits, by panel id. */
+	unsavedFiles: () => (UnsavedFile & { panelId: string })[];
+	/** Put every autosaving view's pending edits on disk. Resolves the id of
+	 * the first panel that could not, having said why. */
+	flushAutosaves: () => Promise<string | undefined>;
 	/** Create a terminal in this workspace's folder, starting in its root. */
 	openShellAtFolderRoot: () => Promise<void>;
 	/** Create a terminal in this workspace's folder that starts a launcher's
@@ -1093,8 +1101,12 @@ type ProjectWorkspaceProps = {
 		projectId: string,
 		folderId: string,
 		panelId: string,
-		options?: { confirmed?: boolean },
+		options?: { confirmed?: boolean; discardUnsaved?: boolean },
 	) => Promise<void>;
+	onSettleUnsaved: (
+		projectId: string,
+		panelIds: readonly string[],
+	) => Promise<boolean>;
 	onCommitProjectSidebar: (
 		projectId: string,
 		patch: Partial<
@@ -1818,6 +1830,7 @@ const ProjectWorkspace = memo(forwardRef<
 			onAddProject,
 			onAnswerFolderOffer,
 			onCloseFolderPanel,
+			onSettleUnsaved,
 			onDropTerminalOnFolder,
 			onNewTerminalInFolder,
 			terminalLaunchers,
@@ -5164,8 +5177,60 @@ const ProjectWorkspace = memo(forwardRef<
 			workflowCommands.items,
 			isDesktopHost,
 		]);
+		const unsavedFiles = useCallback(
+			() =>
+				[...filePanelSaveHandlersRef.current].flatMap(
+					([panelId, registration]) => {
+						const panel = dockviewApiRef.current?.getPanel(panelId);
+						if (!panel || registration.autosaves || !registration.isDirty())
+							return [];
+						const filePath = panel.params?.filePath;
+						return [
+							{
+								panelId,
+								name:
+									(typeof filePath === 'string'
+										? filePath.split(/[\\/]/).pop()
+										: undefined) ??
+									panel.title ??
+									'this file',
+								// Nothing may be typed while the panel is being saved to
+								// close: a large file's save would drop it.
+								save: async () => {
+									const content = panel.view.content.element;
+									content.inert = true;
+									try {
+										return await registration.save();
+									} finally {
+										content.inert = false;
+									}
+								},
+								reportError: setErrorText,
+								isDirty: registration.isDirty,
+								show: () => panel.api.setActive(),
+							},
+						];
+					},
+				),
+			[],
+		);
+		const flushAutosaves = useCallback(async () => {
+			for (const [panelId, registration] of filePanelSaveHandlersRef.current) {
+				if (!registration.autosaves) continue;
+				try {
+					if (!(await registration.save())) return panelId;
+				} catch (error) {
+					setErrorText(error instanceof Error ? error.message : String(error));
+					return panelId;
+				}
+			}
+			return undefined;
+		}, []);
 		const requestClosePanel = useCallback(
-			async (panelId: string, options?: { confirmed?: boolean }) => {
+			async (
+				panelId: string,
+				options?: { confirmed?: boolean; discardUnsaved?: boolean },
+			) => {
 				window.terminayTest?.reportAppCommandStage(`close:${panelId}:started`);
 				const api = dockviewApiRef.current;
 				const panel = api?.getPanel(panelId);
@@ -5183,6 +5248,15 @@ const ProjectWorkspace = memo(forwardRef<
 						);
 						return;
 					}
+				}
+				if (
+					options?.discardUnsaved !== true &&
+					unsavedFiles().some((file) => file.panelId === panelId)
+				) {
+					panel.api.setActive();
+					if (!(await onSettleUnsaved(project.id, [panelId]))) return;
+					// It may have left while the question was open.
+					if (!api.getPanel(panelId)) return;
 				}
 				const sessionId = panelSessionMapRef.current.get(panelId);
 				if (sessionId !== undefined && options?.confirmed !== true) {
@@ -5228,6 +5302,8 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				serverActivityClient,
 				terminalClientContext?.workspaceSnapshotStore,
+				onSettleUnsaved,
+				unsavedFiles,
 			],
 		);
 
@@ -5509,6 +5585,8 @@ const ProjectWorkspace = memo(forwardRef<
 					)?.[0],
 				reportError: setErrorText,
 				requestClosePanel,
+				unsavedFiles,
+				flushAutosaves,
 				openShellAtFolderRoot: async () => {
 					setErrorText(null);
 					await addTerminal({ atFolderRoot: true });
@@ -5537,6 +5615,8 @@ const ProjectWorkspace = memo(forwardRef<
 			[
 				addTerminal,
 				requestClosePanel,
+				unsavedFiles,
+				flushAutosaves,
 				acceptMovedTerminal,
 				acceptServerTerminal,
 				reconcileServerPanels,
@@ -6198,7 +6278,11 @@ const ProjectWorkspace = memo(forwardRef<
 			onRevealFolder: handleRevealFolder,
 			onOpenShell: (folderId) => onOpenShellInFolder(project.id, folderId),
 			onClosePanel: (folderId, panelId) =>
-				onCloseFolderPanel(project.id, folderId, panelId, { confirmed: true }),
+				onCloseFolderPanel(project.id, folderId, panelId, {
+					confirmed: true,
+					discardUnsaved: true,
+				}),
+			onSettleUnsaved: (panelIds) => onSettleUnsaved(project.id, panelIds),
 			onCountRunningTerminals: async (sessionIds) => {
 				const preflights = await Promise.all(
 					sessionIds.map((sessionId) =>
@@ -7640,15 +7724,25 @@ function App({
 	const draggingProjectIdRef = useRef<string | null>(null);
 	const heldActiveProjectIdRef = useRef<string | null>(null);
 	const projectCreationInFlightRef = useRef(false);
+	// Set once the panels it brings forward can be found, further down.
+	const settleUnsavedRef = useRef<
+		(projectId: string, panelIds?: readonly string[]) => Promise<boolean>
+	>(async () => false);
+	const settleUnsaved = useCallback(
+		(projectId: string, panelIds?: readonly string[]) =>
+			settleUnsavedRef.current(projectId, panelIds),
+		[],
+	);
 	const confirmProjectClose = useCallback(
 		async (projectId: string) => {
+			if (!(await settleUnsaved(projectId))) return false;
 			const preflight = await observeTerminalClosePreflight(
 				terminalClientContext?.activityClient,
 				{ projectId },
 			);
 			return confirmTerminalClose('project', preflight);
 		},
-		[terminalClientContext?.activityClient],
+		[settleUnsaved, terminalClientContext?.activityClient],
 	);
 	const workspaceSnapshot =
 		terminalClientContext?.workspaceSnapshotStore?.snapshot;
@@ -8911,6 +9005,30 @@ function App({
 		},
 		[folderIdOfPanel, selectFolder, workspaceOfPanel],
 	);
+	/**
+	 * Ask about the unsaved files of a project, or of those of its panels named,
+	 * across all of its folders. With none named the project itself is closing,
+	 * so pending autosaves then go to disk; Cancel writes nothing.
+	 */
+	settleUnsavedRef.current = async (projectId, panelIds) => {
+		const folders = workspaceRefs.current.ofProject(projectId);
+		const show = (panelId: string) =>
+			activatePanelInProject(projectId, panelId);
+		const files = folders
+			.flatMap((workspace) => workspace.unsavedFiles())
+			.filter((file) => panelIds?.includes(file.panelId) ?? true)
+			.map((file) => ({ ...file, show: () => show(file.panelId) }));
+		if (!(await settleUnsavedFiles(files))) return false;
+		if (panelIds !== undefined) return true;
+		for (const workspace of folders) {
+			const failed = await workspace.flushAutosaves();
+			if (failed !== undefined) {
+				show(failed);
+				return false;
+			}
+		}
+		return true;
+	};
 	const activateFolderPanel = useCallback(
 		(projectId: string, folderId: string, panelId: string) =>
 			activatePanelInProject(projectId, panelId, folderId),
@@ -9234,7 +9352,7 @@ function App({
 			projectId: string,
 			folderId: string,
 			panelId: string,
-			options?: { confirmed?: boolean },
+			options?: { confirmed?: boolean; discardUnsaved?: boolean },
 		) => {
 			const workspace =
 				workspaceRefs.current.get(projectId, folderId) ??
@@ -13260,6 +13378,7 @@ function App({
 								: { forge: projectForgeContexts.get(project.id) })}
 							onLaunchTerminalInFolder={launchTerminalInFolder}
 							onCloseFolderPanel={closeFolderPanel}
+							onSettleUnsaved={settleUnsaved}
 							isCompactChrome={isCompactChrome}
 							sharedTerminalContextReaders={sharedTerminalContextReadersRef}
 							isMac={isMac}

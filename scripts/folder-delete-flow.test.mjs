@@ -169,3 +169,16 @@ test('a folder holds the panels the server places in it and the ones opened on t
 	]);
 	assert.deepEqual(panelsHeldByFolder('missing', folders, inventory), []);
 });
+
+// @covers project-folders: Unsaved files are settled before a folder delete
+test('declining the unsaved question leaves every panel and the folder', async () => {
+	const two = folder(['a', 'b'], { answer: 'close' });
+	const asked = [];
+	two.steps.settleUnsaved = async (answer, panelIds) => {
+		asked.push([answer, [...panelIds]]);
+		return false;
+	};
+	assert.equal(await deleteFolderAndItsPanels(two.steps), 'cancelled');
+	assert.deepEqual(asked, [['close', ['a', 'b']]]);
+	assert.deepEqual([...two.steps.panelIds()], ['a', 'b']);
+});

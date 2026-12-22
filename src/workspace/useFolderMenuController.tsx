@@ -56,6 +56,8 @@ type Options = {
 	/** Close a panel as closing its tab does, but without close protection:
 	 * the delete dialog has already said what closing stops. */
 	onClosePanel: (folderId: string, panelId: string) => Promise<void>;
+	/** Ask about unsaved files among panels about to be closed. */
+	onSettleUnsaved: (panelIds: readonly string[]) => Promise<boolean>;
 	/** How many of these terminal sessions have a non-shell process running. */
 	onCountRunningTerminals: (
 		sessionIds: readonly string[],
@@ -233,6 +235,11 @@ export function useFolderMenuController(options: Options) {
 				const outcome = await deleteFolderAndItsPanels({
 					panelIds: () => held().map((panel) => panel.panelId),
 					alwaysAsk: folder.kind === 'linked',
+					// Moving keeps a server panel; one only this device knows closes.
+					settleUnsaved: (answer, panelIds) =>
+						latest.current.onSettleUnsaved(
+							answer === 'close' ? panelIds : panelIds.filter(isLocal),
+						),
 					ask: async (panelIds) => {
 						// Everything the user is told is gathered first, so the
 						// dialog never changes under the pointer.

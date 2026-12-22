@@ -83,7 +83,8 @@ function installDialogStubsInPage(): void {
       if (dialog.hasAttribute('data-folder-delete-dialog')) continue
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('.tds-dialog-actions button')]
       const cancelButton = buttons.find((button) => button.textContent?.trim() === 'Cancel')
-      const verbButton = buttons.find((button) => button !== cancelButton)
+      // The verb is last; a second answer such as Discard reads before Cancel.
+      const verbButton = buttons.findLast((button) => button !== cancelButton)
       if (!cancelButton || !verbButton) continue
       answered.add(dialog)
       const response =

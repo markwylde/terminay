@@ -91,7 +91,7 @@ Formatters SHALL write sizes with 1,024-byte units, past times as now, minutes, 
 - **THEN** it is written as "now", "4m", "13h" and "6d ago"
 
 ### Requirement: Confirmation starts on the safe answer
-A confirmation SHALL name the thing and its loss, put the verb on its button, and place Cancel before the verb at the trailing edge. It SHALL start focus on Cancel and keep focus inside it until dismissed.
+A confirmation SHALL name the thing and its loss, put the verb on its button, and place Cancel before the verb at the trailing edge. A confirmation MAY offer one further answer, which SHALL come before Cancel as a red text button; Escape and the backdrop SHALL still mean Cancel. It SHALL start focus on Cancel and keep focus inside it until dismissed.
 
 #### Scenario: Confirmation opens from a menu
 - **WHEN** a menu item opens a confirmation
@@ -100,6 +100,10 @@ A confirmation SHALL name the thing and its loss, put the verb on its button, an
 #### Scenario: Order of the answers
 - **WHEN** a confirmation is shown
 - **THEN** its buttons are Cancel and then the verb, in that order, with Cancel focused
+
+#### Scenario: A second answer
+- **WHEN** a confirmation offers a second answer, such as Discard beside Save
+- **THEN** its buttons are that answer, Cancel and then the verb, with Cancel focused
 
 ### Requirement: A kitchen sink shows every component
 One command SHALL open a kitchen sink that shows every exported component in its states, at a chosen width, with a touch setting and rulers, and that contains the rules.

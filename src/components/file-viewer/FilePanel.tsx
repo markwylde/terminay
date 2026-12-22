@@ -1182,6 +1182,13 @@ function CanonicalFilePanel(
 		if (!isDirtyRef.current) return true;
 		return saveDocumentationDraft();
 	}, [saveDocumentationDraft]);
+	// Read from the drafts themselves: the panel's dirty state is a render behind.
+	const hasUnsavedEdits = useCallback(
+		() =>
+			!readOnly &&
+			(sparseEditsRef.current.size > 0 || draftBufferRef.current.isDirty()),
+		[readOnly],
+	);
 	useFilePanelSaveRegistration(
 		props.api.id,
 		readOnly
@@ -1190,6 +1197,7 @@ function CanonicalFilePanel(
 				? saveDocumentationEdits
 				: saveCurrentFile,
 		!readOnly && mode === 'document',
+		hasUnsavedEdits,
 	);
 
 	const handleSwitchToMonaco = useCallback(async () => {
@@ -1878,6 +1886,8 @@ function CanonicalFilePanel(
 								const content = await fileGateway.readFileText(nextInfo.path);
 								textByteOrderMarkRef.current = content.byteOrderMark;
 								setDraftText(content.text);
+								// The discarded draft must not read as unsaved.
+								draftBufferRef.current.replaceText(content.text);
 							} catch (error) {
 								if (!isFileTextDecodeError(error)) throw error;
 								showUndecodableTextAsHex(nextInfo);
