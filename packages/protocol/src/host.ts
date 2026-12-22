@@ -20,6 +20,9 @@ export const TERMINAY_HOST_CAPABILITY_NAMES = [
 	 * host-persisted composition. Bytes for an attached connection travel on
 	 * the host's byte bridge keyed by connection id. */
 	'connections',
+	/** Optional sign-in that syncs servers between the user's devices. State
+	 * only: no key, token, subject, record or invite crosses (ADR-0230). */
+	'account',
 ] as const;
 
 export type TerminayHostKind = 'browser' | 'desktop';
@@ -93,7 +96,45 @@ export interface TerminayHostConnectionProfile {
 	readonly serverId?: string;
 	/** True while this window holds a live or pending connection to the profile. */
 	readonly attached?: boolean;
+	/** Synced from another of the user's devices and never opened on this one.
+	 * Opening it pairs this device. */
+	readonly synced?: boolean;
 }
+
+export const TERMINAY_HOST_ACCOUNT_STATUSES = [
+	'signed-out',
+	'signing-in',
+	'signed-in',
+	/** The provider ended the sign-in; what this device holds is kept. */
+	'sign-in-needed',
+	/** Nothing is read or written until the user accepts the new key. */
+	'key-changed',
+] as const;
+export const TERMINAY_HOST_SYNC_STATES = [
+	'on',
+	'off',
+	/** Off because a device was removed from that server. */
+	'ended',
+	'unavailable',
+] as const;
+
+export type TerminayHostAccountServer = Readonly<{
+	profileId: string;
+	sync: (typeof TERMINAY_HOST_SYNC_STATES)[number];
+	/** Why it cannot sync, or what the user should know about it. */
+	detail?: string;
+}>;
+
+export type TerminayHostAccountState = Readonly<{
+	/** The device setting. Everything else is at rest while it is off. */
+	enabled: boolean;
+	status: (typeof TERMINAY_HOST_ACCOUNT_STATUSES)[number];
+	displayName?: string;
+	problem?: string;
+	/** Synced records this device could not read. */
+	unreadable: number;
+	servers: readonly TerminayHostAccountServer[];
+}>;
 
 /** One window's client-owned composition: the primary connection whose bundle
  * runs, the attached connections with the workspace view each shows, and the
@@ -271,6 +312,10 @@ export type TerminayHostEvent = Readonly<{
 				profiles: readonly TerminayHostConnectionProfile[];
 		  }>
 		| Readonly<{
+				type: 'account.changed';
+				state: TerminayHostAccountState;
+		  }>
+		| Readonly<{
 				type: 'connection.pairing-progress';
 				attemptId: string;
 				state: TerminayPairingProgressState;
@@ -431,7 +476,20 @@ export type TerminayHostAction =
 	| Readonly<{
 			type: 'connections.composition.write';
 			composition: TerminayWorkspaceComposition;
-	  }>;
+	  }>
+	/** Answers with a `TerminayHostAccountState`. */
+	| Readonly<{ type: 'account.read' }>
+	/** Opens the system browser. */
+	| Readonly<{ type: 'account.sign-in' }>
+	| Readonly<{ type: 'account.sign-in-cancel' }>
+	| Readonly<{ type: 'account.sign-out' }>
+	/** The host asks the user itself before it accepts a changed key. */
+	| Readonly<{ type: 'account.key-confirm' }>
+	/** Signs this device out. */
+	| Readonly<{ type: 'account.key-decline' }>
+	| Readonly<{ type: 'account.sync-set'; profileId: string; enabled: boolean }>
+	/** Deletes every record held for the account. Unpairs nothing. */
+	| Readonly<{ type: 'account.records-delete' }>;
 
 /** Result of `connections.attach`. */
 export interface TerminayHostConnectionAttachment {
@@ -645,6 +703,12 @@ export function parseTerminayHostEvent(
 			type: 'connections.changed',
 			profiles: parseTerminayHostConnectionProfiles(event.profiles),
 		});
+	} else if (event.type === 'account.changed') {
+		exactKeys(event, ['type', 'state'], 'host account event');
+		parsedEvent = Object.freeze({
+			type: 'account.changed',
+			state: parseTerminayHostAccountState(event.state),
+		});
 	} else {
 		throw new TypeError('host event type is invalid');
 	}
@@ -739,6 +803,65 @@ export function parseTerminayHostContext(value: unknown): TerminayHostContext {
 	});
 }
 
+/** Closed, so a host that put a secret in it would publish nothing at all. */
+export function parseTerminayHostAccountState(
+	value: unknown,
+): TerminayHostAccountState {
+	const input = record(value, 'account state');
+	exactOptionalKeys(
+		input,
+		['enabled', 'status', 'unreadable', 'servers'],
+		['displayName', 'problem'],
+		'account state',
+	);
+	if (
+		typeof input.enabled !== 'boolean' ||
+		!(TERMINAY_HOST_ACCOUNT_STATUSES as readonly unknown[]).includes(
+			input.status,
+		) ||
+		!Number.isSafeInteger(input.unreadable) ||
+		(input.unreadable as number) < 0 ||
+		!Array.isArray(input.servers) ||
+		input.servers.length > 256
+	)
+		throw new TypeError('account state is invalid');
+	return Object.freeze({
+		enabled: input.enabled,
+		status: input.status as TerminayHostAccountState['status'],
+		unreadable: input.unreadable as number,
+		...(input.displayName === undefined
+			? {}
+			: { displayName: boundedText(input.displayName, 'account name', 128) }),
+		...(input.problem === undefined
+			? {}
+			: { problem: boundedText(input.problem, 'account problem', 512) }),
+		servers: Object.freeze(
+			input.servers.map((entry) => {
+				const server = record(entry, 'account server');
+				exactOptionalKeys(
+					server,
+					['profileId', 'sync'],
+					['detail'],
+					'account server',
+				);
+				if (
+					!(TERMINAY_HOST_SYNC_STATES as readonly unknown[]).includes(
+						server.sync,
+					)
+				)
+					throw new TypeError('account server state is invalid');
+				return Object.freeze({
+					profileId: identifier(server.profileId, 'account profile id', ID),
+					sync: server.sync as TerminayHostAccountServer['sync'],
+					...(server.detail === undefined
+						? {}
+						: { detail: boundedText(server.detail, 'account detail', 512) }),
+				});
+			}),
+		),
+	});
+}
+
 function parseTerminayHostConnectionProfiles(
 	value: unknown,
 ): readonly TerminayHostConnectionProfile[] {
@@ -760,7 +883,7 @@ function parseTerminayHostConnectionProfile(
 	exactOptionalKeys(
 		profile,
 		['id', 'isLocal', 'label', 'status'],
-		['serverId', 'attached'],
+		['serverId', 'attached', 'synced'],
 		name,
 	);
 	const id = identifier(profile.id, `${name} id`, ID);
@@ -770,6 +893,8 @@ function parseTerminayHostConnectionProfile(
 			: identifier(profile.serverId, `${name} server id`, ID);
 	if (profile.attached !== undefined && typeof profile.attached !== 'boolean')
 		throw new TypeError(`${name} attached flag is invalid`);
+	if (profile.synced !== undefined && typeof profile.synced !== 'boolean')
+		throw new TypeError(`${name} synced flag is invalid`);
 	if (
 		typeof profile.label !== 'string' ||
 		profile.label.trim().length === 0 ||
@@ -791,6 +916,7 @@ function parseTerminayHostConnectionProfile(
 		status: profile.status as TerminayHostConnectionStatus,
 		...(serverId === undefined ? {} : { serverId }),
 		...(profile.attached === undefined ? {} : { attached: profile.attached }),
+		...(profile.synced === undefined ? {} : { synced: profile.synced }),
 	});
 }
 
@@ -1508,6 +1634,28 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 				type: 'connections.composition.write',
 				composition: parseTerminayWorkspaceComposition(action.composition),
 			});
+		case 'account.read':
+		case 'account.sign-in':
+		case 'account.sign-in-cancel':
+		case 'account.sign-out':
+		case 'account.key-confirm':
+		case 'account.key-decline':
+		case 'account.records-delete':
+			exactKeys(action, ['type'], 'account action');
+			return Object.freeze({ type: action.type });
+		case 'account.sync-set':
+			exactKeys(
+				action,
+				['type', 'profileId', 'enabled'],
+				'account sync action',
+			);
+			if (typeof action.enabled !== 'boolean')
+				throw new TypeError('account sync flag is invalid');
+			return Object.freeze({
+				type: 'account.sync-set',
+				profileId: identifier(action.profileId, 'connection profile id', ID),
+				enabled: action.enabled,
+			});
 		default:
 			throw new TypeError('host action is not allowed');
 	}
@@ -1619,6 +1767,15 @@ export function requiredTerminayHostCapability(
 		case 'connections.open-window':
 		case 'connections.composition.write':
 			return 'connections';
+		case 'account.read':
+		case 'account.sign-in':
+		case 'account.sign-in-cancel':
+		case 'account.sign-out':
+		case 'account.key-confirm':
+		case 'account.key-decline':
+		case 'account.sync-set':
+		case 'account.records-delete':
+			return 'account';
 	}
 }
 

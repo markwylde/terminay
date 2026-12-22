@@ -1953,10 +1953,18 @@ function handleInvites(
 		return { status: 'live', invite: remote.startInviteChain() };
 	const chainId = String(request.chainId ?? '');
 	if (pathname === '/api/invites/end') {
-		remote.endInviteChain(chainId);
-		return { status: 'ended', deviceRemoved: false };
+		const { endedByRevocation } = remote.invites;
+		const deviceRemoved =
+			!remote.endInviteChain(chainId) && endedByRevocation;
+		return { status: 'ended', deviceRemoved };
 	}
 	try {
+		// A client that names the invite it stored gets another only if it needs one.
+		if (
+			typeof request.inviteId === 'string' &&
+			remote.invites.holds(chainId, request.inviteId)
+		)
+			return { status: 'live' };
 		return { status: 'live', invite: remote.invites.refresh(chainId) };
 	} catch (error) {
 		if (!(error instanceof ServerInviteError) || error.code !== 'chain-ended')

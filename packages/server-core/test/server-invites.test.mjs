@@ -67,6 +67,22 @@ test('chains and their live invites are bounded', () => {
 	assert.throws(() => invites.refresh(first.chainId), { code: 'chain-ended' });
 });
 
+// @covers account-sync: Desktop keeps a synced server's invite usable
+test('a stored invite is good until it is used or has fewer than 20 days left', () => {
+	const { invites, state } = authority();
+	const invite = invites.start();
+	const day = 24 * 60 * 60_000;
+	state.now += 10 * day;
+	assert.equal(invites.holds(invite.chainId, invite.inviteId), true);
+	state.now += 1;
+	assert.equal(invites.holds(invite.chainId, invite.inviteId), false);
+	const fresh = invites.refresh(invite.chainId);
+	invites.redeem(fresh.inviteId, phone);
+	assert.equal(invites.holds(invite.chainId, fresh.inviteId), false);
+	invites.end(invite.chainId);
+	assert.throws(() => invites.holds(invite.chainId, fresh.inviteId), { code: 'chain-ended' });
+});
+
 // @covers account-sync: Invites belong to a chain
 test('live and ended chains and notices survive a restart', () => {
 	const { invites, saved } = authority();

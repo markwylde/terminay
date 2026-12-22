@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
 	INVITE_LIFETIME_MS,
+	INVITE_REFRESH_BEFORE_MS,
 	isServerInviteChainId,
 	isServerInviteId,
 	type ProtocolId,
@@ -133,6 +134,16 @@ export class ServerInviteAuthority {
 		const minted = this.mint();
 		this.commit(this.withMinted(this.state, chain, minted.stored));
 		return { ...minted.secret, chainId };
+	}
+
+	/** Whether a chain still holds this invite with plenty of time left, so a
+	 * client that keeps it stored need not replace it. */
+	holds(chainId: string, inviteId: string): boolean {
+		return this.liveChain(chainId).invites.some(
+			(invite) =>
+				invite.inviteId === inviteId &&
+				invite.expiresAt - this.now() >= INVITE_REFRESH_BEFORE_MS,
+		);
 	}
 
 	/** End one chain. Ending one that is already gone is not an error. */

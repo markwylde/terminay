@@ -247,13 +247,16 @@ export async function finishAccountSignIn(
 		throw mismatch();
 	const accountKey = decode(payload.cak);
 	if (accountKey.length !== 32) throw mismatch();
-	const name = [claims.name, claims.preferred_username, claims.email].find(
-		(value) => typeof value === 'string' && value.trim(),
-	) as string | undefined;
+	// The provider lets a user choose it, and a host refuses control characters.
+	const name = [claims.name, claims.preferred_username, claims.email]
+		.map((value) =>
+			typeof value === 'string' ? value.replace(/\p{Cc}+/gu, ' ').trim() : '',
+		)
+		.find((value) => value !== '');
 	return Object.freeze({
 		accountKey,
 		subject,
-		displayName: (name ?? 'Signed in').trim().slice(0, 128),
+		displayName: (name ?? 'Signed in').slice(0, 128),
 		tokens: tokens(response.value, now()),
 	});
 }

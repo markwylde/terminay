@@ -568,9 +568,11 @@ export class ServerRemoteExposure {
 		return invite;
 	}
 
-	endInviteChain(chainId: string): void {
-		if (this.invites.end(chainId))
-			this.audit.record({ action: 'invite-chain-ended' });
+	/** True when the chain was live until now. */
+	endInviteChain(chainId: string): boolean {
+		const ended = this.invites.end(chainId);
+		if (ended) this.audit.record({ action: 'invite-chain-ended' });
+		return ended;
 	}
 
 	/** Devices that joined by invite and are waiting for someone to answer,

@@ -5,10 +5,19 @@ import {
 	deviceJoinProofPayload,
 	type EnrollmentPushMessage,
 	type HostedEndpoints,
+	inviteEnrolmentPayload,
+	inviteJoinPayload,
+	inviteRefusalPayload,
 	isEnrollmentPushMessage,
 	parseEnrollmentPushMessage,
 	parseHostedPairingUrl,
+	parseInvitedEnrolmentResponse,
+	parseServerInvite,
+	type ServerInvite,
+	type ServerInviteSuccessor,
+	signWithInvite,
 	validateAuthenticatedWebRtcTransportTranscript,
+	verifyInviteSignature,
 	verifyRevokedDeviceRefusal,
 } from '@terminay/protocol';
 import {
@@ -76,7 +85,8 @@ const API_TIMEOUT_MS = 15_000;
 export const DEFAULT_ICE_DISCONNECT_LIMIT_MS = 15_000;
 /** How long a closing peer stays up so its lane closes reach the server. */
 const LANE_CLOSE_FLUSH_MS = 250;
-export const DESKTOP_PAIRING_CANCELLED_MESSAGE = 'Desktop pairing was cancelled.';
+export const DESKTOP_PAIRING_CANCELLED_MESSAGE =
+	'Desktop pairing was cancelled.';
 
 export function desktopHostedSignalCloseError(
 	code: number,
@@ -151,7 +161,24 @@ export type DesktopHostedScope =
 			pinnedHostKey: PinnedServerHostKey;
 			expectedServerId?: string;
 			signDeviceJoin: (payload: string) => Promise<string>;
+	  }>
+	/** A device the server does not know yet, holding one of its invites. */
+	| Readonly<{
+			kind: 'invite';
+			inviteId: string;
+			privateKey: string;
+			pinnedHostKey: PinnedServerHostKey;
+			expectedServerId: string;
 	  }>;
+
+/** The server itself said this invite no longer admits anyone. */
+export class DesktopInviteRefusedError extends Error {
+	readonly code = 'invite-refused';
+	constructor() {
+		super('The server no longer accepts this invite.');
+		this.name = 'DesktopInviteRefusedError';
+	}
+}
 
 export interface DesktopHostedPeer {
 	readonly api: RemoteApiTransport;
@@ -344,7 +371,9 @@ export async function connectDesktopHostedPeer(
 	const scopeId =
 		options.scope.kind === 'pairing'
 			? secrets!.pairingRoomId
-			: options.scope.deviceId;
+			: options.scope.kind === 'invite'
+				? options.scope.inviteId
+				: options.scope.deviceId;
 
 	const send = (message: Record<string, unknown>) => {
 		if (socket.readyState !== WebSocket.OPEN) return;
@@ -481,13 +510,36 @@ export async function connectDesktopHostedPeer(
 					);
 					return;
 				}
-				if (message.type === 'device-offer' && 'revokedDeviceRefusal' in message) {
+				if (
+					message.type === 'device-offer' &&
+					'revokedDeviceRefusal' in message
+				) {
 					if (remoteSet || options.scope.kind !== 'device') return;
-					if (await verifyRevokedDeviceRefusal(
-						{ sessionId, deviceId: options.scope.deviceId, clientNonce },
-						options.scope.pinnedHostKey.publicKey,
-						message.revokedDeviceRefusal,
-					)) finish(new DesktopRemotePairingRequiredError('The server revoked this paired device.'));
+					if (
+						await verifyRevokedDeviceRefusal(
+							{ sessionId, deviceId: options.scope.deviceId, clientNonce },
+							options.scope.pinnedHostKey.publicKey,
+							message.revokedDeviceRefusal,
+						)
+					)
+						finish(
+							new DesktopRemotePairingRequiredError(
+								'The server revoked this paired device.',
+							),
+						);
+					return;
+				}
+				if (message.type === 'device-offer' && 'inviteRefusal' in message) {
+					if (remoteSet || options.scope.kind !== 'invite') return;
+					const { inviteId, pinnedHostKey } = options.scope;
+					if (
+						await verifyInviteSignature(
+							pinnedHostKey.publicKey,
+							inviteRefusalPayload({ sessionId, inviteId, clientNonce }),
+							message.inviteRefusal,
+						)
+					)
+						finish(new DesktopInviteRefusedError());
 					return;
 				}
 				if (message.type === 'offer' || message.type === 'device-offer') {
@@ -516,16 +568,22 @@ export async function connectDesktopHostedPeer(
 							? {}
 							: { onPinned: options.onPinned }),
 					});
-					const pin = await gate.verifyRemoteDescription(description.sdp, proof).catch((error: unknown) => {
-						if (error instanceof Error && error.message === 'Server host identity changed; explicit re-pairing is required.')
-							throw new DesktopRemotePairingRequiredError(error.message);
-						throw error;
-					});
+					const pin = await gate
+						.verifyRemoteDescription(description.sdp, proof)
+						.catch((error: unknown) => {
+							if (
+								error instanceof Error &&
+								error.message ===
+									'Server host identity changed; explicit re-pairing is required.'
+							)
+								throw new DesktopRemotePairingRequiredError(error.message);
+							throw error;
+						});
 					hostPublicKey =
 						pin ??
-						(options.scope.kind === 'device'
-							? options.scope.pinnedHostKey
-							: undefined);
+						(options.scope.kind === 'pairing'
+							? undefined
+							: options.scope.pinnedHostKey);
 					serverId = expectedServerId;
 					await peer.setRemoteDescription({
 						type: 'offer',
@@ -584,15 +642,28 @@ export async function connectDesktopHostedPeer(
 					});
 					return;
 				}
-				const payload = new TextDecoder().decode(
-					deviceJoinProofPayload({ sessionId, clientNonce }),
-				);
+				const { scope } = options;
+				const deviceProof =
+					scope.kind === 'invite'
+						? await signWithInvite(
+								scope.privateKey,
+								inviteJoinPayload({
+									sessionId,
+									inviteId: scope.inviteId,
+									clientNonce,
+								}),
+							)
+						: await scope.signDeviceJoin(
+								new TextDecoder().decode(
+									deviceJoinProofPayload({ sessionId, clientNonce }),
+								),
+							);
 				send({
 					authenticatedTransportVersion: AUTHENTICATED_WEBRTC_TRANSPORT_VERSION,
 					type: 'device-join',
 					acceptsSignedDeviceRefusal: true,
 					clientNonce,
-					deviceProof: await options.scope.signDeviceJoin(payload),
+					deviceProof,
 				});
 			})().catch((error: unknown) =>
 				finish(error instanceof Error ? error : new Error(String(error))),
@@ -751,38 +822,42 @@ export async function pairDesktopHostedDevice(
 	}
 }
 
-/** Reconnect a paired Desktop to a hosted server and return the authenticated
- * application transport and bundle lane from that same verified peer. */
-export async function connectDesktopHostedRemote(
-	options: Readonly<{
-		origin: string;
-		store: DesktopDeviceCredentialStore;
-		webrtcRuntimeRoot: string;
-		expectedServerId?: string;
-		/** The App Server and Session Server this Desktop is configured with
-		 * (ADR-0136). Production and loopback are always recognised too. */
-		hostedEndpoints?: HostedEndpoints;
-		/** The native window this connection is for. A reconnect presenting the
-		 * same id replaces that window's previous connection and no other. */
-		windowId?: string;
-		iceServers?: readonly HostedIceServer[];
-		signal?: DesktopHostedSignalOptions;
-		abort?: AbortSignal;
-		onConnectionFailure?: (reason: string) => void;
-		onConnectionStatus?: (status: 'degraded' | 'recovered') => void;
-		onCandidatePair?: (pair: SelectedIceCandidatePair) => void;
-		/** Test seam; production uses `DEFAULT_ICE_DISCONNECT_LIMIT_MS`. */
-		iceDisconnectLimitMs?: number;
-		/** Test seam; production resolves the direct origin's host itself. */
-		resolveDirectOriginAddresses?: (
-			directOrigin: string,
-		) => Promise<readonly string[]>;
-	}>,
-): Promise<DesktopHostedConnection> {
+type DesktopPairedPeerOptions = Readonly<{
+	origin: string;
+	store: DesktopDeviceCredentialStore;
+	webrtcRuntimeRoot: string;
+	expectedServerId?: string;
+	/** The App Server and Session Server this Desktop is configured with
+	 * (ADR-0136). Production and loopback are always recognised too. */
+	hostedEndpoints?: HostedEndpoints;
+	iceServers?: readonly HostedIceServer[];
+	signal?: DesktopHostedSignalOptions;
+	abort?: AbortSignal;
+	onConnectionFailure?: (reason: string) => void;
+	onConnectionStatus?: (status: 'degraded' | 'recovered') => void;
+	onCandidatePair?: (pair: SelectedIceCandidatePair) => void;
+	/** Test seam; production uses `DEFAULT_ICE_DISCONNECT_LIMIT_MS`. */
+	iceDisconnectLimitMs?: number;
+	/** Test seam; production resolves the direct origin's host itself. */
+	resolveDirectOriginAddresses?: (
+		directOrigin: string,
+	) => Promise<readonly string[]>;
+}>;
+
+/** Reach a server as the device it already knows, without a ticket yet. */
+async function openPairedPeer(options: DesktopPairedPeerOptions): Promise<
+	Readonly<{
+		peer: DesktopHostedPeer;
+		/** One connection ticket, spent by whatever it is sent with. */
+		ticket: () => Promise<string>;
+	}>
+> {
 	const origin = normalizeHostedOrigin(options.origin);
 	const device = await options.store.loadDevice(origin);
 	if (device === null)
-		throw new DesktopRemotePairingRequiredError('No paired device exists for this server origin.');
+		throw new DesktopRemotePairingRequiredError(
+			'No paired device exists for this server origin.',
+		);
 	const pinnedHostKey = await options.store.loadPinnedHostKey(origin);
 	if (pinnedHostKey === null)
 		throw new DesktopRemotePairingRequiredError(
@@ -835,15 +910,34 @@ export async function connectDesktopHostedRemote(
 					resolveDirectOriginAddresses: options.resolveDirectOriginAddresses,
 				}),
 	});
+	return Object.freeze({
+		peer,
+		ticket: async () =>
+			(
+				await authenticateDevice({
+					api: peer.api,
+					deviceId: device.deviceId,
+					origin,
+					signChallenge: (signingInput) =>
+						options.store.signChallenge(origin, signingInput),
+				})
+			).ticket,
+	});
+}
+
+/** Reconnect a paired Desktop to a hosted server and return the authenticated
+ * application transport and bundle lane from that same verified peer. */
+export async function connectDesktopHostedRemote(
+	options: DesktopPairedPeerOptions &
+		Readonly<{
+			/** The native window this connection is for. A reconnect presenting the
+			 * same id replaces that window's previous connection and no other. */
+			windowId?: string;
+		}>,
+): Promise<DesktopHostedConnection> {
+	const { peer, ticket } = await openPairedPeer(options);
 	try {
-		const { ticket } = await authenticateDevice({
-			api: peer.api,
-			deviceId: device.deviceId,
-			origin,
-			signChallenge: (signingInput) =>
-				options.store.signChallenge(origin, signingInput),
-		});
-		if (!(await peer.authenticate(ticket, options.windowId))) {
+		if (!(await peer.authenticate(await ticket(), options.windowId))) {
 			throw new Error('Desktop reconnect was denied by the server.');
 		}
 		const hostContext = await peer.api.postJson<unknown>(
@@ -862,16 +956,157 @@ export async function connectDesktopHostedRemote(
 		});
 	} catch (error) {
 		peer.close();
-		if (error instanceof Error &&
-			/^(?:remote device is revoked|remote device is not registered|the device is not trusted)\.?$/i.test(error.message))
+		if (
+			error instanceof Error &&
+			/^(?:remote device is revoked|remote device is not registered|the device is not trusted)\.?$/i.test(
+				error.message,
+			)
+		)
 			throw new DesktopRemotePairingRequiredError(error.message);
 		throw error;
 	}
 }
 
+/** What a paired Desktop may ask about a server's invites. */
+export type DesktopInviteRequest =
+	| Readonly<{ action: 'start' }>
+	/** `inviteId` names the invite already stored, so it is kept while good. */
+	| Readonly<{ action: 'refresh'; chainId: string; inviteId?: string }>
+	| Readonly<{ action: 'end'; chainId: string }>;
+
+export type DesktopInviteAnswer =
+	/** No invite when the one named is still good. */
+	| Readonly<{ status: 'live'; invite?: ServerInvite }>
+	| Readonly<{ status: 'ended'; deviceRemoved: boolean }>;
+
+/**
+ * Ask a paired server about its invites on a short peer of its own, so no
+ * window's connection is involved and the invite key stays in this process.
+ */
+export async function requestDesktopInvite(
+	options: DesktopPairedPeerOptions &
+		Readonly<{ request: DesktopInviteRequest }>,
+): Promise<
+	Readonly<{
+		answer: DesktopInviteAnswer;
+		serverId: string;
+		hostPublicKey: string;
+	}>
+> {
+	const { peer, ticket } = await openPairedPeer(options);
+	try {
+		const { action, ...body } = options.request;
+		const value = await peer.api.postJson<Record<string, unknown> | null>(
+			`/api/invites/${action}`,
+			{ ...body, ticket: await ticket() },
+		);
+		return Object.freeze({
+			answer: parseInviteAnswer(value),
+			serverId: peer.serverId,
+			hostPublicKey: peer.hostPublicKey.publicKey,
+		});
+	} finally {
+		peer.close();
+	}
+}
+
+function parseInviteAnswer(
+	value: Record<string, unknown> | null,
+): DesktopInviteAnswer {
+	if (value?.status === 'ended')
+		return Object.freeze({
+			status: 'ended',
+			deviceRemoved: value.deviceRemoved === true,
+		});
+	if (value?.status !== 'live')
+		throw new Error('The server sent an answer Desktop cannot use.');
+	return Object.freeze({
+		status: 'live',
+		...(value.invite === undefined
+			? {}
+			: { invite: parseServerInvite(value.invite) }),
+	});
+}
+
+/**
+ * Enrol this Desktop with an invite from a synced server. Nothing about this
+ * device leaves it before the server has proved the host key the invite came
+ * with. Resolves once the new device key is stored.
+ */
+export async function enrolDesktopByInvite(
+	options: Readonly<{
+		origin: string;
+		serverId: string;
+		hostPublicKey: string;
+		invite: ServerInviteSuccessor;
+		deviceName: string;
+		store: DesktopDeviceCredentialStore;
+		webrtcRuntimeRoot: string;
+		hostedEndpoints?: HostedEndpoints;
+		iceServers?: readonly HostedIceServer[];
+		signal?: DesktopHostedSignalOptions;
+		abort?: AbortSignal;
+	}>,
+): Promise<ServerInviteSuccessor> {
+	const origin = normalizeHostedOrigin(options.origin);
+	const pinnedHostKey = Object.freeze({
+		algorithm: 'ed25519' as const,
+		publicKey: options.hostPublicKey,
+	});
+	const peer = await connectDesktopHostedPeer({
+		sessionOrigin: origin,
+		scope: {
+			kind: 'invite',
+			inviteId: options.invite.inviteId,
+			privateKey: options.invite.privateKey,
+			pinnedHostKey,
+			expectedServerId: options.serverId,
+		},
+		webrtcRuntimeRoot: options.webrtcRuntimeRoot,
+		...(options.hostedEndpoints === undefined
+			? {}
+			: { hostedEndpoints: options.hostedEndpoints }),
+		...(options.iceServers === undefined
+			? {}
+			: { iceServers: options.iceServers }),
+		...(options.signal === undefined ? {} : { signal: options.signal }),
+		...(options.abort === undefined ? {} : { abort: options.abort }),
+	});
+	try {
+		const key = options.store.createDeviceKey(origin);
+		const enrolled = parseInvitedEnrolmentResponse(
+			await peer.api.postJson('/api/devices/enroll-invited', {
+				deviceName: options.deviceName,
+				publicKeyPem: key.publicKeyPem,
+				proof: await signWithInvite(
+					options.invite.privateKey,
+					await inviteEnrolmentPayload({
+						inviteId: options.invite.inviteId,
+						clientNonce: peer.clientNonce,
+						serverId: options.serverId,
+						hostPublicKey: options.hostPublicKey,
+						devicePublicKeyPem: key.publicKeyPem,
+					}),
+				),
+			}),
+		);
+		await options.store.saveDeviceIdentity({
+			deviceId: enrolled.deviceId,
+			deviceName: enrolled.deviceName,
+			origin,
+			privateKey: key.keyRef,
+			hostPin: pinnedHostKey,
+		});
+		return enrolled.successor;
+	} finally {
+		peer.close();
+	}
+}
+
 export const DESKTOP_HOSTED_CONNECTION_LOST_MESSAGE =
 	'The connection to the server was lost before it answered.';
-const DESKTOP_HOSTED_CONNECTION_CLOSED_MESSAGE = 'The hosted connection closed.';
+const DESKTOP_HOSTED_CONNECTION_CLOSED_MESSAGE =
+	'The hosted connection closed.';
 
 /**
  * Turn raw ICE states into the transitions a user can act on. The first

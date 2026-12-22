@@ -74,6 +74,14 @@ test('a verified delivery yields the account key', async () => {
 	assert.equal(pending.privateKey.extractable, false);
 });
 
+test('an account name is made safe to show', async () => {
+	const named = async (claims) => (await (await attempt({ claims })).result).displayName;
+	assert.equal(await named({ name: ' Al\u0007ex\n' }), 'Al ex');
+	assert.equal(await named({ name: '\u0000', email: 'a@b.example' }), 'a@b.example');
+	assert.equal(await named({ name: 7 }), 'Signed in');
+	assert.equal((await named({ name: 'x'.repeat(500) })).length, 128);
+});
+
 // @covers account-sync: A delivered account key is verified
 test('a delivery bound to anything else is refused', async () => {
 	const past = Math.floor(Date.now() / 1000) - 5;

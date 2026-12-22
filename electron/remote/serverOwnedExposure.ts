@@ -318,13 +318,11 @@ export class DesktopServerOwnedExposure {
 		return this.getStatus();
 	}
 
-	/** What Desktop needs to sync its own server: an invite, and the identity
-	 * another device checks it against. */
-	createSyncInvite(chainId?: string): Readonly<{
+	/** The identity another device checks this server against. */
+	syncIdentity(): Readonly<{
 		serverId: string;
 		sessionOrigin: string;
 		hostPublicKey: string;
-		invite: ServerInvite;
 	}> {
 		const hostKey = this.requireHostKey();
 		this.hostKey = hostKey;
@@ -332,15 +330,39 @@ export class DesktopServerOwnedExposure {
 			serverId: this.serverId,
 			sessionOrigin: normalizeSessionOrigin(this.resolveSessionOrigin()),
 			hostPublicKey: hostKey.publicKey,
-			invite:
-				chainId === undefined
-					? this.invites.start()
-					: this.invites.refresh(chainId),
 		};
 	}
 
-	endSyncInvites(chainId: string): void {
-		this.invites.end(chainId);
+	/** What Desktop needs to sync its own server: an invite, and the identity
+	 * another device checks it against. No invite when the one it holds is
+	 * still good. */
+	createSyncInvite(
+		chainId?: string,
+		holding?: string,
+	): Readonly<{
+		serverId: string;
+		sessionOrigin: string;
+		hostPublicKey: string;
+		invite?: ServerInvite;
+	}> {
+		return {
+			...this.syncIdentity(),
+			...(chainId !== undefined &&
+			holding !== undefined &&
+			this.invites.holds(chainId, holding)
+				? {}
+				: {
+						invite:
+							chainId === undefined
+								? this.invites.start()
+								: this.invites.refresh(chainId),
+					}),
+		};
+	}
+
+	/** True when the chain was live until now. */
+	endSyncInvites(chainId: string): boolean {
+		return this.invites.end(chainId);
 	}
 
 	get syncEndedByRevocation(): boolean {
