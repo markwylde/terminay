@@ -22,6 +22,7 @@ export function createServerRemoteAccessClients(client: TerminayClient): {
 		revokeDevice: (deviceId: string) => transport.command('remote-access.revoke-device', { deviceId }) as Promise<RemoteAccessStatus>,
 		closeConnection: (connectionId: string) => transport.command('remote-access.close-connection', { connectionId }) as Promise<RemoteAccessStatus>,
 		approveDevice: (approvalId: string) => transport.command('remote-access.approve-device', { approvalId }) as Promise<RemoteAccessStatus>,
+		keepDevice: (deviceId: string) => transport.command('remote-access.keep-device', { deviceId }) as Promise<RemoteAccessStatus>,
 		denyDevice: (approvalId: string) => transport.command('remote-access.deny-device', { approvalId }) as Promise<RemoteAccessStatus>,
 		resetIdentity: () => transport.command('remote-access.reset-identity') as Promise<RemoteAccessStatus>,
 		subscribe(listener: (value: RemoteAccessStatus) => void) {

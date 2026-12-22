@@ -70,8 +70,8 @@ class TestExposure extends DesktopServerOwnedExposure {
 function hostKeyStore() {
 	let generation = 0;
 	return {
-		loadOrCreate: () => ({ generation }),
-		rotate: () => ({ generation: ++generation }),
+		loadOrCreate: () => ({ generation, publicKey: `key-${generation}` }),
+		rotate: () => ({ generation: ++generation, publicKey: `key-${generation}` }),
 	};
 }
 
@@ -79,6 +79,7 @@ const ORIGIN = 'https://server731.terminay.com';
 
 function createDesktop() {
 	const current = { origin: ORIGIN };
+	const joined = [];
 	const persisted = [];
 	const desktop = new TestExposure({
 		serverId: 'server-731',
@@ -88,10 +89,11 @@ function createDesktop() {
 			storedDevice('device-other', 'Tablet'),
 		],
 		persistDevices: (devices) => persisted.push(devices),
+		onDeviceJoined: (device) => joined.push(device.deviceName),
 		resolveSessionOrigin: () => current.origin,
 		webrtcRuntimeRoot: outDir,
 	});
-	return { current, desktop, persisted };
+	return { current, desktop, joined, persisted };
 }
 
 function pair(exposure, deviceId) {
@@ -200,5 +202,45 @@ test('resetting identity before the first exposure revokes the saved devices', a
 	assert.deepEqual(trust(persisted.at(-1) ?? []), revoked, 'saved device list');
 	await desktop.toggle();
 	assert.deepEqual(trust(desktop.exposure.devices.list()), revoked, 'first exposure');
+	await desktop.shutdown();
+});
+
+// @covers account-sync: Invites belong to a chain
+test('an invite chain and an unanswered arrival carry across a replaced exposure', async () => {
+	const { current, desktop, joined: announced } = createDesktop();
+	const synced = desktop.createSyncInvite();
+	assert.deepEqual(
+		{ ...synced, invite: undefined },
+		{ serverId: 'server-731', sessionOrigin: ORIGIN, hostPublicKey: 'key-0', invite: undefined },
+	);
+	await desktop.toggle();
+	const joined = desktop.exposure.enrollInvitedDevice({
+		inviteId: synced.invite.inviteId,
+		deviceName: 'Phone',
+		publicKeyPem: publicKeyPem(),
+		peerId: 'peer-a',
+	});
+	await desktop.rotate();
+	assert.deepEqual(desktop.getStatus().joinedDevices.map((device) => device.name), ['Phone']);
+	assert.equal(desktop.createSyncInvite(synced.invite.chainId).invite.chainId, synced.invite.chainId);
+	await desktop.toggle();
+	current.origin = 'https://server732.terminay.com';
+	await desktop.toggle();
+	assert.throws(() => desktop.keepDevice(joined.deviceId, joined.deviceId), { code: 'forbidden' });
+	assert.deepEqual(desktop.keepDevice(joined.deviceId).joinedDevices, []);
+	await desktop.revokeDevice('device-other');
+	assert.throws(() => desktop.createSyncInvite(synced.invite.chainId), { code: 'chain-ended' });
+	assert.equal(desktop.syncEndedByRevocation, true);
+	assert.deepEqual(announced, ['Phone'], 'the native notification shows once');
+	await desktop.shutdown();
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+test('resetting identity before the first exposure ends every invite', async () => {
+	const { desktop } = createDesktop();
+	const { invite } = desktop.createSyncInvite();
+	await desktop.resetIdentity();
+	assert.throws(() => desktop.createSyncInvite(invite.chainId), { code: 'chain-ended' });
+	assert.equal(desktop.createSyncInvite().hostPublicKey, 'key-1');
 	await desktop.shutdown();
 });

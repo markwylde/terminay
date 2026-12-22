@@ -27,6 +27,12 @@ export type RemoteAccessStatus = {
 		occurredAt: string;
 		reason?: string;
 	}>;
+	/** Devices that joined through sync and nobody has answered for. */
+	joinedDevices: Array<{
+		deviceId: string;
+		joinedAt: string;
+		name: string;
+	}>;
 	connections: Array<{
 		attachedSessionCount: number;
 		connectionId: string;
@@ -71,6 +77,8 @@ export interface RemoteAccessStatusInput {
 	readonly pairingUrl?: string | null;
 	readonly hostedConnections?: readonly RemoteAccessConnection[];
 	readonly errorMessage?: string | null;
+	/** The device reading this. It is never shown its own arrival. */
+	readonly readerDeviceId?: string;
 }
 
 /** One projection of server-owned exposure state for every server host. */
@@ -134,6 +142,13 @@ export function projectRemoteAccessStatus(
 		pendingApprovals,
 		pendingWebRtcConnectionCount: 0,
 		auditEvents: [],
+		joinedDevices: (
+			exposure?.listJoinedDevices(input.readerDeviceId) ?? []
+		).map((notice) => ({
+			deviceId: notice.deviceId,
+			joinedAt: new Date(notice.joinedAt).toISOString(),
+			name: notice.deviceName,
+		})),
 		connections,
 		// Idle (not yet exposed) is not a settings problem. The renderer treats
 		// configurationIssue as "open settings and abort" instead of exposing.

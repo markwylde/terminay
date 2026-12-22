@@ -1,4 +1,4 @@
-import { AUTHENTICATED_WEBRTC_TRANSPORT_VERSION, type ByteTransport, type HostedEndpoints } from '@terminay/protocol';
+import { AUTHENTICATED_WEBRTC_TRANSPORT_VERSION, type ByteTransport, type HostedEndpoints, type ServerInvite } from '@terminay/protocol';
 import type {
 	AuthenticatedClient,
 	ServerConnectionLike,
@@ -15,6 +15,7 @@ import {
 	createServerRemoteExposure,
 	type ServerRemoteExposure,
 } from '../../apps/terminay-server/src/remote/serverExposure';
+import { ServerInviteAuthority } from '@terminay/server-core/remote';
 import { projectRemoteAccessStatus } from '../../apps/terminay-server/src/remote/remoteAccessStatus';
 import type { RemoteAccessStatus } from '../../src/types/terminay';
 import { assertAuthenticatedRemoteAccessContract } from './desktopAuthenticatedWebRtc';
@@ -40,6 +41,10 @@ export interface DesktopServerOwnedExposureOptions {
 	 * starts from the devices of the exposure it replaces. */
 	readonly initialDevices?: RegisteredDevices;
 	readonly persistDevices?: (devices: RegisteredDevices) => void;
+	/** Who this server has invited, shared by every exposure it makes. */
+	readonly invites?: ServerInviteAuthority;
+	/** A device joined by invite, once per device. */
+	readonly onDeviceJoined?: (device: { readonly deviceName: string }) => void;
 	readonly resolveSessionOrigin: () => string;
 	/** The App Server and Session Server in effect (ADR-0136). Production
 	 * when absent. */
@@ -75,6 +80,7 @@ export class DesktopServerOwnedExposure {
 	) => ServerRemoteExposure;
 	/** The devices while there is no exposure to hold them. */
 	private restingDevices: RegisteredDevices;
+	private readonly invites: ServerInviteAuthority;
 	private readonly getUiArchive:
 		| DesktopServerOwnedExposureOptions['getUiArchive']
 		| undefined;
@@ -122,6 +128,17 @@ export class DesktopServerOwnedExposure {
 		this.getUiArchive = options.getUiArchive;
 		this.hostKeyStore = options.hostKeyStore;
 		this.persistDevices = options.persistDevices;
+		this.invites = options.invites ?? new ServerInviteAuthority();
+		let announced = new Set(
+			this.invites.joinedDevices().map((device) => device.deviceId),
+		);
+		this.invites.onChange(() => {
+			const joined = this.invites.joinedDevices();
+			const fresh = joined.filter((device) => !announced.has(device.deviceId));
+			announced = new Set(joined.map((device) => device.deviceId));
+			for (const device of fresh) options.onDeviceJoined?.(device);
+			this.onStatusChanged?.();
+		});
 		this.signal = options.signal;
 		this.resolveHostedEndpoints = options.resolveHostedEndpoints;
 		this.onApprovalRequested = options.onApprovalRequested;
@@ -144,6 +161,7 @@ export class DesktopServerOwnedExposure {
 					pairingUrlFormat: 'hosted-compact',
 					serverId: this.serverId,
 					sessionOrigin,
+					invites: this.invites,
 					...(hostedEndpoints === undefined ? {} : { hostedEndpoints }),
 				});
 				exposure.devices.restore(devices);
@@ -285,10 +303,48 @@ export class DesktopServerOwnedExposure {
 	}
 
 	async revokeDevice(deviceId: string): Promise<RemoteAccessStatus> {
-		await this.requireExposure().revokeDevice(deviceId);
-		this.persistDevices?.(this.requireExposure().devices.list());
-		this.onStatusChanged?.();
+		try {
+			await this.requireExposure().revokeDevice(deviceId);
+		} finally {
+			this.persistDevices?.(this.requireExposure().devices.list());
+			this.onStatusChanged?.();
+		}
 		return this.getStatus();
+	}
+
+	/** Someone other than the device itself chose to keep it. */
+	keepDevice(deviceId: string, readerDeviceId?: string): RemoteAccessStatus {
+		this.invites.keep(deviceId, readerDeviceId);
+		return this.getStatus();
+	}
+
+	/** What Desktop needs to sync its own server: an invite, and the identity
+	 * another device checks it against. */
+	createSyncInvite(chainId?: string): Readonly<{
+		serverId: string;
+		sessionOrigin: string;
+		hostPublicKey: string;
+		invite: ServerInvite;
+	}> {
+		const hostKey = this.requireHostKey();
+		this.hostKey = hostKey;
+		return {
+			serverId: this.serverId,
+			sessionOrigin: normalizeSessionOrigin(this.resolveSessionOrigin()),
+			hostPublicKey: hostKey.publicKey,
+			invite:
+				chainId === undefined
+					? this.invites.start()
+					: this.invites.refresh(chainId),
+		};
+	}
+
+	endSyncInvites(chainId: string): void {
+		this.invites.end(chainId);
+	}
+
+	get syncEndedByRevocation(): boolean {
+		return this.invites.endedByRevocation;
 	}
 
 	/** The administrator compared the match code and confirmed the device. */
@@ -313,8 +369,18 @@ export class DesktopServerOwnedExposure {
 		if (store === undefined)
 			throw new Error('Desktop hosted signaling host is not configured.');
 		const exposure = this.exposure;
+		// Trust is withdrawn even when ending the invites cannot be saved; the
+		// reset then fails at the end rather than being reported as done.
+		let unsaved: { readonly error: unknown } | undefined;
+		try {
+			this.invites.endAll();
+		} catch (error) {
+			unsaved = { error };
+		}
 		if (exposure !== undefined) {
-			await exposure.revokeAllDevices();
+			await exposure.revokeAllDevices().catch((error: unknown) => {
+				unsaved ??= { error };
+			});
 			this.persistDevices?.(exposure.devices.list());
 		} else {
 			// Not exposed since startup: the saved devices lose trust all the same.
@@ -330,6 +396,7 @@ export class DesktopServerOwnedExposure {
 			this.persistDevices?.(this.requireExposure().devices.list());
 		}
 		this.onStatusChanged?.();
+		if (unsaved !== undefined) throw unsaved.error;
 		return this.getStatus();
 	}
 

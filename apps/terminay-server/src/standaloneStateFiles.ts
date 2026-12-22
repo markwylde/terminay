@@ -12,7 +12,12 @@ import {
 	writeFileDurablySync,
 	writeSettingsMigrationBackup,
 } from '@terminay/server-core';
-import { RemoteDeviceAuthentication } from '@terminay/server-core/remote';
+import {
+	EMPTY_SERVER_INVITE_STATE,
+	parseServerInviteState,
+	RemoteDeviceAuthentication,
+	type ServerInviteState,
+} from '@terminay/server-core/remote';
 
 /**
  * The standalone server's own settings, macro and paired-device files in its
@@ -78,6 +83,26 @@ export function createStandaloneMacroRepository(
 export interface RemoteDevicePersistence {
 	readonly load: () => readonly RemoteRegisteredDevice[];
 	readonly save: (records: readonly RemoteRegisteredDevice[]) => void;
+}
+
+/** Who the server has invited, and which arrivals nobody has answered for. A
+ * corrupt file invites nobody: it is set aside and syncing is off until a
+ * user turns it on again. */
+export function createServerInvitePersistence(dataRoot: string): {
+	readonly load: () => ServerInviteState;
+	readonly save: (state: ServerInviteState) => void;
+} {
+	const file = join(dataRoot, 'remote-invites.v1.json');
+	return {
+		load: () =>
+			loadSecretStateSync<ServerInviteState>(file, 'remote-invites', {
+				validate: parseServerInviteState,
+			}) ?? EMPTY_SERVER_INVITE_STATE,
+		save: (state) => {
+			mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+			writeFileDurablySync(file, JSON.stringify(state), { mode: 0o600 });
+		},
+	};
 }
 
 /** The registry a list is checked against; it never admits anyone. */

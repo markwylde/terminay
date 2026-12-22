@@ -7,6 +7,7 @@ import {
 	matchHostedSessionOrigin,
 	PENDING_APPROVAL_LIFETIME_MS,
 	PRODUCTION_HOSTED_ENDPOINTS,
+	type ServerInvite,
 } from '@terminay/protocol';
 import type {
 	RemoteAuditLog,
@@ -26,6 +27,7 @@ import {
 	RemoteDeviceAuthentication,
 	RemotePairingStore,
 	RemoteRateLimiter,
+	ServerInviteAuthority,
 } from '@terminay/server-core/remote';
 import {
 	deriveHostedPairingSecrets,
@@ -67,6 +69,9 @@ export interface ServerRemoteExposureOptions {
 	/** App Server and Session Server hosted pairing links are built from
 	 * (ADR-0136). Production when absent. */
 	readonly hostedEndpoints?: HostedEndpoints;
+	/** Who this server has invited (ADR-0230). It outlives any one exposure,
+	 * so the host owns it; an exposure given none keeps its own in memory. */
+	readonly invites?: ServerInviteAuthority;
 }
 
 export interface ServerRemoteCleanupReport extends RemoteCleanupReport {
@@ -144,6 +149,7 @@ export class ServerRemoteExposure {
 	readonly pairing: RemotePairingStore;
 	readonly devices: RemoteDeviceAuthentication;
 	readonly audit: RemoteAuditLog;
+	readonly invites: ServerInviteAuthority;
 	readonly controller: RemoteExposureController;
 	private readonly deviceAuthenticationRateLimiter: RemoteRateLimiter;
 	private readonly cleanupTimer: ReturnType<typeof setInterval> | undefined;
@@ -176,6 +182,7 @@ export class ServerRemoteExposure {
 		this.pairingUrlFormat = options.pairingUrlFormat ?? 'standalone';
 		this.hostName = sanitizePairingHostName(options.hostName ?? osHostname());
 		this.hostedEndpoints = options.hostedEndpoints;
+		this.invites = options.invites ?? new ServerInviteAuthority({ now });
 		this.manager = new RemoteConnectionManager({
 			...options.manager,
 			serverId: options.serverId,
@@ -510,16 +517,109 @@ export class ServerRemoteExposure {
 		return () => this.pendingListeners.delete(listener);
 	}
 
+	/**
+	 * Admit one device with an invite whose proofs the pairing host has already
+	 * verified. The invite is spent and saved before the device is registered,
+	 * so a crash in between costs an invite rather than leaving one usable.
+	 */
+	enrollInvitedDevice(input: {
+		readonly inviteId: string;
+		readonly deviceName: string;
+		readonly publicKeyPem: string;
+		readonly peerId: string;
+	}): Readonly<{
+		deviceId: string;
+		deviceName: string;
+		ticket: string;
+		successor: ServerInvite;
+	}> {
+		const deviceName = normalizeDeviceName(input.deviceName);
+		assertEnrollablePublicKey(this.devices, input.publicKeyPem);
+		this.devices.assertEnrollable({
+			deviceName,
+			publicKeyPem: input.publicKeyPem,
+		});
+		const deviceId = `device-${randomBytes(15).toString('base64url')}`;
+		const successor = this.invites.redeem(input.inviteId, {
+			deviceId,
+			deviceName,
+		});
+		this.devices.enroll({
+			deviceId,
+			deviceName,
+			publicKeyPem: input.publicKeyPem,
+		});
+		this.audit.record({
+			action: 'device-invited',
+			deviceId,
+			peerId: input.peerId,
+		});
+		return Object.freeze({
+			deviceId,
+			deviceName,
+			ticket: this.devices.issueConnectionTicket(deviceId, input.peerId).ticket,
+			successor,
+		});
+	}
+
+	startInviteChain(): ServerInvite {
+		const invite = this.invites.start();
+		this.audit.record({ action: 'invite-chain-started' });
+		return invite;
+	}
+
+	endInviteChain(chainId: string): void {
+		if (this.invites.end(chainId))
+			this.audit.record({ action: 'invite-chain-ended' });
+	}
+
+	/** Devices that joined by invite and are waiting for someone to answer,
+	 * as one reader may see them. */
+	listJoinedDevices(readerDeviceId?: string) {
+		return this.invites
+			.joinedDevices(readerDeviceId)
+			.filter(
+				(notice) => this.devices.get(notice.deviceId)?.revokedAt === null,
+			);
+	}
+
+	/**
+	 * Withdraw every device's trust at once, without waiting for connections to
+	 * close. Throws when ended invites could not be saved, after trust has been
+	 * withdrawn here.
+	 */
+	distrustAllDevices(): void {
+		try {
+			this.invites.endAll();
+		} finally {
+			this.resolvePendingApprovals(() => true, 'closed');
+			for (const device of this.devices.list())
+				this.devices.revokeDevice(device.deviceId);
+		}
+	}
+
 	/** Revoke every registered device. Used by an explicit server identity reset. */
 	async revokeAllDevices(): Promise<number> {
 		this.resolvePendingApprovals(() => true, 'closed');
 		let revoked = 0;
+		let unsaved: { readonly error: unknown } | undefined;
+		try {
+			this.invites.endAll();
+		} catch (error) {
+			unsaved = { error };
+		}
 		for (const device of this.devices.list()) {
 			if (device.revokedAt !== null) continue;
-			await this.revokeDevice(device.deviceId);
+			try {
+				await this.revokeDevice(device.deviceId);
+			} catch (error) {
+				// Every device loses trust before a failure to save is reported.
+				unsaved ??= { error };
+			}
 			revoked += 1;
 		}
 		this.audit.record({ action: 'identity-reset' });
+		if (unsaved !== undefined) throw unsaved.error;
 		return revoked;
 	}
 
@@ -574,9 +674,27 @@ export class ServerRemoteExposure {
 		return this.devices.consumeTicket(token, peerId);
 	}
 
+	/**
+	 * Every invite ends first: a removed device that is still signed in to the
+	 * account could otherwise use one to come back. When that cannot be saved
+	 * the revocation still happens, and then fails so nobody reports it done.
+	 */
 	async revokeDevice(deviceId: string): Promise<number> {
-		const count = await this.controller.revokeDevice(deviceId);
+		let unsaved: { readonly error: unknown } | undefined;
+		try {
+			this.invites.endAll();
+			this.invites.forgetJoined(deviceId);
+		} catch (error) {
+			unsaved = { error };
+		}
+		const count = await this.withdrawDevice(deviceId);
+		if (unsaved !== undefined) throw unsaved.error;
+		return count;
+	}
+
+	private async withdrawDevice(deviceId: string): Promise<number> {
 		this.devices.revokeDevice(deviceId);
+		const count = await this.controller.revokeDevice(deviceId);
 		this.audit.record({ action: 'device-revoked', deviceId });
 		for (const listener of [...this.revocationListeners]) {
 			try {

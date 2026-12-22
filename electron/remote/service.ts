@@ -374,6 +374,7 @@ export class RemoteAccessService {
 		return {
 			activeConnectionCount: this.connectionStore.count(),
 			pendingApprovals: [],
+			joinedDevices: [],
 			pendingWebRtcConnectionCount: this.getPendingWebRtcConnectionCount(),
 			auditEvents: this.auditStore.listRecent(),
 			connections: this.connectionStore.list().map((connection) => {

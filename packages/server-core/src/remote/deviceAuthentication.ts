@@ -146,6 +146,16 @@ export class RemoteDeviceAuthentication {
 		return snapshotDevice(device);
 	}
 
+	/** Throws exactly when `enroll` would refuse this as a new device. */
+	assertEnrollable(input: {
+		readonly deviceName: string;
+		readonly publicKeyPem: string;
+	}): void {
+		if (!validDeviceName(input.deviceName))
+			throw new TypeError('remote device name is invalid');
+		assertRsaPssPublicKey(input.publicKeyPem);
+	}
+
 	restore(devices: readonly RemoteRegisteredDevice[]): void {
 		for (const device of devices) {
 			if (!isStoredDevice(device))

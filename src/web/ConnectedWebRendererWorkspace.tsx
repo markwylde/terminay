@@ -1363,6 +1363,7 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 	const status: RemoteAccessStatus = {
 		activeConnectionCount: 0,
 		pendingApprovals: [],
+		joinedDevices: [],
 		pendingWebRtcConnectionCount: 0,
 		auditEvents: [],
 		connections: [],
@@ -1385,6 +1386,7 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 		closeConnection: getStatus,
 		createPairingLink: getStatus,
 		denyDevice: getStatus,
+		keepDevice: getStatus,
 		getStatus,
 		resetIdentity: getStatus,
 		revokeDevice: getStatus,

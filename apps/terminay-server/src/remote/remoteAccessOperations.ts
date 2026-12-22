@@ -46,18 +46,26 @@ export function createRemoteAccessOperations(
 		async (request: CommandRequest): Promise<JsonValue> => {
 			const remote = authorized(request);
 			await run(remote, request);
-			return remote.status() as unknown as JsonValue;
+			return remote.status(request.context.deviceId) as unknown as JsonValue;
 		};
 	return Object.freeze({
 		queries: Object.freeze({
 			'remote-access.status': async (request: QueryRequest) =>
-				authorized(request).status() as unknown as JsonValue,
+				authorized(request).status(
+					request.context.deviceId,
+				) as unknown as JsonValue,
 		}),
 		commands: Object.freeze({
-			'remote-access.toggle-server': async (request: CommandRequest) =>
-				(await authorized(request).toggle()) as unknown as JsonValue,
-			'remote-access.create-pairing-link': async (request: CommandRequest) =>
-				(await authorized(request).createPairingLink()) as unknown as JsonValue,
+			'remote-access.toggle-server': command((remote) => remote.toggle()),
+			'remote-access.create-pairing-link': command((remote) =>
+				remote.createPairingLink(),
+			),
+			'remote-access.keep-device': command((remote, request) =>
+				remote.keepDevice(
+					payloadText(request, 'deviceId'),
+					request.context.deviceId,
+				),
+			),
 			'remote-access.revoke-device': command((remote, request) =>
 				remote.revokeDevice(payloadText(request, 'deviceId')),
 			),

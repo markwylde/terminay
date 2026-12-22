@@ -116,6 +116,7 @@ import {
 	withdrawnAgentExtensionSwitches,
 	writeFileAtomically,
 } from '@terminay/server-core';
+import { ServerInviteAuthority } from '@terminay/server-core/remote';
 import * as nodePty from 'node-pty';
 import {
 	allowedWebOrigins,
@@ -208,6 +209,7 @@ import {
 import { stableInstallPath } from './stableInstallPath.js';
 import {
 	createRemoteDevicePersistence,
+	createServerInvitePersistence,
 	createStandaloneMacroRepository,
 	createStandaloneSettingsRepository,
 	type RemoteDevicePersistence,
@@ -303,6 +305,7 @@ else if (options.command === 'mcp') {
 			join(options.dataRoot, 'push-enrolments.v1.json'),
 		),
 	);
+	const storedInvites = createServerInvitePersistence(options.dataRoot);
 	const storedDevices = createRemoteDevicePersistence(options.dataRoot);
 	const devicePersistence: RemoteDevicePersistence = {
 		load: storedDevices.load,
@@ -383,6 +386,10 @@ else if (options.command === 'mcp') {
 		storedDeviceList,
 		pairingUrlFormat,
 		options.hostedEndpoints,
+		new ServerInviteAuthority({
+			initial: storedInvites.load(),
+			persist: storedInvites.save,
+		}),
 	);
 	let protocolReady = false;
 	if (
@@ -869,12 +876,14 @@ function createRemoteExposure(
 	initialDevices: readonly RemoteRegisteredDevice[],
 	pairingUrlFormat: 'standalone' | 'hosted-compact',
 	hostedEndpoints: HostedEndpoints,
+	invites: ServerInviteAuthority,
 ): ServerRemoteExposure {
 	const exposure = createServerRemoteExposure({
 		serverId,
 		sessionOrigin,
 		pairingUrlFormat,
 		hostedEndpoints,
+		invites,
 	});
 	exposure.devices.restore(initialDevices);
 	return exposure;
@@ -2349,8 +2358,9 @@ async function runResetIdentityCommand(
 	remote: ServerRemoteExposure,
 	devicePersistence: RemoteDevicePersistence,
 ): Promise<void> {
-	const revoked = await remote.revokeAllDevices();
-	devicePersistence.save(remote.devices.list());
+	const revoked = await remote
+		.revokeAllDevices()
+		.finally(() => devicePersistence.save(remote.devices.list()));
 	const key = rotateHostedHostKey(
 		join(options.dataRoot, 'remote-host-key.v1.json'),
 	);

@@ -146,6 +146,10 @@ import {
 	takeStateRecoveryNotices,
 } from '../packages/server-core/src/durableFile.ts';
 import { RemoteDeviceAuthentication } from '../packages/server-core/src/remote/deviceAuthentication';
+import {
+	parseServerInviteState,
+	ServerInviteAuthority,
+} from '@terminay/server-core/remote';
 import { createServerVaultComposition } from '../packages/server-core/src/settings/vaultComposition';
 import {
 	createNodeShellDiscoveryHost,
@@ -219,6 +223,8 @@ import {
 	readWindowServerMemory,
 	saveMcpCapabilityDigests,
 	saveRemoteDeviceList,
+	loadServerInvites,
+	saveServerInvites,
 	writeConnectionProfilesFile,
 	writeDeviceSettingsFile,
 	writeRemoteAccessSettingsFile,
@@ -2333,7 +2339,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			mcpInstall: { serverCommand: getMcpServerCommand },
 			remoteAccess: {
 				getStatus: () => currentRemoteAccessStatus(),
-				command: async (operation, value) => {
+				command: async (operation, value, readerDeviceId) => {
 					switch (operation) {
 						case 'toggle-server':
 							return toggleRemoteServer();
@@ -2347,6 +2353,11 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 							return desktopRemoteExposure.approveDevice(value ?? '');
 						case 'deny-device':
 							return desktopRemoteExposure.denyDevice(value ?? '');
+						case 'keep-device':
+							return desktopRemoteExposure.keepDevice(
+								value ?? '',
+								readerDeviceId,
+							);
 						case 'reset-identity':
 							return desktopRemoteExposure.resetIdentity();
 						default:
@@ -2664,6 +2675,14 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			dataRoot,
 			authority.service.serverId,
 		),
+		invites: new ServerInviteAuthority({
+			initial: loadServerInvites(
+				path.join(dataRoot, 'remote-invites.v1.json'),
+				parseServerInviteState,
+			),
+			persist: (state) =>
+				saveServerInvites(path.join(dataRoot, 'remote-invites.v1.json'), state),
+		}),
 		persistDevices: (devices) => {
 			saveEmbeddedRemoteDevices(dataRoot, devices);
 			// A device that is no longer trusted is sent no further push.
@@ -2677,6 +2696,16 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			const notification = new Notification({
 				title: `${approval.deviceName} wants to pair`,
 				body: `Match code ${approval.matchCode}. Open Settings › Remote access to approve or deny.`,
+			});
+			notification.on('click', () => {
+				sendCommandToFocusedWindow('open-remote-control');
+			});
+			notification.show();
+		},
+		onDeviceJoined: (device) => {
+			const notification = new Notification({
+				title: `${device.deviceName} joined through sync`,
+				body: 'If this was not you, open Settings › Remote access and revoke it.',
 			});
 			notification.on('click', () => {
 				sendCommandToFocusedWindow('open-remote-control');

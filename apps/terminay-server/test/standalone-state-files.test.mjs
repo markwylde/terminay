@@ -4,11 +4,13 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ServerInviteAuthority } from "@terminay/server-core/remote";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { isStateReadError, isStateUnreadableError } from "@terminay/server-core";
 import {
   createRemoteDevicePersistence,
+  createServerInvitePersistence,
   createStandaloneMacroRepository,
   createStandaloneSettingsRepository,
 } from "../dist/index.js";
@@ -99,6 +101,23 @@ test("a zero-filled settings file with no good copy is unreadable server-setting
   await writeFile(join(root, "settings.v1.json"), ZEROS);
   await assert.rejects(createStandaloneSettingsRepository(root).load(), unreadable("server-settings"));
   assert.deepEqual(await readFile(join(root, "settings.v1.json")), ZEROS);
+});
+
+// @covers account-sync: Invites belong to a chain
+test("saved invites survive a restart, and a corrupt file invites nobody", async (t) => {
+  const root = await dataRoot(t);
+  const files = createServerInvitePersistence(root);
+  const authority = new ServerInviteAuthority({ initial: files.load(), persist: files.save });
+  const invite = authority.start();
+  const restarted = new ServerInviteAuthority({ initial: createServerInvitePersistence(root).load() });
+  assert.equal(restarted.lookup(invite.inviteId).state, "live");
+  assert.equal((await readFile(join(root, "remote-invites.v1.json"), "utf8")).includes(invite.privateKey), false);
+  authority.endAll();
+  assert.equal(new ServerInviteAuthority({ initial: files.load() }).hasLiveChain, false);
+  for (const content of [ZEROS, "{}", "[]"]) {
+    await writeFile(join(root, "remote-invites.v1.json"), content);
+    assert.equal(new ServerInviteAuthority({ initial: files.load() }).lookup(invite.inviteId), undefined);
+  }
 });
 
 // @covers server-runtime-and-protocol: Standalone settings, macros and paired devices survive power loss
@@ -301,4 +320,16 @@ test("a server whose settings, macros and paired-devices files came back empty s
   assert.match(stderr, /saved remote-devices state was unreadable and was reset.*Every device must pair again/);
   assert.equal(stderr.includes(root), false);
   assert.doesNotMatch(stderr, /\n {4}at /);
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+test("resetting identity from the command line ends sync even when no device is paired", async (t) => {
+  const root = await dataRoot(t);
+  const files = createServerInvitePersistence(root);
+  new ServerInviteAuthority({ initial: files.load(), persist: files.save }).start();
+  const reset = runServer(root, ["reset-identity"]);
+  assert.equal(reset.status, 0, reset.stderr);
+  const after = new ServerInviteAuthority({ initial: createServerInvitePersistence(root).load() });
+  assert.equal(after.hasLiveChain, false);
+  assert.equal(after.endedByRevocation, true);
 });
