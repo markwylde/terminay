@@ -129,6 +129,7 @@ export const DESKTOP_STATE_FILES: readonly DesktopStateFile[] = Object.freeze([
 	},
 	{ file: 'remote-devices.v1.json', kind: 'secret', label: 'remote-devices' },
 	{ file: 'remote-invites.v1.json', kind: 'secret', label: 'remote-invites' },
+	{ file: 'account-sync.v1.json', kind: 'secret', label: 'account-sync' },
 	{
 		file: 'remote-host-key.v2.protected.json',
 		kind: 'secret',
