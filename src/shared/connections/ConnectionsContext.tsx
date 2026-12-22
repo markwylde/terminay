@@ -31,6 +31,7 @@ import {
 	createCompositionSession,
 	NO_COMPOSITION_PERSISTENCE,
 } from './composition';
+import type { AccountHost } from './hostAccount';
 import type {
 	ConnectionProfileSummary,
 	WorkspaceConnectionHost,
@@ -62,6 +63,8 @@ export type ConnectionsContextValue = Readonly<{
 	selectServer?: (profileId: string) => Promise<void>;
 	/** Open a remembered server in a window of its own. */
 	openServerWindow?: (profileId: string) => Promise<void>;
+	/** Optional sign-in and sync, where the host offers it. */
+	account?: AccountHost;
 	/** The window's remembered tab order across every attached server. A hint
 	 * validated against what exists, never an instruction. */
 	tabOrder: readonly CompositionTabHandle[];
@@ -244,6 +247,7 @@ export function ConnectionsProvider({
 				...(host?.openProfileWindow === undefined
 					? {}
 					: { openServerWindow: host.openProfileWindow }),
+				...(host?.account === undefined ? {} : { account: host.account }),
 				...(renameProfile === undefined ? {} : { renameProfile }),
 				...(forgetProfile === undefined ? {} : { forgetProfile }),
 				tabOrder,

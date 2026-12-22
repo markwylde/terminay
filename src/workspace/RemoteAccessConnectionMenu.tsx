@@ -4,6 +4,10 @@ import {
 	liveWindowsLabel,
 } from '../shared/liveConnectionsByDevice';
 import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import {
+	JoinedDevicesMenuSection,
+	type JoinedDevicesProps,
+} from '../shared/JoinedDevices';
 import { friendlyPairingActionError } from '../shared/pairingActionError';
 import { useConnections } from '../shared/connections/ConnectionsContext';
 import type { RemoteAccessStatus } from '../types/terminay';
@@ -34,6 +38,9 @@ export function RemoteAccessConnectionMenu(props: {
 	isOpen: boolean;
 	isToggling: boolean;
 	menuRef: RefObject<HTMLDivElement | null>;
+	/** Answer for a device that joined through sync. */
+	onKeepDevice?: JoinedDevicesProps['onKeep'];
+	onRevokeDevice?: JoinedDevicesProps['onRevoke'];
 	onOpenConnection: () => void;
 	onOpenPairingQr: () => void;
 	onSelectConnection?: (profileId: string) => void;
@@ -114,6 +121,7 @@ export function RemoteAccessConnectionMenu(props: {
 				: props.isDesktopLocal === false
 					? null
 					: 'not exposed';
+	const joinedDevices = status?.joinedDevices ?? [];
 	const nameParts = [
 		'Open connection menu',
 		props.currentServerLabel,
@@ -124,6 +132,11 @@ export function RemoteAccessConnectionMenu(props: {
 				]
 			: []),
 		...(warningReason === null ? [] : [REMOTE_ACCESS_WARNING_TITLE]),
+		...(joinedDevices.length === 0
+			? []
+			: [
+					`${joinedDevices.length} ${joinedDevices.length === 1 ? 'device' : 'devices'} joined through sync`,
+				]),
 	];
 	const buttonState = `${nameParts.join(', ')}${upgradeAvailableSuffix(props.serverUpgradeVersion)}`;
 	// The untitled diagnostics say only what the warning does not already say,
@@ -168,7 +181,7 @@ export function RemoteAccessConnectionMenu(props: {
 						data-server-upgrade-indicator={props.serverUpgradeVersion}
 					/>
 				)}
-				{warningReason !== null ? (
+				{warningReason !== null || joinedDevices.length > 0 ? (
 					<span
 						className="remote-access-button__badge remote-access-button__badge--warning"
 						aria-hidden="true"
@@ -194,6 +207,14 @@ export function RemoteAccessConnectionMenu(props: {
 					role="menu"
 					aria-label="Connection menu"
 				>
+					{props.onKeepDevice === undefined ||
+					props.onRevokeDevice === undefined ? null : (
+						<JoinedDevicesMenuSection
+							devices={joinedDevices}
+							onKeep={props.onKeepDevice}
+							onRevoke={props.onRevokeDevice}
+						/>
+					)}
 					<div className="remote-access-menu__section">
 						<div className="remote-access-menu__section-header">
 							<div className="remote-access-menu__section-label">

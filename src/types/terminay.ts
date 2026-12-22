@@ -207,6 +207,12 @@ export type RemoteAccessStatus = {
 		matchCode: string;
 		expiresAt: string;
 	}>;
+	/** Devices that joined through sync and nobody has answered for. */
+	joinedDevices: Array<{
+		deviceId: string;
+		joinedAt: string;
+		name: string;
+	}>;
 	pendingWebRtcConnectionCount: number;
 	auditEvents: Array<{
 		action:

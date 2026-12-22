@@ -543,6 +543,13 @@
   line-height: 1.4;
 }
 
+.remote-access-menu__warning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 .remote-access-menu__section--error {
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--tds-failed) 35%, transparent);

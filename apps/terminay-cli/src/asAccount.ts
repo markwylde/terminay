@@ -103,10 +103,12 @@ export async function accountIdentity(name: string): Promise<AccountIdentity> {
  */
 export const SERVER_STATE_FILES = Object.freeze([
 	'remote-devices.v1.json',
+	'remote-invites.v1.json',
 	'remote-host-key.v1.json',
 	'push-enrolments.v1.json',
 	// The device record's fixed temporary name, left by a crash mid-write.
 	'remote-devices.v1.json.tmp',
+	'remote-invites.v1.json.tmp',
 ]);
 
 export class StateOwnershipError extends Error {}

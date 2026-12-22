@@ -17,12 +17,17 @@ import {
 	deviceJoinProofPayload,
 	type EnrollmentPushMessage,
 	extractAuthenticatedWebRtcFingerprints,
+	inviteEnrolmentPayload,
+	inviteJoinPayload,
+	inviteRefusalPayload,
+	isServerInviteId,
 	type HostedEndpoints,
 	isDeviceJoinProof,
 	matchHostedSessionOrigin,
 	revokedDeviceRefusalPayload,
 	serializeAuthenticatedWebRtcTransportTranscript,
 	sha256Base64Url,
+	verifyInviteSignature,
 } from '@terminay/protocol';
 import type {
 	AuthenticatedClient,
@@ -31,6 +36,7 @@ import type {
 import {
 	HeadlessChannelTransport,
 	type HeadlessDataChannel,
+	ServerInviteError,
 } from '@terminay/server-core/remote';
 import { WebSocket } from 'ws';
 import {
@@ -237,6 +243,8 @@ export interface HostedPairingHostOptions {
 	 * without an advertised address. */
 	readonly icePortRange?: PinnedIcePortRange;
 	readonly iceRecoveryGraceMs?: number;
+	/** How long an invited peer has to open its channels. */
+	readonly invitedOpenTimeoutMs?: number;
 	readonly rotateHandoff?: () =>
 		| ServerPairingHandoff
 		| Promise<ServerPairingHandoff>;
@@ -342,12 +350,17 @@ const INITIAL_REGISTER_TIMEOUT_MS = 10_000;
 export const MAX_CONCURRENT_HANDSHAKES = 4;
 /** A handshake that has not consumed a ticket by then is closed. */
 export const HANDSHAKE_TIMEOUT_MS = 60_000;
+/** An invite admits one holder at a time, so one that never opens a channel may
+ * not keep the next one out for the whole of that. */
+export const INVITED_OPEN_TIMEOUT_MS = 20_000;
 const DEVICE_JOIN_NONCE_LIFETIME_MS = 2 * 60_000;
 
 type HandshakeEntry = {
 	readonly key: string;
 	readonly generation: number;
 	readonly peerId: string;
+	/** Joined with a server invite rather than a registered device key. */
+	readonly invited: boolean;
 	peer: WeriftPeer | undefined;
 	timer: ReturnType<typeof setTimeout> | undefined;
 	retired: boolean;
@@ -462,6 +475,12 @@ export async function startHostedPairingHost(
 		}
 	});
 
+	// An ended chain admits nobody, including a peer already part-way in.
+	const stopInviteWatch = options.remote.invites.onEnded(() => {
+		for (const entry of [...handshakes.values()])
+			if (entry.invited) retireHandshake(entry, 'invite-ended');
+	});
+
 	const retireHandshake = (entry: HandshakeEntry, reasonClass: string) => {
 		if (entry.retired) return;
 		entry.retired = true;
@@ -482,6 +501,7 @@ export async function startHostedPairingHost(
 		closed = true;
 		stopApprovalPush();
 		stopRevocationWatch();
+		stopInviteWatch();
 		clearTimeout(pairingRefreshTimer);
 		clearTimeout(deviceRefreshTimer);
 		for (const entry of [...handshakes.values()])
@@ -503,9 +523,19 @@ export async function startHostedPairingHost(
 		// be able to disconnect a paired device.
 		const key = handshakeKey(scope);
 		const previous = handshakes.get(key);
+		// One invite admits one device, so a second holder waits its turn
+		// instead of ending the first one's handshake.
+		if (previous !== undefined && scope.kind === 'invite') {
+			refuseInvite(socket, scope);
+			return;
+		}
 		if (previous !== undefined) retireHandshake(previous, 'replaced-by-rejoin');
 		if (handshakes.size >= MAX_CONCURRENT_HANDSHAKES) {
-			diagnose({ type: 'failed', scope: scope.kind, cause: 'handshake-limit' });
+			diagnose({
+				type: 'failed',
+				scope: diagnosticScope(scope),
+				cause: 'handshake-limit',
+			});
 			return;
 		}
 		const generation = ++handshakeGeneration;
@@ -513,16 +543,25 @@ export async function startHostedPairingHost(
 			key,
 			generation,
 			peerId: `peer-${randomBytes(12).toString('base64url')}`,
+			invited: scope.kind === 'invite',
 			peer: undefined,
 			timer: undefined,
 			retired: false,
 		};
 		handshakes.set(key, entry);
-		entry.timer = setTimeout(
-			() => retireHandshake(entry, 'handshake-timeout'),
-			HANDSHAKE_TIMEOUT_MS,
+		const allow = (ms: number) => {
+			clearTimeout(entry.timer);
+			entry.timer = setTimeout(
+				() => retireHandshake(entry, 'handshake-timeout'),
+				ms,
+			);
+			entry.timer.unref?.();
+		};
+		allow(
+			entry.invited
+				? (options.invitedOpenTimeoutMs ?? INVITED_OPEN_TIMEOUT_MS)
+				: HANDSHAKE_TIMEOUT_MS,
 		);
-		entry.timer.unref?.();
 		let next: WeriftPeer;
 		try {
 			next = await startPeer(
@@ -581,6 +620,10 @@ export async function startHostedPairingHost(
 					apiChannelsByPeer.delete(entry.peerId);
 					options.remote.cancelPendingApprovalsForPeer(entry.peerId);
 				},
+				() => {
+					if (entry.invited && !entry.retired && handshakes.get(key) === entry)
+						allow(HANDSHAKE_TIMEOUT_MS);
+				},
 			);
 		} catch (error) {
 			retireHandshake(entry, 'offer-failed');
@@ -591,6 +634,80 @@ export async function startHostedPairingHost(
 			retireHandshake(entry, 'replaced-by-rejoin');
 			next.close();
 		}
+	}
+
+	function assertFreshJoinNonce(clientNonce: string): void {
+		const now = Date.now();
+		for (const [nonce, expiresAt] of seenDeviceJoinNonces) {
+			if (expiresAt <= now) seenDeviceJoinNonces.delete(nonce);
+		}
+		if (seenDeviceJoinNonces.has(clientNonce))
+			throw new Error('Hosted signaling device join was replayed.');
+	}
+
+	/** Called only once a proof over the nonce has verified. */
+	function rememberJoinNonce(clientNonce: string): void {
+		if (seenDeviceJoinNonces.size >= 1_024) seenDeviceJoinNonces.clear();
+		seenDeviceJoinNonces.set(
+			clientNonce,
+			Date.now() + DEVICE_JOIN_NONCE_LIFETIME_MS,
+		);
+	}
+
+	/** Tell a proven holder that its invite will not be accepted, so it can
+	 * tell that apart from a server that is not there. */
+	function refuseInvite(
+		socket: WebSocket,
+		scope: Extract<SignalScope, { kind: 'invite' }>,
+	): void {
+		const inviteRefusal = sign(
+			null,
+			inviteRefusalPayload({
+				sessionId: scope.sessionId,
+				inviteId: scope.deviceId,
+				clientNonce: scope.clientNonce,
+			}),
+			createPrivateKey(options.hostKey.privateKeyPem),
+		).toString('base64url');
+		socket.send(
+			JSON.stringify(signalMessage(scope, 'offer', { inviteRefusal })),
+		);
+	}
+
+	async function handleInviteJoin(
+		inviteId: string,
+		clientNonce: string,
+		proof: unknown,
+		socket: WebSocket,
+	): Promise<void> {
+		const invite = options.remote.invites.lookup(inviteId);
+		if (invite === undefined)
+			throw new Error('Hosted signaling device join names an unknown invite.');
+		assertFreshJoinNonce(clientNonce);
+		if (
+			!(await verifyInviteSignature(
+				invite.publicKey,
+				inviteJoinPayload({ sessionId, inviteId, clientNonce }),
+				proof,
+			))
+		)
+			throw new Error('Hosted signaling invite proof does not verify.');
+		assertFreshJoinNonce(clientNonce);
+		rememberJoinNonce(clientNonce);
+		const scope = {
+			kind: 'invite',
+			sessionId,
+			deviceId: inviteId,
+			clientNonce,
+		} as const;
+		await joinQueue.enqueue(async () => {
+			// Read again: it may have been spent or ended while this waited.
+			if (options.remote.invites.lookup(inviteId)?.state !== 'live') {
+				refuseInvite(socket, scope);
+				return;
+			}
+			await addHandshakePeer(socket, scope);
+		});
 	}
 
 	function verifyDeviceJoinProof(
@@ -606,12 +723,7 @@ export async function startHostedPairingHost(
 				'Hosted signaling device join names an unknown or revoked device.',
 			);
 		}
-		const now = Date.now();
-		for (const [nonce, expiresAt] of seenDeviceJoinNonces) {
-			if (expiresAt <= now) seenDeviceJoinNonces.delete(nonce);
-		}
-		if (seenDeviceJoinNonces.has(clientNonce))
-			throw new Error('Hosted signaling device join was replayed.');
+		assertFreshJoinNonce(clientNonce);
 		const valid = verify(
 			'sha256',
 			Buffer.from(deviceJoinProofPayload({ sessionId, clientNonce })),
@@ -624,8 +736,7 @@ export async function startHostedPairingHost(
 		);
 		if (!valid)
 			throw new Error('Hosted signaling device join proof does not verify.');
-		if (seenDeviceJoinNonces.size >= 1_024) seenDeviceJoinNonces.clear();
-		seenDeviceJoinNonces.set(clientNonce, now + DEVICE_JOIN_NONCE_LIFETIME_MS);
+		rememberJoinNonce(clientNonce);
 		return device.revokedAt === null ? 'active' : 'revoked';
 	}
 
@@ -696,6 +807,15 @@ export async function startHostedPairingHost(
 			diagnose({ type: 'client-join', scope: 'device' });
 			const clientNonce = parseClientNonce(message.clientNonce);
 			const deviceId = parseDeviceId(message.deviceId);
+			if (isServerInviteId(deviceId)) {
+				await handleInviteJoin(
+					deviceId,
+					clientNonce,
+					message.deviceProof,
+					socket,
+				);
+				return;
+			}
 			// The relay stays data-blind, so the server is the party that checks a
 			// device-join actually comes from the device key it names.
 			if (verifyDeviceJoinProof(deviceId, clientNonce, message.deviceProof) === 'revoked') {
@@ -1128,7 +1248,18 @@ type SignalScope =
 			readonly sessionId: string;
 			readonly deviceId: string;
 			readonly clientNonce: string;
+	  }
+	| {
+			readonly kind: 'invite';
+			readonly sessionId: string;
+			/** The invite's id, in the place a registered device's id takes. */
+			readonly deviceId: string;
+			readonly clientNonce: string;
 	  };
+
+function diagnosticScope(scope: SignalScope): 'pairing' | 'device' {
+	return scope.kind === 'pairing' ? 'pairing' : 'device';
+}
 
 function handshakeKey(scope: SignalScope): string {
 	return scope.kind === 'pairing'
@@ -1235,6 +1366,8 @@ async function startPeer(
 		replaced: HostedLivePeer | undefined,
 	) => void | Promise<void>,
 	onRetire: (deviceId: string | undefined, peer: WeriftPeer) => void,
+	/** The lane a new device enrols on opened. */
+	onApiOpen: () => void,
 ): Promise<WeriftPeer> {
 	const native = new Peer(
 		hostedPeerConfiguration(
@@ -1284,6 +1417,8 @@ async function startPeer(
 	);
 	wrapped = wrapPeer(native, lifecycle);
 	const peer = wrapped;
+	const auth: PeerAuthState = { peerId, scope, authenticated: false };
+	let apiOpened = false;
 	const channels = Object.fromEntries(
 		CHANNELS.map((label) => [
 			label,
@@ -1299,6 +1434,16 @@ async function startPeer(
 		lifecycle.observe('ice');
 		stream.peerState(native.connectionState, native.iceConnectionState);
 		void reportCandidatePair().catch(() => undefined);
+		// A client that closes or goes away is only ever seen here as a lost ICE
+		// path; the peer stays `connected`. A device keeps its peer in case it
+		// comes back, but an invited one is keeping the next holder out.
+		if (
+			scope.kind === 'invite' &&
+			apiOpened &&
+			!auth.authenticated &&
+			native.iceConnectionState === 'disconnected'
+		)
+			lifecycle.fail('WebRTC path to an invited peer was lost.');
 	});
 	let lastCandidatePair: string | undefined;
 	const reportCandidatePair = async () => {
@@ -1310,7 +1455,7 @@ async function startPeer(
 		const { state: pairState, ...route } = selected;
 		context.options.onDiagnostic?.({
 			type: 'candidate-pair',
-			scope: scope.kind,
+			scope: diagnosticScope(scope),
 			...route,
 			pairState,
 		});
@@ -1338,7 +1483,10 @@ async function startPeer(
 		if (!candidate || socket.readyState !== WebSocket.OPEN) return;
 		socket.send(JSON.stringify(signalMessage(scope, 'ice', { candidate })));
 	});
-	const auth: PeerAuthState = { peerId, scope, authenticated: false };
+	channels.api!.addEventListener('open', () => {
+		apiOpened = true;
+		onApiOpen();
+	});
 	bindApi(channels.api!, auth, context);
 	bindControl(
 		channels.control!,
@@ -1412,7 +1560,7 @@ async function startPeer(
 			reported = true;
 			context.options.onDiagnostic?.({
 				type: 'ice-range-exhausted',
-				scope: scope.kind,
+				scope: diagnosticScope(scope),
 			});
 		});
 	}
@@ -1682,6 +1830,17 @@ async function handleApi(
 ): Promise<unknown> {
 	const request =
 		body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+	if (pathname === '/api/devices/enroll-invited')
+		return enrollInvited(request, auth, context);
+	// An invite is authority to enrol one device and nothing else.
+	if (auth.scope.kind === 'invite' && !auth.authenticated)
+		throw new Error('An invited device must enrol first.');
+	if (
+		pathname === '/api/invites/start' ||
+		pathname === '/api/invites/refresh' ||
+		pathname === '/api/invites/end'
+	)
+		return handleInvites(pathname, request, auth, context);
 	if (pathname === '/api/host-context') {
 		if (!auth.authenticated)
 			throw new Error(
@@ -1768,6 +1927,87 @@ async function handleApi(
 		return { ticket: ticket.ticket };
 	}
 	throw new Error('Not found');
+}
+
+/**
+ * Enrol the device an invite admits. The invite id, nonce and host key are
+ * this peer's own, never the request's, and the invite is spent in the same
+ * synchronous step that checks it.
+ */
+async function enrollInvited(
+	request: Record<string, unknown>,
+	auth: PeerAuthState,
+	context: HostContext,
+): Promise<unknown> {
+	const { scope } = auth;
+	if (scope.kind !== 'invite' || auth.authenticated)
+		throw new Error('invite authority is invalid');
+	const { remote, hostKey, serverId } = context.options;
+	const publicKeyPem = String(request.publicKeyPem ?? '');
+	const payload = await inviteEnrolmentPayload({
+		inviteId: scope.deviceId,
+		clientNonce: scope.clientNonce,
+		serverId,
+		hostPublicKey: hostKey.publicKey,
+		devicePublicKeyPem: publicKeyPem,
+	});
+	const invite = remote.invites.lookup(scope.deviceId);
+	if (
+		invite === undefined ||
+		!(await verifyInviteSignature(invite.publicKey, payload, request.proof))
+	)
+		throw new Error('This invite proof does not verify.');
+	const enrolled = remote.enrollInvitedDevice({
+		inviteId: scope.deviceId,
+		deviceName: String(request.deviceName ?? 'Browser'),
+		publicKeyPem,
+		peerId: auth.peerId,
+	});
+	context.options.persistDevices(remote.devices.list());
+	const { inviteId, privateKey, expiresAt } = enrolled.successor;
+	return {
+		deviceId: enrolled.deviceId,
+		deviceName: enrolled.deviceName,
+		ticket: enrolled.ticket,
+		successor: { inviteId, privateKey, expiresAt },
+	};
+}
+
+/** Each request spends a ticket, so a channel left open by a device that has
+ * since been removed can mint nothing. */
+function handleInvites(
+	pathname: '/api/invites/start' | '/api/invites/refresh' | '/api/invites/end',
+	request: Record<string, unknown>,
+	auth: PeerAuthState,
+	context: HostContext,
+): unknown {
+	const { remote } = context.options;
+	remote.consumeConnectionTicket(String(request.ticket ?? ''), auth.peerId);
+	if (pathname === '/api/invites/start')
+		return { status: 'live', invite: remote.startInviteChain() };
+	const chainId = String(request.chainId ?? '');
+	if (pathname === '/api/invites/end') {
+		const { endedByRevocation } = remote.invites;
+		const deviceRemoved =
+			!remote.endInviteChain(chainId) && endedByRevocation;
+		return { status: 'ended', deviceRemoved };
+	}
+	try {
+		// A client that names the invite it stored gets another only if it needs one.
+		if (
+			typeof request.inviteId === 'string' &&
+			remote.invites.holds(chainId, request.inviteId)
+		)
+			return { status: 'live' };
+		return { status: 'live', invite: remote.invites.refresh(chainId) };
+	} catch (error) {
+		if (!(error instanceof ServerInviteError) || error.code !== 'chain-ended')
+			throw error;
+		return {
+			status: 'ended',
+			deviceRemoved: remote.invites.endedByRevocation,
+		};
+	}
 }
 
 function bindControl(

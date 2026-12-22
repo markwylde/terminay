@@ -17,6 +17,9 @@ export type RemoteAuditAction =
 	| 'approval-approved'
 	| 'approval-denied'
 	| 'approval-expired'
+	| 'device-invited'
+	| 'invite-chain-started'
+	| 'invite-chain-ended'
 	| 'identity-reset'
 	| 'cleanup';
 
@@ -204,6 +207,9 @@ const AUDIT_ACTIONS: ReadonlySet<RemoteAuditAction> = new Set([
 	'approval-approved',
 	'approval-denied',
 	'approval-expired',
+	'device-invited',
+	'invite-chain-started',
+	'invite-chain-ended',
 	'identity-reset',
 	'cleanup',
 ]);

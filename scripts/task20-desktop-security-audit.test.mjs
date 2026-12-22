@@ -8,7 +8,7 @@ test('canonical server UI host binds validated context and sender provenance', a
 	const host = await read('electron/serverUiHost.ts');
 	const main = await read('electron/main.ts');
 	assert.match(host, /parseTerminayHostContext\(options\.context\)/u);
-	assert.match(host, /bindingForEvent\(event\)\.context/u);
+	assert.match(host, /bindingForDocument\(event\)\.context/u);
 	assert.match(host, /senderFrame !== event\.sender\.mainFrame/u);
 	assert.match(host, /senderOrigin !== binding\.expectedOrigin/u);
 	assert.match(host, /parseTerminayHostActionRequest\(value, binding\.context\)/u);

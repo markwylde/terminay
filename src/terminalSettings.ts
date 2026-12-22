@@ -263,7 +263,8 @@ type SettingsCategoryId =
 	| 'scrolling'
 	| 'accessibility'
 	| 'theme'
-	| 'updates';
+	| 'updates'
+	| 'sync';
 
 export type SettingsFieldDefinition = {
 	key: string;
@@ -363,6 +364,11 @@ export const terminalSettingsCategories: SettingsCategoryDefinition[] = [
 		id: 'updates',
 		label: 'Updates',
 		description: 'Which Terminay Desktop releases this device installs.',
+	},
+	{
+		id: 'sync',
+		label: 'Sync',
+		description: 'Your servers, on every device you sign in to.',
 	},
 	{
 		id: 'diagnostics',
@@ -503,6 +509,7 @@ export const defaultTerminalSettings: TerminalSettings = {
 	programSetTabTitles: true,
 	shellIntegration: true,
 	updateChannel: 'stable',
+	accountSync: false,
 	appearance: 'dark',
 	convertEol: false,
 	cursorBlink: true,
@@ -2443,6 +2450,25 @@ export const terminalSettingsSections: SettingsSectionDefinition[] = [
 		],
 	},
 	{
+		id: 'account-sync',
+		categoryId: 'sync',
+		title: 'Sync',
+		description:
+			'Optional. Sign in to an account so your other devices can find the servers you choose.',
+		fields: [
+			makeField({
+				key: 'accountSync',
+				label: 'Sync servers between devices',
+				description:
+					'Off by default. Terminay works the same without an account. When on, you can sign in and choose which servers your other devices can open without a pairing link.',
+				sectionId: 'account-sync',
+				categoryId: 'sync',
+				input: 'boolean',
+				keywords: ['account', 'sign in', 'login', 'devices', 'share'],
+			}),
+		],
+	},
+	{
 		id: 'update-channel',
 		categoryId: 'updates',
 		title: 'Update channel',
@@ -3368,6 +3394,7 @@ export function normalizeTerminalSettings(
 				? input.shellIntegration
 				: defaultTerminalSettings.shellIntegration,
 		updateChannel: normalizeUpdateChannel(input.updateChannel),
+		accountSync: input.accountSync === true,
 		appearance: normalizeAppearance(input.appearance),
 		lightTheme: normalizeLightTheme(input.lightTheme),
 		convertEol:

@@ -208,3 +208,22 @@ test('direct device connections are listed and can be closed from the list', {
 	assert.equal(await closedWithin(second.socket, 5_000), true);
 	await connect(t, origin, await signIn(), 'device-returning');
 });
+
+// @covers account-sync: Revoking a device ends sync for the server
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('resetting the server identity closes every direct device connection', {
+	timeout: 60_000,
+}, async (t) => {
+	const { origin, admin, enrolled, signIn } = await pairDevice(t);
+	const first = await connect(t, origin, enrolled.ticket, 'device-first');
+	const second = await connect(t, origin, await signIn(), 'device-second');
+
+	const status = await admin.facade.command('remote-access.reset-identity', {});
+	assert.equal(status.pairedDeviceCount, 0);
+	assert.equal(await closedWithin(first.socket, 5_000), true);
+	assert.equal(await closedWithin(second.socket, 5_000), true);
+	assert.deepEqual(
+		(await admin.facade.query('remote-access.status')).connections,
+		[],
+	);
+});

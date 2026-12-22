@@ -46,6 +46,8 @@ export interface SavedServerSummary {
 	readonly attached?: boolean;
 	/** The held connection's state; meaningful only while attached. */
 	readonly status?: string;
+	/** Known through account sync; this device has not opened it yet. */
+	readonly synced?: boolean;
 }
 
 /** One row of the saved-server list, whichever source it came from. */
@@ -60,6 +62,7 @@ type ServerRow = Readonly<{
 	isLocal: boolean;
 	/** This window holds a connection to it: `status` then says how it is. */
 	attached?: boolean;
+	synced?: boolean;
 	profile?: ConnectionProfile;
 }>;
 
@@ -280,6 +283,7 @@ export function SharedConnectionsRouteBody({
 							id: server.id,
 							label: server.label,
 							isLocal: false,
+							...(server.synced === true ? { synced: true } : {}),
 							// Only a held connection has a state worth showing.
 							...(server.attached === true
 								? {
@@ -289,10 +293,12 @@ export function SharedConnectionsRouteBody({
 								: {}),
 						}))
 				: connections.map((connection) => ({ ...connection, isLocal: false }));
+	// A synced server becomes this computer's own to name or forget once it is
+	// opened here.
 	const canRename = (row: ServerRow) =>
-		!row.isLocal && (row.profile !== undefined || onRenameServer !== undefined);
+		!row.isLocal && !row.synced && (row.profile !== undefined || onRenameServer !== undefined);
 	const canForget = (row: ServerRow) =>
-		!row.isLocal && (row.profile !== undefined || onForgetServer !== undefined);
+		!row.isLocal && !row.synced && (row.profile !== undefined || onForgetServer !== undefined);
 	const currentId = snapshot?.currentProfileId ?? activeConnectionId;
 	const canShowPair = canPair && onPairingHandoff !== undefined;
 	const profileActions =
@@ -866,7 +872,9 @@ export function SharedConnectionsRouteBody({
 					id: connection.id,
 					label: connection.label,
 					status:
-						connection.status === undefined
+						connection.synced
+							? 'Synced · not opened here'
+							: connection.status === undefined
 							? 'Saved · not attached'
 							: connection.attached === true
 								? `${statusLabel(connection.status)} · attached`
@@ -900,8 +908,9 @@ export function SharedConnectionsRouteBody({
 				!row.isLocal &&
 				canRevoke &&
 				onRevoke !== undefined;
-			const statusDescription =
-				row.status === undefined
+			const statusDescription = row.synced
+				? 'Synced from your account. Open it from the connection menu to pair this computer with it.'
+				: row.status === undefined
 					? 'Saved on this computer and not attached to this window. Attach it from the connection menu.'
 					: row.attached === true
 						? 'Attached to this window.'
@@ -1055,7 +1064,9 @@ export function SharedConnectionsRouteBody({
 								wrap
 								value={
 									<span data-settings-server-status="">
-										{row.status === undefined ? (
+										{row.synced ? (
+											'Synced'
+										) : row.status === undefined ? (
 											'Saved'
 										) : (
 											<Status

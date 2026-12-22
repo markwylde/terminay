@@ -175,6 +175,21 @@ export function saveRemoteDeviceList(file: string, records: unknown): void {
 	writeUnversionedSync(file, JSON.stringify(records));
 }
 
+// remote-invites.v1.json ----------------------------------------------------
+
+/** Who this server has invited. Corrupt means nobody: syncing is off until a
+ * user turns it on again. */
+export function loadServerInvites<T>(
+	file: string,
+	validate: (value: unknown) => T,
+): T | undefined {
+	return loadSecretStateSync(file, 'remote-invites', { validate });
+}
+
+export function saveServerInvites(file: string, state: unknown): void {
+	writeUnversionedSync(file, JSON.stringify(state));
+}
+
 // mcp-capabilities.v1.json --------------------------------------------------
 
 /** Capability digests for live terminals. Corrupt means none: every terminal

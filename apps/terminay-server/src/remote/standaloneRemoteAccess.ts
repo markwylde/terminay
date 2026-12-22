@@ -119,6 +119,7 @@ export class StandaloneRemoteAccess {
 		this.unsubscribe.push(
 			options.remote.onApprovalRequested(() => this.changed()),
 			options.remote.onApprovalResolved(() => this.changed()),
+			options.remote.invites.onChange(() => this.changed()),
 			options.remote.onDeviceRevoked((deviceId) => {
 				if (this.closeDirectConnections(deviceId)) this.changed();
 			}),
@@ -175,7 +176,8 @@ export class StandaloneRemoteAccess {
 		return () => this.listeners.delete(listener);
 	}
 
-	status(): RemoteAccessStatus {
+	/** As one connected device may see it; the server's own console names none. */
+	status(readerDeviceId?: string): RemoteAccessStatus {
 		const preferred = this.handoffs();
 		const shown =
 			preferred.find((entry) => entry.mode === 'hosted') ?? preferred[0];
@@ -198,6 +200,7 @@ export class StandaloneRemoteAccess {
 				),
 			],
 			errorMessage: this.errorMessage,
+			...(readerDeviceId === undefined ? {} : { readerDeviceId }),
 		});
 	}
 
@@ -263,10 +266,24 @@ export class StandaloneRemoteAccess {
 
 	revokeDevice(deviceId: string): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
-			await this.options.remote.revokeDevice(deviceId);
-			this.options.persistDevices();
-			this.changed();
+			try {
+				await this.options.remote.revokeDevice(deviceId);
+			} finally {
+				this.options.persistDevices();
+				this.changed();
+			}
 			return this.status();
+		});
+	}
+
+	/** Someone other than the device itself chose to keep it. */
+	keepDevice(
+		deviceId: string,
+		readerDeviceId?: string,
+	): Promise<RemoteAccessStatus> {
+		return this.queue.run(async () => {
+			this.options.remote.invites.keep(deviceId, readerDeviceId);
+			return this.status(readerDeviceId);
 		});
 	}
 
@@ -295,13 +312,29 @@ export class StandaloneRemoteAccess {
 
 	/**
 	 * Explicit trust reset: a new host key first (nothing else changes if it
-	 * cannot be written), then every device revoked, and every running mode
-	 * registered again under the new key once the answer has gone out.
+	 * cannot be written), then every invite ended and every device's trust
+	 * withdrawn and saved before anyone is told so. Closing connections and
+	 * registering again under the new key waits until the answer has gone out.
 	 */
 	resetIdentity(): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
 			this.options.rotateHostKey();
+			this.errorMessage = null;
 			const wasExposed = this.exposed;
+			const trusted = this.options.remote.devices
+				.list()
+				.filter((device) => device.revokedAt === null)
+				.map((device) => device.deviceId);
+			for (const withdraw of [
+				() => this.options.remote.distrustAllDevices(),
+				() => this.options.persistDevices(),
+			]) {
+				try {
+					withdraw();
+				} catch (error) {
+					this.errorMessage = messageOf(error);
+				}
+			}
 			const answer = {
 				...this.status(),
 				pairedDeviceCount: 0,
@@ -312,20 +345,29 @@ export class StandaloneRemoteAccess {
 			};
 			void this.queue.run(async () => {
 				await this.delay();
-				try {
-					await this.options.remote.revokeAllDevices();
-				} finally {
+				// Each step runs whatever the one before it did: a write that fails
+				// must not leave this server answering under its old key.
+				let failure: string | undefined;
+				for (const withdraw of [
+					...trusted.map(
+						(deviceId) => () => this.options.remote.revokeDevice(deviceId),
+					),
+					() => this.options.remote.revokeAllDevices(),
+					() => this.options.persistDevices(),
+				]) {
 					try {
-						this.options.persistDevices();
+						await withdraw();
 					} catch (error) {
-						this.errorMessage = messageOf(error);
+						failure ??= messageOf(error);
 					}
 				}
+				this.errorMessage = null;
 				if (wasExposed) {
 					await this.closeHosts();
 					this.exposed = false;
 					await this.exposeNow();
 				}
+				this.errorMessage = failure ?? this.errorMessage;
 				this.changed();
 			});
 			return answer;

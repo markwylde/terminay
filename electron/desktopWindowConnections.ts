@@ -12,6 +12,8 @@ export type DesktopConnectionProfileRecord = Readonly<{
 	isLocal: boolean;
 	label: string;
 	serverId?: string;
+	/** Known through account sync; this device has no identity there yet. */
+	synced?: boolean;
 }>;
 
 /** One live connection owned by main. The renderer holds only its opaque
@@ -269,6 +271,7 @@ export class DesktopWindowConnections {
 			status,
 			attached: isPrimary || record !== undefined,
 			...(serverId === undefined ? {} : { serverId }),
+			...(profile.synced === true ? { synced: true } : {}),
 		});
 	}
 

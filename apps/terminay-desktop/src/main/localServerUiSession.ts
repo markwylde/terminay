@@ -28,6 +28,7 @@ export class LocalServerUiSession {
       osIntegration: 1,
       updater: 1,
       connections: 1,
+      account: 1,
     } });
   }
 

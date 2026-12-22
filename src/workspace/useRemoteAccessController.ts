@@ -146,6 +146,26 @@ export function useRemoteAccessController(
 		[recordFailure, statusClient],
 	);
 
+	/** Say that a device which joined through sync is expected. */
+	const keepDevice = useCallback(
+		async (deviceId: string) => {
+			if (statusClient === undefined) {
+				recordFailure(
+					new Error('Remote access controls are unavailable in this host.'),
+				);
+				return;
+			}
+			try {
+				const next = await statusClient.keepDevice(deviceId);
+				setStatus(next);
+				setActionError(next.errorMessage);
+			} catch (error) {
+				recordFailure(error);
+			}
+		},
+		[recordFailure, statusClient],
+	);
+
 	const closeConnection = useCallback(
 		async (connectionId: string) => {
 			if (statusClient === undefined) {
@@ -342,6 +362,7 @@ export function useRemoteAccessController(
 		isPairingModalOpen,
 		isResettingIdentity,
 		isToggling,
+		keepDevice,
 		menuRef: menuRef as RefObject<HTMLDivElement>,
 		openPairingQr,
 		pairingExpiresAt,

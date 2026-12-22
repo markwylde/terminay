@@ -73,6 +73,7 @@ test('a field is placed by its top-level authority', () => {
 	assert.equal(placeOfSettingKey('dictation.provider'), 'server');
 	assert.equal(placeOfSettingKey('dictation.microphoneDeviceId'), 'device');
 	assert.equal(placeOfSettingKey('updateChannel'), 'device');
+	assert.equal(placeOfSettingKey('accountSync'), 'device');
 });
 
 test('no field is listed under both places', () => {
@@ -114,7 +115,7 @@ test('categories of this Mac on Desktop', () => {
 	assert.deepEqual(groupedIds('device', true), [
 		['General', ['appearance', 'theme', 'keyboard', 'accessibility', 'ai']],
 		['Terminal', ['cursor', 'interaction', 'scrolling']],
-		['Connections', ['servers', 'import-export']],
+		['Connections', ['servers', 'sync', 'import-export']],
 		['System', ['updates']],
 	]);
 });

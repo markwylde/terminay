@@ -43,6 +43,8 @@ export const SETTING_AUTHORITY: Readonly<Record<string, SettingAuthority>> = {
 
 	// Native accelerators, renderer appearance, and sidebar/window state are
 	// deliberately local to the connection host.
+	// Whether this device may use an account at all is its own choice.
+	accountSync: 'connection-host',
 	allowTransparency: 'connection-host',
 	compactHeaderPosition: 'connection-host',
 	hostStats: 'connection-host',

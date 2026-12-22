@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { PRODUCTION_HOSTED_ENDPOINTS } from '@terminay/protocol';
+import { ServerInviteAuthority } from '@terminay/server-core/remote';
 import { createServerRemoteExposure } from '../dist/index.js';
 import { StandaloneRemoteAccess } from '../dist/remote/standaloneRemoteAccess.js';
 import {
@@ -20,12 +21,15 @@ function fixture({
 	failMint = new Set(),
 	assertExposable,
 	rotateHostKey,
+	invites,
+	onPersist,
 } = {}) {
 	const remote = createServerRemoteExposure({
 		serverId: 'server-a',
 		sessionOrigin: 'https://0123456789abcdef0123456789abcdef.terminay.com',
 		pairingUrlFormat: 'hosted-compact',
 		cleanupIntervalMs: 0,
+		...(invites === undefined ? {} : { invites }),
 	});
 	const initialHandoff = remote.start();
 	const log = [];
@@ -73,6 +77,7 @@ function fixture({
 		},
 		persistDevices: () => {
 			persisted += 1;
+			onPersist?.(remote.devices.list());
 		},
 		rotateHostKey:
 			rotateHostKey ??
@@ -342,6 +347,145 @@ test('reset while stopped revokes and stays stopped', async () => {
 	assert.equal(hosts.length, 0);
 });
 
+/** An invite authority and device list whose writes land in one ordered log. */
+function saves() {
+	const writes = [];
+	const state = { fail: false };
+	return {
+		writes,
+		state,
+		invites: new ServerInviteAuthority({
+			persist: (next) => {
+				if (state.fail) throw new Error('invites could not be saved');
+				writes.push(`chains:${next.chains.length}`);
+			},
+		}),
+		onPersist: (devices) =>
+			writes.push(
+				`trusted:${devices.filter((device) => device.revokedAt === null).length}`,
+			),
+	};
+}
+
+// @covers account-sync: Revoking a device ends sync for the server
+test('removing a device saves the ended invites before the device', async () => {
+	const { writes, state, ...options } = saves();
+	const { controller, remote } = fixture(options);
+	const phone = enrollDevice(remote);
+	remote.startInviteChain();
+	writes.length = 0;
+	await controller.revokeDevice(phone.deviceId);
+	assert.deepEqual(writes, ['chains:0', 'trusted:0']);
+
+	// When the first write fails the device still loses trust, is still saved,
+	// and the removal is not reported as done.
+	remote.rotate();
+	const tablet = enrollDevice(remote, 'Tablet');
+	const invite = remote.startInviteChain();
+	writes.length = 0;
+	state.fail = true;
+	await assert.rejects(
+		controller.revokeDevice(tablet.deviceId),
+		/could not be saved/u,
+	);
+	assert.deepEqual(writes, ['trusted:0']);
+	assert.equal(remote.invites.lookup(invite.inviteId).state, 'refused');
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+// @covers remote-access: Server identity reset
+test('a reset has ended invites and saved trust before it answers', async () => {
+	const { writes, state, ...options } = saves();
+	const { controller, remote } = fixture(options);
+	enrollDevice(remote);
+	remote.startInviteChain();
+	writes.length = 0;
+	const answer = await controller.resetIdentity();
+	assert.deepEqual(writes, ['chains:0', 'trusted:0']);
+	assert.equal(answer.errorMessage, null);
+	await settle();
+
+	remote.rotate();
+	enrollDevice(remote);
+	remote.startInviteChain();
+	state.fail = true;
+	assert.match(
+		(await controller.resetIdentity()).errorMessage,
+		/could not be saved/u,
+	);
+	assert.equal(remote.invites.hasLiveChain, false);
+	await settle();
+});
+
+// @covers remote-access: Server identity reset
+test('a reset that cannot be saved still closes and re-registers every mode', async () => {
+	const { writes, state, ...options } = saves();
+	const { changes, controller, hosts, remote } = fixture({
+		...options,
+		configuredModes: ['hosted'],
+	});
+	await controller.expose();
+	enrollDevice(remote);
+	remote.startInviteChain();
+	state.fail = true;
+	const answer = await controller.resetIdentity();
+	assert.match(answer.errorMessage, /could not be saved/u);
+	const before = changes();
+	await settle();
+	assert.equal(hosts[0].closed, true, 'the old key no longer serves anyone');
+	assert.equal(hosts.length, 2, 'the mode registered again');
+	assert.equal(controller.status().isRunning, true);
+	assert.equal(changes() > before, true, 'clients are told');
+	assert.match(controller.status().errorMessage, /could not be saved/u);
+	assert.equal(remote.invites.hasLiveChain, false);
+
+	// The next reset saves it all, so the error goes.
+	state.fail = false;
+	assert.equal((await controller.resetIdentity()).errorMessage, null);
+	await settle();
+	assert.equal(controller.status().errorMessage, null);
+	assert.equal(writes.at(-1).startsWith('trusted:0'), true);
+	await controller.shutdown();
+});
+
+// @covers account-sync: Joining through sync is announced
+test('everyone but the device that joined is told and may answer', async () => {
+	const { controller, remote, changes } = fixture();
+	const operations = createRemoteAccessOperations(() => controller);
+	const as = (deviceId, payload = {}) => ({
+		context: { authScope: 'admin', clientId: 'client-1', deviceId },
+		envelope: { payload },
+	});
+	const names = async (deviceId) =>
+		(
+			await operations.queries['remote-access.status'](as(deviceId))
+		).joinedDevices.map((device) => device.name);
+	const laptop = enrollDevice(remote, 'Laptop');
+	const key = generateKeyPairSync('rsa', { modulusLength: 2048 });
+	const before = changes();
+	const phone = remote.enrollInvitedDevice({
+		inviteId: remote.startInviteChain().inviteId,
+		deviceName: 'Phone',
+		publicKeyPem: key.publicKey.export({ type: 'spki', format: 'pem' }),
+		peerId: 'peer-a',
+	});
+	assert.equal(changes() > before, true, 'connected clients are told');
+	assert.deepEqual(await names(laptop.deviceId), ['Phone']);
+	assert.deepEqual(await names(undefined), ['Phone']);
+	assert.deepEqual(await names(phone.deviceId), []);
+	const keep = operations.commands['remote-access.keep-device'];
+	await assert.rejects(
+		keep(as(phone.deviceId, { deviceId: phone.deviceId })),
+		/Another of your devices/u,
+	);
+	assert.deepEqual(await names(laptop.deviceId), ['Phone']);
+	const answered = await keep(
+		as(laptop.deviceId, { deviceId: phone.deviceId }),
+	);
+	assert.deepEqual(answered.joinedDevices, []);
+	assert.equal(answered.pairedDeviceCount, 2);
+});
+
 test('a key rotation failure changes nothing', async () => {
 	const { controller, remote, hosts } = fixture({
 		configuredModes: ['hosted'],
@@ -405,6 +549,7 @@ test('operations require admin scope, validate payloads, and publish changes', a
 		'remote-access.close-connection',
 		'remote-access.approve-device',
 		'remote-access.deny-device',
+		'remote-access.keep-device',
 		'remote-access.reset-identity',
 	];
 	assert.deepEqual(

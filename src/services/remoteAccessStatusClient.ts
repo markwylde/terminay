@@ -9,6 +9,7 @@ export type RemoteAccessStatusClient = Pick<
 		createPairingLink(): Promise<import('../types/terminay').RemoteAccessStatus>;
 		approveDevice(approvalId: string): Promise<import('../types/terminay').RemoteAccessStatus>;
 		denyDevice(approvalId: string): Promise<import('../types/terminay').RemoteAccessStatus>;
+		keepDevice(deviceId: string): Promise<import('../types/terminay').RemoteAccessStatus>;
 		resetIdentity(): Promise<import('../types/terminay').RemoteAccessStatus>;
 	},
 	| 'approveDevice'
@@ -16,6 +17,7 @@ export type RemoteAccessStatusClient = Pick<
 	| 'createPairingLink'
 	| 'denyDevice'
 	| 'getStatus'
+	| 'keepDevice'
 	| 'resetIdentity'
 	| 'revokeDevice'
 	| 'subscribe'

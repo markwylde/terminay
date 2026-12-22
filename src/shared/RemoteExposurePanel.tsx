@@ -18,6 +18,7 @@ import {
 } from './liveConnectionsByDevice';
 import type { RemoteAccessStatusClient } from '../services/remoteAccessStatusClient';
 import { useRemoteAccessController } from '../workspace/useRemoteAccessController';
+import { JoinedDevicesSection } from './JoinedDevices';
 import { RemotePairingModal } from './RemotePairingModal';
 import {
 	deviceDisplayName,
@@ -58,7 +59,7 @@ export function RemoteExposurePanel({
 	const revokeDevice = async (deviceId: string, name: string) => {
 		const yes = await confirm({
 			title: `Revoke ${name}?`,
-			body: 'It loses access to this server and its connections close. It must pair again to come back. This cannot be undone.',
+			body: 'It loses access to this server and its connections close. It must pair again to come back. If this server is synced, sync stops until you turn it on again; sign a lost device out of your account too. This cannot be undone.',
 			verb: 'Revoke',
 		});
 		if (!yes) return;
@@ -95,6 +96,11 @@ export function RemoteExposurePanel({
 			{remote.statusMessage && remote.statusMessage !== description ? (
 				<Banner title={remote.statusMessage} />
 			) : null}
+			<JoinedDevicesSection
+				devices={status?.joinedDevices ?? []}
+				onKeep={remote.keepDevice}
+				onRevoke={remote.revokeDevice}
+			/>
 			<Section title="Exposure">
 				<Form card label="Exposure">
 					<Row

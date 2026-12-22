@@ -178,7 +178,7 @@ test('Group order: each place groups its own categories, with counts for collect
 
   await settings.locator('[data-settings-place="device"]').click()
   await expect(groups).toHaveText(['General', 'Terminal', 'Connections', 'System'])
-  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Import & export'])
+  await expect.poll(() => settingsCategoriesIn(settings, 'Connections')).toEqual(['Servers', 'Sync', 'Import & export'])
   await expect.poll(() => settingsCategoriesIn(settings, 'System')).toEqual(['Updates'])
 })
 

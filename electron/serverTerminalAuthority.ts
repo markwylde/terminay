@@ -456,6 +456,8 @@ export interface ServerTerminalAuthorityOptions {
 			command(
 				operation: string,
 				value?: string,
+				/** The paired device asking, when it is one. */
+				readerDeviceId?: string,
 			): Promise<RemoteAccessStatus | boolean | unknown>;
 		};
 	};
@@ -829,9 +831,10 @@ export class ServerTerminalAuthority {
 			const result = await remoteAccess.command(
 				operation,
 				key === undefined ? undefined : payloadText(request, key),
+				request.context.deviceId,
 			);
 			this.notifyRemoteAccessChanged();
-			return result as unknown as JsonValue;
+			return withoutOwnArrival(result, request) as unknown as JsonValue;
 		};
 		const mcpTarget = (request: CommandRequest): string => {
 			const agent = (request.envelope.payload as Record<string, unknown>).agent;
@@ -1353,8 +1356,11 @@ export class ServerTerminalAuthority {
 					...(remoteAccess === undefined
 						? {}
 						: {
-								'remote-access.status': async () =>
-									(await remoteAccess.getStatus()) as unknown as JsonValue,
+								'remote-access.status': async (request: QueryRequest) =>
+									withoutOwnArrival(
+										await remoteAccess.getStatus(),
+										request,
+									) as unknown as JsonValue,
 							}),
 					...dictationOperations?.queries,
 					...(options.aiMetadata === undefined
@@ -1403,6 +1409,8 @@ export class ServerTerminalAuthority {
 									remoteCommand(request, 'approve-device', 'approvalId'),
 								'remote-access.deny-device': (request: CommandRequest) =>
 									remoteCommand(request, 'deny-device', 'approvalId'),
+								'remote-access.keep-device': (request: CommandRequest) =>
+									remoteCommand(request, 'keep-device', 'deviceId'),
 								'remote-access.reset-identity': (request: CommandRequest) =>
 									remoteCommand(request, 'reset-identity'),
 							}),
@@ -2624,6 +2632,22 @@ function diagnosticFrameHash(packet: unknown): string | undefined {
 	const frame = (packet as { frame?: unknown }).frame;
 	if (!(frame instanceof Uint8Array)) return undefined;
 	return createHash('sha256').update(frame).digest('hex');
+}
+
+/** A device is never told of its own arrival through sync: it must not be able
+ * to hide or answer the notice that warns everyone else (ADR-0230). */
+function withoutOwnArrival(
+	status: unknown,
+	request: QueryRequest | CommandRequest,
+): unknown {
+	const reader = request.context.deviceId;
+	const joined = (status as Partial<RemoteAccessStatus> | undefined)
+		?.joinedDevices;
+	if (reader === undefined || !Array.isArray(joined)) return status;
+	return {
+		...(status as RemoteAccessStatus),
+		joinedDevices: joined.filter((device) => device.deviceId !== reader),
+	};
 }
 
 function protocolPayload(value: unknown): Record<string, unknown> {

@@ -330,7 +330,7 @@ Server-provided code inside Electron SHALL run with sandboxing, context isolatio
 
 ### Requirement: Browser pairing and reconnect journeys
 
-Terminay SHALL support two browser entry journeys — opening the hosted pairing link and the `app.terminay.com` PWA add flow — and both SHALL use the same session-origin pairing, credential, server-bundle, and reconnect contracts. Opening the advertised hosted URL SHALL land on the manager, which consumes the fragment in memory, strips query and hash from the visible URL, and asks **Save and connect** with an optional title prefilled from `hostName` or the session id; Cancel SHALL discard the material and Confirm SHALL write the bookmark and frame `https://<session-id>.terminay.com/v1/#<secret>` without storing the fragment. The framed session origin SHALL establish WebRTC, verify and launch that server's bundle as the window's one workspace bundle, create the device key, submit enrollment, display the match code while awaiting host approval, and complete enrollment, storing that key in the manager vault for `event.origin` when framed. First pairing with any server SHALL happen at that server's own session origin. A later visit to the saved profile or the stable session origin SHALL reconnect without reuse of the pairing URL. A first-party visit to a session-origin `/v1/` pairing URL SHALL enrol at the session origin with session-origin IndexedDB.
+Terminay SHALL support two browser entry journeys that begin with a pairing link — opening the hosted link and the `app.terminay.com` PWA add flow — and one for a signed-in user, opening a synced server from the manager list. All SHALL use the same session-origin pairing, credential, server-bundle, and reconnect contracts. Opening the advertised hosted URL SHALL land on the manager, which consumes the fragment in memory, strips query and hash from the visible URL, and asks **Save and connect** with an optional title prefilled from `hostName` or the session id; Cancel SHALL discard the material and Confirm SHALL write the bookmark and frame `https://<session-id>.terminay.com/v1/#<secret>` without storing the fragment. The framed session origin SHALL establish WebRTC, verify and launch that server's bundle as the window's one workspace bundle, create the device key, submit enrollment, display the match code while awaiting host approval, and complete enrollment, storing that key in the manager vault for `event.origin` when framed. First pairing with any server SHALL happen at that server's own session origin. A later visit to the saved profile or the stable session origin SHALL reconnect without reuse of the pairing URL. A first-party visit to a session-origin `/v1/` pairing URL SHALL enrol at the session origin with session-origin IndexedDB.
 
 #### Scenario: Both journeys share one prompt
 
@@ -352,9 +352,14 @@ Terminay SHALL support two browser entry journeys — opening the hosted pairing
 - **WHEN** the user pairs a new server while another profile is already saved
 - **THEN** first pairing runs at the new server's own session origin, and the saved profile and its vaulted credential are untouched
 
+#### Scenario: Opening a synced server for the first time
+
+- **WHEN** a signed-in user opens a synced server that this browser has never paired with
+- **THEN** its session origin is framed, enrols this browser with the synced invite, stores its credential in the manager vault, and connects without a pairing URL or match code
+
 ### Requirement: Host-local profile data allowed and forbidden
 
-Allowed host-local profile data SHALL be the stable server id or fingerprint, the exact non-secret session origin, the user label and explicitly shared server display name, created, last-opened, and last-connected timestamps, local window and view mapping consisting of the server each window shows and the workspace view chosen on it, non-secret UI preferences, and known, offline, expired, revoked, archived, or unreachable state. Pairing URL fragments and full unconsumed pairing URLs, PINs, terminal tickets, server secrets, terminal output, command history, project roots, filenames, and recordings SHALL be forbidden in connection-manager `localStorage`, URLs, logs, and bookmark records. Device private keys SHALL never enter bookmark storage, `localStorage`, URLs, or logs; in the framed PWA they SHALL live only in the origin-keyed manager IndexedDB vault and in closed `postMessage` clones to the matching session iframe.
+Allowed host-local profile data SHALL be the stable server id or fingerprint, the exact non-secret session origin, the user label and explicitly shared server display name, created, last-opened, and last-connected timestamps, local window and view mapping consisting of the server each window shows and the workspace view chosen on it, non-secret UI preferences, and known, offline, expired, revoked, archived, or unreachable state. Pairing URL fragments and full unconsumed pairing URLs, PINs, terminal tickets, server secrets, terminal output, command history, project roots, filenames, and recordings SHALL be forbidden in connection-manager `localStorage`, URLs, logs, and bookmark records. Account keys, refresh tokens, and server invite keys SHALL never enter bookmark storage, `localStorage`, URLs a server receives, or logs. Device private keys SHALL never enter bookmark storage, `localStorage`, URLs, or logs; in the framed PWA they SHALL live only in the origin-keyed manager IndexedDB vault and in closed `postMessage` clones to the matching session iframe.
 
 #### Scenario: Bookmark record excludes secrets
 
@@ -370,6 +375,11 @@ Allowed host-local profile data SHALL be the stable server id or fingerprint, th
 
 - **WHEN** the server a window shows is written host-locally
 - **THEN** the record holds a profile id and a view id, and no project root, filename, or workspace content
+
+#### Scenario: Account secrets stay out of profiles
+
+- **WHEN** a synced server becomes a saved connection
+- **THEN** its profile holds the same fields as any other connection and no invite, account key, or token
 
 ## MODIFIED Requirements
 
@@ -478,7 +488,7 @@ On Desktop, device enrollment SHALL be a closed host action: Electron SHALL perf
 
 ### Requirement: Bounded host bridge surface
 
-The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, naming one of a closed set of connection milestones, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
+The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, a versioned `account` capability, naming one of a closed set of connection milestones, and explicitly declared OS integration. The `connections` capability SHALL list the remembered connection profiles by id and label, rename a profile, forget a profile, switch the requesting window to a remembered profile, open a remembered profile in a new window, and let the renderer subscribe to changes of that list, and SHALL expose no credential, signaling state, or raw transport handle. The `account` capability SHALL report whether the user is signed in, a display name, and each server's sync state, and SHALL let the user sign in, cancel, sign out, confirm or decline a changed key, turn sync on or off for a server, and delete synced data. Desktop SHALL offer the `account` capability, synced servers and the account sync setting only to a window on its own verified Local bundle, and SHALL refuse them in its main process to any other. Those actions SHALL require a user gesture, and confirming a changed key SHALL be asked by the host itself. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive one `TerminayClient` byte endpoint, reaching the window's server, and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
 
 #### Scenario: Bridge exposes no Electron internals
 
@@ -504,6 +514,21 @@ The bridge surface SHALL be limited to semantic window and view focus, route pre
 
 - **WHEN** a renderer names a connection milestone
 - **THEN** the host accepts only a value from the closed set, returns nothing, and exposes no diagnostic data
+
+#### Scenario: Account state carries no secret
+
+- **WHEN** a renderer reads the `account` capability
+- **THEN** it receives display state only, and no account key, token, subject, record, or invite
+
+#### Scenario: Remote bundle has no account capability
+
+- **WHEN** a window running a remote server's bundle reads its context, asks for an account action, or opens a synced server
+- **THEN** it finds no `account` capability, receives no account change or synced entry, and the main process refuses the request
+
+#### Scenario: Compromised renderer accepts a changed key
+
+- **WHEN** a renderer asks to accept a changed account key
+- **THEN** the host asks the user in its own dialog before anything is encrypted under that key
 
 ### Requirement: One responsive workspace implementation
 
@@ -540,7 +565,7 @@ The resulting renderer context SHALL contain only non-secret identity, negotiate
 
 ### Requirement: Desktop persistence allowlist
 
-Desktop persistence SHALL be a closed allowlist of sanitized profiles, protected credential references, native geometry, the exact profile and view binding of each window, update state, OS permission decisions, and explicit device preferences. Workspace snapshots, application DTOs, project roots, panel and terminal state, server settings, and feature capability projections SHALL be forbidden in the host store. Unclassified fields SHALL fail closed.
+Desktop persistence SHALL be a closed allowlist of sanitized profiles, protected credential references, one operating-system-encrypted account record, native geometry, the exact profile and view binding of each window, update state, OS permission decisions, and explicit device preferences. Workspace snapshots, application DTOs, project roots, panel and terminal state, server settings, and feature capability projections SHALL be forbidden in the host store. Unclassified fields SHALL fail closed.
 
 #### Scenario: Unclassified field is rejected
 

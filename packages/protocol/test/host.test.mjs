@@ -1239,3 +1239,144 @@ test('switching a window to a server and opening one in a new window are closed 
 		);
 	}
 });
+
+const accountContext = (capabilities) =>
+	parseTerminayHostContext({
+		schemaVersion: 1,
+		bootstrapVersion: 1,
+		sourceId: 'source-a',
+		windowId: 'window-a',
+		serverId: 'server-a',
+		profileId: 'profile-a',
+		bundleId: 'bundle_12345678',
+		applicationProtocolVersion: '1',
+		hostKind: 'desktop',
+		hostBridgeVersion: 1,
+		byteEndpointVersion: 1,
+		capabilities,
+	});
+const accountBinding = {
+	schemaVersion: 1,
+	bridgeVersion: 1,
+	sourceId: 'source-a',
+	windowId: 'window-a',
+	serverId: 'server-a',
+	profileId: 'profile-a',
+};
+const ACCOUNT_ACTIONS = [
+	{ type: 'account.read' },
+	{ type: 'account.sign-in' },
+	{ type: 'account.sign-in-cancel' },
+	{ type: 'account.sign-out' },
+	{ type: 'account.key-confirm' },
+	{ type: 'account.key-decline' },
+	{ type: 'account.records-delete' },
+	{ type: 'account.sync-set', profileId: 'remote:abc', enabled: true },
+];
+
+// @covers account-sync: The account key stays where it is held
+test('account actions are closed, need a user gesture and the account capability', () => {
+	const context = accountContext({ account: 1 });
+	for (const action of ACCOUNT_ACTIONS) {
+		assert.deepEqual(parseTerminayHostAction(action), action);
+		assert.equal(requiredTerminayHostCapability(action), 'account');
+		for (const extra of [
+			{ accessToken: 'secret' },
+			{ accountKey: 'secret' },
+			{ issuer: 'https://attacker.example' },
+			{ confirmed: true },
+		])
+			assert.throws(
+				() => parseTerminayHostAction({ ...action, ...extra }),
+				TypeError,
+				`${action.type} took ${Object.keys(extra)[0]}`,
+			);
+		const request = { ...accountBinding, userGesture: true, action };
+		assert.equal(
+			authorizeTerminayHostActionRequest(request, context).action.type,
+			action.type,
+		);
+		assert.throws(
+			() =>
+				authorizeTerminayHostActionRequest(
+					{ ...request, userGesture: false },
+					context,
+				),
+			/user gesture/u,
+		);
+		assert.throws(
+			() =>
+				authorizeTerminayHostActionRequest(
+					request,
+					accountContext({ connections: 1 }),
+				),
+			/capability is unavailable/u,
+		);
+	}
+	for (const action of [
+		{ type: 'account.sync-set', profileId: 'remote:abc' },
+		{ type: 'account.sync-set', profileId: 'remote:abc', enabled: 'yes' },
+		{ type: 'account.sync-set', profileId: '../x', enabled: true },
+		{ type: 'account.token' },
+	])
+		assert.throws(() => parseTerminayHostAction(action), TypeError);
+});
+
+// @covers account-sync: The account key stays where it is held
+test('account state is display state only, and refuses any other field', () => {
+	const context = accountContext({ account: 1, connections: 1 });
+	const state = {
+		enabled: true,
+		status: 'signed-in',
+		displayName: 'Sam',
+		unreadable: 0,
+		servers: [
+			{ profileId: 'local:a', sync: 'on' },
+			{ profileId: 'remote:b', sync: 'ended', detail: 'A device was removed.' },
+		],
+	};
+	const event = (value) =>
+		parseTerminayHostEvent(
+			{ ...accountBinding, event: { type: 'account.changed', state: value } },
+			context,
+		).event;
+	assert.deepEqual(event(state), { type: 'account.changed', state });
+	for (const broken of [
+		{ ...state, accessToken: 'secret' },
+		{ ...state, refreshToken: 'secret' },
+		{ ...state, accountKey: 'secret' },
+		{ ...state, subject: 'user-1' },
+		{ ...state, status: 'admin' },
+		{ ...state, enabled: 1 },
+		{ ...state, unreadable: -1 },
+		{ ...state, displayName: 'a\u0007b' },
+		{ ...state, servers: [{ profileId: 'local:a', sync: 'on', invite: 'secret' }] },
+		{ ...state, servers: [{ profileId: 'local:a', sync: 'perhaps' }] },
+		{ ...state, servers: {} },
+	])
+		assert.throws(() => event(broken), TypeError);
+	const profiles = [
+		{
+			id: 'synced:abc',
+			isLocal: false,
+			label: 'Build box',
+			status: 'offline',
+			attached: false,
+			synced: true,
+		},
+	];
+	const listed = (value) =>
+		parseTerminayHostEvent(
+			{
+				...accountBinding,
+				event: { type: 'connections.changed', profiles: value },
+			},
+			context,
+		).event;
+	assert.equal(listed(profiles).profiles[0].synced, true);
+	assert.throws(() => listed([{ ...profiles[0], synced: 'yes' }]), TypeError);
+	assert.throws(
+		() => listed([{ ...profiles[0], invite: 'secret' }]),
+		TypeError,
+	);
+});
