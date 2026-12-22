@@ -391,7 +391,7 @@ function keeps(requested: JsonValue, actual: JsonValue | undefined): boolean {
 		return (
 			isObject(actual) &&
 			Object.entries(requested).every(([key, value]) =>
-				keeps(value, actual[key]),
+				keeps(value, ownValue(actual, key)),
 			)
 		);
 	return JSON.stringify(requested) === JSON.stringify(actual);
@@ -404,7 +404,7 @@ function readPath(
 	let value: JsonValue | undefined = settings as JsonValue;
 	for (const part of path.split('.')) {
 		if (!isObject(value)) return undefined;
-		value = value[part];
+		value = ownValue(value, part);
 	}
 	return value;
 }
@@ -417,11 +417,18 @@ function writePath(
 	const parts = path.split('.');
 	let current = target;
 	for (const part of parts.slice(0, -1)) {
-		const child = current[part];
-		if (!isObject(child)) current[part] = {};
+		if (!isObject(ownValue(current, part))) current[part] = {};
 		current = current[part] as Record<string, JsonValue>;
 	}
 	current[parts.at(-1) as string] = structuredClone(value);
+}
+
+/** A settings object's own value: an inherited name is not a setting. */
+function ownValue(
+	object: { readonly [key: string]: JsonValue },
+	key: string,
+): JsonValue | undefined {
+	return Object.hasOwn(object, key) ? object[key] : undefined;
 }
 
 function preview(value: JsonValue | undefined): string {
