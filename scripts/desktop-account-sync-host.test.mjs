@@ -185,7 +185,7 @@ async function setup(t) {
 		const [record] = account.records.values();
 		return record && openAccountRecord(keys, record, endpoints, Date.now() + clock.offset);
 	};
-	return { account, clock, connections, desktop, exposure, hostKey, invites, paired, sessionOrigin, stored };
+	return { relay, account, clock, connections, desktop, exposure, hostKey, invites, paired, sessionOrigin, stored };
 }
 
 // @covers account-sync: Opening a synced server enrols the device
@@ -276,6 +276,33 @@ test('a refused invite is known at once, and a chain ends once its server is bac
 	assert.ok(Date.now() - started < 10_000, 'the refusal is not a timeout');
 	assert.equal(two.world.used.length, 1);
 	assert.deepEqual(exposure.listJoinedDevices(), []);
+});
+
+// @covers account-sync: Opening a synced server enrols the device
+test('through a relay that loses the refusal, opening still ends with what to do', options, async (t) => {
+	const { desktop, paired, relay } = await setup(t);
+	const one = await paired('First Desktop');
+	await one.sync.signIn();
+	await one.sync.setSync('remote:server-a', true);
+	const two = desktop('Second Desktop');
+	await two.sync.signIn();
+	const [entry] = two.sync.syncedProfiles();
+	one.world.away = true;
+	await one.sync.setSync('remote:server-a', false);
+	one.world.away = false;
+	await one.sync.connected('remote:server-a');
+	for (const [loses, limit] of [['strip', 10_000], ['drop', 60_000]]) {
+		relay.state.inviteRefusals = loses;
+		const started = Date.now();
+		await assert.rejects(
+			two.sync.open(entry.id),
+			/could not be opened\. Check that it is running, or add it with a pairing link/u,
+		);
+		const took = Date.now() - started;
+		assert.ok(took < limit, `${loses}: ${took} ms`);
+	}
+	assert.equal(two.world.used.length, 2, 'the same invite is not tried again by itself');
+	assert.equal(two.sync.syncedProfiles().length, 1, 'the entry stays');
 });
 
 // @covers account-sync: Joining with an invite

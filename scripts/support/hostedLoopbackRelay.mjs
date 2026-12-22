@@ -9,12 +9,17 @@ import { WebSocketServer } from 'ws';
 export async function startHostedLoopbackRelay() {
 	const http = createServer();
 	const server = new WebSocketServer({ server: http, path: '/signal' });
-	const state = { pairingHost: undefined, deviceHost: undefined, pairingClient: undefined, deviceClient: undefined, log: [], frames: [] };
+	const state = { pairingHost: undefined, deviceHost: undefined, pairingClient: undefined, deviceClient: undefined, log: [], frames: [], inviteRefusals: 'forward' };
 	server.on('connection', (socket) => {
 		socket.on('message', (raw) => {
 			const message = JSON.parse(String(raw));
 			state.log.push(message.type);
 			state.frames.push(String(raw));
+			// Relays older than the invite refusal lose it one way or the other.
+			if ('inviteRefusal' in message && state.inviteRefusals !== 'forward') {
+				if (state.inviteRefusals === 'drop') return;
+				delete message.inviteRefusal;
+			}
 			switch (message.type) {
 				case 'host-ready':
 					state.pairingHost = socket;

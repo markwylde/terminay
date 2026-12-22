@@ -255,7 +255,7 @@ Desktop SHALL let a signed-in user turn sync on or off for each server reachable
 
 ### Requirement: Desktop keeps a synced server's invite usable
 
-When it connects to a synced server, Desktop SHALL store a fresh invite in the same chain if the stored one is missing, used, or has fewer than 20 days left, and SHALL show sync as off if the server reports the chain ended.
+When it connects to a synced server whose record still exists, Desktop SHALL store a fresh invite in the same chain if the record's invite is missing, used, expired, or has fewer than 20 days left. A deleted record means sync was turned off: Desktop SHALL show sync as off and SHALL NOT write the record again. Desktop SHALL also show sync as off if the server reports the chain ended.
 
 #### Scenario: Ageing invite
 
@@ -266,6 +266,11 @@ When it connects to a synced server, Desktop SHALL store a fresh invite in the s
 
 - **WHEN** the stored invite was used and no successor was stored
 - **THEN** the next Desktop connection stores a fresh one
+
+#### Scenario: Another device turned sync off
+
+- **WHEN** Desktop connects to a server whose record was deleted from another device
+- **THEN** it shows sync off and writes no record
 
 ### Requirement: Synced servers appear on a signed-in device
 
@@ -278,7 +283,7 @@ A signed-in device SHALL list synced servers it has not paired with beside its s
 
 ### Requirement: Opening a synced server enrols the device
 
-Opening a synced server SHALL enrol this device with its invite, save an ordinary connection, store the successor record, and connect. When the invite is refused or the handshake is dropped, the client SHALL fetch the record again, allowing a short bounded wait for a successor, and retry once if it changed; otherwise it SHALL say the server needs a pairing link and keep the entry. A device that already holds a credential for the server, including one that was revoked, SHALL NOT use an invite until the user forgets that server.
+Opening a synced server SHALL enrol this device with its invite, save an ordinary connection, store the successor record, and connect. When the invite is refused or the handshake is dropped, the client SHALL fetch the record again, allowing a short bounded wait for a successor, and retry once if it changed; otherwise it SHALL say the server needs a pairing link and keep the entry. An invite whose refusal never arrives, as through an older relay, SHALL end within a bounded time with a message that names the pairing link. A device that already holds a credential for the server, including one that was revoked, SHALL NOT use an invite until the user forgets that server.
 
 #### Scenario: Second device opens a synced server
 
@@ -297,7 +302,7 @@ Opening a synced server SHALL enrol this device with its invite, save an ordinar
 
 ### Requirement: Storing a successor never revives sync
 
-When storing a successor conflicts, the client SHALL fetch the record. If it was deleted, or already holds a different invite, the client SHALL discard its successor.
+When storing a successor conflicts, the client SHALL fetch the record. If it was deleted, or already holds a different invite, the client SHALL discard its successor. Otherwise it SHALL replace only the invite's id, private key and expiry, and keep the rest of the record as it stands.
 
 #### Scenario: Sync was turned off meanwhile
 

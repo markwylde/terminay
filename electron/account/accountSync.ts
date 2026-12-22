@@ -574,7 +574,8 @@ export class AccountSync {
 		const recordId = await accountRecordId(ready.keys, serverId);
 		const stored = await ready.records.get(recordId);
 		if (stored === null && entry.recordId !== undefined) {
-			// Deleted by another device: sync was turned off there.
+			// Deleted by another device: sync was turned off there. Only a server
+			// not yet written under a newly accepted key gets a record here.
 			this.dropEntry(serverId);
 			return;
 		}
@@ -599,7 +600,7 @@ export class AccountSync {
 			try {
 				await this.write(
 					ready,
-					server,
+					held === undefined ? server : { ...server, label: held.displayName },
 					identity,
 					answer.invite,
 					stored?.revision ?? null,
@@ -817,14 +818,16 @@ export class AccountSync {
 		used: SyncedServerRecord,
 		successor: ServerInviteSuccessor,
 	): Promise<void> {
-		const { chainId, inviteId } = used.invite;
+		const { inviteId } = used.invite;
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			ready.check();
 			const stored = await ready.records.get(recordId);
 			const held = await this.read(ready, stored);
 			if (stored === null || held?.invite.inviteId !== inviteId) return;
+			const { chainId } = held.invite;
+			// Whatever else the record says now stays as it is.
 			const sealed = await sealAccountRecord(ready.keys, {
-				...used,
+				...held,
 				invite: { ...successor, chainId },
 			});
 			ready.check();

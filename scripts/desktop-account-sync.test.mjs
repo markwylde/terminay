@@ -844,6 +844,43 @@ test('a successor is dropped when sync was turned off or another is already stor
 	}
 });
 
+// @covers account-sync: Storing a successor never revives sync
+test('storing a successor changes the invite and nothing else in the record', async () => {
+	const account = service();
+	const one = desktop(account);
+	await one.sync.signIn();
+	await one.sync.setSync('remote:studio', true);
+	const two = desktop(account, { servers: [], hosts: one.world.hosts });
+	await two.sync.signIn();
+	const keys = await deriveAccountKeys(account.accountKey, account.subject);
+	let before;
+	two.world.beforeEnrol = async (record) => {
+		before = { ...record, displayName: 'Renamed meanwhile' };
+		const sealed = await sealAccountRecord(keys, before);
+		account.records.set(sealed.id, { ...sealed, revision: 'renamed' });
+	};
+	await two.sync.open(two.sync.syncedProfiles()[0].id);
+	const [after] = await opened(account);
+	assert.notEqual(after.invite.inviteId, before.invite.inviteId);
+	assert.equal(after.invite.chainId, before.invite.chainId);
+	assert.deepEqual({ ...after, invite: undefined }, { ...before, invite: undefined });
+});
+
+// @covers account-sync: Desktop keeps a synced server's invite usable
+test('a record deleted elsewhere is never made again by connecting', async () => {
+	const account = service();
+	const { sync, world } = desktop(account);
+	await sync.signIn();
+	await sync.setSync('remote:studio', true);
+	account.records.clear();
+	const asked = world.asked.length;
+	await sync.connected('remote:studio');
+	await sync.connected('remote:studio');
+	assert.equal(account.records.size, 0);
+	assert.equal(world.asked.length, asked, 'the server is not asked for an invite');
+	assert.equal(stateOf(sync, 'remote:studio'), 'off');
+});
+
 // @covers account-sync: Records are checked before use
 test('records that cannot be read are counted and hide nothing else', async () => {
 	const account = service();
