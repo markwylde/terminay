@@ -254,11 +254,18 @@ test('the local UI listener contains a request path it cannot read', async () =>
 			socket.on('data', (chunk) => {
 				received += chunk;
 			});
-			socket.on('error', reject);
+			// The listener destroys a refused upgrade, which may reset the socket.
+			socket.on('error', (error) => {
+				if (error.code !== 'ECONNRESET') reject(error);
+			});
 			socket.on('close', () => resolve(received));
 		});
 	try {
-		const request = await send(['GET // HTTP/1.1', 'Host: probe', 'Connection: close']);
+		const request = await send([
+			'GET // HTTP/1.1',
+			'Host: probe',
+			'Connection: close',
+		]);
 		assert.match(request, /^HTTP\/1\.1 500 /);
 		const upgrade = await send([
 			'GET // HTTP/1.1',
@@ -267,6 +274,8 @@ test('the local UI listener contains a request path it cannot read', async () =>
 			'Upgrade: websocket',
 		]);
 		assert.match(upgrade, /^HTTP\/1\.1 500 /);
+		const after = await fetch(`${address.origin}/host-bootstrap.json`);
+		assert.equal(after.status, 200);
 	} finally {
 		await server.stop();
 	}

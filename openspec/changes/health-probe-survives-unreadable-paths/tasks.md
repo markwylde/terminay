@@ -5,7 +5,7 @@
 ## 2. Fix
 
 - [x] 2.1 Answer `400` for a target `new URL()` rejects in `healthServer.ts`; verified by the same test passing, tagged `// @covers server-runtime-and-protocol: The health probe contains a request it cannot read`
-- [x] 2.2 Confirm no other unauthenticated listener parses a request path outside a `try`; verified by the audit recorded in design.md
+- [x] 2.2 Confirm no other unauthenticated listener parses a request path outside a `try`; verified by the audit recorded in design.md and the unreadable-path test in `local-ui-stream.test.mjs`
 
 ## 3. Check
 

@@ -27,3 +27,4 @@ None.
 
 - `apps/terminay-server/src/healthServer.ts`.
 - `apps/terminay-server/test/health-server.test.mjs`.
+- `apps/terminay-server/test/local-ui-stream.test.mjs`.

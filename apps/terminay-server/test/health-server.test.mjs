@@ -89,13 +89,24 @@ test("health server answers 400 to a request path it cannot read and keeps servi
   const ready = responses.pop();
   const refused = responses.pop();
   assert.match(refused, /^HTTP\/1\.1 405 /);
-  assert.equal(responses[1].split("\r\n\r\n")[1], "", "HEAD has no body");
+  assertHealthSecurityHeaders(parseResponse(refused));
   for (const [index, response] of responses.entries()) {
     assert.match(response, /^HTTP\/1\.1 400 /, lines[index]);
-    assert.match(response, /x-content-type-options: nosniff/i, lines[index]);
+    const { headers, body } = parseResponse(response);
+    assertHealthSecurityHeaders({ headers });
+    assert.equal(body, lines[index].startsWith("HEAD ") ? "" : '{"error":"bad_request"}', lines[index]);
   }
   assert.match(ready, /^HTTP\/1\.1 200 /);
 });
+
+function parseResponse(raw) {
+  const [head, body] = raw.split("\r\n\r\n");
+  const headers = new Headers(head.split("\r\n").slice(1).map((line) => {
+    const colon = line.indexOf(":");
+    return [line.slice(0, colon), line.slice(colon + 1).trim()];
+  }));
+  return { headers, body };
+}
 
 function assertHealthSecurityHeaders(response) {
   assert.equal(

@@ -2,7 +2,7 @@
 
 ### Requirement: The health probe contains a request it cannot read
 
-The server's unauthenticated health probe listener SHALL answer a `GET` or `HEAD` request whose target cannot be parsed as a URL with `400` and a fixed body that does not repeat the target, under the same security headers as its other responses. It SHALL answer any other method with `405` whatever the target. It SHALL keep serving after either.
+The server's unauthenticated health probe listener SHALL answer a `GET` or `HEAD` request whose target cannot be parsed as a URL with `400` and a fixed body that does not repeat the target, under the same security headers as its other responses. It SHALL answer any other method that reaches its request handler with `405` whatever the target. It SHALL keep serving after either.
 
 #### Scenario: Unreadable request path
 
