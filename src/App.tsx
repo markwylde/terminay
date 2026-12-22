@@ -944,8 +944,9 @@ type ProjectWorkspaceHandle = {
 	) => Promise<void>;
 	/** This workspace's file panels with unsaved edits, by panel id. */
 	unsavedFiles: () => (UnsavedFile & { panelId: string })[];
-	/** Put every autosaving view's pending edits on disk. */
-	flushAutosaves: () => Promise<boolean>;
+	/** Put every autosaving view's pending edits on disk. Resolves the id of
+	 * the first panel that could not, having said why. */
+	flushAutosaves: () => Promise<string | undefined>;
 	/** Create a terminal in this workspace's folder, starting in its root. */
 	openShellAtFolderRoot: () => Promise<void>;
 	/** Create a terminal in this workspace's folder that starts a launcher's
@@ -5193,7 +5194,18 @@ const ProjectWorkspace = memo(forwardRef<
 										: undefined) ??
 									panel.title ??
 									'this file',
-								save: registration.save,
+								// Nothing may be typed while the panel is being saved to
+								// close: a large file's save would drop it.
+								save: async () => {
+									const content = panel.view.content.element;
+									content.inert = true;
+									try {
+										return await registration.save();
+									} finally {
+										content.inert = false;
+									}
+								},
+								reportError: setErrorText,
 								isDirty: registration.isDirty,
 								show: () => panel.api.setActive(),
 							},
@@ -5203,16 +5215,16 @@ const ProjectWorkspace = memo(forwardRef<
 			[],
 		);
 		const flushAutosaves = useCallback(async () => {
-			for (const registration of filePanelSaveHandlersRef.current.values()) {
+			for (const [panelId, registration] of filePanelSaveHandlersRef.current) {
 				if (!registration.autosaves) continue;
 				try {
-					await registration.save();
+					if (!(await registration.save())) return panelId;
 				} catch (error) {
 					setErrorText(error instanceof Error ? error.message : String(error));
-					return false;
+					return panelId;
 				}
 			}
-			return true;
+			return undefined;
 		}, []);
 		const requestClosePanel = useCallback(
 			async (
@@ -5237,13 +5249,12 @@ const ProjectWorkspace = memo(forwardRef<
 						return;
 					}
 				}
-				const unsaved =
-					options?.discardUnsaved === true
-						? []
-						: unsavedFiles().filter((file) => file.panelId === panelId);
-				if (unsaved.length > 0) {
+				if (
+					options?.discardUnsaved !== true &&
+					unsavedFiles().some((file) => file.panelId === panelId)
+				) {
 					panel.api.setActive();
-					if (!(await settleUnsavedFiles(unsaved, setErrorText))) return;
+					if (!(await onSettleUnsaved(project.id, [panelId]))) return;
 					// It may have left while the question was open.
 					if (!api.getPanel(panelId)) return;
 				}
@@ -5291,6 +5302,7 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				serverActivityClient,
 				terminalClientContext?.workspaceSnapshotStore,
+				onSettleUnsaved,
 				unsavedFiles,
 			],
 		);
@@ -8996,23 +9008,26 @@ function App({
 	/**
 	 * Ask about the unsaved files of a project, or of those of its panels named,
 	 * across all of its folders. With none named the project itself is closing,
-	 * so pending autosaves go to disk first.
+	 * so pending autosaves then go to disk; Cancel writes nothing.
 	 */
 	settleUnsavedRef.current = async (projectId, panelIds) => {
 		const folders = workspaceRefs.current.ofProject(projectId);
-		if (panelIds === undefined)
-			for (const workspace of folders)
-				if (!(await workspace.flushAutosaves())) return false;
+		const show = (panelId: string) =>
+			activatePanelInProject(projectId, panelId);
 		const files = folders
 			.flatMap((workspace) => workspace.unsavedFiles())
 			.filter((file) => panelIds?.includes(file.panelId) ?? true)
-			.map((file) => ({
-				...file,
-				show: () => activatePanelInProject(projectId, file.panelId),
-			}));
-		return settleUnsavedFiles(files, (message) =>
-			commandWorkspace(projectId)?.reportError(message),
-		);
+			.map((file) => ({ ...file, show: () => show(file.panelId) }));
+		if (!(await settleUnsavedFiles(files))) return false;
+		if (panelIds !== undefined) return true;
+		for (const workspace of folders) {
+			const failed = await workspace.flushAutosaves();
+			if (failed !== undefined) {
+				show(failed);
+				return false;
+			}
+		}
+		return true;
 	};
 	const activateFolderPanel = useCallback(
 		(projectId: string, folderId: string, panelId: string) =>

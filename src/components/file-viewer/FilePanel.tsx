@@ -1886,6 +1886,8 @@ function CanonicalFilePanel(
 								const content = await fileGateway.readFileText(nextInfo.path);
 								textByteOrderMarkRef.current = content.byteOrderMark;
 								setDraftText(content.text);
+								// The discarded draft must not read as unsaved.
+								draftBufferRef.current.replaceText(content.text);
 							} catch (error) {
 								if (!isFileTextDecodeError(error)) throw error;
 								showUndecodableTextAsHex(nextInfo);

@@ -7,6 +7,8 @@ export type UnsavedFile = Readonly<{
 	isDirty: () => boolean;
 	/** Bring the panel in front, so a save that failed can be seen. */
 	show: () => void;
+	/** Say why a save failed, where the file's panel is. */
+	reportError: (message: string) => void;
 }>;
 
 export function unsavedFilesQuestion(names: readonly string[]) {
@@ -30,7 +32,6 @@ export function unsavedFilesQuestion(names: readonly string[]) {
  */
 export async function settleUnsavedFiles(
 	files: readonly UnsavedFile[],
-	onError: (message: string) => void,
 	ask: typeof askChoice = askChoice,
 ): Promise<boolean> {
 	if (files.length === 0) return true;
@@ -41,7 +42,7 @@ export async function settleUnsavedFiles(
 			// Text typed while the save was in flight is still unsaved.
 			if ((await file.save()) && !file.isDirty()) continue;
 		} catch (error) {
-			onError(error instanceof Error ? error.message : String(error));
+			file.reportError(error instanceof Error ? error.message : String(error));
 		}
 		file.show();
 		return false;
