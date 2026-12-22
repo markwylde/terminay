@@ -374,6 +374,77 @@ test("update_settings' approval shows each setting's current and requested value
 	);
 });
 
+// @covers mcp-app-control: Settings tools
+test('a path through a prototype is refused without a prompt, whatever the policy', async () => {
+	for (const settingsChange of ['ask', 'allow']) {
+		const f = await fixture();
+		const approvals = new McpApprovalService({
+			policies: { ...DEFAULT_MCP_PERMISSIONS, settingsChange },
+		});
+		const dispatch = createTerminalControlAdapter({
+			adapter: {},
+			settings: f.adapter,
+			permissions: createMcpPermissionGate({
+				approvals,
+				describe: async ({ params }) => ({
+					agent: 'Pixel',
+					terminalTitle: 'Pixel',
+					...describeSettingsUpdate(
+						planSettingsUpdate(
+							params.settings,
+							settingsState(await f.settings.load()),
+						),
+					),
+				}),
+			}),
+		});
+		const original = Object.getOwnPropertyDescriptor(
+			Object.prototype,
+			'toString',
+		);
+		let failure;
+		let prompted;
+		let polluted;
+		try {
+			// Planning throws from the gate under Ask, and from the tool under Allow.
+			const pending = dispatch(
+				{
+					id: 'u',
+					version: 1,
+					op: 'update_settings',
+					params: {
+						settings: {
+							scrollback: 10000,
+							'activityIndicators.__proto__.toString': 'x',
+						},
+					},
+				},
+				context(),
+			).then(
+				(outcome) => outcome.error,
+				(error) => error,
+			);
+			await new Promise((resolve) => setImmediate(resolve));
+			// Deny any prompt, so a path that wrongly reaches one cannot hang here.
+			prompted = approvals.list();
+			for (const approval of prompted) approvals.decide(approval.id, 'deny');
+			failure = await pending;
+			polluted = Object.prototype.toString !== original.value;
+		} finally {
+			Object.defineProperty(Object.prototype, 'toString', original);
+		}
+		assert.equal(polluted, false, settingsChange);
+		assert.match(
+			failure?.message ?? 'accepted',
+			/__proto__\.toString is not a setting/,
+			settingsChange,
+		);
+		assert.equal(prompted.length, 0, settingsChange);
+		assert.equal(f.settings.settings.scrollback, 5000, settingsChange);
+		assert.equal(f.settings.revision, 3, settingsChange);
+	}
+});
+
 // @covers mcp-app-control: Shell profile tools
 test('save_shell_profile adds a profile as the Settings > Shell editor does', async () => {
 	const f = await fixture();

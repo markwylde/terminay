@@ -68,6 +68,8 @@ const REACHABLE = new Set<string>(MCP_REACHABLE_SETTING_PATHS);
 const SECRET_SEGMENT =
 	/(?:secret|token|password|passphrase|credential|privatekey|api[_-]?key|plaintext|pairingpinhash)/i;
 const PATH_SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9_/-]{0,127}$/u;
+/** Segments that lead from a settings object to a prototype. */
+const PROTOTYPE_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 export const MAX_MCP_SETTING_PATH_CHARS = 256;
 
 /** Why MCP may not name a setting path, or undefined when it may. */
@@ -81,7 +83,13 @@ export function mcpSettingPathRefusal(
 	)
 		return 'invalid';
 	const segments = path.split('.');
-	if (segments.some((segment) => !PATH_SEGMENT.test(segment))) return 'invalid';
+	if (
+		segments.some(
+			(segment) =>
+				!PATH_SEGMENT.test(segment) || PROTOTYPE_SEGMENTS.has(segment),
+		)
+	)
+		return 'invalid';
 	if (!REACHABLE.has(segments[0] as string)) return 'excluded';
 	// A secret reference or a device's own value is never reachable, at any depth.
 	if (segments.some((segment) => SECRET_SEGMENT.test(segment)))
