@@ -44,14 +44,14 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 
 - [x] 6.1 Add the account records API and its table. Specify it in `specs/remote.md`. Verify: tests for wrong audience, id token, unsigned and symmetric tokens, expiry, session host, stale write, isolation between accounts, limits, headers and absence when unconfigured.
 - [x] 6.2 Add the configured sign-in origin to the manager's content policy only. Verify: header tests with and without configuration.
-- [ ] 6.3 Add manager sign-in, silent key return, sign-out and key-change confirmation. Verify: browser tests against the provider mock, including an ended provider session.
-- [ ] 6.4 List synced servers, hand an invite to its own frame and store the successor. Verify: closed-schema tests, refusal of a successor that names other fields or was not asked for, and a browser test with two origins.
-- [ ] 6.5 Enrol by invite in the session page. Verify: real relay test.
-- [ ] 6.6 Update `specs/remote.md`, the README and the end-to-end stack. Verify: `test:app` and `test:e2e` pass.
+- [x] 6.3 Add manager sign-in, silent key return, sign-out and key-change confirmation. Verify: browser tests against the provider mock, including an ended provider session.
+- [x] 6.4 List synced servers, hand an invite to its own frame and store the successor. Verify: closed-schema tests, refusal of a successor that names other fields or was not asked for, and a browser test with two origins.
+- [x] 6.5 Enrol by invite in the session page. Verify: real relay test.
+- [x] 6.6 Update `specs/remote.md`, the README and the end-to-end stack. Verify: `test:app` and `test:e2e` pass.
 
 ## 7. Deployment
 
-- [ ] 7.1 Prepare infrastructure settings with the feature off. Verify: the contract tests pass.
+- [x] 7.1 Prepare infrastructure settings with the feature off. Verify: the contract tests pass.
 
 ## 8. Whole feature
 

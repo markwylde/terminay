@@ -31,7 +31,7 @@ The PWA SHALL show at most one framed session; opening another connection SHALL 
 
 ### Requirement: Closed framed-host message schema
 
-The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL never sign. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
+The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, server invites, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL deliver a server invite only to the iframe whose `event.origin` is the session origin inside that invite's record, only when that iframe asks for a credential and none is vaulted, and SHALL accept back only a successor's id, private key, and expiry, for an invite it handed to that same iframe and has not yet had answered. It SHALL keep every other field of the record as it was. The account key SHALL never cross the schema. The manager SHALL never sign. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
 
 #### Scenario: Vault entry is origin-keyed
 
@@ -53,3 +53,13 @@ The framed host SHALL use one closed, origin-checked `postMessage` schema for de
 
 - **WHEN** the framed session sends an open-connection message for a saved server
 - **THEN** the manager transfers an opaque byte endpoint and sends status updates, and no credential, ticket, or WebRTC state crosses the schema
+
+#### Scenario: Invite reaches only its own origin
+
+- **WHEN** a session iframe asks for a credential, holds none, and a synced record exists for a different origin
+- **THEN** the manager answers that no credential exists and delivers no invite
+
+#### Scenario: Session frame tries to rewrite a record
+
+- **WHEN** a session iframe returns a successor that names a server, origin, or host key, or returns one it was not handed an invite for
+- **THEN** the manager drops the message and no record changes

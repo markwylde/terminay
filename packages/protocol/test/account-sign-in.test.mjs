@@ -118,6 +118,22 @@ test('a delivery bound to anything else is refused', async () => {
 		await assert.rejects((await attempt(change)).result, { code: 'invalid' }, name);
 });
 
+// The manager that asks is app.terminay.com, whose own tests cover when it does.
+// @covers account-sync: The manager recovers the key only on request
+test('a sign-in is silent only when asked for, and says when the provider needs the user', async () => {
+	const prompt = async (silent) =>
+		new URL((await beginAccountSignIn({ provider, endpoints, redirectUri, ...silent })).url).searchParams.get('prompt');
+	assert.equal(await prompt({}), null);
+	assert.equal(await prompt({ silent: false }), null);
+	assert.equal(await prompt({ silent: true }), 'none');
+	for (const code of ['login_required', 'interaction_required', 'consent_required', 'account_selection_required'])
+		await assert.rejects(
+			(await attempt({ returned: (p) => `${redirectUri}?error=${code}&state=${p.state}` })).result,
+			{ code: 'interaction-required' },
+			code,
+		);
+});
+
 test('provider answers are told apart', async () => {
 	const error = (code) => ({ returned: (p) => `${redirectUri}?error=${code}&state=${p.state}` });
 	await assert.rejects((await attempt(error('login_required'))).result, { code: 'interaction-required' });

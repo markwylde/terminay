@@ -296,6 +296,16 @@ test('a live invite enrols one device with its own key and no match code', optio
 		s.exposure.listJoinedDevices().map((entry) => entry.deviceName),
 		['Phone'],
 	);
+	assert.equal(
+		s.exposure.audit
+			.list()
+			.filter(
+				(entry) =>
+					entry.action === 'device-invited' &&
+					entry.deviceId === enrolled.deviceId,
+			).length,
+		1,
+	);
 
 	// The successor admits the next device; the spent invite admits nobody.
 	await s.refused(invite);
