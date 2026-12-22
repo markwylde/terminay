@@ -494,6 +494,10 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 		again: true,
 	});
 	assert.equal(allowed.status, 'live');
+	await client.request('/api/invites/end', {
+		ticket: await ticket(),
+		chainId: allowed.invite.chainId,
+	});
 
 	// A peer that did not join by invite cannot enrol by invite.
 	await assert.rejects(s.enrol(client, invite, deviceKey()), /authority/u);
