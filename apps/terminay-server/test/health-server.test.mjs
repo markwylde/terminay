@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import test from "node:test";
+import { promisify } from "node:util";
 import { createServerHealthServer, parseServerCliOptions } from "../dist/index.js";
 
 test("health server separates liveness from readiness and never returns diagnostics", async () => {
@@ -39,6 +41,60 @@ test("health server separates liveness from readiness and never returns diagnost
   } finally {
     await server.stop();
   }
+});
+
+// Runs in a child process: an exception thrown in a request listener takes the
+// whole process with it, which would take the test runner down too.
+const UNREADABLE_PATH_PROBE = `
+import { connect } from "node:net";
+import { createServerHealthServer } from ${JSON.stringify(new URL("../dist/index.js", import.meta.url).href)};
+
+const server = createServerHealthServer({
+  host: "127.0.0.1", port: 0,
+  health: () => ({ phase: "ready", serverId: "server", version: "1.0.0", ready: true }),
+});
+const address = await server.start();
+const send = (line) => new Promise((resolve, reject) => {
+  let received = "";
+  const socket = connect(address.port, address.host, () =>
+    socket.end(line + "\\r\\nHost: probe\\r\\nConnection: close\\r\\n\\r\\n"));
+  socket.setEncoding("utf8");
+  socket.on("data", (chunk) => { received += chunk; });
+  socket.on("error", reject);
+  socket.on("close", () => resolve(received));
+});
+const results = [];
+for (const line of JSON.parse(process.argv[1])) results.push(await send(line));
+results.push(await send("GET /readyz HTTP/1.1"));
+await server.stop();
+process.stdout.write(JSON.stringify(results));
+`;
+
+// @covers server-runtime-and-protocol: The health probe contains a request it cannot read
+test("health server answers 400 to a request path it cannot read and keeps serving", async () => {
+  const lines = [
+    "GET // HTTP/1.1",
+    "HEAD // HTTP/1.1",
+    "GET //[ HTTP/1.1",
+    "GET //probe:port/healthz HTTP/1.1",
+    "GET http://[ HTTP/1.1",
+    "POST // HTTP/1.1",
+  ];
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    ["--input-type=module", "--eval", UNREADABLE_PATH_PROBE, JSON.stringify(lines)],
+    { timeout: 30_000 },
+  );
+  const responses = JSON.parse(stdout);
+  const ready = responses.pop();
+  const refused = responses.pop();
+  assert.match(refused, /^HTTP\/1\.1 405 /);
+  assert.equal(responses[1].split("\r\n\r\n")[1], "", "HEAD has no body");
+  for (const [index, response] of responses.entries()) {
+    assert.match(response, /^HTTP\/1\.1 400 /, lines[index]);
+    assert.match(response, /x-content-type-options: nosniff/i, lines[index]);
+  }
+  assert.match(ready, /^HTTP\/1\.1 200 /);
 });
 
 function assertHealthSecurityHeaders(response) {
