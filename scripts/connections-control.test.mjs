@@ -133,7 +133,7 @@ test('a switch in progress is shown, holds further choices, and a failure says w
 		onOpenWindow: () => undefined,
 		servers,
 		switchingProfileId: 'remote:build',
-		switchError: 'Could not connect to the server.',
+		switchError: { profileId: 'remote:build', message: 'Could not connect to the server.' },
 	});
 	assert.deepEqual(
 		radioRows(rendered).map((row) => row.props.disabled),
