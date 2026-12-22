@@ -18,13 +18,19 @@ import {
 } from './model.ts';
 
 export const BUNDLE_FORMAT = 'terminay.import-export';
-/** The version a bundle records: 2 when it carries a built-in shell profile
- * reference, which a version 1 reader would drop, and 1 otherwise. */
+/** The version a bundle records is the lowest whose reader keeps all of it: 3
+ * when a template step carries `after`, 2 when it carries a built-in shell
+ * profile reference, and 1 otherwise. */
 export const BUNDLE_VERSION = 1;
 export const BUILT_IN_REFERENCE_BUNDLE_VERSION = 2;
-const SUPPORTED_VERSIONS: readonly number[] = [BUNDLE_VERSION, BUILT_IN_REFERENCE_BUNDLE_VERSION];
+export const STEP_DEPENDENCY_BUNDLE_VERSION = 3;
+const SUPPORTED_VERSIONS = [
+	BUNDLE_VERSION,
+	BUILT_IN_REFERENCE_BUNDLE_VERSION,
+	STEP_DEPENDENCY_BUNDLE_VERSION,
+] as const;
 
-export type BundleVersion = typeof BUNDLE_VERSION | typeof BUILT_IN_REFERENCE_BUNDLE_VERSION;
+export type BundleVersion = (typeof SUPPORTED_VERSIONS)[number];
 export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
 
 export type Bundle = Readonly<{
@@ -62,6 +68,19 @@ export function withDependencies(
 	return [...chosen.values()];
 }
 
+function hasStepDependencies(item: PortableItem): boolean {
+	if (item.kind !== 'workflowTemplate') return false;
+	const steps = item.content.steps;
+	return Array.isArray(steps) && steps.some((step) => isRecord(step) && step.after !== undefined);
+}
+
+function bundleVersion(items: readonly ServerItem[]): BundleVersion {
+	if (items.some((item) => hasStepDependencies(item.portable))) return STEP_DEPENDENCY_BUNDLE_VERSION;
+	return items.some((item) => item.references.some((reference) => !isItemReference(reference)))
+		? BUILT_IN_REFERENCE_BUNDLE_VERSION
+		: BUNDLE_VERSION;
+}
+
 export function encodeBundle(
 	items: readonly ServerItem[],
 	sourceLabel: string,
@@ -69,9 +88,7 @@ export function encodeBundle(
 ): string {
 	const bundle: Bundle = {
 		format: BUNDLE_FORMAT,
-		version: items.some((item) => item.references.some((reference) => !isItemReference(reference)))
-			? BUILT_IN_REFERENCE_BUNDLE_VERSION
-			: BUNDLE_VERSION,
+		version: bundleVersion(items),
 		exportedAt: now.toISOString(),
 		source: { label: sourceLabel },
 		items: items.map((item) => item.portable),
@@ -95,7 +112,7 @@ export function decodeBundle(text: string): Bundle {
 	if (!isRecord(value)) throw new BundleError('The file is not an Import & export bundle.');
 	if (value.format !== BUNDLE_FORMAT)
 		throw new BundleError('The file is not an Import & export bundle.');
-	if (typeof value.version !== 'number' || !SUPPORTED_VERSIONS.includes(value.version))
+	if (!(SUPPORTED_VERSIONS as readonly unknown[]).includes(value.version))
 		throw new BundleError(`Bundle version ${String(value.version)} is not supported.`);
 	for (const key of Object.keys(value)) {
 		if (!['format', 'version', 'exportedAt', 'source', 'items'].includes(key))

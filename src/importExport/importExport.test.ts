@@ -15,7 +15,9 @@ import {
 	reviewWarnings,
 	settingsCategoriesToPortable,
 	settingsCategoryKeys,
+	templateToPortable,
 	validatePortable,
+	writeItem,
 } from './kinds.ts';
 import {
 	buildMatrix,
@@ -48,7 +50,7 @@ type Template = {
 	description: string;
 	category: string;
 	openingPrompt: string;
-	steps: { id: string; title: string; prompt: string; icon: string }[];
+	steps: { id: string; title: string; prompt: string; icon: string; after?: string[] }[];
 };
 type Profile = {
 	id: string;
@@ -146,8 +148,19 @@ function fakeServer(
 			async upsertTemplate(template, options) {
 				check(options.expectedRevision, state.templateRevision);
 				const value = template as unknown as Template & { steps: { title: string; prompt: string; icon: string; id?: string }[] };
-				assert.ok(value.steps.every((step) => step.id === undefined), 'step ids are left to the server');
-				const stored = { ...value, steps: value.steps.map((step, i) => ({ ...step, id: `s${i}` })) };
+								// As the server does (ADR-0128): the ids a request gives only name
+				// steps for `after`, and a step without `after` waits on the one above.
+				const given = value.steps as { id?: string; after?: string[] }[];
+				const stored = {
+					...value,
+					steps: value.steps.map((step, i) => ({
+						...step,
+						id: `s${i}`,
+						after:
+							given[i].after?.map((name) => `s${given.findIndex((other) => other.id === name)}`) ??
+							(i === 0 ? [] : [`s${i - 1}`]),
+					})),
+				};
 				state.templates = [...state.templates.filter((t) => t.id !== value.id), stored];
 				state.templateRevision += 1;
 				state.writes += 1;
@@ -550,7 +563,7 @@ test('bundle: round trip, automation-only export includes its macro, refusals', 
 		mutate(copy);
 		assert.throws(() => decodeBundle(JSON.stringify(copy)), (error: unknown) => error instanceof BundleError && pattern.test(error.message));
 	};
-	refuse((b) => { b.version = 3; }, /version 3/);
+	refuse((b) => { b.version = 4; }, /version 4/);
 	assert.equal(good.version, 1, 'a bundle without built-in references stays version 1');
 	refuse((b) => { b.format = 'x'; }, /not an Import/);
 	refuse((b) => { (b.items as Record<string, unknown>[])[0].content = { ...(b.items as Record<string, Record<string, unknown>>[])[0].content, id: 'abc' }; }, /server id/);
@@ -579,7 +592,7 @@ const automationInShell = (id: string, shellProfileId: string): Automation => ({
 });
 
 // @covers server-import-export: Built-in shell profile references bind by name on the target
-// @covers server-import-export: Bundles with built-in shell profile references are version 2
+// @covers server-import-export: A bundle records the version its content needs
 // @covers server-import-export: An unresolvable built-in shell profile blocks review
 test('bundle: an automation in a discovered shell exports, imports and binds by name on the target (#1068)', async () => {
 	const local = fakeServer({
@@ -825,4 +838,119 @@ test('a cell with nothing to compare names its server or file (#1333)', async ()
 		assert.equal(text.words, expected);
 		assert.ok(text.glyph, `${state} has a glyph`);
 	}
+});
+
+// A three-step template; `after` names step ids, as a server reports it.
+function graphTemplate(id: string, name: string, after: string[][]): Template {
+	return {
+		id,
+		name,
+		description: '',
+		category: '',
+		openingPrompt: '',
+		steps: after.map((waits, i) => ({ id: 'abc'[i], title: 'abc'[i], prompt: '', icon: '', after: waits })),
+	};
+}
+const forked = graphTemplate('t1', 'Fork', [[], [], ['a', 'b']]);
+const linear = graphTemplate('t1', 'Fork', [[], ['a'], ['b']]);
+const afters = (template: Template) => template.steps.map((step) => step.after);
+
+async function write(target: ReturnType<typeof fakeServer>, item: PortableItem, mode: 'add' | 'replace' = 'add') {
+	const { revision } = await target.clients.workflows!.templates();
+	await writeItem(target.clients, {
+		item,
+		mode,
+		name: item.name,
+		...(mode === 'replace' ? { targetId: target.state.templates[0].id } : {}),
+		references: new Map(),
+		expectedRevision: revision,
+	});
+}
+
+// @covers server-import-export: Workflow templates keep their step dependencies
+test('a template whose third step waits on the first two keeps that graph (#1451)', async () => {
+	const target = fakeServer();
+	await write(target, templateToPortable(forked));
+	assert.deepEqual(
+		{
+			written: afters(target.state.templates[0]),
+			sameAsLinear: fingerprint(templateToPortable(forked)) === fingerprint(templateToPortable(linear)),
+		},
+		{ written: [[], [], ['s0', 's1']], sameAsLinear: false },
+	);
+});
+
+// @covers server-import-export: Workflow templates keep their step dependencies
+test('templates: only non-default dependencies travel; Replace restores a flattened copy (#1451)', async () => {
+	const carried = (template: Template) =>
+		(templateToPortable(template).content.steps as { after?: number[] }[]).map((step) => step.after);
+	assert.deepEqual(carried(linear), [undefined, undefined, undefined]);
+	assert.deepEqual(carried(forked), [undefined, [], [0, 1]]);
+	// A default step between others, and a step that skips the one above.
+	assert.deepEqual(carried(graphTemplate('t', 'x', [[], ['a'], ['a']])), [undefined, undefined, [0]]);
+
+	const target = fakeServer({ templates: [structuredClone(linear)] });
+	const [column] = await columns({ target });
+	const source = fakeServer({ templates: [forked] });
+	const [sourceColumn] = await columns({ source });
+	const rows = buildMatrix([sourceColumn, column], 'source');
+	assert.equal(cell(rows, 'workflowTemplate:fork', 'target'), 'differs');
+	await write(target, templateToPortable(forked), 'replace');
+	assert.deepEqual(afters(target.state.templates[0]), [[], [], ['s0', 's1']]);
+});
+
+// @covers server-import-export: A bundle records the version its content needs
+// @covers server-import-export: Workflow templates keep their step dependencies
+test('bundle: a template graph is version 3 and survives the round trip; linear stays 1 (#1451)', async () => {
+	const builtInProfiles = [{ id: 'profile:zsh', name: 'Zsh', kind: 'discovered' as const }];
+	const automation: Automation = {
+		id: 'a1',
+		name: 'Shell',
+		enabled: false,
+		trigger: { kind: 'manual' },
+		action: { kind: 'runCommand', command: 'ls', shellProfileId: 'profile:zsh' },
+		settings: {},
+	};
+	const version = async (template: Template, automations: Automation[] = []) => {
+		const [column] = await columns({ local: fakeServer({ templates: [template], automations, builtInProfiles }) });
+		const items = ['workflowTemplate', 'automation'].flatMap((kind) => {
+			const snapshot = column.snapshot![kind as 'automation'];
+			return snapshot.state === 'ok' ? [...snapshot.items] : [];
+		});
+		return encodeBundle(items, 'Local');
+	};
+	assert.equal(JSON.parse(await version(linear)).version, 1);
+	assert.equal(JSON.parse(await version(forked, [automation])).version, 3);
+	const bundle = decodeBundle(await version(forked));
+	assert.equal(bundle.version, 3);
+	const target = fakeServer();
+	await write(target, bundle.items[0]);
+	assert.deepEqual(afters(target.state.templates[0]), [[], [], ['s0', 's1']]);
+});
+
+// @covers server-import-export: Imported step dependencies are checked
+test('validatePortable checks step dependencies and reads them one way (#1451)', () => {
+	const item = (after: unknown[]) => ({
+		kind: 'workflowTemplate',
+		name: 'x',
+		content: {
+			description: '',
+			category: '',
+			openingPrompt: '',
+			steps: after.map((waits) => ({ title: 's', prompt: '', icon: '', ...(waits === undefined ? {} : { after: waits }) })),
+		},
+	});
+	for (const bad of [[1], [2], [-1], [0.5], ['0'], [0, 0], null, 0])
+		assert.throws(() => validatePortable(item([undefined, bad])), /can wait only once on each step above/);
+	assert.equal(
+		fingerprint(validatePortable(item([[], [0], [1, 0]]))),
+		fingerprint(validatePortable(item([undefined, undefined, [0, 1]]))),
+	);
+	// 49 default dependencies count: 19 steps waiting on 9 each makes 201.
+	const many = (extra: number) =>
+		Array.from({ length: 50 }, (_, i) =>
+			i >= 10 && i < 10 + extra ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : undefined,
+		);
+	assert.doesNotThrow(() => validatePortable(item(many(18))));
+	assert.throws(() => validatePortable(item(many(19))), /more than 200 step dependencies/);
 });

@@ -7,6 +7,7 @@
 
 import { terminalSettingsCategories, terminalSettingsSections } from '../terminalSettings.ts';
 import {
+	canonicalJson,
 	classifyError,
 	errorMessage,
 	freshId,
@@ -45,7 +46,14 @@ type RawTemplate = Readonly<{
 	description: string;
 	category: string;
 	openingPrompt: string;
-	steps: readonly Readonly<{ id: string; title: string; prompt: string; icon: string }>[];
+	steps: readonly Readonly<{
+		id: string;
+		title: string;
+		prompt: string;
+		icon: string;
+		/** Ids of earlier steps; absent means the step above. */
+		after?: readonly string[];
+	}>[];
 }>;
 type RawTemplateState = Readonly<{
 	revision: number;
@@ -193,6 +201,17 @@ export function macroToPortable(macro: RawMacro): PortableItem {
 	};
 }
 
+/** The positions a step waits on when nothing else is said: the step above. */
+function defaultAfter(index: number): number[] {
+	return index === 0 ? [] : [index - 1];
+}
+
+/** `after` as a portable step carries it: ascending, and absent when default. */
+function portableAfter(positions: readonly number[], index: number): { after?: number[] } {
+	const after = [...positions].sort((a, b) => a - b);
+	return canonicalJson(after) === canonicalJson(defaultAfter(index)) ? {} : { after };
+}
+
 export function templateToPortable(template: RawTemplate): PortableItem {
 	return {
 		kind: 'workflowTemplate',
@@ -201,10 +220,18 @@ export function templateToPortable(template: RawTemplate): PortableItem {
 			description: template.description,
 			category: template.category,
 			openingPrompt: template.openingPrompt,
-			steps: template.steps.map((step) => ({
+			steps: template.steps.map((step, index) => ({
 				title: step.title,
 				prompt: step.prompt,
 				icon: step.icon,
+				...(step.after === undefined
+					? {}
+					: portableAfter(
+							template.steps
+								.slice(0, index)
+								.flatMap((earlier, at) => (step.after!.includes(earlier.id) ? [at] : [])),
+							index,
+						)),
 			})),
 		},
 	};
@@ -543,6 +570,31 @@ function encodedBytes(value: unknown): number {
 	return new TextEncoder().encode(JSON.stringify(value)).byteLength;
 }
 
+const MAX_DEPENDENCIES = 200;
+
+/** Checks each step's `after` and returns the steps in their one portable form. */
+function templateSteps(steps: readonly JsonObject[], label: string): JsonObject[] {
+	let dependencies = 0;
+	const canonical = steps.map((step, index): JsonObject => {
+		const { after, ...rest } = step;
+		if (after === undefined) {
+			dependencies += defaultAfter(index).length;
+			return rest;
+		}
+		if (
+			!Array.isArray(after) ||
+			!after.every((at) => typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < index) ||
+			new Set(after).size !== after.length
+		)
+			throw new PortableItemError(`${label} step ${index + 1} can wait only once on each step above it`);
+		dependencies += after.length;
+		return { ...rest, ...portableAfter(after as number[], index) };
+	});
+	if (dependencies > MAX_DEPENDENCIES)
+		throw new PortableItemError(`${label} has more than ${MAX_DEPENDENCIES} step dependencies`);
+	return canonical;
+}
+
 /** Throws a PortableItemError naming the first thing wrong with the item. */
 export function validatePortable(value: unknown): PortableItem {
 	if (!isRecord(value)) throw new PortableItemError('an item is not an object');
@@ -551,7 +603,7 @@ export function validatePortable(value: unknown): PortableItem {
 	const name = text(value.name, 'an item name', MAX_NAME, false);
 	const label = `"${name}"`;
 	if (!isRecord(value.content)) throw new PortableItemError(`${label} has no content`);
-	const content = value.content;
+	let content = value.content;
 	rejectStructuralIds(kind, content, label);
 	switch (kind) {
 		case 'macro': {
@@ -584,11 +636,12 @@ export function validatePortable(value: unknown): PortableItem {
 				throw new PortableItemError(`${label} must have 1 to 50 steps`);
 			for (const step of content.steps) {
 				if (!isRecord(step)) throw new PortableItemError(`${label} has an invalid step`);
-				onlyKeys(step, ['title', 'prompt', 'icon'], `${label} step`);
+				onlyKeys(step, ['title', 'prompt', 'icon', 'after'], `${label} step`);
 				text(step.title, `${label} step title`, 120, false);
 				text(step.prompt, `${label} step prompt`, 8192);
 				text(step.icon, `${label} step icon`, 64);
 			}
+			content = { ...content, steps: templateSteps(content.steps as JsonObject[], label) };
 			if (encodedBytes(content) > 56 * 1024)
 				throw new PortableItemError(`${label} is over the workflow size bound`);
 			break;
@@ -700,6 +753,23 @@ function setPath(target: Record<string, unknown>, path: string, value: unknown):
 	node[segments[segments.length - 1]] = value;
 }
 
+/**
+ * A template's steps as an upsert takes them: positions become ids that only
+ * name steps within the request, given to the steps something waits on. The
+ * target assigns its own (ADR-0128), and short ones stay inside its size bound.
+ */
+function templateStepInputs(steps: readonly JsonObject[]): Record<string, unknown>[] {
+	const name = (at: number) => `p${at}`;
+	const waitedOn = new Set(steps.flatMap((step) => (step.after as number[] | undefined) ?? []));
+	return steps.map((step, index) => ({
+		...(waitedOn.has(index) ? { id: name(index) } : {}),
+		title: step.title,
+		prompt: step.prompt,
+		icon: step.icon,
+		...(step.after === undefined ? {} : { after: (step.after as number[]).map(name) }),
+	}));
+}
+
 function macroDefinition(request: WriteRequest, id: string): Record<string, unknown> {
 	const content = request.item.content;
 	return {
@@ -805,11 +875,7 @@ export async function writeItem(
 				description: content.description,
 				category,
 				openingPrompt: content.openingPrompt,
-				steps: (content.steps as readonly JsonObject[]).map((step) => ({
-					title: step.title,
-					prompt: step.prompt,
-					icon: step.icon,
-				})),
+				steps: templateStepInputs(content.steps as readonly JsonObject[]),
 			};
 			const state = await api.upsertTemplate(template as never, { expectedRevision: revision });
 			return { id, revision: state.revision };
