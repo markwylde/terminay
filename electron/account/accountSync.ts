@@ -17,6 +17,7 @@ import {
 	openAccountRecord,
 	parseAccountProvider,
 	PRODUCTION_HOSTED_ENDPOINTS,
+	readBoundedText,
 	refreshAccountTokens,
 	revokeAccountToken,
 	sealAccountRecord,
@@ -60,8 +61,11 @@ const PENDING_END_DETAIL =
 /** How long a device that lost a race waits for the winner's successor. */
 const SUCCESSOR_WAIT_MS: readonly number[] = [0, 1_000, 2_000, 4_000];
 const LIST_AGAIN_AFTER_MS = 5_000;
+/** How soon a record that could not be read is looked at again by itself: a
+ * keychain may ask the user each time. */
+const LOAD_AGAIN_AFTER_MS = 5_000;
 const UNREADABLE_RECORD =
-	'This computer’s account record could not be read. Check that Terminay can read its data folder, then restart it.';
+	'This computer’s account record could not be read. Unlock this computer’s password storage and check that Terminay can read its data folder, then try again.';
 
 /** A server this Desktop holds: its own, or one it has paired with. */
 export type AccountServer = Readonly<{
@@ -134,7 +138,7 @@ type Ready = Readonly<{
 export class AccountSync {
 	private state: AccountState = EMPTY_ACCOUNT_STATE;
 	private loaded = false;
-	private loadFailed = false;
+	private loadFailedAt: number | undefined;
 	/** Moves on whenever the signed-in account changes, so late work stops. */
 	private generation = 0;
 	private signingIn: AbortController | undefined;
@@ -151,6 +155,10 @@ export class AccountSync {
 	private listedAt = Number.NEGATIVE_INFINITY;
 	private readonly perServer = new Map<string, Promise<unknown>>();
 	private readonly opening = new Map<string, Promise<string>>();
+	/** Every record being deleted, which later changes wait for. */
+	private clearing: Promise<void> | undefined;
+	/** Counts those deletions, so work begun before one stops. */
+	private clears = 0;
 	private published = '';
 	/** Counts changes to `state.servers`, so a slower list never undoes one. */
 	private edits = 0;
@@ -158,6 +166,12 @@ export class AccountSync {
 	constructor(private readonly options: AccountSyncOptions) {}
 
 	// What a renderer may see -------------------------------------------------
+
+	/** What a page that was just opened, or a user who asked again, is shown. */
+	look(): TerminayHostAccountState {
+		if (this.options.enabled()) this.load(true);
+		return this.snapshot();
+	}
 
 	snapshot(): TerminayHostAccountState {
 		if (!this.options.enabled())
@@ -206,6 +220,7 @@ export class AccountSync {
 	private status(): TerminayHostAccountState['status'] {
 		if (this.signingIn !== undefined) return 'signing-in';
 		const session = this.session();
+		if (!this.loaded) return 'unavailable';
 		if (session === undefined) return 'signed-out';
 		if (this.keyChanged()) return 'key-changed';
 		return session.refreshToken === undefined ? 'sign-in-needed' : 'signed-in';
@@ -257,7 +272,7 @@ export class AccountSync {
 	/** Never rejects: what went wrong is part of the state. */
 	async signIn(): Promise<void> {
 		if (!this.options.enabled()) return;
-		this.load();
+		this.load(true);
 		this.signingIn?.abort();
 		const attempt = new AbortController();
 		this.signingIn = attempt;
@@ -267,8 +282,8 @@ export class AccountSync {
 			| Awaited<ReturnType<typeof listenForAccountSignIn>>
 			| undefined;
 		try {
-			this.options.store.assertAvailable();
 			if (!this.loaded) throw new Error(UNREADABLE_RECORD);
+			this.options.store.assertAvailable();
 			const { appServer } = this.options.endpoints();
 			const provider = await this.chooseProvider();
 			const endpoints = await this.discover(provider);
@@ -325,7 +340,7 @@ export class AccountSync {
 
 	/** Finished on this device before the provider hears of it. */
 	signOut(): void {
-		this.load();
+		this.load(true);
 		this.cancelSignIn();
 		const { session, ...rest } = this.state;
 		this.forgetSession();
@@ -333,8 +348,11 @@ export class AccountSync {
 			this.save(rest);
 		} catch {
 			// It cannot be rewritten, so all of it goes: no key may stay behind.
+			// Chains it promised to end are still ended while Terminay runs.
 			this.options.store.clear();
-			this.state = EMPTY_ACCOUNT_STATE;
+			this.state = rest;
+			this.loaded = true;
+			this.loadFailedAt = undefined;
 		}
 		this.problem = undefined;
 		this.publish();
@@ -389,7 +407,6 @@ export class AccountSync {
 							checkValue,
 						},
 						servers: [],
-						staleRecords: [],
 					}),
 		});
 		this.tokens = tokens;
@@ -402,16 +419,17 @@ export class AccountSync {
 		const accepted = await this.options.confirmKeyChange(session.displayName);
 		if (!accepted || generation !== this.generation || !this.keyChanged())
 			return;
-		const { known, servers, staleRecords } = this.state;
+		const { known, servers } = this.state;
 		this.save({
 			...this.state,
 			known: { ...known!, checkValue: session.checkValue },
-			// Only an invite minted from here on is written under the new key.
-			servers: servers.map(({ recordId: _old, ...entry }) => entry),
-			staleRecords: [
-				...staleRecords,
-				...servers.flatMap(({ recordId }) => recordId ?? []),
-			].slice(-256),
+			// Only an invite minted from here on is written under the new key. The
+			// earlier record stays until then: it is how this and the user's other
+			// Desktops tell a server still to be written from one turned off.
+			servers: servers.map(({ recordId, earlierRecordId, ...entry }) => ({
+				...entry,
+				...earlier(recordId ?? earlierRecordId),
+			})),
 		});
 		this.publish();
 		await this.refreshList(true);
@@ -446,29 +464,50 @@ export class AccountSync {
 		serverId: string,
 	): Promise<void> {
 		const recordId = await accountRecordId(ready.keys, serverId);
-		let stored = await ready.records.get(recordId);
-		// Another device may already keep this server synced: join it there.
-		const held = await this.read(ready, stored);
-		if (held !== undefined) {
-			const { answer, ...identity } = await this.askForInvite(
-				server,
-				held.invite.chainId,
-				held,
-			);
-			ready.check();
-			if (answer.status === 'live') {
-				if (answer.invite !== undefined && stored !== null)
-					await this.write(
-						ready,
-						server,
-						identity,
-						answer.invite,
-						stored.revision,
-					);
-				this.setEntry({ serverId, chainId: held.invite.chainId, recordId });
-				return;
+		for (let attempt = 0; ; attempt += 1) {
+			try {
+				const stored = await ready.records.get(recordId);
+				// Another device may already keep this server synced: join it there.
+				const chainId =
+					(await this.joinChain(ready, server, stored)) ??
+					(await this.startChain(ready, server, serverId, stored));
+				this.setEntry({ serverId, chainId, recordId });
+				break;
+			} catch (error) {
+				// Another device stored or deleted one first, so look again.
+				if (!isConflict(error) || attempt === 2) throw error;
 			}
 		}
+		await this.deleteEarlier(ready, serverId);
+	}
+
+	/** The chain a stored record belongs to, once its invite is usable. */
+	private async joinChain(
+		ready: Ready,
+		server: AccountServer,
+		stored: StoredAccountRecord | null,
+	): Promise<string | undefined> {
+		const held = await this.read(ready, stored);
+		if (held === undefined || stored === null) return undefined;
+		const { chainId } = held.invite;
+		const { answer, ...identity } = await this.askForInvite(
+			server,
+			chainId,
+			held,
+		);
+		ready.check();
+		if (answer.status !== 'live') return undefined;
+		if (answer.invite !== undefined)
+			await this.write(ready, server, identity, answer.invite, stored.revision);
+		return chainId;
+	}
+
+	private async startChain(
+		ready: Ready,
+		server: AccountServer,
+		serverId: string,
+		stored: StoredAccountRecord | null,
+	): Promise<string> {
 		const { answer, ...identity } = await this.ask(server, { action: 'start' });
 		if (answer.status !== 'live' || answer.invite === undefined)
 			throw new Error('The server did not start syncing. Try again.');
@@ -477,22 +516,14 @@ export class AccountSync {
 			ready.check();
 			if (identity.serverId !== serverId)
 				throw new Error('The server answered with another identity.');
-			for (let attempt = 0; ; attempt += 1) {
-				try {
-					await this.write(
-						ready,
-						server,
-						identity,
-						invite,
-						stored?.revision ?? null,
-					);
-					break;
-				} catch (error) {
-					if (!isConflict(error) || attempt === 2) throw error;
-					stored = await ready.records.get(recordId);
-				}
-			}
-			this.setEntry({ serverId, chainId: invite.chainId, recordId });
+			await this.write(
+				ready,
+				server,
+				identity,
+				invite,
+				stored?.revision ?? null,
+			);
+			return invite.chainId;
 		} catch (error) {
 			// Nobody can be told about this chain, so it must not outlive this.
 			this.promiseEnd(serverId, [invite.chainId]);
@@ -523,6 +554,8 @@ export class AccountSync {
 				if (!isConflict(error) || attempt === 2) throw error;
 			}
 		}
+		if (entry?.earlierRecordId !== undefined)
+			await this.remove(ready, entry.earlierRecordId);
 		ready.check();
 		this.save({
 			...this.state,
@@ -572,12 +605,28 @@ export class AccountSync {
 		const entry = this.entry(serverId);
 		if (entry === undefined || entry.ended !== undefined) return;
 		const recordId = await accountRecordId(ready.keys, serverId);
-		const stored = await ready.records.get(recordId);
+		let stored = await ready.records.get(recordId);
 		if (stored === null && entry.recordId !== undefined) {
 			// Deleted by another device: sync was turned off there. Only a server
 			// not yet written under a newly accepted key gets a record here.
 			this.dropEntry(serverId);
 			return;
+		}
+		if (stored === null) {
+			const { earlierRecordId } = entry;
+			const waiting =
+				earlierRecordId !== undefined &&
+				(await ready.records.get(earlierRecordId)) !== null;
+			// Another Desktop writes the new record before it deletes the earlier
+			// one, so with the earlier one gone the new one is there or never was.
+			if (!waiting) stored = await ready.records.get(recordId);
+			if (!waiting && stored === null) {
+				ready.check();
+				this.promiseEnd(serverId, [entry.chainId]);
+				this.dropEntry(serverId);
+				await this.endPromised(server, serverId);
+				return;
+			}
 		}
 		const held = await this.read(ready, stored);
 		const chainId = held?.invite.chainId ?? entry.chainId;
@@ -615,13 +664,42 @@ export class AccountSync {
 			}
 		ready.check();
 		this.setEntry({ serverId, chainId, recordId });
+		await this.deleteEarlier(ready, serverId);
+	}
+
+	/** Once a server is written under the current key, what the earlier key
+	 * wrote goes. A failure is tried again with the next list. */
+	private async deleteEarlier(ready: Ready, serverId: string): Promise<void> {
+		const entry = this.entry(serverId);
+		if (entry?.recordId === undefined || entry.earlierRecordId === undefined)
+			return;
+		try {
+			await this.remove(ready, entry.earlierRecordId);
+			ready.check();
+		} catch (error) {
+			this.options.onBackgroundError?.(error);
+			return;
+		}
+		this.save({
+			...this.state,
+			servers: this.state.servers.map((item) => {
+				if (item.serverId !== serverId) return item;
+				const { earlierRecordId: _deleted, ...rest } = item;
+				return rest;
+			}),
+		});
+	}
+
+	private async remove(ready: Ready, recordId: string): Promise<void> {
+		const stored = await ready.records.get(recordId);
+		if (stored !== null) await ready.records.remove(recordId, stored.revision);
 	}
 
 	// Listing and opening -----------------------------------------------------
 
 	/** At sign-in, at start, and when a server list opens. Never on a timer. */
 	async refreshList(force = false): Promise<void> {
-		this.load();
+		this.load(true);
 		if (!this.options.enabled() || this.status() !== 'signed-in') return;
 		if (
 			!force &&
@@ -630,8 +708,11 @@ export class AccountSync {
 		)
 			return this.listing;
 		this.listedAt = this.now();
+		const { clears } = this;
 		const listing = this.list()
 			.catch((error: unknown) => {
+				// Everything was deleted while it was read, so there is nothing to say.
+				if (clears !== this.clears) return;
 				this.problem = describe(error, 'Synced servers could not be loaded.');
 				this.options.onBackgroundError?.(error);
 			})
@@ -648,9 +729,12 @@ export class AccountSync {
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			const { edits } = this;
 			const listed = await ready.records.list();
+			const waiting = new Set(
+				this.state.servers.map((entry) => entry.earlierRecordId),
+			);
 			const records = await Promise.all(
 				listed
-					.filter((stored) => !this.state.staleRecords.includes(stored.id))
+					.filter((stored) => !waiting.has(stored.id))
 					.map(async (stored) => ({
 						recordId: stored.id,
 						record: await this.read(ready, stored),
@@ -658,8 +742,9 @@ export class AccountSync {
 			);
 			ready.check();
 			if (edits !== this.edits) continue;
-			this.merge(records);
-			await this.deleteStale(ready, listed);
+			this.merge(records, new Set(listed.map((stored) => stored.id)));
+			for (const { serverId } of this.state.servers)
+				await this.deleteEarlier(ready, serverId);
 			break;
 		}
 		// Desktop is always connected to its own server.
@@ -672,20 +757,25 @@ export class AccountSync {
 			recordId: string;
 			record: SyncedServerRecord | undefined;
 		}>[],
+		present: ReadonlySet<string>,
 	): void {
 		const held = this.options.servers();
-		const present = new Set(records.map(({ recordId }) => recordId));
+		let { pendingEnds } = this.state;
 		const entries = new Map<string, SyncedServerEntry>();
+		const turnedOff: SyncedServerEntry[] = [];
 		for (const entry of this.state.servers) {
 			if (!held.some((server) => server.serverId === entry.serverId)) continue;
-			// Its record is gone, so another device turned sync off. A record not
-			// written yet, or a notice the user should still see, stays.
+			// Its record is gone, so another device turned sync off. One still to be
+			// written under a new key has its earlier record instead. A notice the
+			// user should still see stays.
+			const recordId = entry.recordId ?? entry.earlierRecordId;
 			if (
-				entry.recordId === undefined ||
-				present.has(entry.recordId) ||
+				(recordId !== undefined && present.has(recordId)) ||
 				entry.ended === 'device-removed'
 			)
 				entries.set(entry.serverId, entry);
+			else if (entry.recordId === undefined && entry.ended === undefined)
+				turnedOff.push(entry);
 		}
 		this.available = new Map();
 		this.unreadable = 0;
@@ -703,34 +793,22 @@ export class AccountSync {
 				serverId,
 				chainId: invite.chainId,
 				recordId,
+				...earlier(entry?.earlierRecordId),
 				...(entry?.ended !== undefined && entry.chainId === invite.chainId
 					? { ended: entry.ended }
 					: {}),
 			});
 		}
+		// The device that turned it off may not have the key to say so again.
+		for (const { serverId, chainId } of turnedOff)
+			if (!entries.has(serverId))
+				pendingEnds = withEnds(pendingEnds, serverId, [chainId]);
 		this.problem = undefined;
-		this.save({ ...this.state, servers: [...entries.values()] });
-	}
-
-	private async deleteStale(
-		ready: Ready,
-		listed: readonly StoredAccountRecord[],
-	): Promise<void> {
-		for (const id of this.state.staleRecords) {
-			const stored = listed.find((record) => record.id === id);
-			try {
-				if (stored !== undefined)
-					await ready.records.remove(id, stored.revision);
-			} catch (error) {
-				this.options.onBackgroundError?.(error);
-				continue;
-			}
-			ready.check();
-			this.save({
-				...this.state,
-				staleRecords: this.state.staleRecords.filter((item) => item !== id),
-			});
-		}
+		this.save({
+			...this.state,
+			servers: [...entries.values()],
+			pendingEnds,
+		});
 	}
 
 	/** Pair with a synced server and give the ordinary connection it became.
@@ -843,9 +921,30 @@ export class AccountSync {
 
 	/** Every record goes, and every chain this device knows with it. */
 	async deleteRecords(): Promise<void> {
-		const ready = await this.ready();
+		const asked = await this.ready();
 		if (!(await this.options.confirmDeleteRecords())) return;
-		ready.check();
+		asked.check();
+		// What is under way stops at its next step. A write already sent has to
+		// arrive first, or it would put a record back.
+		this.clears += 1;
+		const underWay = [...this.perServer.values(), ...this.opening.values()];
+		const clearing = this.clear(underWay).finally(() => {
+			if (this.clearing === clearing) this.clearing = undefined;
+		});
+		this.clearing = clearing;
+		await clearing;
+		for (const server of this.options.servers())
+			if (
+				this.state.pendingEnds.some(
+					(pending) => pending.serverId === server.serverId,
+				)
+			)
+				void this.connected(server.profileId);
+	}
+
+	private async clear(underWay: readonly Promise<unknown>[]): Promise<void> {
+		await Promise.allSettled(underWay);
+		const ready = await this.ready();
 		await ready.records.removeAll();
 		ready.check();
 		let { pendingEnds } = this.state;
@@ -853,11 +952,8 @@ export class AccountSync {
 			pendingEnds = withEnds(pendingEnds, entry.serverId, [entry.chainId]);
 		this.available = new Map();
 		this.unreadable = 0;
-		this.save({ ...this.state, servers: [], staleRecords: [], pendingEnds });
+		this.save({ ...this.state, servers: [], pendingEnds });
 		this.publish();
-		for (const server of this.options.servers())
-			if (pendingEnds.some((pending) => pending.serverId === server.serverId))
-				void this.connected(server.profileId);
 	}
 
 	/** The device setting changed. Off stops everything that is under way. */
@@ -879,7 +975,7 @@ export class AccountSync {
 			throw new Error(
 				'Your account’s key changed. Confirm the change before you sync.',
 			);
-		const { generation } = this;
+		const { generation, clears } = this;
 		this.keys ??= deriveAccountKeys(
 			Buffer.from(session.accountKey, 'base64url'),
 			session.subject,
@@ -887,6 +983,10 @@ export class AccountSync {
 		const check = () => {
 			if (generation !== this.generation || !this.options.enabled())
 				throw new Error('Sync stopped because you signed out.');
+			if (clears !== this.clears)
+				throw new Error(
+					'Every synced server was deleted meanwhile. Turn sync on again.',
+				);
 		};
 		const keys = await this.keys;
 		check();
@@ -984,8 +1084,8 @@ export class AccountSync {
 				},
 			);
 			if (!response.ok) throw unavailable();
-			const text = await response.text();
-			if (text.length > 16 * 1024) throw unavailable();
+			const text = await readBoundedText(response, 16 * 1024);
+			if (text === undefined) throw unavailable();
 			value = JSON.parse(text);
 		} catch {
 			throw unavailable();
@@ -1117,14 +1217,16 @@ export class AccountSync {
 		return this.state.servers.find((entry) => entry.serverId === serverId);
 	}
 
+	/** Keeps the id of an earlier record until that record is deleted. */
 	private setEntry(entry: SyncedServerEntry): void {
+		const { earlierRecordId } = this.entry(entry.serverId) ?? {};
 		this.save({
 			...this.state,
 			servers: [
 				...this.state.servers.filter(
 					(item) => item.serverId !== entry.serverId,
 				),
-				entry,
+				{ ...entry, ...earlier(earlierRecordId) },
 			],
 		});
 		this.publish();
@@ -1140,8 +1242,11 @@ export class AccountSync {
 
 	/** One change at a time for each server. */
 	private serially<T>(serverId: string, run: () => Promise<T>): Promise<T> {
-		const before = this.perServer.get(serverId) ?? Promise.resolve();
-		const next = before.then(run, run);
+		const before = Promise.allSettled([
+			this.perServer.get(serverId),
+			this.clearing,
+		]);
+		const next = before.then(run);
 		const settled = next.then(
 			() => undefined,
 			() => undefined,
@@ -1181,18 +1286,35 @@ export class AccountSync {
 		this.unreadable = 0;
 	}
 
-	private load(): void {
+	/** `now` looks again at once at a record that could not be read. */
+	private load(now = false): void {
 		if (this.loaded) return;
+		const failedAt = this.loadFailedAt;
+		if (
+			!now &&
+			failedAt !== undefined &&
+			this.now() - failedAt < LOAD_AGAIN_AFTER_MS
+		)
+			return;
 		try {
 			this.state = this.options.store.load();
 			this.loaded = true;
 		} catch (error) {
-			// Windows list their servers whatever this file does. It is read again
-			// on the next look, and never replaced while it cannot be read.
+			// Windows list their servers whatever this file does, and it is never
+			// replaced while it cannot be read.
 			this.problem = UNREADABLE_RECORD;
-			if (!this.loadFailed) this.options.onBackgroundError?.(error);
-			this.loadFailed = true;
+			this.loadFailedAt = this.now();
+			if (failedAt === undefined) this.options.onBackgroundError?.(error);
+			return;
 		}
+		if (failedAt === undefined) return;
+		// It was locked until now: go on as at a start.
+		this.loadFailedAt = undefined;
+		this.problem = undefined;
+		queueMicrotask(() => {
+			this.publish();
+			void this.refreshList(true);
+		});
 	}
 
 	/** Durable first: nothing is held in memory that a restart would lose. */
@@ -1213,6 +1335,12 @@ export class AccountSync {
 	private now(): number {
 		return (this.options.now ?? Date.now)();
 	}
+}
+
+function earlier(
+	recordId: string | undefined,
+): Pick<SyncedServerEntry, 'earlierRecordId'> {
+	return recordId === undefined ? {} : { earlierRecordId: recordId };
 }
 
 /** Stable while the server stays synced, and says nothing about it. */

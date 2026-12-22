@@ -9,7 +9,7 @@ import { WebSocketServer } from 'ws';
 export async function startHostedLoopbackRelay() {
 	const http = createServer();
 	const server = new WebSocketServer({ server: http, path: '/signal' });
-	const state = { pairingHost: undefined, deviceHost: undefined, pairingClient: undefined, deviceClient: undefined, log: [], frames: [], inviteRefusals: 'forward' };
+	const state = { pairingHost: undefined, deviceHost: undefined, pairingClient: undefined, deviceClient: undefined, log: [], frames: [], inviteRefusals: 'forward', refusalsFor: undefined };
 	server.on('connection', (socket) => {
 		socket.on('message', (raw) => {
 			const message = JSON.parse(String(raw));
@@ -43,6 +43,10 @@ export async function startHostedLoopbackRelay() {
 					return;
 				case 'device-join':
 					state.deviceClient = socket;
+					// A relay gives a refusal to every client that joined with that
+					// invite, so one meant for another device arrives here too.
+					for (const refusal of state.refusalsFor?.(message) ?? [])
+						socket.send(JSON.stringify({ type: 'device-offer', sessionId: message.sessionId, deviceId: message.deviceId, inviteRefusal: refusal }));
 					state.deviceHost?.send(JSON.stringify(message));
 					return;
 				case 'device-offer':

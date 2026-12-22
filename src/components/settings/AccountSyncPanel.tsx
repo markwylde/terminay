@@ -115,7 +115,10 @@ export function AccountSyncView({
 	state: TerminayHostAccountState;
 }>) {
 	const { status } = state;
-	const signedIn = status !== 'signed-out' && status !== 'signing-in';
+	const signedIn =
+		status !== 'signed-out' &&
+		status !== 'signing-in' &&
+		status !== 'unavailable';
 	const signOut = (
 		<Button onClick={() => act(account.signOut)}>Sign out</Button>
 	);
@@ -153,6 +156,24 @@ export function AccountSyncView({
 								<Button kind="primary" onClick={() => act(account.signIn)}>
 									Sign in…
 								</Button>
+							}
+						/>
+					) : null}
+					{status === 'unavailable' ? (
+						<Row
+							title="Account unavailable"
+							detail="Your account is still saved on this computer. Nothing is synced until Terminay can read it."
+							wrap
+							action={
+								<>
+									<Button onClick={() => act(account.signOut)}>Sign out…</Button>
+									<Button
+										kind="primary"
+										onClick={() => act(async () => void (await account.read()))}
+									>
+										Try again
+									</Button>
+								</>
 							}
 						/>
 					) : null}

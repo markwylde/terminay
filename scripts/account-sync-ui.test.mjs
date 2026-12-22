@@ -67,6 +67,16 @@ test('signed out, the page offers sign-in and lists no server', () => {
 	assert.match(view({ status: 'signing-in' }), /Waiting for your browser.*Cancel/u);
 });
 
+// @covers account-sync: The account key stays where it is held
+test('an account that cannot be read is not shown as signed out', () => {
+	const markup = view({ status: 'unavailable', problem: 'It could not be read.' });
+	assert.match(markup, /It could not be read\./u);
+	assert.match(markup, /Account unavailable/u);
+	assert.match(markup, /still saved on this computer/u);
+	assert.match(markup, /Try again/u);
+	assert.doesNotMatch(markup, /Not signed in|Sign in…|role="switch"|Delete…/u);
+});
+
 // @covers account-sync: Syncing is chosen per server
 test('signed in, each server has its own switch and says why it cannot sync', () => {
 	const markup = view({

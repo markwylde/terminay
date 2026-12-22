@@ -109,10 +109,14 @@ export async function listenForAccountSignIn(
 	): Promise<void> {
 		// Another name for this address, as a rebound DNS name would send, or
 		// another site's page, is refused before anything else is looked at.
+		// A browser may send `null` for the provider's redirect here. That page
+		// load still needs this sign-in's state, and gives nothing away.
+		const { host, origin: from } = request.headers;
 		if (
-			request.headers.host !== origin.slice('http://'.length) ||
-			(request.headers.origin !== undefined &&
-				request.headers.origin !== origin)
+			host !== origin.slice('http://'.length) ||
+			(from !== undefined &&
+				from !== origin &&
+				!(from === 'null' && request.method === 'GET'))
 		)
 			return refuse(response, 403);
 		const url = new URL(request.url ?? '/', origin);

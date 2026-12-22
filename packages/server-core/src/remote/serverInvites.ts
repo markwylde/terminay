@@ -266,16 +266,22 @@ export class ServerInviteAuthority {
 				'forbidden',
 				'Another of your devices has to answer this.',
 			);
-		this.forgetJoined(deviceId);
+		const joined = this.joinedDevices(deviceId);
+		if (joined.length < this.state.joined.length)
+			this.commit({ ...this.state, joined });
 	}
 
-	/** The device is gone, so there is nothing left to answer. */
-	forgetJoined(deviceId: string): void {
-		const joined = this.state.joined.filter(
-			(notice) => notice.deviceId !== deviceId,
-		);
-		if (joined.length === this.state.joined.length) return;
-		this.commit({ ...this.state, joined });
+	/** The device is gone, or every device is, so there is nothing left to
+	 * answer. Like `endAll` it takes effect here even when it cannot be saved,
+	 * and then throws. */
+	forgetJoined(deviceId?: string): void {
+		const joined =
+			deviceId === undefined ? [] : this.joinedDevices(deviceId);
+		if (joined.length === this.state.joined.length) {
+			if (this.unsaved) this.save(this.state);
+			return;
+		}
+		this.withdraw({ ...this.state, joined });
 	}
 
 	/** Told whenever a chain ends, so invited handshakes can be closed. */
@@ -348,6 +354,11 @@ export class ServerInviteAuthority {
 	private finish(next: ServerInviteState): void {
 		this.state = next;
 		this.notify(this.endedListeners);
+		this.withdraw(next);
+	}
+
+	private withdraw(next: ServerInviteState): void {
+		this.state = next;
 		this.notify(this.changeListeners);
 		this.unsaved = true;
 		this.save(next);

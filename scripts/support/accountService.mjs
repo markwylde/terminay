@@ -61,6 +61,8 @@ export function createAccountService({ appServer, issuer = 'https://auth.example
 		subject: 'subject-1',
 		config: { announce: true, clientId: 'terminay-test', issuer },
 		metadata: {},
+		/** Claims to change in the identity token. */
+		claims: {},
 		records: new Map(),
 		revoked: [],
 		refreshTokens: new Set(),
@@ -144,7 +146,7 @@ export function createAccountService({ appServer, issuer = 'https://auth.example
 			return Response.json({ error: 'invalid_grant' }, { status: 400 });
 		return Response.json({
 			...issue(),
-			id_token: `e30.${b64(JSON.stringify({ sub: service.subject, aud: service.config.clientId, name: 'Alex' }))}.x`,
+			id_token: `e30.${b64(JSON.stringify({ iss: issuer, sub: service.subject, aud: service.config.clientId, exp: Math.floor(Date.now() / 1000) + 300, name: 'Alex', ...service.claims }))}.x`,
 			zk_key_hash: sha(code.jwe),
 			zk_key_kind: 'client_app_key',
 			zk_key_version: 'v2',

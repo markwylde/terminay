@@ -761,6 +761,7 @@ else if (options.command === 'mcp') {
 							healthEndpoint: healthAddress?.origin ?? null,
 							pairing: publicPairing(
 								handoff,
+								options.hostedEndpoints,
 								options.publicOrigin ?? uiServer?.address?.origin,
 							),
 							exposure: options.exposeModes,
@@ -2421,12 +2422,13 @@ async function waitForProtocolEndpoint(
 
 function publicPairing(
 	handoff: ServerPairingHandoff,
+	hostedEndpoints: HostedEndpoints,
 	protocolEndpoint?: string,
 ): Record<string, unknown> {
 	const pairingUrl =
 		protocolEndpoint === undefined
 			? handoff.pairingUrl
-			: pairingUrlForEndpoint(handoff, protocolEndpoint);
+			: pairingUrlForEndpoint(handoff, protocolEndpoint, hostedEndpoints);
 	return {
 		pairingExpiresAt: handoff.pairingExpiresAt,
 		pairingSessionId: handoff.pairingSessionId,

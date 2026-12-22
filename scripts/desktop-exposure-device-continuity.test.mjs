@@ -26,14 +26,20 @@ await build({
 		js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
 	},
 	bundle: true,
-	entryPoints: ['electron/remote/serverOwnedExposure.ts'],
+	stdin: {
+		contents: `
+			export { DesktopServerOwnedExposure } from './electron/remote/serverOwnedExposure.ts';
+			export { ServerInviteAuthority } from '@terminay/server-core/remote';
+		`,
+		resolveDir: process.cwd(),
+	},
 	format: 'esm',
 	logLevel: 'silent',
 	outfile,
 	platform: 'node',
 	target: 'node20',
 });
-const { DesktopServerOwnedExposure } = await import(pathToFileURL(outfile).href);
+const { DesktopServerOwnedExposure, ServerInviteAuthority } = await import(pathToFileURL(outfile).href);
 
 function publicKeyPem() {
 	return generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
@@ -77,7 +83,7 @@ function hostKeyStore() {
 
 const ORIGIN = 'https://server731.terminay.com';
 
-function createDesktop() {
+function createDesktop(change = {}) {
 	const current = { origin: ORIGIN };
 	const joined = [];
 	const persisted = [];
@@ -92,6 +98,7 @@ function createDesktop() {
 		onDeviceJoined: (device) => joined.push(device.deviceName),
 		resolveSessionOrigin: () => current.origin,
 		webrtcRuntimeRoot: outDir,
+		...change,
 	});
 	return { current, desktop, joined, persisted };
 }
@@ -243,4 +250,106 @@ test('resetting identity before the first exposure ends every invite', async () 
 	assert.throws(() => desktop.createSyncInvite(invite.chainId), { code: 'chain-ended' });
 	assert.equal(desktop.createSyncInvite().hostPublicKey, 'key-1');
 	await desktop.shutdown();
+});
+
+const trusted = (devices) =>
+	Object.fromEntries(
+		devices.map((device) => [device.deviceId, device.revokedAt === null ? 'trusted' : 'revoked']),
+	);
+
+/** What a Desktop finds on disk after a restart: a chain, and a phone that
+ * joined with it and nobody has answered for. */
+function restarted(change = {}) {
+	const disk = { state: undefined, fail: false };
+	const before = new ServerInviteAuthority({
+		persist: (state) => {
+			disk.state = state;
+		},
+	});
+	const invite = before.start();
+	before.redeem(invite.inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
+	const invites = new ServerInviteAuthority({
+		initial: disk.state,
+		persist: (state) => {
+			if (disk.fail) throw new Error('invites could not be saved');
+			disk.state = state;
+		},
+	});
+	const changes = [];
+	const made = createDesktop({
+		initialDevices: [
+			storedDevice('device-phone', 'Phone'),
+			storedDevice('device-other', 'Tablet'),
+			{ ...storedDevice('device-revoked', 'Old phone'), revokedAt: 2_000 },
+		],
+		invites,
+		onStatusChanged: () => changes.push('changed'),
+		...change,
+	});
+	return { ...made, changes, disk, invites };
+}
+
+// @covers account-sync: Joining through sync is announced
+test('after a restart, devices and unanswered arrivals are shown before anything is exposed', async () => {
+	const { desktop } = restarted();
+	const status = desktop.getStatus();
+	assert.equal(status.isRunning, false);
+	assert.deepEqual(status.pairedDevices.map((device) => device.name), ['Phone', 'Tablet']);
+	assert.equal(status.pairedDeviceCount, 2);
+	assert.deepEqual(status.joinedDevices.map((device) => device.name), ['Phone']);
+	assert.deepEqual(desktop.keepDevice('device-phone').joinedDevices, []);
+	await desktop.shutdown();
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+test('a device can be revoked before anything is exposed, and stays revoked after', async () => {
+	const { changes, desktop, disk, invites, persisted } = restarted();
+	const status = await desktop.revokeDevice('device-phone');
+	assert.deepEqual(status.pairedDevices.map((device) => device.name), ['Tablet']);
+	assert.deepEqual(status.joinedDevices, []);
+	assert.equal(invites.hasLiveChain, false);
+	assert.equal(invites.endedByRevocation, true);
+	assert.deepEqual(disk.state.joined, []);
+	assert.ok(changes.length > 0);
+	const revoked = { 'device-phone': 'revoked', 'device-other': 'trusted', 'device-revoked': 'revoked' };
+	assert.deepEqual(trusted(persisted.at(-1)), revoked);
+	await desktop.toggle();
+	assert.deepEqual(trusted(desktop.exposure.devices.list()), revoked);
+	await desktop.shutdown();
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+test('trust is withdrawn even when it cannot be saved, and the failure is said', async () => {
+	for (const exposed of [false, true]) {
+		const { desktop, disk, invites, persisted } = restarted();
+		if (exposed) await desktop.toggle();
+		disk.fail = true;
+		await assert.rejects(desktop.revokeDevice('device-phone'), /could not be saved/u);
+		assert.equal(invites.hasLiveChain, false);
+		assert.deepEqual(invites.joinedDevices(), [], 'no notice outlives its device');
+		assert.deepEqual(desktop.getStatus().pairedDevices.map((device) => device.name), ['Tablet']);
+		assert.equal(trusted(persisted.at(-1))['device-phone'], 'revoked');
+		disk.fail = false;
+		await desktop.revokeDevice('device-other');
+		assert.deepEqual(disk.state.chains, []);
+		assert.deepEqual(disk.state.joined, []);
+		await desktop.shutdown();
+	}
+});
+
+// @covers remote-access: Server identity reset
+test('an identity reset clears unanswered arrivals, saved or not', async () => {
+	for (const exposed of [false, true])
+		for (const fail of [false, true]) {
+			const { desktop, disk, invites } = restarted();
+			if (exposed) await desktop.toggle();
+			disk.fail = fail;
+			if (fail) await assert.rejects(desktop.resetIdentity(), /could not be saved/u);
+			else await desktop.resetIdentity();
+			assert.deepEqual(invites.joinedDevices(), []);
+			assert.equal(invites.hasLiveChain, false);
+			assert.deepEqual(desktop.getStatus().pairedDevices, []);
+			if (!fail) assert.deepEqual(disk.state.joined, []);
+			await desktop.shutdown();
+		}
 });

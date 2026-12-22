@@ -29,12 +29,14 @@ const bundled = await importDesktopModules([
 	'electron/account/accountSignInListener.ts',
 	'electron/account/accountStateStore.ts',
 	'electron/account/accountRecordsClient.ts',
+	'electron/account/accountWindowAccess.ts',
 ]);
 const [
 	{ AccountSync },
 	{ listenForAccountSignIn },
 	{ AccountStateStore, EMPTY_ACCOUNT_STATE },
 	{ AccountRecordsClient },
+	{ keepAccountSetting, refuseAccountUse },
 ] = bundled.modules;
 const root = await mkdtemp(join(tmpdir(), 'terminay-account-state-'));
 test.after(async () => {
@@ -217,6 +219,9 @@ test('the listener takes one result, for its own state, from its own page', asyn
 		['a rebound name', { path, headers: { host: 'evil.example' } }, 403],
 		['localhost', { path, headers: { host: `localhost:${new URL(redirectUri).port}` } }, 403],
 		['another origin', { path, headers: { origin: 'https://evil.example' } }, 403],
+		['an unnamed origin with another state', { path: '/account/callback?code=c&state=wrong', headers: { origin: 'null' } }, 400],
+		// Some browsers send this after a redirect between sites.
+		['an unnamed origin', { path, headers: { origin: 'null' } }, 200],
 		['an icon', { path: '/favicon.ico' }, 404],
 		['another method', { path, method: 'PUT' }, 405],
 	])
@@ -239,6 +244,7 @@ test('the listener takes one result, for its own state, from its own page', asyn
 		});
 	assert.equal((await post({ once: 'guess', url })).status, 403);
 	assert.equal((await post({ once, url }, { origin: 'https://evil.example' })).status, 403);
+	assert.equal((await post({ once, url }, { origin: 'null' })).status, 403);
 	assert.equal((await post({ once, url }, { 'content-type': 'text/plain' })).status, 403);
 	assert.equal((await post({ once, url: url.replace('right', 'wrong') })).status, 400);
 	assert.equal((await post({ once, url: `https://evil.example${path}` })).status, 400);
@@ -412,6 +418,26 @@ test('production pins the provider, and an unsafe one is refused unopened', asyn
 });
 
 // @covers account-sync: Signing out
+// @covers account-sync: Desktop chooses its identity provider safely
+test('the App Server cannot make Desktop read an endless answer', async () => {
+	const account = service();
+	const { sync } = desktop(account);
+	let sent = 0;
+	account.intercept = ({ url }) =>
+		url.pathname === '/api/account/config'
+			? new Response(new ReadableStream({
+					pull(controller) {
+						sent += 1;
+						if (sent > 1_000) return controller.close();
+						controller.enqueue(new Uint8Array(16 * 1024).fill(32));
+					},
+				}))
+			: undefined;
+	await sync.signIn();
+	assert.match(sync.snapshot().problem, /does not offer sign-in/u);
+	assert.ok(sent < 20, `${sent} parts were read`);
+});
+
 test('signing out works offline, and leaves records, invites and saved servers alone', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
@@ -487,11 +513,12 @@ test('a changed key is used only after the host asks, and then replaces what the
 	world.away.add('server-studio');
 	await sync.confirmKeyChange();
 	assert.equal(sync.snapshot().status, 'signed-in');
-	assert.equal(old.some((id) => account.records.has(id)), false, 'no record under the old key remains');
-	await until(() => account.records.size === 1);
 	await until(() => world.errors.length > 0, 'the server that is away was tried');
+	await until(() => old.filter((id) => account.records.has(id)).length === 1, 'the server that was reached is written again');
+	assert.equal(sync.snapshot().unreadable, 0, 'a record this device will replace is not reported');
 	world.away.clear();
 	await sync.connected('remote:studio');
+	assert.equal(old.some((id) => account.records.has(id)), false, 'no record under the old key remains');
 	assert.deepEqual((await opened(account)).map((record) => record.serverId).sort(), ['server-laptop', 'server-studio']);
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 });
@@ -514,6 +541,161 @@ test('declining a changed key signs out, and the next sign-in asks again', async
 	assert.equal(sync.snapshot().status, 'signed-in');
 });
 
+/** An account whose key changed after `studio` was synced, signed in again. */
+async function changedKey() {
+	const account = service();
+	const one = desktop(account);
+	await one.sync.signIn();
+	await one.sync.setSync('remote:studio', true);
+	const two = desktop(account, { hosts: one.world.hosts });
+	await two.sync.signIn();
+	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
+	account.accountKey = randomBytes(32);
+	await one.sync.signIn();
+	await two.sync.signIn();
+	return { account, one, two, authority: one.world.hosts.get('server-studio') };
+}
+
+// @covers account-sync: A changed account key needs confirmation
+test('accepting a changed key does not bring back a server whose sync was turned off meanwhile', async () => {
+	const { account, one, authority } = await changedKey();
+	account.records.clear();
+	assert.equal(authority.hasLiveChain, true, 'the device that turned it off could not reach the server');
+	await one.sync.confirmKeyChange();
+	await until(() => stateOf(one.sync, 'remote:studio') === 'off');
+	await until(() => !authority.hasLiveChain, 'the chain ends');
+	assert.equal(account.records.size, 0);
+	assert.equal(one.world.asked.some(({ action }) => action === 'refresh'), false);
+});
+
+// @covers account-sync: A changed account key needs confirmation
+test('two Desktops that accept a changed key keep one server synced between them', async () => {
+	const { account, one, two, authority } = await changedKey();
+	const [old] = account.records.keys();
+	one.world.away.add('server-studio');
+	await one.sync.confirmKeyChange();
+	await until(() => one.world.errors.length > 0);
+	// The second finds the old record still there, and writes the new one.
+	await two.sync.confirmKeyChange();
+	await until(() => account.records.size === 1 && !account.records.has(old));
+	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
+	const [record] = await opened(account);
+	one.world.away.clear();
+	await one.sync.connected('remote:studio');
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'on');
+	assert.equal((await opened(account))[0].invite.chainId, record.invite.chainId);
+	assert.equal(authority.hasLiveChain, true);
+});
+
+// @covers account-sync: Syncing is chosen per server
+test('turning sync off before a changed key was written again deletes the earlier record', async () => {
+	const { account, one, authority } = await changedKey();
+	one.world.away.add('server-studio');
+	await one.sync.confirmKeyChange();
+	await until(() => one.world.errors.length > 0);
+	assert.equal(account.records.size, 1);
+	await one.sync.setSync('remote:studio', false);
+	assert.equal(account.records.size, 0);
+	one.world.away.clear();
+	await one.sync.connected('remote:studio');
+	assert.equal(authority.hasLiveChain, false);
+	assert.equal(account.records.size, 0);
+});
+
+// @covers account-sync: The account key stays where it is held
+test('a locked keyring is not an empty account, and nothing is lost when it is unlocked', async () => {
+	const locks = {
+		'no protected storage': (lock) => ({ isAvailable: () => !lock.on }),
+		'a refused decryption': (lock) => ({
+			decrypt: (value) => {
+				if (lock.on) throw new Error('Error while decrypting the ciphertext');
+				return codec().decrypt(value);
+			},
+		}),
+	};
+	for (const [name, change] of Object.entries(locks)) {
+		const account = service();
+		const first = desktop(account);
+		await first.sync.signIn();
+		await first.sync.setSync('remote:studio', true);
+		first.world.away.add('server-studio');
+		await first.sync.setSync('remote:studio', false);
+		const saved = readFileSync(first.world.file, 'utf8');
+		account.requests.length = 0;
+		account.opened.length = 0;
+
+		const lock = { on: true };
+		const { sync, world } = desktop(account, { file: first.world.file, hosts: first.world.hosts, codec: codec(change(lock)) });
+		assert.equal(sync.snapshot().status, 'unavailable', name);
+		assert.match(sync.snapshot().problem, /password storage/u);
+		assert.deepEqual(sync.snapshot().servers, []);
+		assert.deepEqual(sync.syncedProfiles(), []);
+		await sync.signIn();
+		await sync.refreshList(true);
+		await sync.connected('remote:studio');
+		await assert.rejects(sync.setSync('remote:studio', true));
+		assert.equal(sync.snapshot().status, 'unavailable', name);
+		assert.deepEqual(account.opened, [], 'no browser opens');
+		assert.deepEqual(account.requests, []);
+		assert.equal(readFileSync(world.file, 'utf8'), saved, 'the record is untouched');
+
+		lock.on = false;
+		await sync.refreshList(true);
+		assert.equal(sync.snapshot().status, 'signed-in', name);
+		assert.equal('problem' in sync.snapshot(), false);
+		await sync.connected('remote:studio');
+		assert.equal(world.hosts.get('server-studio').hasLiveChain, false, 'the promised end was kept');
+		// It still knows the key it accepted.
+		account.accountKey = randomBytes(32);
+		await sync.signIn();
+		assert.equal(sync.snapshot().status, 'key-changed');
+	}
+});
+
+test('an unlocked keyring is noticed without a restart, and a locked one is not asked again and again', async () => {
+	const account = service();
+	const first = desktop(account);
+	await first.sync.signIn();
+	let locked = true;
+	let asked = 0;
+	const { sync, world } = desktop(account, {
+		file: first.world.file,
+		codec: codec({
+			decrypt: (value) => {
+				asked += 1;
+				if (locked) throw new Error('locked');
+				return codec().decrypt(value);
+			},
+		}),
+	});
+	for (let look = 0; look < 20; look += 1) sync.snapshot();
+	assert.equal(asked, 1);
+	sync.look();
+	assert.equal(asked, 2, 'a user who asks is answered at once');
+	locked = false;
+	world.clock += 10_000;
+	assert.equal(sync.snapshot().status, 'signed-in');
+	await until(() => world.changes > 0, 'windows are told');
+	assert.equal(world.errors.length, 1);
+});
+
+test('signing out where the record cannot be written keeps what it promised to end', async () => {
+	const account = service();
+	let locked = false;
+	const { sync, world } = desktop(account, { codec: codec({ isAvailable: () => !locked }) });
+	await sync.signIn();
+	await sync.setSync('remote:studio', true);
+	world.away.add('server-studio');
+	await sync.setSync('remote:studio', false);
+	locked = true;
+	sync.signOut();
+	assert.equal(existsSync(world.file), false, 'no key stays behind');
+	locked = false;
+	world.away.clear();
+	await sync.connected('remote:studio');
+	assert.equal(world.hosts.get('server-studio').hasLiveChain, false);
+});
+
 test('a damaged account record reads as signed out', () => {
 	const file = join(root, 'damaged.json');
 	const store = new AccountStateStore({ file, codec: codec() });
@@ -533,7 +715,7 @@ test('an account record that cannot be read is reported, and never replaced', as
 	assert.deepEqual(sync.syncedProfiles(), []);
 	await sync.refreshList(true);
 	await sync.signIn();
-	assert.equal(sync.snapshot().status, 'signed-out');
+	assert.equal(sync.snapshot().status, 'unavailable');
 	assert.match(sync.snapshot().problem, /could not be read/u);
 	assert.deepEqual(account.requests, []);
 	assert.equal(world.errors.length, 1);
@@ -712,6 +894,88 @@ test('after a device was removed nothing is minted until the user turns sync on 
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 	assert.equal(account.records.size, 1);
 	assert.equal(authority.hasLiveChain, true);
+});
+
+// @covers account-sync: Clients use the account records store safely
+test('joining a synced server survives another device writing or deleting its record first', async () => {
+	for (const meanwhile of ['written', 'deleted']) {
+		const account = service();
+		const one = desktop(account);
+		await one.sync.signIn();
+		await one.sync.setSync('remote:studio', true);
+		const authority = one.world.hosts.get('server-studio');
+		const [{ invite }] = await opened(account);
+		authority.redeem(invite.inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
+		const two = desktop(account, { hosts: one.world.hosts });
+		await two.sync.signIn();
+		let raced = false;
+		account.intercept = async ({ method }) => {
+			if (method !== 'PUT' || raced) return undefined;
+			raced = true;
+			if (meanwhile === 'written') await one.sync.connected('remote:studio');
+			else account.records.clear();
+			return undefined;
+		};
+		await two.sync.setSync('remote:studio', true);
+		assert.equal(raced, true);
+		assert.equal(stateOf(two.sync, 'remote:studio'), 'on', meanwhile);
+		assert.equal(account.records.size, 1);
+		const [after] = await opened(account);
+		assert.equal(after.invite.chainId === invite.chainId, meanwhile === 'written');
+		assert.equal(authority.holds(after.invite.chainId, after.invite.inviteId), true);
+	}
+});
+
+test('two Desktops that turn sync on together end up on one chain', async () => {
+	const account = service();
+	const one = desktop(account);
+	const two = desktop(account, { hosts: one.world.hosts });
+	await one.sync.signIn();
+	await two.sync.signIn();
+	let raced = false;
+	account.intercept = async ({ method }) => {
+		if (method !== 'PUT' || raced) return undefined;
+		raced = true;
+		await two.sync.setSync('remote:studio', true);
+		return undefined;
+	};
+	await one.sync.setSync('remote:studio', true);
+	const [record] = await opened(account);
+	const chains = new Set(two.world.asked.concat(one.world.asked).filter(({ action }) => action === 'end').map(({ chainId }) => chainId));
+	assert.equal(chains.size, 1, 'the chain nobody stored is ended');
+	assert.equal(chains.has(record.invite.chainId), false);
+	assert.equal(one.world.hosts.get('server-studio').holds(record.invite.chainId, record.invite.inviteId), true);
+});
+
+// @covers account-sync: Clients use the account records store safely
+test('a server being turned on while everything is deleted does not come back', async () => {
+	const account = service();
+	const { sync, world } = desktop(account);
+	await sync.signIn();
+	let release;
+	const held = new Promise((resolve) => {
+		release = resolve;
+	});
+	let writing = false;
+	account.intercept = async ({ method }) => {
+		if (method !== 'PUT') return undefined;
+		writing = true;
+		await held;
+		return undefined;
+	};
+	const turningOn = sync.setSync('remote:studio', true).then(() => 'on', (error) => error.message);
+	await until(() => writing);
+	const deleting = sync.deleteRecords();
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	release();
+	await deleting;
+	assert.match(await turningOn, /deleted/u);
+	assert.equal(account.records.size, 0);
+	assert.equal(stateOf(sync, 'remote:studio'), 'off');
+	await until(() => !world.hosts.get('server-studio').hasLiveChain, 'its chain is ended');
+	account.intercept = () => undefined;
+	await sync.setSync('remote:studio', true);
+	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 });
 
 test('two Desktops share one chain, and turning sync off on one turns it off on the other', async () => {
@@ -905,4 +1169,24 @@ test('a session is never used with an App Server other than its own', async () =
 	await sync.refreshList(true);
 	await assert.rejects(sync.setSync('remote:studio', true));
 	assert.deepEqual(account.requests, []);
+});
+
+// @covers account-sync: Only the Local bundle may use the account
+test('a window on a server bundle may not use the account, a synced server or its setting', () => {
+	const source = readFileSync(new URL('../packages/protocol/src/host.ts', import.meta.url), 'utf8');
+	const accountActions = [...new Set(source.match(/'account\.[a-z-]+'/gu))].map((name) => name.slice(1, -1));
+	assert.ok(accountActions.length >= 7, 'every action the contract names is tried');
+	const synced = (profileId) => profileId.startsWith('synced:');
+	for (const type of accountActions)
+		assert.throws(() => refuseAccountUse({ type }, synced), /only available from the Local server/u, type);
+	for (const type of ['connections.select', 'connections.open-window']) {
+		assert.throws(() => refuseAccountUse({ type, profileId: 'synced:one' }, synced), /only available/u);
+		refuseAccountUse({ type, profileId: 'remote:studio' }, synced);
+	}
+	refuseAccountUse({ type: 'connections.list' }, synced);
+	for (const accountSync of [true, false])
+		assert.deepEqual(
+			keepAccountSetting({ fontSize: 17, accountSync: !accountSync }, { accountSync }),
+			{ fontSize: 17, accountSync },
+		);
 });

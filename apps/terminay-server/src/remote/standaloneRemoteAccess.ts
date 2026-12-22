@@ -268,6 +268,7 @@ export class StandaloneRemoteAccess {
 	resetIdentity(): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
 			this.options.rotateHostKey();
+			this.errorMessage = null;
 			const wasExposed = this.exposed;
 			const trusted = this.options.remote.devices
 				.list()
@@ -293,19 +294,29 @@ export class StandaloneRemoteAccess {
 			};
 			void this.queue.run(async () => {
 				await this.delay();
-				for (const deviceId of trusted) {
+				// Each step runs whatever the one before it did: a write that fails
+				// must not leave this server answering under its old key.
+				let failure: string | undefined;
+				for (const withdraw of [
+					...trusted.map(
+						(deviceId) => () => this.options.remote.revokeDevice(deviceId),
+					),
+					() => this.options.remote.revokeAllDevices(),
+					() => this.options.persistDevices(),
+				]) {
 					try {
-						await this.options.remote.revokeDevice(deviceId);
+						await withdraw();
 					} catch (error) {
-						this.errorMessage = messageOf(error);
+						failure ??= messageOf(error);
 					}
 				}
-				await this.options.remote.revokeAllDevices();
+				this.errorMessage = null;
 				if (wasExposed) {
 					await this.closeHosts();
 					this.exposed = false;
 					await this.exposeNow();
 				}
+				this.errorMessage = failure ?? this.errorMessage;
 				this.changed();
 			});
 			return answer;

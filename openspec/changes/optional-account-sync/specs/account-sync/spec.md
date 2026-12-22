@@ -21,26 +21,50 @@ Terminay SHALL be fully usable without an account. No surface SHALL open a sign-
 
 ### Requirement: A delivered account key is verified
 
-The client app key delivered at sign-in SHALL be used only after its delivery matches the hash from the token response and names the expected client, subject, state, and return address, and has not expired. The ephemeral private key and the code verifier SHALL be discarded once used.
+The client app key delivered at sign-in SHALL be used only after its delivery matches the hash from the token response and names the expected client, subject, state, and return address, has a 12-byte initialization vector, and has not expired. The id token SHALL name the provider the sign-in was started with as its issuer and SHALL not have expired. Answers from the provider SHALL be read only up to a fixed size. The ephemeral private key and the code verifier SHALL be discarded once used.
 
 #### Scenario: Delivery for another sign-in
 
 - **WHEN** a delivered key names a different client, subject, state, or return address, has expired, or does not match its hash
 - **THEN** the sign-in fails and nothing is stored
 
+#### Scenario: Id token from elsewhere
+
+- **WHEN** the id token names another issuer, has expired, or lacks either claim
+- **THEN** the sign-in fails and nothing is stored
+
 ### Requirement: The account key stays where it is held
 
-Desktop SHALL store the account key, refresh token, and per-server sync state only in one record encrypted by the operating system, and SHALL refuse to sign in where that encryption is unavailable or only a plain-text fallback exists. The manager SHALL hold the account key in memory only. The key SHALL never reach a renderer, a session iframe, a server, a log, or a hosted service.
+Desktop SHALL store the account key, refresh token, and per-server sync state only in one record encrypted by the operating system, and SHALL refuse to sign in where that encryption is unavailable or only a plain-text fallback exists. The manager SHALL hold the account key in memory only. The key SHALL never reach a renderer, a session iframe, a server, a log, or a hosted service. Logs, diagnostics and audit events SHALL NOT carry an invite id, chain id, invite key, token or account subject.
 
 #### Scenario: No protected storage on Desktop
 
 - **WHEN** operating-system encryption is unavailable or falls back to plain text
 - **THEN** Desktop explains that it cannot sign in on this computer and stores nothing
 
+#### Scenario: Protected storage is locked
+
+- **WHEN** a stored account record exists and the operating system cannot decrypt it now
+- **THEN** Desktop shows the account as unavailable, not as signed out, leaves the record as it is, and shows the account again once it can be read
+
 #### Scenario: Renderer asks for account state
 
 - **WHEN** a Desktop renderer reads or changes account state
 - **THEN** it receives a display name, status, and server list, and no key, token, or invite
+
+### Requirement: Only the Local bundle may use the account
+
+Desktop SHALL offer the account, its changes, synced servers and the account sync setting only to a window showing the verified interface Desktop ships for its own Local server. It SHALL enforce this in its main process, whatever the window asks. In any other window the Sync page SHALL NOT be shown.
+
+#### Scenario: Compromised server interface
+
+- **WHEN** a window running a remote server's bundle asks for account state, an account action, a synced server or a change to the account sync setting
+- **THEN** Desktop refuses it, tells it nothing of the account, and changes nothing
+
+#### Scenario: Window switches server
+
+- **WHEN** a window changes between Local and another server
+- **THEN** no account change reaches the document of the other server
 
 ### Requirement: The manager recovers the key only on request
 
@@ -72,7 +96,7 @@ Signing out SHALL erase the account key, tokens, and synced servers never opened
 
 ### Requirement: Desktop sign-in uses the system browser
 
-Desktop SHALL sign in through the system browser with an authorization-code request carrying PKCE, a random state, and a fresh ephemeral public key. It SHALL receive the result on a listener bound to `127.0.0.1` at a free port, which SHALL accept one result for the expected state from its own page, SHALL refuse any other host header or origin, and SHALL close after that result, cancellation, or five minutes. Its page SHALL be uncacheable, load nothing, and clear its address at once.
+Desktop SHALL sign in through the system browser with an authorization-code request carrying PKCE, a random state, and a fresh ephemeral public key. It SHALL receive the result on a listener bound to `127.0.0.1` at a free port, which SHALL accept one result for the expected state from its own page, SHALL refuse any other host header or origin, except that the browser's return itself MAY carry the origin `null`, and SHALL close after that result, cancellation, or five minutes. Its page SHALL be uncacheable, load nothing, and clear its address at once.
 
 #### Scenario: Intercepted return is useless
 
@@ -133,12 +157,17 @@ Every invite SHALL belong to a chain. Starting a chain SHALL require an explicit
 
 ### Requirement: Joining with an invite
 
-A device SHALL join with an invite through the server's device signaling session, naming the invite id and proving the invite key over a dedicated label, the session id, and its fresh nonce. The host SHALL make an offer only for a live invite whose proof verifies, SHALL refuse a repeated nonce, and SHALL NOT let one invite join displace another in progress. The device SHALL verify the host's transport transcript against the host key in the invite before sending anything else.
+A device SHALL join with an invite through the server's device signaling session, naming the invite id and proving the invite key over a dedicated label, the session id, and its fresh nonce. The host SHALL make an offer only for a live invite whose proof verifies, SHALL refuse a repeated nonce, and SHALL NOT let one invite join displace another in progress. It SHALL release the invite, unused, when that peer's connection is lost before it enrols, or when its channels have not opened within 20 seconds. The device SHALL verify the host's transport transcript against the host key in the invite before sending anything else.
 
 #### Scenario: Expired, used, or ended invite
 
 - **WHEN** a device joins with an invite that has expired, was used, or whose chain was ended
 - **THEN** no transport is offered and nothing is enrolled
+
+#### Scenario: Abandoned handshake
+
+- **WHEN** a device joins with an invite and goes away before enrolling
+- **THEN** the invite can be used again as soon as the loss is seen, and a second holder could not end the handshake while it was live
 
 #### Scenario: Wrong server
 
@@ -158,6 +187,11 @@ When a join proof verifies against an invite the server knows but will not accep
 
 - **WHEN** a refusal does not verify against the pinned host key
 - **THEN** the device ignores it
+
+#### Scenario: Refusal meant for another device
+
+- **WHEN** a relay delivers a refusal the server signed for another join's nonce
+- **THEN** the device ignores it and keeps waiting for its own answer
 
 ### Requirement: Enrolment by invite
 
@@ -222,7 +256,7 @@ A client SHALL accept a record only when it decrypts, matches its closed and bou
 
 ### Requirement: A changed account key needs confirmation
 
-A device SHALL keep a check value derived from the account key. When a sign-in for the same account delivers a key that does not match, the device SHALL say the account's key changed, explain that a password reset does this, and neither read nor write a record until the user confirms with a deliberate action. Declining SHALL sign the device out. After confirmation on Desktop, servers synced from that device SHALL be written again under the new key and their earlier records deleted.
+A device SHALL keep a check value derived from the account key. When a sign-in for the same account delivers a key that does not match, the device SHALL say the account's key changed, explain that a password reset does this, and neither read nor write a record until the user confirms with a deliberate action. Declining SHALL sign the device out. After confirmation on Desktop, a server synced from that device SHALL be written again under the new key only if its earlier record still exists or a record under the new key already does. Its earlier record SHALL be deleted once the new one is stored, which for a server that is away is when Desktop next reaches it. If neither record exists, sync was turned off elsewhere: Desktop SHALL show it off and end the chain.
 
 #### Scenario: Password was reset by someone else
 
@@ -232,7 +266,12 @@ A device SHALL keep a check value derived from the account key. When a sign-in f
 #### Scenario: User confirms the change
 
 - **WHEN** the user confirms on Desktop
-- **THEN** its synced servers are written under the new key and no record it wrote under the old key remains
+- **THEN** each synced server it can reach is written under the new key and its earlier record is deleted
+
+#### Scenario: Sync was turned off elsewhere before the change
+
+- **WHEN** the user confirms and neither the earlier nor a new record exists for a server
+- **THEN** no record is written for it, sync shows as off, and its chain is ended
 
 ### Requirement: Syncing is chosen per server
 
@@ -330,7 +369,7 @@ When a device is enrolled by invite, the server SHALL record it in the audit log
 
 ### Requirement: Revoking a device ends sync for the server
 
-Revoking any device or resetting server identity SHALL first end every invite chain on that server durably, then revoke, and SHALL report success only after both. If ending the chains cannot be saved, the revocation SHALL still take effect in memory and SHALL be reported as failed to save. Clients SHALL show that sync is off for that server because a device was removed, and SHALL advise signing a lost device out of the account. Only a user turning sync on again SHALL start another chain.
+Revoking any device or resetting server identity SHALL first end every invite chain on that server durably, then revoke, and SHALL report success only after both. If ending the chains cannot be saved, the revocation SHALL still take effect in memory, the server's connections under the old trust SHALL still close, and it SHALL be reported as failed to save. A device's unanswered join notice SHALL go with it. Desktop SHALL show and revoke its saved devices before it has exposed its server. Clients SHALL show that sync is off for that server because a device was removed, and SHALL advise signing a lost device out of the account. Only a user turning sync on again SHALL start another chain.
 
 #### Scenario: Revoked device tries to return
 
@@ -341,6 +380,11 @@ Revoking any device or resetting server identity SHALL first end every invite ch
 
 - **WHEN** the server stops after ending the chains and before saving the revocation
 - **THEN** no invite is live after it restarts
+
+#### Scenario: Revoking before exposure
+
+- **WHEN** Desktop has restarted, has not exposed its server, and the user revokes a saved device
+- **THEN** the device is listed, is revoked durably, and stays revoked when the server is exposed
 
 #### Scenario: Automatic refresh cannot undo a revocation
 

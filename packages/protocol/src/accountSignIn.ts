@@ -22,6 +22,8 @@ export type PendingAccountSignIn = Readonly<{
 	verifier: string;
 	redirectUri: string;
 	clientId: string;
+	/** The provider the key and the identity must come from. */
+	issuer: string;
 	/** Extractable only where the caller must carry it across a navigation. */
 	privateKey: CryptoKey;
 }>;
@@ -60,9 +62,10 @@ const NEEDS_USER = new Set([
 /** An address a client may send a person or a token to: HTTPS with no
  * credentials, or loopback HTTP where the deployment itself is loopback. */
 export function safeProviderUrl(value: unknown, allowLoopback: boolean): string {
+	if (typeof value !== 'string') throw refused();
 	let url: URL;
 	try {
-		url = new URL(String(value));
+		url = new URL(value);
 	} catch {
 		throw refused();
 	}
@@ -111,7 +114,7 @@ export async function discoverAccountProvider(
 				signal: AbortSignal.timeout(15_000),
 			}),
 	);
-	if (!body.ok || String(body.value.issuer).replace(/\/$/u, '') !== provider.issuer)
+	if (!body.ok || !isIssuer(body.value.issuer, provider.issuer))
 		throw refused();
 	return Object.freeze({
 		authorization: safeProviderUrl(
@@ -120,7 +123,7 @@ export async function discoverAccountProvider(
 		),
 		token: safeProviderUrl(body.value.token_endpoint, allowLoopback),
 		revocation:
-			body.value.revocation_endpoint === undefined
+			(body.value.revocation_endpoint ?? null) === null
 				? null
 				: safeProviderUrl(body.value.revocation_endpoint, allowLoopback),
 	});
@@ -167,6 +170,7 @@ export async function beginAccountSignIn(
 		verifier,
 		redirectUri: input.redirectUri,
 		clientId: input.provider.clientId,
+		issuer: input.provider.issuer,
 		privateKey: pair.privateKey,
 	});
 }
@@ -223,7 +227,10 @@ export async function finishAccountSignIn(
 		typeof subject !== 'string' ||
 		!subject ||
 		subject.length > 256 ||
+		!isIssuer(claims.iss, pending.issuer) ||
 		!names(claims.aud, pending.clientId) ||
+		typeof claims.exp !== 'number' ||
+		!(claims.exp > seconds) ||
 		response.value.zk_key_kind !== 'client_app_key' ||
 		response.value.zk_key_version !== 'v2' ||
 		response.value.zk_key_hash !== (await sha256(delivery))
@@ -386,7 +393,8 @@ async function openDelivery(
 		info.fill(0);
 		const cipher = decode(body);
 		const mac = decode(tag);
-		if (mac.length !== 16) throw mismatch();
+		const nonce = decode(iv);
+		if (mac.length !== 16 || nonce.length !== 12) throw mismatch();
 		const joined = new Uint8Array(cipher.length + 16);
 		joined.set(cipher);
 		joined.set(mac, cipher.length);
@@ -394,7 +402,7 @@ async function openDelivery(
 			await crypto.subtle.decrypt(
 				{
 					name: 'AES-GCM',
-					iv: decode(iv),
+					iv: nonce,
 					additionalData: new TextEncoder().encode(head),
 				},
 				key,
@@ -407,18 +415,41 @@ async function openDelivery(
 	}
 }
 
+/** The body as text, or nothing once it passes the limit. The rest of a longer
+ * answer is never read. */
+export async function readBoundedText(
+	response: Response,
+	maxBytes: number,
+): Promise<string | undefined> {
+	if (response.body === null) return '';
+	const reader = response.body.getReader();
+	const decoder = new TextDecoder();
+	let size = 0;
+	let read = '';
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) return read + decoder.decode();
+		size += value.byteLength;
+		if (size > maxBytes) {
+			await reader.cancel().catch(() => undefined);
+			return undefined;
+		}
+		read += decoder.decode(value, { stream: true });
+	}
+}
+
 async function json(
 	send: () => Promise<Response>,
 ): Promise<{ ok: boolean; status: number; value: Record<string, unknown> }> {
 	let response: Response;
-	let body: string;
+	let body: string | undefined;
 	try {
 		response = await send();
-		body = await response.text();
+		body = await readBoundedText(response, MAX_RESPONSE);
 	} catch {
 		throw unavailable();
 	}
-	if (body.length > MAX_RESPONSE) throw refused();
+	if (body === undefined) throw refused();
 	try {
 		return {
 			ok: response.ok,
@@ -446,10 +477,18 @@ function form(values: Record<string, string>): RequestInit {
  * rather than verified (OpenID Connect Core section 3.1.3.7). */
 function tokenClaims(value: unknown): Record<string, unknown> {
 	try {
-		return object(JSON.parse(text(decode(String(value).split('.')[1]!))));
+		if (typeof value !== 'string') throw mismatch();
+		const parts = value.split('.');
+		if (parts.length !== 3) throw mismatch();
+		return object(JSON.parse(text(decode(parts[1]!))));
 	} catch {
 		throw mismatch();
 	}
+}
+
+/** Providers differ only in whether they write the trailing slash. */
+function isIssuer(value: unknown, issuer: string): boolean {
+	return typeof value === 'string' && value.replace(/\/$/u, '') === issuer;
 }
 
 function names(value: unknown, clientId: string): boolean {

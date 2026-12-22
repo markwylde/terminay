@@ -16,7 +16,10 @@ import {
 	type ServerRemoteExposure,
 } from '../../apps/terminay-server/src/remote/serverExposure';
 import { ServerInviteAuthority } from '@terminay/server-core/remote';
-import { projectRemoteAccessStatus } from '../../apps/terminay-server/src/remote/remoteAccessStatus';
+import {
+	projectRemoteAccessStatus,
+	type RemoteAccessStatusInput,
+} from '../../apps/terminay-server/src/remote/remoteAccessStatus';
 import type { RemoteAccessStatus } from '../../src/types/terminay';
 import { assertAuthenticatedRemoteAccessContract } from './desktopAuthenticatedWebRtc';
 
@@ -174,6 +177,7 @@ export class DesktopServerOwnedExposure {
 			this.exposure,
 			this.sessionOrigin,
 			this.hostedConnections,
+			{ devices: this.restingDevices, joined: this.restingArrivals() },
 		);
 		if (this.runtimeError === undefined) return status;
 		return {
@@ -186,6 +190,18 @@ export class DesktopServerOwnedExposure {
 			webRtcStatus: 'error',
 			webRtcStatusMessage: this.runtimeError,
 		};
+	}
+
+	/** Arrivals nobody has answered for, from devices that still have access. */
+	private restingArrivals() {
+		return this.invites
+			.joinedDevices()
+			.filter((notice) =>
+				this.restingDevices.some(
+					(device) =>
+						device.deviceId === notice.deviceId && device.revokedAt === null,
+				),
+			);
 	}
 
 	async toggle(): Promise<RemoteAccessStatus> {
@@ -303,13 +319,46 @@ export class DesktopServerOwnedExposure {
 	}
 
 	async revokeDevice(deviceId: string): Promise<RemoteAccessStatus> {
+		const { exposure } = this;
+		if (exposure !== undefined) {
+			try {
+				await exposure.revokeDevice(deviceId);
+			} finally {
+				this.persistDevices?.(exposure.devices.list());
+				this.onStatusChanged?.();
+			}
+			return this.getStatus();
+		}
+		// Not exposed since startup: the saved device loses trust all the same.
 		try {
-			await this.requireExposure().revokeDevice(deviceId);
+			this.withdrawInvites(deviceId);
 		} finally {
-			this.persistDevices?.(this.requireExposure().devices.list());
+			this.revokeResting((device) => device.deviceId === deviceId);
 			this.onStatusChanged?.();
 		}
 		return this.getStatus();
+	}
+
+	/** Ends every invite and forgets the arrival of one device, or of them all.
+	 * Both happen here even when they cannot be saved, and then it throws. */
+	private withdrawInvites(deviceId?: string): void {
+		try {
+			this.invites.endAll();
+		} finally {
+			this.invites.forgetJoined(deviceId);
+		}
+	}
+
+	private revokeResting(
+		match: (device: RegisteredDevices[number]) => boolean,
+	): void {
+		const revokedAt = Date.now();
+		this.restingDevices = this.restingDevices.map((device) =>
+			device.revokedAt === null && match(device)
+				? { ...device, revokedAt }
+				: device,
+		);
+		this.persistDevices?.(this.restingDevices);
 	}
 
 	/** Someone other than the device itself chose to keep it. */
@@ -395,7 +444,7 @@ export class DesktopServerOwnedExposure {
 		// reset then fails at the end rather than being reported as done.
 		let unsaved: { readonly error: unknown } | undefined;
 		try {
-			this.invites.endAll();
+			this.withdrawInvites();
 		} catch (error) {
 			unsaved = { error };
 		}
@@ -406,11 +455,7 @@ export class DesktopServerOwnedExposure {
 			this.persistDevices?.(exposure.devices.list());
 		} else {
 			// Not exposed since startup: the saved devices lose trust all the same.
-			const revokedAt = Date.now();
-			this.restingDevices = this.restingDevices.map((device) =>
-				device.revokedAt === null ? { ...device, revokedAt } : device,
-			);
-			this.persistDevices?.(this.restingDevices);
+			this.revokeResting(() => true);
 		}
 		this.hostKey = store.rotate();
 		if (exposure?.status.exposure.state === 'exposed') {
@@ -614,10 +659,12 @@ function projectStatus(
 		deviceId: string;
 		deviceName: string;
 	}>[] = [],
+	resting?: RemoteAccessStatusInput['resting'],
 ): RemoteAccessStatus {
 	return projectRemoteAccessStatus({
 		exposure,
 		hasSessionOrigin: sessionOrigin !== undefined,
 		hostedConnections,
+		...(resting === undefined ? {} : { resting }),
 	});
 }

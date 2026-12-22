@@ -6,6 +6,7 @@ import {
 	discoverAccountProvider,
 	finishAccountSignIn,
 	parseAccountProvider,
+	readBoundedText,
 	refreshAccountTokens,
 	safeProviderUrl,
 } from '../dist/index.js';
@@ -19,7 +20,7 @@ const sha = (value) => createHash('sha256').update(value).digest('base64url');
 const cak = Buffer.alloc(32, 7);
 
 /** A provider's compact ECDH-ES JWE, written independently of the client. */
-async function encryptDelivery(zkPub, payload, header = {}) {
+async function encryptDelivery(zkPub, payload, header = {}, ivLength = 12) {
 	const { subtle } = webcrypto;
 	const recipient = await subtle.importKey('jwk', JSON.parse(Buffer.from(zkPub, 'base64url')), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
 	const pair = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
@@ -28,7 +29,7 @@ async function encryptDelivery(zkPub, payload, header = {}) {
 	const u32 = (n) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
 	const secret = createHash('sha256').update(Buffer.concat([u32(1), shared, u32(7), Buffer.from('A256GCM'), u32(0), u32(0), u32(256)])).digest();
 	const head = b64(JSON.stringify({ alg: 'ECDH-ES', enc: 'A256GCM', epk: { kty: 'EC', crv: 'P-256', x, y }, ...header }));
-	const iv = webcrypto.getRandomValues(new Uint8Array(12));
+	const iv = webcrypto.getRandomValues(new Uint8Array(ivLength));
 	const key = await subtle.importKey('raw', secret, 'AES-GCM', false, ['encrypt']);
 	const sealed = Buffer.from(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: Buffer.from(head) }, key, Buffer.from(JSON.stringify(payload))));
 	return [head, '', b64(iv), b64(sealed.subarray(0, -16)), b64(sealed.subarray(-16))].join('.');
@@ -43,13 +44,13 @@ async function attempt(change = {}) {
 		client_id: 'terminay', aud: 'terminay', sub: 'subject-1', key_id: 'k1',
 		state_hash: sha(pending.state), redirect_uri_hash: sha(redirectUri),
 		iat: seconds, exp: seconds + 120, cak: b64(cak), ...change.payload,
-	}, change.header);
+	}, change.header, change.ivLength);
 	let sent;
 	const request = async (_url, init) => {
 		sent = new URLSearchParams(init.body);
 		return Response.json({
 			access_token: 'access', refresh_token: 'refresh', expires_in: 300,
-			id_token: `e30.${b64(JSON.stringify({ sub: 'subject-1', aud: 'terminay', name: 'Alex', ...change.claims }))}.x`,
+			id_token: `e30.${b64(JSON.stringify({ iss: issuer, sub: 'subject-1', aud: 'terminay', exp: seconds + 300, name: 'Alex', ...change.claims }))}.x`,
 			zk_key_hash: sha(jwe), zk_key_kind: 'client_app_key', zk_key_version: 'v2', ...change.token,
 		}, { status: change.status ?? 200 });
 	};
@@ -97,6 +98,16 @@ test('a delivery bound to anything else is refused', async () => {
 		'short key': { payload: { cak: 'AAAA' } },
 		hash: { token: { zk_key_hash: sha('other') } },
 		'token audience': { claims: { aud: 'other' } },
+		'token issuer': { claims: { iss: 'https://evil.example' } },
+		'no token issuer': { claims: { iss: undefined } },
+		'listed token issuer': { claims: { iss: [issuer] } },
+		'token expiry': { claims: { exp: past } },
+		'no token expiry': { claims: { exp: undefined } },
+		'text token expiry': { claims: { exp: String(past + 600) } },
+		'two-part token': { token: { id_token: `e30.${b64(JSON.stringify({ iss: issuer, sub: 'subject-1', aud: 'terminay', exp: past + 600 }))}` } },
+		'four-part token': { token: { id_token: `e30.${b64(JSON.stringify({ iss: issuer, sub: 'subject-1', aud: 'terminay', exp: past + 600 }))}.x.y` } },
+		'token in a list': { token: { id_token: [`e30.${b64(JSON.stringify({ iss: issuer, sub: 'subject-1', aud: 'terminay', exp: past + 600 }))}.x`] } },
+		'long nonce': { ivLength: 16 },
 		'key wrap header': { header: { apu: 'AA' } },
 		'refused code': { status: 400 },
 		'returned state': { returned: (_p, jwe) => `${redirectUri}?code=c1&state=other#darkauth_key_jwe=${jwe}` },
@@ -132,4 +143,35 @@ test('an unsafe provider address is refused', async () => {
 	assert.deepEqual(await found(good), endpoints);
 	await assert.rejects(found({ ...good, issuer: 'https://evil.example' }), { code: 'invalid' });
 	await assert.rejects(found({ ...good, authorization_endpoint: 'file:///x' }), { code: 'invalid' });
+});
+
+test('an issuer written with a trailing slash is the same issuer', async () => {
+	const { result } = await attempt({ claims: { iss: `${issuer}/` } });
+	assert.equal((await result).subject, 'subject-1');
+});
+
+test('an answer is read only up to its limit', async () => {
+	let sent = 0;
+	const endless = () => new Response(new ReadableStream({
+		pull(controller) {
+			sent += 1;
+			if (sent > 1_000) return controller.close();
+			controller.enqueue(new Uint8Array(16 * 1024).fill(32));
+		},
+	}));
+	await assert.rejects(discoverAccountProvider(provider, false, async () => endless()), { code: 'invalid' });
+	assert.ok(sent < 20, `${sent} parts were read`);
+	assert.equal(await readBoundedText(new Response('é'), 2), 'é');
+	assert.equal(await readBoundedText(new Response('é'), 1), undefined);
+	assert.equal(await readBoundedText(new Response(null, { status: 204 }), 1), '');
+});
+
+test('provider metadata is read as it is written', async () => {
+	const good = { issuer, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token` };
+	const found = (body) => discoverAccountProvider(provider, false, async () => Response.json(body));
+	assert.deepEqual(await found({ ...good, revocation_endpoint: null }), endpoints);
+	await assert.rejects(found({ ...good, token_endpoint: [`${issuer}/token`] }), { code: 'invalid' });
+	await assert.rejects(found({ ...good, issuer: [issuer] }), { code: 'invalid' });
+	assert.throws(() => safeProviderUrl([`${issuer}/`], false), { code: 'invalid' });
+	assert.throws(() => safeProviderUrl(new URL(issuer), false), { code: 'invalid' });
 });

@@ -233,6 +233,10 @@ export async function connectClient(relay, options) {
 				if (options.pinnedHostKey !== undefined)
 					assert.equal(transcript.hostPublicKey, options.pinnedHostKey);
 				offerVerified = transcript;
+				if (options.answer === false) {
+					changed();
+					return;
+				}
 				await peer.setRemoteDescription({ type: 'offer', sdp });
 				remoteSet = true;
 				const answer = await peer.createAnswer();

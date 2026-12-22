@@ -594,6 +594,14 @@ export class ServerRemoteExposure {
 		try {
 			this.invites.endAll();
 		} finally {
+			this.withdrawEveryDevice();
+		}
+	}
+
+	private withdrawEveryDevice(): void {
+		try {
+			this.invites.forgetJoined();
+		} finally {
 			this.resolvePendingApprovals(() => true, 'closed');
 			for (const device of this.devices.list())
 				this.devices.revokeDevice(device.deviceId);
@@ -683,11 +691,15 @@ export class ServerRemoteExposure {
 	 */
 	async revokeDevice(deviceId: string): Promise<number> {
 		let unsaved: { readonly error: unknown } | undefined;
-		try {
-			this.invites.endAll();
-			this.invites.forgetJoined(deviceId);
-		} catch (error) {
-			unsaved = { error };
+		for (const withdraw of [
+			() => this.invites.endAll(),
+			() => this.invites.forgetJoined(deviceId),
+		]) {
+			try {
+				withdraw();
+			} catch (error) {
+				unsaved = { error };
+			}
 		}
 		const count = await this.withdrawDevice(deviceId);
 		if (unsaved !== undefined) throw unsaved.error;

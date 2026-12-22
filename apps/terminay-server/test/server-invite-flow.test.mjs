@@ -13,7 +13,10 @@ import {
 } from '@terminay/protocol';
 import { ServerInviteAuthority } from '@terminay/server-core/remote';
 import { createHostedHostKey } from '../dist/remote/hostedHostKey.js';
-import { startHostedPairingHost } from '../dist/remote/hostedPairingHost.js';
+import {
+	INVITED_OPEN_TIMEOUT_MS,
+	startHostedPairingHost,
+} from '../dist/remote/hostedPairingHost.js';
 import { createServerRemoteExposure } from '../dist/remote/serverExposure.js';
 import {
 	changed,
@@ -35,7 +38,7 @@ const options = {
 	timeout: 120_000,
 };
 
-async function setup(t) {
+async function setup(t, change = {}) {
 	const relay = await startRelay();
 	const sessionOrigin = `http://${SESSION_ID}.localhost:${relay.port}`;
 	const clock = { offset: 0 };
@@ -80,6 +83,7 @@ async function setup(t) {
 		webrtcRuntimeRoot: RUNTIME_ROOT,
 		iceServers: [],
 		rotateHandoff: () => exposure.rotate(),
+		...change,
 		onDiagnostic: (event) => {
 			diagnostics.push(event);
 			changed();
@@ -93,7 +97,7 @@ async function setup(t) {
 		await relay.close();
 		console.error = original;
 	});
-	const dial = async (deviceId, deviceProof, pinnedHostKey) => {
+	const dial = async (deviceId, deviceProof, pinnedHostKey, more = {}) => {
 		const client = await connectClient(relay, {
 			mode: 'device',
 			deviceId,
@@ -101,6 +105,7 @@ async function setup(t) {
 			serverId: 'server-a',
 			pinnedHostKey: pinnedHostKey ?? hostKey.publicKey,
 			deviceProof,
+			...more,
 		});
 		clients.push(client);
 		return client;
@@ -129,6 +134,7 @@ async function setup(t) {
 					key,
 				).toString('base64url'),
 			change.pinnedHostKey,
+			change.dial,
 		);
 	};
 	const enrol = async (client, invite, key, change = {}) =>
@@ -213,7 +219,19 @@ async function setup(t) {
 		};
 		return { client, ticket };
 	};
+	/** Diagnostics, the audit log and what was printed name none of these. */
+	const saysNothingOf = (...minted) => {
+		const written = JSON.stringify([diagnostics, exposure.audit.list(), errors]);
+		assert.ok(diagnostics.length > 0);
+		for (const { inviteId, privateKey, chainId } of minted)
+			for (const secret of [inviteId, privateKey, chainId])
+				assert.equal(
+					written.includes(secret.replace(/^(?:invite|chain)-/u, '')),
+					false,
+				);
+	};
 	return {
+		saysNothingOf,
 		clock,
 		connections,
 		diagnostics,
@@ -233,6 +251,7 @@ async function setup(t) {
 // @covers account-sync: Enrolment by invite
 // @covers account-sync: Joining with an invite
 // @covers account-sync: An invited peer reaches enrolment only
+// @covers account-sync: The account key stays where it is held
 test('a live invite enrols one device with its own key and no match code', options, async (t) => {
 	const s = await setup(t);
 	const invite = s.exposure.startInviteChain();
@@ -290,6 +309,7 @@ test('a live invite enrols one device with its own key and no match code', optio
 		false,
 		'the relay sees only ordinary device signaling',
 	);
+	s.saysNothingOf(invite, second);
 });
 
 // @covers account-sync: A refused invite is answered
@@ -321,6 +341,7 @@ test('an unusable invite is refused by the server and a forged one ignored', opt
 	s.clock.offset = 0;
 	s.exposure.endInviteChain(invite.chainId);
 	await s.refused(invite);
+	s.saysNothingOf(invite, other);
 });
 
 // @covers account-sync: Joining with an invite
@@ -331,6 +352,61 @@ test('a second holder cannot end the handshake of the first', options, async (t)
 	await first.open();
 	await s.refused(invite);
 	await s.enrol(first, invite, deviceKey());
+	assert.equal(s.exposure.devices.list().length, 1);
+});
+
+/** How long after `since` a new holder of the invite is let in. */
+async function letIn(s, invite, since) {
+	for (;;) {
+		const client = await s.join(invite);
+		await waitFor(
+			() =>
+				client.inviteRefusal !== undefined ||
+				client.rejected.length > 0 ||
+				client.channels.get('api')?.readyState === 'open',
+			'an answer to the join',
+		);
+		if (client.inviteRefusal === undefined) return { client, after: Date.now() - since };
+		client.close();
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+}
+
+// @covers account-sync: Joining with an invite
+test('a holder that goes away gives its invite back', options, async (t) => {
+	const s = await setup(t);
+	const invite = s.exposure.startInviteChain();
+	const first = await s.join(invite);
+	await first.open();
+	await s.refused(invite);
+	first.close();
+	// Losing the path is noticed by its silence, long before the time limit.
+	const { client, after } = await letIn(s, invite, Date.now());
+	assert.ok(after < 20_000, `the invite was held for ${after} ms`);
+	await client.open();
+	await s.enrol(client, invite, deviceKey());
+	assert.equal(s.exposure.devices.list().length, 1);
+});
+
+// @covers account-sync: Joining with an invite
+test('a holder that never connects keeps its invite only a short while', options, async (t) => {
+	assert.ok(INVITED_OPEN_TIMEOUT_MS <= 20_000);
+	// Gathering candidates can itself take five seconds.
+	const s = await setup(t, { invitedOpenTimeoutMs: 7_000 });
+	const invite = s.exposure.startInviteChain();
+	const started = Date.now();
+	const silent = await s.join(invite, { dial: { answer: false } });
+	await waitFor(() => silent.transcript !== undefined, 'the offer');
+	await s.refused(invite);
+	const { client, after } = await letIn(s, invite, started);
+	assert.ok(after >= 6_900, 'another holder cannot end it sooner');
+	assert.ok(after < 25_000, `the invite was held for ${after} ms`);
+
+	// Once its channels are open it has the usual time to enrol.
+	await client.open();
+	await new Promise((resolve) => setTimeout(resolve, 3_000));
+	await s.refused(invite);
+	await s.enrol(client, invite, deviceKey());
 	assert.equal(s.exposure.devices.list().length, 1);
 });
 

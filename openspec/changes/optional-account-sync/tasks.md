@@ -21,7 +21,7 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 
 - [x] 3.1 Add the off-by-default device setting. Verify: settings authority and settings-place tests; a test that no account request is made while off.
 - [x] 3.2 Implement browser sign-in with the loopback listener. Verify: tests for state, host header, origin, other paths, single use, timeout, cancel, pinned provider and unsafe provider addresses.
-- [x] 3.3 Implement the protected account record, refresh, sign-out and key-change confirmation. Register the state file. Verify: tests with unavailable and plain-text encryption, offline sign-out, and a changed key accepted (old records deleted) and declined.
+- [x] 3.3 Implement the protected account record, refresh, sign-out and key-change confirmation. Register the state file. Verify: tests with unavailable and plain-text encryption, offline sign-out, and a changed key accepted (each old record deleted once rewritten) and declined.
 - [x] 3.4 Implement the records client. Verify: tests for conflict, a deleted record, oversized answers, offline and token refresh.
 - [x] 3.5 Turn sync on and off per server, and refresh ageing invites on connect, for remote servers and the embedded server, and remember to end a chain when a server was away. Verify: tests against a real pairing host.
 - [x] 3.6 List and open synced servers. Verify: tests for first open, race and no live invite.
@@ -30,6 +30,8 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 
 - [x] 4.1 Add account and per-server sync controls to **Settings › Sync** on this device, and synced entries to the server list. Verify: component tests, wording test and `check:ui`.
 - [x] 4.2 Add the joined-device notice with **Revoke** and **Keep** to **Settings › Remote access** and the connection menu, and the native Desktop notification. Verify: component tests and an e2e assertion.
+
+- [x] 4.3 Keep the account to windows on Desktop's Local bundle, in the main process. Verify: unit tests and an e2e test with a compromised server bundle over IPC.
 
 ## 5. Identity provider **[darkauth]**
 

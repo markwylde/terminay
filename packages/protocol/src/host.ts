@@ -109,6 +109,8 @@ export const TERMINAY_HOST_ACCOUNT_STATUSES = [
 	'sign-in-needed',
 	/** Nothing is read or written until the user accepts the new key. */
 	'key-changed',
+	/** An account is kept here, but its record cannot be read at the moment. */
+	'unavailable',
 ] as const;
 export const TERMINAY_HOST_SYNC_STATES = [
 	'on',

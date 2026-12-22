@@ -4,6 +4,8 @@
  * bounded before anything is used.
  */
 
+import { readBoundedText } from '@terminay/protocol';
+
 export type StoredAccountRecord = Readonly<{
 	id: string;
 	revision: string;
@@ -149,7 +151,9 @@ export class AccountRecordsClient {
 					signal: AbortSignal.timeout(TIMEOUT_MS),
 				},
 			);
-			text = await readBounded(response);
+			const read = await readBoundedText(response, MAX_ANSWER_BYTES);
+			if (read === undefined) throw unusable();
+			text = read;
 		} catch (error) {
 			if (error instanceof AccountRecordsError) throw error;
 			throw unavailable();
@@ -162,23 +166,6 @@ export class AccountRecordsClient {
 			if (response.ok) throw unusable();
 			return { status: response.status, body: {} };
 		}
-	}
-}
-
-async function readBounded(response: Response): Promise<string> {
-	if (response.body === null) return '';
-	const reader = response.body.getReader();
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) return Buffer.concat(chunks).toString('utf8');
-		size += value.byteLength;
-		if (size > MAX_ANSWER_BYTES) {
-			await reader.cancel().catch(() => undefined);
-			throw unusable();
-		}
-		chunks.push(value);
 	}
 }
 

@@ -13,6 +13,8 @@ export type SyncedServerEntry = Readonly<{
 	chainId: string;
 	/** Absent until it is written under the current account key. */
 	recordId?: string;
+	/** What an earlier key wrote, until the current one has replaced it. */
+	earlierRecordId?: string;
 	/** Why it is off although the user turned it on. */
 	ended?: 'device-removed' | 'turned-off';
 }>;
@@ -49,15 +51,12 @@ export type AccountState = Readonly<{
 	servers: readonly SyncedServerEntry[];
 	/** Chains to end when their server is next reached. */
 	pendingEnds: readonly Readonly<{ serverId: string; chainId: string }>[];
-	/** Records written under an earlier account key, still to be deleted. */
-	staleRecords: readonly string[];
 }>;
 
 export const EMPTY_ACCOUNT_STATE: AccountState = Object.freeze({
 	version: 1,
 	servers: Object.freeze([]),
 	pendingEnds: Object.freeze([]),
-	staleRecords: Object.freeze([]),
 });
 
 export const ACCOUNT_STATE_FILE = 'account-sync.v1.json';
@@ -88,7 +87,9 @@ export class AccountStateStore {
 			throw new AccountStorageUnavailableError();
 	}
 
-	/** Anything that cannot be read is no account: the user signs in again. */
+	/** Throws while the record is there but the operating system will not decrypt
+	 * it, as with a locked keyring: that is not an empty account. A record that
+	 * decrypts to nonsense is one, and the user signs in again. */
 	load(): AccountState {
 		this.refuseSymbolicLink();
 		const envelope = loadSecretStateSync<{ schema: 1; encrypted: string }>(
@@ -106,13 +107,12 @@ export class AccountStateStore {
 			},
 		);
 		if (envelope === undefined) return EMPTY_ACCOUNT_STATE;
+		this.assertAvailable();
+		const record = this.options.codec.decrypt(
+			Buffer.from(envelope.encrypted, 'base64'),
+		);
 		try {
-			this.assertAvailable();
-			return parseAccountState(
-				JSON.parse(
-					this.options.codec.decrypt(Buffer.from(envelope.encrypted, 'base64')),
-				),
-			);
+			return parseAccountState(JSON.parse(record));
 		} catch {
 			return EMPTY_ACCOUNT_STATE;
 		}
@@ -152,7 +152,7 @@ export class AccountStateStore {
 export function parseAccountState(value: unknown): AccountState {
 	const input = closed(
 		value,
-		['version', 'servers', 'pendingEnds', 'staleRecords'],
+		['version', 'servers', 'pendingEnds'],
 		['session', 'known'],
 	);
 	if (input.version !== 1) throw invalid();
@@ -166,7 +166,7 @@ export function parseAccountState(value: unknown): AccountState {
 			const server = closed(
 				entry,
 				['serverId', 'chainId'],
-				['recordId', 'ended'],
+				['recordId', 'earlierRecordId', 'ended'],
 			);
 			if (
 				server.ended !== undefined &&
@@ -179,13 +179,15 @@ export function parseAccountState(value: unknown): AccountState {
 				...(server.recordId === undefined
 					? {}
 					: { recordId: key(server.recordId) }),
+				...(server.earlierRecordId === undefined
+					? {}
+					: { earlierRecordId: key(server.earlierRecordId) }),
 				...(server.ended === undefined ? {} : { ended: server.ended }),
 			});
 		}),
 		pendingEnds: list(input.pendingEnds, (entry) =>
 			Object.freeze(chain(closed(entry, ['serverId', 'chainId']))),
 		),
-		staleRecords: list(input.staleRecords, key),
 	});
 }
 

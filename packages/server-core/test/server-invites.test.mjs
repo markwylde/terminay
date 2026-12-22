@@ -119,6 +119,24 @@ test('withdrawing trust ends every chain even when it cannot be saved', () => {
 	assert.equal(invites.endedByRevocation, false);
 });
 
+test('a notice goes with its device even when that cannot be saved, and is saved later', () => {
+	const { invites, saved, state } = authority();
+	invites.redeem(invites.start().inviteId, phone);
+	state.fail = true;
+	assert.throws(() => invites.forgetJoined(phone.deviceId), /disk full/u);
+	assert.deepEqual(invites.joinedDevices(), []);
+	state.fail = false;
+	invites.forgetJoined(phone.deviceId);
+	assert.deepEqual(saved.at(-1).joined, []);
+	// Choosing to keep a device is only done once it is saved.
+	invites.redeem(invites.start().inviteId, phone);
+	state.fail = true;
+	assert.throws(() => invites.keep(phone.deviceId), /disk full/u);
+	assert.equal(invites.joinedDevices().length, 1);
+	assert.throws(() => invites.forgetJoined(), /disk full/u);
+	assert.deepEqual(invites.joinedDevices(), []);
+});
+
 test('nothing is granted when it cannot be saved', () => {
 	const { invites, state } = authority();
 	const invite = invites.start();

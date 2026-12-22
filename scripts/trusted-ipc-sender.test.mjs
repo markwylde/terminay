@@ -111,7 +111,7 @@ test('all direct and modular privileged IPC registrations establish provenance',
     ['electron/main.ts', new RegExp(`(?:${APP_SENDER}|${SERVER_UI_SENDER})\\(event\\)`, 'u')],
     // Server UI host channels resolve their binding (or the clipboard sharing
     // wrapper that does) before reading any state.
-    ['electron/serverUiHost.ts', /(?:bindingForEvent|sharing)\(event\)/u],
+    ['electron/serverUiHost.ts', /(?:bindingForEvent|bindingForDocument|sharing)\(event\)/u],
     // Per-document byte endpoints act only for their own bound sender.
     ['electron/serverUiDocumentEndpoint.ts', /isBoundDocument\(event\)|event\.sender === sender|activeRemoteEndpoints\s*\.get\(event\.sender\.id\)/u],
   ]
@@ -127,4 +127,8 @@ test('all direct and modular privileged IPC registrations establish provenance',
 
   const host = await readFile(new URL('../electron/serverUiHost.ts', import.meta.url), 'utf8')
   assert.match(host, /const sharing = \(event: IpcMainInvokeEvent\) => \{\s*const binding = bindingForEvent\(event\)/u)
+  // The stricter check is the same one, and then the document's own path.
+  const document = functionBody(host, 'bindingForDocument')
+  assert.match(document, /const binding = bindingForEvent\(event\)/u)
+  assert.match(document, /!isBoundDocument\(binding, event\.senderFrame\?\.url \?\? ''\)\)\s*throw new Error/u)
 })

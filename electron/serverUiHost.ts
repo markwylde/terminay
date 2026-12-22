@@ -159,6 +159,42 @@ function bindingForEvent(
 	return binding;
 }
 
+/** Whether a document is the one its window is bound to. Every bundle on disk
+ * has the same opaque origin, so while a window changes server only the path
+ * tells the outgoing server's document from the incoming one. */
+function isBoundDocument(binding: ServerUiBinding, url: string): boolean {
+	try {
+		if (parseOrigin(url, 'The server UI document') !== binding.expectedOrigin)
+			return false;
+		if (binding.allowedFileRoot === undefined) return true;
+		const relative = path.relative(
+			binding.allowedFileRoot,
+			fileURLToPath(url),
+		);
+		return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+	} catch {
+		return false;
+	}
+}
+
+/** The binding, for a request that depends on which server's bundle asks. */
+function bindingForDocument(event: IpcMainInvokeEvent): ServerUiBinding {
+	const binding = bindingForEvent(event);
+	if (!isBoundDocument(binding, event.senderFrame?.url ?? ''))
+		throw new Error('This window is changing to another server.');
+	return binding;
+}
+
+/** False while a window still shows the document of the server it is leaving. */
+export function showsBoundServerUi(webContents: WebContents): boolean {
+	const binding = bindings.get(webContents.id);
+	return (
+		binding !== undefined &&
+		!binding.window.isDestroyed() &&
+		isBoundDocument(binding, webContents.mainFrame.url)
+	);
+}
+
 /** Validate host IPC against the same closed document binding used by host
  * action invocations. Server UI documents deliberately have a different
  * origin from the application shell. */
@@ -254,12 +290,12 @@ function installIpcHandlers(): void {
 		}
 	});
 	ipcMain.handle(SERVER_UI_GET_CONTEXT_CHANNEL, (event) => {
-		return bindingForEvent(event).context;
+		return bindingForDocument(event).context;
 	});
 	ipcMain.handle(
 		SERVER_UI_REQUEST_ACTION_CHANNEL,
 		async (event, value: unknown) => {
-			const binding = bindingForEvent(event);
+			const binding = bindingForDocument(event);
 			const action = parseTerminayHostActionRequest(value, binding.context);
 			const capability = requiredTerminayHostCapability(action.action);
 			if (

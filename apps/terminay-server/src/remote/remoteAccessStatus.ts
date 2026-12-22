@@ -77,6 +77,11 @@ export interface RemoteAccessStatusInput {
 	readonly pairingUrl?: string | null;
 	readonly hostedConnections?: readonly RemoteAccessConnection[];
 	readonly errorMessage?: string | null;
+	/** What a server knows of its devices before anything has been exposed. */
+	readonly resting?: Readonly<{
+		devices: ReturnType<ServerRemoteExposure['devices']['list']>;
+		joined: ReturnType<ServerRemoteExposure['listJoinedDevices']>;
+	}>;
 	/** The device reading this. It is never shown its own arrival. */
 	readonly readerDeviceId?: string;
 }
@@ -103,7 +108,7 @@ export function projectRemoteAccessStatus(
 		deviceId: string;
 	}>[];
 	const devices = (
-		(exposure?.devices.list() ?? []) as readonly Readonly<{
+		(exposure?.devices.list() ?? input.resting?.devices ?? []) as readonly Readonly<{
 			createdAt: number;
 			deviceId: string;
 			deviceName: string;
@@ -143,7 +148,9 @@ export function projectRemoteAccessStatus(
 		pendingWebRtcConnectionCount: 0,
 		auditEvents: [],
 		joinedDevices: (
-			exposure?.listJoinedDevices(input.readerDeviceId) ?? []
+			exposure?.listJoinedDevices(input.readerDeviceId) ??
+			input.resting?.joined ??
+			[]
 		).map((notice) => ({
 			deviceId: notice.deviceId,
 			joinedAt: new Date(notice.joinedAt).toISOString(),

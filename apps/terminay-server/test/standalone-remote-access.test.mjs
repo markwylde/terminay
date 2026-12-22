@@ -417,6 +417,37 @@ test('a reset has ended invites and saved trust before it answers', async () => 
 	await settle();
 });
 
+// @covers remote-access: Server identity reset
+test('a reset that cannot be saved still closes and re-registers every mode', async () => {
+	const { writes, state, ...options } = saves();
+	const { changes, controller, hosts, remote } = fixture({
+		...options,
+		configuredModes: ['hosted'],
+	});
+	await controller.expose();
+	enrollDevice(remote);
+	remote.startInviteChain();
+	state.fail = true;
+	const answer = await controller.resetIdentity();
+	assert.match(answer.errorMessage, /could not be saved/u);
+	const before = changes();
+	await settle();
+	assert.equal(hosts[0].closed, true, 'the old key no longer serves anyone');
+	assert.equal(hosts.length, 2, 'the mode registered again');
+	assert.equal(controller.status().isRunning, true);
+	assert.equal(changes() > before, true, 'clients are told');
+	assert.match(controller.status().errorMessage, /could not be saved/u);
+	assert.equal(remote.invites.hasLiveChain, false);
+
+	// The next reset saves it all, so the error goes.
+	state.fail = false;
+	assert.equal((await controller.resetIdentity()).errorMessage, null);
+	await settle();
+	assert.equal(controller.status().errorMessage, null);
+	assert.equal(writes.at(-1).startsWith('trusted:0'), true);
+	await controller.shutdown();
+});
+
 // @covers account-sync: Joining through sync is announced
 test('everyone but the device that joined is told and may answer', async () => {
 	const { controller, remote, changes } = fixture();

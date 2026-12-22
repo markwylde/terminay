@@ -315,6 +315,10 @@ import {
 	type AccountServer,
 	AccountSync,
 } from './account/accountSync';
+import {
+	keepAccountSetting,
+	refuseAccountUse,
+} from './account/accountWindowAccess';
 import { establishDesktopDevicePairing } from './remote/desktopPairing';
 import {
 	DesktopPairingAttempts,
@@ -352,6 +356,7 @@ import {
 	forgetServerUiContextMenu,
 	grantServerUiClipboardRead,
 	releaseServerUiWindowBinding,
+	showsBoundServerUi,
 } from './serverUiHost';
 import { secureSession, trustedAudioCapturePolicy } from './sessionSecurity';
 import {
@@ -1377,16 +1382,25 @@ async function confirmAccountAction(
 	return response === 1;
 }
 
-/** Every window shows the same account and the same synced servers. */
+/** Every window on the Local bundle shows the same account and the same synced
+ * servers. No other window is told that anything changed. */
 function publishAccountState(): void {
 	const state = accountSync.snapshot();
-	for (const window of BrowserWindow.getAllWindows())
-		if (windowConnectionsByWebContents.has(window.webContents.id))
-			window.webContents.send('server-ui-host:event', {
-				type: 'account.changed',
-				state,
-			});
-	publishRememberedRemoteConnections();
+	for (const window of BrowserWindow.getAllWindows()) {
+		const connections = windowConnectionsByWebContents.get(
+			window.webContents.id,
+		);
+		if (
+			connections?.primaryProfileId !== embeddedLocalProfileId ||
+			!showsBoundServerUi(window.webContents)
+		)
+			continue;
+		window.webContents.send('server-ui-host:event', {
+			type: 'account.changed',
+			state,
+		});
+		connections.refresh();
+	}
 }
 
 /** What a short hosted peer of Desktop's own needs. */
@@ -1861,8 +1875,11 @@ function releaseDesktopCompositionSlot(webContentsId: number): void {
 	if (used.size === 0) desktopCompositionSlotsInUse.delete(held.identity);
 }
 
-/** The non-secret profile records the `connections` capability may name. */
-function desktopConnectionProfileRecords(): readonly DesktopConnectionProfileRecord[] {
+/** The non-secret profile records the `connections` capability may name. Synced
+ * servers are named only to a window that may use the account. */
+function desktopConnectionProfileRecords(
+	withSynced: boolean,
+): readonly DesktopConnectionProfileRecord[] {
 	loadRememberedRemoteConnections();
 	return Object.freeze([
 		Object.freeze({
@@ -1883,7 +1900,7 @@ function desktopConnectionProfileRecords(): readonly DesktopConnectionProfileRec
 						: { serverId: remote.serverId }),
 				}),
 			),
-		...accountSync.syncedProfiles().map((synced) =>
+		...(withSynced ? accountSync.syncedProfiles() : []).map((synced) =>
 			Object.freeze({
 				id: synced.id,
 				isLocal: false,
@@ -2903,7 +2920,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			osIntegration: 1,
 			updater: 1,
 			connections: 1,
-			account: 1,
+			// No `account`: a server supplied this bundle (ADR-0230).
 		},
 	});
 	endStartupPhase('bundle-hosts');
@@ -4931,10 +4948,11 @@ function createWindow(options?: {
 		const restoredComposition = desktopWindowCompositions.read(compositionKey);
 		// The window's primary stays the profile it was bound with; `attach`
 		// only ever adds to the attached set beside it.
+		const mayUseAccount = launch.context.profileId === embeddedLocalProfileId;
 		const connections = new DesktopWindowConnections({
 			primaryProfileId: launch.context.profileId,
 			primaryServerId: launch.context.serverId,
-			listProfiles: desktopConnectionProfileRecords,
+			listProfiles: () => desktopConnectionProfileRecords(mayUseAccount),
 			openLane: (profile, connectionId, onLost, signal) =>
 				openDesktopConnectionLane(
 					window,
@@ -4945,7 +4963,8 @@ function createWindow(options?: {
 					signal,
 				),
 			onChanged: (profiles) => {
-				if (window.isDestroyed()) return;
+				if (window.isDestroyed() || !showsBoundServerUi(window.webContents))
+					return;
 				window.webContents.send('server-ui-host:event', {
 					type: 'connections.changed',
 					profiles,
@@ -5009,6 +5028,8 @@ function createWindow(options?: {
 			},
 			onHostAction: async (request) => {
 				const action = request.action;
+				if (!mayUseAccount)
+					refuseAccountUse(action, (id) => accountSync.isSyncedProfile(id));
 				switch (action.type) {
 					case 'connection.pair':
 						await switchToPairedDesktopServer(
@@ -5108,7 +5129,9 @@ function createWindow(options?: {
 						const current = readTerminalSettings();
 						const settings = writeTerminalSettings({
 							...current,
-							...action.settings,
+							...(mayUseAccount
+								? action.settings
+								: keepAccountSetting(action.settings, current)),
 						});
 						applyNativeAppearance(nativeTheme, settings.appearance);
 						createAppMenu(settings);
@@ -5140,7 +5163,7 @@ function createWindow(options?: {
 					case 'workspace.drag.end':
 						return endCanonicalProjectDrag();
 					case 'connections.list':
-						void accountSync.refreshList();
+						if (mayUseAccount) void accountSync.refreshList();
 						return { profiles: connections.list() };
 					case 'connections.attach':
 						return await connections.attach(action.profileId);
@@ -5160,7 +5183,7 @@ function createWindow(options?: {
 						await forgetRememberedRemoteConnection(action.profileId);
 						return;
 					case 'account.read':
-						return accountSync.snapshot();
+						return accountSync.look();
 					case 'account.sign-in':
 						// The browser may take minutes; the state says how it went.
 						void accountSync.signIn();
@@ -5169,6 +5192,19 @@ function createWindow(options?: {
 						accountSync.cancelSignIn();
 						return;
 					case 'account.sign-out':
+						// What it promised to end is lost with a record nobody can read.
+						if (
+							accountSync.look().status === 'unavailable' &&
+							!(await confirmAccountAction({
+								title: 'Sign out',
+								message:
+									'Sign out without reading this computer’s account record?',
+								detail:
+									'The record is deleted. If you turned sync off for a server that could not be reached, devices already invited to it can still join for up to 30 days.',
+								verb: 'Sign Out',
+							}))
+						)
+							return;
 						accountSync.signOut();
 						return;
 					case 'account.key-confirm':

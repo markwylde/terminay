@@ -111,7 +111,7 @@ The web host SHALL store bookmark metadata in `localStorage` or an equivalent br
 
 ### Requirement: Bounded host bridge surface
 
-The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, a versioned `account` capability, naming one of a closed set of connection milestones, and explicitly declared OS integration. The `connections` capability SHALL list connection profiles with status, open a connection and return an opaque byte endpoint, close a connection, and let the renderer subscribe to connection status, and SHALL expose no credential, signaling state, or raw transport handle. The `account` capability SHALL report whether the user is signed in, a display name, and each server's sync state, and SHALL let the user sign in, cancel, sign out, confirm or decline a changed key, turn sync on or off for a server, and delete synced data. Those actions SHALL require a user gesture, and confirming a changed key SHALL be asked by the host itself. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive a `TerminayClient` byte endpoint per connection and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
+The bridge surface SHALL be limited to semantic window and view focus, route presentation and close, menu commands, clipboard write, approved file selection, credential-free HTTP and HTTPS external links, host-issued saved-file tokens for revealing, opening and releasing a file the renderer just saved, update status, notifications, a versioned `connections` capability, a versioned `account` capability, naming one of a closed set of connection milestones, and explicitly declared OS integration. The `connections` capability SHALL list connection profiles with status, open a connection and return an opaque byte endpoint, close a connection, and let the renderer subscribe to connection status, and SHALL expose no credential, signaling state, or raw transport handle. The `account` capability SHALL report whether the user is signed in, a display name, and each server's sync state, and SHALL let the user sign in, cancel, sign out, confirm or decline a changed key, turn sync on or off for a server, and delete synced data. Desktop SHALL offer the `account` capability, synced servers and the account sync setting only to a window on its own verified Local bundle, and SHALL refuse them in its main process to any other. Those actions SHALL require a user gesture, and confirming a changed key SHALL be asked by the host itself. The bridge SHALL never expose `BrowserWindow`, arbitrary paths, raw transport handles, generic IPC, or server application commands. Server-bundled renderers SHALL receive a `TerminayClient` byte endpoint per connection and a capability provider rather than Electron APIs. Its bridge SHALL contain no terminal data, pairing secrets, device keys, arbitrary filesystem paths, or generic Electron IPC.
 
 #### Scenario: Bridge exposes no Electron internals
 
@@ -137,6 +137,11 @@ The bridge surface SHALL be limited to semantic window and view focus, route pre
 
 - **WHEN** a renderer reads the `account` capability
 - **THEN** it receives display state only, and no account key, token, subject, record, or invite
+
+#### Scenario: Remote bundle has no account capability
+
+- **WHEN** a window running a remote server's bundle reads its context, asks for an account action, or opens a synced server
+- **THEN** it finds no `account` capability, receives no account change or synced entry, and the main process refuses the request
 
 #### Scenario: Compromised renderer accepts a changed key
 
