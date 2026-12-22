@@ -567,3 +567,116 @@ test('a direct-only server with no hosted session origin still mints a compact r
 		PRODUCTION_HOSTED_ENDPOINTS.appServer,
 	);
 });
+
+function directConnection(connectionId, deviceId, closed) {
+	return { connectionId, deviceId, close: () => closed.push(connectionId) };
+}
+
+const listedIds = (status) =>
+	status.connections.map((entry) => entry.connectionId).sort();
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('direct connections stay listed while exposure is stopped and close with their device', async () => {
+	const { controller, remote, changes } = fixture({
+		configuredModes: ['hosted'],
+	});
+	await controller.expose();
+	const phone = enrollDevice(remote);
+	await controller.createPairingLink();
+	const tablet = enrollDevice(remote, 'Tablet');
+	const closed = [];
+	controller.admitDirectConnection(
+		directConnection('direct-phone', phone.deviceId, closed),
+	);
+	controller.admitDirectConnection(
+		directConnection('direct-tablet', tablet.deviceId, closed),
+	);
+	await controller.stop();
+	assert.deepEqual(listedIds(controller.status()), [
+		'direct-phone',
+		'direct-tablet',
+	]);
+	const counted = changes();
+	const status = await controller.revokeDevice(phone.deviceId);
+	assert.deepEqual(closed, ['direct-phone']);
+	assert.deepEqual(listedIds(status), ['direct-tablet']);
+	assert.ok(changes() > counted);
+});
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('closing either kind of connection closes the device over both routes', async () => {
+	for (const target of ['direct-1', 'hosted-1']) {
+		const { controller, remote, hosts } = fixture({
+			configuredModes: ['hosted'],
+		});
+		await controller.expose();
+		const device = enrollDevice(remote);
+		const closed = [];
+		for (const id of ['direct-1', 'direct-2'])
+			controller.admitDirectConnection(
+				directConnection(id, device.deviceId, closed),
+			);
+		hosts[0].input.hooks.onPeerConnected({
+			connectionId: 'hosted-1',
+			deviceId: device.deviceId,
+			deviceName: 'Phone',
+			windowId: '',
+			firstWindowOfDevice: true,
+		});
+		const status = await controller.closeConnection(target);
+		assert.deepEqual(closed, ['direct-1', 'direct-2'], target);
+		assert.deepEqual(hosts[0].closedDevices, [device.deviceId], target);
+		assert.deepEqual(status.connections, []);
+		assert.equal(status.pairedDeviceCount, 1);
+	}
+});
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('a device that is no longer trusted is refused a direct connection', async () => {
+	const { controller, remote } = fixture();
+	const device = enrollDevice(remote);
+	await controller.revokeDevice(device.deviceId);
+	const closed = [];
+	for (const deviceId of [device.deviceId, 'never-enrolled'])
+		assert.equal(
+			controller.admitDirectConnection(
+				directConnection(`direct-${deviceId}`, deviceId, closed),
+			),
+			undefined,
+		);
+	assert.deepEqual(controller.status().connections, []);
+});
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('an identity reset closes direct connections after its answer', async () => {
+	const { controller, remote } = fixture();
+	const device = enrollDevice(remote);
+	const closed = [];
+	const release = controller.admitDirectConnection(
+		directConnection('direct-1', device.deviceId, closed),
+	);
+	await controller.resetIdentity();
+	assert.deepEqual(closed, [], 'nothing closes before the answer');
+	await settle();
+	assert.deepEqual(closed, ['direct-1']);
+	release();
+	assert.deepEqual(controller.status().connections, []);
+});
+
+// @covers server-runtime-and-protocol: Device connections on the server's own listener
+test('shutdown closes direct connections and admits no more', async () => {
+	const { controller, remote } = fixture();
+	const device = enrollDevice(remote);
+	const closed = [];
+	controller.admitDirectConnection(
+		directConnection('direct-1', device.deviceId, closed),
+	);
+	await controller.shutdown();
+	assert.deepEqual(closed, ['direct-1']);
+	assert.equal(
+		controller.admitDirectConnection(
+			directConnection('direct-2', device.deviceId, closed),
+		),
+		undefined,
+	);
+});

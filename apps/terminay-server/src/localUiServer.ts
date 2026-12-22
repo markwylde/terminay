@@ -16,6 +16,7 @@ import type { Duplex } from 'node:stream';
 import {
 	DEFAULT_PROTOCOL_LIMITS,
 	type ProtocolLimits,
+	protocolError,
 } from '@terminay/protocol';
 import type {
 	AuthenticatedClient,
@@ -91,6 +92,19 @@ export interface LocalUiServerOptions {
 	/** Accepts a short-lived protocol ticket in addition to the bootstrap
 	 * credential.  The ticket authority stays at the server boundary. */
 	readonly acceptCredential?: (token: string) => boolean | Promise<boolean>;
+	/** The authority over connections that belong to a paired device, so that
+	 * they can be listed and closed with the device's trust. */
+	readonly deviceConnections?: {
+		/** The device an accepted credential authenticates; `undefined` for a
+		 * credential that is not a device's. */
+		readonly deviceIdForCredential: (token: string) => string | undefined;
+		/** Returns the connection's release, or `undefined` to refuse it. */
+		readonly admit: (connection: {
+			readonly connectionId: string;
+			readonly deviceId: string;
+			readonly close: () => void;
+		}) => (() => void) | undefined;
+	};
 	/** Device enrollment and reconnect authority. Pairing material is accepted
 	 * only for enrollment; later requests prove possession of the device key.
 	 * Responses use the same wire contract as the transport-authenticated
@@ -409,6 +423,8 @@ export class LocalUiServer {
 		}
 	}
 
+	private streamCount = 0;
+
 	private handleStreamConnection(socket: WebSocket, token: string): void {
 		const core = this.options.protocolCore;
 		if (core === undefined) {
@@ -424,11 +440,16 @@ export class LocalUiServer {
 				token,
 				protocolConnectionId(token, 'client'),
 			);
+		const connectionId = protocolConnectionId(
+			token,
+			`stream-${Date.now().toString(36)}-${++this.streamCount}`,
+		);
+		// A connection the server ends leaves the list at once, without waiting
+		// for the peer to answer the close.
+		let release: (() => void) | undefined;
 		const connection = core.accept(transport, {
-			connectionId: protocolConnectionId(
-				token,
-				`stream-${Date.now().toString(36)}`,
-			),
+			connectionId,
+			onClosed: () => release?.(),
 			...(authenticatedClient === undefined ? {} : { authenticatedClient }),
 			...(this.options.onConnectionDiagnostic === undefined
 				? {}
@@ -439,13 +460,31 @@ export class LocalUiServer {
 			// A browser reaches this socket over a network (ADR-0168).
 			compressFrames: true,
 		});
-		void connection.start().catch((error) => {
+		const report = (error: unknown): void => {
 			try {
 				this.options.onConnectionError?.(error);
 			} catch {
 				// Diagnostics must not turn a contained client failure into a host failure.
 			}
-		});
+		};
+		const devices = this.options.deviceConnections;
+		const deviceId = devices?.deviceIdForCredential(token);
+		if (devices !== undefined && deviceId !== undefined) {
+			// The protocol connection, not the socket: it stops reading and aborts
+			// its work now, without waiting for the peer to answer a close.
+			const close = (): void => {
+				void connection
+					.close(protocolError('unauthorized', 'the device connection ended'))
+					.catch(report);
+			};
+			release = devices.admit({ connectionId, deviceId, close });
+			if (release === undefined) {
+				close();
+				return;
+			}
+			socket.once('close', release);
+		}
+		void connection.start().catch(report);
 	}
 
 	private async handle(
