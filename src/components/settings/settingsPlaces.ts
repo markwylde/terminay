@@ -101,6 +101,7 @@ export type PlaceHost = Readonly<{
 /** Desktop-only categories of this device. */
 const DESKTOP_ONLY_DEVICE_CATEGORIES: ReadonlySet<string> = new Set([
 	'import-export',
+	'sync',
 	'updates',
 ]);
 

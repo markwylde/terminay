@@ -6,7 +6,7 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 - [x] 1.2 Add record derivation, padding, encryption and parsing to `packages/protocol`, WebCrypto only, with fixed vectors. Verify: vectors, altered-byte, swapped-id and foreign-origin tests pass.
 - [x] 1.3 Add the sign-in request and verified key-delivery helpers to `packages/protocol`. Verify: tests reject a wrong hash, client, subject, state, return address and expiry.
 
-- [ ] 1.4 Add the `account` host capability, its actions and events, to `packages/protocol/src/host.ts`. Verify: host tests refuse unknown fields, a missing gesture and any secret field.
+- [x] 1.4 Add the `account` host capability, its actions and events, to `packages/protocol/src/host.ts`. Verify: host tests refuse unknown fields, a missing gesture and any secret field.
 
 ## 2. Server invites
 
@@ -19,17 +19,17 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 
 ## 3. Desktop account
 
-- [ ] 3.1 Add the off-by-default device setting. Verify: settings authority and settings-place tests; a test that no account request is made while off.
-- [ ] 3.2 Implement browser sign-in with the loopback listener. Verify: tests for state, host header, origin, other paths, single use, timeout, cancel, pinned provider and unsafe provider addresses.
-- [ ] 3.3 Implement the protected account record, refresh, sign-out and key-change confirmation. Register the state file. Verify: tests with unavailable and plain-text encryption, offline sign-out, and a changed key accepted (old records deleted) and declined.
-- [ ] 3.4 Implement the records client. Verify: tests for conflict, a deleted record, oversized answers, offline and token refresh.
-- [ ] 3.5 Turn sync on and off per server, and refresh ageing invites on connect, for remote servers and the embedded server, and remember to end a chain when a server was away. Verify: tests against a real pairing host.
-- [ ] 3.6 List and open synced servers. Verify: tests for first open, race and no live invite.
+- [x] 3.1 Add the off-by-default device setting. Verify: settings authority and settings-place tests; a test that no account request is made while off.
+- [x] 3.2 Implement browser sign-in with the loopback listener. Verify: tests for state, host header, origin, other paths, single use, timeout, cancel, pinned provider and unsafe provider addresses.
+- [x] 3.3 Implement the protected account record, refresh, sign-out and key-change confirmation. Register the state file. Verify: tests with unavailable and plain-text encryption, offline sign-out, and a changed key accepted (old records deleted) and declined.
+- [x] 3.4 Implement the records client. Verify: tests for conflict, a deleted record, oversized answers, offline and token refresh.
+- [x] 3.5 Turn sync on and off per server, and refresh ageing invites on connect, for remote servers and the embedded server, and remember to end a chain when a server was away. Verify: tests against a real pairing host.
+- [x] 3.6 List and open synced servers. Verify: tests for first open, race and no live invite.
 
 ## 4. Workspace interface
 
-- [ ] 4.1 Add account and per-server sync controls to **Settings › Remote access**, and synced entries to the server list. Verify: component tests, wording test and `check:ui`.
-- [ ] 4.2 Add the joined-device notice with **Revoke** and **Keep**, and the native Desktop notification. Verify: component tests and an e2e assertion.
+- [x] 4.1 Add account and per-server sync controls to **Settings › Sync** on this device, and synced entries to the server list. Verify: component tests, wording test and `check:ui`.
+- [x] 4.2 Add the joined-device notice with **Revoke** and **Keep** to **Settings › Remote access** and the connection menu, and the native Desktop notification. Verify: component tests and an e2e assertion.
 
 ## 5. Identity provider **[darkauth]**
 

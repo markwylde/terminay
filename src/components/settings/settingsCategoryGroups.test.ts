@@ -6,6 +6,7 @@ const all = [
 	'ai', 'recording', 'remote', 'shell', 'files', 'appearance', 'cursor',
 	'interaction', 'keyboard', 'scrolling', 'accessibility', 'theme', 'updates',
 	'macros', 'workflows', 'bots', 'extensions', 'diagnostics', 'import-export',
+	'sync',
 ].map((id) => ({ id, label: id }));
 
 test('groups are drawn in their fixed order', () => {
@@ -19,14 +20,14 @@ test('Remote access and Import & export sit under Connections, and Macros, Workf
 	const groups = groupSettingsCategories(all);
 	const ids = (label: string) =>
 		groups.find((group) => group.label === label)?.categories.map((category) => category.id);
-	assert.deepEqual(ids('Connections'), ['remote', 'import-export']);
+	assert.deepEqual(ids('Connections'), ['remote', 'sync', 'import-export']);
 	assert.deepEqual(ids('Automation'), ['macros', 'workflows', 'recording', 'bots']);
 	assert.deepEqual(ids('System'), ['updates', 'diagnostics']);
 });
 
 test('an unavailable category is omitted, and an emptied group with it', () => {
 	const groups = groupSettingsCategories(
-		all.filter((category) => !['remote', 'import-export', 'diagnostics'].includes(category.id)),
+		all.filter((category) => !['remote', 'sync', 'import-export', 'diagnostics'].includes(category.id)),
 	);
 	assert.equal(groups.some((group) => group.label === 'Connections'), false);
 	assert.deepEqual(
@@ -39,7 +40,7 @@ test('Import & export is left out where the host does not offer it, keeping Remo
 	const groups = groupSettingsCategories(all.filter((category) => category.id !== 'import-export'));
 	assert.deepEqual(
 		groups.find((group) => group.label === 'Connections')?.categories.map((category) => category.id),
-		['remote'],
+		['remote', 'sync'],
 	);
 });
 

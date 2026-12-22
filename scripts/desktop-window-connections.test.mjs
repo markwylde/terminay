@@ -898,3 +898,36 @@ test('forget removes the credential before the profile, and never touches Local 
 	assert.equal(await shared.result, true);
 	assert.ok(!shared.steps.some((step) => step.startsWith('credential:')));
 });
+
+// @covers account-sync: Synced servers appear on a signed-in device
+test('a synced server is listed as one, with nothing but display metadata', async () => {
+	const { DesktopWindowConnections } = await loadModule(
+		'electron/desktopWindowConnections.ts',
+		'desktopWindowConnections.mjs',
+	);
+	const { options, opened } = harness({
+		listProfiles: () => [
+			...PROFILES,
+			{
+				id: 'synced:abc',
+				isLocal: false,
+				label: 'Laptop',
+				serverId: 'server-laptop',
+				synced: true,
+				invite: 'secret',
+			},
+		],
+	});
+	const listed = new DesktopWindowConnections(options).list();
+	assert.deepEqual(listed.at(-1), {
+		id: 'synced:abc',
+		isLocal: false,
+		label: 'Laptop',
+		serverId: 'server-laptop',
+		status: 'offline',
+		attached: false,
+		synced: true,
+	});
+	assert.equal('synced' in listed[1], false);
+	assert.equal(opened.length, 0, 'listing opens nothing');
+});

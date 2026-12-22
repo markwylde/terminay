@@ -105,6 +105,7 @@ import {
 	type SettingsPlaceKind,
 } from './settings/settingsPlaces';
 import { SettingsPlacesRail, type SettingsRailServer } from './settings/SettingsPlacesRail';
+import { AccountSyncPanel } from './settings/AccountSyncPanel';
 import { DeviceUpdatesNote, DeviceUpdateVersions } from './settings/UpdatesPages';
 import { settingsSectionMatches } from './settings/settingsSearch';
 import {
@@ -1097,7 +1098,7 @@ export function SettingsWindow({
 	const botsAvailable = renderServerBots !== undefined && placeKind === 'server';
 	const botsQueryMatches =
 		normalizedQuery.length > 0 && BOTS_SEARCH_TERMS.includes(normalizedQuery);
-	const { profiles: savedServers } = useConnections();
+	const { account: accountHost, profiles: savedServers } = useConnections();
 	// Search reaches into collections: macro names, descriptions and script
 	// text, and saved server names.
 	const macroMatches = useMemo(() => {
@@ -1159,6 +1160,7 @@ export function SettingsWindow({
 				inPlace(category.id) &&
 				(category.id !== 'remote' || renderRemoteAccess !== undefined) &&
 				(category.id !== 'diagnostics' || serverDiagnostics) &&
+				(category.id !== 'sync' || accountHost !== undefined) &&
 				(category.id !== 'updates' ||
 					placeKind === 'device' ||
 					renderServerUpdates !== undefined),
@@ -3101,6 +3103,15 @@ export function SettingsWindow({
 					renderSettingsSection(
 						section,
 						normalizedQuery ? `${cat.label} › ${section.title}` : section.title,
+					);
+				if (cat.id === 'sync')
+					return (
+						<div key={cat.id}>
+							{sections.map(renderSection)}
+							{accountHost === undefined || normalizedQuery ? null : (
+								<AccountSyncPanel account={accountHost} profiles={savedServers} />
+							)}
+						</div>
 					);
 				if (cat.id === 'updates')
 					return (

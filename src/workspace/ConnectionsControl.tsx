@@ -104,6 +104,8 @@ export type ServerRow = Readonly<{
 	label: string;
 	isCurrent: boolean;
 	isSwitching: boolean;
+	/** Known through account sync and never opened on this device. */
+	isSynced: boolean;
 }>;
 
 /** The servers to list, with Local first and the window's own marked. */
@@ -118,11 +120,12 @@ export function serverRows(
 		isLocal: server.isLocal === true,
 		isCurrent: server.id === currentProfileId,
 		isSwitching: server.id === switchingProfileId,
+		isSynced: server.synced === true,
 	}));
 	rows.sort((left, right) => Number(right.isLocal) - Number(left.isLocal));
 	return Object.freeze(
-		rows.map(({ profileId, label, isCurrent, isSwitching }) =>
-			Object.freeze({ profileId, label, isCurrent, isSwitching }),
+		rows.map(({ profileId, label, isCurrent, isSwitching, isSynced }) =>
+			Object.freeze({ profileId, label, isCurrent, isSwitching, isSynced }),
 		),
 	);
 }
@@ -209,6 +212,10 @@ export function ConnectionsControl({
 									aria-hidden="true"
 								>
 									{described.summary}
+								</span>
+							) : row.isSynced ? (
+								<span className="remote-access-menu__meta" aria-hidden="true">
+									Synced
 								</span>
 							) : null}
 						</button>

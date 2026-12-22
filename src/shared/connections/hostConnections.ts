@@ -25,6 +25,7 @@ import {
 	type DesktopByteBridge,
 } from '../../web/desktopByteTransport';
 import type { SessionTransportHost } from '../../web/sessionTransportHost';
+import { type AccountHost, createHostAccount } from './hostAccount';
 
 /** One remembered profile, as the connections control shows it. Both hosts
  * project the same sanitized fields: no origin, credential, or workspace
@@ -37,6 +38,8 @@ export type ConnectionProfileSummary = Readonly<{
 	serverId?: string;
 	/** True while this window already holds a connection to the profile. */
 	attached?: boolean;
+	/** Known through account sync; opening it pairs this device. */
+	synced?: boolean;
 }>;
 
 export type AttachedTransport = Readonly<{
@@ -73,6 +76,8 @@ export interface WorkspaceConnectionHost {
 	 * names a profile and nothing else. */
 	selectProfile?(profileId: string): Promise<void>;
 	openProfileWindow?(profileId: string): Promise<void>;
+	/** Optional sign-in and sync, where the host offers it. */
+	readonly account?: AccountHost;
 }
 
 export const NO_ATTACHED_CONNECTIONS: WorkspaceConnectionHost = Object.freeze({
@@ -131,8 +136,16 @@ export function createDesktopConnectionHost(
 	// The bootstrap context lists the profiles remembered when the document
 	// loaded. A server paired since then is known only from a later listing.
 	let listedProfiles = readProfiles(context.profiles) ?? Object.freeze([]);
+	const account = createHostAccount(
+		context,
+		requestAction,
+		typeof host.subscribeEvent === 'function'
+			? (listener) => host.subscribeEvent!(listener)
+			: undefined,
+	);
 	const connectionHost: WorkspaceConnectionHost = {
 		supportsAttach,
+		...(account === undefined ? {} : { account }),
 		listProfiles: async () => {
 			if (!supportsAttach) return listedProfiles;
 			const result = await requestAction({ type: 'connections.list' }).catch(
@@ -327,6 +340,7 @@ function readProfiles(
 				...(typeof record.attached === 'boolean'
 					? { attached: record.attached }
 					: {}),
+				...(record.synced === true ? { synced: true } : {}),
 			}),
 		);
 	}

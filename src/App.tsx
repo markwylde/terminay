@@ -7950,12 +7950,14 @@ function App({
 		isMenuOpen: isRemoteMenuOpen,
 		isPairingModalOpen,
 		isToggling: isTogglingRemoteAccess,
+		keepDevice: keepRemoteDevice,
 		menuRef: remoteMenuRef,
 		openPairingQr,
 		pairingExpiresAt: selectedPairingExpiresAt,
 		pairingOutcome,
 		pairingUrl: selectedPairingUrl,
 		pendingApproval: pendingPairingApproval,
+		revokeDevice: revokeRemoteDevice,
 		setIsMenuOpen: setIsRemoteMenuOpen,
 		status: remoteStatus,
 		toggleExposure: toggleRemoteAccess,
@@ -12711,6 +12713,8 @@ function App({
 						isOpen={isRemoteMenuOpen}
 						isToggling={isTogglingRemoteAccess}
 						menuRef={remoteMenuRef}
+						onKeepDevice={keepRemoteDevice}
+						onRevokeDevice={revokeRemoteDevice}
 						onOpenConnection={
 							onOpenConnectionManager ??
 							(() =>

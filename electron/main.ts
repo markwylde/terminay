@@ -37,6 +37,7 @@ import {
 	createTerminayHostBytePacket,
 	type HostedEndpoints,
 	PRODUCTION_HOSTED_ENDPOINTS,
+	sameHostedEndpoints,
 	parseHostedEndpoints,
 	parseTerminayHostBytePacket,
 	TERMINAY_BUNDLE_SAVE_MAX_BYTES,
@@ -303,8 +304,17 @@ import {
 import {
 	connectDesktopHostedRemote,
 	type DesktopHostedSignalOptions,
+	type DesktopInviteRequest,
+	enrolDesktopByInvite,
 	isHostedDesktopOrigin,
+	requestDesktopInvite,
 } from './remote/desktopHostedConnection';
+import { ACCOUNT_STATE_FILE, AccountStateStore } from './account/accountStateStore';
+import {
+	type AccountInviteAnswer,
+	type AccountServer,
+	AccountSync,
+} from './account/accountSync';
 import { establishDesktopDevicePairing } from './remote/desktopPairing';
 import {
 	DesktopPairingAttempts,
@@ -319,6 +329,7 @@ import { resolveDesktopWebRtcRuntimeRoot } from './remote/desktopWebRtcRuntimeRo
 import {
 	createEphemeralTestProtectedValueCodec,
 	DesktopDeviceCredentialStore,
+	type ProtectedValueCodec,
 } from './remote/deviceCredentialStore';
 import { exposeOnStartup } from './remote/exposeOnStartup';
 import { hostedPairingDiagnosticEvent } from './remote/hostedPairingDiagnostics';
@@ -1222,16 +1233,240 @@ function persistRememberedRemoteConnections(): void {
 	]);
 }
 
-function createDesktopDeviceCredentialStore(): DesktopDeviceCredentialStore {
-	return new DesktopDeviceCredentialStore({
-		codec: desktopTestCredentialCodec ?? {
+/** What encrypts this device's own secrets: the operating system. */
+function desktopSecretCodec(): ProtectedValueCodec {
+	return (
+		desktopTestCredentialCodec ?? {
 			backend: selectedSafeStorageBackend,
 			decrypt: (encrypted) => safeStorage.decryptString(encrypted),
 			encrypt: (plainText) => safeStorage.encryptString(plainText),
 			isAvailable: () => safeStorage.isEncryptionAvailable(),
-		},
+		}
+	);
+}
+
+function createDesktopDeviceCredentialStore(): DesktopDeviceCredentialStore {
+	return new DesktopDeviceCredentialStore({
+		codec: desktopSecretCodec(),
 		directory: path.join(app.getPath('userData'), 'remote-device-credentials'),
 	});
+}
+
+/** Optional account sync (ADR-0230). It does nothing until the device setting
+ * is on and the user signs in, and every secret it holds stays in here. */
+const accountSync = new AccountSync({
+	store: new AccountStateStore({
+		file: path.join(app.getPath('userData'), ACCOUNT_STATE_FILE),
+		codec: {
+			backend: () => desktopSecretCodec().backend?.(),
+			decrypt: (encrypted) => desktopSecretCodec().decrypt(encrypted),
+			encrypt: (plainText) => desktopSecretCodec().encrypt(plainText),
+			isAvailable: () => desktopSecretCodec().isAvailable(),
+		},
+	}),
+	enabled: () => readTerminalSettings().accountSync,
+	endpoints: () => configuredHostedEndpoints(),
+	servers: () => {
+		loadRememberedRemoteConnections();
+		return [
+			{
+				profileId: embeddedLocalProfileId,
+				label: 'Local',
+				embedded: true,
+				serverId: embeddedServerId,
+			},
+			...[...rememberedRemoteConnections.values()]
+				.sort((left, right) => left.label.localeCompare(right.label))
+				.map((remote) => ({
+					profileId: remote.id,
+					label: remote.label,
+					embedded: false,
+					origin: remote.origin,
+					...(remote.serverId === undefined
+						? {}
+						: { serverId: remote.serverId }),
+				})),
+		];
+	},
+	openBrowser: (url) => openInBrowser(url),
+	confirmKeyChange: (displayName) =>
+		confirmAccountAction({
+			title: 'Account key changed',
+			message: `The key for ${displayName} changed. Did you change or reset your password?`,
+			detail:
+				'Continue only if you did. This computer’s servers will be saved again under the new key. If you did not, choose Cancel and sign out.',
+			verb: 'Continue',
+		}),
+	confirmDeleteRecords: () =>
+		confirmAccountAction({
+			title: 'Delete synced data',
+			message: 'Delete every synced server from your account?',
+			detail:
+				'Your other devices stop finding these servers through sync. Devices that already joined a server keep their access. An invite that was already copied can work for up to 30 days unless you turn sync off for that server first. This cannot be undone.',
+			verb: 'Delete',
+		}),
+	invites: askServerAboutInvites,
+	hasCredential: async (origin) =>
+		(await createDesktopDeviceCredentialStore().loadDevice(origin)) !== null,
+	enrol: (record) =>
+		enrolDesktopByInvite({
+			...desktopHostedPeerOptions(),
+			origin: record.sessionOrigin,
+			serverId: record.serverId,
+			hostPublicKey: record.hostPublicKey,
+			invite: record.invite,
+			deviceName: 'Terminay Desktop',
+		}),
+	remember: ({ label, origin, serverId }) => {
+		loadRememberedRemoteConnections();
+		const existing = [...rememberedRemoteConnections.values()].find(
+			(candidate) => candidate.origin === origin,
+		);
+		const id = existing?.id ?? `remote:${randomUUID()}`;
+		rememberRemoteConnection({
+			id,
+			kind: 'standalone',
+			label: existing?.label ?? label,
+			origin,
+			serverId,
+		});
+		return id;
+	},
+	onChanged: publishAccountState,
+	onBackgroundError: (error) => {
+		console.warn(
+			'[account-sync] background work failed:',
+			error instanceof Error ? error.message : 'unknown error',
+		);
+	},
+});
+
+/** A synced server becomes an ordinary connection the first time it is opened;
+ * any other profile is already one. */
+async function ordinaryProfileId(profileId: string): Promise<string> {
+	return accountSync.isSyncedProfile(profileId)
+		? accountSync.open(profileId)
+		: profileId;
+}
+
+/** Asked in Desktop's own dialog: a window runs a bundle a server supplied,
+ * so its word is not enough for either of these. */
+async function confirmAccountAction(
+	question: Readonly<{
+		title: string;
+		message: string;
+		detail: string;
+		verb: string;
+	}>,
+): Promise<boolean> {
+	const options: Electron.MessageBoxOptions = {
+		type: 'warning',
+		title: question.title,
+		message: question.message,
+		detail: question.detail,
+		buttons: ['Cancel', question.verb],
+		defaultId: 0,
+		cancelId: 0,
+		noLink: true,
+	};
+	const parent = BrowserWindow.getFocusedWindow();
+	const { response } =
+		parent === null
+			? await dialog.showMessageBox(options)
+			: await dialog.showMessageBox(parent, options);
+	return response === 1;
+}
+
+/** Every window shows the same account and the same synced servers. */
+function publishAccountState(): void {
+	const state = accountSync.snapshot();
+	for (const window of BrowserWindow.getAllWindows())
+		if (windowConnectionsByWebContents.has(window.webContents.id))
+			window.webContents.send('server-ui-host:event', {
+				type: 'account.changed',
+				state,
+			});
+	publishRememberedRemoteConnections();
+}
+
+/** What a short hosted peer of Desktop's own needs. */
+function desktopHostedPeerOptions() {
+	const webrtcRuntimeRoot = resolveDesktopWebRtcRuntimeRoot({
+		isPackaged: app.isPackaged,
+		resourcesPath: process.resourcesPath,
+		environment: process.env,
+	});
+	if (webrtcRuntimeRoot === undefined)
+		throw new Error(
+			'This build of Terminay cannot open remote connections, so it cannot sync servers.',
+		);
+	return {
+		webrtcRuntimeRoot,
+		store: createDesktopDeviceCredentialStore(),
+		hostedEndpoints: configuredHostedEndpoints(),
+		iceServers: parseHostedIceServers(
+			readEmbeddedRemoteAccessSettings().webRtcIceServers,
+		),
+		signal: desktopHostedSignalOptions(),
+	};
+}
+
+async function askServerAboutInvites(
+	server: AccountServer,
+	request: DesktopInviteRequest,
+): Promise<AccountInviteAnswer> {
+	if (server.embedded) return askEmbeddedServerAboutInvites(request);
+	const { origin } = server;
+	if (origin === undefined)
+		throw new Error('That server is no longer saved on this computer.');
+	const answered = await desktopProfileConnects.run(server.profileId, () =>
+		requestDesktopInvite({
+			...desktopHostedPeerOptions(),
+			origin,
+			...(server.serverId === undefined
+				? {}
+				: { expectedServerId: server.serverId }),
+			request,
+		}),
+	);
+	return { ...answered, sessionOrigin: origin };
+}
+
+/** The Local server is in this process, so it is asked directly. */
+function askEmbeddedServerAboutInvites(
+	request: DesktopInviteRequest,
+): AccountInviteAnswer {
+	const exposure = desktopRemoteExposure as
+		| DesktopServerOwnedExposure
+		| undefined;
+	if (exposure === undefined)
+		throw new Error('The Local server is still starting. Try again.');
+	if (request.action === 'end') {
+		const identity = exposure.syncIdentity();
+		const deviceRemoved =
+			!exposure.endSyncInvites(request.chainId) &&
+			exposure.syncEndedByRevocation;
+		return { ...identity, answer: { status: 'ended', deviceRemoved } };
+	}
+	try {
+		const { invite, ...identity } =
+			request.action === 'start'
+				? exposure.createSyncInvite()
+				: exposure.createSyncInvite(request.chainId, request.inviteId);
+		return {
+			...identity,
+			answer: { status: 'live', ...(invite === undefined ? {} : { invite }) },
+		};
+	} catch (error) {
+		if ((error as { code?: unknown }).code !== 'chain-ended') throw error;
+		return {
+			...exposure.syncIdentity(),
+			answer: {
+				status: 'ended',
+				deviceRemoved: exposure.syncEndedByRevocation,
+			},
+		};
+	}
 }
 
 /** The renderer supplies a bounded opaque payload only. The native host owns
@@ -1380,6 +1615,7 @@ async function switchWindowToServer(
 	)
 		throw new Error('There is no workspace window to show that server in.');
 	const targetId = controller.window.webContents.id;
+	profileId = await ordinaryProfileId(profileId);
 	loadRememberedRemoteConnections();
 	const outcome = await switchWindowServer({
 		profileId,
@@ -1499,6 +1735,7 @@ async function openStartupWindow(window: BrowserWindow): Promise<void> {
 /** Open a new window showing a remembered server, or Local. */
 async function openServerInNewWindow(profileId: string): Promise<void> {
 	let opened: BrowserWindow | null;
+	profileId = await ordinaryProfileId(profileId);
 	if (profileId === embeddedLocalProfileId) {
 		opened = createWindow();
 	} else {
@@ -1573,7 +1810,10 @@ async function forgetRememberedRemoteConnection(
 			persistRememberedRemoteConnections();
 		},
 	});
-	if (forgotten) publishRememberedRemoteConnections();
+	if (!forgotten) return;
+	publishRememberedRemoteConnections();
+	// Forgetting is local: a server that is still synced is listed again.
+	void accountSync.refreshList(true);
 }
 
 /** Device-local window composition, persisted beside geometry. */
@@ -1643,6 +1883,15 @@ function desktopConnectionProfileRecords(): readonly DesktopConnectionProfileRec
 						: { serverId: remote.serverId }),
 				}),
 			),
+		...accountSync.syncedProfiles().map((synced) =>
+			Object.freeze({
+				id: synced.id,
+				isLocal: false,
+				label: synced.label,
+				serverId: synced.serverId,
+				synced: true,
+			}),
+		),
 	]);
 }
 
@@ -2358,8 +2607,11 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 								value ?? '',
 								readerDeviceId,
 							);
-						case 'reset-identity':
-							return desktopRemoteExposure.resetIdentity();
+						case 'reset-identity': {
+							const status = await desktopRemoteExposure.resetIdentity();
+							void accountSync.connected(embeddedLocalProfileId);
+							return status;
+						}
 						default:
 							throw new Error('Remote access operation is unavailable.');
 					}
@@ -2622,8 +2874,14 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 	endStartupPhase('workspace-init');
 	beginStartupPhase('mcp-endpoint');
 	removeAgentSettingsObserver?.();
+	let accountEndpoints = configuredHostedEndpoints();
 	removeAgentSettingsObserver = embeddedServerSettings.onChange((state) => {
 		applyServerAgentSettings(state.settings);
+		// A sign-in belongs to one App Server, so another one shows its own.
+		const endpoints = configuredHostedEndpoints();
+		if (sameHostedEndpoints(endpoints, accountEndpoints)) return;
+		accountEndpoints = endpoints;
+		accountSync.settingChanged();
 	});
 	// Desktop compiles Server Core from source and the MCP host types it from
 	// the built package: one class, two declarations of its private members.
@@ -2645,6 +2903,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			osIntegration: 1,
 			updater: 1,
 			connections: 1,
+			account: 1,
 		},
 	});
 	endStartupPhase('bundle-hosts');
@@ -2773,6 +3032,8 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				: { webrtcRuntimeRoot: desktopWebRtcRuntimeRoot }),
 	});
 	endStartupPhase('remote-exposure');
+	// Once per start, and only when the user turned sync on and signed in.
+	void accountSync.refreshList(true);
 	return embeddedStartupWindow;
 }
 
@@ -4854,6 +5115,8 @@ function createWindow(options?: {
 						broadcastDeviceTerminalSettings();
 						if (settings.updateChannel !== current.updateChannel)
 							void getAppUpdater().setChannel(settings.updateChannel);
+						if (settings.accountSync !== current.accountSync)
+							accountSync.settingChanged();
 						return selectDeviceTerminalSettings(settings);
 					}
 					case 'route.present':
@@ -4877,6 +5140,7 @@ function createWindow(options?: {
 					case 'workspace.drag.end':
 						return endCanonicalProjectDrag();
 					case 'connections.list':
+						void accountSync.refreshList();
 						return { profiles: connections.list() };
 					case 'connections.attach':
 						return await connections.attach(action.profileId);
@@ -4894,6 +5158,30 @@ function createWindow(options?: {
 						return;
 					case 'connections.forget':
 						await forgetRememberedRemoteConnection(action.profileId);
+						return;
+					case 'account.read':
+						return accountSync.snapshot();
+					case 'account.sign-in':
+						// The browser may take minutes; the state says how it went.
+						void accountSync.signIn();
+						return;
+					case 'account.sign-in-cancel':
+						accountSync.cancelSignIn();
+						return;
+					case 'account.sign-out':
+						accountSync.signOut();
+						return;
+					case 'account.key-confirm':
+						await accountSync.confirmKeyChange();
+						return;
+					case 'account.key-decline':
+						accountSync.declineKeyChange();
+						return;
+					case 'account.sync-set':
+						await accountSync.setSync(action.profileId, action.enabled);
+						return;
+					case 'account.records-delete':
+						await accountSync.deleteRecords();
 						return;
 					case 'connections.composition.write':
 						connections.writeComposition(action.composition);
@@ -5436,7 +5724,7 @@ async function openDesktopRemoteLanes(
 ): Promise<DesktopRemoteLanes> {
 	// One attempt at a time per server: two windows connecting together would
 	// otherwise retire each other's handshake.
-	return desktopProfileConnects.run(profile.id, () =>
+	const lanes = await desktopProfileConnects.run(profile.id, () =>
 		openDesktopRemoteLanesNow(
 			profile,
 			windowId,
@@ -5445,6 +5733,9 @@ async function openDesktopRemoteLanes(
 			abort,
 		),
 	);
+	// The server answered, so an invite that is ageing can be replaced.
+	void accountSync.connected(profile.id);
+	return lanes;
 }
 
 async function openDesktopRemoteLanesNow(
@@ -6007,7 +6298,10 @@ async function createRemotePairingLink(): Promise<RemoteAccessStatus> {
 async function revokeRemoteDevice(
 	deviceId: string,
 ): Promise<RemoteAccessStatus> {
-	return desktopRemoteExposure.revokeDevice(deviceId);
+	const status = await desktopRemoteExposure.revokeDevice(deviceId);
+	// Revoking ends this server's invites, so its sync shows as stopped.
+	void accountSync.connected(embeddedLocalProfileId);
+	return status;
 }
 
 async function closeRemoteConnection(

@@ -265,6 +265,8 @@ export type TerminalSettings = {
 	shellIntegration: boolean;
 	/** Device setting: which Terminay Desktop release channel this machine follows. */
 	updateChannel: 'stable' | 'nightly' | 'canary';
+	/** Whether this device may use an account to sync servers (ADR-0230). */
+	accountSync: boolean;
 	/** Device setting: the app's look. System follows the operating system. */
 	appearance: AppearanceSetting;
 	convertEol: boolean;
