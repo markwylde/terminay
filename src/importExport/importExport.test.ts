@@ -148,7 +148,7 @@ function fakeServer(
 			async upsertTemplate(template, options) {
 				check(options.expectedRevision, state.templateRevision);
 				const value = template as unknown as Template & { steps: { title: string; prompt: string; icon: string; id?: string }[] };
-								// As the server does (ADR-0128): the ids a request gives only name
+				// As the server does (ADR-0128): the ids a request gives only name
 				// steps for `after`, and a step without `after` waits on the one above.
 				const given = value.steps as { id?: string; after?: string[] }[];
 				const stored = {
@@ -897,6 +897,30 @@ test('templates: only non-default dependencies travel; Replace restores a flatte
 	assert.equal(cell(rows, 'workflowTemplate:fork', 'target'), 'differs');
 	await write(target, templateToPortable(forked), 'replace');
 	assert.deepEqual(afters(target.state.templates[0]), [[], [], ['s0', 's1']]);
+
+	// Only a step something waits on is named; the rest send no id.
+	const sent: { id?: string; after?: string[] }[][] = [];
+	const workflows = target.clients.workflows!;
+	const spy: ImportExportClients = {
+		workflows: {
+			...workflows,
+			upsertTemplate: async (template, options) => {
+				sent.push((template as unknown as { steps: { id?: string; after?: string[] }[] }).steps);
+				return workflows.upsertTemplate(template, options);
+			},
+		},
+	};
+	for (const source of [linear, graphTemplate('t', 'x', [[], ['a'], ['a']])]) {
+		const { revision } = await workflows.templates();
+		await writeItem(spy, { item: templateToPortable(source), mode: 'add', name: 'x', references: new Map(), expectedRevision: revision });
+	}
+	assert.deepEqual(
+		sent.map((steps) => steps.map((step) => [step.id, step.after])),
+		[
+			[[undefined, undefined], [undefined, undefined], [undefined, undefined]],
+			[['p0', undefined], [undefined, undefined], [undefined, ['p0']]],
+		],
+	);
 });
 
 // @covers server-import-export: A bundle records the version its content needs
@@ -941,7 +965,7 @@ test('validatePortable checks step dependencies and reads them one way (#1451)',
 		},
 	});
 	for (const bad of [[1], [2], [-1], [0.5], ['0'], [0, 0], null, 0])
-		assert.throws(() => validatePortable(item([undefined, bad])), /can wait only once on each step above/);
+		assert.throws(() => validatePortable(item([undefined, bad])), /must list different steps above it/);
 	assert.equal(
 		fingerprint(validatePortable(item([[], [0], [1, 0]]))),
 		fingerprint(validatePortable(item([undefined, undefined, [0, 1]]))),
@@ -951,6 +975,10 @@ test('validatePortable checks step dependencies and reads them one way (#1451)',
 		Array.from({ length: 50 }, (_, i) =>
 			i >= 10 && i < 10 + extra ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : undefined,
 		);
-	assert.doesNotThrow(() => validatePortable(item(many(18))));
+	const atBound = many(18);
+	atBound[49] = [0, 1, 2, 3, 4, 5, 6, 7];
+	assert.doesNotThrow(() => validatePortable(item(atBound)));
+	atBound[49] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+	assert.throws(() => validatePortable(item(atBound)), /more than 200 step dependencies/);
 	assert.throws(() => validatePortable(item(many(19))), /more than 200 step dependencies/);
 });

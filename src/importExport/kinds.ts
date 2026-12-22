@@ -586,7 +586,7 @@ function templateSteps(steps: readonly JsonObject[], label: string): JsonObject[
 			!after.every((at) => typeof at === 'number' && Number.isInteger(at) && at >= 0 && at < index) ||
 			new Set(after).size !== after.length
 		)
-			throw new PortableItemError(`${label} step ${index + 1} can wait only once on each step above it`);
+			throw new PortableItemError(`${label} step ${index + 1} "after" must list different steps above it`);
 		dependencies += after.length;
 		return { ...rest, ...portableAfter(after as number[], index) };
 	});
