@@ -84,6 +84,7 @@ import type {
 	FolderMenuEntry,
 } from './workspace/folderMenuModel';
 import { useServerTerminalLaunchers } from './workspace/useServerTerminalLaunchers';
+import { nextWindowPanelId } from './workspace/windowPanelIds';
 import {
 	ForgeHomeSection,
 
@@ -2253,9 +2254,6 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 		const folderPathPanelMapRef = useRef<Map<string, string>>(new Map());
 		const terminalCounterRef = useRef(0);
-		const filePanelCounterRef = useRef(0);
-		const forgePanelCounterRef = useRef(0);
-		const folderPanelCounterRef = useRef(0);
 		const draggingTransferRef = useRef<{
 			panelId?: string;
 			groupId: string;
@@ -3196,8 +3194,7 @@ const ProjectWorkspace = memo(forwardRef<
 					}
 				}
 
-				filePanelCounterRef.current += 1;
-				const panelId = `file-${filePanelCounterRef.current}`;
+				const panelId = nextWindowPanelId('file');
 				const title = filePath.split(/[/\\]/).pop() || filePath;
 
 				const panel = api.addPanel<FilePanelInstanceParams>({
@@ -3268,10 +3265,9 @@ const ProjectWorkspace = memo(forwardRef<
 					syncPanelFocusState();
 					return;
 				}
-				forgePanelCounterRef.current += 1;
 				const panel = api.addPanel<ForgeItemPanelParams>({
 					component: FORGE_ITEM_PANEL_COMPONENT,
-					id: `forge-item-${forgePanelCounterRef.current}`,
+					id: nextWindowPanelId('forge-item'),
 					params: {
 						color: project.color,
 						forgeItem: target,
@@ -3626,8 +3622,7 @@ const ProjectWorkspace = memo(forwardRef<
 					}
 				}
 
-				folderPanelCounterRef.current += 1;
-				const panelId = `folder-${folderPanelCounterRef.current}`;
+				const panelId = nextWindowPanelId('folder');
 				const title =
 					folderPath.split(/[/\\]/).filter(Boolean).pop() || folderPath;
 

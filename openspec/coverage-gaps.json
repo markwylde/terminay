@@ -342,7 +342,6 @@
 		"New project roots",
 		"Atomic colour and icon commit",
 		"Torn-off window activation",
-		"File and folder panels",
 		"Canonical workspace state and presentation-local selection",
 		"Commands operate on the active target",
 		"Renderer detachment is not a panel close",
