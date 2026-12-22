@@ -14,6 +14,13 @@ export interface FollowedElement {
 /** The noVNC surface this drives. Setting it true asks for the size at once. */
 export interface ResizingRfb {
 	resizeSession: boolean;
+	/**
+	 * noVNC's own ask (1.7). It also asks outside any resize: on the reply to
+	 * the last ask, and after its rate limit. Either can land after the
+	 * element is hidden but before the observer says so, so the element is
+	 * measured again at each ask.
+	 */
+	_requestRemoteResize?: () => void;
 }
 
 export interface SizeFollower {
@@ -48,6 +55,13 @@ export function followElementSize(
 		attach(next, want) {
 			rfb = next;
 			wanted = want;
+			const ask = next._requestRemoteResize;
+			if (ask !== undefined)
+				next._requestRemoteResize = () => {
+					if (rfb === next) apply();
+					// Turning it on above has already asked; this one is then a no-op.
+					if (next.resizeSession) ask.call(next);
+				};
 			apply();
 		},
 		want(next) {

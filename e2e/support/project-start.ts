@@ -35,9 +35,26 @@ export async function browseToFolder(page: Page, folder: string): Promise<void> 
 	await browser
 		.locator('[data-terminay-root-folder-path]')
 		.fill(folder.endsWith('/') ? folder : `${folder}/`);
-	await expect(browser.locator('[data-terminay-root-folder-listed]')).toHaveText(
-		folder,
-	);
+	try {
+		await expect(
+			browser.locator('[data-terminay-root-folder-listed]'),
+		).toHaveText(folder);
+	} catch (error) {
+		// Say what the browser showed instead: still listing, a refusal, or
+		// another folder (flake hunt 34836 saw only "not found").
+		const field = await browser
+			.locator('[data-terminay-root-folder-path]')
+			.inputValue()
+			.catch(() => '(gone)');
+		const meta = await browser
+			.locator('[data-terminay-root-folder-meta]')
+			.textContent()
+			.catch(() => '(gone)');
+		throw new Error(
+			`${folder} was not listed. Field: ${JSON.stringify(field)}; meta: ${JSON.stringify(meta)}`,
+			{ cause: error },
+		);
+	}
 }
 
 /**

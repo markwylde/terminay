@@ -85,3 +85,43 @@ test('once stopped it is not observed and drives nothing', () => {
 	become(0, 0);
 	assert.equal(rfb.resizeSession, true);
 });
+
+// @covers server-desktop: A size too small to show leaves the desktop's size
+test('an ask of noVNC’s own after the tab hides, before the observer runs, asks for nothing', () => {
+	const size = { width: 1000, height: 644 };
+	const asked: string[] = [];
+	const rfb = {
+		on: false,
+		get resizeSession() {
+			return this.on;
+		},
+		set resizeSession(next: boolean) {
+			this.on = next;
+			if (next) this._requestRemoteResize();
+		},
+		// As noVNC does on the reply to its last ask, or after its rate limit.
+		_requestRemoteResize() {
+			if (this.on) asked.push(`${size.width}x${size.height}`);
+		},
+	};
+	let measure = () => {};
+	const follower = followElementSize(
+		{ getBoundingClientRect: () => ({ ...size }) },
+		(run) => {
+			measure = run;
+			return () => undefined;
+		},
+	);
+	follower.attach(rfb, true);
+	assert.deepEqual(asked, ['1000x644']);
+	// Hidden; the observer has not been told yet.
+	size.width = 0;
+	size.height = 0;
+	rfb._requestRemoteResize();
+	assert.deepEqual(asked, ['1000x644']);
+	assert.equal(rfb.resizeSession, false);
+	size.width = 900;
+	size.height = 594;
+	measure();
+	assert.deepEqual(asked, ['1000x644', '900x594']);
+});
