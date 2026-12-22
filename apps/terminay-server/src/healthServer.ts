@@ -125,9 +125,17 @@ export class ServerHealthServer {
 
 	private handle(request: IncomingMessage, response: ServerResponse): void {
 		const method = request.method ?? '';
-		const path = new URL(request.url ?? '/', 'http://terminay.health').pathname;
 		if (method !== 'GET' && method !== 'HEAD') {
 			sendJson(response, 405, { error: 'method_not_allowed' });
+			return;
+		}
+		// Node accepts targets URL rejects, such as `//`, and a throw from a
+		// request listener ends the process.
+		let path: string;
+		try {
+			path = new URL(request.url ?? '/', 'http://terminay.health').pathname;
+		} catch {
+			sendJson(response, 400, { error: 'bad_request' }, method === 'HEAD');
 			return;
 		}
 		if (path !== '/healthz' && path !== '/readyz') {

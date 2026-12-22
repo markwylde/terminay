@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { connect } from 'node:net';
 import test from 'node:test';
 import { WebSocket } from 'ws';
 import { createLocalUiServer } from '../dist/index.js';
@@ -235,3 +236,47 @@ function once(emitter, event) {
 		emitter.once('error', reject);
 	});
 }
+
+test('the local UI listener contains a request path it cannot read', async () => {
+	const server = createLocalUiServer({
+		serverId: 'unreadable-path-server',
+		serverVersion: '1.0.0',
+		authToken: 'unreadable-path-token-123',
+	});
+	const address = await server.start();
+	const send = (lines) =>
+		new Promise((resolve, reject) => {
+			let received = '';
+			const socket = connect(address.port, address.host, () =>
+				socket.end(`${lines.join('\r\n')}\r\n\r\n`),
+			);
+			socket.setEncoding('utf8');
+			socket.on('data', (chunk) => {
+				received += chunk;
+			});
+			// The listener destroys a refused upgrade, which may reset the socket.
+			socket.on('error', (error) => {
+				if (error.code !== 'ECONNRESET') reject(error);
+			});
+			socket.on('close', () => resolve(received));
+		});
+	try {
+		const request = await send([
+			'GET // HTTP/1.1',
+			'Host: probe',
+			'Connection: close',
+		]);
+		assert.match(request, /^HTTP\/1\.1 500 /);
+		const upgrade = await send([
+			'GET // HTTP/1.1',
+			'Host: probe',
+			'Connection: Upgrade',
+			'Upgrade: websocket',
+		]);
+		assert.match(upgrade, /^HTTP\/1\.1 500 /);
+		const after = await fetch(`${address.origin}/host-bootstrap.json`);
+		assert.equal(after.status, 200);
+	} finally {
+		await server.stop();
+	}
+});
