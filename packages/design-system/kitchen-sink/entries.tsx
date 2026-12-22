@@ -31,6 +31,7 @@ import {
 	Code,
 	ColumnHeads,
 	Composer,
+	askChoice,
 	Confirm,
 	DialogActions,
 	DisplayMenu,
@@ -980,6 +981,20 @@ function DialogsDemo() {
 					Delete worktree…
 				</Button>
 				<Button onClick={() => setUpdate(true)}>Update ready…</Button>
+				<Button
+					onClick={async () => {
+						const given = await askChoice({
+							title: 'Save changes to notes.txt?',
+							body: 'Closing discards the edits you have not saved.',
+							verb: 'Save',
+							other: 'Discard',
+							danger: false,
+						});
+						setAnswer({ verb: 'Saved', other: 'Discarded', cancel: 'Kept' }[given]);
+					}}
+				>
+					Close unsaved file…
+				</Button>
 			</Actions>
 			<Text>
 				<span role="status">{answer}</span>

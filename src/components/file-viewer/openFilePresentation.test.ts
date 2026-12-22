@@ -27,7 +27,7 @@ test('only the Document view autosaves and is flushed on close', async () => {
 	const panel = await readFile(new URL('./FilePanel.tsx', import.meta.url), 'utf8');
 	assert.match(
 		panel,
-		/: mode === 'document'\s*\? saveDocumentationEdits\s*: saveCurrentFile,\s*!readOnly && mode === 'document',/,
+		/: mode === 'document'\s*\? saveDocumentationEdits\s*: saveCurrentFile,\s*!readOnly && mode === 'document',\s*hasUnsavedEdits,/,
 	);
 	// Close saves only loaded content, flushing pending autosaves before it
 	// saves whatever is still unsaved (issue #1027).
