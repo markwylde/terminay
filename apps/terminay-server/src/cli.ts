@@ -504,6 +504,7 @@ else if (options.command === 'mcp') {
 							remote,
 							credentials,
 							devicePersistence.save,
+							remoteAccess,
 							direct,
 						);
 			runtime = createRuntime(options, remote, uiServer, {
@@ -2091,6 +2092,7 @@ function createProtocolServer(
 	remote: ServerRemoteExposure,
 	credentials: ProtocolCredentials,
 	persistDevices: (records: readonly RemoteRegisteredDevice[]) => void,
+	remoteAccess: StandaloneRemoteAccess,
 	direct?: DirectExposure,
 ): LocalUiServer {
 	return createLocalUiServer({
@@ -2117,6 +2119,10 @@ function createProtocolServer(
 		authTokenAvailable: () =>
 			remote.pairing.metadata(handoff.pairingSessionId)?.state === 'active',
 		acceptCredential: credentials.accept,
+		deviceConnections: {
+			deviceIdForCredential: credentials.clientId,
+			admit: (connection) => remoteAccess.admitDirectConnection(connection),
+		},
 		protocolAuthenticatedClientForCredential: (credential, clientId) => ({
 			clientId: credentials.clientId(credential) ?? clientId,
 			authScope: 'admin',

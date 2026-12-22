@@ -64,6 +64,14 @@ export interface StandaloneRemoteAccessOptions {
 	readonly responseGraceMs?: number;
 }
 
+/** A connection a device opened on the server's own listener. */
+export interface DirectDeviceConnection {
+	readonly connectionId: string;
+	readonly deviceId: string;
+	/** End the server connection at once. */
+	readonly close: () => void;
+}
+
 export interface PairingHandoffByMode {
 	readonly mode: StandaloneExposureMode;
 	readonly handoff: ServerPairingHandoff;
@@ -90,6 +98,12 @@ export class StandaloneRemoteAccess {
 		string,
 		RemoteAccessConnection & { readonly mode: StandaloneExposureMode }
 	>();
+	/** Kept apart from pairing-host peers: stopping exposure closes those, and
+	 * leaves listener sockets open until they end. */
+	private readonly directConnections = new Map<
+		string,
+		DirectDeviceConnection
+	>();
 	private exposed = false;
 	private handoff: ServerPairingHandoff;
 	private handoffAdvertised = false;
@@ -105,7 +119,31 @@ export class StandaloneRemoteAccess {
 		this.unsubscribe.push(
 			options.remote.onApprovalRequested(() => this.changed()),
 			options.remote.onApprovalResolved(() => this.changed()),
+			options.remote.onDeviceRevoked((deviceId) => {
+				if (this.closeDirectConnections(deviceId)) this.changed();
+			}),
 		);
+	}
+
+	/**
+	 * Track a connection a device opened on the server's own listener, so it is
+	 * listed and ends with the device's trust. Returns its release, or
+	 * `undefined` when the device may not connect: the caller then closes it.
+	 */
+	admitDirectConnection(
+		connection: DirectDeviceConnection,
+	): (() => void) | undefined {
+		// The ticket was accepted asynchronously: trust may have gone since.
+		if (this.closed || this.trustedDevice(connection.deviceId) === undefined)
+			return undefined;
+		this.directConnections.set(connection.connectionId, connection);
+		this.changed();
+		return () => {
+			if (this.directConnections.get(connection.connectionId) !== connection)
+				return;
+			this.directConnections.delete(connection.connectionId);
+			this.changed();
+		};
 	}
 
 	/** The modes runtime exposure starts. */
@@ -146,9 +184,19 @@ export class StandaloneRemoteAccess {
 			isRunning: this.exposed,
 			hasSessionOrigin: true,
 			pairingUrl: shown?.handoff.pairingUrl ?? null,
-			hostedConnections: [...this.connections.values()].map(
-				({ mode: _mode, ...connection }) => connection,
-			),
+			hostedConnections: [
+				...[...this.connections.values()].map(
+					({ mode: _mode, ...connection }) => connection,
+				),
+				...[...this.directConnections.values()].map(
+					({ connectionId, deviceId }) => ({
+						attachedSessionCount: 1,
+						connectionId,
+						deviceId,
+						deviceName: this.trustedDevice(deviceId)?.deviceName ?? deviceId,
+					}),
+				),
+			],
 			errorMessage: this.errorMessage,
 		});
 	}
@@ -222,17 +270,20 @@ export class StandaloneRemoteAccess {
 		});
 	}
 
-	/** Close a live connection. A hosted connection belongs to a device, and
-	 * closing it closes every window that device has open; the device stays
-	 * trusted. */
+	/** Close a live connection. A device's connection, hosted or on the server's
+	 * own listener, closes every window that device has open over either; the
+	 * device stays trusted. */
 	closeConnection(connectionId: string): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
-			const hosted = this.connections.get(connectionId);
-			if (hosted !== undefined) {
+			const target =
+				this.connections.get(connectionId) ??
+				this.directConnections.get(connectionId);
+			if (target !== undefined) {
+				this.closeDirectConnections(target.deviceId);
 				for (const { host } of this.hosts)
-					await host.closeDevice(hosted.deviceId);
+					await host.closeDevice(target.deviceId);
 				for (const [id, connection] of [...this.connections])
-					if (connection.deviceId === hosted.deviceId)
+					if (connection.deviceId === target.deviceId)
 						this.connections.delete(id);
 			} else {
 				this.options.remote.manager.closePeer(connectionId);
@@ -289,6 +340,32 @@ export class StandaloneRemoteAccess {
 			await this.closeHosts();
 		});
 		this.listeners.clear();
+	}
+
+	private trustedDevice(deviceId: string) {
+		return this.options.remote.devices
+			.list()
+			.find(
+				(device) => device.deviceId === deviceId && device.revokedAt === null,
+			);
+	}
+
+	/** Entries leave the list before their handles run, so a status read now is
+	 * already right. */
+	private closeDirectConnections(deviceId: string): boolean {
+		const closing = [...this.directConnections.values()].filter(
+			(connection) => connection.deviceId === deviceId,
+		);
+		for (const connection of closing)
+			this.directConnections.delete(connection.connectionId);
+		for (const connection of closing) {
+			try {
+				connection.close();
+			} catch {
+				// One connection that fails to close must not spare the others.
+			}
+		}
+		return closing.length > 0;
 	}
 
 	private async exposeNow(): Promise<RemoteAccessStatus> {
