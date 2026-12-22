@@ -1,0 +1,40 @@
+name: Verify Hosted App
+
+# Checks that app.terminay.com serves exactly what our CI built and signed. It
+# runs on GitHub because the app is hosted elsewhere: whoever changed the site
+# could not also silence this. Treat a failed run as an incident.
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-hosted-app
+
+jobs:
+  verify:
+    name: Compare the live app with its signed file list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+
+      # A deploy or a dropped connection can fail one try. Tampering fails all.
+      - name: Compare
+        run: |
+          for attempt in 1 2 3; do
+            node scripts/verify-hosted-app.mjs && exit 0
+            [ "$attempt" = 3 ] || sleep 60
+          done
+          exit 1

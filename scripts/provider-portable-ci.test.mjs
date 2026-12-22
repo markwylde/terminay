@@ -24,8 +24,13 @@ function job(workflow, name) {
 test("Gitea is the only provider that runs verification CI", async () => {
   const { readdir } = await import("node:fs/promises");
   const githubWorkflows = (await readdir(new URL("../.github/workflows/", import.meta.url))).sort();
-  assert.deepEqual(githubWorkflows, ["canary.yml", "main-prerelease.yml", "nightly.yml", "server-image.yml", "trigger-release.yml"],
-    "GitHub mirrors the repository and runs only release workflows; verification runs on Gitea");
+  assert.deepEqual(githubWorkflows, ["canary.yml", "main-prerelease.yml", "nightly.yml", "server-image.yml", "trigger-release.yml", "verify-hosted-app.yml"],
+    "GitHub mirrors the repository and runs only release workflows and the live site check; verification runs on Gitea");
+  // It watches app.terminay.com from outside our own hosting. It says nothing
+  // about a change to this repository, so it only runs on a schedule.
+  const hostedApp = await read(".github/workflows/verify-hosted-app.yml");
+  assert.doesNotMatch(hostedApp, /npm |node --test|^ {2}(?:push|pull_request):/mu);
+  assert.match(hostedApp, /^permissions:\n {2}contents: read$/mu);
   // The rolling prerelease publishes the same signed archives a tag does. It
   // must stay a publication path: nothing here may become a second, weaker
   // verification lane beside Gitea's.
