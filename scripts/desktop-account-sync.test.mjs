@@ -787,6 +787,17 @@ test('two requests at once spend one refresh token', async () => {
 // Per server -------------------------------------------------------------------
 
 // @covers account-sync: Syncing is chosen per server
+test('this computer is synced under its own name, not as Local', async () => {
+	const account = service();
+	const { sync, world } = desktop(account);
+	world.servers = [{ ...laptop, label: 'Local', recordName: 'studio-laptop' }];
+	await sync.signIn();
+	await sync.setSync('local:own', true);
+	const [record] = await opened(account);
+	assert.equal(record.displayName, 'studio-laptop');
+});
+
+// @covers account-sync: Syncing is chosen per server
 test('sync is turned on and off for one server, and the others stay off', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);

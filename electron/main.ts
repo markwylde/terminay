@@ -1277,6 +1277,7 @@ const accountSync = new AccountSync({
 			{
 				profileId: embeddedLocalProfileId,
 				label: 'Local',
+				recordName: os.hostname().replace(/\.local$/iu, ''),
 				embedded: true,
 				serverId: embeddedServerId,
 			},

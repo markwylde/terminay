@@ -55,5 +55,5 @@ Repositories: tasks are in this repository unless marked **[terminay.com]** or *
 
 ## 8. Whole feature
 
-- [ ] 8.1 Test sign-in on two devices, sync, first open, notice, revoke and sign-out together. Verify: end-to-end run with screenshots.
+- [x] 8.1 Test sign-in on two devices, sync, first open, notice, revoke and sign-out together. Verify: end-to-end run with screenshots.
 - [ ] 8.2 Sync delta specs, add `@covers` markers and run the repository gates. Verify: `openspec validate --all`, `node scripts/spec-coverage.mjs` and CI pass.

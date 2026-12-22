@@ -281,7 +281,7 @@ A device SHALL keep a check value derived from the account key. When a sign-in f
 
 ### Requirement: Syncing is chosen per server
 
-Desktop SHALL let a signed-in user turn sync on or off for each server reachable through the configured hosted endpoints, and SHALL sync none until asked. A server that cannot be synced SHALL say why. Turning sync off SHALL delete the record and end the chain. When the server cannot be reached, Desktop SHALL say that earlier invites stay valid until it is reached or they expire, and SHALL end the chain at its next connection.
+Desktop SHALL let a signed-in user turn sync on or off for each server reachable through the configured hosted endpoints, and SHALL sync none until asked. Desktop's own server SHALL be recorded under the computer's name, so other devices can tell it from their own. A server that cannot be synced SHALL say why. Turning sync off SHALL delete the record and end the chain. When the server cannot be reached, Desktop SHALL say that earlier invites stay valid until it is reached or they expire, and SHALL end the chain at its next connection.
 
 #### Scenario: Nothing syncs at sign-in
 
@@ -297,6 +297,11 @@ Desktop SHALL let a signed-in user turn sync on or off for each server reachable
 
 - **WHEN** the user turns sync off and the server cannot be reached
 - **THEN** the record is deleted, the user is told, and the chain ends when Desktop next connects
+
+#### Scenario: Two computers sync their own servers
+
+- **WHEN** two Desktops each sync the server they run
+- **THEN** every device lists each under its computer's name, not both as Local
 
 ### Requirement: Desktop keeps a synced server's invite usable
 

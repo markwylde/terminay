@@ -71,6 +71,8 @@ const UNREADABLE_RECORD =
 export type AccountServer = Readonly<{
 	profileId: string;
 	label: string;
+	/** What other devices call it, where the label only makes sense here. */
+	recordName?: string;
 	embedded: boolean;
 	serverId?: string;
 	origin?: string;
@@ -649,7 +651,7 @@ export class AccountSync {
 			try {
 				await this.write(
 					ready,
-					held === undefined ? server : { ...server, label: held.displayName },
+					held === undefined ? server : { ...server, recordName: held.displayName },
 					identity,
 					answer.invite,
 					stored?.revision ?? null,
@@ -1135,7 +1137,7 @@ export class AccountSync {
 			serverId: identity.serverId,
 			sessionOrigin: identity.sessionOrigin,
 			hostPublicKey: identity.hostPublicKey,
-			displayName: server.label,
+			displayName: server.recordName || server.label,
 			invite,
 		});
 		ready.check();
