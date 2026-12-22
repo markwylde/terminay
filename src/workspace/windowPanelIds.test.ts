@@ -9,5 +9,6 @@ test('no two panels of a window get the same id, whatever their kind', () => {
 	);
 	assert.equal(new Set(ids).size, ids.length);
 	assert.match(ids[0] ?? '', /^file-\d+$/);
+	assert.match(ids[2] ?? '', /^folder-\d+$/);
 	assert.match(ids[3] ?? '', /^forge-item-\d+$/);
 });

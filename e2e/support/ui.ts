@@ -126,7 +126,7 @@ export async function openDocumentationSidebar(page: Page): Promise<Locator> {
   return pane
 }
 
-export function fileExplorerItem(page: Page, name: string) {
+export function fileExplorerItem(page: Page | Locator, name: string) {
   return page.locator('.file-explorer-tree-item').filter({ hasText: name }).first()
 }
 
