@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { expect, test } from './fixtures';
 import { sendAppCommand } from './support/app';
+import { setDeviceAppearance } from './support/settings';
 import {
 	confirmDelete,
 	createPlainFolder,
@@ -93,17 +94,22 @@ test('the close command asks too, and Discard leaves the file as it was', async 
 	});
 	await editWithoutSaving(mainWindow, workspace.rootDir);
 
-	await sendAppCommand(mainWindow, 'close-active');
 	const question = mainWindow.getByRole('alertdialog');
-	await expect(
-		question.getByRole('button', { name: 'Cancel' }),
-	).toBeFocused();
-	for (const scheme of ['dark', 'light'] as const) {
-		await mainWindow.emulateMedia({ colorScheme: scheme });
+	for (const scheme of ['light', 'dark'] as const) {
+		await setDeviceAppearance(mainWindow, scheme);
+		await expect(mainWindow.locator('html')).toHaveAttribute(
+			'data-tds-theme',
+			scheme,
+		);
+		await sendAppCommand(mainWindow, 'close-active');
+		await expect(
+			question.getByRole('button', { name: 'Cancel' }),
+		).toBeFocused();
 		await mainWindow.screenshot({
 			animations: 'disabled',
 			path: testInfo.outputPath(`unsaved-question-${scheme}.png`),
 		});
+		if (scheme === 'light') await mainWindow.keyboard.press('Escape');
 	}
 	await question.getByRole('button', { name: 'Discard' }).click();
 

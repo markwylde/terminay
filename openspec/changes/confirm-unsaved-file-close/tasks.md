@@ -11,6 +11,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 E2E for Save, Discard, save failure, ⌘W and project close, with `@covers` tags; verified by `npm run test:e2e` and `node scripts/spec-coverage.mjs`
-- [ ] 3.2 Light and dark screenshots of the question; verified by looking at them
-- [ ] 3.3 `openspec validate --all`, typecheck, lint, `npm run check:ui` and the affected Node tests; verified by each exiting 0
+- [x] 3.1 E2E for Save, Discard, save failure, ⌘W and project close, with `@covers` tags; verified by `npm run test:e2e` and `node scripts/spec-coverage.mjs`
+- [x] 3.2 Light and dark screenshots of the question; verified by looking at them
+- [x] 3.3 `openspec validate --all`, typecheck, lint, `npm run check:ui` and the affected Node tests; verified by each exiting 0
