@@ -94,7 +94,7 @@ The signaling service, TURN service, logs, analytics, and URLs SHALL never conta
 
 ### Requirement: Closed framed-host message schema
 
-The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, server invites, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL deliver a server invite only to the iframe whose `event.origin` is the session origin inside that invite's record, only when that iframe asks for a credential and none is vaulted, and SHALL accept a successor invite only for that same origin. The account key SHALL never cross the schema. The manager SHALL never sign. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
+The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, server invites, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL deliver a server invite only to the iframe whose `event.origin` is the session origin inside that invite's record, only when that iframe asks for a credential and none is vaulted, and SHALL accept back only a successor's id, private key, and expiry, for an invite it handed to that same iframe and has not yet had answered. It SHALL keep every other field of the record as it was. The account key SHALL never cross the schema. The manager SHALL never sign. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
 
 #### Scenario: Vault entry is origin-keyed
 
@@ -122,6 +122,11 @@ The framed host SHALL use one closed, origin-checked `postMessage` schema for de
 - **WHEN** a session iframe asks for a credential, holds none, and a synced record exists for a different origin
 - **THEN** the manager answers that no credential exists and delivers no invite
 
+#### Scenario: Session frame tries to rewrite a record
+
+- **WHEN** a session iframe returns a successor that names a server, origin, or host key, or returns one it was not handed an invite for
+- **THEN** the manager drops the message and no record changes
+
 ### Requirement: Remote access non-goals
 
 Remote access SHALL NOT provide a required account, an account that grants authority over a server, synchronization of device private keys, a connection list readable by a hosted service, a browser-owned Local server, a reusable pairing link, an independent workspace application at `app.terminay.com`, a generic storage, IndexedDB, or cookie proxy between manager and session, or any merging of PWA vault credentials with first-party session-origin IndexedDB or with Safari's copy of the same origin.
@@ -140,3 +145,58 @@ Remote access SHALL NOT provide a required account, an account that grants autho
 
 - **WHEN** a party presents a valid account sign-in to a server without a device identity or a live invite
 - **THEN** the server admits nothing, because no server accepts an account credential
+
+### Requirement: Remote access model and vocabulary
+
+Remote access SHALL be defined by six concepts. A **stable session origin** is the permanent HTTPS origin for one Terminay Server, produced from the configured Session Server template, such as `https://<server-id>.terminay.com`. A **pairing URL** is the advertised one-time enrollment link whose fragment carries the one-time secret and whose non-secret `s` query identifies the stable session origin. A **browser device identity** is one non-extractable private key held by the browser, with the server holding the corresponding public key, device id, name, and revocation state. A **manager profile** is a non-secret bookmark stored by the configured App Server, `app.terminay.com` by default, containing a label, stable session origin, and local timestamps. A **server host key** is a long-lived key pair owned by Terminay Server for its stable session origin, whose private half never leaves the server. A **server invite** is a single-use, expiring key pair minted by a server, which admits one new device in place of a match code.
+
+Each server SHALL have exactly one stable session origin. Credentials created at one origin, or for one server, SHALL NOT authorize another.
+
+#### Scenario: Pairing secret is not a reconnect credential
+
+- **WHEN** a browser device has completed pairing
+- **THEN** the pairing secret is spent and future connections prove possession of the browser device key instead
+
+#### Scenario: Host key answers a different question from the device key
+
+- **WHEN** a client reconnects to a stable session origin
+- **THEN** the server host key proves the reconnect host is the same server
+- **AND** the browser device key proves this is the same paired device
+
+#### Scenario: Credentials do not cross servers
+
+- **WHEN** a credential enrolled for one server or origin is presented to another
+- **THEN** it grants no access
+
+### Requirement: Missing framed device identity
+
+If the framed session has no valid device identity, that session page SHALL use a server invite if the manager holds one for its origin, and otherwise SHALL ask for a fresh pairing URL. An identity the server revoked SHALL NOT be replaced by an invite until the user chooses **Forget**. The manager profile SHALL remain until the user chooses **Forget**, which SHALL also delete that origin's vault slot.
+
+#### Scenario: Invalid identity requests re-pairing
+
+- **WHEN** a framed session finds no valid device identity
+- **THEN** the session page asks for a fresh pairing URL and the manager profile is retained
+
+#### Scenario: Forget clears the vault slot
+
+- **WHEN** the user forgets a manager profile
+- **THEN** the profile and that origin's vault slot are both deleted
+
+### Requirement: Metadata-only diagnostics
+
+Hosted WebRTC liveness SHALL be always-on and local. The Desktop Diagnostics folder SHALL record signaling events plus peer and ICE state, ICE disconnect grace, data-channel open and close, and application-lane counters after a client joins. Standalone `terminay-server` SHALL write the same metadata-only events as JSON lines to stderr and, when configured, `--log-sink`. The framed session bootstrap SHALL log the matching client-side counters to the browser console as `[terminay-session]` JSON lines. Traces SHALL include only peer and ICE connection states; data-channel `readyState` for the fixed labels `control`, `application`, `terminal`, `assets`, `asset`, and `api`; inbound and outbound frame counts, byte counts, last-activity age, and buffered amount on the application lane; inbound kind class (`bytes`, `blob`, `string`, `empty`, `other`) and send failure class; and peer close reasons including `replaced-by-rejoin` and `heartbeat-timeout`.
+
+#### Scenario: Traces exclude sensitive material
+
+- **WHEN** diagnostics are recorded
+- **THEN** they contain no PTY bytes, typed input, SDP, ICE candidate addresses, pairing URLs, PINs, tickets, invite ids, invite keys, account keys, account tokens, account subjects, record ids, session ids, or hostnames
+
+#### Scenario: High-frequency frames do not flood logs
+
+- **WHEN** PTY frames arrive at high frequency
+- **THEN** one log line is not produced per frame
+
+#### Scenario: Browser-only diagnosis is possible
+
+- **WHEN** a phone or desktop browser runs a framed session
+- **THEN** `[terminay-session]` JSON lines in the console can be copied without a Desktop log folder

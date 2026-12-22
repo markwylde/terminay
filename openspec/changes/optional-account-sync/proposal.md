@@ -12,7 +12,7 @@ Someone who uses Terminay on a computer, a laptop and a phone has to scan or pas
 - Ask before syncing again when the account's encryption key has changed.
 - Replace the rules that forbid a cloud account and a cloud-synchronized connection list with rules for this narrower design.
 
-The first version syncs servers reached through a hosted session origin, from Desktop, to Desktop and web. Command-line servers, directly exposed servers and choosing servers from the web app are later work.
+The first version syncs servers reached through a hosted session origin, from Desktop, to Desktop and web. Standalone servers can be synced from a Desktop that is paired with them. Signing in from a headless server's command line, syncing directly exposed servers, and choosing servers from the web app are later work.
 
 ## Capabilities
 
@@ -22,6 +22,7 @@ The first version syncs servers reached through a hosted session origin, from De
 ### Modified Capabilities
 - `remote-access`: the match-code, credential-invariant, persistence, data-blind, framed-schema and non-goal requirements admit enrolment by invite and ciphertext storage.
 - `connections-and-client-hosts`: the non-goal, manager credential-path, browser-journey, host-local data and Desktop persistence requirements admit synced servers and a protected account record.
+- `server-runtime-and-protocol`: the pairing-authority requirement admits a live invite.
 
 ## Impact
 

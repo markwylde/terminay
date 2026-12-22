@@ -12,8 +12,9 @@ third one. People asked to sign in and find their servers, without giving any
 hosted service the means to open a terminal, and without an account becoming
 necessary.
 
-This record narrows ADR-0013's second decision. The rest of ADR-0013, and the
-trust boundaries of ADR-0011, stand.
+This record narrows ADR-0013's second decision. The rest of ADR-0013
+stands. It also adds two boundaries to the model of ADR-0011, which asks for
+that before one ships.
 
 ## Decision
 
@@ -35,6 +36,13 @@ trust boundaries of ADR-0011, stand.
    person turning sync on again creates more.
 6. **A changed account key is a trust decision.** No device encrypts an invite
    under a new account key until its user confirms.
+
+7. **These boundaries join ADR-0011's table.**
+
+| Boundary | Protected assets | Required invariant |
+| --- | --- | --- |
+| client host ↔ identity provider | account key, refresh token, sign-in return | the key is delivered end to end to a key made for that one sign-in and verified before use; a return needs the verifier and state held by the client; Desktop does not take its provider from a hosted service in production |
+| client host ↔ account record store | server invites, server names and origins | the store is untrusted for confidentiality and integrity; records are authenticated ciphertext of one size under opaque ids; replay or deletion can cause only denial of service |
 
 ## Consequences
 
