@@ -6,6 +6,8 @@ export type FilePanelInstanceParams = {
   emoji?: string
   fileInfo?: FileInfo
   filePath: string
+  /** The project folder whose workspace shows this tab. */
+  folderId?: string
   /** A terminal-path read grant (ADR-0160). With it the tab is read-only and
    * `projectRoot` is the file's own directory. */
   grantId?: string

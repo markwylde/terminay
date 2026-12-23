@@ -315,6 +315,7 @@ import {
 	observeTerminalClosePreflight,
 } from './workspace/closeProtection';
 import { settleUnsavedFiles, type UnsavedFile } from './workspace/unsavedFiles';
+import { retainedDraftFiles } from './services/fileViewer/retainedDrafts';
 import { FileExplorerTree } from './workspace/FileExplorerTree';
 import { requestFrameOrTimeout } from './workspace/frameOrTimeout';
 import {
@@ -943,7 +944,11 @@ type ProjectWorkspaceHandle = {
 		options?: { confirmed?: boolean; discardUnsaved?: boolean },
 	) => Promise<void>;
 	/** This workspace's file panels with unsaved edits, by panel id. */
-	unsavedFiles: () => (UnsavedFile & { panelId: string })[];
+	unsavedFiles: () => (UnsavedFile & {
+		panelId: string;
+		/** Keep these edits out of the retained drafts: the panel is closing. */
+		discard: () => void;
+	})[];
 	/** Put every autosaving view's pending edits on disk. Resolves the id of
 	 * the first panel that could not, having said why. */
 	flushAutosaves: () => Promise<string | undefined>;
@@ -3216,6 +3221,7 @@ const ProjectWorkspace = memo(forwardRef<
 					params: {
 						color: project.color,
 						filePath,
+						folderId: projectedFolderId,
 						initialMode: options?.initialMode,
 						inheritsProjectColor: true,
 						isFocused: false,
@@ -3243,9 +3249,35 @@ const ProjectWorkspace = memo(forwardRef<
 				panel.api.setActive();
 				syncPanelFocusState();
 			},
-			[folderRootPath, giveBackGrant, project.color, syncPanelFocusState],
+			[
+				folderRootPath,
+				giveBackGrant,
+				project.color,
+				projectedFolderId,
+				syncPanelFocusState,
+			],
 		);
 		openFileRef.current = openFile;
+		// File tabs are not part of the server's workspace. Those that held
+		// unsaved edits when this workspace was last mounted are opened again.
+		const draftServerId = terminalClientContext?.serverId;
+		useEffect(() => {
+			if (!isDockviewReady || draftServerId === undefined) return;
+			for (const { filePath, mode } of retainedDraftFiles({
+				folderId: projectedFolderId,
+				projectId: project.id,
+				projectRoot: folderRootPath,
+				serverId: draftServerId,
+			}))
+				void openFile(filePath, { initialMode: mode });
+		}, [
+			draftServerId,
+			folderRootPath,
+			isDockviewReady,
+			openFile,
+			project.id,
+			projectedFolderId,
+		]);
 		// A grant is given back when the last tab holding it closes. The server
 		// also lets go of it when the connection closes.
 		useEffect(() => {
@@ -5207,6 +5239,7 @@ const ProjectWorkspace = memo(forwardRef<
 								},
 								reportError: setErrorText,
 								isDirty: registration.isDirty,
+								discard: registration.discard,
 								show: () => panel.api.setActive(),
 							},
 						];
@@ -5296,6 +5329,8 @@ const ProjectWorkspace = memo(forwardRef<
 					}
 					return;
 				}
+				// Every question is answered: what is still unsaved was discarded.
+				registration?.discard();
 				panel.api.close();
 			},
 			[
@@ -7740,7 +7775,11 @@ function App({
 				terminalClientContext?.activityClient,
 				{ projectId },
 			);
-			return confirmTerminalClose('project', preflight);
+			if (!(await confirmTerminalClose('project', preflight))) return false;
+			// The project now closes: what is still unsaved in it was discarded.
+			for (const workspace of workspaceRefs.current.ofProject(projectId))
+				for (const file of workspace.unsavedFiles()) file.discard();
+			return true;
 		},
 		[settleUnsaved, terminalClientContext?.activityClient],
 	);

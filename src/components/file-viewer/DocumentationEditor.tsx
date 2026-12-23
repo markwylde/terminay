@@ -161,9 +161,16 @@ function DocumentationEditorSurface({
 			},
 		),
 	);
+	// A reconnect hands the panel a new session while this editor, and what it
+	// still has to save, stays.
+	const autosaveSessionRef = useRef(autosaveSession);
+	autosaveSessionRef.current = autosaveSession;
 	if (autosaveRef.current === undefined)
 		autosaveRef.current = new DocumentationAutosaveController(
-			autosaveSession,
+			{
+				edit: (text) => autosaveSessionRef.current.edit(text),
+				save: () => autosaveSessionRef.current.save(),
+			},
 			(next, error) => {
 				setState(next);
 				if (error !== undefined)
