@@ -14,6 +14,9 @@ test('real MCP client compatibility installs latest CLIs inside an isolated imag
     text('package.json'),
   ])
   const scripts = JSON.parse(packageJson).scripts
+  // The image bundles the same parser release that ships.
+  const locked = JSON.parse(await text('package-lock.json')).packages['node_modules/smol-toml'].version
+  assert.match(dockerfile, new RegExp(`smol-toml@${escapeRegex(locked)}$`, 'mu'))
 
   assert.equal(scripts['e2e:mcp-cli-real-tests'], 'sh scripts/run-mcp-cli-real-tests.sh')
   for (const packageName of [

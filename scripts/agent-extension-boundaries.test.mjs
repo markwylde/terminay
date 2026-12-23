@@ -107,11 +107,11 @@ test("MCP registration adapters live in their extension and share no code with s
   const registration = await importClosure(join(mcp, "targets.ts"));
   const detection = await importClosure(join(extension, "source.ts"));
   // Every registration adapter is one of the extension's own MCP modules, and
-  // the only package it uses is the public extension API.
+  // the only packages it uses are the public extension API and a TOML parser.
   for (const file of registration.files)
     assert.ok(file.startsWith(`${mcp}/`), `${relative(root, file)} is outside the MCP adapters`);
   for (const specifier of registration.external)
-    assert.ok(specifier.startsWith("node:") || specifier === "@terminay/extension-api", `MCP adapters import ${specifier}`);
+    assert.ok(specifier.startsWith("node:") || specifier === "@terminay/extension-api" || specifier === "smol-toml", `MCP adapters import ${specifier}`);
   for (const provider of ["claudeCode", "codex", "cursor", "antigravity", "grok", "openCode"])
     assert.ok(registration.files.has(join(mcp, `${provider}.ts`)), `${provider} has its own adapter`);
   // Session detection reaches none of them, so changing one leaves detection alone.

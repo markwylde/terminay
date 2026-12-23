@@ -3,8 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './atomicConfigWrite.js';
 import {
-	getCodexBlock,
-	hasCodexBlock,
+	readCodexEntries,
 	removeCodexBlock,
 	renderGrokBlock,
 	upsertCodexBlock,
@@ -43,7 +42,7 @@ export async function isGrokInstalled(
 ): Promise<boolean> {
 	try {
 		const content = await readConfig(getGrokConfigPath(homeDirectory));
-		return hasCodexBlock(content);
+		return readCodexEntries(content).length > 0;
 	} catch {
 		return false;
 	}
@@ -55,9 +54,15 @@ export async function inspectGrokRegistration(
 ): Promise<{ state: McpAgentRegistrationState; message?: string }> {
 	const path = getGrokConfigPath(homeDirectory);
 	try {
-		const existing = getCodexBlock(await readConfig(path));
-		if (existing === null) return { state: 'not-installed' };
-		return existing === renderGrokBlock(server)
+		const entries = readCodexEntries(await readConfig(path));
+		if (entries.length === 0) return { state: 'not-installed' };
+		if (entries.length > 1) {
+			return {
+				state: 'changed',
+				message: 'The Terminay MCP entry is defined more than once.',
+			};
+		}
+		return entries[0] === renderGrokBlock(server)
 			? { state: 'installed' }
 			: {
 					state: 'changed',
@@ -80,11 +85,12 @@ export async function installGrok(
 	try {
 		const content = await readConfig(path);
 		const block = renderGrokBlock(server);
-		const existing = getCodexBlock(content);
-		if (existing !== null && !options.replace && existing !== block) {
+		const entries = readCodexEntries(content);
+		const current = entries.length === 1 && entries[0] === block;
+		if (entries.length > 0 && !options.replace && !current) {
 			return changedEntryResult(path);
 		}
-		if (existing === block) {
+		if (current) {
 			return {
 				ok: true,
 				installed: true,
@@ -116,20 +122,21 @@ export async function uninstallGrok(
 	const path = getGrokConfigPath(homeDirectory);
 	try {
 		const content = await readConfig(path);
-		if (!hasCodexBlock(content)) {
+		const entries = readCodexEntries(content);
+		if (
+			server !== undefined &&
+			entries.some((entry) => entry !== renderGrokBlock(server))
+		) {
+			return changedEntryResult(path);
+		}
+		const next = removeCodexBlock(content);
+		if (next === content) {
 			return {
 				ok: true,
 				installed: false,
 				message: 'terminay was not registered',
 			};
 		}
-		if (
-			server !== undefined &&
-			getCodexBlock(content) !== renderGrokBlock(server)
-		) {
-			return changedEntryResult(path);
-		}
-		const next = removeCodexBlock(content);
 		await atomicWriteConfig(path, next);
 		return {
 			ok: true,

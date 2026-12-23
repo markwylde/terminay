@@ -66,6 +66,11 @@ async function packAndExtract(t) {
 		join(extracted, 'node_modules', '@markwylde', 'all-your-agents'),
 		'dir',
 	);
+	await symlink(
+		packageDirectory('smol-toml'),
+		join(extracted, 'node_modules', 'smol-toml'),
+		'dir',
+	);
 	return { listing, extracted, temporary };
 }
 
