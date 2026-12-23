@@ -236,7 +236,10 @@ export class TerminalActivityReducer {
 					session.authority = 'structured';
 					session.source = 'structured:foreground';
 				}
+				// Under a provider the program leaving the foreground is the agent
+				// itself, and what the user has seen of it is the provider's to say.
 				if (
+					session.provider === undefined &&
 					session.foregroundBusy &&
 					!signal.busy &&
 					session.settled &&
@@ -409,13 +412,17 @@ export class TerminalActivityReducer {
 	}
 
 	/**
-	 * Forget a provider whose observer was lost. The agent did not finish, so
-	 * nothing is reported: the terminal goes back to its own evidence.
+	 * Forget a provider, so the terminal goes back to its own evidence.
+	 *
+	 * With `agentGone`, the agent left the terminal: a result the user has not
+	 * seen stays unread, and what was gathered about the terminal while the
+	 * agent ran is dropped. Without it only the observer was lost: the agent did
+	 * not finish, so nothing is reported.
 	 */
 	releaseProvider(
 		sessionId: string,
 		provider: string,
-		options: ApplyActivityOptions = {},
+		options: ApplyActivityOptions & { readonly agentGone?: boolean } = {},
 	): ActivityEvent | undefined {
 		assertSessionId(sessionId);
 		const session = this.sessionsById.get(sessionId);
@@ -425,15 +432,30 @@ export class TerminalActivityReducer {
 		if (!matchesProject(session, options.projectId) || isStale(session, at))
 			return undefined;
 		const before = snapshotOf(session);
+		const unreadResult =
+			options.agentGone === true &&
+			session.providerState === 'done' &&
+			!session.acknowledged;
+		if (options.agentGone === true) {
+			session.progressBusy = false;
+			session.progressDeadline = undefined;
+			session.inputQuietDeadline = undefined;
+			session.explicitSeen = false;
+			// An end marker sent while the agent held the terminal was not
+			// followed, and without foreground evidence nothing else can end it.
+			if (session.foregroundObservation === 'limited')
+				session.commandExecuting = false;
+		}
 		session.provider = undefined;
 		session.providerState = undefined;
 		session.agentId = undefined;
 		session.providerSequence = undefined;
 		session.authority = 'structured';
 		session.source = 'structured:released';
-		// Attention and the unread mark were the agent's and leave with it.
+		// Attention and the unread mark were the agent's and leave with it, all
+		// but a result the user has yet to see.
 		session.attention = false;
-		session.acknowledged = true;
+		session.acknowledged = !unreadResult;
 		// Command markers are not followed while a provider owns the terminal, so
 		// a shell back in front is the proof that an earlier command has ended.
 		if (

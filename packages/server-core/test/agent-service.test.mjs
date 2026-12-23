@@ -53,12 +53,14 @@ test("terminal lifecycle edges reach observers with the PTY shell pid", async ()
   await agents.stop();
 });
 
-test("a bound root drives terminal activity; unbinding returns the terminal to idle", async () => {
+test("a bound root drives terminal activity; unbinding returns the terminal to its own evidence", async () => {
   const { activity, agents } = await fixture();
   agents.applyEntries([entry()]);
   assert.equal(activity.snapshot().sessions[identity.sessionId].providerState, "working");
   agents.applyEntries([entry({ activationTerminalSessionId: null, terminalSessionId: null, external: true })]);
-  assert.equal(activity.snapshot().sessions[identity.sessionId].providerState, "idle");
+  const released = activity.snapshot().sessions[identity.sessionId];
+  assert.equal(released.provider, undefined);
+  assert.equal(released.status, "idle");
   await agents.stop();
 });
 

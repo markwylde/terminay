@@ -281,15 +281,17 @@ export class TerminalActivityService {
 		return events;
 	}
 
-	/** The observer of this terminal's agent was lost; the agent was not. */
+	/** See {@link TerminalActivityReducer.releaseProvider}. */
 	releaseProvider(
 		identity: ActivitySessionIdentity,
 		provider: string,
+		options: { readonly agentGone?: boolean } = {},
 	): ActivityEvent | undefined {
 		this.requireActive(identity);
 		const event = this.reducer.releaseProvider(identity.sessionId, provider, {
 			projectId: identity.projectId,
 			now: this.now(),
+			...options,
 		});
 		this.reconcileDeadline();
 		return event;
