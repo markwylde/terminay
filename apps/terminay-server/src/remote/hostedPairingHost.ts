@@ -597,7 +597,11 @@ export async function startHostedPairingHost(
 			const hold = summaryPeers.admit(deviceId, (reasonClass) => {
 				ownSummaryPeers.delete(hold!);
 				apiChannelsByPeer.delete(entry.peerId);
-				peer.close();
+				try {
+					peer.close();
+				} catch {
+					/* One peer that will not close must not keep the rest open. */
+				}
 				diagnose({ type: 'peer-closed', reasonClass });
 			});
 			clearTimeout(entry.timer);
@@ -1341,7 +1345,9 @@ type PeerAuthState = {
 	authenticated: boolean;
 	/** Set as the peer spends its ticket on a summary. It is then a summary
 	 * peer for good, whether or not it was admitted as one. */
-	summary: { hold?: SummaryPeerHold; answering: boolean } | undefined;
+	summary:
+		| { hold?: SummaryPeerHold; answering: boolean; readonly deviceId: string }
+		| undefined;
 	readonly admitSummary: (deviceId: string) => SummaryPeerHold;
 };
 
@@ -2026,19 +2032,23 @@ async function answerSummary(
 			String(request.ticket ?? ''),
 			auth.peerId,
 		);
-		auth.summary = { answering: false };
+		auth.summary = { answering: false, deviceId: ticket.deviceId };
 		auth.summary.hold = auth.admitSummary(ticket.deviceId);
 	}
 	const { summary } = auth;
 	const { hold } = summary;
-	if (hold === undefined || !hold.live)
-		throw new Error('This connection has been closed.');
+	// Asked before and after reading: the device may be removed meanwhile.
+	const mayRead = () =>
+		hold?.live === true &&
+		remote.devices.get(summary.deviceId)?.revokedAt === null;
 	if (summary.answering)
 		throw new Error('A summary is already being answered.');
+	if (hold === undefined || !mayRead() || !hold.asked())
+		throw new Error('This connection has been closed.');
 	summary.answering = true;
-	hold.asked();
+	let answer: ServerSummary | undefined;
 	try {
-		return await readSummary();
+		answer = await readSummary();
 	} catch {
 		throw new Error('This server could not read its summary.');
 	} finally {
@@ -2049,6 +2059,8 @@ async function answerSummary(
 				context.options.advertiseAddress !== undefined,
 		);
 	}
+	if (!mayRead()) throw new Error('This connection has been closed.');
+	return answer;
 }
 
 /**

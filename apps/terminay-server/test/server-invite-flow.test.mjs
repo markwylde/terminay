@@ -324,6 +324,20 @@ test('a live invite enrols one device with its own key and no match code', optio
 
 // @covers account-sync: A refused invite is answered
 // @covers account-sync: Joining with an invite
+// @covers server-summaries: A summary connection can do nothing else
+test('an invited peer reads no summary, before or after it enrols', options, async (t) => {
+	const { enrol, exposure, join } = await setup(t, {
+		readSummary: () => assert.fail('nothing is read'),
+	});
+	const invite = exposure.startInviteChain();
+	const client = await join(invite);
+	await waitFor(() => client.channels.get('api')?.readyState === 'open', 'api lane');
+	const ask = (ticket) => client.request('/api/summary', { ticket, version: 1 });
+	await assert.rejects(ask('none'), /cannot read summaries/u);
+	const { ticket } = await enrol(client, invite, deviceKey());
+	await assert.rejects(ask(ticket), /cannot read summaries/u);
+});
+
 test('an unusable invite is refused by the server and a forged one ignored', options, async (t) => {
 	const s = await setup(t);
 	const other = s.exposure.startInviteChain();

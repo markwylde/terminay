@@ -145,7 +145,7 @@ export function createHostUseSources(
 			if (dataRoot === undefined) return null;
 			const { bsize, blocks, bfree, bavail } = await statfs(dataRoot);
 			// As `df` counts it: space only root may fill is neither used nor free.
-			const usedBytes = (blocks - bfree) * bsize;
+			const usedBytes = Math.max(0, blocks - bfree) * bsize;
 			return { usedBytes, totalBytes: usedBytes + bavail * bsize };
 		},
 	};

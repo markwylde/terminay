@@ -147,7 +147,8 @@ function closed(
 
 function count(value: unknown): number {
 	if (!Number.isSafeInteger(value) || (value as number) < 0) throw invalid();
-	return value as number;
+	// JSON can carry -0, which would be shown as "-0".
+	return (value as number) + 0;
 }
 
 function positive(value: unknown): number {

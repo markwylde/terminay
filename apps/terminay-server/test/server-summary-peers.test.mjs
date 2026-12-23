@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { constants, sign } from 'node:crypto';
 import test from 'node:test';
 import { MAX_CONCURRENT_HANDSHAKES } from '../dist/remote/hostedPairingHost.js';
+import { MAX_LIVE_WINDOWS_PER_DEVICE } from '../dist/remote/hostedPeerLifecycle.js';
 import {
 	MAX_SUMMARY_PEERS,
 	SUMMARY_IDLE_MS,
@@ -74,9 +75,9 @@ async function join(context, device) {
 		assert.equal(verified.ok, true, verified.error);
 		return verified.body.ticket;
 	};
-	const authenticate = async (value, name) => {
+	const authenticate = async (value, name, windowId) => {
 		control.receive(
-			JSON.stringify({ id: name, ticket: value, type: 'application-auth' }),
+			JSON.stringify({ id: name, ticket: value, type: 'application-auth', windowId }),
 		);
 		return until(state, () => lastReply(control, name));
 	};
@@ -150,6 +151,46 @@ test('one request is answered at a time, and a failed read says no more than tha
 	assert.equal((await first).error, 'This server could not read its summary.');
 });
 
+// @covers server-summaries: A paired device can ask for a summary
+test('a device removed while its summary is read is not sent it', async (t) => {
+	let resolve;
+	const context = await summaryHost(t, {
+		readSummary: () =>
+			new Promise((settle) => {
+				resolve = settle;
+				context.state.changed();
+			}),
+	});
+	const device = enrolled(context);
+	const page = await join(context, device);
+	const answer = page.ask('/api/summary', { ticket: await page.ticket(), version: 1 });
+	await until(context.state, () => resolve);
+	// As a new server identity does it: marked first, and closed a moment later.
+	context.exposure.devices.revokeDevice(device.deviceId);
+	resolve(SUMMARY);
+	const { body, ok } = await answer;
+	assert.equal(ok, false);
+	assert.equal(body, undefined);
+	assert.equal((await page.ask('/api/summary', { version: 1 })).ok, false);
+});
+
+// @covers server-summaries: A paired device can ask for a summary
+test('a removed device’s ticket reads nothing, and a server without summaries says Not found', async (t) => {
+	const context = await summaryHost(t, { readSummary: () => assert.fail('nothing is read') });
+	const device = enrolled(context);
+	const page = await join(context, device);
+	const ticket = await page.ticket();
+	context.exposure.devices.revokeDevice(device.deviceId);
+	assert.equal((await page.ask('/api/summary', { ticket, version: 1 })).ok, false);
+
+	const older = await summaryHost(t, { readSummary: undefined });
+	const other = await join(older, enrolled(older));
+	assert.equal(
+		(await other.ask('/api/summary', { ticket: await other.ticket(), version: 1 })).error,
+		'Not found',
+	);
+});
+
 // @covers server-summaries: A summary connection can do nothing else
 test('a summary peer is refused a workspace and every other request', async (t) => {
 	const context = await summaryHost(t);
@@ -205,6 +246,22 @@ test('a summary leaves the device’s open window alone and announces nothing', 
 	assert.equal(await context.host.closeDevice(device.deviceId), 1, 'only the window counts');
 });
 
+// @covers server-summaries: A summary connection is not a connected device
+test('a device at its window limit still reads a summary', async (t) => {
+	const context = await summaryHost(t);
+	const device = enrolled(context);
+	for (let index = 0; index < MAX_LIVE_WINDOWS_PER_DEVICE; index += 1) {
+		const window = await join(context, device);
+		const { ok } = await window.authenticate(await window.ticket(), 'auth', `window-${index}-0123456789abcdef`);
+		assert.equal(ok, true);
+	}
+	const extra = await join(context, device);
+	assert.equal((await extra.authenticate(await extra.ticket(), 'auth', 'window-extra-0123456789abcdef')).ok, false);
+	const page = await join(context, device);
+	assert.equal((await page.ask('/api/summary', { ticket: await page.ticket(), version: 1 })).ok, true);
+	assert.equal(context.accepted.every(({ closed }) => !closed), true);
+});
+
 // @covers server-summaries: Summary connections are bounded
 test('summary peers hold no handshake slot', async (t) => {
 	const context = await summaryHost(t);
@@ -236,7 +293,56 @@ test('a server on pinned ports closes a summary peer once it has answered', asyn
 	const page = await join(context, enrolled(context));
 	const answer = await page.ask('/api/summary', { ticket: await page.ticket(), version: 1 });
 	assert.deepEqual(answer.body, SUMMARY);
+	// Asking again does not keep the port.
+	assert.equal((await page.ask('/api/summary', { version: 1 })).ok, false);
 	await until(context.state, () => page.peer.closed);
+});
+
+// @covers server-summaries: Summary connections are bounded
+test('two hosts of one server share its summary peers, and each closes only its own', async (t) => {
+	const summaryPeers = new SummaryPeerRegistry();
+	const hosted = await summaryHost(t, { summaryPeers });
+	const direct = await summaryHost(t, { summaryPeers });
+	const read = async (context, device) => {
+		const page = await join(context, device);
+		const answer = await page.ask('/api/summary', { ticket: await page.ticket(), version: 1 });
+		return { ...page, answer };
+	};
+	const [here, there] = [await read(hosted, enrolled(hosted)), await read(direct, enrolled(direct))];
+	assert.equal(summaryPeers.size, 2);
+	// The same device through the other host takes the place of its first peer.
+	summaryPeers.admit('laptop', () => {});
+	const ended = [];
+	summaryPeers.admit('phone', (reason) => ended.push(reason));
+	summaryPeers.admit('phone', () => {});
+	assert.deepEqual(ended, ['summary-replaced']);
+	for (let index = summaryPeers.size; index < MAX_SUMMARY_PEERS; index += 1)
+		summaryPeers.admit(`other-${index}`, () => {});
+	const refused = await read(direct, enrolled(direct));
+	assert.match(refused.answer.error, /as many devices as it can/u);
+	assert.equal((await refused.authenticate(await refused.ticket().catch(() => 'none'), 'auth')).ok, false);
+	await until(direct.state, () => refused.peer.closed);
+
+	await hosted.host.close();
+	assert.equal(here.peer.closed, true);
+	assert.equal(there.peer.closed, undefined);
+	assert.equal((await there.ask('/api/summary', { version: 1 })).ok, true);
+});
+
+// @covers server-summaries: Summary connections are bounded
+test('a peer that will not close does not keep the others open', async (t) => {
+	const context = await summaryHost(t);
+	const pages = [];
+	for (let index = 0; index < 2; index += 1) {
+		const page = await join(context, enrolled(context));
+		await page.ask('/api/summary', { ticket: await page.ticket(), version: 1 });
+		pages.push(page);
+	}
+	pages[0].peer.close = () => {
+		throw new Error('stuck');
+	};
+	await context.host.close();
+	assert.equal(pages[1].peer.closed, true);
 });
 
 // @covers server-summaries: Summary connections are bounded

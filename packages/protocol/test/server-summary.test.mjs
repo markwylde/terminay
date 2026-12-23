@@ -27,6 +27,12 @@ test('one wrong part refuses the whole summary', () => {
 		assert.throws(() => parseServerSummary(summary), TypeError, name);
 });
 
+test('a negative zero reads as zero', () => {
+	const [{ summary }] = vectors.accepted;
+	const parsed = parseServerSummary({ ...summary, cpu: JSON.parse('-0') });
+	assert.equal(Object.is(parsed.cpu, 0), true);
+});
+
 test('a name is cut by character and never empty', () => {
 	assert.equal([...serverSummaryName('é'.repeat(90))].length, SERVER_SUMMARY_NAME_MAX);
 	assert.equal(serverSummaryName('\u0007'), 'Bot');
