@@ -20,6 +20,7 @@ import {
 	Tabs,
 	usePageWide,
 } from '@terminay/design-system';
+import { type CutListing, cutListing, cutListingCount, cutListingNote } from '../cutListing';
 import type { IDockviewPanelProps } from 'dockview-react';
 import { writeClipboardText } from '../../host/nativeActions';
 import {
@@ -680,6 +681,9 @@ type FolderTaskScanResult = {
 	watchedDirectories: string[];
 };
 
+/** One folder-size job runs per subfolder the list view sizes by itself. */
+const FOLDER_AUTO_SIZE_LIMIT = 256;
+
 async function scanFolderTasks(
 	rootPath: string,
 	projectRootPath: string,
@@ -861,12 +865,12 @@ async function listDirectoryNodes(
 	targetPath: string,
 	fileViewerClient: FileViewerClient,
 	projectId: string,
-): Promise<FolderTreeNode[]> {
+): Promise<{ children: FolderTreeNode[]; cut: CutListing | undefined }> {
 		const page = await fileViewerClient.listFolder(
 			toRelativePath(rootPath, targetPath),
 			projectId,
 		);
-		return page.entries.map((entry) => {
+		const children = page.entries.map((entry): FolderTreeNode => {
 			const path = joinProjectPath(rootPath, entry.relativePath);
 			const stats: FolderNodeStats = {
 				createdAtMs: entry.mtimeMs ?? null,
@@ -897,6 +901,7 @@ async function listDirectoryNodes(
 				stats,
 			} satisfies FolderFileNode;
 		});
+		return { children, cut: cutListing(page) };
 }
 
 function upsertDirectoryNode(
@@ -1010,6 +1015,14 @@ function TreeNode({
 					style={{ paddingInlineStart: `${44 + depth * 16}px` }}
 				>
 					{node.loadError}
+				</div>
+			) : null}
+			{node.cut ? (
+				<div
+					className="folder-viewer__tree-note"
+					style={{ paddingInlineStart: `${44 + depth * 16}px` }}
+				>
+					{cutListingNote(node.cut)}
 				</div>
 			) : null}
 			{node.childrenLoaded && node.children.length === 0 ? (
@@ -1305,9 +1318,11 @@ function CanonicalFolderPanel(
 		}
 		autoSizeTreeRef.current = treeRoot;
 
-		const directories = treeRoot.children.filter(
-			(child): child is FolderDirectoryNode => child.kind === 'directory',
-		);
+		const directories = treeRoot.children
+			.filter(
+				(child): child is FolderDirectoryNode => child.kind === 'directory',
+			)
+			.slice(0, FOLDER_AUTO_SIZE_LIMIT);
 		if (directories.length === 0) {
 			return;
 		}
@@ -1467,6 +1482,9 @@ function CanonicalFolderPanel(
 		if (!treeRoot) {
 			return 'Scanning…';
 		}
+		if (treeRoot.cut) {
+			return cutListingCount(treeRoot.cut);
+		}
 		const files = treeRoot.children.filter((c) => c.kind === 'file').length;
 		const folders = treeRoot.children.filter(
 			(c) => c.kind === 'directory',
@@ -1517,7 +1535,7 @@ function CanonicalFolderPanel(
 			fileViewerClient,
 			projectId,
 		)
-			.then((children) => {
+			.then(({ children, cut }) => {
 				if (!isMounted || treeLoadRequestRef.current !== requestId) {
 					return;
 				}
@@ -1525,6 +1543,7 @@ function CanonicalFolderPanel(
 					...rootNode,
 					children,
 					childrenLoaded: true,
+					cut,
 				});
 			})
 			.catch((error) => {
@@ -1750,7 +1769,7 @@ function CanonicalFolderPanel(
 				fileViewerClient,
 				projectId,
 			)
-				.then((children) => {
+				.then(({ children, cut }) => {
 					if (treeLoadRequestRef.current !== requestId) {
 						return;
 					}
@@ -1768,6 +1787,7 @@ function CanonicalFolderPanel(
 								...node,
 								children,
 								childrenLoaded: true,
+								cut,
 								isLoadingChildren: false,
 								loadError: undefined,
 							};
@@ -2089,7 +2109,12 @@ function CanonicalFolderPanel(
 					/>
 				}
 			>
-				<div className="folder-viewer__body">{renderBody()}</div>
+				<div className="folder-viewer__body">
+					{viewMode !== 'tasks' && treeRoot?.cut ? (
+						<Banner title={cutListingNote(treeRoot.cut)} />
+					) : null}
+					{renderBody()}
+				</div>
 			</Page>
 
 			{contextMenu && (

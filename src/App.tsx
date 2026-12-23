@@ -3457,6 +3457,7 @@ const ProjectWorkspace = memo(forwardRef<
 						const info = await fileViewerClient.listFolder(
 							clientPath,
 							fileClientProjectId,
+							{ singlePage: true },
 						);
 						if (info.root !== clientPath) {
 							cwd = path.substring(
@@ -3545,6 +3546,7 @@ const ProjectWorkspace = memo(forwardRef<
 			cleanWorktreeDeleteCount,
 			deletingWorktreePaths,
 			directoryChildren,
+			directoryCuts,
 			directoryErrors,
 			expandedPaths,
 			fileExplorerNameDialog,
@@ -6481,6 +6483,7 @@ const ProjectWorkspace = memo(forwardRef<
 						) : (
 							<FileExplorerTree
 								directoryChildren={directoryChildren}
+								directoryCuts={directoryCuts}
 								directoryErrors={directoryErrors}
 								expandedPaths={expandedPaths}
 								gitStatuses={gitStatuses}

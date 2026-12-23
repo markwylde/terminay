@@ -64,6 +64,7 @@ function mergeOperationRecords(...records) {
 }
 
 // @covers file-viewer: Server-owned file authority
+// @covers file-explorer-and-folder-tabs: A directory listing shows every item up to its limit
 test("file explorer, folder tasks, and FileViewerClient use one TerminayClient server path", async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-file-viewer-e2e-"));
   const docsRoot = join(projectRoot, "docs");
@@ -114,6 +115,13 @@ test("file explorer, folder tasks, and FileViewerClient use one TerminayClient s
 
     const listing = await viewer.listFolder(".", "project-a");
     assert.deepEqual(listing.entries.map((entry) => entry.relativePath), ["docs", "blob.bin", "large.bin"]);
+    // Later pages are larger than a frame header and arrive over real frames.
+    await mkdir(join(projectRoot, "many"));
+    await Promise.all(Array.from({ length: 1_500 }, (_, index) => writeFile(join(projectRoot, "many", `item-${String(index).padStart(4, "0")}.txt`), "")));
+    const many = await viewer.listFolder("many", "project-a");
+    assert.equal(many.entries.length, 1_500);
+    assert.equal(many.truncated, false);
+    assert.equal(many.total, 1_500);
     const folderTasks = await viewer.getFolderMarkdownTasks("docs", "project-a");
     assert.equal(folderTasks.stats.total, 2);
     assert.deepEqual(folderTasks.files.map((file) => file.relativePath), ["docs/README.md", "docs/nested/tasks.md"]);

@@ -1,3 +1,4 @@
+import type { CutListing } from '../cutListing';
 export type FolderPanelInstanceParams = {
 	color?: string;
 	emoji?: string;
@@ -32,6 +33,8 @@ export type FolderDirectoryNode = {
 	kind: 'directory';
 	children: FolderTreeNode[];
 	childrenLoaded?: boolean;
+	/** Set when the directory holds more than its listing read. */
+	cut?: CutListing;
 	isLoadingChildren?: boolean;
 	isSymbolicLink?: boolean;
 	loadError?: string;
