@@ -70,6 +70,8 @@ import {
 } from './triggerState.js';
 
 const WAITING_FOR_YOU = 'waiting for you';
+/** How long a stream stays connected before its retry budget starts again. */
+const STABLE_CONNECTION_MS = 10_000;
 /**
  * How many missed firings a recovered trigger is counted up to. Missed
  * firings are shown to the user and never replayed automatically, so a long
@@ -423,6 +425,7 @@ export class BotTriggers {
 		const source = t.condition;
 		if (!isObservation(source)) return Promise.resolve();
 		const runner = this.service.sourceRunner;
+		let connectedAt: number | undefined;
 		const work = async () => {
 			if (!runner)
 				throw new BotError(
@@ -461,6 +464,7 @@ export class BotTriggers {
 								return;
 							}
 							if (value.status && !value.snapshot) {
+								if (value.status === 'connected') connectedAt ??= this.now();
 								this.health(t, {
 									state:
 										value.status === 'waiting'
@@ -524,6 +528,13 @@ export class BotTriggers {
 			.catch(async (error) => {
 				if (controller.signal.aborted || this.stopped || !this.find(t.id))
 					return;
+				// A quiet stream that is closed while idle is not failing: only
+				// runs that never connect, or drop at once, use up the retries.
+				if (
+					connectedAt !== undefined &&
+					this.now() - connectedAt >= STABLE_CONNECTION_MS
+				)
+					this.attempts.delete(t.id);
 				const reason = await this.sourceReason(t.botId, error);
 				if (controller.signal.aborted || this.stopped || !this.find(t.id))
 					return;
