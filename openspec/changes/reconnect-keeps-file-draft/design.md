@@ -17,10 +17,12 @@ Everything here is renderer-side. No preload, privilege or protocol boundary is 
 3. **A mounted workspace reopens retained tabs.** File tabs are not restored from the server, so each folder workspace opens the files the store holds for it, in the view they were in.
 4. **A close records the discard when it happens.** The panel's save registration gains `discard()`, called where the workspace removes the panel, after every question has been answered. Answering Discard alone records nothing, because a later question can still keep the panel. An unmount then retains nothing unless the draft changed afterwards. Inferring a close from the unmount itself was rejected: Dockview's removal and React's teardown order do not tell a close from a remount.
 
+5. **A large-file ranged save checks the recorded state too.** Its offsets are only right against the file they were made on, so a revision that differs raises the choice instead of saving.
+
 ## Risks / Trade-offs
 
 - [A touched file with unchanged content raises the choice] → Same as the existing watch behaviour; nothing is lost either way.
 - [A draft of a tab whose project or folder went away stays in memory] → It is bounded by the panel's own content limits and goes with the window.
-- [A restored Document view does not autosave until the next keystroke] → The tab stays marked unsaved; Save or closing it writes the draft.
+- [A restored Document view does not autosave until the next keystroke] → The tab stays marked unsaved; Save or closing it writes the draft whole when the autosave has nothing pending. The autosave writes through whichever session the panel currently holds.
 - [Large-file ranged edits are offsets into the file they were made against] → A changed file raises the choice, as an external change does.
 - [A new device-local copy of file contents] → None; memory only.

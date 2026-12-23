@@ -138,3 +138,54 @@ test('discarded edits do not come back when the file is opened again', async () 
 	);
 	await page.close();
 });
+
+/** The panel in Document view with a word typed and not yet autosaved. */
+async function openDirtyDocument() {
+	const page = await browser.newPage();
+	page.setDefaultTimeout(10_000);
+	await page.route('http://harness/', (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<div id="root"></div>' }),
+	);
+	await page.goto('http://harness/#document');
+	await page.addScriptTag({ path: bundle, type: 'module' });
+	const editor = page.locator('[contenteditable="true"]').first();
+	await editor.getByText('hello disk').click();
+	await page.keyboard.press('End');
+	await page.keyboard.type(' typed');
+	await page.locator('.file-panel[data-dirty="true"]').waitFor();
+	return page;
+}
+
+// @covers file-viewer: Unsaved edits survive a reconnect
+test('a Document view saves its kept edits through the new connection', async () => {
+	const page = await openDirtyDocument();
+	await call(page, 'reconnect');
+	assert.equal(await call(page, 'save'), true);
+	assert.match(await call(page, 'disk'), /hello disk typed/);
+	await page.close();
+});
+
+// @covers file-viewer: Unsaved edits survive a reconnect
+test('a restored Document view writes its edits when saved', async () => {
+	const page = await openDirtyDocument();
+	await call(page, 'remount');
+	await page.getByText('hello disk typed').waitFor();
+	assert.equal(await call(page, 'save'), true);
+	assert.match(await call(page, 'disk'), /hello disk typed/);
+	await page.close();
+});
+
+// @covers file-viewer: Unsaved edits survive a reconnect
+test('after a reconnect to a changed file, saving waits for Keep local edits', async () => {
+	const page = await openDirty();
+	await call(page, 'writeDisk', 'written elsewhere\n');
+	await call(page, 'reconnect');
+	await page.locator('[data-file-conflict]').waitFor();
+	await assert.rejects(call(page, 'save'), /Keep local edits/);
+	assert.equal(await call(page, 'disk'), 'written elsewhere\n');
+	await page.getByRole('button', { name: 'Keep local edits' }).click();
+	await page.locator('[data-file-conflict]').waitFor({ state: 'detached' });
+	assert.equal(await call(page, 'save'), true);
+	assert.equal(await call(page, 'disk'), DRAFT);
+	await page.close();
+});

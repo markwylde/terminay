@@ -944,7 +944,11 @@ type ProjectWorkspaceHandle = {
 		options?: { confirmed?: boolean; discardUnsaved?: boolean },
 	) => Promise<void>;
 	/** This workspace's file panels with unsaved edits, by panel id. */
-	unsavedFiles: () => (UnsavedFile & { panelId: string })[];
+	unsavedFiles: () => (UnsavedFile & {
+		panelId: string;
+		/** Keep these edits out of the retained drafts: the panel is closing. */
+		discard: () => void;
+	})[];
 	/** Put every autosaving view's pending edits on disk. Resolves the id of
 	 * the first panel that could not, having said why. */
 	flushAutosaves: () => Promise<string | undefined>;
@@ -5235,6 +5239,7 @@ const ProjectWorkspace = memo(forwardRef<
 								},
 								reportError: setErrorText,
 								isDirty: registration.isDirty,
+								discard: registration.discard,
 								show: () => panel.api.setActive(),
 							},
 						];
@@ -7770,7 +7775,11 @@ function App({
 				terminalClientContext?.activityClient,
 				{ projectId },
 			);
-			return confirmTerminalClose('project', preflight);
+			if (!(await confirmTerminalClose('project', preflight))) return false;
+			// The project now closes: what is still unsaved in it was discarded.
+			for (const workspace of workspaceRefs.current.ofProject(projectId))
+				for (const file of workspace.unsavedFiles()) file.discard();
+			return true;
 		},
 		[settleUnsaved, terminalClientContext?.activityClient],
 	);

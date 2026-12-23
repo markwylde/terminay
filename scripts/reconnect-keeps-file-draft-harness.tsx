@@ -19,8 +19,33 @@ import { defaultTerminalSettings } from '../src/terminalSettings';
 const disk = { text: 'hello disk\n', mtimeMs: 1000 };
 
 /** A new one per connection, all reading the same disk. */
+/** The client of the connection in use. A replaced one refuses. */
+let live = 0;
+
 function connectionClients() {
+	const generation = ++live;
+	let draft = '';
+	const state = { diskRevision: 1, draftRevision: 1 };
+	const connected = () => {
+		if (generation !== live) throw new Error('The connection was replaced.');
+	};
 	const client = {
+		async openFile() {
+			connected();
+			return { sessionId: 'session', metadata: { dirty: false, ...state } };
+		},
+		async editSession(_session: string, next: string) {
+			connected();
+			draft = next;
+			state.draftRevision += 1;
+			return { ok: true, value: { ...state } };
+		},
+		async saveSession() {
+			connected();
+			disk.text = draft;
+			disk.mtimeMs += 1;
+			return { ok: true, value: { ...state } };
+		},
 		async getCapabilities() {
 			return {
 				isBinary: false,
@@ -86,6 +111,7 @@ function Harness() {
 		if (next.mounted !== undefined) setMounted(next.mounted);
 	};
 	const context = {
+		applicationClient: undefined,
 		fileObservationClient: connection.observation,
 		fileViewerClient: connection.client,
 		projectId: 'project',
@@ -101,8 +127,12 @@ function Harness() {
 								api: panelApi,
 								containerApi: {},
 								params: {
-									filePath: '/project/notes.txt',
-									initialMode: 'text',
+									filePath:
+										location.hash === '#document'
+											? '/project/notes.md'
+											: '/project/notes.txt',
+									initialMode:
+										location.hash === '#document' ? 'document' : 'text',
 									preferredEngine: 'performant',
 									projectRoot: '/project',
 								},
@@ -129,6 +159,9 @@ Object.assign(window, {
 			flushSync(() => change({ mounted: false }));
 			flushSync(() => change({ mounted: true }));
 		},
+		/** What closing a Document tab does before it goes. */
+		save: () => registration?.save(),
+		disk: () => disk.text,
 		writeDisk(text: string) {
 			disk.text = text;
 			disk.mtimeMs += 1;

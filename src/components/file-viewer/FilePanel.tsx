@@ -819,6 +819,22 @@ function CanonicalFilePanel(
 		}
 		const expectedIno = mutationRevision.ino;
 		const expectedMtimeMs = mutationRevision.mtimeMs;
+		// The edits are offsets into the file they were made against.
+		const base = keptLocalBaseRef.current ?? draftBaseRef.current;
+		if (
+			base !== null &&
+			(base.mtimeMs !== expectedMtimeMs || base.size !== mutationRevision.size)
+		) {
+			conflictRef.current = true;
+			setConflict(true);
+			sessionStoreRef.current?.setConflict({
+				diskMtimeMs: expectedMtimeMs,
+				kind: 'external-change',
+			});
+			throw new Error(
+				'Choose Reload from disk or Keep local edits before saving.',
+			);
+		}
 
 		try {
 			await fileViewerClient.saveSparseFile(
@@ -843,6 +859,7 @@ function CanonicalFilePanel(
 			sparseOriginalBytesRef.current = new Map();
 			setSparseEdits(new Map());
 			setSparseLineDeltas(new Map());
+			keptLocalBaseRef.current = null;
 			draftBaseRef.current = fileSaveBase(nextInfo) ?? null;
 			fileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
@@ -1026,7 +1043,12 @@ function CanonicalFilePanel(
 		// The mounted editor's autosave owns the file session's writes. Saving
 		// beside it would race its in-flight save, so an explicit save flushes it.
 		const flushAutosave = documentFlushRef.current;
-		if (flushAutosave !== undefined) return flushAutosave();
+		if (flushAutosave !== undefined) {
+			const flushed = await flushAutosave();
+			// A draft restored into a new editor, or carried over from Text or
+			// HEX, is not pending in its autosave: it is saved whole below.
+			if (!flushed || !draftBufferRef.current.isDirty()) return flushed;
+		}
 		documentationSaveInFlightRef.current = true;
 		const relativePath = toProjectRelativePath(projectRoot, currentInfo.path);
 		try {
@@ -1938,6 +1960,8 @@ function CanonicalFilePanel(
 						// The panel now knows the disk as it is, so a later run of
 						// the content load does not ask about it again.
 						const shown = presentFileInfo(current, undecodableTextRef.current);
+						// The editor keeps what it shows: nothing is read back.
+						ownSaveFileInfoRef.current = shown;
 						fileInfoRef.current = shown;
 						setFileInfo(shown);
 						const documentSession = await documentConflictSession();
@@ -1994,9 +2018,12 @@ function CanonicalFilePanel(
 							nextInfo,
 							undecodableTextRef.current,
 						);
-						if (shownInfo.isBinary) {
-							// The content load reads the bytes, once the draft it
-							// would not read over is discarded.
+						if (
+							shownInfo.isBinary ||
+							!canLoadWholeFileContent(shownInfo, engineRef.current)
+						) {
+							// The content load reads what it can of the file, once
+							// the draft it would not read over is discarded.
 							draftBufferRef.current.markSaved(
 								draftBufferRef.current.getPayload(),
 							);
@@ -2011,11 +2038,14 @@ function CanonicalFilePanel(
 								draftBaseRef.current = fileSaveBase(shownInfo) ?? null;
 								// Already read: the content load need not read it again.
 								ownSaveFileInfoRef.current = shownInfo;
-								if (canLoadWholeFileContent(shownInfo, engineRef.current))
-									markContentLoaded();
+								markContentLoaded();
 								setFileInfo(shownInfo);
 							} catch (error) {
 								if (!isFileTextDecodeError(error)) throw error;
+								// Discarded, so HEX reads the bytes over it.
+								draftBufferRef.current.markSaved(
+									draftBufferRef.current.getPayload(),
+								);
 								showUndecodableTextAsHex(nextInfo);
 							}
 						}
