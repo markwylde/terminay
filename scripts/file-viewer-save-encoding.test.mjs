@@ -289,7 +289,7 @@ test('the panel carries the draft BOM on every text save and falls back to HEX o
 	assert.equal(fallbacks.length, 2, 'load and Reload from disk fall back to HEX');
 	assert.equal((panel.match(/textByteOrderMarkRef\.current = content\.byteOrderMark/g) ?? []).length, 2);
 	// Server classifications pass through the HEX record wherever they are applied.
-	assert.equal((panel.match(/presentFileInfo\(/g) ?? []).length, 3, 'load, watch refresh, Reload from disk');
+	assert.equal((panel.match(/presentFileInfo\(/g) ?? []).length, 4, 'load, watch refresh, Reload from disk, Keep local edits');
 });
 
 test('a draft that starts with U+FEFF in a file without a BOM passes the post-save check', async () => {
