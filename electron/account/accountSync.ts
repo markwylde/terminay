@@ -3,16 +3,20 @@ import {
 	type AccountKeys,
 	type AccountProvider,
 	type AccountProviderEndpoints,
+	type AccountRecord,
 	accountRecordId,
+	accountRecordName,
 	AccountSignInError,
 	type AccountSignInResult,
 	type AccountTokens,
+	type DeletedServerRecord,
 	beginAccountSignIn,
 	deriveAccountKeys,
 	discoverAccountProvider,
 	exactSessionOrigin,
 	finishAccountSignIn,
 	type HostedEndpoints,
+	isDeletedServerRecord,
 	isLoopbackHostname,
 	openAccountRecord,
 	parseAccountProvider,
@@ -54,10 +58,16 @@ export const PRODUCTION_ACCOUNT_PROVIDER: AccountProvider = Object.freeze({
 	clientId: 'terminay',
 });
 
-const REMOVED_DETAIL =
-	'Sync stopped because a device was removed from this server. If that device was lost, sign it out of your account before you turn sync on again.';
-const PENDING_END_DETAIL =
-	'This server could not be reached. Devices already invited can still join until Terminay reaches it again or their invites expire, within 30 days.';
+const DEVICE_REMOVED_DETAIL =
+	'New devices need a pairing link, because a device was removed from this server. If that device was lost, sign it out of your account before you allow new devices again.';
+const NO_INVITE_DETAIL =
+	'New devices need a pairing link until this computer has connected to it. The server also needs a version of Terminay that supports sync.';
+const NOT_IN_ACCOUNT_DETAIL =
+	'Not in your account. It still works on this computer.';
+/** Deletions are kept this long, for devices that are seldom on. */
+const DELETION_KEPT_MS = 90 * 24 * 60 * 60_000;
+/** How long forgetting a server waits for it to end its invites. */
+const END_WAIT_MS = 5_000;
 /** How long a device that lost a race waits for the winner's successor. */
 const SUCCESSOR_WAIT_MS: readonly number[] = [0, 1_000, 2_000, 4_000];
 const LIST_AGAIN_AFTER_MS = 5_000;
@@ -74,8 +84,19 @@ export type AccountServer = Readonly<{
 	/** What other devices call it, where the label only makes sense here. */
 	recordName?: string;
 	embedded: boolean;
+	/** For Desktop's own server: whether the user has exposed it. */
+	exposed?: boolean;
 	serverId?: string;
 	origin?: string;
+}>;
+
+type InvitedServerRecord = SyncedServerRecord &
+	Readonly<{ invite: ServerInvite }>;
+
+type ServerIdentity = Readonly<{
+	serverId: string;
+	sessionOrigin: string;
+	hostPublicKey: string;
 }>;
 
 /** A synced server this Desktop has never paired with. */
@@ -94,8 +115,6 @@ export type AccountInviteAnswer = Readonly<{
 
 export type AccountSyncOptions = Readonly<{
 	store: AccountStateStore;
-	/** The device setting. While it is off nothing here makes a request. */
-	enabled: () => boolean;
 	endpoints: () => HostedEndpoints;
 	servers: () => readonly AccountServer[];
 	openBrowser: (url: string) => Promise<void>;
@@ -107,10 +126,17 @@ export type AccountSyncOptions = Readonly<{
 		server: AccountServer,
 		request: DesktopInviteRequest,
 	) => Promise<AccountInviteAnswer>;
+	/** What this device already knows of a server, without asking it. */
+	identity: (server: AccountServer) => Promise<ServerIdentity | undefined>;
+	/** Rename a saved connection on this device only. */
+	rename: (profileId: string, label: string) => void;
+	/** Forget a saved connection on this device only. Rejects while a window
+	 * shows it. */
+	forget: (profileId: string) => Promise<void>;
 	/** Whether this device already has an identity at that server. */
 	hasCredential: (sessionOrigin: string) => Promise<boolean>;
 	/** Enrol with the invite, and store this device's identity. */
-	enrol: (record: SyncedServerRecord) => Promise<ServerInviteSuccessor>;
+	enrol: (record: InvitedServerRecord) => Promise<ServerInviteSuccessor>;
 	/** Save an ordinary connection and give its profile id. */
 	remember: (
 		server: Readonly<{ label: string; origin: string; serverId: string }>,
@@ -133,8 +159,8 @@ type Ready = Readonly<{
 }>;
 
 /**
- * Optional sign-in that lets a user's devices find and reach their servers
- * (ADR-0230). It lives in the main process, owns every secret, and answers
+ * Optional sign-in that keeps a user's connections the same on every device
+ * (ADR-0230, ADR-0231). Signed out, it makes no request. It lives in the main process, owns every secret, and answers
  * renderers with display state only.
  */
 export class AccountSync {
@@ -162,8 +188,6 @@ export class AccountSync {
 	/** Counts those deletions, so work begun before one stops. */
 	private clears = 0;
 	private published = '';
-	/** Counts changes to `state.servers`, so a slower list never undoes one. */
-	private edits = 0;
 
 	constructor(private readonly options: AccountSyncOptions) {}
 
@@ -171,22 +195,14 @@ export class AccountSync {
 
 	/** What a page that was just opened, or a user who asked again, is shown. */
 	look(): TerminayHostAccountState {
-		if (this.options.enabled()) this.load(true);
+		this.load(true);
 		return this.snapshot();
 	}
 
 	snapshot(): TerminayHostAccountState {
-		if (!this.options.enabled())
-			return Object.freeze({
-				enabled: false,
-				status: 'signed-out',
-				unreadable: 0,
-				servers: Object.freeze([]),
-			});
 		const session = this.session();
 		const status = this.status();
 		return Object.freeze({
-			enabled: true,
 			status,
 			...(session === undefined ? {} : { displayName: session.displayName }),
 			...(this.problem === undefined ? {} : { problem: this.problem }),
@@ -201,10 +217,14 @@ export class AccountSync {
 
 	/** Synced servers to list beside the saved ones. Listing reaches none. */
 	syncedProfiles(): readonly SyncedServerProfile[] {
-		if (!this.options.enabled() || this.status() !== 'signed-in') return [];
+		if (this.status() !== 'signed-in') return [];
 		const held = this.options.servers();
 		return [...this.available]
-			.filter(([, { record }]) => !held.some((server) => names(server, record)))
+			.filter(
+				([, { record }]) =>
+					!held.some((server) => names(server, record)) &&
+					!this.removing(record.serverId),
+			)
 			.map(([id, { record }]) =>
 				Object.freeze({
 					id,
@@ -237,35 +257,43 @@ export class AccountSync {
 				detail: unavailable,
 			});
 		const entry = this.entry(server.serverId);
-		if (entry?.ended === 'device-removed')
-			return Object.freeze({
+		const say = (
+			sync: TerminayHostAccountServer['sync'],
+			detail?: string,
+		): TerminayHostAccountServer =>
+			Object.freeze({
 				profileId: server.profileId,
-				sync: 'ended',
-				detail: REMOVED_DETAIL,
+				sync,
+				...(detail === undefined ? {} : { detail }),
 			});
-		if (entry !== undefined && entry.ended === undefined)
-			return Object.freeze({ profileId: server.profileId, sync: 'on' });
-		return Object.freeze({
-			profileId: server.profileId,
-			sync: 'off',
-			...(this.state.pendingEnds.some(
-				(pending) => pending.serverId === server.serverId,
-			)
-				? { detail: PENDING_END_DETAIL }
-				: {}),
-		});
+		if (entry?.recordId === undefined)
+			return say('off', 'Not in your account yet.');
+		if (entry.ended === 'removed') return say('off', NOT_IN_ACCOUNT_DETAIL);
+		if (entry.ended === 'device-removed')
+			return say('ended', DEVICE_REMOVED_DETAIL);
+		if (renamedHere(server, entry))
+			return say(
+				'on',
+				'Its new name is on this computer, and is saved to your account when that can be reached.',
+			);
+		return entry.chainId === undefined
+			? say('on', NO_INVITE_DETAIL)
+			: say('on');
 	}
 
 	private whyNot(server: AccountServer): string | undefined {
-		if (server.embedded) return undefined;
+		if (server.embedded)
+			return server.exposed === true || this.entry(server.serverId) !== undefined
+				? undefined
+				: 'Expose this server to add it to your account.';
 		const endpoints = this.options.endpoints();
 		if (
 			server.origin === undefined ||
 			!exactSessionOrigin(server.origin, endpoints)
 		)
-			return `This server is reached directly, not through ${new URL(endpoints.appServer).host}, so it cannot be synced.`;
+			return `This server is reached directly, not through ${new URL(endpoints.appServer).host}, so it cannot be in your account.`;
 		if (server.serverId === undefined)
-			return 'Open this server once, then turn sync on.';
+			return 'Open this server once to add it to your account.';
 		return undefined;
 	}
 
@@ -273,7 +301,6 @@ export class AccountSync {
 
 	/** Never rejects: what went wrong is part of the state. */
 	async signIn(): Promise<void> {
-		if (!this.options.enabled()) return;
 		this.load(true);
 		this.signingIn?.abort();
 		const attempt = new AbortController();
@@ -329,7 +356,16 @@ export class AccountSync {
 			if (this.signingIn === attempt) this.signingIn = undefined;
 			this.publish();
 		}
-		if (this.status() === 'signed-in') await this.refreshList(true);
+		if (this.status() !== 'signed-in') return;
+		await this.refreshList(true);
+		this.reachServers();
+	}
+
+	/** Ask every server this device holds for an invite its record may lack. */
+	private reachServers(): void {
+		for (const server of this.options.servers())
+			if (this.whyNot(server) === undefined)
+				void this.connected(server.profileId);
 	}
 
 	cancelSignIn(): void {
@@ -400,7 +436,12 @@ export class AccountSync {
 			},
 			// A key this device has not seen for this account stays unaccepted.
 			...(sameAccount
-				? {}
+				? {
+						// Signing in adds what the user or another device took out.
+						servers: this.state.servers.filter(
+							(entry) => entry.ended !== 'removed',
+						),
+					}
 				: {
 						known: {
 							appServer,
@@ -409,6 +450,7 @@ export class AccountSync {
 							checkValue,
 						},
 						servers: [],
+						removals: [],
 					}),
 		});
 		this.tokens = tokens;
@@ -425,19 +467,18 @@ export class AccountSync {
 		this.save({
 			...this.state,
 			known: { ...known!, checkValue: session.checkValue },
-			// Only an invite minted from here on is written under the new key. The
-			// earlier record stays until then: it is how this and the user's other
-			// Desktops tell a server still to be written from one turned off.
-			servers: servers.map(({ recordId, earlierRecordId, ...entry }) => ({
-				...entry,
-				...earlier(recordId ?? earlierRecordId),
+			// Every server is written again under the new key. What the earlier key
+			// wrote goes once its replacement is stored.
+			servers: servers.map(({ serverId, chainId, ...entry }) => ({
+				serverId,
+				...(chainId === undefined ? {} : { chainId }),
+				...(entry.ended === undefined ? {} : { ended: entry.ended }),
+				...earlier(entry.recordId ?? entry.earlierRecordId),
 			})),
 		});
 		this.publish();
 		await this.refreshList(true);
-		// Servers that are away are written when Desktop next reaches them.
-		for (const server of this.options.servers())
-			void this.connected(server.profileId);
+		this.reachServers();
 	}
 
 	declineKeyChange(): void {
@@ -446,227 +487,399 @@ export class AccountSync {
 
 	// Per server ---------------------------------------------------------------
 
-	async setSync(profileId: string, enabled: boolean): Promise<void> {
+	/** The user asks for a server that is not in the account, or lets new
+	 * devices join one again after a device was removed from it. */
+	async addServer(profileId: string): Promise<void> {
 		const ready = await this.ready();
 		const server = this.server(profileId);
-		const unavailable = this.whyNot(server);
-		if (unavailable !== undefined || server.serverId === undefined)
-			throw new Error(unavailable ?? 'This server cannot be synced.');
 		const { serverId } = server;
-		await this.serially(serverId, () =>
-			enabled
-				? this.turnOn(ready, server, serverId)
-				: this.turnOff(ready, server, serverId),
-		);
-	}
-
-	private async turnOn(
-		ready: Ready,
-		server: AccountServer,
-		serverId: string,
-	): Promise<void> {
-		const recordId = await accountRecordId(ready.keys, serverId);
-		for (let attempt = 0; ; attempt += 1) {
-			try {
-				const stored = await ready.records.get(recordId);
-				// Another device may already keep this server synced: join it there.
-				const chainId =
-					(await this.joinChain(ready, server, stored)) ??
-					(await this.startChain(ready, server, serverId, stored));
-				this.setEntry({ serverId, chainId, recordId });
-				break;
-			} catch (error) {
-				// Another device stored or deleted one first, so look again.
-				if (!isConflict(error) || attempt === 2) throw error;
-			}
-		}
-		await this.deleteEarlier(ready, serverId);
-	}
-
-	/** The chain a stored record belongs to, once its invite is usable. */
-	private async joinChain(
-		ready: Ready,
-		server: AccountServer,
-		stored: StoredAccountRecord | null,
-	): Promise<string | undefined> {
-		const held = await this.read(ready, stored);
-		if (held === undefined || stored === null) return undefined;
-		const { chainId } = held.invite;
-		const { answer, ...identity } = await this.askForInvite(
-			server,
-			chainId,
-			held,
-		);
-		ready.check();
-		if (answer.status !== 'live') return undefined;
-		if (answer.invite !== undefined)
-			await this.write(ready, server, identity, answer.invite, stored.revision);
-		return chainId;
-	}
-
-	private async startChain(
-		ready: Ready,
-		server: AccountServer,
-		serverId: string,
-		stored: StoredAccountRecord | null,
-	): Promise<string> {
-		const { answer, ...identity } = await this.ask(server, { action: 'start' });
-		if (answer.status !== 'live' || answer.invite === undefined)
-			throw new Error('The server did not start syncing. Try again.');
-		const { invite } = answer;
-		try {
-			ready.check();
-			if (identity.serverId !== serverId)
-				throw new Error('The server answered with another identity.');
-			await this.write(
-				ready,
-				server,
-				identity,
-				invite,
-				stored?.revision ?? null,
-			);
-			return invite.chainId;
-		} catch (error) {
-			// Nobody can be told about this chain, so it must not outlive this.
-			this.promiseEnd(serverId, [invite.chainId]);
-			await this.endPromised(server, serverId).catch(() => undefined);
-			this.publish();
-			throw error;
-		}
-	}
-
-	private async turnOff(
-		ready: Ready,
-		server: AccountServer,
-		serverId: string,
-	): Promise<void> {
-		const recordId = await accountRecordId(ready.keys, serverId);
-		const chains = new Set<string>();
-		const entry = this.entry(serverId);
-		if (entry !== undefined) chains.add(entry.chainId);
-		for (let attempt = 0; ; attempt += 1) {
-			const stored = await ready.records.get(recordId);
-			const held = await this.read(ready, stored);
-			if (held !== undefined) chains.add(held.invite.chainId);
-			if (stored === null) break;
-			try {
-				await ready.records.remove(recordId, stored.revision);
-				break;
-			} catch (error) {
-				if (!isConflict(error) || attempt === 2) throw error;
-			}
-		}
-		if (entry?.earlierRecordId !== undefined)
-			await this.remove(ready, entry.earlierRecordId);
-		ready.check();
-		this.save({
-			...this.state,
-			servers: this.state.servers.filter((item) => item.serverId !== serverId),
-			pendingEnds: withEnds(this.state.pendingEnds, serverId, [...chains]),
+		const unavailable = this.whyNot(server);
+		if (unavailable !== undefined || serverId === undefined)
+			throw new Error(unavailable ?? 'This server cannot be added.');
+		await this.serially(serverId, async () => {
+			const entry = this.entry(serverId);
+			const again = entry?.ended === 'device-removed';
+			if (entry?.ended === 'removed') this.dropEntry(serverId);
+			if (!again) await this.settle(ready, server, serverId, {});
+			await this.settle(ready, server, serverId, { reach: true, again });
 		});
-		await this.endPromised(server, serverId).catch((error: unknown) =>
-			this.options.onBackgroundError?.(error),
-		);
 		this.publish();
 	}
 
-	/**
-	 * Desktop reached this server. Ends chains it was told to end while the
-	 * server was away, and replaces a stored invite that was used or is ageing.
-	 * It never starts a chain.
-	 */
-	async connected(profileId: string): Promise<void> {
+	/** The user paired with this server just now, so whatever the account says
+	 * of an earlier connection to it no longer holds. */
+	paired(profileId: string): void {
+		this.load();
+		const serverId = this.find(profileId)?.serverId;
+		if (serverId === undefined || !this.loaded) return;
+		if (this.removing(serverId))
+			this.save({
+				...this.state,
+				removals: this.state.removals.filter(
+					(removal) => removal.serverId !== serverId,
+				),
+			});
+		if (this.entry(serverId) !== undefined) this.dropEntry(serverId);
+		this.changed(profileId);
+	}
+
+	/** The user exposed Desktop's own server. */
+	exposed(profileId: string): void {
+		this.load();
+		const serverId = this.find(profileId)?.serverId;
+		if (this.entry(serverId)?.ended === 'removed') this.dropEntry(serverId!);
+		void this.connected(profileId);
+	}
+
+	/** A saved connection was added or renamed here. */
+	changed(profileId: string): void {
+		void this.inBackground(profileId, (server, serverId) =>
+			this.settleIfSignedIn(server, serverId, false),
+		);
+	}
+
+	/** Desktop reached this server, so its invite can be looked after too. */
+	connected(profileId: string): Promise<void> {
+		return this.inBackground(profileId, async (server, serverId) => {
+			await this.endPromised(server, serverId);
+			await this.settleIfSignedIn(server, serverId, true);
+		});
+	}
+
+	private async inBackground(
+		profileId: string,
+		run: (server: AccountServer, serverId: string) => Promise<void>,
+	): Promise<void> {
 		try {
 			this.load();
-			const server = this.options
-				.servers()
-				.find((candidate) => candidate.profileId === profileId);
+			const server = this.find(profileId);
 			const serverId = server?.serverId;
 			if (server === undefined || serverId === undefined) return;
-			await this.serially(serverId, async () => {
-				await this.endPromised(server, serverId);
-				if (
-					this.options.enabled() &&
-					this.status() === 'signed-in' &&
-					this.whyNot(server) === undefined
-				)
-					await this.keepUsable(await this.ready(), server, serverId);
-			});
+			await this.serially(serverId, () =>
+				// It may have been renamed or forgotten while this waited.
+				run(this.server(profileId), serverId),
+			);
 		} catch (error) {
+			if (error instanceof AccountRecordsError) this.problem = error.message;
 			this.options.onBackgroundError?.(error);
 		} finally {
 			this.publish();
 		}
 	}
 
-	private async keepUsable(
+	private async settleIfSignedIn(
+		server: AccountServer,
+		serverId: string,
+		reach: boolean,
+	): Promise<void> {
+		if (this.status() !== 'signed-in' || this.whyNot(server) !== undefined)
+			return;
+		await this.settle(await this.ready(), server, serverId, { reach });
+	}
+
+	/**
+	 * Make the account and this device agree about one server the device holds.
+	 * Everything that can change either of them ends here, so what is written
+	 * depends on what is there and not on what happened (ADR-0231).
+	 */
+	private async settle(
 		ready: Ready,
 		server: AccountServer,
 		serverId: string,
+		how: Readonly<{
+			/** The server can be asked about its invites. */
+			reach?: boolean;
+			/** A person let new devices join after one was removed. */
+			again?: boolean;
+			/** A record listed moments ago. */
+			listed?: StoredAccountRecord;
+		}>,
 	): Promise<void> {
-		const entry = this.entry(serverId);
-		if (entry === undefined || entry.ended !== undefined) return;
 		const recordId = await accountRecordId(ready.keys, serverId);
-		let stored = await ready.records.get(recordId);
-		if (stored === null && entry.recordId !== undefined) {
-			// Deleted by another device: sync was turned off there. Only a server
-			// not yet written under a newly accepted key gets a record here.
-			this.dropEntry(serverId);
-			return;
-		}
-		if (stored === null) {
-			const { earlierRecordId } = entry;
-			const waiting =
-				earlierRecordId !== undefined &&
-				(await ready.records.get(earlierRecordId)) !== null;
-			// Another Desktop writes the new record before it deletes the earlier
-			// one, so with the earlier one gone the new one is there or never was.
-			if (!waiting) stored = await ready.records.get(recordId);
-			if (!waiting && stored === null) {
-				ready.check();
-				this.promiseEnd(serverId, [entry.chainId]);
-				this.dropEntry(serverId);
-				await this.endPromised(server, serverId);
+		for (let attempt = 0; ; attempt += 1) {
+			const entry = this.entry(serverId);
+			if (entry?.ended === 'removed' || this.removing(serverId)) return;
+			const recorded = entry?.recordId === recordId;
+			let stored =
+				attempt === 0 && how.listed !== undefined
+					? how.listed
+					: await ready.records.get(recordId);
+			let held = await this.read(ready, stored);
+			if (stored === how.listed && held !== undefined && isDeletedServerRecord(held)) {
+				// Something is about to be forgotten: be sure it still says so.
+				stored = await ready.records.get(recordId);
+				held = await this.read(ready, stored);
+			}
+			ready.check();
+			if (stored === null && recorded) {
+				// Gone without a deletion. The store is not trusted to mean one.
+				this.setEntry({ ...entry!, ended: 'removed' });
 				return;
 			}
-		}
-		const held = await this.read(ready, stored);
-		const chainId = held?.invite.chainId ?? entry.chainId;
-		const { answer, ...identity } = await this.askForInvite(
-			server,
-			chainId,
-			held,
-		);
-		ready.check();
-		if (answer.status === 'ended') {
+			if (held !== undefined && isDeletedServerRecord(held)) {
+				if (recorded && held.deletedAt >= (entry?.addedAt ?? 0)) {
+					await this.applyDeletion(server, serverId, held);
+					return;
+				}
+				held = undefined;
+			}
+			const record = held;
+			const name = agreedName(server, entry, record);
+			let asked: Asked | undefined;
+			if (how.reach === true)
+				try {
+					asked = await this.askInvite(
+						server,
+						record,
+						record?.invite?.chainId ?? entry?.chainId,
+						how.again === true,
+					);
+				} catch (error) {
+					if (how.again === true) throw error;
+					// Away, or too old for invites. It still belongs in the account.
+					this.options.onBackgroundError?.(error);
+				}
+			ready.check();
+			const identity =
+				asked?.identity ?? record ?? (await this.options.identity(server));
+			if (identity === undefined)
+				throw new Error('Open this server once to add it to your account.');
+			if (identity.serverId !== serverId)
+				throw new Error('The server answered with another identity.');
+			const ended =
+				asked === undefined
+					? entry?.ended
+					: asked.deviceRemoved
+						? ('device-removed' as const)
+						: undefined;
+			const invite = asked === undefined ? record?.invite : asked.invite;
+			const next: SyncedServerRecord = {
+				serverId,
+				sessionOrigin: identity.sessionOrigin,
+				hostPublicKey: identity.hostPublicKey,
+				displayName: name,
+				...(invite === undefined ? {} : { invite }),
+			};
+			if (record === undefined || !sameRecord(record, next))
+				try {
+					await this.write(ready, next, stored?.revision ?? null);
+				} catch (error) {
+					if (asked?.started !== undefined) {
+						// Nobody can be told about this chain, so it must not outlive this.
+						this.promiseEnd(serverId, [asked.started]);
+						await this.endPromised(server, serverId).catch(() => undefined);
+					}
+					// Another device wrote first, so look again.
+					if (!isConflict(error) || attempt === 2) throw error;
+					continue;
+				}
+			const chainId = invite?.chainId ?? (ended === undefined ? undefined : entry?.chainId);
 			this.setEntry({
 				serverId,
+				recordId,
+				name,
+				addedAt: recorded ? (entry?.addedAt ?? this.now()) : this.now(),
+				...(chainId === undefined ? {} : { chainId }),
+				...(ended === undefined ? {} : { ended }),
+			});
+			// A rename made while this ran is the newer one, and settles next.
+			if (
+				!server.embedded &&
+				accountRecordName(server.label) !== name &&
+				this.find(server.profileId)?.label === server.label
+			)
+				this.options.rename(server.profileId, name);
+			await this.deleteEarlier(ready, serverId);
+			return;
+		}
+	}
+
+	/** An invite for this server: the one held, a newer one, or the first of a
+	 * chain. None when a device was removed and nobody has allowed more. */
+	private async askInvite(
+		server: AccountServer,
+		held: SyncedServerRecord | undefined,
+		chainId: string | undefined,
+		again: boolean,
+	): Promise<Asked> {
+		if (chainId !== undefined) {
+			const { answer, ...identity } = await this.askForInvite(
+				server,
 				chainId,
-				...(stored === null ? {} : { recordId }),
-				ended: answer.deviceRemoved ? 'device-removed' : 'turned-off',
+				held,
+			);
+			if (answer.status === 'live')
+				return { identity, invite: answer.invite ?? held?.invite };
+			if (answer.deviceRemoved && !again)
+				return { identity, deviceRemoved: true };
+		}
+		const { answer, ...identity } = await this.ask(server, {
+			action: 'start',
+			...(again ? { again: true as const } : {}),
+		});
+		if (answer.status === 'ended')
+			return { identity, deviceRemoved: answer.deviceRemoved };
+		if (answer.invite === undefined)
+			throw new Error('The server did not make an invite. Try again.');
+		return { identity, invite: answer.invite, started: answer.invite.chainId };
+	}
+
+	/** Another of the user's devices deleted this server. */
+	private async applyDeletion(
+		server: AccountServer,
+		serverId: string,
+		deletion: DeletedServerRecord,
+	): Promise<void> {
+		const entry = this.entry(serverId);
+		const chains = [deletion.chainId, entry?.chainId].filter(
+			(chainId): chainId is string => chainId !== undefined,
+		);
+		if (server.embedded) {
+			// Desktop's own server stays. It is out until the user exposes it again.
+			const { chainId: _ended, ...rest } = entry!;
+			this.setEntry({ ...rest, ended: 'removed' });
+			this.promiseEnd(serverId, chains);
+			await this.endPromised(server, serverId);
+			return;
+		}
+		await this.endNow(server, chains);
+		try {
+			await this.options.forget(server.profileId);
+		} catch (error) {
+			// A window is showing it. The next look at the account tries again.
+			this.options.onBackgroundError?.(error);
+			return;
+		}
+		this.dropEntry(serverId);
+	}
+
+	/** Best effort: the server may be away, and its invites expire. */
+	private async endNow(
+		server: AccountServer,
+		chains: readonly string[],
+	): Promise<void> {
+		await Promise.race([
+			Promise.allSettled(
+				[...new Set(chains)].map((chainId) =>
+					this.ask(server, { action: 'end', chainId }),
+				),
+			),
+			(this.options.delay ?? pause)(END_WAIT_MS),
+		]);
+	}
+
+	/** Whether deleting this connection would delete it on every device. */
+	inAccount(profileId: string): boolean {
+		this.load();
+		if (this.session() === undefined) return false;
+		if (this.available.has(profileId)) return true;
+		const entry = this.entry(this.find(profileId)?.serverId);
+		return entry?.recordId !== undefined && entry.ended !== 'removed';
+	}
+
+	/**
+	 * Delete a server from the account, before this device forgets it. The
+	 * deletion is promised durably first, so being offline only delays it.
+	 */
+	async removeServer(profileId: string): Promise<void> {
+		if (!this.inAccount(profileId)) return;
+		const server = this.find(profileId);
+		const serverId =
+			server?.serverId ?? this.available.get(profileId)!.record.serverId;
+		const chainId =
+			this.entry(serverId)?.chainId ??
+			this.available.get(profileId)?.record.invite?.chainId;
+		this.save({
+			...this.state,
+			servers: this.state.servers.filter((item) => item.serverId !== serverId),
+			removals: [
+				...this.state.removals.filter((item) => item.serverId !== serverId),
+				{
+					serverId,
+					deletedAt: this.now(),
+					...(chainId === undefined ? {} : { chainId }),
+				},
+			],
+		});
+		this.available.delete(profileId);
+		this.publish();
+		await Promise.all([
+			this.serially(serverId, async () =>
+				this.writeRemoval(await this.ready(), serverId),
+			).catch((error: unknown) => {
+				this.problem =
+					'A server you forgot is still on your other devices. Terminay deletes it there when your account can be reached.';
+				this.options.onBackgroundError?.(error);
+			}),
+			server === undefined || chainId === undefined
+				? undefined
+				: this.endNow(server, [chainId]),
+		]);
+		this.publish();
+	}
+
+	private async writeRemoval(ready: Ready, serverId: string): Promise<void> {
+		const recordId = await accountRecordId(ready.keys, serverId);
+		for (let attempt = 0; ; attempt += 1) {
+			const removal = this.removal(serverId);
+			if (removal === undefined) return;
+			const stored = await ready.records.get(recordId);
+			const held = await this.read(ready, stored);
+			if (
+				stored !== null &&
+				!(held !== undefined && isDeletedServerRecord(held))
+			)
+				try {
+					const chainId = held?.invite?.chainId ?? removal.chainId;
+					await this.write(
+						ready,
+						{
+							serverId,
+							deletedAt: removal.deletedAt,
+							...(chainId === undefined ? {} : { chainId }),
+						},
+						stored.revision,
+					);
+				} catch (error) {
+					if (!isConflict(error) || attempt === 2) throw error;
+					continue;
+				}
+			ready.check();
+			this.save({
+				...this.state,
+				removals: this.state.removals.filter(
+					(item) => item.serverId !== serverId,
+				),
 			});
 			return;
 		}
-		if (answer.invite !== undefined)
-			try {
-				await this.write(
-					ready,
-					held === undefined ? server : { ...server, recordName: held.displayName },
-					identity,
-					answer.invite,
-					stored?.revision ?? null,
-				);
-			} catch (error) {
-				// Another device stored one first. Theirs is as good as this.
-				if (!isConflict(error)) throw error;
-				if ((await ready.records.get(recordId)) === null) {
-					this.dropEntry(serverId);
-					return;
+	}
+
+	/** Rename a server in the account that this device has not paired with. */
+	async renameServer(profileId: string, label: string): Promise<void> {
+		const found = this.available.get(profileId);
+		if (found === undefined)
+			throw new Error('That server is no longer in your account.');
+		const { serverId } = found.record;
+		const ready = await this.ready();
+		await this.serially(serverId, async () => {
+			for (let attempt = 0; ; attempt += 1) {
+				const stored = await ready.records.get(found.recordId);
+				const held = await this.read(ready, stored);
+				if (stored === null || held === undefined || isDeletedServerRecord(held))
+					throw new Error('That server is no longer in your account.');
+				const record = { ...held, displayName: accountRecordName(label) };
+				try {
+					await this.write(ready, record, stored.revision);
+				} catch (error) {
+					if (!isConflict(error) || attempt === 2) throw error;
+					continue;
 				}
+				this.available.set(profileId, { recordId: found.recordId, record });
+				return;
 			}
-		ready.check();
-		this.setEntry({ serverId, chainId, recordId });
-		await this.deleteEarlier(ready, serverId);
+		});
+		this.publish();
 	}
 
 	/** Once a server is written under the current key, what the earlier key
@@ -702,7 +915,7 @@ export class AccountSync {
 	/** At sign-in, at start, and when a server list opens. Never on a timer. */
 	async refreshList(force = false): Promise<void> {
 		this.load(true);
-		if (!this.options.enabled() || this.status() !== 'signed-in') return;
+		if (this.status() !== 'signed-in') return;
 		if (
 			!force &&
 			(this.listing !== undefined ||
@@ -715,7 +928,7 @@ export class AccountSync {
 			.catch((error: unknown) => {
 				// Everything was deleted while it was read, so there is nothing to say.
 				if (clears !== this.clears) return;
-				this.problem = describe(error, 'Synced servers could not be loaded.');
+				this.problem = describe(error, 'Your account could not be read.');
 				this.options.onBackgroundError?.(error);
 			})
 			.finally(() => {
@@ -728,89 +941,58 @@ export class AccountSync {
 
 	private async list(): Promise<void> {
 		const ready = await this.ready();
-		for (let attempt = 0; attempt < 3; attempt += 1) {
-			const { edits } = this;
-			const listed = await ready.records.list();
-			const waiting = new Set(
-				this.state.servers.map((entry) => entry.earlierRecordId),
-			);
-			const records = await Promise.all(
-				listed
-					.filter((stored) => !waiting.has(stored.id))
-					.map(async (stored) => ({
-						recordId: stored.id,
-						record: await this.read(ready, stored),
-					})),
-			);
-			ready.check();
-			if (edits !== this.edits) continue;
-			this.merge(records, new Set(listed.map((stored) => stored.id)));
-			for (const { serverId } of this.state.servers)
-				await this.deleteEarlier(ready, serverId);
-			break;
-		}
-		// Desktop is always connected to its own server.
-		const own = this.options.servers().find((server) => server.embedded);
-		if (own !== undefined) void this.connected(own.profileId);
-	}
-
-	private merge(
-		records: readonly Readonly<{
-			recordId: string;
-			record: SyncedServerRecord | undefined;
-		}>[],
-		present: ReadonlySet<string>,
-	): void {
-		const held = this.options.servers();
-		let { pendingEnds } = this.state;
-		const entries = new Map<string, SyncedServerEntry>();
-		const turnedOff: SyncedServerEntry[] = [];
-		for (const entry of this.state.servers) {
-			if (!held.some((server) => server.serverId === entry.serverId)) continue;
-			// Its record is gone, so another device turned sync off. One still to be
-			// written under a new key has its earlier record instead. A notice the
-			// user should still see stays.
-			const recordId = entry.recordId ?? entry.earlierRecordId;
-			if (
-				(recordId !== undefined && present.has(recordId)) ||
-				entry.ended === 'device-removed'
-			)
-				entries.set(entry.serverId, entry);
-			else if (entry.recordId === undefined && entry.ended === undefined)
-				turnedOff.push(entry);
-		}
+		for (const { serverId } of this.state.removals)
+			await this.serially(serverId, () => this.writeRemoval(ready, serverId));
+		const listed = await ready.records.list();
+		const earlierIds = new Set(
+			this.state.servers.map((entry) => entry.earlierRecordId),
+		);
+		const read = await Promise.all(
+			listed
+				.filter((stored) => !earlierIds.has(stored.id))
+				.map(async (stored) => ({
+					stored,
+					record: await this.read(ready, stored),
+				})),
+		);
+		ready.check();
+		this.problem = undefined;
 		this.available = new Map();
 		this.unreadable = 0;
-		for (const { recordId, record } of records) {
+		const held = this.options.servers();
+		const found = new Map<string, StoredAccountRecord>();
+		for (const { stored, record } of read) {
 			if (record === undefined) {
 				this.unreadable += 1;
 				continue;
 			}
-			const { serverId, invite } = record;
-			if (!held.some((server) => names(server, record)))
-				this.available.set(syncedProfileId(serverId), { recordId, record });
-			if (!held.some((server) => server.serverId === serverId)) continue;
-			const entry = entries.get(serverId);
-			entries.set(serverId, {
-				serverId,
-				chainId: invite.chainId,
-				recordId,
-				...earlier(entry?.earlierRecordId),
-				...(entry?.ended !== undefined && entry.chainId === invite.chainId
-					? { ended: entry.ended }
-					: {}),
+			found.set(record.serverId, stored);
+			if (isDeletedServerRecord(record)) {
+				if (this.now() - record.deletedAt > DELETION_KEPT_MS)
+					await ready.records
+						.remove(stored.id, stored.revision)
+						.catch((error: unknown) => this.options.onBackgroundError?.(error));
+			} else if (!held.some((server) => names(server, record)))
+				this.available.set(syncedProfileId(record.serverId), {
+					recordId: stored.id,
+					record,
+				});
+		}
+		this.publish();
+		for (const { profileId, serverId } of held) {
+			if (serverId === undefined) continue;
+			const listedRecord = found.get(serverId);
+			await this.serially(serverId, async () => {
+				const server = this.find(profileId);
+				if (server === undefined || this.whyNot(server) !== undefined) return;
+				await this.settle(ready, server, serverId, {
+					...(listedRecord === undefined ? {} : { listed: listedRecord }),
+				});
 			});
 		}
-		// The device that turned it off may not have the key to say so again.
-		for (const { serverId, chainId } of turnedOff)
-			if (!entries.has(serverId))
-				pendingEnds = withEnds(pendingEnds, serverId, [chainId]);
-		this.problem = undefined;
-		this.save({
-			...this.state,
-			servers: [...entries.values()],
-			pendingEnds,
-		});
+		// Desktop is always connected to its own server.
+		const own = held.find((server) => server.embedded);
+		if (own !== undefined) void this.connected(own.profileId);
 	}
 
 	/** Pair with a synced server and give the ordinary connection it became.
@@ -829,42 +1011,65 @@ export class AccountSync {
 	private async enrol(profileId: string): Promise<string> {
 		const found = this.available.get(profileId);
 		if (found === undefined)
-			throw new Error('That server is no longer synced to your account.');
+			throw new Error('That server is no longer in your account.');
 		const ready = await this.ready();
 		const { recordId } = found;
 		let { record } = found;
-		const remember = () =>
-			this.options.remember({
+		const addedAt = this.now();
+		const remember = () => {
+			// Recorded as of now, so a deletion made while this ran still counts.
+			this.setEntry({
+				serverId: record.serverId,
+				recordId,
+				name: record.displayName,
+				addedAt,
+			});
+			return this.options.remember({
 				label: record.displayName,
 				origin: record.sessionOrigin,
 				serverId: record.serverId,
 			});
+		};
 		// An identity this device already has, even a revoked one, is what the
 		// server must judge. An invite never replaces it.
 		if (await this.options.hasCredential(record.sessionOrigin))
 			return remember();
+		if (record.invite === undefined) {
+			// Another device may have given it one since the list was read.
+			const stored = await ready.records.get(recordId);
+			const newer = await this.read(ready, stored);
+			if (newer === undefined || isDeletedServerRecord(newer))
+				throw new Error('That server is no longer in your account.');
+			record = newer;
+		}
+		if (record.invite === undefined)
+			throw new Error(
+				`${record.displayName} needs a pairing link the first time it is opened on this computer. Add it with a link from that server.`,
+			);
+		let invited: InvitedServerRecord = { ...record, invite: record.invite };
 		let successor: ServerInviteSuccessor;
 		try {
-			successor = await this.options.enrol(record);
+			successor = await this.options.enrol(invited);
 		} catch (error) {
 			if (isIdentityMismatch(error)) throw error;
 			const newer = await this.newerRecord(
 				ready,
 				recordId,
-				record.invite.inviteId,
+				invited.invite.inviteId,
 				isRefusal(error),
 			).catch(() => undefined);
 			if (newer === undefined) throw needsLink(record.displayName, error);
 			record = newer;
+			invited = newer;
 			try {
-				successor = await this.options.enrol(record);
+				successor = await this.options.enrol(invited);
 			} catch (again) {
 				if (isIdentityMismatch(again)) throw again;
 				throw needsLink(record.displayName, again);
 			}
 		}
 		const profile = remember();
-		await this.storeSuccessor(ready, recordId, record, successor).catch(
+		await this.storeSuccessor(ready, recordId, invited, successor).catch(
 			// The next Desktop that connects to it repairs the record.
 			(error: unknown) => this.options.onBackgroundError?.(error),
 		);
@@ -877,15 +1082,16 @@ export class AccountSync {
 		recordId: string,
 		usedInviteId: string,
 		wait: boolean,
-	): Promise<SyncedServerRecord | undefined> {
+	): Promise<InvitedServerRecord | undefined> {
 		for (const ms of wait ? SUCCESSOR_WAIT_MS : [0]) {
 			if (ms > 0) await (this.options.delay ?? pause)(ms);
 			ready.check();
 			const stored = await ready.records.get(recordId);
 			if (stored === null) return undefined;
 			const record = await this.read(ready, stored);
-			if (record !== undefined && record.invite.inviteId !== usedInviteId)
-				return record;
+			if (record === undefined || isDeletedServerRecord(record)) continue;
+			if (record.invite !== undefined && record.invite.inviteId !== usedInviteId)
+				return { ...record, invite: record.invite };
 		}
 		return undefined;
 	}
@@ -895,7 +1101,7 @@ export class AccountSync {
 	private async storeSuccessor(
 		ready: Ready,
 		recordId: string,
-		used: SyncedServerRecord,
+		used: InvitedServerRecord,
 		successor: ServerInviteSuccessor,
 	): Promise<void> {
 		const { inviteId } = used.invite;
@@ -903,7 +1109,13 @@ export class AccountSync {
 			ready.check();
 			const stored = await ready.records.get(recordId);
 			const held = await this.read(ready, stored);
-			if (stored === null || held?.invite.inviteId !== inviteId) return;
+			if (
+				stored === null ||
+				held === undefined ||
+				isDeletedServerRecord(held) ||
+				held.invite?.inviteId !== inviteId
+			)
+				return;
 			const { chainId } = held.invite;
 			// Whatever else the record says now stays as it is.
 			const sealed = await sealAccountRecord(ready.keys, {
@@ -913,7 +1125,13 @@ export class AccountSync {
 			ready.check();
 			try {
 				await ready.records.put(recordId, sealed.ciphertext, stored.revision);
-				this.setEntry({ serverId: used.serverId, chainId, recordId });
+				this.setEntry({
+					serverId: used.serverId,
+					chainId,
+					recordId,
+					name: held.displayName,
+					addedAt: this.now(),
+				});
 				return;
 			} catch (error) {
 				if (!isConflict(error)) throw error;
@@ -951,16 +1169,28 @@ export class AccountSync {
 		ready.check();
 		let { pendingEnds } = this.state;
 		for (const entry of this.state.servers)
-			pendingEnds = withEnds(pendingEnds, entry.serverId, [entry.chainId]);
+			if (entry.chainId !== undefined)
+				pendingEnds = withEnds(pendingEnds, entry.serverId, [entry.chainId]);
 		this.available = new Map();
 		this.unreadable = 0;
-		this.save({ ...this.state, servers: [], pendingEnds });
+		// They stay on this device and are not added again by themselves.
+		this.save({
+			...this.state,
+			servers: this.state.servers.map(
+				({ chainId: _ended, ...entry }): SyncedServerEntry => ({
+					...entry,
+					ended: 'removed',
+				}),
+			),
+			removals: [],
+			pendingEnds,
+		});
 		this.publish();
 	}
 
-	/** The device setting changed. Off stops everything that is under way. */
-	settingChanged(): void {
-		if (!this.options.enabled()) this.cancelSignIn();
+	/** Another App Server is configured, which has accounts of its own. */
+	endpointsChanged(): void {
+		this.cancelSignIn();
 		this.publish();
 		void this.refreshList(true);
 	}
@@ -968,14 +1198,12 @@ export class AccountSync {
 	// Pieces ---------------------------------------------------------------------
 
 	private async ready(): Promise<Ready> {
-		if (!this.options.enabled())
-			throw new Error('Turn on Sync servers between devices first.');
 		const session = this.session();
 		if (session === undefined || this.signingIn !== undefined)
 			throw new Error('Sign in first.');
 		if (this.keyChanged())
 			throw new Error(
-				'Your account’s key changed. Confirm the change before you sync.',
+				'Your account’s key changed. Confirm the change first.',
 			);
 		const { generation, clears } = this;
 		this.keys ??= deriveAccountKeys(
@@ -983,11 +1211,11 @@ export class AccountSync {
 			session.subject,
 		);
 		const check = () => {
-			if (generation !== this.generation || !this.options.enabled())
+			if (generation !== this.generation)
 				throw new Error('Sync stopped because you signed out.');
 			if (clears !== this.clears)
 				throw new Error(
-					'Every synced server was deleted meanwhile. Turn sync on again.',
+					'Every server was deleted from your account meanwhile. Try again.',
 				);
 		};
 		const keys = await this.keys;
@@ -1108,7 +1336,7 @@ export class AccountSync {
 	private async read(
 		ready: Ready,
 		stored: StoredAccountRecord | null,
-	): Promise<SyncedServerRecord | undefined> {
+	): Promise<AccountRecord | undefined> {
 		if (stored === null) return undefined;
 		try {
 			return await openAccountRecord(
@@ -1124,22 +1352,17 @@ export class AccountSync {
 
 	private async write(
 		ready: Ready,
-		server: AccountServer,
-		identity: Omit<AccountInviteAnswer, 'answer'>,
-		invite: ServerInvite,
+		record: AccountRecord,
 		replaces: string | null,
 	): Promise<void> {
-		if (!exactSessionOrigin(identity.sessionOrigin, ready.endpoints))
+		if (
+			!isDeletedServerRecord(record) &&
+			!exactSessionOrigin(record.sessionOrigin, ready.endpoints)
+		)
 			throw new Error(
-				`This server is not reached through ${new URL(ready.endpoints.appServer).host}, so it cannot be synced.`,
+				`This server is not reached through ${new URL(ready.endpoints.appServer).host}, so it cannot be in your account.`,
 			);
-		const sealed = await sealAccountRecord(ready.keys, {
-			serverId: identity.serverId,
-			sessionOrigin: identity.sessionOrigin,
-			hostPublicKey: identity.hostPublicKey,
-			displayName: server.recordName || server.label,
-			invite,
-		});
+		const sealed = await sealAccountRecord(ready.keys, record);
 		ready.check();
 		await ready.records.put(sealed.id, sealed.ciphertext, replaces);
 		ready.check();
@@ -1154,7 +1377,7 @@ export class AccountSync {
 		} catch (error) {
 			if (error instanceof Error && /^not found\.?$/iu.test(error.message))
 				throw new Error(
-					'This server needs a newer version of Terminay before it can be synced.',
+					'This server needs a newer version of Terminay before new devices can join it through your account.',
 				);
 			throw error;
 		}
@@ -1167,7 +1390,7 @@ export class AccountSync {
 		held: SyncedServerRecord | undefined,
 	): Promise<AccountInviteAnswer> {
 		const request = { action: 'refresh', chainId } as const;
-		if (held === undefined) return this.ask(server, request);
+		if (held?.invite === undefined) return this.ask(server, request);
 		const asked = await this.ask(server, {
 			...request,
 			inviteId: held.invite.inviteId,
@@ -1206,10 +1429,22 @@ export class AccountSync {
 		}
 	}
 
-	private server(profileId: string): AccountServer {
-		const server = this.options
+	private find(profileId: string): AccountServer | undefined {
+		return this.options
 			.servers()
 			.find((candidate) => candidate.profileId === profileId);
+	}
+
+	private removal(serverId: string): AccountState['removals'][number] | undefined {
+		return this.state.removals.find((item) => item.serverId === serverId);
+	}
+
+	private removing(serverId: string): boolean {
+		return this.removal(serverId) !== undefined;
+	}
+
+	private server(profileId: string): AccountServer {
+		const server = this.find(profileId);
 		if (server === undefined)
 			throw new Error('That server is no longer saved on this computer.');
 		return server;
@@ -1323,7 +1558,6 @@ export class AccountSync {
 	private save(state: AccountState): void {
 		if (!this.loaded) throw new Error(UNREADABLE_RECORD);
 		this.options.store.save(state);
-		if (state.servers !== this.state.servers) this.edits += 1;
 		this.state = state;
 	}
 
@@ -1337,6 +1571,52 @@ export class AccountSync {
 	private now(): number {
 		return (this.options.now ?? Date.now)();
 	}
+}
+
+/** What a server said about its invites. */
+type Asked = Readonly<{
+	identity: ServerIdentity;
+	invite?: ServerInvite | undefined;
+	/** The chain this very request started. */
+	started?: string;
+	deviceRemoved?: boolean;
+}>;
+
+/** The last name both sides had tells which of them changed it. The account's
+ * stands when both did, or when this device has no earlier one to go by. */
+function agreedName(
+	server: AccountServer,
+	entry: SyncedServerEntry | undefined,
+	record: SyncedServerRecord | undefined,
+): string {
+	const here = accountRecordName(server.recordName || server.label);
+	if (record === undefined) return here;
+	return renamedHere(server, entry) && record.displayName === entry?.name
+		? here
+		: record.displayName;
+}
+
+function renamedHere(
+	server: AccountServer,
+	entry: SyncedServerEntry | undefined,
+): boolean {
+	return (
+		!server.embedded &&
+		entry?.name !== undefined &&
+		accountRecordName(server.label) !== entry.name
+	);
+}
+
+function sameRecord(
+	left: SyncedServerRecord,
+	right: SyncedServerRecord,
+): boolean {
+	return (
+		left.sessionOrigin === right.sessionOrigin &&
+		left.hostPublicKey === right.hostPublicKey &&
+		left.displayName === right.displayName &&
+		left.invite?.inviteId === right.invite?.inviteId
+	);
 }
 
 function earlier(
@@ -1390,8 +1670,8 @@ function isIdentityMismatch(error: unknown): boolean {
 function needsLink(label: string, cause: unknown): Error {
 	return new Error(
 		isRefusal(cause)
-			? `${label} no longer accepts the synced invite. Add it with a pairing link from that server.`
-			: `${label} could not be opened. Check that it is running, or add it with a pairing link from that server.`,
+			? `${label} needs a pairing link to be added on this computer. Get one from that server.`
+			: `${label} is offline or could not be reached. Check that it is running and exposed, then try again.`,
 		{ cause },
 	);
 }

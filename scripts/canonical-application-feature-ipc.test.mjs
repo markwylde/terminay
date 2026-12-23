@@ -78,7 +78,7 @@ test('Desktop pairing runs through the tested attempt sequence with the durable 
 		main.indexOf('const launchCanonical = async (): Promise<void> =>', start),
 	);
 	assert.match(pairingFlow, /await runDesktopPairingAttempt\(\{/u);
-	assert.match(pairingFlow, /rememberProfile: rememberRemoteConnection,/u);
+	assert.match(pairingFlow, /rememberProfile: \(profile\) => \{\s*rememberRemoteConnection\(profile\);/u);
 	assert.doesNotMatch(pairingFlow, /rememberedRemoteConnections\.(?:set|delete)\(/u);
 	assert.match(main, /case 'connection\.pair-cancel':/u);
 });

@@ -4,10 +4,11 @@ import type { TerminayHostAction } from '@terminay/protocol';
  * What a window may do with the account (ADR-0230). Only the bundle Desktop
  * ships for its own Local server may use it. Any other window runs code that a
  * server supplied, and that server must not be able to name the user, change
- * what syncs, delete it, or pair this computer with another synced server.
+ * the account, or act on a server that is only in the account. It may ask for
+ * the account page, which opens in a window of its own.
  */
 
-const REFUSED = 'Account sync is only available from the Local server.';
+const REFUSED = 'Your account is only available from the Local server.';
 
 /** Throws for an action such a window may not ask for. */
 export function refuseAccountUse(
@@ -17,17 +18,10 @@ export function refuseAccountUse(
 	if (
 		action.type.startsWith('account.') ||
 		((action.type === 'connections.select' ||
-			action.type === 'connections.open-window') &&
+			action.type === 'connections.open-window' ||
+			action.type === 'connections.rename' ||
+			action.type === 'connections.forget') &&
 			isSyncedProfile(action.profileId))
 	)
 		throw new Error(REFUSED);
-}
-
-/** The device settings such a window asked for, with account sync as it is.
- * The rest still applies: a page saves every device setting at once. */
-export function keepAccountSetting(
-	requested: object,
-	current: Readonly<{ accountSync: boolean }>,
-): object {
-	return { ...requested, accountSync: current.accountSync };
 }

@@ -83,6 +83,7 @@ export function sectionsForPlace(
 export const NON_FIELD_CATEGORY_PLACES: Readonly<Record<string, SettingsPlaceKind | 'both'>> =
 	Object.freeze({
 		servers: 'device',
+		sync: 'device',
 		'import-export': 'device',
 		remote: 'server',
 		macros: 'server',

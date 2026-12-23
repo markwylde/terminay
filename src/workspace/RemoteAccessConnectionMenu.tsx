@@ -3,7 +3,7 @@ import {
 	groupLiveConnectionsByDevice,
 	liveWindowsLabel,
 } from '../shared/liveConnectionsByDevice';
-import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
 	JoinedDevicesMenuSection,
 	type JoinedDevicesProps,
@@ -74,7 +74,8 @@ export function RemoteAccessConnectionMenu(props: {
 	} = useConnections();
 	const windowUpgrade = useServerUpgradeProgress(connections[0]?.profileId);
 	const [switchingProfileId, setSwitchingProfileId] = useState<string>();
-	const [switchError, setSwitchError] = useState<string>();
+	const [switchError, setSwitchError] =
+		useState<Readonly<{ profileId: string; message: string }>>();
 	// A successful switch replaces this document, so only a failure, or opening
 	// another window, ever comes back here.
 	const act = (profileId: string, action: (id: string) => Promise<void>) => {
@@ -82,7 +83,10 @@ export function RemoteAccessConnectionMenu(props: {
 		setSwitchingProfileId(profileId);
 		void action(profileId)
 			.catch((cause: unknown) =>
-				setSwitchError(friendlyPairingActionError(cause)),
+				setSwitchError({
+					profileId,
+					message: friendlyPairingActionError(cause),
+				}),
 			)
 			.finally(() => setSwitchingProfileId(undefined));
 	};
@@ -93,9 +97,17 @@ export function RemoteAccessConnectionMenu(props: {
 	useEffect(() => {
 		if (isOpen) refreshProfiles();
 	}, [isOpen, refreshProfiles]);
+	// Connecting can outlast the menu. A failure nobody has seen yet stays, and
+	// marks the button, until the menu has shown it.
+	const errorSeen = useRef(false);
 	useEffect(() => {
-		if (!isOpen) setSwitchError(undefined);
-	}, [isOpen]);
+		if (isOpen) errorSeen.current = switchError !== undefined;
+		else if (errorSeen.current) {
+			errorSeen.current = false;
+			setSwitchError(undefined);
+		}
+	}, [isOpen, switchError]);
+	const unseenSwitchError = !isOpen && switchError !== undefined;
 	const switcherEntries = props.connectionSwitcherEntries ?? [];
 	const connectionCount = status?.connections.length ?? 0;
 	const webRtcUnavailable =
@@ -132,6 +144,7 @@ export function RemoteAccessConnectionMenu(props: {
 				]
 			: []),
 		...(warningReason === null ? [] : [REMOTE_ACCESS_WARNING_TITLE]),
+		...(unseenSwitchError ? ['Could not open a server'] : []),
 		...(joinedDevices.length === 0
 			? []
 			: [
@@ -181,7 +194,9 @@ export function RemoteAccessConnectionMenu(props: {
 						data-server-upgrade-indicator={props.serverUpgradeVersion}
 					/>
 				)}
-				{warningReason !== null || joinedDevices.length > 0 ? (
+				{warningReason !== null ||
+				unseenSwitchError ||
+				joinedDevices.length > 0 ? (
 					<span
 						className="remote-access-button__badge remote-access-button__badge--warning"
 						aria-hidden="true"

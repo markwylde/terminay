@@ -21,7 +21,7 @@ import {
 	visitReturnPage,
 } from './support/accountService.mjs';
 
-/** Desktop's optional account and sync, with every server faked (ADR-0230).
+/** Desktop's optional account and sync, with every server faked (ADR-0230, ADR-0231).
  * `desktop-account-sync-host.test.mjs` runs it against a real pairing host. */
 
 const bundled = await importDesktopModules([
@@ -36,7 +36,7 @@ const [
 	{ listenForAccountSignIn },
 	{ AccountStateStore, EMPTY_ACCOUNT_STATE },
 	{ AccountRecordsClient },
-	{ keepAccountSetting, refuseAccountUse },
+	{ refuseAccountUse },
 ] = bundled.modules;
 const root = await mkdtemp(join(tmpdir(), 'terminay-account-state-'));
 test.after(async () => {
@@ -72,7 +72,6 @@ function desktop(service, change = {}) {
 	const file = change.file ?? join(root, `account-${sequence}.json`);
 	const world = {
 		file,
-		enabled: true,
 		endpoints,
 		servers: change.servers ?? [laptop, studio],
 		hosts: change.hosts ?? hosts(),
@@ -89,7 +88,6 @@ function desktop(service, change = {}) {
 	};
 	const sync = new AccountSync({
 		store: new AccountStateStore({ file, codec: change.codec ?? codec() }),
-		enabled: () => world.enabled,
 		endpoints: () => world.endpoints,
 		servers: () => world.servers,
 		openBrowser: (url) => (world.browser ?? service.browser)(url),
@@ -110,7 +108,12 @@ function desktop(service, change = {}) {
 				sessionOrigin: server.origin ?? origin('laptop-0001'),
 				hostPublicKey,
 			};
-			if (request.action === 'start') return { ...identity, answer: { status: 'live', invite: authority.start() } };
+			if (request.action === 'start')
+				try {
+					return { ...identity, answer: { status: 'live', invite: authority.start({ again: request.again === true }) } };
+				} catch {
+					return { ...identity, answer: { status: 'ended', deviceRemoved: true } };
+				}
 			if (request.action === 'end') {
 				authority.end(request.chainId);
 				return { ...identity, answer: { status: 'ended', deviceRemoved: false } };
@@ -126,6 +129,17 @@ function desktop(service, change = {}) {
 			} catch {
 				return { ...identity, answer: { status: 'ended', deviceRemoved: authority.endedByRevocation } };
 			}
+		},
+		identity: async (server) =>
+			world.unpinned?.has(server.serverId)
+				? undefined
+				: { serverId: server.serverId, sessionOrigin: server.origin ?? origin('laptop-0001'), hostPublicKey },
+		rename: (profileId, label) => {
+			world.servers = world.servers.map((server) => (server.profileId === profileId ? { ...server, label } : server));
+		},
+		forget: async (profileId) => {
+			if (world.shown === profileId) throw new Error('A window is showing this server.');
+			world.servers = world.servers.filter((server) => server.profileId !== profileId);
 		},
 		hasCredential: async (value) => world.credentials.has(value),
 		enrol: async (record) => {
@@ -153,6 +167,8 @@ function desktop(service, change = {}) {
 		fetch: service.fetch,
 		now: () => Date.now() + world.clock,
 		delay: async (ms) => {
+			// How long forgetting waits for a server; the fakes answer at once.
+			if (ms === 5_000) return new Promise((resolve) => setTimeout(resolve, 200).unref());
 			world.waits.push(ms);
 			await world.whileWaiting?.();
 		},
@@ -174,6 +190,15 @@ const opened = async (account) => {
 	const keys = await deriveAccountKeys(account.accountKey, account.subject);
 	return Promise.all([...account.records.values()].map((record) => openAccountRecord(keys, record, endpoints)));
 };
+/** Sign in, and wait until every server was asked for its invite. */
+async function joined({ sync, world }) {
+	await sync.signIn();
+	await reached({ sync, world });
+}
+async function reached({ sync, world }) {
+	for (const { profileId } of world.servers) await sync.connected(profileId);
+}
+const labels = ({ sync, world }) => [...world.servers.map(({ label }) => label), ...sync.syncedProfiles().map(({ label }) => label)].sort();
 /** Work nobody waits for, such as keeping Desktop's own invite usable. */
 async function until(check, message) {
 	const deadline = Date.now() + 5_000;
@@ -270,52 +295,45 @@ test('the listener ends at its time limit and when it is cancelled', async () =>
 
 // Signing in and out ----------------------------------------------------------
 
-// @covers account-sync: Signing in is optional
-test('with the setting off nothing is shown and nothing is requested', async () => {
+// @covers account-sync: An account is optional
+test('signed out, nothing is requested and no server is asked anything', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	world.enabled = false;
-	await sync.signIn();
 	await sync.refreshList(true);
 	await sync.connected('remote:studio');
-	sync.settingChanged();
-	await assert.rejects(sync.setSync('remote:studio', true));
-	await assert.rejects(sync.deleteRecords());
-	assert.deepEqual(sync.snapshot(), { enabled: false, status: 'signed-out', unreadable: 0, servers: [] });
+	sync.changed('remote:studio');
+	sync.paired('remote:studio');
+	sync.endpointsChanged();
+	await sync.removeServer('remote:studio');
+	assert.equal(sync.inAccount('remote:studio'), false);
+	await assert.rejects(sync.addServer('remote:studio'), /Sign in first/u);
+	await assert.rejects(sync.deleteRecords(), /Sign in first/u);
+	assert.deepEqual(sync.snapshot(), { status: 'signed-out', unreadable: 0, servers: [] });
 	assert.deepEqual(sync.syncedProfiles(), []);
 	assert.deepEqual(account.requests, []);
 	assert.deepEqual(world.asked, []);
 	assert.equal(existsSync(world.file), false);
-
-	// Switched off while signed in, it is at rest again.
-	world.enabled = true;
-	await sync.signIn();
-	account.requests.length = 0;
-	world.enabled = false;
-	sync.settingChanged();
-	await sync.refreshList(true);
-	await sync.connected('remote:studio');
-	assert.deepEqual(account.requests, []);
 });
 
-// @covers account-sync: Syncing is chosen per server
+// @covers account-sync: Every connection is in the account while signed in
 // @covers account-sync: The account key stays where it is held
-test('signing in syncs nothing, and no secret is shown or stored in the clear', async () => {
+test('signing in adds the servers this computer has, and no secret is shown or stored in the clear', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
+	await joined({ sync, world });
 	assert.deepEqual(sync.snapshot(), {
-		enabled: true,
 		status: 'signed-in',
 		displayName: 'Alex',
 		unreadable: 0,
 		servers: [
-			{ profileId: 'local:own', sync: 'off' },
-			{ profileId: 'remote:studio', sync: 'off' },
+			{ profileId: 'local:own', sync: 'unavailable', detail: 'Expose this server to add it to your account.' },
+			{ profileId: 'remote:studio', sync: 'on' },
 		],
 	});
-	assert.equal(account.records.size, 0);
-	assert.deepEqual(world.asked, []);
+	const [record] = await opened(account);
+	assert.equal(account.records.size, 1);
+	assert.deepEqual({ ...record, invite: undefined }, { serverId: 'server-studio', sessionOrigin: studio.origin, hostPublicKey, displayName: 'Studio', invite: undefined });
+	assert.equal(world.hosts.get('server-studio').holds(record.invite.chainId, record.invite.inviteId), true);
 	const authorization = new URL(account.opened[0]);
 	assert.match(authorization.searchParams.get('redirect_uri'), /^http:\/\/127\.0\.0\.1:\d+\/account\/callback$/u);
 	assert.equal(authorization.searchParams.get('prompt'), null);
@@ -330,11 +348,249 @@ test('signing in syncs nothing, and no secret is shown or stored in the clear', 
 	}
 
 	// A restart needs no browser: the refresh token is enough.
-	const again = desktop(account, { file: world.file });
+	const again = desktop(account, { file: world.file, hosts: world.hosts });
 	assert.equal(again.sync.snapshot().status, 'signed-in');
 	await again.sync.refreshList();
 	assert.deepEqual(again.world.errors, []);
 	assert.equal(account.opened.length, 1);
+});
+
+// @covers account-sync: Every connection is in the account while signed in
+test('a server that is away, or too old for invites, is in the account all the same', async () => {
+	const account = service();
+	const one = desktop(account);
+	one.world.away.add('server-studio');
+	await joined(one);
+	const [record] = await opened(account);
+	assert.equal(record.displayName, 'Studio');
+	assert.equal('invite' in record, false);
+	const listed = one.sync.snapshot().servers[1];
+	assert.equal(listed.sync, 'on');
+	assert.match(listed.detail, /need a pairing link/u);
+
+	const two = desktop(account, { servers: [], hosts: one.world.hosts });
+	await joined(two);
+	const [entry] = two.sync.syncedProfiles();
+	assert.equal(entry.label, 'Studio');
+	await assert.rejects(two.sync.open(entry.id), /Studio needs a pairing link the first time/u);
+	// Once the first Desktop reaches it, the second needs no link and no new list.
+	one.world.away.clear();
+	await one.sync.connected('remote:studio');
+	assert.equal(await two.sync.open(entry.id), 'remote:server-studio');
+});
+
+// @covers account-sync: Every connection is in the account while signed in
+test('a server paired, or exposed, while signed in is added without being asked', async () => {
+	const account = service();
+	const { sync, world } = desktop(account, { servers: [laptop] });
+	await joined({ sync, world });
+	assert.equal(account.records.size, 0);
+	world.servers = [laptop, studio];
+	sync.paired('remote:studio');
+	await until(() => account.records.size === 1);
+	world.servers = [{ ...laptop, exposed: true, recordName: 'studio-laptop' }, studio];
+	sync.exposed('local:own');
+	await until(() => account.records.size === 2);
+	await reached({ sync, world });
+	const records = await opened(account);
+	assert.deepEqual(records.map(({ displayName }) => displayName).sort(), ['Studio', 'studio-laptop'], 'not as Local');
+	assert.ok(records.every(({ invite }) => invite !== undefined));
+	// Hiding it again does not take it out.
+	world.servers = [laptop, studio];
+	assert.equal(stateOf(sync, 'local:own'), 'on');
+});
+
+// @covers account-sync: A rename reaches every device
+test('a rename on one device reaches the other, and is kept while offline', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	const two = desktop(account, { hosts: one.world.hosts });
+	await joined(two);
+	const rename = (label) => {
+		one.world.servers = one.world.servers.map((server) => (server === one.world.servers[1] ? { ...server, label } : server));
+		one.sync.changed('remote:studio');
+	};
+	rename('Edit suite');
+	await until(() => stateOf(one.sync, 'remote:studio') === 'on' && !one.sync.snapshot().servers[1].detail);
+	await two.sync.refreshList(true);
+	assert.deepEqual(labels(two), ['Edit suite', 'Laptop']);
+	assert.deepEqual(labels(one), ['Edit suite', 'Laptop']);
+
+	account.offline = true;
+	rename('Studio B');
+	await until(() => one.world.errors.length > 0);
+	assert.match(one.sync.snapshot().servers[1].detail, /new name is on this computer.*saved to your account when/u);
+	assert.ok(one.sync.snapshot().problem);
+	account.offline = false;
+	await one.sync.refreshList(true);
+	assert.equal(one.sync.snapshot().problem, undefined);
+	await two.sync.refreshList(true);
+	assert.deepEqual(labels(two), ['Laptop', 'Studio B']);
+
+	// Renamed on both: what the account holds stands.
+	account.offline = true;
+	rename('One');
+	two.world.servers = two.world.servers.map((server) => (server.label === 'Studio B' ? { ...server, label: 'Two' } : server));
+	account.offline = false;
+	await two.sync.refreshList(true);
+	await one.sync.refreshList(true);
+	assert.deepEqual(labels(one), labels(two));
+});
+
+// @covers account-sync: A rename reaches every device
+test('a server this computer has not opened can be renamed and deleted', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	const two = desktop(account, { servers: [], hosts: one.world.hosts });
+	await joined(two);
+	const [{ id }] = two.sync.syncedProfiles();
+	await two.sync.renameServer(id, 'Edit suite');
+	assert.deepEqual(labels(two), ['Edit suite']);
+	await one.sync.refreshList(true);
+	assert.deepEqual(labels(one), ['Edit suite', 'Laptop']);
+	assert.equal(two.sync.inAccount(id), true);
+	await two.sync.removeServer(id);
+	assert.deepEqual(labels(two), []);
+	await one.sync.refreshList(true);
+	assert.deepEqual(labels(one), ['Laptop']);
+});
+
+/** Forget as Desktop does: the account first, then this computer. */
+async function forget({ sync, world }, profileId) {
+	await sync.removeServer(profileId);
+	world.servers = world.servers.filter((server) => server.profileId !== profileId);
+}
+
+// @covers account-sync: A deletion reaches every device
+test('forgetting a server forgets it everywhere, and its invites end', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	const two = desktop(account, { hosts: one.world.hosts });
+	await joined(two);
+	await forget(one, 'remote:studio');
+	assert.equal(one.world.hosts.get('server-studio').hasLiveChain, false);
+	const [record] = await opened(account);
+	assert.deepEqual(Object.keys(record).sort(), ['chainId', 'deletedAt', 'serverId']);
+	await one.sync.refreshList(true);
+	assert.deepEqual(labels(one), ['Laptop'], 'it is not listed again');
+
+	// The other is showing it, so it waits until no window does.
+	two.world.shown = 'remote:studio';
+	await two.sync.refreshList(true);
+	await two.sync.connected('remote:studio');
+	assert.deepEqual(labels(two), ['Laptop', 'Studio']);
+	assert.equal('deletedAt' in (await opened(account))[0], true, 'it is not written back');
+	two.world.shown = undefined;
+	await two.sync.refreshList(true);
+	assert.deepEqual(labels(two), ['Laptop']);
+});
+
+// @covers account-sync: A deletion reaches every device
+test('a server forgotten offline is deleted later, even after a restart', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	account.offline = true;
+	await forget(one, 'remote:studio');
+	assert.match(one.sync.snapshot().problem, /still on your other devices/u);
+	assert.equal('deletedAt' in (await opened(account))[0], false);
+	account.offline = false;
+	const again = desktop(account, { file: one.world.file, servers: [laptop], hosts: one.world.hosts });
+	await again.sync.refreshList(true);
+	assert.deepEqual(labels(again), ['Laptop']);
+	assert.equal('deletedAt' in (await opened(account))[0], true);
+	assert.equal(again.sync.snapshot().problem, undefined);
+});
+
+// @covers account-sync: A deletion reaches every device
+test('pairing again brings a deleted server back, and an old deletion put back does not remove it', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	await forget(one, 'remote:studio');
+	const [id] = account.records.keys();
+	const deletion = structuredClone(account.records.get(id));
+	one.world.clock += 1_000;
+	one.world.servers = [laptop, studio];
+	one.sync.paired('remote:studio');
+	await reached(one);
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'on');
+	assert.equal((await opened(account))[0].displayName, 'Studio');
+	account.records.set(id, { ...deletion, revision: 'replayed' });
+	await one.sync.refreshList(true);
+	assert.deepEqual(labels(one), ['Laptop', 'Studio']);
+	assert.equal((await opened(account))[0].displayName, 'Studio', 'it is written again');
+});
+
+// @covers account-sync: A deletion reaches every device
+test('a record that is merely gone deletes nothing, and is not made again by itself', async () => {
+	const account = service();
+	const { sync, world } = desktop(account);
+	await joined({ sync, world });
+	account.records.clear();
+	await sync.refreshList(true);
+	await sync.connected('remote:studio');
+	assert.equal(account.records.size, 0);
+	assert.deepEqual(labels({ sync, world }), ['Laptop', 'Studio']);
+	assert.equal(stateOf(sync, 'remote:studio'), 'off');
+	assert.match(sync.snapshot().servers[1].detail, /Not in your account/u);
+	await sync.addServer('remote:studio');
+	assert.equal(stateOf(sync, 'remote:studio'), 'on');
+	assert.equal(account.records.size, 1);
+	account.records.clear();
+	await sync.refreshList(true);
+	await sync.signIn();
+	assert.equal(stateOf(sync, 'remote:studio'), 'on', 'signing in adds it too');
+});
+
+// @covers account-sync: A deletion reaches every device
+test('this computer deleted elsewhere stays here, and is out until it is exposed again', async () => {
+	const account = service();
+	const own = { ...laptop, exposed: true };
+	const one = desktop(account, { servers: [own] });
+	await joined(one);
+	const two = desktop(account, { servers: [], hosts: one.world.hosts });
+	await joined(two);
+	await two.sync.removeServer(two.sync.syncedProfiles()[0].id);
+	await one.sync.refreshList(true);
+	await one.sync.connected('local:own');
+	assert.equal(stateOf(one.sync, 'local:own'), 'off');
+	assert.equal(one.world.hosts.get('server-laptop').hasLiveChain, false);
+	assert.equal(one.world.servers.length, 1);
+	one.world.clock += 1_000;
+	one.sync.exposed('local:own');
+	await until(() => stateOf(one.sync, 'local:own') === 'on');
+	assert.equal((await opened(account))[0].displayName, 'Laptop');
+});
+
+// @covers account-sync: A deletion reaches every device
+test('an old deletion is cleared away', async () => {
+	const account = service();
+	const one = desktop(account);
+	await joined(one);
+	await forget(one, 'remote:studio');
+	one.world.clock += 89 * 24 * 60 * 60_000;
+	await one.sync.refreshList(true);
+	assert.equal(account.records.size, 1);
+	one.world.clock += 2 * 24 * 60 * 60_000;
+	await one.sync.refreshList(true);
+	assert.equal(account.records.size, 0);
+});
+
+// @covers account-sync: Every connection is in the account while signed in
+test('state written before every connection was kept in the account still reads', async () => {
+	const file = join(root, 'earlier.json');
+	const save = (servers) =>
+		writeFileSync(file, JSON.stringify({ schema: 1, encrypted: Buffer.from(codec().encrypt(JSON.stringify({ version: 1, servers, pendingEnds: [] }))).toString('base64') }));
+	const chainId = new ServerInviteAuthority().start().chainId;
+	save([{ serverId: 'server-studio', chainId, recordId: randomBytes(32).toString('base64url') }, { serverId: 'server-b', chainId, ended: 'turned-off' }]);
+	const state = new AccountStateStore({ file, codec: codec() }).load();
+	assert.equal(state.servers.length, 2);
+	assert.equal('ended' in state.servers[1], false);
+	assert.deepEqual(state.removals, []);
 });
 
 // @covers account-sync: The account key stays where it is held
@@ -441,8 +697,7 @@ test('the App Server cannot make Desktop read an endless answer', async () => {
 test('signing out works offline, and leaves records, invites and saved servers alone', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
+	await joined({ sync, world });
 	const [{ invite }] = await opened(account);
 	const second = desktop(account, { servers: [laptop], hosts: world.hosts });
 	await second.sync.signIn();
@@ -471,8 +726,7 @@ test('signing out works offline, and leaves records, invites and saved servers a
 test('when the provider ends the sign-in, Desktop asks for it again and keeps its choices', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
+	await joined({ sync, world });
 	account.refreshTokens.clear();
 	account.accessTokens.clear();
 	await sync.refreshList(true);
@@ -484,13 +738,11 @@ test('when the provider ends the sign-in, Desktop asks for it again and keeps it
 	assert.deepEqual(world.dialogs, []);
 });
 
-// @covers account-sync: A changed account key needs confirmation
+// @covers account-sync: A changed account key is confirmed first
 test('a changed key is used only after the host asks, and then replaces what the old one wrote', async () => {
 	const account = service();
-	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	await sync.setSync('local:own', true);
+	const { sync, world } = desktop(account, { servers: [{ ...laptop, exposed: true }, studio] });
+	await joined({ sync, world });
 	const old = [...account.records.keys()];
 	sync.signOut();
 	account.accountKey = randomBytes(32);
@@ -500,7 +752,7 @@ test('a changed key is used only after the host asks, and then replaces what the
 	assert.equal(sync.snapshot().status, 'key-changed');
 	await sync.refreshList(true);
 	await sync.connected('remote:studio');
-	await assert.rejects(sync.setSync('remote:studio', true), /key changed/u);
+	await assert.rejects(sync.addServer('remote:studio'), /key changed/u);
 	assert.deepEqual([...account.records], before);
 	assert.equal(account.requests.some(({ url }) => url.includes('/api/account/records')), false);
 
@@ -513,17 +765,16 @@ test('a changed key is used only after the host asks, and then replaces what the
 	world.away.add('server-studio');
 	await sync.confirmKeyChange();
 	assert.equal(sync.snapshot().status, 'signed-in');
-	await until(() => world.errors.length > 0, 'the server that is away was tried');
-	await until(() => old.filter((id) => account.records.has(id)).length === 1, 'the server that was reached is written again');
-	assert.equal(sync.snapshot().unreadable, 0, 'a record this device will replace is not reported');
+	assert.equal(old.some((id) => account.records.has(id)), false, 'no record under the old key remains, even of a server that is away');
+	assert.equal(sync.snapshot().unreadable, 0);
 	world.away.clear();
-	await sync.connected('remote:studio');
-	assert.equal(old.some((id) => account.records.has(id)), false, 'no record under the old key remains');
+	await reached({ sync, world });
+	assert.ok((await opened(account)).every(({ invite }) => invite !== undefined));
 	assert.deepEqual((await opened(account)).map((record) => record.serverId).sort(), ['server-laptop', 'server-studio']);
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 });
 
-// @covers account-sync: A changed account key needs confirmation
+// @covers account-sync: A changed account key is confirmed first
 test('declining a changed key signs out, and the next sign-in asks again', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
@@ -545,8 +796,7 @@ test('declining a changed key signs out, and the next sign-in asks again', async
 async function changedKey() {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const two = desktop(account, { hosts: one.world.hosts });
 	await two.sync.signIn();
 	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
@@ -556,51 +806,23 @@ async function changedKey() {
 	return { account, one, two, authority: one.world.hosts.get('server-studio') };
 }
 
-// @covers account-sync: A changed account key needs confirmation
-test('accepting a changed key does not bring back a server whose sync was turned off meanwhile', async () => {
-	const { account, one, authority } = await changedKey();
-	account.records.clear();
-	assert.equal(authority.hasLiveChain, true, 'the device that turned it off could not reach the server');
-	await one.sync.confirmKeyChange();
-	await until(() => stateOf(one.sync, 'remote:studio') === 'off');
-	await until(() => !authority.hasLiveChain, 'the chain ends');
-	assert.equal(account.records.size, 0);
-	assert.equal(one.world.asked.some(({ action }) => action === 'refresh'), false);
-});
 
-// @covers account-sync: A changed account key needs confirmation
-test('two Desktops that accept a changed key keep one server synced between them', async () => {
+// @covers account-sync: A changed account key is confirmed first
+test('two Desktops that accept a changed key keep one record and one chain between them', async () => {
 	const { account, one, two, authority } = await changedKey();
 	const [old] = account.records.keys();
-	one.world.away.add('server-studio');
 	await one.sync.confirmKeyChange();
-	await until(() => one.world.errors.length > 0);
-	// The second finds the old record still there, and writes the new one.
 	await two.sync.confirmKeyChange();
-	await until(() => account.records.size === 1 && !account.records.has(old));
-	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
-	const [record] = await opened(account);
-	one.world.away.clear();
-	await one.sync.connected('remote:studio');
+	await reached(one);
+	await reached(two);
+	assert.equal(account.records.size, 1);
+	assert.equal(account.records.has(old), false);
+	const [{ invite }] = await opened(account);
+	assert.equal(authority.holds(invite.chainId, invite.inviteId), true);
 	assert.equal(stateOf(one.sync, 'remote:studio'), 'on');
-	assert.equal((await opened(account))[0].invite.chainId, record.invite.chainId);
-	assert.equal(authority.hasLiveChain, true);
+	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
 });
 
-// @covers account-sync: Syncing is chosen per server
-test('turning sync off before a changed key was written again deletes the earlier record', async () => {
-	const { account, one, authority } = await changedKey();
-	one.world.away.add('server-studio');
-	await one.sync.confirmKeyChange();
-	await until(() => one.world.errors.length > 0);
-	assert.equal(account.records.size, 1);
-	await one.sync.setSync('remote:studio', false);
-	assert.equal(account.records.size, 0);
-	one.world.away.clear();
-	await one.sync.connected('remote:studio');
-	assert.equal(authority.hasLiveChain, false);
-	assert.equal(account.records.size, 0);
-});
 
 // @covers account-sync: The account key stays where it is held
 test('a locked keyring is not an empty account, and nothing is lost when it is unlocked', async () => {
@@ -616,24 +838,23 @@ test('a locked keyring is not an empty account, and nothing is lost when it is u
 	for (const [name, change] of Object.entries(locks)) {
 		const account = service();
 		const first = desktop(account);
-		await first.sync.signIn();
-		await first.sync.setSync('remote:studio', true);
-		first.world.away.add('server-studio');
-		await first.sync.setSync('remote:studio', false);
+		await joined(first);
+		account.offline = true;
+		await forget(first, 'remote:studio');
+		account.offline = false;
 		const saved = readFileSync(first.world.file, 'utf8');
 		account.requests.length = 0;
 		account.opened.length = 0;
 
 		const lock = { on: true };
-		const { sync, world } = desktop(account, { file: first.world.file, hosts: first.world.hosts, codec: codec(change(lock)) });
+		const { sync, world } = desktop(account, { file: first.world.file, servers: [laptop], hosts: first.world.hosts, codec: codec(change(lock)) });
 		assert.equal(sync.snapshot().status, 'unavailable', name);
 		assert.match(sync.snapshot().problem, /password storage/u);
 		assert.deepEqual(sync.snapshot().servers, []);
 		assert.deepEqual(sync.syncedProfiles(), []);
 		await sync.signIn();
 		await sync.refreshList(true);
-		await sync.connected('remote:studio');
-		await assert.rejects(sync.setSync('remote:studio', true));
+		await assert.rejects(sync.addServer('local:own'));
 		assert.equal(sync.snapshot().status, 'unavailable', name);
 		assert.deepEqual(account.opened, [], 'no browser opens');
 		assert.deepEqual(account.requests, []);
@@ -643,8 +864,7 @@ test('a locked keyring is not an empty account, and nothing is lost when it is u
 		await sync.refreshList(true);
 		assert.equal(sync.snapshot().status, 'signed-in', name);
 		assert.equal('problem' in sync.snapshot(), false);
-		await sync.connected('remote:studio');
-		assert.equal(world.hosts.get('server-studio').hasLiveChain, false, 'the promised end was kept');
+		assert.equal('deletedAt' in (await opened(account))[0], true, 'the promised deletion was kept');
 		// It still knows the key it accepted.
 		account.accountKey = randomBytes(32);
 		await sync.signIn();
@@ -679,21 +899,15 @@ test('an unlocked keyring is noticed without a restart, and a locked one is not 
 	assert.equal(world.errors.length, 1);
 });
 
-test('signing out where the record cannot be written keeps what it promised to end', async () => {
+test('signing out where the record cannot be written leaves no key behind', async () => {
 	const account = service();
 	let locked = false;
 	const { sync, world } = desktop(account, { codec: codec({ isAvailable: () => !locked }) });
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	world.away.add('server-studio');
-	await sync.setSync('remote:studio', false);
+	await joined({ sync, world });
 	locked = true;
 	sync.signOut();
-	assert.equal(existsSync(world.file), false, 'no key stays behind');
-	locked = false;
-	world.away.clear();
-	await sync.connected('remote:studio');
-	assert.equal(world.hosts.get('server-studio').hasLiveChain, false);
+	assert.equal(existsSync(world.file), false);
+	assert.equal(sync.snapshot().status, 'signed-out');
 });
 
 test('a damaged account record reads as signed out', () => {
@@ -775,101 +989,59 @@ test('the records client states what it replaces and bounds what it reads', asyn
 
 test('two requests at once spend one refresh token', async () => {
 	const account = service();
-	const { sync, world } = desktop(account);
-	await sync.signIn();
+	const { sync, world } = desktop(account, { servers: [{ ...laptop, exposed: true }, studio] });
+	await joined({ sync, world });
+	account.records.clear();
+	await sync.refreshList(true);
 	world.clock = 10 * 60_000;
 	account.requests.length = 0;
-	await Promise.all([sync.setSync('remote:studio', true), sync.setSync('local:own', true)]);
+	await Promise.all([sync.addServer('remote:studio'), sync.addServer('local:own')]);
 	assert.equal(account.requests.filter(({ url }) => url.endsWith('/token')).length, 1);
 	assert.equal(account.records.size, 2);
 });
 
 // Per server -------------------------------------------------------------------
 
-// @covers account-sync: Syncing is chosen per server
-test('this computer is synced under its own name, not as Local', async () => {
-	const account = service();
-	const { sync, world } = desktop(account);
-	world.servers = [{ ...laptop, label: 'Local', recordName: 'studio-laptop' }];
-	await sync.signIn();
-	await sync.setSync('local:own', true);
-	const [record] = await opened(account);
-	assert.equal(record.displayName, 'studio-laptop');
-});
 
-// @covers account-sync: Syncing is chosen per server
-test('sync is turned on and off for one server, and the others stay off', async () => {
+// @covers account-sync: Every connection is in the account while signed in
+test('a server that cannot be in the account says why', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
 	world.servers = [
-		laptop,
 		studio,
 		{ ...studio, profileId: 'remote:direct', serverId: 'server-direct', origin: 'https://192-168-1-2.direct.example.net:8443' },
 		{ ...studio, profileId: 'remote:unopened', serverId: undefined, origin: origin('unopened-01') },
 	];
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	assert.equal(stateOf(sync, 'remote:studio'), 'on');
-	assert.equal(stateOf(sync, 'local:own'), 'off');
-	const [record] = await opened(account);
-	assert.deepEqual(
-		{ serverId: record.serverId, sessionOrigin: record.sessionOrigin, hostPublicKey: record.hostPublicKey, displayName: record.displayName },
-		{ serverId: 'server-studio', sessionOrigin: studio.origin, hostPublicKey, displayName: 'Studio' },
-	);
+	await joined({ sync, world });
+	assert.equal(account.records.size, 1);
 	for (const [profileId, reason] of [['remote:direct', /reached directly, not through app\.example\.com/u], ['remote:unopened', /Open this server once/u]]) {
 		const server = sync.snapshot().servers.find((entry) => entry.profileId === profileId);
 		assert.equal(server.sync, 'unavailable');
 		assert.match(server.detail, reason);
-		await assert.rejects(sync.setSync(profileId, true), reason);
+		await assert.rejects(sync.addServer(profileId), reason);
+		assert.equal(sync.inAccount(profileId), false);
 	}
-	await sync.setSync('remote:studio', false);
-	assert.equal(stateOf(sync, 'remote:studio'), 'off');
-	assert.equal(account.records.size, 0);
-	assert.equal(world.hosts.get('server-studio').hasLiveChain, false);
 });
 
-// @covers account-sync: Syncing is chosen per server
-test('turned off while the server is away, the chain ends when Desktop next connects', async () => {
-	const account = service();
-	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	world.away.add('server-studio');
-	await sync.setSync('remote:studio', false);
-	assert.equal(account.records.size, 0);
-	const { sync: state, detail } = sync.snapshot().servers.find((server) => server.profileId === 'remote:studio');
-	assert.equal(state, 'off');
-	assert.match(detail, /can still join until/u);
-	assert.equal(world.hosts.get('server-studio').hasLiveChain, true);
-
-	// It holds across a restart, and after signing out.
-	const restarted = desktop(account, { file: world.file, hosts: world.hosts });
-	restarted.sync.signOut();
-	await restarted.sync.connected('remote:studio');
-	assert.equal(world.hosts.get('server-studio').hasLiveChain, false);
-	await restarted.sync.signIn();
-	assert.equal('detail' in restarted.sync.snapshot().servers[1], false);
-});
 
 test('an invite that cannot be stored does not leave a chain behind', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
 	account.intercept = ({ method }) => (method === 'PUT' ? new Response('', { status: 503 }) : undefined);
-	await assert.rejects(sync.setSync('remote:studio', true), /could not be reached/u);
+	await joined({ sync, world });
 	assert.equal(stateOf(sync, 'remote:studio'), 'off');
+	assert.ok(sync.snapshot().problem, 'the page says the account cannot be reached');
 	assert.equal(world.hosts.get('server-studio').hasLiveChain, false);
 	account.intercept = () => undefined;
-	await sync.setSync('remote:studio', true);
+	await reached({ sync, world });
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 });
 
-// @covers account-sync: Desktop keeps a synced server's invite usable
+// @covers account-sync: An invite in the account is kept usable
 test('connecting replaces an invite that was used or is ageing, and no other', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
+	await joined({ sync, world });
 	const authority = world.hosts.get('server-studio');
 	const [{ invite: first }] = await opened(account);
 	await sync.connected('remote:studio');
@@ -884,11 +1056,10 @@ test('connecting replaces an invite that was used or is ageing, and no other', a
 });
 
 // @covers account-sync: Revoking a device ends sync for the server
-test('after a device was removed nothing is minted until the user turns sync on again', async () => {
+test('after a device was removed nothing is minted until the user allows new devices', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
+	await joined({ sync, world });
 	const authority = world.hosts.get('server-studio');
 	authority.endAll();
 	world.asked.length = 0;
@@ -900,69 +1071,67 @@ test('after a device was removed nothing is minted until the user turns sync on 
 	await sync.refreshList(true);
 	assert.equal(stateOf(sync, 'remote:studio'), 'ended');
 	assert.equal(authority.hasLiveChain, false);
-	assert.equal(world.asked.some(({ action }) => action === 'start'), false);
-	await sync.setSync('remote:studio', true);
+	assert.equal(world.asked.some(({ again }) => again), false);
+	// Another Desktop that finds no invite does not undo it either.
+	const two = desktop(account, { hosts: world.hosts });
+	await joined(two);
+	assert.equal(stateOf(two.sync, 'remote:studio'), 'ended');
+	assert.equal(authority.hasLiveChain, false);
+	await sync.addServer('remote:studio');
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 	assert.equal(account.records.size, 1);
 	assert.equal(authority.hasLiveChain, true);
 });
 
 // @covers account-sync: Clients use the account records store safely
-test('joining a synced server survives another device writing or deleting its record first', async () => {
-	for (const meanwhile of ['written', 'deleted']) {
-		const account = service();
-		const one = desktop(account);
-		await one.sync.signIn();
-		await one.sync.setSync('remote:studio', true);
-		const authority = one.world.hosts.get('server-studio');
-		const [{ invite }] = await opened(account);
-		authority.redeem(invite.inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
-		const two = desktop(account, { hosts: one.world.hosts });
-		await two.sync.signIn();
-		let raced = false;
-		account.intercept = async ({ method }) => {
-			if (method !== 'PUT' || raced) return undefined;
-			raced = true;
-			if (meanwhile === 'written') await one.sync.connected('remote:studio');
-			else account.records.clear();
-			return undefined;
-		};
-		await two.sync.setSync('remote:studio', true);
-		assert.equal(raced, true);
-		assert.equal(stateOf(two.sync, 'remote:studio'), 'on', meanwhile);
-		assert.equal(account.records.size, 1);
-		const [after] = await opened(account);
-		assert.equal(after.invite.chainId === invite.chainId, meanwhile === 'written');
-		assert.equal(authority.holds(after.invite.chainId, after.invite.inviteId), true);
-	}
-});
-
-test('two Desktops that turn sync on together end up on one chain', async () => {
+test('a write another device was quicker with is made again from what that device wrote', async () => {
 	const account = service();
 	const one = desktop(account);
+	await joined(one);
+	const authority = one.world.hosts.get('server-studio');
+	const [{ invite }] = await opened(account);
+	authority.redeem(invite.inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
 	const two = desktop(account, { hosts: one.world.hosts });
-	await one.sync.signIn();
-	await two.sync.signIn();
 	let raced = false;
 	account.intercept = async ({ method }) => {
 		if (method !== 'PUT' || raced) return undefined;
 		raced = true;
-		await two.sync.setSync('remote:studio', true);
+		one.world.servers = [laptop, { ...studio, label: 'Edit suite' }];
+		await one.sync.connected('remote:studio');
 		return undefined;
 	};
-	await one.sync.setSync('remote:studio', true);
+	await joined(two);
+	assert.equal(raced, true);
+	assert.equal(account.records.size, 1);
+	const [after] = await opened(account);
+	assert.equal(after.displayName, 'Edit suite');
+	assert.equal(after.invite.chainId, invite.chainId);
+	assert.equal(authority.holds(after.invite.chainId, after.invite.inviteId), true);
+	assert.deepEqual(labels(two), ['Edit suite', 'Laptop']);
+});
+
+test('two Desktops that sign in together end up on one chain', async () => {
+	const account = service();
+	const one = desktop(account);
+	const two = desktop(account, { hosts: one.world.hosts });
+	await Promise.all([joined(one), joined(two)]);
 	const [record] = await opened(account);
-	const chains = new Set(two.world.asked.concat(one.world.asked).filter(({ action }) => action === 'end').map(({ chainId }) => chainId));
-	assert.equal(chains.size, 1, 'the chain nobody stored is ended');
-	assert.equal(chains.has(record.invite.chainId), false);
-	assert.equal(one.world.hosts.get('server-studio').holds(record.invite.chainId, record.invite.inviteId), true);
+	const authority = one.world.hosts.get('server-studio');
+	assert.equal(account.records.size, 1);
+	assert.equal(authority.holds(record.invite.chainId, record.invite.inviteId), true);
+	const asked = two.world.asked.concat(one.world.asked);
+	const ended = new Set(asked.filter(({ action }) => action === 'end').map(({ chainId }) => chainId));
+	assert.equal(asked.filter(({ action }) => action === 'start').length, ended.size + 1, 'a chain nobody stored is ended');
+	assert.equal(ended.has(record.invite.chainId), false);
 });
 
 // @covers account-sync: Clients use the account records store safely
-test('a server being turned on while everything is deleted does not come back', async () => {
+test('a server being added while everything is deleted does not come back', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
-	await sync.signIn();
+	await joined({ sync, world });
+	account.records.clear();
+	await sync.refreshList(true);
 	let release;
 	const held = new Promise((resolve) => {
 		release = resolve;
@@ -974,44 +1143,26 @@ test('a server being turned on while everything is deleted does not come back', 
 		await held;
 		return undefined;
 	};
-	const turningOn = sync.setSync('remote:studio', true).then(() => 'on', (error) => error.message);
+	const adding = sync.addServer('remote:studio').then(() => 'on', (error) => error.message);
 	await until(() => writing);
 	const deleting = sync.deleteRecords();
 	await new Promise((resolve) => setTimeout(resolve, 20));
 	release();
 	await deleting;
-	assert.match(await turningOn, /deleted/u);
+	assert.match(await adding, /deleted/u);
 	assert.equal(account.records.size, 0);
 	assert.equal(stateOf(sync, 'remote:studio'), 'off');
-	await until(() => !world.hosts.get('server-studio').hasLiveChain, 'its chain is ended');
 	account.intercept = () => undefined;
-	await sync.setSync('remote:studio', true);
+	await sync.addServer('remote:studio');
 	assert.equal(stateOf(sync, 'remote:studio'), 'on');
 });
 
-test('two Desktops share one chain, and turning sync off on one turns it off on the other', async () => {
-	const account = service();
-	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
-	const two = desktop(account, { hosts: one.world.hosts });
-	await two.sync.signIn();
-	assert.equal(stateOf(two.sync, 'remote:studio'), 'on');
-	await two.sync.setSync('remote:studio', true);
-	assert.equal(two.world.asked.some(({ action }) => action === 'start'), false);
-	await two.sync.setSync('remote:studio', false);
-	await one.sync.connected('remote:studio');
-	assert.equal(stateOf(one.sync, 'remote:studio'), 'off');
-	assert.equal(account.records.size, 0, 'the record is not created again');
-});
 
 // @covers account-sync: Clients use the account records store safely
-test('deleting synced data asks first, deletes every record and unpairs nothing', async () => {
+test('deleting account data asks first, deletes every record and forgets nothing', async () => {
 	const account = service();
-	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	await sync.setSync('local:own', true);
+	const { sync, world } = desktop(account, { servers: [{ ...laptop, exposed: true }, studio] });
+	await joined({ sync, world });
 	world.answers.delete = false;
 	await sync.deleteRecords();
 	assert.equal(account.records.size, 2);
@@ -1021,6 +1172,9 @@ test('deleting synced data asks first, deletes every record and unpairs nothing'
 	assert.equal(stateOf(sync, 'remote:studio'), 'off');
 	assert.equal(world.servers.length, 2);
 	await until(() => ![...world.hosts.values()].some((authority) => authority.hasLiveChain));
+	await reached({ sync, world });
+	await sync.refreshList(true);
+	assert.equal(account.records.size, 0, 'nothing is added again by itself');
 });
 
 // Listing and opening ----------------------------------------------------------
@@ -1030,8 +1184,7 @@ test('deleting synced data asks first, deletes every record and unpairs nothing'
 test('another device lists a synced server without reaching it, then opens it with its invite', async () => {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const [{ invite: first }] = await opened(account);
 	const two = desktop(account, { servers: [{ ...laptop, serverId: 'server-other' }], hosts: one.world.hosts });
 	await two.sync.signIn();
@@ -1055,8 +1208,7 @@ test('another device lists a synced server without reaching it, then opens it wi
 test('a device that loses the race waits for the successor and tries once more', async () => {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const authority = one.world.hosts.get('server-studio');
 	const two = desktop(account, { servers: [], hosts: one.world.hosts });
 	await two.sync.signIn();
@@ -1073,17 +1225,16 @@ test('a device that loses the race waits for the successor and tries once more',
 test('with no live invite the server needs a link, and stays listed', async () => {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const two = desktop(account, { servers: [], hosts: one.world.hosts });
 	await two.sync.signIn();
 	const [entry] = two.sync.syncedProfiles();
 	two.world.away.add('server-studio');
-	await assert.rejects(two.sync.open(entry.id), /Studio could not be opened.*pairing link/u);
+	await assert.rejects(two.sync.open(entry.id), /Studio is offline or could not be reached.*try again/u);
 	assert.deepEqual(two.world.waits, []);
 	two.world.away.clear();
 	one.world.hosts.get('server-studio').endAll();
-	await assert.rejects(two.sync.open(entry.id), /no longer accepts the synced invite.*pairing link/u);
+	await assert.rejects(two.sync.open(entry.id), /Studio needs a pairing link/u);
 	assert.equal(two.world.waits.length, 3, 'the wait is bounded');
 	assert.equal(two.sync.syncedProfiles().length, 1);
 
@@ -1094,13 +1245,12 @@ test('with no live invite the server needs a link, and stays listed', async () =
 	assert.deepEqual(two.world.enrolled, []);
 });
 
-// @covers account-sync: Storing a successor never revives sync
-test('a successor is dropped when sync was turned off or another is already stored', async () => {
+// @covers account-sync: Storing a successor never undoes a deletion
+test('a successor is dropped when the server was deleted or another is already stored', async () => {
 	for (const meanwhile of ['deleted', 'replaced']) {
 		const account = service();
 		const one = desktop(account);
-		await one.sync.signIn();
-		await one.sync.setSync('remote:studio', true);
+		await joined(one);
 		const two = desktop(account, { servers: [], hosts: one.world.hosts });
 		await two.sync.signIn();
 		const keys = await deriveAccountKeys(account.accountKey, account.subject);
@@ -1116,15 +1266,16 @@ test('a successor is dropped when sync was turned off or another is already stor
 		};
 		await two.sync.open(two.sync.syncedProfiles()[0].id);
 		assert.deepEqual([...account.records], left, meanwhile);
+		await reached(two);
+		assert.equal(account.records.size, left.length, 'connecting does not bring it back');
 	}
 });
 
-// @covers account-sync: Storing a successor never revives sync
+// @covers account-sync: Storing a successor never undoes a deletion
 test('storing a successor changes the invite and nothing else in the record', async () => {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const two = desktop(account, { servers: [], hosts: one.world.hosts });
 	await two.sync.signIn();
 	const keys = await deriveAccountKeys(account.accountKey, account.subject);
@@ -1141,27 +1292,12 @@ test('storing a successor changes the invite and nothing else in the record', as
 	assert.deepEqual({ ...after, invite: undefined }, { ...before, invite: undefined });
 });
 
-// @covers account-sync: Desktop keeps a synced server's invite usable
-test('a record deleted elsewhere is never made again by connecting', async () => {
-	const account = service();
-	const { sync, world } = desktop(account);
-	await sync.signIn();
-	await sync.setSync('remote:studio', true);
-	account.records.clear();
-	const asked = world.asked.length;
-	await sync.connected('remote:studio');
-	await sync.connected('remote:studio');
-	assert.equal(account.records.size, 0);
-	assert.equal(world.asked.length, asked, 'the server is not asked for an invite');
-	assert.equal(stateOf(sync, 'remote:studio'), 'off');
-});
 
 // @covers account-sync: Records are checked before use
 test('records that cannot be read are counted and hide nothing else', async () => {
 	const account = service();
 	const one = desktop(account);
-	await one.sync.signIn();
-	await one.sync.setSync('remote:studio', true);
+	await joined(one);
 	const id = randomBytes(32).toString('base64url');
 	account.records.set(id, { ...[...account.records.values()][0], id });
 	const two = desktop(account, { servers: [] });
@@ -1178,26 +1314,22 @@ test('a session is never used with an App Server other than its own', async () =
 	world.endpoints = parseHostedEndpoints({ appServer: 'https://app.other.example', sessionServer: 'https://<session>.other.example' });
 	assert.equal(sync.snapshot().status, 'signed-out');
 	await sync.refreshList(true);
-	await assert.rejects(sync.setSync('remote:studio', true));
+	await assert.rejects(sync.addServer('remote:studio'));
 	assert.deepEqual(account.requests, []);
 });
 
 // @covers account-sync: Only the Local bundle may use the account
-test('a window on a server bundle may not use the account, a synced server or its setting', () => {
+test('a window on a server bundle may not use the account, or a server that is only in it', () => {
 	const source = readFileSync(new URL('../packages/protocol/src/host.ts', import.meta.url), 'utf8');
 	const accountActions = [...new Set(source.match(/'account\.[a-z-]+'/gu))].map((name) => name.slice(1, -1));
 	assert.ok(accountActions.length >= 7, 'every action the contract names is tried');
 	const synced = (profileId) => profileId.startsWith('synced:');
 	for (const type of accountActions)
 		assert.throws(() => refuseAccountUse({ type }, synced), /only available from the Local server/u, type);
-	for (const type of ['connections.select', 'connections.open-window']) {
+	for (const type of ['connections.select', 'connections.open-window', 'connections.rename', 'connections.forget']) {
 		assert.throws(() => refuseAccountUse({ type, profileId: 'synced:one' }, synced), /only available/u);
 		refuseAccountUse({ type, profileId: 'remote:studio' }, synced);
 	}
 	refuseAccountUse({ type: 'connections.list' }, synced);
-	for (const accountSync of [true, false])
-		assert.deepEqual(
-			keepAccountSetting({ fontSize: 17, accountSync: !accountSync }, { accountSync }),
-			{ fontSize: 17, accountSync },
-		);
+	refuseAccountUse({ type: 'account-page.open' }, synced);
 });

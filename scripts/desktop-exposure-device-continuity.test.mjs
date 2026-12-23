@@ -248,7 +248,9 @@ test('resetting identity before the first exposure ends every invite', async () 
 	const { invite } = desktop.createSyncInvite();
 	await desktop.resetIdentity();
 	assert.throws(() => desktop.createSyncInvite(invite.chainId), { code: 'chain-ended' });
-	assert.equal(desktop.createSyncInvite().hostPublicKey, 'key-1');
+	// Only a person lets new devices in again.
+	assert.throws(() => desktop.createSyncInvite(), { code: 'chain-ended' });
+	assert.equal(desktop.createSyncInvite(undefined, undefined, true).hostPublicKey, 'key-1');
 	await desktop.shutdown();
 });
 

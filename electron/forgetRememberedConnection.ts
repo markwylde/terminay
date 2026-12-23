@@ -1,3 +1,14 @@
+/** A server some window is showing stays until that window shows another. */
+export function assertNoWindowShows(
+	profileId: string,
+	windows: readonly Readonly<{ primaryProfileId: string }>[],
+): void {
+	if (windows.some((window) => window.primaryProfileId === profileId))
+		throw new Error(
+			'A window is showing this server. Switch that window to another server, then forget it.',
+		);
+}
+
 /**
  * Forget one remembered server on this device.
  *
@@ -27,10 +38,7 @@ export async function forgetRememberedConnection<
 		throw new Error('Local cannot be forgotten.');
 	const profile = profiles.get(profileId);
 	if (profile === undefined) return false;
-	if (windows.some((window) => window.primaryProfileId === profileId))
-		throw new Error(
-			'A window is showing this server. Switch that window to another server, then forget it.',
-		);
+	assertNoWindowShows(profileId, windows);
 	for (const window of windows) await window.detach(profileId);
 	// The credential goes first: a profile that is still listed can be
 	// forgotten again, a credential with no profile could never be found.

@@ -381,7 +381,7 @@ test('removing a device saves the ended invites before the device', async () => 
 	// and the removal is not reported as done.
 	remote.rotate();
 	const tablet = enrollDevice(remote, 'Tablet');
-	const invite = remote.startInviteChain();
+	const invite = remote.startInviteChain({ again: true });
 	writes.length = 0;
 	state.fail = true;
 	await assert.rejects(
@@ -407,7 +407,7 @@ test('a reset has ended invites and saved trust before it answers', async () => 
 
 	remote.rotate();
 	enrollDevice(remote);
-	remote.startInviteChain();
+	remote.startInviteChain({ again: true });
 	state.fail = true;
 	assert.match(
 		(await controller.resetIdentity()).errorMessage,

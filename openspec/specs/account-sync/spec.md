@@ -6,25 +6,6 @@ A user who chooses to sign in can open their servers on their other devices with
 
 ## Requirements
 
-### Requirement: Signing in is optional
-
-Terminay SHALL be fully usable without an account. No surface SHALL open a sign-in prompt by itself, block or delay a feature on signing in, or repeat an invitation the user passed over. On Desktop the account controls SHALL appear only after the user turns on the device setting **Sync servers between devices**, which is off by default. At the manager, sign-in SHALL be one quiet entry, shown only where the deployment configures and announces it. A device that is not signed in SHALL send no request to the identity provider or to the account records API.
-
-#### Scenario: Guest pairs as usual
-
-- **WHEN** a user who is not signed in opens a pairing link
-- **THEN** pairing, approval, and connection run without any mention of an account and without a request to the identity provider
-
-#### Scenario: Desktop setting is off
-
-- **WHEN** Desktop starts with **Sync servers between devices** off
-- **THEN** no account control is shown and no account request is made
-
-#### Scenario: Deployment does not configure an account provider
-
-- **WHEN** the hosted deployment has no account provider configured
-- **THEN** the manager shows no sign-in entry and the account API answers as not found
-
 ### Requirement: A delivered account key is verified
 
 The client app key delivered at sign-in SHALL be used only after its delivery matches the hash from the token response and names the expected client, subject, state, and return address, has a 12-byte initialization vector, and has not expired. The id token SHALL name the provider the sign-in was started with as its issuer and SHALL not have expired. Answers from the provider SHALL be read only up to a fixed size. The ephemeral private key and the code verifier SHALL be discarded once used.
@@ -41,7 +22,7 @@ The client app key delivered at sign-in SHALL be used only after its delivery ma
 
 ### Requirement: The account key stays where it is held
 
-Desktop SHALL store the account key, refresh token, and per-server sync state only in one record encrypted by the operating system, and SHALL refuse to sign in where that encryption is unavailable or only a plain-text fallback exists. The manager SHALL hold the account key in memory only. The key SHALL never reach a renderer, a session iframe, a server, a log, or a hosted service. Logs, diagnostics and audit events SHALL NOT carry an invite id, chain id, invite key, token or account subject.
+Desktop SHALL store the account key, refresh token, and per-server sync state only in one record encrypted by the operating system, and SHALL refuse to sign in where that encryption is unavailable or only a plain-text fallback exists. The manager SHALL discard the account key once it has derived its keys, and SHALL keep those only as non-extractable browser keys in storage of its own origin, erased at sign-out. Neither SHALL ever reach a renderer, a session iframe, a server, a log, or a hosted service. Logs, diagnostics and audit events SHALL NOT carry an invite id, chain id, invite key, token or account subject.
 
 #### Scenario: No protected storage on Desktop
 
@@ -58,13 +39,18 @@ Desktop SHALL store the account key, refresh token, and per-server sync state on
 - **WHEN** a Desktop renderer reads or changes account state
 - **THEN** it receives a display name, status, and server list, and no key, token, or invite
 
+#### Scenario: Browser keys cannot be read out
+
+- **WHEN** the manager stores the account of a signed-in user
+- **THEN** its derived keys are stored as non-extractable keys and the account key is not stored
+
 ### Requirement: Only the Local bundle may use the account
 
-Desktop SHALL offer the account, its changes, synced servers and the account sync setting only to a window showing the verified interface Desktop ships for its own Local server. It SHALL enforce this in its main process, whatever the window asks. In any other window the Sync page SHALL NOT be shown.
+Desktop SHALL offer the account, its changes and synced servers only to a window showing the verified interface Desktop ships for its own Local server. It SHALL enforce this in its main process, whatever the window asks. In any other window the Sync page SHALL hold only a control that opens it in a Local window. When such a window asks to rename or forget a saved server that is in the account, Desktop SHALL ask the user in its own dialog before anything changes.
 
 #### Scenario: Compromised server interface
 
-- **WHEN** a window running a remote server's bundle asks for account state, an account action, a synced server or a change to the account sync setting
+- **WHEN** a window running a remote server's bundle asks for account state, an account action or a synced server
 - **THEN** Desktop refuses it, tells it nothing of the account, and changes nothing
 
 #### Scenario: Window switches server
@@ -72,19 +58,15 @@ Desktop SHALL offer the account, its changes, synced servers and the account syn
 - **WHEN** a window changes between Local and another server
 - **THEN** no account change reaches the document of the other server
 
-### Requirement: The manager recovers the key only on request
+#### Scenario: Opening Sync from another server's window
 
-After a reload the manager SHALL list synced servers from the labels and origins it already saved, and SHALL NOT navigate to the identity provider by itself. When the user opens a synced server or asks to show new ones, it SHALL request the key with a sign-in that shows no prompt while the provider session is live, and then continue what the user asked for. When the provider needs the user, the manager SHALL return to its list and offer sign-in.
+- **WHEN** the user presses the control on the Sync page of a window showing a remote server
+- **THEN** the Sync page opens in a window on the Local bundle, and the first window learns nothing of the account
 
-#### Scenario: Reload, then open
+#### Scenario: Another server's window forgets a connection
 
-- **WHEN** a signed-in user reloads the manager and opens a synced server
-- **THEN** the key is recovered without a prompt and that server opens
-
-#### Scenario: Provider session ended
-
-- **WHEN** the provider answers that sign-in is required
-- **THEN** the list is shown with a sign-in control and no prompt opens by itself
+- **WHEN** a window running a remote server's bundle asks to forget a server that is in the account
+- **THEN** Desktop asks in its own dialog, and changes nothing unless the user agrees
 
 ### Requirement: Signing out
 
@@ -149,7 +131,7 @@ A server SHALL mint an invite only when the request spends a connection ticket i
 
 ### Requirement: Invites belong to a chain
 
-Every invite SHALL belong to a chain. Starting a chain SHALL require an explicit request; minting into one SHALL require it to be live. A server SHALL bound its live chains, and SHALL keep at most two live invites in a chain, retiring the oldest. Chains and unanswered join notices SHALL carry across a replaced exposure and a restart.
+Every invite SHALL belong to a chain. Minting into a chain SHALL require it to be live. After every chain was ended because a device was removed, the server SHALL refuse to start another unless the request states that a person asked for it. A server SHALL bound its live chains, and SHALL keep at most two live invites in a chain, retiring the oldest. Chains and unanswered join notices SHALL carry across a replaced exposure and a restart.
 
 #### Scenario: Refresh after the chain ended
 
@@ -160,6 +142,11 @@ Every invite SHALL belong to a chain. Starting a chain SHALL require an explicit
 
 - **WHEN** the host rotates its exposure or exposes again after a restart
 - **THEN** live chains stay live and ended chains stay ended
+
+#### Scenario: Automatic start after a removal
+
+- **WHEN** a paired client asks to start a chain after a device was removed, without saying a person asked
+- **THEN** the server mints nothing and answers that a device was removed
 
 ### Requirement: Joining with an invite
 
@@ -243,7 +230,7 @@ Each record SHALL be encrypted with AES-256-GCM under a key derived from the acc
 
 ### Requirement: Records are checked before use
 
-A client SHALL accept a record only when it decrypts, matches its closed and bounded shape, its id matches its server id, and its session origin is exactly one the configured Session Server template produces. A record that fails SHALL be ignored without affecting others, and the client SHALL say how many it could not read.
+A client SHALL accept a record only when it decrypts, matches its closed and bounded shape, its id matches its server id, and its session origin is exactly one the configured Session Server template produces. A record whose invite has expired SHALL still name its server. A record that fails SHALL be ignored without affecting others, and the client SHALL say how many it could not read.
 
 #### Scenario: Altered record
 
@@ -260,71 +247,14 @@ A client SHALL accept a record only when it decrypts, matches its closed and bou
 - **WHEN** the store returns an earlier version of a record whose invite was used
 - **THEN** the server refuses that invite and nothing is enrolled
 
-### Requirement: A changed account key needs confirmation
+#### Scenario: Server away for a month
 
-A device SHALL keep a check value derived from the account key. When a sign-in for the same account delivers a key that does not match, the device SHALL say the account's key changed, explain that a password reset does this, and neither read nor write a record until the user confirms with a deliberate action. Declining SHALL sign the device out. After confirmation on Desktop, a server synced from that device SHALL be written again under the new key only if its earlier record still exists or a record under the new key already does. Its earlier record SHALL be deleted once the new one is stored, which for a server that is away is when Desktop next reaches it. If neither record exists, sync was turned off elsewhere: Desktop SHALL show it off and end the chain.
-
-#### Scenario: Password was reset by someone else
-
-- **WHEN** a sign-in delivers a different key from the one this device knows
-- **THEN** no invite is encrypted under the new key unless the user confirms
-
-#### Scenario: User confirms the change
-
-- **WHEN** the user confirms on Desktop
-- **THEN** each synced server it can reach is written under the new key and its earlier record is deleted
-
-#### Scenario: Sync was turned off elsewhere before the change
-
-- **WHEN** the user confirms and neither the earlier nor a new record exists for a server
-- **THEN** no record is written for it, sync shows as off, and its chain is ended
-
-### Requirement: Syncing is chosen per server
-
-Desktop SHALL let a signed-in user turn sync on or off for each server reachable through the configured hosted endpoints, and SHALL sync none until asked. Desktop's own server SHALL be recorded under the computer's name, so other devices can tell it from their own. A server that cannot be synced SHALL say why. Turning sync off SHALL delete the record and end the chain. When the server cannot be reached, Desktop SHALL say that earlier invites stay valid until it is reached or they expire, and SHALL end the chain at its next connection.
-
-#### Scenario: Nothing syncs at sign-in
-
-- **WHEN** a user signs in on Desktop with three saved servers
-- **THEN** all three show sync off and no record is written
-
-#### Scenario: Turning sync off
-
-- **WHEN** the user turns sync off for a reachable server
-- **THEN** its record is deleted and its outstanding invites no longer enrol a device
-
-#### Scenario: Turning sync off while the server is away
-
-- **WHEN** the user turns sync off and the server cannot be reached
-- **THEN** the record is deleted, the user is told, and the chain ends when Desktop next connects
-
-#### Scenario: Two computers sync their own servers
-
-- **WHEN** two Desktops each sync the server they run
-- **THEN** every device lists each under its computer's name, not both as Local
-
-### Requirement: Desktop keeps a synced server's invite usable
-
-When it connects to a synced server whose record still exists, Desktop SHALL store a fresh invite in the same chain if the record's invite is missing, used, expired, or has fewer than 20 days left. A deleted record means sync was turned off: Desktop SHALL show sync as off and SHALL NOT write the record again. Desktop SHALL also show sync as off if the server reports the chain ended.
-
-#### Scenario: Ageing invite
-
-- **WHEN** Desktop connects to a synced server whose invite has fewer than 20 days left
-- **THEN** it stores a fresh invite in the same chain
-
-#### Scenario: A device failed before storing the successor
-
-- **WHEN** the stored invite was used and no successor was stored
-- **THEN** the next Desktop connection stores a fresh one
-
-#### Scenario: Another device turned sync off
-
-- **WHEN** Desktop connects to a server whose record was deleted from another device
-- **THEN** it shows sync off and writes no record
+- **WHEN** a record's invite has expired
+- **THEN** the server is still listed, and opening it on a new device says it needs a pairing link
 
 ### Requirement: Synced servers appear on a signed-in device
 
-A signed-in device SHALL list synced servers it has not paired with beside its saved servers, marked as synced. Listing SHALL open no connection to a server. Records SHALL be fetched at sign-in, at start, when the server list opens, and after a refused invite, and SHALL NOT be polled.
+A signed-in device SHALL list synced servers it has not paired with beside its saved servers, marked as synced. Listing SHALL open no connection to a server the device has not paired with. Records SHALL be fetched at sign-in, at start, when the server list opens, and after a refused invite, and SHALL NOT be polled.
 
 #### Scenario: Server appears
 
@@ -333,7 +263,7 @@ A signed-in device SHALL list synced servers it has not paired with beside its s
 
 ### Requirement: Opening a synced server enrols the device
 
-Opening a synced server SHALL enrol this device with its invite, save an ordinary connection, store the successor record, and connect. When the invite is refused or the handshake is dropped, the client SHALL fetch the record again, allowing a short bounded wait for a successor, and retry once if it changed; otherwise it SHALL say the server needs a pairing link and keep the entry. An invite whose refusal never arrives, as through an older relay, SHALL end within a bounded time with a message that names the pairing link. A device that already holds a credential for the server, including one that was revoked, SHALL NOT use an invite until the user forgets that server.
+Opening a synced server SHALL enrol this device with its invite, save an ordinary connection, store the successor record, and connect. A record with no invite SHALL be answered at once: the server needs a pairing link. When the invite is refused or the handshake is dropped, the client SHALL fetch the record again, allowing a short bounded wait for a successor, and retry once if it changed; otherwise it SHALL say the server needs a pairing link and keep the entry. An invite whose refusal never arrives, as through an older relay, SHALL end within a bounded time with a message that names the pairing link. A device that already holds a credential for the server, including one that was revoked, SHALL NOT use an invite until the user forgets that server.
 
 #### Scenario: Second device opens a synced server
 
@@ -349,15 +279,6 @@ Opening a synced server SHALL enrol this device with its invite, save an ordinar
 
 - **WHEN** the invite is refused and no newer record appears
 - **THEN** the client says the server needs a pairing link and keeps the entry
-
-### Requirement: Storing a successor never revives sync
-
-When storing a successor conflicts, the client SHALL fetch the record. If it was deleted, or already holds a different invite, the client SHALL discard its successor. Otherwise it SHALL replace only the invite's id, private key and expiry, and keep the rest of the record as it stands.
-
-#### Scenario: Sync was turned off meanwhile
-
-- **WHEN** a device enrols and the record was deleted before it stores the successor
-- **THEN** no record is created
 
 ### Requirement: Joining through sync is announced
 
@@ -380,7 +301,7 @@ When a device is enrolled by invite, the server SHALL record it in the audit log
 
 ### Requirement: Revoking a device ends sync for the server
 
-Revoking any device or resetting server identity SHALL first end every invite chain on that server durably, then revoke, and SHALL report success only after both. If ending the chains cannot be saved, the revocation SHALL still take effect in memory, the server's connections under the old trust SHALL still close, and it SHALL be reported as failed to save. A device's unanswered join notice SHALL go with it. Desktop SHALL show and revoke its saved devices before it has exposed its server. Clients SHALL show that sync is off for that server because a device was removed, and SHALL advise signing a lost device out of the account. Only a user turning sync on again SHALL start another chain.
+Revoking any device or resetting server identity SHALL first end every invite chain on that server durably, then revoke, and SHALL report success only after both. If ending the chains cannot be saved, the revocation SHALL still take effect in memory, the server's connections under the old trust SHALL still close, and it SHALL be reported as failed to save. A device's unanswered join notice SHALL go with it. Desktop SHALL show and revoke its saved devices before it has exposed its server. The server SHALL stay in the account without an invite. A client connected to it SHALL say that new devices need a pairing link because a device was removed, SHALL advise signing a lost device out of the account, and SHALL offer **Allow**. Only a user choosing **Allow** SHALL start another chain.
 
 #### Scenario: Revoked device tries to return
 
@@ -399,12 +320,12 @@ Revoking any device or resetting server identity SHALL first end every invite ch
 
 #### Scenario: Automatic refresh cannot undo a revocation
 
-- **WHEN** a Desktop with sync on reconnects after a device was revoked
-- **THEN** no invite is minted and sync for that server shows as off
+- **WHEN** a signed-in Desktop reconnects after a device was revoked
+- **THEN** no invite is minted and the server shows that new devices need a pairing link
 
 ### Requirement: Clients use the account records store safely
 
-A client SHALL reach the account records store only at the configured App Server, SHALL send its access token only in the authorization header, SHALL state the revision each write replaces, and SHALL treat every answer as untrusted input with bounded size and count. A user SHALL be able to delete all records held for the account, after being told that this does not remove paired devices.
+A client SHALL reach the account records store only at the configured App Server, SHALL send its access token only in the authorization header, SHALL state the revision each write replaces, and SHALL treat every answer as untrusted input with bounded size and count. A user SHALL be able to delete all records held for the account, after being told that this does not remove paired devices. A device whose record is gone SHALL keep its connection, show it as not in the account, and SHALL NOT write it again until the user adds it or signs in again.
 
 #### Scenario: Stale write
 
@@ -414,4 +335,165 @@ A client SHALL reach the account records store only at the configured App Server
 #### Scenario: Deleting synced data
 
 - **WHEN** the user confirms deleting synced data
-- **THEN** every record for the account is deleted and paired devices keep working
+- **THEN** every record for the account is deleted, paired devices keep working, and no device uploads its connections again by itself
+
+### Requirement: Every connection is in the account while signed in
+
+While signed in, a device SHALL add to the account every connection it holds that is reached through the configured hosted endpoints: at sign-in, and when it pairs a new one. It SHALL do so before it has an invite, and then ask each of those servers it can reach for one. Desktop SHALL add its own server once the user exposes it, under the computer's name, and SHALL NOT expose it to do so. A connection that cannot be added SHALL say why. A device that is not signed in SHALL add nothing.
+
+#### Scenario: Signing in with saved connections
+
+- **WHEN** a user with three hosted connections signs in
+- **THEN** all three are in the account, including one whose server is off, and another signed-in device lists them
+
+#### Scenario: Pairing while signed in
+
+- **WHEN** a signed-in user pairs a new server in the web app or on Desktop
+- **THEN** it is added to the account without another step, and a new device can open it without a link
+
+#### Scenario: Exposing Desktop's own server
+
+- **WHEN** a signed-in user exposes the server their Desktop runs
+- **THEN** it is added under the computer's name, and until then it is not in the account
+
+#### Scenario: Pairing while signed out
+
+- **WHEN** a user who is not signed in pairs a server
+- **THEN** nothing about it leaves the device
+
+### Requirement: A rename reaches every device
+
+Renaming a server on a signed-in device SHALL change its name in the account, and every other signed-in device that holds or lists it SHALL show the new name when it next reads the account. A rename made while offline SHALL be saved later, unless the server was renamed elsewhere meanwhile, in which case the name in the account SHALL stand. Desktop SHALL keep showing its own server as Local.
+
+#### Scenario: Renamed on the phone
+
+- **WHEN** the user renames a server in the web app and then opens the server list on Desktop
+- **THEN** Desktop shows the new name
+
+#### Scenario: Renamed offline
+
+- **WHEN** a rename could not be saved and the device reads the account later
+- **THEN** the new name is written to the account
+
+### Requirement: A deletion reaches every device
+
+Forgetting a server on a signed-in device SHALL say first that it is removed from all the user's devices, and SHALL then replace its record with an encrypted deletion that holds no invite or address. Another signed-in device that reads the deletion SHALL forget its saved connection and credential, waiting while a window shows that server. A client that can still reach the server SHALL end its invite chain. A deletion older than the device's own entry for that server SHALL be ignored. Pairing the server again SHALL add it again. A connection SHALL never be removed because its record is missing. A server's own Desktop SHALL keep it, end its chain, and leave it out of the account until the user exposes it again. Forgetting SHALL revoke no device on the server.
+
+#### Scenario: Deleted on one device
+
+- **WHEN** the user forgets a server on one signed-in device and another reads the account
+- **THEN** the other no longer lists it, and an invite copied earlier enrols nobody once a client has reached the server
+
+#### Scenario: Deleted while offline
+
+- **WHEN** the account cannot be reached when the user forgets a server
+- **THEN** it is gone from this device at once, and the deletion is written when the account is next read
+
+#### Scenario: Store returns nothing
+
+- **WHEN** the store returns an empty list to a device with saved connections
+- **THEN** every connection stays on the device
+
+#### Scenario: Store replays an old deletion
+
+- **WHEN** a server was deleted, paired again, and the store returns the earlier deletion
+- **THEN** the device keeps the server and writes its record again
+
+### Requirement: An account is optional
+
+Terminay SHALL be fully usable without an account. No surface SHALL open a sign-in prompt by itself, block or delay a feature on signing in, or repeat an invitation the user passed over. On Desktop the account SHALL have one page, **Sync**, always listed under this device in Settings. At the manager, sign-in SHALL be one quiet entry, shown wherever the deployment configures a provider. Both SHALL say, before the user signs in, that signing in adds this device's servers to the account. A device that is not signed in SHALL send no request to the identity provider or to the account records API.
+
+#### Scenario: Guest pairs as usual
+
+- **WHEN** a user who is not signed in opens a pairing link
+- **THEN** pairing, approval, and connection run without any mention of an account and without a request to the identity provider
+
+#### Scenario: Signed out on Desktop
+
+- **WHEN** Desktop runs with nobody signed in
+- **THEN** Settings lists **Sync** with a sign-in control, and no account request is made
+
+#### Scenario: Deployment does not configure an account provider
+
+- **WHEN** the hosted deployment has no account provider configured
+- **THEN** the manager shows no sign-in entry and the account API answers as not found
+
+### Requirement: The manager works from the keys it kept
+
+After a reload the manager SHALL list, add, rename and delete synced servers with the keys it kept, without the identity provider. It SHALL NOT navigate to the provider by itself. When it holds an account and no keys, and the user opens a synced server or asks to check for servers, it SHALL request the key with a sign-in that shows no prompt while the provider session is live, and then continue what the user asked for. When the provider needs the user, the manager SHALL return to its list, say at the server the user pressed that signing in is needed to open it, and offer sign-in there.
+
+#### Scenario: Reload, then rename
+
+- **WHEN** a signed-in user reloads the manager and renames a server
+- **THEN** the change is saved to the account and the provider is not visited
+
+#### Scenario: Keys are missing
+
+- **WHEN** a signed-in user whose browser has no saved keys opens a synced server
+- **THEN** the key is recovered without a prompt and that server opens
+
+#### Scenario: Provider session ended
+
+- **WHEN** the provider answers that sign-in is required
+- **THEN** the list is shown with the reason and a sign-in control at that server, no prompt opens by itself, and signing in goes on to open it
+
+### Requirement: A changed account key is confirmed first
+
+A device SHALL keep a check value derived from the account key. When a sign-in for the same account delivers a key that does not match, the device SHALL say the account's key changed, explain that a password reset does this, and neither read nor write a record until the user confirms with a deliberate action. Declining SHALL sign the device out. After confirmation the device SHALL write each server it holds again under the new key, and delete what it wrote under the earlier key once the new record is stored.
+
+#### Scenario: Password was reset by someone else
+
+- **WHEN** a sign-in delivers a different key from the one this device knows
+- **THEN** no invite is encrypted under the new key unless the user confirms
+
+#### Scenario: User confirms the change
+
+- **WHEN** the user confirms
+- **THEN** each server the device holds is written under the new key and its earlier record is deleted
+
+### Requirement: An invite in the account is kept usable
+
+When a signed-in device connects to a server in the account, it SHALL store a fresh invite if the record has none, or has one that was used, has expired, or has fewer than 20 days left, continuing the record's chain while that chain is live. A server that does not offer invites SHALL stay in the account without one.
+
+#### Scenario: Ageing invite
+
+- **WHEN** a device connects to a server in the account whose invite has fewer than 20 days left
+- **THEN** it stores a fresh invite in the same chain
+
+#### Scenario: A device failed before storing the successor
+
+- **WHEN** the stored invite was used and no successor was stored
+- **THEN** the next connection from a paired device stores a fresh one
+
+#### Scenario: Server without invites
+
+- **WHEN** a device connects to a server too old to mint an invite
+- **THEN** the server stays listed on every device, and a new device is told it needs a pairing link
+
+### Requirement: Storing a successor never undoes a deletion
+
+When storing a successor conflicts, the client SHALL fetch the record. If it is gone, records a deletion, or already holds a different invite, the client SHALL discard its successor. Otherwise it SHALL replace only the invite's id, private key and expiry, and keep the rest of the record as it stands.
+
+#### Scenario: The server was deleted meanwhile
+
+- **WHEN** a device enrols and the server was deleted from the account before it stores the successor
+- **THEN** the deletion stands
+
+### Requirement: An action that fails says so where it was asked for
+
+When something the user asked of a server or of the account does not finish, the client SHALL say so beside the control they used, in plain words, with what to do next, and SHALL keep it there until the user acts on it or it succeeds. A return from the identity provider SHALL end in the server opening, or in such a message, and never in an unchanged page. While an action is under way the client SHALL show that it is. A failure SHALL be told apart as: signing in is needed, the server is offline, the server needs a pairing link, or the account cannot be reached.
+
+#### Scenario: Provider wants a sign-in while a server is opened
+
+- **WHEN** the user opens a server in the account and the provider answers that they must sign in
+- **THEN** that server's row says so and offers **Sign in**, which goes on to open it
+
+#### Scenario: Server is offline
+
+- **WHEN** the user opens a server in the account that cannot be reached
+- **THEN** they are told that it is offline, by name, and can try again
+
+#### Scenario: Account cannot be reached
+
+- **WHEN** a rename cannot be saved to the account
+- **THEN** the row says the change is on this device and will be saved later

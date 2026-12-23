@@ -67,7 +67,7 @@ test('chains and their live invites are bounded', () => {
 	assert.throws(() => invites.refresh(first.chainId), { code: 'chain-ended' });
 });
 
-// @covers account-sync: Desktop keeps a synced server's invite usable
+// @covers account-sync: An invite in the account is kept usable
 test('a stored invite is good until it is used or has fewer than 20 days left', () => {
 	const { invites, state } = authority();
 	const invite = invites.start();
@@ -115,7 +115,9 @@ test('withdrawing trust ends every chain even when it cannot be saved', () => {
 	invites.endAll();
 	assert.equal(saved.at(-1).chains.length, 0);
 	assert.equal(invites.endedByRevocation, true);
-	invites.start();
+	assert.throws(() => invites.start(), { code: 'chain-ended' });
+	assert.equal(invites.endedByRevocation, true);
+	invites.start({ again: true });
 	assert.equal(invites.endedByRevocation, false);
 });
 

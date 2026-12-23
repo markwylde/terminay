@@ -29,8 +29,27 @@ export type SyncedServerRecord = Readonly<{
 	sessionOrigin: string;
 	hostPublicKey: string;
 	displayName: string;
-	invite: ServerInvite;
+	/** Absent when no invite is held, or the one held has expired: a new device
+	 * then needs a pairing link. */
+	invite?: ServerInvite;
 }>;
+
+/** What replaces a server the user deleted, so every device learns of it. It
+ * names no address and holds no invite. */
+export type DeletedServerRecord = Readonly<{
+	serverId: string;
+	deletedAt: number;
+	/** The chain a device that still reaches the server should end. */
+	chainId?: string;
+}>;
+
+export type AccountRecord = SyncedServerRecord | DeletedServerRecord;
+
+export function isDeletedServerRecord(
+	record: AccountRecord,
+): record is DeletedServerRecord {
+	return 'deletedAt' in record;
+}
 
 export type AccountKeys = Readonly<{
 	subject: string;
@@ -97,21 +116,10 @@ export async function accountRecordId(
 
 export async function sealAccountRecord(
 	keys: AccountKeys,
-	record: SyncedServerRecord,
+	record: AccountRecord,
 ): Promise<Readonly<{ id: string; ciphertext: string }>> {
 	const id = await accountRecordId(keys, record.serverId);
-	const json = utf8(
-		JSON.stringify({
-			serverId: record.serverId,
-			sessionOrigin: record.sessionOrigin,
-			hostPublicKey: record.hostPublicKey,
-			displayName: boundedName(record.displayName),
-			inviteId: record.invite.inviteId,
-			invitePrivateKey: record.invite.privateKey,
-			chainId: record.invite.chainId,
-			expiresAt: record.invite.expiresAt,
-		}),
-	);
+	const json = utf8(JSON.stringify(plain(record)));
 	if (json.length > PLAINTEXT_BYTES - 2) throw invalid('Synced record');
 	const plaintext = new Uint8Array(PLAINTEXT_BYTES);
 	plaintext[0] = json.length >> 8;
@@ -137,14 +145,15 @@ export async function sealAccountRecord(
 /**
  * Open a record the store returned. Throws unless it was sealed under this
  * account key, for this subject, under this id, and names a server this
- * client's own Session Server template could have produced.
+ * client's own Session Server template could have produced. An expired invite
+ * is left out: the record still names its server.
  */
 export async function openAccountRecord(
 	keys: AccountKeys,
 	stored: Readonly<{ id: string; ciphertext: string }>,
 	endpoints: HostedEndpoints,
 	now = Date.now(),
-): Promise<SyncedServerRecord> {
+): Promise<AccountRecord> {
 	if (!RECORD_ID.test(stored.id)) throw invalid('Synced record');
 	const sealed = decode(stored.ciphertext);
 	if (
@@ -170,36 +179,85 @@ export async function openAccountRecord(
 			plaintext.subarray(2, 2 + length),
 		),
 	) as Record<string, unknown>;
-	const fields = [
-		'serverId',
-		'sessionOrigin',
-		'hostPublicKey',
-		'displayName',
-		'inviteId',
-		'invitePrivateKey',
-		'chainId',
-		'expiresAt',
-	];
 	if (
 		typeof value !== 'object' ||
 		value === null ||
-		Object.keys(value).length !== fields.length ||
-		Object.keys(value).some((name) => !fields.includes(name)) ||
 		typeof value.serverId !== 'string' ||
+		(await accountRecordId(keys, value.serverId)) !== stored.id
+	)
+		throw invalid('Synced record');
+	const { serverId } = value;
+	if ('deletedAt' in value) {
+		if (
+			!closed(value, ['serverId', 'deletedAt'], ['chainId']) ||
+			!Number.isSafeInteger(value.deletedAt) ||
+			(value.deletedAt as number) < 0 ||
+			(value.chainId !== undefined && !isServerInviteChainId(value.chainId))
+		)
+			throw invalid('Synced record');
+		return Object.freeze({
+			serverId,
+			deletedAt: value.deletedAt as number,
+			...(value.chainId === undefined
+				? {}
+				: { chainId: value.chainId as string }),
+		});
+	}
+	const invited = 'inviteId' in value;
+	if (
+		!closed(value, invited ? [...SERVER_FIELDS, ...INVITE_FIELDS] : SERVER_FIELDS) ||
 		typeof value.sessionOrigin !== 'string' ||
 		typeof value.hostPublicKey !== 'string' ||
 		!KEY_32.test(value.hostPublicKey) ||
 		typeof value.displayName !== 'string' ||
-		!isServerInviteChainId(value.chainId) ||
-		(await accountRecordId(keys, value.serverId)) !== stored.id ||
 		!exactSessionOrigin(value.sessionOrigin, endpoints)
 	)
 		throw invalid('Synced record');
 	return Object.freeze({
-		serverId: value.serverId,
+		serverId,
 		sessionOrigin: value.sessionOrigin,
 		hostPublicKey: value.hostPublicKey,
-		displayName: boundedName(value.displayName),
+		displayName: accountRecordName(value.displayName),
+		...(invited ? liveInvite(value, now) : {}),
+	});
+}
+
+const SERVER_FIELDS = [
+	'serverId',
+	'sessionOrigin',
+	'hostPublicKey',
+	'displayName',
+] as const;
+const INVITE_FIELDS = [
+	'inviteId',
+	'invitePrivateKey',
+	'chainId',
+	'expiresAt',
+] as const;
+
+function closed(
+	value: Record<string, unknown>,
+	required: readonly string[],
+	optional: readonly string[] = [],
+): boolean {
+	const names = Object.keys(value);
+	return (
+		required.every((name) => names.includes(name)) &&
+		names.every((name) => required.includes(name) || optional.includes(name))
+	);
+}
+
+function liveInvite(
+	value: Record<string, unknown>,
+	now: number,
+): Pick<SyncedServerRecord, 'invite'> {
+	if (!isServerInviteChainId(value.chainId)) throw invalid('Synced record');
+	if (
+		Number.isSafeInteger(value.expiresAt) &&
+		(value.expiresAt as number) <= now
+	)
+		return {};
+	return {
 		invite: Object.freeze({
 			...parseServerInviteSuccessor(
 				{
@@ -211,7 +269,31 @@ export async function openAccountRecord(
 			),
 			chainId: value.chainId,
 		}),
-	});
+	};
+}
+
+/** Exactly what is sealed, so nothing a caller added travels with it. */
+function plain(record: AccountRecord): Record<string, unknown> {
+	if (isDeletedServerRecord(record))
+		return {
+			serverId: record.serverId,
+			deletedAt: record.deletedAt,
+			...(record.chainId === undefined ? {} : { chainId: record.chainId }),
+		};
+	return {
+		serverId: record.serverId,
+		sessionOrigin: record.sessionOrigin,
+		hostPublicKey: record.hostPublicKey,
+		displayName: accountRecordName(record.displayName),
+		...(record.invite === undefined
+			? {}
+			: {
+					inviteId: record.invite.inviteId,
+					invitePrivateKey: record.invite.privateKey,
+					chainId: record.invite.chainId,
+					expiresAt: record.invite.expiresAt,
+				}),
+	};
 }
 
 /** Whether this client's configured Session Server could serve the origin.
@@ -234,7 +316,8 @@ function context(keys: AccountKeys, id: string): Uint8Array<ArrayBuffer> {
 	return utf8(`${ACCOUNT_RECORD_VERSION}|${keys.subject}|${id}`);
 }
 
-function boundedName(value: string): string {
+/** A server's name as a record holds it, so two devices compare the same one. */
+export function accountRecordName(value: string): string {
 	const name = [...value]
 		.filter((character) => {
 			const code = character.codePointAt(0)!;

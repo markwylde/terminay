@@ -241,7 +241,10 @@ import {
 	DesktopWindowConnections,
 	releaseOnDocumentLoss,
 } from './desktopWindowConnections';
-import { forgetRememberedConnection } from './forgetRememberedConnection';
+import {
+	assertNoWindowShows,
+	forgetRememberedConnection,
+} from './forgetRememberedConnection';
 import {
 	openStartupWindowServer,
 	pairingTargetWindow,
@@ -316,7 +319,6 @@ import {
 	AccountSync,
 } from './account/accountSync';
 import {
-	keepAccountSetting,
 	refuseAccountUse,
 } from './account/accountWindowAccess';
 import { establishDesktopDevicePairing } from './remote/desktopPairing';
@@ -1257,8 +1259,8 @@ function createDesktopDeviceCredentialStore(): DesktopDeviceCredentialStore {
 	});
 }
 
-/** Optional account sync (ADR-0230). It does nothing until the device setting
- * is on and the user signs in, and every secret it holds stays in here. */
+/** Optional account sync (ADR-0230, ADR-0231). It does nothing until the user
+ * signs in, and every secret it holds stays in here. */
 const accountSync = new AccountSync({
 	store: new AccountStateStore({
 		file: path.join(app.getPath('userData'), ACCOUNT_STATE_FILE),
@@ -1269,7 +1271,6 @@ const accountSync = new AccountSync({
 			isAvailable: () => desktopSecretCodec().isAvailable(),
 		},
 	}),
-	enabled: () => readTerminalSettings().accountSync,
 	endpoints: () => configuredHostedEndpoints(),
 	servers: () => {
 		loadRememberedRemoteConnections();
@@ -1279,6 +1280,7 @@ const accountSync = new AccountSync({
 				label: 'Local',
 				recordName: os.hostname().replace(/\.local$/iu, ''),
 				embedded: true,
+				exposed: localServerIsExposed(),
 				serverId: embeddedServerId,
 			},
 			...[...rememberedRemoteConnections.values()]
@@ -1305,13 +1307,16 @@ const accountSync = new AccountSync({
 		}),
 	confirmDeleteRecords: () =>
 		confirmAccountAction({
-			title: 'Delete synced data',
-			message: 'Delete every synced server from your account?',
+			title: 'Delete account data',
+			message: 'Delete every server from your account?',
 			detail:
-				'Your other devices stop finding these servers through sync. Devices that already joined a server keep their access. An invite that was already copied can work for up to 30 days unless you turn sync off for that server first. This cannot be undone.',
+				'The servers stay on this computer and on every device that has opened them. Devices that have not opened them yet stop finding them. An invite that was already copied can work for up to 30 days. This cannot be undone.',
 			verb: 'Delete',
 		}),
 	invites: askServerAboutInvites,
+	identity: accountServerIdentity,
+	rename: renameRememberedRemoteConnection,
+	forget: forgetOnThisComputer,
 	hasCredential: async (origin) =>
 		(await createDesktopDeviceCredentialStore().loadDevice(origin)) !== null,
 	enrol: (record) =>
@@ -1346,6 +1351,31 @@ const accountSync = new AccountSync({
 		);
 	},
 });
+
+/** Whether other devices can reach this computer's own server now. */
+function localServerIsExposed(): boolean {
+	const exposure = desktopRemoteExposure as
+		| DesktopServerOwnedExposure
+		| undefined;
+	return exposure?.getStatus().isRunning === true;
+}
+
+/** What this computer recorded of a server when it paired with it. */
+async function accountServerIdentity(server: AccountServer) {
+	if (server.embedded) return desktopRemoteExposure.syncIdentity();
+	if (server.origin === undefined || server.serverId === undefined)
+		return undefined;
+	const pinned = await createDesktopDeviceCredentialStore().loadPinnedHostKey(
+		server.origin,
+	);
+	return pinned === null
+		? undefined
+		: {
+				serverId: server.serverId,
+				sessionOrigin: server.origin,
+				hostPublicKey: pinned.publicKey,
+			};
+}
 
 /** A synced server becomes an ordinary connection the first time it is opened;
  * any other profile is already one. */
@@ -1466,7 +1496,7 @@ function askEmbeddedServerAboutInvites(
 	try {
 		const { invite, ...identity } =
 			request.action === 'start'
-				? exposure.createSyncInvite()
+				? exposure.createSyncInvite(undefined, undefined, request.again)
 				: exposure.createSyncInvite(request.chainId, request.inviteId);
 		return {
 			...identity,
@@ -1805,11 +1835,54 @@ function renameRememberedRemoteConnection(
 }
 
 /**
+ * Rename a connection everywhere it is listed: here, and on the user's other
+ * devices when it is in their account.
+ */
+async function renameConnection(
+	profileId: string,
+	label: string,
+): Promise<void> {
+	if (accountSync.isSyncedProfile(profileId)) {
+		await accountSync.renameServer(profileId, label);
+		return;
+	}
+	renameRememberedRemoteConnection(profileId, label);
+	accountSync.changed(profileId);
+}
+
+/** Forget a connection here, and in the account when it is there. */
+async function forgetConnection(profileId: string): Promise<void> {
+	assertNoWindowShows(profileId, [...windowConnectionsByWebContents.values()]);
+	await accountSync.removeServer(profileId);
+	if (!accountSync.isSyncedProfile(profileId))
+		await forgetOnThisComputer(profileId);
+}
+
+/** A bundle that a server supplied may ask for either, so Desktop asks the
+ * user itself before a change reaches their other devices. */
+async function confirmAccountWideChange(
+	profileId: string,
+	verb: 'Rename' | 'Forget',
+): Promise<void> {
+	if (!accountSync.inAccount(profileId)) return;
+	loadRememberedRemoteConnections();
+	const label = rememberedRemoteConnections.get(profileId)?.label ?? 'this server';
+	const confirmed = await confirmAccountAction({
+		title: `${verb} server`,
+		message: `${verb} ${label} on all your devices?`,
+		detail:
+			'It is in your account, so every device signed in to your account changes too.',
+		verb,
+	});
+	if (!confirmed) throw new Error('Nothing was changed.');
+}
+
+/**
  * Forget removes this device's credential and metadata for a remembered
  * server. It changes nothing on that server: the device stays authorized there
  * until it is revoked.
  */
-async function forgetRememberedRemoteConnection(
+async function forgetOnThisComputer(
 	profileId: string,
 ): Promise<void> {
 	loadRememberedRemoteConnections();
@@ -1825,10 +1898,7 @@ async function forgetRememberedRemoteConnection(
 			persistRememberedRemoteConnections();
 		},
 	});
-	if (!forgotten) return;
-	publishRememberedRemoteConnections();
-	// Forgetting is local: a server that is still synced is listed again.
-	void accountSync.refreshList(true);
+	if (forgotten) publishRememberedRemoteConnections();
 }
 
 /** Device-local window composition, persisted beside geometry. */
@@ -2899,7 +2969,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 		const endpoints = configuredHostedEndpoints();
 		if (sameHostedEndpoints(endpoints, accountEndpoints)) return;
 		accountEndpoints = endpoints;
-		accountSync.settingChanged();
+		accountSync.endpointsChanged();
 	});
 	// Desktop compiles Server Core from source and the MCP host types it from
 	// the built package: one class, two declarations of its private members.
@@ -2921,7 +2991,9 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			osIntegration: 1,
 			updater: 1,
 			connections: 1,
-			// No `account`: a server supplied this bundle (ADR-0230).
+			// No `account`: a server supplied this bundle (ADR-0230). It may only
+			// ask for the account page, which opens on the Local server's bundle.
+			accountPage: 1,
 		},
 	});
 	endStartupPhase('bundle-hosts');
@@ -3050,7 +3122,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				: { webrtcRuntimeRoot: desktopWebRtcRuntimeRoot }),
 	});
 	endStartupPhase('remote-exposure');
-	// Once per start, and only when the user turned sync on and signed in.
+	// Once per start, and only when the user is signed in.
 	void accountSync.refreshList(true);
 	return embeddedStartupWindow;
 }
@@ -5130,17 +5202,13 @@ function createWindow(options?: {
 						const current = readTerminalSettings();
 						const settings = writeTerminalSettings({
 							...current,
-							...(mayUseAccount
-								? action.settings
-								: keepAccountSetting(action.settings, current)),
+							...action.settings,
 						});
 						applyNativeAppearance(nativeTheme, settings.appearance);
 						createAppMenu(settings);
 						broadcastDeviceTerminalSettings();
 						if (settings.updateChannel !== current.updateChannel)
 							void getAppUpdater().setChannel(settings.updateChannel);
-						if (settings.accountSync !== current.accountSync)
-							accountSync.settingChanged();
 						return selectDeviceTerminalSettings(settings);
 					}
 					case 'route.present':
@@ -5178,10 +5246,29 @@ function createWindow(options?: {
 						await openServerInNewWindow(action.profileId);
 						return;
 					case 'connections.rename':
-						renameRememberedRemoteConnection(action.profileId, action.label);
+						if (!mayUseAccount)
+							await confirmAccountWideChange(action.profileId, 'Rename');
+						await renameConnection(action.profileId, action.label);
 						return;
 					case 'connections.forget':
-						await forgetRememberedRemoteConnection(action.profileId);
+						if (!mayUseAccount)
+							await confirmAccountWideChange(action.profileId, 'Forget');
+						await forgetConnection(action.profileId);
+						return;
+					case 'account-page.open':
+						await presentCanonicalAuxiliaryRoute(
+							window,
+							{
+								...request,
+								action: {
+									type: 'route.present',
+									disposition: 'native-window',
+									logicalViewId: 'settings',
+									route: '/?auxiliary=settings&section=sync',
+								},
+							},
+							{ ...launch.context, profileId: embeddedLocalProfileId },
+						);
 						return;
 					case 'account.read':
 						return accountSync.look();
@@ -5201,7 +5288,7 @@ function createWindow(options?: {
 								message:
 									'Sign out without reading this computer’s account record?',
 								detail:
-									'The record is deleted. If you turned sync off for a server that could not be reached, devices already invited to it can still join for up to 30 days.',
+									'The record is deleted. A server you forgot while your account could not be reached stays on your other devices.',
 								verb: 'Sign Out',
 							}))
 						)
@@ -5214,8 +5301,8 @@ function createWindow(options?: {
 					case 'account.key-decline':
 						accountSync.declineKeyChange();
 						return;
-					case 'account.sync-set':
-						await accountSync.setSync(action.profileId, action.enabled);
+					case 'account.server-add':
+						await accountSync.addServer(action.profileId);
 						return;
 					case 'account.records-delete':
 						await accountSync.deleteRecords();
@@ -5378,7 +5465,10 @@ function createWindow(options?: {
 						hooks.onConnectionStatus,
 						hooks.abort,
 					),
-				rememberProfile: rememberRemoteConnection,
+				rememberProfile: (profile) => {
+					rememberRemoteConnection(profile);
+					accountSync.paired(profile.id);
+				},
 				connect: async (profile, hooks) => {
 					// The server is shown in the workspace window, so the connection
 					// is that window's. With no workspace window left there is
@@ -6325,7 +6415,10 @@ function currentRemoteAccessStatus(): RemoteAccessStatus {
 }
 
 async function toggleRemoteServer(): Promise<RemoteAccessStatus> {
-	return desktopRemoteExposure.toggle();
+	const status = await desktopRemoteExposure.toggle();
+	// Exposing it is what asks for other devices to find it.
+	if (status.isRunning) accountSync.exposed(embeddedLocalProfileId);
+	return status;
 }
 
 async function createRemotePairingLink(): Promise<RemoteAccessStatus> {
@@ -6336,7 +6429,7 @@ async function revokeRemoteDevice(
 	deviceId: string,
 ): Promise<RemoteAccessStatus> {
 	const status = await desktopRemoteExposure.revokeDevice(deviceId);
-	// Revoking ends this server's invites, so its sync shows as stopped.
+	// Revoking ends this server's invites, and the account page says so.
 	void accountSync.connected(embeddedLocalProfileId);
 	return status;
 }

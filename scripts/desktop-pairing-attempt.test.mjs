@@ -453,7 +453,7 @@ test('connection errors reach the user without Electron or error-class wrappers'
 	]) {
 		assert.match(
 			friendlyPairingActionError(unreachable),
-			/UDP media route are reachable/u,
+			/running, online and exposed/u,
 		);
 	}
 	// "device" contains "ice"; only the standalone word is a network failure.

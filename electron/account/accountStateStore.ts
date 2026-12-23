@@ -7,16 +7,22 @@ import {
 } from '../../packages/server-core/src/durableFile.ts';
 import type { ProtectedValueCodec } from '../remote/deviceCredentialStore';
 
-/** One server this device keeps synced. */
+/** What this device last knew of one of its servers in the account. */
 export type SyncedServerEntry = Readonly<{
 	serverId: string;
-	chainId: string;
+	/** Absent while its record holds no invite. */
+	chainId?: string;
+	/** The name last agreed with the account, which tells who renamed it. */
+	name?: string;
+	/** When this device first had it there. An older deletion is a replay. */
+	addedAt?: number;
 	/** Absent until it is written under the current account key. */
 	recordId?: string;
 	/** What an earlier key wrote, until the current one has replaced it. */
 	earlierRecordId?: string;
-	/** Why it is off although the user turned it on. */
-	ended?: 'device-removed' | 'turned-off';
+	/** `device-removed`: in the account, and no new device may join.
+	 * `removed`: out of the account, and not added again by itself. */
+	ended?: 'device-removed' | 'removed';
 }>;
 
 export type AccountSession = Readonly<{
@@ -49,6 +55,12 @@ export type AccountState = Readonly<{
 		checkValue: string;
 	}>;
 	servers: readonly SyncedServerEntry[];
+	/** Servers forgotten here whose deletion is still to be written. */
+	removals: readonly Readonly<{
+		serverId: string;
+		deletedAt: number;
+		chainId?: string;
+	}>[];
 	/** Chains to end when their server is next reached. */
 	pendingEnds: readonly Readonly<{ serverId: string; chainId: string }>[];
 }>;
@@ -56,6 +68,7 @@ export type AccountState = Readonly<{
 export const EMPTY_ACCOUNT_STATE: AccountState = Object.freeze({
 	version: 1,
 	servers: Object.freeze([]),
+	removals: Object.freeze([]),
 	pendingEnds: Object.freeze([]),
 });
 
@@ -153,7 +166,7 @@ export function parseAccountState(value: unknown): AccountState {
 	const input = closed(
 		value,
 		['version', 'servers', 'pendingEnds'],
-		['session', 'known'],
+		['session', 'known', 'removals'],
 	);
 	if (input.version !== 1) throw invalid();
 	return Object.freeze({
@@ -165,24 +178,43 @@ export function parseAccountState(value: unknown): AccountState {
 		servers: list(input.servers, (entry) => {
 			const server = closed(
 				entry,
-				['serverId', 'chainId'],
-				['recordId', 'earlierRecordId', 'ended'],
+				['serverId'],
+				['chainId', 'name', 'addedAt', 'recordId', 'earlierRecordId', 'ended'],
 			);
+			// Written by a version that let the user turn a server off by hand.
+			const ended = server.ended === 'turned-off' ? undefined : server.ended;
 			if (
-				server.ended !== undefined &&
-				server.ended !== 'device-removed' &&
-				server.ended !== 'turned-off'
+				ended !== undefined &&
+				ended !== 'device-removed' &&
+				ended !== 'removed'
 			)
 				throw invalid();
 			return Object.freeze({
-				...chain(server),
+				serverId: serverIdentity(server.serverId),
+				...(server.chainId === undefined
+					? {}
+					: { chainId: chainIdentity(server.chainId) }),
+				...(server.name === undefined ? {} : { name: text(server.name, 320) }),
+				...(server.addedAt === undefined
+					? {}
+					: { addedAt: time(server.addedAt) }),
 				...(server.recordId === undefined
 					? {}
 					: { recordId: key(server.recordId) }),
 				...(server.earlierRecordId === undefined
 					? {}
 					: { earlierRecordId: key(server.earlierRecordId) }),
-				...(server.ended === undefined ? {} : { ended: server.ended }),
+				...(ended === undefined ? {} : { ended }),
+			});
+		}),
+		removals: list(input.removals ?? [], (entry) => {
+			const removal = closed(entry, ['serverId', 'deletedAt'], ['chainId']);
+			return Object.freeze({
+				serverId: serverIdentity(removal.serverId),
+				deletedAt: time(removal.deletedAt),
+				...(removal.chainId === undefined
+					? {}
+					: { chainId: chainIdentity(removal.chainId) }),
 			});
 		}),
 		pendingEnds: list(input.pendingEnds, (entry) =>
@@ -230,13 +262,25 @@ function parseKnown(value: unknown): NonNullable<AccountState['known']> {
 }
 
 function chain(input: Record<string, unknown>) {
-	if (
-		typeof input.serverId !== 'string' ||
-		!SERVER_ID.test(input.serverId) ||
-		!isServerInviteChainId(input.chainId)
-	)
-		throw invalid();
-	return { serverId: input.serverId, chainId: input.chainId };
+	return {
+		serverId: serverIdentity(input.serverId),
+		chainId: chainIdentity(input.chainId),
+	};
+}
+
+function serverIdentity(value: unknown): string {
+	if (typeof value !== 'string' || !SERVER_ID.test(value)) throw invalid();
+	return value;
+}
+
+function chainIdentity(value: unknown): string {
+	if (!isServerInviteChainId(value)) throw invalid();
+	return value;
+}
+
+function time(value: unknown): number {
+	if (!Number.isSafeInteger(value) || (value as number) < 0) throw invalid();
+	return value as number;
 }
 
 function closed(

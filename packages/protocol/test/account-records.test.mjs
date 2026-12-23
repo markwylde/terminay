@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
 	accountRecordId,
 	deriveAccountKeys,
+	isDeletedServerRecord,
 	openAccountRecord,
 	PRODUCTION_HOSTED_ENDPOINTS,
 	sealAccountRecord,
@@ -60,4 +61,26 @@ test('an altered, moved or foreign record is refused', async () => {
 		await assert.rejects(open(foreign), TypeError, sessionOrigin);
 	}
 	await assert.rejects(open({ id: sealed.id, ciphertext: 'AAAA' }), TypeError);
+});
+
+// @covers account-sync: Records are checked before use
+test('a server without an invite and a deletion open to their vectors, at the same length', async () => {
+	for (const { record: plain, sealed: stored } of [vectors.withoutInvite, vectors.deleted]) {
+		assert.deepEqual(await open(stored), plain);
+		const again = await sealAccountRecord(keys, plain);
+		assert.equal(again.id, stored.id);
+		assert.equal(again.ciphertext.length, sealed.ciphertext.length);
+	}
+	assert.equal(isDeletedServerRecord(vectors.deleted.record), true);
+	assert.equal(isDeletedServerRecord(record), false);
+});
+
+// @covers account-sync: Records are checked before use
+test('an expired invite leaves the server listed, and mixed shapes are refused', async () => {
+	const { invite, ...server } = record;
+	assert.deepEqual(await openAccountRecord(keys, sealed, PRODUCTION_HOSTED_ENDPOINTS, invite.expiresAt + 1), server);
+	for (const deletedAt of [-1, 1.5, 'now', null])
+		await assert.rejects(open(await sealAccountRecord(keys, { serverId: 'server-a', deletedAt })), TypeError);
+	const partial = await sealAccountRecord(keys, { ...server, invite: { ...invite, chainId: undefined } });
+	await assert.rejects(open(partial), TypeError);
 });

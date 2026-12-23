@@ -1271,7 +1271,7 @@ const ACCOUNT_ACTIONS = [
 	{ type: 'account.key-confirm' },
 	{ type: 'account.key-decline' },
 	{ type: 'account.records-delete' },
-	{ type: 'account.sync-set', profileId: 'remote:abc', enabled: true },
+	{ type: 'account.server-add', profileId: 'remote:abc' },
 ];
 
 // @covers account-sync: The account key stays where it is held
@@ -1314,19 +1314,40 @@ test('account actions are closed, need a user gesture and the account capability
 		);
 	}
 	for (const action of [
-		{ type: 'account.sync-set', profileId: 'remote:abc' },
-		{ type: 'account.sync-set', profileId: 'remote:abc', enabled: 'yes' },
-		{ type: 'account.sync-set', profileId: '../x', enabled: true },
+		{ type: 'account.server-add' },
+		{ type: 'account.server-add', profileId: '../x' },
 		{ type: 'account.token' },
 	])
 		assert.throws(() => parseTerminayHostAction(action), TypeError);
+});
+
+// @covers account-sync: Only the Local bundle may use the account
+test('a window without the account may ask only for its page', () => {
+	const action = { type: 'account-page.open' };
+	const request = { ...accountBinding, userGesture: true, action };
+	assert.deepEqual(
+		authorizeTerminayHostActionRequest(request, accountContext({ accountPage: 1 })).action,
+		action,
+	);
+	assert.throws(
+		() => authorizeTerminayHostActionRequest(request, accountContext({ connections: 1 })),
+		/capability is unavailable/u,
+	);
+	for (const refused of ACCOUNT_ACTIONS)
+		assert.throws(
+			() =>
+				authorizeTerminayHostActionRequest(
+					{ ...request, action: refused },
+					accountContext({ accountPage: 1 }),
+				),
+			/capability is unavailable/u,
+		);
 });
 
 // @covers account-sync: The account key stays where it is held
 test('account state is display state only, and refuses any other field', () => {
 	const context = accountContext({ account: 1, connections: 1 });
 	const state = {
-		enabled: true,
 		status: 'signed-in',
 		displayName: 'Sam',
 		unreadable: 0,
@@ -1347,7 +1368,7 @@ test('account state is display state only, and refuses any other field', () => {
 		{ ...state, accountKey: 'secret' },
 		{ ...state, subject: 'user-1' },
 		{ ...state, status: 'admin' },
-		{ ...state, enabled: 1 },
+		{ ...state, enabled: true },
 		{ ...state, unreadable: -1 },
 		{ ...state, displayName: 'a\u0007b' },
 		{ ...state, servers: [{ profileId: 'local:a', sync: 'on', invite: 'secret' }] },

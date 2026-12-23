@@ -4,58 +4,29 @@ import {
 	Form,
 	Row,
 	Section,
-	SwitchRow,
 } from '@terminay/design-system';
 import type { TerminayHostAccountState } from '@terminay/protocol';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { AccountHost } from '../../shared/connections/hostAccount';
 import type { ConnectionProfileSummary } from '../../shared/connections/hostConnections';
+import { useAccountState } from '../../shared/connections/useAccountState';
 import { friendlyPairingActionError } from '../../shared/pairingActionError';
 
-/** The host's account state, and what a failed look at it said. */
-export function useAccountState(account: AccountHost): Readonly<{
-	state: TerminayHostAccountState | undefined;
-	error: string | undefined;
-}> {
-	const [state, setState] = useState<TerminayHostAccountState>();
-	const [error, setError] = useState<string>();
-	useEffect(() => {
-		let current = true;
-		// An event is newer than a reading that was asked for before it.
-		let told = false;
-		const stop = account.subscribe((next) => {
-			told = true;
-			setState(next);
-		});
-		account.read().then(
-			(next) => {
-				if (current && !told) setState(next);
-			},
-			(cause: unknown) => {
-				if (current && !told) setError(friendlyPairingActionError(cause));
-			},
-		);
-		return () => {
-			current = false;
-			stop();
-		};
-	}, [account]);
-	return { state, error };
-}
-
-type ServerChange = Readonly<{ busy?: 'on' | 'off'; error?: string }>;
+type ServerChange = Readonly<{ busy?: boolean; error?: string }>;
 
 /**
- * Settings › Sync, under its switch: who is signed in, and which of this
- * computer's servers the account's other devices can find. The host asks its
- * own questions before it accepts another key or deletes anything, so nothing
- * here can answer them.
+ * Settings › Sync: who is signed in, and which servers their account holds.
+ * The host asks its own questions before it accepts another key or deletes
+ * anything, so nothing here can answer them.
  */
 export function AccountSyncPanel({
 	account,
+	openServer,
 	profiles,
 }: Readonly<{
 	account: AccountHost;
+	/** Show a server in this window's workspace. */
+	openServer?: (profileId: string) => Promise<void>;
 	profiles: readonly ConnectionProfileSummary[];
 }>) {
 	const { state, error } = useAccountState(account);
@@ -69,49 +40,102 @@ export function AccountSyncPanel({
 			setFailure(friendlyPairingActionError(cause)),
 		);
 	};
-	const setSync = (profileId: string, enabled: boolean) => {
-		const change = (next: ServerChange) =>
+	const change = (
+		profileId: string,
+		action: (profileId: string) => Promise<void>,
+	) => {
+		const say = (next: ServerChange) =>
 			setChanges((current) => ({ ...current, [profileId]: next }));
-		change({ busy: enabled ? 'on' : 'off' });
-		account.setSync(profileId, enabled).then(
-			() => change({}),
-			(cause: unknown) => change({ error: friendlyPairingActionError(cause) }),
+		say({ busy: true });
+		action(profileId).then(
+			() => say({}),
+			(cause: unknown) => say({ error: friendlyPairingActionError(cause) }),
 		);
 	};
 	if (state === undefined)
 		return error === undefined ? null : <Banner role="alert" title={error} />;
-	if (!state.enabled) return null;
 	return (
 		<AccountSyncView
 			account={account}
 			act={act}
+			change={change}
 			changes={changes}
 			{...(failure === undefined ? {} : { failure })}
+			{...(openServer === undefined ? {} : { openServer })}
 			profiles={profiles}
-			setSync={setSync}
 			state={state}
 		/>
 	);
 }
 
+/** In a window on another server, whose code may not see the account. */
+export function AccountElsewherePanel({
+	open,
+}: Readonly<{ open: () => Promise<void> }>) {
+	const [failure, setFailure] = useState<string>();
+	return (
+		<Section title="Account">
+			<Form card label="Account">
+				<Row
+					title="Your account opens in its own window"
+					detail={
+						failure === undefined ? (
+							'This window shows another server, which cannot see your account.'
+						) : (
+							<RowError>{failure}</RowError>
+						)
+					}
+					wrap
+					action={
+						<Button
+							kind="primary"
+							onClick={() => {
+								setFailure(undefined);
+								void open().catch((cause: unknown) =>
+									setFailure(friendlyPairingActionError(cause)),
+								);
+							}}
+						>
+							Open account
+						</Button>
+					}
+				/>
+			</Form>
+		</Section>
+	);
+}
+
+function RowError({ children }: Readonly<{ children: ReactNode }>) {
+	return (
+		<span className="tds-error" role="alert">
+			{children}
+		</span>
+	);
+}
+
 const SIGN_IN_DETAIL =
-	'Your browser opens to sign you in. Synced servers are encrypted before they leave this computer, so neither the account service nor Terminay’s hosting can read them.';
+	'Your browser opens to sign you in. Every server you connect to is then on every device you sign in to. The list is encrypted before it leaves this computer, so neither the account service nor Terminay’s hosting can read it. Terminay works the same without an account.';
 
 export function AccountSyncView({
 	account,
 	act,
+	change,
 	changes,
 	failure,
+	openServer,
 	profiles,
-	setSync,
 	state,
 }: Readonly<{
 	account: AccountHost;
 	act: (action: () => Promise<void>) => void;
+	change: (
+		profileId: string,
+		action: (profileId: string) => Promise<void>,
+	) => void;
 	changes: Readonly<Record<string, ServerChange>>;
 	failure?: string;
+	openServer?: (profileId: string) => Promise<void>;
 	profiles: readonly ConnectionProfileSummary[];
-	setSync: (profileId: string, enabled: boolean) => void;
 	state: TerminayHostAccountState;
 }>) {
 	const { status } = state;
@@ -123,7 +147,7 @@ export function AccountSyncView({
 		<Button onClick={() => act(account.signOut)}>Sign out</Button>
 	);
 	return (
-		<section aria-label="Account sync" data-account-status={status}>
+		<section aria-label="Account" data-account-status={status}>
 			{failure === undefined ? null : <Banner role="alert" title={failure} />}
 			{state.problem === undefined ? null : (
 				<Banner role="alert" title={state.problem} />
@@ -131,8 +155,8 @@ export function AccountSyncView({
 			{status === 'sign-in-needed' ? (
 				<Banner
 					role="status"
-					title="Sign in again to keep syncing"
-					detail="Your servers still work. Nothing is synced until you sign in."
+					title="Sign in again"
+					detail="Your servers still work. Changes stay on this computer until you sign in."
 					action={{ label: 'Sign in…', onPress: () => act(account.signIn) }}
 				/>
 			) : null}
@@ -140,7 +164,7 @@ export function AccountSyncView({
 				<Banner
 					role="alert"
 					title="Your account’s key changed"
-					detail="This happens when a password is reset. If that was not you, sign out. Nothing is synced until you choose."
+					detail="This happens when a password is reset. If that was not you, sign out. Your account stays as it is until you choose."
 					action={{ label: 'Review…', onPress: () => act(account.confirmKey) }}
 					second={{ label: 'Sign out', onPress: () => act(account.declineKey) }}
 				/>
@@ -162,7 +186,7 @@ export function AccountSyncView({
 					{status === 'unavailable' ? (
 						<Row
 							title="Account unavailable"
-							detail="Your account is still saved on this computer. Nothing is synced until Terminay can read it."
+							detail="Your account is still saved on this computer. Changes stay here until Terminay can read it."
 							wrap
 							action={
 								<>
@@ -189,8 +213,12 @@ export function AccountSyncView({
 					) : null}
 					{signedIn ? (
 						<Row
-							title={state.displayName ?? 'Signed in'}
-							detail="If you lose a device, revoke it on each server and sign it out of your account too."
+							title={state.displayName ?? 'Your account'}
+							detail={
+								status === 'sign-in-needed'
+									? 'Your sign-in has ended.'
+									: 'If you lose a device, revoke it on each server and sign it out of your account too.'
+							}
 							wrap
 							action={signOut}
 						/>
@@ -199,50 +227,57 @@ export function AccountSyncView({
 			</Section>
 			{status === 'signed-in' ? (
 				<>
-					<Section title="Synced servers">
-						<Form card label="Synced servers">
+					<Section title="Servers in your account">
+						<Form card label="Servers in your account">
 							{state.servers.map((server) => {
 								const profile = profiles.find(
 									(candidate) => candidate.id === server.profileId,
 								);
 								if (profile === undefined) return null;
-								const change = changes[server.profileId];
+								const wanted = WANTED[server.sync];
 								return (
-									<SwitchRow
+									<ServerRow
 										key={server.profileId}
 										label={profile.label}
-										checked={
-											change?.busy === undefined
-												? server.sync === 'on'
-												: change.busy === 'on'
-										}
+										state={server.sync}
 										detail={server.detail ?? syncDetail(server.sync, profile)}
-										{...(change?.error === undefined
+										change={changes[server.profileId]}
+										{...(wanted === undefined
 											? {}
-											: { error: change.error })}
-										{...(change?.busy !== undefined
-											? {
-													off:
-														change.busy === 'on'
-															? 'Turning on…'
-															: 'Turning off…',
-												}
-											: server.sync === 'unavailable'
-												? { off: server.detail ?? 'This server cannot be synced.' }
-												: {})}
-										data={{ 'data-sync-state': server.sync }}
-										onChange={(next) => setSync(server.profileId, next)}
+											: {
+													...wanted,
+													onAction: () =>
+														change(server.profileId, account.addServer),
+												})}
 									/>
 								);
 							})}
+							{profiles
+								.filter((profile) => profile.synced === true)
+								.map((profile) => (
+									<ServerRow
+										key={profile.id}
+										label={profile.label}
+										state="available"
+										detail="Not opened on this computer yet."
+										change={changes[profile.id]}
+										{...(openServer === undefined
+											? {}
+											: {
+													action: 'Open',
+													busyAction: 'Opening…',
+													onAction: () => change(profile.id, openServer),
+												})}
+									/>
+								))}
 							{state.unreadable === 0 ? null : (
 								<Row
 									title={
 										state.unreadable === 1
-											? '1 synced server could not be read'
-											: `${state.unreadable} synced servers could not be read`
+											? '1 server could not be read'
+											: `${state.unreadable} servers could not be read`
 									}
-									detail="Saved with an earlier account key or by a newer version of Terminay. Turn sync on again from a device that has the server."
+									detail="Saved with an earlier account key or by a newer version of Terminay. A device that has the server saves it again when it signs in."
 									wrap
 								/>
 							)}
@@ -252,8 +287,8 @@ export function AccountSyncView({
 						<Section title="Danger zone">
 							<Form card label="Danger zone">
 								<Row
-									title="Delete synced data"
-									detail="Remove every synced server from your account. Devices that already joined a server keep their access."
+									title="Delete account data"
+									detail="Remove every server from your account. They stay on this computer and on every device that has opened them."
 									wrap
 									action={
 										<Button
@@ -273,12 +308,71 @@ export function AccountSyncView({
 	);
 }
 
+/** What a server that is not simply in the account offers to do about it. */
+const WANTED: Readonly<
+	Partial<
+		Record<
+			TerminayHostAccountState['servers'][number]['sync'],
+			Readonly<{ action: string; busyAction: string }>
+		>
+	>
+> = {
+	off: { action: 'Add', busyAction: 'Adding…' },
+	ended: { action: 'Allow new devices', busyAction: 'Allowing…' },
+};
+
+function ServerRow({
+	action,
+	busyAction,
+	change,
+	detail,
+	label,
+	onAction,
+	state,
+}: Readonly<{
+	action?: string;
+	busyAction?: string;
+	change: ServerChange | undefined;
+	detail: string | undefined;
+	label: string;
+	onAction?: () => void;
+	state: string;
+}>) {
+	return (
+		<Row
+			title={label}
+			detail={
+				change?.error === undefined ? (
+					detail
+				) : (
+					<RowError>{change.error}</RowError>
+				)
+			}
+			wrap
+			data-sync-state={state}
+			{...(onAction === undefined
+				? {}
+				: {
+						action: (
+							<Button
+								off={change?.busy === true}
+								aria-label={`${action} ${label}`}
+								onClick={onAction}
+							>
+								{change?.busy === true ? busyAction : action}
+							</Button>
+						),
+					})}
+		/>
+	);
+}
+
 function syncDetail(
 	sync: TerminayHostAccountState['servers'][number]['sync'],
 	profile: ConnectionProfileSummary,
 ): string | undefined {
 	if (sync !== 'on') return undefined;
 	return profile.isLocal === true
-		? 'Devices signed in to your account can open it while it is exposed.'
-		: 'Devices signed in to your account can open it.';
+		? 'On every device you sign in to. They can open it while it is exposed.'
+		: 'On every device you sign in to.';
 }

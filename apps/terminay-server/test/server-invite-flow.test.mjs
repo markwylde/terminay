@@ -447,6 +447,7 @@ test('removing a device ends every invite, including one part-way in', options, 
 
 // @covers account-sync: Server invites
 // @covers account-sync: Invites belong to a chain
+// @covers account-sync: Revoking a device ends sync for the server
 test('only a trusted device mints, one ticket at a time', options, async (t) => {
 	const s = await setup(t);
 	const key = deviceKey();
@@ -480,6 +481,23 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 		{ status: 'ended', deviceRemoved: false },
 	);
 	assert.deepEqual(await refresh(), { status: 'ended', deviceRemoved: false });
+
+	// After a device was removed, only a person's request starts another chain.
+	s.invites.endAll();
+	assert.deepEqual(await start(await ticket()), {
+		status: 'ended',
+		deviceRemoved: true,
+	});
+	assert.equal(s.invites.hasLiveChain, false);
+	const allowed = await client.request('/api/invites/start', {
+		ticket: await ticket(),
+		again: true,
+	});
+	assert.equal(allowed.status, 'live');
+	await client.request('/api/invites/end', {
+		ticket: await ticket(),
+		chainId: allowed.invite.chainId,
+	});
 
 	// A peer that did not join by invite cannot enrol by invite.
 	await assert.rejects(s.enrol(client, invite, deviceKey()), /authority/u);
