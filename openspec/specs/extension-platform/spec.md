@@ -781,7 +781,8 @@ Installation SHALL:
 - reject trees containing `binding.gyp` or required install lifecycle scripts, while accepting prebuilt native `.node` modules
 - validate file, count, size, symlink, entrypoint, manifest, API, and engine limits, and record package-lock and inventory hashes
 - atomically promote an immutable content-addressed version slot
-- probe it in a fresh extension host
+- probe it in a fresh extension host, separate from any host running the
+  extension, without stopping or unpublishing the running version
 - change the active pointer only after successful definition and registration
 
 #### Scenario: Exact package installs cleanly
@@ -799,6 +800,18 @@ Installation SHALL:
 - **WHEN** the probe in a fresh extension host succeeds and definition and
   registration complete
 - **THEN** the active pointer changes to the new content-addressed slot
+
+#### Scenario: Broken update while the old version runs
+
+- **WHEN** a running extension is updated to a version whose activation fails in
+  the probe
+- **THEN** the update fails with the reason, and the old version stays active,
+  running and published, with no restart scheduled for it
+
+#### Scenario: Updating a quarantined extension
+
+- **WHEN** a quarantined extension is updated to a version that passes its probe
+- **THEN** its quarantine is cleared and the new version runs
 
 ### Requirement: Installation failure, cleanup, and receipts
 

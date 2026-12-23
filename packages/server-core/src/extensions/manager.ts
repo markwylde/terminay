@@ -156,6 +156,8 @@ export class ExtensionHostManager {
 		() => void | Promise<void>
 	>();
 	private readonly starts = new Map<string, Promise<ExtensionHostStatus>>();
+	/** Temporary hosts of probes in flight, so shutdown can stop them. */
+	private readonly probes = new Set<ExtensionHost>();
 	private readonly languageDiagnosticsListeners =
 		new Set<ExtensionLanguageDiagnosticsListener>();
 	private readonly languageSessionExitListeners =
@@ -267,6 +269,38 @@ export class ExtensionHostManager {
 			const state = host.status().state;
 			if (state !== 'failed' && state !== 'quarantined') await host.stop();
 			throw error;
+		}
+	}
+
+	/**
+	 * Prove that a slot starts, in a temporary host of its own.
+	 *
+	 * The host running the extension is not touched: `start` on it would return
+	 * at once without loading this slot. The temporary host is not kept, so it
+	 * publishes nothing, and it has no state observer, so it can neither
+	 * schedule nor cancel a restart of the running version.
+	 */
+	async probe(descriptor: ExtensionLaunchDescriptor): Promise<void> {
+		const { onStateChange: _, onDiagnostic, ...options } = this.options;
+		const host = new ExtensionHost(descriptor.extensionId, {
+			...options,
+			...(onDiagnostic === undefined
+				? {}
+				: {
+						onDiagnostic: (diagnostic) => {
+							// Nothing restarts a probe.
+							if (diagnostic.transition !== 'restart-scheduled')
+								onDiagnostic(diagnostic);
+						},
+					}),
+		});
+		this.probes.add(host);
+		try {
+			await host.start(descriptor);
+			this.assertContributionOwnership(host.status(), descriptor.extensionId);
+		} finally {
+			await host.stop();
+			this.probes.delete(host);
 		}
 	}
 
@@ -755,7 +789,7 @@ export class ExtensionHostManager {
 
 	async shutdown(): Promise<void> {
 		const results = await Promise.allSettled(
-			[...this.hosts.values()].map((host) => host.stop()),
+			[...this.hosts.values(), ...this.probes].map((host) => host.stop()),
 		);
 		await this.mutateContributions(() => {
 			this.contributionOwners.clear();
