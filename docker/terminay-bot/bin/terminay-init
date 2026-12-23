@@ -45,7 +45,10 @@ def prepare_dirs():
     for d in (VNC_DIR, SESSIONS):
         os.makedirs(d, mode=0o700, exist_ok=True)
         os.chmod(d, 0o700)
-    for stale in (FIFO, READY, "/tmp/terminay-app.sock"):
+    # The container's disk keeps these when it is killed. A left-over file stops
+    # a service binding, and satisfies the wait for it before it listens.
+    for stale in (FIFO, READY, "/tmp/terminay-app.sock", "/tmp/terminay-browser.sock",
+                  "/tmp/.X11-unix/X1", "/tmp/.X1-lock", RUN + "/desktop/bus"):
         try:
             os.unlink(stale)
         except FileNotFoundError:

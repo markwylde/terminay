@@ -344,6 +344,61 @@ with tempfile.TemporaryDirectory() as d:
 `);
 });
 
+// @covers bot-environment: A container starts again after an abrupt stop
+test('a container killed abruptly starts its desktop services again', () => {
+	python(`
+import pathlib, subprocess, select, signal, socket
+with tempfile.TemporaryDirectory() as d:
+    # Everything init and the browser keep in /tmp lives in d instead.
+    moved=lambda path: d+path[4:] if str(path).startswith('/tmp/') and not str(path).startswith(d) else path
+    real_unlink=os.unlink
+    m.os.unlink=lambda path, *args, **kwargs: real_unlink(moved(path), *args, **kwargs)
+    m.RUN=d+'/run'
+    m.FIFO=m.RUN+'/bootstrap.fifo'
+    m.READY=m.RUN+'/ready'
+    m.VNC_DIR=m.RUN+'/vnc'
+    m.SESSIONS=m.RUN+'/sessions'
+    control=socket.socket(socket.AF_UNIX)
+    control.bind(d+'/events.sock')
+    control.listen(4)
+    fake=pathlib.Path(d)/'chromium'
+    fake.write_text('#!/usr/bin/env python3\\nimport socket,os\\ns=socket.socket(socket.AF_UNIX)\\ns.connect(os.environ["BROWSER_TEST_EVENTS"])\\n')
+    fake.chmod(0o755)
+    env=dict(os.environ,PATH=d+':'+os.environ['PATH'],HOME=d,BROWSER_TEST_EVENTS=d+'/events.sock')
+    launcher=os.path.join(os.path.dirname(m.__file__),'terminay-browser')
+    endpoint=moved('/tmp/terminay-browser.sock')
+    code="import importlib.machinery; m=importlib.machinery.SourceFileLoader('browser',"+repr(launcher)+").load_module(); m.SOCKET="+repr(endpoint)+"; m.serve()"
+    def start_browser():
+        p=subprocess.Popen(['python3','-c',code],env=env,start_new_session=True,stderr=subprocess.PIPE)
+        # The fake browser connects once the service is listening.
+        ready,_,_=select.select([control,p.stderr],[],[],10)
+        if control not in ready:
+            try:
+                p.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                p.kill()
+            raise AssertionError('browser service did not start: '+p.communicate()[1].decode())
+        control.accept()[0].close()
+        return p
+    def kill(p):
+        os.killpg(p.pid,signal.SIGKILL)
+        p.communicate(timeout=5)
+    m.prepare_dirs()
+    kill(start_browser())
+    # What SIGKILL or power loss leaves on the container's disk.
+    assert os.path.exists(endpoint)
+    os.mkdir(d+'/.X11-unix')
+    os.mkdir(m.RUN+'/desktop')
+    left=[moved(path) for path in ('/tmp/.X11-unix/X1','/tmp/.X1-lock','/tmp/terminay-app.sock',m.RUN+'/desktop/bus')]
+    for path in left:
+        pathlib.Path(path).touch()
+    m.prepare_dirs()
+    kill(start_browser())
+    assert not any(os.path.exists(path) for path in left), left
+    control.close()
+`);
+});
+
 // Runs without server build output, alongside init/browser helper tests.
 // @covers bot-container-engine: Desktop applications belong to the bot desktop
 test('desktop application launcher validates requests and owns app lifetimes', () => {
