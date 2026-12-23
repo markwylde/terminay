@@ -83,6 +83,9 @@ with tempfile.TemporaryDirectory() as d:
     m.VNC_DIR=d+'/vnc'
     m.SESSIONS=d+'/sessions'
     m.BOOTSTRAP_TIMEOUT=0.02
+    # prepare_dirs clears fixed names in /tmp; never this machine's own display.
+    real_unlink=os.unlink
+    m.os.unlink=lambda path, *args, **kwargs: real_unlink(d+path if str(path).startswith('/tmp/') and not str(path).startswith(d) else path, *args, **kwargs)
     try:
         m.main_init()
         raise AssertionError('no exit')
