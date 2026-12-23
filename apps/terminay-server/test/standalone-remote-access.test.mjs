@@ -23,12 +23,15 @@ function fixture({
 	rotateHostKey,
 	invites,
 	onPersist,
+	now,
+	exposedAtStartup = true,
 } = {}) {
 	const remote = createServerRemoteExposure({
 		serverId: 'server-a',
 		sessionOrigin: 'https://0123456789abcdef0123456789abcdef.terminay.com',
-		pairingUrlFormat: 'hosted-compact',
+		pairingUrlFormat: exposedAtStartup ? 'hosted-compact' : 'standalone',
 		cleanupIntervalMs: 0,
+		...(now === undefined ? {} : { now }),
 		...(invites === undefined ? {} : { invites }),
 	});
 	const initialHandoff = remote.start();
@@ -40,6 +43,9 @@ function fixture({
 		remote,
 		configuredModes,
 		initialHandoff,
+		...(exposedAtStartup
+			? {}
+			: { prepareRuntimeExposure: () => remote.useHostedPairing() }),
 		rotateHandoff: () => remote.rotate(),
 		handoffForMode: (mode, handoff) =>
 			mode === 'direct'
@@ -824,4 +830,118 @@ test('shutdown closes direct connections and admits no more', async () => {
 		),
 		undefined,
 	);
+});
+
+const MINUTE = 60 * 1000;
+
+/** A server on a clock the test moves, started without `--expose` by default. */
+function clockedFixture(options = {}) {
+	let time = Date.now();
+	return {
+		...fixture({ now: () => time, exposedAtStartup: false, ...options }),
+		advance: (minutes) => {
+			time += minutes * MINUTE;
+		},
+	};
+}
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('a server left unexposed past its startup window can still be exposed', async () => {
+	const { controller, advance } = clockedFixture();
+	advance(6);
+	const status = await controller.toggle();
+	assert.equal(status.errorMessage, null);
+	assert.equal(status.isRunning, true);
+	assert.notEqual(status.webRtcPairingUrl, null);
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('an exposed server that slept past its window mints a new pairing link', async () => {
+	const { controller, remote, advance } = clockedFixture();
+	const first = await controller.toggle();
+	advance(26);
+	const status = await controller.createPairingLink();
+	assert.equal(status.isRunning, true);
+	assert.notEqual(status.webRtcPairingUrl, first.webRtcPairingUrl);
+	assert.equal(remote.status.exposure.state, 'exposed');
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('exposure can be turned off and on again after the server slept', async () => {
+	const { controller, advance } = clockedFixture();
+	const first = await controller.toggle();
+	advance(26);
+	await controller.toggle();
+	await settle();
+	const status = await controller.toggle();
+	assert.equal(status.errorMessage, null);
+	assert.equal(status.isRunning, true);
+	assert.notEqual(status.webRtcPairingUrl, null);
+	assert.notEqual(status.webRtcPairingUrl, first.webRtcPairingUrl);
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('an exposure the administrator stopped is not renewed by a new room', () => {
+	const { remote, advance } = clockedFixture();
+	remote.useHostedPairing();
+	remote.stopExposure();
+	assert.throws(() => remote.rotate(), /remote exposure is not active/u);
+	advance(26);
+	assert.throws(() => remote.rotate(), /remote exposure is not active/u);
+	assert.equal(remote.status.exposure.state, 'disabled');
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('a shut down exposure is not renewed by a new room', async () => {
+	const { remote } = clockedFixture();
+	remote.useHostedPairing();
+	await remote.shutdown();
+	assert.throws(() => remote.rotate(), /remote exposure is not active/u);
+	assert.equal(remote.status.exposure.state, 'disabled');
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('the stop command keeps a lapsed exposure from minting a room', async () => {
+	const { controller, log, remote, advance } = clockedFixture();
+	await controller.toggle();
+	await controller.toggle();
+	await settle();
+	advance(26);
+	await assert.rejects(controller.createPairingLink(), /not exposed/u);
+	assert.deepEqual(await controller.pairingHandoffs(true), []);
+	assert.equal(log.includes('mint:hosted'), false);
+	assert.equal(remote.status.exposure.state, 'disabled');
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('a server started with --expose mints a new pairing link after sleeping', async () => {
+	const { controller, advance } = clockedFixture({
+		configuredModes: ['hosted'],
+		exposedAtStartup: true,
+	});
+	const first = await controller.expose();
+	advance(26);
+	const status = await controller.createPairingLink();
+	assert.notEqual(status.webRtcPairingUrl, first.webRtcPairingUrl);
+});
+
+// @covers remote-access: Pairing room lifecycle and QR rotation
+test('stopping an exposure whose window already lapsed keeps it stopped', () => {
+	const { remote, advance } = clockedFixture();
+	remote.useHostedPairing();
+	advance(26);
+	remote.stopExposure();
+	assert.throws(() => remote.rotate(), /remote exposure is not active/u);
+	assert.equal(remote.status.exposure.state, 'disabled');
+});
+
+test('a server that never started mints no replacement room', () => {
+	const remote = createServerRemoteExposure({
+		serverId: 'server-a',
+		sessionOrigin: 'https://0123456789abcdef0123456789abcdef.terminay.com',
+		pairingUrlFormat: 'hosted-compact',
+		cleanupIntervalMs: 0,
+	});
+	assert.throws(() => remote.rotate(), /remote exposure is not active/u);
+	assert.equal(remote.status.exposure.state, 'disabled');
 });

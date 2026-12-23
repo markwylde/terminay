@@ -171,6 +171,9 @@ export class ServerRemoteExposure {
 	private readonly pendingListeners = new Set<PendingApprovalListener>();
 	private readonly revocationListeners = new Set<(deviceId: string) => void>();
 	private approvalSequence = 0;
+	/** Set from a successful start until exposure is stopped or shut down. It
+	 * outlives the manager's time-boxed window, which a room mint renews. */
+	private exposureStands = false;
 
 	constructor(options: ServerRemoteExposureOptions) {
 		const now = options.now ?? (() => Date.now());
@@ -274,7 +277,9 @@ export class ServerRemoteExposure {
 
 	start(expiresAt?: number): ServerPairingHandoff {
 		if (this.pairingUrlFormat !== 'hosted-compact') {
-			return this.rememberHandoff(this.controller.start(expiresAt));
+			const handoff = this.controller.start(expiresAt);
+			this.exposureStands = true;
+			return this.rememberHandoff(handoff);
 		}
 		if (this.manager.exposure.state === 'exposed') {
 			throw new Error('remote exposure is already active');
@@ -290,6 +295,7 @@ export class ServerRemoteExposure {
 				secret: derived.pairingToken,
 			});
 			this.audit.record({ action: 'exposure-started', roomId: room.roomId });
+			this.exposureStands = true;
 			return this.rememberHandoff({
 				...room,
 				compactQrSecret: qrSecret,
@@ -313,7 +319,7 @@ export class ServerRemoteExposure {
 		if (this.pairingUrlFormat !== 'hosted-compact') {
 			return this.rotate(expiresAt);
 		}
-		if (this.manager.exposure.state !== 'exposed') {
+		if (!this.exposureStands) {
 			throw new Error('remote exposure is not active');
 		}
 		const qrSecret = mintHostedQrSecret();
@@ -339,6 +345,7 @@ export class ServerRemoteExposure {
 	}
 
 	stopExposure(): RemoteExposureStatus {
+		this.exposureStands = false;
 		this.resolvePendingApprovals(() => true, 'closed');
 		const status = this.controller.stopExposure();
 		this.activePairingHandoff = undefined;
@@ -773,6 +780,7 @@ export class ServerRemoteExposure {
 	async shutdown(): Promise<void> {
 		if (this.shutdownPromise !== undefined) return this.shutdownPromise;
 		if (this.cleanupTimer !== undefined) clearInterval(this.cleanupTimer);
+		this.exposureStands = false;
 		this.shutdownPromise = (async () => {
 			await this.controller.shutdown();
 		})();
