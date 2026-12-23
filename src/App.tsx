@@ -315,6 +315,7 @@ import {
 	observeTerminalClosePreflight,
 } from './workspace/closeProtection';
 import { settleUnsavedFiles, type UnsavedFile } from './workspace/unsavedFiles';
+import { retainedDraftFiles } from './services/fileViewer/retainedDrafts';
 import { FileExplorerTree } from './workspace/FileExplorerTree';
 import { requestFrameOrTimeout } from './workspace/frameOrTimeout';
 import {
@@ -3216,6 +3217,7 @@ const ProjectWorkspace = memo(forwardRef<
 					params: {
 						color: project.color,
 						filePath,
+						folderId: projectedFolderId,
 						initialMode: options?.initialMode,
 						inheritsProjectColor: true,
 						isFocused: false,
@@ -3243,9 +3245,35 @@ const ProjectWorkspace = memo(forwardRef<
 				panel.api.setActive();
 				syncPanelFocusState();
 			},
-			[folderRootPath, giveBackGrant, project.color, syncPanelFocusState],
+			[
+				folderRootPath,
+				giveBackGrant,
+				project.color,
+				projectedFolderId,
+				syncPanelFocusState,
+			],
 		);
 		openFileRef.current = openFile;
+		// File tabs are not part of the server's workspace. Those that held
+		// unsaved edits when this workspace was last mounted are opened again.
+		const draftServerId = terminalClientContext?.serverId;
+		useEffect(() => {
+			if (!isDockviewReady || draftServerId === undefined) return;
+			for (const { filePath, mode } of retainedDraftFiles({
+				folderId: projectedFolderId,
+				projectId: project.id,
+				projectRoot: folderRootPath,
+				serverId: draftServerId,
+			}))
+				void openFile(filePath, { initialMode: mode });
+		}, [
+			draftServerId,
+			folderRootPath,
+			isDockviewReady,
+			openFile,
+			project.id,
+			projectedFolderId,
+		]);
 		// A grant is given back when the last tab holding it closes. The server
 		// also lets go of it when the connection closes.
 		useEffect(() => {
@@ -5296,6 +5324,8 @@ const ProjectWorkspace = memo(forwardRef<
 					}
 					return;
 				}
+				// Every question is answered: what is still unsaved was discarded.
+				registration?.discard();
 				panel.api.close();
 			},
 			[

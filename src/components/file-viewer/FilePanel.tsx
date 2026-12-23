@@ -88,6 +88,12 @@ import {
 	projectRootFileServices,
 } from './projectRootFileServices';
 import {
+	dropRetainedDraft,
+	retainDraft,
+	retainedDraft,
+	type RetainedDraftLocation,
+} from '../../services/fileViewer/retainedDrafts';
+import {
 	isDocumentationAcknowledgedWatchEvent,
 	resolveFileWatchDisposition,
 	retainDocumentationAcknowledgedRevision,
@@ -198,6 +204,7 @@ function CanonicalFilePanel(
 	const {
 		filePath,
 		grantId,
+		folderId,
 		initialMode,
 		preferredEngine = 'auto',
 		projectRoot,
@@ -276,14 +283,35 @@ function CanonicalFilePanel(
 			lease.release();
 		};
 	}, [applicationClient, speaksLanguage]);
+	// Where unsaved edits are retained while no panel shows them. A grant tab
+	// is read-only and holds none.
+	const draftLocation: RetainedDraftLocation | undefined = readOnly
+		? undefined
+		: {
+				filePath,
+				folderId,
+				projectId: terminalClientContext.projectId,
+				projectRoot,
+				serverId: terminalClientContext.serverId,
+			};
+	const draftLocationRef = useRef(draftLocation);
+	const [retained] = useState(() =>
+		draftLocation === undefined ? undefined : retainedDraft(draftLocation),
+	);
 	const [fileInfo, setFileInfo] = useState<FileInfo | null>(
-		props.params.fileInfo ?? null,
+		retained?.fileInfo ?? props.params.fileInfo ?? null,
 	);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [loadRequest, setLoadRequest] = useState(0);
-	const [draftText, setDraftText] = useState('');
-	const [engine, setEngine] = useState<FileViewerEngine>(preferredEngine);
-	const [mode, setMode] = useState(initialMode ?? 'preview');
+	const [draftText, setDraftText] = useState(
+		() => retained?.buffer.getText() ?? '',
+	);
+	const [engine, setEngine] = useState<FileViewerEngine>(
+		retained?.engine ?? preferredEngine,
+	);
+	const [mode, setMode] = useState(
+		retained?.mode ?? initialMode ?? 'preview',
+	);
 	const [diff, setDiff] = useState<GitFileDiff | null>(null);
 	const [diffError, setDiffError] = useState<string | null>(null);
 	const [diffStatus, setDiffStatus] = useState<
@@ -294,27 +322,40 @@ function CanonicalFilePanel(
 	);
 	const diffStatusRef = useRef(diffStatus);
 	diffStatusRef.current = diffStatus;
-	const [isDirty, setIsDirty] = useState(false);
+	const [isDirty, setIsDirty] = useState(retained !== undefined);
 	const [isHexValid, setIsHexValid] = useState(true);
-	const [conflict, setConflict] = useState(false);
+	const [conflict, setConflict] = useState(retained?.conflict ?? false);
 	const [showEngineChoice, setShowEngineChoice] = useState(false);
-	const [hexDraftBase64, setHexDraftBase64] = useState<string | null>(null);
+	const [hexDraftBase64, setHexDraftBase64] = useState<string | null>(() =>
+		retained?.contentLoaded ? retained.buffer.getBase64() : null,
+	);
 	const [sparseEdits, setSparseEdits] = useState<
 		Map<string, FileViewerSparseFileEdit>
-	>(() => new Map());
+	>(() => retained?.sparseEdits ?? new Map());
 	const [sparseLineDeltas, setSparseLineDeltas] = useState<Map<string, number>>(
-		() => new Map(),
+		() => retained?.sparseLineDeltas ?? new Map(),
 	);
 	const [previewSourceUrl, setPreviewSourceUrl] = useState<string | null>(null);
 	const previewObjectUrlRef = useRef<string | null>(null);
-	const draftBufferRef = useRef(createFileDraftBuffer({ text: '' }));
+	const draftBufferRef = useRef(
+		retained?.buffer ?? createFileDraftBuffer({ text: '' }),
+	);
+	// The disk state the draft was read from or last saved as. A draft is
+	// only ever written over the disk without asking while it still matches.
+	const draftBaseRef = useRef<FileSaveBase | null>(retained?.base ?? null);
 	const currentTextGetterRef = useRef<(() => string) | null>(null);
 	const sparseEditsRef = useRef<Map<string, FileViewerSparseFileEdit>>(
-		new Map(),
+		retained?.sparseEdits ?? new Map(),
 	);
-	const sparseLineDeltasRef = useRef<Map<string, number>>(new Map());
-	const sparseOriginalBytesRef = useRef<Map<string, number>>(new Map());
-	const hasAppliedDefaultModeRef = useRef(initialMode !== undefined);
+	const sparseLineDeltasRef = useRef<Map<string, number>>(
+		retained?.sparseLineDeltas ?? new Map(),
+	);
+	const sparseOriginalBytesRef = useRef<Map<string, number>>(
+		retained?.sparseOriginalBytes ?? new Map(),
+	);
+	const hasAppliedDefaultModeRef = useRef(
+		initialMode !== undefined || retained !== undefined,
+	);
 	const isMountedRef = useRef(true);
 	const skipNextMonacoContentLoadRef = useRef(false);
 	// The file info a save of this panel published. The editor already holds
@@ -351,11 +392,13 @@ function CanonicalFilePanel(
 	const documentationSessionEpochRef = useRef(0);
 	// Whether the panel's content has been read from disk. Until it has, the
 	// draft buffer is empty rather than the file, so nothing may be saved.
-	const [contentLoaded, setContentLoaded] = useState(false);
-	const contentLoadedRef = useRef(false);
+	const [contentLoaded, setContentLoaded] = useState(
+		retained?.contentLoaded ?? false,
+	);
+	const contentLoadedRef = useRef(retained?.contentLoaded ?? false);
 	// Whether the file the draft was read from began with a UTF-8 BOM. The BOM
 	// is not part of the draft text; every text save writes it back (ADR-0199).
-	const textByteOrderMarkRef = useRef(false);
+	const textByteOrderMarkRef = useRef(retained?.byteOrderMark ?? false);
 	// The disk state found not to be valid UTF-8. While the file still has it,
 	// the panel shows it in HEX whatever the server's 8 KiB sniff says.
 	const undecodableTextRef = useRef<UndecodableTextRecord | null>(null);
@@ -393,7 +436,9 @@ function CanonicalFilePanel(
 	const fileInfoRef = useRef<FileInfo | null>(fileInfo);
 	// The disk state Keep local edits rebased the draft onto. Until the next
 	// save or reload, a save declares it instead of the state the panel loaded.
-	const keptLocalBaseRef = useRef<FileSaveBase | null>(null);
+	const keptLocalBaseRef = useRef<FileSaveBase | null>(
+		retained?.keptBase ?? null,
+	);
 	const engineRef = useRef<FileViewerEngine>(engine);
 	const isDirtyRef = useRef(isDirty);
 	const conflictRef = useRef(conflict);
@@ -443,6 +488,56 @@ function CanonicalFilePanel(
 		terminalClientContext.projectId,
 	]);
 
+	// Read from the drafts themselves: the panel's dirty state is a render behind.
+	const hasUnsavedEdits = useCallback(
+		() =>
+			!readOnly &&
+			(sparseEditsRef.current.size > 0 || draftBufferRef.current.isDirty()),
+		[readOnly],
+	);
+	// What the person chose to discard as the panel closed. Edits made after
+	// that are new ones, and retained like any other.
+	const discardedDraftRef = useRef<{
+		revision: number;
+		sparseEdits: Map<string, FileViewerSparseFileEdit>;
+	} | null>(null);
+	const discardDraft = useCallback(() => {
+		discardedDraftRef.current = {
+			revision: draftBufferRef.current.getRevision(),
+			sparseEdits: sparseEditsRef.current,
+		};
+	}, []);
+	useEffect(() => {
+		const location = draftLocationRef.current;
+		if (location === undefined) return;
+		// This panel holds the draft now.
+		dropRetainedDraft(location);
+		return () => {
+			const discarded = discardedDraftRef.current;
+			if (
+				!hasUnsavedEdits() ||
+				(discarded !== null &&
+					discarded.revision === draftBufferRef.current.getRevision() &&
+					discarded.sparseEdits === sparseEditsRef.current)
+			)
+				return;
+			retainDraft(location, {
+				base: draftBaseRef.current,
+				buffer: draftBufferRef.current,
+				byteOrderMark: textByteOrderMarkRef.current,
+				conflict: conflictRef.current,
+				contentLoaded: contentLoadedRef.current,
+				engine: engineRef.current,
+				fileInfo: fileInfoRef.current,
+				keptBase: keptLocalBaseRef.current,
+				mode: modeRef.current,
+				sparseEdits: sparseEditsRef.current,
+				sparseLineDeltas: sparseLineDeltasRef.current,
+				sparseOriginalBytes: sparseOriginalBytesRef.current,
+			});
+		};
+	}, [hasUnsavedEdits]);
+
 	const handleHexValidationChange = useCallback((isValid: boolean) => {
 		setIsHexValid(isValid);
 	}, []);
@@ -456,6 +551,8 @@ function CanonicalFilePanel(
 
 	const handleSparseEditChange = useCallback(
 		(owner: string, edit: FileViewerSparseFileEdit | null, lineDelta = 0) => {
+			if (sparseEditsRef.current.size === 0 && fileInfoRef.current)
+				draftBaseRef.current = fileSaveBase(fileInfoRef.current) ?? null;
 			const next = new Map(sparseEditsRef.current);
 			const nextLineDeltas = new Map(sparseLineDeltasRef.current);
 			if (edit) {
@@ -746,6 +843,7 @@ function CanonicalFilePanel(
 			sparseOriginalBytesRef.current = new Map();
 			setSparseEdits(new Map());
 			setSparseLineDeltas(new Map());
+			draftBaseRef.current = fileSaveBase(nextInfo) ?? null;
 			fileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
 			setIsDirty(false);
@@ -808,7 +906,9 @@ function CanonicalFilePanel(
 			nextInfo = await fileGateway.saveFile(
 				currentFileInfo.path,
 				payload,
-				keptLocalBaseRef.current ?? fileSaveBase(currentFileInfo),
+				keptLocalBaseRef.current ??
+					draftBaseRef.current ??
+					fileSaveBase(currentFileInfo),
 			);
 		} catch (error) {
 			// The file changed on disk since the panel read it: keep the draft and
@@ -865,6 +965,7 @@ function CanonicalFilePanel(
 			size: nextInfo.size,
 		};
 		keptLocalBaseRef.current = null;
+		draftBaseRef.current = fileSaveBase(nextInfo) ?? null;
 		fileInfoRef.current = nextInfo;
 		// The panel can stay dirty after its own save now, so a late or
 		// repeated watch event for this write must still read as its own.
@@ -950,7 +1051,7 @@ function CanonicalFilePanel(
 			if (!edited.ok) throw new Error(edited.message);
 			session.draftRevision = edited.draftRevision;
 			session.diskRevision = edited.diskRevision;
-			const saved = mutationState(await fileViewerClient.saveSession(session.sessionId, session.diskRevision, session.draftRevision, keptLocalBaseRef.current ?? fileSaveBase(currentInfo)));
+			const saved = mutationState(await fileViewerClient.saveSession(session.sessionId, session.diskRevision, session.draftRevision, keptLocalBaseRef.current ?? draftBaseRef.current ?? fileSaveBase(currentInfo)));
 			if (saved.ok) keptLocalBaseRef.current = null;
 			if (!saved.ok) {
 				if (saved.changedOnDisk) {
@@ -974,6 +1075,7 @@ function CanonicalFilePanel(
 					},
 				);
 			// The next save declares this as its base, possibly before React renders.
+			draftBaseRef.current = fileSaveBase(nextInfo) ?? null;
 			fileInfoRef.current = nextInfo;
 			ownSaveFileInfoRef.current = nextInfo;
 			setFileInfo(nextInfo);
@@ -1108,6 +1210,7 @@ function CanonicalFilePanel(
 						session.diskRevision,
 						session.draftRevision,
 						keptLocalBaseRef.current ??
+							draftBaseRef.current ??
 							(baseInfo === null ? undefined : fileSaveBase(baseInfo)),
 					),
 				);
@@ -1139,6 +1242,7 @@ function CanonicalFilePanel(
 					const nextInfo = await fileGateway.getFileInfo(currentInfo.path);
 					// An autosave queued behind this one declares this as its base
 					// before React renders.
+					draftBaseRef.current = fileSaveBase(nextInfo) ?? null;
 					fileInfoRef.current = nextInfo;
 					documentationAcknowledgedWatchRevisionsRef.current =
 						retainDocumentationAcknowledgedRevision(
@@ -1182,13 +1286,6 @@ function CanonicalFilePanel(
 		if (!isDirtyRef.current) return true;
 		return saveDocumentationDraft();
 	}, [saveDocumentationDraft]);
-	// Read from the drafts themselves: the panel's dirty state is a render behind.
-	const hasUnsavedEdits = useCallback(
-		() =>
-			!readOnly &&
-			(sparseEditsRef.current.size > 0 || draftBufferRef.current.isDirty()),
-		[readOnly],
-	);
 	useFilePanelSaveRegistration(
 		props.api.id,
 		readOnly
@@ -1198,6 +1295,7 @@ function CanonicalFilePanel(
 				: saveCurrentFile,
 		!readOnly && mode === 'document',
 		hasUnsavedEdits,
+		discardDraft,
 	);
 
 	const handleSwitchToMonaco = useCallback(async () => {
@@ -1246,6 +1344,8 @@ function CanonicalFilePanel(
 			? projected.text
 			: projectedDraft.text;
 
+		if (edits.length === 0)
+			draftBaseRef.current = fileSaveBase(currentInfo) ?? null;
 		draftBufferRef.current.replaceText(
 			textByteOrderMarkRef.current ? original.text : originalText,
 		);
@@ -1287,7 +1387,7 @@ function CanonicalFilePanel(
 			}
 
 			setLoadError(null);
-			keptLocalBaseRef.current = null;
+			if (!hasUnsavedEdits()) keptLocalBaseRef.current = null;
 			info = presentFileInfo(info, undecodableTextRef.current);
 			setFileInfo(info);
 			props.api.setTitle(info.name);
@@ -1398,6 +1498,7 @@ function CanonicalFilePanel(
 	}, [
 		fileGateway,
 		filePath,
+		hasUnsavedEdits,
 		loadRequest,
 		preferredEngine,
 		props.api,
@@ -1416,10 +1517,7 @@ function CanonicalFilePanel(
 		}
 
 		let isMounted = true;
-		// The read was overtaken by an edit. The draft now rests on content
-		// older than the file, so the user chooses, as for any external change
-		// to a dirty file.
-		const dropOvertakenRead = () => {
+		const raiseConflict = () => {
 			conflictRef.current = true;
 			setConflict(true);
 			sessionStoreRef.current?.setConflict({
@@ -1427,6 +1525,10 @@ function CanonicalFilePanel(
 				kind: 'external-change',
 			});
 		};
+		// The read was overtaken by an edit. The draft now rests on content
+		// older than the file, so the user chooses, as for any external change
+		// to a dirty file.
+		const dropOvertakenRead = raiseConflict;
 
 		const loadContent = async () => {
 			// This panel's own save: the editor already holds what was saved,
@@ -1436,11 +1538,16 @@ function CanonicalFilePanel(
 				skipNextMonacoContentLoadRef.current = false;
 				return;
 			}
-			if (
-				engine === 'monaco' &&
-				fileInfo.size > LARGE_FILE_THRESHOLD_BYTES &&
-				draftBufferRef.current.isDirty()
-			) {
+			// An unsaved draft is never read over: a new connection, a changed
+			// folder context and a remount all run this again. If the file is
+			// no longer what the draft was made against, the user chooses.
+			if (hasUnsavedEdits()) {
+				const base = keptLocalBaseRef.current ?? draftBaseRef.current;
+				if (
+					base !== null &&
+					(base.mtimeMs !== fileInfo.mtimeMs || base.size !== fileInfo.size)
+				)
+					raiseConflict();
 				return;
 			}
 			if (!fileInfo.isBinary) {
@@ -1478,6 +1585,7 @@ function CanonicalFilePanel(
 				textByteOrderMarkRef.current = content.byteOrderMark;
 				setDraftText(content.text);
 				draftBufferRef.current.replaceText(content.text);
+				draftBaseRef.current = fileSaveBase(fileInfo) ?? null;
 				markContentLoaded();
 			} else {
 				if (fileInfo.size <= LARGE_FILE_THRESHOLD_BYTES) {
@@ -1492,6 +1600,7 @@ function CanonicalFilePanel(
 						return;
 					}
 					draftBufferRef.current.replaceBytes(response.base64);
+					draftBaseRef.current = fileSaveBase(fileInfo) ?? null;
 					setHexDraftBase64(response.base64);
 					markContentLoaded();
 				}
@@ -1511,7 +1620,7 @@ function CanonicalFilePanel(
 		return () => {
 			isMounted = false;
 		};
-	}, [engine, fileGateway, fileInfo, markContentLoaded, readOnly, showEngineChoice, showUndecodableTextAsHex]);
+	}, [engine, fileGateway, fileInfo, hasUnsavedEdits, markContentLoaded, readOnly, showEngineChoice, showUndecodableTextAsHex]);
 
 	useEffect(() => {
 		if (
@@ -1826,6 +1935,11 @@ function CanonicalFilePanel(
 							.catch(() => undefined);
 						if (current === undefined) return;
 						keptLocalBaseRef.current = fileSaveBase(current) ?? null;
+						// The panel now knows the disk as it is, so a later run of
+						// the content load does not ask about it again.
+						const shown = presentFileInfo(current, undecodableTextRef.current);
+						fileInfoRef.current = shown;
+						setFileInfo(shown);
 						const documentSession = await documentConflictSession();
 						if (documentSession !== undefined) {
 							// A session the server ended holds no draft: nothing to keep.
@@ -1880,14 +1994,26 @@ function CanonicalFilePanel(
 							nextInfo,
 							undecodableTextRef.current,
 						);
-						setFileInfo(shownInfo);
-						if (!shownInfo.isBinary) {
+						if (shownInfo.isBinary) {
+							// The content load reads the bytes, once the draft it
+							// would not read over is discarded.
+							draftBufferRef.current.markSaved(
+								draftBufferRef.current.getPayload(),
+							);
+							setFileInfo(shownInfo);
+						} else {
 							try {
 								const content = await fileGateway.readFileText(nextInfo.path);
 								textByteOrderMarkRef.current = content.byteOrderMark;
 								setDraftText(content.text);
 								// The discarded draft must not read as unsaved.
 								draftBufferRef.current.replaceText(content.text);
+								draftBaseRef.current = fileSaveBase(shownInfo) ?? null;
+								// Already read: the content load need not read it again.
+								ownSaveFileInfoRef.current = shownInfo;
+								if (canLoadWholeFileContent(shownInfo, engineRef.current))
+									markContentLoaded();
+								setFileInfo(shownInfo);
 							} catch (error) {
 								if (!isFileTextDecodeError(error)) throw error;
 								showUndecodableTextAsHex(nextInfo);
