@@ -8,6 +8,7 @@ import {
 	type HostedIceServer,
 	type HostedPairingDiagnostic,
 	type HostedPairingHost,
+	type HostedPairingHostOptions,
 	type MinimalArchive,
 } from '../../apps/terminay-server/src/remote/hostedPairingHost';
 import type { HostedHostKey, HostKeyStore } from '../../apps/terminay-server/src/remote/hostedHostKey';
@@ -30,6 +31,8 @@ export interface DesktopServerOwnedExposureOptions {
 		transport: ByteTransport,
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
+	/** Reads the embedded server's summary for a paired device (ADR-0232). */
+	readonly readSummary?: HostedPairingHostOptions['readSummary'];
 	/** Builds an exposure holding `devices`. */
 	readonly createExposure?: (
 		sessionOrigin: string,
@@ -77,6 +80,7 @@ export class DesktopServerOwnedExposure {
 	private readonly acceptApplication:
 		| DesktopServerOwnedExposureOptions['acceptApplication']
 		| undefined;
+	private readonly readSummary: DesktopServerOwnedExposureOptions['readSummary'];
 	private readonly factory: (
 		sessionOrigin: string,
 		devices: RegisteredDevices,
@@ -128,6 +132,7 @@ export class DesktopServerOwnedExposure {
 		this.serverId = options.serverId;
 		this.resolveSessionOrigin = options.resolveSessionOrigin;
 		this.acceptApplication = options.acceptApplication;
+		this.readSummary = options.readSummary;
 		this.getUiArchive = options.getUiArchive;
 		this.hostKeyStore = options.hostKeyStore;
 		this.persistDevices = options.persistDevices;
@@ -566,6 +571,7 @@ export class DesktopServerOwnedExposure {
 				? {}
 				: { acceptApplication: this.acceptApplication }),
 			...(this.getUiArchive === undefined ? {} : { getUiArchive: this.getUiArchive }),
+			...(this.readSummary === undefined ? {} : { readSummary: this.readSummary }),
 			...(this.signal === undefined ? {} : { signal: this.signal }),
 			...(this.resolveIceServers === undefined
 				? this.iceServers === undefined

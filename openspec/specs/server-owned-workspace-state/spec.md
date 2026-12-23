@@ -216,14 +216,16 @@ resynchronized from the server that owns it.
 ### Requirement: Browser connection-host persistence
 
 Browser connection-host persistence SHALL follow the same ownership rule. Manager
-storage SHALL contain only sanitized profiles and each session's composition.
+storage SHALL contain only sanitized profiles, how the list shows each of them,
+and each session's composition.
 Origin-bound credentials, verified bundle caches, and ephemeral renderer state
 SHALL remain partitioned by the exact server session origin.
 
 #### Scenario: Manager storage contents
 
 - **WHEN** the browser manager stores a remembered server
-- **THEN** only a sanitized profile is stored, and credentials and bundle caches
+- **THEN** only a sanitized profile and its place, colour, icon and live status
+  choice are stored, and credentials and bundle caches
   stay partitioned by that server's session origin
 
 #### Scenario: Composition is not a workspace snapshot

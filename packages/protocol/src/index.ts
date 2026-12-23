@@ -23,6 +23,7 @@ export * from './host.js';
 export * from './hostedEndpoints.js';
 export * from './hostedPairingUrl.js';
 export * from './hostStats.js';
+export * from './serverSummary.js';
 export * from './json.js';
 export * from './language.js';
 export * from './limits.js';

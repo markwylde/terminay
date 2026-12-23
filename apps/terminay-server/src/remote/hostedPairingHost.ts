@@ -25,6 +25,9 @@ import {
 	isDeviceJoinProof,
 	matchHostedSessionOrigin,
 	revokedDeviceRefusalPayload,
+	SERVER_SUMMARY_PATH,
+	SERVER_SUMMARY_VERSION,
+	type ServerSummary,
 	serializeAuthenticatedWebRtcTransportTranscript,
 	sha256Base64Url,
 	verifyInviteSignature,
@@ -86,6 +89,11 @@ import type {
 	ServerPairingHandoff,
 	ServerRemoteExposure,
 } from './serverExposure.js';
+import {
+	SUMMARY_LINGER_MS,
+	type SummaryPeerHold,
+	SummaryPeerRegistry,
+} from './summaryPeers.js';
 import {
 	bindUiArchiveChannels,
 	readSctpMaxMessageBytes,
@@ -200,6 +208,11 @@ export interface HostedPairingHostOptions {
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
 	readonly getUiArchive?: () => Promise<MinimalArchive> | MinimalArchive;
+	/** Reads this server's summary (ADR-0232). Without it the server offers
+	 * none. */
+	readonly readSummary?: () => Promise<ServerSummary>;
+	/** Shared by a server's pairing hosts, so its limits cover them together. */
+	readonly summaryPeers?: SummaryPeerRegistry;
 	readonly handoff: ServerPairingHandoff;
 	readonly hostKey: HostedHostKey;
 	readonly persistDevices: (
@@ -354,6 +367,7 @@ export const HANDSHAKE_TIMEOUT_MS = 60_000;
  * not keep the next one out for the whole of that. */
 export const INVITED_OPEN_TIMEOUT_MS = 20_000;
 const DEVICE_JOIN_NONCE_LIFETIME_MS = 2 * 60_000;
+const SUMMARY_REQUEST_ID_MAX = 64;
 
 type HandshakeEntry = {
 	readonly key: string;
@@ -387,6 +401,9 @@ export async function startHostedPairingHost(
 		? await options.getUiArchive()
 		: createMinimalUiArchive();
 	const livePeers = new HostedLivePeerRegistry(options.devicePresence);
+	const summaryPeers = options.summaryPeers ?? new SummaryPeerRegistry();
+	/** Those that reached the server through this host. */
+	const ownSummaryPeers = new Set<SummaryPeerHold>();
 	const joinQueue = createHandshakeJoinQueue();
 	const deviceReplacements = createDeviceReplacementChain();
 	const apiChannelsByPeer = new Map<string, WeriftDataChannel>();
@@ -433,6 +450,7 @@ export async function startHostedPairingHost(
 	};
 	const stopRevocationWatch =
 		options.remote.onDeviceRevoked?.((deviceId) => {
+			summaryPeers.closeDevice(deviceId);
 			void deviceReplacements
 				.run(deviceId, () => closeDevicePeers(deviceId))
 				.catch((error) => {
@@ -506,6 +524,7 @@ export async function startHostedPairingHost(
 		clearTimeout(deviceRefreshTimer);
 		for (const entry of [...handshakes.values()])
 			retireHandshake(entry, 'host-stopped');
+		for (const hold of [...ownSummaryPeers]) hold.end('host-stopped');
 		await livePeers.closeAll();
 		pairingGeneration += 1;
 		deviceGeneration += 1;
@@ -562,6 +581,40 @@ export async function startHostedPairingHost(
 				? (options.invitedOpenTimeoutMs ?? INVITED_OPEN_TIMEOUT_MS)
 				: HANDSHAKE_TIMEOUT_MS,
 		);
+		let summaryHold: SummaryPeerHold | undefined;
+		const releaseSummary = () => {
+			if (summaryHold === undefined) return;
+			summaryHold.release();
+			ownSummaryPeers.delete(summaryHold);
+		};
+		/** Turn this handshake into a summary peer, which frees its slot. */
+		const admitSummary = (
+			deviceId: string,
+			peer: WeriftPeer,
+		): SummaryPeerHold => {
+			if (entry.retired || closed)
+				throw new Error('This connection has been closed.');
+			const hold = summaryPeers.admit(deviceId, (reasonClass) => {
+				ownSummaryPeers.delete(hold!);
+				apiChannelsByPeer.delete(entry.peerId);
+				peer.close();
+				diagnose({ type: 'peer-closed', reasonClass });
+			});
+			clearTimeout(entry.timer);
+			if (hold === undefined) {
+				entry.timer = setTimeout(
+					() => retireHandshake(entry, 'summary-limit'),
+					SUMMARY_LINGER_MS,
+				);
+				entry.timer.unref?.();
+				throw new Error('This server is answering as many devices as it can.');
+			}
+			entry.timer = undefined;
+			handshakes.delete(key);
+			ownSummaryPeers.add(hold);
+			summaryHold = hold;
+			return hold;
+		};
 		let next: WeriftPeer;
 		try {
 			next = await startPeer(
@@ -615,6 +668,7 @@ export async function startHostedPairingHost(
 				},
 				(deviceId, retired) => {
 					if (deviceId !== undefined) livePeers.drop(deviceId, retired);
+					releaseSummary();
 					if (!entry.retired && handshakes.get(key) === entry)
 						retireHandshake(entry, 'peer-failed');
 					apiChannelsByPeer.delete(entry.peerId);
@@ -624,6 +678,7 @@ export async function startHostedPairingHost(
 					if (entry.invited && !entry.retired && handshakes.get(key) === entry)
 						allow(HANDSHAKE_TIMEOUT_MS);
 				},
+				admitSummary,
 			);
 		} catch (error) {
 			retireHandshake(entry, 'offer-failed');
@@ -1284,6 +1339,10 @@ type PeerAuthState = {
 	readonly peerId: string;
 	readonly scope: SignalScope;
 	authenticated: boolean;
+	/** Set as the peer spends its ticket on a summary. It is then a summary
+	 * peer for good, whether or not it was admitted as one. */
+	summary: { hold?: SummaryPeerHold; answering: boolean } | undefined;
+	readonly admitSummary: (deviceId: string) => SummaryPeerHold;
 };
 
 function formatConnectHost(host: string, port: string): string {
@@ -1368,6 +1427,7 @@ async function startPeer(
 	onRetire: (deviceId: string | undefined, peer: WeriftPeer) => void,
 	/** The lane a new device enrols on opened. */
 	onApiOpen: () => void,
+	admitSummary: (deviceId: string, peer: WeriftPeer) => SummaryPeerHold,
 ): Promise<WeriftPeer> {
 	const native = new Peer(
 		hostedPeerConfiguration(
@@ -1417,7 +1477,13 @@ async function startPeer(
 	);
 	wrapped = wrapPeer(native, lifecycle);
 	const peer = wrapped;
-	const auth: PeerAuthState = { peerId, scope, authenticated: false };
+	const auth: PeerAuthState = {
+		peerId,
+		scope,
+		authenticated: false,
+		summary: undefined,
+		admitSummary: (deviceId) => admitSummary(deviceId, peer),
+	};
 	let apiOpened = false;
 	const channels = Object.fromEntries(
 		CHANNELS.map((label) => [
@@ -1786,6 +1852,12 @@ function bindApi(
 			}
 			if (request.type !== 'api-request' || typeof request.id !== 'string')
 				return;
+			// The id comes back in the answer, whose size a summary bounds.
+			if (
+				request.pathname === SERVER_SUMMARY_PATH &&
+				request.id.length > SUMMARY_REQUEST_ID_MAX
+			)
+				return;
 			try {
 				const body = await handleApi(
 					request.pathname,
@@ -1830,6 +1902,10 @@ async function handleApi(
 ): Promise<unknown> {
 	const request =
 		body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+	if (pathname === SERVER_SUMMARY_PATH)
+		return answerSummary(request, auth, context);
+	if (auth.summary !== undefined)
+		throw new Error('This connection can only read summaries.');
 	if (pathname === '/api/devices/enroll-invited')
 		return enrollInvited(request, auth, context);
 	// An invite is authority to enrol one device and nothing else.
@@ -1927,6 +2003,52 @@ async function handleApi(
 		return { ticket: ticket.ticket };
 	}
 	throw new Error('Not found');
+}
+
+/**
+ * Answer a paired device that lists this server without opening it. The ticket
+ * is spent and the peer marked in one synchronous step, so a workspace
+ * authentication sent beside it finds a summary peer, or the other way round.
+ */
+async function answerSummary(
+	request: Record<string, unknown>,
+	auth: PeerAuthState,
+	context: HostContext,
+): Promise<ServerSummary> {
+	const { readSummary, remote } = context.options;
+	if (readSummary === undefined) throw new Error('Not found');
+	if (request.version !== SERVER_SUMMARY_VERSION)
+		throw new Error('This summary version is not supported.');
+	if (auth.authenticated || auth.scope.kind !== 'device')
+		throw new Error('This connection cannot read summaries.');
+	if (auth.summary === undefined) {
+		const ticket = remote.consumeConnectionTicket(
+			String(request.ticket ?? ''),
+			auth.peerId,
+		);
+		auth.summary = { answering: false };
+		auth.summary.hold = auth.admitSummary(ticket.deviceId);
+	}
+	const { summary } = auth;
+	const { hold } = summary;
+	if (hold === undefined || !hold.live)
+		throw new Error('This connection has been closed.');
+	if (summary.answering)
+		throw new Error('A summary is already being answered.');
+	summary.answering = true;
+	hold.asked();
+	try {
+		return await readSummary();
+	} catch {
+		throw new Error('This server could not read its summary.');
+	} finally {
+		summary.answering = false;
+		// A pinned range is a few ports, and an open workspace needs them more.
+		hold.answered(
+			context.options.icePortRange !== undefined ||
+				context.options.advertiseAddress !== undefined,
+		);
+	}
 }
 
 /**
@@ -2058,12 +2180,14 @@ function bindControl(
 			windowId !== null &&
 			!context.livePeers.admits(ticket.deviceId, windowId);
 		// An already-authenticated peer still spends whatever it presented, but
-		// never opens a second application connection for itself.
+		// never opens a second application connection for itself, and a summary
+		// peer never opens one at all.
 		const ok =
 			ticket !== undefined &&
 			windowId !== null &&
 			!atWindowLimit &&
-			!auth.authenticated;
+			!auth.authenticated &&
+			auth.summary === undefined;
 		if (ok) auth.authenticated = true;
 		try {
 			safeChannelSend(
