@@ -7,7 +7,7 @@ Updating a running extension to a broken version replaces the working one: the u
 - Every probe starts the candidate slot in its own temporary extension host and stops only that host.
 - The running version is neither started, stopped nor unpublished by a probe. A failed probe fails the operation and leaves the active pointer and the running version as they were.
 - A failed update reports the reason to the client the same way a failed install does.
-- A successful update of a quarantined extension clears its quarantine, so the version that just proved it starts is the one that runs.
+- Selecting a different version clears the replaced version's quarantine and crash history, so the version that just proved it starts is the one that runs.
 
 ## Capabilities
 

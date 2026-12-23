@@ -109,20 +109,25 @@ async function running(t, releases) {
   });
   const handlers = createExtensionOperationHandlers(management);
 
+  const command = async (operation, rest) => {
+    const { revision } = await installer.snapshot();
+    const payload = { extensionId: EXTENSION, expectedRevision: revision, idempotencyKey: `${operation}:${revision}`, ...rest };
+    return handlers.commands[operation]({
+      envelope: { type: "command", commandId: "command", correlationId: "correlation", operation, payload },
+      body: new Uint8Array(),
+      context: { clientId: "client", permissions: ["extensions:manage"], signal: new AbortController().signal },
+    });
+  };
+
   return {
     management,
     restarts,
     transitions,
     async update(version) {
       const { previewDigest } = await installer.preview(`${PACKAGE}@${version}`);
-      const { revision } = await installer.snapshot();
-      const payload = { extensionId: EXTENSION, previewDigest, expectedRevision: revision, confirmation: true, idempotencyKey: version };
-      return handlers.commands["extensions.update"]({
-        envelope: { type: "command", commandId: "command", correlationId: "correlation", operation: "extensions.update", payload },
-        body: new Uint8Array(),
-        context: { clientId: "client", permissions: ["extensions:manage"], signal: new AbortController().signal },
-      });
+      return command("extensions.update", { previewDigest, confirmation: true });
     },
+    rollback: () => command("extensions.rollback", {}),
     async observed() {
       const record = (await installer.snapshot()).extensions[EXTENSION];
       const host = hosts.statuses().find((status) => status.extensionId === EXTENSION);
@@ -153,6 +158,7 @@ test("an update that fails to activate leaves the old version active and running
   assert.equal(failure.message, "broken on activate");
   assert.ok(!server.transitions.slice(before).includes("stopped"), "the running version was never stopped");
   assert.equal(server.restarts.length, 0, "a failed probe schedules no restart");
+  assert.ok(!server.transitions.slice(before).includes("restart-scheduled"), "nor records one");
 });
 
 // @covers extension-platform: Transactional installation pipeline
@@ -166,11 +172,9 @@ test("an update is started in a fresh host before the pointer moves to it", { ti
   assert.equal(server.transitions.slice(before).filter((transition) => transition === "spawned").length, 2, "the probe and the new version");
 });
 
-// @covers extension-platform: Transactional installation pipeline
-test("updating a quarantined extension to a working version runs it", { timeout: 60_000 }, async (t) => {
-  const server = await running(t, { "1.0.0": crashing, "2.0.0": working("2.0.0") });
+/** Restarts the crashing running version by hand until it is quarantined. */
+async function quarantine(server) {
   const { hosts } = server.management;
-  // Every start of 1.0.0 dies, so restarting it by hand reaches quarantine.
   while (hosts.statuses()[0].state !== "quarantined") {
     if (hosts.statuses()[0].state !== "failed") {
       await sleep(10);
@@ -180,10 +184,29 @@ test("updating a quarantined extension to a working version runs it", { timeout:
     // A child that dies before it is published fails the activation itself.
     await server.management.activate(EXTENSION).catch(() => {});
   }
+}
+
+const healthy = { activeVersion: "2.0.0", state: "installed", host: "running", runningVersion: "2.0.0", sources: [SOURCE] };
+
+// @covers extension-platform: Transactional installation pipeline
+test("updating a quarantined extension to a working version runs it", { timeout: 60_000 }, async (t) => {
+  const server = await running(t, { "1.0.0": crashing, "2.0.0": working("2.0.0") });
+  await quarantine(server);
 
   await server.update("2.0.0");
 
-  assert.deepEqual(await server.observed(), { activeVersion: "2.0.0", state: "installed", host: "running", runningVersion: "2.0.0", sources: [SOURCE] });
+  assert.deepEqual(await server.observed(), healthy);
+});
+
+// @covers extension-platform: Transactional installation pipeline
+test("rolling back a quarantined extension runs the retained version", { timeout: 60_000 }, async (t) => {
+  const server = await running(t, { "1.0.0": working("1.0.0"), "2.0.0": crashing });
+  await server.update("2.0.0");
+  await quarantine(server);
+
+  await server.rollback();
+
+  assert.deepEqual(await server.observed(), { ...healthy, activeVersion: "1.0.0", runningVersion: "1.0.0" });
 });
 
 test("shutdown stops a probe in flight", { timeout: 60_000 }, async (t) => {

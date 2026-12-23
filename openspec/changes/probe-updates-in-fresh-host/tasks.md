@@ -4,9 +4,9 @@
 - [x] 1.2 Add `ExtensionHostManager.probe` and use it from the composition's probe (verify: the same test passes)
 - [x] 1.3 Report a failed update's reason as a failed install's is reported (verify: the test sees `unavailable` with the reason)
 - [x] 1.4 Keep the probe host out of restart supervision and stop it on shutdown (verify: a failed update schedules no restart; shutdown during a probe leaves no child)
-- [x] 1.5 Clear quarantine when an update moves the pointer (verify: updating a quarantined extension leaves the new version running)
+- [x] 1.5 Clear quarantine when a host is started on a different slot (verify: updating and rolling back a quarantined extension leave the selected version running)
 
 ## 2. Verify
 
 - [x] 2.1 Sync the delta into `openspec/specs/extension-platform/spec.md` (verify: the main spec carries the new bullet and scenarios, and `node scripts/spec-coverage.mjs` passes)
-- [ ] 2.2 Run the server-core tests, lint and `openspec validate --all` (verify: all pass)
+- [x] 2.2 Run the server-core tests, lint and `openspec validate --all` (verify: all pass)

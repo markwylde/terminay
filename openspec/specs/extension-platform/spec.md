@@ -808,10 +808,12 @@ Installation SHALL:
 - **THEN** the update fails with the reason, and the old version stays active,
   running and published, with no restart scheduled for it
 
-#### Scenario: Updating a quarantined extension
+#### Scenario: Replacing a quarantined version
 
-- **WHEN** a quarantined extension is updated to a version that passes its probe
-- **THEN** its quarantine is cleared and the new version runs
+- **WHEN** a quarantined extension is updated or rolled back to a different
+  version that passes its probe
+- **THEN** the replaced version's quarantine and crash history are cleared and
+  the selected version runs
 
 ### Requirement: Installation failure, cleanup, and receipts
 

@@ -213,27 +213,12 @@ export function createExtensionOperationHandlers(
 					'validation',
 					'update preview did not resolve the selected extension',
 				);
-			const before = await options.installer.snapshot();
 			let next: ExtensionRegistrySnapshot;
 			try {
 				next = await options.installer.confirm(digest, signal);
 			} catch (error) {
 				throw installFailure(error);
 			}
-			// Quarantine is about the code just replaced, and updating it is as
-			// deliberate as restarting it.
-			if (
-				next.extensions[extensionId]?.activeSlotId !==
-					before.extensions[extensionId]?.activeSlotId &&
-				options.hosts
-					?.statuses()
-					.some(
-						(status) =>
-							status.extensionId === extensionId &&
-							status.state === 'quarantined',
-					)
-			)
-				options.hosts.clearQuarantine(extensionId);
 			return activateOrRecordFailure(options, extensionId, next);
 		}),
 		'extensions.enable': mutation(async (payload) => {

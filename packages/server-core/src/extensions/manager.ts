@@ -158,6 +158,9 @@ export class ExtensionHostManager {
 	private readonly starts = new Map<string, Promise<ExtensionHostStatus>>();
 	/** Temporary hosts of probes in flight, so shutdown can stop them. */
 	private readonly probes = new Set<ExtensionHost>();
+	private shutdowns = 0;
+	/** The slot each extension's host last loaded. */
+	private readonly loadedRoots = new Map<string, string>();
 	private readonly languageDiagnosticsListeners =
 		new Set<ExtensionLanguageDiagnosticsListener>();
 	private readonly languageSessionExitListeners =
@@ -237,6 +240,16 @@ export class ExtensionHostManager {
 			});
 			this.hosts.set(descriptor.extensionId, host);
 		}
+		const loaded = this.loadedRoots.get(descriptor.extensionId);
+		this.loadedRoots.set(descriptor.extensionId, descriptor.packageRoot);
+		// A different slot is different code: the crashes and quarantine of the
+		// one it replaces say nothing about it.
+		if (
+			loaded !== undefined &&
+			loaded !== descriptor.packageRoot &&
+			host.status().state !== 'running'
+		)
+			host.clearQuarantine();
 		await host.start(descriptor);
 		try {
 			return await this.mutateContributions(() => {
@@ -294,10 +307,17 @@ export class ExtensionHostManager {
 						},
 					}),
 		});
+		const shutdowns = this.shutdowns;
 		this.probes.add(host);
 		try {
 			await host.start(descriptor);
-			this.assertContributionOwnership(host.status(), descriptor.extensionId);
+			// A shutdown that arrived before the child was forked could not stop it.
+			if (this.shutdowns !== shutdowns)
+				throw new Error('extension host manager shut down');
+			const status = host.status();
+			if (status.state !== 'running')
+				throw new Error('extension host stopped during its probe');
+			this.assertContributionOwnership(status, descriptor.extensionId);
 		} finally {
 			await host.stop();
 			this.probes.delete(host);
@@ -788,6 +808,7 @@ export class ExtensionHostManager {
 	}
 
 	async shutdown(): Promise<void> {
+		this.shutdowns += 1;
 		const results = await Promise.allSettled(
 			[...this.hosts.values(), ...this.probes].map((host) => host.stop()),
 		);
