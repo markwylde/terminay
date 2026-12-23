@@ -35,5 +35,5 @@
 ## 5. End to end
 
 - [x] 5.1 A real server and a real browser: the list shows Online and figures without downloading a bundle, then Open works (`specs/e2e` against this branch of terminay; `server-summary-peers.test.mjs` shows that a summary announces no device)
-- [ ] 5.2 Terminay's own suites after a build: package, server and script tests with `--test-force-exit --test-timeout=120000`, and `npm run test:e2e` in Docker for the remote access specs, to show that nothing else moved
+- [x] 5.2 Terminay's own suites after a build: package, server and script tests with `--test-force-exit --test-timeout=120000`, and `npm run test:e2e` in Docker for the remote access specs, to show that nothing else moved
 - [x] 5.3 Screenshots of the key states on phone and desktop, dark and light, taken by the terminay.com browser tests
