@@ -248,9 +248,11 @@ export async function installOpenCode(
 				};
 			}
 		}
-		if (existing !== undefined &&
+		if (
+			existing !== undefined &&
 			!options.replace &&
-			!isDeepStrictEqual(existing, entry))
+			!isDeepStrictEqual(existing, entry)
+		)
 			return changedEntryResult(path);
 		if (isDeepStrictEqual(existing, entry)) {
 			return {

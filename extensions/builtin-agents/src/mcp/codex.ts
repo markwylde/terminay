@@ -3,9 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './atomicConfigWrite.js';
 import {
-	assertEditable,
-	getCodexBlock,
-	hasCodexBlock,
+	readCodexEntries,
 	removeCodexBlock,
 	renderCodexBlock,
 	upsertCodexBlock,
@@ -40,7 +38,7 @@ export async function isCodexInstalled(
 ): Promise<boolean> {
 	try {
 		const content = await readConfig(getCodexConfigPath(homeDirectory));
-		return hasCodexBlock(content);
+		return readCodexEntries(content).length > 0;
 	} catch {
 		return false;
 	}
@@ -52,11 +50,15 @@ export async function inspectCodexRegistration(
 ): Promise<{ state: McpAgentRegistrationState; message?: string }> {
 	const path = getCodexConfigPath(homeDirectory);
 	try {
-		const content = await readConfig(path);
-		assertEditable(content);
-		const existing = getCodexBlock(content);
-		if (existing === null) return { state: 'not-installed' };
-		return existing === renderCodexBlock(server)
+		const entries = readCodexEntries(await readConfig(path));
+		if (entries.length === 0) return { state: 'not-installed' };
+		if (entries.length > 1) {
+			return {
+				state: 'changed',
+				message: 'The Terminay MCP entry is defined more than once.',
+			};
+		}
+		return entries[0] === renderCodexBlock(server)
 			? { state: 'installed' }
 			: {
 					state: 'changed',
@@ -79,12 +81,12 @@ export async function installCodex(
 	try {
 		const content = await readConfig(path);
 		const block = renderCodexBlock(server);
-		const existing = getCodexBlock(content);
-		if (existing !== null && !options.replace && existing !== block) {
+		const entries = readCodexEntries(content);
+		const current = entries.length === 1 && entries[0] === block;
+		if (entries.length > 0 && !options.replace && !current) {
 			return changedEntryResult(path);
 		}
-		if (existing === block) {
-			assertEditable(content);
+		if (current) {
 			return {
 				ok: true,
 				installed: true,
@@ -116,16 +118,15 @@ export async function uninstallCodex(
 	const path = getCodexConfigPath(homeDirectory);
 	try {
 		const content = await readConfig(path);
+		const entries = readCodexEntries(content);
 		if (
 			server !== undefined &&
-			hasCodexBlock(content) &&
-			getCodexBlock(content) !== renderCodexBlock(server)
+			entries.some((entry) => entry !== renderCodexBlock(server))
 		) {
 			return changedEntryResult(path);
 		}
 		const next = removeCodexBlock(content);
 		if (next === content) {
-			assertEditable(content);
 			return {
 				ok: true,
 				installed: false,

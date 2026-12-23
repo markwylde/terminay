@@ -131,9 +131,11 @@ export async function installCursor(
 		const servers = config.mcpServers ?? {};
 		const entry = expectedEntry(server);
 		const existing = servers[SERVER_KEY];
-		if (existing !== undefined &&
+		if (
+			existing !== undefined &&
 			!options.replace &&
-			!isDeepStrictEqual(existing, entry))
+			!isDeepStrictEqual(existing, entry)
+		)
 			return changedEntryResult(path);
 		if (isDeepStrictEqual(existing, entry)) {
 			return {

@@ -26,6 +26,9 @@ editing inline or dotted-key entries, or reformatting the user's file.
 - **Entries written without a header** (inline or dotted keys) are not edited;
   status reports them unavailable.
 
+- **A repeated entry table is repairable**, not unavailable: it is the damage
+  #1455 caused, so status says changed and replace keeps one table.
+
 ## Boundaries
 
 The configuration belongs to another program and may hold secrets; the refusal

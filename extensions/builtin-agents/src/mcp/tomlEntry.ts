@@ -188,30 +188,62 @@ export function hasCodexBlock(content: string): boolean {
 }
 
 /**
- * Return the Terminay table without separator lines, or `null` if absent. The
- * header is returned in its canonical spelling so that quoting, spacing or a
- * comment does not make an otherwise identical entry look changed.
+ * Every Terminay table without separator lines, its header in canonical
+ * spelling so that quoting, spacing or a comment does not make an otherwise
+ * identical entry look changed. Throws when the registration cannot be read.
+ * A file whose only fault is defining the table more than once is still read,
+ * because replacing or removing the entry repairs it.
  */
-export function getCodexBlock(content: string): string | null {
+export function readCodexEntries(content: string): string[] {
 	const lines = content.split('\n');
-	const found = findTables(lines).find(isEntry);
-	if (!found) {
-		return null;
+	const blocks = findTables(lines)
+		.filter(isEntry)
+		.map(({ start, end }) =>
+			[HEADER, ...lines.slice(start + 1, end)]
+				.map((line) => line.replace(/\r$/, ''))
+				.join('\n'),
+		);
+	if (blocks.length > 1) {
+		// Throws if something else is wrong with the file too.
+		removeCodexBlock(content);
+		return blocks;
 	}
-	return [HEADER, ...lines.slice(found.start + 1, found.end)]
-		.map((line) => line.replace(/\r$/, ''))
-		.join('\n');
+	assertToml(content);
+	if (definesOutsideTables(content)) {
+		throw new Error(
+			`mcp_servers.terminay is defined without a ${HEADER} table; edit it by hand`,
+		);
+	}
+	return blocks;
 }
 
-/** Throw rather than hand back a file the client could not load. */
-function assertToml(content: string): string {
+/** Where and why parsing failed, without the lines of the file it quotes. */
+function parseFailure(cause: unknown): string {
+	const { message, line, column } = cause as Error & {
+		line?: number;
+		column?: number;
+	};
+	return `line ${line}, column ${column}: ${message.split('\n')[0]}`;
+}
+
+/** Throw unless the file as it stands parses. */
+function assertToml(content: string): void {
 	try {
 		parseToml(content);
 	} catch (cause) {
-		// Only the first line: the rest quotes the file, which may hold secrets.
-		const reason = (cause as Error).message.split('\n')[0];
 		throw new Error(
-			`The configuration was not changed because it would not be valid TOML (${reason})`,
+			`The configuration file is not valid TOML (${parseFailure(cause)})`,
+		);
+	}
+}
+
+/** Throw rather than hand back a file the client could not load. */
+function checkedResult(content: string): string {
+	try {
+		parseToml(content);
+	} catch (cause) {
+		throw new Error(
+			`The configuration was not changed because the result would not be valid TOML (${parseFailure(cause)})`,
 		);
 	}
 	return content;
@@ -249,9 +281,12 @@ export function upsertCodexBlock(content: string, block: string): string {
 		);
 	}
 
+	// Only one definition of the table may remain.
+	lines = removeTables(lines, findTables(lines).filter(isEntry).slice(1));
+
 	const found = findTables(lines).find(isEntry);
 	if (found) {
-		return assertToml(
+		return checkedResult(
 			[
 				...lines.slice(0, found.start),
 				...block.split('\n'),
@@ -262,33 +297,27 @@ export function upsertCodexBlock(content: string, block: string): string {
 
 	// Append, ensuring a blank line separates the new block from existing content.
 	const trimmed = lines.join('\n').replace(/\n+$/, '');
-	return assertToml(
+	return checkedResult(
 		trimmed === '' ? `${block}\n` : `${trimmed}\n\n${block}\n`,
 	);
 }
 
 /**
- * True when the parsed file has an `mcp_servers.terminay` that launches a
- * server. Throws if the file does not parse.
+ * True when something other than a table header defines the server: inline or
+ * dotted keys, or an array of tables. False when the file does not parse.
  */
-function definesServer(content: string): boolean {
-	const servers = parseToml(assertToml(content)).mcp_servers as
-		| Record<string, { command?: unknown; url?: unknown } | undefined>
-		| undefined;
-	const entry = servers?.terminay;
-	return entry?.command !== undefined || entry?.url !== undefined;
-}
-
-/**
- * Throw when the registration cannot be told from the file: it is not TOML, or
- * it defines the server with inline or dotted keys, which are not edited.
- */
-export function assertEditable(content: string): void {
-	assertToml(content);
-	if (!hasCodexBlock(content) && definesServer(content)) {
-		throw new Error(
-			`mcp_servers.terminay is defined without a ${HEADER} table; edit it by hand`,
-		);
+function definesOutsideTables(content: string): boolean {
+	const lines = content.split('\n');
+	const tables = findTables(lines);
+	if (tables.some(isEntry)) return false;
+	try {
+		const rest = removeTables(lines, tables.filter(isSubTable)).join('\n');
+		const servers = parseToml(rest).mcp_servers as
+			| Record<string, unknown>
+			| undefined;
+		return servers?.terminay !== undefined;
+	} catch {
+		return false;
 	}
 }
 
@@ -301,8 +330,8 @@ export function removeCodexBlock(content: string): string {
 	const lines = content.split('\n');
 	const tables = findTables(lines);
 	const owned = tables.filter((table) => isEntry(table) || isSubTable(table));
-	if (owned.length === 0 || (!owned.some(isEntry) && definesServer(content))) {
+	if (owned.length === 0 || definesOutsideTables(content)) {
 		return content;
 	}
-	return assertToml(removeTables(lines, owned).join('\n'));
+	return checkedResult(removeTables(lines, owned).join('\n'));
 }

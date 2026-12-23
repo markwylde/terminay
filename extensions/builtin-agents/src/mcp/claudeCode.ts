@@ -136,9 +136,11 @@ export async function installClaudeCode(
 		}
 
 		const existing = servers[SERVER_KEY];
-		if (existing !== undefined &&
+		if (
+			existing !== undefined &&
 			!options.replace &&
-			!isDeepStrictEqual(existing, entry)) {
+			!isDeepStrictEqual(existing, entry)
+		) {
 			return changedEntryResult(path);
 		}
 		if (isDeepStrictEqual(existing, entry)) {

@@ -1780,12 +1780,12 @@ For Codex and Grok, Terminay SHALL find its entry by the key path `mcp_servers.t
 
 ### Requirement: An unreadable TOML registration is reported, not rewritten
 
-For Codex and Grok, a file that does not parse, or that defines `mcp_servers.terminay` with inline or dotted keys, SHALL be reported as `unavailable`. The message SHALL NOT quote the file's contents.
+For Codex and Grok, a file that does not parse for any reason but a repeated entry table, or that defines `mcp_servers.terminay` with inline or dotted keys or an array of tables, SHALL be reported as `unavailable`. The message SHALL NOT quote the file's contents.
 
 #### Scenario: Duplicated table
 
 - **WHEN** the file holds two `[mcp_servers.terminay]` tables
-- **THEN** the client is reported `unavailable` and the file is not changed
+- **THEN** the entry is reported changed, uninstall removes it only if every copy is current, and an explicit replace leaves one table
 
 #### Scenario: Inline entry
 
