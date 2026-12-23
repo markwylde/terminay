@@ -39,7 +39,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0009](./0009-server-owned-project-environments.md) | Make the selected Terminay Server the sole owner of project environment connections | accepted (superseded by 0017) | 2026-08-12 |
 | [0010](./0010-provider-portable-parallel-pull-request-ci.md) | Scope pull-request CI to a merge-confidence gate, sharded and provider-portable | accepted (superseded by 0171 in part) | 2026-08-06 |
 | [0011](./0011-security-trust-boundary-model.md) | Adopt an explicit trust-boundary model as the security contract for release review | accepted | 2026-07-27 |
-| [0012](./0012-pwa-framed-session-host.md) | Keep the installable PWA on the manager origin and frame the session origin | accepted | 2026-08-18 |
+| [0012](./0012-pwa-framed-session-host.md) | Keep the installable PWA on the manager origin and frame the session origin | accepted (superseded by 0232 in part) | 2026-08-18 |
 | [0013](./0013-device-bound-host-approval-and-channel-only-credentials.md) | Pair with device-bound host approval, and exchange credentials only on transport-authenticated data channels | accepted (superseded by 0230 in part) | 2026-09-02 |
 | [0014](./0014-declared-provider-capabilities-proven-against-real-clis.md) | Make agent providers declare their observable capabilities and prove them against real CLIs | accepted (superseded by 0025) | 2026-09-06 |
 | [0015](./0015-self-hosted-direct-signaling-exposure.md) | A Terminay Server may host its own data-blind signaling endpoint, authenticated by the transport transcript alone | accepted | 2026-09-07 |
@@ -237,3 +237,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0229](./0229-a-bot-messages-mdx-runs-in-the-banners-sandbox.md) | A bot message's MDX runs in the banner's sandbox, with no way to act | accepted, supersedes ADR-0220 in part | 2026-12-21 |
 | [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part (superseded by 0231 in part) | 2026-12-22 |
 | [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part | 2026-12-22 |
+| [0232](./0232-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md) | The manager may ask a server for a summary with its vaulted key | accepted, supersedes ADR-0012 in part | 2026-12-23 |
