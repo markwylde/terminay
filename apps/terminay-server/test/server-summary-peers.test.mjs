@@ -110,6 +110,7 @@ test('a paired device reads a summary, and again without another ticket', async 
 		if (label !== 'api')
 			assert.deepEqual(channel.sent, [], `${label} carries nothing`);
 	assert.equal(context.accepted.length, 0);
+	assert.deepEqual(context.connected, [], 'no automation hears of a device connecting');
 });
 
 // @covers server-summaries: A paired device can ask for a summary
