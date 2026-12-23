@@ -49,6 +49,24 @@ test('a stored session holding the old turn limit still loads, without it', (t) 
 	assert.equal(loaded.id, s.id);
 	assert.equal('maxTurnMs' in loaded.snapshot, false);
 });
+test("a host's closing turn is stored and read back, and a damaged one is refused", (t) => {
+	const { root, store } = setup(t);
+	const origin = {
+		kind: 'mention-replies',
+		messageId: 'a'.repeat(24),
+		threadId: 'b'.repeat(24),
+	};
+	const s = store.create(botId, origin, snapshot);
+	assert.deepEqual(new BotSessionStore(root).get(s.id).origin, origin);
+	const stored = JSON.parse(
+		readFileSync(join(root, s.id, 'session.json'), 'utf8'),
+	);
+	assert.throws(
+		() =>
+			parseBotSessionRecord({ ...stored, origin: { ...origin, threadId: 1 } }),
+		/invalid mention replies origin/,
+	);
+});
 // @covers terminay-bots: Session storage bounds and redaction
 test('5.5 uncounted segment from a crash is preserved; only committed updates recover', (t) => {
 	const { root, store } = setup(t);
