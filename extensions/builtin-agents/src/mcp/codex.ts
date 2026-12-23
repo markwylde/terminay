@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './atomicConfigWrite.js';
 import {
+	assertEditable,
 	getCodexBlock,
 	hasCodexBlock,
 	removeCodexBlock,
@@ -51,7 +52,9 @@ export async function inspectCodexRegistration(
 ): Promise<{ state: McpAgentRegistrationState; message?: string }> {
 	const path = getCodexConfigPath(homeDirectory);
 	try {
-		const existing = getCodexBlock(await readConfig(path));
+		const content = await readConfig(path);
+		assertEditable(content);
+		const existing = getCodexBlock(content);
 		if (existing === null) return { state: 'not-installed' };
 		return existing === renderCodexBlock(server)
 			? { state: 'installed' }
@@ -81,6 +84,7 @@ export async function installCodex(
 			return changedEntryResult(path);
 		}
 		if (existing === block) {
+			assertEditable(content);
 			return {
 				ok: true,
 				installed: true,
@@ -112,20 +116,22 @@ export async function uninstallCodex(
 	const path = getCodexConfigPath(homeDirectory);
 	try {
 		const content = await readConfig(path);
-		if (!hasCodexBlock(content)) {
+		if (
+			server !== undefined &&
+			hasCodexBlock(content) &&
+			getCodexBlock(content) !== renderCodexBlock(server)
+		) {
+			return changedEntryResult(path);
+		}
+		const next = removeCodexBlock(content);
+		if (next === content) {
+			assertEditable(content);
 			return {
 				ok: true,
 				installed: false,
 				message: 'terminay was not registered',
 			};
 		}
-		if (
-			server !== undefined &&
-			getCodexBlock(content) !== renderCodexBlock(server)
-		) {
-			return changedEntryResult(path);
-		}
-		const next = removeCodexBlock(content);
 		await atomicWriteConfig(path, next);
 		return {
 			ok: true,

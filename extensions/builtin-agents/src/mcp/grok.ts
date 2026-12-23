@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { atomicWriteConfig } from './atomicConfigWrite.js';
 import {
+	assertEditable,
 	getCodexBlock,
 	hasCodexBlock,
 	removeCodexBlock,
@@ -55,7 +56,9 @@ export async function inspectGrokRegistration(
 ): Promise<{ state: McpAgentRegistrationState; message?: string }> {
 	const path = getGrokConfigPath(homeDirectory);
 	try {
-		const existing = getCodexBlock(await readConfig(path));
+		const content = await readConfig(path);
+		assertEditable(content);
+		const existing = getCodexBlock(content);
 		if (existing === null) return { state: 'not-installed' };
 		return existing === renderGrokBlock(server)
 			? { state: 'installed' }
@@ -85,6 +88,7 @@ export async function installGrok(
 			return changedEntryResult(path);
 		}
 		if (existing === block) {
+			assertEditable(content);
 			return {
 				ok: true,
 				installed: true,
@@ -116,20 +120,22 @@ export async function uninstallGrok(
 	const path = getGrokConfigPath(homeDirectory);
 	try {
 		const content = await readConfig(path);
-		if (!hasCodexBlock(content)) {
+		if (
+			server !== undefined &&
+			hasCodexBlock(content) &&
+			getCodexBlock(content) !== renderGrokBlock(server)
+		) {
+			return changedEntryResult(path);
+		}
+		const next = removeCodexBlock(content);
+		if (next === content) {
+			assertEditable(content);
 			return {
 				ok: true,
 				installed: false,
 				message: 'terminay was not registered',
 			};
 		}
-		if (
-			server !== undefined &&
-			getCodexBlock(content) !== renderGrokBlock(server)
-		) {
-			return changedEntryResult(path);
-		}
-		const next = removeCodexBlock(content);
 		await atomicWriteConfig(path, next);
 		return {
 			ok: true,

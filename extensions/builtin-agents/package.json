@@ -41,7 +41,8 @@
 		"test:packed": "npm run compile && node --test --test-force-exit --test-timeout=120000 test/packed.test.mjs"
 	},
 	"dependencies": {
-		"@markwylde/all-your-agents": "1.8.0"
+		"@markwylde/all-your-agents": "1.8.0",
+		"smol-toml": "^1.9.1"
 	},
 	"peerDependencies": {
 		"@terminay/extension-api": "^3.10.0"

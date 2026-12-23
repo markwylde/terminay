@@ -26,6 +26,9 @@ RUN echo "Installing current MCP clients for ${CLI_COMPAT_CACHE_BUST}" \
 RUN mkdir -p /home/node/.local/bin /home/node/.local/share \
     && chown -R node:node /home/node/.local
 
+# The registration adapters' one library, which esbuild bundles from here.
+RUN npm install --prefix /workspace smol-toml@1.9.1
+
 USER node
 RUN curl https://cursor.com/install -fsS | bash
 RUN curl -fsSL https://antigravity.google/cli/install.sh | bash
