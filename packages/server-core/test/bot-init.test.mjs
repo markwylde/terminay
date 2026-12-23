@@ -369,7 +369,8 @@ with tempfile.TemporaryDirectory() as d:
     endpoint=moved('/tmp/terminay-browser.sock')
     code="import importlib.machinery; m=importlib.machinery.SourceFileLoader('browser',"+repr(launcher)+").load_module(); m.SOCKET="+repr(endpoint)+"; m.serve()"
     def start_browser():
-        p=subprocess.Popen(['python3','-c',code],env=env,start_new_session=True,stderr=subprocess.PIPE)
+        # Warnings off: anything on stderr before it listens reads as a failure.
+        p=subprocess.Popen(['python3','-W','ignore','-c',code],env=env,start_new_session=True,stderr=subprocess.PIPE)
         # The fake browser connects once the service is listening.
         ready,_,_=select.select([control,p.stderr],[],[],10)
         if control not in ready:
