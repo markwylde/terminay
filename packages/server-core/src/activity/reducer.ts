@@ -31,6 +31,9 @@ interface MutableSession {
 	provider?: string;
 	providerState?: ProviderActivityState;
 	agentId?: string;
+	/** A provider reported `done` and the user has not acted on it since. The
+	 * provider may move on to `idle` without the result having been seen. */
+	unseenResult: boolean;
 	updatedAt: number;
 	progressBusy: boolean;
 	progressDeadline?: number;
@@ -236,7 +239,10 @@ export class TerminalActivityReducer {
 					session.authority = 'structured';
 					session.source = 'structured:foreground';
 				}
+				// Under a provider the program leaving the foreground is the agent
+				// itself, and what the user has seen of it is the provider's to say.
 				if (
+					session.provider === undefined &&
 					session.foregroundBusy &&
 					!signal.busy &&
 					session.settled &&
@@ -376,6 +382,9 @@ export class TerminalActivityReducer {
 			update.acknowledged ??
 			(before.uncertain === true && state === 'idle' && before.acknowledged);
 		if (update.exitCode !== undefined) session.exitCode = update.exitCode;
+		if (session.acknowledged || (state !== 'done' && state !== 'idle'))
+			session.unseenResult = false;
+		else if (state === 'done') session.unseenResult = true;
 		session.updatedAt = at;
 		return this.commitIfChanged(session, before);
 	}
@@ -409,13 +418,17 @@ export class TerminalActivityReducer {
 	}
 
 	/**
-	 * Forget a provider whose observer was lost. The agent did not finish, so
-	 * nothing is reported: the terminal goes back to its own evidence.
+	 * Forget a provider, so the terminal goes back to its own evidence.
+	 *
+	 * With `agentGone`, the agent left the terminal: a result the user has not
+	 * seen stays unread, and what was gathered about the terminal while the
+	 * agent ran is dropped. Without it only the observer was lost: the agent did
+	 * not finish, so nothing is reported.
 	 */
 	releaseProvider(
 		sessionId: string,
 		provider: string,
-		options: ApplyActivityOptions = {},
+		options: ApplyActivityOptions & { readonly agentGone?: boolean } = {},
 	): ActivityEvent | undefined {
 		assertSessionId(sessionId);
 		const session = this.sessionsById.get(sessionId);
@@ -425,15 +438,33 @@ export class TerminalActivityReducer {
 		if (!matchesProject(session, options.projectId) || isStale(session, at))
 			return undefined;
 		const before = snapshotOf(session);
+		const unreadResult =
+			options.agentGone === true &&
+			session.unseenResult &&
+			!session.acknowledged;
+		session.unseenResult = false;
+		if (options.agentGone === true) {
+			session.progressBusy = false;
+			session.progressDeadline = undefined;
+			session.inputQuietDeadline = undefined;
+			session.explicitSeen = false;
+			session.rawActivityAt = undefined;
+			session.lastOutputAt = undefined;
+			// The command that ran the agent may have ended unheard: its marker
+			// is not followed under a provider. A process still in front keeps
+			// the terminal working on its own.
+			session.commandExecuting = false;
+		}
 		session.provider = undefined;
 		session.providerState = undefined;
 		session.agentId = undefined;
 		session.providerSequence = undefined;
 		session.authority = 'structured';
 		session.source = 'structured:released';
-		// Attention and the unread mark were the agent's and leave with it.
+		// Attention and the unread mark were the agent's and leave with it, all
+		// but a result the user has yet to see.
 		session.attention = false;
-		session.acknowledged = true;
+		session.acknowledged = !unreadResult;
 		// Command markers are not followed while a provider owns the terminal, so
 		// a shell back in front is the proof that an earlier command has ended.
 		if (
@@ -466,6 +497,7 @@ export class TerminalActivityReducer {
 		if (!matchesProject(session, options.projectId) || isStale(session, at))
 			return undefined;
 		this.expire(session, at);
+		session.unseenResult = false;
 		// An acknowledgement is a state transition, not a heartbeat. Multiple
 		// authenticated clients may acknowledge the same attention state at nearly
 		// the same time; after the first one wins, later acknowledgements must not
@@ -807,6 +839,7 @@ function createSession(
 		attention: false,
 		acknowledged: true,
 		claimed: false,
+		unseenResult: false,
 		authority: 'none',
 		source: 'init',
 		updatedAt: at,

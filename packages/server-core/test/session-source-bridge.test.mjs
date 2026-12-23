@@ -31,8 +31,9 @@ async function fixture({
 	clock = { now: 1_000 },
 	bridgeOptions = {},
 	sourceHarnesses = harnesses,
+	activityOptions = {},
 } = {}) {
-	const activity = new TerminalActivityService({ serverId });
+	const activity = new TerminalActivityService({ serverId, ...activityOptions });
 	const agents = new AgentStatusService({ activity, now: () => clock.now });
 	await agents.start();
 	const reads = [];
@@ -824,4 +825,164 @@ test('a terminal adopted after a restart settles on its idle agent without repor
 		assert.equal(snapshot.status, 'idle');
 		assert.equal(activityNotificationKind(snapshot), undefined);
 	}
+});
+
+/** A terminal running one agent, over a clock the activity reducer shares. */
+async function agentTerminal({ beforeAgent = [] } = {}) {
+	const clock = { now: 1_000 };
+	const harness = await fixture({
+		parents: { 500: 300, 501: 300 },
+		clock,
+		activityOptions: { now: () => clock.now },
+	});
+	const identity = harness.terminal('terminal-1', 'project-1', 300);
+	for (const signal of beforeAgent)
+		harness.activity.ingestSignal(identity, signal);
+	await harness.publish({ reset: [session()] });
+	const current = () => harness.activity.snapshot().sessions['terminal-1'];
+	assert.equal(current().provider, sourceId);
+	const later = (signal) => {
+		clock.now += 5_000;
+		if (signal) harness.activity.ingestSignal(identity, signal);
+	};
+	const foreground = (busy) =>
+		later({
+			kind: 'foreground',
+			busy,
+			processName: busy ? 'make' : 'zsh',
+			observation: 'available',
+		});
+	const quit = async () => {
+		later();
+		await harness.publish({ removals: ['session-1'] });
+	};
+	/** Run a command and ring the bell, as `make` would. */
+	const command = () => {
+		foreground(true);
+		harness.activity.ingestPtyOutput(identity, 'compiling\r\n');
+		const status = current().status;
+		harness.activity.ingestPtyOutput(identity, '\x07');
+		return { status, attention: current().attention };
+	};
+	return { ...harness, identity, current, later, foreground, quit, command };
+}
+
+const heard = { status: 'working', attention: true };
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('once its agent quits, a terminal reports ordinary commands and bells again', async () => {
+	const { current, entries, quit, command } = await agentTerminal();
+	await quit();
+	assert.deepEqual(entries(), []);
+	assert.deepEqual(command(), heard);
+	assert.equal(activityNotificationKind(current()), 'attention');
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('raw output is heard after an agent that reported progress quits', async () => {
+	const { activity, identity, current, later, quit } = await agentTerminal({
+		beforeAgent: [{ kind: 'progress', state: 3 }],
+	});
+	await quit();
+	assert.equal(current().status, 'idle');
+	later();
+	activity.ingestPtyOutput(identity, 'compiling\r\n');
+	assert.equal(current().status, 'working');
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a result nobody has seen stays unread after its agent quits', async () => {
+	const { current, publish, foreground, quit } = await agentTerminal();
+	foreground(true);
+	await publish({ upserts: [session({ status: 'idle' })] });
+	assert.equal(current().providerState, 'done');
+	foreground(false);
+	await quit();
+	assert.equal(current().provider, undefined);
+	assert.equal(current().acknowledged, false);
+	assert.equal(activityNotificationKind(current()), 'command-finished');
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a result the user has seen is not raised again when the agent quits', async () => {
+	const { agents, identity, current, publish, foreground, quit } =
+		await agentTerminal();
+	foreground(true);
+	await publish({ upserts: [session({ status: 'idle' })] });
+	agents.acknowledge(identity);
+	foreground(false);
+	assert.equal(current().acknowledged, true);
+	await quit();
+	assert.equal(current().provider, undefined);
+	assert.equal(activityNotificationKind(current()), undefined);
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('an agent that quits unfinished leaves nothing unread', async () => {
+	for (const status of ['running', 'waiting']) {
+		const { current, publish, quit } = await agentTerminal();
+		await publish({ upserts: [session({ status })] });
+		await quit();
+		assert.equal(current().attention, false, status);
+		assert.equal(current().acknowledged, true, status);
+	}
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a lost observer releases the terminal and reports nothing', async () => {
+	const { bridge, current, publish, command } = await agentTerminal();
+	await publish({ upserts: [session({ status: 'idle' })] });
+	bridge.retireSource(sourceId, { observationLost: true });
+	assert.equal(current().provider, undefined);
+	assert.equal(current().acknowledged, true);
+	assert.deepEqual(command(), heard);
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a terminal stays with agent status while another agent is bound to it', async () => {
+	const { current, publish, command } = await agentTerminal();
+	const other = session({ id: 'session-2', pid: 501 });
+	await publish({ upserts: [other] });
+	await publish({ removals: ['session-1'] });
+	assert.equal(current().provider, sourceId);
+	assert.equal(command().attention, false);
+	await publish({ removals: ['session-2'] });
+	assert.equal(current().provider, undefined);
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('switching agent integration off returns agent terminals to their own evidence', async () => {
+	const { agents, current, command } = await agentTerminal();
+	agents.setIntegrationEnabled(false);
+	assert.equal(current().provider, undefined);
+	assert.deepEqual(command(), heard);
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a command end marker lost under the agent leaves no spinner behind', async () => {
+	const { current, foreground, quit } = await agentTerminal({
+		beforeAgent: [{ kind: 'command', phase: 'executing' }],
+	});
+	foreground(true);
+	await quit();
+	foreground(false);
+	assert.equal(current().status, 'idle');
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('an unseen result outlives a later idle report', async () => {
+	const { activity, identity, current, publish, later, quit } =
+		await agentTerminal();
+	later();
+	await publish({ upserts: [session({ status: 'idle' })] });
+	assert.equal(current().providerState, 'done');
+	later();
+	activity.ingestProvider(identity, {
+		provider: sourceId,
+		state: 'idle',
+		sequence: 100,
+		agentId: 'session-1',
+	});
+	await quit();
+	assert.equal(current().acknowledged, false);
 });

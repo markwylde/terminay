@@ -157,6 +157,9 @@ export class AgentStatusService {
 			throw new TypeError('agent integration enabled must be boolean');
 		if (this.enabled === enabled) return false;
 		this.enabled = enabled;
+		const agentTerminals = enabled
+			? []
+			: [...this.terminals.keys()].filter((id) => this.hasBoundRoot(id));
 		if (!enabled) this.store.clear();
 		for (const listener of [...this.integrationObservers]) {
 			try {
@@ -165,6 +168,10 @@ export class AgentStatusService {
 				/* an observer must not block the setting from applying */
 			}
 		}
+		// Released once the observers have settled observation, so a busy
+		// terminal is not briefly taken for an unobserved one.
+		for (const sessionId of agentTerminals)
+			this.releaseActivity(sessionId, { agentGone: true });
 		return true;
 	}
 
@@ -304,23 +311,50 @@ export class AgentStatusService {
 	): void {
 		const previousTerminal = previous?.activationTerminalSessionId ?? null;
 		const nextTerminal = next?.activationTerminalSessionId ?? null;
-		if (observationLost && previousTerminal !== null && next === undefined) {
-			const terminal = this.terminals.get(previousTerminal);
-			if (terminal === undefined) return;
-			try {
-				this.activity.releaseProvider(terminal.identity, previous!.provider);
-			} catch {
-				/* a terminal leaving activity supervision cannot fail agent status */
-			}
-			return;
+		if (previousTerminal !== null && previousTerminal !== nextTerminal) {
+			// With no root left there, the terminal goes back to its own
+			// evidence. While another remains, a lost observer releases only its
+			// own provider, never one a different source holds.
+			const lost = observationLost && next === undefined;
+			if (!this.hasBoundRoot(previousTerminal))
+				this.releaseActivity(previousTerminal, { agentGone: !lost });
+			else if (lost)
+				this.releaseActivity(previousTerminal, {
+					agentGone: false,
+					provider: previous!.provider,
+				});
+			else this.ingestActivity(previousTerminal, previous!, 'idle');
 		}
-		if (previousTerminal !== null && previousTerminal !== nextTerminal)
-			this.ingestActivity(previousTerminal, previous!, 'idle');
 		if (
 			nextTerminal !== null &&
 			(previousTerminal !== nextTerminal || previous?.state !== next!.state)
 		)
 			this.ingestActivity(nextTerminal, next!, next!.state);
+	}
+
+	private hasBoundRoot(terminalSessionId: string): boolean {
+		return this.entriesForTerminal(terminalSessionId).some(
+			(entry) => entry.kind === 'root',
+		);
+	}
+
+	/** Release the provider named, or else whichever holds the terminal: agents
+	 * that took turns there may have left it with another than the one
+	 * departing last. */
+	private releaseActivity(
+		terminalSessionId: string,
+		options: { readonly agentGone: boolean; readonly provider?: string },
+	): void {
+		const terminal = this.terminals.get(terminalSessionId);
+		if (terminal === undefined) return;
+		try {
+			const provider =
+				options.provider ?? this.activity.get(terminal.identity)?.provider;
+			if (provider !== undefined)
+				this.activity.releaseProvider(terminal.identity, provider, options);
+		} catch {
+			/* a terminal leaving activity supervision cannot fail agent status */
+		}
 	}
 
 	private ingestActivity(

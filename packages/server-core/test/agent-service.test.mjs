@@ -53,16 +53,29 @@ test("terminal lifecycle edges reach observers with the PTY shell pid", async ()
   await agents.stop();
 });
 
-test("a bound root drives terminal activity; unbinding returns the terminal to idle", async () => {
+test("a bound root drives terminal activity; unbinding returns the terminal to its own evidence", async () => {
   const { activity, agents } = await fixture();
   agents.applyEntries([entry()]);
   assert.equal(activity.snapshot().sessions[identity.sessionId].providerState, "working");
   agents.applyEntries([entry({ activationTerminalSessionId: null, terminalSessionId: null, external: true })]);
-  assert.equal(activity.snapshot().sessions[identity.sessionId].providerState, "idle");
+  const released = activity.snapshot().sessions[identity.sessionId];
+  assert.equal(released.provider, undefined);
+  assert.equal(released.status, "idle");
   await agents.stop();
 });
 
 // @covers agent-status-and-sidebar: Immutable scope fencing for agent operations
+// @covers terminal-activity-signals: Authority and fallback order
+test("losing one source's observer leaves another source's agent on the terminal", async () => {
+  const { activity, agents } = await fixture();
+  const other = entry({ entryId: "e2", provider: "com.other/agents", agentId: "s2", sessionId: "s2", state: "waiting" });
+  agents.applyEntries([entry({ state: "idle" })]);
+  agents.applyEntries([other]);
+  agents.applyEntries([], ["e1"], { observationLost: true });
+  assert.equal(activity.snapshot().sessions[identity.sessionId].provider, "com.other/agents");
+  await agents.stop();
+});
+
 test("acknowledgement is scoped to the entry's own terminal", async () => {
   const { agents } = await fixture();
   agents.applyEntries([entry({ state: "done", unread: true })]);
