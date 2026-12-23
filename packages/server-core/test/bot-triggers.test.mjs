@@ -15,6 +15,7 @@ import { EngineCommandError } from '../dist/botService/index.js';
 import { BOT_RUNTIME_TOOLS } from '../dist/botService/runtime.js';
 import { adapterCheckFailure } from '../dist/botService/runtimeBridge.js';
 import { SourceRunError } from '../dist/botService/sourceRunner.js';
+import { BotError } from '../dist/botService/store.js';
 import {
 	AutomationRepository,
 	AutomationRunLog,
@@ -3713,10 +3714,13 @@ test('triggers whose names differ only by case list in id order', async (t) => {
  * An SSE source under the test's control. Retry delays run 100 times faster.
  * `connects` says whether a run reports `connected` before the test ends it.
  */
-async function sseRuns(t, connects = true) {
+async function sseRuns(t, { connects = true, cleanupMs = 0 } = {}) {
 	const realSetTimeout = globalThis.setTimeout;
-	globalThis.setTimeout = (fn, delay, ...args) =>
-		realSetTimeout(fn, delay / 100, ...args);
+	const delays = [];
+	globalThis.setTimeout = (fn, delay = 0, ...args) => {
+		delays.push(delay);
+		return realSetTimeout(fn, delay / 100, ...args);
+	};
 	t.after(() => {
 		globalThis.setTimeout = realSetTimeout;
 	});
@@ -3724,16 +3728,24 @@ async function sseRuns(t, connects = true) {
 	const r = await setup(t, {
 		sources: {
 			protect: async (_bot, _trigger, value) => value,
-			async run(_bot, _source, { signal }, observe) {
+			async run(_bot, _source, { signal, ended }, observe) {
 				if (connects) await observe({ status: 'connected' });
 				await new Promise((end) => {
-					runs.push(end);
+					runs.push({ end, observe, failure: null });
 					if (signal.aborted) end();
 					else signal.addEventListener('abort', end, { once: true });
 				});
-				// How the container source runner reports a stream that ended.
-				throw new Error(
-					'Source stream ended; event history may be unavailable',
+				const failure = runs.at(-1).failure;
+				ended();
+				// Container cleanup takes this long after the stream has closed.
+				await r.time.advance(r.time.now + cleanupMs, r.engine);
+				// How the worker reports a stream that ended.
+				throw (
+					failure ??
+					new BotError(
+						'unavailable',
+						'SSE stream ended; history may require replay',
+					)
 				);
 			},
 		},
@@ -3746,20 +3758,28 @@ async function sseRuns(t, connects = true) {
 		r.triggers.list(r.bot.id).triggers.find((x) => x.id === id).health;
 	const pause = () => new Promise((resolve) => realSetTimeout(resolve, 5));
 	// Creating the trigger replaces its first run; wait for the one that stays.
-	await r.time.advance(r.time.now + 1, r.engine);
-	for (let i = 0; i < 20; i++) await pause();
+	for (let i = 0; runs.length < 2 && i < 500; i++) await pause();
+	assert.equal(runs.length, 2);
 	/** Keeps the live run open for `openMs`, ends it and waits for what follows. */
-	const end = async (openMs) => {
+	const end = async (openMs, { event, failure } = {}) => {
 		const count = runs.length;
+		const run = runs[count - 1];
+		if (event) await run.observe({ eventId: event, data: event });
 		await r.time.advance(r.time.now + openMs, r.engine);
-		runs[count - 1]();
+		run.failure = failure;
+		run.end();
 		for (let i = 0; i < 500; i++) {
 			await pause();
-			if (runs.length > count || health().state === 'failed') return;
+			const { state } = health();
+			if (runs.length > count || state === 'failed' || state === 'blocked')
+				return;
 		}
 		assert.fail('the run was not followed by a retry or a failure');
 	};
-	return { health, end };
+	/** The reconnect delays scheduled so far. */
+	const retries = () =>
+		delays.filter((delay) => [1000, 2000, 4000, 8000, 16000].includes(delay));
+	return { health, end, retries };
 }
 
 // @covers bot-triggers: A connected event stream starts a new retry budget
@@ -3790,12 +3810,12 @@ async function failsAfterFiveRetries(sse, openMs) {
 
 // @covers bot-triggers: A connected event stream starts a new retry budget
 test('an SSE source that never connects fails after five retries', async (t) => {
-	await failsAfterFiveRetries(await sseRuns(t, false), MINUTE);
+	await failsAfterFiveRetries(await sseRuns(t, { connects: false }), MINUTE);
 });
 
 // @covers bot-triggers: A connected event stream starts a new retry budget
 test('an SSE stream that drops within 10 seconds of connecting fails after five retries', async (t) => {
-	await failsAfterFiveRetries(await sseRuns(t), 9_000);
+	await failsAfterFiveRetries(await sseRuns(t), 9_999);
 });
 
 // @covers bot-triggers: A connected event stream starts a new retry budget
@@ -3808,4 +3828,36 @@ test('an SSE stream that stayed connected for 10 seconds has five retries again'
 	assert.notEqual(sse.health().state, 'failed');
 	await sse.end(0);
 	assert.equal(sse.health().state, 'failed');
+	assert.deepEqual(
+		sse.retries(),
+		[1000, 2000, 4000, 8000, 1000, 2000, 4000, 8000, 16000],
+	);
+});
+
+// @covers bot-triggers: A connected event stream starts a new retry budget
+test('slow cleanup after a dropped SSE stream does not count as time connected', async (t) => {
+	await failsAfterFiveRetries(await sseRuns(t, { cleanupMs: 15_000 }), 0);
+});
+
+// @covers bot-triggers: A connected event stream starts a new retry budget
+test('an SSE event starts a new retry budget before 10 seconds', async (t) => {
+	const sse = await sseRuns(t);
+	for (let n = 1; n <= 4; n++) await sse.end(0);
+	// The run that delivered the event is the first of the new budget.
+	await sse.end(2000, { event: 'one' });
+	for (let n = 1; n <= 4; n++) await sse.end(0);
+	assert.notEqual(sse.health().state, 'failed');
+	await sse.end(0);
+	assert.equal(sse.health().state, 'failed');
+});
+
+// @covers bot-triggers: A connected event stream starts a new retry budget
+test('a resource-blocked SSE stream is not retried however long it was connected', async (t) => {
+	const sse = await sseRuns(t);
+	await sse.end(MINUTE, {
+		failure: new BotError('resource', 'Source frame exceeds limit'),
+	});
+	assert.equal(sse.health().state, 'blocked');
+	assert.equal(sse.health().nextRetry, null);
+	assert.deepEqual(sse.retries(), []);
 });

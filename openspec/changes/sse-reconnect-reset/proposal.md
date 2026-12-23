@@ -25,5 +25,6 @@ None.
 
 ## Impact
 
-`packages/server-core/src/botService/triggers.ts` and its tests. No protocol,
+`triggers.ts` and `sourceRunner.ts` in `packages/server-core/src/botService/`, and
+their tests. No protocol,
 storage or UI change.

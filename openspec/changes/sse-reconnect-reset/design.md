@@ -15,8 +15,9 @@ and the health `gap` text. All are unchanged.
 ## Decisions
 
 - **Judge stability when the run ends.** The run records when it reported
-  `connected`. On failure, if 10 seconds or more have passed, the failing run is
-  counted as the first of a new budget. No timer to cancel, and the service clock is already
+  `connected`, and the source runner reports when it ended, before its cleanup.
+  A run that was connected for 10 seconds or more is counted as the first of a
+  new budget. No timer to cancel, and the service clock is already
   injectable.
 - **Not on `connected` alone.** A server that accepts the stream and closes it at
   once would then be reconnected every second for ever, each time starting a
@@ -31,9 +32,6 @@ and the health `gap` text. All are unchanged.
 
 ## Risks / Trade-offs
 
-- The measured time includes the worker's cleanup after the stream closes. With
-  an engine so slow that cleanup takes 10 seconds, a flapping stream is retried
-  for ever, but no more often than once per cleanup.
 - A wall clock step or host sleep can misjudge one run.
 
 - A proxy that closes idle streams in under 10 seconds still exhausts the
