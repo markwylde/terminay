@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { codesignWithRetry } from './codesign-with-retry.mjs';
 import { parseSingleNpmPackResult } from './npm-pack-result.mjs';
 import { stageProductionDependencyClosure } from './standalone-runtime-dependencies.mjs';
 
@@ -304,15 +305,7 @@ async function signMacNativeModules(root) {
 		if (!path.endsWith('.node')) continue;
 		const file = join(root, path);
 		if (!isMachO(await readFile(file))) continue;
-		await runFile('codesign', [
-			'--force',
-			'--options',
-			'runtime',
-			'--timestamp',
-			'--sign',
-			identity,
-			file,
-		]);
+		await codesignWithRetry(file, identity);
 	}
 }
 
