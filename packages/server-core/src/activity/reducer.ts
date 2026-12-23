@@ -31,6 +31,9 @@ interface MutableSession {
 	provider?: string;
 	providerState?: ProviderActivityState;
 	agentId?: string;
+	/** A provider reported `done` and the user has not acted on it since. The
+	 * provider may move on to `idle` without the result having been seen. */
+	unseenResult: boolean;
 	updatedAt: number;
 	progressBusy: boolean;
 	progressDeadline?: number;
@@ -379,6 +382,9 @@ export class TerminalActivityReducer {
 			update.acknowledged ??
 			(before.uncertain === true && state === 'idle' && before.acknowledged);
 		if (update.exitCode !== undefined) session.exitCode = update.exitCode;
+		if (session.acknowledged || (state !== 'done' && state !== 'idle'))
+			session.unseenResult = false;
+		else if (state === 'done') session.unseenResult = true;
 		session.updatedAt = at;
 		return this.commitIfChanged(session, before);
 	}
@@ -434,17 +440,20 @@ export class TerminalActivityReducer {
 		const before = snapshotOf(session);
 		const unreadResult =
 			options.agentGone === true &&
-			session.providerState === 'done' &&
+			session.unseenResult &&
 			!session.acknowledged;
+		session.unseenResult = false;
 		if (options.agentGone === true) {
 			session.progressBusy = false;
 			session.progressDeadline = undefined;
 			session.inputQuietDeadline = undefined;
 			session.explicitSeen = false;
-			// An end marker sent while the agent held the terminal was not
-			// followed, and without foreground evidence nothing else can end it.
-			if (session.foregroundObservation === 'limited')
-				session.commandExecuting = false;
+			session.rawActivityAt = undefined;
+			session.lastOutputAt = undefined;
+			// The command that ran the agent may have ended unheard: its marker
+			// is not followed under a provider. A process still in front keeps
+			// the terminal working on its own.
+			session.commandExecuting = false;
 		}
 		session.provider = undefined;
 		session.providerState = undefined;
@@ -488,6 +497,7 @@ export class TerminalActivityReducer {
 		if (!matchesProject(session, options.projectId) || isStale(session, at))
 			return undefined;
 		this.expire(session, at);
+		session.unseenResult = false;
 		// An acknowledgement is a state transition, not a heartbeat. Multiple
 		// authenticated clients may acknowledge the same attention state at nearly
 		// the same time; after the first one wins, later acknowledgements must not
@@ -829,6 +839,7 @@ function createSession(
 		attention: false,
 		acknowledged: true,
 		claimed: false,
+		unseenResult: false,
 		authority: 'none',
 		source: 'init',
 		updatedAt: at,

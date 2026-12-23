@@ -828,7 +828,7 @@ test('a terminal adopted after a restart settles on its idle agent without repor
 });
 
 /** A terminal running one agent, over a clock the activity reducer shares. */
-async function agentTerminal() {
+async function agentTerminal({ beforeAgent = [] } = {}) {
 	const clock = { now: 1_000 };
 	const harness = await fixture({
 		parents: { 500: 300, 501: 300 },
@@ -836,6 +836,8 @@ async function agentTerminal() {
 		activityOptions: { now: () => clock.now },
 	});
 	const identity = harness.terminal('terminal-1', 'project-1', 300);
+	for (const signal of beforeAgent)
+		harness.activity.ingestSignal(identity, signal);
 	await harness.publish({ reset: [session()] });
 	const current = () => harness.activity.snapshot().sessions['terminal-1'];
 	assert.equal(current().provider, sourceId);
@@ -878,8 +880,9 @@ test('once its agent quits, a terminal reports ordinary commands and bells again
 
 // @covers terminal-activity-signals: Authority and fallback order
 test('raw output is heard after an agent that reported progress quits', async () => {
-	const { activity, identity, current, later, quit } = await agentTerminal();
-	activity.ingestSignal(identity, { kind: 'progress', state: 3 });
+	const { activity, identity, current, later, quit } = await agentTerminal({
+		beforeAgent: [{ kind: 'progress', state: 3 }],
+	});
 	await quit();
 	assert.equal(current().status, 'idle');
 	later();
@@ -953,4 +956,33 @@ test('switching agent integration off returns agent terminals to their own evide
 	agents.setIntegrationEnabled(false);
 	assert.equal(current().provider, undefined);
 	assert.deepEqual(command(), heard);
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('a command end marker lost under the agent leaves no spinner behind', async () => {
+	const { current, foreground, quit } = await agentTerminal({
+		beforeAgent: [{ kind: 'command', phase: 'executing' }],
+	});
+	foreground(true);
+	await quit();
+	foreground(false);
+	assert.equal(current().status, 'idle');
+});
+
+// @covers terminal-activity-signals: Authority and fallback order
+test('an unseen result outlives a later idle report', async () => {
+	const { activity, identity, current, publish, later, quit } =
+		await agentTerminal();
+	later();
+	await publish({ upserts: [session({ status: 'idle' })] });
+	assert.equal(current().providerState, 'done');
+	later();
+	activity.ingestProvider(identity, {
+		provider: sourceId,
+		state: 'idle',
+		sequence: 100,
+		agentId: 'session-1',
+	});
+	await quit();
+	assert.equal(current().acknowledged, false);
 });

@@ -291,7 +291,7 @@ export class TerminalActivityService {
 		const event = this.reducer.releaseProvider(identity.sessionId, provider, {
 			projectId: identity.projectId,
 			now: this.now(),
-			...options,
+			agentGone: options.agentGone === true,
 		});
 		this.reconcileDeadline();
 		return event;

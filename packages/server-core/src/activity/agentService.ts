@@ -313,10 +313,16 @@ export class AgentStatusService {
 		const nextTerminal = next?.activationTerminalSessionId ?? null;
 		if (previousTerminal !== null && previousTerminal !== nextTerminal) {
 			// With no root left there, the terminal goes back to its own
-			// evidence. A lost observer releases it even while another remains.
+			// evidence. While another remains, a lost observer releases only its
+			// own provider, never one a different source holds.
 			const lost = observationLost && next === undefined;
-			if (lost || !this.hasBoundRoot(previousTerminal))
+			if (!this.hasBoundRoot(previousTerminal))
 				this.releaseActivity(previousTerminal, { agentGone: !lost });
+			else if (lost)
+				this.releaseActivity(previousTerminal, {
+					agentGone: false,
+					provider: previous!.provider,
+				});
 			else this.ingestActivity(previousTerminal, previous!, 'idle');
 		}
 		if (
@@ -332,16 +338,18 @@ export class AgentStatusService {
 		);
 	}
 
-	/** Release whichever provider holds the terminal. Agents that took turns
-	 * there may have left it with another than the one departing last. */
+	/** Release the provider named, or else whichever holds the terminal: agents
+	 * that took turns there may have left it with another than the one
+	 * departing last. */
 	private releaseActivity(
 		terminalSessionId: string,
-		options: { readonly agentGone: boolean },
+		options: { readonly agentGone: boolean; readonly provider?: string },
 	): void {
 		const terminal = this.terminals.get(terminalSessionId);
 		if (terminal === undefined) return;
 		try {
-			const provider = this.activity.get(terminal.identity)?.provider;
+			const provider =
+				options.provider ?? this.activity.get(terminal.identity)?.provider;
 			if (provider !== undefined)
 				this.activity.releaseProvider(terminal.identity, provider, options);
 		} catch {
