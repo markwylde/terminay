@@ -7296,10 +7296,18 @@ test.describe('Home: Bots', () => {
 				path: testInfo.outputPath('thumbnails', `${name}.png`),
 			});
 		};
-		const tops = (images: readonly Locator[]) =>
-			Promise.all(
-				images.map(async (image) => Math.round((await image.boundingBox())!.y)),
+		// Read a whole row in one layout pass. While the chat scrolls to a new
+		// message, separate boundingBox calls can see different scroll offsets.
+		const tops = async (prefix: 'three' | 'four') => {
+			const pictures = tab.locator(
+				`.bots-msgs [data-terminay-bot-row] img[alt^="${prefix}-"]`,
 			);
+			const positions = await pictures.evaluateAll((images) =>
+				images.map((image) => Math.round(image.getBoundingClientRect().top)),
+			);
+			expect(positions).toHaveLength(prefix === 'three' ? 3 : 4);
+			return positions;
+		};
 
 		// Every shape: the longer side is 100px and the shape is the picture's own.
 		// expect.soft, so one run of this test pictures every scenario.
@@ -7326,7 +7334,7 @@ test.describe('Home: Bots', () => {
 		});
 		await three[2]!.scrollIntoViewIfNeeded();
 		await shot('three-wide-dark');
-		expect.soft(new Set(await tops(three)).size, 'three on one line').toBe(1);
+		expect.soft(new Set(await tops('three')).size, 'three on one line').toBe(1);
 
 		// Four is the most a message carries.
 		const four = await sendPictures(tab, 'Four pictures', {
@@ -7337,7 +7345,7 @@ test.describe('Home: Bots', () => {
 		});
 		await four[3]!.scrollIntoViewIfNeeded();
 		await shot('four-wide-dark');
-		expect.soft(new Set(await tops(four)).size, 'four on one line').toBe(1);
+		expect.soft(new Set(await tops('four')).size, 'four on one line').toBe(1);
 
 		// A bot's own picture is a thumbnail too.
 		const files = path.join(fakeRoot(tempDir), 'attachments');
@@ -7367,7 +7375,7 @@ test.describe('Home: Bots', () => {
 		await four[3]!.scrollIntoViewIfNeeded();
 		await shot('four-narrow-dark');
 		expect
-			.soft(new Set(await tops(four)).size, 'four wrap at 390px')
+			.soft(new Set(await tops('four')).size, 'four wrap at 390px')
 			.toBeGreaterThan(1);
 		for (const image of four) {
 			const box = (await image.boundingBox())!;
@@ -7382,6 +7390,15 @@ test.describe('Home: Bots', () => {
 		await row.hover();
 		await row.locator('[data-terminay-bot-reply-in-thread]').click();
 		const panel = tab.locator('[data-terminay-bot-thread]');
+		// Each attachment that resolves replaces the message's entire Markdown
+		// subtree. A visible thumbnail can detach before it is measured. Wait
+		// for all four pictures in this message to load in the same render.
+		const threadPictures = panel.locator('.bots-md img[alt^="four-"]');
+		await expect.poll(() => threadPictures.evaluateAll((pictures) =>
+			pictures.filter((image) =>
+				image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0,
+			).length,
+		)).toBe(4);
 		const inThread = panel.locator('img[alt="four-b.png"]');
 		await expect(inThread).toBeVisible();
 		await shot('four-thread-dark');

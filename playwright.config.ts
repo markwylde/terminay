@@ -40,11 +40,12 @@ const browserWorkspaceSelection = new RegExp(
   'u',
 )
 
-// Each case here can launch a full server alongside a private Electron app.
-// Spread these launches across other work instead of starting eight servers
-// together when the scheduler reaches the loopback pairing file.
+// Bound concurrent server starts alongside private Desktop apps. Include the
+// recovery group here so its repeated embedded-server launches can overlap
+// ordinary cases. Playwright queues a file with shared setup last in a project.
 const desktopServers = [
   'account-sync-desktop.spec.ts',
+  'corrupt-state.spec.ts',
   'desktop-loopback-standalone-pairing.spec.ts',
   'desktop-remote-large-app-windows.spec.ts',
   'server-upgrade.spec.ts',
