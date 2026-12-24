@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { normalizeTerminalSettings } from '../src/terminalSettings'
 import type { AiTabMetadataProvider } from '../src/types/terminay'
 import { expect, test } from './fixtures'
-import { pickOption, settingsChoice, settingsField } from './support/settings'
+import { pickOption, readyAiSettings, settingsChoice, settingsField } from './support/settings'
 import { sendAppCommand } from './support/app'
 import {
   activateDockTab,
@@ -29,12 +29,20 @@ async function writeToActiveTerminal(page: Page, data: string): Promise<void> {
   await typeInVisibleTerminal(page, data)
 }
 
+type SettingsHarness = { openSettingsWindow: (options: { page: Page; sectionId: string }) => Promise<Page> }
+
+async function openMetadataSettings(appHarness: SettingsHarness, page: Page): Promise<Page> {
+  const settings = await appHarness.openSettingsWindow({ page, sectionId: 'ai-tab-metadata' })
+  await readyAiSettings(settings, settings.getByRole('heading', { name: 'Tab metadata' }))
+  return settings
+}
+
 async function firstAiProviderModel(
-  appHarness: { openSettingsWindow: (options: { page: Page; sectionId: string }) => Promise<Page> },
+  appHarness: SettingsHarness,
   page: Page,
   provider: AiTabMetadataProvider,
 ): Promise<string> {
-  const settingsWindow = await appHarness.openSettingsWindow({ page, sectionId: 'ai-tab-metadata' })
+  const settingsWindow = await openMetadataSettings(appHarness, page)
   await pickOption(aiMetadataSelect(settingsWindow, 'Set title with AI'), provider)
   const model = await aiMetadataSelect(settingsWindow, 'Title model').getAttribute('data-value')
   if (!model) {
@@ -45,12 +53,12 @@ async function firstAiProviderModel(
 }
 
 async function configureAiTabMetadata(
-  appHarness: { openSettingsWindow: (options: { page: Page; sectionId: string }) => Promise<Page> },
+  appHarness: SettingsHarness,
   page: Page,
   provider: 'claudeCode' | 'codex' = 'codex',
   model = 'codex-test-model',
 ) {
-  const settings = await appHarness.openSettingsWindow({ page, sectionId: 'ai-tab-metadata' })
+  const settings = await openMetadataSettings(appHarness, page)
   await pickOption(aiMetadataSelect(settings, 'Set title with AI'), provider)
   await pickOption(aiMetadataSelect(settings, 'Title model'), model)
   await pickOption(aiMetadataSelect(settings, 'Set note with AI'), provider)
@@ -126,9 +134,8 @@ test.describe('AI tab metadata settings', () => {
   // @covers ai-tab-metadata: Independent title and note settings
   test('shows disabled defaults and reveals Codex model dropdowns', async ({ appHarness, mainWindow }) => {
     await setAiMock(mainWindow)
-    const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
+    const settingsWindow = await openMetadataSettings(appHarness, mainWindow)
 
-    await expect(settingsWindow.getByRole('heading', { name: 'Tab metadata' })).toBeVisible()
     await expect(aiMetadataSelect(settingsWindow, 'Set title with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'disabled')
     await expect(aiMetadataField(settingsWindow, 'Title model')).toHaveCount(0)
@@ -145,7 +152,7 @@ test.describe('AI tab metadata settings', () => {
 	// @covers ai-tab-metadata: Settings model-list presentation
 	test('keeps provider selected when model loading fails', async ({ appHarness, mainWindow }) => {
 		await setAiMock(mainWindow, { models: [] })
-    const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'ai-tab-metadata' })
+    const settingsWindow = await openMetadataSettings(appHarness, mainWindow)
 
     await pickOption(aiMetadataSelect(settingsWindow, 'Set note with AI'), 'codex')
     await expect(aiMetadataSelect(settingsWindow, 'Set note with AI')).toHaveAttribute('data-value', 'codex')

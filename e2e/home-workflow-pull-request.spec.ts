@@ -1,3 +1,4 @@
+import { reviewImage as shot } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -155,12 +156,6 @@ async function openedExternalLinks(electronApp: ElectronApplication): Promise<st
 		const state = globalThis as typeof globalThis & { __workflowPrOpened?: string[] };
 		return [...(state.__workflowPrOpened ?? [])];
 	});
-}
-
-async function shot(target: Page | Locator, testInfo: TestInfo, name: string): Promise<void> {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await target.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 /** Shoots `target` with the system set to light and then dark. Home is dark in both. */

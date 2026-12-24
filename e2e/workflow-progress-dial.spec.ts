@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -76,6 +77,7 @@ async function tabFor(page: Page, sessionId: string): Promise<Locator> {
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	await page.screenshot({ path: testInfo.outputPath('screenshots', `${name}.png`) });
 }
 

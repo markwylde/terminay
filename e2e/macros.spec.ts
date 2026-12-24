@@ -2,6 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, OWN_APP, test } from './fixtures'
+import { BROWSER_WORKSPACE, test as browserTest } from './support/browser-workspace'
 import { createDialogController } from './support/dialogs'
 import {
   chooseOption,
@@ -103,8 +104,7 @@ async function deliver(target: Locator, type: 'paste' | 'drop', data: Record<str
 
 // @covers macros: Macros window library
 // @covers macros: Macros save as they change
-test('creates a prompt macro by typing', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('creates a prompt macro by typing', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'E2E Prompt')
   await macros.getByLabel('Description').fill('Created by the macros e2e coverage pass.')
@@ -124,8 +124,7 @@ test('creates a prompt macro by typing', async ({ appHarness, mainWindow }) => {
   await expect(macros.getByLabel('Description')).toHaveValue('Created by the macros e2e coverage pass.')
 })
 
-test('shows a starter macro as text, inputs and a preview', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('shows a starter macro as text, inputs and a preview', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await libraryItem(macros, 'Say hello to person').getByRole('button').click()
   await expect(macros.getByLabel('Macro name')).toHaveValue('Say hello to person')
@@ -150,8 +149,7 @@ test('shows a starter macro as text, inputs and a preview', async ({ appHarness,
 })
 
 // @covers macros: Macro script editor
-test('inserts a wait with the slash menu', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('inserts a wait with the slash menu', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Slash Macro')
   await script(macros).first().click()
@@ -186,8 +184,7 @@ test('inserts a wait with the slash menu', async ({ appHarness, mainWindow }) =>
 })
 
 // @covers macros: Macro script editor
-test('a slash command stays text', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('a slash command stays text', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Agent Command')
   await script(macros).first().click()
@@ -210,8 +207,7 @@ test('a slash command stays text', async ({ appHarness, mainWindow }) => {
 
 // @covers macros: Field detection from steps
 // @covers macros: Live macro preview
-test('typing a placeholder adds an input', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('typing a placeholder adds an input', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Placeholder Macro')
   await expect(macros.getByText('No inputs, so this macro runs straight away.')).toBeVisible()
@@ -242,8 +238,7 @@ test('typing a placeholder adds an input', async ({ appHarness, mainWindow }) =>
 })
 
 // @covers macros: Field detection from steps
-test('an edited input that is no longer referenced is kept as unused', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('an edited input that is no longer referenced is kept as unused', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Unused Input Macro')
   await script(macros).first().fill('deploy {{env}}')
@@ -262,8 +257,7 @@ test('an edited input that is no longer referenced is kept as unused', async ({ 
 
 // @covers macros: Live macro preview
 // @covers macros: Server ownership of macro execution
-test('preview follows the script and the form', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('preview follows the script and the form', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros, mainWindow }) => {
   const terminalBefore = await mainWindow.locator('.terminal-tab-content').first().innerText()
 
   await newMacro(macros, 'Preview Macro')
@@ -289,8 +283,7 @@ test('preview follows the script and the form', async ({ appHarness, mainWindow 
 })
 
 // @covers macros: Select option editing and validation
-test('saves choice options after raw text editing', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('saves choice options after raw text editing', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Eta Select Macro')
   await script(macros).first().fill(
@@ -314,8 +307,7 @@ test('saves choice options after raw text editing', async ({ appHarness, mainWin
 })
 
 // @covers macros: Field detection from steps
-test('saves parameterized wait steps in seconds', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('saves parameterized wait steps in seconds', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Parameterized Wait Macro')
   await macros.getByRole('button', { name: 'Wait', exact: true }).click()
@@ -369,8 +361,7 @@ test('a script is stored when it is left, or by the save shortcut, and deleting 
 
 // @covers macros: Select option editing and validation
 // @covers macros: A macro that cannot be saved keeps its edits
-test('a macro that cannot be saved says why, and others still save', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('a macro that cannot be saved says why, and others still save', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await newMacro(macros, 'Broken Choice')
   await script(macros).first().fill('deploy {{env}}')
@@ -402,8 +393,7 @@ test('a macro that cannot be saved says why, and others still save', async ({ ap
 })
 
 // @covers macros: Macro categories
-test('creates, renames and removes a category', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('creates, renames and removes a category', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await macros.getByRole('button', { name: 'New category' }).click()
   await macros.getByLabel('Category name').fill('Release')
@@ -434,8 +424,7 @@ test('creates, renames and removes a category', async ({ appHarness, mainWindow 
   await expect(macros.locator('[data-macro-category=""] .macro-nav-item', { hasText: 'Tag a release' })).toHaveCount(1)
 })
 
-test('assigns a macro from the editor', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('assigns a macro from the editor', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await chooseOption(macros, 'Category', 'New category…')
@@ -456,8 +445,7 @@ test('assigns a macro from the editor', async ({ appHarness, mainWindow }) => {
   await expect(macros.locator('[data-macro-category="Maintenance"]').getByText('Empty. Drag a macro here.')).toBeVisible()
 })
 
-test('drags a macro into a category and before another macro', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('drags a macro into a category and before another macro', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await macros.getByRole('button', { name: 'New category' }).click()
   await macros.getByLabel('Category name').fill('Agents')
@@ -501,8 +489,7 @@ test('drags a macro into a category and before another macro', async ({ appHarne
   ])
 })
 
-test('an empty category survives reopening the window', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('an empty category survives reopening the window', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await macros.getByRole('button', { name: 'New category' }).click()
   await macros.getByLabel('Category name').fill('Later')
@@ -655,8 +642,7 @@ categorised('reorders categories by dragging, and the Command bar follows that o
 })
 
 // @covers macros: Macros window library
-test('the library filter matches names, categories and script text', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('the library filter matches names, categories and script text', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await macros.getByLabel('Filter macros').fill('apt-get upgrade')
   await expect(macros.locator('.macro-nav-item')).toHaveText(['Update OS'])
@@ -983,8 +969,7 @@ test('does not expose a host-local file search authority', async ({ createWorksp
 
 const navItem = settingsCategory
 
-test('keeps a macro that cannot be saved while another category is shown', async ({ appHarness, mainWindow }) => {
-  const macros = await appHarness.openMacrosSettings(mainWindow)
+browserTest('keeps a macro that cannot be saved while another category is shown', { tag: BROWSER_WORKSPACE }, async ({ macroSettings: macros }) => {
 
   await libraryItem(macros, 'Update OS').getByRole('button').click()
   await macros.getByLabel('Macro name').fill('')

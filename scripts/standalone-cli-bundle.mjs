@@ -1,7 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 import {
 	assertBundledKeyMatches,
 	EMBEDDED_KEY_SOURCE,
@@ -50,6 +49,7 @@ export function renderCliLauncher() {
 
 /** Bundle the CLI into one ESM file and return its bytes as text. */
 export async function bundleCli({ root = repositoryRoot, outfile }) {
+	const { build } = await import('esbuild');
 	await mkdir(dirname(outfile), { recursive: true });
 	await build({
 		// Relative inputs under a pinned directory: module paths appear in the

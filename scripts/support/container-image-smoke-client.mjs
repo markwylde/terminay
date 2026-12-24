@@ -1,4 +1,4 @@
-// The device half of the container image smoke test. It is bundled on the host
+// The device half of the container image smoke test. It is bundled once
 // and run inside a container, so it drives Terminay Desktop's own pairing and
 // reconnect code from a network position the test chooses. It prints one JSON
 // record per line; the orchestrator reads them and approves the device.

@@ -1,10 +1,13 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { constants, existsSync, lstatSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
+import { GRACEFUL_QUIT_DEADLINE_MS } from '../electron/gracefulQuit';
 import { DESKTOP_STATE_FILES, type DesktopStateFile } from '../electron/stateFileRegistry';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, launchDesktopApp, test as base } from './fixtures';
 import { prepareWindow } from './support/app';
-import { settledTerminalSessionId } from './support/terminal-session';
+import { withDeadline } from './support/test-teardown';
 
 /**
  * durable-state-files, group 7: Terminay must start, or offer a way forward,
@@ -17,10 +20,76 @@ import { settledTerminalSessionId } from './support/terminal-session';
  */
 
 type Launched = Awaited<ReturnType<typeof launchDesktopApp>>;
+type AppDirectories = { tempDir: string; userDataDir: string };
+type CorruptProfile = AppDirectories & { restore: () => Promise<void> };
+
 type Shape = 'zero-filled' | 'truncated' | 'invalid JSON';
 const SHAPES: readonly Shape[] = ['zero-filled', 'truncated', 'invalid JSON'];
 
 const READY_MS = 45_000;
+
+const test = base.extend<
+	{ corruptProfile: CorruptProfile },
+	{ pristineProfile: (testInfo: TestInfo) => Promise<CorruptProfile> }
+>({
+	// Each worker uses its own absolute profile path. Restoring the snapshot
+	// there keeps its credential key and any stored absolute paths valid.
+	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires an object pattern.
+	pristineProfile: [async ({}, use) => {
+		const root = await mkdtemp(path.join(os.tmpdir(), 'terminay-corrupt-e2e-'));
+		const dirs = {
+			tempDir: path.join(root, 'temp'),
+			userDataDir: path.join(root, 'profile'),
+		};
+		const snapshot = path.join(root, 'pristine');
+		const copy = (source: string, destination: string) =>
+			cp(source, destination, {
+				recursive: true,
+				verbatimSymlinks: true,
+				mode: constants.COPYFILE_FICLONE,
+			});
+		const remove = (directory: string) =>
+			rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		const restore = async () => {
+			await Promise.all([remove(dirs.userDataDir), remove(dirs.tempDir)]);
+			await Promise.all([copy(snapshot, dirs.userDataDir), mkdir(dirs.tempDir)]);
+		};
+		let seeded = false;
+		try {
+			await use(async (testInfo) => {
+				if (seeded) {
+					await restore();
+				} else {
+					await Promise.all([mkdir(dirs.tempDir), mkdir(dirs.userDataDir)]);
+					const seed = await launchDesktopApp({ ...dirs, testInfo });
+					try {
+						await useTerminay(seed.electronApp);
+						await withDeadline(
+							seed.electronApp.close(),
+							GRACEFUL_QUIT_DEADLINE_MS + 2_000,
+							'Closing the pristine state fixture',
+						);
+					} finally {
+						await seed.close();
+					}
+					await copy(dirs.userDataDir, snapshot);
+					seeded = true;
+				}
+				return { ...dirs, restore };
+			});
+		} finally {
+			await remove(root);
+		}
+	}, { scope: 'worker' }],
+	corruptProfile: [async ({ pristineProfile }, use, testInfo) => {
+		await use(await pristineProfile(testInfo));
+	}, { timeout: 120_000 }],
+});
+
+// Keep the six probes on one worker so they actually share one pristine
+// seed in a parallel run. Each probe restores its own copy, and a failure
+// still lets Playwright start the remaining probes in a clean worker.
+test.describe.configure({ mode: 'default' });
 
 function damage(file: string, shape: Shape): void {
 	const size = statSync(file).size;
@@ -97,63 +166,70 @@ async function outcomeOf(electronApp: ElectronApplication): Promise<Outcome> {
 	return { kind: 'recovery', page, startFresh, text: (await alert.innerText()).trim() };
 }
 
-async function exited(electronApp: ElectronApplication): Promise<void> {
-	const child = electronApp.process();
-	if (child.exitCode !== null || child.signalCode !== null) return;
-	await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+/** Wait for the current recovery document to go away. A shutdown and a
+ * navigation can both close a target, so the first successful event decides. */
+async function chooseStartFresh(electronApp: ElectronApplication, page: Page): Promise<'exited' | 'navigated'> {
+	const recoveryUrl = page.url();
+	const transition = Promise.any([
+		electronApp.waitForEvent('close', { timeout: READY_MS }).then(() => 'exited' as const),
+		page.waitForURL((url) => url.href !== recoveryUrl, { timeout: READY_MS }).then(() => 'navigated' as const),
+	]);
+	const [next] = await Promise.all([
+		transition,
+		page.getByRole('link', { name: 'Start fresh' }).evaluate((link) => {
+			(link as HTMLAnchorElement).click();
+		}, undefined, { timeout: READY_MS }).catch((error: unknown) => {
+			if (!page.isClosed()) throw error;
+		}),
+	]);
+	return next;
 }
 
-/**
- * Launch until the workspace opens, choosing Start fresh each time the
- * recovery document offers it. Every recovery it meets must offer Start
- * fresh: a Retry that can never succeed is the bug this suite exists for.
- */
+/** Follow the application's Start fresh flow until the workspace opens. */
 async function launchThroughRecovery(
-	dirs: { tempDir: string; userDataDir: string; testInfo: TestInfo },
+	dirs: AppDirectories & { testInfo: TestInfo },
 	maxRounds: number,
 ): Promise<{ launched: Launched; page: Page; recoveries: string[] }> {
 	const recoveries: string[] = [];
-	let launched = await launchDesktopApp(dirs);
-	for (let round = 0; round <= maxRounds; round += 1) {
-		const outcome = await outcomeOf(launched.electronApp);
-		if (outcome.kind === 'open') return { launched, page: outcome.page, recoveries };
-		expect(outcome.startFresh, `recovery offered only Retry: ${outcome.text}`).toBe(true);
-		expect(outcome.text).not.toMatch(/\/|\\|\.json|EACCES|SyntaxError/u);
-		recoveries.push(outcome.text);
-		const gone = exited(launched.electronApp);
-		await outcome.page.getByRole('link', { name: 'Start fresh' }).evaluate((link) => {
-			(link as HTMLAnchorElement).click();
-		});
-		// The workspace store retries in place; the others end the process,
-		// and the suite launches it again as the user's relaunch would.
-		const next = await Promise.race([
-			gone.then(() => 'exited' as const),
-			outcomeOf(launched.electronApp).then((after) => after),
-		]);
-		if (next === 'exited') {
-			await launched.close();
-			launched = await launchDesktopApp(dirs);
-		} else if (next.kind === 'open') {
-			return { launched, page: next.page, recoveries };
+	let launched: Launched | undefined;
+	try {
+		launched = await launchDesktopApp(dirs);
+		for (let round = 0; round <= maxRounds; round += 1) {
+			const outcome = await outcomeOf(launched.electronApp);
+			if (outcome.kind === 'open') {
+				const result = { launched, page: outcome.page, recoveries };
+				launched = undefined;
+				return result;
+			}
+			expect(outcome.startFresh, `recovery offered only Retry: ${outcome.text}`).toBe(true);
+			expect(outcome.text).not.toMatch(/\/|\\|\.json|EACCES|SyntaxError/u);
+			recoveries.push(outcome.text);
+			if (round === maxRounds) break;
+			if (await chooseStartFresh(launched.electronApp, outcome.page) === 'exited') {
+				await launched.close();
+				launched = await launchDesktopApp(dirs);
+			}
 		}
+		throw new Error(`Terminay did not open after ${maxRounds} recovery rounds: ${recoveries.join(' | ')}`);
+	} finally {
+		await launched?.close();
 	}
-	throw new Error(`Terminay did not open after ${maxRounds} recovery rounds: ${recoveries.join(' | ')}`);
 }
 
 /** A real session: a terminal with output, so every store has been written. */
 async function useTerminay(electronApp: ElectronApplication): Promise<void> {
-	const page = await prepareWindow(await electronApp.firstWindow());
-	const sessionId = await settledTerminalSessionId(page.locator('.terminal-panel:visible'));
-	const panel = page.locator(`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`);
-	await panel.locator('.xterm-helper-textarea').focus();
+	const page = await prepareWindow(await electronApp.firstWindow({ timeout: READY_MS }));
+	const panel = page.locator('.terminal-panel:visible[data-terminay-terminal-session-id]');
+	await expect(panel).toHaveAttribute('data-terminay-terminal-session-id', /.+/u, { timeout: READY_MS });
+	await panel.locator('.xterm-helper-textarea').focus({ timeout: READY_MS });
 	await page.keyboard.type("printf 'corrupt-%s\\n' suite");
 	await page.keyboard.press('Enter');
-	await expect(panel.locator('.xterm-rows')).toContainText('corrupt-suite', { timeout: 15_000 });
+	await expect(panel.locator('.xterm-rows')).toContainText('corrupt-suite', { timeout: READY_MS });
 	// Two workspace revisions, so canonical stores have a previous copy.
 	await page.keyboard.type('clear');
 	await page.keyboard.press('Enter');
 	await expect
-		.poll(() => electronApp.evaluate(() => (globalThis as unknown as { __terminayTestWorkspaceRevision: () => number }).__terminayTestWorkspaceRevision()), { timeout: 15_000 })
+		.poll(() => electronApp.evaluate(() => (globalThis as unknown as { __terminayTestWorkspaceRevision: () => number }).__terminayTestWorkspaceRevision()), { timeout: READY_MS })
 		.toBeGreaterThan(1);
 }
 
@@ -166,17 +242,13 @@ async function notices(electronApp: ElectronApplication): Promise<{ message: str
 const corruptCopies = (file: string) =>
 	readdirSync(path.dirname(file)).filter((name) => name.startsWith(`${path.basename(file)}.corrupt-`));
 
-test('every Terminay state file in the data directory is in the registry', async ({ electronApp, userDataDir }) => {
-	test.setTimeout(120_000);
-	await useTerminay(electronApp);
+test('every Terminay state file in the data directory is in the registry', async ({ corruptProfile: { userDataDir } }) => {
 	expect(unregisteredStateFiles(userDataDir)).toEqual([]);
 	expect(stateFilesOnDisk(userDataDir).length).toBeGreaterThan(5);
 });
 
-test('with every state file zero-filled and no good copy, Terminay offers Start fresh until it opens', async ({ electronApp, tempDir, userDataDir }, testInfo) => {
+test('with every state file zero-filled and no good copy, Terminay offers Start fresh until it opens', async ({ corruptProfile: { tempDir, userDataDir } }, testInfo) => {
 	test.setTimeout(600_000);
-	await useTerminay(electronApp);
-	await electronApp.close();
 	const files = stateFilesOnDisk(userDataDir);
 	for (const { file } of files) {
 		damage(file, 'zero-filled');
@@ -194,10 +266,8 @@ test('with every state file zero-filled and no good copy, Terminay offers Start 
 	}
 });
 
-test('with every state file zero-filled but a good previous copy, Terminay opens the restored workspace and says so', async ({ electronApp, tempDir, userDataDir }, testInfo) => {
+test('with every state file zero-filled but a good previous copy, Terminay opens the restored workspace and says so', async ({ corruptProfile: { tempDir, userDataDir } }, testInfo) => {
 	test.setTimeout(240_000);
-	await useTerminay(electronApp);
-	await electronApp.close();
 	const workspace = path.join(userDataDir, 'workspace.v4.json');
 	expect(existsSync(`${workspace}.previous`)).toBe(true);
 	for (const { file } of stateFilesOnDisk(userDataDir)) damage(file, 'zero-filled');
@@ -217,25 +287,21 @@ test('with every state file zero-filled but a good previous copy, Terminay opens
 });
 
 for (const [index, shape] of SHAPES.entries()) {
-	test(`each state file alone, ${shape}: the outcome its kind requires`, async ({ electronApp, tempDir, userDataDir }, testInfo) => {
+	test(`each state file alone, ${shape}: the outcome its kind requires`, async ({ corruptProfile: { tempDir, userDataDir, restore } }, testInfo) => {
 		test.setTimeout(900_000);
-		await useTerminay(electronApp);
-		await electronApp.close();
 		const files = stateFilesOnDisk(userDataDir);
-		// Each launch takes several seconds, so each shape covers a third of
-		// the files and the three shapes together cover every file in each
-		// shape across the rotation. The workspace is covered in every shape.
+		// Each shape covers one third of the files. Together they cover all
+		// files, and the workspace is covered in all three shapes.
 		const chosen = files.filter(({ entry }, position) => entry.store === 'workspace' || position % SHAPES.length === index);
-		for (const { entry, file } of chosen) {
-			if (!existsSync(file)) continue;
-			const original = readFileSync(file);
-			const previous = existsSync(`${file}.previous`) ? readFileSync(`${file}.previous`) : undefined;
+		for (const [position, { entry, file }] of chosen.entries()) {
+			if (position !== 0) await restore();
+			const hasPrevious = existsSync(`${file}.previous`);
 			damage(file, shape);
 			const launched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
 			try {
 				const outcome = await outcomeOf(launched.electronApp);
 				const label = `${entry.file} (${entry.kind}, ${shape})`;
-				if (entry.kind === 'canonical' && previous === undefined) {
+				if (entry.kind === 'canonical' && !hasPrevious) {
 					// No good copy: the user decides, and nothing has moved yet.
 					expect(outcome.kind, label).toBe('recovery');
 					if (outcome.kind === 'recovery') expect(outcome.startFresh, label).toBe(true);
@@ -251,9 +317,6 @@ for (const [index, shape] of SHAPES.entries()) {
 				}
 			} finally {
 				await launched.close();
-				// Put the session back for the next file.
-				writeFileSync(file, original);
-				if (previous !== undefined) writeFileSync(`${file}.previous`, previous);
 			}
 		}
 	});

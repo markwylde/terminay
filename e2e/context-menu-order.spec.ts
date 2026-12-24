@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { foldersColumn } from './support/folders';
@@ -30,6 +31,7 @@ async function menuRows(page: Page): Promise<string[]> {
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+	if (!keepReviewImages(testInfo)) return;
 	await page.screenshot({
 		path: testInfo.outputPath('screenshots', `${name}.png`),
 	});

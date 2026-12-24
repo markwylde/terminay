@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { expect, test } from './fixtures';
 
 const VIEWPORTS = [
@@ -114,7 +115,7 @@ test('real Desktop renderer presents every production-mapped shared route withou
 			expect(geometry.left).toBeGreaterThanOrEqual(0);
 			expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth);
 
-			await mainWindow.screenshot({
+			if (keepReviewImages(testInfo)) await mainWindow.screenshot({
 				path: testInfo.outputPath(
 					`desktop-${viewport.name}-${route.view ?? route.route}.png`,
 				),
