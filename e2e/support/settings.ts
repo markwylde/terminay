@@ -177,15 +177,21 @@ export async function settingsSaveNow(page: Page): Promise<void> {
 }
 
 /** Open the AI detail when Settings presents its category index. */
-export async function readyAgentStatusSetting(page: Page): Promise<{ toggle: Locator; status: Locator }> {
+export async function readyAiSettings(page: Page, field: Locator): Promise<Locator> {
   const ready = { timeout: 15_000 }
-  const toggle = settingsSwitch(page, 'Agent status and sidebar')
-  const category = settingsCategory(page, 'AI')
-  await expect(toggle.or(category).filter({ visible: true }).first()).toBeVisible(ready)
-  if (!(await toggle.isVisible())) await category.click()
-  await expect(toggle).toBeVisible(ready)
+  const index = page.locator('[data-settings-stage="sidebar"]')
+  const category = settingsCategory(index, 'AI')
+  await expect(field.or(category).filter({ visible: true }).first()).toBeVisible(ready)
+  if (!(await field.isVisible())) await category.click()
+  await expect(field).toBeVisible(ready)
   const status = settingsSaveStatus(page)
   await expect(status).toHaveText('Saved', ready)
+  return status
+}
+
+export async function readyAgentStatusSetting(page: Page): Promise<{ toggle: Locator; status: Locator }> {
+  const toggle = settingsSwitch(page, 'Agent status and sidebar')
+  const status = await readyAiSettings(page, toggle)
   return { toggle, status }
 }
 

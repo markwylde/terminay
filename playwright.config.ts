@@ -98,10 +98,12 @@ export default defineConfig<{ sharedApp: boolean }>({
   // The specs that share a running app are a project of their own, so a worker
   // runs them back to back instead of between specs that start their own.
   projects: [
+    // Start four browser workers alongside Desktop while packaging is busy.
+    // As they finish, the remaining slots can pick up more Desktop files.
+    { name: 'browser-workspace', workers: 4, testMatch: specFileNames(browserWorkspaces), grep: browserWorkspaceSelection },
     { name: 'shared-app', testMatch: specFileNames(sharedWorkspaceSpecs), grepInvert: SHARED_DESKTOP_EXCLUSIONS, use: { sharedApp: true } },
     // Keep the fake engine warm together, after the initial packaging load.
     { name: 'shared-bots', workers: 4, testMatch: specFileNames(['bots.spec.ts']), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
-    { name: 'browser-workspace', workers: 4, testMatch: specFileNames(browserWorkspaces), grep: browserWorkspaceSelection },
     { name: 'desktop-servers', workers: 2, testMatch: specFileNames(desktopServers) },
     { name: 'own-app-tagged', testMatch: specFileNames(SHARED_APP_SPECS), grep: NEEDS_OWN_APP, grepInvert: BROWSER_WORKSPACE },
     { name: 'own-app', testIgnore: specFileNames([...SHARED_APP_SPECS, ...browserOnlySpecs, ...desktopServers]), grepInvert: BROWSER_WORKSPACE },

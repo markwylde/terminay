@@ -6,6 +6,7 @@ import { _electron as electron } from '@playwright/test';
 import { expect, OWN_APP, test } from './fixtures';
 import { readyAgentStatusSetting } from './support/settings';
 import { sendAppCommand } from './support/app';
+import { HELD_SERVER_CLOCK, INPUT_QUIET_MS, serverClock } from './support/server-clock';
 import { runShellCommand } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
 import { openFileExplorer, selectSidebarGroup } from './support/ui';
@@ -252,10 +253,12 @@ test('a completed agent resumes working while a second running agent appears', a
 });
 
 // @covers agent-status-and-sidebar: External sessions
-test("a detached server spawned from a terminal shows as external and leaves the tab's dot alone", async ({
+test("a detached server spawned from a terminal shows as external and leaves the tab's dot alone", { tag: HELD_SERVER_CLOCK }, async ({
+	electronApp,
 	mainWindow,
 }) => {
 	test.setTimeout(60_000);
+	const clock = serverClock(electronApp);
 	const terminalSessionId =
 		await createTerminalAndGetActiveSessionId(mainWindow);
 	const panel = mainWindow.locator(
@@ -296,13 +299,27 @@ test("a detached server spawned from a terminal shows as external and leaves the
 		const tab = mainWindow
 			.locator('.terminal-tab-content')
 			.filter({ hasText: 'Terminal 2' });
-		// The PID output is asynchronous. Wait for the real prompt and the
-		// launch command's activity to settle while Terminal 2 is still focused.
+		// The prompt can return while the server still has an input-quiet
+		// deadline. Let it expire while this terminal can acknowledge it.
 		await expect(panel.locator('.xterm-rows')).toContainText('detached-shell-idle>', {
 			timeout: 20_000,
 		});
-		await expect(tab.locator('.agent-status-indicator')).toHaveCount(0, {
-			timeout: 20_000,
+		await expect(panel.locator('.xterm-helper-textarea')).toBeFocused();
+		const beforeQuiet = (await clock.activity(terminalSessionId))?.revision ?? 0;
+		await clock.advance(INPUT_QUIET_MS);
+		await expect.poll(async () => {
+			const activity = await clock.activity(terminalSessionId);
+			return {
+				advanced: (activity?.revision ?? 0) > beforeQuiet,
+				acknowledged: activity?.acknowledged,
+				source: activity?.source,
+				status: activity?.status,
+			};
+		}, { timeout: 15_000 }).toEqual({
+			advanced: true,
+			acknowledged: true,
+			source: 'structured:acknowledge',
+			status: 'idle',
 		});
 		await mainWindow
 			.locator('.terminal-tab-content')
