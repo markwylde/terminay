@@ -122,7 +122,11 @@ export const test = base.extend<{
 		const settings = await context.newPage();
 		await settings.addInitScript({ content: browserWorkspace.initScript });
 		await settings.goto(`${browserWorkspace.origin}/server.html?auxiliary=settings&section=macros`);
-		await expect(settings.locator('.settings-shell')).toBeVisible();
+		// The shell can mount before the first library snapshot. Wait for the
+		// seeded controls under the same startup budget as the workspace.
+		const library = settings.locator('.settings-shell .macro-nav-item-button');
+		await expect(library).toHaveCount(defaultMacros.length, { timeout: 15_000 });
+		await expect(library.first()).toBeVisible();
 		await use(settings);
 		if (testInfo.status === 'passed') {
 			await settings.close();
