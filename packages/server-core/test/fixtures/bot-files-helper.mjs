@@ -37,6 +37,8 @@ function remove(p) {
 const root = process.env.TERMINAY_FAKE_BOT_ROOT;
 if (root)
 	setInterval(() => {
+		// Until something watches, the change would reach no one.
+		if (watchers.size === 0) return;
 		const request = path.join(root, 'files-remove');
 		let names;
 		try {
@@ -44,6 +46,8 @@ if (root)
 		} catch {
 			return;
 		}
+		// Caught between being created and written.
+		if (names.length === 0) return;
 		rmSync(request, { force: true });
 		for (const name of names) remove(name);
 	}, 200).unref();

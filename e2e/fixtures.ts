@@ -623,6 +623,7 @@ export async function launchDesktopApp(options: {
 							TERMINAY_FAKE_BOT_ROOT: path.join(tempDir, 'fake-bots'),
 							DOCKER_HOST: `unix://${botApi!.socketPath}`,
 							DOCKER_CONTEXT: '',
+							TERMINAY_TEST_BOT_SOURCE_WINDOW_MS: '3000',
 							// Nothing in the suite may read the runner's own agent
 							// logins under HOME.
 							HOME: tempDir,

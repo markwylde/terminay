@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 // Docker-compatible API fixture. Container-side programs are simulated by the
 // existing composed engine fixture; production never spawns an engine CLI.
@@ -149,15 +149,19 @@ export async function startBotSocketServer(root, options = {}) {
 				});
 			if (p[0] === 'info') {
 				// An `info-delay` file (milliseconds) slows the engine's answer,
-				// so a client can be seen before its first status arrives.
+				// so a client can be seen before its first status arrives. Taking
+				// the file away lets the answer go.
 				try {
 					const delay = Number(
 						await readFile(path.join(root, 'info-delay'), 'utf8'),
 					);
 					if (Number.isFinite(delay) && delay > 0)
-						await new Promise((resolve) =>
-							setTimeout(resolve, Math.min(delay, 30000)),
-						);
+						for (
+							const end = Date.now() + Math.min(delay, 30000);
+							Date.now() < end && existsSync(path.join(root, 'info-delay'));
+
+						)
+							await new Promise((resolve) => setTimeout(resolve, 50));
 				} catch {}
 				try {
 					await readFile(path.join(root, 'engine-down'));

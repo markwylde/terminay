@@ -1,3 +1,4 @@
+import { embeddedBotSourceWindowMsOverride } from './testTerminalLimits';
 import {
 	createBotServerService,
 	installedBotAgentCatalog,
@@ -332,7 +333,7 @@ export interface ServerTerminalAuthorityOptions {
 	/** E2E-only: how long a notification must stay present before it is
 	 * published. Production leaves this unset and gets the manager's own. */
 	readonly notificationSettleMs?: number;
-	/** E2E-only: the clock terminal activity and notifications keep time by,
+	/** E2E-only: the clock terminal activity, notifications and schedules keep time by,
 	 * so a test can end their periods exactly. Production leaves this unset and
 	 * they use the real one. */
 	readonly clock?: {
@@ -1123,6 +1124,7 @@ export class ServerTerminalAuthority {
 						resolveForegroundProcess: resolveTerminalForegroundProcess,
 					});
 		this.ownPtyFactory = ownPtyFactory;
+		const sourceTestWindowMs = embeddedBotSourceWindowMsOverride(process.env);
 		const bots =
 			options.dataRoot && options.vault && extensionManagement &&
 			['linux', 'darwin'].includes(process.platform)
@@ -1143,6 +1145,7 @@ export class ServerTerminalAuthority {
 						},
 						imageContextPath:
 							options.botImageContextPath ?? resolve('docker/terminay-bot'),
+						...(sourceTestWindowMs === undefined ? {} : { sourceTestWindowMs }),
 						...(options.botTerminayMcp === undefined
 							? {}
 							: { terminayMcp: options.botTerminayMcp }),
@@ -1152,6 +1155,7 @@ export class ServerTerminalAuthority {
 			...(options.dataRoot === undefined ? {} : { dataRoot: options.dataRoot }),
 			terminalPathGrants,
 			...(bots ? { bots } : {}),
+			...(options.clock === undefined ? {} : { scheduleClock: options.clock }),
 			connectionMetrics:
 				options.dataRoot === undefined
 					? {}

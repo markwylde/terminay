@@ -1812,8 +1812,8 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		// The engine status is held back 20s, then the ready state gets up to
-		// 40s: more than the default 30s test budget.
+		// The engine status is held back up to 20s, then the ready state gets up
+		// to 40s: more than the default 30s test budget.
 		test.setTimeout(90_000);
 		await engineReady(mainWindow);
 		await createBot(mainWindow, 'Patient');

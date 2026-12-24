@@ -6,7 +6,11 @@ A window reload costs about 0.4 seconds and 0.5 to 0.9 CPU-seconds, against 1.4 
 
 - **Put the workspace back through the product's own command.** `workspace.command` closes projects, so terminals end and services let go as they do for a user. `applyHostCommand` would skip that.
 - **Compare saved state; do not list what tests may touch.** The data directory is hashed when the app starts and after each test. Workspace and settings files are left out because the reset puts them back and checks them itself.
-- **Replace on any doubt.** A failed test, a changed file, an emulated viewport, media or input, an extra running terminal or a slow reset closes the app. The cost is one start, which every test paid before.
+- **Replace on any doubt.** A failed test, a changed file, an extra running terminal or a slow reset closes the app. The cost is one start, which every test paid before.
+- **Undo emulation, then look.** Emulated media goes back to Playwright's own values, input sessions are detached, and a viewport is set by resizing the window. The page is then compared with a fresh one, and an app that still differs is replaced.
+- **A test's probe ends its app.** Helpers patch the main process and keep what they saw on a global, which a window reload does not clear. A new global there means the app is replaced.
+- **Hold time, do not wait for it.** Schedules follow the held test clock, and a test shortens the ten seconds Test source watches a stream.
+- **Bots share an app of their own.** Its fake engine stays ready, and each bot is deleted as a user deletes it. Tests of an engine that is down, missing or relaunched keep a private app.
 - **A Playwright project for sharing specs.** Without it, a shard interleaves them with specs that start their own app, and the shared app would be closed each time.
 - **Two workers per shard, as before.** What a host carries is its busy runners times the workers of a shard, not the shard count. Three workers were tried in run 35613: a 24-CPU host reached a load of 100 and tests that share nothing timed out.
 

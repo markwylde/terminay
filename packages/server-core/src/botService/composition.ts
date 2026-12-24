@@ -82,6 +82,8 @@ export interface BotServerOptions {
 	/** Where the host serves Terminay MCP, the seam bots reach it through (ADR-0100). */
 	readonly terminayMcp?: BotTerminayMcpHost;
 	readonly pty: PtyFactory;
+	/** How long Test source watches a continuous source; 10 seconds by default. */
+	readonly sourceTestWindowMs?: number;
 	readonly imageContextPath?: string;
 	readonly platform?: NodeJS.Platform;
 	readonly processRunner?: EngineProcess;
@@ -309,6 +311,9 @@ export function createBotServerService(options: BotServerOptions): BotService {
 			start: (id) => environment.start(id),
 			activity: (id, delta) => streamActivity(id, 'shells', delta),
 			vault: options.vault,
+			...(options.sourceTestWindowMs === undefined
+				? {}
+				: { testWindowMs: options.sourceTestWindowMs }),
 		}),
 		closeConnection: (id) => {
 			void io

@@ -28,6 +28,14 @@ export function embeddedTerminalReplayBytesOverride(
  * E2E marker, and only a whole number of milliseconds up to a minute is
  * honoured.
  */
+export function embeddedBotSourceWindowMsOverride(
+	environment: Readonly<Record<string, string | undefined>>,
+): number | undefined {
+	if (environment.TERMINAY_TEST !== '1') return undefined;
+	const value = Number(environment.TERMINAY_TEST_BOT_SOURCE_WINDOW_MS);
+	return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
 export function embeddedNotificationSettleMsOverride(
 	environment: Readonly<Record<string, string | undefined>>,
 ): number | undefined {

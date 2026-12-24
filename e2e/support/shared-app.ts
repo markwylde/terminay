@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { ElectronApplication, Page } from '@playwright/test';
+import type { CDPSession, ElectronApplication, Page } from '@playwright/test';
 
 /**
  * One running app per worker, handed from test to test.
@@ -35,8 +35,12 @@ type SharedApp = Launched & {
 	readonly baseline: ReadonlyMap<string, string>;
 	readonly bounds: Electron.Rectangle;
 	readonly minimumSize: readonly number[];
-	/** Set once a test emulates a viewport, media or input on the page. */
-	readonly emulated: { by?: string };
+	/** What a test emulated on the page. */
+	readonly emulated: Emulation;
+	/** The main process's globals before any test ran. */
+	readonly globals: readonly string[];
+	/** The page as it is with nothing emulated. */
+	readonly look: Record<string, unknown>;
 };
 
 const RENEW_TIMEOUT_MS = 10_000;
@@ -99,6 +103,10 @@ async function within<T>(work: Promise<T>, what: string): Promise<T> {
 	}
 }
 
+/** A probe or patch a test puts in the main process is kept on a global. */
+const mainGlobals = (app: ElectronApplication) =>
+	app.evaluate(() => Object.getOwnPropertyNames(globalThis));
+
 async function firstTerminal(window: Page): Promise<void> {
 	await window
 		.locator('.project-tabbar')
@@ -109,21 +117,99 @@ async function firstTerminal(window: Page): Promise<void> {
 		.waitFor({ timeout: READY_TIMEOUT_MS });
 }
 
-/** Emulation belongs to the page, not its document: a reload keeps it, and
- * Playwright cannot take all of it off. */
-function watchEmulation(window: Page): { by?: string } {
-	const emulated: { by?: string } = {};
-	const watch = (target: object, method: string) => {
-		const original = Reflect.get(target, method) as (...args: unknown[]) => unknown;
-		Reflect.set(target, method, (...args: unknown[]) => {
-			emulated.by = method;
-			return original.apply(target, args);
-		});
+/** What a test may emulate, as the page sees it. */
+const look = (window: Page) =>
+	window.evaluate(
+		(): Record<string, unknown> => ({
+			...Object.fromEntries(
+				[
+					'(prefers-color-scheme: dark)',
+					'(prefers-reduced-motion: reduce)',
+					'(prefers-contrast: more)',
+					'(forced-colors: active)',
+					'(pointer: coarse)',
+					'(hover: none)',
+					'print',
+				].map((query) => [query, matchMedia(query).matches]),
+			),
+			maxTouchPoints: navigator.maxTouchPoints,
+			PointerEvent: typeof PointerEvent,
+			devicePixelRatio,
+			innerWidth,
+			innerHeight,
+		}),
+	);
+
+type Emulation = {
+	/** The call that cannot be undone, if a test made one. */
+	by?: string;
+	undo(): Promise<void>;
+};
+
+/** Emulation belongs to the page, not its document: a reload keeps it. Undo
+ * what can be undone; `look` tells whether that was all of it. */
+function watchEmulation(app: ElectronApplication, window: Page): Emulation {
+	let media = false;
+	const sessions = new Set<CDPSession>();
+	const emulateMedia = window.emulateMedia.bind(window);
+	const setViewportSize = window.setViewportSize.bind(window);
+	const context = window.context();
+	const newCDPSession = context.newCDPSession.bind(context);
+	const emulation: Emulation = {
+		async undo() {
+			// A session's own emulation ends with it.
+			for (const session of sessions) await session.detach().catch(() => {});
+			sessions.clear();
+			if (!media) return;
+			await emulateMedia({
+				media: null,
+				// Playwright's own values for a page nothing was emulated on.
+				colorScheme: 'light',
+				reducedMotion: 'no-preference',
+				forcedColors: 'none',
+				contrast: 'no-preference',
+			});
+			media = false;
+		},
 	};
-	watch(window, 'setViewportSize');
-	watch(window, 'emulateMedia');
-	watch(window.context(), 'newCDPSession');
-	return emulated;
+	window.emulateMedia = async (options) => {
+		media = true;
+		await emulateMedia(options);
+	};
+	context.newCDPSession = async (target) => {
+		const session = await newCDPSession(target);
+		sessions.add(session);
+		const send = session.send.bind(session) as (...args: unknown[]) => unknown;
+		Reflect.set(session, 'send', (method: string, ...rest: unknown[]) => {
+			// Playwright's own session holds the focus this takes away.
+			if (method === 'Emulation.setFocusEmulationEnabled') emulation.by = method;
+			return send(method, ...rest);
+		});
+		return session;
+	};
+	// Playwright cannot take a viewport off again, so the window itself is
+	// resized: a page of that size either way.
+	window.setViewportSize = async (size) => {
+		const native = await app.browserWindow(window);
+		await native.evaluate((target, { width, height }) => {
+			target.setMinimumSize(0, 0);
+			target.setContentSize(width, height);
+		}, size);
+		const resized = await window
+			.waitForFunction(
+				({ width, height }) => innerWidth === width && innerHeight === height,
+				size,
+				{ timeout: 2_000 },
+			)
+			.then(
+				() => true,
+				() => false,
+			);
+		if (resized) return;
+		emulation.by = 'setViewportSize';
+		await setViewportSize(size);
+	};
+	return emulation;
 }
 
 /** Where the next shared app will keep its data, before it has started. */
@@ -167,7 +253,9 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 		windowId,
 		bounds,
 		minimumSize,
-		emulated: watchEmulation(window),
+		emulated: watchEmulation(electronApp, window),
+		look: await look(window),
+		globals: await mainGlobals(electronApp),
 		baseline: await persistentState(directory),
 	};
 }
@@ -176,8 +264,13 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 async function clear(app: SharedApp): Promise<string | undefined> {
 	if (app.window.isClosed()) return 'its first window was closed';
 	if (app.emulated.by !== undefined) return `its test called ${app.emulated.by}`;
+	await app.emulated.undo();
 	if (app.window.listenerCount('dialog') > 0)
 		return 'its test left a dialog handler';
+	const added = (await mainGlobals(app.electronApp)).filter(
+		(name) => !app.globals.includes(name),
+	);
+	if (added.length > 0) return `its test left ${added.join(', ')} in the app`;
 	const refusal = await app.electronApp.evaluate(
 		({ BrowserWindow, clipboard, dialog, shell }, { bounds, minimumSize, windowId }) => {
 			for (const window of BrowserWindow.getAllWindows()) {
@@ -226,6 +319,12 @@ async function reload(app: SharedApp): Promise<void> {
 	await app.window.evaluate((mark) => sessionStorage.setItem(mark, '1'), RESET_MARK);
 	await app.window.reload();
 	await firstTerminal(app.window);
+	const now = await look(app.window);
+	const left = Object.keys(app.look).filter((key) => now[key] !== app.look[key]);
+	if (left.length > 0)
+		throw new Error(
+			`its test left ${left.map((key) => `${key} ${now[key]}, not ${app.look[key]}`).join('; ')}`,
+		);
 	await app.electronApp.evaluate(
 		({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.focus(),
 		app.windowId,

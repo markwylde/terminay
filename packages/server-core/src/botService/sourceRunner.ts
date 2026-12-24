@@ -57,6 +57,8 @@ export function containerSourceRunner(hooks: {
 	start: (id: string) => Promise<void>;
 	activity: (id: string, delta: 1 | -1) => void;
 	vault: BotTokenVault;
+	/** How long Test source watches a continuous source. */
+	testWindowMs?: number;
 }): BotSourceRunner {
 	return {
 		async protect(botId, triggerId, source) {
@@ -163,7 +165,7 @@ export function containerSourceRunner(hooks: {
 				options.signal.addEventListener('abort', stop, { once: true });
 				const continuous = source.kind === 'files' || source.kind === 'sse';
 				const limitMs = options.test
-					? TEST_WINDOW_MS
+					? (hooks.testWindowMs ?? TEST_WINDOW_MS)
 					: ((source.kind === 'http' || source.kind === 'command'
 							? source.timeoutMs
 							: undefined) ?? 30000);
