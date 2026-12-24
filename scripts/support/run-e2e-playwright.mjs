@@ -8,7 +8,7 @@
 // suite itself: slower, never incomplete.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sharesSetup, shardTestLists } from './e2e-shard-test-list.mjs';
 import { SHARD_WORKERS, shardWorkerPolicy } from './e2e-worker-policy.mjs';
@@ -18,7 +18,7 @@ let isolateWorkerDisplays = false;
 
 // How loaded the shared runner host was, beside the times it explains.
 const hostLoad = () =>
-	`${os.availableParallelism()} CPUs, load ${os.loadavg()[0].toFixed(1)}, ${(os.freemem() / 2 ** 30).toFixed(1)} GiB available`;
+	`${availableParallelism()} CPUs, load ${loadavg()[0].toFixed(1)}, ${(freemem() / 2 ** 30).toFixed(1)} GiB available`;
 console.log(`E2E host before: ${hostLoad()}`);
 process.once('exit', () => console.log(`E2E host after: ${hostLoad()}`));
 
