@@ -49,8 +49,12 @@ test("Gitea is the only provider that runs verification CI", async () => {
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
-  assert.match(job(giteaCi, "container-image-smoke"), /docker build[\s\S]*--file \.\/Dockerfile/u);
-  assert.match(job(giteaCi, "container-image-smoke"), /node scripts\/container-image-smoke\.mjs/u);
+  const smoke = job(giteaCi, "container-image-smoke");
+  assert.match(smoke, /^ {4}needs: changes$/mu);
+  assert.match(smoke, /docker build[\s\S]*--file \.\/Dockerfile/u);
+  assert.match(smoke, /build --target smoke-client --output "type=local,dest=\$RUNNER_TEMP\/terminay-image-smoke-client"/u);
+  assert.match(smoke, /node scripts\/container-image-smoke\.mjs[\s\S]*--client "\$RUNNER_TEMP\/terminay-image-smoke-client\/client\.mjs"/u);
+  assert.doesNotMatch(smoke, /npm ci|install-ci-dependencies|npx turbo|terminay-ci-npm-cache/u);
   const botMcp = job(giteaCi, "bot-mcp-runtime");
   assert.match(botMcp, /run: npm run test:bots:mcp-real/u);
   // Its only condition is the docs-only gate (ADR-0171): it runs on every
@@ -71,7 +75,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
     assert.doesNotMatch(job(giteaCi, name), /docker login (?!git\.i\.wylde\.net)/u, name);
   }
   for (const name of ["container-image-smoke", "e2e-image"])
-    assert.match(job(giteaCi, name), /docker build \\\n(?: {12}--[a-z]+(?: \S+)? \\\n)*? {12}\$\(sh scripts\/docker-hub-build-args\.sh\) \\/u, name);
+    assert.match(job(giteaCi, name), /docker build \\\n(?:[ \t]+--[a-z]+(?: \S+)? \\\n)*?[ \t]+\$\(sh scripts\/docker-hub-build-args\.sh\) \\/u, name);
   // Real-peer tests skip wherever the selected runtime is not staged, which is
   // everywhere but this job; it must keep staging it and running them.
   assert.match(job(giteaCi, "real-webrtc"), /npm run test:real-webrtc:prebuilt/u);
@@ -159,7 +163,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     (giteaCi.match(/uses: actions\/setup-node@/gu) ?? []).length,
     (giteaCi.match(/^ {10}package-manager-cache: false$/gmu) ?? []).length,
   );
-  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 6);
+  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 5);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 8);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 8);
@@ -313,7 +317,7 @@ test("the server image is published only for a release tag or a dispatched night
 });
 
 test('Linux dependency installs retain scripts and share only verified tarballs', async () => {
-  const names = ['packaged-linux-built-in-lifecycle', 'desktop-setup-systemd', 'build-and-test', 'workspace-tests', 'container-image-smoke', 'bot-mcp-runtime'];
+  const names = ['packaged-linux-built-in-lifecycle', 'desktop-setup-systemd', 'build-and-test', 'workspace-tests', 'bot-mcp-runtime'];
   for (const name of names) {
     const body = job(giteaCi, name);
     assert.match(body, /container:\n {6}image: git\.i\.wylde\.net\/docker\/dind:latest\n {6}volumes:\n {8}- terminay-ci-npm-cache:\/var\/cache\/terminay-npm/u);

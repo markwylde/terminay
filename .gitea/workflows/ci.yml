@@ -613,8 +613,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
     timeout-minutes: 40
     env:
       TERMINAY_CI_JOB_TIMEOUT_MINUTES: 40
@@ -639,40 +637,33 @@ jobs:
           node-version: 24.15.0
           package-manager-cache: false
 
-      # The image build and the host-side install share nothing, so they run
-      # together. The device half of the test is bundled from Desktop's
-      # sources, which import these workspace packages by their built output.
-      - name: Build the official image and the packages Desktop's pairing code imports
+      - name: Build the official image and export Desktop's pairing client
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
-          npm_config_cache: /var/cache/terminay-npm
           TURBO_TEAM: wylde
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
         run: |
-          set -euo pipefail
           image_log="$RUNNER_TEMP/terminay-image-build.log"
-          # shellcheck disable=SC2046 # one docker build argument per line
-          DOCKER_BUILDKIT=1 docker build \
-            $(sh scripts/docker-hub-build-args.sh) \
-            --file ./Dockerfile \
-            --tag "terminay-image-smoke:${GITHUB_SHA}" \
-            --build-arg OCI_REVISION="${GITHUB_SHA}" \
-            --build-arg TURBO_TEAM="$TURBO_TEAM" \
-            --secret id=turbo_token,env=TURBO_TOKEN \
-            --secret id=turbo_signature_key,env=TURBO_REMOTE_CACHE_SIGNATURE_KEY \
-            . >"$image_log" 2>&1 &
-          image_build=$!
-          sh scripts/install-ci-dependencies.sh
-          npx turbo run build --filter=@terminay/protocol --filter=@terminay/server-core
-          if ! wait "$image_build"; then
+          build() {
+            # shellcheck disable=SC2046 # one docker build argument per line
+            DOCKER_BUILDKIT=1 docker build \
+              $(sh scripts/docker-hub-build-args.sh) \
+              --file ./Dockerfile \
+              --build-arg OCI_REVISION="$GITHUB_SHA" \
+              --build-arg TURBO_TEAM="$TURBO_TEAM" \
+              --secret id=turbo_token,env=TURBO_TOKEN \
+              --secret id=turbo_signature_key,env=TURBO_REMOTE_CACHE_SIGNATURE_KEY \
+              "$@" .
+          }
+          if ! build --tag "terminay-image-smoke:$GITHUB_SHA" >"$image_log" 2>&1; then
             cat "$image_log"
             exit 1
           fi
-          # Each build step with how long it took or whether the cache held
-          # it, so a slow image build names its slow step.
-          awk '/^#[0-9]+ \[/ { name[$1] = $0 } /^#[0-9]+ (DONE|CACHED)/ { print $2, $3, (name[$1] != "" ? name[$1] : $1) }' "$image_log"
+          # Each build step with how long it took or whether the cache held it.
+          awk '/^#[0-9]+ \[/{ name[$1] = $0 } /^#[0-9]+ (DONE|CACHED)/ { print $2, $3, (name[$1] != "" ? name[$1] : $1) }' "$image_log"
           tail -n 10 "$image_log"
+          build --target smoke-client --output "type=local,dest=$RUNNER_TEMP/terminay-image-smoke-client"
 
       - name: Validate image packaging contract
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
@@ -686,6 +677,7 @@ jobs:
           docker network prune --force --filter until=1h >/dev/null || true
           node scripts/container-image-smoke.mjs \
             --image "terminay-image-smoke:${GITHUB_SHA}" \
+            --client "$RUNNER_TEMP/terminay-image-smoke-client/client.mjs" \
             --engine docker
 
       - name: Free this job's Docker images
