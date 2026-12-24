@@ -312,14 +312,16 @@ jobs:
           BASE_TAG: ${{ steps.image.outputs.base-tag }}
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
 
-  # One job for the whole suite, early in the file: runners take jobs in this
-  # order, and nothing here is worth waiting behind.
+  # One job for the whole suite. Runners take the job that has waited longest,
+  # then file order. So it comes first of those the image lets go, and more jobs
+  # wait for the image than need it: there are more than runners, and all that
+  # started before it would run before it.
   e2e-test:
     name: E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 12
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 20
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     permissions:
@@ -984,7 +986,7 @@ jobs:
 
   script-tests-built:
     name: Script tests on built workspaces
-    needs: changes
+    needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
@@ -1237,7 +1239,7 @@ jobs:
 
   real-webrtc:
     name: Real WebRTC pairing
-    needs: changes
+    needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
@@ -1287,7 +1289,7 @@ jobs:
   # than discovered broken after a release publishes it.
   container-image-smoke:
     name: Container image smoke
-    needs: changes
+    needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
@@ -1375,7 +1377,7 @@ jobs:
 
   bot-mcp-runtime:
     name: Bot MCP real-container ownership
-    needs: changes
+    needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     container:
@@ -1421,7 +1423,7 @@ jobs:
 
   mcp-cli-compatibility:
     name: Real MCP CLI compatibility
-    needs: changes
+    needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15

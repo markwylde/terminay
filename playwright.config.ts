@@ -15,13 +15,13 @@ export default defineConfig<{ sharedApp: boolean }>({
   // prebundleSharedWebShellDependencies.
   globalSetup: './e2e/support/global-setup.ts',
   timeout: 30_000,
-  // A CI shard stops itself well inside its job's ten-minute timeout, so a
+  // A CI run stops itself well inside its job's twenty-minute timeout, so a
   // hung test is reported as interrupted and the reports, traces, and
   // videos reach the uploaded artifacts. A job that hit its own timeout
   // would be killed before any of them were written.
   // A repeated run (the flake hunt) gets that many times as long.
   globalTimeout: process.env.CI
-    ? 8 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
+    ? 12 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
     : 0,
   expect: {
     timeout: 5_000,

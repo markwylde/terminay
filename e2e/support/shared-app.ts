@@ -225,6 +225,8 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 	// Storage is emptied by the next document, before any of its scripts: the
 	// one being left may still write while it unloads.
 	await window.addInitScript((mark) => {
+		// Frames get this too, and a sandboxed one may not touch storage.
+		if (window !== window.top) return;
 		if (sessionStorage.getItem(mark) === null) return;
 		sessionStorage.clear();
 		localStorage.clear();

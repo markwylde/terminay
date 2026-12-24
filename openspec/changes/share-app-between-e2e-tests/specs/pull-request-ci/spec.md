@@ -26,7 +26,7 @@ Desktop end-to-end tests that need nothing from the app's launch SHALL take a ru
 
 ### Requirement: One E2E job runs the whole suite
 
-A pull request or main run SHALL run the complete E2E suite in one job that is offered to runners before every job it does not depend on. The job SHALL run tests in parallel workers, each with its own display, profiles and mutable fixture state. Tests that rebuild shared native modules SHALL run in a container of their own beside the others. Together the containers SHALL run every test exactly once, and the job SHALL fail when either fails.
+A pull request or main run SHALL run the complete E2E suite in one job that a free runner takes as soon as the E2E image is ready. The job SHALL run tests in parallel workers, each with its own display, profiles and mutable fixture state. Tests that rebuild shared native modules SHALL run in a container of their own beside the others. Together the containers SHALL run every test exactly once, and the job SHALL fail when either fails.
 
 #### Scenario: A pull request runs the suite
 

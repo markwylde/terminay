@@ -163,8 +163,13 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 5);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 5);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}name: E2E$/mu);
-  // Runners take waiting jobs in file order: the longest one goes first.
-  assert.ok(giteaCi.indexOf("\n  e2e-test:\n") < giteaCi.indexOf("\n  linux-artifacts:\n"));
+  // A free runner takes the job that has waited longest, then file order: no
+  // more jobs may start with the image than there are runners, and the suite
+  // comes first of those that wait for it.
+  const linuxJobs = jobNames(giteaCi).filter((name) => /runs-on: ubuntu-latest/u.test(job(giteaCi, name)));
+  const besideImage = linuxJobs.filter((name) => /^ {4}needs: changes$/mu.test(job(giteaCi, name)) && name !== "spec-checks");
+  assert.ok(besideImage.length <= 8, `${besideImage.length} jobs start with the image: ${besideImage.join(", ")}`);
+  assert.equal(linuxJobs.find((name) => /^ {4}needs: \[changes, e2e-image\]$/mu.test(job(giteaCi, name))), "e2e-test");
   assert.match(giteaCi, /group: terminay-ci-\$\{\{ github\.ref \}\}/u);
   assert.match(giteaCi, /cancel-in-progress: true/u);
 

@@ -284,6 +284,21 @@ async function printFailureDiagnostics(
 				};
 			}),
 		);
+		// A window that stopped drawing still answers, but no click or key acts.
+		const frame = await withinProbeTime(
+			page.evaluate(
+				() =>
+					new Promise<string>((resolve) => {
+						const asked = performance.now();
+						const late = setTimeout(() => resolve('none in 1000ms'), 1_000);
+						requestAnimationFrame(() => {
+							clearTimeout(late);
+							resolve(`after ${Math.round(performance.now() - asked)}ms`);
+						});
+					}).then((drawn) => `${drawn}; ${document.visibilityState}`),
+			),
+		);
+		lines.push(`next frame: ${frame.ok ? frame.value : frame.reason}`);
 		lines.push(
 			focused.ok
 				? `focus: ${focused.value.element}; window focused: ${focused.value.window}`
