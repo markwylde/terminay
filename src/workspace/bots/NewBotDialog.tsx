@@ -120,7 +120,7 @@ export function NewBotDialog({
 
 	return (
 		<div
-				className="bots-modal"
+				className="bots-modal tds-dialog-host"
 				role="presentation"
 				onMouseDown={(event) => {
 					if (event.target === event.currentTarget) onClose();
