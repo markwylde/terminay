@@ -262,9 +262,6 @@ test('repeated AGENTS.md autosaves do not conflict with their own filesystem eve
 	createWorkspace,
 	mainWindow,
 }) => {
-	// This scenario intentionally waits for twelve one-second autosave cycles.
-	// Keep its timeout independent from the suite default so Docker build/load
-	// variance cannot cancel the final pending save before it is observed.
 	test.setTimeout(60_000);
 	const workspace = await createWorkspace({
 		name: 'documentation-repeated-autosave-self-watch',
@@ -295,16 +292,22 @@ test('repeated AGENTS.md autosaves do not conflict with their own filesystem eve
 	await paragraph.click();
 	await mainWindow.keyboard.press('End');
 
+	// Hold the debounce through typing and the dirty assertion. Writes and
+	// filesystem notifications still travel through the real server.
+	const panel = mainWindow.locator('.file-panel');
 	for (let revision = 1; revision <= 12; revision += 1) {
-		const marker = ` ${revision}`;
-		await mainWindow.keyboard.type(marker);
-		await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'true');
-		await expect
-			.poll(() => workspace.readText('AGENTS.md'))
-			.toContain(
-				`workspace.${Array.from({ length: revision }, (_, index) => ` ${index + 1}`).join('')}`,
-			);
-		await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false');
+		await holdRendererClock(mainWindow);
+		try {
+			await mainWindow.keyboard.type(` ${revision}`);
+			await expect(panel).toHaveAttribute('data-dirty', 'true');
+			await advanceRendererClock(mainWindow, 1_000);
+		} finally {
+			await releaseRendererClock(mainWindow);
+		}
+		await expect(panel).toHaveAttribute('data-dirty', 'false');
+		expect(await workspace.readText('AGENTS.md')).toContain(
+			`workspace.${Array.from({ length: revision }, (_, index) => ` ${index + 1}`).join('')}`,
+		);
 		await expect(
 			mainWindow.getByText(
 				'This file changed on disk while you had unsaved edits.',
