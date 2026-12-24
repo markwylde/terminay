@@ -39,9 +39,9 @@ function windowsPty(t) {
           },
         },
       });
-      Object.assign(terminal, { _isReady: false, _deferreds: [], closes: 0, shell });
+      Object.assign(terminal, { _isReady: false, _deferreds: [], closes: 0, calls: [], shell });
       terminal._close = () => {};
-      terminal._agent = { kill: () => { terminal.closes += 1; setTimeout(() => shell.kill("SIGKILL"), KILL_GRACE_MS * 2); } };
+      terminal._agent = { resize: () => { terminal.calls.push("resize"); }, inSocket: { write: () => { terminal.calls.push("write"); } }, kill: () => { terminal.closes += 1; setTimeout(() => shell.kill("SIGKILL"), KILL_GRACE_MS * 2); } };
       shell.stdout.once("data", () => {
         terminal._isReady = true;
         for (const deferred of terminal._deferreds) deferred.run();
@@ -124,8 +124,9 @@ test("Windows: a signal sent to a held session closes its console", async (t) =>
   await terminal.print();
   client.signal("s1", "SIGINT");
   client.signal("s1", "SIGTERM");
-  await client.end("s1");
   assert.ok(await until(() => ended(terminal)), "the shell is still running after signal()");
+  assert.equal(terminal.closes, 1);
+  await client.end("s1");
   assert.equal(terminal.closes, 1);
 });
 
@@ -139,4 +140,17 @@ test("Windows: closing the holder ends every live process", async (t) => {
     assert.ok(await until(() => ended(terminal)), "a shell outlived the holder");
     assert.equal(terminal.closes, 1);
   }
+});
+
+// @covers server-runtime-and-protocol: A held terminal's process is ended on Windows
+test("Windows: a closed console takes no more input or resizes", async (t) => {
+  const { client, open } = await start(t);
+  const terminal = await open("s1");
+  client.signal("s1", "SIGTERM");
+  client.resize("s1", 100, 30);
+  client.write("s1", new TextEncoder().encode("x"));
+  await client.list();
+  await terminal.print();
+  assert.ok(await until(() => ended(terminal)));
+  assert.deepEqual(terminal.calls, []);
 });

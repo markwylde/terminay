@@ -1,9 +1,10 @@
 import type { NodePtyProcessLike } from './nodePty.js';
 
-export type PtyKill = (
-	child: NodePtyProcessLike,
-	signal?: number | string,
-) => void;
+export interface PtyKill {
+	(child: NodePtyProcessLike, signal?: number | string): void;
+	/** A Windows console already asked to close, which takes no further calls. */
+	closed(child: NodePtyProcessLike): boolean;
+}
 
 /**
  * Signal a node-pty process. On Windows node-pty takes no signal: it queues the
@@ -13,7 +14,7 @@ export type PtyKill = (
  */
 export function createPtyKill(platform: NodeJS.Platform): PtyKill {
 	const closedConsoles = new WeakSet<NodePtyProcessLike>();
-	return (child, signal) => {
+	const kill = (child: NodePtyProcessLike, signal?: number | string): void => {
 		if (platform !== 'win32') {
 			child.kill(signal);
 			return;
@@ -22,4 +23,7 @@ export function createPtyKill(platform: NodeJS.Platform): PtyKill {
 		closedConsoles.add(child);
 		child.kill();
 	};
+	return Object.assign(kill, {
+		closed: (child: NodePtyProcessLike) => closedConsoles.has(child),
+	});
 }

@@ -635,13 +635,16 @@ export class SessionHolder {
 					});
 				} else this.attach(message.id, message.sessionId, message.from);
 				return;
-			case 'write':
-				this.live(message.sessionId).child.write(Buffer.from(payload));
+			case 'write': {
+				const { child } = this.live(message.sessionId);
+				if (!this.kill.closed(child)) child.write(Buffer.from(payload));
 				return;
+			}
 			case 'resize': {
 				const session = this.live(message.sessionId);
 				assertDimension(message.cols, 'cols');
 				assertDimension(message.rows, 'rows');
+				if (this.kill.closed(session.child)) return;
 				session.child.resize(message.cols, message.rows);
 				session.cols = message.cols;
 				session.rows = message.rows;
