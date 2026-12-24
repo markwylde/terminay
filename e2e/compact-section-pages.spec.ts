@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -56,14 +57,14 @@ type Response = {
 	error?: { code: string; message: string };
 };
 
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'compact-pages-e2e.mjs');
+	const script = path.join(tempDir, 'compact-pages-e2e.mjs');
 	return async (panel: Locator, op: string, params: Record<string, unknown>): Promise<Response> => {
 		if (sequence === 0) await writeFile(script, MCP_SCRIPT);
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `compact-pages-${n}.json`);
-		const outFile = path.join(userDataDir, `compact-pages-${n}.out`);
+		const paramsFile = path.join(tempDir, `compact-pages-${n}.json`);
+		const outFile = path.join(tempDir, `compact-pages-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		// An operation that asks first is allowed for this session.
@@ -97,6 +98,7 @@ async function setSize(
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	await page.screenshot({ path: testInfo.outputPath('screenshots', `${name}.png`) });
 }
 
@@ -139,9 +141,9 @@ test('compact section pages: seeded Tabs, Workflows, Automations, and Recordings
 	appHarness,
 	mainWindow,
 	electronApp,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const first = await activeTerminalSessionId(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, first);
 	await mcp(panel, 'rename_terminal', { terminal: first, name: 'api server' });

@@ -1,12 +1,11 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import type { TerminayHostContext } from '@terminay/protocol';
 import { expect, launchDesktopApp, test } from './fixtures';
 import { prepareWindow } from './support/app';
 import { createStartedProject } from './support/project-start';
+import { startStandaloneServer } from './support/standalone-server';
 import { submitTerminalCommand } from './support/terminal';
 
 /**
@@ -55,88 +54,6 @@ socket.on('data', (chunk) => {
 });
 socket.on('error', (error) => { console.error(error.message); process.exit(2); });
 `;
-
-type StandaloneServer = Readonly<{
-	pairingUrl: string;
-	stop: () => Promise<void>;
-}>;
-
-async function startStandaloneServer(root: string): Promise<StandaloneServer> {
-	const dataRoot = path.join(root, 'standalone-data');
-	const projectRoot = path.join(root, 'standalone-project');
-	await mkdir(dataRoot, { recursive: true });
-	await mkdir(projectRoot, { recursive: true });
-	const child: ChildProcess = spawn(
-		process.execPath,
-		[
-			path.resolve('apps/terminay-server/dist/cli.js'),
-			'--server-id',
-			'build-box',
-			'--data-root',
-			dataRoot,
-			'--project-root',
-			projectRoot,
-			'--http-host',
-			'127.0.0.1',
-			'--http-port',
-			'0',
-		],
-		{ stdio: ['ignore', 'pipe', 'pipe'] },
-	);
-	let stderr = '';
-	child.stderr?.on('data', (chunk) => {
-		stderr += String(chunk);
-		LOG.push(`${stamp()} server.err ${String(chunk).trimEnd().slice(0, 2000)}`);
-	});
-	const stop = async () => {
-		if (child.exitCode !== null) return;
-		child.kill('SIGTERM');
-		await Promise.race([
-			once(child, 'exit'),
-			new Promise((resolve) => setTimeout(resolve, 5_000)),
-		]);
-		if (child.exitCode === null) child.kill('SIGKILL');
-	};
-	try {
-		const pairingUrl = await new Promise<string>((resolve, reject) => {
-			let buffered = '';
-			const timeout = setTimeout(
-				() => reject(new Error(`standalone server was not ready: ${stderr}`)),
-				20_000,
-			);
-			child.once('exit', (code) => {
-				clearTimeout(timeout);
-				reject(new Error(`standalone server exited ${code}: ${stderr}`));
-			});
-			child.stdout?.on('data', (chunk) => {
-				buffered += String(chunk);
-				const lines = buffered.split('\n');
-				buffered = lines.pop() ?? '';
-				for (const line of lines) {
-					try {
-						const parsed = JSON.parse(line) as {
-							ready?: unknown;
-							pairing?: { pairingUrl?: unknown };
-						};
-						if (
-							parsed.ready === true &&
-							typeof parsed.pairing?.pairingUrl === 'string'
-						) {
-							clearTimeout(timeout);
-							resolve(parsed.pairing.pairingUrl);
-						}
-					} catch {
-						// Only the readiness line is protocol output.
-					}
-				}
-			});
-		});
-		return { pairingUrl, stop };
-	} catch (error) {
-		await stop();
-		throw error;
-	}
-}
 
 function connectionMenu(window: Page) {
 	return window
@@ -306,7 +223,9 @@ test('a remote server holding four large agent windows can be reconnected to', a
 	LOG.length = 0;
 	await instrument(electronApp);
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
-	const server = await startStandaloneServer(tempDir);
+	const server = await startStandaloneServer(tempDir, {
+		onStderr: (chunk) => LOG.push(`${stamp()} server.err ${chunk.trimEnd().slice(0, 2000)}`),
+	});
 	const launches: Awaited<ReturnType<typeof launchDesktopApp>>[] = [];
 	try {
 		const serverHost = await pairAndLand(appHarness, mainWindow, server);

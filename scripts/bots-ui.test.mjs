@@ -37,6 +37,8 @@ await build({
 	bundle: true,
 	format: 'esm',
 	jsx: 'automatic',
+	jsxImportSource: 'bots-ui',
+	alias: { 'bots-ui/jsx-runtime': './scripts/bots-ui-jsx-runtime.mjs' },
 	loader: { '.css': 'text', '.woff2': 'dataurl' },
 	outfile: bundle,
 	define: { 'process.env.NODE_ENV': '"development"' },
@@ -3135,7 +3137,12 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 	const page = await phoneSessions({ sessions: { [BIRD]: [live, ...ended] } });
 	try {
 		await page.locator('[data-terminay-bot-session-row="d199"]').waitFor();
-		await page.waitForTimeout(1_500);
+		// Verify the probe saw every row before measuring subsequent renders.
+		const mounted = await page.evaluate(() => window.__sessionRowRenders);
+		assert.deepEqual(
+			new Set(mounted),
+			new Set(['live', ...ended.map((s) => s.id)]),
+		);
 		// A phone's CPU, roughly: six times slower than this one.
 		const cdp = await page.context().newCDPSession(page);
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
@@ -3143,12 +3150,13 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 		const countsBefore =
 			(await calls(page, 'memories')).length +
 			(await calls(page, 'triggers')).length;
+		const streamedFrom = performance.now();
 		// While a session streams, every transcript update re-reads the bot,
 		// about eight times a second, each a new copy of its recent sessions.
 		// Meanwhile the user scrolls the list, a frame at a time.
 		const frames = await page.evaluate(
 			async ({ botId, live, ended }) => {
-				window.__commits.length = 0;
+				window.__sessionRowRenders.length = 0;
 				const list = document.querySelector('.bots-slist__rows');
 				const gaps = [];
 				let scrolling = true;
@@ -3195,41 +3203,41 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 			{ timeout: 3_000 },
 		);
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+		// A busy host stretches the updates out, so the reads are held to how
+		// long they really took. One leads, one trails.
+		const readLimit =
+			Math.ceil((performance.now() - streamedFrom) / 1_000) + 2;
 		const fetched = (await calls(page, 'sessions')).length - before;
 		const counted =
 			(await calls(page, 'memories')).length +
 			(await calls(page, 'triggers')).length -
 			countsBefore;
-		const updates = await page.evaluate(() =>
-			window.__commits.filter((c) => c.phase !== 'mount'),
-		);
-		const actual = updates.reduce((sum, c) => sum + c.actual, 0);
-		const base = updates.reduce((sum, c) => sum + c.base, 0);
-		const share = actual / base;
+		const rendered = await page.evaluate(() => window.__sessionRowRenders);
+		const unchanged = rendered.filter((id) => id !== 'live');
 		console.log(
 			`[sessions-perf] list refetches: ${fetched} for 25 updates; ` +
 				`tab count reads: ${counted}; ` +
-				`render work per commit: ${(share * 100).toFixed(0)}% of a full render ` +
-				`(${actual.toFixed(0)}ms of ${base.toFixed(0)}ms over ${updates.length} commits); ` +
+				`row renders: ${rendered.length}, unchanged: ${unchanged.length}; ` +
 				`frames: ${frames.count}, over 50ms: ${frames.over50ms}, worst ${frames.worstMs}ms`,
 		);
 		// The list is re-read at most about once a second while updates stream.
 		assert.ok(
-			fetched <= 6,
-			`refetched the list ${fetched} times for 25 updates`,
+			fetched <= readLimit,
+			`refetched the list ${fetched} times, over ${readLimit}`,
 		);
 		// The tab counts (two reads each) are re-read at most about once a
 		// second too, not on every update.
-		assert.ok(counted <= 10, `re-read the tab counts ${counted / 2} times`);
-		// Rows whose words did not change are not rendered again: before,
-		// every update redrew the whole tree, list included.
 		assert.ok(
-			share < 0.8,
-			`each update re-rendered ${(share * 100).toFixed(0)}% of the tree`,
+			counted <= readLimit * 2,
+			`re-read the tab counts ${counted / 2} times, over ${readLimit}`,
 		);
-		// Frame times are logged above but not asserted: they follow the
-		// runner's load. The refetch and render-share counts are what keep
-		// scrolling smooth, and they do not depend on the clock.
+		// Completion must redraw the live row. Every ended row is unchanged.
+		assert.ok(rendered.includes('live'), 'missing completed row render');
+		assert.equal(
+			unchanged.length,
+			0,
+			`unchanged rows rendered ${unchanged.length} times: ${unchanged.slice(0, 5).join(', ')}`,
+		);
 	} finally {
 		await page.close();
 	}

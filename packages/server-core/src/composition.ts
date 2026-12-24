@@ -502,6 +502,10 @@ export interface ServerCoreCompositionOptions
 		readonly projectExists?: (projectId: string) => boolean;
 		readonly onDiagnostic?: (diagnostic: AgentChatDiagnostic) => void;
 	};
+	/** The clock schedules fire by. The wall clock by default. */
+	readonly scheduleClock?: NonNullable<
+		ConstructorParameters<typeof ScheduleEngine>[0]
+	>['clock'];
 	/** A host supplies the bot runtime and its engine/vault/helper seams. */
 	readonly bots?: BotService;
 	/** The server desktop, composed by standalone servers and never by an
@@ -1603,7 +1607,12 @@ export function createServerCoreComposition(
 	// injection point, resolved at fire time.
 	const automationController = (): AutomationRunController | undefined =>
 		composedAutomationController;
-	const scheduleEngine = new ScheduleEngine({ timeZone: automationTimeZone });
+	const scheduleEngine = new ScheduleEngine({
+		timeZone: automationTimeZone,
+		...(options.scheduleClock === undefined
+			? {}
+			: { clock: options.scheduleClock }),
+	});
 	const automationScheduler =
 		options.automations === undefined
 			? undefined
@@ -1613,6 +1622,9 @@ export function createServerCoreComposition(
 					runLog: options.automations.runLog,
 					controller: automationController,
 					timeZone: automationTimeZone,
+					...(options.scheduleClock === undefined
+						? {}
+						: { clock: options.scheduleClock }),
 				});
 	const eventFanout = new EventFanout({
 		serverId: options.serverId,

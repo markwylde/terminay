@@ -253,6 +253,7 @@ test('failure investigations have their own filter, chip, label and title', () =
 		'check-in',
 		'remember',
 		'mention',
+		'mention-replies',
 	]);
 	assert.equal(SESSION_ORIGIN_FILTER_LABELS.failure, 'Failure');
 	assert.equal(SESSION_ORIGIN_CHIPS.failure, 'Investigate');
@@ -1267,4 +1268,22 @@ test('a chosen engine whose socket is gone is stopped, not missing', () => {
 	});
 	assert.deepEqual(engineStatus(gone), { status: 'stopped' });
 	assert.match(engineReasonText(gone), /not running\. Start it/);
+});
+
+// @covers bot-mentions: The host answers last
+test("a host's closing turn is named Mention replies, with its own filter", () => {
+	const closing = session('c', 'running', {
+		origin: {
+			kind: 'mention-replies',
+			messageId: 'm'.repeat(24),
+			threadId: 't'.repeat(24),
+		},
+	});
+	assert.equal(sessionTitle(closing), 'Mention replies');
+	assert.equal(sessionOriginLabel(closing.origin), 'Mention replies');
+	assert.equal(
+		SESSION_ORIGIN_FILTER_LABELS['mention-replies'],
+		'Mention replies',
+	);
+	assert.equal(SESSION_ORIGIN_CHIPS['mention-replies'], 'Replies');
 });

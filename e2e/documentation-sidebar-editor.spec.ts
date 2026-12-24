@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from './fixtures';
+import { expect, test } from './support/browser-workspace';
 import {
 	advanceRendererClock,
 	holdRendererClock,

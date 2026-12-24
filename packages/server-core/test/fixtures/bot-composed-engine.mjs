@@ -210,8 +210,12 @@ if (kind === 'info' && fs.existsSync(path.join(root, 'engine-down'))) {
 			const { createInterface } = await import('node:readline');
 			const lines = createInterface({ input: process.stdin });
 			let configured = false;
+			let finishOnAcknowledgement = false;
 			for await (const line of lines) {
-				if (configured) continue;
+				if (configured) {
+					if (finishOnAcknowledgement && line === 'ack') process.exit(0);
+					continue;
+				}
 				configured = true;
 				const { source } = JSON.parse(line);
 				if (source.kind === 'command') {
@@ -232,10 +236,14 @@ if (kind === 'info' && fs.existsSync(path.join(root, 'engine-down'))) {
 					process.exit(0);
 				}
 				if (source.kind === 'sse') {
+					// The finite endpoint closes once its single event is delivered.
+					finishOnAcknowledgement = source.url === 'https://fixture.invalid/one-event';
 					out(JSON.stringify({ status: 'connected' }));
 					out(JSON.stringify({ eventId: 'fixture-1', data: { id: 'one' } }));
 				}
 				if (source.kind === 'files') {
+					// This fixture file watch ends after reporting its empty baseline.
+					finishOnAcknowledgement = source.path === '/home/bot/watch-once';
 					out(JSON.stringify({ snapshot: {}, status: 'watching' }));
 				}
 			}

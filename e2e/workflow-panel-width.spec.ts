@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -44,14 +45,14 @@ socket.on('error', (error) => {
 
 type Response = { ok: boolean; result?: Record<string, unknown>; error?: { code: string } };
 
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'workflow-width-e2e.mjs');
+	const script = path.join(tempDir, 'workflow-width-e2e.mjs');
 	return async (panel: Locator, op: string, params: Record<string, unknown>): Promise<Response> => {
 		await writeFile(script, MCP_SCRIPT);
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `workflow-width-${n}.json`);
-		const outFile = path.join(userDataDir, `workflow-width-${n}.out`);
+		const paramsFile = path.join(tempDir, `workflow-width-${n}.json`);
+		const outFile = path.join(tempDir, `workflow-width-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -108,14 +109,14 @@ async function setFromAnotherWindow(page: Page, key: string, value: string): Pro
 test('the expanded workflow panel resizes by drag and keyboard, never covers its terminal, and keeps its width', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(1600, 900);
 	});
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const callerPanel = terminalPanelForSession(mainWindow, caller);
 	const created = await mcp(callerPanel, 'create_workflow', {
@@ -133,7 +134,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect(separator).toHaveAttribute('aria-valuenow', '264');
 	await expect(separator).toHaveAttribute('aria-valuemin', '200');
 	await expectTerminalUncovered(mainWindow, caller);
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-default.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-default.png');
 
 	// Drag 100px to the left: the panel grows live and the terminal narrows with it.
 	const before = await terminalScreenWidth(mainWindow, caller);
@@ -152,7 +153,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect.poll(() => storedWidth(mainWindow)).toBe('364');
 	await expect(separator).toHaveAttribute('aria-valuenow', '364');
 	await expectTerminalUncovered(mainWindow, caller);
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-widened.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-widened.png');
 
 	// A cancelled drag puts the panel and terminal back and commits nothing.
 	const widenedTerminal = await terminalScreenWidth(mainWindow, caller);
@@ -219,7 +220,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 test('split panes share one chosen width, each drawing it narrower as its own space requires', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	// Wide enough that each half keeps 60 columns beside the minimum panel,
@@ -228,7 +229,7 @@ test('split panes share one chosen width, each drawing it narrower as its own sp
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(2400, 1000);
 	});
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const callerPanel = terminalPanelForSession(mainWindow, caller);
 	const split =await mcp(callerPanel, 'split_terminal', { terminal: caller, direction: 'right' });
@@ -266,7 +267,7 @@ test('split panes share one chosen width, each drawing it narrower as its own sp
 			.toBe(0);
 		await expectTerminalUncovered(mainWindow, terminal);
 	}
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-split.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-split.png');
 
 	// Clicking a narrowed panel's separator keeps the chosen width.
 	const handle = await boxOf(separatorOf(mainWindow, other));

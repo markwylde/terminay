@@ -298,6 +298,24 @@
 	pointer-events: auto;
 }
 
+/*
+ * The backdrop of a hand-built dialog, which is outside every page. Its parts
+ * measure it as a page and its box as a pane, so a form in the box looks as it
+ * does in a pane of that width. A query measures inside padding, so the backdrop
+ * has no inline padding, and the box sets its own width.
+ */
+.tds-dialog-host {
+	container: tds-page / inline-size;
+}
+.tds-dialog-host > * {
+	container: tds-pane / inline-size;
+	--tds-g: 16px;
+	--tds-hang: 12px;
+	--tds-rr: var(--tds-radius);
+	--tds-rb: transparent;
+	--tds-hl: transparent;
+}
+
 /* Page */
 .tds-page {
 	position: relative;
@@ -2082,6 +2100,9 @@ textarea.tds-input {
 
 /* From 600px of page */
 @container tds-page (min-width: 600px) {
+	.tds-dialog-host > * {
+		--tds-g: 24px;
+	}
 	.tds-launch-column {
 		padding-top: var(--tds-launch-top);
 	}

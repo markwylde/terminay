@@ -1,6 +1,7 @@
+import { keepReviewImages } from './support/review-images';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { settingsBack, settingsPageTitle, settingsSidebar, settingsSaveStatus } from './support/settings';
+import { settingsBack, settingsPageTitle, settingsSidebar, settingsSaveStatus, visitSettingsCategory } from './support/settings';
 import { createDialogController } from './support/dialogs';
 
 // Servers, Macros, Workflows and Extensions are collections inside Settings.
@@ -172,6 +173,7 @@ test('Settings: Macros keeps unsaved changes in view on its list, and deleting t
 // Screenshots for review: each collection empty and with items, and an opened
 // item with its back link, at 1280 and 390 wide, in both colour schemes.
 async function shoot(page: Page, name: string, testInfo: TestInfo) {
+	if (!keepReviewImages(testInfo)) return;
 	await page.waitForTimeout(250);
 	const path = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path });
@@ -180,14 +182,15 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
 
 for (const scheme of ['dark', 'light'] as const) {
 	test(`Settings collections screenshots in ${scheme} mode`, async ({ appHarness, mainWindow }, testInfo) => {
-		// Sixteen windows and forty-four screenshots.
+		// Check every collection at both widths in one native Settings window.
 		test.setTimeout(120_000);
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
+		const settings = await appHarness.openSettingsAt('device', 'servers');
+		await settings.emulateMedia({ colorScheme: scheme });
 		for (const width of [1280, 390]) {
 			for (const collection of COLLECTIONS) {
-				const settings = await appHarness.openSettingsAt(collection.place, collection.id);
-				await settings.emulateMedia({ colorScheme: scheme });
-				await settings.setViewportSize({ width, height: width > 600 ? 820 : 780 });
+				await visitSettingsCategory(settings, collection.place, collection.id);
+				if (width < 600) await settings.setViewportSize({ width, height: 780 });
 				const category = settings.locator(`[data-settings-category="${collection.id}"]`);
 				if (width < 600 && (await category.isVisible())) await category.click();
 				await expect(settingsPageTitle(settings)).toHaveText(collection.title);
@@ -227,8 +230,8 @@ for (const scheme of ['dark', 'light'] as const) {
 					await expect(settingsPageTitle(settings)).toHaveText('GitHub');
 					await shoot(settings, `${scheme}-extensions-open-${width}`, testInfo);
 				}
-				await settings.close();
 			}
 		}
+		await settings.close();
 	});
 }

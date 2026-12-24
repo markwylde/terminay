@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -32,11 +33,11 @@ socket.on('data', (chunk) => {
 });
 `;
 
-async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
-	const script = path.join(userDataDir, 'bleed-e2e.mjs');
+async function mcp(page: Page, tempDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+	const script = path.join(tempDir, 'bleed-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
-	const paramsFile = path.join(userDataDir, `bleed-${op}.json`);
-	const outFile = path.join(userDataDir, `bleed-${op}.out`);
+	const paramsFile = path.join(tempDir, `bleed-${op}.json`);
+	const outFile = path.join(tempDir, `bleed-${op}.out`);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -64,14 +65,14 @@ test('the header notifications and connection menus bleed into their buttons', a
 	await bell.click();
 	const notifications = mainWindow.getByRole('menu', { name: 'Notifications' });
 	await expectBleedsIntoButton(bell, notifications, 'Notifications');
-	await mainWindow.screenshot({ path: testInfo.outputPath('notifications-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'notifications-menu.png');
 	await mainWindow.keyboard.press('Escape');
 
 	const connection = mainWindow.getByRole('button', { name: /Open connection menu/ });
 	await connection.click();
 	const connectionMenu = mainWindow.locator('.remote-access-menu');
 	await expectBleedsIntoButton(connection, connectionMenu, 'Connection menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'connection-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
@@ -83,7 +84,7 @@ test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainW
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
 	await expectBleedsIntoButton(actions, menu, 'Folder ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'folder-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
@@ -93,17 +94,17 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
 	await expectBleedsIntoButton(actions, menu, 'Tabs ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'tabs-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
 // @covers design-system: The rules forbid carets and checks enforce it
-test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
+test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, tempDir }, testInfo) => {
 	test.setTimeout(120_000);
 	await wide(electronApp);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
-	const created = await mcp(mainWindow, userDataDir, terminalPanel, 'create_workflow', {
+	const created = await mcp(mainWindow, tempDir, terminalPanel, 'create_workflow', {
 		name: 'Bleed check',
 		steps: [{ title: 'One' }, { title: 'Two' }],
 	});
@@ -118,7 +119,7 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 	await options.click();
 	const menu = mainWindow.getByRole('menu', { name: 'Workflow options' });
 	await expectBleedsIntoButton(options, menu, 'Workflow ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-menu.png');
 });
 
 // @covers design-system: The popup is a shared part

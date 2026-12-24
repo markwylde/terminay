@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
@@ -532,7 +533,7 @@ test.describe('a timeline longer than one page', () => {
     await expect(timelineItems(mainWindow)).toHaveCount(200)
     await expect(timeline.getByText('ancient 0', { exact: true })).toHaveCount(0)
     await loadMore.scrollIntoViewIfNeeded()
-    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-load-more.png') })
+    await saveReviewImage(mainWindow, testInfo, 'screenshots', 'recordings-load-more.png')
 
     // Searching asks the server: the oldest recordings match though only the
     // newest page has been read.
@@ -541,7 +542,7 @@ test.describe('a timeline longer than one page', () => {
     await expect(timelineItems(mainWindow)).toHaveCount(5)
     await expect(count).toHaveText('5 of 246 recordings')
     await expect(loadMore).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-search-oldest.png') })
+    await saveReviewImage(mainWindow, testInfo, 'screenshots', 'recordings-search-oldest.png')
 
     // A search that matches nothing, cleared, shows the newest page again.
     await searchBox.fill('no-such-recording')
@@ -558,7 +559,7 @@ test.describe('a timeline longer than one page', () => {
     await expect(timelineItems(mainWindow)).toHaveCount(246)
     await expect(loadMore).toHaveCount(0)
     await expect(timeline.getByText('ancient 0', { exact: true })).toBeVisible()
-    await mainWindow.screenshot({ path: testInfo.outputPath('screenshots', 'recordings-all-loaded.png') })
+    await saveReviewImage(mainWindow, testInfo, 'screenshots', 'recordings-all-loaded.png')
 
     // A refresh reads as many again as are shown.
     await timeline.getByRole('button', { name: 'Refresh recordings' }).click()

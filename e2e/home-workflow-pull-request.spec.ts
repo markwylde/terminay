@@ -1,3 +1,4 @@
+import { reviewImage as shot } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -127,10 +128,10 @@ socket.on('error', (error) => {
 });
 `;
 
-async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
-	const script = join(userDataDir, 'workflow-pr-e2e.mjs');
-	const paramsFile = join(userDataDir, `workflow-pr-${op}.json`);
-	const outFile = join(userDataDir, `workflow-pr-${op}.out`);
+async function mcp(page: Page, tempDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+	const script = join(tempDir, 'workflow-pr-e2e.mjs');
+	const paramsFile = join(tempDir, `workflow-pr-${op}.json`);
+	const outFile = join(tempDir, `workflow-pr-${op}.out`);
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
@@ -155,12 +156,6 @@ async function openedExternalLinks(electronApp: ElectronApplication): Promise<st
 		const state = globalThis as typeof globalThis & { __workflowPrOpened?: string[] };
 		return [...(state.__workflowPrOpened ?? [])];
 	});
-}
-
-async function shot(target: Page | Locator, testInfo: TestInfo, name: string): Promise<void> {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await target.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 /** Shoots `target` with the system set to light and then dark. Home is dark in both. */
@@ -189,7 +184,7 @@ test("Home shows a workflow's pull request and checks, links to it, and follows 
 	createWorkspace,
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	const workspace = await createWorkspace({ name: 'workflow-pr' });
 	const repository = join(await realpath(workspace.rootDir), 'app');
@@ -217,12 +212,12 @@ test("Home shows a workflow's pull request and checks, links to it, and follows 
 	// A terminal opened in the repository's folder, with a workflow on it.
 	const session = await createTerminal(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, session);
-	await mcp(mainWindow, userDataDir, panel, 'create_workflow', {
+	await mcp(mainWindow, tempDir, panel, 'create_workflow', {
 		name: 'Bot Triggered OpenSpec Workflow',
 		title: '#35 Login rate limiter lockout',
 		steps: ['Propose', 'Implement', 'Open PR'].map((title) => ({ title })),
 	});
-	await mcp(mainWindow, userDataDir, panel, 'rename_terminal', { terminal: session, name: 'lockout' });
+	await mcp(mainWindow, tempDir, panel, 'rename_terminal', { terminal: session, name: 'lockout' });
 
 	const home = mainWindow.getByRole('button', { name: 'Home', exact: true });
 	const widgetRow = () => activeHome(mainWindow).locator(`[data-terminay-home-workflow="${session}"]`);

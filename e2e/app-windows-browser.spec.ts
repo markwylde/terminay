@@ -1,9 +1,10 @@
+import { reviewImage as shot } from './support/review-images';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { Browser, FrameLocator, Locator, Page, TestInfo } from '@playwright/test';
+import type { Browser, FrameLocator, Locator, Page } from '@playwright/test';
 import { expect} from '@playwright/test';
 import { test } from './support/isolated-test';
 import { build } from 'esbuild';
@@ -656,6 +657,9 @@ test('an observer sees the controlling client’s view live, read-only, and only
 		await expect(replica.locator('#title')).toHaveCount(0);
 
 		// Minimised, the observer shows a tab and stops watching; the recording stops with it.
+		// The new document resizes the window, which moves the button.
+		await settled(running);
+		await settled(mirrored);
 		await mirrored.getByRole('button', { name: 'Minimise window' }).click();
 		await expect(mirrored).toHaveAttribute('data-placement', 'tab');
 		await expect(running).toHaveAttribute('data-placement', 'tab');
@@ -978,9 +982,19 @@ test('a link in a view does what it was for, and the view stays', async ({ page 
 	await expect(view(links).locator('#bottom')).toHaveText('Bottom');
 	// A link to a web page opens in the browser, not in the window.
 	await view(links).locator('body').evaluate(() => scrollTo(0, 0));
-	const popup = page.waitForEvent('popup');
-	await view(links).locator('#ext').click();
-	expect((await popup).url()).toContain('example.com/docs');
+	// The first navigation happens before the popup event. Serve just the
+	// external destination locally while exercising the real browser handoff.
+	const destination = 'https://example.com/docs?from=view';
+	await page.context().route(destination, (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<title>Docs</title>' }),
+	);
+	const [popup] = await Promise.all([
+		page.waitForEvent('popup'),
+		view(links).locator('#ext').click(),
+	]);
+	await expect(popup).toHaveURL(destination);
+	await expect(popup).toHaveTitle('Docs');
+	await popup.close();
 	// The view is still the view.
 	await expect(view(links).locator('#top')).toHaveText('Top');
 	await expect(links).not.toContainText('This window stopped');
@@ -1193,12 +1207,6 @@ const LARGE_IMAGE_PAGE = (() => {
 	const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 	return `<!doctype html><img id="image" alt="generated" width="320" height="180" style="background:#3a6ea5" src="data:image/png;base64,${pixel}"><p id="ready">image page</p><!--${'x'.repeat(3 * 1024 * 1024)}-->`;
 })();
-
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-	const file = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path: file });
-	await testInfo.attach(name, { path: file, contentType: 'image/png' });
-}
 
 const pace = (page: Page, value: { partMs: number; heldAfter?: number } | undefined) =>
 	page.evaluate((next) => (window as unknown as HarnessWindow).harness.setContentPace(next), value);

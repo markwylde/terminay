@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -49,14 +50,14 @@ type Response = {
 	error?: { code: string; message: string };
 };
 
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'workflow-dial-e2e.mjs');
+	const script = path.join(tempDir, 'workflow-dial-e2e.mjs');
 	return async (panel: Locator, op: string, params: Record<string, unknown>): Promise<Response> => {
 		if (sequence === 0) await writeFile(script, MCP_SCRIPT);
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `workflow-dial-${n}.json`);
-		const outFile = path.join(userDataDir, `workflow-dial-${n}.out`);
+		const paramsFile = path.join(tempDir, `workflow-dial-${n}.json`);
+		const outFile = path.join(tempDir, `workflow-dial-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -76,6 +77,7 @@ async function tabFor(page: Page, sessionId: string): Promise<Locator> {
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	await page.screenshot({ path: testInfo.outputPath('screenshots', `${name}.png`) });
 }
 
@@ -92,10 +94,10 @@ const TITLES = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'E2E', 'Ope
 test('a workflow shows as a dial on its tab and rows, named in words, and hides once its completion is seen', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(240_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 
 	const a = await activeTerminalSessionId(mainWindow);
 	const panelA = terminalPanelForSession(mainWindow, a);
