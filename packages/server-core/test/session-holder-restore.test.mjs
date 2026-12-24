@@ -720,9 +720,18 @@ test("a window lasts as long as its terminal: a restart keeps it, ending the ter
   await first.composition.shutdown();
   assert.equal(readdirSync(storeDirectory).length, 3, "shutting down with a holder ended a window");
 
-  // One terminal's shell ends while no server is running.
-  process.kill(endedPid, "SIGKILL");
-  await endedShell.ended;
+  // The FIFO closes when the shell exits, before the holder necessarily
+  // observes the PTY exit. Restart only after both have happened.
+  const [record] = readHolderRecords(dataRoot);
+  const observer = await SessionHolderClient.connect(record);
+  try {
+    const { stream } = await observer.attach(endedId, 0);
+    const recorded = new Promise((resolve) => stream.onExit(resolve));
+    process.kill(endedPid, "SIGKILL");
+    await Promise.all([endedShell.ended, recorded]);
+  } finally {
+    await observer.close();
+  }
 
   const secondWorkspace = reloaded(firstWorkspace);
   const second = realServer(dataRoot, secondWorkspace, "build-a", windowed());
