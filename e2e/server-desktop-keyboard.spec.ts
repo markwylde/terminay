@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { type Browser, expect, type Page } from '@playwright/test';
 import { test } from './support/isolated-test';
 import {
@@ -107,11 +108,10 @@ async function expectRaisedOnlyByTap(page: Page) {
 }
 /** Put a screenshot with the results, for the pull request. */
 async function shoot(page: Page, name: string) {
-	await test.info().attach(name, {
-		body: await page.screenshot(),
-		contentType: 'image/png',
-	});
-	await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
+	if (!keepReviewImages(test.info())) return;
+	const path = test.info().outputPath(`${name}.png`);
+	await page.screenshot({ path });
+	await test.info().attach(name, { path, contentType: 'image/png' });
 }
 
 // @covers server-desktop: A Keyboard button on touch devices

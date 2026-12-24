@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -144,6 +145,7 @@ async function expectRecovered(page: Page, sessionId: string, marker: string): P
 }
 
 async function shoot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	await page.waitForTimeout(250);
 	const file = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path: file });

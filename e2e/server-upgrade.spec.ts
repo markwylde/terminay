@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -305,6 +306,7 @@ function expectSamePlace(
 
 /** A screenshot for the pull request, kept with the run's artifacts. */
 async function capture(window: Page, name: string) {
+	if (!keepReviewImages(test.info())) return;
 	await window.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 

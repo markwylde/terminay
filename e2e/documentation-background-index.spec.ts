@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, test } from './support/browser-workspace';
 import { selectSidebarGroup, setProjectRoot } from './support/ui';
 
 function seededDocuments(count: number): Record<string, string> {

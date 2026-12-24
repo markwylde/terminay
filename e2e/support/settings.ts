@@ -176,6 +176,25 @@ export async function settingsSaveNow(page: Page): Promise<void> {
   await expect(settingsSaveStatus(page)).toHaveText('Saved')
 }
 
+/** Open the AI detail when Settings presents its category index. */
+export async function readyAiSettings(page: Page, field: Locator): Promise<Locator> {
+  const ready = { timeout: 15_000 }
+  const index = page.locator('[data-settings-stage="sidebar"]')
+  const category = settingsCategory(index, 'AI')
+  await expect(field.or(category).filter({ visible: true }).first()).toBeVisible(ready)
+  if (!(await field.isVisible())) await category.click()
+  await expect(field).toBeVisible(ready)
+  const status = settingsSaveStatus(page)
+  await expect(status).toHaveText('Saved', ready)
+  return status
+}
+
+export async function readyAgentStatusSetting(page: Page): Promise<{ toggle: Locator; status: Locator }> {
+  const toggle = settingsSwitch(page, 'Agent status and sidebar')
+  const status = await readyAiSettings(page, toggle)
+  return { toggle, status }
+}
+
 /** Set this device's appearance through the host, as Settings does. */
 export async function setDeviceAppearance(page: Page, appearance: 'dark' | 'light' | 'system'): Promise<void> {
   await page.evaluate(async (value) => {
@@ -194,4 +213,16 @@ export async function setDeviceAppearance(page: Page, appearance: 'dark' | 'ligh
     })
   }, appearance)
   await expect(page.locator('html')).toHaveAttribute('data-tds-theme', /^(dark|light)$/)
+}
+
+/** Visit each gallery page through the same Settings window. Start wide so
+ * the sidebar is available even if the previous check used a phone width. */
+export async function visitSettingsCategory(page: Page, place: string, categoryId: string) {
+  await page.setViewportSize({ width: 1280, height: 820 })
+  const tile = page.locator(place === 'device' ? '[data-settings-place="device"]' : `[data-settings-place-name="${place}"]`)
+  if ((await tile.getAttribute('aria-pressed')) !== 'true') await tile.click()
+  await expect(tile).toHaveAttribute('aria-pressed', 'true')
+  const category = page.locator(`[data-settings-category="${categoryId}"]`)
+  await category.click()
+  await expect(category).toHaveAttribute('aria-current', 'true')
 }

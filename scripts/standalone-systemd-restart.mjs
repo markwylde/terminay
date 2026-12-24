@@ -29,7 +29,8 @@ import { prepareSystemdSourceArchive, verifyPreparedSystemdSourceArchive } from 
  *
  * It needs a Docker (or Podman) daemon that can run a privileged container
  * with systemd as PID 1, an archive built for that daemon's architecture, and
- * a built CLI (`npm run build --workspace terminay` in apps/terminay-cli).
+ * a built CLI (`npm run build --workspace terminay`). CI supplies the
+ * verified CLI directory produced with the archive.
  */
 
 // Docker Hub rate-limits the Gitea runners, which take its images from the
@@ -97,7 +98,7 @@ export function buildSystemdImage({ image = DEFAULT_IMAGE, runCommand = run } = 
 	}
 }
 
-export function runSystemdRestart({ archive, scenarios = SCENARIOS, image = DEFAULT_IMAGE, negative = false, preparedImage, containerName, preparedArchive, preparedProvenance }) {
+export function runSystemdRestart({ archive, scenarios = SCENARIOS, image = DEFAULT_IMAGE, negative = false, preparedImage, containerName, preparedArchive, preparedProvenance, cliDirectory }) {
 	if (preparedImage && !/^terminay-systemd-test:[a-f0-9]{20}$/u.test(preparedImage)) throw new Error('Invalid prepared systemd image');
 	if (containerName && !/^terminay-systemd-restart-[a-f0-9-]+$/u.test(containerName)) throw new Error('Invalid systemd container name');
 	const repositoryRoot = resolve(new URL('..', import.meta.url).pathname);
@@ -108,7 +109,12 @@ export function runSystemdRestart({ archive, scenarios = SCENARIOS, image = DEFA
 	const stage = mkdtempSync(join(tmpdir(), 'terminay-systemd-restart-'));
 	try {
 		const runtimeImage = preparedImage ?? buildSystemdImage({ image });
-		stageCli(repositoryRoot, join(stage, 'cli'));
+		const cli = join(stage, 'cli');
+		if (cliDirectory) {
+			if (!existsSync(join(cliDirectory, 'dist/commands/install.js')))
+				throw new Error('the transferred systemd CLI is incomplete');
+			cpSync(cliDirectory, cli, { recursive: true });
+		} else stageCli(repositoryRoot, cli);
 		cpSync(resolve(repositoryRoot, 'scripts/standalone-systemd-restart'), join(stage, 'driver'), { recursive: true });
 		mkdirSync(join(stage, 'archive'));
 		cpSync(archivePath, join(stage, 'archive', basename(archivePath)));
@@ -161,7 +167,7 @@ export function runSystemdRestart({ archive, scenarios = SCENARIOS, image = DEFA
 }
 
 /** Independent scenarios share the immutable runtime image, never a container. */
-export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, negative = false, buildImage = buildSystemdImage, prepareArchive = prepareSystemdSourceArchive, spawnChild = spawn, stopChild = (child) => {
+export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, negative = false, cliDirectory, buildImage = buildSystemdImage, prepareArchive = prepareSystemdSourceArchive, spawnChild = spawn, stopChild = (child) => {
 	try { if (process.platform === 'win32') child.kill('SIGKILL'); else process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
 }, removeContainer = (container) => spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore', timeout: 30000 }) }) {
 	if (!scenarios.length || scenarios.some(scenario => !SCENARIOS.includes(scenario)) || new Set(scenarios).size !== scenarios.length) throw new Error(`Scenarios must be a nonempty unique subset of ${SCENARIOS.join(',')}`);
@@ -184,7 +190,7 @@ export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, nega
 		for (const scenario of scenarios) {
 			const container = `terminay-systemd-restart-${randomUUID()}`;
 			containers.push(container);
-			const child = spawnChild(process.execPath, [new URL(import.meta.url).pathname, '--archive', resolve(archive), '--scenarios', scenario, '--prepared-image', image, '--prepared-archive', prepared.archivePath, '--prepared-provenance', prepared.provenancePath, '--container-name', container], { detached: process.platform !== 'win32', stdio: 'inherit', env: { ...process.env, ...(negative ? { TERMINAY_SYSTEMD_NEGATIVE: '1' } : {}) } });
+			const child = spawnChild(process.execPath, [new URL(import.meta.url).pathname, '--archive', resolve(archive), '--scenarios', scenario, '--prepared-image', image, '--prepared-archive', prepared.archivePath, '--prepared-provenance', prepared.provenancePath, ...(cliDirectory ? ['--cli-directory', resolve(cliDirectory)] : []), '--container-name', container], { detached: process.platform !== 'win32', stdio: 'inherit', env: { ...process.env, ...(negative ? { TERMINAY_SYSTEMD_NEGATIVE: '1' } : {}) } });
 			children.add(child);
 			completions.push(new Promise((resolveChild, reject) => {
 				child.once('error', error => { children.delete(child); reject(error); });
@@ -205,16 +211,32 @@ export async function runSystemdScenarios({ archive, scenarios = SCENARIOS, nega
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
 	const archive = argument('--archive');
-	if (archive === undefined) {
-		process.stderr.write('Usage: standalone-systemd-restart.mjs --archive <archive> [--scenarios A,B,C,D]\n');
+	const stageDirectory = argument('--stage-cli');
+	if (!archive && !stageDirectory) {
+		process.stderr.write('Usage: standalone-systemd-restart.mjs --archive <archive> [--scenarios A,B,C,D] [--cli-directory DIRECTORY] | --stage-cli DIRECTORY\n');
 		process.exit(64);
 	}
-	const options = { archive, scenarios: argument('--scenarios', SCENARIOS.join(',')).split(','), negative: process.env.TERMINAY_SYSTEMD_NEGATIVE === '1' };
-	const preparedImage = argument('--prepared-image');
 	try {
-		if (preparedImage) runSystemdRestart({ ...options, preparedImage, containerName: argument('--container-name'), preparedArchive: argument('--prepared-archive'), preparedProvenance: argument('--prepared-provenance') });
-		else await runSystemdScenarios(options);
-		process.stdout.write('Standalone systemd restart passed.\n');
+		if (stageDirectory) {
+			stageCli(resolve(new URL('..', import.meta.url).pathname), resolve(stageDirectory));
+		} else {
+			const options = {
+				archive,
+				cliDirectory: argument('--cli-directory'),
+				scenarios: argument('--scenarios', SCENARIOS.join(',')).split(','),
+				negative: process.env.TERMINAY_SYSTEMD_NEGATIVE === '1',
+			};
+			const preparedImage = argument('--prepared-image');
+			if (preparedImage) runSystemdRestart({
+				...options,
+				preparedImage,
+				containerName: argument('--container-name'),
+				preparedArchive: argument('--prepared-archive'),
+				preparedProvenance: argument('--prepared-provenance'),
+			});
+			else await runSystemdScenarios(options);
+			process.stdout.write('Standalone systemd restart passed.\n');
+		}
 	} catch (error) {
 		process.stderr.write(`${error.message}\n`);
 		process.exitCode = 1;

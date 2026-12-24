@@ -4,6 +4,9 @@ import { prepareWindow, presentNativeRoute } from './support/app';
 type AuxiliaryLoad = { url: string; visible: boolean };
 type AuxiliaryLoadRecord = { id: number; loads: AuxiliaryLoad[] };
 
+// The Local server supplies the extension list after navigation. The
+// requested route must select it on its own, without a click in Settings.
+test.describe.configure({ timeout: 60_000 });
 test('Settings is on screen while it connects, takes the latest request, and opens once', async ({
 	electronApp,
 	mainWindow,
@@ -16,7 +19,7 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 		(
 			globalThis as { __auxiliaryLoads?: AuxiliaryLoadRecord[] }
 		).__auxiliaryLoads = records;
-		app.on('browser-window-created', (_event, window) => {
+		const observe = (_event: Electron.Event, window: Electron.BrowserWindow) => {
 			const record: AuxiliaryLoadRecord = {
 				id: window.webContents.id,
 				loads: [],
@@ -46,7 +49,10 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 					});
 				},
 			);
-		});
+		};
+		app.on('browser-window-created', observe);
+		(globalThis as { __stopRecordingLoads?: () => void }).__stopRecordingLoads =
+			() => { app.off('browser-window-created', observe); };
 	});
 	const windowsBefore = electronApp.windows().length;
 
@@ -78,7 +84,8 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 		});
 	}
 	await settingsWindow.waitForURL(
-		(url) => url.protocol !== 'data:' && url.protocol !== 'about:',
+		(url) => url.searchParams.get('section') === 'extensions',
+		{ timeout: 15_000 },
 	);
 	await prepareWindow(settingsWindow);
 
@@ -86,17 +93,25 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 		settingsWindow.locator('.settings-list-item', {
 			hasText: 'Built-in Agents',
 		}),
-	).toBeVisible();
+	).toBeVisible({ timeout: 15_000 });
 	expect(new URL(settingsWindow.url()).searchParams.get('section')).toBe(
 		'extensions',
 	);
 	expect(electronApp.windows().length).toBe(windowsBefore + 1);
 
-	const records = await electronApp.evaluate(
-		() =>
-			(globalThis as { __auxiliaryLoads?: AuxiliaryLoadRecord[] })
-				.__auxiliaryLoads ?? [],
-	);
+	const records = await electronApp.evaluate(() => {
+		const host = globalThis as {
+			__auxiliaryLoads?: AuxiliaryLoadRecord[];
+			__stopRecordingLoads?: () => void;
+			__releaseAuxiliaryLoad?: () => void;
+		};
+		host.__stopRecordingLoads?.();
+		const result = host.__auxiliaryLoads ?? [];
+		delete host.__auxiliaryLoads;
+		delete host.__releaseAuxiliaryLoad;
+		delete host.__stopRecordingLoads;
+		return result;
+	});
 	expect(records).toHaveLength(1);
 	const loads = records[0]?.loads ?? [];
 	expect(loads[0]?.url.startsWith('data:text/html')).toBe(true);
@@ -151,17 +166,17 @@ for (const phase of ['before commit', 'after commit']) {
 			);
 		} finally {
 			await electronApp.evaluate(() => {
-				(
-					globalThis as { __releaseWorkspaceLoad?: () => void }
-				).__releaseWorkspaceLoad?.();
+				const host = globalThis as { __releaseWorkspaceLoad?: () => void };
+				host.__releaseWorkspaceLoad?.();
+				delete host.__releaseWorkspaceLoad;
 			});
 		}
-		await expect(settingsWindow).toHaveURL(/section=extensions/);
+		await expect(settingsWindow).toHaveURL(/section=extensions/, { timeout: 15_000 });
 		await expect(
 			settingsWindow.locator('.settings-list-item', {
 				hasText: 'Built-in Agents',
 			}),
-		).toBeVisible();
+		).toBeVisible({ timeout: 15_000 });
 		await settingsWindow.close();
 	});
 }

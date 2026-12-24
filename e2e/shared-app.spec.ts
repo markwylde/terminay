@@ -10,6 +10,7 @@ test.describe.configure({ mode: 'serial' });
 
 let firstProcess: number | undefined;
 let firstTheme: string;
+let initialUrl: string;
 const leftover = 'unknown-test-state.json';
 
 const theme = (app: ElectronApplication) =>
@@ -22,6 +23,7 @@ test('a test may leave projects, storage, settings, dialogs and windows changed'
 	mainWindow,
 }) => {
 	firstProcess = electronApp.process().pid;
+	initialUrl = mainWindow.url();
 	firstTheme = await theme(electronApp);
 	const changedTheme = firstTheme === 'light' ? 'dark' : 'light';
 	const workspace = await createWorkspace({ name: 'shared-app-left-behind' });
@@ -31,6 +33,7 @@ test('a test may leave projects, storage, settings, dialogs and windows changed'
 	await setDeviceAppearance(mainWindow, changedTheme);
 	expect(await theme(electronApp)).toBe(changedTheme);
 	await mainWindow.evaluate(async () => {
+		history.replaceState(null, '', '?view=terminal#left-behind');
 		localStorage.setItem('shared-app-left-behind', '1');
 		sessionStorage.setItem('shared-app-left-behind', '1');
 		await new Promise<void>((resolve, reject) => {
@@ -42,9 +45,10 @@ test('a test may leave projects, storage, settings, dialogs and windows changed'
 			};
 		});
 	});
-	await electronApp.evaluate(async ({ BrowserWindow, clipboard, dialog }) => {
+	await electronApp.evaluate(async ({ BrowserWindow, clipboard, dialog, screen }) => {
 		await clipboard.writeText('shared-app-left-behind');
 		dialog.showErrorBox = function leftBehind() {};
+		screen.getCursorScreenPoint = () => ({ x: -99999, y: -99999 });
 		new BrowserWindow({ show: false });
 		BrowserWindow.getAllWindows()
 			.find((window) => window.isVisible())
@@ -59,6 +63,7 @@ test('the next test meets the same app as a first launch leaves it', async ({
 	userDataDir,
 }) => {
 	expect(electronApp.process().pid).toBe(firstProcess);
+	expect(mainWindow.url()).toBe(initialUrl);
 	await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(1);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
 	await expect(mainWindow.getByText('shared-app-left-behind')).toHaveCount(0);
@@ -71,13 +76,14 @@ test('the next test meets the same app as a first launch leaves it', async ({
 		]),
 	).toEqual([null, null, false]);
 	expect(
-		await electronApp.evaluate(async ({ BrowserWindow, clipboard, dialog }) => ({
+		await electronApp.evaluate(async ({ BrowserWindow, clipboard, dialog, screen }) => ({
 			clipboard: await clipboard.readText(),
+			cursorStubbed: screen.getCursorScreenPoint().x === -99999,
 			dialog: dialog.showErrorBox.name === 'leftBehind',
 			windows: BrowserWindow.getAllWindows().length,
 			zoom: BrowserWindow.getAllWindows()[0]?.webContents.getZoomLevel(),
 		})),
-	).toEqual({ clipboard: '', dialog: false, windows: 1, zoom: 0 });
+	).toEqual({ clipboard: '', cursorStubbed: false, dialog: false, windows: 1, zoom: 0 });
 	await mainWindow.getByLabel('Create project').click();
 	const chooser = activeStartChooser(mainWindow);
 	await expect(chooser).toBeVisible();
