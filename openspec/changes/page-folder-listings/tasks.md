@@ -13,5 +13,5 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Unit tests, typecheck, lint, `check:ui`, spec coverage, `openspec validate --all`
-- [ ] 3.2 E2E and before/after screenshots, light and dark
+- [x] 3.1 Unit tests, typecheck, lint, `check:ui`, spec coverage, `openspec validate --all`
+- [x] 3.2 E2E and before/after screenshots, light and dark

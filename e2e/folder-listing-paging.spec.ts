@@ -118,3 +118,35 @@ test('a listing past the limit says so in the Explorer and the Folder tab', asyn
 		.soft(tab.locator('.folder-viewer__meta'))
 		.toHaveText('5,002 items');
 });
+
+// @covers file-explorer-and-folder-tabs: A listing cut short at the limit says so
+test('a subfolder past the limit has its note after its items in a Folder tab', async ({
+	createWorkspace,
+	mainWindow,
+}) => {
+	test.setTimeout(120_000);
+	const workspace = await createWorkspace({
+		name: 'listing-subfolder',
+		seed: { directories: ['outer/huge'] },
+	});
+	await fill(join(workspace.rootDir, 'outer', 'huge'), 5_002);
+	await setProjectRoot(mainWindow, workspace.rootDir);
+	await openFileExplorer(mainWindow);
+
+	await fileExplorerItem(mainWindow, 'outer').dblclick();
+	const tab = mainWindow.locator('.folder-viewer:visible');
+	await tab
+		.locator('.folder-viewer__tree-summary')
+		.filter({ hasText: 'huge' })
+		.click();
+	const note = tab.getByText('Showing the first 5,000 of 5,002 items.');
+	await expect(note).toBeVisible({ timeout: 30_000 });
+	expect(
+		await note.evaluate(
+			(element) => element.previousElementSibling?.textContent,
+		),
+	).toContain(fileName(4_999));
+	await expect(tab.locator('.folder-viewer__meta')).toHaveText(
+		'0 files · 1 folder',
+	);
+});

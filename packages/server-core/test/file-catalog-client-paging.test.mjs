@@ -29,7 +29,7 @@ const storage = {
 const fileName = (index) => `item-${String(index).padStart(5, "0")}.txt`;
 
 /** The real client over the real catalog adapter and a real folder. */
-async function clientOverFolder(t, count, { fail } = {}) {
+async function clientOverFolder(t, count, { fail, afterRequest } = {}) {
   const projectRoot = await mkdtemp(join(tmpdir(), "terminay-folder-paging-"));
   t.after(() => rm(projectRoot, { recursive: true, force: true }));
   await mkdir(join(projectRoot, "many"));
@@ -46,6 +46,7 @@ async function clientOverFolder(t, count, { fail } = {}) {
       if (fail?.(payload)) throw new Error("connection lost");
       const response = await dispatcher.query({ body: new Uint8Array(), context, envelope: { type: "query", queryId: `q${requests.length}`, operation, payload } });
       assert.equal(response.envelope.ok, true, JSON.stringify(response.envelope));
+      await afterRequest?.(join(projectRoot, "many"), requests.length);
       return response.envelope.result;
     },
     async command() { throw new Error("no commands expected"); },
@@ -69,7 +70,7 @@ test("a folder of exactly the limit is whole", async (t) => {
   const listing = await client.listFolder("many", "project-a");
   assert.equal(listing.entries.length, 5_000);
   assert.equal(listing.truncated, false);
-  assert.deepEqual(requests.map((request) => request.options), [undefined, { offset: 256, limit: 1_000 }, { offset: 1_256, limit: 1_000 }, { offset: 2_256, limit: 1_000 }, { offset: 3_256, limit: 1_000 }, { offset: 4_256, limit: 744 }]);
+  assert.deepEqual(requests.map((request) => request.options), [undefined, { offset: 0, limit: 5_000 }]);
 });
 
 // @covers file-explorer-and-folder-tabs: A listing cut short at the limit says so
@@ -95,4 +96,13 @@ test("a caller that only probes the path reads one page", async (t) => {
   assert.equal(listing.root, "many");
   assert.equal(listing.entries.length, 256);
   assert.equal(requests.length, 1);
+});
+
+// @covers file-explorer-and-folder-tabs: A directory listing shows every item up to its limit
+test("a file deleted while the folder is being read does not hide another", async (t) => {
+  const { client } = await clientOverFolder(t, 302, {
+    afterRequest: async (folder, request) => { if (request === 1) await rm(join(folder, fileName(0))); },
+  });
+  const listing = await client.listFolder("many", "project-a");
+  assert.deepEqual(listing.entries.map((entry) => entry.name), Array.from({ length: 301 }, (_, index) => fileName(index + 1)));
 });

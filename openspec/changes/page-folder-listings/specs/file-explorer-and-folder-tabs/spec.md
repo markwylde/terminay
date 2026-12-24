@@ -22,8 +22,7 @@ not listable. The Folder tab header SHALL count the files and folders shown.
 #### Scenario: A later page fails
 
 - **WHEN** reading a page after the first fails
-- **THEN** the listing fails as a whole and no partial directory replaces what
-  was shown
+- **THEN** the listing fails as a whole and no partial directory is shown
 
 #### Scenario: Opening a shell beside a large directory
 

@@ -1017,14 +1017,6 @@ function TreeNode({
 					{node.loadError}
 				</div>
 			) : null}
-			{node.cut ? (
-				<div
-					className="folder-viewer__tree-note"
-					style={{ paddingInlineStart: `${44 + depth * 16}px` }}
-				>
-					{cutListingNote(node.cut)}
-				</div>
-			) : null}
 			{node.childrenLoaded && node.children.length === 0 ? (
 				<div
 					className="folder-viewer__tree-warning"
@@ -1044,6 +1036,14 @@ function TreeNode({
 					onContextMenu={onContextMenu}
 				/>
 			))}
+			{node.cut ? (
+				<div
+					className="folder-viewer__tree-note"
+					style={{ paddingInlineStart: `${44 + depth * 16}px` }}
+				>
+					{cutListingNote(node.cut)}
+				</div>
+			) : null}
 		</details>
 	);
 }

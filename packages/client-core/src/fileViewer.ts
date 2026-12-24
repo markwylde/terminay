@@ -146,8 +146,6 @@ export interface FileCatalogPage {
 
 /** The most entries one directory listing reads. */
 export const FOLDER_LISTING_LIMIT = 5_000;
-/** Asked for after the first page, which is the server's own default size. */
-const FOLDER_LISTING_PAGE_SIZE = 1_000;
 
 export interface FileCatalogSearchPage {
   readonly root: string;
@@ -377,21 +375,25 @@ export class FileViewerClient {
       validateCatalogPage(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.list, page === undefined ? payload : { ...payload, options: page }, queryOptions));
     let page = await read();
     if (singlePage || page.nextOffset === undefined) return page;
-    // Keyed by path: a directory that changes between pages can repeat an entry.
-    const entries = new Map(page.entries.map((entry) => [entry.relativePath, entry]));
-    while (page.nextOffset !== undefined && page.nextOffset < FOLDER_LISTING_LIMIT) {
-      const offset: number = page.nextOffset;
-      page = await read({ offset, limit: Math.min(FOLDER_LISTING_PAGE_SIZE, FOLDER_LISTING_LIMIT - offset) });
+    // A longer directory is read again from the start, in one page where the
+    // server allows: offsets shift when a directory changes between requests,
+    // which would drop an entry from a listing stitched together from them.
+    const entries = new Map<string, FileCatalogEntry>();
+    let offset = 0;
+    do {
+      page = await read({ offset, limit: FOLDER_LISTING_LIMIT - offset });
       // With nextOffset past offset, this is what makes every request advance.
       if (page.offset !== offset) throw new TypeError("file catalog page offset is invalid");
+      // Keyed by path: a directory that changes between pages can repeat an entry.
       for (const entry of page.entries) entries.set(entry.relativePath, entry);
-    }
+      offset = page.nextOffset ?? FOLDER_LISTING_LIMIT;
+    } while (offset < FOLDER_LISTING_LIMIT);
     const listed = Object.freeze([...entries.values()].slice(0, FOLDER_LISTING_LIMIT));
     return Object.freeze({
       root: page.root,
       offset: 0,
       entries: listed,
-      truncated: page.truncated,
+      truncated: page.truncated || entries.size > listed.length,
       ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
       ...(page.total === undefined ? {} : { total: Math.max(page.total, listed.length) }),
     });
