@@ -1,3 +1,4 @@
+import { type CutListing, cutListing } from '../components/cutListing';
 import type {
 	FileObservationClient,
 	FileViewerClient,
@@ -357,6 +358,9 @@ export function useFileExplorerController({
 	const [directoryChildren, setDirectoryChildren] = useState<
 		Record<string, FileExplorerEntry[]>
 	>({});
+	const [directoryCuts, setDirectoryCuts] = useState<
+		Record<string, CutListing>
+	>({});
 	const [directoryErrors, setDirectoryErrors] = useState<
 		Record<string, string>
 	>({});
@@ -504,6 +508,11 @@ export function useFileExplorerController({
 								size: entry.size,
 							})),
 						}));
+						const cut = cutListing(page);
+						setDirectoryCuts((current) => {
+							const { [dirPath]: _previous, ...rest } = current;
+							return cut === undefined ? rest : { ...rest, [dirPath]: cut };
+						});
 						onOperationSucceeded('Explorer');
 					} catch (error) {
 						if (
@@ -1027,6 +1036,7 @@ export function useFileExplorerController({
 		unavailableWatchFallbacksRef.current.clear();
 		setDirectoryChildren({});
 		setDirectoryErrors({});
+		setDirectoryCuts({});
 		setDeletingWorktreePaths(new Set());
 		setExpandedPaths(project.rootFolder ? { [project.rootFolder]: true } : {});
 		const explorerReady = explorerMayLoad(project);
@@ -1315,6 +1325,7 @@ export function useFileExplorerController({
 		cleanWorktreeDeleteCount: cleanWorktreesToDelete.length,
 		deletingWorktreePaths,
 		directoryChildren,
+		directoryCuts,
 		directoryErrors,
 		expandedPaths,
 		fileExplorerNameDialog,

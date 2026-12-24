@@ -15,6 +15,7 @@ import {
 	useState,
 } from 'react';
 import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
+import { type CutListing, cutListingNote } from '../components/cutListing';
 import { FileTypeIcon } from '../fileIcons';
 import type {
 	FileExplorerEntry,
@@ -128,6 +129,7 @@ function getDockviewTabDropGhost(
 
 type FileExplorerTreeProps = {
 	directoryChildren: Record<string, FileExplorerEntry[]>;
+	directoryCuts: Record<string, CutListing>;
 	directoryErrors: Record<string, string>;
 	expandedPaths: Record<string, boolean>;
 	gitStatuses: Record<string, FileExplorerGitStatus>;
@@ -147,6 +149,7 @@ type FileExplorerTreeProps = {
 
 export function FileExplorerTree({
 	directoryChildren,
+	directoryCuts,
 	directoryErrors,
 	expandedPaths,
 	gitStatuses,
@@ -422,6 +425,7 @@ export function FileExplorerTree({
 
 			const entries = directoryChildren[dirPath] ?? [];
 			const errorText = directoryErrors[dirPath];
+			const cut = directoryCuts[dirPath];
 			const isLoading = loadingPaths[dirPath];
 
 			return (
@@ -598,6 +602,14 @@ export function FileExplorerTree({
 						);
 					})}
 
+					{cut ? (
+						<div
+							className="file-explorer-tree-feedback"
+							style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE + 22}px` }}
+						>
+							{cutListingNote(cut)}
+						</div>
+					) : null}
 					{isLoading ? (
 						<div
 							className="file-explorer-tree-feedback"
@@ -627,6 +639,7 @@ export function FileExplorerTree({
 		},
 		[
 			directoryChildren,
+			directoryCuts,
 			directoryErrors,
 			expandedPaths,
 			getDirectoryGitStatus,

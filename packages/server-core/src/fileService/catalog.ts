@@ -103,6 +103,8 @@ export interface FileCatalogPage {
 	readonly entries: readonly FileCatalogEntry[];
 	readonly nextOffset?: number;
 	readonly truncated: boolean;
+	/** Listable entries the directory holds, across every page. */
+	readonly total: number;
 }
 
 export interface FileCatalogSearchOptions {
@@ -295,6 +297,7 @@ export class FileCatalog {
 			entries: Object.freeze(page),
 			...(nextOffset === undefined ? {} : { nextOffset }),
 			truncated: nextOffset !== undefined,
+			total: entries.length,
 		});
 	}
 

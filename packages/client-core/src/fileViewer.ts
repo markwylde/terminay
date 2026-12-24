@@ -140,7 +140,12 @@ export interface FileCatalogPage {
   readonly entries: readonly FileCatalogEntry[];
   readonly nextOffset?: number;
   readonly truncated: boolean;
+  /** Entries the directory holds; absent from a server that does not say. */
+  readonly total?: number;
 }
+
+/** The most entries one directory listing reads. */
+export const FOLDER_LISTING_LIMIT = 5_000;
 
 export interface FileCatalogSearchPage {
   readonly root: string;
@@ -358,9 +363,40 @@ export class FileViewerClient {
     return validateCapabilities(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.capabilities, payload, options));
   }
 
-  async listFolder(path: string, projectId?: string, options: QueryOptions = {}): Promise<FileCatalogPage> {
+  /**
+   * A directory's entries, read page by page up to `FOLDER_LISTING_LIMIT`.
+   * `truncated` on the result means the directory holds more than was read.
+   * `singlePage` is for a caller that only asks what the path is.
+   */
+  async listFolder(path: string, projectId?: string, options: QueryOptions & { readonly singlePage?: boolean } = {}): Promise<FileCatalogPage> {
+    const { singlePage = false, ...queryOptions } = options;
     const payload = { path: boundedPath(path, "folder path"), ...this.scope(projectId) };
-    return validateCatalogPage(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.list, payload, options));
+    const read = async (page?: { readonly offset: number; readonly limit: number }) =>
+      validateCatalogPage(await this.transport.query<JsonValue>(FILE_VIEWER_OPERATIONS.list, page === undefined ? payload : { ...payload, options: page }, queryOptions));
+    let page = await read();
+    if (singlePage || page.nextOffset === undefined) return page;
+    // A longer directory is read again from the start, in one page where the
+    // server allows: offsets shift when a directory changes between requests,
+    // which would drop an entry from a listing stitched together from them.
+    const entries = new Map<string, FileCatalogEntry>();
+    let offset = 0;
+    do {
+      page = await read({ offset, limit: FOLDER_LISTING_LIMIT - offset });
+      // With nextOffset past offset, this is what makes every request advance.
+      if (page.offset !== offset) throw new TypeError("file catalog page offset is invalid");
+      // Keyed by path: a directory that changes between pages can repeat an entry.
+      for (const entry of page.entries) entries.set(entry.relativePath, entry);
+      offset = page.nextOffset ?? FOLDER_LISTING_LIMIT;
+    } while (offset < FOLDER_LISTING_LIMIT);
+    const listed = Object.freeze([...entries.values()].slice(0, FOLDER_LISTING_LIMIT));
+    return Object.freeze({
+      root: page.root,
+      offset: 0,
+      entries: listed,
+      truncated: page.truncated || entries.size > listed.length,
+      ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
+      ...(page.total === undefined ? {} : { total: Math.max(page.total, listed.length) }),
+    });
   }
 
   async createDirectory(path: string, projectId?: string, options: CommandOptions = {}): Promise<void> {
@@ -887,7 +923,8 @@ function validateCatalogPage(value: JsonValue): FileCatalogPage {
     if (!isRecord(entry) || typeof entry.name !== "string" || entry.name.length === 0 || entry.name.length > 1_024 || typeof entry.relativePath !== "string" || entry.relativePath.length === 0 || entry.relativePath.length > 4_096 || (entry.kind !== "file" && entry.kind !== "directory" && entry.kind !== "symlink" && entry.kind !== "other") || !isCatalogEntryKindOrUndefined(entry.targetKind) || typeof entry.isSymbolicLink !== "boolean" || typeof entry.accessible !== "boolean" || !safeUInt(entry.size) || (entry.mtimeMs !== undefined && !finiteNumber(entry.mtimeMs)) || (entry.mode !== undefined && !safeUInt(entry.mode))) throw new TypeError("file catalog entry is invalid");
     return Object.freeze({ name: entry.name, relativePath: entry.relativePath, kind: entry.kind, ...(entry.targetKind === undefined ? {} : { targetKind: entry.targetKind }), isSymbolicLink: entry.isSymbolicLink, accessible: entry.accessible, size: entry.size, ...(entry.mtimeMs === undefined ? {} : { mtimeMs: entry.mtimeMs }), ...(entry.mode === undefined ? {} : { mode: entry.mode }) });
   });
-  return Object.freeze({ root: value.root, offset: value.offset, entries: Object.freeze(entries), truncated: value.truncated, ...(value.nextOffset === undefined ? {} : { nextOffset: value.nextOffset }) });
+  if (value.total !== undefined && !safeUInt(value.total)) throw new TypeError("file catalog total is invalid");
+  return Object.freeze({ root: value.root, offset: value.offset, entries: Object.freeze(entries), truncated: value.truncated, ...(value.total === undefined ? {} : { total: value.total }), ...(value.nextOffset === undefined ? {} : { nextOffset: value.nextOffset }) });
 }
 
 function validateCatalogSearchPage(value: JsonValue): FileCatalogSearchPage {

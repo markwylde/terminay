@@ -519,3 +519,21 @@ test("a folder-scoped FileViewerClient names its folder for a diff, a revision a
     { ...sparseSave, projectId: "project-a" },
   ]);
 });
+
+// @covers file-explorer-and-folder-tabs: A listing cut short at the limit says so
+test("listFolder pages a server that reports no total and drops repeated entries", async () => {
+  const entry = (name) => ({ name, relativePath: name, kind: "file", isSymbolicLink: false, accessible: true, size: 0 });
+  const viewer = new FileViewerClient({
+    async query(_operation, payload) {
+      const offset = payload.options?.offset ?? 0;
+      return offset === 0
+        ? { root: ".", offset, entries: [entry("a"), entry("b")], nextOffset: 2, truncated: true }
+        : { root: ".", offset, entries: [entry("b"), entry("c")], truncated: false };
+    },
+    async command() {},
+  });
+  const listing = await viewer.listFolder(".", "project-a");
+  assert.deepEqual(listing.entries.map((each) => each.name), ["a", "b", "c"]);
+  assert.equal(listing.truncated, false);
+  assert.equal("total" in listing, false);
+});

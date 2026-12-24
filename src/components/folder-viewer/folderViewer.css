@@ -157,6 +157,12 @@
 	color: var(--tds-error-text);
 }
 
+.folder-viewer__tree-note {
+	padding: 4px 12px 4px 44px;
+	font-size: var(--tds-size-small);
+	color: var(--tds-second);
+}
+
 .folder-viewer__list {
 	padding: 0 0 8px;
 }
