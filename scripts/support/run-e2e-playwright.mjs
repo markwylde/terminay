@@ -22,6 +22,40 @@ const hostLoad = () =>
 console.log(`E2E host before: ${hostLoad()}`);
 process.once('exit', () => console.log(`E2E host after: ${hostLoad()}`));
 
+// Load counts waiting as well as work. The kernel's pressure totals say what
+// was waited for, and steal is time the machine under this one took back.
+const read = (path) => {
+	try {
+		return readFileSync(path, 'utf8');
+	} catch {
+		return ''; // Not Linux, or not measured by this kernel.
+	}
+};
+const waited = () => ({
+	at: Date.now(),
+	...Object.fromEntries(
+		['cpu', 'io', 'memory'].map((resource) => [
+			resource,
+			Number(/^some .*total=(\d+)/mu.exec(read(`/proc/pressure/${resource}`))?.[1] ?? Number.NaN),
+		]),
+	),
+	ticks: (/^cpu +(.*)$/mu.exec(read('/proc/stat'))?.[1] ?? '').split(' ').map(Number),
+});
+const began = waited();
+process.once('exit', () => {
+	const ended = waited();
+	const stalled = ['cpu', 'io', 'memory'].map(
+		(resource) => `${resource} ${((ended[resource] - began[resource]) / (ended.at - began.at) / 10).toFixed(0)}%`,
+	);
+	// user nice system idle iowait irq softirq steal
+	const ticks = ended.ticks.slice(0, 8).map((value, index) => value - began.ticks[index]);
+	const total = ticks.reduce((sum, value) => sum + value, 0);
+	const share = (index) => `${((100 * ticks[index]) / total).toFixed(0)}%`;
+	console.log(
+		`E2E host waits: something stalled on ${stalled.join(', ')} of the time; CPU idle ${share(3)}, iowait ${share(4)}, steal ${share(7)}`,
+	);
+});
+
 /** The suite as Playwright lists it. The image holds the complete listing, made
  * from the same files; a filtered run lists for itself. */
 function suiteListing(filters) {
