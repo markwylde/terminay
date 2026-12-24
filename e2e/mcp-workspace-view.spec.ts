@@ -241,7 +241,13 @@ test('folders, file tabs, and closing tabs; no other project is reachable', asyn
 	expect(JSON.stringify(file)).not.toContain('Notes from the agent test');
 	const fileTab = file.result?.tab as string;
 	expect(allTabs(layoutIn(file).root).find((tab) => tab.tab === fileTab)?.kind).toBe('file');
-	await expect(mainWindow.locator('.project-workspace--active .dv-tab', { hasText: 'notes.md' })).toBeVisible();
+	// The document title can replace the filename in the tab before the
+	// MCP reply arrives. The viewer keeps its filename in either case.
+	const activeProject = mainWindow.locator('.project-workspace--active');
+	const fileViewer = activeProject.getByRole('main', { name: 'notes.md', exact: true });
+	const fileTabClose = activeProject.getByRole('button', { name: 'Close file tab', exact: true });
+	await expect(fileViewer).toBeVisible();
+	await expect(fileTabClose).toBeVisible();
 	// The file tab is in front now; the user goes back to the terminal.
 	await mainWindow.locator('.project-workspace--active .terminal-tab-content').first().click();
 	await expect(from).toBeVisible();
@@ -264,7 +270,8 @@ test('folders, file tabs, and closing tabs; no other project is reachable', asyn
 	const closed = await mcp(from, 'close_tab', { tab: fileTab });
 	expect(closed.ok).toBe(true);
 	expect(closed.result?.closed).toBe(true);
-	await expect(mainWindow.locator('.project-workspace--active .dv-tab', { hasText: 'notes.md' })).toHaveCount(0);
+	await expect(fileTabClose).toHaveCount(0);
+	expect(allTabs(layoutIn(closed).root).some((tab) => tab.tab === fileTab)).toBe(false);
 
 	// A folder, a terminal moved into it, and the folder shown.
 	const created = await mcp(from, 'create_folder', { name: 'Builds' });
