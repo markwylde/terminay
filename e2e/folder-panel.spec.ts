@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { expect, test } from './fixtures'
+import { ignoreMissing } from './support/ignore-missing'
 import {
   contextMenuItem,
   fileExplorerItem,
@@ -11,15 +12,6 @@ import {
 
 function folderViewButton(page: Parameters<typeof test>[0]['mainWindow'], name: string) {
   return page.locator('.folder-viewer:visible').getByRole('tab', { name, exact: true })
-}
-
-async function ignoreMissing<T>(operation: () => Promise<T>): Promise<T | undefined> {
-  try {
-    return await operation()
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
-    throw error
-  }
 }
 
 // @covers file-explorer-and-folder-tabs: A folder tab has a page header and fits a phone

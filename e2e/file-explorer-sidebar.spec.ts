@@ -3,6 +3,7 @@ import { access, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, OWN_APP, test } from './fixtures'
+import { ignoreMissing } from './support/ignore-missing'
 import {
   contextMenuItem,
   fileExplorerItem,
@@ -222,7 +223,7 @@ test('file explorer context menu supports create rename delete and path actions'
   await submitFileExplorerNameModal(mainWindow, 'File name', 'created.txt')
   await fileExplorerItem(mainWindow, 'target-dir').click()
   await expect(fileExplorerItem(mainWindow, 'created.txt')).toBeVisible()
-  await expect.poll(() => workspace.readText('target-dir/created.txt')).toBe('')
+  await expect.poll(() => ignoreMissing(() => workspace.readText('target-dir/created.txt'))).toBe('')
 
   await fileExplorerItem(mainWindow, 'target-dir').click({ button: 'right' })
   await expect(contextMenuItem(mainWindow, 'New folder…')).toBeVisible()
@@ -234,7 +235,9 @@ test('file explorer context menu supports create rename delete and path actions'
   await expect(contextMenuItem(mainWindow, 'Rename…')).toBeVisible()
   await contextMenuItem(mainWindow, 'Rename…').click()
   await submitFileExplorerNameModal(mainWindow, 'Name', 'renamed.txt')
-  await expect.poll(() => workspace.readText('target-dir/renamed.txt')).toBe('alpha\n')
+  await expect(fileExplorerItem(mainWindow, 'renamed.txt')).toBeVisible()
+  await expect(fileExplorerItem(mainWindow, 'alpha.txt')).toHaveCount(0)
+  await expect.poll(() => ignoreMissing(() => workspace.readText('target-dir/renamed.txt'))).toBe('alpha\n')
 
   await dialogs.queueConfirm(true)
   await fileExplorerItem(mainWindow, 'created.txt').click({ button: 'right' })
