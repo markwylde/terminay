@@ -42,10 +42,9 @@ const activeFileTab = (page: import('@playwright/test').Page, name: string) =>
 test('open_file shows an image outside the project root, even in a project with no root', async ({
 	mainWindow,
 	tempDir,
-	userDataDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const imageDir = path.join(tempDir, 'renders', 'run-42');
 	await mkdir(imageDir, { recursive: true });
 	const image = path.join(imageDir, 'image.png');
@@ -94,10 +93,9 @@ test('open_file shows a file outside a rooted project', async ({
 	createWorkspace,
 	mainWindow,
 	tempDir,
-	userDataDir,
 }) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const outsideDir = path.join(tempDir, 'outside-the-root');
 	await mkdir(outsideDir, { recursive: true });
 	const outsideImage = path.join(outsideDir, 'outside.png');
@@ -124,10 +122,9 @@ test('open_file fails, and opens no tab, when the file cannot load', async ({
 	createWorkspace,
 	mainWindow,
 	tempDir,
-	userDataDir,
 }) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const outsideDir = path.join(tempDir, 'outside-the-root');
 	await mkdir(outsideDir, { recursive: true });
 	const workspace = await createWorkspace({ seed: { files: { 'notes.md': '# Notes\n' } } });

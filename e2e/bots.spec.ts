@@ -1016,7 +1016,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers collection-pages: The chosen view is remembered per page on the device
 	// @covers terminay-bots: Bots section views
-	test('Bots switches between Grid and List and keeps the choice across a reload', { tag: OWN_APP }, async ({
+	test('Bots switches between Grid and List and keeps the choice across a reload', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1061,7 +1061,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
-	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', { tag: OWN_APP }, async ({
+	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', async ({
 		mainWindow,
 	}, testInfo) => {
 		await engineReady(mainWindow);
@@ -1140,7 +1140,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers bot-bookmarks: Bookmarked messages are marked
 	// @covers settings-shortcuts-and-desktop-integration: Command Bar finds bookmarks
-	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', { tag: OWN_APP }, async ({
+	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1524,7 +1524,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers terminal-workspace: Content zoom leaves chrome alone
 	// @covers terminay-bots: Bot chat follows content zoom
-	test('View zoom scales bot chat text and the composer, but not the chrome around them', { tag: OWN_APP }, async ({
+	test('View zoom scales bot chat text and the composer, but not the chrome around them', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1635,7 +1635,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers terminay-bots: Bot transcripts fill their pane
-	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', { tag: OWN_APP }, async ({
+	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1990,7 +1990,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers workspace-dashboard: Dragging bots in the Home sidebar
 	// @covers workspace-dashboard: Moving bots in the Home sidebar with the keyboard
-	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', { tag: OWN_APP }, async ({
+	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -2130,7 +2130,7 @@ test.describe('Home: Bots', () => {
 	// @covers terminay-bots: Bots rail width from the keyboard
 	// @covers terminay-bots: Bots rail width is remembered on the device
 	// @covers terminay-bots: Resizable Bots rail
-	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', { tag: OWN_APP }, async ({
+	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -3077,7 +3077,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers terminay-bots: The Bots section speaks of the engine only when it needs attention
-	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', { tag: OWN_APP }, async ({
+	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', async ({
 		electronApp,
 		mainWindow,
 		tempDir,
@@ -3141,7 +3141,7 @@ test.describe('Home: Bots', () => {
 		await expect(page).toHaveCount(0, { timeout: 20_000 });
 	});
 
-	test('two bots stay responsive and Overview helper lifecycle events do not refetch or spawn more helpers', { tag: OWN_APP }, async ({
+	test('two bots stay responsive and Overview helper lifecycle events do not refetch or spawn more helpers', async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3208,7 +3208,7 @@ test.describe('Home: Bots', () => {
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
 	});
 
-	test('MCP permission failure in the bundled chat path fails visibly before agent launch', { tag: OWN_APP }, async ({
+	test('MCP permission failure in the bundled chat path fails visibly before agent launch', async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3253,7 +3253,7 @@ test.describe('Home: Bots', () => {
 		expect(calls.filter((call) => call.agent)).toEqual([]);
 	});
 
-	test('provider completion without MCP tools shows Failed and actionable Runner output', { tag: OWN_APP }, async ({
+	test('provider completion without MCP tools shows Failed and actionable Runner output', async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3287,7 +3287,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
-	test('a failed session wakes its bot with a failure investigation that links back, and the profile switch turns it off', { tag: OWN_APP }, async ({
+	test('a failed session wakes its bot with a failure investigation that links back, and the profile switch turns it off', async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3355,7 +3355,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers bot-environment: Sign-in shows only the chosen way
 	// @covers terminay-bots: Profile and Agent tabs divide a bot's settings
-	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', { tag: OWN_APP }, async ({
+	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -3459,7 +3459,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
-	test('the bot profile has no maximum turn setting and no Save, and saves as it changes', { tag: OWN_APP }, async ({
+	test('the bot profile has no maximum turn setting and no Save, and saves as it changes', async ({
 		mainWindow,
 	}, testInfo) => {
 		// Issue #891: Profile saves each setting as it changes.
@@ -3490,7 +3490,7 @@ test.describe('Home: Bots', () => {
 		await expect(description).toHaveValue('Checks the nightly build.');
 	});
 
-	test('the profile’s last switch and Delete button keep their own corners on their cards’ edges', { tag: OWN_APP }, async ({
+	test('the profile’s last switch and Delete button keep their own corners on their cards’ edges', async ({
 		mainWindow,
 	}, testInfo) => {
 		// Issue #885: the last switch took the card's corners on one side.
@@ -3533,7 +3533,7 @@ test.describe('Home: Bots', () => {
 			.toBe(deleteCorners.top);
 	});
 
-	test('Terminay MCP access is off by default, saves on, and explains when the server has MCP off', { tag: OWN_APP }, async ({
+	test('Terminay MCP access is off by default, saves on, and explains when the server has MCP off', async ({
 		appHarness,
 		mainWindow,
 	}, testInfo) => {
@@ -3583,7 +3583,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
-	test("Other bots starts at Can't see them and saves each level", { tag: OWN_APP }, async ({
+	test("Other bots starts at Can't see them and saves each level", async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -8695,7 +8695,7 @@ fetch('https://terminay-external.invalid/data').then(
 	});
 });
 
-test('generic command source editor tests without sessions and Disable blocks manual wakes', { tag: OWN_APP }, async ({
+test('generic command source editor tests without sessions and Disable blocks manual wakes', async ({
 	mainWindow,
 }, testInfo) => {
 	await engineReady(mainWindow);
@@ -8748,7 +8748,7 @@ test('generic command source editor tests without sessions and Disable blocks ma
 	).toBeEnabled();
 });
 
-test('generic network and file sources preview real checks without starting sessions', { tag: OWN_APP }, async ({
+test('generic network and file sources preview real checks without starting sessions', async ({
 	mainWindow,
 }) => {
 	test.setTimeout(90000);

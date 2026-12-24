@@ -21,6 +21,16 @@ test('a spec that shares an app needs nothing from its launch', () => {
 			/\blaunchDesktopApp\(|\.addInitScript\(|\.route\(|\.exposeFunction\(|\.exposeBinding\(|\.clock\./u,
 			`${spec} cannot share an app`,
 		);
+		// Files put in the data directory by a fixture are for an app that has
+		// not started yet.
+		for (const [, name] of source(`e2e/${spec}`).matchAll(
+			/^const (\w+) = test\.extend\(\{\n\s+userDataDir:/gmu,
+		))
+			assert.doesNotMatch(
+				source(`e2e/${spec}`),
+				new RegExp(`^\\s*${name}\\((?!.*\\{ tag: OWN_APP \\})`, 'mu'),
+				`${spec}: a ${name} test prepares its app's data directory`,
+			);
 	}
 });
 

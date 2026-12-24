@@ -25,6 +25,8 @@ export function installTestWorkspaceReset(host: {
 	>;
 	/** Put the settings back; resolves with why they could not be. */
 	readonly resetSettings: () => Promise<string | undefined>;
+	/** Put the macros, automations and workflow templates back. */
+	readonly resetLibraries: () => Promise<void>;
 	/** Create the terminal the first project starts with. */
 	readonly createFirstTerminal: (projectId: string, root: string) => Promise<unknown>;
 }): TestWorkspaceReset {
@@ -69,6 +71,7 @@ export function installTestWorkspaceReset(host: {
 		// Before the first terminal, whose shell and size they decide.
 		const settings = await host.resetSettings();
 		if (settings !== undefined) return settings;
+		await host.resetLibraries();
 		const viewId = workspace.state.viewOrder[0];
 		if (viewId === undefined) return 'the workspace has no view';
 		await send({

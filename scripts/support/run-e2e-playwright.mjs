@@ -44,6 +44,7 @@ const waited = () => ({
 		]),
 	),
 	ticks: (/^cpu +(.*)$/mu.exec(read('/proc/stat'))?.[1] ?? '').split(' ').map(Number),
+	own: Number(/^usage_usec (\d+)/mu.exec(read('/sys/fs/cgroup/cpu.stat'))?.[1] ?? Number.NaN) / 1e6,
 });
 const began = waited();
 process.once('exit', () => {
@@ -57,6 +58,11 @@ process.once('exit', () => {
 	const share = (index) => `${((100 * ticks[index]) / total).toFixed(0)}%`;
 	console.log(
 		`E2E host waits: something stalled on ${stalled.join(', ')} of the time; CPU idle ${share(3)}, iowait ${share(4)}, steal ${share(7)}`,
+	);
+	// A tick is 10ms. What the host spent beyond this container is other jobs.
+	const busy = (total - ticks[3] - ticks[4]) / 100;
+	console.log(
+		`E2E CPU: this container used ${(ended.own - began.own).toFixed(0)}s of the ${busy.toFixed(0)}s the host spent, of ${(total / 100).toFixed(0)}s it had`,
 	);
 });
 

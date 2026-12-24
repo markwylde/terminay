@@ -53,7 +53,7 @@ const KEPT_BY_ENGINE = /^(?:image-|volume-terminay-engine-identity)/u;
 /** Rewritten while the app runs, or put back by the workspace reset, which says
  * so itself when it cannot. */
 const UNSTABLE_STATE =
-	/^(?:[A-Z].*|\..*|blob_storage|bots|vault|declarative_performance_observer\.db.*|extensions|logs|temp|shared_proto_db|server-settings\.v1\.json|terminal-settings\.json|remote-access-settings\.json|workspace\..*|window-composition\..*|.*\.previous|.*\.pre-migration\..*|.*\.tmp)$/u;
+	/^(?:[A-Z].*|\..*|automations\.v1\.json|automation-runs\.v1\.json|blob_storage|bots|vault|declarative_performance_observer\.db.*|extensions|logs|temp|shared_proto_db|server-macros\.v1\.json|server-settings\.v1\.json|terminal-settings\.json|remote-access-settings\.json|workflow-templates\.v1\.json|workspace\..*|window-composition\..*|.*\.previous|.*\.pre-migration\..*|.*\.tmp)$/u;
 
 let current: SharedApp | undefined;
 

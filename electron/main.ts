@@ -2465,6 +2465,9 @@ const embeddedAutomations = new AutomationRepository(
 			),
 	},
 );
+const embeddedWorkflowTemplates = new WorkflowTemplateRepository(
+	createWorkflowTemplateFileBackend(app.getPath('userData')),
+);
 const embeddedAutomationRuns = new AutomationRunLog(
 	embeddedAutomationBackends.runs,
 );
@@ -2736,9 +2739,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 		},
 		// Workflow templates, and one file per terminal session (ADR-0097).
 		workflows: {
-			templates: new WorkflowTemplateRepository(
-				createWorkflowTemplateFileBackend(app.getPath('userData')),
-			),
+			templates: embeddedWorkflowTemplates,
 			directory: path.join(
 				app.getPath('userData'),
 				WORKFLOW_RECORDS_DIRECTORY,
@@ -2965,6 +2966,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			value: installTestWorkspaceReset({
 				composition: authority.composition,
 				resetSettings: testSettingsReset(),
+				resetLibraries: await testLibraryReset(),
 				createFirstTerminal: (projectId, root) =>
 					authority.create({
 						projectId,
@@ -3602,6 +3604,45 @@ function testSettingsReset(): () => Promise<string | undefined> {
 		return isDeepStrictEqual(readTerminalSettings(), device)
 			? undefined
 			: 'its device settings could not be put back';
+	};
+}
+
+/** E2E-only: what brings the libraries back to what they hold now, through the
+ * same commands a window sends. */
+async function testLibraryReset(): Promise<() => Promise<void>> {
+	const macros = structuredClone(await embeddedMacros.load());
+	const templates = await embeddedWorkflowTemplates.load();
+	let macrosRevision = macros.revision;
+	let templatesRevision = templates.revision;
+	const automations = new Set(
+		(await embeddedAutomations.load()).automations.map(({ id }) => id),
+	);
+	return async () => {
+		if (embeddedMacros.snapshot().revision !== macrosRevision) {
+			await embeddedMacros.replace(
+				macros.macros,
+				undefined,
+				undefined,
+				macros.categories,
+			);
+			macrosRevision = embeddedMacros.snapshot().revision;
+		}
+		const changed = await embeddedWorkflowTemplates.load();
+		if (changed.revision !== templatesRevision) {
+			await embeddedWorkflowTemplates.apply({
+				command: {
+					type: 'replace',
+					templates: templates.templates,
+					categories: templates.categories,
+				},
+			});
+			templatesRevision = (await embeddedWorkflowTemplates.load()).revision;
+		}
+		for (const { id } of embeddedAutomations.state.automations) {
+			if (automations.has(id)) continue;
+			await embeddedAutomations.remove(id);
+			await embeddedAutomationRuns.forget(id);
+		}
 	};
 }
 

@@ -103,6 +103,8 @@ export const OWN_APP = '@own-app';
 
 const isBotsTest = (testInfo: TestInfo) =>
 	path.basename(testInfo.file) === 'bots.spec.ts';
+const sharedKind = (testInfo: TestInfo) =>
+	isBotsTest(testInfo) ? 'bots' : 'workspace';
 const sharesApp = (testInfo: TestInfo) =>
 	!testInfo.tags.includes(OWN_APP) && !testInfo.tags.includes(HELD_SERVER_CLOCK);
 
@@ -758,8 +760,12 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 			await artifact.close();
 		}
 	}, { scope: 'worker', auto: true }],
-	// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture callbacks require an object pattern here.
-	userDataDir: async ({}, use) => {
+	userDataDir: async ({ sharedApp }, use, testInfo) => {
+		// The app's own directory, whoever started it: it goes when the app does.
+		if (sharedApp && sharesApp(testInfo)) {
+			await use(await sharedAppDirectory(sharedKind(testInfo)));
+			return;
+		}
 		const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-'));
 
 		let leaked: number[] = [];
@@ -788,7 +794,17 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 	tempDir: async ({ sharedApp, userDataDir }, use, testInfo) => {
 		// A bots test talks to the fake engine through its app's own folder.
 		if (sharedApp && isBotsTest(testInfo) && sharesApp(testInfo)) {
-			await use(path.join(await sharedAppDirectory('bots'), 'temp'));
+			await use(path.join(userDataDir, 'temp'));
+			return;
+		}
+		// Any other test has files of its own, which go when it ends.
+		if (sharedApp && sharesApp(testInfo)) {
+			const own = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-'));
+			try {
+				await use(own);
+			} finally {
+				await rm(own, { recursive: true, force: true });
+			}
 			return;
 		}
 		const tempDir = path.join(userDataDir, 'temp');
@@ -806,7 +822,7 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 			sharesApp(testInfo)
 		) {
 			const shared = await takeSharedApp(
-				isBotsTest(testInfo) ? 'bots' : 'workspace',
+				sharedKind(testInfo),
 				(directories) => launchDesktopApp({ ...directories, testInfo }),
 			);
 			try {

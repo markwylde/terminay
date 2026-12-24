@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, OWN_APP, test } from './fixtures';
 import { settingsSwitch } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { runShellCommand } from './support/terminal-input';
@@ -385,7 +385,7 @@ test('agent integration setting disables and restores session status', async ({
 });
 
 // @covers agent-status-and-sidebar: Agent authority isolation between server instances
-test('two live Desktop profiles keep Agents panes isolated', async ({
+test('two live Desktop profiles keep Agents panes isolated', { tag: OWN_APP }, async ({
 	mainWindow,
 	appHarness,
 }) => {
