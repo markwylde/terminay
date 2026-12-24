@@ -8533,14 +8533,39 @@ fetch('https://terminay-external.invalid/data').then(
 
 		await agent.press('Enter');
 		await expect(list).toBeVisible();
-		const listBox = (await list.boundingBox())!;
-		// The popup's own border and padding sit around the list.
-		expect(listBox.width).toBeGreaterThanOrEqual(agentBox.width - 12);
+		await expectBleedsIntoButton(agent, list, 'New bot Agent list');
+		const frame = (await mainWindow.locator('.tds-menu-wrap').boundingBox())!;
+		expect(Math.abs(frame.width - agentBox.width)).toBeLessThanOrEqual(1);
 		await mainWindow.keyboard.press('ArrowDown');
 		await mainWindow.keyboard.press('Enter');
 		await expect(list).toBeHidden();
 		await expect(agent).toHaveAttribute('data-value', CODEX);
 		await expect(agent).toBeFocused();
+
+		// Every choice is boxed, and the verb ends on their edge.
+		const create = dialog.locator('[data-terminay-bots-new-create]');
+		const createBox = (await create.boundingBox())!;
+		expect(
+			Math.abs(createBox.x + createBox.width - (agentBox.x + agentBox.width)),
+		).toBeLessThanOrEqual(1);
+		await pick(dialog, 'Avatar', 'character');
+		for (const label of ['Avatar', 'Colour'])
+			await expect(
+				dialog.getByRole('combobox', { name: label, exact: true }),
+			).toHaveCSS('border-top-width', '1px');
+
+		// A Bots page just over 600px is wide too.
+		const host = mainWindow.locator('.tds-dialog-host');
+		const full = mainWindow.viewportSize() ?? { width: 1280, height: 850 };
+		const beside = full.width - (await host.boundingBox())!.width;
+		await mainWindow.setViewportSize({
+			width: Math.round(beside) + 610,
+			height: 850,
+		});
+		await expect
+			.poll(async () => Math.round((await host.boundingBox())!.width))
+			.toBe(610);
+		await expect(agent).toHaveCSS('border-top-width', '1px');
 
 		// Narrow, the choice is a row with its value.
 		await mainWindow.setViewportSize({ width: 430, height: 850 });

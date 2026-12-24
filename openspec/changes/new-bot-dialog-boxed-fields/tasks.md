@@ -9,7 +9,7 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Extend the E2E test (box under its label, size matches Name, list as wide as the box, arrow keys and Enter choose, Escape closes only the list, header lines up, narrow window keeps rows), tag it `@covers`, and run it with `npm run test:e2e -- e2e/bots.spec.ts -g 1604`
-- [ ] 3.2 Run the design-system tests, `check:ui`, typecheck, lint, `openspec validate --all`
-- [ ] 3.3 Read the before and after screenshots, light and dark
+- [x] 3.1 Extend the E2E test (box under its label, size matches Name, list as wide as the box, arrow keys and Enter choose, Escape closes only the list, header lines up, narrow window keeps rows), tag it `@covers`, and run it with `npm run test:e2e -- e2e/bots.spec.ts -g 1604`
+- [x] 3.2 Run the design-system tests, `check:ui`, typecheck, lint, `openspec validate --all`
+- [x] 3.3 Read the before and after screenshots, light and dark
 - [x] 3.4 Sync both deltas into the main specs; verified by `node scripts/spec-coverage.mjs`
