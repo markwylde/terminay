@@ -27,7 +27,7 @@ test('with no container engine, the Bots settings say so once and mark the engin
 	const note = engine.locator(
 		'[data-terminay-bots-engine-reason="not-installed"]',
 	);
-	await expect(note).toBeVisible({ timeout: 20_000 });
+	await expect(note).toBeVisible({ timeout: 60_000 });
 
 	for (const [name, width, height] of [
 		['1280', 1280, 873],

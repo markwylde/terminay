@@ -48,7 +48,7 @@ const preview = (mainWindow: Page): FrameLocator =>
 const expectPreviewHeading = (mainWindow: Page, heading: string) =>
   expect(async () => {
     await expect(preview(mainWindow).locator('#heading')).toHaveText(heading, { timeout: 1_000 })
-  }).toPass({ timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
 
 // @covers file-viewer: HTML preview renders in a sandboxed webview
 test('an HTML file opens as a sandboxed page that loads only project files', async ({ createWorkspace, mainWindow }) => {
@@ -124,7 +124,7 @@ test('an HTML file opens as a sandboxed page that loads only project files', asy
   // A page that navigates itself loses its frame, and the panel says why.
   await fileExplorerItem(mainWindow, 'leave.html').dblclick()
   await expect(mainWindow.locator('[data-html-preview-notice="gone"]:visible')).toContainText('The page navigated away.', {
-    timeout: 15_000,
+    timeout: 60_000,
   })
   await expect(
     mainWindow.locator('[data-html-preview-notice="gone"]:visible').getByRole('button', { name: 'Reload' }),

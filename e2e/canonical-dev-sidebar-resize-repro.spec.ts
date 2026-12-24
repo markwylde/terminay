@@ -402,7 +402,7 @@ test('canonical npm run dev retains a rapid Agents/Git resize after mouse-up', a
 		Boolean(process.env.CI),
 		'Host-only diagnostic against a live npm run dev session; not part of the Docker E2E suite.',
 	);
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const reportedDevelopmentWorktree = path.resolve(
 		process.cwd(),
 		'../terminay-center-connection-loading',

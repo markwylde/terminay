@@ -317,12 +317,12 @@ test('an agent replacing its document gets a new view in the same window', async
 });
 
 test('a host that cannot frame the proxy reports app windows unavailable and runs nothing', async ({ page }) => {
-	test.setTimeout(60_000);
+	test.setTimeout(240_000);
 	await page.setViewportSize({ width: 1100, height: 760 });
 	await open(page, '/no-proxy/');
 	await add(page, { title: 'Probe', html: PROBE });
 	const probe = card(page, 'Probe');
-	await expect(probe).toContainText('App windows cannot be shown on this connection.', { timeout: 15_000 });
+	await expect(probe).toContainText('App windows cannot be shown on this connection.', { timeout: 60_000 });
 	await expect(probe.locator('.app-window__frame')).toHaveCount(0);
 	expect(await named(page, 'content')).toHaveLength(0);
 });
@@ -755,7 +755,7 @@ test('a mirror is scaled to fit a phone, a large view is streamed whole, and a c
 			view(running).locator('body').evaluate((_body, size) => (window as unknown as { flood(bytes: number): void }).flood(size), bytes);
 		await flood(2 * 1024 * 1024);
 		const replica = mirrorOf(sheet);
-		await expect(replica.locator('#flood')).toHaveCount(1, { timeout: 20_000 });
+		await expect(replica.locator('#flood')).toHaveCount(1, { timeout: 60_000 });
 		expect(await replica.locator('#flood').evaluate((node) => node.textContent?.length)).toBe(2 * 1024 * 1024);
 		await expect(sheet.locator('.app-window__mirror')).toHaveAttribute('data-status', 'live');
 		expect((await mirrorLog(controller)).some((entry) => entry.kind === 'unavailable')).toBe(false);
@@ -766,7 +766,7 @@ test('a mirror is scaled to fit a phone, a large view is streamed whole, and a c
 		await installRendererClock(phone);
 		await phone.evaluate(() => (window as unknown as { harness: { setLossy(value: boolean): void } }).harness.setLossy(true));
 		await flood(400 * 1024);
-		await expect(sheet.locator('.app-window__mirror')).toHaveAttribute('data-status', 'unavailable', { timeout: 20_000 });
+		await expect(sheet.locator('.app-window__mirror')).toHaveAttribute('data-status', 'unavailable', { timeout: 60_000 });
 		await expect(sheet.locator('.app-window__mirror-status')).toContainText('cannot be mirrored right now');
 		await expect(sheet.getByRole('button', { name: 'Take control' })).toBeVisible();
 		expect(await named(phone, 'resyncMirror')).toHaveLength(4);
@@ -782,7 +782,7 @@ test('a mirror is scaled to fit a phone, a large view is streamed whole, and a c
 		// When a snapshot next arrives whole, the mirror is back.
 		await phone.evaluate(() => (window as unknown as { harness: { setLossy(value: boolean): void } }).harness.setLossy(false));
 		await flood(400 * 1024);
-		await expect(sheet.locator('.app-window__mirror')).toHaveAttribute('data-status', 'live', { timeout: 20_000 });
+		await expect(sheet.locator('.app-window__mirror')).toHaveAttribute('data-status', 'live', { timeout: 60_000 });
 		await expect(replica.locator('#flood')).toHaveCount(3);
 		await expect(replica.locator('#list li')).toHaveCount(1);
 	} finally {

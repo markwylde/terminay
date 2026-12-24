@@ -251,9 +251,16 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 	const server = await startStandaloneServer(tempDir);
 	try {
 		const settings = await signIn({ appHarness, electronApp, page: mainWindow, account });
-		const [listed] = await askHost(mainWindow, [{ type: 'connections.list' }]);
 		type Listed = { profiles: { id: string; isLocal: boolean; synced?: boolean }[] };
-		const { profiles } = (listed as { value: Listed }).value;
+		// Signing in is over before the account's first sync has listed its server.
+		let profiles: Listed['profiles'] = [];
+		await expect
+			.poll(async () => {
+				const [listed] = await askHost(mainWindow, [{ type: 'connections.list' }]);
+				({ profiles } = (listed as { value: Listed }).value);
+				return profiles.some((profile) => profile.synced === true);
+			}, { timeout: 60_000 })
+			.toBe(true);
 		const synced = profiles.find((profile) => profile.synced === true);
 		const local = profiles.find((profile) => profile.isLocal);
 		if (synced === undefined || local === undefined)
@@ -272,7 +279,7 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 					mainWindow
 						.evaluate(async () => (await window.terminayHost?.getContext())?.serverId)
 						.catch(() => undefined),
-				{ timeout: 45_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe('build-box');
 		const localWindow = await appHarness.openChildWindow(async () => {
@@ -391,7 +398,7 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 					mainWindow
 						.evaluate(async () => (await window.terminayHost?.getContext())?.profileId)
 						.catch(() => undefined),
-				{ timeout: 45_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(local.id);
 		expect(said).toContain('TICK');

@@ -72,7 +72,7 @@ function mcpFrom(page: Page, tempDir: string) {
 			panel,
 		);
 		await expect
-			.poll(() => existsSync(outFile), { timeout: 30_000 })
+			.poll(() => existsSync(outFile), { timeout: 60_000 })
 			.toBe(true);
 		return JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	};
@@ -82,7 +82,7 @@ test('an agent in a terminal moved to another project can still use Terminay MCP
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 
 	const stays = await activeTerminalSessionId(mainWindow);

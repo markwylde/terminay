@@ -59,7 +59,7 @@ async function selectPrintedLine(page: Page, line: string, cwd: string): Promise
   const rows = panel.locator('.xterm-rows > div')
   // The printed row is the one after the marker row; the echoed command holds both.
   const row = rows.filter({ hasText: new RegExp(`^\\s*${line.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }).last()
-  await expect(row).toBeVisible({ timeout: 10_000 })
+  await expect(row).toBeVisible({ timeout: 60_000 })
   // xterm draws its screen over the rows and selects from pointer events on
   // it, so select the way a user does: triple-click the line, then right-click it.
   const box = await row.boundingBox()

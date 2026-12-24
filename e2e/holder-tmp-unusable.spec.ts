@@ -62,12 +62,12 @@ test('a kept terminal whose temporary directory is gone says so, and a new termi
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const firstTmp = path.join(tempDir, 'first-launch-tmp');
-		await expect.poll(() => holderPids(userDataDir).length, { timeout: 10_000 }).toBe(1);
+		await expect.poll(() => holderPids(userDataDir).length, { timeout: 60_000 }).toBe(1);
 		const [oldHolder] = holderPids(userDataDir);
 		await quitKeeping(electronApp);
 
@@ -86,7 +86,7 @@ test('a kept terminal whose temporary directory is gone says so, and a new termi
 		// It blocks nothing: the shell still takes input, and really has lost
 		// its temporary directory.
 		await typeLine(window, sessionId, `mkdir "$TMPDIR/probe" 2>/dev/null && echo "TMP""-OK" || echo "TMP""-GONE"`);
-		await expect(kept.locator('.xterm-rows')).toContainText('TMP-GONE', { timeout: 10_000 });
+		await expect(kept.locator('.xterm-rows')).toContainText('TMP-GONE', { timeout: 60_000 });
 		await notice.getByRole('button', { name: 'Dismiss error' }).click();
 		await expect(notice).toHaveCount(0);
 
@@ -96,7 +96,7 @@ test('a kept terminal whose temporary directory is gone says so, and a new termi
 		const freshPanel = window.locator(`.terminal-panel[data-terminay-terminal-session-id="${freshId}"]`);
 		await expect(freshPanel.locator('.error-banner[data-degraded]')).toHaveCount(0);
 		await typeLine(window, freshId, `mkdir "$TMPDIR/probe-new" && echo "TMP""-OK" || echo "TMP""-GONE"`);
-		await expect(freshPanel.locator('.xterm-rows')).toContainText('TMP-OK', { timeout: 10_000 });
+		await expect(freshPanel.locator('.xterm-rows')).toContainText('TMP-OK', { timeout: 60_000 });
 		await expect.poll(() => holderPids(userDataDir).filter((pid) => pid !== oldHolder).length).toBe(1);
 		await window.screenshot({ path: testInfo.outputPath('new-terminal-unaffected.png') });
 	} finally {

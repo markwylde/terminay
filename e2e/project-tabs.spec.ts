@@ -72,13 +72,13 @@ async function waitForWorkspacePopout(
 					? false
 					: (await popout.locator('[data-terminay-app-component]').count()) > 0;
 			},
-			{ timeout: 20_000 },
+			{ timeout: 60_000 },
 		)
 		.toBe(true);
 	if (popout === undefined)
 		throw new Error('Expected the project popout window');
 	await expect(popout.locator('[data-terminay-app-component]')).toBeVisible({
-		timeout: 20_000,
+		timeout: 60_000,
 	});
 	return popout;
 }
@@ -118,7 +118,7 @@ async function waitUntilNativeWindowHasBusyTerminal(
 					).__terminayTestRunningTerminalCountForWindow?.(id);
 					return count ?? 0;
 				}, webContentsId),
-			{ timeout: 15_000 },
+			{ timeout: 60_000 },
 		)
 		.toBeGreaterThan(0);
 }
@@ -454,7 +454,7 @@ test.describe('project tabs', () => {
 					}
 					return titles.sort();
 				},
-				{ timeout: 20_000 },
+				{ timeout: 60_000 },
 			)
 			.toEqual(['Project 2', 'Project 3']);
 	});

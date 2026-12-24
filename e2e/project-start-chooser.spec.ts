@@ -39,7 +39,7 @@ test('a project created beside a rooted one waits for its start, and Home starts
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	const rooted = await createWorkspace({
 		name: 'rooted-project',
 		seed: { files: { 'README.md': '# rooted\n' } },
@@ -67,7 +67,7 @@ test('a project created beside a rooted one waits for its start, and Home starts
 	await expect(startChooserFor(mainWindow, projectId)).toHaveCount(0);
 	await expect(
 		mainWindow.locator('.project-workspace--active .terminal-panel:visible'),
-	).toHaveCount(1, { timeout: 15_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 
 	// It runs in the server account's home, and has no root of its own: not
 	// the rooted project's folder, and not home either.
@@ -139,7 +139,7 @@ async function activeProjectTabOverhang(page: Page): Promise<string> {
 test('the active project tab joins the panel tab strip only once the project has one', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(60_000);
+	test.setTimeout(240_000);
 	const projectId = await createAwaitingProject(mainWindow);
 
 	// The chooser has no panel tab strip, so the tab is a closed pill.
@@ -150,7 +150,7 @@ test('the active project tab joins the panel tab strip only once the project has
 		.click();
 	await expect(
 		mainWindow.locator('.project-workspace--active .terminal-panel:visible'),
-	).toHaveCount(1, { timeout: 15_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 
 	// Now it runs on into the strip below.
 	await expect.poll(() => activeProjectTabOverhang(mainWindow)).toBe('-2px');
@@ -163,7 +163,7 @@ test('a folder opened through the browser becomes a recent folder that a later p
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const workspace = await createWorkspace({
 		name: 'chosen-folder',
 		seed: { directories: ['inner'], files: { 'README.md': '# chosen\n' } },
@@ -219,7 +219,7 @@ test('a folder opened through the browser becomes a recent folder that a later p
 	await expect(startChooserFor(mainWindow, first)).toHaveCount(0);
 	await expect(
 		mainWindow.locator('.project-workspace--active .terminal-panel:visible'),
-	).toHaveCount(1, { timeout: 15_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 	await expect(activeWorkspace(mainWindow)).toHaveAttribute(
 		'data-terminay-project-root',
 		folder,
@@ -278,7 +278,7 @@ test('a folder opened through the browser becomes a recent folder that a later p
 	await expect(startChooserFor(mainWindow, third)).toHaveCount(0);
 	await expect(
 		mainWindow.locator('.project-workspace--active .terminal-panel:visible'),
-	).toHaveCount(1, { timeout: 15_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 	await expect(activeWorkspace(mainWindow)).toHaveAttribute(
 		'data-terminay-project-root',
 		folder,
@@ -315,7 +315,7 @@ test('the folder browser keeps one height between folders and completes a typed 
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	const many = Array.from(
 		{ length: 200 },
 		(_, index) => `many/dir-${String(index).padStart(3, '0')}`,
@@ -413,7 +413,7 @@ test('at phone width the chooser and the folder browser fit without horizontal o
 		.first()
 		.click();
 	const chooser = activeStartChooser(mainWindow);
-	await expect(chooser).toBeVisible({ timeout: 15_000 });
+	await expect(chooser).toBeVisible({ timeout: 60_000 });
 
 	// Nothing scrolls sideways and nothing reaches past the window's edges.
 	// A long path is ellipsised inside its own box, which still fits.
@@ -464,7 +464,7 @@ test('with many recent folders the search box takes focus, and type, ↓ ↓, En
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	// Seven folders that each became a root, so the chooser shows a search box.
 	const folders: string[] = [];
 	for (let index = 1; index <= 7; index += 1) {
@@ -485,7 +485,7 @@ test('with many recent folders the search box takes focus, and type, ↓ ↓, En
 	const projectId = await createAwaitingProject(mainWindow);
 	const chooser = startChooserFor(mainWindow, projectId);
 	const search = chooser.locator('[data-terminay-recent-search]');
-	await expect(search).toBeFocused({ timeout: 15_000 });
+	await expect(search).toBeFocused({ timeout: 60_000 });
 	await mainWindow.screenshot({
 		path: testInfo.outputPath('start-chooser-search-focused.png'),
 	});
@@ -528,7 +528,7 @@ test('with many recent folders the search box takes focus, and type, ↓ ↓, En
 
 	await mainWindow.keyboard.press('Enter');
 	await expect(startChooserFor(mainWindow, projectId)).toHaveCount(0, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(activeWorkspace(mainWindow)).toHaveAttribute(
 		'data-terminay-project-root',

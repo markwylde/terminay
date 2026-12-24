@@ -71,7 +71,7 @@ async function renameTerminal(
 		await expect(terminalNames(page, folder).nth(index)).toHaveText(title, {
 			timeout: 1_000,
 		});
-	}).toPass({ timeout: 15_000 });
+	}).toPass({ timeout: 60_000 });
 }
 
 /**

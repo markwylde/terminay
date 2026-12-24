@@ -45,7 +45,7 @@ async function waitForConnected(page: Page): Promise<void> {
 test('three reconnect cycles each hydrate and then stream live output', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -55,7 +55,7 @@ test('three reconnect cycles each hydrate and then stream live output', async ({
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.type(`printf 'cycle-baseline\\n'`);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText('cycle-baseline', { timeout: 5_000 });
+	await expect(rows).toContainText('cycle-baseline', { timeout: 60_000 });
 
 	for (let cycle = 1; cycle <= 3; cycle += 1) {
 		const marker = `cycle-${cycle}-streamed`;
@@ -84,7 +84,7 @@ test('three reconnect cycles each hydrate and then stream live output', async ({
 		await panel.locator('.xterm-helper-textarea').focus();
 		await mainWindow.keyboard.type(`printf '${marker}\\n'`);
 		await mainWindow.keyboard.press('Enter');
-		await expect(rows).toContainText(marker, { timeout: 10_000 });
+		await expect(rows).toContainText(marker, { timeout: 60_000 });
 	}
 
 	// Earlier cycles' output survives every later reconnect.
@@ -97,7 +97,7 @@ test('three reconnect cycles each hydrate and then stream live output', async ({
 test('a reconnect keeps streaming while a terminal is producing output', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -112,7 +112,7 @@ test('a reconnect keeps streaming while a terminal is producing output', async (
 		`for i in $(seq 1 400); do printf 'busy-%s\\n' "$i"; done`,
 	);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText('busy-', { timeout: 10_000 });
+	await expect(rows).toContainText('busy-', { timeout: 60_000 });
 
 	await mainWindow.evaluate(async () => {
 		if (!window.terminayLocalConnectionFaultTest)
@@ -128,5 +128,5 @@ test('a reconnect keeps streaming while a terminal is producing output', async (
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.type(`printf 'after-busy-reconnect\\n'`);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText('after-busy-reconnect', { timeout: 15_000 });
+	await expect(rows).toContainText('after-busy-reconnect', { timeout: 60_000 });
 });

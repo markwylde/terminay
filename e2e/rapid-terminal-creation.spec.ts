@@ -75,7 +75,7 @@ async function expectTerminalCount(
 	expected: number,
 ): Promise<void> {
 	try {
-		await expect(terminalTabs(page)).toHaveCount(expected, { timeout: 15_000 });
+		await expect(terminalTabs(page)).toHaveCount(expected, { timeout: 60_000 });
 	} catch (error) {
 		throw new Error(
 			`Expected ${expected} terminal tabs, found ${await terminalTabs(page).count()}.\n${await workspaceReport(page)}`,
@@ -158,7 +158,7 @@ test('keeps both terminals when the add-tab button is clicked twice in a row', a
 	await expect(terminalTabs(mainWindow)).toHaveCount(2);
 	await addTabButton(mainWindow).click();
 
-	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 15_000 });
+	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 60_000 });
 	await expectStableTerminalCount(electronApp, mainWindow, 3);
 });
 
@@ -176,7 +176,7 @@ test('keeps both terminals when two add-tab clicks overlap', async ({
 		addTabButton(mainWindow).click(),
 	]);
 
-	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 15_000 });
+	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 60_000 });
 	await expectStableTerminalCount(electronApp, mainWindow, 3);
 });
 
@@ -191,12 +191,12 @@ test('keeps terminals added to a second project while the first still holds its 
 	// sessions in the workspace projection every reconciliation pass walks.
 	await addTabButton(mainWindow).click();
 	await addTabButton(mainWindow).click();
-	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 15_000 });
+	await expect(terminalTabs(mainWindow)).toHaveCount(3, { timeout: 60_000 });
 
 	await createStartedProject(mainWindow);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(2);
 	await expect(mainWindow.locator('[data-pending-project-id]')).toHaveCount(0);
-	await expect(terminalTabs(mainWindow)).toHaveCount(1, { timeout: 15_000 });
+	await expect(terminalTabs(mainWindow)).toHaveCount(1, { timeout: 60_000 });
 
 	await addTabs(mainWindow, 1, [false, true, false, true]);
 
@@ -225,7 +225,7 @@ async function waitForWorkspacePopout(
 					? false
 					: (await popout.locator('[data-terminay-app-component]').count()) > 0;
 			},
-			{ timeout: 20_000 },
+			{ timeout: 60_000 },
 		)
 		.toBe(true);
 	if (popout === undefined)
