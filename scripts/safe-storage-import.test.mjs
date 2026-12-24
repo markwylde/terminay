@@ -201,7 +201,7 @@ test('Electron safeStorage import recovers idempotently from every migration bou
       })
     }
   } finally {
-    await rm(suitePath, { force: true, recursive: true })
+    await rm(suitePath, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 })
   }
 })
 
@@ -239,6 +239,6 @@ test('Linux basic_text is never accepted as a secure safeStorage protector', asy
     )
     await assertNoPlaintextArtifacts(casePath, 'rejected Linux basic_text protector')
   } finally {
-    await rm(casePath, { force: true, recursive: true })
+    await rm(casePath, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 })
   }
 })

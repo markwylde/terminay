@@ -32,11 +32,11 @@ socket.on('data', (chunk) => {
 });
 `;
 
-async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
-	const script = path.join(userDataDir, 'bleed-e2e.mjs');
+async function mcp(page: Page, tempDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+	const script = path.join(tempDir, 'bleed-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
-	const paramsFile = path.join(userDataDir, `bleed-${op}.json`);
-	const outFile = path.join(userDataDir, `bleed-${op}.out`);
+	const paramsFile = path.join(tempDir, `bleed-${op}.json`);
+	const outFile = path.join(tempDir, `bleed-${op}.out`);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -98,12 +98,12 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 
 // @covers design-system: A button's panel bleeds into it, with no caret
 // @covers design-system: The rules forbid carets and checks enforce it
-test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, userDataDir }, testInfo) => {
+test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, tempDir }, testInfo) => {
 	test.setTimeout(120_000);
 	await wide(electronApp);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
-	const created = await mcp(mainWindow, userDataDir, terminalPanel, 'create_workflow', {
+	const created = await mcp(mainWindow, tempDir, terminalPanel, 'create_workflow', {
 		name: 'Bleed check',
 		steps: [{ title: 'One' }, { title: 'Two' }],
 	});

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { access, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { promisify } from 'node:util'
-import { expect, test } from './fixtures'
+import { expect, OWN_APP, test } from './fixtures'
 import {
   contextMenuItem,
   fileExplorerItem,
@@ -470,7 +470,7 @@ test('selecting a linked folder opens a file from its worktree without changing 
   expect(await projectRootOnScreen(mainWindow)).toBe(projectRoot)
 })
 
-test('a linked folder drops its delta when the default branch absorbs it, and diagnostics record why', async ({
+test('a linked folder drops its delta when the default branch absorbs it, and diagnostics record why', { tag: OWN_APP }, async ({
   createWorkspace,
   mainWindow,
   userDataDir,
@@ -604,7 +604,7 @@ test('a directory of a linked folder is deleted from Changes without changing th
 })
 
 
-test('deleting a sibling worktree does not request its parent through Explorer', async ({
+test('deleting a sibling worktree does not request its parent through Explorer', { tag: OWN_APP }, async ({
   appHarness,
   createWorkspace,
   mainWindow,

@@ -18,6 +18,9 @@ import { deriveHostedPairingSecrets } from '../apps/terminay-server/dist/remote/
 import { createServerRemoteExposure } from '../apps/terminay-server/dist/remote/serverExposure.js';
 import { deriveMatchCode } from '../packages/protocol/dist/index.js';
 import { startHostedLoopbackRelay } from './support/hostedLoopbackRelay.mjs';
+import { loopbackIceServers } from './support/loopbackStun.mjs';
+
+const ICE_SERVERS = await loopbackIceServers();
 
 /**
  * Desktop pairs and reconnects to the production hosted pairing host over a
@@ -291,7 +294,7 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 		serverId: 'server-a',
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		// Why each peer ended, so a failed window assertion names the cause.
 		onDiagnostic: (diagnostic) => {
 			if (diagnostic.type !== 'peer-closed') return;
@@ -330,7 +333,7 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 		deviceName: 'Terminay Desktop',
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: { connectHost: '127.0.0.1' },
 		onMatchCode: approval.shown,
 		onCandidatePair: (pair) => candidatePairs.push(pair),
@@ -410,7 +413,7 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
 		expectedServerId: 'server-a',
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: { connectHost: '127.0.0.1' },
 	});
 	t.after(() =>
@@ -435,7 +438,7 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 			webrtcRuntimeRoot: RUNTIME_ROOT,
 			expectedServerId: 'server-a',
 			windowId,
-			iceServers: [],
+			iceServers: ICE_SERVERS,
 			signal: { connectHost: '127.0.0.1' },
 		});
 		t.after(() =>
@@ -522,7 +525,7 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 			origin: sessionOrigin,
 			store: wrongStore,
 			webrtcRuntimeRoot: RUNTIME_ROOT,
-			iceServers: [],
+			iceServers: ICE_SERVERS,
 			signal: { connectHost: '127.0.0.1' },
 		}),
 		/timed out|identity|proof|failed/u,
@@ -552,7 +555,7 @@ async function startLoopbackPairingHost(t, serverId) {
 		serverId,
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 	});
 	let hostClosed = false;
 	const closeHost = async () => {
@@ -624,7 +627,7 @@ test('Desktop stops waiting for approval as soon as the pairing peer is lost, an
 		deviceName: 'Terminay Desktop',
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: { connectHost: '127.0.0.1' },
 		onMatchCode: approval.shown,
 		onConnectionFailure: (reason) => failures.push(reason),
@@ -678,7 +681,7 @@ test('cancelling Desktop pairing while it awaits approval ends the attempt and w
 		deviceName: 'Terminay Desktop',
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: { connectHost: '127.0.0.1' },
 		abort: controller.signal,
 		onMatchCode: approval.shown,
@@ -782,7 +785,7 @@ test('Desktop pairs, reconnects, and is revoked against a standalone server it r
 		// certificate it minted: the transcript authenticates the endpoint.
 		signal: { connectHost: '127.0.0.1', insecureTls: true },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 	});
 	t.after(async () => {
 		await host.close();
@@ -804,7 +807,7 @@ test('Desktop pairs, reconnects, and is revoked against a standalone server it r
 		deviceName: 'Terminay Desktop',
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: desktopSignal,
 		onMatchCode: approval.shown,
 	});
@@ -834,7 +837,7 @@ test('Desktop pairs, reconnects, and is revoked against a standalone server it r
 		store,
 		webrtcRuntimeRoot: RUNTIME_ROOT,
 		expectedServerId: 'server-direct',
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		signal: { connectHost: '127.0.0.1' },
 	});
 	assert.equal(connection.serverId, 'server-direct');
@@ -855,7 +858,7 @@ test('Desktop pairs, reconnects, and is revoked against a standalone server it r
 			store,
 			webrtcRuntimeRoot: RUNTIME_ROOT,
 			expectedServerId: 'server-direct',
-			iceServers: [],
+			iceServers: ICE_SERVERS,
 			signal: { connectHost: '127.0.0.1' },
 		}),
 		{ code: 'pairing-required', message: 'The server revoked this paired device.' },

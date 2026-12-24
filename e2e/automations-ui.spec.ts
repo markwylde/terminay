@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, OWN_APP, test } from './fixtures';
 import { sendAppCommand } from './support/app';
 import {
 	activeHome,
@@ -880,7 +880,7 @@ const missed = test.extend({
 });
 
 missed.describe('Missed-run notice', () => {
-	missed('lists what was missed on attach, and dismissing clears it', async ({
+	missed('lists what was missed on attach, and dismissing clears it', { tag: OWN_APP }, async ({
 		mainWindow,
 	}) => {
 		const notice = mainWindow.locator('[data-terminay-missed-runs]');
@@ -903,7 +903,7 @@ missed.describe('Missed-run notice', () => {
 		await expect(mainWindow.locator('[data-terminay-missed-runs]')).toHaveCount(0);
 	});
 
-	missed('running one entry from the notice runs it and clears only that entry', async ({
+	missed('running one entry from the notice runs it and clears only that entry', { tag: OWN_APP }, async ({
 		mainWindow,
 	}) => {
 		const notice = mainWindow.locator('[data-terminay-missed-runs]');

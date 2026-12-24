@@ -34,9 +34,16 @@ import {
 	sendAppCommand,
 } from './support/app';
 import {
+	closeSharedApp,
+	returnSharedApp,
+	sharedAppDirectory,
+	takeSharedApp,
+} from './support/shared-app';
+import {
 	createDialogController,
 	type DialogController,
 } from './support/dialogs';
+import { finishDesktopTest, withDeadline } from './support/test-teardown';
 import {
 	createFixtureWorkspace,
 	type FixtureWorkspace,
@@ -78,6 +85,8 @@ type ElectronFixtures = {
 	createWorkspace: (options?: WorkspaceOptions) => Promise<FixtureWorkspace>;
 	electronApp: ElectronApplication;
 	mainWindow: Page;
+	/** Take a running app from an earlier test; set by the Playwright project. */
+	sharedApp: boolean;
 	tempDir: string;
 	userDataDir: string;
 };
@@ -90,6 +99,16 @@ const desktopAppReadyTimeoutMs = 15_000;
  */
 export const HELD_SERVER_CLOCK = '@held-server-clock';
 
+/** A test tagged with this starts its own app in a spec that shares one. */
+export const OWN_APP = '@own-app';
+
+const isBotsTest = (testInfo: TestInfo) =>
+	path.basename(testInfo.file) === 'bots.spec.ts';
+const sharedKind = (testInfo: TestInfo) =>
+	isBotsTest(testInfo) ? 'bots' : 'workspace';
+const sharesApp = (testInfo: TestInfo) =>
+	!testInfo.tags.includes(OWN_APP) && !testInfo.tags.includes(HELD_SERVER_CLOCK);
+
 const FAILURE_DIAGNOSTIC_EVENTS = 200;
 const FAILURE_DIAGNOSTIC_LINE = 600;
 const FAILURE_TERMINAL_ROWS = 15;
@@ -99,32 +118,14 @@ const FAILURE_PROBE_TIMEOUT_MS = 2_000;
 async function withinProbeTime<T>(
 	probe: Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; reason: string }> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const silent = new Promise<{ ok: false; reason: string }>((resolve) => {
-		timer = setTimeout(
-			() =>
-				resolve({
-					ok: false,
-					reason: `no answer within ${FAILURE_PROBE_TIMEOUT_MS}ms (renderer blocked?)`,
-				}),
-			FAILURE_PROBE_TIMEOUT_MS,
-		);
-	});
 	try {
-		return await Promise.race([
-			probe.then(
-				(value) => ({ ok: true as const, value }),
-				(error: unknown) => ({
-					ok: false as const,
-					reason: (error instanceof Error ? error.message : String(error))
-						.split('\n')[0]
-						.slice(0, 200),
-				}),
-			),
-			silent,
-		]);
-	} finally {
-		clearTimeout(timer);
+		return {
+			ok: true,
+			value: await withDeadline(probe, FAILURE_PROBE_TIMEOUT_MS, 'Renderer probe'),
+		};
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		return { ok: false, reason: message.split('\n')[0].slice(0, 200) };
 	}
 }
 
@@ -134,11 +135,23 @@ async function withinProbeTime<T>(
  * the server's Git, folder, and failure events say why. They go to standard
  * output so a continuous-integration log carries them without its artifacts.
  */
-async function printFailureDiagnostics(
+async function collectFailureDiagnostics(
 	electronApp: ElectronApplication,
 	userDataDir: string,
+	lines: string[],
+	signal: AbortSignal,
 ): Promise<void> {
-	const lines: string[] = [];
+	await Promise.all([
+		readFailureEvents(userDataDir, lines, signal),
+		readHostDiagnostics(electronApp, lines, signal),
+	]);
+}
+
+async function readHostDiagnostics(
+	electronApp: ElectronApplication,
+	lines: string[],
+	signal: AbortSignal,
+): Promise<void> {
 	// Whether the main process is blocked, and where: each thread's state and
 	// the kernel call it waits in. A main thread stuck in a system call leaves
 	// the window on its startup phase and the close hanging.
@@ -153,6 +166,7 @@ async function printFailureDiagnostics(
 	if (pid !== undefined && process.platform === 'linux') {
 		const tasks = await readdir(`/proc/${pid}/task`).catch(() => [] as string[]);
 		for (const task of tasks.slice(0, 40)) {
+			if (signal.aborted) return;
 			const read = (name: string) =>
 				readFile(`/proc/${pid}/task/${task}/${name}`, 'utf8').then((text) => text.trim()).catch(() => '?');
 			const stat = await read('stat');
@@ -163,6 +177,7 @@ async function printFailureDiagnostics(
 		// command line: a thread waiting on a child (wchan do_wait) names it.
 		const pending = [pid];
 		for (let seen = 0; pending.length > 0 && seen < 60; seen++) {
+			if (signal.aborted) return;
 			const parent = pending.shift()!;
 			const parentTasks = await readdir(`/proc/${parent}/task`).catch(() => [] as string[]);
 			for (const task of parentTasks) {
@@ -181,6 +196,7 @@ async function printFailureDiagnostics(
 		}
 	}
 	for (const page of electronApp.windows()) {
+		if (signal.aborted) return;
 		if (page.isClosed()) continue;
 		// A renderer whose script is blocked never answers an evaluate, which
 		// has no timeout of its own: one such probe used to swallow every line
@@ -205,6 +221,7 @@ async function printFailureDiagnostics(
 		// Lifecycle metadata pinpoints where a congested stream stopped without
 		// collecting terminal bytes. Read every renderer frame before teardown.
 		for (const frame of page.frames()) {
+			if (signal.aborted) return;
 			const stream = await withinProbeTime(frame.evaluate(() => {
 				const diagnostics = (globalThis as typeof globalThis & {
 					__terminayStream?: { snapshot(): unknown };
@@ -245,15 +262,14 @@ async function printFailureDiagnostics(
 			.catch(() => []);
 		for (const pane of panes)
 			lines.push(`pane: ${pane}`.slice(0, FAILURE_DIAGNOSTIC_LINE));
-		const workspace = await page
-			.locator('.project-workspace--active')
-			.first()
-			.evaluate((element) => ({
+		const workspace = await page.evaluate(() => {
+			const element = document.querySelector('.project-workspace--active');
+			return element === null ? null : {
 				folder: element.getAttribute('data-terminay-folder-id'),
 				kind: element.getAttribute('data-terminay-folder-kind'),
 				root: element.getAttribute('data-terminay-project-root'),
-			}))
-			.catch(() => null);
+			};
+		}).catch(() => null);
 		if (workspace !== null)
 			lines.push(`workspace: ${JSON.stringify(workspace)}`);
 		const focused = await withinProbeTime(
@@ -268,19 +284,42 @@ async function printFailureDiagnostics(
 				};
 			}),
 		);
+		// A window that stopped drawing still answers, but no click or key acts.
+		const frame = await withinProbeTime(
+			page.evaluate(
+				() =>
+					new Promise<string>((resolve) => {
+						const asked = performance.now();
+						const late = setTimeout(() => resolve('none in 1000ms'), 1_000);
+						requestAnimationFrame(() => {
+							clearTimeout(late);
+							resolve(`after ${Math.round(performance.now() - asked)}ms`);
+						});
+					}).then((drawn) => `${drawn}; ${document.visibilityState}`),
+			),
+		);
+		lines.push(`next frame: ${frame.ok ? frame.value : frame.reason}`);
 		lines.push(
 			focused.ok
 				? `focus: ${focused.value.element}; window focused: ${focused.value.window}`
 				: `focus: unknown (${focused.reason})`,
 		);
 	}
+}
+
+async function readFailureEvents(
+	userDataDir: string,
+	lines: string[],
+	signal: AbortSignal,
+): Promise<void> {
 	const directory = path.join(userDataDir, 'logs');
 	const files = (await readdir(directory).catch(() => []))
 		.filter((name) => name.endsWith('.jsonl'))
 		.sort();
 	const events: string[] = [];
 	for (const file of files) {
-		const text = await readFile(path.join(directory, file), 'utf8').catch(
+		if (signal.aborted) return;
+		const text = await readFile(path.join(directory, file), { encoding: 'utf8', signal }).catch(
 			() => '',
 		);
 		for (const line of text.split('\n')) {
@@ -332,10 +371,6 @@ async function printFailureDiagnostics(
 		}
 	}
 	lines.push(...events.slice(-FAILURE_DIAGNOSTIC_EVENTS));
-	if (lines.length === 0) return;
-	console.log(
-		`\n[failure diagnostics]\n${lines.join('\n')}\n[end failure diagnostics]`,
-	);
 }
 
 /** Claude Code home the agent runtime spec's fixture driver writes into. */
@@ -426,6 +461,7 @@ async function createStaticServer(
 		close: () =>
 			new Promise<void>((resolve, reject) => {
 				server.close((error) => (error ? reject(error) : resolve()));
+				server.closeAllConnections();
 			}),
 		url: `http://127.0.0.1:${address.port}/`,
 	};
@@ -434,65 +470,38 @@ async function createStaticServer(
 async function closeElectronAppGracefully(
 	electronApp: ElectronApplication,
 ): Promise<void> {
-	const closeTimeoutMs = 2_500;
-
-	const raceWithTimeout = async <T>(
-		promise: Promise<T>,
-		timeoutMs: number,
-		message: string,
-	): Promise<T> => {
-		return await Promise.race([
-			promise,
-			new Promise<T>((_, reject) => {
-				setTimeout(() => reject(new Error(message)), timeoutMs);
-			}),
-		]);
-	};
-
+	// Save the process before interacting with an application that may have exited.
+	const child = (() => {
+		try {
+			return electronApp.process();
+		} catch {
+			return undefined;
+		}
+	})();
 	try {
-		await electronApp.evaluate(({ dialog }) => {
+		await withDeadline(electronApp.evaluate(({ dialog }) => {
 			dialog.showMessageBox = async () => ({
 				checkboxChecked: false,
 				response: 0,
 			});
-		});
+		}), 1_000, 'Preparing Electron to close');
 	} catch {
-		// The app may already have exited during the test.
+		// The app may be blocked or may already have exited.
 	}
-
-	// Read before closing: the handle is gone once the app has closed.
-	let group: number | undefined;
 	try {
-		group = electronApp.process().pid;
+		await withDeadline(electronApp.close(), 2_500, 'Closing Electron gracefully');
 	} catch {
-		/* already closed */
-	}
-
-	try {
-		await raceWithTimeout(
-			electronApp.close(),
-			closeTimeoutMs,
-			'Timed out waiting for Electron to close gracefully.',
-		);
-	} catch {
-		// A broken graceful-shutdown path must not consume the test timeout.
-		try {
-			if (electronApp.process().exitCode === null) {
-				electronApp.process().kill('SIGKILL');
+		// The session may be gone while Chromium or a shell is still running.
+		child?.kill('SIGKILL');
+	} finally {
+		// Playwright starts a process group. Its helpers can hold the worker's
+		// pipes open after Electron exits. Session holders have their own group.
+		if (child?.pid !== undefined) {
+			try {
+				process.kill(-child.pid, 'SIGKILL');
+			} catch {
+				/* the group is already empty */
 			}
-		} catch {
-			/* already closed */
-		}
-	}
-	// Playwright starts the app as its own process group. Anything left in it
-	// (Chromium helpers, engine CLIs the app spawned) holds the worker's pipes
-	// open, and the worker then cannot finish. Session holders start their own
-	// group, so this never reaches them.
-	if (group) {
-		try {
-			process.kill(-group, 'SIGKILL');
-		} catch {
-			/* the group is already empty */
 		}
 	}
 }
@@ -506,6 +515,8 @@ export async function launchDesktopApp(options: {
 	readonly args?: readonly string[];
 	/** Start the fake bot service the bots suite uses. On for bots.spec.ts. */
 	readonly bots?: boolean;
+	/** Use the fixture entry point that records and resets shared state. */
+	readonly shared?: boolean;
 	/**
 	 * The launch's TMP, TEMP and TMPDIR, which every terminal and session
 	 * holder it starts inherits. Defaults to the test's tempDir.
@@ -554,11 +565,14 @@ export async function launchDesktopApp(options: {
 		const staticServer = await createStaticServer(
 			rendererArtifact.rootDirectory,
 		);
-		const withBots = options.bots ?? path.basename(testInfo.file) === 'bots.spec.ts';
+		const withBots = options.bots ?? isBotsTest(testInfo);
 		const botApi = withBots
 			? await startBotSocketServer(path.join(tempDir, 'fake-bots'), { emitLifecycleEvents: true }) : undefined;
 		const electronApp = await electron.launch({
-			args: ['.', ...(options.args ?? [])],
+			args: [
+				options.shared ? path.resolve('e2e/support/shared-app-main.mjs') : '.',
+				...(options.args ?? []),
+			],
 			env: {
 				...process.env,
 				CI: '1',
@@ -684,11 +698,18 @@ export async function launchDesktopApp(options: {
 			close: async () => {
 				if (closed) return;
 				closed = true;
-				await closeElectronAppGracefully(electronApp);
-				await staticServer.close();
-				await botApi?.close();
-				await rendererArtifact.assertUnchanged();
-				if (rendererArtifactParent) await rm(rendererArtifactParent, { recursive: true, force: true });
+				const shutdown = await Promise.allSettled([
+					closeElectronAppGracefully(electronApp),
+				]);
+				const resources = await Promise.allSettled([
+					withDeadline(staticServer.close(), 2_500, 'Closing the renderer server'),
+					withDeadline(botApi?.close() ?? Promise.resolve(), 2_500, 'Closing the fake bot engine'),
+					withDeadline(rendererArtifact.assertUnchanged(), 5_000, 'Checking the renderer artifact'),
+				]);
+				if (rendererArtifactParent)
+					await rm(rendererArtifactParent, { recursive: true, force: true });
+				const failure = [...shutdown, ...resources].find((result) => result.status === 'rejected');
+				if (failure) throw failure.reason;
 			},
 		};
 }
@@ -721,12 +742,20 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 		workerRendererArtifact = artifact;
 		try { await use(artifact); }
 		finally {
-			workerRendererArtifact = undefined;
-			await artifact.close();
+			try {
+				await closeSharedApp();
+			} finally {
+				workerRendererArtifact = undefined;
+				await artifact.close();
+			}
 		}
 	}, { scope: 'worker', auto: true }],
-	// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture callbacks require an object pattern here.
-	userDataDir: async ({}, use) => {
+	userDataDir: async ({ sharedApp }, use, testInfo) => {
+		// The app's own directory, whoever started it: it goes when the app does.
+		if (sharedApp && sharesApp(testInfo)) {
+			await use(await sharedAppDirectory(sharedKind(testInfo)));
+			return;
+		}
 		const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-'));
 
 		let leaked: number[] = [];
@@ -752,7 +781,22 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 			);
 	},
 
-	tempDir: async ({ userDataDir }, use) => {
+	tempDir: async ({ sharedApp, userDataDir }, use, testInfo) => {
+		// A bots test talks to the fake engine through its app's own folder.
+		if (sharedApp && isBotsTest(testInfo) && sharesApp(testInfo)) {
+			await use(path.join(userDataDir, 'temp'));
+			return;
+		}
+		// Any other test has files of its own, which go when it ends.
+		if (sharedApp && sharesApp(testInfo)) {
+			const own = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-'));
+			try {
+				await use(own);
+			} finally {
+				await rm(own, { recursive: true, force: true });
+			}
+			return;
+		}
 		const tempDir = path.join(userDataDir, 'temp');
 
 		await rm(tempDir, { recursive: true, force: true });
@@ -760,14 +804,43 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 		await use(tempDir);
 	},
 
-	electronApp: async ({ tempDir, userDataDir }, use, testInfo) => {
+	sharedApp: [false, { option: true }],
+
+	electronApp: async ({ sharedApp, tempDir, userDataDir }, use, testInfo) => {
+		if (
+			sharedApp &&
+			sharesApp(testInfo)
+		) {
+			const shared = await takeSharedApp(
+				sharedKind(testInfo),
+				(directories) => launchDesktopApp({ ...directories, shared: true, testInfo }),
+			);
+			try {
+				await use(shared.electronApp);
+			} finally {
+				await finishDesktopTest({
+					status: testInfo.status,
+					expectedStatus: testInfo.expectedStatus,
+					diagnostics: (lines, signal) =>
+						collectFailureDiagnostics(shared.electronApp, shared.directory, lines, signal),
+					dispose: () => returnSharedApp(testInfo.status === 'passed'),
+				});
+			}
+			return;
+		}
+		// Two apps would compete for the display's focus and clipboard.
+		await closeSharedApp();
 		const launched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
 		try {
 			await use(launched.electronApp);
 		} finally {
-			if (testInfo.status !== testInfo.expectedStatus)
-				await printFailureDiagnostics(launched.electronApp, userDataDir);
-			await launched.close();
+			await finishDesktopTest({
+				status: testInfo.status,
+				expectedStatus: testInfo.expectedStatus,
+				diagnostics: (lines, signal) =>
+					collectFailureDiagnostics(launched.electronApp, userDataDir, lines, signal),
+				dispose: launched.close,
+			});
 		}
 	},
 

@@ -59,10 +59,10 @@ async function boxOf(locator: Locator): Promise<Box> {
 	return box;
 }
 
-async function attachWorkflow(page: Page, userDataDir: string, panel: Locator): Promise<void> {
-	const script = path.join(userDataDir, 'overlays-e2e.mjs');
-	const paramsFile = path.join(userDataDir, 'overlays-e2e.json');
-	const outFile = path.join(userDataDir, 'overlays-e2e.out');
+async function attachWorkflow(page: Page, tempDir: string, panel: Locator): Promise<void> {
+	const script = path.join(tempDir, 'overlays-e2e.mjs');
+	const paramsFile = path.join(tempDir, 'overlays-e2e.json');
+	const outFile = path.join(tempDir, 'overlays-e2e.out');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(
 		paramsFile,
@@ -175,7 +175,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		appHarness,
 		electronApp,
 		mainWindow,
-		userDataDir,
+		tempDir,
 	}, testInfo) => {
 		test.setTimeout(180_000);
 		await mainWindow.emulateMedia({ colorScheme: scheme });
@@ -184,7 +184,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		await resizeWindow(electronApp, 1440, 900);
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const terminal = terminalPanelForSession(mainWindow, sessionId);
-		await attachWorkflow(mainWindow, userDataDir, terminal);
+		await attachWorkflow(mainWindow, tempDir, terminal);
 		await setLocal(mainWindow, PANEL_KEY, 'expanded');
 		const workflow = terminal.locator('.workflow-panel');
 		await expect(workflow).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
@@ -223,14 +223,14 @@ for (const scheme of ['dark', 'light'] as const) {
 test('the recovery banner wraps in a narrow terminal and Retry answers Enter beside the collapsed rail', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await resizeWindow(electronApp, 1440, 900);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 	const terminal = terminalPanelForSession(mainWindow, sessionId);
-	await attachWorkflow(mainWindow, userDataDir, terminal);
+	await attachWorkflow(mainWindow, tempDir, terminal);
 	await setLocal(mainWindow, PANEL_KEY, 'expanded');
 	const workflow = terminal.locator('.workflow-panel');
 	await expect(workflow).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
@@ -287,14 +287,14 @@ test('the recovery banner wraps in a narrow terminal and Retry answers Enter bes
 test('the recovery banner is drawn above the narrow-pane workflow overlay', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await resizeWindow(electronApp, 1440, 900);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 	const terminal = terminalPanelForSession(mainWindow, sessionId);
-	await attachWorkflow(mainWindow, userDataDir, terminal);
+	await attachWorkflow(mainWindow, tempDir, terminal);
 	await setLocal(mainWindow, PANEL_KEY, 'collapsed');
 	const workflow = terminal.locator('.workflow-panel');
 	await resizeWindow(electronApp, 560, 640);
@@ -338,7 +338,7 @@ test('the recovery banner is drawn above the narrow-pane workflow overlay', asyn
 test('the recovery banner sits above the horizontal workflow drawer', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
@@ -348,7 +348,7 @@ test('the recovery banner sits above the horizontal workflow drawer', async ({
 		const terminal = terminalPanelForSession(mainWindow, sessionId);
 		await setLocal(mainWindow, LAYOUT_KEY, 'horizontal');
 		await setLocal(mainWindow, DRAWER_KEY, 'expanded');
-		await attachWorkflow(mainWindow, userDataDir, terminal);
+		await attachWorkflow(mainWindow, tempDir, terminal);
 		const drawer = terminal.locator('.workflow-drawer');
 		await expect(drawer).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 

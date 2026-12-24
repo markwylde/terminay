@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test } from './support/browser-workspace';
 import { foldersColumn } from './support/folders';
 import { createStartedProject } from './support/project-start';
 
