@@ -643,22 +643,19 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 		).toBeAttached({ timeout: 60_000 });
 		await expect(card).toHaveAttribute('data-survives-reconnect', 'true');
 		expectSamePlace(await modalCardCentre(mainWindow), installing);
-		const retry = mainWindow.getByRole('button', { name: 'Retry connection' });
-		await expect(retry).toBeAttached();
-		const retryBox = await retry.boundingBox();
-		expect(retryBox).not.toBeNull();
-		expect(
-			await mainWindow.evaluate(
-				({ x, y }) =>
-					document
-						.elementFromPoint(x, y)
-						?.closest('[data-server-upgrade-modal]') !== null,
-				{
-					x: retryBox!.x + retryBox!.width / 2,
-					y: retryBox!.y + retryBox!.height / 2,
-				},
-			),
-		).toBe(true);
+		await expect(mainWindow.getByRole('button', { name: 'Retry connection' })).toBeAttached({ timeout: 60_000 });
+		// Recovery replaces its controls on each reconnect. Measure and hit-test
+		// in the same frame, failing immediately if a laid-out button is exposed.
+		const coverage = await mainWindow.waitForFunction(() => {
+			const retry = document.querySelector('button.session-retry-button');
+			if (!retry?.checkVisibility({ visibilityProperty: true })) return;
+			const { x, y, width, height } = retry.getBoundingClientRect();
+			if (!width || !height) return;
+			const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+			return hit?.closest('[data-server-upgrade-modal]') ? 'covered' : 'exposed';
+		}, undefined, { timeout: 60_000 });
+		expect(await coverage.jsonValue()).toBe('covered');
+		await expect(card).toHaveAttribute('data-survives-reconnect', 'true');
 		await captureBothAppearances(mainWindow, '02-upgrade-restarting');
 
 		// The previous release comes back.

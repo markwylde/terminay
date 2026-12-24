@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, killHolders, launchDesktopApp, test } from './fixtures';
 import { settingsSaveNow } from './support/settings';
 import { prepareWindow, sendAppCommand } from './support/app';
 import { waitUntilBusy } from './support/busy-terminals';
@@ -178,30 +178,6 @@ async function createTemplate(settings: Page): Promise<void> {
 	await settingsSaveNow(settings);
 }
 
-function holderPids(userDataDir: string): number[] {
-	const directory = path.join(userDataDir, 'session-holder');
-	if (!existsSync(directory)) return [];
-	return readdirSync(directory)
-		.filter((name) => name.endsWith('.json'))
-		.flatMap((name) => {
-			try {
-				return [JSON.parse(readFileSync(path.join(directory, name), 'utf8')).pid as number];
-			} catch {
-				return [];
-			}
-		});
-}
-
-function killHolders(userDataDir: string): void {
-	for (const pid of holderPids(userDataDir)) {
-		try {
-			process.kill(pid, 'SIGKILL');
-		} catch {
-			/* already gone */
-		}
-	}
-}
-
 async function quitKeepingTerminals(electronApp: ElectronApplication): Promise<void> {
 	await electronApp.evaluate(({ dialog }) => {
 		dialog.showMessageBox = async () => ({ checkboxChecked: false, response: 0 });
@@ -301,7 +277,7 @@ test('a workflow made in Settings is launched, driven by MCP, survives a relaunc
 			.toEqual(['done', 'running', 'not_started']);
 	} finally {
 		await relaunched?.close().catch(() => undefined);
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
 
@@ -346,7 +322,7 @@ test('an agent saves a workflow template over MCP, Settings lists it, and the ag
 			'template_not_found',
 		);
 	} finally {
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
 
@@ -426,7 +402,7 @@ test('an agent skips a step with a reason, and the user skips and restores a ste
 		await expect(expanded.locator('.workflow-progress')).toContainText('4 of 4 done', { timeout: READY_TIMEOUT_MS });
 		await expanded.screenshot({ path: testInfo.outputPath('workflow-finished-with-skip.png') });
 	} finally {
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
 
@@ -474,6 +450,6 @@ test('an agent keeps several workflows in one terminal, and the panel lists them
 		// Which one is meant has to be said.
 		expect(await callFrom(mainWindow, sessionId, userDataDir, 'get_workflow', {})).toBe('bad_request');
 	} finally {
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
