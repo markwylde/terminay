@@ -213,7 +213,12 @@ export function createExtensionOperationHandlers(
 					'validation',
 					'update preview did not resolve the selected extension',
 				);
-			const next = await options.installer.confirm(digest, signal);
+			let next: ExtensionRegistrySnapshot;
+			try {
+				next = await options.installer.confirm(digest, signal);
+			} catch (error) {
+				throw installFailure(error);
+			}
 			return activateOrRecordFailure(options, extensionId, next);
 		}),
 		'extensions.enable': mutation(async (payload) => {
