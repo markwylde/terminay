@@ -1,5 +1,5 @@
 import { keepReviewImages } from './support/review-images';
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
@@ -28,21 +28,18 @@ type FakeUpgrader = Readonly<{
 	path: string;
 	/** What the next check answers. */
 	answer: (value: Record<string, unknown>) => Promise<void>;
-	/** What a check answers once a started upgrade has run its course. */
-	answerAfterUpgrade: (value: Record<string, unknown>) => Promise<void>;
+	/** Release the running upgrade with its final check result. */
+	finishUpgrade: (value: Record<string, unknown>) => Promise<void>;
 	/** The argument vectors it was started with, checks excluded. */
 	upgrades: () => Promise<string[]>;
 }>;
 
 /**
  * A stand-in for the release's `bin/terminay`. A check prints the answer the
- * test last wrote; an upgrade records how it was started, takes a while, and
- * then leaves the answer the test prepared for afterwards.
+ * test last wrote. An upgrade stays in progress until the test finishes
+ * checking the installing state, even on a slow runner.
  */
-async function fakeUpgrader(
-	root: string,
-	options: Readonly<{ upgradeSeconds: number }>,
-): Promise<FakeUpgrader> {
+async function fakeUpgrader(root: string): Promise<FakeUpgrader> {
 	const directory = path.join(root, 'fake-upgrader');
 	await mkdir(directory, { recursive: true });
 	const script = path.join(directory, 'terminay');
@@ -57,10 +54,15 @@ if [ "$3" = "--check" ]; then
 	exit 0
 fi
 printf '%s\\n' "$*" >> '${calls}'
-sleep ${options.upgradeSeconds}
-if [ -f '${after}' ]; then
-	cp '${after}' '${check}'
-fi
+# A detached upgrade can outlive its server. Stop on fixture cleanup,
+# and cap the wait in case the test worker itself disappears.
+remaining=1200
+while [ ! -f '${after}' ]; do
+	[ -d '${directory}' ] && [ "$remaining" -gt 0 ] || exit 1
+	remaining=$((remaining - 1))
+	sleep 0.1
+done
+mv '${after}' '${check}'
 `,
 	);
 	await chmod(script, 0o755);
@@ -68,8 +70,11 @@ fi
 	return {
 		path: script,
 		answer: (value) => writeFile(check, `${JSON.stringify(value)}\n`),
-		answerAfterUpgrade: (value) =>
-			writeFile(after, `${JSON.stringify(value)}\n`),
+		finishUpgrade: async (value) => {
+			const pending = path.join(directory, 'pending.json');
+			await writeFile(pending, `${JSON.stringify(value)}\n`);
+			await rename(pending, after);
+		},
 		upgrades: async () =>
 			(await readFile(calls, 'utf8').catch(() => ''))
 				.split('\n')
@@ -388,8 +393,7 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	// Local is updated with Terminay Desktop and never shows a server upgrade.
 	await expect(upgradeIndicator(mainWindow)).toHaveCount(0);
-	// Long enough to check and capture the card while it installs.
-	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 15 });
+	const upgrader = await fakeUpgrader(tempDir);
 	const server = await startStandaloneServer(tempDir, {
 		env: { TERMINAY_UPGRADER: upgrader.path },
 	});
@@ -426,21 +430,6 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 		await expect(upgradeIndicator(mainWindow)).toHaveCount(1);
 
 		// Confirmed: the request names the mode and nothing else.
-		await upgrader.answerAfterUpgrade(
-			checkAnswer({
-				installed: { channel: 'tag', version: '5.2.0', revision: 'bbbb222' },
-				available: null,
-				lastResult: {
-					from: '5.1.1',
-					to: '5.2.0',
-					outcome: 'succeeded',
-					// A real upgrader stamps its record when it finishes. This
-					// answer is written before the upgrade begins, and an outcome
-					// older than the upgrade's start is rightly not taken for its.
-					at: new Date(Date.now() + 60_000).toISOString(),
-				},
-			}),
-		);
 		menu = await openConnectionMenu(mainWindow);
 		await menu.getByRole('menuitem', { name: 'Upgrade server…' }).click();
 		await confirmation
@@ -468,6 +457,18 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 			.poll(() => upgrader.upgrades(), { timeout: 15_000 })
 			.toEqual(['daemon upgrade --user']);
 
+		await upgrader.finishUpgrade(
+			checkAnswer({
+				installed: { channel: 'tag', version: '5.2.0', revision: 'bbbb222' },
+				available: null,
+				lastResult: {
+					from: '5.1.1',
+					to: '5.2.0',
+					outcome: 'succeeded',
+					at: new Date().toISOString(),
+				},
+			}),
+		);
 		// The ticklist ends with every step done, and stays until closed.
 		await expect(card).toHaveAttribute(
 			'data-server-upgrade-outcome',
@@ -530,7 +531,7 @@ test('a server that cannot upgrade itself shows why and a command to copy, and L
 }) => {
 	test.setTimeout(240_000);
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
-	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 1 });
+	const upgrader = await fakeUpgrader(tempDir);
 	await upgrader.answer(
 		checkAnswer({
 			environment: 'system',
@@ -592,7 +593,7 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 	test.setTimeout(300_000);
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	// Long enough that the server is still mid-upgrade when it goes away.
-	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 120 });
+	const upgrader = await fakeUpgrader(tempDir);
 	let server = await startStandaloneServer(tempDir, {
 		env: { TERMINAY_UPGRADER: upgrader.path },
 	});
@@ -749,7 +750,7 @@ test('a long server name and long versions keep the card and the confirmation ti
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const from = '6.10.0-main.3420.canary';
 	const to = '6.10.0-main.3421.canary.0f9c2d7e41b8a6c3d5e7f9a1b2c4d6e8f0a1b3c5';
-	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 15 });
+	const upgrader = await fakeUpgrader(tempDir);
 	await upgrader.answer(
 		checkAnswer({
 			installed: { channel: 'tag', version: from, revision: 'aaaa111' },
@@ -808,18 +809,6 @@ test('a long server name and long versions keep the card and the confirmation ti
 		).toBe(true);
 		await capture(mainWindow, '05-long-name-confirmation');
 
-		await upgrader.answerAfterUpgrade(
-			checkAnswer({
-				installed: { channel: 'tag', version: to, revision: 'bbbb222' },
-				available: null,
-				lastResult: {
-					from,
-					to,
-					outcome: 'succeeded',
-					at: new Date(Date.now() + 60_000).toISOString(),
-				},
-			}),
-		);
 		await confirmation
 			.getByRole('button', { name: 'Upgrade', exact: true })
 			.click();
@@ -838,6 +827,18 @@ test('a long server name and long versions keep the card and the confirmation ti
 		await expectCardHeader(mainWindow, { cut: true, versionLines: 'several' });
 		await captureBothAppearances(mainWindow, '06-long-name-installing');
 
+		await upgrader.finishUpgrade(
+			checkAnswer({
+				installed: { channel: 'tag', version: to, revision: 'bbbb222' },
+				available: null,
+				lastResult: {
+					from,
+					to,
+					outcome: 'succeeded',
+					at: new Date().toISOString(),
+				},
+			}),
+		);
 		// So does the outcome's title.
 		await expect(card).toHaveAttribute(
 			'data-server-upgrade-outcome',
@@ -875,7 +876,7 @@ test.describe('server upgrade at phone width', () => {
 	}) => {
 		test.setTimeout(240_000);
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
-		const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 1 });
+		const upgrader = await fakeUpgrader(tempDir);
 		await upgrader.answer(checkAnswer({ modes: ['in-place', 'recreate'] }));
 		const server = await startStandaloneServer(tempDir, {
 			env: { TERMINAY_UPGRADER: upgrader.path },
