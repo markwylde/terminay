@@ -8,8 +8,9 @@
 
 ## In-Force ADR Context Reviewed
 
-- openspec/adr/0036 - the shard count follows the fleet; this change sets it to fifteen.
+- openspec/adr/0036 - the shard count follows the fleet; one job now runs a pull request's suite.
 
 ## Repository-Level ADRs Created
 
 - openspec/adr/0233-end-to-end-tests-share-a-running-app.md
+- openspec/adr/0234-one-job-runs-the-end-to-end-suite.md

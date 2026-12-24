@@ -6,11 +6,15 @@
 // same image, so the lists are disjoint and cover the suite. If the deal
 // cannot be computed, the argument is passed through and Playwright shards the
 // suite itself: slower, never incomplete.
+//
+// `--part=suite` and `--part=exclusive` are the two halves of a run that is not
+// sharded: everything that may run side by side, with TERMINAY_E2E_WORKERS
+// workers, and what must have its container to itself.
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sharesSetup, shardTestLists } from './e2e-shard-test-list.mjs';
+import { sharesSetup, SUITE_PARTS, shardTestLists, suitePartLists } from './e2e-shard-test-list.mjs';
 import { SHARD_WORKERS, shardWorkerPolicy } from './e2e-worker-policy.mjs';
 
 const args = process.argv.slice(2);
@@ -70,6 +74,38 @@ function suiteListing(filters) {
 		throw new Error(`listing the suite failed:\n${listing.stderr}`);
 	return listing.stdout;
 }
+/** The suite's report, and whether a spec's tests must stay together. */
+function readSuite(filters) {
+	const output = suiteListing(filters);
+	const report = JSON.parse(output.slice(output.indexOf('{')));
+	const sources = new Map();
+	const keepsTogether = (file) => {
+		if (!sources.has(file))
+			sources.set(file, sharesSetup(readFileSync(join(report.config.rootDir, file), 'utf8')));
+		return sources.get(file);
+	};
+	return { report, keepsTogether };
+}
+
+function writeTestList(lines) {
+	const path = join(mkdtempSync(join(tmpdir(), 'terminay-e2e-list-')), 'tests.txt');
+	writeFileSync(path, `${lines.join('\n')}\n`);
+	return path;
+}
+
+const partAt = args.findIndex((arg) => arg.startsWith('--part='));
+if (partAt !== -1) {
+	const part = args[partAt].slice('--part='.length);
+	if (!SUITE_PARTS.includes(part)) throw new Error(`no part ${part} of the suite`);
+	// Never fall back here: the other half would not know what this one ran.
+	const { report, keepsTogether } = readSuite([]);
+	const lines = suitePartLists(report, keepsTogether)[part];
+	const policy = shardWorkerPolicy(lines, Number(process.env.TERMINAY_E2E_WORKERS || SHARD_WORKERS));
+	isolateWorkerDisplays = policy.workers > 1;
+	args.splice(partAt, 1, `--test-list=${writeTestList(lines)}`, `--workers=${policy.workers}`);
+	console.log(`Part ${part}: ${lines.length} entries, ${policy.workers} workers (${policy.reason})`);
+}
+
 const shardAt = args.findIndex((arg) => /^--shard=\d+\/\d+$/u.test(arg));
 
 if (shardAt !== -1) {
@@ -80,20 +116,12 @@ if (shardAt !== -1) {
 	const listed = others.filter((arg) => !/^--repeat-each=\d+$/u.test(arg));
 	try {
 		if (current < 1 || current > total) throw new Error(`no shard ${current} of ${total}`);
-		const output = suiteListing(listed);
-		const report = JSON.parse(output.slice(output.indexOf('{')));
-		const sources = new Map();
-		const keepsTogether = (file) => {
-			if (!sources.has(file))
-				sources.set(file, sharesSetup(readFileSync(join(report.config.rootDir, file), 'utf8')));
-			return sources.get(file);
-		};
+		const { report, keepsTogether } = readSuite(listed);
 		const snapshot = JSON.parse(readFileSync(new URL('./e2e-duration-snapshot.json', import.meta.url), 'utf8'));
 		if (snapshot.version !== 1 || !snapshot.durations || typeof snapshot.durations !== 'object' || Array.isArray(snapshot.durations))
 			throw new Error('invalid E2E duration snapshot');
 		const lines = shardTestLists(report, keepsTogether, total, snapshot.durations)[current - 1];
-		const listPath = join(mkdtempSync(join(tmpdir(), 'terminay-e2e-shard-')), 'tests.txt');
-		writeFileSync(listPath, `${lines.join('\n')}\n`);
+		const listPath = writeTestList(lines);
 		const workerAt = others.findIndex((arg) => /^--workers(?:=|$)/u.test(arg));
 		const requested = workerAt === -1 ? SHARD_WORKERS : Number(others[workerAt] === '--workers' ? others[workerAt + 1] : others[workerAt].slice('--workers='.length));
 		const policy = shardWorkerPolicy(lines, requested);

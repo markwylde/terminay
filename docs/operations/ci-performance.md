@@ -312,7 +312,7 @@ The allocator now reserves the native-packaging bin at capacity one and assigns
 remaining units by predicted completion time at each bin’s worker capacity.
 On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
-validated for all 718 identities. Fifteen shards of two workers are the selected plan (ADR-0233), held to the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
+validated for all 718 identities. A pull request runs the suite in one job of sixteen workers (ADR-0234); the flake hunt keeps fifteen shards of two.
 
 Most of a light desktop test used to be Terminay starting: about 2.3 seconds of
 hooks and 2.9 CPU-seconds each. The specs in `e2e/support/shared-app-specs.ts`

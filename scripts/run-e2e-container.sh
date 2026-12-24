@@ -121,11 +121,12 @@ docker create \
   --name "$container" \
   --init \
   --oom-score-adj 500 \
-  --shm-size 2g \
-  --tmpfs /tmp:rw,exec,size=2g,mode=1777 \
+  --shm-size "${TERMINAY_E2E_SHM_SIZE:-2g}" \
+  --tmpfs "/tmp:rw,exec,size=${TERMINAY_E2E_TMP_SIZE:-2g},mode=1777" \
   --env TERMINAY_E2E_REAL_MCP_APP \
   --env TERMINAY_E2E_DESKTOP_PAIRING_URL \
   --env TERMINAY_E2E_REPEAT_EACH \
+  --env TERMINAY_E2E_WORKERS \
   "$@" >/dev/null
 
 set +e

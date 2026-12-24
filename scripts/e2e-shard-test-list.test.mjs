@@ -16,6 +16,7 @@ import {
 	shardTestLists,
 	shardUnits,
 	sharesSetup,
+	suitePartLists,
 } from './support/e2e-shard-test-list.mjs';
 
 /** A listing shaped like `playwright test --list --reporter=json`. */
@@ -100,7 +101,7 @@ test('a title the list format cannot tell apart fails the split', () => {
 	// A test and a suite of the same title: the test's line would also select
 	// the suite's tests, which another shard was dealt.
 	const listing = report({ 'a.spec.ts': ['same', ['same', ['inner']]] });
-	assert.throws(() => shardTestLists(listing, () => false, 2), /would run in 2 shards/u);
+	assert.throws(() => shardTestLists(listing, () => false, 2), /would run in 2 lists/u);
 });
 
 test('setup shared across a spec is recognised from its source', () => {
@@ -161,8 +162,8 @@ test('longest-first measured assignment avoids a slow unit arriving after all sh
 });
 
 test('delimiter characters inside actual title components are diagnosed', () => {
-	assert.throws(() => shardTestLists(report({ 'bots.spec.ts': [['Home › Bots', ['build']]] }), () => false, 2), /would run in 0 shards/u);
-	assert.throws(() => shardTestLists(report({ 'connection.spec.ts': ['This device › Servers'] }), () => false, 2), /would run in 0 shards/u);
+	assert.throws(() => shardTestLists(report({ 'bots.spec.ts': [['Home › Bots', ['build']]] }), () => false, 2), /would run in 0 lists/u);
+	assert.throws(() => shardTestLists(report({ 'connection.spec.ts': ['This device › Servers'] }), () => false, 2), /would run in 0 lists/u);
 });
 
 test('snapshot refresh records successful attempt medians, evidence hashes and repaired titles', () => {
@@ -311,15 +312,27 @@ test('a snapshot is refreshed from the E2E_TIMING lines of shard logs, passed ru
 	assert.throws(() => durationSnapshotFromTimingLines([{ name: 'c.log', content: line(5, 'failed') }], 'x'), /no E2E_TIMING lines/u);
 });
 
-test('the CI and flake-hunt matrices run exactly the shards the plan is checked for', async () => {
+test('the flake-hunt matrix runs exactly the shards the plan is checked for', async () => {
 	const { E2E_SHARDS } = await import('./support/verify-native-e2e-shard-lists.mjs');
 	const expected = `[${Array.from({ length: E2E_SHARDS }, (_, index) => index + 1).join(', ')}]`;
 	const { readFileSync } = await import('node:fs');
-	for (const workflow of ['ci.yml', 'flake-hunt.yml']) {
-		const text = readFileSync(new URL(`../.gitea/workflows/${workflow}`, import.meta.url), 'utf8');
-		assert.ok(text.includes(`shard: ${expected}`), `${workflow} runs shards ${expected}`);
-		assert.ok(text.includes(`--shard=\${{ matrix.shard }}/${E2E_SHARDS}`), `${workflow} passes /${E2E_SHARDS}`);
-	}
+	const text = readFileSync(new URL('../.gitea/workflows/flake-hunt.yml', import.meta.url), 'utf8');
+	assert.ok(text.includes(`shard: ${expected}`), `flake-hunt.yml runs shards ${expected}`);
+	assert.ok(text.includes(`--shard=\${{ matrix.shard }}/${E2E_SHARDS}`), `flake-hunt.yml passes /${E2E_SHARDS}`);
+});
+
+// @covers pull-request-ci: One E2E job runs the whole suite
+test('the two parts of a run hold every test once, native packaging alone', () => {
+	const file = (name, ...titles) => ({ title: name, file: name, specs: titles.map((title) => ({ title, file: name, tags: [] })) });
+	const report = { suites: [
+		file('a.spec.ts', 'one', 'two'),
+		file('canonical-runtime-executable-parity.spec.ts', 'packages'),
+		file('together.spec.ts', 'first', 'second'),
+	] };
+	assert.deepEqual(suitePartLists(report, (name) => name === 'together.spec.ts'), {
+		suite: ['a.spec.ts › one', 'a.spec.ts › two', 'together.spec.ts'],
+		exclusive: ['canonical-runtime-executable-parity.spec.ts › packages'],
+	});
 });
 
 // @covers pull-request-ci: A scheduled flake hunt finds intermittent failures

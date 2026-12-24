@@ -45,7 +45,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   }
   assert.deepEqual(
     [...giteaCi.slice(giteaCi.indexOf("jobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]+):$/gmu)].map((match) => match[1]),
-    ["changes", "spec-checks", "openspec-all", "width-caps", "e2e-image", "linux-artifacts", "linux-appimage", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "desktop-setup-systemd", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "e2e-test", "ui-review", "critical-path"],
+    ["changes", "spec-checks", "openspec-all", "width-caps", "e2e-image", "e2e-test", "linux-artifacts", "linux-appimage", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "desktop-setup-systemd", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "container-image-smoke", "bot-mcp-runtime", "mcp-cli-compatibility", "ui-review", "critical-path"],
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
@@ -162,8 +162,9 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 5);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 5);
-  assert.match(job(giteaCi, "e2e-test"), /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15\]/u);
-  assert.match(job(giteaCi, "e2e-test"), /name: E2E \(\$\{\{ matrix\.shard \}\}\/15\)/u);
+  assert.match(job(giteaCi, "e2e-test"), /^ {4}name: E2E$/mu);
+  // Runners take waiting jobs in file order: the longest one goes first.
+  assert.ok(giteaCi.indexOf("\n  e2e-test:\n") < giteaCi.indexOf("\n  linux-artifacts:\n"));
   assert.match(giteaCi, /group: terminay-ci-\$\{\{ github\.ref \}\}/u);
   assert.match(giteaCi, /cancel-in-progress: true/u);
 
@@ -184,7 +185,7 @@ test("Gitea CI uses its compatible shared-image transport", () => {
   assert.match(giteaE2e, /TERMINAY_E2E_IMAGE_IS_PRELOADED: "1"/u);
   assert.match(giteaE2e, /TERMINAY_E2E_PLATFORM: linux\/amd64/u);
   assert.match(giteaE2e, /if: \$\{\{ always\(\) \}\}/u);
-  assert.match(giteaE2e, /name: playwright-report-\$\{\{ matrix\.shard \}\}-of-15/u);
+  assert.match(giteaE2e, /name: playwright-report$/mu);
   assert.match(giteaE2e, /retention-days: 7/u);
 });
 
@@ -217,7 +218,7 @@ test("every CI test job explains itself before its timeout", async () => {
       `${name} records when it started before anything else`);
     // Every step that installs, builds, or tests runs under the watchdog.
     for (const step of rest) {
-      if (!/npm ci|npm run|node --test|node scripts\/|docker (?:build|pull)/u.test(step)) continue;
+      if (!/npm ci|npm run|node --test|node scripts\/|docker (?:build|pull)|run-e2e-suite/u.test(step)) continue;
       if (/node scripts\/e2e-(?:base-)?image(?:-cache)?-key\.mjs|prune-ci-docker-images/u.test(step)) continue;
       assert.ok(step.includes(`\n        ${WATCHDOG_SHELL}\n`), `${name}: "${step.split("\n")[0].trim()}" runs under the watchdog`);
     }
@@ -226,7 +227,7 @@ test("every CI test job explains itself before its timeout", async () => {
 
   // Playwright stops a CI shard itself, reports the tests it interrupted,
   // and writes its artifacts well before the watchdog and the job timeout.
-  // A repeated run (the flake hunt) multiplies it; a pull-request shard runs once.
+  // A repeated run (the flake hunt) multiplies it; a pull request runs once.
   const globalTimeout = /globalTimeout: process\.env\.CI\s*\?\s*(\d+) \* 60_000/u.exec(playwrightConfig)?.[1];
   assert.ok(globalTimeout, "CI shards carry a Playwright global timeout");
   const e2eTimeoutMinutes = Number(/^ {4}timeout-minutes: (\d+)$/mu.exec(job(giteaCi, "e2e-test"))[1]);
@@ -238,7 +239,7 @@ test("every CI test job explains itself before its timeout", async () => {
   const e2eSteps = steps(job(giteaCi, "e2e-test"));
   const upload = e2eSteps.findIndex((step) => step.includes("name: Upload Playwright artifacts"));
   assert.match(e2eSteps[upload], /if: \$\{\{ always\(\) \}\}/u);
-  assert.ok(upload > e2eSteps.findIndex((step) => step.includes("name: Run end-to-end test shard")));
+  assert.ok(upload > e2eSteps.findIndex((step) => step.includes("name: Run the end-to-end suite")));
   const runner = await read("scripts/run-e2e-container.sh");
   assert.match(runner, /cleanup\(\) \{\n {2}if docker container inspect "\$container" >\/dev\/null 2>&1; then\n {4}copy_artifacts/u,
     "a cancelled container run copies its artifacts out before the container is removed");

@@ -312,6 +312,91 @@ jobs:
           BASE_TAG: ${{ steps.image.outputs.base-tag }}
         run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
 
+  # One job for the whole suite, early in the file: runners take jobs in this
+  # order, and nothing here is worth waiting behind.
+  e2e-test:
+    name: E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 12
+    needs: [changes, e2e-image]
+    if: needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Require amd64 Docker host
+        shell: bash
+        run: |
+          case "$(uname -m)" in
+            x86_64|amd64) ;;
+            *)
+              echo "The shared Linux E2E image requires an amd64 runner." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Authenticate internal container registry
+        env:
+          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
+        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull and verify content-addressed E2E image
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          IMAGE_KEY: ${{ needs.e2e-image.outputs.image-key }}
+        run: |
+          # The registry is across the network: one dropped connection is not a
+          # failed build. Three bounded attempts, then the job fails.
+          for attempt in 1 2 3; do
+            timeout 300 docker pull "$IMAGE_TAG" && break
+            [ "$attempt" -lt 3 ] || exit 1
+            echo "::warning::pulling $IMAGE_TAG failed (attempt $attempt), retrying in 10s"; sleep 10
+          done
+          test "$(docker image inspect --format '{{ index .Config.Labels "net.wylde.terminay.e2e-cache-key" }}' "$IMAGE_TAG")" = "$IMAGE_KEY"
+
+      - name: Run the end-to-end suite
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          TERMINAY_E2E_IMAGE: ${{ needs.e2e-image.outputs.image }}
+          TERMINAY_E2E_IMAGE_IS_PRELOADED: "1"
+          TERMINAY_E2E_PLATFORM: linux/amd64
+          # The runner is dedicated to CI; the local-run limits stay off.
+          TERMINAY_E2E_MEMORY: "0"
+          TERMINAY_E2E_CPUS: "0"
+          TERMINAY_E2E_WORKERS: "16"
+          TERMINAY_E2E_TMP_SIZE: 8g
+          TERMINAY_E2E_SHM_SIZE: 4g
+          TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/run
+        run: sh scripts/run-e2e-suite.sh
+
+      - name: Upload Playwright artifacts
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: playwright-report
+          path: .docker-cache/e2e/run
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Free this job's Docker images
+        if: ${{ always() }}
+        env:
+          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
+          BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
+        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
+
   linux-artifacts:
     name: Build Linux standalone archive (linux-x64)
     needs: changes
@@ -1364,90 +1449,6 @@ jobs:
       - name: Free this job's Docker images
         if: ${{ always() }}
         run: sh scripts/prune-ci-docker-images.sh
-
-  e2e-test:
-    name: E2E (${{ matrix.shard }}/15)
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 12
-    needs: [changes, e2e-image]
-    if: needs.changes.outputs.code == 'true'
-    permissions:
-      contents: read
-      packages: read
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-
-    steps:
-      - name: Arm the timeout watchdog
-        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
-
-      - name: Check out code
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-
-      - name: Require amd64 Docker host
-        shell: bash
-        run: |
-          case "$(uname -m)" in
-            x86_64|amd64) ;;
-            *)
-              echo "The shared Linux E2E image requires an amd64 runner." >&2
-              exit 1
-              ;;
-          esac
-
-      - name: Authenticate internal container registry
-        env:
-          REGISTRY_TOKEN: ${{ secrets.TERMINAY_E2E_REGISTRY_TOKEN }}
-        run: printf '%s' "$REGISTRY_TOKEN" | docker login git.i.wylde.net --username "$GITHUB_ACTOR" --password-stdin
-
-      - name: Pull and verify content-addressed E2E image
-        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
-          IMAGE_KEY: ${{ needs.e2e-image.outputs.image-key }}
-        run: |
-          # The registry is across the network: one dropped connection is not a
-          # failed build. Three bounded attempts, then the job fails.
-          for attempt in 1 2 3; do
-            timeout 300 docker pull "$IMAGE_TAG" && break
-            [ "$attempt" -lt 3 ] || exit 1
-            echo "::warning::pulling $IMAGE_TAG failed (attempt $attempt), retrying in 10s"; sleep 10
-          done
-          test "$(docker image inspect --format '{{ index .Config.Labels "net.wylde.terminay.e2e-cache-key" }}' "$IMAGE_TAG")" = "$IMAGE_KEY"
-
-      - name: Run end-to-end test shard
-        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          TERMINAY_E2E_IMAGE: ${{ needs.e2e-image.outputs.image }}
-          TERMINAY_E2E_IMAGE_IS_PRELOADED: "1"
-          TERMINAY_E2E_PLATFORM: linux/amd64
-          # The runner is dedicated to CI; the local-run limits stay off.
-          TERMINAY_E2E_MEMORY: "0"
-          TERMINAY_E2E_CPUS: "0"
-          TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/shard-${{ matrix.shard }}-of-15
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/15
-
-      - name: Upload Playwright artifacts
-        if: ${{ always() }}
-        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
-        with:
-          name: playwright-report-${{ matrix.shard }}-of-15
-          path: .docker-cache/e2e/shard-${{ matrix.shard }}-of-15
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Free this job's Docker images
-        if: ${{ always() }}
-        env:
-          IMAGE_TAG: ${{ needs.e2e-image.outputs.image }}
-          BASE_TAG: ${{ needs.e2e-image.outputs.base-image }}
-        run: sh scripts/prune-ci-docker-images.sh "$IMAGE_TAG" "$BASE_TAG"
 
   # ADR-0174: the UI review opens the pull request's built app and looks at
   # the screens the change touches. The app runs from the E2E image in its own

@@ -54,7 +54,7 @@ The E2E image SHALL include the browser-shell fixture's committed Vite dependenc
 
 ### Requirement: Balanced E2E shards
 
-The E2E suite SHALL distribute tests across the shard count CI configures, using recorded durations where available and deterministic fallback estimates for new tests. Tests sharing setup SHALL remain together. Every selected test SHALL run in exactly one shard. The plan SHALL validate real test identities against the runner's selection semantics. Unrepresentable titles SHALL be diagnosed explicitly rather than silently omitting coverage. The configured shard count SHALL be large enough that no shard's estimated duration exceeds 120 seconds; a contract test run in pull-request CI SHALL plan the suite and fail, naming the shard and its estimate, when one does.
+The E2E suite SHALL distribute tests across the shard count its workflow configures, using recorded durations where available and deterministic fallback estimates for new tests. Tests sharing setup SHALL remain together. Every selected test SHALL run in exactly one shard. The plan SHALL validate real test identities against the runner's selection semantics. Unrepresentable titles SHALL be diagnosed explicitly rather than silently omitting coverage.
 
 #### Scenario: Duration-balanced assignment
 
@@ -96,10 +96,19 @@ The E2E suite SHALL distribute tests across the shard count CI configures, using
 - **WHEN** a shard contains a test that rebuilds shared native modules
 - **THEN** it uses one worker and its assigned load accounts for that reduced capacity
 
-#### Scenario: The suite outgrows its shards
+### Requirement: One E2E job runs the whole suite
 
-- **WHEN** added tests raise a shard's estimated duration above 120 seconds
-- **THEN** the shard-budget contract test fails and names that shard and its estimate
+A pull request or main run SHALL run the complete E2E suite in one job that is offered to runners before every job it does not depend on. The job SHALL run tests in parallel workers, each with its own display, profiles and mutable fixture state. Tests that rebuild shared native modules SHALL run in a container of their own beside the others. Together the containers SHALL run every test exactly once, and the job SHALL fail when either fails.
+
+#### Scenario: A pull request runs the suite
+
+- **WHEN** the E2E image is ready
+- **THEN** one job runs every test once, across its workers and the container for native packaging
+
+#### Scenario: Only the packaging test fails
+
+- **WHEN** every other test passes and a test in the native packaging container fails
+- **THEN** the job fails and its log holds both containers' output
 
 ### Requirement: End-to-end tests share a running app
 
@@ -127,12 +136,12 @@ Desktop end-to-end tests that need nothing from the app's launch SHALL take a ru
 
 ### Requirement: Per-test timing in CI logs
 
-Each CI E2E shard SHALL record every test's duration in a machine-readable report that it keeps with the shard's artifacts, and SHALL print the slowest tests with their durations in the job log whether the tests pass or fail. Printing the summary SHALL NOT change the shard's exit status.
+Each CI E2E run SHALL record every test's duration in a machine-readable report that it keeps with its artifacts, and SHALL print the slowest tests with their durations in the job log whether the tests pass or fail. Printing the summary SHALL NOT change the run's exit status.
 
 #### Scenario: Slowest tests appear in the log
 
-- **WHEN** an E2E shard finishes
-- **THEN** its job log lists the slowest tests in that shard with their durations, followed by the shard's original pass or fail result
+- **WHEN** an E2E run finishes
+- **THEN** its job log lists the slowest tests in that run with their durations, followed by the run's original pass or fail result
 
 ### Requirement: Five-minute run budget
 
@@ -303,7 +312,7 @@ On a docs-only change every build, packaging, image, end-to-end and test job oth
 #### Scenario: A docs-only pull request
 
 - **WHEN** a pull request is docs-only
-- **THEN** the change detector, the specification checks, the every-change validation and the width-cap check report success, and every other check, including each E2E shard and the macOS smoke, reports skipped
+- **THEN** the change detector, the specification checks, the every-change validation and the width-cap check report success, and every other check, including E2E and the macOS smoke, reports skipped
 
 #### Scenario: A code pull request
 
@@ -680,7 +689,7 @@ The E2E suite SHALL run with no test retries, in CI and locally. A test that fai
 
 ### Requirement: A scheduled flake hunt finds intermittent failures
 
-A scheduled workflow SHALL run the complete E2E suite on `main` at least once a day, repeating every test three times with no retries, sharded like pull-request CI. It SHALL fail when any repetition of any test fails, and SHALL list each such test with the number of repetitions it failed.
+A scheduled workflow SHALL run the complete E2E suite on `main` at least once a day, repeating every test three times with no retries, divided into balanced shards. It SHALL fail when any repetition of any test fails, and SHALL list each such test with the number of repetitions it failed.
 
 #### Scenario: A rare flake
 

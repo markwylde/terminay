@@ -12,7 +12,8 @@ A window reload costs about 0.4 seconds and 0.5 to 0.9 CPU-seconds, against 1.4 
 - **Hold time, do not wait for it.** Schedules follow the held test clock, and a test shortens the ten seconds Test source watches a stream.
 - **Bots share an app of their own.** Its fake engine stays ready, and each bot is deleted as a user deletes it. Tests of an engine that is down, missing or relaunched keep a private app.
 - **A Playwright project for sharing specs.** Without it, a shard interleaves them with specs that start their own app, and the shared app would be closed each time.
-- **Two workers per shard, as before.** What a host carries is its busy runners times the workers of a shard, not the shard count. Three workers were tried in run 35613: a 24-CPU host reached a load of 100 and tests that share nothing timed out.
+- **One job for a pull request.** Eight runners held 100 minutes of jobs, so shards queued behind other work for three minutes and each paid its own setup. One job sets up once and hands the next test to whichever worker is free. Re-running a failure re-runs the suite. The test that rebuilds native modules has its own container.
+- **Two workers per flake-hunt shard.** What a host carries is its busy runners times the workers of a shard, not the shard count. Three workers were tried in run 35613: a 24-CPU host reached a load of 100 and tests that share nothing timed out.
 
 ## Risks
 

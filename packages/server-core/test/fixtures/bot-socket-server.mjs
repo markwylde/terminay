@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 // Docker-compatible API fixture. Container-side programs are simulated by the
 // existing composed engine fixture; production never spawns an engine CLI.
 import { createServer } from 'node:http';
@@ -100,6 +100,37 @@ export async function startBotSocketServer(root, options = {}) {
 			child.stdin.on('error', () => {});
 			child.stdin.end(input);
 		});
+	// Asked many times a second, so answered here: a process for each took a
+	// third of a bots test's CPU. Recorded as the engine program records a call.
+	const listContainers = async (args) => {
+		appendFileSync(
+			path.join(root, 'calls.jsonl'),
+			`${JSON.stringify({ args, keyPresent: Boolean(process.env.FAKE_KEY) })}\n`,
+		);
+		const labels = args
+			.filter((_, i) => args[i - 1] === '--filter')
+			.filter((filter) => /^label!?=/u.test(filter));
+		const ids = [];
+		for (const name of (await readdir(root)).sort()) {
+			if (!name.startsWith('container-')) continue;
+			const text = await readFile(path.join(root, name), 'utf8').catch(() => '');
+			// Removed, or being written, since the directory was read.
+			if (text === '') continue;
+			const container = JSON.parse(text);
+			const has = container.Config.Labels;
+			if (args.includes('-q') && !container.State.Running) continue;
+			const matches = labels.every((filter) => {
+				if (filter.startsWith('label!=')) return !(filter.slice(7) in has);
+				const label = filter.slice(6);
+				const at = label.indexOf('=');
+				return at < 0
+					? label in has
+					: has[label.slice(0, at)] === label.slice(at + 1);
+			});
+			if (matches) ids.push(container.Id ?? container.Name);
+		}
+		return ids;
+	};
 	const frame = (bytes, stderr = false) => {
 		const header = Buffer.alloc(8);
 		header[0] = stderr ? 2 : 1;
@@ -299,8 +330,7 @@ export async function startBotSocketServer(root, options = {}) {
 						values.flatMap((value) => ['--filter', `${key}=${value}`]),
 					),
 				];
-				const result = await invoke(args);
-				const ids = result.text.trim().split(/\s+/).filter(Boolean);
+				const ids = await listContainers(args);
 				return send(
 					await Promise.all(
 						ids.map(async (Id) => {

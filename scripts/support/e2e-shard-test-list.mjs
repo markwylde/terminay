@@ -147,17 +147,6 @@ export function dealToWorkerShards(units, total) {
  * selected by exactly one shard under Playwright's own matching, so a title
  * this format cannot express fails the split rather than dropping a test.
  */
-/** Seconds of test time per shard the planner predicts, by the same model it deals with. */
-export function shardWallEstimates(report, keepsTogether, total, durations) {
-	const tests = listedTests(report, durations);
-	const shards = dealToWorkerShards(shardUnits(tests, keepsTogether), total);
-	return shards.map((units) => {
-		const weights = units.map((unit) => unit.tests.reduce((sum, test) => sum + test.weight, 0));
-		const workers = shardWorkerPolicy(units.map((unit) => unit.line)).workers;
-		return Math.max(0, ...weights, weights.reduce((sum, weight) => sum + weight, 0) / workers) / 1000;
-	});
-}
-
 export function shardTestLists(report, keepsTogether, total, durations) {
 	const tests = listedTests(report, durations);
 	const units = shardUnits(tests, keepsTogether);
@@ -174,14 +163,33 @@ export function shardTestLists(report, keepsTogether, total, durations) {
 		const exclusive = (units) => shardWorkerPolicy(units.map((unit) => unit.line)).workers === 1;
 		shards.sort((a, b) => Number(exclusive(b)) - Number(exclusive(a)) || wallTime(b) - wallTime(a));
 	}
-	const lists = shards.map((units) => units.map((unit) => unit.line));
+	return exactlyOnce(tests, shards.map((units) => units.map((unit) => unit.line)));
+}
+
+/** The two containers a pull request's one E2E job runs side by side: tests
+ * that rebuild shared native modules, and all the others. */
+export const SUITE_PARTS = ['suite', 'exclusive'];
+
+/** The `--test-list` lines of each part, which together are the whole suite. */
+export function suitePartLists(report, keepsTogether) {
+	const tests = listedTests(report);
+	const lines = shardUnits(tests, keepsTogether).map((unit) => unit.line);
+	const exclusive = (line) => shardWorkerPolicy([line]).workers === 1;
+	const [suite, alone] = exactlyOnce(tests, [
+		lines.filter((line) => !exclusive(line)),
+		lines.filter(exclusive),
+	]);
+	return { suite, exclusive: alone };
+}
+
+function exactlyOnce(tests, lists) {
 	for (const test of tests) {
 		const selectedBy = lists.filter((lines) =>
 			lines.some((line) => selects(line, test)),
 		).length;
 		if (selectedBy !== 1) {
 			throw new Error(
-				`${describe(test)} would run in ${selectedBy} shards, not exactly one`,
+				`${describe(test)} would run in ${selectedBy} lists, not exactly one`,
 			);
 		}
 	}

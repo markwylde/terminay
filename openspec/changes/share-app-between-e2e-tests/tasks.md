@@ -4,9 +4,9 @@
 - [x] 1.2 Add the shared app fixture and its Playwright project (verify: a deliberately failing test keeps its trace and the next test starts another app)
 - [x] 1.3 Reject sharing specs that prepare the launch (verify: `scripts/e2e-shared-app.test.mjs`)
 
-## 2. Fewer shards
+## 2. One job
 
-- [ ] 2.1 Run fifteen shards of two workers (verify: `scripts/e2e-real-shard-list.test.mjs` passes on refreshed durations)
+- [ ] 2.1 Run the suite in one job (verify: `scripts/e2e-real-shard-list.test.mjs` finds every test in exactly one container, and the job passes)
 - [x] 2.2 Take the suite's listing from the image (verify: a shard run deals its share without listing)
 
 ## 3. Verify

@@ -54,7 +54,7 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.match(runner, /--secret id=turbo_signature_key,env=TURBO_REMOTE_CACHE_SIGNATURE_KEY/u);
   assert.match(runner, /preloaded_image=\$\{TERMINAY_E2E_IMAGE_IS_PRELOADED:-\}/u);
   assert.match(runner, /if \[ "\$preloaded_image" = 1 \]; then\n\s+if ! docker image inspect "\$image"/u);
-  assert.match(runner, /--shm-size 2g/u);
+  assert.match(runner, /--shm-size "\$\{TERMINAY_E2E_SHM_SIZE:-2g\}"/u);
   assert.doesNotMatch(runner, /--volume[^\n]*repo_dir/u);
 });
 
@@ -121,12 +121,17 @@ test("busy torn-off window E2E waits for a non-shell process the container can r
   );
 });
 
-test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint", async () => {
+// @covers pull-request-ci: One E2E job runs the whole suite
+test("Gitea CI runs Electron E2E in one job through the same isolated Docker entrypoint", async () => {
   const workflow = await text(".gitea/workflows/ci.yml");
   assert.match(await text("scripts/install-ci-dependencies.sh"), /npm install --global npm@12\.2\.1/u);
 
   const e2eJob = job(workflow, "e2e-test");
-  assert.match(e2eJob, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15\]/u, "Gitea E2E job must retain fifteen shards");
+  assert.doesNotMatch(e2eJob, /matrix/u, "the suite runs in one job");
+  assert.match(e2eJob, /TERMINAY_E2E_WORKERS: "16"/u);
+  const suite = await text("scripts/run-e2e-suite.sh");
+  for (const part of ["suite", "exclusive"])
+    assert.match(suite, new RegExp(`sh scripts/run-e2e-container\\.sh --part=${part}`, "u"));
   assert.match(e2eJob, /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.match(e2eJob, new RegExp([
     "TERMINAY_E2E_IMAGE: \\$\\{\\{ needs\\.e2e-image\\.outputs\\.image \\}\\}",
@@ -135,11 +140,11 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(e2eJob, /TERMINAY_E2E_PLATFORM: linux\/amd64/u);
   assert.match(e2eJob, /Require amd64 Docker host/u);
   assert.match(e2eJob, /x86_64\|amd64/u);
-  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/shard-\$\{\{ matrix\.shard \}\}-of-15/u);
-  assert.match(e2eJob, /run: npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/15/u);
+  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/run/u);
+  assert.match(e2eJob, /run: sh scripts\/run-e2e-suite\.sh/u);
   assert.doesNotMatch(e2eJob, /run: xvfb-run -a npm run test:e2e:host/u);
   assert.match(e2eJob, /if: \$\{\{ always\(\) \}\}/u);
-  assert.match(e2eJob, /name: playwright-report-\$\{\{ matrix\.shard \}\}-of-15/u);
+  assert.match(e2eJob, /name: playwright-report$/mu);
   assert.match(e2eJob, /retention-days: 7/u);
 
   const giteaImage = job(workflow, "e2e-image");
