@@ -10,6 +10,7 @@ import type {
 	NodePtyModuleLike,
 	NodePtyProcessLike,
 } from '../terminalService/nodePty.js';
+import { createPtyKill, type PtyKill } from '../terminalService/ptyKill.js';
 import {
 	reportShellAsForeground,
 	type SessionPlacement,
@@ -94,6 +95,9 @@ export interface SessionHolderOptions {
 	 */
 	readonly addressing?: SessionHolderAddressing;
 	readonly killGraceMs?: number;
+	/** Which platform's process signalling to use. Defaults to this process's;
+	 * injectable only so tests can drive node-pty's Windows behaviour. */
+	readonly platform?: NodeJS.Platform;
 	readonly firstAttachTimeoutMs?: number;
 	readonly now?: () => number;
 	readonly timers?: SessionHolderTimers;
@@ -183,6 +187,7 @@ export class SessionHolder {
 	private readonly versions: readonly number[];
 	private readonly requireMutualProof: boolean;
 	private readonly killGraceMs: number;
+	private readonly kill: PtyKill;
 	private readonly firstAttachTimeoutMs: number;
 	private readonly now: () => number;
 	private readonly timers: SessionHolderTimers;
@@ -218,6 +223,7 @@ export class SessionHolder {
 		this.versions = options.versions ?? SESSION_HOLDER_PROTOCOL_VERSIONS;
 		this.requireMutualProof = options.requireMutualProof ?? false;
 		this.killGraceMs = options.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
+		this.kill = createPtyKill(options.platform ?? process.platform);
 		this.firstAttachTimeoutMs =
 			options.firstAttachTimeoutMs ?? HOLDER_FIRST_ATTACH_TIMEOUT_MS;
 		this.now = options.now ?? (() => Date.now());
@@ -629,13 +635,16 @@ export class SessionHolder {
 					});
 				} else this.attach(message.id, message.sessionId, message.from);
 				return;
-			case 'write':
-				this.live(message.sessionId).child.write(Buffer.from(payload));
+			case 'write': {
+				const { child } = this.live(message.sessionId);
+				if (!this.kill.closed(child)) child.write(Buffer.from(payload));
 				return;
+			}
 			case 'resize': {
 				const session = this.live(message.sessionId);
 				assertDimension(message.cols, 'cols');
 				assertDimension(message.rows, 'rows');
+				if (this.kill.closed(session.child)) return;
 				session.child.resize(message.cols, message.rows);
 				session.cols = message.cols;
 				session.rows = message.rows;
@@ -648,7 +657,7 @@ export class SessionHolder {
 				return;
 			}
 			case 'signal':
-				this.live(message.sessionId).child.kill(message.signal);
+				this.kill(this.live(message.sessionId).child, message.signal);
 				return;
 			case 'end':
 				this.end(message.sessionId);
@@ -993,14 +1002,14 @@ export class SessionHolder {
 	/** SIGHUP, then SIGKILL if the process outlives the grace period. */
 	private terminate(session: HeldSession): void {
 		try {
-			session.child.kill('SIGHUP');
+			this.kill(session.child, 'SIGHUP');
 		} catch {
 			/* already gone */
 		}
 		const timer = this.timers.setTimeout(() => {
 			if (session.exit !== undefined) return;
 			try {
-				session.child.kill('SIGKILL');
+				this.kill(session.child, 'SIGKILL');
 			} catch {
 				/* already gone */
 			}
@@ -1125,7 +1134,7 @@ export class SessionHolder {
 						};
 						const timer = this.timers.setTimeout(() => {
 							try {
-								session.child.kill('SIGKILL');
+								this.kill(session.child, 'SIGKILL');
 							} catch {
 								/* already gone */
 							}
@@ -1134,7 +1143,7 @@ export class SessionHolder {
 						session.exitSubscription?.dispose();
 						session.exitSubscription = session.child.onExit(settle);
 						try {
-							session.child.kill('SIGHUP');
+							this.kill(session.child, 'SIGHUP');
 						} catch {
 							settle();
 						}
