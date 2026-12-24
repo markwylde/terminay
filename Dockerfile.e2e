@@ -21,10 +21,12 @@ RUN --mount=type=secret,id=turbo_token,required=false,uid=1000,gid=1000,mode=040
     npm run build:application-graph \
     && node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles \
     && npm run build:server-postcompile \
+    && npx playwright test --list --reporter=json > .e2e-listing.json \
     && printf '%s\n' "PS1='\\u@\\h:\\w\\\$ '" >> /home/node/.bashrc \
     && printf '%s\n' "PS1='%n@%m:%~%# '" > /home/node/.zshrc
 
-# The combined layer retains the built application, checked real shard lists,
+# The combined layer retains the built application, the suite's own listing
+# (every shard deals from it, so none loads all the specs to make its own),
 # committed browser optimizer, and quiet shell prompts. The same secret-scoped
 # Turbo identity signs both application and optimizer cache transfers.
 ENTRYPOINT ["sh", "scripts/support/e2e-container-entrypoint.sh"]

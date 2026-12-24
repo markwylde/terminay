@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import test from 'node:test';
+import { SHARED_APP_SPECS } from '../e2e/support/shared-app-specs.ts';
+
+const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+// @covers pull-request-ci: End-to-end tests share a running app
+test('a spec that shares an app needs nothing from its launch', () => {
+	assert.deepEqual([...SHARED_APP_SPECS], [...new Set(SHARED_APP_SPECS)].sort());
+	for (const spec of SHARED_APP_SPECS) {
+		assert.ok(existsSync(new URL(`../e2e/${spec}`, import.meta.url)), `${spec} is missing`);
+		// Each of these prepares the app before it starts, or stays on its page.
+		assert.doesNotMatch(
+			source(`e2e/${spec}`),
+			/\blaunchDesktopApp\(|\.addInitScript\(|\.route\(|\.exposeFunction\(|\.exposeBinding\(|\.clock\./u,
+			`${spec} cannot share an app`,
+		);
+	}
+});
+
+// @covers pull-request-ci: End-to-end tests share a running app
+test('sharing specs run as their own project, and only the test build can be reset', () => {
+	const config = source('playwright.config.ts');
+	assert.match(config, /name: 'shared-app', testMatch: SHARED_APP_SPECS/u);
+	assert.match(config, /name: 'own-app', testIgnore: SHARED_APP_SPECS/u);
+	const main = source('electron/main.ts');
+	const seam = main.indexOf("'__terminayTestResetWorkspace'");
+	assert.ok(seam > 0);
+	const guard = main.lastIndexOf("process.env.TERMINAY_TEST === '1'", seam);
+	assert.ok(guard > 0 && seam - guard < 3_000, 'the reset is installed only under TERMINAY_TEST');
+});

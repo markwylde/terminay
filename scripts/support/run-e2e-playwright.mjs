@@ -7,14 +7,35 @@
 // cannot be computed, the argument is passed through and Playwright shards the
 // suite itself: slower, never incomplete.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { sharesSetup, shardTestLists } from './e2e-shard-test-list.mjs';
-import { shardWorkerPolicy } from './e2e-worker-policy.mjs';
+import { SHARD_WORKERS, shardWorkerPolicy } from './e2e-worker-policy.mjs';
 
 const args = process.argv.slice(2);
 let isolateWorkerDisplays = false;
+
+// How loaded the shared runner host was, beside the times it explains.
+const hostLoad = () =>
+	`${os.availableParallelism()} CPUs, load ${os.loadavg()[0].toFixed(1)}, ${(os.freemem() / 2 ** 30).toFixed(1)} GiB available`;
+console.log(`E2E host before: ${hostLoad()}`);
+process.once('exit', () => console.log(`E2E host after: ${hostLoad()}`));
+
+/** The suite as Playwright lists it. The image holds the complete listing, made
+ * from the same files; a filtered run lists for itself. */
+function suiteListing(filters) {
+	if (filters.length === 0 && existsSync('.e2e-listing.json'))
+		return readFileSync('.e2e-listing.json', 'utf8');
+	const listing = spawnSync(
+		'npx',
+		['playwright', 'test', '--list', '--reporter=json', ...filters],
+		{ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
+	);
+	if (listing.status !== 0)
+		throw new Error(`listing the suite failed:\n${listing.stderr}`);
+	return listing.stdout;
+}
 const shardAt = args.findIndex((arg) => /^--shard=\d+\/\d+$/u.test(arg));
 
 if (shardAt !== -1) {
@@ -25,14 +46,8 @@ if (shardAt !== -1) {
 	const listed = others.filter((arg) => !/^--repeat-each=\d+$/u.test(arg));
 	try {
 		if (current < 1 || current > total) throw new Error(`no shard ${current} of ${total}`);
-		const listing = spawnSync(
-			'npx',
-			['playwright', 'test', '--list', '--reporter=json', ...listed],
-			{ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000 },
-		);
-		if (listing.status !== 0)
-			throw new Error(`listing the suite failed:\n${listing.stderr}`);
-		const report = JSON.parse(listing.stdout.slice(listing.stdout.indexOf('{')));
+		const output = suiteListing(listed);
+		const report = JSON.parse(output.slice(output.indexOf('{')));
 		const sources = new Map();
 		const keepsTogether = (file) => {
 			if (!sources.has(file))
@@ -46,7 +61,7 @@ if (shardAt !== -1) {
 		const listPath = join(mkdtempSync(join(tmpdir(), 'terminay-e2e-shard-')), 'tests.txt');
 		writeFileSync(listPath, `${lines.join('\n')}\n`);
 		const workerAt = others.findIndex((arg) => /^--workers(?:=|$)/u.test(arg));
-		const requested = workerAt === -1 ? 2 : Number(others[workerAt] === '--workers' ? others[workerAt + 1] : others[workerAt].slice('--workers='.length));
+		const requested = workerAt === -1 ? SHARD_WORKERS : Number(others[workerAt] === '--workers' ? others[workerAt + 1] : others[workerAt].slice('--workers='.length));
 		const policy = shardWorkerPolicy(lines, requested);
 		isolateWorkerDisplays = policy.workers > 1;
 		if (workerAt !== -1) others.splice(workerAt, others[workerAt] === '--workers' ? 2 : 1);

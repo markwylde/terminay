@@ -30,7 +30,7 @@ export function assertExactlyOnce(expected, selected) {
 }
 
 /** The E2E shard count; .gitea/workflows/ci.yml's matrix matches it. */
-export const E2E_SHARDS = 30;
+export const E2E_SHARDS = 15;
 /** No shard may be planned past this many seconds of tests (pull-request-ci). */
 export const SHARD_BUDGET_SECONDS = 120;
 

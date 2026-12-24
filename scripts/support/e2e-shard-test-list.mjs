@@ -1,4 +1,4 @@
-import { shardWorkerPolicy } from './e2e-worker-policy.mjs';
+import { SHARD_WORKERS, shardWorkerPolicy } from './e2e-worker-policy.mjs';
 
 // Deals the E2E suite out to shards.
 //
@@ -124,7 +124,7 @@ export function dealToWorkerShards(units, total) {
 	const exclusive = units.filter((unit) => shardWorkerPolicy([unit.line]).workers === 1);
 	const regular = units.filter((unit) => shardWorkerPolicy([unit.line]).workers !== 1);
 	const shards = Array.from({ length: total }, (_, index) => ({
-		workers: index === 0 && exclusive.length ? 1 : 2, load: 0, units: [],
+		workers: index === 0 && exclusive.length ? 1 : SHARD_WORKERS, load: 0, units: [],
 	}));
 	for (const unit of exclusive) {
 		shards[0].units.push(unit);

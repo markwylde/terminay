@@ -1,11 +1,12 @@
 import { defineConfig } from '@playwright/test'
+import { SHARED_APP_SPECS } from './e2e/support/shared-app-specs'
 
 // A session holder outlives the application that started it. Specs that start
 // their own application or server inherit this, so none leaves shells running;
 // the spec that tests held terminals asks for one explicitly.
 process.env.TERMINAY_SESSION_HOLDER ??= '0'
 
-export default defineConfig({
+export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
   // Warms Vite's dependency cache for the browser-shell fixtures; see
   // prebundleSharedWebShellDependencies.
@@ -46,6 +47,12 @@ export default defineConfig({
 	// failure hides independent regressions and turns each repair loop into a
 	// one-failure-at-a-time process.
   maxFailures: 0,
+  // The specs that share a running app are a project of their own, so a worker
+  // runs them back to back instead of between specs that start their own.
+  projects: [
+    { name: 'shared-app', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), use: { sharedApp: true } },
+    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`) },
+  ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
   use: {
     actionTimeout: 5_000,

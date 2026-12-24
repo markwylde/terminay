@@ -4,7 +4,7 @@ import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createWorkerDisplay } from '../e2e/support/worker-display.mjs';
-import { shardWorkerPolicy } from './support/e2e-worker-policy.mjs';
+import { SHARD_WORKERS, shardWorkerPolicy } from './support/e2e-worker-policy.mjs';
 import { durationSnapshot } from './update-e2e-duration-snapshot.mjs';
 import {
 	HEAVY_TEST_WEIGHT,
@@ -182,8 +182,8 @@ test('snapshot refresh records successful attempt medians, evidence hashes and r
 });
 
 
-test('ordinary shards use two isolated workers but native packaging stays exclusive', () => {
-	assert.equal(shardWorkerPolicy(['bots.spec.ts › Home: Bots › build']).workers, 2);
+test('ordinary shards use several isolated workers but native packaging stays exclusive', () => {
+	assert.equal(shardWorkerPolicy(['bots.spec.ts › Home: Bots › build']).workers, SHARD_WORKERS);
 	assert.equal(shardWorkerPolicy(['shared.spec.ts', 'ordinary.spec.ts › a'], 1).workers, 1);
 	assert.deepEqual(shardWorkerPolicy(['canonical-runtime-executable-parity.spec.ts › parity', 'ordinary.spec.ts › a'], 2), {
 		workers: 1, reason: 'native packaging requires exclusive access',
@@ -199,7 +199,7 @@ test('measured shards start with the longest predicted wall time including exclu
 	const lists = shardTestLists(listing, () => false, 2, durations);
 	assert.ok(lists[0].includes('canonical-runtime-executable-parity.spec.ts › pack'));
 	assert.equal(shardWorkerPolicy(lists[0]).workers, 1);
-	assert.equal(shardWorkerPolicy(lists[1]).workers, 2);
+	assert.equal(shardWorkerPolicy(lists[1]).workers, SHARD_WORKERS);
 });
 
 test('shared beforeAll fixtures declare a serial file group for parallel worker pools', async () => {
@@ -268,19 +268,19 @@ test('all E2E test definitions share the worker display fixture before hooks run
 });
 
 
-test('capacity-aware allocation gives the exclusive worker half the work of two-worker shards', () => {
+test('capacity-aware allocation gives the exclusive worker the work its one worker can finish', () => {
 	const unit = (line, weight) => ({ line, tests: [{ weight }] });
 	const units = [unit('canonical-runtime-executable-parity.spec.ts › pack', 40), ...Array.from({ length: 8 }, (_, index) => unit(`ordinary.spec.ts › ${index}`, 20))];
 	const shards = dealToWorkerShards(units, 2);
 	const loads = shards.map((entries) => entries.flatMap((entry) => entry.tests).reduce((sum, test) => sum + test.weight, 0));
-	assert.deepEqual(loads, [60, 140]);
+	assert.deepEqual(loads, [40, 160]);
 	assert.equal(shardWorkerPolicy(shards[0].map((entry) => entry.line)).workers, 1);
-	assert.equal(shardWorkerPolicy(shards[1].map((entry) => entry.line)).workers, 2);
+	assert.equal(shardWorkerPolicy(shards[1].map((entry) => entry.line)).workers, SHARD_WORKERS);
 	assert.equal(new Set(shards.flat()).size, units.length);
 	assert.deepEqual(dealToWorkerShards(units, 2), shards);
 	// An equal-work deal would give each 100 units and a 100-unit wall-time
-	// tail; the capacity-aware plan finishes in max(60, 140/2) = 70.
-	assert.equal(Math.max(loads[0], loads[1] / 2), 70);
+	// tail; the capacity-aware plan finishes in max(40, 160 / 3) = 53.3.
+	assert.ok(Math.max(loads[0], loads[1] / SHARD_WORKERS) < 54);
 });
 
 test('multiple native units stay together and shared file units never split', () => {

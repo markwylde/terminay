@@ -34,6 +34,11 @@ import {
 	sendAppCommand,
 } from './support/app';
 import {
+	closeSharedApp,
+	returnSharedApp,
+	takeSharedApp,
+} from './support/shared-app';
+import {
 	createDialogController,
 	type DialogController,
 } from './support/dialogs';
@@ -78,6 +83,8 @@ type ElectronFixtures = {
 	createWorkspace: (options?: WorkspaceOptions) => Promise<FixtureWorkspace>;
 	electronApp: ElectronApplication;
 	mainWindow: Page;
+	/** Take a running app from an earlier test; set by the Playwright project. */
+	sharedApp: boolean;
 	tempDir: string;
 	userDataDir: string;
 };
@@ -89,6 +96,9 @@ const desktopAppReadyTimeoutMs = 15_000;
  * e2e/support/server-clock.ts.
  */
 export const HELD_SERVER_CLOCK = '@held-server-clock';
+
+/** A test tagged with this starts its own app in a spec that shares one. */
+export const OWN_APP = '@own-app';
 
 const FAILURE_DIAGNOSTIC_EVENTS = 200;
 const FAILURE_DIAGNOSTIC_LINE = 600;
@@ -721,6 +731,7 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 		workerRendererArtifact = artifact;
 		try { await use(artifact); }
 		finally {
+			await closeSharedApp();
 			workerRendererArtifact = undefined;
 			await artifact.close();
 		}
@@ -760,7 +771,29 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 		await use(tempDir);
 	},
 
-	electronApp: async ({ tempDir, userDataDir }, use, testInfo) => {
+	sharedApp: [false, { option: true }],
+
+	electronApp: async ({ sharedApp, tempDir, userDataDir }, use, testInfo) => {
+		if (
+			sharedApp &&
+			!testInfo.tags.includes(OWN_APP) &&
+			!testInfo.tags.includes(HELD_SERVER_CLOCK)
+		) {
+			const shared = await takeSharedApp((directories) =>
+				launchDesktopApp({ ...directories, testInfo }),
+			);
+			try {
+				await use(shared.electronApp);
+			} finally {
+				const passed = testInfo.status === testInfo.expectedStatus;
+				if (!passed)
+					await printFailureDiagnostics(shared.electronApp, shared.directory);
+				await returnSharedApp(passed);
+			}
+			return;
+		}
+		// Two apps would compete for the display's focus and clipboard.
+		await closeSharedApp();
 		const launched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
 		try {
 			await use(launched.electronApp);

@@ -32,6 +32,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import {
 	type ByteTransport,
 	createTerminayHostBytePacket,
@@ -377,6 +378,7 @@ import {
 } from './testServerClock';
 import { installTestTerminalHandoff } from './testTerminalHandoff';
 import { installTestTerminalPresentation } from './testTerminalPresentation';
+import { installTestWorkspaceReset } from './testWorkspaceReset';
 import { NOTIFICATION_SETTLE_MS } from '../packages/server-core/src/notifications/types';
 import { assertTrustedIpcSender } from './trustedIpcSender';
 import { resolveDesktopUserDataPath } from './userDataNamespace';
@@ -2958,6 +2960,21 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				authority.composition.terminalOperations,
 			),
 		});
+		Object.defineProperty(globalThis, '__terminayTestResetWorkspace', {
+			configurable: true,
+			value: installTestWorkspaceReset({
+				composition: authority.composition,
+				resetSettings: testSettingsReset(),
+				createFirstTerminal: (projectId, root) =>
+					authority.create({
+						projectId,
+						cwd: root,
+						projectRootOrigin: 'server-default',
+						cols: 100,
+						rows: 30,
+					}),
+			}),
+		});
 	}
 	endStartupPhase('workspace-init');
 	beginStartupPhase('mcp-endpoint');
@@ -3559,6 +3576,33 @@ function followDeviceAppearance(): void {
 			}
 		}
 	});
+}
+
+/** E2E-only: put the server's and this device's settings back to what they are
+ * now, by the operations a person's own change goes through. */
+function testSettingsReset(): () => Promise<string | undefined> {
+	const server = structuredClone(embeddedServerSettings.settings);
+	const device = structuredClone(readTerminalSettings());
+	return async () => {
+		if (!isDeepStrictEqual(embeddedServerSettings.settings, server)) {
+			// The defaults drop what a test added; the first launch's own values
+			// go back on top.
+			await embeddedServerSettings.reset();
+			await embeddedServerSettings.update(structuredClone(server));
+			if (!isDeepStrictEqual(embeddedServerSettings.settings, server))
+				return 'its server settings could not be put back';
+		}
+		const current = readTerminalSettings();
+		if (isDeepStrictEqual(current, device)) return undefined;
+		if (current.updateChannel !== device.updateChannel)
+			return 'its update channel was changed';
+		const restored = writeTerminalSettings(structuredClone(device));
+		applyNativeAppearance(nativeTheme, restored.appearance);
+		createAppMenu(restored);
+		return isDeepStrictEqual(readTerminalSettings(), device)
+			? undefined
+			: 'its device settings could not be put back';
+	};
 }
 
 function sendDeviceTerminalSettings(webContents: Electron.WebContents): void {
