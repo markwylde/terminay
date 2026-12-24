@@ -91,6 +91,15 @@ RUN --mount=type=secret,id=turbo_token,required=false \
   && npm run build:server-postcompile \
   && npm run build:server-ui:bundle
 
+# Export only the Desktop pairing fixture for the image smoke job. Neither
+# runtime packaging nor the published image depends on this target.
+FROM build AS smoke-client-build
+RUN node scripts/container-image-smoke.mjs --build-client /smoke-client.mjs
+
+FROM scratch AS smoke-client
+COPY --from=smoke-client-build /smoke-client.mjs /client.mjs
+
+FROM build AS package
 COPY --from=node-runtime /tmp/node-runtime.tar.xz /tmp/node-runtime.tar.xz
 ARG TARGETARCH
 ARG OCI_REVISION=unknown
@@ -145,7 +154,7 @@ RUN printf 'terminay ALL=(ALL:ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/terminay \
 # The image's release is the baseline: an in-place upgrade stages a newer one
 # on the data volume and the entrypoint starts whichever is newer. The CLI is
 # the one inside the release, so there is a single copy of it.
-COPY --from=build /out/terminay /opt/terminay
+COPY --from=package /out/terminay /opt/terminay
 COPY docker/terminay /usr/local/bin/terminay
 COPY docker/terminay-server-entrypoint /usr/local/bin/terminay-server-entrypoint
 RUN chmod 0755 /usr/local/bin/terminay /usr/local/bin/terminay-server-entrypoint

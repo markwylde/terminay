@@ -4,9 +4,10 @@
 // fails explicitly rather than falling back to our own selector implementation.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript-api';
 import { listedTests, timingKey, sharesSetup, shardTestLists, suitePartLists } from './e2e-shard-test-list.mjs';
 
 const require = createRequire(import.meta.url);
@@ -29,6 +30,43 @@ export function assertExactlyOnce(expected, selected) {
   assert.deepEqual(selected.flat().sort(), [...expected].sort(), 'Native shard selections must cover every identity exactly once');
 }
 
+/** Check declarations against discovery so an omitted project selection fails
+ * even when every test that survived discovery ran exactly once. */
+async function assertBrowserWorkspaceSelection(listing) {
+  const declarations = [];
+  for (const file of await readdir(listing.config.rootDir)) {
+    if (!file.endsWith('.spec.ts')) continue;
+    const source = await readFile(join(listing.config.rootDir, file), 'utf8');
+    if (!source.includes('browserTest')) continue;
+    const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    function visit(node) {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'browserTest') {
+        const { line, character } = tree.getLineAndCharacterOfPosition(node.getStart(tree));
+        declarations.push(`${file}:${line + 1}:${character + 1}`);
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(tree);
+  }
+  assert.ok(declarations.length > 0, 'Expected browser workspace tests with an explicit fixture');
+  const selected = new Map();
+  function collect(suite) {
+    for (const spec of suite.specs) {
+      const key = `${spec.file}:${spec.line}:${spec.column}`;
+      selected.set(key, [...(selected.get(key) ?? []), spec]);
+    }
+    for (const child of suite.suites ?? []) collect(child);
+  }
+  for (const suite of listing.suites) collect(suite);
+  for (const declaration of declarations) {
+    const specs = selected.get(declaration);
+    assert.ok(specs?.length, `Browser workspace test ${declaration} is missing from discovery`);
+    for (const spec of specs)
+      assert.deepEqual(spec.tests.map(test => test.projectName), ['browser-workspace'],
+        `Browser workspace test ${declaration} ${spec.title} must be discovered once in its browser project`);
+  }
+}
+
 /** The flake hunt's shard count; .gitea/workflows/flake-hunt.yml's matrix matches it. */
 export const E2E_SHARDS = 15;
 
@@ -42,6 +80,7 @@ export async function verifyNativeShardLists(directory) {
     return JSON.parse(await readFile(report, 'utf8'));
   };
   const listing = await list(undefined, 0);
+  await assertBrowserWorkspaceSelection(listing);
   const sources = new Map();
   for (const test of listedTests(listing)) {
     if (!sources.has(test.file)) sources.set(test.file, sharesSetup(await readFile(join(listing.config.rootDir, test.file), 'utf8')));

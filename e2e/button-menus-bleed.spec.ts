@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -64,14 +65,14 @@ test('the header notifications and connection menus bleed into their buttons', a
 	await bell.click();
 	const notifications = mainWindow.getByRole('menu', { name: 'Notifications' });
 	await expectBleedsIntoButton(bell, notifications, 'Notifications');
-	await mainWindow.screenshot({ path: testInfo.outputPath('notifications-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'notifications-menu.png');
 	await mainWindow.keyboard.press('Escape');
 
 	const connection = mainWindow.getByRole('button', { name: /Open connection menu/ });
 	await connection.click();
 	const connectionMenu = mainWindow.locator('.remote-access-menu');
 	await expectBleedsIntoButton(connection, connectionMenu, 'Connection menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('connection-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'connection-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
@@ -83,7 +84,7 @@ test('a folder row ⋯ menu bleeds into its button', async ({ electronApp, mainW
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
 	await expectBleedsIntoButton(actions, menu, 'Folder ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('folder-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'folder-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
@@ -93,7 +94,7 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 	await actions.click();
 	const menu = mainWindow.locator('.context-menu, [role="menu"]').last();
 	await expectBleedsIntoButton(actions, menu, 'Tabs ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('tabs-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'tabs-menu.png');
 });
 
 // @covers design-system: A button's panel bleeds into it, with no caret
@@ -118,7 +119,7 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 	await options.click();
 	const menu = mainWindow.getByRole('menu', { name: 'Workflow options' });
 	await expectBleedsIntoButton(options, menu, 'Workflow ⋯ menu');
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-menu.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-menu.png');
 });
 
 // @covers design-system: The popup is a shared part

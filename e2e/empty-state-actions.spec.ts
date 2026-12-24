@@ -1,3 +1,4 @@
+import { reviewImage as shot } from './support/review-images';
 import type {
 	ElectronApplication,
 	Locator,
@@ -67,12 +68,6 @@ async function expectOneAction(empty: Locator, name: string): Promise<Locator> {
 /** The shared empty state: the card's on a wide page, the phone page's own. */
 const emptyState = (scope: Locator) =>
 	scope.locator('.tds-empty, [data-compact-empty="true"]');
-
-async function shot(page: Page, testInfo: TestInfo, name: string) {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
-}
 
 const recordSwitch = (page: Page) =>
 	page.locator('[data-settings-field="recording.recordNewTerminals"]');

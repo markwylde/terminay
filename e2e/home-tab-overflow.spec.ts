@@ -1,5 +1,5 @@
-import type { ElectronApplication, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/browser-workspace';
 import { activeHome, frontHomeTab, frontHomeTabId } from './support/home-tabs';
 
 /**
@@ -48,28 +48,6 @@ const overflowButton = (page: Page) =>
 	page.locator('[data-terminay-home-tabs] .dv-tabs-overflow-dropdown-root');
 const overflowMenu = (page: Page) =>
 	page.locator('.dv-tabs-overflow-container');
-
-async function resize(
-	page: Page,
-	electronApp: ElectronApplication,
-	width: number,
-	height: number,
-): Promise<void> {
-	const nativeWindow = await electronApp.browserWindow(page);
-	await nativeWindow.evaluate(
-		(window, size) => {
-			window.setBounds({ x: 0, y: 0, ...size });
-		},
-		{ width, height },
-	);
-	// The window's frame, if any, takes a little of its width.
-	await expect
-		.poll(() => page.evaluate(() => window.innerWidth))
-		.toBeGreaterThan(width - 64);
-	await expect
-		.poll(() => page.evaluate(() => window.innerWidth))
-		.toBeLessThanOrEqual(width);
-}
 
 /** Opens every section the sidebar offers; returns those it offered. */
 async function openEverySection(page: Page): Promise<Section[]> {
@@ -185,10 +163,9 @@ async function expectTidyRow(page: Page, front?: string): Promise<RowState> {
 test.describe('Home tab strip overflow', () => {
 	// @covers workspace-dashboard: Home tab strip never scrolls
 	test('every section open at 1280px: no scrollbar, no cut tabs, the rest in the overflow menu', async ({
-		electronApp,
 		mainWindow,
 	}) => {
-		await resize(mainWindow, electronApp, 1280, 873);
+		await mainWindow.setViewportSize({ width: 1280, height: 873 });
 		const offered = await openEverySection(mainWindow);
 		expect(offered.length).toBeGreaterThanOrEqual(7);
 		await expect(stripChips(mainWindow)).toHaveCount(offered.length);
@@ -225,7 +202,7 @@ test.describe('Home tab strip overflow', () => {
 		await expect(stripChips(mainWindow)).toHaveCount(offered.length);
 
 		// Room for everything: every tab is in the row and the menu is gone.
-		await resize(mainWindow, electronApp, 1920, 1080);
+		await mainWindow.setViewportSize({ width: 1920, height: 1080 });
 		await expect
 			.poll(async () => (await readRow(mainWindow)).hidden.length)
 			.toBe(0);
@@ -237,10 +214,9 @@ test.describe('Home tab strip overflow', () => {
 	// @covers workspace-dashboard: Home tab strip never scrolls
 	// @covers automations: New automation reuses its open draft
 	test('reopening a section or New automation brings its tab forward instead of adding one', async ({
-		electronApp,
 		mainWindow,
 	}) => {
-		await resize(mainWindow, electronApp, 1280, 873);
+		await mainWindow.setViewportSize({ width: 1280, height: 873 });
 		const offered = await openEverySection(mainWindow);
 
 		// A section whose tab waits in the menu comes into the row, whole.
@@ -327,7 +303,6 @@ test.describe('Home tab strip overflow', () => {
 
 	for (const scheme of ['dark', 'light'] as const) {
 		test(`screenshots of the overflowed tab row (${scheme})`, async ({
-			electronApp,
 			mainWindow,
 		}, testInfo) => {
 			await mainWindow.emulateMedia({ colorScheme: scheme });
@@ -342,7 +317,7 @@ test.describe('Home tab strip overflow', () => {
 					contentType: 'image/png',
 				});
 			};
-			await resize(mainWindow, electronApp, 1280, 873);
+			await mainWindow.setViewportSize({ width: 1280, height: 873 });
 			await openEverySection(mainWindow);
 			await expectTidyRow(mainWindow);
 			await shot('home-tabs-1280');
@@ -352,7 +327,7 @@ test.describe('Home tab strip overflow', () => {
 				await shot('home-tabs-1280-overflow-menu');
 				await mainWindow.keyboard.press('Escape');
 			}
-			await resize(mainWindow, electronApp, 390, 780);
+			await mainWindow.setViewportSize({ width: 390, height: 780 });
 			await shot('home-tabs-390');
 		});
 	}

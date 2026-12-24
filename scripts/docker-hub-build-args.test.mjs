@@ -45,7 +45,7 @@ test('every Docker Hub base image in a CI-built Dockerfile goes through DOCKER_H
 		assert.ok(from.length > 0, file);
 		const stages = new Set();
 		for (const [, image, name] of from) {
-			if (!stages.has(image)) assert.match(image, /^\$\{DOCKER_HUB\}\//u, `${file}: ${image}`);
+			if (image !== 'scratch' && !stages.has(image)) assert.match(image, /^\$\{DOCKER_HUB\}\//u, `${file}: ${image}`);
 			if (name) stages.add(name);
 		}
 		// The frontend the mirror holds is the one these files ask for.

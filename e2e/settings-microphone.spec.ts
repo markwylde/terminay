@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type { Locator, Page, TestInfo } from '@playwright/test'
 import { expect, test } from './fixtures'
 
@@ -56,6 +57,7 @@ const tokenAt = (part: Locator, token: string) =>
 const borderOf = (part: Locator) => part.evaluate((node) => getComputedStyle(node).borderTopColor)
 
 async function shoot(page: Page, name: string, testInfo: TestInfo) {
+  if (!keepReviewImages(testInfo)) return
   const path = testInfo.outputPath(`${name}.png`)
   await page.screenshot({ path, animations: 'disabled' })
   await testInfo.attach(name, { path, contentType: 'image/png' })

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { BROWSER_WORKSPACE, test as browserTest } from './support/browser-workspace';
 import { settingsSwitch } from './support/settings';
 import { waitUntilBusy } from './support/busy-terminals';
 import {
@@ -308,8 +309,8 @@ const waitForFile = (file: string) =>
 	`n=0\nwhile [ ! -e '${file}' ] && [ "$n" -lt 500 ]; do sleep 0.05; n=$((n+1)); done\n`;
 
 // @covers project-folders: Projects without Git
-test('a repository project shows General and a linked folder per worktree with its branch; a project with no repository shows only General', async ({
-	appHarness,
+browserTest('a repository project shows General and a linked folder per worktree with its branch; a project with no repository shows only General', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -342,7 +343,7 @@ test('a repository project shows General and a linked folder per worktree with i
 	await expect(folderTerminals(mainWindow, 'alpha')).toHaveCount(0);
 	await expect(newTerminalRow(mainWindow, 'alpha')).toBeVisible();
 
-	await appHarness.sendAppCommand('new-project');
+	await browserCommand('new-project');
 	await chooseProjectStart(mainWindow);
 	await expect(mainWindow.locator('.project-tab--active')).toContainText(
 		'Project 2',
@@ -361,7 +362,7 @@ test('a repository project shows General and a linked folder per worktree with i
 	await expect(gitLines(mainWindow, 'General')).toHaveCount(0);
 });
 
-test('selecting a linked folder shows its worktree in Files and Changes, General shows the project root, and the root never changes', async ({
+browserTest('selecting a linked folder shows its worktree in Files and Changes, General shows the project root, and the root never changes', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -425,8 +426,8 @@ test('selecting a linked folder shows its worktree in Files and Changes, General
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
-test('a terminal created while a linked folder is selected lands in that folder and starts in its worktree', async ({
-	appHarness,
+browserTest('a terminal created while a linked folder is selected lands in that folder and starts in its worktree', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -439,7 +440,7 @@ test('a terminal created while a linked folder is selected lands in that folder 
 	await selectFolder(mainWindow, 'alpha');
 	const sessionId = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	expect(sessionId).not.toBe(generalSession);
@@ -469,7 +470,7 @@ test('a terminal created while a linked folder is selected lands in that folder 
 });
 
 // @covers project-folders: A folder holds its own panel layout
-test('a terminal in an unselected folder keeps running, and switching folders closes no terminal', async ({
+browserTest('a terminal in an unselected folder keeps running, and switching folders closes no terminal', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -518,14 +519,14 @@ test('a terminal in an unselected folder keeps running, and switching folders cl
 });
 
 // @covers project-folders: A folder with no panels shows a placeholder
-test('closing the last panel leaves the project open with a placeholder whose New terminal creates one in that folder', async ({
-	appHarness,
+browserTest('closing the last panel leaves the project open with a placeholder whose New terminal creates one in that folder', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(1);
 	const first = await activeTerminalSessionId(mainWindow);
 
-	await appHarness.sendAppCommand('close-active');
+	await browserCommand('close-active');
 
 	await expect(placeholder(mainWindow)).toBeVisible();
 	await expect(placeholder(mainWindow)).toContainText('General');
@@ -556,7 +557,7 @@ test('closing the last panel leaves the project open with a placeholder whose Ne
 });
 
 // @covers project-folders: Moving a panel between folders
-test('a terminal dragged into a new plain folder is still there after a reload, and its tab menu moves it back', async ({
+browserTest('a terminal dragged into a new plain folder is still there after a reload, and its tab menu moves it back', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
 	const sessionId = await activeTerminalSessionId(mainWindow);
@@ -732,8 +733,8 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 });
 
 // @covers project-folders: Deleting a folder that still holds panels
-test('deleting a plain folder that holds terminals asks once whether to move or close them', async ({
-	appHarness,
+browserTest('deleting a plain folder that holds terminals asks once whether to move or close them', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	const generalSession = await activeTerminalSessionId(mainWindow);
@@ -742,12 +743,12 @@ test('deleting a plain folder that holds terminals asks once whether to move or 
 		await selectFolder(mainWindow, folder);
 		const first = await newTerminalHere(
 			mainWindow,
-			appHarness.sendAppCommand,
+			browserCommand,
 			folder,
 		);
 		const second = await newTerminalHere(
 			mainWindow,
-			appHarness.sendAppCommand,
+			browserCommand,
 			folder,
 		);
 		return [first, second].sort();
@@ -918,8 +919,8 @@ async function expectInFrontWithFocus(
 }
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('deleting the worktree on screen moves its terminals to General and keeps the one in front focused', async ({
-	appHarness,
+browserTest('deleting the worktree on screen moves its terminals to General and keeps the one in front focused', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
@@ -932,13 +933,13 @@ test('deleting the worktree on screen moves its terminals to General and keeps t
 	await selectFolder(mainWindow, 'alpha');
 	const focused = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	await run(mainWindow, `cd "${repo.root}"`);
 	const behind = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	await run(mainWindow, `cd "${repo.root}"`);
@@ -985,8 +986,8 @@ test('deleting the worktree on screen moves its terminals to General and keeps t
 });
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('a worktree on screen removed outside Terminay keeps its terminal in front and focused in General', async ({
-	appHarness,
+browserTest('a worktree on screen removed outside Terminay keeps its terminal in front and focused in General', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -999,7 +1000,7 @@ test('a worktree on screen removed outside Terminay keeps its terminal in front 
 	await selectFolder(mainWindow, 'beta');
 	const focused = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'beta',
 	);
 	await run(mainWindow, 'cd /');
@@ -1020,8 +1021,8 @@ test('a worktree on screen removed outside Terminay keeps its terminal in front 
 });
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('deleting the plain folder on screen keeps its terminal in front and focused in General', async ({
-	appHarness,
+browserTest('deleting the plain folder on screen keeps its terminal in front and focused in General', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	const generalSession = await activeTerminalSessionId(mainWindow);
@@ -1029,7 +1030,7 @@ test('deleting the plain folder on screen keeps its terminal in front and focuse
 	await selectFolder(mainWindow, 'Desk');
 	const focused = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'Desk',
 	);
 	await terminalPanelForSession(mainWindow, focused)
@@ -1050,8 +1051,8 @@ test('deleting the plain folder on screen keeps its terminal in front and focuse
 });
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('a worktree removed while General is on screen leaves General\'s tab in front', async ({
-	appHarness,
+browserTest('a worktree removed while General is on screen leaves General\'s tab in front', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1064,7 +1065,7 @@ test('a worktree removed while General is on screen leaves General\'s tab in fro
 	await selectFolder(mainWindow, 'gamma');
 	const moved = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'gamma',
 	);
 	await run(mainWindow, 'cd /');
@@ -1089,8 +1090,8 @@ test('a worktree removed while General is on screen leaves General\'s tab in fro
 });
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('a worktree on screen with a file tab in front lets no moved terminal take the front', async ({
-	appHarness,
+browserTest('a worktree on screen with a file tab in front lets no moved terminal take the front', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1100,7 +1101,7 @@ test('a worktree on screen with a file tab in front lets no moved terminal take 
 	await selectFolder(mainWindow, 'delta');
 	const moved = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'delta',
 	);
 	await openFileExplorer(mainWindow);
@@ -1125,8 +1126,8 @@ test('a worktree on screen with a file tab in front lets no moved terminal take 
 });
 
 // @covers project-folders: The terminal in front follows its deleted folder
-test('a worktree removed in a project behind follows its terminal there without taking the screen or the keys', async ({
-	appHarness,
+browserTest('a worktree removed in a project behind follows its terminal there without taking the screen or the keys', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1140,11 +1141,11 @@ test('a worktree removed in a project behind follows its terminal there without 
 	await selectFolder(mainWindow, 'epsilon');
 	const moved = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'epsilon',
 	);
 
-	await appHarness.sendAppCommand('new-project');
+	await browserCommand('new-project');
 	await chooseProjectStart(mainWindow);
 	await expect(mainWindow.locator('.project-tab--active')).toContainText(
 		'Project 2',
@@ -1337,7 +1338,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 });
 
 // @covers project-folders: A folder being pulled shows it on its title line
-test('a folder being pulled shows a pull icon in place of its branch icon until the pull settles', async ({
+browserTest('a folder being pulled shows a pull icon in place of its branch icon until the pull settles', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1421,7 +1422,7 @@ test('a folder being pulled shows a pull icon in place of its branch icon until 
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
-test('pulling General moves nothing in the tree, and its icon is still under reduced motion', async ({
+browserTest('pulling General moves nothing in the tree, and its icon is still under reduced motion', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
@@ -1654,7 +1655,7 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 });
 
 // @covers project-folders: A tab can opt out of moving to a worktree it creates
-test('a tab set not to move stays where it is when it creates a worktree, and moves again once set back', async ({
+browserTest('a tab set not to move stays where it is when it creates a worktree, and moves again once set back', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1725,8 +1726,8 @@ test('a tab set not to move stays where it is when it creates a worktree, and mo
 });
 
 // @covers project-folders: Every worktree has a folder
-test('a worktree added outside the app gets an empty folder, and removing it outside moves its terminal to General still running', async ({
-	appHarness,
+browserTest('a worktree added outside the app gets an empty folder, and removing it outside moves its terminal to General still running', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1768,7 +1769,7 @@ test('a worktree added outside the app gets an empty folder, and removing it out
 	await selectFolder(mainWindow, 'feat/outside');
 	const sessionId = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'feat/outside',
 	);
 	// The server made this terminal after it had taken in the new worktree:
@@ -1808,7 +1809,7 @@ test('a worktree added outside the app gets an empty folder, and removing it out
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
-test('the Folders tree and the sidebar hide independently, and each choice survives a reload', async ({
+browserTest('the Folders tree and the sidebar hide independently, and each choice survives a reload', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
 	const column = () => foldersColumn(mainWindow);
@@ -1864,8 +1865,8 @@ test('the Folders tree and the sidebar hide independently, and each choice survi
 	await expect(sidebar()).toHaveCount(0);
 });
 
-test('tab peek shows an inactive project and jumps to a terminal in it, and never gets in the way of a pass or a drag', async ({
-	appHarness,
+browserTest('tab peek shows an inactive project and jumps to a terminal in it, and never gets in the way of a pass or a drag', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -1876,14 +1877,14 @@ test('tab peek shows an inactive project and jumps to a terminal in it, and neve
 	await selectFolder(mainWindow, 'alpha');
 	const alphaSession = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	// Leave the project with General in front, so the jump has a folder to select.
 	await selectFolder(mainWindow, 'General');
 	expect(await activeTerminalSessionId(mainWindow)).toBe(generalSession);
 
-	await appHarness.sendAppCommand('new-project');
+	await browserCommand('new-project');
 	await chooseProjectStart(mainWindow);
 	const tabs = mainWindow.locator('.project-tab:not(.project-tab--overflowed)');
 	await expect(tabs).toHaveCount(2);
@@ -2219,8 +2220,8 @@ test('at phone width a folder label creates a terminal in that folder, from the 
 });
 
 // @covers project-folders: Activating a terminal selects its folder
-test('activating a dashboard row for a terminal in an unselected folder shows its folder and focuses it', async ({
-	appHarness,
+browserTest('activating a dashboard row for a terminal in an unselected folder shows its folder and focuses it', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -2231,7 +2232,7 @@ test('activating a dashboard row for a terminal in an unselected folder shows it
 	await selectFolder(mainWindow, 'alpha');
 	const alphaSession = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	const alphaPanelId = await mainWindow
@@ -2276,7 +2277,7 @@ test('activating a dashboard row for a terminal in an unselected folder shows it
 });
 
 // @covers project-folders: Plain folders
-test('a folder cannot be given a name the project already uses', async ({
+browserTest('a folder cannot be given a name the project already uses', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
 	await createPlainFolder(mainWindow, 'Servers');
@@ -2313,8 +2314,8 @@ test('a folder cannot be given a name the project already uses', async ({
 });
 
 // @covers project-folders: Every worktree has a folder
-test('a worktree moved from a shell keeps its folder and terminal, and one whose directory is deleted says so without an error', async ({
-	appHarness,
+browserTest('a worktree moved from a shell keeps its folder and terminal, and one whose directory is deleted says so without an error', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -2330,7 +2331,7 @@ test('a worktree moved from a shell keeps its folder and terminal, and one whose
 	await selectFolder(mainWindow, 'alpha');
 	const moved = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'alpha',
 	);
 	await run(mainWindow, "cd / && printf 'before-%s\\n' the-move");
@@ -2371,7 +2372,7 @@ test('a worktree moved from a shell keeps its folder and terminal, and one whose
 	await selectFolder(mainWindow, 'gamma');
 	const stranded = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'gamma',
 	);
 	await rm(repo.worktree('gamma'), { recursive: true, force: true });
@@ -2410,7 +2411,7 @@ test('a worktree moved from a shell keeps its folder and terminal, and one whose
 });
 
 // @covers project-folders: Linked folder presentation
-test("a folder card colours its branch only when its checkout is dirty, keeps its facts on one line at any width, and tints the selected folder's header", async ({
+browserTest("a folder card colours its branch only when its checkout is dirty, keeps its facts on one line at any width, and tints the selected folder's header", { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
@@ -2537,7 +2538,7 @@ test("a folder card colours its branch only when its checkout is dirty, keeps it
 });
 
 // @covers project-folders: The Folders tree
-test('folders are full-width blocks whose lines start under the chevron, and hovering New terminal shows the launchers', async ({
+browserTest('folders are full-width blocks whose lines start under the chevron, and hovering New terminal shows the launchers', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -2632,7 +2633,7 @@ test('folders are full-width blocks whose lines start under the chevron, and hov
 	});
 });
 
-test('a pushed branch is not dirty and still shows the commits the default branch lacks, and a push from a shell clears a dirty card', async ({
+browserTest('a pushed branch is not dirty and still shows the commits the default branch lacks, and a push from a shell clears a dirty card', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -2717,7 +2718,7 @@ test('a pushed branch is not dirty and still shows the commits the default branc
 });
 
 // @covers project-folders: Creating a terminal from a folder card
-test('New terminal on a folder card creates a terminal in that folder, selects the folder, and focuses the terminal', async ({
+browserTest('New terminal on a folder card creates a terminal in that folder, selects the folder, and focuses the terminal', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -2774,8 +2775,8 @@ test('New terminal on a folder card creates a terminal in that folder, selects t
 });
 
 // @covers project-folders: Reordering folders from the tree
-test('every folder is reordered by dragging its title or with Alt and the arrow keys, General included, and the card follows the pointer up and down only', async ({
-	appHarness,
+browserTest('every folder is reordered by dragging its title or with Alt and the arrow keys, General included, and the card follows the pointer up and down only', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	for (const name of ['alpha', 'beta', 'gamma'])
@@ -2964,19 +2965,19 @@ test('every folder is reordered by dragging its title or with Alt and the arrow 
 	await expect(folderRow(mainWindow, 'General')).toHaveClass(
 		/folders-tree__row--selected/,
 	);
-	await newTerminalHere(mainWindow, appHarness.sendAppCommand, 'General');
+	await newTerminalHere(mainWindow, browserCommand, 'General');
 	await expect(folderTerminals(mainWindow, 'beta')).toHaveCount(0);
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
-test('a short card is carried past a tall one in both directions', async ({
-	appHarness,
+browserTest('a short card is carried past a tall one in both directions', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	await createPlainFolder(mainWindow, 'solo');
 	await selectFolder(mainWindow, 'General');
-	await newTerminalHere(mainWindow, appHarness.sendAppCommand, 'General');
-	await newTerminalHere(mainWindow, appHarness.sendAppCommand, 'General');
+	await newTerminalHere(mainWindow, browserCommand, 'General');
+	await newTerminalHere(mainWindow, browserCommand, 'General');
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(3);
 	await expect(folderNames(mainWindow)).toHaveText(['General', 'solo']);
 	const cardBox = async (folder: string) => {
@@ -3003,7 +3004,7 @@ test('a short card is carried past a tall one in both directions', async ({
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
-test('cards slide to their new places, and take them at once where the device asks for reduced motion', async ({
+browserTest('cards slide to their new places, and take them at once where the device asks for reduced motion', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
 	for (const name of ['alpha', 'beta'])
@@ -3124,8 +3125,8 @@ test('cards slide to their new places, and take them at once where the device as
 });
 
 // @covers project-folders: The Folders tree
-test("a terminal's row in the Folders tree opens the menu its tab opens, for the terminal on screen and for one in another folder", async ({
-	appHarness,
+browserTest("a terminal's row in the Folders tree opens the menu its tab opens, for the terminal on screen and for one in another folder", { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	const menu = mainWindow.locator('.context-menu');
@@ -3155,7 +3156,7 @@ test("a terminal's row in the Folders tree opens the menu its tab opens, for the
 	await selectFolder(mainWindow, 'Servers');
 	const serverSession = await newTerminalHere(
 		mainWindow,
-		appHarness.sendAppCommand,
+		browserCommand,
 		'Servers',
 	);
 	await selectFolder(mainWindow, 'General');
@@ -3169,7 +3170,7 @@ test("a terminal's row in the Folders tree opens the menu its tab opens, for the
 });
 
 // @covers project-folders: Linked folder presentation
-test('a worktree is named by its branch on one line, by its directory when detached, and by both when its branch is shared; resting on it shows its branch, directory, and location', async ({
+browserTest('a worktree is named by its branch on one line, by its directory when detached, and by both when its branch is shared; resting on it shows its branch, directory, and location', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -3341,12 +3342,12 @@ test('a worktree is named by its branch on one line, by its directory when detac
 });
 
 // @covers project-folders: Renaming a terminal from its row
-test("double-clicking a terminal's row renames it in place: Enter and leaving the input save, Escape and a blank name do not", async ({
-	appHarness,
+browserTest("double-clicking a terminal's row renames it in place: Enter and leaving the input save, Escape and a blank name do not", { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
 	const firstSession = await activeTerminalSessionId(mainWindow);
-	await newTerminalHere(mainWindow, appHarness.sendAppCommand, 'General');
+	await newTerminalHere(mainWindow, browserCommand, 'General');
 	const row = terminalRowOf(mainWindow, firstSession);
 	const name = row.locator('.folders-tree__name');
 	const input = row.locator('.folders-tree__rename');
@@ -3438,7 +3439,7 @@ test("double-clicking a terminal's row renames it in place: Enter and leaving th
 });
 
 // @covers project-folders: The Folders tree lists every panel
-test('the tree lists every tab of a folder: terminals, files and folder tabs, in panel order', async ({
+browserTest('the tree lists every tab of a folder: terminals, files and folder tabs, in panel order', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }) => {
@@ -3712,7 +3713,7 @@ async function stopWatchingFactsGaps(page: Page): Promise<string[]> {
 }
 
 // @covers project-folders: A folder shown for the first time keeps the tree's git facts
-test('a worktree card keeps its facts on screen while another folder is created or first selected', async ({
+browserTest('a worktree card keeps its facts on screen while another folder is created or first selected', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
