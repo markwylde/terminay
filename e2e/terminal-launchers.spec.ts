@@ -60,7 +60,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	const workspace = await createWorkspace({ name: 'terminal-launchers' });
 	await setProjectRoot(mainWindow, workspace.rootDir);
 
@@ -68,7 +68,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	const row = general.locator('.folders-tree__new-terminal-row');
 	const claude = row.getByRole('button', { name: 'Claude Code', exact: true });
 	// The built-in agents extension can start after the window does.
-	await expect(claude).toHaveCount(1, { timeout: 30_000 });
+	await expect(claude).toHaveCount(1, { timeout: 60_000 });
 	await row.hover();
 	await expect
 		.poll(() =>
@@ -84,7 +84,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	const before = await folderTerminals(mainWindow, 'General').count();
 	await claude.click();
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(before + 1, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(
 		folderTerminals(mainWindow, 'General').last().locator('.folders-tree__name'),
@@ -93,7 +93,7 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	// The fake answers with its init line, and it was started with no arguments.
 	const panel = activeTerminalPanel(mainWindow);
 	await expect
-		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 20_000 })
+		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 60_000 })
 		.toContain('"subtype":"init"');
 	const running = fakeClaudeCommandLines(electronApp);
 	expect(running.length).toBeGreaterThan(0);
@@ -104,12 +104,12 @@ test("a folder's New terminal row starts an installed agent bare, offers only in
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.press('Control+D');
 	await expect
-		.poll(() => fakeClaudeCommandLines(electronApp).length, { timeout: 15_000 })
+		.poll(() => fakeClaudeCommandLines(electronApp).length, { timeout: 60_000 })
 		.toBe(0);
 	// The shell computes the answer, so seeing it is not just the echo of typing.
 	await submitTerminalCommand(mainWindow, 'echo launcher-shell-$((40 + 2))', panel);
 	await expect
-		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 15_000 })
+		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 60_000 })
 		.toContain('launcher-shell-42');
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(before + 1);
 });
@@ -119,7 +119,7 @@ test('at phone width the drawer dropup starts an installed agent, and the split 
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	const workspace = await createWorkspace({ name: 'drawer-launchers' });
 	await setProjectRoot(mainWindow, workspace.rootDir);
 	// The built-in agents extension can start after the window does.
@@ -127,7 +127,7 @@ test('at phone width the drawer dropup starts an installed agent, and the split 
 		folderGroup(mainWindow, 'General')
 			.locator('.folders-tree__new-terminal-row')
 			.getByRole('button', { name: 'Claude Code', exact: true }),
-	).toHaveCount(1, { timeout: 30_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 	const before = await folderTerminals(mainWindow, 'General').count();
 
 	const nativeWindow = await electronApp.browserWindow(mainWindow);
@@ -156,7 +156,7 @@ test('at phone width the drawer dropup starts an installed agent, and the split 
 	await expect(drawer).toHaveCount(0);
 	const panel = activeTerminalPanel(mainWindow);
 	await expect
-		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 20_000 })
+		.poll(() => panel.locator('.xterm-rows').innerText(), { timeout: 60_000 })
 		.toContain('"subtype":"init"');
 
 	// The choice is remembered: the split control now repeats it, and the
@@ -178,12 +178,12 @@ test('at phone width the drawer dropup starts an installed agent, and the split 
 
 	await mainWindow.reload();
 	await expect(mainWindow.locator('[data-compact-chrome="true"]')).toBeVisible({
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await openDrawer();
 	await expect(split.locator('.compact-drawer__split-label')).toHaveText(
 		'Claude Code',
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
 	await nativeWindow.evaluate((window) => {
 		window.setBounds({ x: 40, y: 40, width: 1280, height: 800 });

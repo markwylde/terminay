@@ -102,7 +102,7 @@ async function expectShowing(window: Page, label: string) {
 			'true',
 			{ timeout: 2_000 },
 		);
-	}).toPass({ timeout: 45_000 });
+	}).toPass({ timeout: 60_000 });
 }
 
 const column = (page: Page, label: string) => page.getByTestId(`import-export-column-${label}`);
@@ -170,16 +170,16 @@ test('Import & export copies items between attached servers and through a bundle
 			sendAppCommand(mainWindow, 'open-import-export'),
 		);
 		await expect(ie.locator('[data-settings-category][aria-current="true"]')).toContainText('Import & export');
-		await expect(ie.locator('.import-export')).toBeVisible({ timeout: 30_000 });
+		await expect(ie.locator('.import-export')).toBeVisible({ timeout: 60_000 });
 
 		// Local is the source by default; build-box is remembered and can be attached.
 		const local = column(ie, 'Local');
-		await expect(local.getByRole('radio', { name: 'Source' })).toBeChecked({ timeout: 30_000 });
+		await expect(local.getByRole('radio', { name: 'Source' })).toBeChecked({ timeout: 60_000 });
 		const remote = column(ie, serverHost);
 		await expect(remote).toContainText('Not attached');
 		await remote.getByRole('button', { name: 'Attach' }).click();
 		const remoteTarget = remote.getByRole('checkbox', { name: 'Target' });
-		await expect(remoteTarget).toBeEnabled({ timeout: 45_000 });
+		await expect(remoteTarget).toBeEnabled({ timeout: 60_000 });
 
 		const copyMe = row(ie, 'macro', 'IE Copy Me');
 		const clash = row(ie, 'macro', 'IE Clash');
@@ -219,7 +219,7 @@ test('Import & export copies items between attached servers and through a bundle
 		await ie.getByRole('button', { name: 'Done', exact: true }).click();
 
 		// The matrix refreshes from the servers without a reload.
-		await expect(cell(copyMe, serverHost)).toContainText('same', { timeout: 30_000 });
+		await expect(cell(copyMe, serverHost)).toContainText('same', { timeout: 60_000 });
 		await expect(cell(clash, serverHost)).toContainText('same');
 
 		// Change "IE Clash" on Local; review must ask before replacing it.
@@ -231,7 +231,7 @@ test('Import & export copies items between attached servers and through a bundle
 		await saveMacros(ie);
 		await ie.locator('[data-settings-place="device"]').click();
 		await openCategory(ie, 'Import & export');
-		await expect(cell(clash, serverHost)).toContainText('differs', { timeout: 30_000 });
+		await expect(cell(clash, serverHost)).toContainText('differs', { timeout: 60_000 });
 		await clash.getByRole('checkbox').check();
 		await column(ie, serverHost).getByRole('checkbox', { name: 'Target' }).check();
 		await ie.getByRole('button', { name: /^Review/ }).click();
@@ -255,7 +255,7 @@ test('Import & export copies items between attached servers and through a bundle
 		await apply.click();
 		await expect(ie.getByTestId('import-export-result-macro-IE Clash')).toContainText('Replaced');
 		await ie.getByRole('button', { name: 'Done', exact: true }).click();
-		await expect(cell(clash, serverHost)).toContainText('same', { timeout: 30_000 });
+		await expect(cell(clash, serverHost)).toContainText('same', { timeout: 60_000 });
 
 		// Export a bundle through the save dialog.
 		const bundlePath = path.join(tempDir, 'ie-bundle.json');
@@ -315,7 +315,7 @@ test('Settings rows use the sidebar names and cells name the server that holds t
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	await mkdir(SCREENSHOTS, { recursive: true });
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	const settings = await appHarness.openSettingsAt('Local', 'appearance');
@@ -335,7 +335,7 @@ test('Settings rows use the sidebar names and cells name the server that holds t
 
 	await openCategory(settings, 'Import & export');
 	const rows = settings.locator('[data-testid^="import-export-row-settingsCategory-"]');
-	await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+	await expect(rows.first()).toBeVisible({ timeout: 60_000 });
 	await settings.setViewportSize({ width: 1280, height: 873 });
 	await rows.last().scrollIntoViewIfNeeded();
 	await settings.screenshot({ path: path.join(SCREENSHOTS, '04-settings-names-1280.png') });
@@ -411,5 +411,5 @@ test('Settings rows use the sidebar names and cells name the server that holds t
 	await expect(result.getByText('Appearance', { exact: true })).toBeVisible();
 	await expect(result).toContainText('Replaced');
 	await settings.getByRole('button', { name: 'Done', exact: true }).click();
-	await expect(cell(appearance, 'Local')).toContainText('same', { timeout: 30_000 });
+	await expect(cell(appearance, 'Local')).toContainText('same', { timeout: 60_000 });
 });

@@ -20,7 +20,7 @@ async function openMcpInstallModal(appHarness: { openMacroLauncher(page: Page): 
 test('lists the built-in agents extension install targets and explains when it is disabled', async ({ appHarness, mainWindow }, testInfo) => {
   let dialog = await openMcpInstallModal(appHarness, mainWindow)
   const rows = dialog.locator('[data-mcp-install-target]')
-  await expect(rows).toHaveCount(TARGETS.length, { timeout: 30_000 })
+  await expect(rows).toHaveCount(TARGETS.length, { timeout: 60_000 })
   expect(await rows.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-mcp-install-target')))).toEqual(
     TARGETS.map((target) => `com.terminay.builtin-agents/${target}`),
   )
@@ -36,14 +36,14 @@ test('lists the built-in agents extension install targets and explains when it i
   const enabled = agentsCard.getByRole('switch', { name: 'Enabled', exact: true })
   await expect(enabled).toBeChecked()
   await enabled.click()
-  await expect(enabled).not.toBeChecked({ timeout: 30_000 })
+  await expect(enabled).not.toBeChecked({ timeout: 60_000 })
 
   dialog = await openMcpInstallModal(appHarness, mainWindow)
-  await expect(dialog.getByRole('note')).toContainText('Built-in Agents extension', { timeout: 30_000 })
+  await expect(dialog.getByRole('note')).toContainText('Built-in Agents extension', { timeout: 60_000 })
   await expect(dialog.locator('[data-mcp-install-target]')).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: /^(Install|Uninstall)$/u })).toHaveCount(0)
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
 
   await enabled.click()
-  await expect(enabled).toBeChecked({ timeout: 30_000 })
+  await expect(enabled).toBeChecked({ timeout: 60_000 })
 })

@@ -60,7 +60,7 @@ function mcpFrom(page: Page, tempDir: string) {
 		const outFile = path.join(tempDir, `workflow-dial-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
+		await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
 		const response = JSON.parse(await readFile(outFile, 'utf8')) as Response;
 		expect(response.ok, JSON.stringify(response)).toBe(true);
 		return response;

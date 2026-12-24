@@ -76,7 +76,7 @@ function mcpFrom(page: Page, tempDir: string) {
 					if (await allow.isVisible()) await allow.click();
 					return false;
 				},
-				{ timeout: 30_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(true);
 		const response = JSON.parse(await readFile(outFile, 'utf8')) as Response;

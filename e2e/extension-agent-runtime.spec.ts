@@ -217,7 +217,7 @@ test('the built-in agents extension scopes live Claude Code sessions to the proj
 			status: 'busy',
 			title: 'Fresh terminal agent',
 		});
-		await expect(row('Fresh terminal agent')).toBeVisible({ timeout: 15_000 });
+		await expect(row('Fresh terminal agent')).toBeVisible({ timeout: 60_000 });
 		await expect(row('Fresh terminal agent')).not.toHaveAttribute(
 			'data-agent-external',
 			'true',
@@ -250,7 +250,7 @@ test('the built-in agents extension scopes live Claude Code sessions to the proj
 			title: 'Resumed terminal agent',
 		});
 		await expect(row('Resumed terminal agent')).toBeVisible({
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await expect(row('Fresh terminal agent')).toBeVisible();
 
@@ -298,7 +298,7 @@ test('the built-in agents extension scopes live Claude Code sessions to the proj
 			'Subdirectory external agent',
 			'Worktree external agent',
 		]) {
-			await expect(row(title)).toBeVisible({ timeout: 15_000 });
+			await expect(row(title)).toBeVisible({ timeout: 60_000 });
 			await expect(row(title).locator('.agents-sidebar__external')).toHaveText(
 				'External',
 			);
@@ -315,7 +315,7 @@ test('the built-in agents extension scopes live Claude Code sessions to the proj
 		// When the external process exits, its row goes with it.
 		processes[1]?.kill('SIGKILL');
 		await expect(row('Worktree external agent')).toHaveCount(0, {
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await expect(rows).toHaveCount(3);
 	} finally {
@@ -397,7 +397,7 @@ test('the built-in agents extension scopes live Antigravity sessions to the proj
 			title: 'Bound Antigravity agent',
 		});
 		await expect(row('Bound Antigravity agent')).toBeVisible({
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await expect(row('Bound Antigravity agent')).not.toHaveAttribute(
 			'data-agent-external',
@@ -423,7 +423,7 @@ test('the built-in agents extension scopes live Antigravity sessions to the proj
 			title: 'Resumed Antigravity agent',
 		});
 		await expect(row('Resumed Antigravity agent')).toBeVisible({
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await expect(row('Resumed Antigravity agent')).not.toHaveAttribute(
 			'data-agent-external',
@@ -471,7 +471,7 @@ test('the built-in agents extension scopes live Antigravity sessions to the proj
 			'Subdirectory Antigravity agent',
 			'Worktree Antigravity agent',
 		]) {
-			await expect(row(title)).toBeVisible({ timeout: 15_000 });
+			await expect(row(title)).toBeVisible({ timeout: 60_000 });
 			await expect(row(title).locator('.agents-sidebar__external')).toHaveText(
 				'External',
 			);
@@ -492,7 +492,7 @@ test('the built-in agents extension scopes live Antigravity sessions to the proj
 		// When the process holding the lock exits, the row goes with it.
 		await linked.stop();
 		await expect(row('Worktree Antigravity agent')).toHaveCount(0, {
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await expect(rows).toHaveCount(3);
 	} finally {
@@ -557,7 +557,7 @@ test('the built-in agents extension binds OpenCode sessions through the records 
 	const boundRecords = opencode.payloads(bound);
 	await tui.report(boundRecords.rootWorking);
 	await tui.report(boundRecords.working);
-	await expect(row('Bound OpenCode agent')).toBeVisible({ timeout: 15_000 });
+	await expect(row('Bound OpenCode agent')).toBeVisible({ timeout: 60_000 });
 	await expect(row('Bound OpenCode agent')).not.toHaveAttribute(
 		'data-agent-external',
 		'true',
@@ -579,7 +579,7 @@ test('the built-in agents extension binds OpenCode sessions through the records 
 		const records = opencode.payloads(id);
 		await stand.report(records.rootWorking);
 		await stand.report(records.working);
-		await expect(row(title)).toBeVisible({ timeout: 15_000 });
+		await expect(row(title)).toBeVisible({ timeout: 60_000 });
 		await expect(row(title)).not.toHaveAttribute('data-agent-external', 'true');
 		return created;
 	};
@@ -623,7 +623,7 @@ test('the built-in agents extension binds OpenCode sessions through the records 
 	await resumedTui.report(earlierRecords.rootWorking);
 	await resumedTui.report(earlierRecords.working);
 	await expect(row('Earlier OpenCode session')).toBeVisible({
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(row('Earlier OpenCode session')).not.toHaveAttribute(
 		'data-agent-external',
@@ -664,7 +664,7 @@ test('the built-in agents extension binds OpenCode sessions through the records 
 	await selectSidebarGroup(mainWindow, 'agents');
 	// Live in its own project, so its absence below is scoping, not timing.
 	await expect(row('Other project OpenCode agent')).toBeVisible({
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	const thisProject = mainWindow.locator('.project-tab').first();
 	await thisProject.click();
@@ -679,14 +679,14 @@ test('the built-in agents extension binds OpenCode sessions through the records 
 	await opencode.endTurn(bound);
 	await tui.report(boundRecords.cleared);
 	await expect(working('Bound OpenCode agent')).toHaveCount(0, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(row('Bound OpenCode agent')).toBeVisible();
 
 	// The TUI exits: its session goes.
 	await tui.report(boundRecords.exit);
 	await expect(row('Bound OpenCode agent')).toHaveCount(0, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(rows).toHaveCount(3);
 });

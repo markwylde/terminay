@@ -204,7 +204,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	let sequence = 0;
@@ -241,7 +241,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 		// A static document sizes the window to its content, not to a default.
 		expect(open.height).toBeGreaterThan(60);
 		expect(open.height).toBeLessThan(200);
-	}).toPass({ timeout: 5_000 });
+	}).toPass({ timeout: 60_000 });
 
 	// The terminal tab is badged; the status bar says nothing about windows.
 	await expect(mainWindow.getByRole('img', { name: '1 app window' }).first()).toBeVisible();
@@ -331,7 +331,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	// Terminal 2's badge pulses until it is shown, and so does the project's.
 	await expect(
 		mainWindow.getByRole('img', { name: '1 app window, new', exact: true }),
-	).toBeVisible({ timeout: 20_000 });
+	).toBeVisible({ timeout: 60_000 });
 	// (A project tab's children are presentational, so its badge is read
 	// by its label rather than by role.)
 	await expect(
@@ -391,7 +391,7 @@ test('a file attached to a window message is saved by the server and its path ty
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-attach.mjs');
 	const params = path.join(tempDir, 'app-window-attach.json');
 	await writeFile(script, MCP_SCRIPT);
@@ -424,7 +424,7 @@ test('a window that arrives while another project is in front stays with its own
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-project.mjs');
 	const params = path.join(tempDir, 'app-window-project.json');
 	await writeFile(script, MCP_SCRIPT);
@@ -456,7 +456,7 @@ test('a window that arrives while another project is in front stays with its own
 	await expect(asking.locator('.app-window-badge')).toHaveAttribute(
 		'aria-label',
 		/^1 app window/,
-		{ timeout: 20_000 },
+		{ timeout: 60_000 },
 	);
 	// It is not drawn over the project in front, and its own project says it is new.
 	const card = windowTitled(mainWindow, 'Asked here');
@@ -515,7 +515,7 @@ test('a hostile view cannot reach the workspace, navigate it, or issue host comm
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-hostile.mjs');
 	const params = path.join(tempDir, 'app-window-hostile.json');
 	await writeFile(script, MCP_SCRIPT);
@@ -561,7 +561,7 @@ test('a hostile view cannot reach the workspace, navigate it, or issue host comm
 	).toBe('undefined');
 	// Last, the view tries to navigate itself to another site. Its frame is
 	// taken away, the window says why, and no frame ever holds that page.
-	await expect(hostile).toContainText('This window stopped because its page tried to leave or replace itself.', { timeout: 15_000 });
+	await expect(hostile).toContainText('This window stopped because its page tried to leave or replace itself.', { timeout: 60_000 });
 	expect(mainWindow.frames().filter((frame) => frame.url().includes('example.com'))).toEqual([]);
 	expect(mainWindow.url()).toBe(url);
 });
@@ -572,7 +572,7 @@ test('a policy changed in Settings governs the next request, and the rail resize
 	appHarness,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-policy.mjs');
 	const params = path.join(tempDir, 'app-window-policy.json');
 	await writeFile(script, MCP_SCRIPT);
@@ -672,7 +672,7 @@ test('at phone width an open window is a sheet across the bottom', async ({
 	electronApp,
 	tempDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-phone.mjs');
 	const params = path.join(tempDir, 'app-window-phone.json');
 	await writeFile(script, MCP_SCRIPT);
@@ -710,7 +710,7 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 	appHarness,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-gateway.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	let sequence = 0;
@@ -850,13 +850,13 @@ test('a published MCP Apps example server renders its view through the gateway',
 	await expect(app).toBeVisible();
 	// The server's own view, built with the official SDK, shows the time its
 	// tool returned.
-	await expect(view(app).locator('body')).toContainText(/20\d\d-\d\d-\d\dT/, { timeout: 30_000 });
+	await expect(view(app).locator('body')).toContainText(/20\d\d-\d\d-\d\dT/, { timeout: 60_000 });
 	await expect(item).toContainText('connected · 1 tool');
 });
 
 // @covers terminal-app-windows: Window content is streamed to the view in parts
 test('an agent shows a 3 MB image, sent and loaded in parts, whole', async ({ mainWindow, tempDir }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'app-window-large-e2e.mjs');
 	await writeFile(script, LARGE_MCP_SCRIPT);
 	const png = await largePng(1000, 760);

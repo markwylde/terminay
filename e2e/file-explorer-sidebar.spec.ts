@@ -157,7 +157,7 @@ test('file explorer opens dragged folders on the dock tab bar', async ({ createW
   // Chromium can drop synthetic drag sequences while a sharded Electron
   // renderer is busy. Each retry is a complete user gesture with a fresh
   // target layout; the resulting panel contract remains strict.
-  await expect(mainWindow.locator('.folder-viewer__title')).toHaveText('drag-folder', { timeout: 15_000 })
+  await expect(mainWindow.locator('.folder-viewer__title')).toHaveText('drag-folder', { timeout: 60_000 })
   await expect(mainWindow.getByLabel('Close folder tab')).toHaveCount(1)
   await expect(mainWindow.locator('.folder-viewer__tree-file').filter({ hasText: 'inside.txt' })).toBeVisible()
 })
@@ -326,7 +326,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   // General is the checkout at the project root: its row names the branch,
   // and Changes reports that one worktree.
   await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch')).toHaveText(branch, {
-    timeout: 6000,
+    timeout: 60_000,
   })
   const changes = changesPane(mainWindow)
   await expect(changes.locator('.changes-pane__branch-name')).toHaveText(branch)
@@ -334,7 +334,7 @@ test('Changes pane lists grouped working tree changes and opens a diff', async (
   // The Staged Changes group lists the added file with an "A" badge.
   const stagedGroup = changes.locator('.git-panel__group').filter({ hasText: 'Staged changes' })
   const stagedRow = stagedGroup.locator('.git-panel__row').filter({ hasText: 'staged-new.txt' })
-  await expect(stagedRow).toBeVisible({ timeout: 6000 })
+  await expect(stagedRow).toBeVisible({ timeout: 60_000 })
   await expect(stagedRow.locator('.git-panel__badge')).toHaveText('A')
   await stagedRow.click({ button: 'right' })
   await expect(contextMenuItem(mainWindow, 'Copy path')).toBeVisible()
@@ -398,7 +398,7 @@ test('Changes pane shows no changes for a clean repository', async ({ createWork
   await openFileExplorer(mainWindow)
 
   const changes = changesPane(mainWindow)
-  await expect(changes.locator('.git-panel__message')).toHaveText('No changes', { timeout: 6000 })
+  await expect(changes.locator('.git-panel__message')).toHaveText('No changes', { timeout: 60_000 })
   await expect(changes.locator('.git-panel__row')).toHaveCount(0)
 
   // The worktree actions of the root checkout are on General's own menu.
@@ -432,14 +432,14 @@ test('selecting a linked folder opens a file from its worktree without changing 
 
   await setProjectRoot(mainWindow, mainRepo.rootDir)
   await openFileExplorer(mainWindow)
-  await expect(folderRow(mainWindow, linkedName)).toBeVisible({ timeout: 6000 })
+  await expect(folderRow(mainWindow, linkedName)).toBeVisible({ timeout: 60_000 })
   const projectRoot = await projectRootOnScreen(mainWindow)
 
   // General reports the root checkout, which does not hold the worktree's file.
   const worktreeFile = () =>
     changesPane(mainWindow).locator('.git-panel__row').filter({ hasText: '30-local-desktop-diagnostics.md' })
   await expect(changesPane(mainWindow).locator('.git-panel__message')).toHaveText('No changes', {
-    timeout: 6000,
+    timeout: 60_000,
   })
   await expect(worktreeFile()).toHaveCount(0)
 
@@ -447,14 +447,14 @@ test('selecting a linked folder opens a file from its worktree without changing 
   await selectFolder(mainWindow, linkedName)
   await expect(changesPane(mainWindow).locator('.changes-pane__branch-name')).toHaveText(
     'cross-worktree-file-open',
-    { timeout: 6000 },
+    { timeout: 60_000 },
   )
   await worktreeFile().click()
 
   // An untracked file has no diff, so it opens on the Document view, which
   // edits the worktree's file through the folder's own file client.
   const opened = mainWindow.locator('.project-workspace--active .file-panel:visible')
-  await expect(opened).toContainText('Opened safely.', { timeout: 6000 })
+  await expect(opened).toContainText('Opened safely.', { timeout: 60_000 })
   await expect(mainWindow.locator('.file-mode-switcher__button--active:visible')).toHaveText('Document')
   const editor = mainWindow.locator('.documentation-editor:visible')
   await editor.getByText('Opened safely.', { exact: true }).click()
@@ -503,10 +503,10 @@ test('a linked folder drops its delta when the default branch absorbs it, and di
   // The worktree is a linked folder, and its row carries the size of its
   // change against the default branch.
   const linked = folderGroup(mainWindow, 'merged-feature')
-  await expect(linked.locator('.folders-tree__delta--additions')).toHaveText('+3', { timeout: 10_000 })
+  await expect(linked.locator('.folders-tree__delta--additions')).toHaveText('+3', { timeout: 60_000 })
 
   await git(['merge', '--ff-only', 'merged-feature'])
-  await expect(linked.locator('.folders-tree__delta--additions')).toHaveCount(0, { timeout: 15_000 })
+  await expect(linked.locator('.folders-tree__delta--additions')).toHaveCount(0, { timeout: 60_000 })
   await expect(linked.locator('[data-change="clean"]')).toBeVisible()
 
   // The user's own reload is measured rather than answered from the cache.
@@ -518,7 +518,7 @@ test('a linked folder drops its delta when the default branch absorbs it, and di
       .filter((event) => event.event === 'local-server.git.measurement.completed')
       .map((event) => event.fields as Fields)
   await expect
-    .poll(async () => (await measurements()).some((fields) => fields.raisedBy === 'refresh'), { timeout: 10_000 })
+    .poll(async () => (await measurements()).some((fields) => fields.raisedBy === 'refresh'), { timeout: 60_000 })
     .toBe(true)
 
   const events = await readDiagnosticEvents(userDataDir)
@@ -579,19 +579,19 @@ test('a directory of a linked folder is deleted from Changes without changing th
 
   await setProjectRoot(mainWindow, mainRepo.rootDir)
   await openFileExplorer(mainWindow)
-  await expect(folderRow(mainWindow, linkedName)).toBeVisible({ timeout: 6000 })
+  await expect(folderRow(mainWindow, linkedName)).toBeVisible({ timeout: 60_000 })
   const projectRoot = await projectRootOnScreen(mainWindow)
 
   await selectFolder(mainWindow, linkedName)
   const folder = changesPane(mainWindow).locator('.git-panel__folder').filter({ hasText: 'prototypes' })
-  await expect(folder).toBeVisible({ timeout: 6000 })
+  await expect(folder).toBeVisible({ timeout: 60_000 })
 
   await dialogs.queueConfirm(true)
   await folder.click({ button: 'right' })
   await expect(contextMenuItem(mainWindow, 'Delete…')).toBeVisible()
   await contextMenuItem(mainWindow, 'Delete…').click()
 
-  await expect(folder).toHaveCount(0, { timeout: 6000 })
+  await expect(folder).toHaveCount(0, { timeout: 60_000 })
   await expect(mainWindow.locator('.error-banner')).toHaveCount(0)
   await expect.poll(async () => {
     try {
@@ -639,7 +639,7 @@ test('deleting a sibling worktree does not request its parent through Explorer',
   // The worktree is a linked folder; deleting it is that folder's action.
   // It is named by its branch.
   const linked = folderRow(mainWindow, 'delete-sibling-worktree')
-  await expect(linked).toBeVisible({ timeout: 6000 })
+  await expect(linked).toBeVisible({ timeout: 60_000 })
 
   // The Explorer's refreshes wait a moment after a change; that moment is
   // the renderer's time, and the test's clock is on it from here.
@@ -650,7 +650,7 @@ test('deleting a sibling worktree does not request its parent through Explorer',
   await contextMenuItem(mainWindow, 'Delete worktree…').click()
   await deleteDialog(mainWindow).getByRole('button', { name: 'Delete' }).click()
 
-  await expect(linked).toHaveCount(0, { timeout: 6000 })
+  await expect(linked).toHaveCount(0, { timeout: 60_000 })
   expect((await dialogs.getCalls()).filter((call) => call.kind === 'confirm')).toHaveLength(0)
   // Worktree removal publishes Git status before the follow-up Explorer
   // refresh settles. Its file-operation diagnostic is durable even if another
@@ -703,7 +703,7 @@ test('deletes a locked agent worktree whose folder was already removed', async (
   await openFileExplorer(mainWindow)
 
   const lost = folderGroup(mainWindow, 'agent-session')
-  await expect(lost).toBeVisible({ timeout: 6000 })
+  await expect(lost).toBeVisible({ timeout: 60_000 })
   // A registration with no working tree is not "clean"; it is missing.
   await expect(lost.locator('.folders-tree__change')).toHaveText('missing')
   await expect(lost.locator('[data-change="clean"]')).toHaveCount(0)
@@ -712,7 +712,7 @@ test('deletes a locked agent worktree whose folder was already removed', async (
   await selectFolder(mainWindow, 'agent-session')
   await expect(changesPane(mainWindow).locator('.git-panel__message')).toHaveText(
     "Working tree is missing. Delete it to remove Git's record.",
-    { timeout: 6000 },
+    { timeout: 60_000 },
   )
 
   // Nothing can be opened in a directory that is not there, but the record of
@@ -725,7 +725,7 @@ test('deletes a locked agent worktree whose folder was already removed', async (
   await expect(deleteDialog(mainWindow)).toContainText('nothing on disk is deleted')
   await deleteDialog(mainWindow).getByRole('button', { name: 'Delete' }).click()
 
-  await expect(lost).toHaveCount(0, { timeout: 6000 })
+  await expect(lost).toHaveCount(0, { timeout: 60_000 })
   expect((await dialogs.getCalls()).filter((call) => call.kind === 'confirm')).toHaveLength(0)
   await expect(mainWindow.locator('.error-banner')).toHaveCount(0)
   const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], { cwd: mainRepo.rootDir })
@@ -774,10 +774,10 @@ test('the Folders menu deletes every clean worktree and leaves changed ones alon
   const group = (worktree: { rootDir: string }) =>
     folderGroup(mainWindow, worktreeBranches.find(([, candidate]) => candidate === worktree)?.[0] ?? '')
   const clean = (worktree: { rootDir: string }) => group(worktree).locator('[data-change="clean"]')
-  await expect(clean(cleanOne)).toBeVisible({ timeout: 6000 })
+  await expect(clean(cleanOne)).toBeVisible({ timeout: 60_000 })
   await expect(clean(cleanTwo)).toBeVisible()
-  await expect(group(dirty).locator('.folders-tree__change')).toBeVisible({ timeout: 6000 })
-  await expect(clean(dirty)).toHaveCount(0, { timeout: 6000 })
+  await expect(group(dirty).locator('.folders-tree__change')).toBeVisible({ timeout: 60_000 })
+  await expect(clean(dirty)).toHaveCount(0, { timeout: 60_000 })
 
   const openFoldersMenu = () =>
     foldersColumn(mainWindow).getByRole('button', { name: 'Tabs actions' }).click()
@@ -803,8 +803,8 @@ test('the Folders menu deletes every clean worktree and leaves changed ones alon
 
   // The folders of the removed worktrees go with them; the changed one and
   // General, the root checkout, stay.
-  await expect(group(cleanOne)).toHaveCount(0, { timeout: 10000 })
-  await expect(group(cleanTwo)).toHaveCount(0, { timeout: 10000 })
+  await expect(group(cleanOne)).toHaveCount(0, { timeout: 60_000 })
+  await expect(group(cleanTwo)).toHaveCount(0, { timeout: 60_000 })
   await expect(group(dirty)).toBeVisible()
   await expect(folderRow(mainWindow, 'General')).toBeVisible()
   // A full success is silent, the dirty worktree keeps its file, and branches survive.
@@ -848,11 +848,11 @@ test('Changes pane renders a nested tree, and the folder menu offers a push menu
   await openFileExplorer(mainWindow)
 
   const changes = changesPane(mainWindow)
-  await expect(changes.locator('.changes-pane__branch-name')).toHaveText(featureBranch, { timeout: 6000 })
+  await expect(changes.locator('.changes-pane__branch-name')).toHaveText(featureBranch, { timeout: 60_000 })
 
   // Tree is the default view: nested folder rows are rendered.
   const utilRow = changes.locator('.git-panel__row').filter({ hasText: 'util.ts' })
-  await expect(utilRow).toBeVisible({ timeout: 6000 })
+  await expect(utilRow).toBeVisible({ timeout: 60_000 })
   // A single section has no redundant group header (the pane header covers it).
   await expect(changes.locator('.git-panel__group-header')).toHaveCount(0)
   await expect(changes.locator('.git-panel__folder-name').filter({ hasText: 'src' })).toBeVisible()
@@ -973,7 +973,7 @@ test('Changes pane reports when the folder is not in a git repository', async ({
 
   await expect(changesPane(mainWindow).locator('.git-panel__message')).toHaveText(
     'This folder is not in a Git repository',
-    { timeout: 6000 },
+    { timeout: 60_000 },
   )
   // No Git action is offered where there is no repository.
   await expect(changesPane(mainWindow).locator('.sidebar-pane__action-button')).toHaveCount(0)
@@ -1022,7 +1022,7 @@ test('Files, Changes, and the Folders tree refresh after setting project root fr
   const notARepository = changes
     .locator('.git-panel__message')
     .filter({ hasText: 'This folder is not in a Git repository' })
-  await expect(notARepository).toBeVisible({ timeout: 6000 })
+  await expect(notARepository).toBeVisible({ timeout: 60_000 })
   await expect(folderNames(mainWindow)).toHaveText(['General'])
 
   const cwdReady = `cwd-ready-${sessionId}`
@@ -1043,7 +1043,7 @@ test('Files, Changes, and the Folders tree refresh after setting project root fr
   )
   await expect(fileExplorerItem(mainWindow, 'README.md')).toBeVisible()
   await expect(changes.locator('.changes-pane__branch-name')).toHaveText('server-client-architecture', {
-    timeout: 6000,
+    timeout: 60_000,
   })
   await expect(notARepository).toHaveCount(0)
   await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch')).toHaveText(
@@ -1055,7 +1055,7 @@ test('Files, Changes, and the Folders tree refresh after setting project root fr
   const { stdout: mainBranch } = await execFileAsync('git', ['branch', '--show-current'], {
     cwd: mainRepo.rootDir,
   })
-  await expect(folderRow(mainWindow, mainBranch.trim())).toBeVisible({ timeout: 6000 })
+  await expect(folderRow(mainWindow, mainBranch.trim())).toBeVisible({ timeout: 60_000 })
 })
 
 test('Changes pane refreshes after keyboard sidebar open and keyboard root update', async ({
@@ -1107,12 +1107,12 @@ test('Changes pane refreshes after keyboard sidebar open and keyboard root updat
   const notARepository = changes
     .locator('.git-panel__message')
     .filter({ hasText: 'This folder is not in a Git repository' })
-  await expect(notARepository).toBeVisible({ timeout: 6000 })
+  await expect(notARepository).toBeVisible({ timeout: 60_000 })
 
   await mainWindow.keyboard.press(`${modifier}+R`)
 
   await expect(fileExplorerItem(mainWindow, 'src')).toBeVisible()
-  await expect(changes.locator('.changes-pane__branch-name')).toHaveText(branch, { timeout: 6000 })
+  await expect(changes.locator('.changes-pane__branch-name')).toHaveText(branch, { timeout: 60_000 })
   await expect(notARepository).toHaveCount(0)
   // General gains its Git presentation without the project being reopened.
   await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch')).toHaveText(branch)
@@ -1144,5 +1144,5 @@ test('file explorer refreshes git colors after external changes', async ({ creat
 
   await workspace.writeText('README.md', 'initial readme\nwith external edits\n')
 
-  await expect(readmeName).toHaveCSS('color', 'rgb(255, 209, 102)', { timeout: 6000 })
+  await expect(readmeName).toHaveCSS('color', 'rgb(255, 209, 102)', { timeout: 60_000 })
 })

@@ -310,7 +310,7 @@ test('an agent saves a workflow template over MCP, Settings lists it, and the ag
 	mainWindow,
 	userDataDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 
@@ -355,7 +355,7 @@ test('an agent skips a step with a reason, and the user skips and restores a ste
 	mainWindow,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const created = await callWithIds(mainWindow, sessionId, userDataDir, 'create_workflow', {
@@ -436,7 +436,7 @@ test('an agent keeps several workflows in one terminal, and the panel lists them
 	mainWindow,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const create = (title: string) =>

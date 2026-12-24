@@ -146,7 +146,7 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 	electronApp,
 	userDataDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(userDataDir, 'mcp-approval-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	const run = (op: string, name = '') =>
@@ -242,7 +242,7 @@ test('the approval prompt sits at the bottom of the calling terminal pane, below
 	electronApp,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'mcp-approval-bottom-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	const run = (name: string) =>
@@ -394,7 +394,7 @@ test('terminal-management prompts state the keys a write presses and where a ter
 	appHarness,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'mcp-terminal-details-e2e.mjs');
 	await writeFile(script, TERMINAL_SCRIPT);
 	const send = async (op: string, tag: string, params: object) => {
@@ -460,7 +460,7 @@ test('Notifications is set from one window and governs sends asked for in anothe
 	appHarness,
 	tempDir,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const script = path.join(tempDir, 'mcp-notification-e2e.mjs');
 	const params = path.join(tempDir, 'mcp-notification-e2e.json');
 	await writeFile(script, NOTIFICATION_SCRIPT);

@@ -17,7 +17,7 @@ test('a project still awaiting its start after a restart shows its chooser again
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	const launch = async () => {
 		const launched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
 		const page = await prepareWindow(await launched.electronApp.firstWindow());

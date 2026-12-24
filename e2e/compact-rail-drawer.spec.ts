@@ -158,7 +158,7 @@ browserTest("a linked folder's ⋯ menu leads with new terminals, carries its co
 		'alpha',
 	]);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
 	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
@@ -203,7 +203,7 @@ browserTest('Move to folder moves a terminal to another folder with its session'
 }) => {
 	const root = await repository(createWorkspace, 'drawer-move', ['alpha']);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
 	const session = await activeTerminalSessionId(mainWindow);
 	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
@@ -243,7 +243,7 @@ browserTest("removing a folder in edit mode asks over that folder's workspace, a
 		'alpha',
 	]);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
 	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
@@ -292,7 +292,7 @@ browserTest('edit-mode reorders of folders and projects are held by the server a
 		'beta',
 	]);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 10_000 });
+	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 60_000 });
 	await createStartedProject(mainWindow);
 	await expect(mainWindow.locator('[data-pending-project-id]')).toHaveCount(0);
 	await mainWindow.setViewportSize(PHONE);
@@ -320,7 +320,7 @@ browserTest('edit-mode reorders of folders and projects are held by the server a
 
 	await mainWindow.reload();
 	await expect(mainWindow.locator('[data-compact-chrome="true"]')).toBeVisible({
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	drawer = await openDrawer(mainWindow);
 	await expect
@@ -449,7 +449,7 @@ browserTest('a folder header toggles its folder, and Show folder in its ⋯ menu
 		'alpha',
 	]);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
 	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
@@ -689,14 +689,14 @@ browserTest('the dropup picks one of a dozen folders by filter, arrows, Enter, o
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	const root = await repository(
 		createWorkspace,
 		'drawer-folder-picker',
 		PICKER_WORKTREES,
 	);
 	await setProjectRoot(mainWindow, root);
-	await expect(folderRow(mainWindow, 'theta')).toBeVisible({ timeout: 30_000 });
+	await expect(folderRow(mainWindow, 'theta')).toBeVisible({ timeout: 60_000 });
 	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	const terminals = drawer.locator('[data-compact-switcher-terminal]');

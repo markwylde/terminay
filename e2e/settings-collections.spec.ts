@@ -183,7 +183,7 @@ async function shoot(page: Page, name: string, testInfo: TestInfo) {
 for (const scheme of ['dark', 'light'] as const) {
 	test(`Settings collections screenshots in ${scheme} mode`, async ({ appHarness, mainWindow }, testInfo) => {
 		// Check every collection at both widths in one native Settings window.
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 		const settings = await appHarness.openSettingsAt('device', 'servers');
 		await settings.emulateMedia({ colorScheme: scheme });

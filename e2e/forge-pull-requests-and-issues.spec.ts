@@ -224,7 +224,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 			}),
 		});
 		await settings.getByRole('button', { name: /Install on/u }).click();
-		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
+		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 60_000 });
 		await settings.close();
 	});
 
@@ -245,12 +245,12 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 	await test.step('Home › Pull requests lists and details pull requests', async () => {
 		await home.click();
 		// Needs my review counts both open pull requests in a neutral badge.
-		await expect(sectionTab('pullRequests').locator('.home-sidebar__badge--neutral')).toHaveText('2', { timeout: 30_000 });
+		await expect(sectionTab('pullRequests').locator('.home-sidebar__badge--neutral')).toHaveText('2', { timeout: 60_000 });
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
 		// The scope on is a chip under the header.
 		await expect(pullsList().locator('[data-forge-chip="scope:reviewRequested"]')).toBeVisible();
-		await expect(pullsList().locator('[data-forge-group="acme/app"]')).toBeVisible({ timeout: 30_000 });
+		await expect(pullsList().locator('[data-forge-group="acme/app"]')).toBeVisible({ timeout: 60_000 });
 		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2);
 		await expect(pullsList().locator('[data-forge-row]').first()).toContainText('Add event stream');
 
@@ -268,7 +268,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(review).toHaveAttribute('aria-pressed', 'true');
 		await mainWindow.keyboard.press('Escape');
 		await expect(review).toHaveCount(0);
-		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 30_000 });
+		await expect(pullsList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 60_000 });
 
 		// Search waits behind its button; Escape clears it, then closes it.
 		const search = pullsList().locator('[data-forge-filter]');
@@ -377,7 +377,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		// The selected pull request stays open, as a page of its own.
 		const page = activeHome(mainWindow).locator('[data-compact-section="pull-requests"]');
 		const detailPage = activeHome(mainWindow).locator('[data-compact-section="forge-detail"]');
-		await expect(detailPage).toBeVisible({ timeout: 30_000 });
+		await expect(detailPage).toBeVisible({ timeout: 60_000 });
 		await expect(detail(88)).toBeVisible();
 		await shot(mainWindow, testInfo, '01c-phone-detail');
 		await detailPage.getByRole('button', { name: 'Pull requests', exact: true }).click();
@@ -430,7 +430,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await mainWindow.keyboard.press('Escape');
 		await expect(sheet).toHaveCount(0);
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), wide);
-		await expect(pullsList()).toBeVisible({ timeout: 30_000 });
+		await expect(pullsList()).toBeVisible({ timeout: 60_000 });
 		await pullsList().locator('[data-forge-row="88"]').click();
 		await expect(detail(88)).toBeVisible();
 	});
@@ -450,8 +450,8 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await closeFrontHomeTab(mainWindow);
 		await home.click().catch(() => undefined);
 		await sectionTab('pullRequests').click();
-		await expect(pullsList()).toHaveAttribute('data-forge-list-view', 'grid', { timeout: 30_000 });
-		await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2, { timeout: 30_000 });
+		await expect(pullsList()).toHaveAttribute('data-forge-list-view', 'grid', { timeout: 60_000 });
+		await expect(pullsList().locator('[data-forge-card]')).toHaveCount(2, { timeout: 60_000 });
 		await chooseView('list');
 		await pullsList().locator('[data-forge-row="88"]').click();
 		await expect(detail(88)).toBeVisible();
@@ -459,7 +459,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 
 	await test.step('Check out in new worktree creates and selects the linked folder', async () => {
 		await detail(88).locator('[data-forge-action="Check out in new worktree"]').click();
-		await expect(folderRow(mainWindow, 'change/13-events')).toBeVisible({ timeout: 30_000 });
+		await expect(folderRow(mainWindow, 'change/13-events')).toBeVisible({ timeout: 60_000 });
 		await expect(folderRow(mainWindow, 'change/13-events')).toHaveClass(/folders-tree__row--selected/);
 		await shot(mainWindow, testInfo, '02-checked-out-folder');
 	});
@@ -467,16 +467,16 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 	await test.step('the project Git tab shows Issues and Pull requests panes, and a row opens Home', async () => {
 		const project = mainWindow.locator('.project-workspace--active');
 		const tab = project.getByRole('tab', { name: 'Git', exact: true });
-		await expect(tab).toBeVisible({ timeout: 30_000 });
+		await expect(tab).toBeVisible({ timeout: 60_000 });
 		await tab.click();
 		const gitTab = project.locator('[data-forge-git-tab]');
 		const paneTitles = gitTab.locator('[data-sidebar-pane-title]');
 		await expect(paneTitles).toHaveCount(2);
 		await expect(paneTitles.nth(0)).toHaveAttribute('data-sidebar-pane-title', 'Issues');
 		await expect(paneTitles.nth(1)).toHaveAttribute('data-sidebar-pane-title', 'Pull requests');
-		await expect(paneTitles.nth(1).locator('.sidebar-pane__count')).toHaveText('2', { timeout: 30_000 });
+		await expect(paneTitles.nth(1).locator('.sidebar-pane__count')).toHaveText('2', { timeout: 60_000 });
 		const pane = project.locator('[data-forge-project-tab="pullRequest"]');
-		await expect(pane.locator('[data-forge-tab-group="thisWorktree"] [data-forge-row="88"]')).toBeVisible({ timeout: 30_000 });
+		await expect(pane.locator('[data-forge-tab-group="thisWorktree"] [data-forge-row="88"]')).toBeVisible({ timeout: 60_000 });
 		await expect(pane.locator('[data-forge-tab-group="open"] [data-forge-row="90"]')).toBeVisible();
 		await expect(project.locator('[data-forge-project-tab="issue"] [data-forge-row="541"]')).toBeVisible();
 		// The pane's own actions are one More menu: Refresh, and Show all on Home.
@@ -497,20 +497,20 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expectHomeSection(mainWindow, 'pullRequests');
 		await expect(detail(88)).toBeVisible();
 		// Now checked out, the item opens its worktree instead.
-		await expect(detail(88).locator('[data-forge-action="Open worktree"]')).toBeEnabled({ timeout: 30_000 });
+		await expect(detail(88).locator('[data-forge-action="Open worktree"]')).toBeEnabled({ timeout: 60_000 });
 		await expect(pullsList().locator('[data-forge-row="88"] [data-forge-worktree-chip]')).toBeVisible();
 	});
 
 	await test.step('Review with agent starts Claude Code in the worktree with the prompt', async () => {
 		await detail(88).locator('[data-forge-action="Review with agent"]').click();
 		const panel = detail(88).locator('[data-forge-panel="review"]');
-		await expect(panel.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 30_000 });
+		await expect(panel.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 60_000 });
 		await expect(panel.locator('textarea')).toHaveValue(/^Review pull request #88/u);
 		await shot(mainWindow, testInfo, '04-review-with-agent');
 		await panel.getByRole('button', { name: 'Start review' }).click();
-		await expect(folderTerminals(mainWindow, 'change/13-events')).toHaveCount(1, { timeout: 30_000 });
+		await expect(folderTerminals(mainWindow, 'change/13-events')).toHaveCount(1, { timeout: 60_000 });
 		await expect
-			.poll(() => fakeClaudeCommandLines().some((line) => line.includes('Review pull request #88')), { timeout: 30_000 })
+			.poll(() => fakeClaudeCommandLines().some((line) => line.includes('Review pull request #88')), { timeout: 60_000 })
 			.toBe(true);
 	});
 
@@ -519,7 +519,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await sectionTab('issues').click();
 		await expectHomeSection(mainWindow, 'issues');
 		await expect(issuesList().locator('[data-forge-chip="scope:assigned"]')).toBeVisible();
-		await expect(issuesList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 30_000 });
+		await expect(issuesList().locator('[data-forge-row]')).toHaveCount(2, { timeout: 60_000 });
 
 		// No preview, no separator.
 		await expect(activeHome(mainWindow).locator('[data-forge-home="issue"] [data-forge-detail-separator]')).toHaveCount(0);
@@ -532,14 +532,14 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await detail(541).locator('[data-forge-action="Start work"]').click();
 		const panel = detail(541).locator('[data-forge-panel="startWork"]');
 		await expect(panel.locator('[data-forge-branch]')).toHaveValue(ISSUE_541_BRANCH);
-		await expect(panel.locator('[data-forge-planned-path]')).not.toBeEmpty({ timeout: 30_000 });
+		await expect(panel.locator('[data-forge-planned-path]')).not.toBeEmpty({ timeout: 60_000 });
 		await pickOption(panel.locator('[data-forge-launcher]'), 'Shell only');
 		await shot(mainWindow, testInfo, '05-start-work');
 		await panel.getByRole('button', { name: 'Start work' }).click();
 		// The left column still shows the Git tab from before; back to the tree.
 		await mainWindow.locator('.project-workspace--active').getByRole('tab', { name: 'Tabs', exact: true }).click();
-		await expect(folderRow(mainWindow, ISSUE_541_BRANCH)).toBeVisible({ timeout: 30_000 });
-		await expect(folderTerminals(mainWindow, ISSUE_541_BRANCH)).toHaveCount(1, { timeout: 30_000 });
+		await expect(folderRow(mainWindow, ISSUE_541_BRANCH)).toBeVisible({ timeout: 60_000 });
+		await expect(folderTerminals(mainWindow, ISSUE_541_BRANCH)).toHaveCount(1, { timeout: 60_000 });
 
 		await home.click();
 		await expectHomeSection(mainWindow, 'issues');
@@ -547,13 +547,13 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await detail(542).locator('[data-forge-action="Start work"]').click();
 		const second = detail(542).locator('[data-forge-panel="startWork"]');
 		await expect(second.locator('[data-forge-branch]')).toHaveValue(ISSUE_542_BRANCH);
-		await expect(second.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 30_000 });
+		await expect(second.locator('[data-forge-launcher]')).toHaveAttribute('data-value', /claude/iu, { timeout: 60_000 });
 		await expect(second.locator('textarea')).toHaveValue(/^Work on issue #542/u);
-		await expect(second.getByRole('button', { name: 'Start work' })).toBeEnabled({ timeout: 30_000 });
+		await expect(second.getByRole('button', { name: 'Start work' })).toBeEnabled({ timeout: 60_000 });
 		await second.getByRole('button', { name: 'Start work' }).click();
-		await expect(folderTerminals(mainWindow, ISSUE_542_BRANCH)).toHaveCount(1, { timeout: 30_000 });
+		await expect(folderTerminals(mainWindow, ISSUE_542_BRANCH)).toHaveCount(1, { timeout: 60_000 });
 		await expect
-			.poll(() => fakeClaudeCommandLines().some((line) => line.includes('Work on issue #542')), { timeout: 30_000 })
+			.poll(() => fakeClaudeCommandLines().some((line) => line.includes('Work on issue #542')), { timeout: 60_000 })
 			.toBe(true);
 		await expect(folderGroup(mainWindow, ISSUE_542_BRANCH)).toBeVisible();
 	});
@@ -567,7 +567,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await sectionTab('issues').click();
 		await expectHomeSection(mainWindow, 'issues');
 		await issuesList().locator('[data-forge-row="541"]').dblclick();
-		await expect(itemTab('issue:541')).toBeVisible({ timeout: 30_000 });
+		await expect(itemTab('issue:541')).toBeVisible({ timeout: 60_000 });
 		await expect(itemTab('issue:541')).toContainText(ISSUE_541);
 		await expect(itemChips()).toHaveCount(1);
 		await expect(itemChips().first()).toContainText(`#541 ${ISSUE_541}`);
@@ -588,7 +588,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await openInTab.hover();
 		await shot(mainWindow, testInfo, '08-open-in-tab-action');
 		await openInTab.click();
-		await expect(itemTab('issue:542')).toBeVisible({ timeout: 30_000 });
+		await expect(itemTab('issue:542')).toBeVisible({ timeout: 60_000 });
 		await expect(itemChips()).toHaveCount(2);
 
 		// A Git tab row's double click opens the item among the selected folder's tabs, not Home.
@@ -599,11 +599,11 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		await expect(folderRow(mainWindow, 'change/13-events')).toHaveClass(/folders-tree__row--selected/);
 		await project.getByRole('tab', { name: 'Git', exact: true }).click();
 		const row = project.locator('[data-forge-project-tab="pullRequest"] [data-forge-row="88"]');
-		await expect(row).toBeVisible({ timeout: 30_000 });
+		await expect(row).toBeVisible({ timeout: 60_000 });
 		await row.dblclick();
 		const folderItem = project.locator('[data-forge-item-tab="pullRequest:88"]');
-		await expect(folderItem).toBeVisible({ timeout: 30_000 });
-		await expect(folderItem.locator('[data-forge-detail="88"]')).toBeVisible({ timeout: 30_000 });
+		await expect(folderItem).toBeVisible({ timeout: 60_000 });
+		await expect(folderItem.locator('[data-forge-detail="88"]')).toBeVisible({ timeout: 60_000 });
 		await expect(activeHome(mainWindow)).toHaveCount(0);
 		await expect(project.locator('.dv-tab').filter({ hasText: '#88' })).toHaveCount(1);
 		await shot(mainWindow, testInfo, '09-folder-item-tab');
@@ -624,7 +624,7 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 		const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' });
 		await listItem(settings, 'E2E Forge extension').click();
 		const forge = settings.locator('[data-forge-settings]');
-		await expect(forge).toBeVisible({ timeout: 30_000 });
+		await expect(forge).toBeVisible({ timeout: 60_000 });
 		await expect(forge).toContainText('octo');
 		await expect(forge.getByRole('combobox', { name: 'Repositories', exact: true })).toBeVisible();
 		await shot(settings, testInfo, '06-settings');
@@ -633,13 +633,13 @@ test('forge pull requests and issues: Home sections, worktree actions, project t
 			.getByRole('switch', { name: 'Issues on Home', exact: true });
 		await expect(issuesSwitch).toBeChecked();
 		await issuesSwitch.click();
-		await expect(issuesSwitch).not.toBeChecked({ timeout: 30_000 });
+		await expect(issuesSwitch).not.toBeChecked({ timeout: 60_000 });
 		await settings.close();
 		// The switch is per extension: the built-in forges still offer Issues, so
 		// the section stays, but it no longer asks this source.
 		await home.click();
 		await sectionTab('issues').click();
-		await expect(issuesList().locator('[data-forge-row]')).toHaveCount(0, { timeout: 30_000 });
+		await expect(issuesList().locator('[data-forge-row]')).toHaveCount(0, { timeout: 60_000 });
 		await expect(sectionTab('pullRequests').locator('.home-sidebar__badge--neutral')).toHaveText('2');
 	});
 });

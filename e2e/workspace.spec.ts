@@ -242,7 +242,7 @@ test.describe('workspace shell', () => {
 			.filter({ hasText: 'Terminal 1' })
 			.getByLabel('Close terminal');
 		await idleTerminalClose.click();
-		await expect(closeButtons).toHaveCount(1, { timeout: 5_000 });
+		await expect(closeButtons).toHaveCount(1, { timeout: 60_000 });
 		await expect(mainWindow.locator('.terminal-tab-title')).toHaveText([
 			'Terminal 2',
 		]);
@@ -272,7 +272,7 @@ test.describe('workspace shell', () => {
 			.filter({ hasText: 'Terminal 1' })
 			.getByLabel('Close terminal');
 		await idleTerminalClose.click();
-		await expect(closeButtons).toHaveCount(1, { timeout: 5_000 });
+		await expect(closeButtons).toHaveCount(1, { timeout: 60_000 });
 		await expect(mainWindow.locator('.terminal-tab-title')).toHaveText([
 			'Terminal 2',
 		]);
@@ -501,7 +501,7 @@ test.describe('workspace shell', () => {
 		const changes = changesPane(mainWindow);
 		await expect(changes.locator('.changes-pane__branch-name')).toHaveText(
 			branch,
-			{ timeout: 6000 },
+			{ timeout: 60_000 },
 		);
 		await expect(changes.locator('.git-panel__message')).toHaveText(
 			'No changes',

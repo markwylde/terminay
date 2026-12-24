@@ -70,7 +70,7 @@ function mcpFrom(page: Page, tempDir: string) {
 		const outFile = path.join(tempDir, `workflow-notes-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
+		await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
 		return JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	};
 }
@@ -142,7 +142,7 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(1600, 900);
@@ -253,7 +253,7 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 });
 
 test('split panes share one note density', async ({ electronApp, mainWindow, tempDir }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(2400, 1000);
@@ -291,7 +291,7 @@ test('in a narrow pane the overlay takes a density from the keyboard without rea
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);

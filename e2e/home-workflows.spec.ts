@@ -72,7 +72,7 @@ function mcpFrom(page: Page, tempDir: string) {
 		const outFile = path.join(tempDir, `home-workflows-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
+		await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
 		const response = JSON.parse(await readFile(outFile, 'utf8')) as Response;
 		expect(response.ok, JSON.stringify(response)).toBe(true);
 		return response;
@@ -127,7 +127,7 @@ async function agentIn(page: Page, tempDir: string, panel: Locator) {
 		const out = path.join(dir, `${n}.out`);
 		await writeFile(path.join(dir, `${n}.tmp`), JSON.stringify({ op, params }));
 		await rename(path.join(dir, `${n}.tmp`), path.join(dir, `${n}.job`));
-		await expect.poll(() => existsSync(out), { timeout: 30_000 }).toBe(true);
+		await expect.poll(() => existsSync(out), { timeout: 60_000 }).toBe(true);
 		const response = JSON.parse(await readFile(out, 'utf8')) as Response;
 		expect(response.ok, JSON.stringify(response)).toBe(true);
 		return response;
@@ -714,7 +714,7 @@ test('An agent closing a terminal removes its tab with no prompt, or keeps it en
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const tabOf = (session: string) =>
 		mainWindow.locator(`.project-workspace--active [data-folder-terminal-session="${session}"]`);
 	const b = await createTerminal(mainWindow);

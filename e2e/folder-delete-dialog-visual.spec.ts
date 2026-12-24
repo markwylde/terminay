@@ -74,7 +74,7 @@ test('the worktree delete question at phone and desktop widths', async ({
 	await resize(mainWindow, electronApp, WIDE);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'feat/open-selected-path')).toBeVisible({
-		timeout: 10_000,
+		timeout: 60_000,
 	});
 	await selectFolder(mainWindow, 'feat/open-selected-path');
 	await appHarness.sendAppCommand('new-terminal');

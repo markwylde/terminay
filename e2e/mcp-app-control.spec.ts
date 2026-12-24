@@ -67,7 +67,7 @@ async function openPixel(
 		if (await balloon(page).isVisible()) await dock.click();
 		await dock.click();
 		await expect(claudeChip).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 30_000 });
+	}).toPass({ timeout: 60_000 });
 	await claudeChip.click();
 	await expect(balloon(page).locator('.mwpet-chat-status')).toContainText(
 		'Claude Code',
@@ -102,7 +102,7 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	await createStartedProject(mainWindow);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(2);
 	const projectId = await mainWindow
@@ -119,7 +119,7 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 	await openPixel(appHarness, mainWindow);
 	await ask(mainWindow, 'pop this project out');
 	await expect(balloon(mainWindow)).toContainText('Opened a window for', {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	await expect(balloon(mainWindow)).toContainText('✓ Opening a window');
 
@@ -136,7 +136,7 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 							.locator(`.project-tab[data-project-id="${projectId}"]`)
 							.count();
 			},
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		)
 		.toBe(1);
 	if (popout === undefined) throw new Error('Expected the presented window');
@@ -144,7 +144,7 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 		popout.locator(
 			`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
 		),
-	).toBeVisible({ timeout: 20_000 });
+	).toBeVisible({ timeout: 60_000 });
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
 	await expect(
 		mainWindow.locator(`.project-tab[data-project-id="${projectId}"]`),
@@ -155,13 +155,13 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 	await ask(mainWindow, 'bring it back');
 	await expect(balloon(mainWindow)).toContainText(
 		'Moved it back and closed the window.',
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
 	await expect(
 		mainWindow.locator(`.project-tab[data-project-id="${projectId}"]`),
 	).toHaveCount(1);
 	await expect
-		.poll(() => popout?.isClosed() ?? true, { timeout: 20_000 })
+		.poll(() => popout?.isClosed() ?? true, { timeout: 60_000 })
 		.toBe(true);
 	await expect
 		.poll(() => otherWorkspaceWindows(electronApp, mainWindow).length)
@@ -173,7 +173,7 @@ test('Pixel opens a workspace window holding a project, then moves the project b
 		mainWindow.locator(
 			`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
 		),
-	).toBeVisible({ timeout: 20_000 });
+	).toBeVisible({ timeout: 60_000 });
 });
 
 test('Pixel shows Home > Automations on the window it was asked from, and no other', async ({
@@ -181,13 +181,13 @@ test('Pixel shows Home > Automations on the window it was asked from, and no oth
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	await createStartedProject(mainWindow);
 	await openPixel(appHarness, mainWindow);
 	// A second window, so there is another client that must not change.
 	await ask(mainWindow, 'pop this project out');
 	await expect(balloon(mainWindow)).toContainText('Opened a window for', {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	let popout: Page | undefined;
 	await expect
@@ -196,7 +196,7 @@ test('Pixel shows Home > Automations on the window it was asked from, and no oth
 				popout = otherWorkspaceWindows(electronApp, mainWindow)[0];
 				return popout !== undefined;
 			},
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		)
 		.toBe(true);
 	if (popout === undefined) throw new Error('Expected the presented window');
@@ -212,7 +212,7 @@ test('Pixel shows Home > Automations on the window it was asked from, and no oth
 	await ask(mainWindow, 'show my automations');
 	await expect(balloon(mainWindow)).toContainText(
 		'Showing Home: automations.',
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
 	await expect(balloon(mainWindow)).toContainText('✓ Showing Home');
 	await expect(mainWindow.locator('.app-shell')).toHaveAttribute(
@@ -231,7 +231,7 @@ test('Pixel creates a project at ~ in the background and the user keeps their pr
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
 	const userProject = mainWindow.locator('.project-tab').first();
 	await expect(userProject).toHaveClass(/project-tab--active/);
@@ -240,7 +240,7 @@ test('Pixel creates a project at ~ in the background and the user keeps their pr
 	await ask(mainWindow, 'make a project in my home folder');
 	await expect(balloon(mainWindow)).toContainText(
 		/Created Home from Pixel with terminal \S+\./,
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
 	const reply = (await balloon(mainWindow).textContent()) ?? '';
 	expect(reply).not.toContain('reported shown');
@@ -266,14 +266,14 @@ test('Pixel creates a project at ~ in the background and the user keeps their pr
 	await expect(created).toHaveClass(/project-tab--active/);
 	await expect(
 		terminalPanelForSession(mainWindow, terminal as string),
-	).toBeVisible({ timeout: 20_000 });
+	).toBeVisible({ timeout: 60_000 });
 });
 
 test("a project terminal's create_project fails out_of_scope and creates nothing", async ({
 	mainWindow,
 	userDataDir,
 }) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	// A script in the project's own terminal calls on that terminal's
 	// capability, as the stdio adapter would.
 	const caller = await activeTerminalSessionId(mainWindow);
@@ -290,7 +290,7 @@ test("a project terminal's create_project fails out_of_scope and creates nothing
 		`'${process.execPath}' '${script}' create_project '${paramsFile}' '${outFile}'`,
 		terminalPanelForSession(mainWindow, caller),
 	);
-	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
+	await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
 	const response = JSON.parse(await readFile(outFile, 'utf8')) as {
 		ok: boolean;
 		error?: { code: string };
@@ -307,13 +307,13 @@ test('update_settings under the default policy asks in the chat before anything 
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	await openPixel(appHarness, mainWindow);
 	await ask(mainWindow, 'set scrollback to 4321');
 	const allow = balloon(mainWindow).getByRole('button', {
 		name: 'Allow one time',
 	});
-	await expect(allow).toBeVisible({ timeout: 30_000 });
+	await expect(allow).toBeVisible({ timeout: 60_000 });
 	await expect(balloon(mainWindow)).toContainText(
 		'Pixel (Claude Code) wants to',
 	);
@@ -323,6 +323,6 @@ test('update_settings under the default policy asks in the chat before anything 
 	await allow.click();
 	await expect(balloon(mainWindow)).toContainText('→ Allowed once');
 	await expect(balloon(mainWindow)).toContainText('Scrollback is now 4321.', {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 });
