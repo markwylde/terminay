@@ -61,7 +61,7 @@ async function refusalDiagnostics(page: Page): Promise<RefusalDiagnostic[]> {
 test('a terminal whose rendered position left the replay window recovers to a fresh presentation', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await recordRendererDiagnostics(mainWindow);
 	const sessionId = await settledTerminalSessionId(
 		mainWindow.locator('.terminal-panel:visible'),
@@ -72,7 +72,7 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 	const rows = panel.locator('.xterm-rows');
 
 	await submitTerminalCommand(mainWindow, `printf 'replay-window-baseline\\n'`, panel);
-	await expect(rows).toContainText('replay-window-baseline', { timeout: 60_000 });
+	await expect(rows).toContainText('replay-window-baseline', { timeout: 5_000 });
 
 	// A sustained flood: 8 KiB every 40ms, so any gap at all outruns a 16 KiB
 	// window and the position this display rendered is no longer retained.
@@ -81,7 +81,7 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 		`while :; do head -c 8192 /dev/zero | tr '\\0' x; printf '\\n'; sleep 0.04; done`,
 		panel,
 	);
-	await expect(rows).toContainText('xxxxxxxx', { timeout: 60_000 });
+	await expect(rows).toContainText('xxxxxxxx', { timeout: 10_000 });
 
 	const failure = await mainWindow.evaluate(async () => {
 		if (!window.terminayLocalConnectionFaultTest)
@@ -145,7 +145,7 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 			panel,
 		);
 		await expect(rows).toContainText('replay-window-recovered', {
-			timeout: 60_000,
+			timeout: 5_000,
 		});
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 });

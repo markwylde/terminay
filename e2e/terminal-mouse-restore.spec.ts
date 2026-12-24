@@ -66,7 +66,7 @@ for (const sgr of [true, false]) {
 		mainWindow,
 		electronApp,
 	}) => {
-		test.setTimeout(240_000);
+		test.setTimeout(90_000);
 		await electronApp.evaluate(({ BrowserWindow }) => {
 			const window = BrowserWindow.getAllWindows()[0];
 			if (!window) throw new Error('Workspace window unavailable');
@@ -130,7 +130,7 @@ for (const sgr of [true, false]) {
 		// mouse setup again, so input now proves checkpoint mode restoration.
 		await mainWindow.reload();
 		await mainWindow.waitForLoadState('domcontentloaded');
-		await expect(panel).toBeVisible({ timeout: 60_000 });
+		await expect(panel).toBeVisible({ timeout: 30_000 });
 		await verifyMouse();
 		const streamCount = () =>
 			electronApp.evaluate((_electron, id) => {
@@ -177,7 +177,7 @@ test('Codex-style wheel capture survives window activation and terminal switchin
 	mainWindow,
 	electronApp,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	// Playwright emulates an always-focused page by default, masking real
 	// window blur/focus events even when Electron hides the native window.
 	const cdp = await mainWindow.context().newCDPSession(mainWindow);
@@ -250,7 +250,7 @@ process.stdin.on('data',chunk=>{
 	// A renderer replacement also tests restoring modes from the checkpoint.
 	await mainWindow.reload();
 	await mainWindow.waitForLoadState('domcontentloaded');
-	await expect(panel).toBeVisible({ timeout: 60_000 });
+	await expect(panel).toBeVisible({ timeout: 30_000 });
 	await verifyCapture();
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.press('Control+c');

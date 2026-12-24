@@ -216,7 +216,7 @@ function watchEmulation(app: ElectronApplication, window: Page): Emulation {
 			.waitForFunction(
 				({ width, height }) => innerWidth === width && innerHeight === height,
 				size,
-				{ timeout: 20_000 },
+				{ timeout: 2_000 },
 			)
 			.then(
 				() => true,

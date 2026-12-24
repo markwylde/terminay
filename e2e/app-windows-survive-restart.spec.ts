@@ -185,7 +185,7 @@ test('a window a terminal opened is still there after the workspace reloads', as
 	mainWindow,
 	userDataDir,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const sessionId = await settledTerminalSessionId(
 		mainWindow.locator('.terminal-panel:visible'),
 	);
@@ -216,7 +216,7 @@ test('the windows a terminal opened come back with that terminal after a relaunc
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(
@@ -275,7 +275,7 @@ test('a window ends with its terminal when quitting ends the terminals', async (
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(

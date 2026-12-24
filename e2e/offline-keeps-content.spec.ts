@@ -134,7 +134,7 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 			}),
 		});
 		await settings.getByRole('button', { name: /Install on/u }).click();
-		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 60_000 });
+		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
 		await settings.close();
 	});
 
@@ -147,14 +147,14 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 		await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
 		await mainWindow.locator('[data-terminay-home-section-tab="pullRequests"]').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
-		await expect(rows()).toHaveCount(3, { timeout: 60_000 });
+		await expect(rows()).toHaveCount(3, { timeout: 30_000 });
 		await expect(stale()).toHaveCount(0);
 	});
 
 	await test.step('a refresh the forge does not answer keeps the list and says how old it is', async () => {
 		await writeFile(control, 'fail', 'utf8');
 		await refresh().click();
-		await expect(stale()).toBeVisible({ timeout: 60_000 });
+		await expect(stale()).toBeVisible({ timeout: 30_000 });
 		await expect(stale()).toContainText('These pull requests may be out of date');
 		await expect(stale()).toContainText(/Last loaded at \d\d:\d\d\./u);
 		await expect(stale()).toContainText('alpha.e2e.test did not answer');
@@ -170,7 +170,7 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 
 	await test.step('a second failure changes nothing', async () => {
 		await stale().getByRole('button', { name: 'Retry' }).click();
-		await expect(refresh()).not.toHaveAttribute('aria-busy', 'true', { timeout: 60_000 });
+		await expect(refresh()).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 });
 		await expect(stale()).toBeVisible();
 		await expect(rows()).toHaveCount(3);
 	});
@@ -178,7 +178,7 @@ test('a failed refresh keeps the pull requests on show, says when they are from,
 	await test.step('Retry that works clears the notice', async () => {
 		await writeFile(control, 'ok', 'utf8');
 		await stale().getByRole('button', { name: 'Retry' }).click();
-		await expect(stale()).toHaveCount(0, { timeout: 60_000 });
+		await expect(stale()).toHaveCount(0, { timeout: 30_000 });
 		await expect(rows()).toHaveCount(3);
 	});
 });

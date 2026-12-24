@@ -19,7 +19,7 @@ async function activeSessionId(page: Page): Promise<string> {
 test('a Local application transport loss recovers without replacing the terminal session', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(45_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -34,7 +34,7 @@ test('a Local application transport loss recovers without replacing the terminal
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.type(`printf '${beforeMarker}\\n'`);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText(beforeMarker, { timeout: 60_000 });
+	await expect(rows).toContainText(beforeMarker, { timeout: 5_000 });
 
 	const failure = await mainWindow.evaluate(async () => {
 		if (!window.terminayLocalConnectionFaultTest)
@@ -66,19 +66,19 @@ test('a Local application transport loss recovers without replacing the terminal
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.type(`printf '${afterMarker}\\n'`);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText(afterMarker, { timeout: 60_000 });
+	await expect(rows).toContainText(afterMarker, { timeout: 5_000 });
 
 	await mainWindow.getByLabel('New terminal tab').click();
 	await expect(
 		mainWindow.locator('.project-workspace--active .terminal-tab-content'),
-	).toHaveCount(initialTerminalCount + 1, { timeout: 60_000 });
+	).toHaveCount(initialTerminalCount + 1, { timeout: 5_000 });
 	await expect(mainWindow.getByText('Server did not publish a terminal panel')).toHaveCount(0);
 });
 
 test('a Local connection the server closes is noticed by the window without waiting for a heartbeat', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(45_000);
 	await activeSessionId(mainWindow);
 	// The window's heartbeat probes on a timer and needs two misses before it
 	// reports a loss. The window's clock is held across the close below, so
@@ -158,7 +158,7 @@ test('a Local connection the server closes is noticed by the window without wait
 						).__terminayServerClientStates ?? []
 					).some((state) => state !== 'connected'),
 				),
-			{ timeout: 60_000 },
+			{ timeout: 30_000 },
 		)
 		.toBe(true);
 	expect(heartbeatLosses).toEqual([]);

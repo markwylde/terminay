@@ -120,9 +120,9 @@ export async function openDocumentationSidebar(page: Page): Promise<Locator> {
   }
   await expect(pane).not.toHaveClass(/sidebar-pane--collapsed/)
   await expect(pane.locator('.documentation-tree')).toBeVisible({
-    timeout: 60_000,
+    timeout: 15_000,
   })
-  await expect(pane.getByRole('tree')).toBeVisible({ timeout: 60_000 })
+  await expect(pane.getByRole('tree')).toBeVisible({ timeout: 15_000 })
   return pane
 }
 

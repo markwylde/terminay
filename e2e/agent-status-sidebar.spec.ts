@@ -257,7 +257,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(60_000);
 	const clock = serverClock(electronApp);
 	const terminalSessionId =
 		await createTerminalAndGetActiveSessionId(mainWindow);
@@ -282,7 +282,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 				pids = match ? [Number(match[1]), Number(match[2])] : undefined;
 				return pids !== undefined;
 			},
-			{ timeout: 60_000 },
+			{ timeout: 20_000 },
 		)
 		.toBe(true);
 	const [job, server] = pids!;
@@ -302,7 +302,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 		// The prompt can return while the server still has an input-quiet
 		// deadline. Let it expire while this terminal can acknowledge it.
 		await expect(panel.locator('.xterm-rows')).toContainText('detached-shell-idle>', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(panel.locator('.xterm-helper-textarea')).toBeFocused();
 		const beforeQuiet = (await clock.activity(terminalSessionId))?.revision ?? 0;
@@ -315,7 +315,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 				source: activity?.source,
 				status: activity?.status,
 			};
-		}, { timeout: 60_000 }).toEqual({
+		}, { timeout: 15_000 }).toEqual({
 			advanced: true,
 			acknowledged: true,
 			source: 'structured:acknowledge',
@@ -362,8 +362,8 @@ test('agent integration setting disables and restores session status', async ({
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
-	const ready = { timeout: 60_000 };
+	test.setTimeout(60_000);
+	const ready = { timeout: 15_000 };
 	const openAgentSettings = async () => {
 		const page = await appHarness.openSettingsWindow({
 			page: mainWindow,

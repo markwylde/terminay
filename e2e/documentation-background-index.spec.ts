@@ -38,10 +38,10 @@ test('Documentation expands itself on the first visit and indexes in the backgro
 		});
 	// No header click: selecting the group is what expands the pane.
 	await expect(pane).not.toHaveClass(/sidebar-pane--collapsed/);
-	await expect(pane.getByRole('tree')).toBeVisible({ timeout: 60_000 });
+	await expect(pane.getByRole('tree')).toBeVisible({ timeout: 15_000 });
 	await expect(
 		pane.getByRole('button', { name: 'Reload documentation' }),
-	).toBeVisible({ timeout: 60_000 });
+	).toBeVisible({ timeout: 15_000 });
 	await expect(pane.locator('.sidebar-pane__count')).toHaveText('241');
 
 	// Switching group, hiding the sidebar, and collapsing the pane must all leave
@@ -93,7 +93,7 @@ test('A documentation index can be stopped from the pane header', async ({
 	const stop = pane.getByRole('button', {
 		name: 'Stop indexing documentation',
 	});
-	await expect(refresh).toBeVisible({ timeout: 60_000 });
+	await expect(refresh).toBeVisible({ timeout: 15_000 });
 	await expect(pane.locator('.sidebar-pane__count')).toHaveText('241');
 
 	// A rebuild of this fixture can settle between two Playwright polls, so the

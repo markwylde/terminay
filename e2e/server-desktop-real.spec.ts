@@ -61,7 +61,7 @@ async function openDesktop(page: Page, fixtureOrigin: string, ticket?: string) {
 		{ origin, token: ticket ?? token },
 	);
 	await page.goto(`${fixtureOrigin}/e2e/fixtures/server-desktop-real.html`);
-	await expect(desktopButton(page)).toBeVisible({ timeout: 60_000 });
+	await expect(desktopButton(page)).toBeVisible({ timeout: 30_000 });
 	await desktopButton(page).click();
 }
 
@@ -99,7 +99,7 @@ async function expectFixtureWindow(page: Page) {
 					return magenta;
 				}),
 			{
-				timeout: 60_000,
+				timeout: 30_000,
 				message: 'the magenta fixture window appears in the streamed preview',
 			},
 		)

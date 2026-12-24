@@ -165,7 +165,7 @@ test("a terminal's text sits 8px in from its pane at desktop and phone widths an
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	await setWindowSize(mainWindow, electronApp, 1280, 873);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const callerPanel = terminalPanelForSession(mainWindow, caller);

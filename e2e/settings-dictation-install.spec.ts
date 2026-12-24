@@ -49,10 +49,10 @@ function harness<K extends keyof Harness>(
 async function openDictation(page: Page) {
 	await page.goto(`${fixture.origin}/e2e/fixtures/settings-dictation-install.html`, {
 		waitUntil: 'commit',
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	// The on-device engine is a server setting.
-	await page.getByRole('button', { name: 'Studio, online' }).click({ timeout: 60_000 });
+	await page.getByRole('button', { name: 'Studio, online' }).click({ timeout: 15_000 });
 	await expect(page.getByRole('button', { name: 'Install engine and model' })).toBeVisible();
 }
 

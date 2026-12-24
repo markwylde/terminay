@@ -71,11 +71,11 @@ async function open(
 	});
 	await page.goto(`${fixture.origin}${PAGE}${query}`, {
 		waitUntil: 'commit',
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(
 		page.locator('[data-server-desktop-viewer="open"]').first(),
-	).toBeVisible({ timeout: 60_000 });
+	).toBeVisible({ timeout: 30_000 });
 	return page;
 }
 
@@ -248,7 +248,7 @@ test('pasting sends the clipboard to the desktop and keeps the keyboard up', asy
 		code: 'KeyV',
 		ctrlKey: true,
 	});
-	await expect(field(page)).toBeFocused({ timeout: 60_000 });
+	await expect(field(page)).toBeFocused({ timeout: 5_000 });
 	await expect(button(page)).toHaveAttribute('aria-pressed', 'true');
 
 	// The shortcut's modifier is not left held on the desktop, and what was

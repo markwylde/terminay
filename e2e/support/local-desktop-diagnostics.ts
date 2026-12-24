@@ -64,7 +64,7 @@ export async function launchPackagedStyleDesktop(options: {
 					(event) =>
 						event.event === 'local-server.ready' && !previousLaunches.has(event.launchId),
 				),
-			{ timeout: 60_000 },
+			{ timeout: 30_000 },
 		)
 		.toBe(true);
 	return application;

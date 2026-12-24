@@ -23,7 +23,7 @@ const ROUTES = [
 test('real Desktop renderer presents every production-mapped shared route without overflow', async ({
 	mainWindow,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(60_000);
 	const rendererUrl = new URL(mainWindow.url());
 
 	for (const viewport of VIEWPORTS) {

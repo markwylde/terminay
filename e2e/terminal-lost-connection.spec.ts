@@ -51,7 +51,7 @@ async function failConnection(page: Page): Promise<void> {
 test('a dropped connection is said in a strip over the last line, and the strip goes when it is back', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	const sessionId = await settledTerminalSessionId(
 		mainWindow.locator('.terminal-panel:visible'),
 	);
@@ -62,7 +62,7 @@ test('a dropped connection is said in a strip over the last line, and the strip 
 	await panel.locator('.xterm-helper-textarea').focus();
 	await mainWindow.keyboard.type(`printf 'before-the-outage\\n'`);
 	await mainWindow.keyboard.press('Enter');
-	await expect(rows).toContainText('before-the-outage', { timeout: 60_000 });
+	await expect(rows).toContainText('before-the-outage', { timeout: 5_000 });
 	const before = await panel.boundingBox();
 
 	// The outage of a Local connection is over in a moment, so what the

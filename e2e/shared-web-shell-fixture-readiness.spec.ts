@@ -18,7 +18,7 @@ const PAGES = [
 test('a fresh fixture is ready before its first navigation', {
 	tag: '@heavy',
 }, async ({ page }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const pageErrors: Error[] = [];
 	page.on('pageerror', (error) => pageErrors.push(error));
 	const cdp = await page.context().newCDPSession(page);

@@ -58,14 +58,14 @@ test('local repro: git panel refreshes after Cmd+O then Cmd+R into the terminay 
     const notARepository = changes
       .locator('.git-panel__message')
       .filter({ hasText: 'This folder is not in a Git repository' })
-    await expect(notARepository).toBeVisible({ timeout: 60_000 })
+    await expect(notARepository).toBeVisible({ timeout: 6000 })
 
     await mainWindow.keyboard.press(`${modifier}+R`)
 
     await expect(mainWindow.locator('.project-workspace--active')).toHaveAttribute('data-terminay-project-root', expectedRoot)
     await expect(fileExplorerItem(mainWindow, 'src')).toBeVisible()
     // Changes reports the root checkout, and General names its branch.
-    await expect(changes.locator('.changes-pane__branch-name')).toBeVisible({ timeout: 60_000 })
+    await expect(changes.locator('.changes-pane__branch-name')).toBeVisible({ timeout: 6000 })
     await expect(notARepository).toHaveCount(0)
     await expect(folderRow(mainWindow, 'General').locator('.folders-tree__branch')).toBeVisible()
   } finally {

@@ -34,7 +34,7 @@ export async function openMacroLauncher(page: Page, options?: { attempts?: numbe
     await sendAppCommand(page, 'open-command-bar')
 
     try {
-      await launcher.waitFor({ state: 'visible', timeout: 20_000 })
+      await launcher.waitFor({ state: 'visible', timeout: 2_000 })
       return
     } catch (error) {
       if (attempt === attempts - 1) {

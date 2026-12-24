@@ -58,7 +58,7 @@ export function mcpFrom(page: Page, userDataDir: string) {
 			`'${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`,
 			panel,
 		);
-		await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
+		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
 		return JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	};
 }

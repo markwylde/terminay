@@ -56,7 +56,7 @@ async function expectSaved(
 				(await readText()).includes(expected)
 					? 'saved'
 					: `not saved; status=${(await saveStatus(page).allTextContents()).join(' ')}; dirty=${await page.locator('.file-panel').getAttribute('data-dirty').catch(() => null)}`,
-			{ timeout: 60_000 },
+			{ timeout: 10_000 },
 		)
 		.toBe('saved');
 }
@@ -76,7 +76,7 @@ test('a document closed after an autosave and opened again autosaves the next ed
 	let editor = await openAgents(mainWindow);
 	await typeAtHeading(mainWindow, editor, ' first');
 	await expect
-		.poll(() => workspace.readText('AGENTS.md'), { timeout: 60_000 })
+		.poll(() => workspace.readText('AGENTS.md'), { timeout: 10_000 })
 		.toContain('## Heading first\n');
 	await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false');
 
@@ -118,7 +118,7 @@ test('a document saved with the save shortcut autosaves the next edit', async ({
 	await activateDockTab(mainWindow, 'Agents');
 	await appHarness.sendAppCommand('save-active');
 	await expect
-		.poll(() => workspace.readText('AGENTS.md'), { timeout: 60_000 })
+		.poll(() => workspace.readText('AGENTS.md'), { timeout: 10_000 })
 		.toContain('## Heading first\n');
 
 	await typeAtHeading(mainWindow, editor, ' second');
@@ -145,7 +145,7 @@ test('a document saved from Text view autosaves the next Document edit', async (
 	let editor = await openAgents(mainWindow);
 	await typeAtHeading(mainWindow, editor, ' first');
 	await expect
-		.poll(() => workspace.readText('AGENTS.md'), { timeout: 60_000 })
+		.poll(() => workspace.readText('AGENTS.md'), { timeout: 10_000 })
 		.toContain('## Heading first\n');
 
 	await selectFileView(mainWindow, 'Text');
@@ -154,7 +154,7 @@ test('a document saved from Text view autosaves the next Document edit', async (
 	await activateDockTab(mainWindow, 'Agents');
 	await appHarness.sendAppCommand('save-active');
 	await expect
-		.poll(() => workspace.readText('AGENTS.md'), { timeout: 60_000 })
+		.poll(() => workspace.readText('AGENTS.md'), { timeout: 10_000 })
 		.toContain('## Heading first text\n');
 
 	await selectFileView(mainWindow, 'Document');

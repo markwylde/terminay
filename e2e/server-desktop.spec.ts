@@ -198,7 +198,7 @@ async function expectShowing(window: Page, label: string) {
 		await expect(
 			menu.getByRole('menuitemradio', { name: label, exact: true }),
 		).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 45_000 });
 }
 
 const desktopButton = (window: Page) =>
@@ -516,16 +516,16 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 		// stand-in helper then reports as the real one does.
 		await setUp.click();
 		await expect
-			.poll(() => helper.triggered(), { timeout: 60_000 })
+			.poll(() => helper.triggered(), { timeout: 20_000 })
 			.toBeGreaterThan(0);
 		await helper.report({ run: 'e2e-run', step: 'preparing', fraction: 0.05 });
 		await expect(stateOf(mainWindow, 'setting-up')).toBeVisible({
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await helper.report({ run: 'e2e-run', step: 'downloading', fraction: 0.4 });
 		const progress = desktopWindow(mainWindow).locator('[role="progressbar"]');
 		await expect(progress).toHaveAttribute('aria-valuenow', '40', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(step(mainWindow, 'preparing')).toHaveAttribute(
 			'data-step-state',
@@ -548,7 +548,7 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 		await expect(desktopWindow(mainWindow)).toHaveCount(1);
 		await expect(stateOf(mainWindow, 'setting-up')).toBeVisible();
 		await expect(progress).toHaveAttribute('aria-valuenow', '80', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(step(mainWindow, 'installing')).toHaveAttribute(
 			'data-step-state',
@@ -567,7 +567,7 @@ test('Show desktop opens a dropdown, and setup carries on while it is closed', a
 			},
 		});
 		await expect(stateOf(mainWindow, 'failed')).toBeVisible({
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(step(mainWindow, 'installing')).toHaveAttribute(
 			'data-step-state',

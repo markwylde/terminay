@@ -106,7 +106,7 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 }, testInfo) => {
 	// A real extension install precedes the host's recovery backoff. Give the
 	// 90s recovery assertion room to run after a cold Desktop launch.
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await createWorkspace({ name: 'agent-feed' });
 	const control = path.join(tempDir, 'agent-feed.control');
 	const set = async (mode: 'fail' | 'pending' | 'ok') => {
@@ -123,7 +123,7 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 		);
 	// A command that prints nothing is all an idle agent looks like from outside.
 	await typeInVisibleTerminal(mainWindow, 'sleep 600\n');
-	await expect(tabIndicator('working')).toBeVisible({ timeout: 60_000 });
+	await expect(tabIndicator('working')).toBeVisible({ timeout: 20_000 });
 
 	const settings = await appHarness.openSettingsWindow({
 		page: mainWindow,
@@ -150,10 +150,10 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 				}),
 			});
 		await settings.getByRole('button', { name: /Install on/u }).click();
-		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 60_000 });
+		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
 		// The install page replaced the list: back to it, where the new extension is listed.
 		await back();
-		await expect(item).toContainText('Reconnecting', { timeout: 60_000 });
+		await expect(item).toContainText('Reconnecting', { timeout: 30_000 });
 		await item.click();
 		await expect(
 			settings.getByRole('article').getByRole('status'),

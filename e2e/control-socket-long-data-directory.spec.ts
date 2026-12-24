@@ -79,7 +79,7 @@ async function controlSocketOf(page: Page, file: string): Promise<string> {
 	);
 	await expect
 		.poll(async () => await readFile(file, 'utf8').catch(() => ''), {
-			timeout: 60_000,
+			timeout: 15_000,
 		})
 		.not.toBe('');
 	return await readFile(file, 'utf8');
@@ -97,7 +97,7 @@ async function launch(
 // @covers mcp-server: Control endpoint socket placement
 test('a data directory too deep for a socket still opens, with the control socket in an owner-only runtime directory that is the same after a relaunch', async () => {
 	const testInfo = test.info();
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	const directories = await longDataDirectory();
 	const { root, tempDir, userDataDir } = directories;
 	const expectedDirectory = runtimeDirectoryFor(userDataDir, tempDir);
@@ -141,7 +141,7 @@ test('a data directory too deep for a socket still opens, with the control socke
 // @covers mcp-server: Reporting a control endpoint that cannot be placed
 test('a runtime directory open to other users is refused: Desktop says which directory and why, and leaves it as it was', async () => {
 	const testInfo = test.info();
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const directories = await longDataDirectory();
 	const { root, tempDir, userDataDir } = directories;
 	const runtimeDirectory = runtimeDirectoryFor(userDataDir, tempDir);
@@ -188,7 +188,7 @@ test('a runtime directory open to other users is refused: Desktop says which dir
 			return texts.join('\n');
 		};
 		await expect
-			.poll(diagnostics, { timeout: 60_000 })
+			.poll(diagnostics, { timeout: 15_000 })
 			.toContain('too long for a local socket');
 		const recorded = await diagnostics();
 		expect(recorded).toContain('other users can access it');

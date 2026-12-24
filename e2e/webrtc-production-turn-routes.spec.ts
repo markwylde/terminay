@@ -281,7 +281,7 @@ async function exerciseRoute(
 
     if (shouldConnect) {
       try {
-        await expect.poll(() => terminalPayload, { timeout: 60_000 }).toBe('route-ok')
+        await expect.poll(() => terminalPayload, { timeout: 20_000 }).toBe('route-ok')
       } catch (error) {
         const browserState = await page.evaluate(async () => {
           const routeWindow = window as Window & {
@@ -485,7 +485,7 @@ async function exerciseWeriftRoute(
       },
     })
     if (shouldConnect) {
-      await expect.poll(() => terminalPayload, { timeout: 60_000 }).toBe('route-ok')
+      await expect.poll(() => terminalPayload, { timeout: 20_000 }).toBe('route-ok')
       expect(errors).toEqual([])
     } else {
       await new Promise((resolve) => setTimeout(resolve, 5_000))
@@ -502,7 +502,7 @@ async function exerciseWeriftRoute(
 }
 
 test('secure Werift connects to native Chromium through a mock hosted signaling peer', async ({ browser }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(90_000)
   const direct = await exerciseRoute(browser, [], 'all', true)
   expect(direct.hostPair?.localType).toBe('host')
   expect(['host', 'prflx', 'srflx']).toContain(direct.hostPair?.remoteType)
@@ -512,7 +512,7 @@ test('secure Werift connects to native Chromium through a mock hosted signaling 
 
 test('secure Werift rejects invalid and expired TURN credentials', async () => {
   test.skip(!turnConfigPath || !Number.isInteger(turnPort), 'requires the isolated coturn proof wrapper')
-  test.setTimeout(240_000)
+  test.setTimeout(90_000)
   const secret = parseTurnSecret(await readFile(turnConfigPath!, 'utf8'))
   const now = Math.floor(Date.now() / 1_000)
   const turnUrl = `turn:127.0.0.1:${turnPort}?transport=udp`
@@ -534,7 +534,7 @@ test('secure Werift rejects invalid and expired TURN credentials', async () => {
 
 test('secure Werift selects direct and authenticated TURN-only routes', async ({ browser }) => {
   test.skip(!turnConfigPath || !Number.isInteger(turnPort), 'requires the isolated coturn proof wrapper')
-  test.setTimeout(240_000)
+  test.setTimeout(90_000)
   const secret = parseTurnSecret(await readFile(turnConfigPath!, 'utf8'))
   const now = Math.floor(Date.now() / 1_000)
   const turnUrl = `turn:127.0.0.1:${turnPort}?transport=udp`

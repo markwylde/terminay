@@ -178,7 +178,7 @@ export async function settingsSaveNow(page: Page): Promise<void> {
 
 /** Open the AI detail when Settings presents its category index. */
 export async function readyAiSettings(page: Page, field: Locator): Promise<Locator> {
-  const ready = { timeout: 60_000 }
+  const ready = { timeout: 15_000 }
   const index = page.locator('[data-settings-stage="sidebar"]')
   const category = settingsCategory(index, 'AI')
   await expect(field.or(category).filter({ visible: true }).first()).toBeVisible(ready)

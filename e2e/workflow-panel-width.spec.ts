@@ -55,7 +55,7 @@ function mcpFrom(page: Page, tempDir: string) {
 		const outFile = path.join(tempDir, `workflow-width-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-		await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
+		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
 		return JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	};
 }
@@ -111,7 +111,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(1600, 900);
@@ -222,7 +222,7 @@ test('split panes share one chosen width, each drawing it narrower as its own sp
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	// Wide enough that each half keeps 60 columns beside the minimum panel,
 	// and narrow enough that neither fits the widest one.
 	await electronApp.evaluate(({ BrowserWindow }) => {
