@@ -174,6 +174,17 @@ export type BotSessionOrigin =
 			readonly messageId: string;
 			/** The thread the hand-over answers in. */
 			readonly threadId: string;
+	  }
+	| {
+			/**
+			 * A host bot's closing turn, once the bots a user's message mentions
+			 * have finished and one replied (bot-mentions, ADR-0232).
+			 */
+			readonly kind: 'mention-replies';
+			/** The user message that mentioned the bots. */
+			readonly messageId: string;
+			/** The thread they replied in. */
+			readonly threadId: string;
 	  };
 const TRIGGER_NAME_ORDER = new Intl.Collator('en', {
 	sensitivity: 'accent',
@@ -545,7 +556,8 @@ export interface BotQueue {
 	readonly botId: string;
 	readonly items: readonly {
 		readonly id: string;
-		readonly kind: 'chat' | 'trigger' | 'failure';
+		/** What started it; a manual run counts as its trigger. */
+		readonly kind: Exclude<BotSessionOrigin['kind'], 'run-now'>;
 		readonly sessionId: string | null;
 		readonly triggerId: string | null;
 		readonly triggerName: string | null;

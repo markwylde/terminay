@@ -906,6 +906,26 @@ export class BotMessageStore extends EventEmitter {
 				r.activity === undefined,
 		);
 	}
+	/**
+	 * Whether another bot's reply, posted by one of these executions, is in
+	 * the thread now: deleted replies and action entries do not count.
+	 */
+	hasGuestReply(
+		botId: string,
+		threadId: string,
+		executionIds: readonly string[],
+	): boolean {
+		// Asking never creates a message log for a bot without one.
+		if (!this.hasState(botId)) return false;
+		return this.latest(this.state(botId)).some(
+			(r) =>
+				r.threadId === threadId &&
+				r.authorBotId !== undefined &&
+				r.activity === undefined &&
+				r.executionId !== null &&
+				executionIds.includes(r.executionId),
+		);
+	}
 	/** Whether the log holds an action entry of this execution with this tool. */
 	hasActivity(botId: string, executionId: string, tool: string): boolean {
 		return this.latest(this.state(botId)).some(
