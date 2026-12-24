@@ -222,7 +222,7 @@ macOS, weekly benchmarks and release workflows retain their existing installers.
 
 ## Parallel E2E and archive measurements
 
-Ordinary shards use three workers with separate Xvfb displays, profiles, ports and
+Ordinary shards use two workers with separate Xvfb displays, profiles, ports and
 renderer copies. Shared-setup files run in declaration order. The native-module
 packaging shard uses one worker and is scheduled first by predicted wall time.
 A seven-scenario Docker trial passed on first attempts in 78 seconds versus
@@ -312,14 +312,17 @@ The allocator now reserves the native-packaging bin at capacity one and assigns
 remaining units by predicted completion time at each bin’s worker capacity.
 On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
-validated for all 718 identities. Fifteen shards of three workers are the selected plan (ADR-0233), held to the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
+validated for all 718 identities. Fifteen shards of two workers are the selected plan (ADR-0233), held to the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
 
 Most of a light desktop test used to be Terminay starting: about 2.3 seconds of
 hooks and 2.9 CPU-seconds each. The specs in `e2e/support/shared-app-specs.ts`
 take a running app from an earlier test instead, which costs about 0.45 seconds.
 Add a spec there when its tests need nothing from the app's launch; tag a single
 exception `OWN_APP`. A shard log's `[shared app] closed: ...` lines say when an
-app could not be reused and why. The image also holds the suite's listing, so a
+app could not be reused and why. Each shard also logs the host's load. What a
+host carries is its busy runners times the workers of a shard: in run 35613 twelve
+shards of three took 24 CPUs to a load of 100 and 3.6 GiB of free memory, and
+tests timed out. The image also holds the suite's listing, so a
 shard does not load every spec to deal its share.
 
 E2E runs each test once, with no retries: a pass on a second attempt hides an

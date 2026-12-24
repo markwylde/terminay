@@ -250,5 +250,10 @@ export async function closeSharedApp(): Promise<void> {
 	current = undefined;
 	if (app === undefined) return;
 	await app.close();
-	await rm(app.directory, { recursive: true, force: true });
+	await rm(app.directory, {
+		recursive: true,
+		force: true,
+		maxRetries: 5,
+		retryDelay: 200,
+	});
 }

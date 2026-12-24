@@ -6,7 +6,7 @@
 
 ## 2. Fewer shards
 
-- [ ] 2.1 Run fifteen shards of three workers (verify: `scripts/e2e-real-shard-list.test.mjs` passes on refreshed durations)
+- [ ] 2.1 Run fifteen shards of two workers (verify: `scripts/e2e-real-shard-list.test.mjs` passes on refreshed durations)
 - [x] 2.2 Take the suite's listing from the image (verify: a shard run deals its share without listing)
 
 ## 3. Verify

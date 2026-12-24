@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { SHARD_WORKERS } from './support/e2e-worker-policy.mjs';
 
 const runner = fileURLToPath(new URL('./support/run-e2e-playwright.mjs', import.meta.url));
 
@@ -37,7 +38,8 @@ test('the shard runner deals its share from the image listing and starts Playwri
 		});
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(result.stderr, '');
-		assert.match(result.stdout, /started .*playwright test .*--test-list=\S+ --workers=3/u);
+		assert.match(result.stdout, /started .*playwright test .*--test-list=\S+ --workers=\d/u);
+		assert.ok(result.stdout.includes(`--workers=${SHARD_WORKERS}`));
 		assert.match(result.stdout, /Shard 1 of 1: 1 entries dealt/u);
 		assert.match(result.stdout, /E2E host before: \d+ CPUs[\s\S]*E2E host after: \d+ CPUs/u);
 	} finally {

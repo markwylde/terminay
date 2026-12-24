@@ -273,14 +273,14 @@ test('capacity-aware allocation gives the exclusive worker the work its one work
 	const units = [unit('canonical-runtime-executable-parity.spec.ts › pack', 40), ...Array.from({ length: 8 }, (_, index) => unit(`ordinary.spec.ts › ${index}`, 20))];
 	const shards = dealToWorkerShards(units, 2);
 	const loads = shards.map((entries) => entries.flatMap((entry) => entry.tests).reduce((sum, test) => sum + test.weight, 0));
-	assert.deepEqual(loads, [40, 160]);
+	assert.deepEqual(loads, [60, 140]);
 	assert.equal(shardWorkerPolicy(shards[0].map((entry) => entry.line)).workers, 1);
 	assert.equal(shardWorkerPolicy(shards[1].map((entry) => entry.line)).workers, SHARD_WORKERS);
 	assert.equal(new Set(shards.flat()).size, units.length);
 	assert.deepEqual(dealToWorkerShards(units, 2), shards);
 	// An equal-work deal would give each 100 units and a 100-unit wall-time
-	// tail; the capacity-aware plan finishes in max(40, 160 / 3) = 53.3.
-	assert.ok(Math.max(loads[0], loads[1] / SHARD_WORKERS) < 54);
+	// tail; the capacity-aware plan finishes in max(60, 140 / 2) = 70.
+	assert.equal(Math.max(loads[0], loads[1] / SHARD_WORKERS), 70);
 });
 
 test('multiple native units stay together and shared file units never split', () => {
