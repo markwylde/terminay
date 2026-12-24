@@ -355,6 +355,9 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 		.toEqual([Math.round(fillPane.width), Math.round(fillPane.height)]);
 	await other.getByRole('button', { name: 'Restore window size' }).click();
 	await expect(other).toHaveAttribute('data-placement', 'window');
+	// Placement changes before the restore transition moves the close button
+	// into place. Wait for its geometry to settle before aiming the pointer.
+	await settled(other);
 	await other.getByRole('button', { name: 'Close window' }).click();
 	await expect(other).toHaveCount(0);
 	// The last window is gone, so the terminal's badge is too.
