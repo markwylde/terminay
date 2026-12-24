@@ -8,7 +8,8 @@ import {
 	foldersColumn,
 	selectFolder,
 } from './support/folders';
-import { createTerminal } from './support/terminal-session';
+import { mcpFrom } from './support/mcp-request';
+import { createTerminal, terminalPanelForSession } from './support/terminal-session';
 import { atWindowWidth } from './support/window-width';
 
 /**
@@ -47,41 +48,24 @@ function terminalNames(page: Page, folder: string): Locator {
 	);
 }
 
-/**
- * Rename a folder's `index`th terminal from its row, once the folder lists
- * `count` terminals: a new terminal is active before its row is drawn.
- */
-async function renameTerminal(
-	page: Page,
-	folder: string,
-	{ index, count }: { index: number; count: number },
-	title: string,
-): Promise<void> {
-	const rows = folderGroup(page, folder).locator('.folders-tree__row--terminal');
-	await expect(rows).toHaveCount(count);
-	const row = rows.nth(index);
-	// A terminal that has just opened can take focus back from the rename
-	// field as it starts; this only seeds titles, so try until one sticks.
-	await expect(async () => {
-		await row.locator('.folders-tree__name').dblclick();
-		const input = row.locator('.folders-tree__rename');
-		await expect(input).toBeFocused({ timeout: 1_000 });
-		await input.fill(title);
-		await input.press('Enter');
-		await expect(terminalNames(page, folder).nth(index)).toHaveText(title, {
-			timeout: 1_000,
-		});
-	}).toPass({ timeout: 15_000 });
-}
-
-/**
- * General with `api server` and `web`; a plain folder `Servers` with
- * `api tests`. Leaves General selected.
- */
-async function seedTabs(page: Page): Promise<void> {
-	await renameTerminal(page, 'General', { index: 0, count: 1 }, 'api server');
+// Titles are fixture data. Wait for the exact session and its rendered name
+// without competing with the new terminal for keyboard focus.
+async function seedTabs(page: Page, tempDir: string): Promise<void> {
+	const mcp = mcpFrom(page, tempDir);
+	async function nameTerminal(folder: string, count: number, name: string) {
+		const rows = folderGroup(page, folder).locator('[data-folder-terminal-session]');
+		await expect(rows).toHaveCount(count);
+		const terminal = await rows.last().getAttribute('data-folder-terminal-session');
+		if (!terminal) throw new Error('The new terminal has no session');
+		const panel = terminalPanelForSession(page, terminal);
+		await expect(panel).toBeVisible();
+		const result = await mcp(panel, 'rename_terminal', { terminal, name });
+		expect(result.ok).toBe(true);
+		await expect(terminalNames(page, folder).last()).toHaveText(name);
+	}
+	await nameTerminal('General', 1, 'api server');
 	await createTerminal(page);
-	await renameTerminal(page, 'General', { index: 1, count: 2 }, 'web');
+	await nameTerminal('General', 2, 'web');
 	await expect(terminalNames(page, 'General')).toHaveText(['api server', 'web']);
 
 	await createPlainFolder(page, 'Servers');
@@ -89,7 +73,7 @@ async function seedTabs(page: Page): Promise<void> {
 	await folderGroup(page, 'Servers')
 		.getByRole('button', { name: 'New terminal in Servers', exact: true })
 		.click();
-	await renameTerminal(page, 'Servers', { index: 0, count: 1 }, 'api tests');
+	await nameTerminal('Servers', 1, 'api tests');
 	await selectFolder(page, 'General');
 }
 
@@ -102,8 +86,9 @@ async function seedTabs(page: Page): Promise<void> {
 test('Search tabs narrows the Folders tree as you type, and the filter stays while you use it', async ({
 	electronApp,
 	mainWindow,
+	tempDir,
 }, testInfo) => {
-	await seedTabs(mainWindow);
+	await seedTabs(mainWindow, tempDir);
 	const toggle = searchToggle(mainWindow);
 	const field = searchField(mainWindow);
 	const tabsActions = band(mainWindow).getByRole('button', {
@@ -323,8 +308,9 @@ test('the find chord opens the Tabs search from the left column and the terminal
 test('screenshots: the narrow-width switcher search, for comparison', async ({
 	electronApp,
 	mainWindow,
+	tempDir,
 }, testInfo) => {
-	await seedTabs(mainWindow);
+	await seedTabs(mainWindow, tempDir);
 	await atWindowWidth(electronApp, mainWindow, 390, async () => {
 		const breadcrumb = mainWindow.locator('[data-compact-breadcrumb="true"]');
 		await expect(breadcrumb).toBeVisible();
