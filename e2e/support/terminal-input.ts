@@ -71,6 +71,12 @@ async function focusTerminalInput(panel: Locator): Promise<Locator> {
 	await expect(panel.locator('.terminal-presentation-control')).toHaveCount(0);
 	const input = panel.locator('.xterm-helper-textarea');
 	await input.focus();
+	await expectStableInputFocus(input);
+	return input;
+}
+
+/** The activated terminal and inline editors can exchange focus across frames. */
+export async function expectStableInputFocus(input: Locator): Promise<void> {
 	await expect(input).toBeFocused();
 	// A textarea can be the DOM active element while a native Settings window
 	// is still handing focus back to this BrowserWindow. Do not send CDP keys
@@ -82,8 +88,6 @@ async function focusTerminalInput(panel: Locator): Promise<Locator> {
 		await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 		return document.hasFocus() && document.activeElement === element;
 	})).toBe(true);
-
-	return input;
 }
 
 /** Run a command at the shell prompt of the terminal on screen. */

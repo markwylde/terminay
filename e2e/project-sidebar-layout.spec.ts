@@ -8,6 +8,16 @@ import {
 } from './support/ui';
 import { createStartedProject } from './support/project-start';
 
+async function useNarrowViewport(page: Page): Promise<void> {
+	await page.setViewportSize({ width: 390, height: 844 });
+	// ResizeObserver drives the switch to compact chrome after the viewport
+	// changes. The desktop workspace is already visible during that gap.
+	await expect(page.locator('[data-terminay-app-component]')).toHaveAttribute(
+		'data-terminay-compact-chrome',
+		'true',
+	);
+}
+
 type WorkspaceCommandRecord = Readonly<{
 	operation: string;
 	command?: Readonly<{
@@ -143,7 +153,7 @@ test('sidebar groups switch Explorer and Documentation stacks, and Agents is in 
 
 	// A narrow drawer offers the same two groups: there is no Agents group
 	// at any width.
-	await mainWindow.setViewportSize({ width: 390, height: 844 });
+	await useNarrowViewport(mainWindow);
 	await openFileExplorer(mainWindow);
 	await expect(tablist.getByRole('tab')).toHaveCount(2);
 	await expect(tablist.getByRole('tab', { name: 'Agents' })).toHaveCount(0);
@@ -1141,7 +1151,7 @@ test('committed pane sizes remain project-local through project switching and re
 test('narrow mobile viewport opens navigation as a full-height drawer', async ({
 	mainWindow,
 }) => {
-	await mainWindow.setViewportSize({ width: 390, height: 844 });
+	await useNarrowViewport(mainWindow);
 	await openFileExplorer(mainWindow);
 	const geometry = await mainWindow.evaluate(() => {
 		const layout = document.querySelector(
@@ -1172,7 +1182,7 @@ test('narrow mobile viewport opens navigation as a full-height drawer', async ({
 test('dismissing the narrow drawer restores a full-height terminal', async ({
 	mainWindow,
 }) => {
-	await mainWindow.setViewportSize({ width: 390, height: 844 });
+	await useNarrowViewport(mainWindow);
 	const content = mainWindow.locator(
 		'.project-workspace--active [data-shared-ui="workspace-content"]',
 	);

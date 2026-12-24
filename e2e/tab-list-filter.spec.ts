@@ -9,6 +9,7 @@ import {
 	selectFolder,
 } from './support/folders';
 import { mcpFrom } from './support/mcp-request';
+import { expectStableInputFocus, pressInTerminal } from './support/terminal-input';
 import { createTerminal, terminalPanelForSession } from './support/terminal-session';
 import { atWindowWidth } from './support/window-width';
 
@@ -244,8 +245,8 @@ test('the find chord opens the Tabs search from the left column and the terminal
 	});
 
 	// In a terminal the chord opens that terminal's search, as it always has.
-	await mainWindow.locator('.project-workspace--active .terminal-panel').first().click();
-	await mainWindow.keyboard.press(findChord);
+	const panel = mainWindow.locator('.project-workspace--active .terminal-panel').first();
+	await pressInTerminal(findChord, panel);
 	await expect(terminalSearch).toBeVisible();
 	await expect(terminalSearch.getByLabel('Find in terminal')).toBeFocused();
 	await expect(field).toHaveCount(0);
@@ -292,15 +293,15 @@ test('the find chord opens the Tabs search from the left column and the terminal
 		.first();
 	await row.locator('.folders-tree__name').dblclick();
 	const rename = row.locator('.folders-tree__rename');
-	await expect(rename).toBeFocused();
+	await expectStableInputFocus(rename);
 	await mainWindow.keyboard.press(findChord);
 	await expect(rename).toBeFocused();
 	await expect(field).toHaveCount(0);
 	await rename.press('Escape');
+	await expect(rename).toHaveCount(0);
 
 	// And back in a terminal, the terminal's search again.
-	await mainWindow.locator('.project-workspace--active .terminal-panel').first().click();
-	await mainWindow.keyboard.press(findChord);
+	await pressInTerminal(findChord, panel);
 	await expect(terminalSearch).toBeVisible();
 	await expect(field).toHaveCount(0);
 });
