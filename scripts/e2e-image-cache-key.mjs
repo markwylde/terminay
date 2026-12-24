@@ -4,16 +4,13 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-// This is the tracked build context that can affect Dockerfile.e2e. Docker
-// excludes .github, and Docker itself does not make the root Dockerfile
-// available to COPY instructions, so neither should invalidate the E2E image.
+// The shared image carries the tracked source, including the workflow files
+// and Dockerfiles that the script tests read. Key the image on that snapshot.
 const { stdout } = await run("git", [
 	"ls-files",
 	"-s",
 	"--",
 	".",
-	":(exclude).github/**",
-	":(exclude)Dockerfile",
 ]);
 
 if (!stdout) throw new Error("the E2E Docker build context is empty");

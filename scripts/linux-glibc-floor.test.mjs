@@ -270,10 +270,12 @@ test('every Linux lane builds in the floor image and is checked and probed befor
 		main: await read('.github/workflows/main-prerelease.yml'),
 		gitea: await read('.gitea/workflows/ci.yml'),
 	};
-	// A Linux build anywhere in a workflow runs through the floor wrapper: on
-	// the same logical line, continuation lines joined.
+	// Treat the floor wrapper's quoted shell program as part of its command.
 	for (const [name, text] of Object.entries(workflows)) {
-		const lines = text.replace(/\\\n\s*/gu, ' ').split('\n');
+		const lines = text
+			.replace(/\\\n\s*/gu, ' ')
+			.replace(/\brun-in-linux-floor\.sh[^\n]*\bsh -e?c '[^']*'/gu, (command) => command.replaceAll('\n', ' '))
+			.split('\n');
 		for (const line of lines) {
 			if (/^\s*#/u.test(line)) continue;
 			if (/build-standalone-server-artifact\.mjs/u.test(line))

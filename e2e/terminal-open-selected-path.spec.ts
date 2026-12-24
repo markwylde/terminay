@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -92,7 +93,7 @@ test.describe('opening a selected path from the terminal', () => {
 
     await selectPrintedLine(mainWindow, image, workspace.rootDir)
     await expect(contextMenuItem(mainWindow, 'Open in tab')).toBeVisible()
-    await mainWindow.screenshot({ path: testInfo.outputPath('open-in-tab-menu.png') })
+    await saveReviewImage(mainWindow, testInfo, 'open-in-tab-menu.png')
     await contextMenuItem(mainWindow, 'Open in tab').click()
 
     const grantBanner = mainWindow.locator('[data-file-panel-grant="read-only"]')
@@ -101,7 +102,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(grantBanner).toContainText('shot.png')
     await expect(mainWindow.locator('.file-panel img')).toBeVisible()
     await expect(mainWindow.getByRole('tab', { name: 'Diff', exact: true })).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('read-only-image-tab.png') })
+    await saveReviewImage(mainWindow, testInfo, 'read-only-image-tab.png')
 
     // Opening the same file again focuses the tab it already has.
     await mainWindow.locator('.dv-tab').filter({ hasText: /^\s*(?!shot\.png)/ }).first().click()
@@ -148,7 +149,7 @@ test.describe('opening a selected path from the terminal', () => {
     // A link to a sibling file opens nothing.
     await panel.getByRole('link', { name: 'the neighbour' }).click()
     await expect(mainWindow.locator('.dv-tab').filter({ hasText: 'neighbour.md' })).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('read-only-markdown-tab.png') })
+    await saveReviewImage(mainWindow, testInfo, 'read-only-markdown-tab.png')
   })
 
   // @covers terminal-workspace: Opening the resolved file
@@ -162,7 +163,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(mainWindow.locator('.file-panel')).toBeVisible()
     await expect(mainWindow.locator('.file-panel')).toContainText('hello from the project')
     await expect(mainWindow.locator('[data-file-panel-grant="read-only"]')).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('editable-project-tab.png') })
+    await saveReviewImage(mainWindow, testInfo, 'editable-project-tab.png')
   })
 
   // @covers terminal-workspace: Opening the resolved file
@@ -178,7 +179,7 @@ test.describe('opening a selected path from the terminal', () => {
     await expect(notice).toBeVisible()
     await expect(notice).toContainText("Can't open it")
     await expect(mainWindow.locator('.file-panel')).toHaveCount(0)
-    await mainWindow.screenshot({ path: testInfo.outputPath('open-path-notice.png') })
+    await saveReviewImage(mainWindow, testInfo, 'open-path-notice.png')
     await notice.getByRole('button', { name: 'Dismiss' }).click()
     await expect(notice).toHaveCount(0)
   })
