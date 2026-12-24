@@ -187,6 +187,15 @@ function watchEmulation(app: ElectronApplication, window: Page): Emulation {
 		});
 		return session;
 	};
+	// A clock is the application's, not the page's: it outlasts a reload, and
+	// a test that ends holding it would stop the next one's animations. There
+	// is no taking it off again.
+	const { clock } = context;
+	const installClock = clock.install.bind(clock);
+	clock.install = async (options) => {
+		emulation.by = 'clock.install';
+		await installClock(options);
+	};
 	// Playwright cannot take a viewport off again, so the window itself is
 	// resized: a page of that size either way.
 	window.setViewportSize = async (size) => {
