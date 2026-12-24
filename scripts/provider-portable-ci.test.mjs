@@ -285,7 +285,7 @@ test("benchmarks that measure the machine run apart from every gate", async () =
     visit(workflow);
   }
   for (const name of reached) gatingText.push(scripts[name]);
-  assert.ok(reached.has("smoke") && reached.has("test:real-webrtc"), "the gating scripts are followed");
+  assert.ok(reached.has("smoke:units") && reached.has("smoke:build") && reached.has("test:real-webrtc"), "the gating scripts are followed");
   for (const text of gatingText) {
     assert.doesNotMatch(text, /task20-secure-werift-multi-peer-load|TERMINAY_SELECTED_WEBRTC_RUNTIME_ROOT|benchmark:/u);
   }
