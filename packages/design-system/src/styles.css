@@ -298,6 +298,18 @@
 	pointer-events: auto;
 }
 
+/*
+ * The backdrop of a hand-built dialog, which is outside every page. Its parts
+ * measure it as a page and its box as a pane, so a form in the box looks as it
+ * does in a pane of that width.
+ */
+.tds-dialog-host {
+	container: tds-page / inline-size;
+}
+.tds-dialog-host > * {
+	container: tds-pane / inline-size;
+}
+
 /* Page */
 .tds-page {
 	position: relative;

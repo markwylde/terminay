@@ -522,6 +522,19 @@
 	font-weight: 600;
 	color: var(--tds-strong);
 }
+/* Wide, the card is inset: the dialog closes under it and the header joins its
+   words. */
+@container tds-page (min-width: 600px) {
+	.bots-newbot {
+		padding-bottom: 8px;
+	}
+	.bots-newbot__head {
+		padding-inline: 24px;
+	}
+	.bots-newbot .tds-card {
+		border-bottom: 1px solid var(--tds-line);
+	}
+}
 
 .bots-ui .bots-in {
 	width: 100%;

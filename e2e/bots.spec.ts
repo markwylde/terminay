@@ -8487,6 +8487,70 @@ fetch('https://terminay-external.invalid/data').then(
 		}
 	});
 
+	// @covers terminay-bots: New bot dialog controls
+	// @covers design-system: A dialog outside a page lays out its form as a pane does
+	test('the New bot dialog’s Agent dropdown is the design system’s boxed choice, as tall as a field (#1604)', async ({
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		const dashboard = await openBots(mainWindow);
+		await dashboard.locator('[data-terminay-bots-new]').first().click();
+		const dialog = mainWindow.locator('[data-terminay-bots-new-dialog]');
+		const name = dialog.locator('[data-terminay-bots-new-name]');
+		const agent = dialog.getByRole('combobox', { name: 'Agent', exact: true });
+		const list = mainWindow.getByRole('listbox', { name: 'Agent' });
+		await name.fill('Wren');
+		await pick(dialog, 'Agent', CLAUDE);
+
+		for (const appearance of ['light', 'dark'] as const) {
+			await setDeviceAppearance(mainWindow, appearance);
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`new-bot-closed-${appearance}.png`),
+			});
+			await agent.press('Enter');
+			await expect(list).toBeVisible();
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`new-bot-open-${appearance}.png`),
+			});
+			await mainWindow.keyboard.press('Escape');
+			await expect(list).toBeHidden();
+			await expect(dialog).toBeVisible();
+		}
+
+		const nameBox = (await name.boundingBox())!;
+		const agentBox = (await agent.boundingBox())!;
+		const label = (await dialog.getByText('Agent', { exact: true }).boundingBox())!;
+		await expect(agent).toHaveCSS('border-top-width', '1px');
+		expect(Math.round(agentBox.height)).toBe(32);
+		expect(Math.round(nameBox.height)).toBe(32);
+		expect(Math.abs(agentBox.width - nameBox.width)).toBeLessThanOrEqual(1);
+		expect(Math.abs(agentBox.x - nameBox.x)).toBeLessThanOrEqual(1);
+		expect(label.y + label.height).toBeLessThanOrEqual(agentBox.y + 1);
+		// The header starts on the same edge as the card's words.
+		const avatarBox = (await dialog.locator('header > :first-child').boundingBox())!;
+		expect(Math.abs(avatarBox.x - label.x)).toBeLessThanOrEqual(1);
+
+		await agent.press('Enter');
+		await expect(list).toBeVisible();
+		const listBox = (await list.boundingBox())!;
+		// The popup's own border and padding sit around the list.
+		expect(listBox.width).toBeGreaterThanOrEqual(agentBox.width - 12);
+		await mainWindow.keyboard.press('ArrowDown');
+		await mainWindow.keyboard.press('Enter');
+		await expect(list).toBeHidden();
+		await expect(agent).toHaveAttribute('data-value', CODEX);
+		await expect(agent).toBeFocused();
+
+		// Narrow, the choice is a row with its value.
+		await mainWindow.setViewportSize({ width: 430, height: 850 });
+		await expect(dialog).toBeVisible();
+		await expect(agent).toHaveCSS('border-top-width', '0px');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('new-bot-narrow.png'),
+		});
+	});
+
 	// @covers bot-environment: Device sign-in runs in the bot's own container
 	test('a Codex bot signs in with ChatGPT in its own container, and signs out', async ({
 		mainWindow,
