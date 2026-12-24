@@ -59,7 +59,9 @@ test('server Dockerfile assembles the self-contained server and runs as a non-ro
 		dockerfile,
 		/apt-get install --yes --no-install-recommends python3 make g\+\+/u,
 	);
-	assert.match(dockerfile, /npm ci/u);
+	const dependencies = dockerfile.split('FROM toolchain AS dependencies')[1].split('FROM dependencies AS webrtc-runtime')[0];
+	assert.match(dependencies, /COPY scripts\/install-ci-dependencies\.sh scripts\/verify-ci-native-dependencies\.mjs \.\/scripts\//u);
+	assert.match(dependencies, /target=\/root\/\.npm,sharing=locked \\\n\s+npm_config_cache=\/root\/\.npm sh scripts\/install-ci-dependencies\.sh/u);
 	// The image carries what the release archive carries: without the workspace
 	// UI and the WebRTC runtime it starts, reports ready, and cannot be paired.
 	assert.match(dockerfile, /npm run build:application-graph/u);

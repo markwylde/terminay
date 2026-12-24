@@ -608,14 +608,15 @@ test("every Dockerfile that installs from the lockfile copies the dependency pat
   const { fileURLToPath } = await import("node:url");
   const tracked = execFileSync("git", ["ls-files"], { cwd: fileURLToPath(root), encoding: "utf8" }).split("\n");
   const dockerfiles = [];
+  const install = /\bnpm ci\b|\bsh scripts\/install-ci-dependencies\.sh/u;
   for (const path of tracked.filter((file) => /(?:^|\/)Dockerfile[^/]*$/u.test(file))) {
     const dockerfile = await text(path);
-    if (/package-lock\.json/u.test(dockerfile) && /\bnpm ci\b/u.test(dockerfile)) dockerfiles.push([path, dockerfile]);
+    if (/package-lock\.json/u.test(dockerfile) && install.test(dockerfile)) dockerfiles.push([path, dockerfile]);
   }
   assert.ok(dockerfiles.length >= 4, `found only ${dockerfiles.map(([path]) => path).join(", ")}`);
   for (const [path, dockerfile] of dockerfiles) {
     const instructions = dockerfile.replace(/^#.*$/gmu, "");
-    const beforeInstall = instructions.slice(0, instructions.search(/\bnpm ci\b/u));
+    const beforeInstall = instructions.slice(0, instructions.search(install));
     assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*patches \S*patches$/mu, `${path} must copy patches before npm ci`);
     assert.match(
       beforeInstall,
@@ -625,6 +626,10 @@ test("every Dockerfile that installs from the lockfile copies the dependency pat
     // node-pty builds from source before the postinstall patches node-gyp, so
     // the install must not need node-gyp to download headers.
     assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*scripts\/node-build-header-prefix\.mjs /mu, `${path} must copy the header prefix script`);
-    assert.match(dockerfile, /npm_config_nodedir="\$header_prefix"[^\n]*\bnpm ci\b/u, `${path} must install with the image's own Node headers`);
+    if (instructions.includes("sh scripts/install-ci-dependencies.sh")) {
+      assert.match(await text("scripts/install-ci-dependencies.sh"), /install env npm_config_nodedir="\$header_prefix"/u);
+    } else {
+      assert.match(dockerfile, /npm_config_nodedir="\$header_prefix"[^\n]*\bnpm ci\b/u, `${path} must install with the image's own Node headers`);
+    }
   }
 });

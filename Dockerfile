@@ -58,13 +58,12 @@ COPY scripts/apply-dependency-patches.mjs ./scripts/apply-dependency-patches.mjs
 COPY patches ./patches
 COPY scripts/node-build-header-prefix.mjs ./scripts/node-build-header-prefix.mjs
 
-# node-pty builds from source on Linux before the root postinstall patches
-# node-gyp for tar@8 (ADR-0185), so it must use this image's own Node headers
-# rather than download them.
+COPY scripts/install-ci-dependencies.sh scripts/verify-ci-native-dependencies.mjs ./scripts/
+
+# Reuse the locked tarball cache across bounded installs. npm's request
+# retries alone do not recover a reset midway through a tarball download.
 RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked \
-  header_prefix="$(node scripts/node-build-header-prefix.mjs)" \
-  && test -n "$header_prefix" \
-  && npm_config_nodedir="$header_prefix" npm ci --prefer-offline --no-audit --no-fund
+  npm_config_cache=/root/.npm sh scripts/install-ci-dependencies.sh
 
 # Build both candidates and compare them before staging, independently of
 # the application sources and revision. The dependency layer pins esbuild.
