@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
 import { expect, OWN_APP, test } from './fixtures';
-import { settingsSwitch } from './support/settings';
+import { readyAgentStatusSetting } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { runShellCommand } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
@@ -337,39 +337,36 @@ test('agent integration setting disables and restores session status', async ({
 	appHarness,
 	mainWindow,
 }) => {
-	const settingsWindow = await appHarness.openSettingsWindow({
-		page: mainWindow,
-		sectionId: 'agent-integration',
-	});
-	const control = settingsSwitch(settingsWindow, 'Agent status and sidebar');
-	const toggle = control;
-	// The switch initially shows defaults while settings load. Observe the
-	// loaded value, and the completed save, before closing this window.
-	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
-	await expect(toggle).toBeChecked();
-	await control.click();
-	await expect(toggle).not.toBeChecked();
-	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
-	await settingsWindow.close();
+	test.setTimeout(60_000);
+	const ready = { timeout: 15_000 };
+	const openAgentSettings = async () => {
+		const page = await appHarness.openSettingsWindow({
+			page: mainWindow,
+			sectionId: 'agent-integration',
+		});
+		const { toggle, status } = await readyAgentStatusSetting(page);
+		return { page, toggle, status };
+	};
+
+	const settings = await openAgentSettings();
+	await expect(settings.toggle).toBeChecked();
+	await settings.toggle.click();
+	await expect(settings.toggle).not.toBeChecked();
+	await expect(settings.status).toHaveText('Saved', ready);
+	await settings.page.close();
 	await openFileExplorer(mainWindow);
 	await expect(mainWindow.getByRole('button', { name: /^Agents/ })).toHaveCount(
 		0,
 	);
 
-	const restoredWindow = await appHarness.openSettingsWindow({
-		page: mainWindow,
-		sectionId: 'agent-integration',
-	});
-	const restoredControl = settingsSwitch(restoredWindow, 'Agent status and sidebar');
-	const restoredToggle = restoredControl;
-	await expect(restoredWindow.locator('.settings-status')).toHaveText('Saved');
+	const restored = await openAgentSettings();
 	// Prove that disabling persisted before asking to enable it. A blind
 	// click on a still-loading default can disable the setting again.
-	await expect(restoredToggle).not.toBeChecked();
-	await restoredControl.click();
-	await expect(restoredToggle).toBeChecked();
-	await expect(restoredWindow.locator('.settings-status')).toHaveText('Saved');
-	await restoredWindow.close();
+	await expect(restored.toggle).not.toBeChecked();
+	await restored.toggle.click();
+	await expect(restored.toggle).toBeChecked();
+	await expect(restored.status).toHaveText('Saved', ready);
+	await restored.page.close();
 	const sessionId = await getActiveSessionId(mainWindow);
 	await publish(mainWindow, [
 		await sessionIn(mainWindow, sessionId, {

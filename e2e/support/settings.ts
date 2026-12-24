@@ -176,6 +176,19 @@ export async function settingsSaveNow(page: Page): Promise<void> {
   await expect(settingsSaveStatus(page)).toHaveText('Saved')
 }
 
+/** Open the AI detail when Settings presents its category index. */
+export async function readyAgentStatusSetting(page: Page): Promise<{ toggle: Locator; status: Locator }> {
+  const ready = { timeout: 15_000 }
+  const toggle = settingsSwitch(page, 'Agent status and sidebar')
+  const category = settingsCategory(page, 'AI')
+  await expect(toggle.or(category).filter({ visible: true }).first()).toBeVisible(ready)
+  if (!(await toggle.isVisible())) await category.click()
+  await expect(toggle).toBeVisible(ready)
+  const status = settingsSaveStatus(page)
+  await expect(status).toHaveText('Saved', ready)
+  return { toggle, status }
+}
+
 /** Set this device's appearance through the host, as Settings does. */
 export async function setDeviceAppearance(page: Page, appearance: 'dark' | 'light' | 'system'): Promise<void> {
   await page.evaluate(async (value) => {

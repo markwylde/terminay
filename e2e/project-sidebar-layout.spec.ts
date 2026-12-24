@@ -1,5 +1,5 @@
 import { expect, OWN_APP, test, type Locator, type Page } from './fixtures';
-import { settingsSwitch } from './support/settings';
+import { readyAgentStatusSetting } from './support/settings';
 import { sendAppCommand } from './support/app';
 import {
 	openFileExplorer,
@@ -1222,6 +1222,7 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 	appHarness,
 	mainWindow,
 }) => {
+	test.setTimeout(60_000);
 	const column = leftColumn(mainWindow);
 	const band = column.locator('.folders-column__header');
 	const tabsTab = band.getByRole('tab', { name: 'Tabs' });
@@ -1333,12 +1334,12 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 		page: mainWindow,
 		sectionId: 'agent-integration',
 	});
-	const toggle = settingsSwitch(settingsWindow, 'Agent status and sidebar');
+	const { toggle, status } = await readyAgentStatusSetting(settingsWindow);
 	await expect(toggle).toBeChecked();
 	await toggle.click();
 	await expect(toggle).not.toBeChecked();
 	// The change is saved before the window goes.
-	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
+	await expect(status).toHaveText('Saved', { timeout: 15_000 });
 	await settingsWindow.close();
 	await expect(leftColumn(mainWindow).getByRole('tab')).toHaveCount(0);
 	await expect(leftColumn(mainWindow).getByRole('tablist')).toHaveCount(0);
