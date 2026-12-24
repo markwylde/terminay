@@ -766,7 +766,7 @@ jobs:
         - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
     # The first half of the fast gate, npm run smoke:units. It normally takes
-    # one to three minutes; scripts/ci-watchdog.mjs kills and fails it at five,
+    # three to four minutes; scripts/ci-watchdog.mjs kills and fails it at five,
     # so a hung test fails fast.
     timeout-minutes: 5
     env:
