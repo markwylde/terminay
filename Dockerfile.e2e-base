@@ -58,9 +58,12 @@ USER node
 RUN --mount=type=cache,id=terminay-e2e-npm,target=/home/node/.npm,uid=1000,gid=1000 \
     header_prefix="$(node scripts/node-build-header-prefix.mjs)" \
     && test -n "$header_prefix" \
-    && npm_config_nodedir="$header_prefix" npm ci \
-    && node node_modules/electron/install.js \
-    && npx playwright install chromium
+    && npm_config_nodedir="$header_prefix" npm ci --prefer-offline --no-audit
+
+# The suite and browser script tests use headless Chromium. Install its shell
+# without the separate headed browser. Electron still runs on its virtual display.
+RUN node node_modules/electron/install.js
+RUN npx playwright install --only-shell chromium
 
 USER root
 RUN npx playwright install-deps chromium

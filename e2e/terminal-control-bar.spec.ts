@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
@@ -54,6 +55,7 @@ async function setSize(
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+	if (!keepReviewImages(testInfo)) return;
 	await page.screenshot({
 		path: testInfo.outputPath('screenshots', `${name}.png`),
 	});

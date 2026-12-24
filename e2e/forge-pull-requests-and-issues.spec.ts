@@ -1,8 +1,9 @@
+import { reviewImage as shot } from './support/review-images';
 import { execSync } from 'node:child_process';
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { Page, TestInfo } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { folderGroup, folderRow, folderTerminals, git, initRepository } from './support/folders';
 import { activeHome, closeFrontHomeTab, expectHomeSection, frontHomeTab, homeTabChip } from './support/home-tabs';
@@ -162,12 +163,6 @@ function fakeClaudeCommandLines(): string[] {
 	} catch {
 		return [];
 	}
-}
-
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 /** A project cloned from a bare `…/acme/app.git` with a pushed PR branch. */

@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type { ElectronApplication, Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { createStartedProject } from './support/project-start';
@@ -31,6 +32,7 @@ async function settle(page: Page): Promise<void> {
 }
 
 async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	await settle(page);
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
 	await page.screenshot({ path });
