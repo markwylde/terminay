@@ -17,7 +17,8 @@ test('actual Playwright identities are covered once and accepted by its test-lis
   try {
     const run = promisify(execFile);
     await run(process.execPath, [fileURLToPath(new URL('./support/verify-native-e2e-shard-lists.mjs', import.meta.url)), directory], {
-      timeout: 50_000, maxBuffer: 64 * 1024 * 1024,
+      // About 20 whole-suite discoveries: 6s idle, past 50s on a busy runner.
+      timeout: 110_000, maxBuffer: 64 * 1024 * 1024,
     });
     const { expected, selected, overlap, parts } = JSON.parse(await readFile(join(directory, 'coverage.json'), 'utf8'));
     assert.ok(expected.length);
