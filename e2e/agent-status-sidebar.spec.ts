@@ -266,7 +266,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 	// as the shared Codex server is.
 	await runShellCommand(
 		mainWindow,
-		`node -e "const c=require('child_process').spawn('sleep',['600'],{detached:true,stdio:'ignore'});console.log('PIDS:'+process.pid+':'+c.pid+':');setInterval(()=>{},1e6)" &`,
+		`node -e "const c=require('child_process').spawn('sleep',['600'],{detached:true,stdio:'ignore'});console.log('PIDS:'+process.pid+':'+c.pid+':');setInterval(()=>{},1e6)" & PS1='detached-shell-''idle> '`,
 		terminalSessionId,
 	);
 	let pids: [number, number] | undefined;
@@ -296,6 +296,14 @@ test("a detached server spawned from a terminal shows as external and leaves the
 		const tab = mainWindow
 			.locator('.terminal-tab-content')
 			.filter({ hasText: 'Terminal 2' });
+		// The PID output is asynchronous. Wait for the real prompt and the
+		// launch command's activity to settle while Terminal 2 is still focused.
+		await expect(panel.locator('.xterm-rows')).toContainText('detached-shell-idle>', {
+			timeout: 20_000,
+		});
+		await expect(tab.locator('.agent-status-indicator')).toHaveCount(0, {
+			timeout: 20_000,
+		});
 		await mainWindow
 			.locator('.terminal-tab-content')
 			.filter({ hasText: 'Terminal 1' })
