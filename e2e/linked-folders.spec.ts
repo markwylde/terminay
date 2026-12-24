@@ -1247,8 +1247,9 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
 	).toHaveCount(0);
-	const headerHeight = await folderRow(mainWindow, 'alpha').evaluate(
-		(row) => row.getBoundingClientRect().height,
+	// To a tenth of a pixel: a card's subpixel position moves the last digits.
+	const headerHeight = await folderRow(mainWindow, 'alpha').evaluate((row) =>
+		row.getBoundingClientRect().height.toFixed(1),
 	);
 
 	// A small worktree is removed faster than a look at the card can be timed,
@@ -1269,7 +1270,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 				const opacity = card === null ? '' : getComputedStyle(card).opacity;
 				const branchIcon = title?.querySelector('.folders-tree__icon') !== null;
 				seen.push(
-					`${name}|${icon.getAttribute('title')}|${icon.textContent}|${row?.getAttribute('aria-busy')}|${opacity}|${branchIcon}|${row?.getBoundingClientRect().height}`,
+					`${name}|${icon.getAttribute('title')}|${icon.textContent}|${row?.getAttribute('aria-busy')}|${opacity}|${branchIcon}|${row?.getBoundingClientRect().height.toFixed(1)}`,
 				);
 			}
 		};
@@ -1362,8 +1363,9 @@ browserTest('a folder being pulled shows a pull icon in place of its branch icon
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
 	).toHaveCount(0);
-	const headerHeight = await folderRow(mainWindow, 'alpha').evaluate(
-		(row) => row.getBoundingClientRect().height,
+	// To a tenth of a pixel: a card's subpixel position moves the last digits.
+	const headerHeight = await folderRow(mainWindow, 'alpha').evaluate((row) =>
+		row.getBoundingClientRect().height.toFixed(1),
 	);
 
 	// A local pull settles faster than a look at the card can be timed, so
@@ -1383,7 +1385,7 @@ browserTest('a folder being pulled shows a pull icon in place of its branch icon
 				const opacity = card === null ? '' : getComputedStyle(card).opacity;
 				const facts = row?.querySelector('.folders-tree__facts') !== null;
 				seen.push(
-					`${name}|${icon.getAttribute('title')}|${row?.getAttribute('aria-busy')}|${opacity}|${facts}|${row?.getBoundingClientRect().height}`,
+					`${name}|${icon.getAttribute('title')}|${row?.getAttribute('aria-busy')}|${opacity}|${facts}|${row?.getBoundingClientRect().height.toFixed(1)}`,
 				);
 			}
 		};
