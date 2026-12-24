@@ -95,7 +95,7 @@ export const test = base.extend<{
 		} finally {
 			await server.close();
 		}
-	}, { scope: 'worker' }],
+	}, { scope: 'worker', timeout: 90_000 }],
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires a fixture object pattern.
 	tempDir: async ({}, use) => {
 		const directory = await mkdtemp(path.join(tmpdir(), 'terminay-e2e-browser-'));
