@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TerminayTerminalClient } from '../dist/index.js';
+import { setImmediate } from 'node:timers/promises';
+import {
+	TERMINAL_ACKNOWLEDGEMENT_INTERVAL_MS,
+	TerminayTerminalClient,
+} from '../dist/index.js';
 
 // Issue #879: a terminal stops streaming, its Retry does nothing, and only a
 // window reload brings it back.
@@ -136,12 +140,17 @@ async function until(predicate) {
 	assert.ok(predicate());
 }
 
-/** Attach, render "abc" and acknowledge it, as the panel does. */
-async function attachAndAcknowledge(client, transport) {
+async function attachAndRender(client, transport) {
 	const first = await client.attach({ ...request, fromPosition: 0 });
 	first.onEvent(() => {});
 	transport.emit(output(0, 'abc'));
 	assert.equal(first.position, 3);
+	return first;
+}
+
+/** Attach, render "abc" and acknowledge it, as the panel does. */
+async function attachAndAcknowledge(client, transport) {
+	const first = await attachAndRender(client, transport);
 	const ack = first.ack(3);
 	ack.catch(() => {});
 	await until(() => transport.calls.includes('terminal.ack'));
@@ -194,27 +203,27 @@ test('an acknowledgement with no reply fails within its deadline so the panel ca
 	assert.equal(outcome.error?.name, 'TerminalAcknowledgementTimeoutError');
 });
 
-test('an acknowledgement deadline found late after a suspension re-arms instead of failing', async () => {
+test('an acknowledgement deadline found late after a suspension re-arms instead of failing', async (t) => {
+	t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
 	const transport = transportThatLosesReplies({ 'terminal.ack': Infinity });
-	let skew = 0;
-	const client = new TerminayTerminalClient(transport, {
-		...timings,
-		now: () => Date.now() + skew,
+	const client = new TerminayTerminalClient(transport, timings);
+	const first = await attachAndRender(client, transport);
+	const ack = first.ack(3);
+	let failure;
+	ack.catch((error) => {
+		failure = error;
 	});
-	const { ack } = await attachAndAcknowledge(client, transport);
-	// The client "sleeps": by the time the deadline timer runs, far more time
-	// has passed than it was armed for.
-	skew = 60_000;
-	let failedAt;
-	ack.catch(() => {
-		failedAt = Date.now();
-	});
-	const started = Date.now();
-	await new Promise((resolve) => setTimeout(resolve, timings.acknowledgementDeadlineMs + 30));
-	assert.equal(failedAt, undefined, 'a suspension was blamed on the server');
-	const outcome = await settles(ack);
-	assert.equal(outcome.error?.name, 'TerminalAcknowledgementTimeoutError');
-	assert.ok(Date.now() - started >= timings.acknowledgementDeadlineMs * 2 - 10);
+	t.mock.timers.tick(TERMINAL_ACKNOWLEDGEMENT_INTERVAL_MS);
+	assert.ok(transport.calls.includes('terminal.ack'));
+
+	// The first deadline fires on wake, sixty seconds after the send.
+	t.mock.timers.tick(60_000);
+	t.mock.timers.tick(timings.acknowledgementDeadlineMs - 1);
+	await setImmediate(); // Drain any rejection through the client's promise chain.
+	assert.equal(failure, undefined, 'a suspension was blamed on the server');
+	t.mock.timers.tick(1);
+	await setImmediate();
+	assert.equal(failure?.name, 'TerminalAcknowledgementTimeoutError');
 });
 
 for (const operation of ['terminal.detach', 'events.unsubscribe']) {
