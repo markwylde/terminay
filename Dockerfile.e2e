@@ -15,6 +15,9 @@ COPY --chown=node:node . .
 RUN install -d -o node -g node /workspace/.turbo && touch -d @0 patches
 
 USER node
+# Listing compiles every spec. Keep those content-keyed transforms outside
+# /tmp, which is hidden by a fresh tmpfs in each test container.
+ENV PLAYWRIGHT_TRANSFORM_CACHE_DIR=/home/node/.cache/playwright-transforms
 ARG TURBO_TEAM=wylde
 ARG TARGETARCH
 RUN --mount=type=secret,id=turbo_token,required=false,uid=1000,gid=1000,mode=0400 \
@@ -29,6 +32,7 @@ RUN --mount=type=secret,id=turbo_token,required=false,uid=1000,gid=1000,mode=040
     && npx turbo run build --filter=terminay \
     && npm run build:server-postcompile \
     && npx playwright test --list --reporter=json > .e2e-listing.json \
+    && test -n "$(find "$PLAYWRIGHT_TRANSFORM_CACHE_DIR" -name '*.js' -print -quit)" \
     && printf '%s\n' "PS1='\\u@\\h:\\w\\\$ '" >> /home/node/.bashrc \
     && printf '%s\n' "PS1='%n@%m:%~%# '" > /home/node/.zshrc
 

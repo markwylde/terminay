@@ -94,7 +94,7 @@ export async function verifyNativeShardLists(directory) {
     selected.push(listedTests(await list(path, index + 1)).map(timingKey));
   }
   const parts = [];
-  for (const [part, lines] of Object.entries(suitePartLists(listing, file => sources.get(file)))) {
+  for (const [part, lines] of Object.entries(suitePartLists(listing))) {
     const path = join(directory, `part-${part}.txt`);
     await writeFile(path, lines.join('\n'));
     parts.push(listedTests(await list(path, part)).map(timingKey));

@@ -171,9 +171,11 @@ export function shardTestLists(report, keepsTogether, total, durations) {
 export const SUITE_PARTS = ['suite', 'exclusive'];
 
 /** The `--test-list` lines of each part, which together are the whole suite. */
-export function suitePartLists(report, keepsTogether) {
+export function suitePartLists(report) {
 	const tests = listedTests(report);
-	const lines = shardUnits(tests, keepsTogether).map((unit) => unit.line);
+	// Native packaging is a file-level boundary. A file selector covers all
+	// titles and projects in it without splitting setup or parsing title text.
+	const lines = [...new Set(tests.map((test) => test.file))];
 	const exclusive = (line) => shardWorkerPolicy([line]).workers === 1;
 	const [suite, alone] = exactlyOnce(tests, [
 		lines.filter((line) => !exclusive(line)),
