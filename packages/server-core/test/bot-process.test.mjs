@@ -48,6 +48,26 @@ with tempfile.TemporaryDirectory() as d:
     assert os.path.exists(d+'/stuck')
 `);
 });
+test('5.3 ending a session survives a process being reaped as it is looked up', () => {
+	// The kernel answers EINVAL in that instant, and ESRCH once it is over.
+	python(`
+import errno
+def reaping(pid):
+    raise OSError(errno.EINVAL,'Invalid argument')
+m.os.pidfd_open=reaping
+m.signal_pids(lambda:[100],signal.SIGTERM)
+looks=iter([[100],[]])
+assert m.wait_empty(lambda:next(looks),1)
+def denied(pid):
+    raise PermissionError(errno.EPERM,'Operation not permitted')
+m.os.pidfd_open=denied
+try:
+    m.signal_pids(lambda:[100],signal.SIGTERM)
+    raise AssertionError('another error must not be hidden')
+except PermissionError:
+    pass
+`);
+});
 test('5.3 shipped supervisor has event-driven exit waits with no polling sleeps', async () => {
 	const source = await readFile(launcher, 'utf8');
 	assert.doesNotMatch(source, /time\.sleep|setInterval/);

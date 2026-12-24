@@ -25,7 +25,7 @@ matching start time; the leader then ends the rest of its session. Otherwise it
 signals only processes in that session whose environment carries the nonce, so a
 reused session number never reaches unrelated work.
 """
-import fcntl, json, os, pwd, re, secrets, selectors, signal, sys, termios, time
+import errno, fcntl, json, os, pwd, re, secrets, selectors, signal, sys, termios, time
 sys.path.insert(0, "/usr/local/lib/terminay")
 sys.path.insert(1, os.path.dirname(os.path.realpath(__file__)))
 from terminay_bus import with_session_bus  # noqa: E402
@@ -131,6 +131,19 @@ def session_members(leader, exclude=()):
     return [p for p in all_pids() if p not in exclude and sid_of(p) == leader and running(p)]
 
 
+def open_pidfd(pid):
+    """os.pidfd_open, with every way a process can be gone as one error.
+
+    The kernel answers EINVAL, not ESRCH, for a process being reaped as it looks.
+    """
+    try:
+        return os.pidfd_open(pid)
+    except OSError as error:
+        if error.errno == errno.EINVAL:
+            raise ProcessLookupError(errno.ESRCH, os.strerror(errno.ESRCH)) from error
+        raise
+
+
 def wait_empty(pids_fn, seconds):
     """Exit events plus one absolute deadline; never samples on a timer."""
     deadline = time.monotonic() + seconds
@@ -145,7 +158,7 @@ def wait_empty(pids_fn, seconds):
             try:
                 for pid in pids:
                     try:
-                        fd = os.pidfd_open(pid)
+                        fd = open_pidfd(pid)
                         descriptors.append(fd)
                         watcher.register(fd, selectors.EVENT_READ)
                     except ProcessLookupError:
@@ -163,7 +176,7 @@ def wait_empty(pids_fn, seconds):
 def signal_pids(pids_fn, signum):
     for pid in pids_fn():
         try:
-            fd = os.pidfd_open(pid)
+            fd = open_pidfd(pid)
             try:
                 # Recheck ownership after opening: a recycled PID must never be hit.
                 if pid in pids_fn():
