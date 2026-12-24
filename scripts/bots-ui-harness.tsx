@@ -16,7 +16,7 @@ import type {
 	BotSiblingContainer,
 } from '@terminay/protocol';
 import { botAttachmentType } from '@terminay/protocol';
-import { Profiler, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BotEngineSettings } from '../src/workspace/bots/BotEngineSummary';
 import { BotsSection } from '../src/workspace/bots/BotsSection';
@@ -193,11 +193,7 @@ declare global {
 		__reads: { running: number; most: number; total: number };
 		__uploads: { name: string; bytes: Uint8Array }[];
 		__closed: unknown[];
-		/**
-		 * Each React commit under the harness: how long the update took to
-		 * render, and how long rendering the whole tree afresh would take.
-		 */
-		__commits: { phase: string; actual: number; base: number }[];
+		__sessionRowRenders: string[];
 		/**
 		 * Hold the next sessions read for this outcome filter ('all' for none)
 		 * until `__releaseSessions` is called; with `refuse`, it then fails.
@@ -254,7 +250,7 @@ window.__uploads = [];
 window.__reads = { running: 0, most: 0, total: 0 };
 window.__focusBot = requestBotFocus;
 window.__closed = [];
-window.__commits = [];
+window.__sessionRowRenders = [];
 const record =
 	(op: string, result: (...args: unknown[]) => unknown = () => undefined) =>
 	async (...args: unknown[]) => {
@@ -1364,14 +1360,7 @@ function Harness() {
 createRoot(document.getElementById('root') as HTMLElement).render(
 	<DesignRoot>
 		<ConfirmProvider>
-			<Profiler
-				id="harness"
-				onRender={(_id, phase, actual, base) =>
-					window.__commits.push({ phase, actual, base })
-				}
-			>
-				<Harness />
-			</Profiler>
+			<Harness />
 		</ConfirmProvider>
 	</DesignRoot>,
 );

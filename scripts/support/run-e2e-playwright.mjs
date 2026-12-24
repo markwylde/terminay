@@ -35,6 +35,8 @@ const read = (path) => {
 		return ''; // Not Linux, or not measured by this kernel.
 	}
 };
+const weight = read('/sys/fs/cgroup/cpu.weight').trim();
+if (weight) console.log('E2E CPU weight (cgroup v2):', weight);
 const waited = () => ({
 	at: Date.now(),
 	...Object.fromEntries(

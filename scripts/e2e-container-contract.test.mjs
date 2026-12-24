@@ -77,8 +77,8 @@ test("a local E2E container is bounded in memory and CPU and is the first out-of
   await chmod(join(dir, "docker"), 0o755);
   await writeFile(join(dir, "nproc"), "#!/bin/sh\necho 12\n");
   await chmod(join(dir, "nproc"), 0o755);
-  const run = async (env) => {
-    const result = spawnSync("sh", [new URL("run-e2e-container.sh", import.meta.url).pathname], {
+  const run = async (env, ...args) => {
+    const result = spawnSync("sh", [new URL("run-e2e-container.sh", import.meta.url).pathname, ...args], {
       encoding: "utf8",
       timeout: 30_000,
       env: {
@@ -96,6 +96,10 @@ test("a local E2E container is bounded in memory and CPU and is the first out-of
   const defaults = await run({});
   assert.match(defaults, /--memory 8g --memory-swap 8g --cpus 6 /u);
   assert.match(defaults, /--oom-score-adj 500 /u);
+  assert.doesNotMatch(defaults, /--cpu-shares/u);
+  const suiteOwner = { CI: "true", TERMINAY_E2E_CI_PARENT_PID: String(process.pid) };
+  assert.match(await run(suiteOwner, "--part=suite"), /--cpu-shares 8192 /u);
+  assert.doesNotMatch(await run(suiteOwner, "--part=exclusive"), /--cpu-shares/u);
   const chosen = await run({ TERMINAY_E2E_MEMORY: "12g", TERMINAY_E2E_CPUS: "3" });
   assert.match(chosen, /--memory 12g --memory-swap 12g --cpus 3 /u);
   const lifted = await run({ TERMINAY_E2E_MEMORY: "0", TERMINAY_E2E_CPUS: "0" });
