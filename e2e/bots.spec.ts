@@ -268,6 +268,19 @@ async function expectNoticeOnRulers(
 		state,
 	);
 	await page.mouse.move(0, 0);
+	// After a resize the phone layout can show before its page has shrunk to the
+	// window, and the rulers are read against the page's width.
+	const viewport = page.viewportSize()?.width;
+	await expect
+		.poll(() =>
+			notice.evaluate((element, width) => {
+				const box = element.closest('.tds-page, .cpage');
+				return box
+					? box.getBoundingClientRect().width - (width ?? window.innerWidth)
+					: Number.POSITIVE_INFINITY;
+			}, viewport),
+		)
+		.toBeLessThanOrEqual(1);
 	await reviewShot(page, { path: testInfo.outputPath(`${name}.png`) });
 	const at = await notice.evaluate((element) => {
 		const page = element.closest('.tds-page, .cpage');
@@ -7928,8 +7941,11 @@ fetch('https://terminay-external.invalid/data').then(
 		// Start from an empty list, so the count is the saved rows alone.
 		await bell.click();
 		const clearAll = menu.getByRole('button', { name: 'Clear all' });
-		if (await clearAll.count()) await clearAll.click();
-		await expect(count).toHaveCount(0);
+		// The bot's own message notifications can still arrive after a clear.
+		await expect(async () => {
+			if (await clearAll.count()) await clearAll.click({ timeout: 1_000 });
+			await expect(count).toHaveCount(0, { timeout: 1_000 });
+		}).toPass({ timeout: 20_000 });
 		await mainWindow.keyboard.press('Escape');
 		const countBefore = 0;
 
