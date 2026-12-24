@@ -29,6 +29,7 @@ const browserOnlySpecs = [
   'file-viewer-html-preview.spec.ts',
   'file-viewer-language.spec.ts',
   'file-viewer-modes.spec.ts',
+  'folder-listing-paging.spec.ts',
   'home-tab-overflow.spec.ts',
   'project-start-chooser.spec.ts',
   'shared-column-widths.spec.ts',

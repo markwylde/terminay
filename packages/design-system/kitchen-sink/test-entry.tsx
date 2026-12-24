@@ -1,5 +1,5 @@
 /** The kitchen sink's frames alone, for the browser tests: `#/<entry>?w=390&touch=1`. */
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfirmProvider, DesignRoot } from '../src/index.ts';
 import { entries } from './entries.tsx';
@@ -16,7 +16,7 @@ function read() {
 
 function App() {
 	const [state, setState] = useState(read);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const update = () => setState(read());
 		addEventListener('hashchange', update);
 		return () => removeEventListener('hashchange', update);

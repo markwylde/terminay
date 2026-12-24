@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { setDeviceAppearance } from './support/settings';
+import { expect, test } from './support/browser-workspace';
+import { keepReviewImages } from './support/review-images';
 import {
 	fileExplorerItem,
 	openFileExplorer,
@@ -22,6 +22,14 @@ async function fill(directory: string, count: number): Promise<void> {
 	}
 }
 
+// Seed the browser device preference before the workspace reads it on startup.
+test.beforeEach(async ({ page }, info) => {
+	if (!keepReviewImages(info)) return;
+	await page.addInitScript(() => {
+		localStorage.setItem('terminay.connection-host-settings.v1', JSON.stringify({ appearance: 'system' }));
+	});
+});
+
 /** The window in both appearances, with `target` scrolled into view. */
 async function shoot(
 	page: Page,
@@ -29,9 +37,15 @@ async function shoot(
 	name: string,
 	target: Locator,
 ): Promise<void> {
-	await setDeviceAppearance(page, 'system');
+	if (!keepReviewImages(info)) return;
 	for (const colorScheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme });
+		// Wait for the application to apply the media change before capture.
+		await page.waitForFunction(
+			(scheme) => document.documentElement.dataset.tdsTheme === scheme,
+			colorScheme,
+			{ timeout: 90_000 },
+		);
 		await target.scrollIntoViewIfNeeded();
 		await page.screenshot({
 			path: info.outputPath(`${name}-${colorScheme}.png`),
@@ -99,6 +113,7 @@ test('a listing past the limit says so in the Explorer and the Folder tab', asyn
 		.locator('.file-explorer-tree-item')
 		.filter({ hasText: 'item-' });
 	await expect(explorerItems.first()).toBeVisible({ timeout: 90_000 });
+	await expect(explorerItems).toHaveCount(5_000, { timeout: 90_000 });
 	await shoot(mainWindow, info, 'explorer-limit', explorerItems.last());
 	await expect.soft(explorer.getByText(note)).toBeVisible({ timeout: 90_000 });
 

@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { build } from 'esbuild';
 import { test } from './support/isolated-test';
+import { keepReviewImages, saveReviewImage } from './support/review-images';
 import { expectBleedsIntoButton } from './support/joined-menu';
 
 /**
@@ -42,7 +43,11 @@ test.afterAll(async () => {
 
 async function open(page: Page, entry: string, width: number, touch = false) {
 	await page.setViewportSize({ width: Math.max(width, 400), height: 820 });
-	await page.goto('about:blank');
+	if (page.url() !== 'about:blank') await page.goto('about:blank');
+	await showEntry(page, entry, width, touch);
+}
+
+async function showEntry(page: Page, entry: string, width: number, touch: boolean) {
 	await page.goto(`${url}#/${entry}?w=${width}&touch=${touch ? 1 : 0}`);
 	await expect(
 		page.locator(`[data-entry="${entry}"] .tds-page`).first(),
@@ -269,6 +274,16 @@ const ENTRIES = [
 	'format',
 ];
 
+// Read-only sweeps keep the same viewport and document. Each hash change
+// mounts a fresh keyed demo. Wait for its own page before measuring it.
+async function* visitEntries(page: Page, width: number, touch = false) {
+	await page.setViewportSize({ width: Math.max(width, 400), height: 820 });
+	for (const entry of ENTRIES) {
+		await showEntry(page, entry, width, touch);
+		yield entry;
+	}
+}
+
 test('the kitchen sink entries under test are all of them', async ({
 	page,
 }) => {
@@ -291,8 +306,7 @@ for (const width of [320, 390, 599, 600, 960, 1440]) {
 			page,
 		}) => {
 			const problems: string[] = [];
-			for (const entry of ENTRIES) {
-				await open(page, entry, width, touch);
+			for await (const entry of visitEntries(page, width, touch)) {
 				for (const problem of await measure(page))
 					problems.push(`${entry}: ${problem}`);
 			}
@@ -305,8 +319,7 @@ test("every native control is one of the package's own, so a host's element styl
 	page,
 }) => {
 	const bare: string[] = [];
-	for (const entry of ENTRIES) {
-		await open(page, entry, 960);
+	for await (const entry of visitEntries(page, 960)) {
 		bare.push(
 			...(
 				await page.evaluate(() =>
@@ -688,6 +701,7 @@ test('a second answer reads before Cancel, and Escape still cancels', async ({
 });
 
 async function shot(page: Page, testInfo: TestInfo, name: string) {
+	if (!keepReviewImages(testInfo)) return;
 	const path = testInfo.outputPath('screenshots', `${name}.png`);
 	await page.screenshot({ path, animations: 'disabled' });
 	await testInfo.attach(name, { path, contentType: 'image/png' });
@@ -935,8 +949,7 @@ test('a rounded card gives its corners to its edge parts and never to what is in
 	page,
 }, testInfo) => {
 	const problems: string[] = [];
-	for (const entry of ENTRIES) {
-		await open(page, entry, 960);
+	for await (const entry of visitEntries(page, 960)) {
 		for (const problem of await bentInCards(page))
 			problems.push(`${entry}: ${problem}`);
 	}
@@ -944,9 +957,7 @@ test('a rounded card gives its corners to its edge parts and never to what is in
 	await page
 		.locator('[data-entry="card"] section[aria-label="Behaviour"]')
 		.scrollIntoViewIfNeeded();
-	await page.screenshot({
-		path: testInfo.outputPath('card-edge-controls.png'),
-	});
+	await saveReviewImage(page, testInfo, 'card-edge-controls.png');
 	expect(problems).toEqual([]);
 });
 
