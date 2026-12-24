@@ -63,6 +63,7 @@ import { BotFailureFollowUps } from './failureFollowUps.js';
 import { parseMentions } from './mentionParse.js';
 import {
 	BOT_MENTION_PROMPT,
+	BOT_MENTION_REPLIES_PROMPT,
 	BotMentionHandOvers,
 	type MentionEntry,
 } from './mentions.js';
@@ -514,15 +515,30 @@ export class BotService extends EventEmitter {
 					if (bot.enabled === false) return 'it is disabled';
 					return null;
 				},
-				start: (botId, origin, reservedId) =>
-					this.send(
-						botId,
-						BOT_MENTION_PROMPT,
-						undefined,
-						origin,
-						() => true,
-						reservedId,
-					),
+				replied: (hostId, threadId, executionIds) =>
+					this.messages.hasGuestReply(hostId, threadId, executionIds),
+				start: async (botId, origin, reservedId) => {
+					try {
+						return await this.send(
+							botId,
+							origin.kind === 'mention'
+								? BOT_MENTION_PROMPT
+								: BOT_MENTION_REPLIES_PROMPT,
+							undefined,
+							origin,
+							() => true,
+							reservedId,
+						);
+					} catch (error) {
+						// A stopping server dispatches the reservation after a restart.
+						if (!this.shuttingDown)
+							this.abandonReserved(
+								reservedId,
+								'The hand-over could not be queued.',
+							);
+						throw error;
+					}
+				},
 				changed: (hostId, messageId) => {
 					try {
 						this.messages.announce(hostId, messageId);
@@ -697,6 +713,8 @@ export class BotService extends EventEmitter {
 				this.sessions.patch(id, {
 					state: 'stopped',
 					open: false,
+					// Otherwise it counts as unfinished until the next restart.
+					...(r.firing === 'pending' ? { firing: 'skipped' as const } : {}),
 					endedAt: this.now(),
 					reason,
 				});
@@ -1913,8 +1931,11 @@ export class BotService extends EventEmitter {
 			this.queue.unblock(botId);
 			const bot = this.bots.get(botId);
 			const remember = origin.kind === 'remember';
-			if (origin.kind === 'chat' && origin.messageId)
-				this.messages.get(botId, origin.messageId);
+			if (
+				(origin.kind === 'chat' && origin.messageId) ||
+				origin.kind === 'mention-replies'
+			)
+				this.messages.get(botId, origin.messageId!);
 			if (origin.kind === 'remember') {
 				const message = this.messages.get(botId, origin.messageId);
 				if (message.author !== 'user' || message.activity !== undefined)
@@ -2084,10 +2105,15 @@ export class BotService extends EventEmitter {
 			throw new BotError('not_found', 'session not found');
 		return record;
 	}
-	async stop(botId: string, id: string): Promise<void> {
+	/** `by`: a stop by another execution of the bot lets a hand-over go on. */
+	async stop(
+		botId: string,
+		id: string,
+		by: 'user' | 'execution' = 'user',
+	): Promise<void> {
 		this.ownedSession(botId, id);
 		// Before the state change, which would otherwise hand over.
-		this.handOvers.userStopped(id);
+		if (by === 'user') this.handOvers.userStopped(id);
 		this.runtime.revoke(id);
 		for (const item of [
 			...this.queue.list(botId),
