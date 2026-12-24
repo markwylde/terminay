@@ -64,6 +64,28 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.doesNotMatch(runner, /--volume[^\n]*repo_dir/u);
 });
 
+test("the E2E image key covers a repository whose file listing is over 1 MiB", async (t) => {
+  const { createHash } = await import("node:crypto");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const dir = await mkdtemp(join(tmpdir(), "terminay-e2e-key-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  // Index entries alone make the listing; the files need not exist.
+  const entry = (index) => `100644 ${"a".repeat(40)} 0\t${String(index).padStart(6, "0")}-${"n".repeat(150)}\n`;
+  const listing = Array.from({ length: 8_000 }, (_, index) => entry(index)).join("");
+  assert.ok(listing.length > 1024 * 1024);
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
+  assert.equal(spawnSync("git", ["update-index", "--index-info"], { cwd: dir, input: listing }).status, 0);
+
+  const script = fileURLToPath(new URL("./e2e-image-cache-key.mjs", import.meta.url));
+  const key = spawnSync(process.execPath, [script], { cwd: dir, encoding: "utf8" });
+  assert.equal(key.status, 0, key.stderr);
+  assert.equal(key.stdout, createHash("sha256").update(listing).digest("hex"));
+});
+
 test("a local E2E container is bounded in memory and CPU and is the first out-of-memory choice", async (t) => {
   const { mkdtemp, rm, writeFile, chmod } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
