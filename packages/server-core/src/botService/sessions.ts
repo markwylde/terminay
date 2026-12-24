@@ -341,6 +341,13 @@ function parseRecord(value: unknown): BotSessionRecord {
 				!/^[a-z0-9]{12,24}$/.test(origin[key] as string)
 			)
 				throw new Error('invalid mention origin');
+	} else if (origin.kind === 'mention-replies') {
+		for (const key of ['messageId', 'threadId'])
+			if (
+				typeof origin[key] !== 'string' ||
+				!/^[a-f0-9]{24}$/.test(origin[key] as string)
+			)
+				throw new Error('invalid mention replies origin');
 	} else if (origin.kind !== 'chat') {
 		text(origin.triggerId, 256, 'trigger id');
 		text(origin.triggerName, 1024, 'trigger name');
@@ -365,6 +372,7 @@ function parseRecord(value: unknown): BotSessionRecord {
 			'check-in',
 			'remember',
 			'mention',
+			'mention-replies',
 		].includes(String(origin.kind)) ||
 		typeof snapshot.agentId !== 'string' ||
 		typeof snapshot.context !== 'string' ||
