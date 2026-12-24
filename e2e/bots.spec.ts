@@ -1899,8 +1899,12 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
+		// This journey builds the image twice and waits for three separate bot
+		// executions, including the two on the replacement engine.
+		test.setTimeout(90_000);
 		await engineReady(mainWindow);
 		let tab = await chat(await createBot(mainWindow, 'Before reset'));
+		const beforeResetTab = await frontHomeTabId(mainWindow);
 		await send(tab, 'before reset');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
@@ -1967,7 +1971,10 @@ test.describe('Home: Bots', () => {
 			'secret',
 			{ timeout: 30_000 },
 		);
-		tab = await openBotChat(mainWindow, 'Before reset');
+		// Revisit the same open tab to check it follows the new engine.
+		await homeTabChip(mainWindow, beforeResetTab).click();
+		tab = frontHomeTab(mainWindow);
+		await expect(tab).toHaveAttribute('data-terminay-home-tab-panel', beforeResetTab);
 		await send(tab, 'old bot recovered');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'old bot recovered',
@@ -2868,6 +2875,7 @@ test.describe('Home: Bots', () => {
 			const window = await prepareWindow(
 				await relaunched.electronApp.firstWindow(),
 			);
+			await expect(window.locator('.project-tabbar')).toBeVisible({ timeout: 30_000 });
 			const again = await openBotChat(window, 'Wren');
 			await expect(toggleOf(again)).toHaveAttribute('aria-pressed', 'false');
 			await expect(railOf(again)).toHaveCount(0);
@@ -6919,12 +6927,22 @@ test.describe('Home: Bots', () => {
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 		await near(12 * empty.line);
 
-		// Deleting text shrinks it; never under three lines.
-		await composer.fill(lines(4));
+		// Delete the selected tail of the draft. Using Backspace keeps this
+		// step a single edit even if layout is still processing the resize.
+		const deleteTail = async (kept: string) => {
+			await composer.focus();
+			await composer.evaluate((element, from) => {
+				const input = element as HTMLTextAreaElement;
+				input.setSelectionRange(from, input.value.length);
+			}, kept.length);
+			await composer.press('Backspace');
+			await expect(composer).toHaveValue(kept);
+		};
+		await deleteTail(lines(4));
 		await near(4 * empty.line);
-		await composer.fill('one\ntwo');
+		await deleteTail(lines(2));
 		await near(3 * empty.line);
-		await composer.fill('');
+		await deleteTail('');
 		await near(empty.height);
 
 		// Narrowing re-wraps the text and grows the box.

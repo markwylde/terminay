@@ -91,7 +91,9 @@ type ElectronFixtures = {
 	userDataDir: string;
 };
 
-const desktopAppReadyTimeoutMs = 15_000;
+// A cold app launch and the first renderer connection have their own
+// deadlines. Neither should consume the time allowed for user interactions.
+const desktopAppReadyTimeoutMs = 30_000;
 
 /**
  * A test tagged with this runs the embedded server on a clock it holds; see
@@ -806,7 +808,7 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 
 	sharedApp: [false, { option: true }],
 
-	electronApp: async ({ sharedApp, tempDir, userDataDir }, use, testInfo) => {
+	electronApp: [async ({ sharedApp, tempDir, userDataDir }, use, testInfo) => {
 		if (
 			sharedApp &&
 			sharesApp(testInfo)
@@ -842,9 +844,9 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 				dispose: launched.close,
 			});
 		}
-	},
+	}, { timeout: 45_000 }],
 
-	mainWindow: async ({ electronApp }, use) => {
+	mainWindow: [async ({ electronApp }, use) => {
 		const mainWindow = await prepareWindow(await electronApp.firstWindow());
 		await expect(mainWindow.locator('.project-tabbar')).toBeVisible({
 			timeout: desktopAppReadyTimeoutMs,
@@ -853,7 +855,7 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 			timeout: desktopAppReadyTimeoutMs,
 		});
 		await use(mainWindow);
-	},
+	}, { timeout: desktopAppReadyTimeoutMs }],
 
 	appHarness: async ({ electronApp, mainWindow }, use) => {
 		await use({
