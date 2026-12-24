@@ -8,6 +8,8 @@ export interface SourceRunOptions {
 	signal: AbortSignal;
 	cursor?: string;
 	test?: boolean;
+	/** Called when the run is over, before its container-side cleanup. */
+	ended?: () => void;
 }
 export interface BotSourceRunner {
 	protect(
@@ -272,6 +274,7 @@ export function containerSourceRunner(hooks: {
 					primary = error;
 					throw error;
 				} finally {
+					options.ended?.();
 					if (timer) clearTimeout(timer);
 					options.signal.removeEventListener('abort', stop);
 					let cleanupError: unknown;

@@ -184,7 +184,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0173](./0173-a-failed-read-is-not-corrupt-state.md) | A failed read is not corrupt state | accepted, supersedes 0088 in part | 2026-12-04 |
 | [0175](./0175-a-choice-in-a-dialog-floats-over-the-dialog.md) | A choice in a dialog floats over the dialog | accepted | 2026-12-05 |
 | [0176](./0176-forge-images-are-fetched-by-their-source-and-cross-to-the-host-in-pieces.md) | Forge images are fetched by their source and cross to the host in pieces | accepted, supersedes 0106 in part | 2026-12-05 |
-| [0177](./0177-a-bot-posts-in-another-bots-channel-only-when-mentioned-or-permitted.md) | A bot posts in another bot's channel only when the user mentions it or its owner permits it | accepted, supersedes 0138 in part | 2026-12-05 |
+| [0177](./0177-a-bot-posts-in-another-bots-channel-only-when-mentioned-or-permitted.md) | A bot posts in another bot's channel only when the user mentions it or its owner permits it | accepted, supersedes 0138 in part (superseded by 0232 in part) | 2026-12-05 |
 | [0178](./0178-waiting-on-an-agent-has-no-deadline-it-is-watched-by-reminders-and-steering.md) | Waiting on an agent has no deadline; it is watched by reminders and steering | accepted, supersedes 0149 | 2026-12-05 |
 | [0179](./0179-a-json-query-result-too-large-for-the-header-travels-in-the-body.md) | A JSON query result too large for the header travels in the body | accepted | 2026-12-05 |
 | [0180](./0180-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
@@ -237,3 +237,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0229](./0229-a-bot-messages-mdx-runs-in-the-banners-sandbox.md) | A bot message's MDX runs in the banner's sandbox, with no way to act | accepted, supersedes ADR-0220 in part | 2026-12-21 |
 | [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part (superseded by 0231 in part) | 2026-12-22 |
 | [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part | 2026-12-22 |
+| [0232](./0232-a-users-mention-gives-the-host-one-closing-turn.md) | A user's mention gives the host bot one closing turn | accepted, supersedes 0177 in part | 2026-12-23 |
+| [0233](./0233-end-to-end-tests-share-a-running-app.md) | End-to-end tests share a running app | accepted (superseded by 0235 in part) | 2026-12-24 |
+| [0234](./0234-one-job-runs-the-end-to-end-suite.md) | One job runs the end-to-end suite | accepted | 2026-12-24 |
+| [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |

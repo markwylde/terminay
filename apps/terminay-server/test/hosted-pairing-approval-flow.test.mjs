@@ -46,6 +46,9 @@ import {
 } from './fixtures/hosted-relay-client.mjs';
 import { spawnStandaloneServer } from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
+import { loopbackIceServers } from '../../../scripts/support/loopbackStun.mjs';
+
+const ICE_SERVERS = await loopbackIceServers();
 
 /**
  * Real loopback WebRTC between the hosted pairing host and a Werift client,
@@ -105,7 +108,7 @@ test('a device pairs only after the host approves its match code, and the ticket
 			disconnected.push(connectionId);
 			changed();
 		},
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		rotateHandoff: () => exposure.rotate(),
 		onHandoff: (next) => {
 			currentHandoff = next;
@@ -563,7 +566,7 @@ test('the data-root socket mints a fresh pairing room while a live peer keeps wo
 		serverId: 'server-a',
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		rotateHandoff: () => {
 			sharedHandoff = exposure.rotate();
 			return sharedHandoff;
@@ -747,7 +750,7 @@ test('hosted and direct exposure share one host key and device registry, so a de
 		remote: exposure,
 		serverId: 'server-a',
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 	};
 	let hostedHandoff = handoff;
 	const hostedHost = await startHostedPairingHost({

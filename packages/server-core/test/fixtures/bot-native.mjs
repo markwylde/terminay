@@ -463,6 +463,11 @@ lines.on('line', async (line) => {
 				context.triggerMessage?.text ??
 				(prompt.slice(prompt.indexOf(briefing) + briefing.length).trim() ||
 					prompt);
+		// A mentioned bot's task is fixed text, so the thread it reads chooses.
+		const cue = context?.mention
+			? /guest-(?:hold|silent)/.exec(JSON.stringify(context.mention))?.[0]
+			: undefined;
+		if (cue) prompt = cue;
 		if (prompt.startsWith("You keep a bot's list of standing rules.")) {
 			answerRemember(prompt);
 			return;

@@ -48,7 +48,12 @@ workflows.set(
 );
 
 test('server Dockerfile assembles the self-contained server and runs as a non-root user', () => {
-	assert.match(dockerfile, /^FROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim AS build/m);
+	assert.match(dockerfile, /^FROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim AS toolchain/m);
+	assert.match(dockerfile, /^FROM toolchain AS build$/m);
+	const runtime = dockerfile.split('FROM toolchain AS node-runtime')[1].split('FROM toolchain AS build')[0];
+	assert.match(runtime, /COPY scripts\/pty-runtime-platforms\.mjs/u);
+	assert.doesNotMatch(runtime, /COPY \. \.|OCI_REVISION/u);
+	assert.match(dockerfile, /COPY --from=node-runtime \/tmp\/node-runtime\.tar\.xz/u);
 	assert.match(dockerfile, /npm install --global npm@12\.2\.1/u);
 	assert.match(
 		dockerfile,
