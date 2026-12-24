@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, test } from './support/browser-workspace';
 import {
 	advanceRendererClock,
 	holdRendererClock,

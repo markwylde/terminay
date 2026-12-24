@@ -56,6 +56,7 @@ async function postReply(
 	banner = false,
 	workflow = false,
 	mdx = false,
+	history = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -104,6 +105,22 @@ async function postReply(
 						},
 					},
 		];
+		// Populate a second page of durable history through the real chat tool.
+		if (history)
+			requests.splice(
+				2,
+				0,
+				...Array.from({ length: 26 }, (_, index) => ({
+					method: 'tools/call',
+					params: {
+						name: 'chat_post',
+						arguments: {
+							text: `Archived update ${index + 1}`,
+							key: `fixture-history-${index + 1}`,
+						},
+					},
+				})),
+			);
 		// A trigger execution that needs a human reports it with its trigger's revision.
 		if (needsHuman)
 			requests.push((listed) => ({
@@ -317,6 +334,8 @@ async function holdOnBackgroundWork(prompt) {
 	held = {
 		stillWaiting: prompt.includes('still-waiting'),
 		ignoreStop: prompt.includes('ignore-stop'),
+		cancelStopsBackground: prompt.includes('cancel-stops-background'),
+		child: undefined,
 	};
 	const child = spawn(
 		process.execPath,
@@ -326,6 +345,7 @@ async function holdOnBackgroundWork(prompt) {
 		],
 		{ stdio: 'ignore' },
 	);
+	held.child = child;
 	child.unref();
 	if (process.env.FAKE_CHILD_PID_FILE)
 		writeFileSync(process.env.FAKE_CHILD_PID_FILE, String(child.pid));
@@ -438,9 +458,13 @@ lines.on('line', async (line) => {
 			e.request.subtype === 'interrupt' &&
 			process.env.FAKE_IGNORE_CANCEL !== '1' &&
 			!ignoreCancel
-		)
+		) {
+			if (held?.cancelStopsBackground) {
+				held.child?.kill();
+				send({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
+			}
 			result();
-		else if (e.request.subtype === 'stop_task' && !held?.ignoreStop)
+		} else if (e.request.subtype === 'stop_task' && !held?.ignoreStop)
 			send({ type: 'system', subtype: 'background_tasks_changed', tasks: [] });
 	} else if (e.type === 'control_response') result();
 	else if (e.type === 'user') {
@@ -628,6 +652,7 @@ lines.on('line', async (line) => {
 			prompt.includes('set-banner'),
 			prompt.includes('show-workflow'),
 			prompt.includes('post-mdx'),
+			prompt.endsWith('fixture-history'),
 		);
 		result();
 	}

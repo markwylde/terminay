@@ -1,11 +1,13 @@
+import { keepReviewImages } from './support/review-images';
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { setDeviceAppearance } from './support/settings'
+import { setDeviceAppearance, visitSettingsCategory } from './support/settings'
 
 // Screenshots for the Settings visual pass. They assert the shared layout
 // lines (one header band height across columns) and attach images for review.
 
 async function shoot(page: Page, name: string, testInfo: import('@playwright/test').TestInfo) {
+  if (!keepReviewImages(testInfo)) return
   await page.waitForTimeout(250)
   const path = testInfo.outputPath(`${name}.png`)
   await page.screenshot({ path })
@@ -15,6 +17,8 @@ async function shoot(page: Page, name: string, testInfo: import('@playwright/tes
 for (const scheme of ['dark', 'light'] as const) {
   test(`Settings categories in ${scheme} mode`, async ({ appHarness, mainWindow }, testInfo) => {
     await setDeviceAppearance(mainWindow, scheme)
+    const settings = await appHarness.openSettingsAt('device', 'appearance')
+    await settings.emulateMedia({ colorScheme: scheme })
     // Each place's pages: this device's, then the Local server's.
     for (const [place, sectionId, label] of [
       ['device', 'appearance', 'device-appearance'],
@@ -26,9 +30,7 @@ for (const scheme of ['dark', 'light'] as const) {
       ['Local', 'macros', 'server-macros'],
       ['Local', 'extensions', 'server-extensions'],
     ] as const) {
-      const settings = await appHarness.openSettingsAt(place, sectionId)
-      await settings.emulateMedia({ colorScheme: scheme })
-      await settings.setViewportSize({ width: 1280, height: 820 })
+      await visitSettingsCategory(settings, place, sectionId)
       await expect(settings.locator('.settings-shell')).toBeVisible()
       // The page's header rows share one line. A collection draws no header
       // band of its own: its actions are in the page header.
@@ -50,8 +52,8 @@ for (const scheme of ['dark', 'light'] as const) {
         await expect(settings.locator('.settings-shell')).toHaveAttribute('data-settings-layout', 'page')
         await shoot(settings, `${scheme}-${label}-narrow`, testInfo)
       }
-      await settings.close()
     }
+    await settings.close()
   })
 }
 

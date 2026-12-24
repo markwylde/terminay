@@ -153,21 +153,18 @@ test.describe('project tabs', () => {
 			mainWindow.locator('.project-workspace--active .terminal-panel').first(),
 		);
 
-		const projectBox = await draggedProject.boundingBox();
-		if (!projectBox)
-			throw new Error('Expected the project tab to have a layout box');
 		const revisionBeforeMove = Number(
 			await mainWindow
 				.locator('.app-shell')
 				.getAttribute('data-terminay-workspace-revision'),
 		);
 
-		const centerX = projectBox.x + projectBox.width / 2;
-		const centerY = projectBox.y + projectBox.height / 2;
-		await mainWindow.mouse.move(centerX, centerY);
-		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(centerX, centerY + 180, { steps: 12 });
-		await mainWindow.mouse.up();
+		await tearOffProjectTab(
+			electronApp,
+			mainWindow,
+			draggedProject,
+			(await tabBarScreenPoints(electronApp, mainWindow)).clearOfBar,
+		);
 		const popoutWindow = await waitForWorkspacePopout(electronApp, mainWindow);
 
 		await expect(mainWindow.locator('.project-tab-title')).toHaveText([
@@ -536,15 +533,12 @@ test.describe('project tabs', () => {
 			0,
 		);
 		const draggedProject = mainWindow.locator('.project-tab').last();
-		const projectBox = await draggedProject.boundingBox();
-		if (!projectBox)
-			throw new Error('Expected the project tab to have a layout box');
-		const centerX = projectBox.x + projectBox.width / 2;
-		const centerY = projectBox.y + projectBox.height / 2;
-		await mainWindow.mouse.move(centerX, centerY);
-		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(centerX, centerY + 180, { steps: 12 });
-		await mainWindow.mouse.up();
+		await tearOffProjectTab(
+			electronApp,
+			mainWindow,
+			draggedProject,
+			(await tabBarScreenPoints(electronApp, mainWindow)).clearOfBar,
+		);
 		const popoutWindow = await waitForWorkspacePopout(electronApp, mainWindow);
 		await settledTerminalSessionId(
 			popoutWindow.locator('.project-workspace--active .terminal-panel'),
@@ -601,15 +595,12 @@ test.describe('project tabs', () => {
 			0,
 		);
 		const draggedProject = mainWindow.locator('.project-tab').last();
-		const projectBox = await draggedProject.boundingBox();
-		if (!projectBox)
-			throw new Error('Expected the project tab to have a layout box');
-		const centerX = projectBox.x + projectBox.width / 2;
-		const centerY = projectBox.y + projectBox.height / 2;
-		await mainWindow.mouse.move(centerX, centerY);
-		await mainWindow.mouse.down();
-		await mainWindow.mouse.move(centerX, centerY + 180, { steps: 12 });
-		await mainWindow.mouse.up();
+		await tearOffProjectTab(
+			electronApp,
+			mainWindow,
+			draggedProject,
+			(await tabBarScreenPoints(electronApp, mainWindow)).clearOfBar,
+		);
 		const popoutWindow = await waitForWorkspacePopout(electronApp, mainWindow);
 		const sessionId = await settledTerminalSessionId(
 			popoutWindow.locator('.project-workspace--active .terminal-panel'),

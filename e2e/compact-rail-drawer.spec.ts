@@ -2,6 +2,7 @@ import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
+import { BROWSER_WORKSPACE, test as browserTest } from './support/browser-workspace';
 import { waitUntilBusy } from './support/busy-terminals';
 import {
 	activeFolderWorkspace,
@@ -97,13 +98,12 @@ async function repository(
 	return root;
 }
 
-test('the drawer enters once and stays the same element while it is used', async ({
-	electronApp,
+browserTest('the drawer enters once and stays the same element while it is used', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
 	await createStartedProject(mainWindow);
 	await expect(mainWindow.locator('[data-pending-project-id]')).toHaveCount(0);
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	await mainWindow.evaluate(() => {
 		const probe = window as Window & { __drawerEntrances?: number };
 		probe.__drawerEntrances = 0;
@@ -150,9 +150,8 @@ test('the drawer enters once and stays the same element while it is used', async
 });
 
 // @covers workspace-and-project-tabs: Compact switcher folder menu
-test("a linked folder's ⋯ menu leads with new terminals, carries its context menu, and Escape closes only the menu", async ({
+browserTest("a linked folder's ⋯ menu leads with new terminals, carries its context menu, and Escape closes only the menu", { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const root = await repository(createWorkspace, 'drawer-folder-menu', [
@@ -160,7 +159,7 @@ test("a linked folder's ⋯ menu leads with new terminals, carries its context m
 	]);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
 	const more = drawer.getByRole('button', {
@@ -182,11 +181,10 @@ test("a linked folder's ⋯ menu leads with new terminals, carries its context m
 	await expect(more).toBeFocused();
 });
 
-test('Shift+F10 opens a row menu on Open, and dismissing it returns to the row', async ({
-	electronApp,
+browserTest('Shift+F10 opens a row menu on Open, and dismissing it returns to the row', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	const row = drawer.locator('[data-compact-switcher-terminal]').first();
 	await row.focus();
@@ -199,16 +197,15 @@ test('Shift+F10 opens a row menu on Open, and dismissing it returns to the row',
 	await expect(row).toBeFocused();
 });
 
-test('Move to folder moves a terminal to another folder with its session', async ({
+browserTest('Move to folder moves a terminal to another folder with its session', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const root = await repository(createWorkspace, 'drawer-move', ['alpha']);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const session = await activeTerminalSessionId(mainWindow);
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
 	const row = folderSection(drawer, 'General')
@@ -237,9 +234,8 @@ test('Move to folder moves a terminal to another folder with its session', async
 	await expect.poll(() => activeTerminalSessionId(mainWindow)).toBe(session);
 });
 
-test("removing a folder in edit mode asks over that folder's workspace, and cancelling keeps it", async ({
+browserTest("removing a folder in edit mode asks over that folder's workspace, and cancelling keeps it", { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	// Removing a worktree always asks, whatever the folder holds.
@@ -248,7 +244,7 @@ test("removing a folder in edit mode asks over that folder's workspace, and canc
 	]);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
 	await drawer.locator('[data-compact-switcher-edit="true"]').click();
@@ -269,15 +265,14 @@ test("removing a folder in edit mode asks over that folder's workspace, and canc
 	await expect(folderSection(again, 'alpha')).toHaveCount(1);
 });
 
-test('an empty plain folder removed in edit mode goes without a question', async ({
+browserTest('an empty plain folder removed in edit mode goes without a question', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const workspace = await createWorkspace({ name: 'drawer-remove-plain' });
 	await setProjectRoot(mainWindow, workspace.rootDir);
 	await createPlainFolder(mainWindow, 'scratch');
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	await drawer.locator('[data-compact-switcher-edit="true"]').click();
 	await drawer.getByRole('button', { name: 'Delete folder scratch' }).click();
@@ -288,9 +283,8 @@ test('an empty plain folder removed in edit mode goes without a question', async
 });
 
 // @covers workspace-and-project-tabs: Reordering in the compact switcher
-test('edit-mode reorders of folders and projects are held by the server across a reload', async ({
+browserTest('edit-mode reorders of folders and projects are held by the server across a reload', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const root = await repository(createWorkspace, 'drawer-reorder', [
@@ -301,7 +295,7 @@ test('edit-mode reorders of folders and projects are held by the server across a
 	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 10_000 });
 	await createStartedProject(mainWindow);
 	await expect(mainWindow.locator('[data-pending-project-id]')).toHaveCount(0);
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 
 	let drawer = await openDrawer(mainWindow);
 	const projectsBefore = await railTitles(drawer);
@@ -338,14 +332,13 @@ test('edit-mode reorders of folders and projects are held by the server across a
 		.toEqual(['General', 'beta', 'alpha']);
 });
 
-test('a drag cancelled with Escape commits nothing and leaves the drawer open', async ({
-	appHarness,
-	electronApp,
+browserTest('a drag cancelled with Escape commits nothing and leaves the drawer open', { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
-	await appHarness.sendAppCommand('new-terminal');
+	await browserCommand('new-terminal');
 	await expect(mainWindow.getByLabel('Close terminal')).toHaveCount(2);
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	const titles = () =>
 		drawer
@@ -423,22 +416,21 @@ test('closing a busy terminal from its row menu still asks first', async ({
 	);
 });
 
-test('with a file in front the title block names the file and carries no dial', async ({
+browserTest('with a file in front the title block names the file and carries no dial', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const workspace = await createWorkspace({
 		name: 'drawer-file-title',
 		seed: { files: { 'notes.txt': 'a file in front\n' } },
 	});
-	await resize(mainWindow, electronApp, WIDE);
+	await mainWindow.setViewportSize(WIDE);
 	await setProjectRoot(mainWindow, workspace.rootDir);
 	await openFileExplorer(mainWindow);
 	await fileExplorerItem(mainWindow, 'notes.txt').dblclick();
 	await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(1);
 
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const breadcrumb = mainWindow.locator('[data-compact-breadcrumb="true"]');
 	await expect(breadcrumb.locator('.compact-title__primary')).toHaveText(
 		'notes.txt',
@@ -449,9 +441,8 @@ test('with a file in front the title block names the file and carries no dial', 
 	);
 });
 
-test('a folder header toggles its folder, and Show folder in its ⋯ menu shows it', async ({
+browserTest('a folder header toggles its folder, and Show folder in its ⋯ menu shows it', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	const root = await repository(createWorkspace, 'drawer-folder-toggle', [
@@ -459,7 +450,7 @@ test('a folder header toggles its folder, and Show folder in its ⋯ menu shows 
 	]);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
 	// Pressing the name collapses the folder in place; the drawer stays.
@@ -503,15 +494,14 @@ test('a folder header toggles its folder, and Show folder in its ⋯ menu shows 
 	);
 });
 
-test("a row's ⋯ opens its menu without leaving the terminal on screen", async ({
-	appHarness,
-	electronApp,
+browserTest("a row's ⋯ opens its menu without leaving the terminal on screen", { tag: BROWSER_WORKSPACE }, async ({
+	browserCommand,
 	mainWindow,
 }) => {
-	await appHarness.sendAppCommand('new-terminal');
+	await browserCommand('new-terminal');
 	await expect(mainWindow.getByLabel('Close terminal')).toHaveCount(2);
 	const onScreen = await activeTerminalSessionId(mainWindow);
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 
 	const more = drawer.locator('[data-compact-switcher-row-menu]').last();
@@ -527,11 +517,10 @@ test("a row's ⋯ opens its menu without leaving the terminal on screen", async 
 	await expect(more).toBeFocused();
 });
 
-test('a press beside the drawer closes the topmost layer first, and the header closes the drawer', async ({
-	electronApp,
+browserTest('a press beside the drawer closes the topmost layer first, and the header closes the drawer', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const pressBeside = async () => {
 		const scrim = mainWindow.locator('.compact-drawer-scrim');
 		const box = await scrim.boundingBox();
@@ -656,11 +645,10 @@ test('Add connection in the Servers panel dismisses the switcher and opens the c
 	await manager.close();
 });
 
-test('Servers in edit mode has no grip or close, and selecting it ends edit mode', async ({
-	electronApp,
+browserTest('Servers in edit mode has no grip or close, and selecting it ends edit mode', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	const edit = drawer.locator('[data-compact-switcher-edit="true"]');
 	await edit.click();
@@ -697,9 +685,8 @@ const PICKER_WORKTREES = [
 	'theta',
 ] as const;
 
-test('the dropup picks one of a dozen folders by filter, arrows, Enter, or a tap', async ({
+browserTest('the dropup picks one of a dozen folders by filter, arrows, Enter, or a tap', { tag: BROWSER_WORKSPACE }, async ({
 	createWorkspace,
-	electronApp,
 	mainWindow,
 }) => {
 	test.setTimeout(150_000);
@@ -710,7 +697,7 @@ test('the dropup picks one of a dozen folders by filter, arrows, Enter, or a tap
 	);
 	await setProjectRoot(mainWindow, root);
 	await expect(folderRow(mainWindow, 'theta')).toBeVisible({ timeout: 30_000 });
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	const terminals = drawer.locator('[data-compact-switcher-terminal]');
 	const before = await terminals.count();
@@ -804,11 +791,10 @@ test('the dropup picks one of a dozen folders by filter, arrows, Enter, or a tap
 	).toHaveCount(1);
 });
 
-test('with one folder, Open in names it and does not expand', async ({
-	electronApp,
+browserTest('with one folder, Open in names it and does not expand', { tag: BROWSER_WORKSPACE }, async ({
 	mainWindow,
 }) => {
-	await resize(mainWindow, electronApp, PHONE);
+	await mainWindow.setViewportSize(PHONE);
 	const drawer = await openDrawer(mainWindow);
 	await drawer.locator('[data-compact-switcher-launchers="true"]').click();
 	const dropup = drawer.getByRole('menu', { name: 'New terminal' });
