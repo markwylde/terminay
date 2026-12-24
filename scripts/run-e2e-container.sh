@@ -31,6 +31,7 @@ artifact_dir=${TERMINAY_E2E_ARTIFACT_DIR:-"$repo_dir/.docker-cache/e2e/$run_id"}
 artifacts_copied=
 attached=
 heartbeat=
+part=${1:-}
 ci_parent=
 if [ -n "${CI:-}" ]; then
   ci_parent=${TERMINAY_E2E_CI_PARENT_PID:-}
@@ -126,6 +127,13 @@ if [ "$TERMINAY_E2E_CPUS" != 0 ]; then
 fi
 if [ "$e2e_memory" != 0 ]; then
   set -- --memory "$e2e_memory" --memory-swap "$e2e_memory" "$@"
+fi
+
+# The main suite has eight workers sharing a single Docker scheduling
+# weight. Give it more CPU time when builds compete for cores. This reserves
+# no cores and leaves the isolated packaging case and local runs alone.
+if [ -n "$ci_parent" ] && [ "$part" = --part=suite ]; then
+  set -- --cpu-shares 8192 "$@"
 fi
 
 if [ -n "$ci_parent" ]; then

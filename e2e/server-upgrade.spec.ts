@@ -1,11 +1,10 @@
 import { keepReviewImages } from './support/review-images';
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { setDeviceAppearance } from './support/settings';
+import { startStandaloneServer } from './support/standalone-server';
 
 const PHONE = { x: 40, y: 40, width: 390, height: 740 } as const;
 
@@ -76,96 +75,6 @@ fi
 				.split('\n')
 				.filter(Boolean),
 	};
-}
-
-type StandaloneServer = Readonly<{
-	pairingUrl: string;
-	stop: () => Promise<void>;
-}>;
-
-/** Start the compiled standalone server as a release would: with the upgrader
- * its launcher names. A port is given to bring the same server back. */
-async function startStandaloneServer(
-	root: string,
-	upgraderPath: string,
-	port = 0,
-): Promise<StandaloneServer> {
-	const dataRoot = path.join(root, 'standalone-data');
-	const projectRoot = path.join(root, 'standalone-project');
-	await mkdir(dataRoot, { recursive: true });
-	await mkdir(projectRoot, { recursive: true });
-	const child: ChildProcess = spawn(
-		process.execPath,
-		[
-			path.resolve('apps/terminay-server/dist/cli.js'),
-			'--server-id',
-			'build-box',
-			'--data-root',
-			dataRoot,
-			'--project-root',
-			projectRoot,
-			'--http-host',
-			'127.0.0.1',
-			'--http-port',
-			String(port),
-		],
-		{
-			env: { ...process.env, TERMINAY_UPGRADER: upgraderPath },
-			stdio: ['ignore', 'pipe', 'pipe'],
-		},
-	);
-	let stderr = '';
-	child.stderr?.on('data', (chunk) => {
-		stderr += String(chunk);
-	});
-	const stop = async () => {
-		if (child.exitCode !== null) return;
-		child.kill('SIGTERM');
-		await Promise.race([
-			once(child, 'exit'),
-			new Promise((resolve) => setTimeout(resolve, 5_000)),
-		]);
-		if (child.exitCode === null) child.kill('SIGKILL');
-	};
-	try {
-		const pairingUrl = await new Promise<string>((resolve, reject) => {
-			let buffered = '';
-			const timeout = setTimeout(
-				() => reject(new Error(`standalone server was not ready: ${stderr}`)),
-				20_000,
-			);
-			child.once('exit', (code) => {
-				clearTimeout(timeout);
-				reject(new Error(`standalone server exited ${code}: ${stderr}`));
-			});
-			child.stdout?.on('data', (chunk) => {
-				buffered += String(chunk);
-				const lines = buffered.split('\n');
-				buffered = lines.pop() ?? '';
-				for (const line of lines) {
-					try {
-						const parsed = JSON.parse(line) as {
-							ready?: unknown;
-							pairing?: { pairingUrl?: unknown };
-						};
-						if (
-							parsed.ready === true &&
-							typeof parsed.pairing?.pairingUrl === 'string'
-						) {
-							clearTimeout(timeout);
-							resolve(parsed.pairing.pairingUrl);
-						}
-					} catch {
-						// Only the readiness line is protocol output.
-					}
-				}
-			});
-		});
-		return { pairingUrl, stop };
-	} catch (error) {
-		await stop();
-		throw error;
-	}
 }
 
 function connectionMenu(window: Page) {
@@ -481,7 +390,9 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 	await expect(upgradeIndicator(mainWindow)).toHaveCount(0);
 	// Long enough to check and capture the card while it installs.
 	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 15 });
-	const server = await startStandaloneServer(tempDir, upgrader.path);
+	const server = await startStandaloneServer(tempDir, {
+		env: { TERMINAY_UPGRADER: upgrader.path },
+	});
 	try {
 		const serverHost = await pairAndLand(appHarness, mainWindow, server);
 
@@ -631,7 +542,9 @@ test('a server that cannot upgrade itself shows why and a command to copy, and L
 			},
 		}),
 	);
-	const server = await startStandaloneServer(tempDir, upgrader.path);
+	const server = await startStandaloneServer(tempDir, {
+		env: { TERMINAY_UPGRADER: upgrader.path },
+	});
 	try {
 		await pairAndLand(appHarness, mainWindow, server);
 		await expect(upgradeIndicator(mainWindow)).toHaveAttribute(
@@ -680,7 +593,9 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 	await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 	// Long enough that the server is still mid-upgrade when it goes away.
 	const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 120 });
-	let server = await startStandaloneServer(tempDir, upgrader.path);
+	let server = await startStandaloneServer(tempDir, {
+		env: { TERMINAY_UPGRADER: upgrader.path },
+	});
 	try {
 		const serverHost = await pairAndLand(appHarness, mainWindow, server);
 		const port = Number(new URL(server.pairingUrl).port);
@@ -757,7 +672,10 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 				},
 			}),
 		);
-		server = await startStandaloneServer(tempDir, upgrader.path, port);
+		server = await startStandaloneServer(tempDir, {
+			env: { TERMINAY_UPGRADER: upgrader.path },
+			httpPort: port,
+		});
 
 		// The window reconnects by itself: nobody presses Retry. While the
 		// server was away the workspace may have given way to the reconnecting
@@ -838,7 +756,9 @@ test('a long server name and long versions keep the card and the confirmation ti
 			available: { version: to, revision: 'bbbb222' },
 		}),
 	);
-	const server = await startStandaloneServer(tempDir, upgrader.path);
+	const server = await startStandaloneServer(tempDir, {
+		env: { TERMINAY_UPGRADER: upgrader.path },
+	});
 	try {
 		const name = await pairAndLand(
 			appHarness,
@@ -957,7 +877,9 @@ test.describe('server upgrade at phone width', () => {
 		await mainWindow.locator('.project-tabbar').waitFor({ state: 'visible' });
 		const upgrader = await fakeUpgrader(tempDir, { upgradeSeconds: 1 });
 		await upgrader.answer(checkAnswer({ modes: ['in-place', 'recreate'] }));
-		const server = await startStandaloneServer(tempDir, upgrader.path);
+		const server = await startStandaloneServer(tempDir, {
+			env: { TERMINAY_UPGRADER: upgrader.path },
+		});
 		try {
 			await pairAndLand(appHarness, mainWindow, server);
 			await expect(upgradeIndicator(mainWindow)).toHaveCount(1, {

@@ -17,21 +17,33 @@ fi
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 header_prefix=$(node "$script_dir/node-build-header-prefix.mjs")
 set -- timeout --signal=TERM --kill-after=10s 300s npm ci \
-  --prefer-offline --foreground-scripts --timing --loglevel=http \
+  --include=optional --prefer-offline --foreground-scripts --timing --loglevel=http \
   --fetch-timeout=30000 --fetch-retries=3 \
   --fetch-retry-mintimeout=2000 --fetch-retry-maxtimeout=10000 \
   --no-audit --no-fund
 # --fetch-retries covers failed requests, not a connection reset mid-download
 # ("npm error network aborted", main CI 34204). Try again, up to three times,
-# only when npm says the network failed; any other failure stops at once.
+# only when npm says the network failed. A successful but incomplete
+# install gets one clean-cache repair within the same attempt limit.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 install() {
   attempt=1
+  repaired=0
   while :; do
     { "$@" 2>&1 && echo 0 >"$work/status" || echo $? >"$work/status"; } | tee "$work/log"
     status=$(cat "$work/status")
-    [ "$status" -eq 0 ] && return 0
+    if [ "$status" -eq 0 ]; then
+      node "$script_dir/verify-ci-native-dependencies.mjs" && return 0 || status=$?
+      if [ "$status" -ne 42 ] || [ "$repaired" -eq 1 ] || [ "$attempt" -ge 3 ]; then
+        return "$status"
+      fi
+      repaired=1
+      attempt=$((attempt + 1))
+      echo "npm ci omitted a required native tool; reinstalling with a private cache (attempt $attempt of 3)"
+      export npm_config_cache="$work/clean-cache"
+      continue
+    fi
     if [ "$attempt" -ge 3 ] || ! grep -Eq '^npm error (network|code (ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED))' "$work/log"; then
       return "$status"
     fi
