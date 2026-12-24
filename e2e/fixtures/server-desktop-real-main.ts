@@ -1,6 +1,4 @@
-import { WebSocketByteTransport } from '@terminay/client-core';
-import { AUTHENTICATED_WEBRTC_TRANSPORT_VERSION } from '@terminay/protocol';
-import type { SessionTransportHost } from '../../src/web/sessionTransportHost';
+import { standaloneBrowserTransport } from './standalone-browser-transport';
 
 declare global {
 	interface Window {
@@ -17,26 +15,6 @@ const { origin, token } = window.__TERMINAY_TEST_DESKTOP_ENDPOINT__;
 const root = document.getElementById('web-root');
 if (root === null) throw new Error('Missing standalone fixture root');
 
-const host: SessionTransportHost = {
-	version: 1,
-	authenticatedTransportVersion: AUTHENTICATED_WEBRTC_TRANSPORT_VERSION,
-	sessionId: 'standalone-desktop-acceptance',
-	origin: window.location.origin,
-	prepareWorkspace: async () => {
-		throw new Error('The fixture loads the workspace directly');
-	},
-	connect: async ({ onStateChange }) => {
-		const transport = new WebSocketByteTransport({
-			origin,
-			authToken: token,
-		});
-		transport.onStateChange((state) => {
-			if (state === 'closed') onStateChange('closed');
-		});
-		await transport.open();
-		return transport;
-	},
-};
-window.__TERMINAY_SESSION_TRANSPORT__ = host;
+window.__TERMINAY_SESSION_TRANSPORT__ = standaloneBrowserTransport(origin, token);
 const { mountSessionWorkspace } = await import('../../src/web/main');
 mountSessionWorkspace(root);

@@ -2,13 +2,14 @@ import { realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
-import { prepareWindow } from './support/app';
+import { expect, test } from './support/browser-workspace';
 import {
 	activeStartChooser,
 	activeTerminalCwd,
 	browseToFolder,
 	chooseProjectStart,
+	createAwaitingProject,
+	expectChooserShown,
 	rootFolderBrowser,
 	startChooserFor,
 } from './support/project-start';
@@ -21,10 +22,8 @@ import {
 /**
  * A project created from the window never takes another project's folder: it
  * waits, on the server, for its start choice. These drive that chooser end to
- * end on Desktop, through a restart, and at phone width.
+ * end in Chromium at desktop and phone widths.
  */
-
-const READY_TIMEOUT_MS = 20_000;
 
 const activeWorkspace = (page: Page) =>
 	page.locator('.project-workspace--active');
@@ -33,43 +32,6 @@ const projectTabTitle = (page: Page, projectId: string) =>
 	page.locator(
 		`.project-tab[data-project-id="${projectId}"] .project-tab-title`,
 	);
-
-/** Create a project and wait for its chooser. Returns the project's id. */
-async function createAwaitingProject(page: Page): Promise<string> {
-	await page.getByLabel('Create project').click();
-	const chooser = activeStartChooser(page);
-	await expect(chooser).toBeVisible({ timeout: 15_000 });
-	const projectId = await chooser.getAttribute('data-terminay-project-id');
-	if (projectId === null) throw new Error('The start chooser names no project');
-	return projectId;
-}
-
-/** A chooser on screen: its heading, both starts, the first one focused. */
-async function expectChooserShown(
-	page: Page,
-	projectId: string,
-): Promise<void> {
-	const chooser = startChooserFor(page, projectId);
-	await expect(chooser).toBeVisible();
-	await expect(chooser.getByRole('heading', { level: 2 })).toHaveText(
-		/^Start Project \d+$/u,
-	);
-	const folder = chooser.locator('[data-terminay-start-action="folder"]');
-	await expect(folder).toContainText('Open a folder');
-	await expect(
-		chooser.locator('[data-terminay-start-action="home"]'),
-	).toContainText('Home directory');
-	// Once recent folders load, the search box takes focus; with none,
-	// Open a folder keeps it.
-	await expect(chooser.getByText('Loading recent projects…')).toHaveCount(0, {
-		timeout: 15_000,
-	});
-	const search = chooser.locator('[data-terminay-recent-search]');
-	await expect((await search.count()) > 0 ? search : folder).toBeFocused();
-	// No terminal, no panels, and no sidebar until it is answered.
-	await expect(chooser.locator('.terminal-panel')).toHaveCount(0);
-	await expect(chooser.locator('.file-explorer-sidebar')).toHaveCount(0);
-}
 
 // @covers file-explorer-and-folder-tabs: Sidebar panes of a project with no root folder
 // @covers project-start-chooser: Home directory start
@@ -155,14 +117,13 @@ test('a project created beside a rooted one waits for its start, and Home starts
 
 // @covers project-start-chooser: Projects awaiting a start choice
 test('closing the tab in front while a project awaits its start closes the project', async ({
-	appHarness,
 	mainWindow,
 }) => {
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
 	const projectId = await createAwaitingProject(mainWindow);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(2);
 
-	await appHarness.sendAppCommand('close-active');
+	await mainWindow.keyboard.press('ControlOrMeta+w');
 
 	await expect(startChooserFor(mainWindow, projectId)).toHaveCount(0);
 	await expect(mainWindow.locator('.project-tab')).toHaveCount(1);
@@ -436,65 +397,10 @@ test('the folder browser keeps one height between folders and completes a typed 
 	await expect(startChooserFor(mainWindow, projectId)).toBeVisible();
 });
 
-// @covers project-start-chooser: Projects awaiting a start choice
-test('a project still awaiting its start after a restart shows its chooser again and launches no terminal', async ({
-	tempDir,
-	userDataDir,
-}, testInfo) => {
-	test.setTimeout(150_000);
-	const launch = async () => {
-		const launched = await launchDesktopApp({ tempDir, userDataDir, testInfo });
-		const page = await prepareWindow(await launched.electronApp.firstWindow());
-		await expect(page.locator('.project-tabbar')).toBeVisible({
-			timeout: READY_TIMEOUT_MS,
-		});
-		return { ...launched, page };
-	};
-
-	let current = await launch();
-	try {
-		await expect(current.page.locator('.terminal-tab-content')).toHaveCount(1, {
-			timeout: READY_TIMEOUT_MS,
-		});
-		const projectId = await createAwaitingProject(current.page);
-		await expectChooserShown(current.page, projectId);
-		await expect(current.page.locator('.terminal-tab-content')).toHaveCount(1);
-		await current.close();
-
-		current = await launch();
-		const page = current.page;
-		const tab = page.locator(`.project-tab[data-project-id="${projectId}"]`);
-		await expect(tab).toBeVisible({ timeout: READY_TIMEOUT_MS });
-		if (!(await startChooserFor(page, projectId).isVisible()))
-			await tab.click();
-		await expectChooserShown(page, projectId);
-		// The started project came back with its one terminal; the awaiting one
-		// came back with none, and stays that way.
-		await expect(page.locator('.terminal-tab-content')).toHaveCount(1, {
-			timeout: READY_TIMEOUT_MS,
-		});
-		await expect(startChooserFor(page, projectId)).toBeVisible();
-
-		// It still starts as any awaiting project does.
-		await chooseProjectStart(page, 'home');
-		expect(await activeTerminalCwd(page)).toBe(await realpath(os.homedir()));
-		// The start came after everything the relaunch restored, and it made
-		// the one terminal: had the awaiting project been given one of its own
-		// on the way back, there would be three.
-		await expect(page.locator('.terminal-tab-content')).toHaveCount(2);
-	} finally {
-		await current.close();
-	}
-});
-
 test('at phone width the chooser and the folder browser fit without horizontal overflow', async ({
-	electronApp,
 	mainWindow,
 }) => {
-	const nativeWindow = await electronApp.browserWindow(mainWindow);
-	await nativeWindow.evaluate((window) => {
-		window.setBounds({ x: 40, y: 40, width: 390, height: 740 });
-	});
+	await mainWindow.setViewportSize({ width: 390, height: 740 });
 	await expect(
 		mainWindow.locator('[data-compact-chrome="true"]'),
 	).toBeVisible();

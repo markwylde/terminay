@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, OWN_APP, test } from './fixtures';
 import { openChildWindow, presentNativeRoute } from './support/app';
 import { afterRendererTasks } from './support/renderer-clock';
 
@@ -79,7 +79,9 @@ test('a startup sub-phase expands to its recorded detail', async ({
 	).toBeVisible();
 });
 
-test('live samples arrive without enabling the opt-in collector', async ({
+// It counts the application's processes, and one an earlier test started may
+// still be ending.
+test('live samples arrive without enabling the opt-in collector', { tag: OWN_APP }, async ({
 	electronApp,
 	mainWindow,
 }) => {

@@ -12,6 +12,7 @@ import {
 	verifyInviteSignature,
 } from '@terminay/protocol';
 import { ServerInviteAuthority } from '@terminay/server-core/remote';
+import { loopbackIceServers } from '../../../scripts/support/loopbackStun.mjs';
 import { createHostedHostKey } from '../dist/remote/hostedHostKey.js';
 import {
 	INVITED_OPEN_TIMEOUT_MS,
@@ -28,6 +29,8 @@ import {
 	startRelay,
 	waitFor,
 } from './fixtures/hosted-relay-client.mjs';
+
+const ICE_SERVERS = await loopbackIceServers();
 
 /** Joining with a server invite over real loopback WebRTC (ADR-0230). */
 
@@ -81,7 +84,7 @@ async function setup(t, change = {}) {
 		serverId: 'server-a',
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		rotateHandoff: () => exposure.rotate(),
 		...change,
 		onDiagnostic: (event) => {

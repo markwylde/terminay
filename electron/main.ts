@@ -2463,9 +2463,30 @@ const embeddedAutomations = new AutomationRepository(
 			),
 	},
 );
+const embeddedWorkflowTemplates = new WorkflowTemplateRepository(
+	createWorkflowTemplateFileBackend(app.getPath('userData')),
+);
 const embeddedAutomationRuns = new AutomationRunLog(
 	embeddedAutomationBackends.runs,
 );
+
+/** The embedded runtime's authorities for trusted main-process callers. */
+export function embeddedDesktopServices() {
+	const terminal = serverTerminalAuthority;
+	if (terminal === null) throw new Error('The Local server is unavailable.');
+	return {
+		terminal,
+		settings: embeddedServerSettings,
+		deviceSettings: {
+			read: readTerminalSettings,
+			update: updateDeviceTerminalSettings,
+		},
+		macros: embeddedMacros,
+		workflowTemplates: embeddedWorkflowTemplates,
+		automations: embeddedAutomations,
+		automationRuns: embeddedAutomationRuns,
+	};
+}
 
 function embeddedMacroKeyBytes(key: string): Uint8Array {
 	const value = (
@@ -2734,9 +2755,7 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 		},
 		// Workflow templates, and one file per terminal session (ADR-0097).
 		workflows: {
-			templates: new WorkflowTemplateRepository(
-				createWorkflowTemplateFileBackend(app.getPath('userData')),
-			),
+			templates: embeddedWorkflowTemplates,
 			directory: path.join(
 				app.getPath('userData'),
 				WORKFLOW_RECORDS_DIRECTORY,
@@ -3564,6 +3583,17 @@ function followDeviceAppearance(): void {
 			}
 		}
 	});
+}
+
+function updateDeviceTerminalSettings(patch: Partial<TerminalSettings>): TerminalSettings {
+	const current = readTerminalSettings();
+	const settings = writeTerminalSettings({ ...current, ...patch });
+	applyNativeAppearance(nativeTheme, settings.appearance);
+	createAppMenu(settings);
+	broadcastDeviceTerminalSettings();
+	if (settings.updateChannel !== current.updateChannel)
+		void getAppUpdater().setChannel(settings.updateChannel);
+	return settings;
 }
 
 function sendDeviceTerminalSettings(webContents: Electron.WebContents): void {
@@ -5204,17 +5234,9 @@ function createWindow(options?: {
 							Array.isArray(action.settings)
 						)
 							throw new TypeError('Device settings must be an object.');
-						const current = readTerminalSettings();
-						const settings = writeTerminalSettings({
-							...current,
-							...action.settings,
-						});
-						applyNativeAppearance(nativeTheme, settings.appearance);
-						createAppMenu(settings);
-						broadcastDeviceTerminalSettings();
-						if (settings.updateChannel !== current.updateChannel)
-							void getAppUpdater().setChannel(settings.updateChannel);
-						return selectDeviceTerminalSettings(settings);
+						return selectDeviceTerminalSettings(
+							updateDeviceTerminalSettings(action.settings),
+						);
 					}
 					case 'route.present':
 						await presentCanonicalAuxiliaryRoute(

@@ -22,7 +22,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0233-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md - the manager may open a summary connection; a summary is closed data that a client checks
+- openspec/adr/0236-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md - the manager may open a summary connection; a summary is closed data that a client checks
 
 ## Notes
 

@@ -1,5 +1,5 @@
 /**
- * The summary a server gives a paired device that lists it (ADR-0233): a few
+ * The summary a server gives a paired device that lists it (ADR-0236): a few
  * counts, percentages, states and bot names in one closed shape. A client
  * checks all of it or uses none of it, because a server is untrusted code.
  */

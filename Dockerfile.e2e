@@ -8,23 +8,29 @@ FROM ${E2E_BASE_IMAGE}
 
 USER root
 COPY --chown=node:node . .
+# BuildKit otherwise creates the cache mount parent as root, blocking Turbo logs.
+RUN install -d -o node -g node /workspace/.turbo
 
 USER node
 ARG TURBO_TEAM=wylde
+ARG TARGETARCH
 RUN --mount=type=secret,id=turbo_token,required=false,uid=1000,gid=1000,mode=0400 \
     --mount=type=secret,id=turbo_signature_key,required=false,uid=1000,gid=1000,mode=0400 \
+    --mount=type=cache,id=terminay-e2e-turbo-${TARGETARCH},target=/workspace/.turbo/cache,uid=1000,gid=1000 \
     if [ -f /run/secrets/turbo_token ] && [ -f /run/secrets/turbo_signature_key ]; then \
       export TURBO_TOKEN="$(cat /run/secrets/turbo_token)"; \
       export TURBO_REMOTE_CACHE_SIGNATURE_KEY="$(cat /run/secrets/turbo_signature_key)"; \
       export TURBO_TEAM; \
     fi; \
-    npm run build:application-graph \
-    && node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles \
+    node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles \
+    && npx turbo run build --filter=terminay \
     && npm run build:server-postcompile \
+    && npx playwright test --list --reporter=json > .e2e-listing.json \
     && printf '%s\n' "PS1='\\u@\\h:\\w\\\$ '" >> /home/node/.bashrc \
     && printf '%s\n' "PS1='%n@%m:%~%# '" > /home/node/.zshrc
 
-# The combined layer retains the built application, checked real shard lists,
+# The combined layer retains the built application, the suite's own listing
+# (every shard deals from it, so none loads all the specs to make its own),
 # committed browser optimizer, and quiet shell prompts. The same secret-scoped
 # Turbo identity signs both application and optimizer cache transfers.
 ENTRYPOINT ["sh", "scripts/support/e2e-container-entrypoint.sh"]

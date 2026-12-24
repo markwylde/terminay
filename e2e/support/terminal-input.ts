@@ -13,6 +13,24 @@ export async function typeInVisibleTerminal(
 	await typeInTerminal(data, panel);
 }
 
+const SENT_WHOLE_FROM = 24;
+
+/** Hand the terminal a whole command, by the event a macro sends its text with.
+ * Desktop answers a paste from the system clipboard, which tests share. */
+async function sendToTerminal(input: Locator, text: string): Promise<void> {
+	await input.evaluate((element, data) => {
+		const sessionId = element
+			.closest('[data-terminay-terminal-session-id]')
+			?.getAttribute('data-terminay-terminal-session-id');
+		if (!sessionId) throw new Error('the terminal has no session to send to');
+		window.dispatchEvent(
+			new CustomEvent('terminay-terminal-panel-input', {
+				detail: { sessionId, data },
+			}),
+		);
+	}, text);
+}
+
 /** Type into a specific presentation after attachment and focus have settled. */
 export async function typeInTerminal(
 	data: string,
@@ -25,7 +43,10 @@ export async function typeInTerminal(
 	// commands half-rendered but never delivered to the PTY. Pace synthetic
 	// keystrokes so xterm's event handler and the asynchronous server-input queue
 	// observe each byte before the next one (and, crucially, before Enter).
-	if (command.length > 0) await input.pressSequentially(command, { delay: 2 });
+	// A long command is sent whole: at the pace of keys a test spends most of a
+	// second on each. What a test types to see it typed is short, and stays keys.
+	if (command.length > SENT_WHOLE_FROM) await sendToTerminal(input, command);
+	else if (command.length > 0) await input.pressSequentially(command, { delay: 2 });
 	if (command.length !== data.length) await input.press('Enter');
 }
 
