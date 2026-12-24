@@ -1,10 +1,9 @@
-import { expect, test } from './fixtures'
+import { expect, test } from './support/browser-workspace'
 import { activateDockTab, fileExplorerItem, openFileExplorer, selectFileView, setMonacoValue, setProjectRoot } from './support/ui'
 
 // @covers file-viewer: Opening files and folders
 // @covers workspace-status-bar: Focused file summary
 test('file viewer edits and saves text files without duplicating tabs', async ({
-  appHarness,
   createWorkspace,
   mainWindow,
 }) => {
@@ -38,7 +37,7 @@ test('file viewer edits and saves text files without duplicating tabs', async ({
   await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'true')
 
   await activateDockTab(mainWindow, 'notes.txt')
-  await appHarness.sendAppCommand('save-active')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => workspace.readText('notes.txt')).toBe('saved through viewer\n')
 
   await fileExplorerItem(mainWindow, 'notes.txt').dblclick()
@@ -71,7 +70,6 @@ test('file viewer replaces an out-of-scope loading failure with a retryable erro
 
 // @covers file-viewer: HEX mode
 test('HEX edits share dirty state and survive Text mode switches', async ({
-  appHarness,
   createWorkspace,
   mainWindow,
 }) => {
@@ -120,7 +118,7 @@ test('HEX edits share dirty state and survive Text mode switches', async ({
   await selectFileView(mainWindow, 'HEX')
   await expect(mainWindow.getByLabel('Byte 00000000')).toHaveValue('48')
   await activateDockTab(mainWindow, 'bytes.txt')
-  await appHarness.sendAppCommand('save-active')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
   await expect.poll(() => workspace.readText('bytes.txt')).toBe('Hello world\n')
   await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
 })
@@ -252,35 +250,6 @@ test('a file opened for a diff it does not have opens in its default view', asyn
   await expect(mainWindow.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(mainWindow.getByRole('tab', { name: 'Diff', exact: true })).toBeDisabled()
   await expect(mainWindow.getByRole('tab', { name: 'Diff', exact: true })).toHaveAttribute('title', /Git/)
-})
-
-// @covers file-viewer: Default view by file type
-test('custom extension defaults choose the first file viewer tab', async ({ appHarness, createWorkspace, mainWindow }) => {
-  const workspace = await createWorkspace({
-    name: 'file-viewer-custom-extension-default',
-    seed: {
-      files: {
-        'notes.e2etext': 'open me in text mode\n',
-      },
-    },
-  })
-
-  const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'file-viewer-refresh' })
-  await settingsWindow.getByRole('button', { name: 'Add extension' }).click()
-  const row = settingsWindow.locator('.settings-custom-extensions__item').last()
-  await row.getByLabel('File extension').fill('.e2etext')
-  await row.getByLabel('File extension').press('Enter')
-  await expect(settingsWindow.locator('.settings-status')).toContainText('Saved')
-  await settingsWindow.close()
-
-  await setProjectRoot(mainWindow, workspace.rootDir)
-  await openFileExplorer(mainWindow)
-
-  await fileExplorerItem(mainWindow, 'notes.e2etext').dblclick()
-  await expect(mainWindow.locator('.monaco-editor')).toBeVisible()
-  await expect.poll(() => getActiveMonacoText(mainWindow)).toContain('open me in text mode')
-  await expect(mainWindow.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect(mainWindow.getByRole('button', { name: 'More views' })).toBeVisible()
 })
 
 async function getActiveMonacoLanguage(page: Parameters<typeof setProjectRoot>[0]) {

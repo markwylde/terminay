@@ -508,6 +508,25 @@ async function scenarioD() {
 	write('  identity reset; the service reads its state as the run-as account');
 }
 
+// systemctl says only that a unit's job failed; systemd's own lines, and how
+// many file watchers root holds on this shared host, say why.
+process.once('uncaughtException', (error) => {
+	write(`${error.stack}`);
+	write(systemctl('--no-pager', '--failed', '--no-legend'));
+	write(sh('journalctl', ['--no-pager', '-b', '-p', 'warning', '-n', '40'], { allowFailure: true }));
+	write(
+		sh(
+			'sh',
+			[
+				'-c',
+				'head -v /proc/sys/fs/inotify/max_user_instances /proc/sys/fs/inotify/max_user_watches; echo "inotify instances in this container: $(find /proc/[0-9]*/fd -lname anon_inode:inotify 2>/dev/null | wc -l)"',
+			],
+			{ allowFailure: true },
+		),
+	);
+	process.exit(1);
+});
+
 sh('id', [RUN_AS], { allowFailure: true }) ||
 	sh('useradd', ['--system', '--create-home', '--shell', '/bin/bash', RUN_AS]);
 for (const scenario of SCENARIOS) {
