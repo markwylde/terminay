@@ -634,14 +634,14 @@ function liveSessionHolderPids(userDataDir: string): number[] {
 	return pids;
 }
 
-export const test = base.extend<ElectronFixtures, { _rendererArtifact: void }>({
+export const test = base.extend<ElectronFixtures, { _rendererArtifact: undefined }>({
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture callbacks require an object pattern here.
 	_rendererArtifact: [async ({}, use) => {
 		// Desktop loads the verified server UI from the image's dist-web.
 		// Check those bytes across the worker, including shared app shutdown.
 		const artifact = await createWorkerRendererArtifact(path.resolve('dist-web'));
 		try {
-			await use();
+			await use(undefined);
 		} finally {
 			try {
 				await closeSharedApp();
