@@ -11,6 +11,7 @@
 export const SHARED_APP_SPECS: readonly string[] = [
 	'app.spec.ts',
 	'appearance.spec.ts',
+	'bots.spec.ts',
 	'compact-chrome-switcher.spec.ts',
 	'compact-header-position.spec.ts',
 	'compact-rail-drawer-visual.spec.ts',

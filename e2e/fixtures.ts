@@ -36,6 +36,7 @@ import {
 import {
 	closeSharedApp,
 	returnSharedApp,
+	sharedAppDirectory,
 	takeSharedApp,
 } from './support/shared-app';
 import {
@@ -99,6 +100,11 @@ export const HELD_SERVER_CLOCK = '@held-server-clock';
 
 /** A test tagged with this starts its own app in a spec that shares one. */
 export const OWN_APP = '@own-app';
+
+const isBotsTest = (testInfo: TestInfo) =>
+	path.basename(testInfo.file) === 'bots.spec.ts';
+const sharesApp = (testInfo: TestInfo) =>
+	!testInfo.tags.includes(OWN_APP) && !testInfo.tags.includes(HELD_SERVER_CLOCK);
 
 const FAILURE_DIAGNOSTIC_EVENTS = 200;
 const FAILURE_DIAGNOSTIC_LINE = 600;
@@ -564,7 +570,7 @@ export async function launchDesktopApp(options: {
 		const staticServer = await createStaticServer(
 			rendererArtifact.rootDirectory,
 		);
-		const withBots = options.bots ?? path.basename(testInfo.file) === 'bots.spec.ts';
+		const withBots = options.bots ?? isBotsTest(testInfo);
 		const botApi = withBots
 			? await startBotSocketServer(path.join(tempDir, 'fake-bots'), { emitLifecycleEvents: true }) : undefined;
 		const electronApp = await electron.launch({
@@ -763,7 +769,12 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 			);
 	},
 
-	tempDir: async ({ userDataDir }, use) => {
+	tempDir: async ({ sharedApp, userDataDir }, use, testInfo) => {
+		// A bots test talks to the fake engine through its app's own folder.
+		if (sharedApp && isBotsTest(testInfo) && sharesApp(testInfo)) {
+			await use(path.join(await sharedAppDirectory('bots'), 'temp'));
+			return;
+		}
 		const tempDir = path.join(userDataDir, 'temp');
 
 		await rm(tempDir, { recursive: true, force: true });
@@ -776,11 +787,11 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 	electronApp: async ({ sharedApp, tempDir, userDataDir }, use, testInfo) => {
 		if (
 			sharedApp &&
-			!testInfo.tags.includes(OWN_APP) &&
-			!testInfo.tags.includes(HELD_SERVER_CLOCK)
+			sharesApp(testInfo)
 		) {
-			const shared = await takeSharedApp((directories) =>
-				launchDesktopApp({ ...directories, testInfo }),
+			const shared = await takeSharedApp(
+				isBotsTest(testInfo) ? 'bots' : 'workspace',
+				(directories) => launchDesktopApp({ ...directories, testInfo }),
 			);
 			try {
 				await use(shared.electronApp);

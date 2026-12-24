@@ -21,7 +21,7 @@ export interface TestWorkspaceReset {
 export function installTestWorkspaceReset(host: {
 	readonly composition: Pick<
 		ServerCoreComposition,
-		'notifications' | 'terminal' | 'workspace' | 'workspaceOperations'
+		'bots' | 'notifications' | 'terminal' | 'workspace' | 'workspaceOperations'
 	>;
 	/** Put the settings back; resolves with why they could not be. */
 	readonly resetSettings: () => Promise<string | undefined>;
@@ -52,6 +52,13 @@ export function installTestWorkspaceReset(host: {
 	return async () => {
 		if (workspace === undefined || command === undefined || first === undefined)
 			return 'the workspace it started with cannot be recreated';
+		// A bot goes as it does for a user: its sessions, messages, memories,
+		// triggers and container go with it.
+		const bots = composition.bots;
+		for (const bot of bots?.bots.list() ?? []) {
+			const { warning } = (await bots?.remove(bot.id, true, true)) ?? {};
+			if (warning) return 'a bot left its container behind';
+		}
 		for (const project of Object.values(workspace.state.projects)) {
 			if (isAutomationSpace(project)) return 'an automation space was opened';
 			await send({ type: 'project.close', projectId: project.id });

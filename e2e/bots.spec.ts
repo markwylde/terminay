@@ -9,7 +9,7 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, launchDesktopApp, OWN_APP, test } from './fixtures';
 import {
 	openMacroLauncher,
 	prepareWindow,
@@ -343,6 +343,9 @@ const engineState = (dashboard: Locator, state: string): Locator =>
 
 async function engineReady(page: Page): Promise<void> {
 	const dashboard = await openBots(page);
+	// A shared app's engine is ready from the test that first asked for it.
+	await expect(engineState(dashboard, 'unknown')).toHaveCount(0);
+	if ((await engineState(dashboard, 'ready').count()) === 1) return;
 	const settings = await openEngineSettings(page);
 	await settings.getByRole('button', { name: 'Check again' }).click();
 	await expect(
@@ -653,7 +656,7 @@ test.describe('Home: Bots', () => {
 	// @covers bot-image-build-progress: Build details show an accessible step timeline
 	// @covers bot-image-build-progress: Build details survive navigation and connection loss
 	// @covers bot-image-build-progress: Image build status uses a compact actionable banner
-	test('image build opens a compact banner and a live step timeline with failure and retry', async ({
+	test('image build opens a compact banner and a live step timeline with failure and retry', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -798,7 +801,7 @@ test.describe('Home: Bots', () => {
 	// @covers bot-container-engine: A socket the user names
 	// @covers bot-container-engine: Rebuilding the bot image
 	// @covers bot-container-engine: Deleting the bot image
-	test('the engine settings name their socket, rebuild from scratch, delete the image and refuse a remote socket', async ({
+	test('the engine settings name their socket, rebuild from scratch, delete the image and refuse a remote socket', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -911,7 +914,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-image-build-progress: The build banner spans its page
-	test('the ready notice spans a bot page and sits on its rulers', async ({
+	test('the ready notice spans a bot page and sits on its rulers', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		await prepareWindow(mainWindow);
@@ -932,7 +935,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-image-build-progress: The build banner spans its page
-	test('the ready notice spans the Bots page and sits on its rulers', async ({
+	test('the ready notice spans the Bots page and sits on its rulers', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		await prepareWindow(mainWindow);
@@ -944,7 +947,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-environment: Build progress notice
-	test('a ready notice that was seen and left stays retired without any browser storage', async ({
+	test('a ready notice that was seen and left stays retired without any browser storage', { tag: OWN_APP }, async ({
 		mainWindow,
 	}) => {
 		await prepareWindow(mainWindow);
@@ -972,7 +975,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-environment: Build progress notice
-	test('dismissing the ready notice in one window removes it from another', async ({
+	test('dismissing the ready notice in one window removes it from another', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}) => {
@@ -1013,7 +1016,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers collection-pages: The chosen view is remembered per page on the device
 	// @covers terminay-bots: Bots section views
-	test('Bots switches between Grid and List and keeps the choice across a reload', async ({
+	test('Bots switches between Grid and List and keeps the choice across a reload', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1058,7 +1061,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers settings-shortcuts-and-desktop-integration: Command Bar contents
-	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', async ({
+	test('a bot is a Command Bar place, on or turned off, and opens its chat tab (#963)', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		await engineReady(mainWindow);
@@ -1137,7 +1140,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers bot-bookmarks: Bookmarked messages are marked
 	// @covers settings-shortcuts-and-desktop-integration: Command Bar finds bookmarks
-	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', async ({
+	test('a message is bookmarked with a name, marked, listed in its bot’s Bookmarks, found in the Command Bar and on Home, and kept across a reload (#999)', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1365,7 +1368,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers bot-environment: A container engine is required and detected
 	// @covers terminay-bots: Creating bots
-	test('a bot is created while Docker is down, and chats once Docker is up', async ({
+	test('a bot is created while Docker is down, and chats once Docker is up', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -1415,7 +1418,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers settings-shortcuts-and-desktop-integration: Desktop spelling corrections
-	test('right-clicking a misspelled word in the composer offers corrections', async ({
+	test('right-clicking a misspelled word in the composer offers corrections', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1521,7 +1524,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers terminal-workspace: Content zoom leaves chrome alone
 	// @covers terminay-bots: Bot chat follows content zoom
-	test('View zoom scales bot chat text and the composer, but not the chrome around them', async ({
+	test('View zoom scales bot chat text and the composer, but not the chrome around them', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1632,7 +1635,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers terminay-bots: Bot transcripts fill their pane
-	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', async ({
+	test('a bot chat transcript fills a wide pane instead of stopping at a reading width', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -1770,7 +1773,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-environment: A container engine is required and detected
-	test('a bot explains an engine outage in place and can still be deleted with its home', async ({
+	test('a bot explains an engine outage in place and can still be deleted with its home', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -1805,7 +1808,7 @@ test.describe('Home: Bots', () => {
 		).toHaveCount(0);
 	});
 
-	test('a bot opens with no engine card while its engine status is still being read', async ({
+	test('a bot opens with no engine card while its engine status is still being read', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -1856,7 +1859,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
-	test('reset at the same socket shows recovery on old and new bots, then rebuilds in place', async ({
+	test('reset at the same socket shows recovery on old and new bots, then rebuilds in place', { tag: OWN_APP }, async ({
 		appHarness,
 		mainWindow,
 		tempDir,
@@ -1957,7 +1960,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers bot-environment: The bot image is built locally
-	test('first chat builds a missing image and creates its environment without a dashboard build', async ({
+	test('first chat builds a missing image and creates its environment without a dashboard build', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -1987,7 +1990,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers workspace-dashboard: Dragging bots in the Home sidebar
 	// @covers workspace-dashboard: Moving bots in the Home sidebar with the keyboard
-	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', async ({
+	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -2127,7 +2130,7 @@ test.describe('Home: Bots', () => {
 	// @covers terminay-bots: Bots rail width from the keyboard
 	// @covers terminay-bots: Bots rail width is remembered on the device
 	// @covers terminay-bots: Resizable Bots rail
-	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', async ({
+	test('a bot tab’s context rail resizes by drag and keyboard, keeps its width across tabs, and has no separator in a narrow window', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
@@ -2688,7 +2691,7 @@ test.describe('Home: Bots', () => {
 	// @covers terminay-bots: Bot tab sidebar toggle
 	// @covers terminay-bots: Bot tab sidebar toggle and threads
 	// @covers terminay-bots: Hiding a bot tab's context rail
-	test('a bot tab’s sidebar toggle hides the context rail, is shared by every bot, gives way to a thread, and survives a relaunch', async ({
+	test('a bot tab’s sidebar toggle hides the context rail, is shared by every bot, gives way to a thread, and survives a relaunch', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 		tempDir,
@@ -3074,7 +3077,7 @@ test.describe('Home: Bots', () => {
 	});
 
 	// @covers terminay-bots: The Bots section speaks of the engine only when it needs attention
-	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', async ({
+	test('on a phone, Bots is a compact section page with status tabs and avatar rows, and the engine only as a problem', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 		tempDir,
@@ -3138,7 +3141,7 @@ test.describe('Home: Bots', () => {
 		await expect(page).toHaveCount(0, { timeout: 20_000 });
 	});
 
-	test('two bots stay responsive and Overview helper lifecycle events do not refetch or spawn more helpers', async ({
+	test('two bots stay responsive and Overview helper lifecycle events do not refetch or spawn more helpers', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3205,7 +3208,7 @@ test.describe('Home: Bots', () => {
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
 	});
 
-	test('MCP permission failure in the bundled chat path fails visibly before agent launch', async ({
+	test('MCP permission failure in the bundled chat path fails visibly before agent launch', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3250,7 +3253,7 @@ test.describe('Home: Bots', () => {
 		expect(calls.filter((call) => call.agent)).toEqual([]);
 	});
 
-	test('provider completion without MCP tools shows Failed and actionable Runner output', async ({
+	test('provider completion without MCP tools shows Failed and actionable Runner output', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}) => {
@@ -3284,7 +3287,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
-	test('a failed session wakes its bot with a failure investigation that links back, and the profile switch turns it off', async ({
+	test('a failed session wakes its bot with a failure investigation that links back, and the profile switch turns it off', { tag: OWN_APP }, async ({
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
@@ -3352,7 +3355,7 @@ test.describe('Home: Bots', () => {
 
 	// @covers bot-environment: Sign-in shows only the chosen way
 	// @covers terminay-bots: Profile and Agent tabs divide a bot's settings
-	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({
+	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -3456,7 +3459,7 @@ test.describe('Home: Bots', () => {
 		);
 	});
 
-	test('the bot profile has no maximum turn setting and no Save, and saves as it changes', async ({
+	test('the bot profile has no maximum turn setting and no Save, and saves as it changes', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		// Issue #891: Profile saves each setting as it changes.
@@ -3487,7 +3490,7 @@ test.describe('Home: Bots', () => {
 		await expect(description).toHaveValue('Checks the nightly build.');
 	});
 
-	test('the profile’s last switch and Delete button keep their own corners on their cards’ edges', async ({
+	test('the profile’s last switch and Delete button keep their own corners on their cards’ edges', { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		// Issue #885: the last switch took the card's corners on one side.
@@ -3530,7 +3533,7 @@ test.describe('Home: Bots', () => {
 			.toBe(deleteCorners.top);
 	});
 
-	test('Terminay MCP access is off by default, saves on, and explains when the server has MCP off', async ({
+	test('Terminay MCP access is off by default, saves on, and explains when the server has MCP off', { tag: OWN_APP }, async ({
 		appHarness,
 		mainWindow,
 	}, testInfo) => {
@@ -3580,7 +3583,7 @@ test.describe('Home: Bots', () => {
 		});
 	});
 
-	test("Other bots starts at Can't see them and saves each level", async ({
+	test("Other bots starts at Can't see them and saves each level", { tag: OWN_APP }, async ({
 		mainWindow,
 	}, testInfo) => {
 		test.setTimeout(120_000);
@@ -7530,7 +7533,7 @@ test.describe('Home: Bots', () => {
 	// @covers bot-message-log: Attachment preview tabs
 	// @covers bot-message-log: Attachment previews open no other file
 	// @covers workspace-dashboard: Home tab arrangement is per-device and remembered
-	test('a previewable attachment opens a sandboxed preview tab, its download control still saves, and the tab is not restored', async ({
+	test('a previewable attachment opens a sandboxed preview tab, its download control still saves, and the tab is not restored', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 		tempDir,
@@ -8412,7 +8415,7 @@ fetch('https://terminay-external.invalid/data').then(
 		).toHaveCount(0);
 	});
 
-	test('a turn running when Terminay is killed comes back interrupted', async ({
+	test('a turn running when Terminay is killed comes back interrupted', { tag: OWN_APP }, async ({
 		electronApp,
 		mainWindow,
 		tempDir,
@@ -8692,7 +8695,7 @@ fetch('https://terminay-external.invalid/data').then(
 	});
 });
 
-test('generic command source editor tests without sessions and Disable blocks manual wakes', async ({
+test('generic command source editor tests without sessions and Disable blocks manual wakes', { tag: OWN_APP }, async ({
 	mainWindow,
 }, testInfo) => {
 	await engineReady(mainWindow);
@@ -8745,7 +8748,7 @@ test('generic command source editor tests without sessions and Disable blocks ma
 	).toBeEnabled();
 });
 
-test('generic network and file sources preview real checks without starting sessions', async ({
+test('generic network and file sources preview real checks without starting sessions', { tag: OWN_APP }, async ({
 	mainWindow,
 }) => {
 	test.setTimeout(90000);

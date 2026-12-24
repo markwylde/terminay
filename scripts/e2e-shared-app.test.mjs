@@ -11,8 +11,13 @@ test('a spec that shares an app needs nothing from its launch', () => {
 	for (const spec of SHARED_APP_SPECS) {
 		assert.ok(existsSync(new URL(`../e2e/${spec}`, import.meta.url)), `${spec} is missing`);
 		// Each of these prepares the app before it starts, or stays on its page.
+		// A test tagged for its own app may do any of them.
+		const shared = source(`e2e/${spec}`)
+			.split(/^(?=\t?(?:test|scheduled)\()/mu)
+			.filter((part) => !/^\t?test\([\s\S]{0,400}?\{ tag: OWN_APP \}/u.test(part))
+			.join('');
 		assert.doesNotMatch(
-			source(`e2e/${spec}`),
+			shared,
 			/\blaunchDesktopApp\(|\.addInitScript\(|\.route\(|\.exposeFunction\(|\.exposeBinding\(|\.clock\./u,
 			`${spec} cannot share an app`,
 		);
@@ -23,6 +28,7 @@ test('a spec that shares an app needs nothing from its launch', () => {
 test('sharing specs run as their own project, and only the test build can be reset', () => {
 	const config = source('playwright.config.ts');
 	assert.match(config, /name: 'shared-app', testMatch: SHARED_APP_SPECS/u);
+	assert.match(config, /name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.*grep: NEEDS_OWN_APP/u);
 	assert.match(config, /name: 'own-app', testIgnore: SHARED_APP_SPECS/u);
 	const main = source('electron/main.ts');
 	const seam = main.indexOf("'__terminayTestResetWorkspace'");

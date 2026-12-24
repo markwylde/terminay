@@ -24,7 +24,11 @@ type Launch = (directories: {
 	readonly userDataDir: string;
 }) => Promise<Launched>;
 
+/** A bots app also has a fake container engine, whose image a test expects. */
+export type SharedAppKind = 'workspace' | 'bots';
+
 type SharedApp = Launched & {
+	readonly kind: SharedAppKind;
 	readonly directory: string;
 	readonly window: Page;
 	readonly windowId: number;
@@ -39,10 +43,13 @@ const RENEW_TIMEOUT_MS = 10_000;
 const READY_TIMEOUT_MS = 15_000;
 const RESET_MARK = '__terminayE2EReset';
 
+/** What the fake engine keeps between tests: that it is ready to use. */
+const KEPT_BY_ENGINE = /^(?:image-|volume-terminay-engine-identity)/u;
+
 /** Rewritten while the app runs, or put back by the workspace reset, which says
  * so itself when it cannot. */
 const UNSTABLE_STATE =
-	/^(?:[A-Z].*|blob_storage|declarative_performance_observer\.db.*|extensions|logs|temp|shared_proto_db|server-settings\.v1\.json|terminal-settings\.json|remote-access-settings\.json|workspace\..*|window-composition\..*|.*\.previous|.*\.pre-migration\..*|.*\.tmp)$/u;
+	/^(?:[A-Z].*|\..*|blob_storage|bots|vault|declarative_performance_observer\.db.*|extensions|logs|temp|shared_proto_db|server-settings\.v1\.json|terminal-settings\.json|remote-access-settings\.json|workspace\..*|window-composition\..*|.*\.previous|.*\.pre-migration\..*|.*\.tmp)$/u;
 
 let current: SharedApp | undefined;
 
@@ -119,10 +126,13 @@ function watchEmulation(window: Page): { by?: string } {
 	return emulated;
 }
 
-async function start(launch: Launch): Promise<SharedApp> {
-	const directory = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-shared-'));
+/** Where the next shared app will keep its data, before it has started. */
+let prepared: string | undefined;
+
+async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
+	const directory = await sharedAppDirectory(kind);
+	prepared = undefined;
 	const tempDir = path.join(directory, 'temp');
-	await mkdir(tempDir, { recursive: true });
 	const launched = await launch({ tempDir, userDataDir: directory });
 	const { electronApp } = launched;
 	const window = await electronApp.firstWindow();
@@ -151,6 +161,7 @@ async function start(launch: Launch): Promise<SharedApp> {
 	});
 	return {
 		...launched,
+		kind,
 		directory,
 		window,
 		windowId,
@@ -198,8 +209,17 @@ async function clear(app: SharedApp): Promise<string | undefined> {
 		},
 	);
 	if (refusal !== undefined) return refusal;
+	if (app.kind === 'bots') await clearEngine(app.directory);
 	const changed = changedState(app.baseline, await persistentState(app.directory));
 	return changed.length > 0 ? `its test changed ${changed.join(', ')}` : undefined;
+}
+
+/** Forget what a test told the fake engine, and what the engine recorded. */
+async function clearEngine(directory: string): Promise<void> {
+	const root = path.join(directory, 'temp', 'fake-bots');
+	for (const name of await readdir(root).catch(() => []))
+		if (!KEPT_BY_ENGINE.test(name))
+			await rm(path.join(root, name), { recursive: true, force: true });
 }
 
 async function reload(app: SharedApp): Promise<void> {
@@ -221,17 +241,38 @@ async function replace(reason: string): Promise<void> {
 const reasonOf = (error: unknown) =>
 	(error instanceof Error ? error.message : String(error)).split('\n')[0];
 
+/** The data directory of the app a test is about to be handed. */
+export async function sharedAppDirectory(kind: SharedAppKind): Promise<string> {
+	if (current?.kind === kind) return current.directory;
+	if (prepared === undefined) {
+		prepared = await mkdtemp(path.join(os.tmpdir(), 'terminay-e2e-shared-'));
+		await mkdir(path.join(prepared, 'temp'), { recursive: true });
+	}
+	return prepared;
+}
+
 /** A running app showing a first launch's workspace. */
-export async function takeSharedApp(launch: Launch): Promise<SharedApp> {
+export async function takeSharedApp(
+	kind: SharedAppKind,
+	launch: Launch,
+): Promise<SharedApp> {
+	if (current !== undefined && current.kind !== kind)
+		await replace('the next test needs another kind');
 	if (current !== undefined) {
 		try {
 			await within(reload(current), 'loading its window again');
 			return current;
 		} catch (error) {
-			await replace(reasonOf(error));
+			// The test already holds this app's directory: start again in it.
+			const { directory } = current;
+			console.log(`[shared app] closed: ${reasonOf(error)}`);
+			const { close } = current;
+			current = undefined;
+			await close();
+			prepared = directory;
 		}
 	}
-	current = await start(launch);
+	current = await start(kind, launch);
 	return current;
 }
 

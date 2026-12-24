@@ -6,6 +6,9 @@ import { SHARED_APP_SPECS } from './e2e/support/shared-app-specs'
 // the spec that tests held terminals asks for one explicitly.
 process.env.TERMINAY_SESSION_HOLDER ??= '0'
 
+/** The tags e2e/fixtures.ts starts a private app for. */
+const NEEDS_OWN_APP = /@own-app\b|@held-server-clock\b/u
+
 export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
   // Warms Vite's dependency cache for the browser-shell fixtures; see
@@ -50,7 +53,8 @@ export default defineConfig<{ sharedApp: boolean }>({
   // The specs that share a running app are a project of their own, so a worker
   // runs them back to back instead of between specs that start their own.
   projects: [
-    { name: 'shared-app', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), use: { sharedApp: true } },
+    { name: 'shared-app', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    { name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grep: NEEDS_OWN_APP },
     { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`) },
   ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
