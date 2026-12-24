@@ -979,9 +979,19 @@ test('a link in a view does what it was for, and the view stays', async ({ page 
 	await expect(view(links).locator('#bottom')).toHaveText('Bottom');
 	// A link to a web page opens in the browser, not in the window.
 	await view(links).locator('body').evaluate(() => scrollTo(0, 0));
-	const popup = page.waitForEvent('popup');
-	await view(links).locator('#ext').click();
-	expect((await popup).url()).toContain('example.com/docs');
+	// The first navigation happens before the popup event. Serve just the
+	// external destination locally while exercising the real browser handoff.
+	const destination = 'https://example.com/docs?from=view';
+	await page.context().route(destination, (route) =>
+		route.fulfill({ contentType: 'text/html', body: '<title>Docs</title>' }),
+	);
+	const [popup] = await Promise.all([
+		page.waitForEvent('popup'),
+		view(links).locator('#ext').click(),
+	]);
+	await expect(popup).toHaveURL(destination);
+	await expect(popup).toHaveTitle('Docs');
+	await popup.close();
 	// The view is still the view.
 	await expect(view(links).locator('#top')).toHaveText('Top');
 	await expect(links).not.toContainText('This window stopped');
