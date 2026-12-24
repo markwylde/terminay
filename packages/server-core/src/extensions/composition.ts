@@ -152,7 +152,7 @@ export function createDefaultExtensionManagement(
 				typeof broker.registerManifest === 'function'
 			)
 				broker.registerManifest(manifest);
-			await hosts.start({
+			await hosts.probe({
 				extensionId,
 				packageRoot,
 				entrypoint,
@@ -173,7 +173,6 @@ export function createDefaultExtensionManagement(
 				forgeSources: manifest.contributes.forgeSources ?? [],
 				extensionDependencies: manifest.extensionDependencies ?? [],
 			});
-			await hosts.stop(extensionId);
 		},
 	});
 	const activate = async (extensionId: string): Promise<void> => {
