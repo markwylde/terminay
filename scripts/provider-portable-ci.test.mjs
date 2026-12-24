@@ -165,7 +165,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     assert.match(job(giteaCi, name), new RegExp(`TERMINAY_CI_JOB_TIMEOUT_MINUTES: ${minutes}\\b`, "u"));
     assert.doesNotMatch(job(giteaCi, name), /continue-on-error/u);
   }
-  // Each Linux install uses the daemon-owned npm download volume. Archiving
+  // Each Linux install uses the runner's persistent tool cache. Archiving
   // that cache through setup-node uploaded it again at the end of every job.
   assert.doesNotMatch(giteaCi, /^ {10}cache: npm$/mu);
   // setup-node caches on its own when package.json names a package manager.
@@ -173,7 +173,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     (giteaCi.match(/uses: actions\/setup-node@/gu) ?? []).length,
     (giteaCi.match(/^ {10}package-manager-cache: false$/gmu) ?? []).length,
   );
-  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 6);
+  assert.doesNotMatch(giteaCi, /terminay-ci-npm-cache|npm_config_cache: \/var\/cache\/terminay-npm/u);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 8);
   assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 8);
@@ -327,12 +327,13 @@ test("the server image is published only for a release tag or a dispatched night
   assert.match(decision, /Native arm64 qualification belongs to the manually triggered release/u);
 });
 
+// @covers pull-request-ci: npm download cache stays on the runner
 test('Linux dependency installs retain scripts and share only verified tarballs', async () => {
   const names = ['packaged-linux-built-in-lifecycle', 'desktop-setup-systemd', 'build-and-test', 'application-build', 'workspace-tests', 'bot-mcp-runtime'];
   for (const name of names) {
     const body = job(giteaCi, name);
-    assert.match(body, /container:\n {6}image: git\.i\.wylde\.net\/docker\/dind:latest\n {6}volumes:\n {8}- terminay-ci-npm-cache:\/var\/cache\/terminay-npm/u);
-    assert.match(body, /npm_config_cache: \/var\/cache\/terminay-npm/u);
+    assert.match(body, /container:\n {6}image: git\.i\.wylde\.net\/docker\/dind:latest/u);
+    assert.doesNotMatch(body, /npm_config_cache:|RUNNER_TOOL_CACHE:/u);
     if (name === 'desktop-setup-systemd') {
       assert.match(body, /node scripts\/prepare-systemd-ci\.mjs/u);
       assert.match(await read('scripts/prepare-systemd-ci.mjs'), /\['sh', \['scripts\/install-ci-dependencies\.sh'\]/u);
@@ -342,6 +343,7 @@ test('Linux dependency installs retain scripts and share only verified tarballs'
   for (const name of ['build-and-test', 'application-build', 'workspace-tests']) assert.match(job(giteaCi, name), /--tmpfs \/test-tmp:rw,exec,size=2g,mode=1777/u);
 });
 
+// @covers pull-request-ci: npm download cache stays on the runner
 // @covers pull-request-ci: Transient registry failures do not fail dependency installation
 test('Linux installer preserves bounds and lifecycle and verifies each completed install', async (t) => {
   const { copyFile, mkdtemp, mkdir, writeFile, readFile: readText, readdir, rm } = await import('node:fs/promises');
@@ -378,6 +380,8 @@ if (args[0] === 'install') {
   writeFileSync(state, '12.2.1');
 } else if (args[0] === 'ci') {
   const attempt = previous.filter(entry => entry.operation === 'ci').length;
+  console.error('npm http cache pkg@https://example.test/pkg.tgz 0ms (cache hit)');
+  if (!attempt) console.error('npm http fetch GET 200 https://example.test/pkg.tgz 50ms (cache miss)');
   const result = JSON.parse(process.env.INSTALLER_TEST_NPM_RESULTS)[attempt] ?? 0;
   if (result === 'reset') {
     console.error('npm error code ECONNRESET\nnpm error network aborted');
@@ -412,6 +416,7 @@ process.exit(JSON.parse(process.env.INSTALLER_TEST_VERIFIER_RESULTS)[attempt] ??
   await writeFile(join(root, 'verify-ci-native-dependencies.mjs'), mockVerifier);
 
   const cases = [
+    { name: 'explicit cache overrides the runner default', override: true, operations: ['ci', 'verify'] },
     { name: 'pinned npm and healthy dependencies', operations: ['ci', 'verify'] },
     { name: 'older npm is upgraded', version: '11.0.0', operations: ['install', 'ci', 'verify'] },
     { name: 'npm exit 42 fails without verification or retry', npm: [42], operations: ['ci'], status: 42 },
@@ -424,15 +429,16 @@ process.exit(JSON.parse(process.env.INSTALLER_TEST_VERIFIER_RESULTS)[attempt] ??
     { name: 'an unexpected verifier failure stops immediately', verifier: [1], operations: ['ci', 'verify'], status: 1 },
   ];
 
-  for (const { name, version = '12.2.1', npm = [], verifier = [], operations, freshCache, status = 0 } of cases) {
+  for (const { name, override, version = '12.2.1', npm = [], verifier = [], operations, freshCache, status = 0 } of cases) {
     await t.test(name, async () => {
       const directory = await mkdtemp(join(root, 'attempt-'));
       const log = join(directory, 'commands.log');
       const bounds = join(directory, 'bounds.log');
-      const cache = join(directory, 'cache with spaces');
+      const tools = join(directory, 'runner tools');
+      const cache = override ? join(directory, 'explicit cache') : join(tools, 'terminay-npm');
       const temporary = join(directory, 'temporary with spaces');
       const marker = join(cache, 'runner-cache-marker');
-      await mkdir(cache);
+      await mkdir(cache, { recursive: true });
       await mkdir(temporary);
       await writeFile(marker, 'original runner cache');
 
@@ -444,7 +450,8 @@ process.exit(JSON.parse(process.env.INSTALLER_TEST_VERIFIER_RESULTS)[attempt] ??
           ...process.env,
           PATH: `${root}:${process.env.PATH}`,
           TMPDIR: temporary,
-          npm_config_cache: cache,
+          RUNNER_TOOL_CACHE: tools,
+          npm_config_cache: override ? cache : undefined,
           INSTALLER_TEST_LOG: log,
           INSTALLER_TEST_BOUNDS: bounds,
           INSTALLER_TEST_STATE: join(directory, 'npm-version'),
@@ -460,6 +467,8 @@ process.exit(JSON.parse(process.env.INSTALLER_TEST_VERIFIER_RESULTS)[attempt] ??
       assert.deepEqual(commands.map(command => command.operation), operations);
 
       const installs = commands.filter(command => command.operation === 'ci');
+      const downloads = [...result.stdout.matchAll(/^npm ci tarball GETs: (\d+)$/gmu)].map(match => Number(match[1]));
+      assert.deepEqual(downloads, installs.map((_, index) => index === 0 ? 1 : 0));
       for (const [index, install] of installs.entries()) {
         if (expectedHeaders) assert.equal(install.headers, expectedHeaders);
         for (const flag of ['--include=optional', '--prefer-offline', '--foreground-scripts', '--timing', '--fetch-timeout=30000', '--fetch-retries=3', '--fetch-retry-mintimeout=2000', '--fetch-retry-maxtimeout=10000', '--no-audit']) assert.ok(install.args.includes(flag), flag);

@@ -205,19 +205,25 @@ the credentials are not copied into the image.
 
 ## Linux pull-request dependency installs
 
-Seven Linux jobs mount `terminay-ci-npm-cache` at `/var/cache/terminay-npm` in
-their job container and set `npm_config_cache` to that same path. The volume
-holds npm's integrity-verified download cache, never shared `node_modules`.
-The existing Docker runner and executable test tmpfs isolation remain in use.
-No cache-action archive or end-of-job upload is involved.
+Six Linux jobs use `$RUNNER_TOOL_CACHE/terminay-npm` for npm downloads.
+Gitea mounts the tool cache at `/opt/hostedtoolcache` on each runner. It
+rejected the custom volume in run 35806, so all six jobs fetched the same
+869 tarballs each. The first install on each runner populates its own cache.
+Later jobs verify tarballs against the lockfile and install fresh
+`node_modules`. No cache archive or upload is involved.
+
+The installer logs the cache directory and the number of tarball GETs per
+`npm ci` attempt. Expect zero GETs on a fully warm install. A log line
+saying `cache hit` alone is inconclusive because npm can still fetch that
+tarball later in the same install.
 
 `sh scripts/install-ci-dependencies.sh` pins npm only when its version differs
 from 12.2.1, then performs a real `npm ci` with lifecycle scripts enabled.
-It prefers cached downloads, reports fetch/lifecycle timings, limits fetch
-retries and bounds npm installation to 60 seconds and dependency installation
-to 180 seconds, with a further ten-second termination grace. Install-time
-advisory and funding requests are disabled; an advisory lookup does not affect
-`npm ci`'s exit status. Required security and boundary tests are unchanged.
+It prefers cached downloads, reports fetch and lifecycle timings, limits fetch
+retries and bounds npm installation to 120 seconds and each dependency install
+attempt to 300 seconds, with a further ten-second termination grace. Install-time
+advisory and funding requests are disabled. Required security and boundary tests
+are unchanged.
 macOS, weekly benchmarks and release workflows retain their existing installers.
 
 ## Parallel E2E and archive measurements
