@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { settingsSwitch } from './support/settings';
 import { chooseEditPaste, pressAsTheSystem } from './support/system-input';
@@ -28,6 +28,18 @@ import {
 	INPUT_WINDOW_MS,
 	serverClock,
 } from './support/server-clock';
+
+// Keep the probe on the shell stub that the shared-app fixture restores.
+// A main-process global would outlive the test and force an app restart.
+function captureExternalLinks(app: ElectronApplication) {
+	return app.evaluateHandle(({ shell }) => {
+		const links: string[] = [];
+		shell.openExternal = async (url) => {
+			links.push(url);
+		};
+		return links;
+	});
+}
 
 async function getActiveSessionId(page: Page): Promise<string> {
 	return await activeTerminalSessionId(page);
@@ -1018,14 +1030,12 @@ test.describe('terminal behavior', () => {
 		await expect(rows).toContainText('still-attached-1025');
 	});
 
-	test('pastes clipboard text with macOS Cmd+V', async ({
+	// Skip at collection so Linux workers never launch the macOS fixtures.
+	const macPasteTest = process.platform === 'darwin' ? test : test.skip;
+	macPasteTest('pastes clipboard text with macOS Cmd+V', async ({
 		electronApp,
 		mainWindow,
 	}) => {
-		test.skip(
-			process.platform !== 'darwin',
-			'Requires Electron’s native macOS Cmd+V route.',
-		);
 		const marker = 'terminay-macos-clipboard-paste-424242';
 
 		await electronApp.evaluate(({ clipboard }, value) => {
@@ -1044,14 +1054,10 @@ test.describe('terminal behavior', () => {
 		).toContainText(marker);
 	});
 
-	test('pastes a clipboard image with macOS Cmd+V', async ({
+	macPasteTest('pastes a clipboard image with macOS Cmd+V', async ({
 		electronApp,
 		mainWindow,
 	}) => {
-		test.skip(
-			process.platform !== 'darwin',
-			'Requires Electron’s native macOS Cmd+V route.',
-		);
 		const imagePng =
 			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9WQAAAABJRU5ErkJggg==';
 
@@ -1073,14 +1079,10 @@ test.describe('terminal behavior', () => {
 		).toContainText('terminay-macos-clipboard-image-paste');
 	});
 
-	test('pastes a clipboard image through native Edit Paste on macOS', async ({
+	macPasteTest('pastes a clipboard image through native Edit Paste on macOS', async ({
 		electronApp,
 		mainWindow,
 	}) => {
-		test.skip(
-			process.platform !== 'darwin',
-			'Requires Electron’s native macOS Paste command.',
-		);
 		const imagePng =
 			'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL9WQAAAABJRU5ErkJggg==';
 
@@ -1328,15 +1330,7 @@ test.describe('terminal behavior', () => {
 		const linkUrl = 'https://example.com/terminay-link-test';
 		const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-		await electronApp.evaluate(({ shell }) => {
-			const state = globalThis as typeof globalThis & {
-				__terminayOpenedExternalLinks?: string[];
-			};
-			state.__terminayOpenedExternalLinks = [];
-			shell.openExternal = async (url: string) => {
-				state.__terminayOpenedExternalLinks?.push(url);
-			};
-		});
+		await using links = await captureExternalLinks(electronApp);
 
 		await writeToTerminalSession(
 			mainWindow,
@@ -1363,30 +1357,12 @@ test.describe('terminal behavior', () => {
 		};
 
 		await mainWindow.mouse.click(linkCenter.x, linkCenter.y);
-		await expect
-			.poll(async () =>
-				electronApp.evaluate(() => {
-					const state = globalThis as typeof globalThis & {
-						__terminayOpenedExternalLinks?: string[];
-					};
-					return state.__terminayOpenedExternalLinks ?? [];
-				}),
-			)
-			.toEqual([]);
+		await expect.poll(() => links.jsonValue()).toEqual([]);
 
 		await mainWindow.keyboard.down(modifier);
 		await mainWindow.mouse.click(linkCenter.x, linkCenter.y);
 		await mainWindow.keyboard.up(modifier);
-		await expect
-			.poll(async () =>
-				electronApp.evaluate(() => {
-					const state = globalThis as typeof globalThis & {
-						__terminayOpenedExternalLinks?: string[];
-					};
-					return state.__terminayOpenedExternalLinks ?? [];
-				}),
-			)
-			.toEqual([linkUrl]);
+		await expect.poll(() => links.jsonValue()).toEqual([linkUrl]);
 
 		await mainWindow.mouse.move(moveTarget.x, moveTarget.y);
 		await mainWindow.evaluate(
@@ -1406,15 +1382,7 @@ test.describe('terminal behavior', () => {
 		const linkUrl = 'http://example.com/terminay-link-test';
 		const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-		await electronApp.evaluate(({ shell }) => {
-			const state = globalThis as typeof globalThis & {
-				__terminayOpenedExternalLinks?: string[];
-			};
-			state.__terminayOpenedExternalLinks = [];
-			shell.openExternal = async (url: string) => {
-				state.__terminayOpenedExternalLinks?.push(url);
-			};
-		});
+		await using links = await captureExternalLinks(electronApp);
 
 		await writeToTerminalSession(
 			mainWindow,
@@ -1435,16 +1403,7 @@ test.describe('terminal behavior', () => {
 		await mainWindow.keyboard.down(modifier);
 		await mainWindow.mouse.click(linkCenter.x, linkCenter.y);
 		await mainWindow.keyboard.up(modifier);
-		await expect
-			.poll(async () =>
-				electronApp.evaluate(() => {
-					const state = globalThis as typeof globalThis & {
-						__terminayOpenedExternalLinks?: string[];
-					};
-					return state.__terminayOpenedExternalLinks ?? [];
-				}),
-			)
-			.toEqual([linkUrl]);
+		await expect.poll(() => links.jsonValue()).toEqual([linkUrl]);
 	});
 
 	test('modifier-clicking OSC links does not leave terminal selection armed', async ({
@@ -1456,15 +1415,7 @@ test.describe('terminal behavior', () => {
 		const linkText = linkUrl;
 		const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-		await electronApp.evaluate(({ shell }) => {
-			const state = globalThis as typeof globalThis & {
-				__terminayOpenedExternalLinks?: string[];
-			};
-			state.__terminayOpenedExternalLinks = [];
-			shell.openExternal = async (url: string) => {
-				state.__terminayOpenedExternalLinks?.push(url);
-			};
-		});
+		await using links = await captureExternalLinks(electronApp);
 
 		await writeToTerminalSession(
 			mainWindow,
@@ -1494,16 +1445,7 @@ test.describe('terminal behavior', () => {
 		await mainWindow.keyboard.down(modifier);
 		await mainWindow.mouse.click(linkCenter.x, linkCenter.y);
 		await mainWindow.keyboard.up(modifier);
-		await expect
-			.poll(async () =>
-				electronApp.evaluate(() => {
-					const state = globalThis as typeof globalThis & {
-						__terminayOpenedExternalLinks?: string[];
-					};
-					return state.__terminayOpenedExternalLinks ?? [];
-				}),
-			)
-			.toEqual([linkUrl]);
+		await expect.poll(() => links.jsonValue()).toEqual([linkUrl]);
 
 		await mainWindow.mouse.move(moveTarget.x, moveTarget.y);
 		await mainWindow.evaluate(
@@ -1521,32 +1463,14 @@ test.describe('terminal behavior', () => {
 	}) => {
 		const linkUrl = 'https://example.com/terminay-navigation-test';
 
-		await electronApp.evaluate(({ shell }) => {
-			const state = globalThis as typeof globalThis & {
-				__terminayOpenedExternalLinks?: string[];
-			};
-			state.__terminayOpenedExternalLinks = [];
-			shell.openExternal = ((url: string) => {
-				state.__terminayOpenedExternalLinks?.push(url);
-				return Promise.resolve();
-			}) as typeof shell.openExternal;
-		});
+		await using links = await captureExternalLinks(electronApp);
 
 		const initialUrl = mainWindow.url();
 		await mainWindow.evaluate((url) => {
 			window.location.href = url;
 		}, linkUrl);
 
-		await expect
-			.poll(async () =>
-				electronApp.evaluate(() => {
-					const state = globalThis as typeof globalThis & {
-						__terminayOpenedExternalLinks?: string[];
-					};
-					return state.__terminayOpenedExternalLinks ?? [];
-				}),
-			)
-			.toEqual([]);
+		await expect.poll(() => links.jsonValue()).toEqual([]);
 		await expect.poll(async () => mainWindow.url()).toBe(initialUrl);
 	});
 
