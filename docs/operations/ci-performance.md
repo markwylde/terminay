@@ -327,15 +327,20 @@ shard does not load every spec to deal its share.
 
 For workspace tests that do not depend on Electron, import the fixture
 from `e2e/support/browser-workspace.ts` and include the spec in
-`browserWorkspaces` in `playwright.config.ts`. Two workers each run a
-standalone server. Each test uses a fresh browser context and real project
+`browserOnlySpecs` in `playwright.config.ts`. For a file that also checks
+native behaviour, use `mixedWorkspaceSpecs` and mark the browser cases
+with `browserTest` and the `BROWSER_WORKSPACE` tag. The listing verifier
+checks those declarations against Playwright discovery. Up to four workers
+each run a standalone server. Each test uses a fresh browser context and real project
 operations restore the initial workspace. Keep native launch, settings and
 restart coverage in desktop specs. Shared Electron tests start through
 `e2e/support/shared-app-main.mjs`, which imports the compiled application
 and owns the reset operation (ADR-0235).
 
-Set `BOTS_UI_SCREENSHOTS=1` for a local Docker E2E run to keep optional
-bot review images in the test output directory. CI records actions without
+Run `TERMINAY_E2E_REVIEW_IMAGES=1 npm run test:e2e -- settings-visual.spec`
+to capture a review gallery and retain passing test output. Set
+`BOTS_UI_SCREENSHOTS=1` to include optional bot captures. The runner
+prints the artifact directory after copying it out of Docker. CI records actions without
 a screencast or per-action DOM snapshots and retains failed test output.
 Pixel assertions always take their own images.
 

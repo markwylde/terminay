@@ -37,6 +37,7 @@ export async function holdTornOffProjectTab(
 	tab: Locator,
 ): Promise<void> {
 	const { clearOfBar } = await tabBarScreenPoints(electronApp, page);
+	await tab.hover();
 	const box = await tab.boundingBox();
 	if (!box) throw new Error('Expected the project tab to have a layout box');
 	const centerX = box.x + box.width / 2;

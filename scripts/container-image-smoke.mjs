@@ -41,20 +41,24 @@
 // The cases share nothing, so each runs in its own process and they all run at
 // once; `--only` runs the named cases in this process, one after another.
 //
-// Usage: node scripts/container-image-smoke.mjs --image <ref> [--engine docker|podman] [--only <case,...>] [--socket <path>]
+// Usage: node scripts/container-image-smoke.mjs --image <ref> [--client <bundle>] [--engine docker|podman] [--only <case,...>] [--socket <path>]
+//        node scripts/container-image-smoke.mjs --build-client <output>
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
 
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url));
 const args = parseArgs(process.argv.slice(2));
+if (args['build-client']) {
+	await buildClient(resolve(args['build-client']));
+	process.exit(0);
+}
 const image = args.image;
-if (!image) fail('usage: container-image-smoke.mjs --image <ref> [--engine docker|podman]');
+if (!image) fail('usage: container-image-smoke.mjs --image <ref> [--client <bundle>] [--engine docker|podman]');
 const engine = args.engine ?? detectEngine();
 const isPodman = /podman/iu.test(run([engine, '--version']).stdout);
 const only = args.only?.split(',');
@@ -68,36 +72,29 @@ const CASES = ['bare', 'advertised', 'derived', 'control'];
 const OPTIONAL_CASES = ['upgrade', 'recreate'];
 const created = { containers: new Set(), networks: new Set(), volumes: new Set(), images: new Set() };
 
-if (!only) process.exit(await runCasesTogether());
-for (const label of only)
+for (const label of only ?? [])
 	if (![...CASES, ...OPTIONAL_CASES].includes(label)) fail(`unknown case: ${label}`);
 
-const work = await mkdtemp(join(tmpdir(), 'terminay-image-smoke-'));
+const work = args.client ? undefined : await mkdtemp(join(tmpdir(), 'terminay-image-smoke-'));
+const client = args.client ? resolve(args.client) : join(work, 'client.mjs');
 let failed = false;
 try {
-	await build({
-		absWorkingDir: repositoryRoot,
-		banner: {
-			js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
-		},
-		bundle: true,
-		entryPoints: ['scripts/support/container-image-smoke-client.mjs'],
-		format: 'esm',
-		logLevel: 'silent',
-		outfile: join(work, 'client.mjs'),
-		platform: 'node',
-		target: 'node20',
-	});
+	if (args.client) {
+		const entry = await stat(client);
+		assert(entry.isFile() && entry.size > 0, `invalid smoke client bundle: ${client}`);
+	} else await buildClient(client);
 
-	const cases = { bare, advertised, derived, control, upgrade, recreate };
-	for (const label of only) {
-		log(`--- ${label}`);
-		await cases[label]();
-		for (const container of created.containers)
-			run([engine, 'rm', '--force', '--volumes', container], { allowFailure: true });
-		created.containers.clear();
-		log(`ok ${label}`);
-	}
+	if (only) {
+		const cases = { bare, advertised, derived, control, upgrade, recreate };
+		for (const label of only) {
+			log(`--- ${label}`);
+			await cases[label]();
+			for (const container of created.containers)
+				run([engine, 'rm', '--force', '--volumes', container], { allowFailure: true });
+			created.containers.clear();
+			log(`ok ${label}`);
+		}
+	} else failed = (await runCasesTogether()) !== 0;
 } catch (error) {
 	failed = true;
 	process.stderr.write(
@@ -116,9 +113,26 @@ try {
 		run([engine, 'network', 'rm', '--force', network], { allowFailure: true });
 	for (const tagged of created.images)
 		run([engine, 'image', 'rm', '--force', tagged], { allowFailure: true });
-	await rm(work, { force: true, recursive: true });
+	if (work) await rm(work, { force: true, recursive: true });
 }
 process.exit(failed ? 1 : 0);
+
+async function buildClient(outfile) {
+	const { build } = await import('esbuild');
+	await build({
+		absWorkingDir: repositoryRoot,
+		banner: {
+			js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+		},
+		bundle: true,
+		entryPoints: ['scripts/support/container-image-smoke-client.mjs'],
+		format: 'esm',
+		logLevel: 'silent',
+		outfile,
+		platform: 'node',
+		target: 'node20',
+	});
+}
 
 /**
  * Run every case at once, each in a process of its own, and print each one's
@@ -126,13 +140,15 @@ process.exit(failed ? 1 : 0);
  */
 async function runCasesTogether() {
 	const script = fileURLToPath(import.meta.url);
+	const childArgs = process.argv.slice(2);
+	if (!args.client) childArgs.push('--client', client);
 	const statuses = await Promise.all(
 		CASES.map(
 			(label) =>
 				new Promise((resolve) => {
 					const child = spawn(
 						process.execPath,
-						[script, ...process.argv.slice(2), '--only', label],
+						[script, ...childArgs, '--only', label],
 						{ stdio: ['ignore', 'pipe', 'pipe'] },
 					);
 					let output = '';
@@ -613,7 +629,7 @@ async function device({ network, mode, target, store, server, derive = 'derive' 
 		'/client.mjs', mode, target, '/store',
 		'/opt/terminay/webrtc-runtime', String(HOLD_MS), derive,
 	]);
-	run([engine, 'cp', join(work, 'client.mjs'), `${container}:/client.mjs`]);
+	run([engine, 'cp', client, `${container}:/client.mjs`]);
 	const child = spawn(engine, ['start', '--attach', container], {
 		stdio: ['ignore', 'pipe', 'pipe'],
 	});

@@ -1,6 +1,7 @@
+import { reviewImage as shot } from './support/review-images';
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { ElectronApplication, Locator, Page, TestInfo } from '@playwright/test';
+import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
 	folderRow,
@@ -35,12 +36,6 @@ async function resize(
 	await expect
 		.poll(() => page.evaluate(() => window.innerWidth))
 		.toBe(bounds.width);
-}
-
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 /** The delete question, whichever kind of dialog draws it. */

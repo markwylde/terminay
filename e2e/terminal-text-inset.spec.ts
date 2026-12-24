@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type {
 	ElectronApplication,
 	Locator,
@@ -136,6 +137,7 @@ async function shot(
 	testInfo: TestInfo,
 	name: string,
 ): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	const path = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path });
 	await testInfo.attach(name, { path, contentType: 'image/png' });

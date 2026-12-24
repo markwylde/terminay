@@ -1,7 +1,7 @@
-import { writeFile } from 'node:fs/promises';
+import { reviewImage as shot } from './support/review-images';
+import { rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { typeInVisibleTerminal } from './support/terminal-input';
 
@@ -95,12 +95,6 @@ function npmPackArchive(files: Readonly<Record<string, string>>): Buffer {
 	return gzipSync(Buffer.concat(blocks));
 }
 
-async function shot(page: Page, testInfo: TestInfo, name: string) {
-	const file = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path: file });
-	await testInfo.attach(name, { path: file, contentType: 'image/png' });
-}
-
 // @covers extension-platform: Session source state in Extensions
 // @covers terminal-activity-signals: Unknown activity presentation
 // @covers terminal-activity-signals: Unknown activity while agent observation is unsettled
@@ -110,9 +104,17 @@ test('a lost agent feed reads as Reconnecting and unknown, and recovers by itsel
 	mainWindow,
 	tempDir,
 }, testInfo) => {
+	// A real extension install precedes the host's recovery backoff. Give the
+	// 90s recovery assertion room to run after a cold Desktop launch.
+	test.setTimeout(120_000);
 	await createWorkspace({ name: 'agent-feed' });
 	const control = path.join(tempDir, 'agent-feed.control');
-	const set = (mode: 'fail' | 'pending' | 'ok') => writeFile(control, mode);
+	const set = async (mode: 'fail' | 'pending' | 'ok') => {
+		// A host retry can read between truncate and write. An empty value
+		// would signal full readiness before the slow harness is ready.
+		await writeFile(`${control}.next`, mode);
+		await rename(`${control}.next`, control);
+	};
 	await set('fail');
 
 	const tabIndicator = (state: string) =>
