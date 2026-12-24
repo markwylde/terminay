@@ -251,7 +251,7 @@ test("every CI test job explains itself before its timeout", async () => {
   assert.match(e2eSteps[upload], /if: \$\{\{ always\(\) \}\}/u);
   assert.ok(upload > e2eSteps.findIndex((step) => step.includes("name: Run the end-to-end suite")));
   const runner = await read("scripts/run-e2e-container.sh");
-  assert.match(runner, /cleanup\(\) \{\n {2}if docker container inspect "\$container" >\/dev\/null 2>&1; then\n {4}copy_artifacts/u,
+  assert.match(runner, /cleanup\(\) \{[\s\S]*?if docker container inspect "\$container" >\/dev\/null 2>&1; then\n {4}copy_artifacts\n {2}fi\n {2}docker rm --force "\$container"/u,
     "a cancelled container run copies its artifacts out before the container is removed");
   assert.match(job(giteaCi, "packaged-macos-smoke"), /- name: Upload packaged smoke diagnostics\n {8}if: \$\{\{ always\(\) \}\}/u);
 });

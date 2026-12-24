@@ -108,6 +108,48 @@ test("a local E2E container is bounded in memory and CPU and is the first out-of
   assert.doesNotMatch(ciChosen, /--cpus/u);
 });
 
+test("the CI entrypoint stops when its job heartbeat goes stale", async (t) => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "terminay-e2e-heartbeat-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  await writeFile(join(dir, "sleep"), "#!/bin/sh\nexec /bin/sleep 0.01\n", { mode: 0o755 });
+  await writeFile(join(dir, "node"), `#!/bin/sh
+if [ -n "$TERMINAY_E2E_CI_HEARTBEAT" ] && [ "$LIVE_HEARTBEAT" != 1 ]; then
+  exec /bin/sleep 2 >/dev/null 2>&1
+fi
+/bin/sleep 0.15
+exit 17
+`, { mode: 0o755 });
+  await writeFile(join(dir, "stat"), `#!/bin/sh
+if [ "$LIVE_HEARTBEAT" = 1 ]; then
+  echo "$$"
+else
+  echo last-heartbeat
+fi
+`, { mode: 0o755 });
+
+  const entrypoint = new URL("support/e2e-container-entrypoint.sh", import.meta.url).pathname;
+  const run = (heartbeat, alive = "") => spawnSync("sh", [entrypoint], {
+    cwd: dir,
+    encoding: "utf8",
+    timeout: 4000,
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TERMINAY_E2E_CI_HEARTBEAT: heartbeat, LIVE_HEARTBEAT: alive },
+  });
+
+  const stale = run(join(dir, "heartbeat"));
+  assert.equal(stale.signal, "SIGKILL", stale.stderr);
+  assert.match(stale.stderr, /without a job heartbeat/u);
+
+  for (const healthy of [run(join(dir, "heartbeat"), "1"), run("")]) {
+    assert.equal(healthy.status, 17, healthy.stderr);
+    assert.doesNotMatch(healthy.stderr, /heartbeat/u);
+  }
+});
+
 test("busy torn-off window E2E waits for a non-shell process the container can run", async () => {
   const [dockerfile, spec, main] = await Promise.all([
     text("Dockerfile.e2e-base"),
@@ -136,6 +178,10 @@ test("Gitea CI runs Electron E2E in one job through the same isolated Docker ent
   assert.doesNotMatch(e2eJob, /matrix/u, "the suite runs in one job");
   assert.match(e2eJob, /TERMINAY_E2E_WORKERS: "8"/u);
   const suite = await text("scripts/run-e2e-suite.sh");
+  assert.match(suite, /if \[ -n "\$\{CI:-\}" \]; then\n  export TERMINAY_E2E_CI_PARENT_PID=\$\$/u);
+  const runner = await text("scripts/run-e2e-container.sh");
+  assert.match(runner, /while kill -0 "\$\$" 2>\/dev\/null && kill -0 "\$ci_parent" 2>\/dev\/null/u);
+  assert.match(runner, /timeout 5 docker exec "\$container" touch "\$heartbeat_file"/u);
   for (const part of ["suite", "exclusive"])
     assert.match(suite, new RegExp(`sh scripts/run-e2e-container\\.sh --part=${part}`, "u"));
   assert.match(e2eJob, /^ {4}needs: \[changes, e2e-image\]$/mu);

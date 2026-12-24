@@ -29,6 +29,12 @@ container=terminay-e2e-$run_id
 artifact_dir=${TERMINAY_E2E_ARTIFACT_DIR:-"$repo_dir/.docker-cache/e2e/$run_id"}
 
 artifacts_copied=
+attached=
+heartbeat=
+ci_parent=
+if [ -n "${CI:-}" ]; then
+  ci_parent=${TERMINAY_E2E_CI_PARENT_PID:-}
+fi
 copy_artifacts() {
   [ -z "$artifacts_copied" ] || return 0
   artifacts_copied=1
@@ -42,12 +48,18 @@ copy_artifacts() {
 # A run that is cancelled still keeps what the suite wrote so far: the traces
 # and videos of tests that already failed.
 cleanup() {
+  [ -z "$heartbeat" ] || kill "$heartbeat" 2>/dev/null || true
+  if [ -n "$attached" ]; then
+    docker stop --time 2 "$container" >/dev/null 2>&1 || true
+  fi
   if docker container inspect "$container" >/dev/null 2>&1; then
     copy_artifacts
   fi
   docker rm --force "$container" >/dev/null 2>&1 || true
 }
-trap cleanup EXIT HUP INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' HUP TERM
 
 if [ "$preloaded_image" = 1 ]; then
   if ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -116,6 +128,11 @@ if [ "$e2e_memory" != 0 ]; then
   set -- --memory "$e2e_memory" --memory-swap "$e2e_memory" "$@"
 fi
 
+if [ -n "$ci_parent" ]; then
+  heartbeat_file=/tmp/.terminay-e2e-ci-heartbeat
+  set -- --env "TERMINAY_E2E_CI_HEARTBEAT=$heartbeat_file" "$@"
+fi
+
 docker create \
   --platform "$platform" \
   --name "$container" \
@@ -131,10 +148,22 @@ docker create \
   --env TERMINAY_E2E_WORKERS \
   "$@" >/dev/null
 
-set +e
-docker start --attach "$container"
-status=$?
-set -e
+docker start --attach "$container" &
+attached=$!
+if [ -n "$ci_parent" ]; then
+  (
+    # Checking both owners also covers a killed shell while its children
+    # are still alive. Each heartbeat touches only this container.
+    while kill -0 "$$" 2>/dev/null && kill -0 "$ci_parent" 2>/dev/null; do
+      timeout 5 docker exec "$container" touch "$heartbeat_file" || true
+      sleep 10
+    done
+  ) >/dev/null 2>&1 &
+  heartbeat=$!
+fi
+status=0
+wait "$attached" || status=$?
+attached=
 
 copy_artifacts
 
