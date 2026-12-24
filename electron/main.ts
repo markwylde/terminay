@@ -3106,6 +3106,11 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				compressFrames: true,
 			});
 		},
+		readSummary: () => {
+			if (serverTerminalAuthority === null)
+				throw new Error('The embedded server is unavailable.');
+			return serverTerminalAuthority.composition.serverSummary.read();
+		},
 		getUiArchive: async () => {
 			const archive = await buildServerUiArchive({
 				entryPath: 'server.html',

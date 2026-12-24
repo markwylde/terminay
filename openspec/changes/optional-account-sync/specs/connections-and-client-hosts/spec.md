@@ -44,7 +44,7 @@ Terminay SHALL support two browser entry journeys that begin with a pairing link
 
 #### Scenario: Saved connection reconnects from the vault
 
-- **WHEN** the user selects the saved connection later
+- **WHEN** the user opens the saved connection later
 - **THEN** its stable session origin is framed, receives its device credential from the manager vault, and reconnects without a pairing URL
 
 #### Scenario: Pairing a server that will be attached
@@ -107,7 +107,27 @@ The web host SHALL store bookmark metadata in `localStorage` or an equivalent br
 #### Scenario: Host cannot read workspace content
 
 - **WHEN** the connection host mediates a session
-- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data
+- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data other than a server's summary
+
+#### Scenario: Forgetting a server
+
+- **WHEN** the user forgets a server
+- **THEN** its place, colour, icon and live status choice are removed with its bookmark and credential
+
+#### Scenario: Deleted on another device
+
+- **WHEN** a synced deletion removes a server from this device
+- **THEN** its place, colour, icon and live status choice are removed too
+
+#### Scenario: Preferences cannot be read
+
+- **WHEN** the stored list preferences are malformed
+- **THEN** every bookmark is still listed, with default order and looks
+
+#### Scenario: Reload
+
+- **WHEN** the manager page is reloaded
+- **THEN** no summary from before the reload is shown
 
 ### Requirement: Bounded host bridge surface
 

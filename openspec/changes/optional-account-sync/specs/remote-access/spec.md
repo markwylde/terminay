@@ -55,7 +55,7 @@ Pairing URLs SHALL be short-lived and single-use. The fragment SHALL be consumed
 
 ### Requirement: Persistence boundaries
 
-The stable session origin, as a first-party document, MAY store the device id and name, the non-extractable browser private key, and non-secret server identity metadata; when the session is framed by the PWA that credential SHALL live in the manager vault instead. The manager origin MAY store manager profiles (label, origin, timestamps) and per-origin framed-session device credentials in IndexedDB, and, for a signed-in user, the account subject, a refresh token, and a key check value that cannot decrypt a record. The server MAY store the device id and name, the public device key, the private host key for its session origin, creation, last-seen, and revocation metadata, and security audit events, and for each server invite its id, public key, chain, and expiry but never its private key. The signaling service MAY store the public host key or fingerprint for a session and SHALL never store the private host key.
+The stable session origin, as a first-party document, MAY store the device id and name, the non-extractable browser private key, and non-secret server identity metadata; when the session is framed by the PWA that credential SHALL live in the manager vault instead. The manager origin MAY store manager profiles (label, origin, timestamps), the order, colour, icon and live status choice of each, the appearance choice, and per-origin framed-session device credentials in IndexedDB, and, for a signed-in user, the account subject, a refresh token, and a key check value that cannot decrypt a record. The server MAY store the device id and name, the public device key, the private host key for its session origin, creation, last-seen, and revocation metadata, and security audit events, and for each server invite its id, public key, chain, and expiry but never its private key. The signaling service MAY store the public host key or fingerprint for a session and SHALL never store the private host key.
 
 #### Scenario: Signaling never holds the private host key
 
@@ -75,7 +75,7 @@ The stable session origin, as a first-party document, MAY store the device id an
 
 ### Requirement: Hosted services stay data-blind
 
-The signaling service, TURN service, logs, analytics, and URLs SHALL never contain private device keys, private host keys, pairing fragments, PINs, connection tickets, terminal output, project names, paths, filenames, command history, recordings, settings, or secrets. Host `postMessage` SHALL carry only the closed framed-host schema. The manager vault MAY hold per-origin device credentials for framed sessions and MAY clone a credential only to the matching session origin. The account record store SHALL hold server invites only as ciphertext it has no key for, under identifiers that reveal no server. Hosted services SHALL remain data-blind for Terminay application content.
+The signaling service, TURN service, logs, analytics, and URLs SHALL never contain private device keys, private host keys, pairing fragments, PINs, connection tickets, terminal output, project names, paths, filenames, command history, recordings, settings, or secrets. Host `postMessage` SHALL carry only the closed framed-host schema. The manager vault MAY hold per-origin device credentials for framed sessions and MAY clone a credential only to the matching session origin. A summary SHALL travel only inside the WebRTC connection between a server and the manager page, and SHALL never be sent to or stored by a hosted service. The account record store SHALL hold server invites only as ciphertext it has no key for, under identifiers that reveal no server. Hosted services SHALL remain data-blind for Terminay application content.
 
 #### Scenario: Fragment never leaves the client
 
@@ -92,9 +92,14 @@ The signaling service, TURN service, logs, analytics, and URLs SHALL never conta
 - **WHEN** a synced server's record is stored
 - **THEN** the store receives an opaque id, ciphertext of a fixed size class, and a revision, and receives no server name, session origin, host key, or invite key
 
+#### Scenario: Summary stays on the device
+
+- **WHEN** the manager receives a server's summary
+- **THEN** no hosted service receives any part of it
+
 ### Requirement: Closed framed-host message schema
 
-The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, server invites, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL deliver a server invite only to the iframe whose `event.origin` is the session origin inside that invite's record, only when that iframe asks for a credential and none is vaulted, and SHALL accept back only a successor's id, private key, and expiry, for an invite it handed to that same iframe and has not yet had answered. It SHALL keep every other field of the record as it was. The account key SHALL never cross the schema. The manager SHALL never sign. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
+The framed host SHALL use one closed, origin-checked `postMessage` schema for device credentials, server invites, clipboard, microphone, notifications, shell control, layout geometry, and connection control. Layout geometry SHALL be bounded numbers and booleans only. Connection control SHALL be limited to listing saved connection profiles with status, opening a connection and transferring an opaque byte endpoint, closing a connection, and status notifications for open connections. It SHALL NOT proxy WebRTC, workspace frames, or generic storage. The manager SHALL key vault entries only by `event.origin` and SHALL clone a credential only into the iframe that matches that origin, and SHALL never hand a credential for one origin to the code of another. Structured clone SHALL keep the key non-extractable. The manager SHALL deliver a server invite only to the iframe whose `event.origin` is the session origin inside that invite's record, only when that iframe asks for a credential and none is vaulted, and SHALL accept back only a successor's id, private key, and expiry, for an invite it handed to that same iframe and has not yet had answered. It SHALL keep every other field of the record as it was. The account key SHALL never cross the schema. The manager SHALL never sign for a session frame. The session SHALL speak to `parent` only when `parent.origin` is `https://app.terminay.com` and SHALL ignore any other embedder.
 
 #### Scenario: Vault entry is origin-keyed
 
@@ -109,7 +114,7 @@ The framed host SHALL use one closed, origin-checked `postMessage` schema for de
 
 #### Scenario: Manager never signs
 
-- **WHEN** a challenge must be signed
+- **WHEN** a session's challenge must be signed
 - **THEN** the session iframe signs it and the manager does not
 
 #### Scenario: Open returns bytes, not credentials

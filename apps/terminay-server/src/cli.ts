@@ -184,6 +184,7 @@ import {
 	startHostedPairingHost,
 } from './remote/hostedPairingHost.js';
 import { HostedDevicePresence } from './remote/hostedPeerLifecycle.js';
+import { SummaryPeerRegistry } from './remote/summaryPeers.js';
 import { loadHostedUiArchive } from './remote/hostedUiArchive.js';
 import { createPairingOperationQueue } from './remote/pairingOperationQueue.js';
 import { pairingUrlForEndpoint } from './remote/publicPairingUrl.js';
@@ -646,6 +647,7 @@ else if (options.command === 'mcp') {
 					// registry, and one approval queue: they are two ways for a client
 					// to reach the same room on the same server, not two servers.
 					const devicePresence = new HostedDevicePresence();
+					const summaryPeers = new SummaryPeerRegistry();
 					const hostedConnectionLog = createServerConnectionLogger(
 						options.logSink,
 						'hosted',
@@ -682,6 +684,8 @@ else if (options.command === 'mcp') {
 							// Remote device connected trigger (automations).
 							// It fires for a device's first window, through either host.
 							devicePresence,
+							summaryPeers,
+							readSummary: () => composition.serverSummary.read(),
 							onPeerConnected: (peer) => {
 								hooks.onPeerConnected(peer);
 								if (!peer.firstWindowOfDevice) return;

@@ -176,6 +176,7 @@ export * from './agentChat/index.js';
 export * from './pixel/index.js';
 export * from './connectionMetrics/index.js';
 export * from './hostStats/index.js';
+export * from './serverSummary/index.js';
 export * from './serverDiagnostics/index.js';
 export * from './serverPerformance/index.js';
 export * from './mcpApprovals/index.js';

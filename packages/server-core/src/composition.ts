@@ -58,6 +58,8 @@ import { PushSender, type PushTransport } from './push/sender.js';
 import { createServerUpgradeOperationRegistry } from './serverUpgrade/protocol.js';
 import { ServerUpgradeService } from './serverUpgrade/service.js';
 import { HostStatsService } from './hostStats/service.js';
+import { createHostUseSources, HostUseReader } from './serverSummary/hostUse.js';
+import { ServerSummaryService } from './serverSummary/service.js';
 import {
 	ServerDiagnosticsLog,
 	type ServerDiagnosticsSink,
@@ -640,6 +642,8 @@ export interface ServerCoreComposition {
 	readonly serverUpgrade: ServerUpgradeService;
 	/** Live host figures, sampled only while a connection watches. */
 	readonly hostStats: HostStatsService;
+	/** What a paired device may read before it opens this server (ADR-0236). */
+	readonly serverSummary: ServerSummaryService;
 	readonly agentOperations?: AgentOperationRegistry;
 	/** What each terminal displays (ADR-0058); present with a workspace. */
 	readonly terminalTitles?: TerminalTitleService;
@@ -2001,6 +2005,31 @@ export function createServerCoreComposition(
 		eventJournal,
 	});
 	const hostStats = options.hostStats ?? new HostStatsService({ eventJournal });
+	const { workspace: summaryWorkspace, activity: summaryActivity } = options;
+	const summaryBots = options.bots;
+	const serverSummary = new ServerSummaryService({
+		host: new HostUseReader({
+			sources: createHostUseSources(options.dataRoot),
+		}),
+		...(summaryWorkspace === undefined
+			? {}
+			: { workspace: () => summaryWorkspace.state }),
+		...(summaryActivity === undefined
+			? {}
+			: { activity: () => summaryActivity.snapshot() }),
+		...(workflowStore === undefined
+			? {}
+			: { workflows: () => workflowStore.list() }),
+		...(summaryBots === undefined
+			? {}
+			: {
+					bots: () =>
+						summaryBots.bots.list().map((bot) => ({
+							name: bot.name,
+							work: summaryBots.sessions.active(bot.id),
+						})),
+				}),
+	});
 	// Measures this server only when a client asks; it holds no timer.
 	// Its rows are filtered per connection before the row cap, so the
 	// automation space neither takes rows nor shows in the omitted count.
@@ -2831,6 +2860,7 @@ export function createServerCoreComposition(
 		...(push === undefined ? {} : { push }),
 		serverUpgrade,
 		hostStats,
+		serverSummary,
 		...(agentOperations === undefined ? {} : { agentOperations }),
 		...(terminalTitles === undefined ? {} : { terminalTitles }),
 		terminalOperations,

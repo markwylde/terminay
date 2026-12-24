@@ -30,11 +30,11 @@ test.after(() => rm(outDir, { recursive: true, force: true }));
 const stubPath = join(outDir, 'hostedPairingHost.stub.mjs');
 await writeFile(
 	stubPath,
-	`export async function startHostedPairingHost() {
+	`export async function startHostedPairingHost(options) {
 	const behavior = globalThis.__terminayHostedPairingHost;
 	if (behavior === undefined)
 		throw new Error('test did not install a hosted pairing host');
-	return behavior();
+	return behavior(options);
 }
 `,
 );
@@ -87,13 +87,18 @@ function hostKeyStore() {
  * relay. */
 function installHostedPairingHost() {
 	let failNext = false;
-	globalThis.__terminayHostedPairingHost = async () => {
+	const started = [];
+	const closed = [];
+	globalThis.__terminayHostedPairingHost = async (options) => {
 		if (failNext) {
 			failNext = false;
 			throw new Error('Hosted signaling could not connect.');
 		}
+		started.push(options);
 		return {
-			close: async () => {},
+			close: async () => {
+				closed.push(options);
+			},
 			closeDevice: async () => 0,
 			mintPairing: async () => {},
 			waitForPairingRefresh: async () => {},
@@ -102,13 +107,13 @@ function installHostedPairingHost() {
 	test.after(() => {
 		delete globalThis.__terminayHostedPairingHost;
 	});
-	return { failNext: () => (failNext = true) };
+	return { closed, failNext: () => (failNext = true), started };
 }
 
 const ORIGIN = 'https://server762.terminay.com';
 const MATCH_CODE = 'K7Q2M';
 
-function createDesktop(notifications, statusChanges) {
+function createDesktop(notifications, statusChanges, change = {}) {
 	return new DesktopServerOwnedExposure({
 		serverId: 'server-762',
 		hostKeyStore: hostKeyStore(),
@@ -116,6 +121,7 @@ function createDesktop(notifications, statusChanges) {
 		webrtcRuntimeRoot: outDir,
 		onApprovalRequested: (approval) => notifications.push(approval),
 		onStatusChanged: () => statusChanges.push(true),
+		...change,
 	});
 }
 
@@ -222,4 +228,20 @@ test('a failed identity reset keeps raising approval notifications on the live e
 	);
 
 	await desktop.shutdown();
+});
+
+// @covers server-summaries: A paired device can ask for a summary
+test('every exposure of the embedded server answers summaries until it stops', async () => {
+	const hosted = installHostedPairingHost();
+	const summary = { v: 1 };
+	const desktop = createDesktop([], [], { readSummary: async () => summary });
+	await desktop.toggle();
+	await desktop.rotate();
+	await desktop.resetIdentity();
+	assert.equal(hosted.started.length, 3);
+	for (const options of hosted.started)
+		assert.equal(await options.readSummary(), summary);
+	assert.deepEqual(hosted.closed, hosted.started.slice(0, 2), 'a replaced host is closed, and its summary peers with it');
+	await desktop.shutdown();
+	assert.deepEqual(hosted.closed, hosted.started);
 });

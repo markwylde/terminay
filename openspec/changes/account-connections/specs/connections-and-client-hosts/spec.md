@@ -2,7 +2,7 @@
 
 ### Requirement: Web host storage split
 
-The web host SHALL store bookmark metadata in `localStorage` or an equivalent browser store, and framed-session device credentials in manager-origin IndexedDB. For a signed-in user it SHALL also store there the account subject and display name, a refresh token, a key check value, the keys derived from the account key as non-extractable browser keys, and the id, label, and origin of each server in the account, and SHALL store no account key or invite. The non-extractable browser device key for a framed PWA session SHALL live in that manager vault, while a first-party session document SHALL store its key in IndexedDB and WebCrypto on the exact server session origin. The connection host SHALL NOT read terminal output, project names, paths, PINs, or workspace data, and MAY clone a vaulted device key only into the session iframe whose origin matches the vault slot.
+The web host SHALL store bookmark metadata in `localStorage` or an equivalent browser store, and framed-session device credentials in manager-origin IndexedDB. It SHALL store the order of the list and each server's colour, icon and live status choice on the device, apart from the bookmarks. It SHALL hold a summary in memory only. For a signed-in user it SHALL also store there the account subject and display name, a refresh token, a key check value, the keys derived from the account key as non-extractable browser keys, and the id, label, and origin of each server in the account, and SHALL store no account key or invite. The non-extractable browser device key for a framed PWA session SHALL live in that manager vault, while a first-party session document SHALL store its key in IndexedDB and WebCrypto on the exact server session origin. The connection host SHALL NOT read terminal output, project names, paths, PINs, or workspace data other than a server's summary, and MAY clone a vaulted device key only into the session iframe whose origin matches the vault slot.
 
 #### Scenario: Vault clone is origin-matched
 
@@ -12,7 +12,27 @@ The web host SHALL store bookmark metadata in `localStorage` or an equivalent br
 #### Scenario: Host cannot read workspace content
 
 - **WHEN** the connection host mediates a session
-- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data
+- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data other than a server's summary
+
+#### Scenario: Forgetting a server
+
+- **WHEN** the user forgets a server
+- **THEN** its place, colour, icon and live status choice are removed with its bookmark and credential
+
+#### Scenario: Deleted on another device
+
+- **WHEN** a synced deletion removes a server from this device
+- **THEN** its place, colour, icon and live status choice are removed too
+
+#### Scenario: Preferences cannot be read
+
+- **WHEN** the stored list preferences are malformed
+- **THEN** every bookmark is still listed, with default order and looks
+
+#### Scenario: Reload
+
+- **WHEN** the manager page is reloaded
+- **THEN** no summary from before the reload is shown
 
 ### Requirement: Connections and client hosts non-goals
 
@@ -30,7 +50,7 @@ There SHALL be no browser-owned Local Terminay server, no required account, no c
 
 ### Requirement: Manager is not part of the credential path
 
-The manager SHALL NOT participate in approval or match-code display and SHALL never receive the connection ticket, terminal data, or workspace data. For a signed-in user the manager SHALL decrypt server invites and hand each one to its own session origin, SHALL accept from a paired session frame a fresh invite to that frame's own server, and SHALL take no other part in enrolment. A missing or revoked device identity SHALL request a newly generated pairing URL, unless no identity is vaulted and a live invite for that server is synced to the signed-in user. The saved manager profile SHALL remain until the user chooses **Forget**.
+The manager SHALL NOT participate in approval or match-code display and SHALL never receive a session's connection ticket, terminal data, or workspace data. The only ticket the manager SHALL receive is one issued to its own summary connection, which it SHALL spend there and never store. For a signed-in user the manager SHALL decrypt server invites and hand each one to its own session origin, SHALL accept from a paired session frame a fresh invite to that frame's own server, and SHALL take no other part in enrolment. A missing or revoked device identity SHALL request a newly generated pairing URL, unless no identity is vaulted and a live invite for that server is synced to the signed-in user. The saved manager profile SHALL remain until the user chooses **Forget**.
 
 #### Scenario: Manager never sees the PIN or ticket
 

@@ -1,0 +1,1643 @@
+{
+	"accepted": [
+		{
+			"name": "busy server",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "unread host figures and nothing running",
+			"summary": {
+				"v": 1,
+				"cpu": null,
+				"memory": null,
+				"disk": null,
+				"projects": 0,
+				"busyTerminals": 0,
+				"workflows": {
+					"active": 0,
+					"shown": []
+				},
+				"bots": {
+					"running": 0,
+					"shown": []
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": null,
+				"memory": null,
+				"disk": null,
+				"projects": 0,
+				"busyTerminals": 0,
+				"workflows": {
+					"active": 0,
+					"shown": []
+				},
+				"bots": {
+					"running": 0,
+					"shown": []
+				}
+			}
+		},
+		{
+			"name": "more active than shown",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 20,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 20,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "full disk and all steps done",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 1000,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 9,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 1000,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 9,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "markup in a name stays text",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "<img src=x onerror=alert(1)>",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "<img src=x onerror=alert(1)>",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "control and direction characters are removed",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Ad\u0000a\u202e\u2066 \u200fL\n",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Ada L",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "long name is cut by character",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "name with nothing left",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "\u202e \u200b",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			},
+			"parsed": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Bot",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		}
+	],
+	"refused": [
+		{
+			"name": "another version",
+			"summary": {
+				"v": 2,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "cpu over 100",
+			"summary": {
+				"v": 1,
+				"cpu": 101,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "negative cpu",
+			"summary": {
+				"v": 1,
+				"cpu": -1,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "fractional cpu",
+			"summary": {
+				"v": 1,
+				"cpu": 2.5,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "cpu as text",
+			"summary": {
+				"v": 1,
+				"cpu": "23",
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "memory use over total",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 69,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "zero total",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 0
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "number too large to be exact",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1e+30
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "projects null",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": null,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "busy terminals as a boolean",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": true,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "extra field",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				},
+				"message": "hello"
+			}
+		},
+		{
+			"name": "extra nested field",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you",
+							"title": "Secret"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "bot with an image",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working",
+							"svg": "<svg/>"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "unknown workflow state",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "done"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "more steps done than there are",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 10,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "workflow without steps",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 0,
+							"total": 0,
+							"state": "running"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "more bots shown than running",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 1,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "bot name not text",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": 7,
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "shown is not a list",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": {
+						"length": 0
+					}
+				}
+			}
+		},
+		{
+			"name": "thirteen shown",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"disk": {
+					"used": 480,
+					"total": 1000
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 13,
+					"shown": [
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						},
+						{
+							"name": "B",
+							"state": "working"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "missing field",
+			"summary": {
+				"v": 1,
+				"cpu": 23,
+				"memory": {
+					"used": 41,
+					"total": 68
+				},
+				"projects": 4,
+				"busyTerminals": 3,
+				"workflows": {
+					"active": 3,
+					"shown": [
+						{
+							"done": 4,
+							"total": 9,
+							"state": "needs-you"
+						},
+						{
+							"done": 10,
+							"total": 12,
+							"state": "running"
+						}
+					]
+				},
+				"bots": {
+					"running": 2,
+					"shown": [
+						{
+							"name": "Terminay",
+							"state": "working"
+						},
+						{
+							"name": "Infrado",
+							"state": "needs-you"
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "a list",
+			"summary": []
+		},
+		{
+			"name": "null",
+			"summary": null
+		},
+		{
+			"name": "text",
+			"summary": "summary"
+		}
+	]
+}

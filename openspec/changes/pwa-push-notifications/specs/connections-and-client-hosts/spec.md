@@ -14,7 +14,7 @@ The one exception is a push banner. The manager's service worker MAY decrypt the
 #### Scenario: Host cannot read workspace content
 
 - **WHEN** the connection host mediates a session
-- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data
+- **THEN** it reads no terminal output, project names, paths, PINs, or workspace data other than a server's summary
 
 #### Scenario: Banner titles are displayed and not kept
 
@@ -25,3 +25,23 @@ The one exception is a push banner. The manager's service worker MAY decrypt the
 
 - **WHEN** a saved server has two notifications
 - **THEN** the manager page can read the count 2 for it and cannot read which terminals or projects they concern
+
+#### Scenario: Forgetting a server
+
+- **WHEN** the user forgets a server
+- **THEN** its place, colour, icon and live status choice are removed with its bookmark and credential
+
+#### Scenario: Deleted on another device
+
+- **WHEN** a synced deletion removes a server from this device
+- **THEN** its place, colour, icon and live status choice are removed too
+
+#### Scenario: Preferences cannot be read
+
+- **WHEN** the stored list preferences are malformed
+- **THEN** every bookmark is still listed, with default order and looks
+
+#### Scenario: Reload
+
+- **WHEN** the manager page is reloaded
+- **THEN** no summary from before the reload is shown
