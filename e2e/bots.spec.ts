@@ -3721,6 +3721,12 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-composer-form]').first(),
 		).toHaveAttribute('data-folded', 'false');
+		// Owl's reply enables Quackie's closing turn (ADR-0232). The
+		// reply bar can be replaced between pointerdown and pointerup if
+		// the press starts while that second reply is still arriving.
+		await expect(replies).toHaveAttribute('data-terminay-bot-thread-replies', '2', {
+			timeout: 30_000,
+		});
 		await replies.click({ delay: 150 });
 		const panel = tab.locator('[data-terminay-bot-thread]');
 		await expect(panel).toBeVisible();

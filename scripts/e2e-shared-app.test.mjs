@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SHARED_APP_SPECS } from '../e2e/support/shared-app-specs.ts';
+import { finishDesktopTest } from '../e2e/support/test-teardown.ts';
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -50,4 +51,56 @@ test('sharing specs run as their own project, and the fixture owns the workspace
 	assert.match(shared, /Object\.defineProperty\(globalThis, '__terminayE2ESharedApp'/u);
 	for (const path of ['electron/main.ts', 'electron/serverTerminalAuthority.ts', 'packages/server-core/src/workspace.ts'])
 		assert.doesNotMatch(source(path), /__terminayE2ESharedApp|TERMINAY_TEST_BOT_SOURCE_WINDOW_MS|clearRecentProjectFoldersForTest/u);
+});
+
+// @covers pull-request-ci: End-to-end tests share a running app
+test('a runtime skip releases the app without probing its windows', async () => {
+	const calls = [];
+	await finishDesktopTest({
+		status: 'skipped',
+		expectedStatus: 'passed',
+		diagnostics: async () => { calls.push('diagnostics'); },
+		dispose: async () => { calls.push('dispose'); },
+	});
+	assert.deepEqual(calls, ['dispose']);
+});
+
+// @covers pull-request-ci: End-to-end tests share a running app
+test('a blocked diagnostic preserves available output and releases the app', async () => {
+	const calls = [];
+	await finishDesktopTest({
+		status: 'timedOut',
+		expectedStatus: 'passed',
+		diagnosticTimeoutMs: 10,
+		diagnostics: async (lines, signal) => {
+			lines.push('the settings window is open');
+			signal.addEventListener('abort', () => calls.push('abort'));
+			await new Promise(() => {});
+		},
+		report: (message) => calls.push(message),
+		dispose: async () => { calls.push('dispose'); },
+	});
+	assert.deepEqual(calls, [
+		'abort',
+		'\n[failure diagnostics]\nthe settings window is open\nCollecting failure diagnostics took over 10ms\n[end failure diagnostics]',
+		'dispose',
+	]);
+});
+
+// @covers pull-request-ci: End-to-end tests share a running app
+test('a diagnostic error leaves the app release and the original result intact', async () => {
+	const calls = [];
+	await finishDesktopTest({
+		status: 'failed',
+		expectedStatus: 'passed',
+		diagnostics: async () => {
+			throw new Error('the application has exited');
+		},
+		report: (message) => calls.push(message),
+		dispose: async () => { calls.push('dispose'); },
+	});
+	assert.deepEqual(calls, [
+		'\n[failure diagnostics]\nthe application has exited\n[end failure diagnostics]',
+		'dispose',
+	]);
 });

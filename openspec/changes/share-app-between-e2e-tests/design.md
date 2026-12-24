@@ -24,3 +24,9 @@ A window reload costs about 0.4 seconds and 0.5 to 0.9 CPU-seconds, against 1.4 
 ## Follow-up from run 35677
 
 The suite used 5,233 CPU seconds. The first bot tests overlapped native packaging and took up to 51 seconds even when passing. Schedule shared bot tests after the ordinary shared workspace tests. Keep the trace action log and failure screenshot, and make extra review images opt-in. Keep pixel assertions unconditional. Use the standalone server for journeys that exercise browser behaviour without depending on Electron. Keep harness setup out of the shipped application.
+
+## First full measurement
+
+Run 35681 rebuilt the dependency base and used 80m52s of CI job time across the workflow, against 61m23s in run 35677 with a warm base. The E2E container saw 12 CPUs compared with 24. It used 4,453 CPU seconds compared with 5,233, but Playwright took 10.2 minutes compared with 8.9. The native packaging container ran alongside it. The artifact upload contained 72 files compared with 1,242. All 25 checks that ran outside E2E passed, and Critical path was skipped.
+
+The bot rail case passed in 4.4 seconds. The three failures informed the next checks. Runtime skips must not probe Settings as a workspace. A held press must start after both the guest reply and the host closing turn have arrived. A restart test must let the second launch reach the application before asking it to quit cleanly.

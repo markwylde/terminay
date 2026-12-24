@@ -5,6 +5,8 @@ import {
 	type ElectronApplication,
 	_electron as electron,
 } from '@playwright/test';
+import { GRACEFUL_QUIT_DEADLINE_MS } from '../../electron/gracefulQuit';
+import { withDeadline } from './test-teardown';
 
 export type DiagnosticEvent = {
 	component: string;
@@ -32,6 +34,9 @@ export async function launchPackagedStyleDesktop(options: {
 	tempDirectory: string;
 	userDataDirectory: string;
 }): Promise<ElectronApplication> {
+	const previousLaunches = new Set(
+		(await readDiagnosticEvents(options.userDataDirectory)).map((event) => event.launchId),
+	);
 	const application = await electron.launch({
 		args: ['.'],
 		env: {
@@ -50,12 +55,14 @@ export async function launchPackagedStyleDesktop(options: {
 	});
 	// Desktop now paints a native loading document before the Local server is
 	// initialized. Diagnostics callers exercise the usable packaged-style app,
-	// not that intentionally pre-server surface.
+	// not that intentionally pre-server surface. A relaunch must report its own
+	// readiness because the directory also contains the earlier launch's log.
 	await expect
 		.poll(
 			async () =>
 				(await readDiagnosticEvents(options.userDataDirectory)).some(
-					(event) => event.event === 'local-server.ready',
+					(event) =>
+						event.event === 'local-server.ready' && !previousLaunches.has(event.launchId),
 				),
 			{ timeout: 30_000 },
 		)
@@ -108,34 +115,28 @@ export async function readStrictDiagnosticEvents(
 }
 
 export async function closeDesktop(app: ElectronApplication): Promise<void> {
-	if (app.process().exitCode !== null) return;
-	await app.evaluate(({ dialog }) => {
-		dialog.showMessageBox = async () => ({
-			checkboxChecked: false,
-			response: 0,
-		});
-	});
-	const closed = app.close();
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const child = app.process();
+	if (child.exitCode !== null || child.signalCode !== null) return;
 	try {
-		await Promise.race([
-			closed,
-			new Promise<never>((_resolve, reject) => {
-				timer = setTimeout(
-					() =>
-						reject(
-							new Error(
-								'Electron did not finish graceful shutdown in 5 seconds.',
-							),
-						),
-					5_000,
-				);
-				timer.unref?.();
+		await withDeadline(
+			app.evaluate(({ dialog }) => {
+				dialog.showMessageBox = async () => ({
+					checkboxChecked: false,
+					response: 0,
+				});
 			}),
-		]);
-	} catch {
-		if (app.process().exitCode === null) app.process().kill('SIGKILL');
-	} finally {
-		if (timer !== undefined) clearTimeout(timer);
+			3_000,
+			'Preparing the diagnostics app to close',
+		);
+		// Give Desktop its own graceful shutdown budget and allow Playwright
+		// to observe process exit before the test reads the final marker.
+		await withDeadline(app.close(), GRACEFUL_QUIT_DEADLINE_MS + 2_000, 'Closing the diagnostics app gracefully');
+	} catch (error) {
+		if (child.exitCode === null && child.signalCode === null) {
+			const closed = app.waitForEvent('close', { timeout: 2_000 }).catch(() => undefined);
+			child.kill('SIGKILL');
+			await closed;
+		}
+		throw error;
 	}
 }
