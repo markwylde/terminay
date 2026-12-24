@@ -624,7 +624,7 @@ function liveSessionHolderPids(userDataDir: string): number[] {
 			const { pid } = JSON.parse(
 				readFileSync(path.join(directory, name), 'utf8'),
 			) as { pid?: unknown };
-			if (typeof pid !== 'number') continue;
+			if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 1) continue;
 			process.kill(pid, 0);
 			pids.push(pid);
 		} catch {
@@ -632,6 +632,30 @@ function liveSessionHolderPids(userDataDir: string): number[] {
 		}
 	}
 	return pids;
+}
+
+// Session holders outlive Electron and are not Playwright child processes.
+// Sending SIGKILL only requests termination. Wait for reaping before the
+// independent userDataDir leak check, without signalling the same PID twice.
+export async function killHolders(userDataDir: string): Promise<void> {
+	const holders = liveSessionHolderPids(userDataDir);
+	if (!holders.length) return;
+	for (const pid of holders) {
+		try {
+			process.kill(pid, 'SIGKILL');
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+		}
+	}
+	await expect.poll(() => holders.filter((pid) => {
+		try {
+			process.kill(pid, 0);
+			return true;
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === 'ESRCH') return false;
+			throw error;
+		}
+	}), { intervals: [10, 50, 100, 250], timeout: 10_000 }).toEqual([]);
 }
 
 export const test = base.extend<ElectronFixtures, { _rendererArtifact: undefined }>({

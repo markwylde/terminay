@@ -18,6 +18,11 @@
       "dependsOn": [
         "^build"
       ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!test/**",
+        "$TURBO_ROOT$/tsconfig.base.json"
+      ],
       "outputs": [
         "dist/**",
         "*.tsbuildinfo"
@@ -32,6 +37,8 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!test/**",
+        "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/docker/terminay-bot/session/**",
         "$TURBO_ROOT$/docker/terminay-bot/bin/terminay-desktop-control.py",
         "$TURBO_ROOT$/scripts/stage-desktop-session.mjs"
@@ -47,6 +54,8 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!test/**",
+        "$TURBO_ROOT$/tsconfig.base.json",
         "$TURBO_ROOT$/docker/terminay-bot/**",
         "$TURBO_ROOT$/scripts/stage-bot-image.mjs"
       ],
@@ -69,6 +78,11 @@
     "compile": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!test/**",
+        "$TURBO_ROOT$/tsconfig.base.json"
       ],
       "outputs": [
         "dist/**",

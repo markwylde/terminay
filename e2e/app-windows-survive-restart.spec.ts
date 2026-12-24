@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type {
@@ -7,7 +7,7 @@ import type {
 	Locator,
 	Page,
 } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, killHolders, launchDesktopApp, test } from './fixtures';
 import { prepareWindow } from './support/app';
 import { waitUntilBusy } from './support/busy-terminals';
 import { submitTerminalCommand } from './support/terminal';
@@ -111,23 +111,6 @@ async function showWindow(
 	return handle;
 }
 
-function holderPids(userDataDir: string): number[] {
-	const directory = path.join(userDataDir, 'session-holder');
-	if (!existsSync(directory)) return [];
-	return readdirSync(directory)
-		.filter((name) => name.endsWith('.json'))
-		.flatMap((name) => {
-			try {
-				return [
-					JSON.parse(readFileSync(path.join(directory, name), 'utf8'))
-						.pid as number,
-				];
-			} catch {
-				return [];
-			}
-		});
-}
-
 /** Quit the way the Quit menu item does, answering whether to keep the terminals. */
 async function quitChoosing(
 	electronApp: ElectronApplication,
@@ -168,16 +151,6 @@ async function keepBusy(
 ): Promise<void> {
 	await submitTerminalCommand(page, 'sleep 600', panelFor(page, sessionId));
 	await waitUntilBusy(electronApp, page);
-}
-
-function killHolders(userDataDir: string): void {
-	for (const pid of holderPids(userDataDir)) {
-		try {
-			process.kill(pid, 'SIGKILL');
-		} catch {
-			/* already gone */
-		}
-	}
 }
 
 test('a window a terminal opened is still there after the workspace reloads', async ({
@@ -265,7 +238,7 @@ test('the windows a terminal opened come back with that terminal after a relaunc
 		await expect(windowTitled(window, 'Second')).toHaveCount(1);
 	} finally {
 		await relaunched?.close().catch(() => undefined);
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
 
@@ -297,6 +270,6 @@ test('a window ends with its terminal when quitting ends the terminals', async (
 		expect(existsSync(store) ? readdirSync(store) : []).toEqual([]);
 	} finally {
 		await relaunched?.close().catch(() => undefined);
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });

@@ -1,8 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, killHolders, test } from './fixtures';
 import { settingsSaveStatus } from './support/settings';
 import { sendAppCommand } from './support/app';
 import { submitTerminalCommand } from './support/terminal';
@@ -120,18 +119,6 @@ async function expectTerminalClear(panel: Locator, chrome: Locator, edge: 'botto
 		.toBeGreaterThanOrEqual(0);
 }
 
-function killHolders(userDataDir: string): void {
-	const directory = path.join(userDataDir, 'session-holder');
-	if (!existsSync(directory)) return;
-	for (const name of readdirSync(directory).filter((entry) => entry.endsWith('.json'))) {
-		try {
-			process.kill(JSON.parse(readFileSync(path.join(directory, name), 'utf8')).pid as number, 'SIGKILL');
-		} catch {
-			/* already gone */
-		}
-	}
-}
-
 async function resizeWindow(electronApp: ElectronApplication, width: number, height: number): Promise<void> {
 	await electronApp.evaluate(
 		({ BrowserWindow }, size) => {
@@ -201,7 +188,7 @@ test('steps that run alongside each other are a bracket, the rail a capsule, and
 		await expanded.locator('.workflow-header').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
 		await expect(expanded.locator('.workflow-step--dimmed, .workflow-step--traced')).toHaveCount(0);
 	} finally {
-		killHolders(tempDir);
+		await killHolders(tempDir);
 	}
 });
 
@@ -238,7 +225,7 @@ test('a dependency the brackets cannot show reads "after", and a nested bracket 
 		await expect(expanded.locator('.workflow-group--divided')).toHaveCount(1);
 		await panel.screenshot({ path: testInfo.outputPath('dag-vertical-after.png') });
 	} finally {
-		killHolders(tempDir);
+		await killHolders(tempDir);
 	}
 });
 
@@ -374,7 +361,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		await expect(workflowPanel(mainWindow, sessionId)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	} finally {
 		await mainWindow.evaluate(() => localStorage.removeItem('terminay.workflowLayout.v1')).catch(() => undefined);
-		killHolders(tempDir);
+		await killHolders(tempDir);
 	}
 });
 
@@ -446,7 +433,7 @@ test('in a short pane the drawer keeps its strip, and its overlay closes the men
 				localStorage.removeItem('terminay.workflowDrawer.v1');
 			})
 			.catch(() => undefined);
-		killHolders(tempDir);
+		await killHolders(tempDir);
 	}
 });
 
@@ -525,6 +512,6 @@ test('the outline editor builds two tracks, which launch as a bracket, and moves
 		await expect(panel.locator('.workflow-step-after')).toHaveCount(0);
 		await expect(stepRow(panel, 'Amend')).toBeVisible();
 	} finally {
-		killHolders(userDataDir);
+		await killHolders(userDataDir);
 	}
 });
