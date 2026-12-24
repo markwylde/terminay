@@ -28,7 +28,7 @@ export interface ServerSummarySources {
 
 /**
  * Builds the summary a paired device reads before it opens this server
- * (ADR-0232). It names bots and nothing else: no title, path or free text.
+ * (ADR-0233). It names bots and nothing else: no title, path or free text.
  */
 export class ServerSummaryService {
 	constructor(private readonly sources: ServerSummarySources) {}

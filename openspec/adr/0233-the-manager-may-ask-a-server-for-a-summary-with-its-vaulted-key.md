@@ -1,4 +1,4 @@
-# ADR-0232: The manager may ask a server for a summary with its vaulted key
+# ADR-0233: The manager may ask a server for a summary with its vaulted key
 
 Status: accepted, supersedes ADR-0012 in part
 Date: 2026-12-23

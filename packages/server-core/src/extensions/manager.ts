@@ -156,6 +156,11 @@ export class ExtensionHostManager {
 		() => void | Promise<void>
 	>();
 	private readonly starts = new Map<string, Promise<ExtensionHostStatus>>();
+	/** Temporary hosts of probes in flight, so shutdown can stop them. */
+	private readonly probes = new Set<ExtensionHost>();
+	private shutdowns = 0;
+	/** The slot each extension's host last loaded. */
+	private readonly loadedRoots = new Map<string, string>();
 	private readonly languageDiagnosticsListeners =
 		new Set<ExtensionLanguageDiagnosticsListener>();
 	private readonly languageSessionExitListeners =
@@ -235,6 +240,16 @@ export class ExtensionHostManager {
 			});
 			this.hosts.set(descriptor.extensionId, host);
 		}
+		const loaded = this.loadedRoots.get(descriptor.extensionId);
+		this.loadedRoots.set(descriptor.extensionId, descriptor.packageRoot);
+		// A different slot is different code: the crashes and quarantine of the
+		// one it replaces say nothing about it.
+		if (
+			loaded !== undefined &&
+			loaded !== descriptor.packageRoot &&
+			host.status().state !== 'running'
+		)
+			host.clearQuarantine();
 		await host.start(descriptor);
 		try {
 			return await this.mutateContributions(() => {
@@ -267,6 +282,45 @@ export class ExtensionHostManager {
 			const state = host.status().state;
 			if (state !== 'failed' && state !== 'quarantined') await host.stop();
 			throw error;
+		}
+	}
+
+	/**
+	 * Prove that a slot starts, in a temporary host of its own.
+	 *
+	 * The host running the extension is not touched: `start` on it would return
+	 * at once without loading this slot. The temporary host is not kept, so it
+	 * publishes nothing, and it has no state observer, so it can neither
+	 * schedule nor cancel a restart of the running version.
+	 */
+	async probe(descriptor: ExtensionLaunchDescriptor): Promise<void> {
+		const { onStateChange: _, onDiagnostic, ...options } = this.options;
+		const host = new ExtensionHost(descriptor.extensionId, {
+			...options,
+			...(onDiagnostic === undefined
+				? {}
+				: {
+						onDiagnostic: (diagnostic) => {
+							// Nothing restarts a probe.
+							if (diagnostic.transition !== 'restart-scheduled')
+								onDiagnostic(diagnostic);
+						},
+					}),
+		});
+		const shutdowns = this.shutdowns;
+		this.probes.add(host);
+		try {
+			await host.start(descriptor);
+			// A shutdown that arrived before the child was forked could not stop it.
+			if (this.shutdowns !== shutdowns)
+				throw new Error('extension host manager shut down');
+			const status = host.status();
+			if (status.state !== 'running')
+				throw new Error('extension host stopped during its probe');
+			this.assertContributionOwnership(status, descriptor.extensionId);
+		} finally {
+			await host.stop();
+			this.probes.delete(host);
 		}
 	}
 
@@ -754,8 +808,9 @@ export class ExtensionHostManager {
 	}
 
 	async shutdown(): Promise<void> {
+		this.shutdowns += 1;
 		const results = await Promise.allSettled(
-			[...this.hosts.values()].map((host) => host.stop()),
+			[...this.hosts.values(), ...this.probes].map((host) => host.stop()),
 		);
 		await this.mutateContributions(() => {
 			this.contributionOwners.clear();

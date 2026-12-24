@@ -638,7 +638,7 @@ export interface ServerCoreComposition {
 	readonly serverUpgrade: ServerUpgradeService;
 	/** Live host figures, sampled only while a connection watches. */
 	readonly hostStats: HostStatsService;
-	/** What a paired device may read before it opens this server (ADR-0232). */
+	/** What a paired device may read before it opens this server (ADR-0233). */
 	readonly serverSummary: ServerSummaryService;
 	readonly agentOperations?: AgentOperationRegistry;
 	/** What each terminal displays (ADR-0058); present with a workspace. */

@@ -208,7 +208,7 @@ export interface HostedPairingHostOptions {
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
 	readonly getUiArchive?: () => Promise<MinimalArchive> | MinimalArchive;
-	/** Reads this server's summary (ADR-0232). Without it the server offers
+	/** Reads this server's summary (ADR-0233). Without it the server offers
 	 * none. */
 	readonly readSummary?: () => Promise<ServerSummary>;
 	/** Shared by a server's pairing hosts, so its limits cover them together. */

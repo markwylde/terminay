@@ -26,7 +26,7 @@ export interface SummaryPeerHold {
 }
 
 /**
- * The peers that only read summaries (ADR-0232), kept apart from the live
+ * The peers that only read summaries (ADR-0233), kept apart from the live
  * peers so that none of them counts as a connected device or a window. One
  * registry is shared by all the hosts of a server.
  */
