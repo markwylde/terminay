@@ -138,11 +138,23 @@ test('a workflow shows as a dial on its tab and rows, named in words, and hides 
 	expect(
 		await tabDial.evaluate((element) => element.nextElementSibling?.classList.contains('terminal-tab-close') ?? false),
 	).toBe(true);
-	const before = await tabDial.boundingBox();
-	expect(Math.round(before?.width ?? 0)).toBe(12);
-	await tabA.hover();
-	const after = await tabDial.boundingBox();
-	expect(after).toEqual(before);
+	// Background activity can add a status icon before the title. Compare
+	// only like-for-like layouts, and fail immediately on any hover movement.
+	const measure = () => tabDial.evaluate((dial) => {
+		const tab = dial.closest('.terminal-tab-content');
+		const { x, y, width, height } = dial.getBoundingClientRect();
+		return { hasStatus: !!tab?.querySelector('.agent-status-indicator'), box: { x, y, width, height } };
+	});
+	await expect.poll(async () => {
+		await mainWindow.mouse.move(0, 0);
+		const before = await measure();
+		await tabA.hover();
+		const after = await measure();
+		if (before.hasStatus !== after.hasStatus) return false;
+		expect(Math.round(before.box.width)).toBe(12);
+		expect(after.box).toEqual(before.box);
+		return true;
+	}).toBe(true);
 	await shot(mainWindow, testInfo, '01-running-tab-and-sidebar');
 
 	// A failed step beside the running one: red, and the name says both.
