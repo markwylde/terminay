@@ -657,6 +657,9 @@ test('an observer sees the controlling client’s view live, read-only, and only
 		await expect(replica.locator('#title')).toHaveCount(0);
 
 		// Minimised, the observer shows a tab and stops watching; the recording stops with it.
+		// The new document resizes the window, which moves the button.
+		await settled(running);
+		await settled(mirrored);
 		await mirrored.getByRole('button', { name: 'Minimise window' }).click();
 		await expect(mirrored).toHaveAttribute('data-placement', 'tab');
 		await expect(running).toHaveAttribute('data-placement', 'tab');
