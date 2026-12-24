@@ -7,6 +7,7 @@ import {
 	reportShellAsForeground,
 	type SessionPlacement,
 } from '../serviceCgroup/index.js';
+import { createPtyKill } from './ptyKill.js';
 import type {
 	PtyDataListener,
 	PtyExitListener,
@@ -159,23 +160,7 @@ export function createNodePtyFactory(
 	// listeners go when it is disposed; this record does not.
 	const unended = new Set<NodePtyProcessLike>();
 	const endObservers = new Set<() => void>();
-	const platform = factoryOptions.platform ?? process.platform;
-	const closedConsoles = new WeakSet<NodePtyProcessLike>();
-	/**
-	 * Signal a process. On Windows node-pty takes no signal: it queues the call
-	 * until the terminal's first output and then throws where nothing catches
-	 * it. There `kill()` closes the console, which ends the process at once, and
-	 * closing one twice is not safe, so only the first call reaches node-pty.
-	 */
-	const kill = (child: NodePtyProcessLike, signal?: number | string): void => {
-		if (platform !== 'win32') {
-			child.kill(signal);
-			return;
-		}
-		if (closedConsoles.has(child)) return;
-		closedConsoles.add(child);
-		child.kill();
-	};
+	const kill = createPtyKill(factoryOptions.platform ?? process.platform);
 	return {
 		endAll: ({
 			killAfterMs = END_ALL_KILL_AFTER_MS,
