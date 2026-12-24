@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { Locator, Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, OWN_APP, test } from './fixtures'
 import { createDialogController } from './support/dialogs'
 import {
   chooseOption,
@@ -550,7 +550,7 @@ const categoryOrder = (page: Page) =>
   page.locator('.macro-library-group').evaluateAll((groups) => groups.map((group) => group.getAttribute('data-macro-category')))
 
 // @covers macros: Macros window library
-categorised('hovering a category shows its actions without moving anything', async ({ appHarness, mainWindow }, testInfo) => {
+categorised('hovering a category shows its actions without moving anything', { tag: OWN_APP }, async ({ appHarness, mainWindow }, testInfo) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   await expect(categoryHeader(macros, 'pr')).toBeVisible()
 
@@ -592,7 +592,7 @@ categorised('hovering a category shows its actions without moving anything', asy
 })
 
 // @covers macros: Macro categories
-categorised('reorders categories by dragging, and the Command bar follows that order', async ({ appHarness, mainWindow }) => {
+categorised('reorders categories by dragging, and the Command bar follows that order', { tag: OWN_APP }, async ({ appHarness, mainWindow }) => {
   const macros = await appHarness.openMacrosSettings(mainWindow)
   await expect(categoryHeader(macros, 'spec')).toBeVisible()
   expect(await categoryOrder(macros)).toEqual(['pr', 'action', 'spec', ''])
@@ -736,7 +736,7 @@ const stored = test.extend({
 })
 
 // @covers macros: Unsupported steps are preserved and never run
-stored('a macro with an unsupported step is shown, cannot run, and runs once the step is removed', async ({ appHarness, mainWindow }) => {
+stored('a macro with an unsupported step is shown, cannot run, and runs once the step is removed', { tag: OWN_APP }, async ({ appHarness, mainWindow }) => {
   // The library loaded, and launching the macro is refused by name before anything is typed.
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Sudo deploy' }).click()
@@ -759,7 +759,7 @@ stored('a macro with an unsupported step is shown, cannot run, and runs once the
 })
 
 // @covers macros: Command Bar groups macros by category
-stored('the Command bar groups macros by category', async ({ appHarness, mainWindow }) => {
+stored('the Command bar groups macros by category', { tag: OWN_APP }, async ({ appHarness, mainWindow }) => {
   // A shared name prefix became a category when the older library was read.
   await appHarness.openMacroLauncher(mainWindow)
   const launcher = mainWindow.getByRole('dialog', { name: 'Command bar' })
@@ -837,7 +837,7 @@ const parameterised = test.extend({
 
 // @covers macros: Macro composition and launch flow
 // @covers macros: Macro field types and modal behaviour
-parameterised('a macro with inputs asks for them in one dialog of shared fields', async ({ appHarness, mainWindow }, testInfo) => {
+parameterised('a macro with inputs asks for them in one dialog of shared fields', { tag: OWN_APP }, async ({ appHarness, mainWindow }, testInfo) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Deploy service' }).click()
 
@@ -943,7 +943,7 @@ const threePrompts = test.extend({
 })
 
 // @covers macros: Macro run queue
-threePrompts('the open macro queue follows a running macro from step to step', async ({ appHarness, mainWindow }) => {
+threePrompts('the open macro queue follows a running macro from step to step', { tag: OWN_APP }, async ({ appHarness, mainWindow }) => {
   await appHarness.openMacroLauncher(mainWindow)
   await mainWindow.getByRole('button', { name: 'Three prompts' }).click()
 

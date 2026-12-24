@@ -59,12 +59,12 @@ let sequence = 0;
 async function call(
 	page: Page,
 	sessionId: string,
-	userDataDir: string,
+	tempDir: string,
 	op: string,
 	params: Record<string, unknown>,
 ): Promise<{ summary: string; ids: string[] }> {
-	const script = path.join(userDataDir, 'workflow-dag-e2e.mjs');
-	const file = path.join(userDataDir, `workflow-dag-params-${++sequence}.json`);
+	const script = path.join(tempDir, 'workflow-dag-e2e.mjs');
+	const file = path.join(tempDir, `workflow-dag-params-${++sequence}.json`);
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(file, JSON.stringify(params));
 	const rows = panelFor(page, sessionId).locator('.xterm-rows');
@@ -94,12 +94,12 @@ const REVIEWS = {
 };
 
 /** Steps by title, after the workflow is created: propose, codex, specs, amend, pr. */
-async function startReviews(page: Page, sessionId: string, userDataDir: string, specs: 'running' | 'needs_input' = 'running') {
-	const created = await call(page, sessionId, userDataDir, 'create_workflow', REVIEWS);
+async function startReviews(page: Page, sessionId: string, tempDir: string, specs: 'running' | 'needs_input' = 'running') {
+	const created = await call(page, sessionId, tempDir, 'create_workflow', REVIEWS);
 	expect(created.summary).toBe('not_started,not_started,not_started,not_started,not_started');
 	const [propose, codex, review] = created.ids;
 	const update = (stepId: string | undefined, status: string) =>
-		call(page, sessionId, userDataDir, 'update_workflow_step', { step_id: stepId, status });
+		call(page, sessionId, tempDir, 'update_workflow_step', { step_id: stepId, status });
 	await update(propose, 'running');
 	await update(propose, 'done');
 	// Both reviews start together: neither waits on the other.
@@ -145,12 +145,12 @@ async function resizeWindow(electronApp: ElectronApplication, width: number, hei
 // @covers terminal-workflows: The vertical panel arranges steps from their dependencies
 test('steps that run alongside each other are a bracket, the rail a capsule, and tracing lights what a step waits on', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
-		await startReviews(mainWindow, sessionId, userDataDir);
+		await startReviews(mainWindow, sessionId, tempDir);
 		const panel = workflowPanel(mainWindow, sessionId);
 
 		// Collapsed: one capsule round the two reviews, coloured as running, on a 36px rail.
@@ -201,18 +201,18 @@ test('steps that run alongside each other are a bracket, the rail a capsule, and
 		await expanded.locator('.workflow-header').dispatchEvent('pointerdown', { pointerType: 'touch', bubbles: true });
 		await expect(expanded.locator('.workflow-step--dimmed, .workflow-step--traced')).toHaveCount(0);
 	} finally {
-		killHolders(userDataDir);
+		killHolders(tempDir);
 	}
 });
 
 test('a dependency the brackets cannot show reads "after", and a nested bracket widens the rail to 44px', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
-		const created = await call(mainWindow, sessionId, userDataDir, 'create_workflow', {
+		const created = await call(mainWindow, sessionId, tempDir, 'create_workflow', {
 			name: 'Partial',
 			steps: [
 				{ id: 'amend', title: 'Amend' },
@@ -238,20 +238,20 @@ test('a dependency the brackets cannot show reads "after", and a nested bracket 
 		await expect(expanded.locator('.workflow-group--divided')).toHaveCount(1);
 		await panel.screenshot({ path: testInfo.outputPath('dag-vertical-after.png') });
 	} finally {
-		killHolders(userDataDir);
+		killHolders(tempDir);
 	}
 });
 
 // @covers terminal-workflows: Workflow options menu
 test('the options menu switches to the horizontal drawer, whose map, strip and stations work, and removes the workflow', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(150_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const terminal = panelFor(mainWindow, sessionId);
-		await startReviews(mainWindow, sessionId, userDataDir, 'needs_input');
+		await startReviews(mainWindow, sessionId, tempDir, 'needs_input');
 		const panel = workflowPanel(mainWindow, sessionId);
 		await expect(panel.locator('.workflow-capsule')).toHaveAttribute('data-workflow-group-tone', 'alert', { timeout: READY_TIMEOUT_MS });
 
@@ -364,17 +364,17 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 		await drawerMenu.getByRole('menuitem', { name: 'Remove', exact: true }).click();
 		await expect(drawer).toHaveCount(0, { timeout: READY_TIMEOUT_MS });
 		await expect(terminal).not.toHaveCSS('padding-bottom', /^[1-9]/u);
-		expect((await call(mainWindow, sessionId, userDataDir, 'get_workflow', {})).summary).toBe('no_workflow');
+		expect((await call(mainWindow, sessionId, tempDir, 'get_workflow', {})).summary).toBe('no_workflow');
 
 		// Each layout kept its own collapse: back to vertical, the panel is still expanded.
-		await startReviews(mainWindow, sessionId, userDataDir);
+		await startReviews(mainWindow, sessionId, tempDir);
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Collapse workflow' }).click();
 		await drawerOf(mainWindow, sessionId).getByRole('button', { name: 'Workflow options' }).click();
 		await workflowMenu(drawerOf(mainWindow, sessionId)).getByRole('menuitemradio', { name: /Vertical/u }).click();
 		await expect(workflowPanel(mainWindow, sessionId)).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: READY_TIMEOUT_MS });
 	} finally {
 		await mainWindow.evaluate(() => localStorage.removeItem('terminay.workflowLayout.v1')).catch(() => undefined);
-		killHolders(userDataDir);
+		killHolders(tempDir);
 	}
 });
 
@@ -382,7 +382,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 test('in a short pane the drawer keeps its strip, and its overlay closes the menu before itself on Escape', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
 	try {
@@ -392,7 +392,7 @@ test('in a short pane the drawer keeps its strip, and its overlay closes the men
 			localStorage.setItem('terminay.workflowLayout.v1', 'horizontal');
 			window.dispatchEvent(new StorageEvent('storage', { key: 'terminay.workflowLayout.v1' }));
 		});
-		await startReviews(mainWindow, sessionId, userDataDir);
+		await startReviews(mainWindow, sessionId, tempDir);
 		const drawer = drawerOf(mainWindow, sessionId);
 		await expect(drawer).toHaveAttribute('data-workflow-mode', 'collapsed', { timeout: READY_TIMEOUT_MS });
 
@@ -446,7 +446,7 @@ test('in a short pane the drawer keeps its strip, and its overlay closes the men
 				localStorage.removeItem('terminay.workflowDrawer.v1');
 			})
 			.catch(() => undefined);
-		killHolders(userDataDir);
+		killHolders(tempDir);
 	}
 });
 

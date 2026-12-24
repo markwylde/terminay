@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from './fixtures';
+import { expect, OWN_APP, test, type Locator, type Page } from './fixtures';
 import { settingsSwitch } from './support/settings';
 import { sendAppCommand } from './support/app';
 import {
@@ -151,7 +151,7 @@ test('sidebar groups switch Explorer and Documentation stacks, and Agents is in 
 
 // @covers project-sidebar-layout: Device-scoped visibility and group preferences
 // @covers workspace-and-project-tabs: Independent multi-project state and sidebar restoration
-test('sidebar visibility stays local to this device and project', async ({
+test('sidebar visibility stays local to this device and project', { tag: OWN_APP }, async ({
 	mainWindow,
 }) => {
 	await requireWorkspaceTest(mainWindow);

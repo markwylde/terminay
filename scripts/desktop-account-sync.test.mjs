@@ -630,13 +630,14 @@ test('a sign-in can be cancelled, refused or left, and tried again', async () =>
 	await sync.signIn();
 	assert.match(sync.snapshot().problem, /not completed/u);
 	world.browser = async () => undefined;
-	// Short only here: a real attempt on a loaded runner can take longer.
+	// Only this sign-in is meant to run out of time. A real one can take longer
+	// than this on a busy host.
 	sync.options.signInTimeoutMs = 40;
 	const keepAlive = setTimeout(() => undefined, 5_000);
 	await sync.signIn();
 	clearTimeout(keepAlive);
+	sync.options.signInTimeoutMs = undefined;
 	assert.match(sync.snapshot().problem, /in time/u);
-	delete sync.options.signInTimeoutMs;
 	assert.equal(existsSync(world.file), false);
 	world.browser = undefined;
 	await sync.signIn();

@@ -4,11 +4,11 @@
 # (scripts/docker-hub-build-args.sh).
 ARG DOCKER_HUB=docker.io/library
 
-FROM ${DOCKER_HUB}/node:24.15.0-bookworm-slim AS build
+FROM ${DOCKER_HUB}/node:24.15.0-bookworm-slim AS toolchain
 
 WORKDIR /workspace
 
-RUN npm install --global npm@12.2.1
+RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked npm install --global npm@12.2.1 --prefer-offline --no-audit
 
 # Keep OS toolchain and npm dependency installation ahead of source copies so
 # ordinary code edits do not invalidate the slow apt/npm layers.
@@ -18,6 +18,22 @@ RUN --mount=type=cache,id=terminay-apt-cache-bookworm,target=/var/cache/apt,shar
   && apt-get update \
   && apt-get install --yes --no-install-recommends python3 make g++ git ca-certificates curl xz-utils patch
 
+# Fetch the pinned runtime alongside npm ci. Only the platform manifest and
+# architecture affect this layer. Assembly verifies the digest on every build.
+FROM toolchain AS node-runtime
+COPY scripts/pty-runtime-platforms.mjs ./scripts/
+ARG TARGETARCH
+RUN set -eu; \
+  case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
+    amd64) target=linux-x64 ;; \
+    arm64) target=linux-arm64 ;; \
+    *) echo "unsupported image architecture: ${TARGETARCH:-unknown}" >&2; exit 1 ;; \
+  esac; \
+  node_archive_url="$(node -e 'import("./scripts/pty-runtime-platforms.mjs").then((module) => process.stdout.write(module.getPtyRuntimePlatform(process.argv[1]).nodeArchive))' "$target")"; \
+  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+    --output /tmp/node-runtime.tar.xz "$node_archive_url"
+
+FROM toolchain AS build
 COPY package.json package-lock.json ./
 COPY apps/terminay-cli/package.json ./apps/terminay-cli/package.json
 COPY apps/terminay-desktop/package.json ./apps/terminay-desktop/package.json
@@ -75,6 +91,7 @@ RUN --mount=type=secret,id=turbo_token,required=false \
   && npm run build:server-postcompile \
   && npm run build:server-ui:bundle
 
+COPY --from=node-runtime /tmp/node-runtime.tar.xz /tmp/node-runtime.tar.xz
 ARG TARGETARCH
 ARG OCI_REVISION=unknown
 ARG TERMINAY_CHANNEL=main
@@ -97,9 +114,6 @@ RUN set -eu; \
     channel=source; revision=0000000000000000000000000000000000000000; \
   fi; \
   node scripts/stage-selected-secure-werift-runtime.mjs; \
-  node_archive_url="$(node -e 'import("./scripts/pty-runtime-platforms.mjs").then((module) => process.stdout.write(module.getPtyRuntimePlatform(process.argv[1]).nodeArchive))' "$target")"; \
-  curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
-    --output /tmp/node-runtime.tar.xz "$node_archive_url"; \
   node scripts/build-standalone-server-artifact.mjs \
     --target "$target" \
     --channel "$channel" \

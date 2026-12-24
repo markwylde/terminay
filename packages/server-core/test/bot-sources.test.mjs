@@ -349,8 +349,16 @@ test('source runner seals headers, executes only via bot container and redacts d
 	await runner.run(
 		botId,
 		source,
-		{ signal: new AbortController().signal },
+		{
+			signal: new AbortController().signal,
+			ended: () => calls.push(['ended']),
+		},
 		async (v) => results.push(v),
+	);
+	// The run is reported over before its container-side cleanup.
+	assert.deepEqual(
+		calls.slice(-2).map((call) => call[0]),
+		['ended', `terminay-bot-${botId}`],
 	);
 	assert.equal(results[0].body, '[redacted]');
 	assert.equal(activities, 0);

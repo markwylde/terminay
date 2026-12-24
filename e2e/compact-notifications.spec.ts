@@ -23,10 +23,10 @@ const sheetOf = (page: Page) => page.getByRole('dialog', { name: 'Notifications'
 async function phoneWithNotification(
   page: Page,
   electronApp: ElectronApplication,
-  userDataDir: string,
+  tempDir: string,
   body: string,
 ): Promise<void> {
-  const send = await sendNotificationCommand(userDataDir, { title: 'Deploy finished', body })
+  const send = await sendNotificationCommand(tempDir, { title: 'Deploy finished', body })
   await submitTerminalCommand(page, `${send}\r`)
   await expect(page.locator('.notifications-count')).toHaveText('1', { timeout: 15_000 })
   await resize(page, electronApp, PHONE)
@@ -38,9 +38,9 @@ test.describe('notifications at phone width', () => {
   test('the bell counts notifications and its sheet lists and clears them', async ({
     electronApp,
     mainWindow,
-    userDataDir,
+    tempDir,
   }) => {
-    await phoneWithNotification(mainWindow, electronApp, userDataDir, 'api is live')
+    await phoneWithNotification(mainWindow, electronApp, tempDir, 'api is live')
 
     const bell = bellOf(mainWindow)
     await expect(bell).toHaveAccessibleName('Notifications, 1 notification')
@@ -66,9 +66,9 @@ test.describe('notifications at phone width', () => {
   test('choosing a notification goes to its terminal, closes the sheet, and clears it', async ({
     electronApp,
     mainWindow,
-    userDataDir,
+    tempDir,
   }) => {
-    await phoneWithNotification(mainWindow, electronApp, userDataDir, 'come and look')
+    await phoneWithNotification(mainWindow, electronApp, tempDir, 'come and look')
 
     await bellOf(mainWindow).click()
     const sheet = sheetOf(mainWindow)

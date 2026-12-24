@@ -10,7 +10,10 @@ export type StandaloneServer = Readonly<{
 
 /** Start the compiled standalone server on a loopback HTTP port of its own
  * choosing and return the one-time pairing URL it advertises. */
-export async function startStandaloneServer(root: string): Promise<StandaloneServer> {
+export async function startStandaloneServer(
+	root: string,
+	options: Readonly<{ webOrigin?: string }> = {},
+): Promise<StandaloneServer> {
 	const dataRoot = path.join(root, 'standalone-data');
 	const projectRoot = path.join(root, 'standalone-project');
 	await mkdir(dataRoot, { recursive: true });
@@ -29,6 +32,7 @@ export async function startStandaloneServer(root: string): Promise<StandaloneSer
 			'127.0.0.1',
 			'--http-port',
 			'0',
+			...(options.webOrigin === undefined ? [] : ['--web-origin', options.webOrigin]),
 		],
 		{ stdio: ['ignore', 'pipe', 'pipe'] },
 	);
