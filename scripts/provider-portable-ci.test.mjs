@@ -147,6 +147,12 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     parts(scripts["test:ci"]),
     "the unit jobs must cover npm run test:ci between them",
   );
+  // Each half of the fast gate has a hard limit of its own.
+  for (const [name, minutes] of [["build-and-test", 5], ["application-build", 10]]) {
+    assert.match(job(giteaCi, name), new RegExp(`^ {4}timeout-minutes: ${minutes}$`, "mu"));
+    assert.match(job(giteaCi, name), new RegExp(`TERMINAY_CI_JOB_TIMEOUT_MINUTES: ${minutes}\\b`, "u"));
+    assert.doesNotMatch(job(giteaCi, name), /continue-on-error/u);
+  }
   // The script-test jobs have a hard limit: five minutes, or ten for those
   // that first pull the E2E image, which alone has taken three minutes on a
   // runner without it.
