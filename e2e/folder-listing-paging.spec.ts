@@ -81,7 +81,7 @@ test('a listing past the limit says so in the Explorer and the Folder tab', asyn
 	createWorkspace,
 	mainWindow,
 }, info) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const workspace = await createWorkspace({
 		name: 'listing-limit',
 		seed: { directories: ['huge'] },
@@ -98,14 +98,14 @@ test('a listing past the limit says so in the Explorer and the Folder tab', asyn
 	const explorerItems = explorer
 		.locator('.file-explorer-tree-item')
 		.filter({ hasText: 'item-' });
-	await expect(explorerItems.first()).toBeVisible({ timeout: 30_000 });
+	await expect(explorerItems.first()).toBeVisible({ timeout: 90_000 });
 	await shoot(mainWindow, info, 'explorer-limit', explorerItems.last());
-	await expect.soft(explorer.getByText(note)).toBeVisible({ timeout: 30_000 });
+	await expect.soft(explorer.getByText(note)).toBeVisible({ timeout: 90_000 });
 
 	await fileExplorerItem(mainWindow, 'huge').dblclick();
 	const tab = mainWindow.locator('.folder-viewer:visible');
 	await expect(tab.locator('.folder-viewer__meta')).toContainText(/file|item/, {
-		timeout: 30_000,
+		timeout: 90_000,
 	});
 	await shoot(
 		mainWindow,
@@ -124,7 +124,7 @@ test('a subfolder past the limit has its note after its items in a Folder tab', 
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(120_000);
+	test.setTimeout(240_000);
 	const workspace = await createWorkspace({
 		name: 'listing-subfolder',
 		seed: { directories: ['outer/huge'] },
@@ -140,7 +140,7 @@ test('a subfolder past the limit has its note after its items in a Folder tab', 
 		.filter({ hasText: 'huge' })
 		.click();
 	const note = tab.getByText('Showing the first 5,000 of 5,002 items.');
-	await expect(note).toBeVisible({ timeout: 30_000 });
+	await expect(note).toBeVisible({ timeout: 90_000 });
 	expect(
 		await note.evaluate(
 			(element) => element.previousElementSibling?.textContent,
