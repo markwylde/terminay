@@ -157,7 +157,12 @@ test('audio waits for the viewport, releases and reloads, and discards a late un
 		() =>
 			window.__audio.revoked.length === 1 && !document.querySelector('audio'),
 	);
-	assert.equal(await time(page), '0:00 / --:--');
+	// The label resets in the render after the one that drops the element.
+	await page.waitForFunction(
+		() =>
+			document.querySelector('.bots-audio__time')?.textContent ===
+			'0:00 / --:--',
+	);
 	await loaded(page, 0, 1);
 	await page.evaluate(() => window.__audio.intersect(0, false));
 	await page.waitForFunction(() => window.__audio.revoked.length === 2);
