@@ -69,13 +69,15 @@ export function rootFolderBrowser(page: Page): Locator {
 export async function browseToFolder(page: Page, folder: string): Promise<void> {
 	const browser = rootFolderBrowser(page);
 	await expect(browser).toBeVisible();
+	// The server's initial home listing fills the empty field and moves its
+	// caret. Let that finish before Playwright selects and replaces the path.
+	const listed = browser.locator('[data-terminay-root-folder-listed]');
+	await expect(listed).toBeVisible();
 	await browser
 		.locator('[data-terminay-root-folder-path]')
 		.fill(folder.endsWith('/') ? folder : `${folder}/`);
 	try {
-		await expect(
-			browser.locator('[data-terminay-root-folder-listed]'),
-		).toHaveText(folder);
+		await expect(listed).toHaveText(folder);
 	} catch (error) {
 		// Say what the browser showed instead: still listing, a refusal, or
 		// another folder (flake hunt 34836 saw only "not found").
