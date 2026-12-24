@@ -332,39 +332,164 @@ test('Linux dependency installs retain scripts and share only verified tarballs'
 });
 
 // @covers pull-request-ci: Transient registry failures do not fail dependency installation
-test('Linux installer pins npm only when needed, bounds each command, preserves lifecycle, retries a lost network and propagates failure', async () => {
-  const { mkdtemp, writeFile, chmod, readFile: readText, rm } = await import('node:fs/promises');
+test('Linux installer preserves bounds and lifecycle and verifies each completed install', async (t) => {
+  const { copyFile, mkdtemp, mkdir, writeFile, readFile: readText, readdir, rm } = await import('node:fs/promises');
+  const { isAbsolute, join, relative, sep } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const { verifiedNodeHeaderPrefix } = await import('./node-build-header-prefix.mjs');
+  const expectedHeaders = verifiedNodeHeaderPrefix();
+  const root = await mkdtemp(join(tmpdir(), 'terminay-ci-installer-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const installer = join(root, 'install-ci-dependencies.sh');
+  await copyFile(new URL('./install-ci-dependencies.sh', import.meta.url), installer);
+  await copyFile(new URL('./node-build-header-prefix.mjs', import.meta.url), join(root, 'node-build-header-prefix.mjs'));
+
+  const mockNpm = String.raw`#!${process.execPath}
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const args = process.argv.slice(2);
+const state = process.env.INSTALLER_TEST_STATE;
+if (args[0] === '--version') {
+  console.log(existsSync(state) ? readFileSync(state, 'utf8') : process.env.INSTALLER_TEST_VERSION);
+  process.exit(0);
+}
+const log = process.env.INSTALLER_TEST_LOG;
+const previous = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : [];
+const cache = process.env.npm_config_cache;
+appendFileSync(log, JSON.stringify({
+  operation: args[0], args, cache, headers: process.env.npm_config_nodedir,
+  usedRunnerCache: existsSync(join(cache, 'runner-cache-marker')),
+}) + '\n');
+if (args[0] === 'install') {
+  writeFileSync(state, '12.2.1');
+} else if (args[0] === 'ci') {
+  const attempt = previous.filter(entry => entry.operation === 'ci').length;
+  const result = JSON.parse(process.env.INSTALLER_TEST_NPM_RESULTS)[attempt] ?? 0;
+  if (result === 'reset') {
+    console.error('npm error code ECONNRESET\nnpm error network aborted');
+    process.exit(1);
+  }
+  process.exit(result);
+}
+`;
+
+  const mockTimeout = String.raw`#!${process.execPath}
+import { appendFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+
+const [signal, killAfter, limit, command, ...args] = process.argv.slice(2);
+appendFileSync(process.env.INSTALLER_TEST_BOUNDS, JSON.stringify({ signal, killAfter, limit, command, args }) + '\n');
+const result = spawnSync(command, args, { stdio: 'inherit' });
+process.exit(result.status ?? 1);
+`;
+
+  const mockVerifier = String.raw`
+import { appendFileSync, readFileSync } from 'node:fs';
+
+const log = process.env.INSTALLER_TEST_LOG;
+const previous = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
+appendFileSync(log, JSON.stringify({ operation: 'verify', args: process.argv.slice(2) }) + '\n');
+const attempt = previous.filter(entry => entry.operation === 'verify').length;
+process.exit(JSON.parse(process.env.INSTALLER_TEST_VERIFIER_RESULTS)[attempt] ?? 0);
+`;
+
+  await writeFile(join(root, 'npm'), mockNpm, { mode: 0o755 });
+  await writeFile(join(root, 'timeout'), mockTimeout, { mode: 0o755 });
+  await writeFile(join(root, 'verify-ci-native-dependencies.mjs'), mockVerifier);
+
+  const cases = [
+    { name: 'pinned npm and healthy dependencies', operations: ['ci', 'verify'] },
+    { name: 'older npm is upgraded', version: '11.0.0', operations: ['install', 'ci', 'verify'] },
+    { name: 'npm exit 42 fails without verification or retry', npm: [42], operations: ['ci'], status: 42 },
+    { name: 'a network reset retries with the runner cache', npm: ['reset', 0], operations: ['ci', 'ci', 'verify'] },
+    { name: 'persistent network failures stop after three attempts', npm: ['reset', 'reset', 'reset'], operations: ['ci', 'ci', 'ci'], status: 1 },
+    { name: 'missing native dependencies recover with a disposable cache', verifier: [42, 0], operations: ['ci', 'verify', 'ci', 'verify'], freshCache: true },
+    { name: 'persistent missing native dependencies fail', verifier: [42, 42], operations: ['ci', 'verify', 'ci', 'verify'], freshCache: true, status: 42 },
+    { name: 'a network reset during repair keeps its private cache', npm: [0, 'reset', 0], verifier: [42, 0], operations: ['ci', 'verify', 'ci', 'ci', 'verify'], freshCache: true },
+    { name: 'native repair never starts a fourth npm attempt', npm: ['reset', 'reset', 0], verifier: [42], operations: ['ci', 'ci', 'ci', 'verify'], status: 42 },
+    { name: 'an unexpected verifier failure stops immediately', verifier: [1], operations: ['ci', 'verify'], status: 1 },
+  ];
+
+  for (const { name, version = '12.2.1', npm = [], verifier = [], operations, freshCache, status = 0 } of cases) {
+    await t.test(name, async () => {
+      const directory = await mkdtemp(join(root, 'attempt-'));
+      const log = join(directory, 'commands.log');
+      const bounds = join(directory, 'bounds.log');
+      const cache = join(directory, 'cache with spaces');
+      const temporary = join(directory, 'temporary with spaces');
+      const marker = join(cache, 'runner-cache-marker');
+      await mkdir(cache);
+      await mkdir(temporary);
+      await writeFile(marker, 'original runner cache');
+
+      const result = spawnSync('sh', [installer], {
+        cwd: directory,
+        encoding: 'utf8',
+        timeout: 10000,
+        env: {
+          ...process.env,
+          PATH: `${root}:${process.env.PATH}`,
+          TMPDIR: temporary,
+          npm_config_cache: cache,
+          INSTALLER_TEST_LOG: log,
+          INSTALLER_TEST_BOUNDS: bounds,
+          INSTALLER_TEST_STATE: join(directory, 'npm-version'),
+          INSTALLER_TEST_VERSION: version,
+          INSTALLER_TEST_NPM_RESULTS: JSON.stringify(npm),
+          INSTALLER_TEST_VERIFIER_RESULTS: JSON.stringify(verifier),
+          TERMINAY_INSTALL_RETRY_DELAY: '0',
+        },
+      });
+      assert.ifError(result.error);
+      assert.equal(result.status, status, result.stdout + result.stderr);
+      const commands = (await readText(log, 'utf8')).trim().split('\n').map(JSON.parse);
+      assert.deepEqual(commands.map(command => command.operation), operations);
+
+      const installs = commands.filter(command => command.operation === 'ci');
+      for (const [index, install] of installs.entries()) {
+        if (expectedHeaders) assert.equal(install.headers, expectedHeaders);
+        for (const flag of ['--include=optional', '--prefer-offline', '--foreground-scripts', '--timing', '--fetch-timeout=30000', '--fetch-retries=3', '--fetch-retry-mintimeout=2000', '--fetch-retry-maxtimeout=10000', '--no-audit']) assert.ok(install.args.includes(flag), flag);
+        assert.ok(!install.args.includes('--ignore-scripts'));
+        if (freshCache && index > 0) {
+          const location = relative(temporary, install.cache);
+          assert.ok(location.split(sep).length > 1 && !location.startsWith(`..${sep}`) && !isAbsolute(location));
+          assert.equal(install.cache, installs[1].cache);
+          assert.equal(install.usedRunnerCache, false);
+        } else {
+          assert.equal(install.cache, cache);
+          assert.equal(install.usedRunnerCache, true);
+        }
+      }
+      assert.equal(await readText(marker, 'utf8'), 'original runner cache');
+      assert.deepEqual(await readdir(temporary), [], 'attempt files and the private cache are removed');
+      for (const invocation of commands.filter(command => command.operation === 'verify')) assert.deepEqual(invocation.args, []);
+
+      const limits = (await readText(bounds, 'utf8')).trim().split('\n').map(JSON.parse);
+      const npmLimits = limits.filter(command => command.command === 'npm');
+      assert.deepEqual(npmLimits.map(({ args, limit, signal, killAfter }) => [args[0], limit, signal, killAfter]),
+        operations.filter(operation => operation !== 'verify').map(operation => [operation, operation === 'ci' ? '300s' : '120s', '--signal=TERM', '--kill-after=10s']));
+    });
+  }
+});
+
+test('the Linux native tool check reports both missing bundlers before a build starts', async (t) => {
+  const { copyFile, mkdtemp, rm } = await import('node:fs/promises');
   const { join } = await import('node:path');
   const { tmpdir } = await import('node:os');
   const { spawnSync } = await import('node:child_process');
-  const root = await mkdtemp(join(tmpdir(), 'terminay-ci-installer-'));
-  try {
-    const mockNpm = join(root, 'npm');
-    await writeFile(mockNpm, `#!${process.execPath}\nimport {existsSync,readFileSync,writeFileSync,appendFileSync} from 'node:fs';\nconst args=process.argv.slice(2);const state=process.env.INSTALLER_TEST_STATE;if(args[0]==='--version'){console.log(existsSync(state)?readFileSync(state,'utf8'):process.env.INSTALLER_TEST_VERSION);process.exit(0);}appendFileSync(process.env.INSTALLER_TEST_LOG,JSON.stringify({args,cache:process.env.npm_config_cache,headers:process.env.npm_config_nodedir})+'\\n');if(args[0]==='install')writeFileSync(state,'12.2.1');if(args[0]==='ci'&&process.env.INSTALLER_TEST_FAIL==='1')process.exit(42);if(args[0]==='ci'&&process.env.INSTALLER_TEST_FAIL==='reset'&&!existsSync(state+'.reset')){writeFileSync(state+'.reset','');console.error('npm error code ECONNRESET\\nnpm error network aborted');process.exit(1);}\n`);
-    const mockTimeout = join(root, 'timeout');
-    await writeFile(mockTimeout, `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';import {spawnSync} from 'node:child_process';const args=process.argv.slice(2);appendFileSync(process.env.INSTALLER_TEST_BOUNDS,JSON.stringify(args.slice(0,3))+'\\n');const result=spawnSync(args[3],args.slice(4),{stdio:'inherit'});process.exit(result.status??1);\n`);
-    await chmod(mockNpm, 0o755); await chmod(mockTimeout, 0o755);
-    for (const [name, version, fails, resets] of [['pinned', '12.2.1', false], ['upgrade', '11.0.0', false], ['failure', '12.2.1', true], ['network reset', '12.2.1', false, true]]) {
-      const log = join(root, `${name}.log`), bounds = join(root, `${name}.bounds`);
-      const cache = join(root, 'cache with spaces');
-      const result = spawnSync('sh', [new URL('./install-ci-dependencies.sh', import.meta.url).pathname], { encoding: 'utf8', timeout: 5000, env: { ...process.env, PATH: `${root}:${process.env.PATH}`, npm_config_cache: cache, INSTALLER_TEST_LOG: log, INSTALLER_TEST_BOUNDS: bounds, INSTALLER_TEST_STATE: join(root, `${name}.state`), INSTALLER_TEST_VERSION: version, INSTALLER_TEST_FAIL: fails ? '1' : resets ? 'reset' : '0', TERMINAY_INSTALL_RETRY_DELAY: '0' } });
-      assert.equal(result.status, fails ? 42 : 0, result.stderr);
-      const commands = (await readText(log, 'utf8')).trim().split('\n').map(JSON.parse);
-      assert.equal(commands.filter(command => command.args[0] === 'install').length, version === '12.2.1' ? 0 : 1);
-      // Only a network failure is tried again; any other failure runs once.
-      assert.equal(commands.filter(command => command.args[0] === 'ci').length, resets ? 2 : 1);
-      const install = commands.find(command => command.args[0] === 'ci');
-      assert.equal(install.cache, cache);
-      const { verifiedNodeHeaderPrefix } = await import('./node-build-header-prefix.mjs');
-      const expectedHeaders = verifiedNodeHeaderPrefix();
-      if (expectedHeaders) assert.equal(install.headers, expectedHeaders);
-      for (const flag of ['--prefer-offline', '--foreground-scripts', '--timing', '--fetch-timeout=30000', '--fetch-retries=3', '--fetch-retry-mintimeout=2000', '--fetch-retry-maxtimeout=10000', '--no-audit']) assert.ok(install.args.includes(flag));
-      assert.ok(!install.args.includes('--ignore-scripts'));
-      const limits = (await readText(bounds, 'utf8')).trim().split('\n').map(JSON.parse);
-      assert.deepEqual(limits.at(-1), ['--signal=TERM', '--kill-after=10s', '300s']);
-      if (version !== '12.2.1') assert.deepEqual(limits[0], ['--signal=TERM', '--kill-after=10s', '120s']);
-    }
-  } finally { await rm(root, { recursive: true, force: true }); }
+  const root = await mkdtemp(join(tmpdir(), 'terminay-empty-install-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const verifier = join(root, 'verify-ci-native-dependencies.mjs');
+  await copyFile(new URL('./verify-ci-native-dependencies.mjs', import.meta.url), verifier);
+  const result = spawnSync(process.execPath, ['--no-global-search-paths', verifier], {
+    cwd: root, encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(result.status, 42, result.stderr);
+  assert.match(result.stderr, /Missing or unusable native dependency @rolldown\/binding-linux-/u);
+  assert.match(result.stderr, /Missing or unusable native dependency @esbuild\/linux-/u);
 });
 
 test('node-gyp header reuse requires exact runtime major, minor and patch versions', async () => {

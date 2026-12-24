@@ -68,12 +68,14 @@ test('cache scope covers the runtime fixture configuration and Vite absolute-roo
   assert.deepEqual(task.outputs, ['node_modules/.vite/deps/**']);
   assert.ok(task.inputs.includes('e2e/support/shared-web-shell-fixture.ts'));
   assert.ok(task.inputs.includes('e2e/fixtures/**'));
+  assert.ok(task.inputs.includes('patches/**'), 'patch contents must invalidate the optimizer');
   // It reads sources and workspace packages, not the production bundles, so
   // it can run beside them.
   assert.ok(!task.dependsOn.includes('//#build:production-bundles'));
   assert.ok(task.dependsOn.includes('@terminay/client-core#build'));
   for (const key of ['TERMINAY_E2E_VITE_ROOT', 'TERMINAY_E2E_VITE_RUNTIME', 'NODE_ENV', 'CI']) assert.ok(task.env.includes(key));
   const dockerfile = await readFile(new URL('../Dockerfile.e2e', import.meta.url), 'utf8');
+  assert.match(dockerfile, /touch -d @0 patches[\s\S]*prebundle-e2e-vite-deps\.mjs --cached/u);
   assert.equal((dockerfile.match(/^RUN --mount=type=secret/gmu) ?? []).length, 1, 'all application output is committed once');
   assert.ok(dockerfile.indexOf('export TURBO_REMOTE_CACHE_SIGNATURE_KEY') < dockerfile.indexOf('prebundle-e2e-vite-deps.mjs --cached'));
 });

@@ -14,11 +14,28 @@ export async function expectBleedsIntoButton(
 	// Measure the settled shape, not a corner still easing to square.
 	await button.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
 	const shape = await button.evaluate(
-		(node, panelNode) => {
-			const b = node.getBoundingClientRect();
+		async (node, panelNode) => {
 			// The panel's outer shape: the shared popup's frame when it is in one.
 			const frame = (panelNode as Element).closest('.tds-menu-wrap') ?? (panelNode as Element);
-			const p = frame.getBoundingClientRect();
+			// Popup follows its anchor on animation frames. A neighbouring tab
+			// can move the button without animating the button itself. Give the
+			// follower a frame to measure and React a frame to apply the move.
+			const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+			let b = node.getBoundingClientRect();
+			let p = frame.getBoundingClientRect();
+			let stable = 0;
+			const deadline = performance.now() + 2_000;
+			while (stable < 2) {
+				await nextFrame();
+				const anchor = node.getBoundingClientRect();
+				const popup = frame.getBoundingClientRect();
+				const same = (a: DOMRect, z: DOMRect) =>
+					a.x === z.x && a.y === z.y && a.width === z.width && a.height === z.height;
+				stable = same(b, anchor) && same(p, popup) ? stable + 1 : 0;
+				b = anchor;
+				p = popup;
+				if (stable < 2 && performance.now() >= deadline) throw new Error('Menu and button did not settle');
+			}
 			const style = getComputedStyle(node);
 			// A caret is a pseudo-element drawn as a rotated square or a border
 			// triangle, on the button, the panel, or what holds either.
