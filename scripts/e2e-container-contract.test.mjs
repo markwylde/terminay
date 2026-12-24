@@ -198,6 +198,7 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
 
   assert.match(job(workflow, "packaged-macos-smoke"), cacheEnvironment);
   assert.match(job(workflow, "build-and-test"), cacheEnvironment);
+  assert.match(job(workflow, "application-build"), cacheEnvironment);
   assert.match(job(workflow, "workspace-tests"), cacheEnvironment);
   assert.match(job(workflow, "script-tests-built"), cacheEnvironment);
   const e2eImage = job(workflow, "e2e-image");
