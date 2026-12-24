@@ -14,3 +14,4 @@
 
 - openspec/adr/0233-end-to-end-tests-share-a-running-app.md
 - openspec/adr/0234-one-job-runs-the-end-to-end-suite.md
+- openspec/adr/0235-the-e2e-harness-owns-desktop-reset.md (supersedes decision 2 of ADR-0233)

@@ -126,6 +126,7 @@ docker create \
   --env TERMINAY_E2E_REAL_MCP_APP \
   --env TERMINAY_E2E_DESKTOP_PAIRING_URL \
   --env TERMINAY_E2E_REPEAT_EACH \
+  --env BOTS_UI_SCREENSHOTS \
   --env TERMINAY_E2E_WORKERS \
   "$@" >/dev/null
 

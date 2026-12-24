@@ -325,6 +325,25 @@ shards of three took 24 CPUs to a load of 100 and 3.6 GiB of free memory, and
 tests timed out. The image also holds the suite's listing, so a
 shard does not load every spec to deal its share.
 
+For workspace tests that do not depend on Electron, import the fixture
+from `e2e/support/browser-workspace.ts` and include the spec in
+`browserWorkspaces` in `playwright.config.ts`. Two workers each run a
+standalone server. Each test uses a fresh browser context and real project
+operations restore the initial workspace. Keep native launch, settings and
+restart coverage in desktop specs. Shared Electron tests start through
+`e2e/support/shared-app-main.mjs`, which imports the compiled application
+and owns the reset operation (ADR-0235).
+
+Set `BOTS_UI_SCREENSHOTS=1` for a local Docker E2E run to keep optional
+bot review images in the test output directory. CI records actions without
+a screencast or per-action DOM snapshots and retains failed test output.
+Pixel assertions always take their own images.
+
+The built script tests and real WebRTC checks use the same verified Linux
+image as E2E. Their local npm commands still build their prerequisites.
+`scripts/ensure-ci-e2e-image.sh` checks the content label before reuse and
+after a pull. The official server image smoke builds its own Dockerfile.
+
 E2E runs each test once, with no retries: a pass on a second attempt hides an
 intermittent failure. CI keeps the failing attempt's trace, screenshot and error
 context. The shard log prints each failure's error context and a "Failed tests"

@@ -2355,16 +2355,6 @@ export class WorkspaceStore {
 		return AUTOMATION_SPACE_PROJECT_ID;
 	}
 
-	/** @internal Test-only: no command forgets a recent folder, and an app the
-	 * end-to-end suite reuses starts each test without any. */
-	clearRecentProjectFoldersForTest(): void {
-		if (this.current.recentProjectFolders.length === 0) return;
-		const next = clone(this.current) as MutableWorkspaceState;
-		next.recentProjectFolders = [];
-		validateWorkspace(next);
-		this.install(next, 'test:clear-recent-folders', 'project.close', []);
-	}
-
 	private reduce(
 		state: MutableWorkspaceState,
 		command: WorkspaceCommand,

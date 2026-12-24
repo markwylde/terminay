@@ -23,6 +23,43 @@ export function startChooserFor(page: Page, projectId: string): Locator {
 	);
 }
 
+/** Create a project and wait for its chooser. Returns the project's id. */
+export async function createAwaitingProject(page: Page): Promise<string> {
+	await page.getByLabel('Create project').click();
+	const chooser = activeStartChooser(page);
+	await expect(chooser).toBeVisible({ timeout: 15_000 });
+	const projectId = await chooser.getAttribute('data-terminay-project-id');
+	if (projectId === null) throw new Error('The start chooser names no project');
+	return projectId;
+}
+
+/** A chooser on screen: its heading, both starts, the first one focused. */
+export async function expectChooserShown(
+	page: Page,
+	projectId: string,
+): Promise<void> {
+	const chooser = startChooserFor(page, projectId);
+	await expect(chooser).toBeVisible();
+	await expect(chooser.getByRole('heading', { level: 2 })).toHaveText(
+		/^Start Project \d+$/u,
+	);
+	const folder = chooser.locator('[data-terminay-start-action="folder"]');
+	await expect(folder).toContainText('Open a folder');
+	await expect(
+		chooser.locator('[data-terminay-start-action="home"]'),
+	).toContainText('Home directory');
+	// Once recent folders load, the search box takes focus; with none,
+	// Open a folder keeps it.
+	await expect(chooser.getByText('Loading recent projects…')).toHaveCount(0, {
+		timeout: 15_000,
+	});
+	const search = chooser.locator('[data-terminay-recent-search]');
+	await expect((await search.count()) > 0 ? search : folder).toBeFocused();
+	// No terminal, no panels, and no sidebar until it is answered.
+	await expect(chooser.locator('.terminal-panel')).toHaveCount(0);
+	await expect(chooser.locator('.file-explorer-sidebar')).toHaveCount(0);
+}
+
 /** The server folder browser the chooser and the no-root panes open. */
 export function rootFolderBrowser(page: Page): Locator {
 	return page.locator('[data-in-page-window="root-folder-browser"]');

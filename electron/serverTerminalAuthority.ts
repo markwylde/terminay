@@ -1,4 +1,3 @@
-import { embeddedBotSourceWindowMsOverride } from './testTerminalLimits';
 import {
 	createBotServerService,
 	installedBotAgentCatalog,
@@ -1124,7 +1123,6 @@ export class ServerTerminalAuthority {
 						resolveForegroundProcess: resolveTerminalForegroundProcess,
 					});
 		this.ownPtyFactory = ownPtyFactory;
-		const sourceTestWindowMs = embeddedBotSourceWindowMsOverride(process.env);
 		const bots =
 			options.dataRoot && options.vault && extensionManagement &&
 			['linux', 'darwin'].includes(process.platform)
@@ -1145,7 +1143,6 @@ export class ServerTerminalAuthority {
 						},
 						imageContextPath:
 							options.botImageContextPath ?? resolve('docker/terminay-bot'),
-						...(sourceTestWindowMs === undefined ? {} : { sourceTestWindowMs }),
 						...(options.botTerminayMcp === undefined
 							? {}
 							: { terminayMcp: options.botTerminayMcp }),

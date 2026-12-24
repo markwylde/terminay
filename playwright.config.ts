@@ -9,6 +9,18 @@ process.env.TERMINAY_SESSION_HOLDER ??= '0'
 /** The tags e2e/fixtures.ts starts a private app for. */
 const NEEDS_OWN_APP = /@own-app\b|@held-server-clock\b/u
 
+// Keep one standalone server warm per worker across files. Only these
+// browser journeys restore their projects through the workspace protocol.
+const browserWorkspaces = [
+  '**/file-viewer-conflicts-large-files.spec.ts',
+  '**/file-viewer-core.spec.ts',
+  '**/file-viewer-html-preview.spec.ts',
+  '**/file-viewer-language.spec.ts',
+  '**/file-viewer-modes.spec.ts',
+  '**/project-start-chooser.spec.ts',
+  '**/shared-column-widths.spec.ts',
+]
+
 export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
   // Warms Vite's dependency cache for the browser-shell fixtures; see
@@ -26,7 +38,7 @@ export default defineConfig<{ sharedApp: boolean }>({
   expect: {
     timeout: 5_000,
   },
-  // Shard by test, not by file, so the ten CI shards carry near-equal work. A
+  // Schedule individual tests so workers can take the next free case. A
   // spec whose tests share one app from beforeAll declares itself one group
   // with test.describe.configure({ mode: 'default' }).
   fullyParallel: true,
@@ -46,6 +58,8 @@ export default defineConfig<{ sharedApp: boolean }>({
   // retry would let it, or a real intermittent product bug, reach main. The
   // scheduled flake hunt repeats the suite to find rare ones.
   retries: 0,
+  // Keep the HTML and timing reports, plus diagnostics from failed tests.
+  preserveOutput: process.env.CI && !process.env.BOTS_UI_SCREENSHOTS ? 'failures-only' : 'always',
 	// CI shards must finish their full assigned test set. Stopping at the first
 	// failure hides independent regressions and turns each repair loop into a
 	// one-failure-at-a-time process.
@@ -53,9 +67,12 @@ export default defineConfig<{ sharedApp: boolean }>({
   // The specs that share a running app are a project of their own, so a worker
   // runs them back to back instead of between specs that start their own.
   projects: [
-    { name: 'shared-app', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    { name: 'shared-app', testMatch: SHARED_APP_SPECS.filter((spec) => spec !== 'bots.spec.ts').map((spec) => `**/${spec}`), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    // Keep the fake engine warm together, after the initial packaging load.
+    { name: 'shared-bots', workers: 4, testMatch: '**/bots.spec.ts', grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    { name: 'browser-workspace', workers: 2, testMatch: browserWorkspaces },
     { name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grep: NEEDS_OWN_APP },
-    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`) },
+    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`).concat(browserWorkspaces) },
   ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
   use: {
@@ -63,7 +80,8 @@ export default defineConfig<{ sharedApp: boolean }>({
     navigationTimeout: 5_000,
     // There is only one attempt, so its failure keeps the trace. Video costs
     // every CI test CPU it shares with the app, so CI keeps it off.
-    trace: 'retain-on-failure',
+    // Retain action timing and errors without streaming frames or copying the DOM.
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: false },
     screenshot: 'only-on-failure',
     video: process.env.CI ? 'off' : 'retain-on-failure',
   },

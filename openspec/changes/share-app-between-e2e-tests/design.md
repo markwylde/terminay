@@ -9,7 +9,7 @@ A window reload costs about 0.4 seconds and 0.5 to 0.9 CPU-seconds, against 1.4 
 - **Replace on any doubt.** A failed test, a changed file, an extra running terminal or a slow reset closes the app. The cost is one start, which every test paid before.
 - **Undo emulation, then look.** Emulated media goes back to Playwright's own values, input sessions are detached, and a viewport is set by resizing the window. The page is then compared with a fresh one, and an app that still differs is replaced. A test clock belongs to the application and outlasts a reload, with no way to take it off, so an app whose test installed one is not reused.
 - **A test's probe ends its app.** Helpers patch the main process and keep what they saw on a global, which a window reload does not clear. A new global there means the app is replaced.
-- **Hold time, do not wait for it.** Schedules follow the held test clock, and a test shortens the ten seconds Test source watches a stream.
+- **Hold time, do not wait for it.** Schedules follow the held test clock, and Test source uses the normal stream observation window.
 - **Reload the window; do not remount the page.** Remounting saves 0.4 CPU-seconds a test, a few seconds a run, but keeps whatever earlier tests left in the page's modules.
 - **Bots share an app of their own.** Its fake engine stays ready, and each bot is deleted as a user deletes it. Tests of an engine that is down, missing or relaunched keep a private app.
 - **A Playwright project for sharing specs.** Without it, a shard interleaves them with specs that start their own app, and the shared app would be closed each time.
@@ -19,3 +19,8 @@ A window reload costs about 0.4 seconds and 0.5 to 0.9 CPU-seconds, against 1.4 
 ## Risks
 
 - State held only in the main process could pass between tests. The first launch's checks, the isolation spec and `[shared app]` log lines are the guard; a spec that shows a leak is taken off the list or tagged `OWN_APP`.
+
+
+## Follow-up from run 35677
+
+The suite used 5,233 CPU seconds. The first bot tests overlapped native packaging and took up to 51 seconds even when passing. Schedule shared bot tests after the ordinary shared workspace tests. Keep the trace action log and failure screenshot, and make extra review images opt-in. Keep pixel assertions unconditional. Use the standalone server for journeys that exercise browser behaviour without depending on Electron. Keep harness setup out of the shipped application.

@@ -46,6 +46,13 @@ type SharedApp = Launched & {
 const RENEW_TIMEOUT_MS = 10_000;
 const READY_TIMEOUT_MS = 15_000;
 const RESET_MARK = '__terminayE2EReset';
+type SharedAppHost = typeof globalThis & {
+	__terminayE2ENative?: { dialog: object; shell: object };
+	__terminayE2ESharedApp?: {
+		recordBaseline: () => Promise<void>;
+		resetWorkspace: () => Promise<string | undefined>;
+	};
+};
 
 /** What the fake engine keeps between tests: that it is ready to use. */
 const KEPT_BY_ENGINE = /^(?:image-|volume-terminay-engine-identity)/u;
@@ -228,47 +235,61 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 	const directory = await sharedAppDirectory(kind);
 	prepared = undefined;
 	const tempDir = path.join(directory, 'temp');
-	const launched = await launch({ tempDir, userDataDir: directory });
-	const { electronApp } = launched;
-	const window = await electronApp.firstWindow();
-	// Storage is emptied by the next document, before any of its scripts: the
-	// one being left may still write while it unloads.
-	await window.addInitScript((mark) => {
-		// Frames get this too, and a sandboxed one may not touch storage.
-		if (window !== window.top) return;
-		if (sessionStorage.getItem(mark) === null) return;
-		sessionStorage.clear();
-		localStorage.clear();
-	}, RESET_MARK);
-	await firstTerminal(window);
-	const nativeWindow = await electronApp.browserWindow(window);
-	const { bounds, minimumSize, windowId } = await nativeWindow.evaluate((native) => ({
-		bounds: native.getBounds(),
-		minimumSize: native.getMinimumSize(),
-		windowId: native.id,
-	}));
-	// Tests answer native dialogs by replacing these; keep the real ones.
-	await electronApp.evaluate(({ dialog, shell }) => {
-		const { showErrorBox, showMessageBox, showMessageBoxSync, showOpenDialog, showSaveDialog } = dialog;
-		const { beep, openExternal, openPath, showItemInFolder } = shell;
-		(globalThis as { __terminayE2ENative?: unknown }).__terminayE2ENative = {
-			dialog: { showErrorBox, showMessageBox, showMessageBoxSync, showOpenDialog, showSaveDialog },
-			shell: { beep, openExternal, openPath, showItemInFolder },
+	let launched: Launched | undefined;
+	try {
+		launched = await launch({ tempDir, userDataDir: directory });
+		const { electronApp } = launched;
+		const window = await electronApp.firstWindow();
+		// Storage is emptied by the next document, before any of its scripts: the
+		// one being left may still write while it unloads.
+		await window.addInitScript((mark) => {
+			// Frames get this too, and a sandboxed one may not touch storage.
+			if (window !== window.top) return;
+			if (sessionStorage.getItem(mark) === null) return;
+			sessionStorage.clear();
+			localStorage.clear();
+		}, RESET_MARK);
+		await firstTerminal(window);
+		const nativeWindow = await electronApp.browserWindow(window);
+		const { bounds, minimumSize, windowId } = await nativeWindow.evaluate((native) => ({
+			bounds: native.getBounds(),
+			minimumSize: native.getMinimumSize(),
+			windowId: native.id,
+		}));
+		// Tests answer native dialogs by replacing these; keep the real ones.
+		await electronApp.evaluate(async ({ dialog, shell }) => {
+			const host = globalThis as SharedAppHost;
+			if (host.__terminayE2ESharedApp === undefined)
+				throw new Error('The shared-app fixture entry point is unavailable.');
+			await host.__terminayE2ESharedApp.recordBaseline();
+			const { showErrorBox, showMessageBox, showMessageBoxSync, showOpenDialog, showSaveDialog } = dialog;
+			const { beep, openExternal, openPath, showItemInFolder } = shell;
+			host.__terminayE2ENative = {
+				dialog: { showErrorBox, showMessageBox, showMessageBoxSync, showOpenDialog, showSaveDialog },
+				shell: { beep, openExternal, openPath, showItemInFolder },
+			};
+		});
+		return {
+			...launched,
+			kind,
+			directory,
+			window,
+			windowId,
+			bounds,
+			minimumSize,
+			emulated: watchEmulation(electronApp, window),
+			look: await look(window),
+			globals: await mainGlobals(electronApp),
+			baseline: await persistentState(directory),
 		};
-	});
-	return {
-		...launched,
-		kind,
-		directory,
-		window,
-		windowId,
-		bounds,
-		minimumSize,
-		emulated: watchEmulation(electronApp, window),
-		look: await look(window),
-		globals: await mainGlobals(electronApp),
-		baseline: await persistentState(directory),
-	};
+	} catch (error) {
+		try {
+			await launched?.close();
+		} finally {
+			await removeProfile(directory);
+		}
+		throw error;
+	}
 }
 
 /** Close what the test opened. Resolves with why the app cannot be reused. */
@@ -283,7 +304,7 @@ async function clear(app: SharedApp): Promise<string | undefined> {
 	);
 	if (added.length > 0) return `its test left ${added.join(', ')} in the app`;
 	const refusal = await app.electronApp.evaluate(
-		({ BrowserWindow, clipboard, dialog, shell }, { bounds, minimumSize, windowId }) => {
+		async ({ BrowserWindow, clipboard, dialog, shell }, { bounds, minimumSize, windowId }) => {
 			for (const window of BrowserWindow.getAllWindows()) {
 				if (window.id !== windowId) {
 					window.destroy();
@@ -291,20 +312,24 @@ async function clear(app: SharedApp): Promise<string | undefined> {
 				}
 				if (window.isFullScreen()) window.setFullScreen(false);
 				if (window.isMaximized()) window.unmaximize();
-				window.setBounds(bounds);
 				window.setMinimumSize(minimumSize[0] ?? 0, minimumSize[1] ?? 0);
+				window.setBounds(bounds);
 				window.webContents.setZoomLevel(0);
 			}
-			const host = globalThis as typeof globalThis & {
-				__terminayE2ENative?: { dialog: object; shell: object };
-				__terminayTestResetWorkspace?: () => Promise<string | undefined>;
-			};
+			const host = globalThis as SharedAppHost;
 			Object.assign(dialog, host.__terminayE2ENative?.dialog);
 			Object.assign(shell, host.__terminayE2ENative?.shell);
 			clipboard.clear();
-			return host.__terminayTestResetWorkspace === undefined
-				? 'the workspace reset test seam is unavailable'
-				: host.__terminayTestResetWorkspace();
+			if (host.__terminayE2ESharedApp === undefined)
+				return 'the shared-app fixture entry point is unavailable';
+			const refusal = await host.__terminayE2ESharedApp.resetWorkspace();
+			if (refusal !== undefined) return refusal;
+			const primary = BrowserWindow.fromId(windowId);
+			if (!primary) return 'its first window was closed';
+			await primary.webContents.session.clearStorageData({
+				storages: ['cookies', 'filesystem', 'indexdb', 'serviceworkers', 'cachestorage'],
+			});
+			return undefined;
 		},
 		{
 			bounds: app.bounds,
@@ -345,7 +370,7 @@ async function reload(app: SharedApp): Promise<void> {
 async function replace(reason: string): Promise<void> {
 	// Printed so a log shows how often sharing pays, and what stops it.
 	console.log(`[shared app] closed: ${reason}`);
-	await closeSharedApp();
+	await closeCurrentApp();
 }
 
 const reasonOf = (error: unknown) =>
@@ -376,9 +401,8 @@ export async function takeSharedApp(
 			// The test already holds this app's directory: start again in it.
 			const { directory } = current;
 			console.log(`[shared app] closed: ${reasonOf(error)}`);
-			const { close } = current;
-			current = undefined;
-			await close();
+			await closeCurrentApp();
+			await mkdir(path.join(directory, 'temp'), { recursive: true });
 			prepared = directory;
 		}
 	}
@@ -396,15 +420,32 @@ export async function returnSharedApp(passed: boolean): Promise<void> {
 	if (refusal !== undefined) await replace(refusal);
 }
 
-export async function closeSharedApp(): Promise<void> {
-	const app = current;
-	current = undefined;
-	if (app === undefined) return;
-	await app.close();
-	await rm(app.directory, {
+async function removeProfile(directory: string): Promise<void> {
+	await rm(directory, {
 		recursive: true,
 		force: true,
 		maxRetries: 5,
 		retryDelay: 200,
 	});
+}
+
+async function closeCurrentApp(): Promise<void> {
+	const app = current;
+	current = undefined;
+	if (app === undefined) return;
+	try {
+		await app.close();
+	} finally {
+		await removeProfile(app.directory);
+	}
+}
+
+export async function closeSharedApp(): Promise<void> {
+	const pendingDirectory = prepared;
+	prepared = undefined;
+	try {
+		await closeCurrentApp();
+	} finally {
+		if (pendingDirectory !== undefined) await removeProfile(pendingDirectory);
+	}
 }

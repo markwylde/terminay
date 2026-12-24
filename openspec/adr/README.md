@@ -238,4 +238,6 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part (superseded by 0231 in part) | 2026-12-22 |
 | [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part | 2026-12-22 |
 | [0232](./0232-a-users-mention-gives-the-host-one-closing-turn.md) | A user's mention gives the host bot one closing turn | accepted, supersedes 0177 in part | 2026-12-23 |
-| [0233](./0233-end-to-end-tests-share-a-running-app.md) | End-to-end tests share a running app | accepted | 2026-12-24 |
+| [0233](./0233-end-to-end-tests-share-a-running-app.md) | End-to-end tests share a running app | accepted (superseded by 0235 in part) | 2026-12-24 |
+| [0234](./0234-one-job-runs-the-end-to-end-suite.md) | One job runs the end-to-end suite | accepted | 2026-12-24 |
+| [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |

@@ -32,7 +32,6 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { isDeepStrictEqual } from 'node:util';
 import {
 	type ByteTransport,
 	createTerminayHostBytePacket,
@@ -378,7 +377,6 @@ import {
 } from './testServerClock';
 import { installTestTerminalHandoff } from './testTerminalHandoff';
 import { installTestTerminalPresentation } from './testTerminalPresentation';
-import { installTestWorkspaceReset } from './testWorkspaceReset';
 import { NOTIFICATION_SETTLE_MS } from '../packages/server-core/src/notifications/types';
 import { assertTrustedIpcSender } from './trustedIpcSender';
 import { resolveDesktopUserDataPath } from './userDataNamespace';
@@ -2472,6 +2470,24 @@ const embeddedAutomationRuns = new AutomationRunLog(
 	embeddedAutomationBackends.runs,
 );
 
+/** The embedded runtime's authorities for trusted main-process callers. */
+export function embeddedDesktopServices() {
+	const terminal = serverTerminalAuthority;
+	if (terminal === null) throw new Error('The Local server is unavailable.');
+	return {
+		terminal,
+		settings: embeddedServerSettings,
+		deviceSettings: {
+			read: readTerminalSettings,
+			update: updateDeviceTerminalSettings,
+		},
+		macros: embeddedMacros,
+		workflowTemplates: embeddedWorkflowTemplates,
+		automations: embeddedAutomations,
+		automationRuns: embeddedAutomationRuns,
+	};
+}
+
 function embeddedMacroKeyBytes(key: string): Uint8Array {
 	const value = (
 		{
@@ -2960,22 +2976,6 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 				authority.service,
 				authority.composition.terminalOperations,
 			),
-		});
-		Object.defineProperty(globalThis, '__terminayTestResetWorkspace', {
-			configurable: true,
-			value: installTestWorkspaceReset({
-				composition: authority.composition,
-				resetSettings: testSettingsReset(),
-				resetLibraries: await testLibraryReset(),
-				createFirstTerminal: (projectId, root) =>
-					authority.create({
-						projectId,
-						cwd: root,
-						projectRootOrigin: 'server-default',
-						cols: 100,
-						rows: 30,
-					}),
-			}),
 		});
 	}
 	endStartupPhase('workspace-init');
@@ -3580,70 +3580,15 @@ function followDeviceAppearance(): void {
 	});
 }
 
-/** E2E-only: put the server's and this device's settings back to what they are
- * now, by the operations a person's own change goes through. */
-function testSettingsReset(): () => Promise<string | undefined> {
-	const server = structuredClone(embeddedServerSettings.settings);
-	const device = structuredClone(readTerminalSettings());
-	return async () => {
-		if (!isDeepStrictEqual(embeddedServerSettings.settings, server)) {
-			// The defaults drop what a test added; the first launch's own values
-			// go back on top.
-			await embeddedServerSettings.reset();
-			await embeddedServerSettings.update(structuredClone(server));
-			if (!isDeepStrictEqual(embeddedServerSettings.settings, server))
-				return 'its server settings could not be put back';
-		}
-		const current = readTerminalSettings();
-		if (isDeepStrictEqual(current, device)) return undefined;
-		if (current.updateChannel !== device.updateChannel)
-			return 'its update channel was changed';
-		const restored = writeTerminalSettings(structuredClone(device));
-		applyNativeAppearance(nativeTheme, restored.appearance);
-		createAppMenu(restored);
-		return isDeepStrictEqual(readTerminalSettings(), device)
-			? undefined
-			: 'its device settings could not be put back';
-	};
-}
-
-/** E2E-only: what brings the libraries back to what they hold now, through the
- * same commands a window sends. */
-async function testLibraryReset(): Promise<() => Promise<void>> {
-	const macros = structuredClone(await embeddedMacros.load());
-	const templates = await embeddedWorkflowTemplates.load();
-	let macrosRevision = macros.revision;
-	let templatesRevision = templates.revision;
-	const automations = new Set(
-		(await embeddedAutomations.load()).automations.map(({ id }) => id),
-	);
-	return async () => {
-		if (embeddedMacros.snapshot().revision !== macrosRevision) {
-			await embeddedMacros.replace(
-				macros.macros,
-				undefined,
-				undefined,
-				macros.categories,
-			);
-			macrosRevision = embeddedMacros.snapshot().revision;
-		}
-		const changed = await embeddedWorkflowTemplates.load();
-		if (changed.revision !== templatesRevision) {
-			await embeddedWorkflowTemplates.apply({
-				command: {
-					type: 'replace',
-					templates: templates.templates,
-					categories: templates.categories,
-				},
-			});
-			templatesRevision = (await embeddedWorkflowTemplates.load()).revision;
-		}
-		for (const { id } of embeddedAutomations.state.automations) {
-			if (automations.has(id)) continue;
-			await embeddedAutomations.remove(id);
-			await embeddedAutomationRuns.forget(id);
-		}
-	};
+function updateDeviceTerminalSettings(patch: Partial<TerminalSettings>): TerminalSettings {
+	const current = readTerminalSettings();
+	const settings = writeTerminalSettings({ ...current, ...patch });
+	applyNativeAppearance(nativeTheme, settings.appearance);
+	createAppMenu(settings);
+	broadcastDeviceTerminalSettings();
+	if (settings.updateChannel !== current.updateChannel)
+		void getAppUpdater().setChannel(settings.updateChannel);
+	return settings;
 }
 
 function sendDeviceTerminalSettings(webContents: Electron.WebContents): void {
@@ -5284,17 +5229,9 @@ function createWindow(options?: {
 							Array.isArray(action.settings)
 						)
 							throw new TypeError('Device settings must be an object.');
-						const current = readTerminalSettings();
-						const settings = writeTerminalSettings({
-							...current,
-							...action.settings,
-						});
-						applyNativeAppearance(nativeTheme, settings.appearance);
-						createAppMenu(settings);
-						broadcastDeviceTerminalSettings();
-						if (settings.updateChannel !== current.updateChannel)
-							void getAppUpdater().setChannel(settings.updateChannel);
-						return selectDeviceTerminalSettings(settings);
+						return selectDeviceTerminalSettings(
+							updateDeviceTerminalSettings(action.settings),
+						);
 					}
 					case 'route.present':
 						await presentCanonicalAuxiliaryRoute(

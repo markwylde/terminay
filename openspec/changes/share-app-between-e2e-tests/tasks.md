@@ -13,3 +13,10 @@
 
 - [x] 3.1 Sync the delta into `openspec/specs/pull-request-ci/spec.md` (verify: `node scripts/spec-coverage.mjs`)
 - [ ] 3.2 Read back every pull-request status and compare runner minutes with the baseline
+
+## 4. Reduce work and isolate test setup
+
+- [x] 4.1 Keep reset and timing overrides in test infrastructure and verify isolation.
+- [x] 4.2 Run eligible journeys through Chromium and the standalone server.
+- [ ] 4.3 Avoid duplicate build work and measure the job graph on Gitea.
+- [ ] 4.4 Reduce diagnostic capture overhead and verify the bot rail under load.

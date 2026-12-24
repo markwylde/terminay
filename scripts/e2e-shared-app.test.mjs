@@ -35,14 +35,19 @@ test('a spec that shares an app needs nothing from its launch', () => {
 });
 
 // @covers pull-request-ci: End-to-end tests share a running app
-test('sharing specs run as their own project, and only the test build can be reset', () => {
+test('sharing specs run as their own project, and the fixture owns the workspace reset', () => {
 	const config = source('playwright.config.ts');
 	assert.match(config, /name: 'shared-app', testMatch: SHARED_APP_SPECS/u);
+	assert.match(config, /name: 'shared-bots'.*testMatch: '\*\*\/bots\.spec\.ts'.*grepInvert: NEEDS_OWN_APP/u);
+	assert.match(config, /name: 'browser-workspace'.*testMatch: browserWorkspaces/u);
+	assert.match(config, /name: 'own-app'.*concat\(browserWorkspaces\)/u);
 	assert.match(config, /name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.*grep: NEEDS_OWN_APP/u);
 	assert.match(config, /name: 'own-app', testIgnore: SHARED_APP_SPECS/u);
-	const main = source('electron/main.ts');
-	const seam = main.indexOf("'__terminayTestResetWorkspace'");
-	assert.ok(seam > 0);
-	const guard = main.lastIndexOf("process.env.TERMINAY_TEST === '1'", seam);
-	assert.ok(guard > 0 && seam - guard < 3_000, 'the reset is installed only under TERMINAY_TEST');
+	const fixtures = source('e2e/fixtures.ts');
+	assert.match(fixtures, /options\.shared \? path\.resolve\('e2e\/support\/shared-app-main\.mjs'\) : '\.'/u);
+	const shared = source('e2e/support/shared-app-main.mjs');
+	assert.match(shared, /import\('\.\.\/\.\.\/dist-electron\/main\.js'\)/u);
+	assert.match(shared, /Object\.defineProperty\(globalThis, '__terminayE2ESharedApp'/u);
+	for (const path of ['electron/main.ts', 'electron/serverTerminalAuthority.ts', 'packages/server-core/src/workspace.ts'])
+		assert.doesNotMatch(source(path), /__terminayE2ESharedApp|TERMINAY_TEST_BOT_SOURCE_WINDOW_MS|clearRecentProjectFoldersForTest/u);
 });

@@ -539,6 +539,8 @@ export async function launchDesktopApp(options: {
 	readonly args?: readonly string[];
 	/** Start the fake bot service the bots suite uses. On for bots.spec.ts. */
 	readonly bots?: boolean;
+	/** Use the fixture entry point that records and resets shared state. */
+	readonly shared?: boolean;
 	/**
 	 * The launch's TMP, TEMP and TMPDIR, which every terminal and session
 	 * holder it starts inherits. Defaults to the test's tempDir.
@@ -591,7 +593,10 @@ export async function launchDesktopApp(options: {
 		const botApi = withBots
 			? await startBotSocketServer(path.join(tempDir, 'fake-bots'), { emitLifecycleEvents: true }) : undefined;
 		const electronApp = await electron.launch({
-			args: ['.', ...(options.args ?? [])],
+			args: [
+				options.shared ? path.resolve('e2e/support/shared-app-main.mjs') : '.',
+				...(options.args ?? []),
+			],
 			env: {
 				...process.env,
 				CI: '1',
@@ -640,7 +645,6 @@ export async function launchDesktopApp(options: {
 							TERMINAY_FAKE_BOT_ROOT: path.join(tempDir, 'fake-bots'),
 							DOCKER_HOST: `unix://${botApi!.socketPath}`,
 							DOCKER_CONTEXT: '',
-							TERMINAY_TEST_BOT_SOURCE_WINDOW_MS: '3000',
 							// Nothing in the suite may read the runner's own agent
 							// logins under HOME.
 							HOME: tempDir,
@@ -823,12 +827,12 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 		) {
 			const shared = await takeSharedApp(
 				sharedKind(testInfo),
-				(directories) => launchDesktopApp({ ...directories, testInfo }),
+				(directories) => launchDesktopApp({ ...directories, shared: true, testInfo }),
 			);
 			try {
 				await use(shared.electronApp);
 			} finally {
-				const passed = testInfo.status === testInfo.expectedStatus;
+				const passed = testInfo.status === 'passed';
 				if (!passed)
 					await printFailureDiagnostics(shared.electronApp, shared.directory);
 				await returnSharedApp(passed);

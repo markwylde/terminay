@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-`e2e/fixtures.ts`, `e2e/support/shared-app*.ts`, `playwright.config.ts`, the shard scripts, both E2E workflows and `Dockerfile.e2e`. `electron/testWorkspaceReset.ts` adds an operation that only exists under `TERMINAY_TEST=1`.
+`e2e/fixtures.ts`, `e2e/support/shared-app*.ts`, `playwright.config.ts`, the shard scripts, both E2E workflows and `Dockerfile.e2e`. The test harness owns reset and timing control. Browser journeys can use the standalone server. CI reuses built workspaces and avoids redundant visual captures.
