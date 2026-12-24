@@ -851,9 +851,9 @@ jobs:
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
         run: npm run smoke:build && npm run test:workspace-models && npm run test:release-evidence
 
-  # The rest of npm run test:ci: every workspace's own suite runs here, beside
-  # the gate rather than after it. A contract test keeps the two jobs equal to
-  # that script between them.
+  # Every workspace's own suite runs here, beside the gate rather than after it.
+  # A contract test keeps the two gate jobs, this one and the script-test jobs
+  # equal to npm run test:ci between them.
   workspace-tests:
     name: Workspace tests
     needs: changes
