@@ -893,6 +893,8 @@ jobs:
       - name: Build and test every workspace
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
+          # Reuse parsed modules across isolated Node test processes in this job only.
+          NODE_COMPILE_CACHE: /test-tmp/node-compile-cache
           TURBO_TEAM: wylde
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}

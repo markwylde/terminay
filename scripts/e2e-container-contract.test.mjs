@@ -326,6 +326,8 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
   assert.match(job(workflow, "build-and-test"), cacheEnvironment);
   assert.match(job(workflow, "application-build"), cacheEnvironment);
   assert.match(job(workflow, "workspace-tests"), cacheEnvironment);
+  assert.ok(turbo.globalPassThroughEnv.includes("NODE_COMPILE_CACHE"));
+  assert.match(job(workflow, "workspace-tests"), /NODE_COMPILE_CACHE: \/test-tmp\/node-compile-cache$/mu);
   const e2eImage = job(workflow, "e2e-image");
   assert.match(e2eImage, cacheEnvironment);
   assert.match(e2eImage, /DOCKER_BUILDKIT=1 docker build/u);

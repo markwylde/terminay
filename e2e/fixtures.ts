@@ -1,14 +1,12 @@
 import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import {
 	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
 	rm,
-	stat,
 } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -20,7 +18,6 @@ import {
 } from '@playwright/test';
 import { test as base } from './support/isolated-test';
 import { startBotSocketServer } from '../packages/server-core/test/fixtures/bot-socket-server.mjs';
-import { stageImmutableRendererArtifact } from '../scripts/immutable-renderer-artifact.mjs';
 import { createWorkerRendererArtifact } from './support/renderer-artifact.mjs';
 import {
 	openChildWindow,
@@ -49,15 +46,6 @@ import {
 	type FixtureWorkspace,
 	type WorkspaceOptions,
 } from './support/workspace';
-
-type RendererArtifact = {
-	rootDirectory: string;
-	assertUnchanged: () => Promise<void>;
-};
-
-// Worker-scoped setup populates this before tests or their beforeAll hooks.
-// Relaunch helpers share application bytes, never userData or temporary state.
-let workerRendererArtifact: RendererArtifact | undefined;
 
 type ElectronFixtures = {
 	appHarness: {
@@ -393,82 +381,6 @@ export function agentFixtureOpenCodeDataDir(tempDir: string): string {
 	return path.join(tempDir, 'agent-fixture-opencode');
 }
 
-const contentTypes: Record<string, string> = {
-	'.css': 'text/css',
-	'.html': 'text/html',
-	'.ico': 'image/x-icon',
-	'.js': 'text/javascript',
-	'.json': 'application/json',
-	'.mjs': 'text/javascript',
-	'.png': 'image/png',
-	'.svg': 'image/svg+xml',
-	'.webp': 'image/webp',
-};
-
-async function createStaticServer(
-	distRoot: string,
-): Promise<{ close: () => Promise<void>; url: string }> {
-	const server: Server = createServer(async (request, response) => {
-		try {
-			const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
-			const pathname =
-				requestUrl.pathname === '/' ? '/index.html' : requestUrl.pathname;
-			const relativePath = decodeURIComponent(pathname).replace(/^\/+/, '');
-			let filePath: string | null = null;
-
-			for (const root of [distRoot]) {
-				const candidate = path.resolve(root, relativePath);
-				if (!candidate.startsWith(root)) {
-					continue;
-				}
-
-				const candidateStat = await stat(candidate).catch(() => null);
-				if (candidateStat?.isFile()) {
-					filePath = candidate;
-					break;
-				}
-			}
-
-			if (!filePath) {
-				response.writeHead(404);
-				response.end('Not found');
-				return;
-			}
-
-			response.writeHead(200, {
-				'content-type':
-					contentTypes[path.extname(filePath)] ?? 'application/octet-stream',
-			});
-			createReadStream(filePath).pipe(response);
-		} catch {
-			response.writeHead(500);
-			response.end('Internal server error');
-		}
-	});
-
-	await new Promise<void>((resolve, reject) => {
-		server.once('error', reject);
-		server.listen(0, '127.0.0.1', () => {
-			server.off('error', reject);
-			resolve();
-		});
-	});
-
-	const address = server.address();
-	if (!address || typeof address === 'string') {
-		throw new Error('Failed to start E2E static server.');
-	}
-
-	return {
-		close: () =>
-			new Promise<void>((resolve, reject) => {
-				server.close((error) => (error ? reject(error) : resolve()));
-				server.closeAllConnections();
-			}),
-		url: `http://127.0.0.1:${address.port}/`,
-	};
-}
-
 async function closeElectronAppGracefully(
 	electronApp: ElectronApplication,
 ): Promise<void> {
@@ -556,17 +468,6 @@ export async function launchDesktopApp(options: {
 						HOME: tempDir,
 					}
 				: {};
-		const rendererArtifactParent = workerRendererArtifact ? undefined : await mkdtemp(
-			path.join(os.tmpdir(), 'terminay-e2e-renderer-'),
-		);
-		const rendererArtifact = workerRendererArtifact ?? await stageImmutableRendererArtifact({
-			sourceRoot: path.resolve('dist'),
-			// Standalone callers outside the worker fixture still own their copy.
-			destinationParent: rendererArtifactParent!,
-		});
-		const staticServer = await createStaticServer(
-			rendererArtifact.rootDirectory,
-		);
 		const withBots = options.bots ?? isBotsTest(testInfo);
 		const botApi = withBots
 			? await startBotSocketServer(path.join(tempDir, 'fake-bots'), { emitLifecycleEvents: true }) : undefined;
@@ -690,7 +591,7 @@ export async function launchDesktopApp(options: {
 				TERMINAY_USER_DATA_DIR: userDataDir,
 				TMP: temporaryDirectory,
 				TMPDIR: temporaryDirectory,
-				VITE_DEV_SERVER_URL: staticServer.url,
+				VITE_DEV_SERVER_URL: '',
 			},
 		});
 
@@ -704,12 +605,8 @@ export async function launchDesktopApp(options: {
 					closeElectronAppGracefully(electronApp),
 				]);
 				const resources = await Promise.allSettled([
-					withDeadline(staticServer.close(), 2_500, 'Closing the renderer server'),
 					withDeadline(botApi?.close() ?? Promise.resolve(), 2_500, 'Closing the fake bot engine'),
-					withDeadline(rendererArtifact.assertUnchanged(), 5_000, 'Checking the renderer artifact'),
 				]);
-				if (rendererArtifactParent)
-					await rm(rendererArtifactParent, { recursive: true, force: true });
 				const failure = [...shutdown, ...resources].find((result) => result.status === 'rejected');
 				if (failure) throw failure.reason;
 			},
@@ -737,18 +634,19 @@ function liveSessionHolderPids(userDataDir: string): number[] {
 	return pids;
 }
 
-export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererArtifact }>({
+export const test = base.extend<ElectronFixtures, { _rendererArtifact: undefined }>({
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture callbacks require an object pattern here.
 	_rendererArtifact: [async ({}, use) => {
-		const artifact = await createWorkerRendererArtifact(path.resolve('dist'));
-		workerRendererArtifact = artifact;
-		try { await use(artifact); }
-		finally {
+		// Desktop loads the verified server UI from the image's dist-web.
+		// Check those bytes across the worker, including shared app shutdown.
+		const artifact = await createWorkerRendererArtifact(path.resolve('dist-web'));
+		try {
+			await use(undefined);
+		} finally {
 			try {
 				await closeSharedApp();
 			} finally {
-				workerRendererArtifact = undefined;
-				await artifact.close();
+				await artifact.assertUnchanged();
 			}
 		}
 	}, { scope: 'worker', auto: true }],

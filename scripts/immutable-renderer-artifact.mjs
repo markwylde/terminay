@@ -5,9 +5,8 @@ import { basename, join, relative, resolve, sep } from "node:path";
 /**
  * Copy one generated renderer bundle into a per-run directory, validate its
  * complete content-addressed manifest, and make the staged tree read-only.
- * Electron E2E must serve this copy rather than the shared build directory:
- * other worktree builds can then replace dist without creating a mixed hash
- * graph underneath an already-loaded entry document.
+ * Use this when the source can be rebuilt during a run. The Docker E2E
+ * fixture already has an isolated build and validates its server UI in place.
  */
 export async function stageImmutableRendererArtifact({ sourceRoot, destinationParent }) {
   const source = resolve(sourceRoot);

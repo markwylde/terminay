@@ -1,22 +1,15 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { stageImmutableRendererArtifact } from '../../scripts/immutable-renderer-artifact.mjs';
+import { validateRendererArtifact } from '../../scripts/immutable-renderer-artifact.mjs';
 
-/** One immutable application bundle per worker; profiles remain test-owned. */
-export async function createWorkerRendererArtifact(sourceRoot) {
-  const parent = await mkdtemp(join(tmpdir(), 'terminay-e2e-worker-renderer-'));
-  try {
-    const artifact = await stageImmutableRendererArtifact({ sourceRoot, destinationParent: parent });
-    return Object.freeze({
-      ...artifact,
-      async close() {
-        try { await artifact.assertUnchanged(); }
-        finally { await rm(parent, { recursive: true, force: true }); }
-      },
-    });
-  } catch (error) {
-    await rm(parent, { recursive: true, force: true });
-    throw error;
-  }
+// Docker isolates the build from host rebuilds. Verify the actual application
+// tree at both ends of the worker, including replacement by another valid build.
+export async function createWorkerRendererArtifact(rootDirectory) {
+  const { fingerprint } = await validateRendererArtifact(rootDirectory);
+  return {
+    async assertUnchanged() {
+      const current = await validateRendererArtifact(rootDirectory);
+      if (current.fingerprint !== fingerprint) {
+        throw new Error('server UI bundle changed during the worker run');
+      }
+    },
+  };
 }

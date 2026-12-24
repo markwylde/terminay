@@ -52,8 +52,9 @@ import { atWindowWidth } from './support/window-width';
  */
 
 // Optional design review images. Pixel assertions call screenshot directly.
-async function reviewShot(page: Page, options: Parameters<Page['screenshot']>[0]) {
-	if (process.env.BOTS_UI_SCREENSHOTS) await page.screenshot(options);
+async function reviewShot(target: Page | Locator, options: Parameters<Locator['screenshot']>[0]) {
+	if (process.env.BOTS_UI_SCREENSHOTS || process.env.TERMINAY_E2E_REVIEW_IMAGES === '1')
+		await target.screenshot(options);
 }
 
 // Reacquire the hit target after release. Layout can move the separator
@@ -106,8 +107,13 @@ async function setEngineDown(tempDir: string, down: boolean): Promise<void> {
 }
 
 async function openBots(page: Page): Promise<Locator> {
-	await page.locator('[data-terminay-home-control="true"]').click();
-	await page.locator('[data-terminay-home-section-tab="bots"]').click();
+	// Keyboard activation avoids waiting for pointer geometry during setup.
+	const home = page.locator('[data-terminay-home-control="true"]');
+	await expect(home).toBeVisible();
+	await home.press('Enter');
+	const bots = page.locator('[data-terminay-home-section-tab="bots"]');
+	await expect(bots).toBeVisible();
+	await bots.press('Enter');
 	await expect(activeHome(page)).toHaveAttribute(
 		'data-terminay-home-view',
 		'bots',
@@ -222,6 +228,11 @@ async function pick(
 		.locator(`[role="option"][data-value=${JSON.stringify(value)}]`)
 		.press('Enter');
 	await expect(list).toBeHidden();
+	// Keep the log for sign-in diagnostics, but stop scanning the entire
+	// shared renderer for changes once this choice has closed.
+	await scope.page().evaluate(() => {
+		(window as unknown as { __pickObserver?: MutationObserver }).__pickObserver?.disconnect();
+	});
 }
 
 const readyNotice = (page: Page): Locator =>
@@ -450,7 +461,9 @@ async function signInWithApiKey(tab: Locator): Promise<void> {
 	await token
 		.locator('[data-terminay-bot-token-input="ANTHROPIC_API_KEY"]')
 		.fill(TOKEN);
-	await token.locator('button[type="submit"]').click();
+	const save = token.locator('button[type="submit"]');
+	await expect(save).toBeEnabled();
+	await save.press('Enter');
 	await expect(token).toHaveAttribute(
 		'data-terminay-bot-token-configured',
 		'true',
@@ -470,11 +483,16 @@ async function createBot(
 	const create = frontHomeTab(page).locator('[data-terminay-bots-new]').first();
 	const homeIsActive = (await activeHome(page).count()) !== 0;
 	if (!homeIsActive || (await create.count()) === 0) await openBots(page);
-	await create.click();
+	// This helper sets up a bot. The dialog tests exercise the pointer.
+	await expect(create).toBeVisible();
+	await create.press('Enter');
 	const dialog = page.locator('[data-terminay-bots-new-dialog]');
 	await dialog.locator('[data-terminay-bots-new-name]').fill(name);
-	await pick(dialog, 'Agent', CLAUDE);
-	await dialog.locator('[data-terminay-bots-new-create]').click();
+	const agent = dialog.getByRole('combobox', { name: 'Agent', exact: true });
+	await expect(agent).not.toHaveAttribute('aria-disabled', 'true');
+	if ((await agent.getAttribute('data-value')) !== CLAUDE)
+		await pick(dialog, 'Agent', CLAUDE);
+	await dialog.locator('[data-terminay-bots-new-create]').press('Enter');
 	const tab = frontHomeTab(page);
 	// A new bot opens where it signs in.
 	await expect(tab.locator('[data-terminay-bot-panel="agent"]')).toBeVisible();
@@ -855,7 +873,7 @@ test.describe('Home: Bots', () => {
 		const address = (
 			await socket.locator('.bots-engine__address').innerText()
 		).trim();
-		await settings.screenshot({
+		await reviewShot(settings, {
 			path: testInfo.outputPath('settings-bots-engine-controls.png'),
 		});
 
@@ -899,7 +917,7 @@ test.describe('Home: Bots', () => {
 		await summary.getByRole('button', { name: 'Use this socket' }).click();
 		await expect(summary.getByRole('alert')).toContainText('local Unix socket');
 		await expect(field).toHaveAttribute('aria-invalid', 'true');
-		await settings.screenshot({
+		await reviewShot(settings, {
 			path: testInfo.outputPath('settings-bots-socket-refused.png'),
 		});
 		// Naming the socket already in use changes nothing and closes the field.
@@ -931,7 +949,7 @@ test.describe('Home: Bots', () => {
 				path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'),
 			),
 		).toBe(false);
-		await settings.screenshot({
+		await reviewShot(settings, {
 			path: testInfo.outputPath('settings-bots-image-deleted.png'),
 		});
 
@@ -942,7 +960,7 @@ test.describe('Home: Bots', () => {
 				() => document.documentElement.scrollWidth <= window.innerWidth,
 			),
 		).toBe(true);
-		await settings.screenshot({
+		await reviewShot(settings, {
 			path: testInfo.outputPath('settings-bots-engine-phone.png'),
 		});
 		await settings.close();
@@ -2951,11 +2969,10 @@ test.describe('Home: Bots', () => {
 			]);
 			return { x, cog, row };
 		};
-		// Screenshots first, so a failing run still shows the header.
 		await expect(close).toBeVisible();
 		for (const scheme of ['dark', 'light'] as const) {
 			await mainWindow.emulateMedia({ colorScheme: scheme });
-			await tab.screenshot({
+			await reviewShot(tab, {
 				path: testInfo.outputPath(`bot-thread-header-${scheme}.png`),
 				animations: 'disabled',
 			});
@@ -3075,7 +3092,7 @@ test.describe('Home: Bots', () => {
 		const slim = await rulers(longThread);
 		expect.soft(slim.height, JSON.stringify(slim)).toBeCloseTo(48, 0);
 		expect.soft(slim.right, JSON.stringify(slim)).toBeCloseTo(24, 0);
-		await long.screenshot({
+		await reviewShot(long, {
 			path: testInfo.outputPath('bot-thread-header-long-name.png'),
 			animations: 'disabled',
 		});
@@ -3107,7 +3124,7 @@ test.describe('Home: Bots', () => {
 				];
 			})
 			.toEqual([16, 16, 16, true, true, true]);
-		await long.screenshot({
+		await reviewShot(long, {
 			path: testInfo.outputPath('bot-thread-header-390.png'),
 			animations: 'disabled',
 		});
@@ -4019,7 +4036,7 @@ test.describe('Home: Bots', () => {
 			path: testInfo.outputPath('bot-chat-terminay-actions-expanded.png'),
 		});
 		await row('close_terminal').hover();
-		await row('close_terminal').screenshot({
+		await reviewShot(row('close_terminal'), {
 			path: testInfo.outputPath('bot-chat-terminay-action-failed-row.png'),
 		});
 
@@ -5383,7 +5400,7 @@ test.describe('Home: Bots', () => {
 			await expect(
 				tool.locator('.bots-tool__head').first().locator('.bots-tool__time'),
 			).toHaveCount(1);
-		await detail.screenshot({
+		await reviewShot(detail, {
 			path: testInfo.outputPath('session-transcript-times.png'),
 		});
 		// Chat keeps its message-log times.
@@ -6500,10 +6517,9 @@ test.describe('Home: Bots', () => {
 		await expect(botRow).toHaveCount(1);
 		await expect(botRow).toContainText('2 new messages');
 		await expect(botRow).toContainText('Lark');
-		// Let the popover finish fading in.
-		await mainWindow.waitForTimeout(300);
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('bot-notification-row.png'),
+			animations: 'disabled',
 		});
 
 		// Dismissing it changes no tab, and the device's own divider still
@@ -6550,9 +6566,9 @@ test.describe('Home: Bots', () => {
 		await expect(homeControl).toHaveAccessibleName('Home');
 		await bell.click();
 		await expect(botRow).toHaveCount(0);
-		await mainWindow.waitForTimeout(300);
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('bot-notification-cleared.png'),
+			animations: 'disabled',
 		});
 	});
 
@@ -6869,9 +6885,9 @@ test.describe('Home: Bots', () => {
 				line: Number.parseFloat(getComputedStyle(el).lineHeight),
 			}));
 		const shot = (name: string) =>
-			tab
-				.locator('[data-terminay-bot-composer-form]')
-				.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+			reviewShot(tab.locator('[data-terminay-bot-composer-form]'), {
+				path: testInfo.outputPath(`${name}.png`),
+			});
 		// Heights are written as whole pixels, so allow rounding.
 		const near = (target: number) =>
 			expect
@@ -8379,7 +8395,7 @@ fetch('https://terminay-external.invalid/data').then(
 			blob: true,
 		});
 		await card('take.wav').scrollIntoViewIfNeeded();
-		await card('take.wav').screenshot({
+		await reviewShot(card('take.wav'), {
 			path: testInfo.outputPath('bot-audio-idle.png'),
 		});
 
@@ -8404,7 +8420,7 @@ fetch('https://terminay-external.invalid/data').then(
 			)
 			.toBeGreaterThanOrEqual(1.5);
 		await expect(time('take.wav')).toContainText('/ 0:03');
-		await card('take.wav').screenshot({
+		await reviewShot(card('take.wav'), {
 			path: testInfo.outputPath('bot-audio-playing.png'),
 		});
 		await reviewShot(mainWindow, {
@@ -8579,12 +8595,12 @@ fetch('https://terminay-external.invalid/data').then(
 
 		for (const appearance of ['light', 'dark'] as const) {
 			await setDeviceAppearance(mainWindow, appearance);
-			await mainWindow.screenshot({
+			await reviewShot(mainWindow, {
 				path: testInfo.outputPath(`new-bot-closed-${appearance}.png`),
 			});
 			await agent.press('Enter');
 			await expect(list).toBeVisible();
-			await mainWindow.screenshot({
+			await reviewShot(mainWindow, {
 				path: testInfo.outputPath(`new-bot-open-${appearance}.png`),
 			});
 			await mainWindow.keyboard.press('Escape');
@@ -8645,7 +8661,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await mainWindow.setViewportSize({ width: 430, height: 850 });
 		await expect(dialog).toBeVisible();
 		await expect(agent).toHaveCSS('border-top-width', '0px');
-		await mainWindow.screenshot({
+		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('new-bot-narrow.png'),
 		});
 	});
@@ -9061,7 +9077,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 		await withoutRememberRules(await createBot(mainWindow, 'Quackie')),
 	);
 	const shot = (name: string) =>
-		mainWindow.screenshot({ path: testInfo.outputPath(`banner-${name}.png`) });
+		reviewShot(mainWindow, { path: testInfo.outputPath(`banner-${name}.png`) });
 
 	// A wide page that reflows under 600 px, with one button for an action.
 	const files = path.join(fakeRoot(tempDir), 'attachments');

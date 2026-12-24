@@ -10,6 +10,7 @@
   ],
   "globalPassThroughEnv": [
     "TMPDIR",
+    "NODE_COMPILE_CACHE",
     "PYTHONDONTWRITEBYTECODE"
   ],
   "tasks": {

@@ -30,6 +30,9 @@ function manualTimers() {
 }
 const FIVE_MINUTES = 5 * 60_000;
 const SHUTDOWN = 30_000;
+// The monitor stays active through done checks, then cooperates with an
+// explicit cancellation so cleanup need not exhaust the interrupt deadline.
+const waitingMonitor = 'hold-background still-waiting cancel-stops-background';
 
 async function setup(t, options = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'bots-done-'));
@@ -181,7 +184,7 @@ test('not done keeps running and is asked again; stop ends the checks', async (t
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
 		s.bot.id,
-		'hold-background still-waiting',
+		waitingMonitor,
 	);
 	await s.waiting(sessionId);
 	for (const checks of [1, 2]) {
@@ -213,7 +216,7 @@ test('a check-in left waiting is asked too, and can diagnose a held session', as
 	const s = await setup(t);
 	const watched = await s.service.send(
 		s.bot.id,
-		'hold-background still-waiting',
+		waitingMonitor,
 	);
 	await s.waiting(watched.sessionId);
 	const checkIn = await s.service.send(s.bot.id, 'hold-background', undefined, {
@@ -264,7 +267,7 @@ test('sessions_get fits long, escaped and multibyte items in its budget', async 
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
 		s.bot.id,
-		'hold-background still-waiting',
+		waitingMonitor,
 	);
 	await s.waiting(sessionId);
 	const description = `${'"\\'.repeat(40)}${'é€'.repeat(35)}`;
@@ -299,7 +302,7 @@ test('the record round-trips, may be absent, and is bounded', async (t) => {
 	const s = await setup(t);
 	const { sessionId } = await s.service.send(
 		s.bot.id,
-		'hold-background still-waiting',
+		waitingMonitor,
 	);
 	await s.waiting(sessionId);
 	const stored = s.record(sessionId).backgroundWait;
