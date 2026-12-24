@@ -45,7 +45,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   }
   assert.deepEqual(
     [...giteaCi.slice(giteaCi.indexOf("jobs:\n")).matchAll(/^ {2}([a-z][a-z0-9-]+):$/gmu)].map((match) => match[1]),
-    ["changes", "spec-checks", "openspec-all", "width-caps", "e2e-image", "e2e-test", "container-image-smoke", "linux-artifacts", "linux-appimage", "packaged-macos-smoke", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "desktop-setup-systemd", "build-and-test", "workspace-tests", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "bot-mcp-runtime", "mcp-cli-compatibility", "ui-review", "critical-path"],
+    ["changes", "spec-checks", "openspec-all", "width-caps", "e2e-image", "e2e-test", "bot-mcp-runtime", "mcp-cli-compatibility", "linux-artifacts", "linux-appimage", "container-image-smoke", "packaged-macos-smoke", "build-and-test", "workspace-tests", "packaged-linux-built-in-lifecycle", "linux-glibc-floor", "standalone-systemd-restart", "desktop-setup-systemd", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "ui-review", "critical-path"],
   );
   // The official image is built and paired with on every pull request, by the
   // same client code Desktop ships, before a release can publish it.
@@ -99,7 +99,7 @@ test("Gitea is the only provider that runs verification CI", async () => {
   assert.match(giteaGlibcFloor, /^ {4}runs-on: ubuntu-latest$/mu);
   assert.match(giteaGlibcFloor, /test "\$\(docker info --format '\{\{\.Architecture\}\}'\)" = x86_64/u);
   const producer = job(giteaCi, "linux-artifacts");
-  assert.match(producer, /standalone-prebuilt-application\.mjs build linux-x64.*&& sh scripts\/build-linux-standalone-archive\.sh --prebuilt/u);
+  assert.match(producer, /standalone-prebuilt-application\.mjs build linux-x64[^\n]*\n\s+sh scripts\/build-linux-standalone-archive\.sh --prebuilt/u);
   assert.match(job(giteaCi, "linux-appimage"), /standalone-prebuilt-application\.mjs build linux-x64.*&& npx electron-builder --linux AppImage --x64 --publish never/u);
   assert.match(producer, /build-linux-standalone-archive\.sh --prebuilt --compression-level 1 linux-x64 main/u);
   assert.match(giteaGlibcFloor, /node scripts\/linux-glibc-floor\.mjs check --target linux-x64 \\\n\s+release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage \\\n\s+release\/standalone\/terminay-server-main-linux-x64\.tar\.gz/u);
@@ -131,7 +131,6 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   const parts = (command) => command.split(" && ").sort();
   const gate = /^ {8}run: (npm run smoke && .*)$/mu.exec(job(giteaCi, "build-and-test"))?.[1] ?? "";
   const workspaces = /^ {8}run: (npm run test:workspaces)$/mu.exec(job(giteaCi, "workspace-tests"))?.[1] ?? "";
-  const scriptTests = /^ {8}run: (npm run test:scripts)$/mu.exec(job(giteaCi, "script-tests"))?.[1] ?? "";
   // Browser script tests run in the E2E image, which already holds Chromium
   // and the built application.
   // Electron tests need a display; xvfb-run supplies one and adds no command.
@@ -140,7 +139,7 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
   assert.match(scripts["test:scripts:built"], /^npm run build:workspaces && npm run build:server-postcompile && npm run test:scripts:prebuilt$/u);
   assert.equal(inImage("script-tests-built"), "npm run test:scripts:prebuilt");
   assert.deepEqual(
-    parts(`${gate} && ${workspaces} && ${scriptTests} && npm run test:scripts:built && ${inImage("script-tests-browser")} && ${inImage("script-tests-bots-1")} && ${inImage("script-tests-bots-2")}`),
+    parts(`${gate} && ${workspaces} && ${inImage("script-tests")} && npm run test:scripts:built && ${inImage("script-tests-browser")} && ${inImage("script-tests-bots-1")} && ${inImage("script-tests-bots-2")}`),
     parts(JSON.parse(packageJson).scripts["test:ci"]),
     "the unit jobs must cover npm run test:ci between them",
   );
@@ -160,10 +159,10 @@ test("Gitea CI retains its shared-image fan-out and declared runner bounds", () 
     (giteaCi.match(/uses: actions\/setup-node@/gu) ?? []).length,
     (giteaCi.match(/^ {10}package-manager-cache: false$/gmu) ?? []).length,
   );
-  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 8);
+  assert.equal((giteaCi.match(/npm_config_cache: \/var\/cache\/terminay-npm/gu) ?? []).length, 6);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}needs: \[changes, e2e-image\]$/mu);
-  assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 7);
-  assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 7);
+  assert.equal((giteaCi.match(/name: Require amd64 Docker host/g) ?? []).length, 8);
+  assert.equal((giteaCi.match(/x86_64\|amd64/g) ?? []).length, 8);
   assert.match(job(giteaCi, "e2e-test"), /^ {4}name: E2E$/mu);
   // A free runner takes the job that has waited longest, then file order: no
   // more jobs may start with the image than there are runners, and the suite
@@ -314,18 +313,18 @@ test("the server image is published only for a release tag or a dispatched night
 });
 
 test('Linux dependency installs retain scripts and share only verified tarballs', async () => {
-  const names = ['packaged-linux-built-in-lifecycle', 'standalone-systemd-restart', 'build-and-test', 'workspace-tests', 'script-tests', 'container-image-smoke', 'bot-mcp-runtime'];
+  const names = ['packaged-linux-built-in-lifecycle', 'desktop-setup-systemd', 'build-and-test', 'workspace-tests', 'container-image-smoke', 'bot-mcp-runtime'];
   for (const name of names) {
     const body = job(giteaCi, name);
     assert.match(body, /container:\n {6}image: git\.i\.wylde\.net\/docker\/dind:latest\n {6}volumes:\n {8}- terminay-ci-npm-cache:\/var\/cache\/terminay-npm/u);
     assert.match(body, /npm_config_cache: \/var\/cache\/terminay-npm/u);
-    if (name === 'standalone-systemd-restart') {
+    if (name === 'desktop-setup-systemd') {
       assert.match(body, /node scripts\/prepare-systemd-ci\.mjs/u);
       assert.match(await read('scripts/prepare-systemd-ci.mjs'), /\['sh', \['scripts\/install-ci-dependencies\.sh'\]/u);
     } else assert.match(body, /sh scripts\/install-ci-dependencies\.sh/u);
     assert.doesNotMatch(body, /--ignore-scripts|node_modules:/u);
   }
-  for (const name of ['build-and-test', 'workspace-tests', 'script-tests']) assert.match(job(giteaCi, name), /--tmpfs \/test-tmp:rw,exec,size=2g,mode=1777/u);
+  for (const name of ['build-and-test', 'workspace-tests']) assert.match(job(giteaCi, name), /--tmpfs \/test-tmp:rw,exec,size=2g,mode=1777/u);
 });
 
 // @covers pull-request-ci: Transient registry failures do not fail dependency installation
@@ -427,8 +426,9 @@ test('Linux floor and systemd gates consume parallel producers directly and veri
   }
   // The archive's consumers never wait for electron-builder.
   assert.match(archive, /--output release\/standalone /u);
-  assert.doesNotMatch(archive, /npx electron-builder/u);
-  assert.match(archive, /sha256sum terminay-server-main-linux-x64\.tar\.gz > SHA256SUMS/u);
+  assert.doesNotMatch(archive, /npx electron-builder|node scripts\/stage-selected-secure-werift-runtime\.mjs/u);
+  assert.match(archive, /npm run build --workspace terminay[\s\S]*standalone-systemd-restart\.mjs --stage-cli build\/systemd-cli/u);
+  assert.match(archive, /sha256sum terminay-server-main-linux-x64\.tar\.gz systemd-cli\.tar\.gz > SHA256SUMS/u);
   assert.match(appimage, /--output release\/0\.0\.0\/Terminay-Linux-0\.0\.0\.AppImage /u);
   assert.match(appimage, /sha256sum Terminay-Linux-0\.0\.0\.AppImage > SHA256SUMS/u);
   assert.match(appimage, /appimage-floor-\$\{\{ github.sha \}\}/u);

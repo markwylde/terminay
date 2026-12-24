@@ -2,17 +2,23 @@ import { access, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { TerminayClient, TerminayTerminalClient, WebSocketByteTransport, WorkspaceClient } from '@terminay/client-core';
+import { MacroClient, TerminayClient, TerminayClientFacade, TerminayTerminalClient, WebSocketByteTransport, WorkspaceClient } from '@terminay/client-core';
 import type { WorkspaceState } from '../../packages/server-core/src/workspace';
 import { build } from 'esbuild';
 import { preview } from 'vite';
+import { defaultKeyboardShortcuts } from '../../src/keyboardShortcuts';
+import { defaultMacros } from '../../src/macroSettings';
+import type { AppCommand } from '../../src/types/terminay';
 import { startStandaloneServer } from './standalone-server';
 import { createFixtureWorkspace, type FixtureWorkspace, type WorkspaceOptions } from './workspace';
+
+export const BROWSER_WORKSPACE = '@browser-workspace';
 
 type BrowserWorkspace = Readonly<{
 	origin: string;
 	initScript: string;
 	reset: () => Promise<void>;
+	seedMacros: () => Promise<() => Promise<void>>;
 }>;
 
 /**
@@ -22,6 +28,8 @@ type BrowserWorkspace = Readonly<{
  * protocol. Chromium runs headless and needs no worker display.
  */
 export const test = base.extend<{
+	browserCommand: (command: AppCommand) => Promise<void>;
+	macroSettings: Page;
 	createWorkspace: (options?: WorkspaceOptions) => Promise<FixtureWorkspace>;
 	mainWindow: Page;
 	tempDir: string;
@@ -59,7 +67,7 @@ export const test = base.extend<{
 					const client = new TerminayClient({
 						clientId: 'e2e-workspace-reset',
 						clientVersion: 'test',
-						capabilities: ['workspace', 'terminal'],
+						capabilities: ['workspace', 'terminal', 'macros'],
 						transport: new WebSocketByteTransport({ origin: pairing.origin, authToken: token }),
 					});
 					try {
@@ -73,6 +81,7 @@ export const test = base.extend<{
 									TerminayBrowserFixture.standaloneBrowserTransport(${JSON.stringify(pairing.origin)}, ${JSON.stringify(token)});
 							})();`,
 							reset: () => resetWorkspace(client),
+							seedMacros: () => seedMacroLibrary(client),
 						});
 					} finally {
 						await client.close();
@@ -99,6 +108,27 @@ export const test = base.extend<{
 	createWorkspace: async ({ tempDir }, use) => {
 		await use((options) => createFixtureWorkspace(tempDir, options));
 	},
+	browserCommand: async ({ mainWindow }, use) => {
+		await use(async (command) => {
+			const keys = defaultKeyboardShortcuts[command];
+			if (!keys) throw new Error(`No default shortcut for ${command}`);
+			await mainWindow.keyboard.press(keys.replace('CmdOrCtrl', 'ControlOrMeta'));
+		});
+	},
+	macroSettings: async ({ browserWorkspace, context }, use, testInfo) => {
+		// The original editor journeys use the Desktop starter library. Seed it
+		// through the standalone server's public macro protocol.
+		const restore = await browserWorkspace.seedMacros();
+		const settings = await context.newPage();
+		await settings.addInitScript({ content: browserWorkspace.initScript });
+		await settings.goto(`${browserWorkspace.origin}/server.html?auxiliary=settings&section=macros`);
+		await expect(settings.locator('.settings-shell')).toBeVisible();
+		await use(settings);
+		if (testInfo.status === 'passed') {
+			await settings.close();
+			await restore();
+		}
+	},
 	mainWindow: async ({ browserWorkspace, page }, use, testInfo) => {
 		await page.addInitScript({ content: browserWorkspace.initScript });
 		await page.goto(`${browserWorkspace.origin}/server.html`);
@@ -111,6 +141,18 @@ export const test = base.extend<{
 		await browserWorkspace.reset();
 	},
 });
+
+async function seedMacroLibrary(client: TerminayClient): Promise<() => Promise<void>> {
+	const macros = new MacroClient(new TerminayClientFacade(client));
+	const before = await macros.get({ signal: AbortSignal.timeout(5_000) });
+	await macros.replace(defaultMacros, { categories: [], signal: AbortSignal.timeout(5_000) });
+	return async () => {
+		await macros.replace(before.macros, {
+			categories: before.categories,
+			signal: AbortSignal.timeout(5_000),
+		});
+	};
+}
 
 async function resetWorkspace(client: TerminayClient): Promise<void> {
 	const workspace = new WorkspaceClient(client);

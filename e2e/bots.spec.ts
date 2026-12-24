@@ -242,12 +242,12 @@ async function notices(
 	testInfo: TestInfo,
 	name: string,
 ): Promise<void> {
-	await page.screenshot({ path: testInfo.outputPath(`${name}-desktop.png`) });
+	await reviewShot(page, { path: testInfo.outputPath(`${name}-desktop.png`) });
 	await page.setViewportSize({ width: 430, height: 850 });
 	await expect(
 		page.locator('[data-compact-section="bots"]:visible'),
 	).toBeVisible();
-	await page.screenshot({ path: testInfo.outputPath(`${name}-phone.png`) });
+	await reviewShot(page, { path: testInfo.outputPath(`${name}-phone.png`) });
 	await page.setViewportSize({ width: 1280, height: 850 });
 }
 
@@ -268,7 +268,7 @@ async function expectNoticeOnRulers(
 		state,
 	);
 	await page.mouse.move(0, 0);
-	await page.screenshot({ path: testInfo.outputPath(`${name}.png`) });
+	await reviewShot(page, { path: testInfo.outputPath(`${name}.png`) });
 	const at = await notice.evaluate((element) => {
 		const page = element.closest('.tds-page, .cpage');
 		const surface = element.closest('.tds-pane') ?? page;
@@ -454,8 +454,10 @@ async function createBot(
 	name: string,
 	signIn: 'token' | 'none' = 'token',
 ): Promise<Locator> {
-	const dashboard = await openBots(page);
-	await dashboard.locator('[data-terminay-bots-new]').first().click();
+	const create = frontHomeTab(page).locator('[data-terminay-bots-new]').first();
+	const homeIsActive = (await activeHome(page).count()) !== 0;
+	if (!homeIsActive || (await create.count()) === 0) await openBots(page);
+	await create.click();
 	const dialog = page.locator('[data-terminay-bots-new-dialog]');
 	await dialog.locator('[data-terminay-bots-new-name]').fill(name);
 	await pick(dialog, 'Agent', CLAUDE);
@@ -677,7 +679,8 @@ test.describe('Home: Bots', () => {
 	}, testInfo) => {
 		await prepareWindow(mainWindow);
 		await mkdir(fakeRoot(tempDir), { recursive: true });
-		await writeFile(path.join(fakeRoot(tempDir), 'build-delay'), '2000');
+		const hold = path.join(fakeRoot(tempDir), 'build-hold');
+		await writeFile(hold, '');
 		await writeFile(path.join(fakeRoot(tempDir), 'build-fail'), '');
 		const dashboard = await openBots(mainWindow);
 		// The image is built from Settings › Bots; its progress shows on Bots.
@@ -696,6 +699,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			progress.locator('[data-terminay-build-step="cached"]'),
 		).toBeVisible();
+		await rm(hold);
 		await expect(
 			progress.getByRole('heading', {
 				name: 'Image build failed',
@@ -729,7 +733,7 @@ test.describe('Home: Bots', () => {
 			dashboard.locator('[data-terminay-build-banner-dismiss]'),
 		).toHaveCount(0);
 		await rm(path.join(fakeRoot(tempDir), 'build-fail'));
-		await writeFile(path.join(fakeRoot(tempDir), 'build-delay'), '6000');
+		await writeFile(hold, '');
 		await progress.getByRole('button', { name: 'Retry build' }).click();
 		await expect(
 			progress.getByRole('heading', { name: 'Building your bot environment' }),
@@ -742,6 +746,10 @@ test.describe('Home: Bots', () => {
 		await openBots(mainWindow);
 		await mainWindow.locator('[data-terminay-build-banner]').click();
 		await expect(progress).toHaveAttribute('data-terminay-build-id', buildId!);
+		await expect(
+			progress.getByRole('heading', { name: 'Building your bot environment' }),
+		).toBeVisible();
+		await rm(hold);
 		await expect(
 			progress.getByRole('heading', { name: 'Your bot image is ready' }),
 		).toBeVisible({ timeout: 30000 });
@@ -779,7 +787,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			engineAgain.locator('[data-terminay-bots-image="current"]'),
 		).toBeVisible();
-		await engineAgain.screenshot({
+		await reviewShot(engineAgain, {
 			path: testInfo.outputPath('settings-bots-engine.png'),
 		});
 		await engineAgain.locator('[data-terminay-build-details]').click();
@@ -798,7 +806,6 @@ test.describe('Home: Bots', () => {
 
 		// The same image built again is not news.
 		await rm(path.join(fakeRoot(tempDir), 'image-terminay-bot%3Alocal.json'));
-		await rm(path.join(fakeRoot(tempDir), 'build-delay'));
 		engineAgain = await openEngineSettings(mainWindow);
 		await engineAgain.getByRole('button', { name: 'Check again' }).click();
 		await engineAgain.getByRole('button', { name: 'Build image' }).click();
@@ -5143,11 +5150,9 @@ test.describe('Home: Bots', () => {
 		const tab = await chat(await createBot(mainWindow, 'Archivist'));
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
 		const messages = transcript.locator(':scope > .bots-msg');
-		// Fourteen exchanges: 28 messages, more than the first page of 25.
-		for (let i = 1; i <= 14; i++) {
-			await send(tab, `note ${i}`);
-			await expect(messages).toHaveCount(2 * i, { timeout: 30_000 });
-		}
+		// The fixture sends 27 replies through normal posting on one turn.
+		await send(tab, 'note 1 fixture-history');
+		await expect(messages).toHaveCount(28, { timeout: 30_000 });
 
 		// A fresh tab reads the newest page first.
 		await closeFrontHomeTab(mainWindow);
@@ -5158,6 +5163,7 @@ test.describe('Home: Bots', () => {
 			.first()
 			.locator(':scope > .bots-msg');
 		await expect(shown.last()).toContainText('secret');
+		await expect(shown).toHaveCount(25);
 		await expect(
 			reopened.getByRole('button', { name: /load older/i }),
 		).toHaveCount(0);
@@ -5174,11 +5180,10 @@ test.describe('Home: Bots', () => {
 		const box = await history.boundingBox();
 		if (!box) throw new Error('Chat history is not visible');
 		await mainWindow.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-		for (let i = 0; i < 20 && !(await start.isVisible()); i++) {
+		await expect(async () => {
 			await mainWindow.mouse.wheel(0, -2_000);
-			await mainWindow.waitForTimeout(150);
-		}
-		await expect(start).toHaveText('Start of conversation');
+			await expect(start).toHaveText('Start of conversation', { timeout: 250 });
+		}).toPass({ timeout: 5_000 });
 		await expect(shown).toHaveCount(28);
 		await expect(shown.first()).toContainText('note 1');
 		// The last page kept the reader in place; show the top for the screenshot.
@@ -5243,7 +5248,6 @@ test.describe('Home: Bots', () => {
 		await expect(upcoming).toHaveCount(1);
 		await expect(upcoming).toContainText('Every so often');
 		await expect(upcoming.getByLabel('Repeats')).toBeVisible();
-		await mainWindow.screenshot({});
 
 		await reopenChat(tab);
 		await expect(transcript.locator('.bots-msg')).toHaveCount(3);
@@ -5257,7 +5261,7 @@ test.describe('Home: Bots', () => {
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Osprey'));
-		await send(tab, 'hold-background still-waiting');
+		await send(tab, 'hold-background still-waiting cancel-stops-background');
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await tab.locator('[data-terminay-bot-session-row]').first().click();
@@ -7277,6 +7281,7 @@ test.describe('Home: Bots', () => {
 		);
 		// A change of appearance fades, so a picture waits for it to finish.
 		const shot = async (name: string) => {
+			if (!process.env.BOTS_UI_SCREENSHOTS) return;
 			await mainWindow.evaluate(() =>
 				Promise.allSettled(
 					document
@@ -7560,8 +7565,8 @@ test.describe('Home: Bots', () => {
 		);
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
 		const shots = path.join(testInfo.outputDir, 'preview-message-attachments');
-		const shot = async (name: string) =>
-			mainWindow.screenshot({ path: path.join(shots, `${name}.png`) });
+		const shot = (name: string) =>
+			reviewShot(mainWindow, { path: path.join(shots, `${name}.png`) });
 		const backToChat = async () => {
 			await homeTabChip(mainWindow, 'bot:').click();
 			await expect(tab).toHaveAttribute(
@@ -8782,7 +8787,7 @@ test('generic network and file sources preview real checks without starting sess
 	await pick(editor, 'Source', 'sse');
 	await editor
 		.getByLabel('URL', { exact: true })
-		.fill('https://fixture.invalid/events');
+		.fill('https://fixture.invalid/one-event');
 	await editor
 		.getByRole('button', { name: 'Test source', exact: true })
 		.click();
@@ -8790,12 +8795,15 @@ test('generic network and file sources preview real checks without starting sess
 	await pick(editor, 'Source', 'files');
 	await editor
 		.getByLabel('File or folder path', { exact: true })
-		.fill('/home/bot/incoming');
+		.fill('/home/bot/watch-once');
 	await editor
 		.getByRole('button', { name: 'Test source', exact: true })
 		.click();
 	await expect(editor).toContainText('0 events would fire', { timeout: 20000 });
 	await expect(editor).toContainText('Continuous watching keeps it running.');
+	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+	await expect(tab.getByText(/^No sessions yet\./u)).toBeVisible();
 });
 
 /**

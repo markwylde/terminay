@@ -1,9 +1,10 @@
+import { reviewImage as shot } from './support/review-images';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { Browser, FrameLocator, Locator, Page, TestInfo } from '@playwright/test';
+import type { Browser, FrameLocator, Locator, Page } from '@playwright/test';
 import { expect} from '@playwright/test';
 import { test } from './support/isolated-test';
 import { build } from 'esbuild';
@@ -1193,12 +1194,6 @@ const LARGE_IMAGE_PAGE = (() => {
 	const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 	return `<!doctype html><img id="image" alt="generated" width="320" height="180" style="background:#3a6ea5" src="data:image/png;base64,${pixel}"><p id="ready">image page</p><!--${'x'.repeat(3 * 1024 * 1024)}-->`;
 })();
-
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-	const file = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path: file });
-	await testInfo.attach(name, { path: file, contentType: 'image/png' });
-}
 
 const pace = (page: Page, value: { partMs: number; heldAfter?: number } | undefined) =>
 	page.evaluate((next) => (window as unknown as HarnessWindow).harness.setContentPace(next), value);

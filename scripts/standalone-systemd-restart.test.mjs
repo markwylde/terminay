@@ -55,6 +55,8 @@ test('CI runs it on every pull request against the archive this commit builds', 
 	assert.match(body, /actions\/download-artifact@/u);
 	assert.match(body, /standalone-floor-\$\{\{ github.sha \}\}/u);
 	assert.match(body, /node scripts\/standalone-systemd-restart\.mjs --archive/u);
+	assert.match(body, /sha256sum --check SHA256SUMS[\s\S]*--cli-directory "\$RUNNER_TEMP\/systemd-cli"/u);
+	assert.doesNotMatch(body, /prepare-systemd-ci|install-ci-dependencies/u);
 	assert.match(body, /timeout-minutes: \d+/u);
 });
 
@@ -96,7 +98,7 @@ test('parallel scenarios build once and use distinct containers with safe argv',
 	let builds = 0;
 	const calls = [], removed = [];
 	let prepared = 0, closed = 0;
-	await runSystemdScenarios({ prepareArchive: () => { prepared++; return { archivePath: '/tmp/prepared.tar.gz', provenancePath: '/tmp/provenance.json', close: () => { closed++; } }; }, archive: '/tmp/archive with spaces.tar.gz', buildImage: () => { builds++; return 'terminay-systemd-test:0123456789abcdef0123'; }, spawnChild: (command, args) => {
+	await runSystemdScenarios({ prepareArchive: () => { prepared++; return { archivePath: '/tmp/prepared.tar.gz', provenancePath: '/tmp/provenance.json', close: () => { closed++; } }; }, archive: '/tmp/archive with spaces.tar.gz', cliDirectory: '/tmp/CLI with spaces', buildImage: () => { builds++; return 'terminay-systemd-test:0123456789abcdef0123'; }, spawnChild: (command, args) => {
 		calls.push({ command, args });
 		const child = new EventEmitter();
 		queueMicrotask(() => child.emit('close', 0));
@@ -111,6 +113,7 @@ test('parallel scenarios build once and use distinct containers with safe argv',
 	assert.ok(calls.every(call => call.args[2] === '/tmp/archive with spaces.tar.gz'));
 	assert.equal(new Set(calls.map(call => call.args.at(-1))).size, 4);
 	assert.equal(removed.length, 4);
+	assert.ok(calls.every(call => call.args[call.args.indexOf('--cli-directory') + 1] === '/tmp/CLI with spaces'));
 });
 
 test('a failed scenario stops siblings, removes every container and fails the run', async () => {

@@ -8,18 +8,31 @@ process.env.TERMINAY_SESSION_HOLDER ??= '0'
 
 /** The tags e2e/fixtures.ts starts a private app for. */
 const NEEDS_OWN_APP = /@own-app\b|@held-server-clock\b/u
+const BROWSER_WORKSPACE = /@browser-workspace\b/u
+const SHARED_DESKTOP_EXCLUSIONS = new RegExp(`${NEEDS_OWN_APP.source}|${BROWSER_WORKSPACE.source}`, 'u')
 
 // Keep one standalone server warm per worker across files. Only these
 // browser journeys restore their projects through the workspace protocol.
-const browserWorkspaces = [
-  '**/file-viewer-conflicts-large-files.spec.ts',
-  '**/file-viewer-core.spec.ts',
-  '**/file-viewer-html-preview.spec.ts',
-  '**/file-viewer-language.spec.ts',
-  '**/file-viewer-modes.spec.ts',
-  '**/project-start-chooser.spec.ts',
-  '**/shared-column-widths.spec.ts',
+const browserOnlySpecs = [
+  'documentation-background-index.spec.ts',
+  'documentation-open-does-not-save.spec.ts',
+  'documentation-sidebar-editor.spec.ts',
+  'file-viewer-conflicts-large-files.spec.ts',
+  'file-viewer-core.spec.ts',
+  'file-viewer-html-preview.spec.ts',
+  'file-viewer-language.spec.ts',
+  'file-viewer-modes.spec.ts',
+  'home-tab-overflow.spec.ts',
+  'project-start-chooser.spec.ts',
+  'shared-column-widths.spec.ts',
 ]
+const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts']
+const browserOnly = browserOnlySpecs.map((spec) => `**/${spec}`)
+const browserWorkspaces = [...browserOnly, ...mixedWorkspaceSpecs.map((spec) => `**/${spec}`)]
+const browserWorkspaceSelection = new RegExp(
+  [BROWSER_WORKSPACE.source, ...browserOnlySpecs.map((spec) => spec.replaceAll('.', '\\.'))].join('|'),
+  'u',
+)
 
 export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
@@ -59,7 +72,8 @@ export default defineConfig<{ sharedApp: boolean }>({
   // scheduled flake hunt repeats the suite to find rare ones.
   retries: 0,
   // Keep the HTML and timing reports, plus diagnostics from failed tests.
-  preserveOutput: process.env.CI && !process.env.BOTS_UI_SCREENSHOTS ? 'failures-only' : 'always',
+  preserveOutput: process.env.CI && !process.env.BOTS_UI_SCREENSHOTS && process.env.TERMINAY_E2E_REVIEW_IMAGES !== '1'
+    ? 'failures-only' : 'always',
 	// CI shards must finish their full assigned test set. Stopping at the first
 	// failure hides independent regressions and turns each repair loop into a
 	// one-failure-at-a-time process.
@@ -67,12 +81,12 @@ export default defineConfig<{ sharedApp: boolean }>({
   // The specs that share a running app are a project of their own, so a worker
   // runs them back to back instead of between specs that start their own.
   projects: [
-    { name: 'shared-app', testMatch: SHARED_APP_SPECS.filter((spec) => spec !== 'bots.spec.ts').map((spec) => `**/${spec}`), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    { name: 'shared-app', testMatch: SHARED_APP_SPECS.filter((spec) => spec !== 'bots.spec.ts').map((spec) => `**/${spec}`), grepInvert: SHARED_DESKTOP_EXCLUSIONS, use: { sharedApp: true } },
     // Keep the fake engine warm together, after the initial packaging load.
     { name: 'shared-bots', workers: 4, testMatch: '**/bots.spec.ts', grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
-    { name: 'browser-workspace', workers: 2, testMatch: browserWorkspaces },
-    { name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grep: NEEDS_OWN_APP },
-    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`).concat(browserWorkspaces) },
+    { name: 'browser-workspace', workers: 4, testMatch: browserWorkspaces, grep: browserWorkspaceSelection },
+    { name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grep: NEEDS_OWN_APP, grepInvert: BROWSER_WORKSPACE },
+    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`).concat(browserOnly), grepInvert: BROWSER_WORKSPACE },
   ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
   use: {

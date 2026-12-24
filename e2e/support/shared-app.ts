@@ -31,6 +31,7 @@ type SharedApp = Launched & {
 	readonly kind: SharedAppKind;
 	readonly directory: string;
 	readonly window: Page;
+	readonly initialUrl: string;
 	readonly windowId: number;
 	readonly baseline: ReadonlyMap<string, string>;
 	readonly bounds: Electron.Rectangle;
@@ -47,7 +48,7 @@ const RENEW_TIMEOUT_MS = 10_000;
 const READY_TIMEOUT_MS = 15_000;
 const RESET_MARK = '__terminayE2EReset';
 type SharedAppHost = typeof globalThis & {
-	__terminayE2ENative?: { dialog: object; shell: object };
+	__terminayE2ENative?: { dialog: object; shell: object; screen: object };
 	__terminayE2ESharedApp?: {
 		recordBaseline: () => Promise<void>;
 		resetWorkspace: () => Promise<string | undefined>;
@@ -257,7 +258,7 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 			windowId: native.id,
 		}));
 		// Tests answer native dialogs by replacing these; keep the real ones.
-		await electronApp.evaluate(async ({ dialog, shell }) => {
+		await electronApp.evaluate(async ({ dialog, screen, shell }) => {
 			const host = globalThis as SharedAppHost;
 			if (host.__terminayE2ESharedApp === undefined)
 				throw new Error('The shared-app fixture entry point is unavailable.');
@@ -266,6 +267,7 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 			const { beep, openExternal, openPath, showItemInFolder } = shell;
 			host.__terminayE2ENative = {
 				dialog: { showErrorBox, showMessageBox, showMessageBoxSync, showOpenDialog, showSaveDialog },
+				screen: { getCursorScreenPoint: screen.getCursorScreenPoint },
 				shell: { beep, openExternal, openPath, showItemInFolder },
 			};
 		});
@@ -274,6 +276,7 @@ async function start(kind: SharedAppKind, launch: Launch): Promise<SharedApp> {
 			kind,
 			directory,
 			window,
+			initialUrl: window.url(),
 			windowId,
 			bounds,
 			minimumSize,
@@ -304,7 +307,7 @@ async function clear(app: SharedApp): Promise<string | undefined> {
 	);
 	if (added.length > 0) return `its test left ${added.join(', ')} in the app`;
 	const refusal = await app.electronApp.evaluate(
-		async ({ BrowserWindow, clipboard, dialog, shell }, { bounds, minimumSize, windowId }) => {
+		async ({ BrowserWindow, clipboard, dialog, screen, shell }, { bounds, minimumSize, windowId }) => {
 			for (const window of BrowserWindow.getAllWindows()) {
 				if (window.id !== windowId) {
 					window.destroy();
@@ -318,6 +321,7 @@ async function clear(app: SharedApp): Promise<string | undefined> {
 			}
 			const host = globalThis as SharedAppHost;
 			Object.assign(dialog, host.__terminayE2ENative?.dialog);
+			Object.assign(screen, host.__terminayE2ENative?.screen);
 			Object.assign(shell, host.__terminayE2ENative?.shell);
 			clipboard.clear();
 			if (host.__terminayE2ESharedApp === undefined)
@@ -352,7 +356,12 @@ async function clearEngine(directory: string): Promise<void> {
 }
 
 async function reload(app: SharedApp): Promise<void> {
-	await app.window.evaluate((mark) => sessionStorage.setItem(mark, '1'), RESET_MARK);
+	// A route test can finish on an auxiliary page without a terminal.
+	// Restore even a hash-only change before the full document reload.
+	await app.window.evaluate(({ mark, initialUrl }) => {
+		if (location.href !== initialUrl) history.replaceState(null, '', initialUrl);
+		sessionStorage.setItem(mark, '1');
+	}, { mark: RESET_MARK, initialUrl: app.initialUrl });
 	await app.window.reload();
 	await firstTerminal(app.window);
 	const now = await look(app.window);

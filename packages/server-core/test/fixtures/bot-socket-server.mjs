@@ -100,17 +100,23 @@ export async function startBotSocketServer(root, options = {}) {
 			child.stdin.on('error', () => {});
 			child.stdin.end(input);
 		});
-	// Asked many times a second, so answered here: a process for each took a
-	// third of a bots test's CPU. Recorded as the engine program records a call.
-	const listContainers = async (args) => {
+	// Engine state lives in the socket fixture. Record operations in the same
+	// form as the child fixture still used for container-side programs.
+	const record = (args) =>
 		appendFileSync(
 			path.join(root, 'calls.jsonl'),
 			`${JSON.stringify({ args, keyPresent: Boolean(process.env.FAKE_KEY) })}\n`,
 		);
+	const remove = (kind, name, force = false) => {
+		record([kind, 'rm', ...(force ? ['-f'] : []), name]);
+		return rm(file(kind, name), { force: true });
+	};
+	const listContainers = async (args) => {
+		record(args);
 		const labels = args
 			.filter((_, i) => args[i - 1] === '--filter')
 			.filter((filter) => /^label!?=/u.test(filter));
-		const ids = [];
+		const containers = [];
 		for (const name of (await readdir(root)).sort()) {
 			if (!name.startsWith('container-')) continue;
 			const text = await readFile(path.join(root, name), 'utf8').catch(() => '');
@@ -127,9 +133,10 @@ export async function startBotSocketServer(root, options = {}) {
 					? label in has
 					: has[label.slice(0, at)] === label.slice(at + 1);
 			});
-			if (matches) ids.push(container.Id ?? container.Name);
+			if (matches)
+				containers.push({ Id: container.Id ?? container.Name, Labels: has });
 		}
-		return ids;
+		return containers;
 	};
 	const frame = (bytes, stderr = false) => {
 		const header = Buffer.alloc(8);
@@ -234,6 +241,15 @@ export async function startBotSocketServer(root, options = {}) {
 							'Step 1/3 : FROM public-base\n ---> Using cache\nStep 2/3 : RUN install creative applications\n',
 					})}\n`,
 				);
+				const hold = path.join(root, 'build-hold');
+				const deadline = Date.now() + 30_000;
+				while (!res.destroyed && existsSync(hold) && Date.now() < deadline)
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				if (res.destroyed || existsSync(hold)) {
+					res.destroy();
+					await rm(build, { recursive: true, force: true });
+					return;
+				}
 				let fail = false;
 				try {
 					const delay = Number(
@@ -330,22 +346,25 @@ export async function startBotSocketServer(root, options = {}) {
 						values.flatMap((value) => ['--filter', `${key}=${value}`]),
 					),
 				];
-				const ids = await listContainers(args);
-				return send(
-					await Promise.all(
-						ids.map(async (Id) => {
-							const r = await read('container', Id);
-							return { Id, Labels: r?.Config?.Labels ?? r?.Labels ?? {} };
-						}),
-					),
-				);
+				return send(await listContainers(args));
 			}
 			if (
 				p[0] === 'containers' &&
 				['start', 'stop', 'restart'].includes(p[2])
 			) {
-				await invoke(['container', p[2], p[1]]);
-				lifecycleEvent(p[2], p[1], await read('container', p[1]));
+				const [, name, action] = p;
+				record(['container', action, name]);
+				const container = await read('container', name);
+				if (container) {
+					const running = action !== 'stop';
+					container.State = {
+						Running: running,
+						Status: running ? 'running' : 'exited',
+						ExitCode: 0,
+					};
+					await put('container', name, container);
+				}
+				lifecycleEvent(action, name, container);
 				return send(undefined, 204);
 			}
 			if (p[0] === 'containers' && p[2] === 'wait') {
@@ -361,12 +380,10 @@ export async function startBotSocketServer(root, options = {}) {
 				return res.end(frame(Buffer.from(result.text)));
 			}
 			if (p[0] === 'images' && p[2] === 'tag') {
-				await invoke([
-					'image',
-					'tag',
-					p[1],
-					`${url.searchParams.get('repo')}:${url.searchParams.get('tag')}`,
-				]);
+				const tag = `${url.searchParams.get('repo')}:${url.searchParams.get('tag')}`;
+				record(['image', 'tag', p[1], tag]);
+				const image = await read('image', p[1]);
+				if (image) await put('image', tag, image);
 				return send(undefined, 201);
 			}
 			const kind = {
@@ -427,13 +444,13 @@ export async function startBotSocketServer(root, options = {}) {
 							);
 					}
 				}
-				await invoke(['image', 'rm', p[1]]);
+				await remove('image', p[1]);
 				return send([{ Untagged: p[1] }], 200);
 			}
 			if (kind && req.method === 'DELETE') {
 				const resource =
 					kind === 'container' ? await read(kind, p[1]) : undefined;
-				await invoke([kind, 'rm', '-f', p[1]]);
+				await remove(kind, p[1], true);
 				// `helper-rm-race`: like Docker for a `--rm` helper whose process
 				// just ended, refuse the forced removal with 409 because the
 				// engine's own removal is under way, and report it shortly after.

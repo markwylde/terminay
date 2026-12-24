@@ -31,9 +31,15 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.match(dockerfile, /^ARG DOCKER_HUB=docker\.io\/library\nFROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim$/mu);
   assert.match(dockerfile, /npm install --global npm@12\.2\.1/u);
   assert.match(dockerfile, /COPY --chown=node:node scripts\/ensure-node-pty-helper-mode\.mjs scripts\/ensure-node-pty-helper-mode\.mjs/u);
-  assert.match(dockerfile, /USER node\n(?:#[^\n]*\n)*RUN --mount=type=cache,id=terminay-e2e-npm,target=\/home\/node\/\.npm,uid=1000,gid=1000 \\\n\s+header_prefix="\$\(node scripts\/node-build-header-prefix\.mjs\)" \\\n\s+&& test -n "\$header_prefix" \\\n\s+&& npm_config_nodedir="\$header_prefix" npm ci \\\n\s+&& node node_modules\/electron\/install\.js \\\n\s+&& npx playwright install chromium/u);
+  assert.match(dockerfile, /USER node\n(?:#[^\n]*\n)*RUN --mount=type=cache,id=terminay-e2e-npm,target=\/home\/node\/\.npm,uid=1000,gid=1000 \\\n\s+header_prefix="\$\(node scripts\/node-build-header-prefix\.mjs\)" \\\n\s+&& test -n "\$header_prefix" \\\n\s+&& npm_config_nodedir="\$header_prefix" npm ci --prefer-offline --no-audit/u);
+  assert.match(dockerfile, /^RUN node node_modules\/electron\/install\.js$/mu);
+  assert.match(dockerfile, /^RUN npx playwright install --only-shell chromium$/mu);
+  assert.match(await text("scripts/support/e2e-container-entrypoint.sh"), /--headed\|--debug\)[\s\S]*npx playwright install --no-shell chromium/u);
   assert.match(dockerfile, /USER root\nRUN npx playwright install-deps chromium/u);
   assert.match(dockerfile, /apt-get install --yes --no-install-recommends libgtk-3-0 libxss1 xauth/u);
+  assert.doesNotMatch(dockerignore, /^\.github$/mu, "the script tests read the release workflows");
+  const imageKey = await text("scripts/e2e-image-cache-key.mjs");
+  assert.doesNotMatch(imageKey, /\(exclude\)\.github|\(exclude\)Dockerfile/u);
   assert.match(dockerignore, /^\*\.tsbuildinfo$/mu);
   assert.match(dockerignore, /^\*\*\/\*\.tsbuildinfo$/mu);
   assert.doesNotMatch(dockerfile, /chown -R node:node \/workspace/u);
@@ -195,7 +201,7 @@ esac
 `, { mode: 0o755 });
 
   const workflow = await text(".gitea/workflows/ci.yml");
-  for (const name of ["e2e-test", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "ui-review"]) {
+  for (const name of ["e2e-test", "script-tests", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "ui-review"]) {
     assert.match(job(workflow, name), /sh scripts\/ensure-ci-e2e-image\.sh "\$IMAGE_TAG" "\$IMAGE_KEY"/u, name);
   }
 

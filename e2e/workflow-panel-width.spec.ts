@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -133,7 +134,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect(separator).toHaveAttribute('aria-valuenow', '264');
 	await expect(separator).toHaveAttribute('aria-valuemin', '200');
 	await expectTerminalUncovered(mainWindow, caller);
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-default.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-default.png');
 
 	// Drag 100px to the left: the panel grows live and the terminal narrows with it.
 	const before = await terminalScreenWidth(mainWindow, caller);
@@ -152,7 +153,7 @@ test('the expanded workflow panel resizes by drag and keyboard, never covers its
 	await expect.poll(() => storedWidth(mainWindow)).toBe('364');
 	await expect(separator).toHaveAttribute('aria-valuenow', '364');
 	await expectTerminalUncovered(mainWindow, caller);
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-widened.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-widened.png');
 
 	// A cancelled drag puts the panel and terminal back and commits nothing.
 	const widenedTerminal = await terminalScreenWidth(mainWindow, caller);
@@ -266,7 +267,7 @@ test('split panes share one chosen width, each drawing it narrower as its own sp
 			.toBe(0);
 		await expectTerminalUncovered(mainWindow, terminal);
 	}
-	await mainWindow.screenshot({ path: testInfo.outputPath('workflow-panel-split.png') });
+	await saveReviewImage(mainWindow, testInfo, 'workflow-panel-split.png');
 
 	// Clicking a narrowed panel's separator keeps the chosen width.
 	const handle = await boxOf(separatorOf(mainWindow, other));

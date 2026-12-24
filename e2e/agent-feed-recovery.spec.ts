@@ -1,7 +1,7 @@
+import { reviewImage as shot } from './support/review-images';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { typeInVisibleTerminal } from './support/terminal-input';
 
@@ -93,12 +93,6 @@ function npmPackArchive(files: Readonly<Record<string, string>>): Buffer {
 	}
 	blocks.push(Buffer.alloc(1024));
 	return gzipSync(Buffer.concat(blocks));
-}
-
-async function shot(page: Page, testInfo: TestInfo, name: string) {
-	const file = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path: file });
-	await testInfo.attach(name, { path: file, contentType: 'image/png' });
 }
 
 // @covers extension-platform: Session source state in Extensions

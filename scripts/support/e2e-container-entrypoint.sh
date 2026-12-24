@@ -1,6 +1,16 @@
 #!/bin/sh
 set -eu
 
+# A local headed or debug launch asks for the full browser explicitly.
+for argument in "$@"; do
+  case "$argument" in
+    --headed|--debug)
+      npx playwright install --no-shell chromium
+      break
+      ;;
+  esac
+done
+
 # Run the suite, then print the slowest tests into the log. The summary never
 # changes the result: the container exits with Playwright's status.
 set +e

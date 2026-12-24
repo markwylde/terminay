@@ -14,8 +14,9 @@ test('a spec that shares an app needs nothing from its launch', () => {
 		// Each of these prepares the app before it starts, or stays on its page.
 		// A test tagged for its own app may do any of them.
 		const shared = source(`e2e/${spec}`)
-			.split(/^(?=\t?(?:test|scheduled)\()/mu)
+			.split(/^(?=\t?(?:test|browserTest|scheduled)\()/mu)
 			.filter((part) => !/^\t?test\([\s\S]{0,400}?\{ tag: OWN_APP \}/u.test(part))
+			.filter((part) => !/^\t?browserTest\([\s\S]{0,400}?\{ tag: BROWSER_WORKSPACE \}/u.test(part))
 			.join('');
 		assert.doesNotMatch(
 			shared,
@@ -40,8 +41,9 @@ test('sharing specs run as their own project, and the fixture owns the workspace
 	const config = source('playwright.config.ts');
 	assert.match(config, /name: 'shared-app', testMatch: SHARED_APP_SPECS/u);
 	assert.match(config, /name: 'shared-bots'.*testMatch: '\*\*\/bots\.spec\.ts'.*grepInvert: NEEDS_OWN_APP/u);
-	assert.match(config, /name: 'browser-workspace'.*testMatch: browserWorkspaces/u);
-	assert.match(config, /name: 'own-app'.*concat\(browserWorkspaces\)/u);
+	assert.match(config, /name: 'browser-workspace'.*testMatch: browserWorkspaces.*grep: browserWorkspaceSelection/u);
+	assert.match(config, /name: 'shared-app'.*grepInvert: SHARED_DESKTOP_EXCLUSIONS/u);
+	assert.match(config, /name: 'own-app'.*concat\(browserOnly\)/u);
 	assert.match(config, /name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.*grep: NEEDS_OWN_APP/u);
 	assert.match(config, /name: 'own-app', testIgnore: SHARED_APP_SPECS/u);
 	const fixtures = source('e2e/fixtures.ts');
@@ -102,5 +104,25 @@ test('a diagnostic error leaves the app release and the original result intact',
 	assert.deepEqual(calls, [
 		'\n[failure diagnostics]\nthe application has exited\n[end failure diagnostics]',
 		'dispose',
+	]);
+});
+
+// @covers pull-request-ci: Optional E2E review images
+test('review galleries capture and attach images only when passing output is retained', async () => {
+	const { reviewImage } = await import('../e2e/support/review-images.ts');
+	const events = [];
+	const target = { screenshot: async ({ path }) => events.push(['capture', path]) };
+	const info = {
+		config: { preserveOutput: 'failures-only' },
+		outputPath: (...parts) => parts.join('/'),
+		attach: async (name, options) => events.push(['attach', name, options]),
+	};
+	await reviewImage(target, info, 'menu');
+	assert.deepEqual(events, []);
+	info.config.preserveOutput = 'always';
+	await reviewImage(target, info, 'menu');
+	assert.deepEqual(events, [
+		['capture', 'screenshots/menu.png'],
+		['attach', 'menu', { path: 'screenshots/menu.png', contentType: 'image/png' }],
 	]);
 });
