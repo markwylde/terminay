@@ -357,7 +357,7 @@ test.describe('terminal activity signals', () => {
     mainWindow,
     userDataDir,
   }) => {
-    test.setTimeout(240_000)
+    test.setTimeout(60_000)
     const turn = await commandGate(userDataDir)
     const background = await withBackgroundTerminal(mainWindow)
     const { tab } = background

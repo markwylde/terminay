@@ -155,7 +155,7 @@ async function blurTerminalInput(page: Page): Promise<void> {
 			);
 		});
 		expect(focused).toBe(false);
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 5_000 });
 }
 
 /**
@@ -612,7 +612,7 @@ test.describe('terminal behavior', () => {
 				`.project-workspace--active .terminal-panel[data-terminay-terminal-session-id="${movedSessionId}"] .xterm-rows`,
 			),
 		).toContainText(marker, {
-			timeout: 60_000,
+			timeout: 15000,
 		});
 
 		// Move the terminal to a new project — its xterm panel is destroyed and
@@ -641,7 +641,7 @@ test.describe('terminal behavior', () => {
 				`.project-workspace--active .terminal-panel[data-terminay-terminal-session-id="${movedSessionId}"] .xterm-rows`,
 			),
 		).toContainText(marker, {
-			timeout: 60_000,
+			timeout: 15000,
 		});
 	});
 
@@ -708,7 +708,7 @@ test.describe('terminal behavior', () => {
 				`.project-workspace--active .terminal-panel[data-terminay-terminal-session-id="${movedSessionId}"] .xterm-rows`,
 			),
 		).toContainText(marker, {
-			timeout: 60_000,
+			timeout: 15000,
 		});
 
 		await createStartedProject(mainWindow);
@@ -742,7 +742,7 @@ test.describe('terminal behavior', () => {
 				`.project-workspace--active .terminal-panel[data-terminay-terminal-session-id="${movedSessionId}"] .xterm-rows`,
 			),
 		).toContainText(marker, {
-			timeout: 60_000,
+			timeout: 15000,
 		});
 	});
 
@@ -960,7 +960,7 @@ test.describe('terminal behavior', () => {
 
 		await expect(
 			mainWindow.locator('.project-workspace--active .xterm-rows'),
-		).toContainText(String(pastedBytes), { timeout: 60_000 });
+		).toContainText(String(pastedBytes), { timeout: 20_000 });
 		const stoppablePasteBytes = 512 * 1024;
 		await electronApp.evaluate(({ clipboard }, value) => {
 			clipboard.writeText(value);
@@ -981,7 +981,7 @@ test.describe('terminal behavior', () => {
 			)
 			.not.toBe(firstProgressValue);
 		await pasteProgress.getByRole('button', { name: 'Stop' }).click();
-		await expect(pasteProgress).toBeHidden({ timeout: 60_000 });
+		await expect(pasteProgress).toBeHidden({ timeout: 5_000 });
 		await mainWindow.keyboard.press('Control+C');
 	});
 
@@ -1006,14 +1006,14 @@ test.describe('terminal behavior', () => {
 		// The Desktop paste reads the clipboard asynchronously: submit only once
 		// the whole command has reached the shell's line.
 		const rows = mainWindow.locator('.project-workspace--active .xterm-rows');
-		await expect(rows).toContainText("' | wc -c", { timeout: 60_000 });
+		await expect(rows).toContainText("' | wc -c", { timeout: 20_000 });
 		await mainWindow.keyboard.press('Enter');
 
-		await expect(rows).toContainText(String(pastedBytes), { timeout: 60_000 });
+		await expect(rows).toContainText(String(pastedBytes), { timeout: 20_000 });
 		await expect(mainWindow.getByText('header exceeds limit')).toHaveCount(0);
 		await expect(
 			mainWindow.locator('.terminal-paste-progress'),
-		).toBeHidden({ timeout: 60_000 });
+		).toBeHidden({ timeout: 5_000 });
 		await writeToTerminal(mainWindow, "printf 'still-attached-%s\\n' 1025\r");
 		await expect(rows).toContainText('still-attached-1025');
 	});
@@ -1984,12 +1984,12 @@ test.describe('terminal behavior', () => {
 			`.terminal-panel[data-terminay-terminal-session-id="${exitedSessionId}"]`,
 		);
 		await expect(exitedPanel.locator('.xterm-rows')).toContainText('$', {
-			timeout: 60_000,
+			timeout: 10_000,
 		});
 		await writeToTerminalSession(mainWindow, exitedSessionId, 'exit\r');
 		await expect(exitedPanel.locator('.xterm-rows')).toContainText(
 			'process exited',
-			{ timeout: 60_000 },
+			{ timeout: 10_000 },
 		);
 		await expect(
 			mainWindow.getByRole('button', { name: 'Retry connection' }),
@@ -2001,7 +2001,7 @@ test.describe('terminal behavior', () => {
 			.getByLabel('Close terminal')
 			.click();
 		await expect(mainWindow.locator('.terminal-tab-content')).toHaveCount(1, {
-			timeout: 60_000,
+			timeout: 8_000,
 		});
 		await expect(
 			mainWindow
@@ -2017,7 +2017,7 @@ test.describe('terminal behavior', () => {
 		const marker = `sibling-live-${Date.now()}`;
 		await writeToTerminal(mainWindow, `printf '${marker}\\n'\r`);
 		await expect(remaining.locator('.xterm-rows')).toContainText(marker, {
-			timeout: 60_000,
+			timeout: 8_000,
 		});
 	});
 
@@ -2059,7 +2059,7 @@ test.describe('terminal behavior', () => {
 			mainWindow,
 			'seq 1 80 | while read line; do printf \'scroll-line-%s\\n\' "$line"; done\r',
 		);
-		await expect(rows).toContainText('scroll-line-80', { timeout: 60_000 });
+		await expect(rows).toContainText('scroll-line-80', { timeout: 10_000 });
 
 		const before = await rows.locator('div').first().innerText();
 		await dragTerminalSurface(mainWindow);

@@ -115,7 +115,7 @@ async function observeRuntime(app: ElectronApplication): Promise<RuntimeEvidence
 	// CI's extracted app can legitimately need longer than Playwright's 5s
 	// assertion default before the canonical root is rendered.
 	await expect(page.locator('[data-terminay-app-component]')).toBeVisible({
-		timeout: 60_000,
+		timeout: 30_000,
 	});
 	await expect(page.locator('.project-tab')).toHaveCount(1);
 	await expect(page.locator('.terminal-panel')).toHaveCount(1);

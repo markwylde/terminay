@@ -321,7 +321,7 @@ browserTest('a repository project shows General and a linked folder per worktree
 	});
 
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(folderRow(mainWindow, 'beta')).toBeVisible();
 	// General first, then one linked folder per worktree, and nothing else.
 	await expect(folderNames(mainWindow)).toHaveCount(3);
@@ -356,7 +356,7 @@ browserTest('a repository project shows General and a linked folder per worktree
 	await expect(gitLines(mainWindow, 'General')).toHaveCount(0);
 	await expect(
 		changesPane(mainWindow).locator('.git-panel__message'),
-	).toHaveText('This folder is not in a Git repository', { timeout: 60_000 });
+	).toHaveText('This folder is not in a Git repository', { timeout: 6000 });
 	// A listing has arrived by now, so the absence of a branch is not a wait.
 	await expect(folderNames(mainWindow)).toHaveText(['General']);
 	await expect(gitLines(mainWindow, 'General')).toHaveCount(0);
@@ -376,7 +376,7 @@ browserTest('selecting a linked folder shows its worktree in Files and Changes, 
 
 	await setProjectRoot(mainWindow, repo.root);
 	await openFileExplorer(mainWindow);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const root = await projectRootOnScreen(mainWindow);
 	expect(root).toBe(repo.root);
 
@@ -393,7 +393,7 @@ browserTest('selecting a linked folder shows its worktree in Files and Changes, 
 	await expect(fileItem(mainWindow, 'only-in-alpha.txt')).toHaveCount(0);
 	await expect(
 		changesPane(mainWindow).locator('.changes-pane__branch-name'),
-	).toHaveText('main', { timeout: 60_000 });
+	).toHaveText('main', { timeout: 6000 });
 	await expect(changed('only-in-main.txt')).toBeVisible();
 	await expect(changed('only-in-alpha.txt')).toHaveCount(0);
 
@@ -411,7 +411,7 @@ browserTest('selecting a linked folder shows its worktree in Files and Changes, 
 	await expect(fileItem(mainWindow, 'only-in-main.txt')).toHaveCount(0);
 	await expect(
 		changesPane(mainWindow).locator('.changes-pane__branch-name'),
-	).toHaveText('alpha', { timeout: 60_000 });
+	).toHaveText('alpha', { timeout: 6000 });
 	await expect(changed('only-in-alpha.txt')).toBeVisible();
 	await expect(changed('only-in-main.txt')).toHaveCount(0);
 	expect(await projectRootOnScreen(mainWindow)).toBe(root);
@@ -434,7 +434,7 @@ browserTest('a terminal created while a linked folder is selected lands in that 
 	const repo = await repository(createWorkspace, 'lf-launch', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
 	await openFileExplorer(mainWindow);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 
 	await selectFolder(mainWindow, 'alpha');
@@ -461,11 +461,11 @@ browserTest('a terminal created while a linked folder is selected lands in that 
 		changesPane(mainWindow)
 			.locator('.git-panel__row')
 			.filter({ hasText: 'made-in-terminal.txt' });
-	await expect(made()).toBeVisible({ timeout: 60_000 });
+	await expect(made()).toBeVisible({ timeout: 10_000 });
 	await selectFolder(mainWindow, 'General');
 	await expect(
 		changesPane(mainWindow).locator('.git-panel__message'),
-	).toHaveText('No changes', { timeout: 60_000 });
+	).toHaveText('No changes', { timeout: 6000 });
 	await expect(made()).toHaveCount(0);
 });
 
@@ -476,7 +476,7 @@ browserTest('a terminal in an unselected folder keeps running, and switching fol
 }) => {
 	const repo = await repository(createWorkspace, 'lf-background', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const sessionId = await activeTerminalSessionId(mainWindow);
 
 	// The first tick is seen here; the rest wait on a FIFO the test opens once
@@ -625,7 +625,7 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	const repo = await repository(createWorkspace, 'lf-menus', ['alpha']);
 	const notes = await createWorkspace({ name: 'lf-menus-notes' });
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
 	).toHaveText('main');
@@ -691,7 +691,7 @@ test('folder context menus offer what each kind of folder can do, and Open shell
 	await openFileExplorer(mainWindow);
 	await expect(
 		changesPane(mainWindow).locator('.git-panel__message'),
-	).toHaveText('This folder is not in a Git repository', { timeout: 60_000 });
+	).toHaveText('This folder is not in a Git repository', { timeout: 6000 });
 	expect(await menuOf('General')).toEqual([
 		'Copy path',
 		'Open shell in folder',
@@ -837,7 +837,7 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	]);
 	const dialogs = await appHarness.dialogs();
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await selectFolder(mainWindow, 'alpha');
 	const sessionId = await newTerminalHere(
 		mainWindow,
@@ -885,7 +885,7 @@ test('deleting a worktree whose folder holds a terminal asks one question and no
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', sessionId)).toHaveCount(1);
 	expect(
@@ -928,7 +928,7 @@ browserTest('deleting the worktree on screen moves its terminals to General and 
 		'alpha',
 	]);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'alpha');
 	const focused = await newTerminalHere(
@@ -954,7 +954,7 @@ browserTest('deleting the worktree on screen moves its terminals to General and 
 	await contextMenuItem(mainWindow, 'Delete worktree…').click();
 	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
 	await expect(terminalRowIn(mainWindow, 'General', behind)).toHaveCount(1);
@@ -995,7 +995,7 @@ browserTest('a worktree on screen removed outside Terminay keeps its terminal in
 		'beta',
 	]);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'beta')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'beta');
 	const focused = await newTerminalHere(
@@ -1011,7 +1011,7 @@ browserTest('a worktree on screen removed outside Terminay keeps its terminal in
 	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('beta'));
 
 	await expect(folderRow(mainWindow, 'beta')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
 	await expectInFrontWithFocus(mainWindow, 'General', focused);
@@ -1041,7 +1041,7 @@ browserTest('deleting the plain folder on screen keeps its terminal in front and
 	await contextMenuItem(mainWindow, 'Delete folder…').click();
 	await confirmDelete(mainWindow);
 	await expect(folderRow(mainWindow, 'Desk')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', focused)).toHaveCount(1);
 	await expectInFrontWithFocus(mainWindow, 'General', focused);
@@ -1060,7 +1060,7 @@ browserTest('a worktree removed while General is on screen leaves General\'s tab
 		'gamma',
 	]);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'gamma')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'gamma')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'gamma');
 	const moved = await newTerminalHere(
@@ -1077,7 +1077,7 @@ browserTest('a worktree removed while General is on screen leaves General\'s tab
 	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('gamma'));
 
 	await expect(folderRow(mainWindow, 'gamma')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', moved)).toHaveCount(1);
 	await expect(folderRow(mainWindow, 'General')).toHaveClass(
@@ -1097,7 +1097,7 @@ browserTest('a worktree on screen with a file tab in front lets no moved termina
 }) => {
 	const repo = await repository(createWorkspace, 'lf-file-in-front', ['delta']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'delta')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'delta')).toBeVisible({ timeout: 10_000 });
 	await selectFolder(mainWindow, 'delta');
 	const moved = await newTerminalHere(
 		mainWindow,
@@ -1113,7 +1113,7 @@ browserTest('a worktree on screen with a file tab in front lets no moved termina
 	await git(repo.root, 'worktree', 'remove', '--force', repo.worktree('delta'));
 
 	await expect(folderRow(mainWindow, 'delta')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'General', moved)).toHaveCount(1);
 	await expect(folderRow(mainWindow, 'General')).toHaveClass(
@@ -1136,7 +1136,7 @@ browserTest('a worktree removed in a project behind follows its terminal there w
 	]);
 	await setProjectRoot(mainWindow, repo.root);
 	await expect(folderRow(mainWindow, 'epsilon')).toBeVisible({
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await selectFolder(mainWindow, 'epsilon');
 	const moved = await newTerminalHere(
@@ -1192,7 +1192,7 @@ test('closing a busy terminal while deleting its worktree is said once, in the d
 	]);
 	const dialogs = await appHarness.dialogs();
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await selectFolder(mainWindow, 'alpha');
 	const sessionId = await newTerminalHere(
 		mainWindow,
@@ -1218,7 +1218,7 @@ test('closing a busy terminal while deleting its worktree is said once, in the d
 	await confirmDelete(mainWindow);
 
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await expect(terminalRowOf(mainWindow, sessionId)).toHaveCount(0);
 	expect(
@@ -1242,7 +1242,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	]);
 	const dialogs = await appHarness.dialogs();
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(folderRow(mainWindow, 'beta')).toBeVisible();
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
@@ -1310,7 +1310,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	});
 	await writeFile(answer, '');
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 20_000,
 	});
 	expect(
 		(await dialogs.getCalls()).filter((call) => call.kind === 'confirm'),
@@ -1355,11 +1355,11 @@ browserTest('a folder being pulled shows a pull icon in place of its branch icon
 	// Unpushed work gives the card a facts line that must stay put.
 	await writeFile(join(repo.worktree('alpha'), 'notes.md'), 'draft\n', 'utf8');
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(folderRow(mainWindow, 'beta')).toBeVisible();
 	await expect(
 		folderRow(mainWindow, 'alpha').locator('.folders-tree__facts'),
-	).toBeVisible({ timeout: 60_000 });
+	).toBeVisible({ timeout: 10_000 });
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
 	).toHaveCount(0);
@@ -1408,7 +1408,7 @@ browserTest('a folder being pulled shows a pull icon in place of its branch icon
 		.toBeGreaterThan(0);
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
-	).toHaveCount(0, { timeout: 60_000 });
+	).toHaveCount(0, { timeout: 10_000 });
 
 	const seen = await mainWindow.evaluate(
 		() => (window as unknown as { __pullingCards: string[] }).__pullingCards,
@@ -1456,10 +1456,10 @@ browserTest('pulling General moves nothing in the tree, and its icon is still un
 		`ssh://localhost${origin}`,
 	);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
-	).toBeVisible({ timeout: 60_000 });
+	).toBeVisible({ timeout: 10_000 });
 
 	const place = () =>
 		mainWindow.evaluate(() => {
@@ -1521,7 +1521,7 @@ browserTest('pulling General moves nothing in the tree, and its icon is still un
 	await mainWindow.emulateMedia({ reducedMotion: 'no-preference' });
 
 	await writeFile(answer, '');
-	await expect(icon).toHaveCount(0, { timeout: 60_000 });
+	await expect(icon).toHaveCount(0, { timeout: 20_000 });
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__icon'),
 	).toBeVisible();
@@ -1557,7 +1557,7 @@ browserTest('pulling General moves nothing in the tree, and its icon is still un
 	await writeFile(answer, '');
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
-	).toHaveCount(0, { timeout: 60_000 });
+	).toHaveCount(0, { timeout: 20_000 });
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
@@ -1573,7 +1573,7 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	// so the worktree below is one that appeared, not one that was found.
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
-	).toHaveText('main', { timeout: 60_000 });
+	).toHaveText('main', { timeout: 10_000 });
 	await expect(folderNames(mainWindow)).toHaveText(['General']);
 	const sessionId = await activeTerminalSessionId(mainWindow);
 	await run(mainWindow, `cd "${repo.root}"`);
@@ -1582,7 +1582,7 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	await run(mainWindow, 'git worktree add ../cap-one -b cap-one');
 
 	await expect(folderRow(mainWindow, 'cap-one')).toBeVisible({
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(terminalRowIn(mainWindow, 'cap-one', sessionId)).toHaveCount(1);
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(0);
@@ -1634,7 +1634,7 @@ test('a terminal that runs git worktree add is moved into the new folder with no
 	await run(mainWindow, 'git worktree add ../cap-two -b cap-two');
 
 	const offered = folderGroup(mainWindow, 'cap-two');
-	await expect(offered).toBeVisible({ timeout: 60_000 });
+	await expect(offered).toBeVisible({ timeout: 15_000 });
 	await expect(offered.locator('.folders-tree__offer')).toContainText(
 		'created this worktree',
 	);
@@ -1665,7 +1665,7 @@ browserTest('a tab set not to move stays where it is when it creates a worktree,
 	await setProjectRoot(mainWindow, repo.root);
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
-	).toHaveText('main', { timeout: 60_000 });
+	).toHaveText('main', { timeout: 10_000 });
 	const sessionId = await activeTerminalSessionId(mainWindow);
 	await run(mainWindow, `cd "${repo.root}"`);
 
@@ -1692,7 +1692,7 @@ browserTest('a tab set not to move stays where it is when it creates a worktree,
 	await expect(terminalPanelForSession(mainWindow, sessionId)).toBeVisible();
 	await run(mainWindow, 'git worktree add ../stay-one -b stay-one');
 	await expect(folderRow(mainWindow, 'stay-one')).toBeVisible({
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	// The tag says the server knows whose worktree it is, and so has decided.
 	await expect(
@@ -1722,7 +1722,7 @@ browserTest('a tab set not to move stays where it is when it creates a worktree,
 	await run(mainWindow, 'git worktree add ../stay-two -b stay-two');
 	await expect(terminalRowIn(mainWindow, 'stay-two', sessionId)).toHaveCount(
 		1,
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(0);
 });
@@ -1737,7 +1737,7 @@ browserTest('a worktree added outside the app gets an empty folder, and removing
 	await setProjectRoot(mainWindow, repo.root);
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__branch'),
-	).toHaveText('main', { timeout: 60_000 });
+	).toHaveText('main', { timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 
 	// Git run by the test process: no terminal of the project created this.
@@ -1751,7 +1751,7 @@ browserTest('a worktree added outside the app gets an empty folder, and removing
 	);
 
 	await expect(folderRow(mainWindow, 'feat/outside')).toBeVisible({
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(folderTerminals(mainWindow, 'feat/outside')).toHaveCount(0);
 	await expect(newTerminalRow(mainWindow, 'feat/outside')).toBeVisible();
@@ -1792,7 +1792,7 @@ browserTest('a worktree added outside the app gets an empty folder, and removing
 	);
 
 	await expect(folderRow(mainWindow, 'feat/outside')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(folderNames(mainWindow)).toHaveText(['General']);
 	await expect(terminalRowIn(mainWindow, 'General', sessionId)).toHaveCount(1);
@@ -1874,7 +1874,7 @@ browserTest('tab peek shows an inactive project and jumps to a terminal in it, a
 }) => {
 	const repo = await repository(createWorkspace, 'lf-peek', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'alpha');
 	const alphaSession = await newTerminalHere(
@@ -2021,7 +2021,7 @@ test('at phone width there is no Folders column and the switcher lists the folde
 }) => {
 	const repo = await repository(createWorkspace, 'lf-phone', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'alpha');
 	const alphaSession = await newTerminalHere(
@@ -2093,7 +2093,7 @@ test('at phone width a folder label creates a terminal in that folder, from the 
 }) => {
 	const repo = await repository(createWorkspace, 'lf-phone-create', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const firstProject = await mainWindow
 		.locator('.app-shell')
 		.getAttribute('data-terminay-active-project-id');
@@ -2229,7 +2229,7 @@ browserTest('activating a dashboard row for a terminal in an unselected folder s
 }) => {
 	const repo = await repository(createWorkspace, 'lf-dashboard', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	await selectFolder(mainWindow, 'alpha');
 	const alphaSession = await newTerminalHere(
@@ -2327,7 +2327,7 @@ browserTest('a worktree moved from a shell keeps its folder and terminal, and on
 	]);
 	await setProjectRoot(mainWindow, repo.root);
 	await openFileExplorer(mainWindow);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	await expect(folderRow(mainWindow, 'gamma')).toBeVisible();
 
 	await selectFolder(mainWindow, 'alpha');
@@ -2353,7 +2353,7 @@ browserTest('a worktree moved from a shell keeps its folder and terminal, and on
 	await expect(folderRow(mainWindow, 'alpha')).toHaveAttribute(
 		'aria-description',
 		`Branch alpha. Worktree alpha-moved-tree. Location ${repo.worktree('alpha-moved')}.`,
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await expect(terminalRowIn(mainWindow, 'alpha', moved)).toHaveCount(1);
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(1);
@@ -2367,7 +2367,7 @@ browserTest('a worktree moved from a shell keeps its folder and terminal, and on
 		'utf8',
 	);
 	await expect(fileItem(mainWindow, 'after-move.txt')).toBeVisible({
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 
 	// A directory deleted from under its folder, with Git none the wiser.
@@ -2381,7 +2381,7 @@ browserTest('a worktree moved from a shell keeps its folder and terminal, and on
 
 	await expect(
 		folderRow(mainWindow, 'gamma').locator('.folders-tree__facts'),
-	).toContainText('missing', { timeout: 60_000 });
+	).toContainText('missing', { timeout: 15_000 });
 	await expect(terminalRowIn(mainWindow, 'gamma', stranded)).toHaveCount(1);
 	await expect(filesPane(mainWindow)).toContainText(
 		"This worktree's directory is missing.",
@@ -2394,7 +2394,7 @@ browserTest('a worktree moved from a shell keeps its folder and terminal, and on
 	// Git forgets it, and the terminal is in General, still running.
 	await git(repo.root, 'worktree', 'prune');
 	await expect(folderRow(mainWindow, 'gamma')).toHaveCount(0, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	// A later listing has arrived since the directory went missing, and
 	// nothing about the missing directory was reported as a failure.
@@ -2437,11 +2437,11 @@ browserTest("a folder card colours its branch only when its checkout is dirty, k
 	const header = (folder: string) => folderRow(mainWindow, folder);
 	for (const dirty of ['alpha', 'beta'])
 		await expect(header(dirty)).toHaveAttribute('data-change', 'delta', {
-			timeout: 60_000,
+			timeout: 15_000,
 		});
 	for (const clean of ['gamma', 'delta'])
 		await expect(header(clean)).toHaveAttribute('data-change', 'clean', {
-			timeout: 60_000,
+			timeout: 15_000,
 		});
 
 	const branchColour = (folder: string) =>
@@ -2553,7 +2553,7 @@ browserTest('folders are full-width blocks whose lines start under the chevron, 
 	await expect(header('alpha')).toHaveAttribute(
 		'data-change',
 		/^(delta|changed)$/,
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await selectFolder(mainWindow, 'General');
 	const column = foldersColumn(mainWindow);
@@ -2631,7 +2631,7 @@ browserTest('folders are full-width blocks whose lines start under the chevron, 
 	await expect(shell).toHaveAttribute('title', 'New terminal');
 	await shell.click();
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(2, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 });
 
@@ -2669,10 +2669,10 @@ browserTest('a pushed branch is not dirty and still shows the commits the defaul
 	const mark = (folder: string) =>
 		header(folder).locator('.folders-tree__unmerged');
 	await expect(header('beta')).toHaveAttribute('data-change', 'delta', {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(header('alpha')).toHaveAttribute('data-change', 'clean', {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	expect(await branchColour('General')).not.toBe(ACCENT);
 	expect(await branchColour('alpha')).not.toBe(ACCENT);
@@ -2701,7 +2701,7 @@ browserTest('a pushed branch is not dirty and still shows the commits the defaul
 	// The push is what changes the card; nothing is refreshed by hand.
 	await git(repo.worktree('beta'), 'push', '-u', 'origin', 'beta');
 	await expect(header('beta')).toHaveAttribute('data-change', 'clean', {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	expect(await branchColour('beta')).not.toBe(ACCENT);
 	await expect(mark('beta')).toHaveText('↑1');
@@ -2713,7 +2713,7 @@ browserTest('a pushed branch is not dirty and still shows the commits the defaul
 		'utf8',
 	);
 	await expect(header('alpha')).toHaveAttribute('data-change', 'delta', {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect(facts('alpha')).toContainText('+1');
 	expect(await branchColour('alpha')).toBe(ACCENT);
@@ -2726,7 +2726,7 @@ browserTest('New terminal on a folder card creates a terminal in that folder, se
 }) => {
 	const repo = await repository(createWorkspace, 'lf-card-new', ['alpha']);
 	await setProjectRoot(mainWindow, repo.root);
-	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 60_000 });
+	await expect(folderRow(mainWindow, 'alpha')).toBeVisible({ timeout: 10_000 });
 	const generalSession = await activeTerminalSessionId(mainWindow);
 	// Every card ends with the row, whether or not it holds a terminal.
 	await expect(newTerminalRow(mainWindow, 'General')).toBeVisible();
@@ -2735,7 +2735,7 @@ browserTest('New terminal on a folder card creates a terminal in that folder, se
 	// An empty linked folder: the terminal starts in its worktree.
 	await newTerminalRow(mainWindow, 'alpha').click();
 	await expect(folderTerminals(mainWindow, 'alpha')).toHaveCount(1, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await expect(folderRow(mainWindow, 'alpha')).toHaveClass(
 		/folders-tree__row--selected/,
@@ -2754,7 +2754,7 @@ browserTest('New terminal on a folder card creates a terminal in that folder, se
 	expect(await activeTerminalSessionId(mainWindow)).toBe(generalSession);
 	await newTerminalRow(mainWindow, 'alpha').click();
 	await expect(folderTerminals(mainWindow, 'alpha')).toHaveCount(2, {
-		timeout: 60_000,
+		timeout: 10_000,
 	});
 	await expect(folderRow(mainWindow, 'alpha')).toHaveClass(
 		/folders-tree__row--selected/,
@@ -2962,7 +2962,7 @@ browserTest('every folder is reordered by dragging its title or with Alt and the
 	await mainWindow.reload();
 	await expect(folderNames(mainWindow)).toHaveText(
 		['beta', 'gamma', 'General', 'alpha'],
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await expect(folderRow(mainWindow, 'General')).toHaveClass(
 		/folders-tree__row--selected/,
@@ -3062,7 +3062,7 @@ browserTest('cards slide to their new places, and take them at once where the de
 			await expect(folderNames(mainWindow)).toHaveText(order, {
 				timeout: 1_000,
 			});
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 10_000 });
 		const early = await card.evaluate(
 			(element) =>
 				new Promise<number>((resolve) =>
@@ -3104,7 +3104,7 @@ browserTest('cards slide to their new places, and take them at once where the de
 	await mainWindow.reload();
 	await expect(folderNames(mainWindow)).toHaveText(
 		['General', 'beta', 'alpha'],
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	const still = await moveAndWatch('alpha', 'Alt+ArrowUp', 'beta', [
 		'General',
@@ -3201,7 +3201,7 @@ browserTest('a worktree is named by its branch on one line, by its directory whe
 	// directory. General keeps its title with its branch beneath.
 	await expect(folderNames(mainWindow)).toHaveText(
 		['General', 'deep', 'alpha', 'bisect-tree', 'main hotfix-tree'],
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	const alpha = folderRow(mainWindow, 'alpha');
 	await expect(alpha.locator('.folders-tree__branch')).toHaveCount(0);
@@ -3223,7 +3223,7 @@ browserTest('a worktree is named by its branch on one line, by its directory whe
 	await git(repo.worktree('alpha'), 'switch', '-c', 'renamed');
 	await expect(folderNames(mainWindow)).toHaveText(
 		['General', 'deep', 'renamed', 'bisect-tree', 'main hotfix-tree'],
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 
 	const tooltip = detailsTooltip(mainWindow);
@@ -3436,7 +3436,7 @@ browserTest("double-clicking a terminal's row renames it in place: Enter and lea
 	await mainWindow.reload();
 	await expect(
 		terminalRowOf(mainWindow, firstSession).locator('.folders-tree__name'),
-	).toHaveText('logs', { timeout: 60_000 });
+	).toHaveText('logs', { timeout: 15_000 });
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 });
 
@@ -3613,7 +3613,7 @@ test('a folder collapses to its title line from its toggle or the keyboard, show
 	await expect(folderRow(mainWindow, 'General')).toHaveAttribute(
 		'aria-expanded',
 		'false',
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await expect(rows).toHaveCount(0);
 	await expect(folderRow(mainWindow, 'Scratch')).toHaveAttribute(
@@ -3631,7 +3631,7 @@ test('a folder collapses to its title line from its toggle or the keyboard, show
 			await expect(header).toHaveAttribute('aria-expanded', expanded, {
 				timeout: 1_000,
 			});
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 10_000 });
 	};
 	await pressOnHeader('ArrowRight', 'true');
 	await expect(rows).toHaveCount(1);
@@ -3739,7 +3739,7 @@ browserTest('a worktree card keeps its facts on screen while another folder is c
 	await git(repo.worktree('alpha'), 'commit', '-m', 'work');
 	await setProjectRoot(mainWindow, repo.root);
 	const facts = folderRow(mainWindow, 'alpha').locator('.folders-tree__facts');
-	await expect(facts).toContainText('+2', { timeout: 60_000 });
+	await expect(facts).toContainText('+2', { timeout: 15_000 });
 	await expect(facts).toContainText('no PR');
 	await shoot('1-before-alpha-facts');
 
@@ -3758,7 +3758,7 @@ browserTest('a worktree card keeps its facts on screen while another folder is c
 		'utf8',
 	);
 	await git(repo.worktree('alpha'), 'commit', '-am', 'more work');
-	await expect(facts).toContainText('+3', { timeout: 60_000 });
+	await expect(facts).toContainText('+3', { timeout: 15_000 });
 
 	// A terminal creating a worktree, as an agent starting a workflow does: the
 	// terminal is moved into the new folder and that folder comes to the front.
@@ -3768,7 +3768,7 @@ browserTest('a worktree card keeps its facts on screen while another folder is c
 	await run(mainWindow, 'git worktree add ../gamma-tree -b gamma');
 	await expect(folderRow(mainWindow, 'gamma')).toHaveClass(
 		/folders-tree__row--selected/,
-		{ timeout: 60_000 },
+		{ timeout: 15_000 },
 	);
 	await expect(facts).toContainText('+3');
 	await shoot('3-gamma-created-and-in-front');

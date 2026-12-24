@@ -72,7 +72,7 @@ test('Add server pairs Desktop with a standalone server over loopback HTTP', asy
 					hasText: serverHost,
 				}),
 			).toContainText('Connected', { timeout: 2_000 });
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 45_000 });
 		await expect(row('Local')).toHaveAttribute('aria-checked', 'false');
 		await expect(
 			settingsSidebar(manager).getByRole('heading', { name: /^This (Mac|PC)$/u, level: 2 }),
@@ -93,7 +93,7 @@ test('Add server pairs Desktop with a standalone server over loopback HTTP', asy
 			await expect(row('Local')).toHaveAttribute('aria-checked', 'true', {
 				timeout: 2_000,
 			});
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 45_000 });
 		await expect(row(serverHost)).toHaveAttribute('aria-checked', 'false');
 		await expect(menu.getByText('Attach', { exact: true })).toHaveCount(0);
 
@@ -119,7 +119,7 @@ test('Add server pairs Desktop with a standalone server over loopback HTTP', asy
 					exact: true,
 				}),
 			).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 45_000 });
 		await openMenu();
 		await expect(row('Local')).toHaveAttribute('aria-checked', 'true');
 
@@ -130,7 +130,7 @@ test('Add server pairs Desktop with a standalone server over loopback HTTP', asy
 			await expect(row(serverHost)).toHaveAttribute('aria-checked', 'true', {
 				timeout: 2_000,
 			});
-		}).toPass({ timeout: 60_000 });
+		}).toPass({ timeout: 45_000 });
 	} finally {
 		await server.stop();
 	}
@@ -185,7 +185,7 @@ async function expectShowing(window: Page, label: string) {
 		await expect(
 			menu.getByRole('menuitemradio', { name: label, exact: true }),
 		).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 45_000 });
 	// Close it again: an open popup covers the window, so the next press
 	// elsewhere would only close it.
 	await window.keyboard.press('Escape');
@@ -221,7 +221,7 @@ async function expectNoSharedProject(first: Page, second: Page) {
 			left.filter((id) => right.includes(id)),
 			`both windows show the same project: ${JSON.stringify({ left, right })}`,
 		).toEqual([]);
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 15_000 });
 }
 
 test('a window whose server stops answering can still switch back to Local', async ({
@@ -453,7 +453,7 @@ for (const closed of ['opened', 'switched'] as const) {
 				'.project-workspace--active .terminal-panel:visible .xterm-rows',
 			);
 			await submitTerminalCommand(kept, 'echo before-$((40+2))');
-			await expect(rows).toContainText('before-42', { timeout: 60_000 });
+			await expect(rows).toContainText('before-42', { timeout: 15_000 });
 
 			// The window left behind never loses its connection, and its terminal
 			// still answers. Every time the reconnecting notice is shown is
@@ -475,10 +475,10 @@ for (const closed of ['opened', 'switched'] as const) {
 			const closingNativeWindow = await electronApp.browserWindow(closing);
 			await closingNativeWindow.evaluate((window) => window.close());
 			await expect
-				.poll(() => closing.isClosed(), { timeout: 60_000 })
+				.poll(() => closing.isClosed(), { timeout: 15_000 })
 				.toBe(true);
 			await submitTerminalCommand(kept, 'echo after-$((40+2))');
-			await expect(rows).toContainText('after-42', { timeout: 60_000 });
+			await expect(rows).toContainText('after-42', { timeout: 15_000 });
 			expect(await reconnecting.count()).toBe(0);
 			expect(
 				await kept.evaluate(
@@ -671,13 +671,13 @@ test('a file dropped on a terminal of another server is copied there, not given 
 		});
 
 		const rows = terminal.locator('.xterm-rows');
-		await expect(rows).toContainText('terminay-drops', { timeout: 60_000 });
+		await expect(rows).toContainText('terminay-drops', { timeout: 15_000 });
 		await expect(rows).toContainText('dropped_notes.txt');
 		await expect(rows).not.toContainText('desktop-only');
 		await terminal.locator('.xterm-helper-textarea').focus();
 		await mainWindow.keyboard.press('Enter');
 		await expect(rows).toContainText('dropped-on-the-server-42', {
-			timeout: 60_000,
+			timeout: 15_000,
 		});
 	} finally {
 		await server.stop();
@@ -722,7 +722,7 @@ test('Settings opened from a window on a remote server is on screen before it co
 			presentNativeRoute(mainWindow, '/?auxiliary=settings', 'settings'),
 		);
 		await expect(settings.locator('.settings-status')).toBeVisible({
-			timeout: 60_000,
+			timeout: 45_000,
 		});
 		const loads = await electronApp.evaluate(
 			() =>

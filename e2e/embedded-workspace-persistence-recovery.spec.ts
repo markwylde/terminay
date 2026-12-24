@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from './fixtures';
 
-test.setTimeout(240_000);
+test.setTimeout(60_000);
 
 for (const fault of ['unreadable', 'invalid', 'uncommittable'] as const) {
 	test(`embedded ${fault} persistence remains in bounded host recovery`, async ({

@@ -40,7 +40,7 @@ async function mcp(page: Page, tempDir: string, panel: Locator, op: string, para
 	const outFile = path.join(tempDir, `bleed-${op}.out`);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-	await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
+	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
 	return JSON.parse(await readFile(outFile, 'utf8')) as { ok: boolean };
 }
 
@@ -100,7 +100,7 @@ test('the folders column Tabs ⋯ menu bleeds into its button', async ({ electro
 // @covers design-system: A button's panel bleeds into it, with no caret
 // @covers design-system: The rules forbid carets and checks enforce it
 test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp, mainWindow, tempDir }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await wide(electronApp);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
@@ -114,7 +114,7 @@ test('the workflow panel ⋯ menu bleeds into its button', async ({ electronApp,
 		window.dispatchEvent(new StorageEvent('storage', { key: 'terminay.workflowPanel.v1' }));
 	});
 	const panel = terminalPanel.locator('.workflow-panel');
-	await expect(panel).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: 60_000 });
+	await expect(panel).toHaveAttribute('data-workflow-mode', 'expanded', { timeout: 20_000 });
 	const options = panel.getByRole('button', { name: 'Workflow options' });
 	await options.click();
 	const menu = mainWindow.getByRole('menu', { name: 'Workflow options' });

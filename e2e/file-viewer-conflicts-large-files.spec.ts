@@ -107,7 +107,7 @@ test('large text files use bounded ranged editing in performant mode', async ({
   createWorkspace,
   mainWindow,
 }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(180_000)
 
   const workspace = await createWorkspace({
     name: 'large-file',

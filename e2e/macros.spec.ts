@@ -68,7 +68,7 @@ async function dragAndDrop(
     nudge = nudge === 0 ? 1 : 0
     await page.mouse.move(endX + nudge, endY, { steps: 3 })
     await expect(armed).toHaveClass(armedClass, { timeout: 250 })
-  }).toPass({ timeout: 60_000 })
+  }).toPass({ timeout: 5_000 })
   await page.mouse.up()
 }
 
@@ -948,7 +948,7 @@ threePrompts('the open macro queue follows a running macro from step to step', {
   await expect.poll(runningIndex, { intervals: [100] }).toBe(5)
   await expect(titles.nth(4)).toHaveClass(/--completed/)
   await expect.poll(runningIndex, { intervals: [100] }).toBe(8)
-  await expect(macroQueue.locator('.terminal-tab-macro-run__status')).toHaveText('completed', { timeout: 60_000 })
+  await expect(macroQueue.locator('.terminal-tab-macro-run__status')).toHaveText('completed', { timeout: 10_000 })
 })
 
 test('does not expose a host-local file search authority', async ({ createWorkspace, mainWindow }) => {

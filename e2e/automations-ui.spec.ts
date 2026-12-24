@@ -501,7 +501,7 @@ test.describe('Automation runs', () => {
 		await expect(
 			detail.locator('[data-terminay-automation-outcome]'),
 		).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(detail.locator('[data-terminay-automation-run-exit-code]')).toHaveText(
 			'0',
@@ -559,7 +559,7 @@ test.describe('Automation runs', () => {
 		await expect(
 			detail.locator('[data-terminay-automation-outcome]'),
 		).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		await expect(
 			detail.locator('[data-terminay-automation-run-tail]'),
@@ -585,7 +585,7 @@ test.describe('Automation runs', () => {
 					'[data-terminay-automation-run-detail] [data-terminay-automation-outcome]',
 				),
 			).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
-				timeout: 60_000,
+				timeout: 20_000,
 			});
 			await closeFrontHomeTab(mainWindow);
 			await expect(
@@ -667,7 +667,7 @@ test.describe('Automation runs', () => {
 		await expect(
 			front(mainWindow).locator('[data-terminay-automation-run-detail] [data-terminay-automation-outcome]'),
 		).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 
 		// The kept terminal is listed under its run and stays viewable after
@@ -680,7 +680,7 @@ test.describe('Automation runs', () => {
 		await expect(view).toHaveAttribute(
 			'data-terminay-automation-exited-terminal-state',
 			'ready',
-			{ timeout: 60_000 },
+			{ timeout: 15_000 },
 		);
 		await expect(view.locator('.xterm-rows')).toContainText(
 			'automation-e2e-kept',
@@ -736,7 +736,7 @@ test.describe('Automation runs', () => {
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(240_000);
+		test.setTimeout(60_000);
 		const projectId = await createStartedProject(mainWindow);
 		await openAutomations(mainWindow);
 		await createCommandAutomation(mainWindow, {
@@ -747,7 +747,7 @@ test.describe('Automation runs', () => {
 		await front(mainWindow).locator('[data-terminay-automation-run-now]').click();
 		const kept = front(mainWindow).locator('[data-terminay-automation-terminal]');
 		await expect(kept).toContainText('Stopped, exited', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		const keptTitle =
 			(await kept.locator('[data-terminay-automation-terminal-title]').textContent())?.trim() ??
@@ -795,7 +795,7 @@ test.describe('Automation runs', () => {
 		await expect(view).toHaveAttribute(
 			'data-terminay-automation-exited-terminal-state',
 			'ready',
-			{ timeout: 60_000 },
+			{ timeout: 15_000 },
 		);
 		await expect(view.locator('.xterm-rows')).toContainText('automation-e2e-phone');
 		await testInfo.attach('terminal', {
@@ -937,7 +937,7 @@ test.describe('Automations across a reconnect', () => {
 	test('a reconnect keeps an unsaved new automation and an open Run tab', async ({
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(240_000);
+		test.setTimeout(120_000);
 		await openAutomations(mainWindow);
 		await createCommandAutomation(mainWindow, {
 			name: 'Echo before reconnect',
@@ -952,7 +952,7 @@ test.describe('Automations across a reconnect', () => {
 		await expect(
 			detail.locator('[data-terminay-automation-outcome]'),
 		).toHaveAttribute('data-terminay-automation-outcome', 'succeeded', {
-			timeout: 60_000,
+			timeout: 20_000,
 		});
 		const runId = await detail.getAttribute(
 			'data-terminay-automation-run-detail',

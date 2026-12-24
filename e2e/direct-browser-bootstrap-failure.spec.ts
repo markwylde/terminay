@@ -46,7 +46,7 @@ for (const [label, userAgent] of [
 	test(`direct browser bootstrap is user-agent neutral for ${label}`, async ({
 		page,
 	}) => {
-		test.setTimeout(240_000);
+		test.setTimeout(90_000);
 		const pageErrors: Error[] = [];
 		page.on('pageerror', (error) => pageErrors.push(error));
 		await installDirectBrowserSession(page, VALID_ARCHIVE, userAgent);
@@ -62,7 +62,7 @@ for (const [label, userAgent] of [
 test('direct browser renders a typed recovery panel for an invalid server archive', async ({
 	page,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	const pageErrors: Error[] = [];
 	page.on('pageerror', (error) => pageErrors.push(error));
 	await installDirectBrowserSession(page, new Uint8Array([0x1f, 0x8b]));
@@ -87,7 +87,7 @@ test('direct browser renders a typed recovery panel for an invalid server archiv
 test('the server bundle entry consumes the hosted session authority before mounting', async ({
 	page,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(10_000);
 	await installHostedSessionAuthority(page, VALID_ARCHIVE);
 
 	await page.goto(`${fixture.origin}/server.html#pairing-session`, {
@@ -105,7 +105,7 @@ test('the server bundle entry consumes the hosted session authority before mount
 				sessionId: host.sessionId,
 			};
 		}),
-		{ timeout: 60_000 },
+		{ timeout: 5_000 },
 	).toEqual({
 		expectedServerId: 'server-hosted-e2e',
 		origin: fixture.origin,

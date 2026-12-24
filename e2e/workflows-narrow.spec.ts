@@ -87,7 +87,7 @@ test('in a narrow pane the expanded panel opens over the terminal and gives the 
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 	const panel = panelFor(mainWindow, sessionId);
 	expect(

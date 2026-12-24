@@ -28,7 +28,7 @@ test('host stats are off by default, show the server host once enabled, and leav
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 
 	await expect(mainWindow.getByTestId('workspace-status-bar')).toBeVisible();
 	await expect(strip(mainWindow)).toHaveCount(0);
@@ -40,7 +40,7 @@ test('host stats are off by default, show the server host once enabled, and leav
 	const cpu = strip(mainWindow).locator('[data-metric="cpu"]');
 	const memory = strip(mainWindow).locator('[data-metric="memory"]');
 	await expect(cpu.locator('.workspace-status-bar__host-figure')).toHaveText(/^\d{1,3}%$/u, {
-		timeout: 60_000,
+		timeout: 20_000,
 	});
 	await expect(memory.locator('.workspace-status-bar__host-figure')).toHaveText(/^\d{1,3}%$/u);
 	await expect(memory).toHaveAttribute('title', /Memory \d{1,3}%: .+ used of .+/u);
@@ -54,7 +54,7 @@ test('host stats are off by default, show the server host once enabled, and leav
 	);
 
 	// The graphs advance with further samples.
-	await expect(cpu.locator('polyline')).toHaveAttribute('points', / /u, { timeout: 60_000 });
+	await expect(cpu.locator('polyline')).toHaveAttribute('points', / /u, { timeout: 15_000 });
 
 	await setHostStats(appHarness, mainWindow, false);
 	await expect(strip(mainWindow)).toHaveCount(0);

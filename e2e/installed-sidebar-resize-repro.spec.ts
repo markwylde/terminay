@@ -91,7 +91,7 @@ test('installed 3.2 sidebar: rapid Agents/Git mouse release does not bounce', as
 		!existsSync(installedExecutable) || !existsSync(installedWorkspace),
 		'The installed Terminay app and workspace profile are required for this release reproducer.',
 	);
-	test.setTimeout(240_000);
+	test.setTimeout(60_000);
 	const temporaryRoot = await mkdtemp(
 		path.join(os.tmpdir(), 'terminay-installed-repro-'),
 	);

@@ -272,7 +272,7 @@ test('nothing a recording carries can run in a mirror, and a password never leav
 // @covers terminal-app-windows: A mirror recovers by a fresh snapshot
 // @covers terminal-app-windows: A view of any size is mirrored
 test('the recorder waits for acknowledgement, restarts from a snapshot on request, and streams a view of any size', async ({ page }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const { view, replica } = await open(page);
 
 	// Held batches are not acknowledged, so at most one more is sent. The
@@ -347,7 +347,7 @@ test('the recorder waits for acknowledgement, restarts from a snapshot on reques
 		node.textContent = 'é😀'.repeat(400 * 1024);
 		document.body.append(node);
 	});
-	await expect(replica.locator('#huge')).toHaveCount(1, { timeout: 60_000 });
+	await expect(replica.locator('#huge')).toHaveCount(1, { timeout: 20_000 });
 	expect(await replica.locator('#huge').evaluate((node) => node.textContent === 'é😀'.repeat(400 * 1024))).toBe(true);
 	const all = await batches(page);
 	expect(all.every((batch) => batch.bytes <= 512 * 1024)).toBe(true);

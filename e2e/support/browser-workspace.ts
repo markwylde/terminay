@@ -95,7 +95,7 @@ export const test = base.extend<{
 		} finally {
 			await server.close();
 		}
-	}, { scope: 'worker', timeout: 240_000 }],
+	}, { scope: 'worker', timeout: 90_000 }],
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires a fixture object pattern.
 	tempDir: async ({}, use) => {
 		const directory = await mkdtemp(path.join(tmpdir(), 'terminay-e2e-browser-'));
@@ -132,8 +132,8 @@ export const test = base.extend<{
 	mainWindow: async ({ browserWorkspace, page }, use, testInfo) => {
 		await page.addInitScript({ content: browserWorkspace.initScript });
 		await page.goto(`${browserWorkspace.origin}/server.html`);
-		await expect(page.locator('.project-tabbar')).toBeVisible({ timeout: 60_000 });
-		await expect(page.locator('.terminal-tab-content')).toHaveCount(1, { timeout: 60_000 });
+		await expect(page.locator('.project-tabbar')).toBeVisible({ timeout: 15_000 });
+		await expect(page.locator('.terminal-tab-content')).toHaveCount(1, { timeout: 15_000 });
 		await use(page);
 		if (testInfo.status !== 'passed') return;
 		// Let the browser disconnect before changing the workspace it was using.

@@ -49,7 +49,7 @@ test('status bar items are arranged in Settings, persist across a reload, and re
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const harness = appHarness as unknown as Harness;
 	await expect(bar(mainWindow)).toBeVisible();
 

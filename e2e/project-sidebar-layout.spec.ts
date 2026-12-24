@@ -430,7 +430,7 @@ async function dragAndTraceRelease(
 test('real pointer releases preserve every repeated sidebar resize through React and canonical reconciliation', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	await openFileExplorer(mainWindow);
 	await requireWorkspaceTest(mainWindow);
 	const ids = [...EXPLORER_GROUP_IDS];
@@ -529,7 +529,7 @@ test('fast real release of the Files/Git boundary does not spring back', async (
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(45_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window =
 			BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
@@ -616,7 +616,7 @@ test('fast real release of the Files/Git boundary does not spring back', async (
 test('twenty immediate real releases of the Files/Git boundary never spring back', { tag: '@heavy' }, async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(75_000);
 	await openFileExplorer(mainWindow);
 	await requireWorkspaceTest(mainWindow);
 	for (const id of EXPLORER_GROUP_IDS) {
@@ -705,7 +705,7 @@ test('twenty immediate real releases of the Files/Git boundary never spring back
 test('project sidebar keeps titles visible while previewing and committing VS Code-style vertical resizing', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(45_000);
 	await openFileExplorer(mainWindow);
 	await requireWorkspaceTest(mainWindow);
 	const ids = [...EXPLORER_GROUP_IDS];
@@ -1050,7 +1050,7 @@ test('normal project windows enforce the title-safe minimum height', async ({
 test('committed pane sizes remain project-local through project switching and renderer reload', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	await openFileExplorer(mainWindow);
 	const ids = [...EXPLORER_GROUP_IDS];
 	for (const id of ids) await expandPane(mainWindow, id);
@@ -1222,7 +1222,7 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(60_000);
 	const column = leftColumn(mainWindow);
 	const band = column.locator('.folders-column__header');
 	const tabsTab = band.getByRole('tab', { name: 'Tabs' });
@@ -1339,7 +1339,7 @@ test('the left column switches between Tabs and Agents from icon tabs in its ban
 	await toggle.click();
 	await expect(toggle).not.toBeChecked();
 	// The change is saved before the window goes.
-	await expect(status).toHaveText('Saved', { timeout: 60_000 });
+	await expect(status).toHaveText('Saved', { timeout: 15_000 });
 	await settingsWindow.close();
 	await expect(leftColumn(mainWindow).getByRole('tab')).toHaveCount(0);
 	await expect(leftColumn(mainWindow).getByRole('tablist')).toHaveCount(0);

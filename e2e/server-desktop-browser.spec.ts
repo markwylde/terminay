@@ -29,11 +29,11 @@ test('in a browser client Show desktop toggles its dropdown, and it reopens on s
 	const page = await context.newPage();
 	await page.goto(`${fixture.origin}/e2e/fixtures/server-desktop.html`, {
 		waitUntil: 'commit',
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	const button = page.locator('[data-server-desktop-button="true"]');
 	const desktop = page.locator('[data-server-desktop-dropdown="true"]');
-	await expect(button).toBeVisible({ timeout: 60_000 });
+	await expect(button).toBeVisible({ timeout: 30_000 });
 	await expect(button).toHaveAttribute(
 		'aria-label',
 		'Show desktop of studio.example',

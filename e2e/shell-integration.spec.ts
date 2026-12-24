@@ -50,7 +50,7 @@ async function terminalWithDefaults(
 		await runShellCommand(page, 'codex resume --last', sessionId);
 		const panel = terminalPanelForSession(page, sessionId);
 		await expect
-			.poll(() => terminalText(panel), { timeout: 60_000 })
+			.poll(() => terminalText(panel), { timeout: 5_000 })
 			.toContain('FAKE-CODEX ARGS:');
 		expect(await terminalText(panel)).toContain(WITH_DEFAULT);
 		if (opencode) {
@@ -62,7 +62,7 @@ async function terminalWithDefaults(
 			);
 			// Only the output, not the echoed command line, has this text.
 			await expect
-				.poll(() => terminalText(panel), { timeout: 60_000 })
+				.poll(() => terminalText(panel), { timeout: 5_000 })
 				.toContain('TYPE-OPENCODE opencode');
 			expect(await terminalText(panel)).toContain(
 				'TYPE-OPENCODE opencode is a function',
@@ -75,7 +75,7 @@ async function terminalWithDefaults(
 test('a bash terminal runs codex with --no-daemon and keeps the user in control', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	const sessionId = await terminalWithDefaults(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, sessionId);
 	// The default is a shell function, and only for the command it names.
@@ -86,12 +86,12 @@ test('a bash terminal runs codex with --no-daemon and keeps the user in control'
 		sessionId,
 	);
 	await expect
-		.poll(() => terminalText(panel), { timeout: 60_000 })
+		.poll(() => terminalText(panel), { timeout: 10_000 })
 		.toContain('kind=function ns=unset');
 	// `command` bypasses the function, as it would any shell function.
 	await runShellCommand(mainWindow, 'command codex resume --last', sessionId);
 	await expect
-		.poll(() => terminalText(panel), { timeout: 60_000 })
+		.poll(() => terminalText(panel), { timeout: 10_000 })
 		.toContain(WITHOUT_DEFAULT);
 });
 
@@ -99,7 +99,7 @@ test('a zsh terminal runs codex with --no-daemon', async ({
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	// The account shell is bash; a zsh profile made the default starts zsh.
 	const settingsWindow = await appHarness.openSettingsWindow({
 		page: mainWindow,
@@ -131,7 +131,7 @@ test('a zsh terminal runs codex with --no-daemon', async ({
 	);
 	await expect
 		.poll(() => terminalText(terminalPanelForSession(mainWindow, sessionId)), {
-			timeout: 60_000,
+			timeout: 10_000,
 		})
 		.toContain('kind=codex: function shell=zsh');
 });
@@ -140,7 +140,7 @@ test('turning shell integration off leaves new terminals without the function', 
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await terminalWithDefaults(mainWindow);
 	const settingsWindow = await appHarness.openSettingsWindow({
 		page: mainWindow,
@@ -159,7 +159,7 @@ test('turning shell integration off leaves new terminals without the function', 
 		'echo kind=$(type -t codex); codex resume --last',
 	);
 	await expect
-		.poll(() => terminalText(panel), { timeout: 60_000 })
+		.poll(() => terminalText(panel), { timeout: 15_000 })
 		.toContain(WITHOUT_DEFAULT);
 	expect(await terminalText(panel)).toContain('kind=file');
 });
@@ -168,7 +168,7 @@ test("the Codex launcher types codex's default after the executable", async ({
 	createWorkspace,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await terminalWithDefaults(mainWindow);
 	const workspace = await createWorkspace({ name: 'command-default-launcher' });
 	await setProjectRoot(mainWindow, workspace.rootDir);
@@ -176,16 +176,16 @@ test("the Codex launcher types codex's default after the executable", async ({
 		'.folders-tree__new-terminal-row',
 	);
 	const codex = row.getByRole('button', { name: 'Codex', exact: true });
-	await expect(codex).toHaveCount(1, { timeout: 60_000 });
+	await expect(codex).toHaveCount(1, { timeout: 30_000 });
 	await row.hover();
 	const before = await folderTerminals(mainWindow, 'General').count();
 	await codex.click();
 	await expect(folderTerminals(mainWindow, 'General')).toHaveCount(before + 1, {
-		timeout: 60_000,
+		timeout: 15_000,
 	});
 	await expect
 		.poll(() => terminalText(activeTerminalPanel(mainWindow)), {
-			timeout: 60_000,
+			timeout: 20_000,
 		})
 		.toContain('FAKE-CODEX ARGS:[--no-daemon]');
 });
@@ -233,11 +233,11 @@ test('two opencode terminals each reach Terminay MCP as their own terminal', asy
 			sessionId,
 		);
 		await expect
-			.poll(() => terminalText(panel), { timeout: 60_000 })
+			.poll(() => terminalText(panel), { timeout: 20_000 })
 			.toContain(`CREATED ${name}`);
 		await runShellCommand(mainWindow, 'clear; opencode', sessionId);
 		await expect
-			.poll(() => terminalText(panel), { timeout: 60_000 })
+			.poll(() => terminalText(panel), { timeout: 20_000 })
 			.toMatch(/FAKE-OPENCODE ARGS:\[.*\] WORKFLOW:\[.*\]/u);
 		const match = /FAKE-OPENCODE ARGS:\[(.*?)\] WORKFLOW:\[(.*?)\]/u.exec(
 			await terminalText(panel),

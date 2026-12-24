@@ -84,7 +84,7 @@ async function attachWorkflow(page: Page, tempDir: string, panel: Locator): Prom
 		`clear; '${process.execPath}' '${script}' create_workflow '${paramsFile}' '${outFile}'; clear`,
 		panel,
 	);
-	await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
+	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
 	expect(JSON.parse(await readFile(outFile, 'utf8')).ok).toBe(true);
 }
 
@@ -141,7 +141,7 @@ async function expectRecovered(page: Page, sessionId: string, marker: string): P
 	const panel = terminalPanelForSession(page, sessionId);
 	await expect(panel.locator('.terminal-panel-connection-error')).toHaveCount(0, { timeout: RECOVERY_TIMEOUT_MS });
 	await submitTerminalCommand(page, `printf '%s\\n' ${marker}`, panel);
-	await expect(panel.locator('.xterm-rows')).toContainText(marker, { timeout: 60_000 });
+	await expect(panel.locator('.xterm-rows')).toContainText(marker, { timeout: 10_000 });
 }
 
 async function shoot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -179,7 +179,7 @@ for (const scheme of ['dark', 'light'] as const) {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(240_000);
+		test.setTimeout(180_000);
 		await mainWindow.emulateMedia({ colorScheme: scheme });
 		await setDeviceAppearance(mainWindow, scheme);
 		if (scheme === 'light') await useLightTerminalTheme(appHarness, mainWindow);
@@ -227,7 +227,7 @@ test('the recovery banner wraps in a narrow terminal and Retry answers Enter bes
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await resizeWindow(electronApp, 1440, 900);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
@@ -291,7 +291,7 @@ test('the recovery banner is drawn above the narrow-pane workflow overlay', asyn
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await resizeWindow(electronApp, 1440, 900);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
@@ -342,7 +342,7 @@ test('the recovery banner sits above the horizontal workflow drawer', async ({
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	await mainWindow.emulateMedia({ colorScheme: 'dark' });
 	await resizeWindow(electronApp, 1440, 900);
 	try {

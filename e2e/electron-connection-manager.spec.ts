@@ -149,7 +149,7 @@ test('Create pairing link opens the pairing dialog over Settings, and Escape clo
 	// arrives. Skip only for the server's explicit build capability error.
 	if (!(await unavailable.isVisible())) {
 		try {
-			await expose.click({ timeout: 60_000 });
+			await expose.click({ timeout: 5_000 });
 		} catch (error) {
 			if (!(await unavailable.isVisible())) throw error;
 		}

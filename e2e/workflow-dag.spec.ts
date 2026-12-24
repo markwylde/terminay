@@ -147,7 +147,7 @@ test('steps that run alongside each other are a bracket, the rail a capsule, and
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		await startReviews(mainWindow, sessionId, tempDir);
@@ -209,7 +209,7 @@ test('a dependency the brackets cannot show reads "after", and a nested bracket 
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const created = await call(mainWindow, sessionId, tempDir, 'create_workflow', {
@@ -247,7 +247,7 @@ test('the options menu switches to the horizontal drawer, whose map, strip and s
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(150_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const terminal = panelFor(mainWindow, sessionId);
@@ -384,7 +384,7 @@ test('in a short pane the drawer keeps its strip, and its overlay closes the men
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	try {
 		const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 		const terminal = panelFor(mainWindow, sessionId);
@@ -455,7 +455,7 @@ test('the outline editor builds two tracks, which launch as a bracket, and moves
 	mainWindow,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(150_000);
 	try {
 		const settings = await appHarness.openSettingsWindow({ sectionId: 'workflows' });
 		await settings.getByRole('button', { name: 'New workflow', exact: true }).click();

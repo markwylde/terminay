@@ -90,7 +90,7 @@ async function quitChoosing(
 
 async function waitUntilGone(pid: number, label: string): Promise<void> {
 	await expect
-		.poll(() => isAlive(pid), { timeout: 60_000, message: label })
+		.poll(() => isAlive(pid), { timeout: 15_000, message: label })
 		.toBe(false);
 }
 
@@ -147,7 +147,7 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(
@@ -160,7 +160,7 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 			.locator('.xterm-rows');
 
 		await typeLine(mainWindow, sessionId, `printf 'before-%s\\n' restart`);
-		await expect(rows).toContainText('before-restart', { timeout: 60_000 });
+		await expect(rows).toContainText('before-restart', { timeout: 10_000 });
 
 		// Work that outlives the application: it prints only once the test
 		// opens its gate, after Terminay has quit, says when it has, and then
@@ -177,7 +177,7 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 
 		// The shell lives in the holder, not in the application.
 		await expect
-			.poll(() => holderRecords(userDataDir).length, { timeout: 60_000 })
+			.poll(() => holderRecords(userDataDir).length, { timeout: 10_000 })
 			.toBe(1);
 		const [holder] = holderRecords(userDataDir);
 		expect(holder.pid).not.toBe(electronApp.process().pid);
@@ -251,7 +251,7 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 		await window.keyboard.press('Control+C');
 		await typeLine(window, sessionId, `printf 'after-%s\\n' restart`);
 		await expect(restoredRows).toContainText('after-restart', {
-			timeout: 60_000,
+			timeout: 10_000,
 		});
 
 		// Quitting with work running and choosing to end the terminals leaves
@@ -260,7 +260,7 @@ test('quitting and relaunching brings back the same terminal, its output, and it
 		await waitUntilBusy(relaunched.electronApp, window);
 		await quitChoosing(relaunched.electronApp, 'end');
 		await expect
-			.poll(() => isAlive(holder.pid), { timeout: 60_000 })
+			.poll(() => isAlive(holder.pid), { timeout: 15_000 })
 			.toBe(false);
 		expect(holderRecords(userDataDir)).toEqual([]);
 	} finally {
@@ -282,7 +282,7 @@ test('a terminal moved to another project is still in that project, and still ru
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(
@@ -301,7 +301,7 @@ test('a terminal moved to another project is still in that project, and still ru
 		);
 		await expect(movedPanel(mainWindow).locator('.xterm-rows')).toContainText(
 			/TICK_\d+/,
-			{ timeout: 60_000 },
+			{ timeout: 10_000 },
 		);
 
 		await createStartedProject(mainWindow);
@@ -321,7 +321,7 @@ test('a terminal moved to another project is still in that project, and still ru
 		await expect(movedPanel(mainWindow)).toBeVisible();
 
 		await expect
-			.poll(() => holderRecords(userDataDir).length, { timeout: 60_000 })
+			.poll(() => holderRecords(userDataDir).length, { timeout: 10_000 })
 			.toBe(1);
 		await quitChoosing(electronApp, 'keep');
 
@@ -339,7 +339,7 @@ test('a terminal moved to another project is still in that project, and still ru
 			((await rows.textContent()) ?? '').match(/TICK_\d+/gu)?.at(-1) ?? null;
 		await expect.poll(lastTick, { timeout: READY_TIMEOUT_MS }).not.toBeNull();
 		const before = await lastTick();
-		await expect.poll(lastTick, { timeout: 60_000 }).not.toBe(before);
+		await expect.poll(lastTick, { timeout: 15_000 }).not.toBe(before);
 		await expect(
 			movedPanel(window).locator('.terminal-panel-connection-error'),
 		).toHaveCount(0);
@@ -370,7 +370,7 @@ test('a terminal that ended while Terminay was closed comes back with its last o
 	tempDir,
 	userDataDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 	try {
 		const sessionId = await settledTerminalSessionId(
@@ -382,10 +382,10 @@ test('a terminal that ended while Terminay was closed comes back with its last o
 			)
 			.locator('.xterm-rows');
 		await typeLine(mainWindow, sessionId, `printf 'last-%s\\n' words`);
-		await expect(rows).toContainText('last-words', { timeout: 60_000 });
+		await expect(rows).toContainText('last-words', { timeout: 10_000 });
 
 		await expect
-			.poll(() => holderRecords(userDataDir).length, { timeout: 60_000 })
+			.poll(() => holderRecords(userDataDir).length, { timeout: 10_000 })
 			.toBe(1);
 		const [holder] = holderRecords(userDataDir);
 
@@ -457,7 +457,7 @@ for (const frames of [1, 80]) {
 		tempDir,
 		userDataDir,
 	}, testInfo) => {
-		test.setTimeout(240_000);
+		test.setTimeout(120_000);
 		let relaunched: Awaited<ReturnType<typeof launchDesktopApp>> | undefined;
 		const sessionId = await settledTerminalSessionId(
 			mainWindow.locator('.terminal-panel:visible'),
@@ -498,7 +498,7 @@ process.stdin.on('data',chunk=>{
 			const initial = panelFor(mainWindow);
 			await submitTerminalCommand(mainWindow, command, initial);
 			await expect(initial).toContainText('tui-ready wheels=0 keys=0', {
-				timeout: 60_000,
+				timeout: 20_000,
 			});
 			await expect(initial).toContainText('mode=1');
 			const originalPid = /pid=(\d+)/.exec((await initial.textContent()) ?? '')?.[1];
@@ -520,9 +520,9 @@ process.stdin.on('data',chunk=>{
 				await relaunched.electronApp.firstWindow(),
 			);
 			const restored = panelFor(window);
-			await expect(restored).toBeVisible({ timeout: 60_000 });
+			await expect(restored).toBeVisible({ timeout: 20_000 });
 			await expect(restored).toContainText('tui-ready wheels=1 keys=0', {
-				timeout: 60_000,
+				timeout: 20_000,
 			});
 			await expect(restored).toContainText(`pid=${originalPid}`);
 			// A normal key proves the same live process is still accepting input

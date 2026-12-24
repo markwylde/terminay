@@ -66,7 +66,7 @@ test('an agent builds a 2x2 grid with split_terminal, each call opening one term
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(150_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const from = terminalPanelForSession(mainWindow, caller);
@@ -126,7 +126,7 @@ test('arrange, move, resize, open, and focus change this window and report exact
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const from = terminalPanelForSession(mainWindow, caller);
@@ -218,7 +218,7 @@ test('folders, file tabs, and closing tabs; no other project is reachable', asyn
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const elsewhere = await activeTerminalSessionId(mainWindow);
 	const workspace = await createWorkspace({ seed: { files: { 'notes.md': '# Notes from the agent test\n' } } });

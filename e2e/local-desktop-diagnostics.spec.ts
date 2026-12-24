@@ -102,7 +102,7 @@ test.describe('local Desktop diagnostics', () => {
 			// to the application; evaluating before that runs in a page that is
 			// about to go.
 			await expect
-				.poll(() => window.url(), { timeout: 60_000 })
+				.poll(() => window.url(), { timeout: 30_000 })
 				.not.toMatch(/^(?:data:|about:blank)/u);
 			await window.waitForLoadState('domcontentloaded');
 			const started = await waitForEvent(
@@ -463,7 +463,7 @@ test.describe('local Desktop diagnostics', () => {
 						);
 						return unresponsiveFound;
 					},
-					{ timeout: 60_000 },
+					{ timeout: 30_000 },
 				)
 				.toBe(true);
 			await expect

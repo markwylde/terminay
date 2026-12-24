@@ -72,7 +72,7 @@ async function expectTaskStillTicking(page: Page, sessionId: string) {
 		((await rows.textContent()) ?? '').match(/TICK_\d+/gu)?.at(-1) ?? null;
 	const before = await lastTick();
 	await expect
-		.poll(async () => await lastTick(), { timeout: 60_000 })
+		.poll(async () => await lastTick(), { timeout: 15_000 })
 		.not.toBe(before);
 }
 
@@ -111,7 +111,7 @@ async function arrangeProjects(page: Page): Promise<string> {
 }
 
 test.describe('moving a terminal between projects', () => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 
 	let consoleErrors: string[] = [];
 

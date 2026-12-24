@@ -19,7 +19,7 @@ async function writeToSession(page: Page, sessionId: string, data: string): Prom
 test('a high-volume terminal burst cannot kill the shared local application connection', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(30_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -46,7 +46,7 @@ test('a high-volume terminal burst cannot kill the shared local application conn
 
 	await expect
 		.poll(async () => (await rows.textContent())?.includes(burstComplete) ?? false, {
-			timeout: 60_000,
+			timeout: 20_000,
 		})
 		.toBe(true);
 	await expect
@@ -69,13 +69,13 @@ test('a high-volume terminal burst cannot kill the shared local application conn
 	);
 	await expect
 		.poll(async () => (await rows.textContent())?.includes(inputComplete) ?? false, {
-			timeout: 60_000,
+			timeout: 5_000,
 		})
 		.toBe(true);
 
 	await mainWindow.getByLabel('New terminal tab').click();
 	await expect(terminalTabs).toHaveCount(initialTerminalCount + 1, {
-		timeout: 60_000,
+		timeout: 5_000,
 	});
 	await expect(mainWindow.getByText('Server did not publish a terminal panel')).toHaveCount(0);
 });
@@ -86,7 +86,7 @@ test('sustained terminal output keeps checkpoint recovery moving without waiting
 	// short-lived producer processes. Keep its completion observation separate
 	// from that nominal floor so a busy Docker host does not turn scheduling
 	// latency into a false checkpoint-recovery failure.
-	test.setTimeout(240_000);
+	test.setTimeout(75_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`);
 	const rows = panel.locator('.xterm-rows');
@@ -100,7 +100,7 @@ test('sustained terminal output keeps checkpoint recovery moving without waiting
 	// visible progress marker, so sampling cannot mistake scrollback for a stall.
 	await writeToSession(mainWindow, sessionId, `i=0; while [ "$i" -lt ${sustainedIterations} ]; do head -c 8192 /dev/zero | tr '\\0' x; i=$((i+1)); if [ "$i" -ge 100 ] && [ "$i" -le 400 ]; then printf '\\n'; printf '%s' ${JSON.stringify(progressBase64)} | base64 -d; printf '\\n'; fi; sleep 0.04; done; printf '\\n'; printf '%s' ${JSON.stringify(completeBase64)} | base64 -d; printf '\\n'\r`);
 
-	await expect.poll(async () => (await rows.textContent())?.includes(progress) ?? false, { timeout: 60_000 }).toBe(true);
-	await expect(panel.getByText('Loading terminal…')).toHaveCount(0, { timeout: 60_000 });
-	await expect.poll(async () => (await rows.textContent())?.includes(complete) ?? false, { timeout: 60_000 }).toBe(true);
+	await expect.poll(async () => (await rows.textContent())?.includes(progress) ?? false, { timeout: 20_000 }).toBe(true);
+	await expect(panel.getByText('Loading terminal…')).toHaveCount(0, { timeout: 10_000 });
+	await expect.poll(async () => (await rows.textContent())?.includes(complete) ?? false, { timeout: 45_000 }).toBe(true);
 });

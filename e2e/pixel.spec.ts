@@ -62,7 +62,7 @@ test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, a
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 
 	// Off by default: no dock, no pet.
 	await expect(mainWindow.getByTestId('workspace-status-bar')).toBeVisible();
@@ -82,7 +82,7 @@ test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, a
 		await statusBarDock.click();
 		await expect(balloon(mainWindow)).toBeVisible();
 		await expect(claudeChip).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 	await expect(balloon(mainWindow)).toContainText('Which agent should I use?');
 	// While Pixel is out, its dock shows only a ghost of it.
 	await expect(statusBarDock).toHaveAttribute('data-out', 'true');
@@ -122,7 +122,7 @@ test('Pixel is off until enabled, asks for its agent, chats, acts through MCP, a
 	await setPixel(appHarness, mainWindow, false);
 	await expect(dock(mainWindow)).toHaveCount(0);
 	await expect(mainWindow.locator('.mwpet')).toHaveCount(0);
-	await expect.poll(() => fakeClaudeRunning(), { timeout: 60_000 }).toBe(false);
+	await expect.poll(() => fakeClaudeRunning(), { timeout: 15_000 }).toBe(false);
 });
 
 // @covers pixel-pet: Pixel shows the shared conversation
@@ -130,7 +130,7 @@ test('a second window shows the same Pixel conversation and can answer its appro
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await setPixel(appHarness, mainWindow, true);
 	const mainDock = mainWindow.locator('.workspace-status-bar .pixel-dock--status-bar');
 	await expect(mainDock).toBeVisible();
@@ -139,7 +139,7 @@ test('a second window shows the same Pixel conversation and can answer its appro
 		if (await balloon(mainWindow).isVisible()) await mainDock.click();
 		await mainDock.click();
 		await expect(claudeChip).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 	await claudeChip.click();
 	await expect(balloon(mainWindow).locator('.mwpet-chat-status')).toContainText('Claude Code');
 
@@ -175,7 +175,7 @@ test('asked for three more terminals in a 2x2 grid, Pixel opens them in the proj
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await setPixel(appHarness, mainWindow, true);
 	const statusBarDock = mainWindow.locator('.workspace-status-bar .pixel-dock--status-bar');
 	await expect(statusBarDock).toBeVisible();
@@ -184,7 +184,7 @@ test('asked for three more terminals in a 2x2 grid, Pixel opens them in the proj
 		if (await balloon(mainWindow).isVisible()) await statusBarDock.click();
 		await statusBarDock.click();
 		await expect(claudeChip).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 	await claudeChip.click();
 	await expect(balloon(mainWindow).locator('.mwpet-chat-status')).toContainText('Claude Code');
 
@@ -193,7 +193,7 @@ test('asked for three more terminals in a 2x2 grid, Pixel opens them in the proj
 	await ask(mainWindow, 'can you open three more and place all the terminals in a 2x2 grid');
 
 	// Pixel's report comes from the layout it read back, not from its plan.
-	await expect(balloon(mainWindow)).toContainText('Opened 3, placed 3. Your window shows a 2x2 grid.', { timeout: 60_000 });
+	await expect(balloon(mainWindow)).toContainText('Opened 3, placed 3. Your window shows a 2x2 grid.', { timeout: 30_000 });
 	await expect(balloon(mainWindow)).toContainText('✓ Looking at the layout');
 	await expect(balloon(mainWindow)).toContainText('✓ Opening a terminal beside');
 	// And it is on screen, in the project the user is looking at.
@@ -213,7 +213,7 @@ test('a terminal Pixel opens in the automation space is listed in Tabs and opens
 	appHarness,
 	mainWindow,
 }) => {
-	test.setTimeout(240_000);
+	test.setTimeout(120_000);
 	await setPixel(appHarness, mainWindow, true);
 	const statusBarDock = mainWindow.locator('.workspace-status-bar .pixel-dock--status-bar');
 	await expect(statusBarDock).toBeVisible();
@@ -222,7 +222,7 @@ test('a terminal Pixel opens in the automation space is listed in Tabs and opens
 		if (await balloon(mainWindow).isVisible()) await statusBarDock.click();
 		await statusBarDock.click();
 		await expect(claudeChip).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 	await claudeChip.click();
 	await expect(balloon(mainWindow).locator('.mwpet-chat-status')).toContainText('Claude Code');
 
@@ -295,7 +295,7 @@ test('when its chosen agent is not installed, Pixel says so and links the offici
 		if (await balloon(mainWindow).isVisible()) await statusBarDock.click();
 		await statusBarDock.click();
 		await expect(install).toBeVisible({ timeout: 2_000 });
-	}).toPass({ timeout: 60_000 });
+	}).toPass({ timeout: 30_000 });
 	await expect(balloon(mainWindow)).toContainText("I'm set up to use Codex, but it isn't installed");
 	await expect(balloon(mainWindow)).toContainText('switch me to Claude Code in Settings > AI > Pixel');
 });

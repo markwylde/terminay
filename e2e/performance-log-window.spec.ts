@@ -95,7 +95,7 @@ test('live samples arrive without enabling the opt-in collector', { tag: OWN_APP
 		.locator('.perf-section')
 		.filter({ hasText: 'This application' })
 		.locator('tbody tr');
-	await expect(processRows.first()).toBeVisible({ timeout: 60_000 });
+	await expect(processRows.first()).toBeVisible({ timeout: 10_000 });
 
 	// A second sample must replace the first rather than accumulate. The
 	// window is sent each sample as it is taken; once two more have come and
@@ -208,7 +208,7 @@ test('the Performance header sits below the macOS traffic lights and nowhere els
 	electronApp,
 	mainWindow,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(90_000);
 	const performanceWindow = await openChildWindow(electronApp, async () => {
 		await presentNativeRoute(mainWindow, ROUTE, 'performance-log');
 	});

@@ -53,7 +53,7 @@ async function mcp(
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
-	await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true);
+	await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
 	const response = JSON.parse(await readFile(outFile, 'utf8')) as Response;
 	expect(response.ok, JSON.stringify(response)).toBe(true);
 	return response;
@@ -64,7 +64,7 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(240_000);
+	test.setTimeout(180_000);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, terminal);
 	const created = await mcp(mainWindow, tempDir, panel, 'create_workflow', {
@@ -84,7 +84,7 @@ test('Workflows ends every trailing mark on one edge, and cards end on it (#1006
 	await commandBar.getByText('Show workflows', { exact: true }).click();
 	await expect(activeHome(mainWindow)).toHaveAttribute('data-terminay-home-view', 'workflows');
 	const section = frontHomeTab(mainWindow).locator('[data-terminay-home-workflows]');
-	await expect(section.locator('[data-workflows-home-card]')).toHaveCount(1, { timeout: 60_000 });
+	await expect(section.locator('[data-workflows-home-card]')).toHaveCount(1, { timeout: 20_000 });
 	await expect(section.locator('[data-workflows-home-expand]')).toBeVisible();
 	const display = section.locator('[data-workflows-home-display]');
 

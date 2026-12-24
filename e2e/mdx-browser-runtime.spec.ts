@@ -58,11 +58,11 @@ test('File explorer opens MDX and the isolated preview renders its content', asy
 	await expect(previewTab).toBeVisible();
 	await previewTab.click();
 	await expect(mainWindow.locator('iframe[title="MDX preview"]')).toBeVisible({
-		timeout: 60_000,
+		timeout: 30_000,
 	});
 	const preview = mainWindow.frameLocator('iframe[title="MDX preview"]');
 	await expect(preview.locator('#root h1')).toHaveText('MDX guide', {
-		timeout: 60_000,
+		timeout: 30_000,
 	});
 	await expect(preview.locator('#root p strong')).toHaveText('isolated');
 	const path = testInfo.outputPath('screenshots', 'mdx-preview-rendered.png');

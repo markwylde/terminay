@@ -23,11 +23,11 @@ test('touch-mobile dictation renders state, provider error, cancel, and submit t
 	// surface assertion below remains the authoritative application readiness.
 	await page.goto(`${fixture.origin}/e2e/fixtures/mobile-dictation.html`, {
 		waitUntil: 'commit',
-		timeout: 60_000,
+		timeout: 15_000,
 	})
 	const surface = page.getByRole('region', { name: 'Mobile dictation' })
 	await expect(surface).toHaveAttribute('data-mobile-dictation-status', 'idle', {
-		timeout: 60_000,
+		timeout: 15_000,
 	})
 
 	await page.getByRole('button', { name: 'Start dictation' }).tap()
