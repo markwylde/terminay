@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { expect, test } from './fixtures'
+import { expect, test } from './support/browser-workspace'
 import { fileExplorerItem, openFileExplorer, selectFileView, setProjectRoot, leaveDocumentView } from './support/ui'
 
 const execFileAsync = promisify(execFile)

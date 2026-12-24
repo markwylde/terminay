@@ -472,6 +472,7 @@ export function sessionTitle(session: BotSessionSummary): string {
 		return `Check-in at ${session.origin.runningMinutes} minutes`;
 	if (session.origin.kind === 'remember') return 'Remember rules';
 	if (session.origin.kind === 'mention') return 'Mentioned in another channel';
+	if (session.origin.kind === 'mention-replies') return 'Mention replies';
 	if (session.origin.kind !== 'chat') return session.origin.triggerName;
 	const text = session.queuedMessage?.text?.trim();
 	if (text) return text.length > 80 ? `${text.slice(0, 79)}…` : text;
@@ -492,6 +493,7 @@ export const SESSION_ORIGIN_FILTER_LABELS: Readonly<
 	'check-in': 'Check-in',
 	remember: 'Remember',
 	mention: 'Mention',
+	'mention-replies': 'Mention replies',
 };
 /** The short chip on a session row. */
 export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
@@ -502,6 +504,7 @@ export const SESSION_ORIGIN_CHIPS: Readonly<Record<SessionOrigin, string>> = {
 	'check-in': 'Check-in',
 	remember: 'Remember',
 	mention: 'Mention',
+	'mention-replies': 'Replies',
 };
 /** What started a session, as its detail view says it. */
 export function sessionOriginLabel(
@@ -522,6 +525,8 @@ export function sessionOriginLabel(
 			return 'Remember rules';
 		case 'mention':
 			return 'Mentioned in another channel';
+		case 'mention-replies':
+			return 'Mention replies';
 	}
 }
 export const FAILURE_KIND_LABELS: Readonly<

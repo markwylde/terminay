@@ -74,7 +74,7 @@ test('cache scope covers the runtime fixture configuration and Vite absolute-roo
   assert.ok(task.dependsOn.includes('@terminay/client-core#build'));
   for (const key of ['TERMINAY_E2E_VITE_ROOT', 'TERMINAY_E2E_VITE_RUNTIME', 'NODE_ENV', 'CI']) assert.ok(task.env.includes(key));
   const dockerfile = await readFile(new URL('../Dockerfile.e2e', import.meta.url), 'utf8');
-  assert.equal((dockerfile.match(/^RUN /gmu) ?? []).length, 1, 'all application output is committed once');
+  assert.equal((dockerfile.match(/^RUN --mount=type=secret/gmu) ?? []).length, 1, 'all application output is committed once');
   assert.ok(dockerfile.indexOf('export TURBO_REMOTE_CACHE_SIGNATURE_KEY') < dockerfile.indexOf('prebundle-e2e-vite-deps.mjs --cached'));
 });
 

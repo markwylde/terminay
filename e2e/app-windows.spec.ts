@@ -202,16 +202,16 @@ async function settled(card: Locator): Promise<void> {
 // @covers terminal-app-windows: Window badges on terminal and project tabs
 test('an agent shows its own HTML in a window that minimises to an edge tab', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
-	const script = path.join(userDataDir, 'app-window-e2e.mjs');
+	const script = path.join(tempDir, 'app-window-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	let sequence = 0;
 	const call = async (op: string, params?: Record<string, unknown>, prefix = '') => {
 		let file = '';
 		if (params !== undefined) {
-			file = path.join(userDataDir, `app-window-params-${++sequence}.json`);
+			file = path.join(tempDir, `app-window-params-${++sequence}.json`);
 			await writeFile(file, JSON.stringify(params));
 		}
 		await submitTerminalCommand(
@@ -317,7 +317,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 
 	// --- a window that arrives in a terminal you are not looking at ----------
 	// The request waits on a gate the test opens once Terminal 1 is in front.
-	const elsewhere = await commandGate(userDataDir);
+	const elsewhere = await commandGate(tempDir);
 	await call(
 		'show_window',
 		{ title: 'Other terminal', html: HELLO },
@@ -389,11 +389,11 @@ const ATTACH = `
 
 test('a file attached to a window message is saved by the server and its path typed into the terminal', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'app-window-attach.mjs');
-	const params = path.join(userDataDir, 'app-window-attach.json');
+	const script = path.join(tempDir, 'app-window-attach.mjs');
+	const params = path.join(tempDir, 'app-window-attach.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ title: 'Attach', html: ATTACH }));
 	await submitTerminalCommand(
@@ -422,11 +422,11 @@ test('a file attached to a window message is saved by the server and its path ty
 // @covers terminal-app-windows: A window is presented only over its own terminal
 test('a window that arrives while another project is in front stays with its own project', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'app-window-project.mjs');
-	const params = path.join(userDataDir, 'app-window-project.json');
+	const script = path.join(tempDir, 'app-window-project.mjs');
+	const params = path.join(tempDir, 'app-window-project.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ title: 'Asked here', html: HELLO }));
 
@@ -440,7 +440,7 @@ test('a window that arrives while another project is in front stays with its own
 	// A terminal in the first project asks for a window, and the user moves to
 	// the other project before it arrives: the request waits on a gate the
 	// test opens once the other project is in front.
-	const later = await commandGate(userDataDir);
+	const later = await commandGate(tempDir);
 	await asking.click();
 	await expect(asking).toHaveClass(/project-tab--active/);
 	await submitTerminalCommand(
@@ -513,11 +513,11 @@ test('a window that arrives while another project is in front stays with its own
 // @covers terminal-app-windows: Sandboxed view isolation
 test('a hostile view cannot reach the workspace, navigate it, or issue host commands', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'app-window-hostile.mjs');
-	const params = path.join(userDataDir, 'app-window-hostile.json');
+	const script = path.join(tempDir, 'app-window-hostile.mjs');
+	const params = path.join(tempDir, 'app-window-hostile.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ title: 'Hostile', html: HOSTILE }));
 	const url = mainWindow.url();
@@ -570,11 +570,11 @@ test('a hostile view cannot reach the workspace, navigate it, or issue host comm
 test('a policy changed in Settings governs the next request, and the rail resizes the terminal once', async ({
 	mainWindow,
 	appHarness,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
-	const script = path.join(userDataDir, 'app-window-policy.mjs');
-	const params = path.join(userDataDir, 'app-window-policy.json');
+	const script = path.join(tempDir, 'app-window-policy.mjs');
+	const params = path.join(tempDir, 'app-window-policy.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ title: 'Policy', html: HELLO }));
 	const show = () =>
@@ -670,11 +670,11 @@ test('a policy changed in Settings governs the next request, and the rail resize
 test('at phone width an open window is a sheet across the bottom', async ({
 	mainWindow,
 	electronApp,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'app-window-phone.mjs');
-	const params = path.join(userDataDir, 'app-window-phone.json');
+	const script = path.join(tempDir, 'app-window-phone.mjs');
+	const params = path.join(tempDir, 'app-window-phone.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ title: 'Sheet', html: HELLO }));
 	const nativeWindow = await electronApp.browserWindow(mainWindow);
@@ -708,16 +708,16 @@ test('at phone width an open window is a sheet across the bottom', async ({
 test('a connected server’s tool shows its MCP App in the calling terminal', async ({
 	mainWindow,
 	appHarness,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
-	const script = path.join(userDataDir, 'app-window-gateway.mjs');
+	const script = path.join(tempDir, 'app-window-gateway.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	let sequence = 0;
 	const call = async (op: string, params?: Record<string, unknown>) => {
 		let file = '';
 		if (params !== undefined) {
-			file = path.join(userDataDir, `gateway-params-${++sequence}.json`);
+			file = path.join(tempDir, `gateway-params-${++sequence}.json`);
 			await writeFile(file, JSON.stringify(params));
 		}
 		await submitTerminalCommand(
@@ -819,12 +819,12 @@ test('a connected server’s tool shows its MCP App in the calling terminal', as
 test('a published MCP Apps example server renders its view through the gateway', async ({
 	mainWindow,
 	appHarness,
-	userDataDir,
+	tempDir,
 }) => {
 	test.skip(REAL_MCP_APP_PACKAGE === '', 'set TERMINAY_E2E_REAL_MCP_APP to a package name');
 	test.setTimeout(300_000);
-	const script = path.join(userDataDir, 'app-window-real.mjs');
-	const params = path.join(userDataDir, 'app-window-real.json');
+	const script = path.join(tempDir, 'app-window-real.mjs');
+	const params = path.join(tempDir, 'app-window-real.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(params, JSON.stringify({ name: 'example__get-time', arguments: {} }));
 
@@ -855,12 +855,12 @@ test('a published MCP Apps example server renders its view through the gateway',
 });
 
 // @covers terminal-app-windows: Window content is streamed to the view in parts
-test('an agent shows a 3 MB image, sent and loaded in parts, whole', async ({ mainWindow, userDataDir }, testInfo) => {
+test('an agent shows a 3 MB image, sent and loaded in parts, whole', async ({ mainWindow, tempDir }, testInfo) => {
 	test.setTimeout(180_000);
-	const script = path.join(userDataDir, 'app-window-large-e2e.mjs');
+	const script = path.join(tempDir, 'app-window-large-e2e.mjs');
 	await writeFile(script, LARGE_MCP_SCRIPT);
 	const png = await largePng(1000, 760);
-	const page = path.join(userDataDir, 'large-image.html');
+	const page = path.join(tempDir, 'large-image.html');
 	await writeFile(
 		page,
 		`<!doctype html><style>body{margin:0}img{display:block;width:100%}</style><img id="image" alt="generated" src="data:image/png;base64,${png.toString('base64')}">`,

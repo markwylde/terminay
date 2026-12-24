@@ -63,12 +63,12 @@ async function expectRailBack(page: Page, sessionId: string): Promise<void> {
 async function callFrom(
 	page: Page,
 	sessionId: string,
-	userDataDir: string,
+	tempDir: string,
 	op: string,
 	params: Record<string, unknown>,
 ): Promise<string> {
-	const script = path.join(userDataDir, 'workflow-narrow-e2e.mjs');
-	const file = path.join(userDataDir, 'workflow-narrow-params.json');
+	const script = path.join(tempDir, 'workflow-narrow-e2e.mjs');
+	const file = path.join(tempDir, 'workflow-narrow-params.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(file, JSON.stringify(params));
 	const rows = panelFor(page, sessionId).locator('.xterm-rows');
@@ -84,13 +84,13 @@ async function callFrom(
 test('in a narrow pane the expanded panel opens over the terminal and gives the keyboard back on Escape', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 	const panel = panelFor(mainWindow, sessionId);
 	expect(
-		await callFrom(mainWindow, sessionId, userDataDir, 'create_workflow', {
+		await callFrom(mainWindow, sessionId, tempDir, 'create_workflow', {
 			name: 'Narrow',
 			steps: [{ title: 'One' }, { title: 'Two' }],
 		}),

@@ -61,14 +61,14 @@ type Response = {
 	error?: { code: string; message: string };
 };
 
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'home-workflows-e2e.mjs');
+	const script = path.join(tempDir, 'home-workflows-e2e.mjs');
 	return async (panel: Locator, op: string, params: Record<string, unknown>): Promise<Response> => {
 		if (sequence === 0) await writeFile(script, MCP_SCRIPT);
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `home-workflows-${n}.json`);
-		const outFile = path.join(userDataDir, `home-workflows-${n}.out`);
+		const paramsFile = path.join(tempDir, `home-workflows-${n}.json`);
+		const outFile = path.join(tempDir, `home-workflows-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -114,10 +114,10 @@ setInterval(async () => {
 }, 100);
 `;
 
-async function agentIn(page: Page, userDataDir: string, panel: Locator) {
-	const dir = path.join(userDataDir, 'home-workflows-agent');
+async function agentIn(page: Page, tempDir: string, panel: Locator) {
+	const dir = path.join(tempDir, 'home-workflows-agent');
 	await mkdir(dir, { recursive: true });
-	const script = path.join(userDataDir, 'home-workflows-agent.mjs');
+	const script = path.join(tempDir, 'home-workflows-agent.mjs');
 	await writeFile(script, AGENT_SCRIPT);
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' '${dir}'`, panel);
 	let sequence = 0;
@@ -226,10 +226,10 @@ const OPENSPEC = ['Propose', 'Review', 'Amend', 'Implement', 'Verify', 'Open PR'
 test('Home shows every workflow as columns, filters, groups and remembers its view, and counts what needs you', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(300_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 
 	// Project 1: terminal A runs an OpenSpec workflow, terminal B a release.
 	const a = await activeTerminalSessionId(mainWindow);
@@ -247,7 +247,7 @@ test('Home shows every workflow as columns, filters, groups and remembers its vi
 	});
 	const idsB = (release.result?.workflow?.steps ?? []).map((step) => step.id);
 	// B keeps answering while Home or another tab is in front, as an agent would.
-	const agent = await agentIn(mainWindow, userDataDir, panelB);
+	const agent = await agentIn(mainWindow, tempDir, panelB);
 	const setA = (index: number, status: string, note?: string) =>
 		agent('update_workflow_step', { terminal: a, step_id: idsA[index], status, ...(note === undefined ? {} : { note }) });
 	const setB = (index: number, status: string, note?: string) =>
@@ -620,10 +620,10 @@ test('A workflow is deleted from its card, row, column or phone page, once confi
 	appHarness,
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(300_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const a = await activeTerminalSessionId(mainWindow);
 	const panelA = terminalPanelForSession(mainWindow, a);
 	const titles = ['#35 Login lockout', '#42 Security headers', '#51 Paste path', '#60 Release notes', '#61 Changelog'];
@@ -702,7 +702,7 @@ test('A workflow is deleted from its card, row, column or phone page, once confi
 	await section(mainWindow).locator('[data-workflows-home-open]').first().click();
 	await expect(panelA).toBeVisible({ timeout: READY_TIMEOUT_MS });
 	const b = await createTerminal(mainWindow);
-	const agent = await agentIn(mainWindow, userDataDir, terminalPanelForSession(mainWindow, b));
+	const agent = await agentIn(mainWindow, tempDir, terminalPanelForSession(mainWindow, b));
 	await agent('close_terminal', { terminal: a });
 	await showWorkflows(mainWindow);
 	await expect(section(mainWindow).locator('[data-workflows-home-state="empty"]')).toBeVisible({ timeout: READY_TIMEOUT_MS });
@@ -710,13 +710,13 @@ test('A workflow is deleted from its card, row, column or phone page, once confi
 
 test('An agent closing a terminal removes its tab with no prompt, or keeps it ended when asked', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
 	const tabOf = (session: string) =>
 		mainWindow.locator(`.project-workspace--active [data-folder-terminal-session="${session}"]`);
 	const b = await createTerminal(mainWindow);
-	const agent = await agentIn(mainWindow, userDataDir, terminalPanelForSession(mainWindow, b));
+	const agent = await agentIn(mainWindow, tempDir, terminalPanelForSession(mainWindow, b));
 
 	// A busy terminal, which closing its tab by hand would ask about.
 	const busy = await createTerminal(mainWindow);
@@ -777,10 +777,10 @@ async function showWorkflows(page: Page): Promise<void> {
 test('On a phone, Workflows is a compact section page with tabs, a View options sheet, and a detail page, and keeps the stored view', async ({
 	mainWindow,
 	electronApp,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(300_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const nativeWindow = await electronApp.browserWindow(mainWindow);
 	const desktop = await nativeWindow.evaluate((window) => window.getBounds());
 
@@ -804,7 +804,7 @@ test('On a phone, Workflows is a compact section page with tabs, a View options 
 	await mcp(panelB, 'create_workflow', { name: 'Short workflow', steps: [{ title: 'One' }, { title: 'Two' }] });
 	await mcp(panelB, 'rename_terminal', { terminal: b, name: 'short' });
 	// Changes made while Home is in front go through a long-running agent.
-	const agent = await agentIn(mainWindow, userDataDir, panelB);
+	const agent = await agentIn(mainWindow, tempDir, panelB);
 
 	// Wide: every option is in the header's Filter or Display; there is no View options control.
 	await showWorkflows(mainWindow);

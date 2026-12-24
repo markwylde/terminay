@@ -19,6 +19,9 @@ import {
 	importDesktopModules,
 } from './support/accountService.mjs';
 import { startHostedLoopbackRelay } from './support/hostedLoopbackRelay.mjs';
+import { loopbackIceServers } from './support/loopbackStun.mjs';
+
+const ICE_SERVERS = await loopbackIceServers();
 
 /** Desktop syncing a server and joining it by invite, over real loopback
  * WebRTC with the production pairing host (ADR-0230). */
@@ -93,7 +96,7 @@ async function setup(t) {
 		serverId: 'server-a',
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 	});
 	t.after(async () => {
 		await host.close();
@@ -110,7 +113,7 @@ async function setup(t) {
 			store,
 			webrtcRuntimeRoot: RUNTIME_ROOT,
 			hostedEndpoints: endpoints,
-			iceServers: [],
+			iceServers: ICE_SERVERS,
 			signal: { connectHost: '127.0.0.1' },
 		};
 		const world = { servers: [], errors: [], store, dial, used: [] };

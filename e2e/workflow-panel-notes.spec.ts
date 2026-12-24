@@ -60,14 +60,14 @@ type Response = {
 	error?: { code: string };
 };
 
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'workflow-notes-e2e.mjs');
+	const script = path.join(tempDir, 'workflow-notes-e2e.mjs');
 	return async (panel: Locator, op: string, params: Record<string, unknown>): Promise<Response> => {
 		await writeFile(script, MCP_SCRIPT);
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `workflow-notes-${n}.json`);
-		const outFile = path.join(userDataDir, `workflow-notes-${n}.out`);
+		const paramsFile = path.join(tempDir, `workflow-notes-${n}.json`);
+		const outFile = path.join(tempDir, `workflow-notes-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
 		await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true);
@@ -140,14 +140,14 @@ const LONG_NOTE = `long: ${'proposal written and every scenario checked against 
 test('the panel shows notes Full, cut to 2 lines, or for Current only, and remembers the choice apart from Home', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(1600, 900);
 	});
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
 	const created = await mcp(terminalPanel, 'create_workflow', {
@@ -252,13 +252,13 @@ test('the panel shows notes Full, cut to 2 lines, or for Current only, and remem
 	}, [SETTING_KEY, WIDTH_KEY, NOTES_KEY, HOME_VIEW_KEY]);
 });
 
-test('split panes share one note density', async ({ electronApp, mainWindow, userDataDir }) => {
+test('split panes share one note density', async ({ electronApp, mainWindow, tempDir }) => {
 	test.setTimeout(180_000);
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window = BrowserWindow.getAllWindows().find((candidate) => candidate.isVisible());
 		window?.setSize(2400, 1000);
 	});
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const callerPanel = terminalPanelForSession(mainWindow, caller);
 	const split = await mcp(callerPanel, 'split_terminal', { terminal: caller, direction: 'right' });
@@ -289,10 +289,10 @@ test('split panes share one note density', async ({ electronApp, mainWindow, use
 test('in a narrow pane the overlay takes a density from the keyboard without reaching the terminal', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const terminalPanel = terminalPanelForSession(mainWindow, terminal);
 	const created = await mcp(terminalPanel, 'create_workflow', {

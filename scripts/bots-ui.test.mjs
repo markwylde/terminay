@@ -3143,6 +3143,7 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 		const countsBefore =
 			(await calls(page, 'memories')).length +
 			(await calls(page, 'triggers')).length;
+		const streamedFrom = performance.now();
 		// While a session streams, every transcript update re-reads the bot,
 		// about eight times a second, each a new copy of its recent sessions.
 		// Meanwhile the user scrolls the list, a frame at a time.
@@ -3195,6 +3196,10 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 			{ timeout: 3_000 },
 		);
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+		// A busy host stretches the updates out, so the reads are held to how
+		// long they really took. One leads, one trails.
+		const readLimit =
+			Math.ceil((performance.now() - streamedFrom) / 1_000) + 2;
 		const fetched = (await calls(page, 'sessions')).length - before;
 		const counted =
 			(await calls(page, 'memories')).length +
@@ -3215,12 +3220,15 @@ test('a streaming session does not refetch and re-render the whole Sessions list
 		);
 		// The list is re-read at most about once a second while updates stream.
 		assert.ok(
-			fetched <= 6,
-			`refetched the list ${fetched} times for 25 updates`,
+			fetched <= readLimit,
+			`refetched the list ${fetched} times, over ${readLimit}`,
 		);
 		// The tab counts (two reads each) are re-read at most about once a
 		// second too, not on every update.
-		assert.ok(counted <= 10, `re-read the tab counts ${counted / 2} times`);
+		assert.ok(
+			counted <= readLimit * 2,
+			`re-read the tab counts ${counted / 2} times, over ${readLimit}`,
+		);
 		// Rows whose words did not change are not rendered again: before,
 		// every update redrew the whole tree, list included.
 		assert.ok(

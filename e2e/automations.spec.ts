@@ -50,7 +50,9 @@ const seeded = (
 			const outDir = path.join(userDataDir, 'automation-e2e');
 			await mkdir(outDir, { recursive: true });
 			await prepare?.(outDir);
-			const now = Date.now();
+			// Ahead of launch: a minute that ended while the app started would
+			// be a missed run, whose dialog covers the workspace.
+			const evaluatedThrough = Date.now() + 30_000;
 			await writeFile(
 				path.join(userDataDir, 'automations.v1.json'),
 				JSON.stringify({
@@ -71,7 +73,7 @@ const seeded = (
 							recordSession: false,
 							cooldownSeconds: seed.cooldownSeconds ?? 60,
 						},
-						evaluatedThrough: now,
+						evaluatedThrough,
 					})),
 				}),
 				{ mode: 0o600 },
@@ -377,10 +379,9 @@ const scheduled = seeded(
 
 scheduled(
 	'a schedule opens a terminal through MCP that is grouped under its run and outlives it',
-	{ tag: '@heavy' },
-	async ({ mainWindow }) => {
-		// Waits for one real minute boundary.
-		test.setTimeout(150_000);
+	{ tag: ['@heavy', HELD_SERVER_CLOCK] },
+	async ({ electronApp, mainWindow }) => {
+		test.setTimeout(90_000);
 		const projectTabs = mainWindow.locator('.project-tab');
 		const tabsBefore = await projectTabs.count();
 		const detail = await openAutomation(mainWindow, 'Spawn a worker');
@@ -419,7 +420,13 @@ scheduled(
 			.locator('[data-terminay-automation-run]')
 			.filter({ hasText: 'Triggered' })
 			.first();
-		await expect(triggered).toBeVisible({ timeout: 75_000 });
+		await expect(detail).toBeVisible();
+		await expect(triggered).toHaveCount(0);
+		await expect(async () => {
+			if ((await triggered.count()) === 0)
+				await serverClock(electronApp).advance(20_000);
+			await expect(triggered).toBeVisible({ timeout: 1_000 });
+		}).toPass({ timeout: 20_000 });
 		await triggered.click();
 		await expect(outcome).toHaveAttribute(
 			'data-terminay-automation-outcome',

@@ -41,15 +41,15 @@ type Response = { ok: boolean; result?: { workflow?: { steps: { id: string }[] }
 let calls = 0;
 async function mcp(
 	page: Page,
-	userDataDir: string,
+	tempDir: string,
 	panel: Locator,
 	op: string,
 	params: Record<string, unknown>,
 ): Promise<Response> {
 	const n = ++calls;
-	const script = path.join(userDataDir, 'trailing-edge-e2e.mjs');
-	const paramsFile = path.join(userDataDir, `trailing-edge-${n}.json`);
-	const outFile = path.join(userDataDir, `trailing-edge-${n}.out`);
+	const script = path.join(tempDir, 'trailing-edge-e2e.mjs');
+	const paramsFile = path.join(tempDir, `trailing-edge-${n}.json`);
+	const outFile = path.join(tempDir, `trailing-edge-${n}.out`);
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
@@ -62,18 +62,18 @@ async function mcp(
 // @covers workspace-dashboard: Workflows ends on its header's trailing edge
 test('Workflows ends every trailing mark on one edge, and cards end on it (#1006)', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	const terminal = await activeTerminalSessionId(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, terminal);
-	const created = await mcp(mainWindow, userDataDir, panel, 'create_workflow', {
+	const created = await mcp(mainWindow, tempDir, panel, 'create_workflow', {
 		name: 'Bot Triggered OpenSpec Workflow',
 		title: '#1006 Alignment problem in workflows',
 		steps: [{ title: 'Propose' }, { title: 'Implement' }, { title: 'Ship' }],
 	});
 	// A step under way, so its group's summary says "1 working", as in the issue.
-	await mcp(mainWindow, userDataDir, panel, 'update_workflow_step', {
+	await mcp(mainWindow, tempDir, panel, 'update_workflow_step', {
 		step_id: created.result?.workflow?.steps[0]?.id,
 		status: 'running',
 	});
