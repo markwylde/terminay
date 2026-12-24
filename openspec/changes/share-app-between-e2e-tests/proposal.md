@@ -5,7 +5,7 @@ The end-to-end suite takes about 65 of a pull request's 108 runner minutes, acro
 ## What Changes
 
 - Specs that need nothing from the app's launch share one running app per worker. Between tests the app is put back to a first launch's state; when that cannot be shown, the app is replaced.
-- A pull request runs the suite in one job with twelve workers instead of thirty shards of two. The nightly flake hunt keeps fifteen shards.
+- A pull request runs the suite in one job with eight workers instead of thirty shards of two. The nightly flake hunt keeps fifteen shards.
 - The E2E image carries the suite's listing, so a run no longer loads every spec to deal its share.
 - No test is removed, and a merge to `main` still runs everything afresh.
 

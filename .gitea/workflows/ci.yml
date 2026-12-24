@@ -377,7 +377,7 @@ jobs:
           # The runner is dedicated to CI; the local-run limits stay off.
           TERMINAY_E2E_MEMORY: "0"
           TERMINAY_E2E_CPUS: "0"
-          TERMINAY_E2E_WORKERS: "12"
+          TERMINAY_E2E_WORKERS: "8"
           TERMINAY_E2E_TMP_SIZE: 8g
           TERMINAY_E2E_SHM_SIZE: 4g
           TERMINAY_E2E_ARTIFACT_DIR: ${{ github.workspace }}/.docker-cache/e2e/run

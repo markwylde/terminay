@@ -128,7 +128,7 @@ test("Gitea CI runs Electron E2E in one job through the same isolated Docker ent
 
   const e2eJob = job(workflow, "e2e-test");
   assert.doesNotMatch(e2eJob, /matrix/u, "the suite runs in one job");
-  assert.match(e2eJob, /TERMINAY_E2E_WORKERS: "12"/u);
+  assert.match(e2eJob, /TERMINAY_E2E_WORKERS: "8"/u);
   const suite = await text("scripts/run-e2e-suite.sh");
   for (const part of ["suite", "exclusive"])
     assert.match(suite, new RegExp(`sh scripts/run-e2e-container\\.sh --part=${part}`, "u"));
