@@ -17,7 +17,7 @@ test('repository ownership decision is backed by the matched release topology', 
   assert.match(decision, /hosted bootstrap\/signaling service remains an independently owned\s+repository/u)
   assert.match(runtime, /bundle the complete responsive Terminay workspace UI/u)
   assert.match(runtime, /same source as the desktop experience/u)
-  assert.match(ci, /npm run smoke && /u)
+  assert.match(ci, /npm run smoke:units\n/u)
   assert.match(ci, /npm run test:workspaces/u)
   assert.match(ci, /sh scripts\/run-e2e-suite\.sh/u)
   assert.match(release, /Sync package version to release tag/u)

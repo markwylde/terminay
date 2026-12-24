@@ -2384,6 +2384,10 @@ test.describe('Home: Bots', () => {
 				.first()
 				.locator(':scope > .bots-msg')
 				.first();
+			// Returning to a long chat follows its end. A real Home gesture
+			// releases that pin before the pointer targets the first row's toolbar.
+			await message.press('Home');
+			await expect(tab.locator('.bots-msgs')).toHaveJSProperty('scrollTop', 0);
 			await message.hover();
 			await message.locator('[data-terminay-bot-reply-in-thread]').click();
 			await expect(tab.locator('[data-terminay-bot-thread]')).toBeFocused();
@@ -8555,6 +8559,95 @@ fetch('https://terminay-external.invalid/data').then(
 		} finally {
 			await relaunched.close().catch(() => undefined);
 		}
+	});
+
+	// @covers terminay-bots: New bot dialog controls
+	// @covers design-system: A dialog outside a page lays out its form as a pane does
+	test('the New bot dialog’s Agent dropdown is the design system’s boxed choice, as tall as a field (#1604)', async ({
+		mainWindow,
+	}, testInfo) => {
+		test.setTimeout(120_000);
+		await engineReady(mainWindow);
+		const dashboard = await openBots(mainWindow);
+		await dashboard.locator('[data-terminay-bots-new]').first().click();
+		const dialog = mainWindow.locator('[data-terminay-bots-new-dialog]');
+		const name = dialog.locator('[data-terminay-bots-new-name]');
+		const agent = dialog.getByRole('combobox', { name: 'Agent', exact: true });
+		const list = mainWindow.getByRole('listbox', { name: 'Agent' });
+		await name.fill('Wren');
+		await pick(dialog, 'Agent', CLAUDE);
+
+		for (const appearance of ['light', 'dark'] as const) {
+			await setDeviceAppearance(mainWindow, appearance);
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`new-bot-closed-${appearance}.png`),
+			});
+			await agent.press('Enter');
+			await expect(list).toBeVisible();
+			await mainWindow.screenshot({
+				path: testInfo.outputPath(`new-bot-open-${appearance}.png`),
+			});
+			await mainWindow.keyboard.press('Escape');
+			await expect(list).toBeHidden();
+			await expect(dialog).toBeVisible();
+		}
+
+		const nameBox = (await name.boundingBox())!;
+		const agentBox = (await agent.boundingBox())!;
+		const label = (await dialog.getByText('Agent', { exact: true }).boundingBox())!;
+		await expect(agent).toHaveCSS('border-top-width', '1px');
+		expect(Math.round(agentBox.height)).toBe(32);
+		expect(Math.round(nameBox.height)).toBe(32);
+		expect(Math.abs(agentBox.width - nameBox.width)).toBeLessThanOrEqual(1);
+		expect(Math.abs(agentBox.x - nameBox.x)).toBeLessThanOrEqual(1);
+		expect(label.y + label.height).toBeLessThanOrEqual(agentBox.y + 1);
+		// The header starts on the same edge as the card's words.
+		const avatarBox = (await dialog.locator('header > :first-child').boundingBox())!;
+		expect(Math.abs(avatarBox.x - label.x)).toBeLessThanOrEqual(1);
+
+		await agent.press('Enter');
+		await expect(list).toBeVisible();
+		await expectBleedsIntoButton(agent, list, 'New bot Agent list');
+		const frame = (await mainWindow.locator('.tds-menu-wrap').boundingBox())!;
+		expect(Math.abs(frame.width - agentBox.width)).toBeLessThanOrEqual(1);
+		await mainWindow.keyboard.press('ArrowDown');
+		await mainWindow.keyboard.press('Enter');
+		await expect(list).toBeHidden();
+		await expect(agent).toHaveAttribute('data-value', CODEX);
+		await expect(agent).toBeFocused();
+
+		// Every choice is boxed, and the verb ends on their edge.
+		const create = dialog.locator('[data-terminay-bots-new-create]');
+		const createBox = (await create.boundingBox())!;
+		expect(
+			Math.abs(createBox.x + createBox.width - (agentBox.x + agentBox.width)),
+		).toBeLessThanOrEqual(1);
+		await pick(dialog, 'Avatar', 'character');
+		for (const label of ['Avatar', 'Colour'])
+			await expect(
+				dialog.getByRole('combobox', { name: label, exact: true }),
+			).toHaveCSS('border-top-width', '1px');
+
+		// A Bots page just over 600px is wide too.
+		const host = mainWindow.locator('.tds-dialog-host');
+		const full = mainWindow.viewportSize() ?? { width: 1280, height: 850 };
+		const beside = full.width - (await host.boundingBox())!.width;
+		await mainWindow.setViewportSize({
+			width: Math.round(beside) + 610,
+			height: 850,
+		});
+		await expect
+			.poll(async () => Math.round((await host.boundingBox())!.width))
+			.toBe(610);
+		await expect(agent).toHaveCSS('border-top-width', '1px');
+
+		// Narrow, the choice is a row with its value.
+		await mainWindow.setViewportSize({ width: 430, height: 850 });
+		await expect(dialog).toBeVisible();
+		await expect(agent).toHaveCSS('border-top-width', '0px');
+		await mainWindow.screenshot({
+			path: testInfo.outputPath('new-bot-narrow.png'),
+		});
 	});
 
 	// @covers bot-environment: Device sign-in runs in the bot's own container

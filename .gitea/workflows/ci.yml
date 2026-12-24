@@ -779,8 +779,9 @@ jobs:
       volumes:
         - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
-    # It normally takes one to three minutes; scripts/ci-watchdog.mjs kills
-    # and fails it at five, so a hung test fails fast.
+    # The first half of the fast gate, npm run smoke:units. It normally takes
+    # two to three minutes; scripts/ci-watchdog.mjs kills and fails it at five,
+    # so a hung test fails fast.
     timeout-minutes: 5
     env:
       TMPDIR: /test-tmp
@@ -808,17 +809,66 @@ jobs:
         run: |
           sh scripts/install-ci-dependencies.sh
 
-      - name: Build, lint, and run the fast gate
+      - name: Build, lint, and run the unit tests
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
         env:
           TURBO_TEAM: wylde
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-        run: npm run smoke && npm run test:workspace-models && npm run test:release-evidence
+        run: npm run smoke:units
 
-  # The rest of npm run test:ci: every workspace's own suite runs here, beside
-  # the gate rather than after it. A contract test keeps the two jobs equal to
-  # that script between them.
+  application-build:
+    name: Application build and integration checks
+    # It does not use the image; it waits so the image and E2E get runners first.
+    needs: [changes, e2e-image]
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: git.i.wylde.net/docker/dind:latest
+      volumes:
+        - terminay-ci-npm-cache:/var/cache/terminay-npm
+      options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
+    # The second half of the fast gate, npm run smoke:build, and the suites
+    # that need what it builds. It normally takes four to five minutes, more on
+    # a loaded runner; scripts/ci-watchdog.mjs kills and fails it at ten.
+    timeout-minutes: 10
+    env:
+      TMPDIR: /test-tmp
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 10
+
+    steps:
+      - name: Arm the timeout watchdog
+        run: echo "TERMINAY_CI_JOB_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
+
+      - name: Check out code
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24.15.0
+          package-manager-cache: false
+
+      - name: Install dependencies
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          npm_config_cache: /var/cache/terminay-npm
+        run: |
+          sh scripts/install-ci-dependencies.sh
+
+      - name: Build the application and run the checks that need it
+        shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
+        env:
+          TURBO_TEAM: wylde
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+        run: npm run smoke:build && npm run test:workspace-models && npm run test:release-evidence
+
+  # Every workspace's own suite runs here, beside the gate rather than after it.
+  # A contract test keeps the two gate jobs, this one and the script-test jobs
+  # equal to npm run test:ci between them.
   workspace-tests:
     name: Workspace tests
     needs: changes
@@ -1573,6 +1623,7 @@ jobs:
       - standalone-systemd-restart
       - desktop-setup-systemd
       - build-and-test
+      - application-build
       - workspace-tests
       - script-tests
       - script-tests-built

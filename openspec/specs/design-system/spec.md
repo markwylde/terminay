@@ -197,6 +197,17 @@ A card of settings SHALL also hold content that is not a field: a part with its 
 - **WHEN** a card is shown in a 320px pane beside a list in a 916px window
 - **THEN** each choice and field is under its label and no wider than the card
 
+### Requirement: A dialog outside a page lays out its form as a pane does
+
+The design system SHALL offer a hand-built dialog's backdrop a way to have its
+parts measure the backdrop as a page and the dialog's box as a pane. A card of
+fields and choices in such a dialog SHALL look as it does in a pane of that width.
+
+#### Scenario: A form card in a wide dialog
+
+- **WHEN** a dialog narrower than 480px is shown over a page at least 600px wide
+- **THEN** its fields and choices are bordered controls under their labels
+
 ### Requirement: A surface can be held dark
 The package SHALL offer a surface that keeps the dark palette whatever the appearance, for content that is dark by nature. The menus, sheets and confirmations opened from inside it SHALL be dark too. Parts outside it SHALL keep following the appearance.
 

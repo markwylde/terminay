@@ -6,6 +6,7 @@ import {
 	type RefObject,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
@@ -271,7 +272,9 @@ function useTrackResize({
 		setLocalWidth(null);
 	}, [localWidth, resolvedWidth]);
 
-	useEffect(() => {
+	// A layout effect, because its cleanup runs in the same step that removes the
+	// separator. A passive one runs later, and a release in between would commit.
+	useLayoutEffect(() => {
 		return () => {
 			const state = dragStateRef.current;
 			if (state === null) return;
