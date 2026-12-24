@@ -92,7 +92,7 @@ export async function openSettingsWindow(
   page: Page,
   options?: { sectionId?: string; itemId?: string },
 ): Promise<Page> {
-  return openChildWindow(electronApp, async () => {
+  const settings = await openChildWindow(electronApp, async () => {
     const section = options?.sectionId
     const params = new URLSearchParams({ auxiliary: 'settings' })
     if (section) params.set('section', section)
@@ -103,6 +103,10 @@ export async function openSettingsWindow(
       'settings',
     )
   })
+  // The auxiliary document loads before React mounts the Settings route.
+  // Wait for the shell so callers can inspect the initial selection directly.
+  await settings.locator('[data-settings-layout]').waitFor({ state: 'visible', timeout: 20_000 })
+  return settings
 }
 
 /** Settings › Macros, where macros are managed. */
