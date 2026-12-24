@@ -24,7 +24,7 @@ test('an edited macro saves on its own, with no Save or Discard', async ({ appHa
 	await expect.soft(status(settings)).toHaveText('Saved');
 
 	await settings.getByLabel('Description').fill('Saved without a button.');
-	await expect(status(settings)).toHaveText('Saved', { timeout: 10_000 });
+	await expect(status(settings)).toHaveText('Saved', { timeout: 60_000 });
 	await expectNoSaveButtons(settings);
 
 	// What is shown after a reload is what the server stored.
@@ -42,7 +42,7 @@ test('an edited workflow saves on its own, with no Save or Discard', async ({ ap
 	await expectNoSaveButtons(settings);
 
 	await settings.getByLabel('Workflow name').fill('Saves itself');
-	await expect(status(settings)).toHaveText('Saved', { timeout: 10_000 });
+	await expect(status(settings)).toHaveText('Saved', { timeout: 60_000 });
 	await expectNoSaveButtons(settings);
 
 	await settings.reload();

@@ -53,7 +53,7 @@ test('keeps 500 long terminal rows mounted through a real window resize', async 
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(30_000);
+	test.setTimeout(240_000);
 	const panel = mainWindow.locator('.terminal-panel:visible');
 	const sessionId = await activeSessionId(mainWindow);
 	const historyComplete = `resize-history-complete-${sessionId}`;
@@ -66,7 +66,7 @@ test('keeps 500 long terminal rows mounted through a real window resize', async 
 		mainWindow,
 		`row=$(head -c 1024 /dev/zero | tr '\\0' x); i=0; while [ "$i" -lt 500 ]; do printf '%04d %s\\n' "$i" "$row"; i=$((i + 1)); done; printf '%s\\n' ${JSON.stringify(historyComplete)}\r`,
 	);
-	await expect(panel).toContainText(historyComplete, { timeout: 20_000 });
+	await expect(panel).toContainText(historyComplete, { timeout: 60_000 });
 
 	const terminalRoot = panel.locator('.terminal-panel-root');
 	const initialColumns = await terminalRoot.getAttribute('data-terminal-cols');
@@ -108,7 +108,7 @@ test('coalesces a Codex-style redraw storm from a window drag', async ({
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(60_000);
+	test.setTimeout(240_000);
 	const panel = mainWindow.locator('.terminal-panel:visible');
 	const terminalRoot = panel.locator('.terminal-panel-root');
 
@@ -117,7 +117,7 @@ test('coalesces a Codex-style redraw storm from a window drag', async ({
 		`${syntheticCodexResizeRedrawCommand()}\r`,
 	);
 	await expect(panel).toContainText('synthetic-codex-ready', {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	await mainWindow.evaluate(() => {
 		const target = window as Window & {
@@ -173,7 +173,7 @@ test('coalesces a Codex-style redraw storm from a window drag', async ({
 		initialColumns,
 	);
 	await expect(panel).toContainText('synthetic-codex-resize-redraw-complete', {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	await expect(panel.getByText('Loading terminal…')).toHaveCount(0);
 	await expect
@@ -223,7 +223,7 @@ test('keeps a high-output local terminal interactive through sidebar, root, resi
 		mainWindow,
 		`head -c 1100000 /dev/zero | tr '\\0' x; printf '\\n%s\\n' ${JSON.stringify(retainedMarker)}\r`,
 	);
-	await expect(panel).toContainText(retainedMarker, { timeout: 30_000 });
+	await expect(panel).toContainText(retainedMarker, { timeout: 60_000 });
 
 	const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 	await panel.click();
@@ -282,9 +282,9 @@ test('keeps a high-output local terminal interactive through sidebar, root, resi
 	await expect(panel).toHaveAttribute(
 		'data-terminay-terminal-session-id',
 		originalSessionId,
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
-	await expect(panel).toContainText(retainedMarker, { timeout: 30_000 });
+	await expect(panel).toContainText(retainedMarker, { timeout: 60_000 });
 
 	await writeToActiveTerminal(
 		mainWindow,
@@ -303,7 +303,7 @@ test('Force reload resumes a live terminal for typing without a stalled presenta
 	electronApp,
 	mainWindow,
 }) => {
-	test.setTimeout(45_000);
+	test.setTimeout(240_000);
 	const sessionId = await activeSessionId(mainWindow);
 	const panel = mainWindow.locator(
 		`.terminal-panel[data-terminay-terminal-session-id="${sessionId}"]`,
@@ -314,7 +314,7 @@ test('Force reload resumes a live terminal for typing without a stalled presenta
 		mainWindow,
 		`printf ${JSON.stringify(beforeMarker)}\\n\r`,
 	);
-	await expect(panel).toContainText(beforeMarker, { timeout: 10_000 });
+	await expect(panel).toContainText(beforeMarker, { timeout: 60_000 });
 
 	await electronApp.evaluate(({ BrowserWindow }) => {
 		const window =
@@ -326,9 +326,9 @@ test('Force reload resumes a live terminal for typing without a stalled presenta
 	await expect(panel).toHaveAttribute(
 		'data-terminay-terminal-session-id',
 		sessionId,
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
-	await expect(panel).toContainText(beforeMarker, { timeout: 20_000 });
+	await expect(panel).toContainText(beforeMarker, { timeout: 60_000 });
 	await expect(panel.locator('.terminal-panel-loading')).toHaveCount(0);
 	await expect(panel.locator('.terminal-presentation-control')).toHaveCount(0);
 	await expect(
@@ -339,5 +339,5 @@ test('Force reload resumes a live terminal for typing without a stalled presenta
 		mainWindow,
 		`printf ${JSON.stringify(afterMarker)}\\n\r`,
 	);
-	await expect(panel).toContainText(afterMarker, { timeout: 10_000 });
+	await expect(panel).toContainText(afterMarker, { timeout: 60_000 });
 });

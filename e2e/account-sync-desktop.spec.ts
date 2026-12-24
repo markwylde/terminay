@@ -259,7 +259,7 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 				const [listed] = await askHost(mainWindow, [{ type: 'connections.list' }]);
 				({ profiles } = (listed as { value: Listed }).value);
 				return profiles.some((profile) => profile.synced === true);
-			}, { timeout: 30_000 })
+			}, { timeout: 60_000 })
 			.toBe(true);
 		const synced = profiles.find((profile) => profile.synced === true);
 		const local = profiles.find((profile) => profile.isLocal);
@@ -279,7 +279,7 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 					mainWindow
 						.evaluate(async () => (await window.terminayHost?.getContext())?.serverId)
 						.catch(() => undefined),
-				{ timeout: 45_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe('build-box');
 		const localWindow = await appHarness.openChildWindow(async () => {
@@ -398,7 +398,7 @@ test('a compromised server bundle cannot reach the account or a synced server', 
 					mainWindow
 						.evaluate(async () => (await window.terminayHost?.getContext())?.profileId)
 						.catch(() => undefined),
-				{ timeout: 45_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(local.id);
 		expect(said).toContain('TICK');

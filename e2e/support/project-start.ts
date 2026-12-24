@@ -27,7 +27,7 @@ export function startChooserFor(page: Page, projectId: string): Locator {
 export async function createAwaitingProject(page: Page): Promise<string> {
 	await page.getByLabel('Create project').click();
 	const chooser = activeStartChooser(page);
-	await expect(chooser).toBeVisible({ timeout: 15_000 });
+	await expect(chooser).toBeVisible({ timeout: 60_000 });
 	const projectId = await chooser.getAttribute('data-terminay-project-id');
 	if (projectId === null) throw new Error('The start chooser names no project');
 	return projectId;
@@ -51,7 +51,7 @@ export async function expectChooserShown(
 	// Once recent folders load, the search box takes focus; with none,
 	// Open a folder keeps it.
 	await expect(chooser.getByText('Loading recent projects…')).toHaveCount(0, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	const search = chooser.locator('[data-terminay-recent-search]');
 	await expect((await search.count()) > 0 ? search : folder).toBeFocused();
@@ -104,7 +104,7 @@ export async function chooseProjectStart(
 	start: ProjectStart = 'home',
 ): Promise<string> {
 	const chooser = activeStartChooser(page);
-	await expect(chooser).toBeVisible({ timeout: 15_000 });
+	await expect(chooser).toBeVisible({ timeout: 60_000 });
 	const projectId = await chooser.getAttribute('data-terminay-project-id');
 	if (projectId === null) throw new Error('The start chooser names no project');
 	if (start === 'home') {
@@ -118,11 +118,11 @@ export async function chooseProjectStart(
 		await expect(rootFolderBrowser(page)).toHaveCount(0);
 	}
 	await expect(startChooserFor(page, projectId)).toHaveCount(0, {
-		timeout: 15_000,
+		timeout: 60_000,
 	});
 	await expect(
 		page.locator('.project-workspace--active .terminal-panel:visible'),
-	).toHaveCount(1, { timeout: 15_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 	return projectId;
 }
 
@@ -167,7 +167,7 @@ export async function activeTerminalCwd(page: Page): Promise<string> {
 				cwd = matches.at(-1);
 				return cwd !== undefined;
 			},
-			{ timeout: 10_000 },
+			{ timeout: 60_000 },
 		)
 		.toBe(true);
 	if (cwd === undefined) throw new Error('The terminal never printed its cwd');

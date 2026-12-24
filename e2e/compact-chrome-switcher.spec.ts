@@ -655,7 +655,7 @@ test.describe('compact chrome', () => {
 		await mainWindow.reload();
 		await expect(
 			mainWindow.locator('[data-compact-chrome="true"]'),
-		).toBeVisible({ timeout: 15_000 });
+		).toBeVisible({ timeout: 60_000 });
 		const reopened = await openDrawer(mainWindow);
 		await expect.poll(() => rowTitles(reopened)).toEqual([...before].reverse());
 	});

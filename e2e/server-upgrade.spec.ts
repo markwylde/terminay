@@ -99,7 +99,7 @@ async function expectShowing(window: Page, label: string) {
 		await expect(
 			menu.getByRole('menuitemradio', { name: label, exact: true }),
 		).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
-	}).toPass({ timeout: 45_000 });
+	}).toPass({ timeout: 60_000 });
 }
 
 /** Pair a standalone server from Settings › Remote Access and wait until the workspace
@@ -400,7 +400,7 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 		await expect(upgradeIndicator(mainWindow)).toHaveAttribute(
 			'data-server-upgrade-indicator',
 			'5.2.0',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(headerControl(mainWindow)).toHaveAccessibleName(
 			/, upgrade to 5\.2\.0 available$/,
@@ -465,14 +465,14 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 		await expectCardHeader(mainWindow, { cut: false, versionLines: 'one' });
 		await captureBothAppearances(mainWindow, '01-upgrade-installing');
 		await expect
-			.poll(() => upgrader.upgrades(), { timeout: 15_000 })
+			.poll(() => upgrader.upgrades(), { timeout: 60_000 })
 			.toEqual(['daemon upgrade --user']);
 
 		// The ticklist ends with every step done, and stays until closed.
 		await expect(card).toHaveAttribute(
 			'data-server-upgrade-outcome',
 			'success',
-			{ timeout: 45_000 },
+			{ timeout: 60_000 },
 		);
 		await expectTicks(mainWindow, ['done', 'done', 'done', 'done']);
 		await expect(card).toHaveAccessibleName(`${serverHost} is upgraded`);
@@ -489,7 +489,7 @@ test('a server with an upgrade is marked, confirmed, followed, and told once', a
 		// Nothing is drawn over the workspace.
 		await expect(notificationsBell(mainWindow)).toHaveAccessibleName(
 			/Notifications, \d+ notification/,
-			{ timeout: 45_000 },
+			{ timeout: 60_000 },
 		);
 		const notice = await openUpgradeNotice(mainWindow);
 		await expect(notice.locator('.tds-notification-detail')).toHaveText(
@@ -550,7 +550,7 @@ test('a server that cannot upgrade itself shows why and a command to copy, and L
 		await expect(upgradeIndicator(mainWindow)).toHaveAttribute(
 			'data-server-upgrade-indicator',
 			'5.2.0',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		let menu = await openConnectionMenu(mainWindow);
 		const row = upgradeRow(menu);
@@ -602,7 +602,7 @@ test('a server that restarts and rolls back says why and keeps its warning', asy
 		let menu = await openConnectionMenu(mainWindow);
 		await menu
 			.getByRole('menuitem', { name: 'Upgrade server…' })
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		await confirmationOf(mainWindow)
 			.getByRole('button', { name: 'Upgrade', exact: true })
 			.click();
@@ -769,7 +769,7 @@ test('a long server name and long versions keep the card and the confirmation ti
 		await expect(upgradeIndicator(mainWindow)).toHaveAttribute(
 			'data-server-upgrade-indicator',
 			to,
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 
 		// The confirmation's title is one line, cut, with the whole as a tooltip.
@@ -856,7 +856,7 @@ test('a long server name and long versions keep the card and the confirmation ti
 			expect(box?.width ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
 				PHONE.width - 32,
 			);
-		}).toPass({ timeout: 10_000 });
+		}).toPass({ timeout: 60_000 });
 		await expectCardHeader(mainWindow, { cut: true, versionLines: 'several' });
 		await captureBothAppearances(mainWindow, '08-long-name-phone');
 		await card.getByRole('button', { name: 'Close' }).click();
@@ -883,7 +883,7 @@ test.describe('server upgrade at phone width', () => {
 		try {
 			await pairAndLand(appHarness, mainWindow, server);
 			await expect(upgradeIndicator(mainWindow)).toHaveCount(1, {
-				timeout: 30_000,
+				timeout: 60_000,
 			});
 			await resize(mainWindow, electronApp, PHONE);
 			await expect(

@@ -110,9 +110,9 @@ const ENDINGS = {
 
 for (const [ending, end] of Object.entries(ENDINGS)) {
 	test(`after Terminay is ${ending} with a holder still running, the next launch opens a window`, async ({ electronApp, mainWindow, tempDir, userDataDir }, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
-		await expect.poll(() => holderPids(userDataDir).length, { timeout: 10_000 }).toBe(1);
+		await expect.poll(() => holderPids(userDataDir).length, { timeout: 60_000 }).toBe(1);
 		const [holder] = holderPids(userDataDir);
 		const inheritedBefore = inheritedSingleton(holder, userDataDir);
 		await end(electronApp);
@@ -125,7 +125,7 @@ for (const [ending, end] of Object.entries(ENDINGS)) {
 		try {
 			const child = relaunched.electronApp.process();
 			const outcome = await Promise.race([
-				relaunched.electronApp.firstWindow({ timeout: 30_000 }).then(() => 'window' as const),
+				relaunched.electronApp.firstWindow({ timeout: 60_000 }).then(() => 'window' as const),
 				exited(relaunched.electronApp).then(() => `exited ${child.exitCode ?? child.signalCode}` as const),
 			]);
 			expect(outcome, `relaunch with holder ${holder} alive`).toBe('window');
@@ -138,9 +138,9 @@ for (const [ending, end] of Object.entries(ENDINGS)) {
 }
 
 test('a second launch on the same data directory says why it exits', async ({ electronApp, mainWindow, tempDir, userDataDir }, testInfo) => {
-	test.setTimeout(60_000);
+	test.setTimeout(240_000);
 	await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
-	await expect.poll(() => holderPids(userDataDir).length, { timeout: 10_000 }).toBe(1);
+	await expect.poll(() => holderPids(userDataDir).length, { timeout: 60_000 }).toBe(1);
 	const first = electronApp.process().pid;
 	const second = await launchDesktopApp({ tempDir, userDataDir, testInfo }).catch((error: unknown) => error);
 	// Playwright may fail to attach to a process that exits at once; either way

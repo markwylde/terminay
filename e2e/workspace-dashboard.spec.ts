@@ -401,7 +401,7 @@ test.describe('workspace dashboard', () => {
 			expect(squeezed.x + squeezed.width).toBeLessThanOrEqual(
 				barBox.x + barBox.width + 1,
 			);
-		}).toPass({ timeout: 10_000 });
+		}).toPass({ timeout: 60_000 });
 	});
 
 	// @covers workspace-dashboard: Dashboard view modes

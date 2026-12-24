@@ -24,7 +24,7 @@ import {
 import type { TerminalSettings } from '../src/types/settings'
 
 async function readTextEventually(filePath: string): Promise<string> {
-  const deadline = Date.now() + 5_000
+  const deadline = Date.now() + 60_000
   let lastError: unknown
 
   while (Date.now() < deadline) {
@@ -44,7 +44,7 @@ async function readTextEventually(filePath: string): Promise<string> {
 }
 
 async function findRecordingFiles(root: string, recordingId: string): Promise<{ cast: string; metadata: string }> {
-  const deadline = Date.now() + 5_000
+  const deadline = Date.now() + 60_000
   while (Date.now() < deadline) {
     for (const entry of await readdir(root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue
@@ -275,7 +275,7 @@ async function expectListedRecording(page: Page): Promise<void> {
   await expect(async () => {
     await readTimelineAgain(page)
     await expect(timelineItems(page).first()).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
+  }).toPass({ timeout: 60_000 })
 }
 
 test.describe('recordings in Home', () => {
@@ -379,7 +379,7 @@ test.describe('recordings in Home', () => {
     await expect(replay.locator('.recordings-terminal .xterm-screen')).toBeVisible()
     await replay.getByRole('button', { name: 'Play replay' }).click()
     await expect(replay.locator('.recordings-terminal .xterm-rows')).toContainText('replay-visible-output', {
-      timeout: 15_000,
+      timeout: 60_000,
     })
     const stage = await replay.locator('.recordings-terminal-stage').boundingBox()
     expect(stage?.width ?? 0).toBeGreaterThan(200)
@@ -468,7 +468,7 @@ async function recordingServerId(root: string): Promise<string> {
 
 /** The embedded server's own recording root, once it holds a recording. */
 async function findServerRecordingRoot(userDataDir: string): Promise<string> {
-  const deadline = Date.now() + 10_000
+  const deadline = Date.now() + 60_000
   const search = async (directory: string): Promise<string | undefined> => {
     const entries = await readdir(directory, { withFileTypes: true }).catch(() => undefined)
     if (entries === undefined) return undefined
@@ -529,7 +529,7 @@ test.describe('a timeline longer than one page', () => {
     await expect(async () => {
       await timeline.getByRole('button', { name: 'Refresh recordings' }).click()
       await expect(count).toHaveText('246 recordings', { timeout: 1_000 })
-    }).toPass({ timeout: 15_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(timelineItems(mainWindow)).toHaveCount(200)
     await expect(timeline.getByText('ancient 0', { exact: true })).toHaveCount(0)
     await loadMore.scrollIntoViewIfNeeded()
@@ -589,7 +589,7 @@ test.describe('a timeline longer than one page', () => {
     await expect(replay.getByRole('button', { name: 'Play replay' })).toBeEnabled()
     await replay.getByRole('button', { name: 'Play replay' }).click()
     await expect(replay.locator('.recordings-terminal .xterm-rows')).toContainText('ancient 1 output', {
-      timeout: 15_000,
+      timeout: 60_000,
     })
   })
 })

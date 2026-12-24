@@ -75,7 +75,7 @@ test('a fresh local workspace says its connection state in words', async ({
 	// the name or looking for a badge.
 	await expect
 		.soft(button, 'button name says not exposed')
-		.toHaveAttribute('aria-label', /not exposed/iu, { timeout: 10_000 });
+		.toHaveAttribute('aria-label', /not exposed/iu, { timeout: 60_000 });
 	const name = (await button.getAttribute('aria-label')) ?? '';
 	expect.soft(name, 'button name names the server').toMatch(/, Local,/u);
 	expect

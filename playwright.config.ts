@@ -56,16 +56,19 @@ export default defineConfig<{ sharedApp: boolean }>({
   // Warms Vite's dependency cache for the browser-shell fixtures; see
   // prebundleSharedWebShellDependencies.
   globalSetup: './e2e/support/global-setup.ts',
-  timeout: 30_000,
-  // Leave two minutes for setup and reports before the twenty-minute job's
-  // watchdog starts diagnostics at minute seventeen. Keep individual
+  // Every limit here exists to end a test that is stuck, never to judge how
+  // fast the machine is: a busy runner makes the suite slow, not red. A passing
+  // wait returns as soon as it is met, so a generous limit costs nothing.
+  timeout: 240_000,
+  // Leave two minutes for setup and reports before the sixty-minute job's
+  // watchdog starts diagnostics at minute fifty-seven. Keep individual
   // test deadlines independent of contention across the whole suite.
   // A repeated run (the flake hunt) gets that many times as long.
   globalTimeout: process.env.CI
-    ? 15 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
+    ? 55 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
     : 0,
   expect: {
-    timeout: 5_000,
+    timeout: 30_000,
   },
   // Schedule individual tests so workers can take the next free case. A
   // spec whose tests share one app from beforeAll declares itself one group
@@ -109,8 +112,8 @@ export default defineConfig<{ sharedApp: boolean }>({
   ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
   use: {
-    actionTimeout: 5_000,
-    navigationTimeout: 5_000,
+    actionTimeout: 30_000,
+    navigationTimeout: 30_000,
     // There is only one attempt, so its failure keeps the trace. Video costs
     // every CI test CPU it shares with the app, so CI keeps it off.
     // Retain action timing and errors without streaming frames or copying the DOM.

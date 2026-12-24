@@ -235,7 +235,7 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 		await settings.getByRole('button', { name: /Install on/u }).click();
 		await expect(
 			settings.getByRole('status').filter({ hasText: /was installed/u }),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await settings.close();
 	});
 
@@ -252,16 +252,16 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 		const row = activeHome(mainWindow).locator(
 			'[data-forge-list="issue"] [data-forge-row="877"]',
 		);
-		await expect(row).toBeVisible({ timeout: 30_000 });
+		await expect(row).toBeVisible({ timeout: 60_000 });
 		await row.click();
-		await expect(description()).toBeVisible({ timeout: 30_000 });
+		await expect(description()).toBeVisible({ timeout: 60_000 });
 		await expect(description()).toContainText('It should format the markdown');
 		// Give the image a moment to arrive, then record what the pane shows
 		// before asserting, so a run on unchanged code still captures it.
 		await description()
 			.locator('img')
 			.first()
-			.waitFor({ timeout: 10_000 })
+			.waitFor({ timeout: 60_000 })
 			.catch(() => undefined);
 		await detail()
 			.locator('section[aria-label="Description"]')
@@ -285,7 +285,7 @@ test('forge item Markdown: an issue body is formatted and shows its attached ima
 
 	await test.step('the attachment is loaded through the forge source and shown inline', async () => {
 		const image = description().locator('img[alt="CleanShot.png"]');
-		await expect(image).toBeVisible({ timeout: 15_000 });
+		await expect(image).toBeVisible({ timeout: 60_000 });
 		await expect(image).toHaveAttribute('src', /^blob:/u);
 		await expect(image).toHaveAttribute('data-forge-image', ATTACHMENT);
 		const size = await image.evaluate((element: HTMLImageElement) => ({

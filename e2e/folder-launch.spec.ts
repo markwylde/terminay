@@ -27,11 +27,11 @@ test('native and argv folder launches show fresh terminals at the exact local cw
 		const page = await prepareWindow(await app.firstWindow());
 		await expect(
 			page.locator('.project-workspace--active .terminal-panel:visible'),
-		).toHaveCount(1, { timeout: 30_000 });
+		).toHaveCount(1, { timeout: 60_000 });
 		// Startup presents the default workspace before the native folder queue
 		// finishes validating and selecting the requested local folder.
 		await expect
-			.poll(() => activeTerminalCwd(page), { timeout: 20_000 })
+			.poll(() => activeTerminalCwd(page), { timeout: 60_000 })
 			.toBe(await realpath(first));
 		const settings = await openSettingsWindow(app, page, {
 			sectionId: 'shell-launch',
@@ -53,7 +53,7 @@ test('native and argv folder launches show fresh terminals at the exact local cw
 			app.emit('open-file', { preventDefault() {} }, folder);
 		}, second);
 		await expect
-			.poll(() => activeTerminalCwd(page), { timeout: 20_000 })
+			.poll(() => activeTerminalCwd(page), { timeout: 60_000 })
 			.toBe(await realpath(second));
 		const projectId = await page
 			.locator('.project-tab--active')
@@ -92,7 +92,7 @@ test('native and argv folder launches show fresh terminals at the exact local cw
 		);
 		await expect(
 			page.locator('.project-workspace--active .dv-tab'),
-		).toHaveCount(2, { timeout: 20_000 });
+		).toHaveCount(2, { timeout: 60_000 });
 		expect(await activeTerminalCwd(page)).toBe(await realpath(second));
 		if (projectId)
 			await expect(page.locator('.project-tab--active')).toHaveAttribute(

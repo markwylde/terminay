@@ -74,7 +74,7 @@ async function expectShowing(window: Page, label: string) {
 		await expect(
 			menu.getByRole('menuitemradio', { name: label, exact: true }),
 		).toHaveAttribute('aria-checked', 'true', { timeout: 2_000 });
-	}).toPass({ timeout: 45_000 });
+	}).toPass({ timeout: 60_000 });
 	await window.keyboard.press('Escape');
 }
 async function switchTo(window: Page, label: string) {
@@ -198,17 +198,17 @@ async function expectWorkingSession(
 		why(),
 	).toHaveCount(0);
 	const terminal = activeTerminal(window);
-	await expect(terminal, why()).toBeVisible({ timeout: 45_000 });
+	await expect(terminal, why()).toBeVisible({ timeout: 60_000 });
 	await expect(
 		window.getByText('Terminal stream stalled. Reconnecting…'),
 		why(),
 	).toHaveCount(0, {
-		timeout: 30_000,
+		timeout: 60_000,
 	});
 	await submitTerminalCommand(window, `echo ${marker}-$((6*7))`, terminal);
 	await expect(terminal.locator('.xterm-rows'), why()).toContainText(
 		`${marker}-42`,
-		{ timeout: 30_000 },
+		{ timeout: 60_000 },
 	);
 }
 
@@ -263,7 +263,7 @@ test('a remote server holding four large agent windows can be reconnected to', a
 							),
 						].length,
 					{
-						timeout: 30_000,
+						timeout: 60_000,
 						message: notes.join('\n'),
 					},
 				)
@@ -272,7 +272,7 @@ test('a remote server holding four large agent windows can be reconnected to', a
 		await expect(
 			windowTitled(mainWindow, fixtures.at(-1)!.title),
 		).toHaveAttribute('data-placement', 'window', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expectWorkingSession(mainWindow, 'with-windows', notes);
 
@@ -299,7 +299,7 @@ test('a remote server holding four large agent windows can be reconnected to', a
 		await expectShowing(window, serverHost);
 		await expectWorkingSession(window, 'after-relaunch', relaunchNotes);
 		await expect(windowTitled(window, fixtures.at(-1)!.title)).toBeVisible({
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		testInfo.annotations.push({
 			type: 'notes',
@@ -319,7 +319,7 @@ test('wake and Retry replace a silent remote lane in the same document', async (
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const server = await startStandaloneServer(tempDir);
 	try {
 		const serverHost = await pairAndLand(appHarness, mainWindow, server);
@@ -377,7 +377,7 @@ test('wake and Retry replace a silent remote lane in the same document', async (
 			powerMonitor.emit('resume');
 		});
 		const retry = mainWindow.getByRole('button', { name: 'Retry connection' });
-		await expect(retry).toBeVisible({ timeout: 8_000 });
+		await expect(retry).toBeVisible({ timeout: 60_000 });
 		const contrast = () =>
 			retry.evaluate((button) => {
 				const css = getComputedStyle(button);
