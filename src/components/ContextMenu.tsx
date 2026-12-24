@@ -1,4 +1,4 @@
-import { Popup } from '@terminay/design-system';
+import { isImeComposing, Popup } from '@terminay/design-system';
 import { ChevronRight } from 'lucide-react';
 import {
 	type KeyboardEvent as ReactKeyboardEvent,
@@ -146,16 +146,19 @@ export function ContextMenu({
 		};
 
 		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === 'Escape') {
-				onClose();
-			}
+			if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
+			// A pointer menu leaves focus where it was. Consume Escape before
+			// the terminal behind the menu can send it to the running program.
+			event.preventDefault();
+			event.stopPropagation();
+			onClose();
 		};
 
 		ownerWindow.addEventListener('mousedown', handleClickOutside);
-		ownerWindow.addEventListener('keydown', handleKeyDown);
+		ownerWindow.addEventListener('keydown', handleKeyDown, true);
 		return () => {
 			ownerWindow.removeEventListener('mousedown', handleClickOutside);
-			ownerWindow.removeEventListener('keydown', handleKeyDown);
+			ownerWindow.removeEventListener('keydown', handleKeyDown, true);
 		};
 	}, [onClose, ownerWindow, anchor]);
 

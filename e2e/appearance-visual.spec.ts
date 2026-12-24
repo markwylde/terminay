@@ -82,8 +82,22 @@ for (const scheme of ['dark', 'light'] as const) {
 		await expect(menu).toBeVisible();
 		await expect.poll(() => isLightGround(menu)).toBe(scheme === 'light');
 		await shot(mainWindow, testInfo, `${scheme}-1280-menu`);
+		// A newly attached terminal can regain focus while its tab menu is
+		// open. The menu gets the first Escape and the terminal gets the next.
+		const input = mainWindow.locator('.project-workspace--active .xterm-helper-textarea').first();
+		await input.focus();
+		await expect(input).toBeFocused();
+		await input.evaluate((element) => {
+			element.addEventListener('keydown', (event) => {
+				if (event instanceof KeyboardEvent && event.key === 'Escape')
+					element.setAttribute('data-received-escape', 'true');
+			}, { capture: true, once: true });
+		});
 		await mainWindow.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
+		await expect(input).not.toHaveAttribute('data-received-escape', 'true');
+		await mainWindow.keyboard.press('Escape');
+		await expect(input).toHaveAttribute('data-received-escape', 'true');
 
 		await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
 		await expect(mainWindow.locator('.home-view:not(.home-view--hidden)').first()).toBeVisible();
