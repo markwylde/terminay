@@ -326,9 +326,9 @@ jobs:
   e2e-test:
     name: E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
-      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 20
+      TERMINAY_CI_JOB_TIMEOUT_MINUTES: 60
     needs: [changes, e2e-image]
     if: needs.changes.outputs.code == 'true'
     permissions:

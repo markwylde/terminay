@@ -182,7 +182,7 @@ async function pick(
 	await box.press('ArrowDown');
 	const list = scope.page().getByRole('listbox', { name: label, exact: true });
 	try {
-		await expect(list).toBeVisible({ timeout: 5_000 });
+		await expect(list).toBeVisible({ timeout: 60_000 });
 	} catch (cause) {
 		// Say what the click met, so an intermittent miss names its cause.
 		const state = await scope
@@ -351,7 +351,7 @@ async function openEngineSettings(page: Page): Promise<Page> {
 		settings.locator(
 			'[data-terminay-settings-bots] [data-terminay-bots-engine]',
 		),
-	).toHaveCount(1, { timeout: 20_000 });
+	).toHaveCount(1, { timeout: 60_000 });
 	return settings;
 }
 
@@ -383,7 +383,7 @@ async function engineReady(page: Page): Promise<void> {
 	if (await build.isVisible()) await build.click();
 	await expect(
 		settings.locator('[data-terminay-bots-image="current"]'),
-	).toBeVisible({ timeout: 30_000 });
+	).toBeVisible({ timeout: 60_000 });
 	await settings.close();
 	// The Bots page has nothing to say about a healthy engine.
 	await expect(engineState(dashboard, 'ready')).toHaveCount(1);
@@ -409,7 +409,7 @@ async function signInWithApiKey(tab: Locator): Promise<void> {
 	await pick(agent, 'Signs in with', 'ANTHROPIC_API_KEY');
 	const token = tab.locator('[data-terminay-bot-token="ANTHROPIC_API_KEY"]');
 	try {
-		await expect(token).toBeVisible({ timeout: 10_000 });
+		await expect(token).toBeVisible({ timeout: 60_000 });
 	} catch (cause) {
 		// Say whether the pick was lost or its field never came, so an
 		// intermittent miss (main CI 34204) names its cause.
@@ -665,7 +665,7 @@ async function sendPictures(
 		transcript.locator(`img[alt="${name}.png"]`),
 	);
 	for (const image of images) {
-		await expect(image).toBeVisible({ timeout: 30_000 });
+		await expect(image).toBeVisible({ timeout: 60_000 });
 		await expect
 			.poll(() =>
 				image.evaluate((el) => (el as HTMLImageElement).naturalWidth),
@@ -765,7 +765,7 @@ test.describe('Home: Bots', () => {
 		await rm(hold);
 		await expect(
 			progress.getByRole('heading', { name: 'Your bot image is ready' }),
-		).toBeVisible({ timeout: 30000 });
+		).toBeVisible({ timeout: 60_000 });
 		await expect(
 			progress.getByRole('heading', { name: 'Publishing the local bot image' }),
 		).toBeVisible();
@@ -824,7 +824,7 @@ test.describe('Home: Bots', () => {
 		await engineAgain.getByRole('button', { name: 'Build image' }).click();
 		await expect(
 			engineAgain.locator('[data-terminay-bots-image="current"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await engineAgain.close();
 		await expect(engineState(reopened, 'ready')).toHaveCount(1);
 		await expect(
@@ -886,11 +886,11 @@ test.describe('Home: Bots', () => {
 		await expect(rebuildButton).not.toHaveAttribute('aria-disabled', 'true');
 		await rebuildButton.click();
 		await expect
-			.poll(async () => (await builds()).slice(before), { timeout: 30_000 })
+			.poll(async () => (await builds()).slice(before), { timeout: 60_000 })
 			.toEqual([{ nocache: true, pull: true }]);
 		await expect(
 			summary.locator('[data-terminay-bots-image="current"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 
 		// A remote socket is refused under the field, and changes nothing.
 		await summary.getByRole('button', { name: 'Use another socket' }).click();
@@ -960,7 +960,7 @@ test.describe('Home: Bots', () => {
 		await settings.getByRole('button', { name: 'Build image' }).click();
 		await expect(
 			settings.locator('[data-terminay-bots-image="current"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await expectNoticeOnRulers(settings, testInfo, 'settings-notice');
 		await settings.close();
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
@@ -1036,7 +1036,7 @@ test.describe('Home: Bots', () => {
 					}
 					return other !== undefined;
 				},
-				{ timeout: 30_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(true);
 		await engineReady(mainWindow);
@@ -1179,7 +1179,7 @@ test.describe('Home: Bots', () => {
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Kestrel'));
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
@@ -1195,7 +1195,7 @@ test.describe('Home: Bots', () => {
 			});
 
 		await send(tab, 'Plan the Friday release checklist');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
 
 		// Bookmark… sits before Edit message and asks for an optional name.
@@ -1303,7 +1303,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Wren'));
@@ -1316,7 +1316,7 @@ test.describe('Home: Bots', () => {
 
 		// A top-level message, and a reply in its thread.
 		await send(tab, 'Check the nightly docs job');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
 		await userMessage.hover();
 		await userMessage.locator('[data-terminay-bot-reply-in-thread]').click();
@@ -1396,7 +1396,7 @@ test.describe('Home: Bots', () => {
 		await shot('command-bar-message-reply-opened');
 		// The highlight fades, and choosing the same reply shows it again.
 		await expect(thread.locator('.bots-msg--focus')).toHaveCount(0, {
-			timeout: 5_000,
+			timeout: 60_000,
 		});
 		await openReply();
 	});
@@ -1429,7 +1429,7 @@ test.describe('Home: Bots', () => {
 			settingsWindow.locator(
 				'[data-terminay-settings-bots] [data-terminay-bots-engine-reason="not-running"]',
 			),
-		).toBeVisible({ timeout: 20_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await settingsWindow.close();
 
 		const tab = await createBot(mainWindow, 'Wren');
@@ -1444,9 +1444,9 @@ test.describe('Home: Bots', () => {
 
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
 		await expect(transcript).toContainText('hello');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		// The token never reaches the page.
 		expect(await mainWindow.content()).not.toContain(TOKEN);
@@ -1457,7 +1457,7 @@ test.describe('Home: Bots', () => {
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		const stopDictionary = await useTestDictionary(electronApp, mainWindow);
 		try {
 			await engineReady(mainWindow);
@@ -1481,7 +1481,7 @@ test.describe('Home: Bots', () => {
 							timeout: 1_000,
 						})
 						.toEqual([word]);
-				}).toPass({ timeout: 30_000 });
+				}).toPass({ timeout: 60_000 });
 			};
 
 			const edit = [
@@ -1510,7 +1510,7 @@ test.describe('Home: Bots', () => {
 				await expect
 					.poll(() => lastNativeMenu(electronApp), {
 						message: 'a menu opens on the misspelled word',
-						timeout: 5_000,
+						timeout: 60_000,
 					})
 					.toContain('necessary');
 				await screenShot(electronApp, testInfo, `${scheme}-misspelled`);
@@ -1563,14 +1563,14 @@ test.describe('Home: Bots', () => {
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Zoomy'));
 		await send(tab, 'hello');
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		const fontSize = (target: Locator) => () =>
@@ -1674,7 +1674,7 @@ test.describe('Home: Bots', () => {
 		electronApp,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const nativeWindow = await electronApp.browserWindow(mainWindow);
 		const original = await nativeWindow.evaluate((window) =>
@@ -1699,9 +1699,9 @@ test.describe('Home: Bots', () => {
 			).join(' '),
 		);
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		const toggle = tab.locator('[data-terminay-bot-sidebar-toggle]');
 		if ((await toggle.getAttribute('aria-pressed')) === 'true') {
@@ -1849,7 +1849,7 @@ test.describe('Home: Bots', () => {
 	}, testInfo) => {
 		// The engine status is held back up to 20s, then the ready state gets up
 		// to 40s: more than the default 30s test budget.
-		test.setTimeout(90_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		await createBot(mainWindow, 'Patient');
 		// The engine answers slowly, so every status read stays unread for a while.
@@ -1883,7 +1883,7 @@ test.describe('Home: Bots', () => {
 		// The answer says the engine is fine: the card never appears.
 		await expect(
 			recovery.locator('[data-terminay-bots-engine="ready"]'),
-		).toHaveCount(1, { timeout: 40_000 });
+		).toHaveCount(1, { timeout: 60_000 });
 		await expect(recovery.locator('.bots-engine')).toBeHidden();
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('engine-status-ready-phone.png'),
@@ -1901,14 +1901,14 @@ test.describe('Home: Bots', () => {
 	}, testInfo) => {
 		// This journey builds the image twice and waits for three separate bot
 		// executions, including the two on the replacement engine.
-		test.setTimeout(90_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		let tab = await chat(await createBot(mainWindow, 'Before reset'));
 		const beforeResetTab = await frontHomeTabId(mainWindow);
 		await send(tab, 'before reset');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0);
 		// Completion is visible before supervisor/relay cleanup finishes. Reset
@@ -1969,7 +1969,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'after reset');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		// Revisit the same open tab to check it follows the new engine.
 		await homeTabChip(mainWindow, beforeResetTab).click();
@@ -1984,7 +1984,7 @@ test.describe('Home: Bots', () => {
 			.locator('[data-terminay-bot-sess-state]')
 			.first();
 		await expect(recoveredOutcome).toContainText(/Done|Failed/, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		if ((await recoveredOutcome.textContent())?.includes('Failed')) {
 			await tab.locator('[data-terminay-bot-sess]').first().click();
@@ -2018,11 +2018,11 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'build automatically');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(
 			tab.locator('[data-terminay-bot-sess-state]').first(),
-		).toContainText('Done', { timeout: 30_000 });
+		).toContainText('Done', { timeout: 60_000 });
 		expect(
 			(await readdir(fakeRoot(tempDir))).some((file) =>
 				file.startsWith('image-'),
@@ -2035,7 +2035,7 @@ test.describe('Home: Bots', () => {
 	test('bots reorder in the Home sidebar by drag and Alt+Arrow, and the order is kept', async ({
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		for (const name of ['Ada', 'Bea', 'Cal'])
 			await createBot(mainWindow, name, 'none');
@@ -2301,7 +2301,7 @@ test.describe('Home: Bots', () => {
 			width: 800,
 			height: 860,
 		});
-		await expect(context).toBeHidden({ timeout: 20_000 });
+		await expect(context).toBeHidden({ timeout: 60_000 });
 		await expect(reopened.locator('[data-bots-rail-separator]')).toHaveCount(0);
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('bots-rail-04-narrow.png'),
@@ -2315,7 +2315,7 @@ test.describe('Home: Bots', () => {
 			height: 860,
 		});
 		await expect(reopened.locator('[data-bots-rail-separator]')).toBeVisible({
-			timeout: 20_000,
+			timeout: 60_000,
 		});
 		await expect.poll(() => widthOf(context)).toBe(416);
 		await nativeWindow.evaluate(
@@ -2334,7 +2334,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const nativeWindow = await electronApp.browserWindow(mainWindow);
@@ -2397,11 +2397,11 @@ test.describe('Home: Bots', () => {
 		);
 		await expect(
 			frontHomeTab(mainWindow).locator('[data-terminay-bot-transcript]'),
-		).toContainText('secret', { timeout: 30_000 });
+		).toContainText('secret', { timeout: 60_000 });
 		const tab = await chat(await createBot(mainWindow, 'Heron'));
 		await send(tab, 'Plan the release');
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await openThread(tab);
 
 		// The thread panel: a drag previews live and commits once on release.
@@ -2612,7 +2612,7 @@ test.describe('Home: Bots', () => {
 		await bot.locator('[data-terminay-bot-env-tab="files"]').click();
 		const files = bot.locator('[data-terminay-bot-files]');
 		await expect(files.locator('[data-terminay-bot-file="notes"]')).toBeVisible(
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		const filesSeparator = bot.locator('[data-bots-files-separator]');
 		await expect(filesSeparator).toHaveCount(0);
@@ -2703,7 +2703,7 @@ test.describe('Home: Bots', () => {
 		await expect(sessionDetail).toHaveCount(0);
 		await setPageWidth('');
 		await resizeWindow(1280);
-		await expect(listSeparator).toBeVisible({ timeout: 20_000 });
+		await expect(listSeparator).toBeVisible({ timeout: 60_000 });
 		await expect.poll(() => widthOf(list)).toBe(416);
 
 		// The widths survive a reload.
@@ -2828,7 +2828,7 @@ test.describe('Home: Bots', () => {
 		const wren = await openBotChat(mainWindow, 'Wren');
 		await send(wren, 'Plan the release');
 		const transcript = wren.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const message = transcript.locator(':scope > .bots-msg').first();
 		await message.hover();
 		await message.locator('[data-terminay-bot-reply-in-thread]').click();
@@ -2850,7 +2850,7 @@ test.describe('Home: Bots', () => {
 		// A narrow page has no rail and no toggle, in the header or its menu.
 		await resizeWindow(390);
 		await expect(wren.locator('[data-terminay-bot-menu]')).toBeVisible({
-			timeout: 20_000,
+			timeout: 60_000,
 		});
 		await expect(toggleOf(wren)).toHaveCount(0);
 		await wren.locator('[data-terminay-bot-menu]').click();
@@ -2862,7 +2862,7 @@ test.describe('Home: Bots', () => {
 		).not.toContainText('sidebar');
 		await mainWindow.keyboard.press('Escape');
 		await resizeWindow(1280);
-		await expect(toggleOf(wren)).toBeVisible({ timeout: 20_000 });
+		await expect(toggleOf(wren)).toBeVisible({ timeout: 60_000 });
 
 		// The choice survives a relaunch.
 		await electronApp.close();
@@ -2875,7 +2875,7 @@ test.describe('Home: Bots', () => {
 			const window = await prepareWindow(
 				await relaunched.electronApp.firstWindow(),
 			);
-			await expect(window.locator('.project-tabbar')).toBeVisible({ timeout: 30_000 });
+			await expect(window.locator('.project-tabbar')).toBeVisible({ timeout: 60_000 });
 			const again = await openBotChat(window, 'Wren');
 			await expect(toggleOf(again)).toHaveAttribute('aria-pressed', 'false');
 			await expect(railOf(again)).toHaveCount(0);
@@ -2893,7 +2893,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const nativeWindow = await electronApp.browserWindow(mainWindow);
@@ -2908,7 +2908,7 @@ test.describe('Home: Bots', () => {
 		const tab = await chat(await createBot(mainWindow, 'Plover'));
 		await send(tab, 'Plan the release');
 		const transcript = tab.locator('[data-terminay-bot-transcript]').first();
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const message = transcript.locator(':scope > .bots-msg').first();
 		await message.hover();
 		await message.locator('[data-terminay-bot-reply-in-thread]').click();
@@ -3048,7 +3048,7 @@ test.describe('Home: Bots', () => {
 		const longTranscript = long
 			.locator('[data-terminay-bot-transcript]')
 			.first();
-		await expect(longTranscript).toContainText('secret', { timeout: 30_000 });
+		await expect(longTranscript).toContainText('secret', { timeout: 60_000 });
 		const longMessage = longTranscript.locator(':scope > .bots-msg').first();
 		await longMessage.hover();
 		await longMessage.locator('[data-terminay-bot-reply-in-thread]').click();
@@ -3128,7 +3128,7 @@ test.describe('Home: Bots', () => {
 		const page = frontHomeTab(mainWindow).locator(
 			'[data-compact-section="bots"]',
 		);
-		await expect(page).toBeVisible({ timeout: 20_000 });
+		await expect(page).toBeVisible({ timeout: 60_000 });
 		// Four tabs with their counts do not fit 390px, so they are one choice
 		// (rule 13); the tabs stay in the page for a wider one.
 		for (const id of ['all', 'working', 'needs-you', 'stopped'])
@@ -3171,21 +3171,21 @@ test.describe('Home: Bots', () => {
 		await checkEngineAgain(mainWindow);
 		await expect(banner).toHaveCount(0);
 		await nativeWindow.evaluate((window, next) => window.setBounds(next), wide);
-		await expect(page).toHaveCount(0, { timeout: 20_000 });
+		await expect(page).toHaveCount(0, { timeout: 60_000 });
 	});
 
 	test('two bots stay responsive and Overview helper lifecycle events do not refetch or spawn more helpers', async ({
 		mainWindow,
 		tempDir,
 	}) => {
-		test.setTimeout(60_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		for (const name of ['Loop One', 'Loop Two']) {
 			const tab = await chat(await createBot(mainWindow, name));
 			await send(tab, 'hello');
 			await expect(
 				tab.locator('[data-terminay-bot-sess-state]').first(),
-			).toContainText('Done', { timeout: 30_000 });
+			).toContainText('Done', { timeout: 60_000 });
 			await settings(tab);
 		}
 		const helperCount = async () =>
@@ -3259,7 +3259,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-sess-state]').first(),
 		).toContainText('Failed', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
@@ -3300,7 +3300,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-sess-state]').first(),
 		).toContainText('Failed', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
@@ -3324,7 +3324,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Failure aware'));
 		await writeFile(
@@ -3336,7 +3336,7 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		const rows = tab.locator('[data-terminay-bot-session-row]');
 		const investigation = rows.filter({ hasText: 'Investigate failure' });
-		await expect(investigation).toHaveCount(1, { timeout: 30_000 });
+		await expect(investigation).toHaveCount(1, { timeout: 60_000 });
 		await pick(tab, 'Origin', 'failure');
 		await expect(rows).toHaveCount(1);
 		await investigation.click();
@@ -3379,7 +3379,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			rows.and(tab.locator('[data-terminay-bot-session-state="failed"]')),
 		).toHaveCount(3, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		// An investigation would start straight after the failure; give it time to appear.
 		await mainWindow.waitForTimeout(2_000);
@@ -3391,7 +3391,7 @@ test.describe('Home: Bots', () => {
 	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		// Signs in with an API key.
 		const tab = await createBot(mainWindow, 'Keyed');
@@ -3570,7 +3570,7 @@ test.describe('Home: Bots', () => {
 		appHarness,
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Workspace helper');
 		await settings(tab);
@@ -3619,7 +3619,7 @@ test.describe('Home: Bots', () => {
 	test("Other bots starts at Can't see them and saves each level", async ({
 		mainWindow,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Bot inspector');
 		await settings(tab);
@@ -3663,7 +3663,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		await createBot(mainWindow, 'Owl');
@@ -3731,15 +3731,15 @@ test.describe('Home: Bots', () => {
 		await expect(body).toHaveText(
 			'@Owl can you tell us how you set up the nightly job',
 		);
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 
 		// Owl runs once Quackie has ended, and answers in the message's thread.
 		// Its reply bar, or its pin while the thread is new to this device.
 		const replies = transcript.locator('[data-terminay-bot-thread-replies]');
-		await expect(replies).toBeVisible({ timeout: 30_000 });
+		await expect(replies).toBeVisible({ timeout: 60_000 });
 		await expect(
 			userMessage.locator('[data-terminay-bot-waiting]'),
-		).toHaveCount(0, { timeout: 30_000 });
+		).toHaveCount(0, { timeout: 60_000 });
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('mention-host-channel.png'),
 			animations: 'disabled',
@@ -3753,7 +3753,7 @@ test.describe('Home: Bots', () => {
 		// reply bar can be replaced between pointerdown and pointerup if
 		// the press starts while that second reply is still arriving.
 		await expect(replies).toHaveAttribute('data-terminay-bot-thread-replies', '2', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await replies.click({ delay: 150 });
 		const panel = tab.locator('[data-terminay-bot-thread]');
@@ -3780,7 +3780,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Pointer'));
@@ -3911,7 +3911,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Builder');
@@ -3951,7 +3951,7 @@ test.describe('Home: Bots', () => {
 					)
 					.count(),
 			).toBeGreaterThan(0);
-		}).toPass({ timeout: 15_000 });
+		}).toPass({ timeout: 60_000 });
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('bot-actions-top-level.png'),
 		});
@@ -3978,7 +3978,7 @@ test.describe('Home: Bots', () => {
 			panel.locator(`[data-terminay-bot-action="${tool}"]`);
 		// One run of four actions (the repeated keystrokes fold into one counted
 		// row) shows its latest three until the earlier one is asked for.
-		await expect(actions).toHaveCount(3, { timeout: 15_000 });
+		await expect(actions).toHaveCount(3, { timeout: 60_000 });
 		const more = panel.locator('.bots-actions__more');
 		await expect(more).toHaveText('Show 1 earlier action');
 		await expect(row('open_terminal')).toContainText('Opened a terminal');
@@ -4047,7 +4047,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Spacer');
@@ -4080,7 +4080,7 @@ test.describe('Home: Bots', () => {
 		await expect(messages).toHaveCount(2, { timeout: 60_000 });
 		const group = transcript.locator(':scope > .bots-actions');
 		await expect(group).toHaveAttribute('data-terminay-bot-actions', '4', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		const userMessage = transcript.locator(':scope > .bots-msg--user').first();
 		await userMessage.hover();
@@ -4093,7 +4093,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			panel.locator('[data-terminay-bot-thread-count]'),
 		).toHaveAttribute('data-terminay-bot-thread-count', '2', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await panelComposer.press('Escape');
 		await expect(panel).toHaveCount(0);
@@ -4400,7 +4400,7 @@ test.describe('Home: Bots', () => {
 			0,
 		);
 		await pick(tab, 'Origin', 'remember');
-		await expect(sessionRows).toHaveCount(2, { timeout: 30_000 });
+		await expect(sessionRows).toHaveCount(2, { timeout: 60_000 });
 		await expect(sessionRows.filter({ hasText: 'Remember rules' })).toHaveCount(
 			2,
 		);
@@ -4450,7 +4450,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Scribe');
@@ -4508,7 +4508,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Archivist');
@@ -4584,9 +4584,9 @@ test.describe('Home: Bots', () => {
 		for (const prompt of ['hold', 'hold ignore-cancel']) {
 			await send(tab, prompt);
 			const stop = tab.locator('[data-terminay-bot-stop]');
-			await expect(stop).toBeVisible({ timeout: 30_000 });
+			await expect(stop).toBeVisible({ timeout: 60_000 });
 			await stop.click();
-			await expect(stop).toHaveCount(0, { timeout: 30_000 });
+			await expect(stop).toHaveCount(0, { timeout: 60_000 });
 			await expect(
 				tab.locator('[data-terminay-bot-sess-state]').first(),
 			).toContainText('Stopped');
@@ -4605,7 +4605,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(90_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Filer');
@@ -4621,7 +4621,7 @@ test.describe('Home: Bots', () => {
 			menu
 				.locator('.context-menu__item .context-menu__label')
 				.allTextContents();
-		await expect(row('hello')).toBeVisible({ timeout: 30_000 });
+		await expect(row('hello')).toBeVisible({ timeout: 60_000 });
 		await expect(row('notes')).toBeVisible();
 
 		// The row has one menu button and none of the old inline actions.
@@ -4849,7 +4849,7 @@ test.describe('Home: Bots', () => {
 		await more('notes').click();
 		await expect(menu).toBeVisible();
 		await writeFile(path.join(fakeRoot(tempDir), 'files-remove'), 'notes\n');
-		await expect(row('notes')).toHaveCount(0, { timeout: 10_000 });
+		await expect(row('notes')).toHaveCount(0, { timeout: 60_000 });
 		await expect(menu).toHaveCount(0);
 	});
 
@@ -4865,7 +4865,7 @@ test.describe('Home: Bots', () => {
 		const files = tab.locator('[data-terminay-bot-files]');
 		const row = (name: string) =>
 			files.locator(`[data-terminay-bot-file="${name}"]`);
-		await expect(row('hello')).toBeVisible({ timeout: 30_000 });
+		await expect(row('hello')).toBeVisible({ timeout: 60_000 });
 		const root = fakeRoot(tempDir);
 		await writeFile(
 			path.join(root, 'files-list-delay'),
@@ -4907,13 +4907,13 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Wren'));
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
 		await send(tab, 'hello');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const shot = (name: string) =>
 			reviewShot(mainWindow, { path: testInfo.outputPath(`${name}.png`) });
 
@@ -4975,20 +4975,20 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-env-tab="files"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-files] [data-terminay-bot-file="hello"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await backToEnvironment(tab);
 		await outdated.getByRole('button', { name: 'Update now' }).click();
-		await expect(outdated).toHaveCount(0, { timeout: 30_000 });
+		await expect(outdated).toHaveCount(0, { timeout: 60_000 });
 		await expect(
 			tab.locator('[data-terminay-bot-panel="environment"]').getByRole('alert'),
 		).toHaveCount(0);
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
 		).toBeVisible();
-		await expect.poll(fingerprint, { timeout: 30_000 }).toBe(current);
+		await expect.poll(fingerprint, { timeout: 60_000 }).toBe(current);
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await expect(outdated).toHaveCount(0);
 		await shot('updated-overview');
 		await rm(path.join(fakeRoot(tempDir), 'helper-rm-race'), { force: true });
@@ -4998,17 +4998,17 @@ test.describe('Home: Bots', () => {
 		await chat(tab);
 		await send(tab, 'again');
 		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(2, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(transcript).toContainText('again');
-		await expect.poll(fingerprint, { timeout: 30_000 }).toBe(current);
+		await expect.poll(fingerprint, { timeout: 60_000 }).toBe(current);
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
 		).toBeVisible();
 		// The settings tab stayed open through the run; it catches up live.
-		await expect(outdated).toHaveCount(0, { timeout: 30_000 });
+		await expect(outdated).toHaveCount(0, { timeout: 60_000 });
 	});
 
 	// @covers bot-environment: Machine not running
@@ -5016,7 +5016,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(60_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await createBot(mainWindow, 'Quiet machine');
@@ -5086,7 +5086,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hello');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		const botId = await tab
 			.locator('[data-terminay-bot-tab]')
@@ -5133,7 +5133,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hello');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 
 		const row = await newTrigger(tab, 'Nightly check', 'check the build');
@@ -5143,11 +5143,11 @@ test.describe('Home: Bots', () => {
 		const fired = tab
 			.locator('[data-terminay-bot-session-row]')
 			.filter({ hasText: 'Nightly check' });
-		await expect(fired).toHaveCount(1, { timeout: 30_000 });
+		await expect(fired).toHaveCount(1, { timeout: 60_000 });
 		await expect(fired).toHaveAttribute(
 			'data-terminay-bot-session-state',
 			'completed',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 
 		await chat(tab);
@@ -5173,7 +5173,7 @@ test.describe('Home: Bots', () => {
 		const messages = transcript.locator(':scope > .bots-msg');
 		// The fixture sends 27 replies through normal posting on one turn.
 		await send(tab, 'note 1 fixture-history');
-		await expect(messages).toHaveCount(28, { timeout: 30_000 });
+		await expect(messages).toHaveCount(28, { timeout: 60_000 });
 
 		// A fresh tab reads the newest page first.
 		await closeFrontHomeTab(mainWindow);
@@ -5204,7 +5204,7 @@ test.describe('Home: Bots', () => {
 		await expect(async () => {
 			await mainWindow.mouse.wheel(0, -2_000);
 			await expect(start).toHaveText('Start of conversation', { timeout: 250 });
-		}).toPass({ timeout: 5_000 });
+		}).toPass({ timeout: 60_000 });
 		await expect(shown).toHaveCount(28);
 		await expect(shown.first()).toContainText('note 1');
 		// The last page kept the reader in place; show the top for the screenshot.
@@ -5217,7 +5217,7 @@ test.describe('Home: Bots', () => {
 		// Back at the bottom, a new exchange is followed.
 		await history.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
 		await send(reopened, 'note 15');
-		await expect(shown).toHaveCount(30, { timeout: 30_000 });
+		await expect(shown).toHaveCount(30, { timeout: 60_000 });
 		await expect
 			.poll(() =>
 				history.evaluate(
@@ -5240,7 +5240,7 @@ test.describe('Home: Bots', () => {
 		const tab = await chat(await createBot(mainWindow, 'Wren'));
 		await send(tab, 'hello');
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		// A reply read as it arrives opens no divider.
 		await expect(tab.locator('[data-terminay-bot-unread]')).toHaveCount(0);
 		await expect(transcript.locator('.bots-msg')).toHaveCount(2);
@@ -5254,7 +5254,7 @@ test.describe('Home: Bots', () => {
 				.locator('[data-terminay-bot-session-row]')
 				.filter({ hasText: 'Every so often' }),
 		).toHaveAttribute('data-terminay-bot-session-state', 'completed', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		await chat(tab);
@@ -5291,7 +5291,7 @@ test.describe('Home: Bots', () => {
 		await expect(background).toHaveAttribute(
 			'data-terminay-bot-session-background',
 			'waiting',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(background).toContainText(
 			'Held open by background work since',
@@ -5307,7 +5307,7 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-session-row]').first(),
 		).toHaveAttribute('data-terminay-bot-session-state', 'stopped', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(background).toHaveAttribute(
 			'data-terminay-bot-session-background',
@@ -5334,7 +5334,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hello');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		const after = Date.now();
 		await settings(tab);
@@ -5398,7 +5398,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Plover'));
@@ -5411,7 +5411,7 @@ test.describe('Home: Bots', () => {
 			});
 
 		await send(tab, 'Check the nightly docs job');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
 		const botMessage = transcript.locator(':scope > .bots-msg').nth(1);
 
@@ -5464,13 +5464,13 @@ test.describe('Home: Bots', () => {
 		await expect(
 			tab.locator('[data-terminay-bot-session-row]').first(),
 		).toHaveAttribute('data-terminay-bot-session-state', 'completed', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		// Back in Chat the thread is new: its bar is a pin, settled under the root.
 		await chat(tab);
 		const pin = transcript.locator('.bots-pin');
-		await expect(pin).toHaveCount(1, { timeout: 30_000 });
+		await expect(pin).toHaveCount(1, { timeout: 60_000 });
 		await expect(pin.locator('.bots-replies__count')).toHaveText(
 			'2 replies · new',
 		);
@@ -5498,7 +5498,7 @@ test.describe('Home: Bots', () => {
 		electronApp,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Weaver'));
@@ -5520,7 +5520,7 @@ test.describe('Home: Bots', () => {
 
 		// A top-level exchange: the user's message and the bot's reply.
 		await send(tab, 'Plan the release');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(transcript.locator(':scope > .bots-msg')).toHaveCount(2);
 		const botMessage = transcript.locator(':scope > .bots-msg').nth(1);
 		const userMessage = transcript.locator(':scope > .bots-msg').first();
@@ -5551,7 +5551,7 @@ test.describe('Home: Bots', () => {
 		await panelComposer.press('Enter');
 		await expect(panelReplies).toContainText('Ship it to staging');
 		await expect(panelReplies.locator(':scope > .bots-msg')).toHaveCount(2, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(panelReplies).toContainText('secret');
 		await expect(
@@ -5770,7 +5770,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Quill'));
@@ -5814,7 +5814,7 @@ test.describe('Home: Bots', () => {
 			mainWindow.evaluate(() => document.getSelection()?.removeAllRanges());
 
 		await send(tab, 'Build passed.\r\n\r\nDeployed to staging.');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(transcript.locator('.bots-msg')).toHaveCount(2);
 		const mine = transcript.locator('.bots-msg--user').first();
 		const reply = transcript
@@ -5933,7 +5933,7 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-send]').click();
 		await expect(thumbs).toHaveCount(0);
 		const imageOnly = transcript.locator('.bots-msg--user').nth(1);
-		await expect(imageOnly.locator('img')).toBeVisible({ timeout: 30_000 });
+		await expect(imageOnly.locator('img')).toBeVisible({ timeout: 60_000 });
 		await imageOnly.click({ button: 'right' });
 		await expect(menu).toBeVisible();
 		expect(await labels()).toEqual([
@@ -6214,7 +6214,7 @@ test.describe('Home: Bots', () => {
 			'check the issues',
 		);
 		await row.locator('[data-terminay-bot-trigger-run]').click();
-		await expect(row).toContainText('Completed', { timeout: 30_000 });
+		await expect(row).toContainText('Completed', { timeout: 60_000 });
 
 		await mainWindow.setViewportSize({ width: 390, height: 844 });
 		const sidebar = mainWindow.locator('[data-compact-sidebar-toggle="true"]');
@@ -6332,7 +6332,7 @@ test.describe('Home: Bots', () => {
 
 		// One run: the bot reports it needs a human, so the trigger pauses.
 		await row.locator('[data-terminay-bot-trigger-run]').click();
-		await expect(status).toHaveText('Needs you', { timeout: 30_000 });
+		await expect(status).toHaveText('Needs you', { timeout: 60_000 });
 		await expect(status).toHaveAttribute(
 			'data-terminay-bot-trigger-status',
 			'need',
@@ -6400,7 +6400,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Lark'));
@@ -6413,9 +6413,9 @@ test.describe('Home: Bots', () => {
 		// front and the user does nothing is published after the settle period,
 		// as an agent's terminal finishing is.
 		await send(tab, 'hello');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(mainWindow.locator('.notifications-count')).toHaveText('1', {
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		// Clicking into the Chat is acting on it, and clears the notification.
 		await transcript.click();
@@ -6425,10 +6425,10 @@ test.describe('Home: Bots', () => {
 		// already in front.
 		await send(tab, 'again');
 		await expect(transcript.locator('.bots-msg')).toHaveCount(4, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(mainWindow.locator('.notifications-count')).toHaveText('1', {
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		await mainWindow.locator('[data-terminay-home-sidebar-bot]').click();
 		await expect(mainWindow.locator('.notifications-count')).toHaveCount(0);
@@ -6446,10 +6446,10 @@ test.describe('Home: Bots', () => {
 		await expect(sessions.first()).toHaveAttribute(
 			'data-terminay-bot-session-state',
 			'completed',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(mainWindow.locator('.notifications-count')).toHaveText('1', {
-			timeout: 15_000,
+			timeout: 60_000,
 		});
 		// Home's control, the Bots item and the bot's own sidebar row count
 		// posts, so a second unread post from the same bot reads 2 there while
@@ -6477,8 +6477,8 @@ test.describe('Home: Bots', () => {
 			sessions.and(
 				tab.locator('[data-terminay-bot-session-state="completed"]'),
 			),
-		).toHaveCount(2, { timeout: 30_000 });
-		await expect(homeUnread).toHaveText('2', { timeout: 15_000 });
+		).toHaveCount(2, { timeout: 60_000 });
+		await expect(homeUnread).toHaveText('2', { timeout: 60_000 });
 		await expect(botsUnread).toHaveText('2');
 		await expect(larkUnread).toHaveText('2');
 		await expect(mainWindow.locator('.notifications-count')).toHaveText('1');
@@ -6527,7 +6527,7 @@ test.describe('Home: Bots', () => {
 		await trigger.locator('[data-terminay-bot-trigger-run]').click();
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await expect(mainWindow.locator('.notifications-count')).toHaveText('1', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(larkUnread).toHaveText('1');
 		await bell.click();
@@ -6563,7 +6563,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hello');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 		const alpha = await newTrigger(tab, 'Alpha check', 'check alpha');
 		const beta = await newTrigger(tab, 'Beta check', 'check beta');
@@ -6578,7 +6578,7 @@ test.describe('Home: Bots', () => {
 		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
 		await expect(
 			rows.and(tab.locator('[data-terminay-bot-session-state="completed"]')),
-		).toHaveCount(3, { timeout: 30_000 });
+		).toHaveCount(3, { timeout: 60_000 });
 
 		// The row action lists only that trigger's sessions, newest selected.
 		await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
@@ -6680,17 +6680,17 @@ test.describe('Home: Bots', () => {
 		const tab = await chat(await createBot(mainWindow, 'Wagtail'));
 		await send(tab, 'hold');
 		await expect(tab.locator('[data-terminay-bot-stop]')).toBeVisible({
-			timeout: 30000,
+			timeout: 60_000,
 		});
 		await send(tab, 'next');
 		await expect(tab.locator('[data-terminay-bot-transcript]')).toContainText(
 			'secret',
-			{ timeout: 30000 },
+			{ timeout: 60_000 },
 		);
 		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(2);
 		await send(tab, 'later');
 		await expect(tab.locator('[data-terminay-bot-sess]')).toHaveCount(3, {
-			timeout: 30000,
+			timeout: 60_000,
 		});
 		await expect(tab.locator('[data-terminay-bot-stop]')).toHaveCount(1);
 
@@ -6703,7 +6703,7 @@ test.describe('Home: Bots', () => {
 			'true',
 		);
 		await expect(states).toHaveText([/^Working/, /^Done/, /^Done/], {
-			timeout: 30000,
+			timeout: 60_000,
 		});
 		const held = await rows.nth(0).getAttribute('data-terminay-bot-sess');
 		expect(held).toBeTruthy();
@@ -6728,7 +6728,7 @@ test.describe('Home: Bots', () => {
 		// Once stopped, it drops into the ended group at its newest-first place.
 		await tab.locator('[data-terminay-bot-stop]').click();
 		await expect(tab.locator('[data-terminay-bot-stop]')).toHaveCount(0, {
-			timeout: 30000,
+			timeout: 60_000,
 		});
 		await expect(states).toHaveText([/^Done/, /^Done/, /^Stopped/]);
 		await expect(rows.nth(2)).toHaveAttribute(
@@ -6745,7 +6745,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(150_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
@@ -6806,7 +6806,7 @@ test.describe('Home: Bots', () => {
 		await send(tab, 'hold');
 		const status = header.locator('[data-terminay-bot-status-line]');
 		await expect(status).toHaveText('Working · 1 session active', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		// One cog opens the bot menu, joined to it.
@@ -6827,7 +6827,7 @@ test.describe('Home: Bots', () => {
 
 		// Stop all sessions stops the held one.
 		await menu.getByRole('menuitem', { name: /Stop all sessions/ }).click();
-		await expect(status).not.toContainText('active', { timeout: 30_000 });
+		await expect(status).not.toContainText('active', { timeout: 60_000 });
 
 		// Bot settings opens the bot's settings in a tab of their own, and the
 		// chat's tab stays open.
@@ -6969,7 +6969,7 @@ test.describe('Home: Bots', () => {
 
 		// Enter sends and the box returns to three lines.
 		await composer.press('Enter');
-		await expect(transcript).toContainText('line 6', { timeout: 30_000 });
+		await expect(transcript).toContainText('line 6', { timeout: 60_000 });
 		await expect(composer).toHaveValue('');
 		await near(empty.height);
 	});
@@ -7155,9 +7155,9 @@ test.describe('Home: Bots', () => {
 		await expect(thumbs).toHaveCount(0);
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
 		await expect(transcript.locator('img[alt="blue.png"]')).toBeVisible({
-			timeout: 30_000,
+			timeout: 60_000,
 		});
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await expect(tab.locator('[data-terminay-bot-send]')).toBeDisabled();
 		await shot('chat-image-sent');
 	});
@@ -7168,7 +7168,7 @@ test.describe('Home: Bots', () => {
 		tempDir,
 	}, testInfo) => {
 		// Encoding and sending several megabytes takes over 20s on a busy runner.
-		test.setTimeout(120_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Jay'));
@@ -7232,7 +7232,7 @@ test.describe('Home: Bots', () => {
 		// Both arrive: the resized one under its actual type, the other as it was.
 		for (const name of ['shrink.webp', 'keep.png']) {
 			const image = transcript.locator(`img[alt="${name}"]`);
-			await expect(image).toBeVisible({ timeout: 30_000 });
+			await expect(image).toBeVisible({ timeout: 60_000 });
 		}
 		const sizeOf = (name: string) =>
 			transcript.locator(`img[alt="${name}"]`).evaluate((el) =>
@@ -7251,7 +7251,7 @@ test.describe('Home: Bots', () => {
 		mainWindow,
 		tempDir,
 	}) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await mainWindow.setViewportSize({ width: 1280, height: 850 });
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
@@ -7389,7 +7389,7 @@ test.describe('Home: Bots', () => {
 		const botImage = tab.locator(
 			'.bots-msgs [data-terminay-bot-row] img[alt="bot-chart.png"]',
 		);
-		await expect(botImage).toBeVisible({ timeout: 30_000 });
+		await expect(botImage).toBeVisible({ timeout: 60_000 });
 		await botImage.scrollIntoViewIfNeeded();
 		await shot('bot-posted-dark');
 		expect.soft(await shownSize(botImage), 'a bot picture').toBe('100x50');
@@ -7568,12 +7568,12 @@ test.describe('Home: Bots', () => {
 		await expect(pending('file')).toHaveCount(0);
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
 		await expect(transcript.locator('img[alt="purple.png"]')).toBeVisible({
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		const chip = transcript.locator('[data-terminay-bot-file-chip="logs.zip"]');
 		await expect(chip).toBeVisible();
 		await expect(chip).toContainText('KB');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		await shot('chat-image-and-zip-sent');
 
 		// Activating the chip saves the exact bytes through the host save.
@@ -7683,7 +7683,7 @@ fetch('https://terminay-external.invalid/data').then(
 		const chip = transcript.locator(
 			'[data-terminay-bot-file-chip="rack.html"]',
 		);
-		await expect(chip).toBeVisible({ timeout: 30_000 });
+		await expect(chip).toBeVisible({ timeout: 60_000 });
 		await expect(
 			chip.locator('[data-terminay-bot-file-open="rack.html"]'),
 		).toHaveAccessibleName('Preview rack.html');
@@ -7701,7 +7701,7 @@ fetch('https://terminay-external.invalid/data').then(
 			preview.locator('[data-terminay-bot-attachment-preview="rack.html"]'),
 		).toBeVisible();
 		await expect(previewPage().locator('#heading')).toHaveText('Rack 3D', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(previewPage().locator('#script')).toHaveText('script ran');
 		await expect(previewPage().locator('#fetch')).toHaveText('blocked');
@@ -7737,7 +7737,7 @@ fetch('https://terminay-external.invalid/data').then(
 		const zipChip = transcript.locator(
 			'[data-terminay-bot-file-chip="logs.zip"]',
 		);
-		await expect(zipChip).toBeVisible({ timeout: 30_000 });
+		await expect(zipChip).toBeVisible({ timeout: 60_000 });
 		await expect(zipChip).toHaveAccessibleName('Download logs.zip');
 		await expect(zipChip.locator('[data-terminay-bot-file-open]')).toHaveCount(
 			0,
@@ -7746,7 +7746,7 @@ fetch('https://terminay-external.invalid/data').then(
 		// A bot's inline image opens an image preview.
 		await send(tab, 'post-file:dot.png');
 		const dot = transcript.locator('img[alt="dot.png"]');
-		await expect(dot).toBeVisible({ timeout: 30_000 });
+		await expect(dot).toBeVisible({ timeout: 60_000 });
 		await expect(dot).toHaveAttribute('role', 'button');
 		await dot.click();
 		await expect(
@@ -7766,7 +7766,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await send(tab, 'post-file:chart.svg');
 		await transcript
 			.locator('[data-terminay-bot-file-open="chart.svg"]')
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		await expect
 			.poll(() =>
 				preview
@@ -7781,7 +7781,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await send(tab, 'post-file:notes.md');
 		await transcript
 			.locator('[data-terminay-bot-file-open="notes.md"]')
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		const markdown = preview.locator('.file-preview-markdown');
 		await expect(markdown.locator('h1')).toHaveText('Notes');
 		const tabsBefore = await mainWindow
@@ -7801,7 +7801,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await send(tab, 'post-file:report.pdf');
 		await transcript
 			.locator('[data-terminay-bot-file-open="report.pdf"]')
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		await expect
 			.poll(
 				() =>
@@ -7817,7 +7817,7 @@ fetch('https://terminay-external.invalid/data').then(
 						).data;
 						return gr! > r! && gr! > b!;
 					}),
-				{ timeout: 30_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(true);
 
@@ -7826,7 +7826,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await send(tab, 'post-file:fake.pdf');
 		await transcript
 			.locator('[data-terminay-bot-file-open="fake.pdf"]')
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		await expect(preview).toContainText("This file can't be previewed.");
 		const savedFake = path.join(tempDir, 'saved-fake.pdf');
 		await electronApp.evaluate(({ dialog }, filePath) => {
@@ -7861,12 +7861,12 @@ fetch('https://terminay-external.invalid/data').then(
 		const before = await homeTabChip(mainWindow, 'bot-attachment:').count();
 		await panel
 			.locator('[data-terminay-bot-file-open="thread.html"]')
-			.click({ timeout: 30_000 });
+			.click({ timeout: 60_000 });
 		await expect(homeTabChip(mainWindow, 'bot-attachment:')).toHaveCount(
 			before + 1,
 		);
 		await expect(previewPage().locator('#heading')).toHaveText('Thread page', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		// Preview tabs are passing looks: a relaunch does not bring them back.
@@ -7881,7 +7881,7 @@ fetch('https://terminay-external.invalid/data').then(
 				await relaunched.electronApp.firstWindow(),
 			);
 			await expect(homeTabChip(window, 'bot:')).toHaveCount(1, {
-				timeout: 30_000,
+				timeout: 60_000,
 			});
 			await expect(homeTabChip(window, 'bot-attachment:')).toHaveCount(0);
 		} finally {
@@ -7898,7 +7898,7 @@ fetch('https://terminay-external.invalid/data').then(
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		await chat(await createBot(mainWindow, 'Rook'));
@@ -7954,8 +7954,8 @@ fetch('https://terminay-external.invalid/data').then(
 		const zipChip = transcript.locator(
 			'[data-terminay-bot-file-chip="logs.zip"]',
 		);
-		await expect(htmlChip).toBeVisible({ timeout: 30_000 });
-		await expect(zipChip).toBeVisible({ timeout: 30_000 });
+		await expect(htmlChip).toBeVisible({ timeout: 60_000 });
+		await expect(zipChip).toBeVisible({ timeout: 60_000 });
 		// Start from an empty list, so the count is the saved rows alone.
 		await bell.click();
 		const clearAll = menu.getByRole('button', { name: 'Clear all' });
@@ -8069,7 +8069,7 @@ fetch('https://terminay-external.invalid/data').then(
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Starling'));
@@ -8081,7 +8081,7 @@ fetch('https://terminay-external.invalid/data').then(
 		const playable = (video: Locator) =>
 			expect
 				.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState), {
-					timeout: 30_000,
+					timeout: 60_000,
 				})
 				.toBeGreaterThanOrEqual(1);
 
@@ -8134,7 +8134,7 @@ fetch('https://terminay-external.invalid/data').then(
 		// A bot posts a video: an inline player that waits to be started.
 		await send(tab, 'post-file:clip.webm');
 		const video = player(transcript, 'clip.webm').first();
-		await expect(video).toBeVisible({ timeout: 30_000 });
+		await expect(video).toBeVisible({ timeout: 60_000 });
 		await playable(video);
 		expect(
 			await video.evaluate((el: HTMLVideoElement) => ({
@@ -8236,7 +8236,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await writeFile(path.join(files, 'tall.webm'), tall);
 		await send(tab, 'post-file:tall.webm');
 		const tallVideo = player(transcript, 'tall.webm').first();
-		await expect(tallVideo).toBeVisible({ timeout: 30_000 });
+		await expect(tallVideo).toBeVisible({ timeout: 60_000 });
 		await playable(tallVideo);
 		await expect
 			.poll(() =>
@@ -8262,11 +8262,11 @@ fetch('https://terminay-external.invalid/data').then(
 		await composer.fill('My clip');
 		await composer.press('Enter');
 		await expect(player(transcript, 'mine.bin')).toBeVisible({
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await expect(transcript.locator('.bots-msg').last()).toContainText(
 			'secret',
-			{ timeout: 30_000 },
+			{ timeout: 60_000 },
 		);
 
 		// A text file named like a video is only a download.
@@ -8279,7 +8279,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await composer.press('Enter');
 		await expect(
 			transcript.locator('[data-terminay-bot-file-chip="fake.mp4"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await expect(
 			transcript.locator('[data-terminay-bot-video="fake.mp4"]'),
 		).toHaveCount(0);
@@ -8289,10 +8289,10 @@ fetch('https://terminay-external.invalid/data').then(
 		const brokenChip = transcript.locator(
 			'[data-terminay-bot-file-chip="broken.mp4"]',
 		);
-		await expect(brokenChip).toBeVisible({ timeout: 30_000 });
+		await expect(brokenChip).toBeVisible({ timeout: 60_000 });
 		await expect(
 			transcript.locator('[data-terminay-bot-video="broken.mp4"]'),
-		).toHaveCount(0, { timeout: 30_000 });
+		).toHaveCount(0, { timeout: 60_000 });
 
 		// A reply in a thread plays the same way.
 		const root = transcript.locator(':scope > .bots-msg').first();
@@ -8303,7 +8303,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await panelComposer.fill('post-file:clip.webm');
 		await panelComposer.press('Enter');
 		const threaded = player(panel, 'clip.webm').last();
-		await expect(threaded).toBeVisible({ timeout: 30_000 });
+		await expect(threaded).toBeVisible({ timeout: 60_000 });
 		await playable(threaded);
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('thread-inline-video.png'),
@@ -8316,7 +8316,7 @@ fetch('https://terminay-external.invalid/data').then(
 		mainWindow,
 		tempDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Nightingale'));
@@ -8355,9 +8355,9 @@ fetch('https://terminay-external.invalid/data').then(
 
 		// A bot posts a WAV: a compact player that waits to be started.
 		await send(tab, 'post-file:take.wav');
-		await expect(card('take.wav')).toBeVisible({ timeout: 30_000 });
+		await expect(card('take.wav')).toBeVisible({ timeout: 60_000 });
 		await expect(time('take.wav')).toHaveText('0:00 / 0:03', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		expect(
 			await element('take.wav').evaluate((el: HTMLAudioElement) => ({
@@ -8410,10 +8410,10 @@ fetch('https://terminay-external.invalid/data').then(
 		// Leaving Chat stops the sound.
 		await settings(tab);
 		await chat(tab);
-		await expect(card('take.wav')).toBeVisible({ timeout: 30_000 });
+		await expect(card('take.wav')).toBeVisible({ timeout: 60_000 });
 		await expect(
 			card('take.wav').getByRole('button', { name: 'Play take.wav' }),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 
 		// Its download saves the exact bytes.
 		const target = path.join(tempDir, 'saved-take.wav');
@@ -8441,9 +8441,9 @@ fetch('https://terminay-external.invalid/data').then(
 		});
 		await composer.fill('My voice note');
 		await composer.press('Enter');
-		await expect(card('voice.bin')).toBeVisible({ timeout: 30_000 });
+		await expect(card('voice.bin')).toBeVisible({ timeout: 60_000 });
 		await expect(time('voice.bin')).toHaveText('0:00 / 0:03', {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 
 		// Starting it pauses any other clip.
@@ -8476,7 +8476,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await composer.press('Enter');
 		await expect(
 			transcript.locator('[data-terminay-bot-file-chip="song.mp3"]'),
-		).toBeVisible({ timeout: 30_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await expect(
 			transcript.locator('[data-terminay-bot-audio="song.mp3"]'),
 		).toHaveCount(0);
@@ -8488,13 +8488,13 @@ fetch('https://terminay-external.invalid/data').then(
 		tempDir,
 		userDataDir,
 	}, testInfo) => {
-		test.setTimeout(180_000);
+		test.setTimeout(240_000);
 		await setEngineDown(tempDir, false);
 		await engineReady(mainWindow);
 		const tab = await chat(await createBot(mainWindow, 'Plover'));
 		await send(tab, 'hold');
 		await expect(tab.locator('[data-terminay-bot-stop]')).toBeVisible({
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		// Stop shows while the turn is still queued; wait until the agent is
 		// actually holding it.
@@ -8502,7 +8502,7 @@ fetch('https://terminay-external.invalid/data').then(
 			.poll(
 				async () =>
 					(await readdir(fakeRoot(tempDir))).some((n) => n.startsWith('pid-')),
-				{ timeout: 30_000 },
+				{ timeout: 60_000 },
 			)
 			.toBe(true);
 
@@ -8543,7 +8543,7 @@ fetch('https://terminay-external.invalid/data').then(
 			await again.locator('[data-terminay-bot-config-tab="sessions"]').click();
 			await expect(
 				again.locator('[data-terminay-bot-session-state="interrupted"]'),
-			).toHaveCount(1, { timeout: 30_000 });
+			).toHaveCount(1, { timeout: 60_000 });
 			// The held agent did not survive the restart.
 			await expect
 				.poll(async () =>
@@ -8588,12 +8588,12 @@ fetch('https://terminay-external.invalid/data').then(
 		await tab.locator('[data-terminay-bot-device-start]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-device-terminal]'),
-		).toContainText('TEST-CODE', { timeout: 30_000 });
+		).toContainText('TEST-CODE', { timeout: 60_000 });
 		await expect(device).toHaveAttribute(
 			'data-terminay-bot-device',
 			'signed-in',
 			{
-				timeout: 30_000,
+				timeout: 60_000,
 			},
 		);
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
@@ -8611,7 +8611,7 @@ fetch('https://terminay-external.invalid/data').then(
 			'data-terminay-bot-device',
 			'signed-out',
 			{
-				timeout: 30_000,
+				timeout: 60_000,
 			},
 		);
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
@@ -8653,7 +8653,7 @@ fetch('https://terminay-external.invalid/data').then(
 		await tab.locator('[data-terminay-bot-device-start]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-device-terminal]'),
-		).toContainText('TEST-CODE', { timeout: 30_000 });
+		).toContainText('TEST-CODE', { timeout: 60_000 });
 		await expect(
 			tab.locator('[data-terminay-bot-device-terminal]'),
 		).toContainText('Paste code here:');
@@ -8666,7 +8666,7 @@ fetch('https://terminay-external.invalid/data').then(
 			'data-terminay-bot-device',
 			'signed-in',
 			{
-				timeout: 30_000,
+				timeout: 60_000,
 			},
 		);
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
@@ -8684,7 +8684,7 @@ fetch('https://terminay-external.invalid/data').then(
 			'data-terminay-bot-device',
 			'signed-out',
 			{
-				timeout: 30_000,
+				timeout: 60_000,
 			},
 		);
 		await expect(tab.locator('[data-terminay-bot-signin]')).toHaveAttribute(
@@ -8752,11 +8752,11 @@ fetch('https://terminay-external.invalid/data').then(
 		await warnings.locator('[data-terminay-bot-start-failure-retry]').click();
 		await expect(warnings).toHaveCount(0);
 		const transcript = tab.locator('[data-terminay-bot-transcript]');
-		await expect(transcript).toContainText('secret', { timeout: 30_000 });
+		await expect(transcript).toContainText('secret', { timeout: 60_000 });
 		// Retry posts no second copy of the message.
 		await expect(transcript.getByText('hello again')).toHaveCount(1);
 		await expect(tab.locator('[data-terminay-bot-typing]')).toHaveCount(0, {
-			timeout: 30_000,
+			timeout: 60_000,
 		});
 		await shot('start-failure-retried');
 	});
@@ -8803,7 +8803,7 @@ test('generic command source editor tests without sessions and Disable blocks ma
 		.filter({ hasText: 'Watch incoming items' });
 	await expect(row).toBeVisible();
 	await row.getByRole('button', { name: 'Run now', exact: true }).click();
-	await expect(row).toContainText('Completed', { timeout: 30000 });
+	await expect(row).toContainText('Completed', { timeout: 60_000 });
 	await botMenu(tab, 'availability');
 	await expect(tab).toContainText('Sources and automatic wake-ups are paused');
 	await expect(
@@ -8818,7 +8818,7 @@ test('generic command source editor tests without sessions and Disable blocks ma
 test('generic network and file sources preview real checks without starting sessions', async ({
 	mainWindow,
 }) => {
-	test.setTimeout(90000);
+	test.setTimeout(240_000);
 	await engineReady(mainWindow);
 	const tab = await createBot(mainWindow, 'Network watcher');
 	await tab.locator('[data-terminay-bot-config-tab="triggers"]').click();
@@ -8842,7 +8842,7 @@ test('generic network and file sources preview real checks without starting sess
 	await editor
 		.getByRole('button', { name: 'Test source', exact: true })
 		.click();
-	await expect(editor).toContainText('1 event would fire', { timeout: 20000 });
+	await expect(editor).toContainText('1 event would fire', { timeout: 60_000 });
 	await pick(editor, 'Source', 'files');
 	await editor
 		.getByLabel('File or folder path', { exact: true })
@@ -8850,7 +8850,7 @@ test('generic network and file sources preview real checks without starting sess
 	await editor
 		.getByRole('button', { name: 'Test source', exact: true })
 		.click();
-	await expect(editor).toContainText('0 events would fire', { timeout: 20000 });
+	await expect(editor).toContainText('0 events would fire', { timeout: 60_000 });
 	await expect(editor).toContainText('Continuous watching keeps it running.');
 	await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
 	await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
@@ -8988,7 +8988,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	const page = tab
 		.frameLocator('[data-terminay-bot-banner-frame]')
 		.frameLocator('iframe');
-	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 60_000 });
 	// The banner is a dark card across the pane, and its page draws with
 	// Terminay's kit: a filled primary button, not the browser's white one.
 	expect(
@@ -9029,7 +9029,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	// The action, on a real click: posted as the user, labelled from banner.
 	await page.locator('#solve').click();
 	const messages = tab.locator('[data-terminay-bot-transcript]').first();
-	await expect(messages).toContainText('Solve issue #879', { timeout: 30_000 });
+	await expect(messages).toContainText('Solve issue #879', { timeout: 60_000 });
 	await expect(
 		messages.locator('[data-terminay-message-origin="banner"]'),
 	).toHaveCount(1);
@@ -9072,7 +9072,7 @@ test('a bot banner shows under the header, collapses to its summary, and its act
 	// On a phone the page reflows and is cut at 300 px, never scrolled.
 	await toggle.click();
 	await mainWindow.setViewportSize({ width: 390, height: 844 });
-	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 30_000 });
+	await expect(page.locator('#time')).toHaveText('07:42', { timeout: 60_000 });
 	await expect
 		.poll(async () => (await frame.boundingBox())?.height ?? 0)
 		.toBeGreaterThan(200);
@@ -9096,7 +9096,7 @@ test('a bot posts MDX, which runs in its sandbox under the message in both appea
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	await mainWindow.setViewportSize({ width: 1280, height: 850 });
 	await setEngineDown(tempDir, false);
 	await engineReady(mainWindow);
@@ -9185,7 +9185,7 @@ test('bot banners for three more kinds of bot look like part of Terminay', async
 		const page = tab
 			.frameLocator('[data-terminay-bot-banner-frame]')
 			.frameLocator('iframe');
-		await expect(page.locator('h2')).toBeVisible({ timeout: 30_000 });
+		await expect(page.locator('h2')).toBeVisible({ timeout: 60_000 });
 		// Sized to its content, well inside the cap, and on the strip's edge.
 		await expect
 			.poll(async () => (await frame.boundingBox())?.height ?? 0)

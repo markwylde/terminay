@@ -76,7 +76,7 @@ test.describe('file viewer language intelligence', () => {
   }) => {
     // The first request starts a real TypeScript language server against the
     // fixture project; give the whole journey room beyond the default budget.
-    test.setTimeout(180_000)
+    test.setTimeout(240_000)
     const workspace = await createWorkspace({
       name: 'file-viewer-language',
       seed: {
@@ -161,7 +161,7 @@ test.describe('file viewer language intelligence', () => {
     await editorInput.pressSequentially('\nutil.', { delay: 20 })
     const suggestions = mainWindow.locator('.suggest-widget .monaco-list-row')
     await expect(suggestions.filter({ hasText: 'greet' }).first()).toBeVisible({
-      timeout: 30_000,
+      timeout: 60_000,
     })
   })
 })

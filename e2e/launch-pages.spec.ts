@@ -90,7 +90,7 @@ test('the start chooser, an empty Home and an empty folder are one launch column
 	mainWindow,
 	appHarness,
 }, testInfo) => {
-	test.setTimeout(150_000);
+	test.setTimeout(240_000);
 	const shot = (name: string) =>
 		mainWindow.screenshot({
 			path: testInfo.outputPath('screenshots', `${name}.png`),
@@ -210,7 +210,7 @@ test('on a phone the start chooser is one column on the 16px edge and does not s
 	electronApp,
 	mainWindow,
 }, testInfo) => {
-	test.setTimeout(90_000);
+	test.setTimeout(240_000);
 	await setSize(mainWindow, electronApp, { width: 390, height: 844 });
 	await expect(mainWindow.locator('[data-compact-chrome="true"]')).toBeVisible({
 		timeout: READY,

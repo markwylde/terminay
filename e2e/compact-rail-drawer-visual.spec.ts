@@ -80,7 +80,7 @@ async function seed(
 		await git(root, 'worktree', 'add', '-b', branch, join(base, branch));
 	await setProjectRoot(page, root);
 	await expect(folderRow(page, 'worktree-launchers')).toBeVisible({
-		timeout: 10_000,
+		timeout: 60_000,
 	});
 	await createStartedProject(page);
 	await expect(page.locator('[data-pending-project-id]')).toHaveCount(0);

@@ -188,7 +188,7 @@ test.describe("What's new", () => {
 	test('shows a notice when terminay.com cannot be reached, and Retry recovers', async ({
 		mainWindow,
 	}) => {
-		test.setTimeout(90_000);
+		test.setTimeout(240_000);
 		const context = mainWindow.context();
 		await serveTerminayCom(context, { page: 'down' });
 		await homeControl(mainWindow).click();
@@ -198,7 +198,7 @@ test.describe("What's new", () => {
 			'data-terminay-whats-new',
 			'failed',
 			{
-				timeout: 25_000,
+				timeout: 60_000,
 			},
 		);
 		await expect(

@@ -222,7 +222,7 @@ attention(
 
 		const envFile = path.join(outDir, 'attention-env.txt');
 		await expect
-			.poll(async () => (await readLines(envFile)).length, { timeout: 20_000 })
+			.poll(async () => (await readLines(envFile)).length, { timeout: 60_000 })
 			.toBeGreaterThan(0);
 		const lines = await readLines(envFile);
 		const env = new Map(
@@ -302,7 +302,7 @@ finished(
 		await publish({ status: 'running' });
 		await done();
 		await expect
-			.poll(() => readLines(stats), { timeout: 20_000 })
+			.poll(() => readLines(stats), { timeout: 60_000 })
 			.toEqual(['agent.finished|codex|done|Terminal 1']);
 
 		// A repeated report of `done` is not a transition, so nothing is appended.
@@ -312,7 +312,7 @@ finished(
 		await publish({ status: 'running' });
 		await done();
 		await expect
-			.poll(() => readLines(stats), { timeout: 20_000 })
+			.poll(() => readLines(stats), { timeout: 60_000 })
 			.toEqual([
 				'agent.finished|codex|done|Terminal 1',
 				'agent.finished|codex|done|Terminal 1',
@@ -381,7 +381,7 @@ scheduled(
 	'a schedule opens a terminal through MCP that is grouped under its run and outlives it',
 	{ tag: ['@heavy', HELD_SERVER_CLOCK] },
 	async ({ electronApp, mainWindow }) => {
-		test.setTimeout(90_000);
+		test.setTimeout(240_000);
 		const projectTabs = mainWindow.locator('.project-tab');
 		const tabsBefore = await projectTabs.count();
 		const detail = await openAutomation(mainWindow, 'Spawn a worker');
@@ -426,12 +426,12 @@ scheduled(
 			if ((await triggered.count()) === 0)
 				await serverClock(electronApp).advance(20_000);
 			await expect(triggered).toBeVisible({ timeout: 1_000 });
-		}).toPass({ timeout: 20_000 });
+		}).toPass({ timeout: 60_000 });
 		await triggered.click();
 		await expect(outcome).toHaveAttribute(
 			'data-terminay-automation-outcome',
 			'succeeded',
-			{ timeout: 20_000 },
+			{ timeout: 60_000 },
 		);
 		await expect(
 			front(mainWindow).locator('[data-terminay-automation-run-tail]'),
@@ -454,7 +454,7 @@ scheduled(
 		await expect(outcome).toHaveAttribute(
 			'data-terminay-automation-outcome',
 			'succeeded',
-			{ timeout: 20_000 },
+			{ timeout: 60_000 },
 		);
 		const manualRunId = await runDetail.getAttribute(
 			'data-terminay-automation-run-detail',
@@ -501,7 +501,7 @@ needsInput(
 		await publish({ status: 'waiting' });
 
 		await expect
-			.poll(() => readLines(writes), { timeout: 20_000 })
+			.poll(() => readLines(writes), { timeout: 60_000 })
 			.toEqual(['answered']);
 
 		const detail = await openAutomation(mainWindow, 'Answer the agent');

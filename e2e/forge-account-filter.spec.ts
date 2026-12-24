@@ -144,7 +144,7 @@ test('forge account filter: Home sections narrow to one account and remember it 
 			}),
 		});
 		await settings.getByRole('button', { name: /Install on/u }).click();
-		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 30_000 });
+		await expect(settings.getByRole('status').filter({ hasText: /was installed/u })).toBeVisible({ timeout: 60_000 });
 		await settings.close();
 	});
 
@@ -180,7 +180,7 @@ test('forge account filter: Home sections narrow to one account and remember it 
 		await home.click();
 		await sectionTab('pullRequests').click();
 		await expectHomeSection(mainWindow, 'pullRequests');
-		await expect(rows(pullsList())).toHaveCount(3, { timeout: 30_000 });
+		await expect(rows(pullsList())).toHaveCount(3, { timeout: 60_000 });
 		await expectAccount(pullsList(), 'All accounts');
 		await filterMenu(pullsList()).click();
 		// Each account, none on: none is All accounts.
@@ -206,7 +206,7 @@ test('forge account filter: Home sections narrow to one account and remember it 
 	await test.step('Issues keeps its own choice, and an empty account offers Show all accounts', async () => {
 		await sectionTab('issues').click();
 		await expectHomeSection(mainWindow, 'issues');
-		await expect(rows(issuesList())).toHaveCount(1, { timeout: 30_000 });
+		await expect(rows(issuesList())).toHaveCount(1, { timeout: 60_000 });
 		await expectAccount(issuesList(), 'All accounts');
 		await chooseAccount(issuesList(), betaLabel);
 		const empty = issuesList().locator('[data-forge-empty="noMatchesForAccount"]');

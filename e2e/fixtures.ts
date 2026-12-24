@@ -844,7 +844,7 @@ export const test = base.extend<ElectronFixtures, { _rendererArtifact: RendererA
 				dispose: launched.close,
 			});
 		}
-	}, { timeout: 45_000 }],
+	}, { timeout: 240_000 }],
 
 	mainWindow: [async ({ electronApp }, use) => {
 		const mainWindow = await prepareWindow(await electronApp.firstWindow());

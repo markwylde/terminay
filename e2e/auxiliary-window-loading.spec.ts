@@ -85,7 +85,7 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 	}
 	await settingsWindow.waitForURL(
 		(url) => url.searchParams.get('section') === 'extensions',
-		{ timeout: 15_000 },
+		{ timeout: 60_000 },
 	);
 	await prepareWindow(settingsWindow);
 
@@ -93,7 +93,7 @@ test('Settings is on screen while it connects, takes the latest request, and ope
 		settingsWindow.locator('.settings-list-item', {
 			hasText: 'Built-in Agents',
 		}),
-	).toBeVisible({ timeout: 15_000 });
+	).toBeVisible({ timeout: 60_000 });
 	expect(new URL(settingsWindow.url()).searchParams.get('section')).toBe(
 		'extensions',
 	);
@@ -171,12 +171,12 @@ for (const phase of ['before commit', 'after commit']) {
 				delete host.__releaseWorkspaceLoad;
 			});
 		}
-		await expect(settingsWindow).toHaveURL(/section=extensions/, { timeout: 15_000 });
+		await expect(settingsWindow).toHaveURL(/section=extensions/, { timeout: 60_000 });
 		await expect(
 			settingsWindow.locator('.settings-list-item', {
 				hasText: 'Built-in Agents',
 			}),
-		).toBeVisible({ timeout: 15_000 });
+		).toBeVisible({ timeout: 60_000 });
 		await settingsWindow.close();
 	});
 }

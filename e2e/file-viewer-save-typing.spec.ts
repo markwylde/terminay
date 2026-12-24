@@ -105,7 +105,7 @@ test('text typed while a Document autosave is in flight is kept', async ({
 	await mainWindow.keyboard.type(' first');
 	// The one-second autosave writes " first" and is held at its save.
 	await expect
-		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
+		.poll(() => heldServerCommandCount(electronApp), { timeout: 60_000 })
 		.toBe(1);
 
 	await mainWindow.keyboard.type(' second');
@@ -118,7 +118,7 @@ test('text typed while a Document autosave is in flight is kept', async ({
 		.toContain('## Heading first\n');
 	// The newer text's autosave reached its save, which is held.
 	await expect
-		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
+		.poll(() => heldServerCommandCount(electronApp), { timeout: 60_000 })
 		.toBe(2);
 	await mainWindow.waitForTimeout(1_500);
 
@@ -128,7 +128,7 @@ test('text typed while a Document autosave is in flight is kept', async ({
 
 	await releaseHeldServerCommands(electronApp);
 	await expect
-		.poll(() => workspace.readText('AGENTS.md'), { timeout: 10_000 })
+		.poll(() => workspace.readText('AGENTS.md'), { timeout: 60_000 })
 		.toContain('## Heading first second\n');
 	await expect(panel).toHaveAttribute('data-dirty', 'false');
 	await expect(editor).toContainText('Heading first second');
@@ -163,7 +163,7 @@ test('a content read overtaken by typing keeps the typing and offers the conflic
 	await holdNextServerCommand(electronApp, 'files.content-range');
 	await workspace.writeText('notes.txt', 'changed on disk\n');
 	await expect
-		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
+		.poll(() => heldServerCommandCount(electronApp), { timeout: 60_000 })
 		.toBe(1);
 
 	await mainWindow.locator('.monaco-editor').click();

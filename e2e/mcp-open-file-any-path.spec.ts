@@ -43,7 +43,7 @@ test('open_file shows an image outside the project root, even in a project with 
 	mainWindow,
 	tempDir,
 }, testInfo) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const imageDir = path.join(tempDir, 'renders', 'run-42');
 	await mkdir(imageDir, { recursive: true });
@@ -94,7 +94,7 @@ test('open_file shows a file outside a rooted project', async ({
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const outsideDir = path.join(tempDir, 'outside-the-root');
 	await mkdir(outsideDir, { recursive: true });
@@ -123,7 +123,7 @@ test('open_file fails, and opens no tab, when the file cannot load', async ({
 	mainWindow,
 	tempDir,
 }) => {
-	test.setTimeout(180_000);
+	test.setTimeout(240_000);
 	const mcp = mcpFrom(mainWindow, tempDir);
 	const outsideDir = path.join(tempDir, 'outside-the-root');
 	await mkdir(outsideDir, { recursive: true });

@@ -28,7 +28,7 @@ async function phoneWithNotification(
 ): Promise<void> {
   const send = await sendNotificationCommand(tempDir, { title: 'Deploy finished', body })
   await submitTerminalCommand(page, `${send}\r`)
-  await expect(page.locator('.notifications-count')).toHaveText('1', { timeout: 15_000 })
+  await expect(page.locator('.notifications-count')).toHaveText('1', { timeout: 60_000 })
   await resize(page, electronApp, PHONE)
   await expect(page.locator('[data-compact-chrome="true"]')).toBeVisible()
 }

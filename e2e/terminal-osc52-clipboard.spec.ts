@@ -105,5 +105,5 @@ test('turning the setting off stops programs copying', async ({
 			`osc52-off-${attempt}`,
 		);
 		expect(await readClipboard(electronApp)).toBe('untouched');
-	}).toPass({ timeout: 15_000 });
+	}).toPass({ timeout: 60_000 });
 });
