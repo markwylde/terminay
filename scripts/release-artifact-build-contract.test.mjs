@@ -29,6 +29,11 @@ test('narrow release builds materialize their workspace dependencies through Tur
 		serverCorePackage.scripts.build,
 		'tsc -p tsconfig.json && node ../../scripts/stage-bot-image.mjs',
 	);
+	for (const name of ['build', 'compile', '@terminay/remote-desktop#build', '@terminay/server-core#build']) {
+		const { inputs } = turbo.tasks[name];
+		for (const input of ['$TURBO_DEFAULT$', '!test/**', '$TURBO_ROOT$/tsconfig.base.json'])
+			assert.ok(inputs.includes(input), `${name} must include ${input}`);
+	}
 	const serverCoreBuild = turbo.tasks['@terminay/server-core#build'];
 	assert.deepEqual(serverCoreBuild.dependsOn, ['^build']);
 	assert.equal(serverCoreBuild.outputs.includes('dist/**'), true);
@@ -278,7 +283,7 @@ test('production cache keys restore clean JS outputs and invalidate changed inpu
 	// output and environment contract. Tiny fixture commands replace compilers;
 	// graph dependencies are verified separately above.
 	const task = { ...turbo.tasks['//#build:production-bundles'], dependsOn: ['cache-placeholder#build'] };
-	await writeFile(resolve(directory, 'turbo.json'), JSON.stringify({ tasks: { '//#build:production-bundles': task, build: { outputs: ['dist/**'] } } }));
+	await writeFile(resolve(directory, 'turbo.json'), JSON.stringify({ tasks: { '//#build:production-bundles': task, build: turbo.tasks.build } }));
 	await writeFile(resolve(directory, 'package.json'), JSON.stringify({ name: 'terminay-cache-fixture', private: true, workspaces: ['packages/*'], packageManager: 'npm@12.2.1', scripts: { 'build:production-bundles': 'node fixture-build.mjs' } }));
 	await writeFile(resolve(directory, 'package-lock.json'), JSON.stringify({ name: 'terminay-cache-fixture', lockfileVersion: 3, packages: {} }));
 	await writeFile(resolve(directory, '.gitignore'), '.turbo/\ndist/\ndist-web/\ndist-electron/\n.env*\n');
@@ -305,6 +310,10 @@ test('production cache keys restore clean JS outputs and invalidate changed inpu
 	await invoke(false);
 	await writeFile(resolve(directory, 'packages/placeholder/dist/postcompile-marker.json'), 'staged after build');
 	for (const output of ['dist-web', 'dist-electron', 'dist']) await rm(resolve(directory, output), { recursive: true });
+	// A test-only edit must leave both the workspace and its downstream
+	// bundle reusable. The test tasks themselves still run on every revision.
+	await mkdir(resolve(directory, 'packages/placeholder/test'));
+	await writeFile(resolve(directory, 'packages/placeholder/test/app.test.mjs'), 'export {};');
 	const warm = await invoke();
 	assert.equal(warm.hash, cold.hash);
 	assert.equal(warm.cache.status, 'HIT');
