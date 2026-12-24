@@ -12,6 +12,7 @@ import {
 	verifyAuthenticatedWebRtcPairingAuthenticator,
 } from '@terminay/protocol';
 import { WebSocket, WebSocketServer } from 'ws';
+import { loopbackIceServers } from '../../../../scripts/support/loopbackStun.mjs';
 import { loadSelectedSecureWeriftRuntime } from '../../dist/remote/secureWeriftRuntime.js';
 
 /** An in-process relay that only forwards frames, and a Werift client that
@@ -32,7 +33,7 @@ const { RTCPeerConnection } = runtimeStaged
 	? await loadSelectedSecureWeriftRuntime(RUNTIME_ROOT)
 	: { RTCPeerConnection: undefined };
 const LOOPBACK_PEER = {
-	iceServers: [],
+	iceServers: await loopbackIceServers(),
 	iceAdditionalHostAddresses: ['127.0.0.1'],
 	iceInterfaceAddresses: { udp4: '127.0.0.1' },
 	iceUseIpv4: false,
