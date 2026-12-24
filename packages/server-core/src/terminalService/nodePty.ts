@@ -266,8 +266,13 @@ export function createNodePtyFactory(
 			});
 			return {
 				...(typeof child.pid === 'number' ? { pid: child.pid } : {}),
-				write: (bytes) => child.write(Buffer.from(bytes)),
-				resize: (dimensions) => child.resize(dimensions.cols, dimensions.rows),
+				write: (bytes) => {
+					if (!kill.closed(child)) child.write(Buffer.from(bytes));
+				},
+				resize: (dimensions) => {
+					if (!kill.closed(child))
+						child.resize(dimensions.cols, dimensions.rows);
+				},
 				kill: (signal) => kill(child, signal),
 				...(typeof child.pause === 'function'
 					? { pause: () => child.pause?.() }

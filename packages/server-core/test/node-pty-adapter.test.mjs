@@ -687,3 +687,14 @@ test("node-pty on Windows is never signalled, nor closed again after its termina
   child.exit();
   assert.equal(await settled(ended), true);
 });
+
+test("node-pty on Windows passes nothing more to a closed console", () => {
+  const { child, process } = spawnTracked(undefined, "win32");
+  const calls = [];
+  child.write = () => calls.push("write");
+  child.resize = () => calls.push("resize");
+  process.kill("SIGTERM");
+  process.write(new Uint8Array([120]));
+  process.resize({ cols: 100, rows: 30 });
+  assert.deepEqual(calls, []);
+});

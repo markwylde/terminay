@@ -15,6 +15,7 @@ uncaught, for one that has not. The in-process adapter handles this already
 
 - The holder ends a Windows process with `kill()` and no signal, once per
   process, for closing a terminal, a signal request and closing the holder.
+- A closed console is sent no further input or resize.
 - One helper does this for both the in-process adapter and the holder.
 
 ## Capabilities

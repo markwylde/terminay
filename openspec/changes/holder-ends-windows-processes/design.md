@@ -16,7 +16,8 @@ changing POSIX signalling.
 
 - **One helper, `createPtyKill(platform)`** in `terminalService/ptyKill.ts`. On
   POSIX it forwards the signal. On Windows it calls `kill()` with no argument,
-  once per process. Both `createNodePtyFactory` and `SessionHolder` use it, so
+  once per process, and reports a closed console so both paths stop sending it
+  input and resizes, which node-pty could run against a released handle. Both `createNodePtyFactory` and `SessionHolder` use it, so
   the two paths cannot drift again. Catching errors around the holder's calls is
   not enough: the queued throw happens outside any caller's `try`.
 - **The holder takes an optional `platform`**, defaulting to

@@ -124,9 +124,11 @@ test("Windows: a signal sent to a held session closes its console", async (t) =>
   await terminal.print();
   client.signal("s1", "SIGINT");
   client.signal("s1", "SIGTERM");
-  assert.ok(await until(() => ended(terminal)), "the shell is still running after signal()");
-  assert.equal(terminal.closes, 1);
+  assert.ok(await until(() => terminal.closes === 1), "signal() did not close the console");
+  // The process has not exited yet, so this ends a live session.
   await client.end("s1");
+  assert.ok(await until(() => ended(terminal)), "the shell is still running after signal()");
+  await delay(KILL_GRACE_MS * 2);
   assert.equal(terminal.closes, 1);
 });
 

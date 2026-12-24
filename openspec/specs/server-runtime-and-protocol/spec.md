@@ -2091,7 +2091,7 @@ The server's unauthenticated health probe listener SHALL answer a `GET` or `HEAD
 
 ### Requirement: A held terminal's process is ended on Windows
 
-On Windows a session holder SHALL end a terminal's process by closing its console, without a signal, and SHALL close each console no more than once. A terminal that has printed nothing yet SHALL have its console closed when its first output arrives, or with the holder's exit if that comes first. A closed console SHALL be sent no further input or resize. This SHALL apply to closing the terminal, to a signal sent to it, and to closing the holder. Ending a terminal that has printed nothing yet SHALL NOT raise an error that nothing catches.
+On Windows a session holder SHALL end a terminal's process by closing its console once, without a signal. A terminal that has printed nothing yet SHALL have its console closed when its first output arrives, or with the holder's exit. A closed console SHALL get no more input or resizes. This covers closing or signalling the terminal, and closing the holder. Ending a terminal that has printed nothing yet SHALL NOT raise an error that nothing catches.
 
 #### Scenario: A kept terminal running a job is closed
 
