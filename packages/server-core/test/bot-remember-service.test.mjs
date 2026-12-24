@@ -45,6 +45,7 @@ async function setup(
 	];
 	const processes = [];
 	const prompts = [];
+	const firstRememberPrompt = Promise.withResolvers();
 	const make = r.hooks.process;
 	r.hooks.process = (o) => {
 		processes.push(o);
@@ -55,6 +56,7 @@ async function setup(
 			const prompt = client.prompt.bind(client);
 			client.prompt = (text, images) => {
 				prompts.push({ sessionId: o.sessionId, text });
+				if (o.purpose === 'remember') firstRememberPrompt.resolve(o.sessionId);
 				if (o.purpose === 'remember' && failing.afterRememberPrompt > 0) {
 					failing.rememberIndex = failing.afterRememberPrompt;
 					failing.afterRememberPrompt = 0;
@@ -111,11 +113,29 @@ async function setup(
 		...(modelId ? { modelId } : {}),
 		...(rememberRules === undefined ? {} : { rememberRules }),
 	});
-	return { ...r, bot, processes, prompts, failing, root, state };
+	return {
+		...r,
+		bot,
+		processes,
+		prompts,
+		firstRememberPrompt: firstRememberPrompt.promise,
+		failing,
+		root,
+		state,
+	};
 }
 const service = (r) => r.state.service;
 const rememberSessions = (r) =>
 	[...r.state.sessions.each(r.bot.id, { origin: 'remember' })];
+// The service can emit its last change before the client receives the prompt.
+async function holdRememberPass(r, text) {
+	await service(r).postUserMessage(r.bot.id, text, 'hold');
+	const sessionId = await r.firstRememberPrompt;
+	const pass = rememberSessions(r).find((session) => session.id === sessionId);
+	assert.equal(pass?.state, 'running');
+	return pass;
+}
+
 /** Every execution, remember included, has finished and recorded. */
 async function quiet(r) {
 	const s = service(r);
@@ -506,14 +526,7 @@ test('a 2-minute bound that fires while the background model is checked stops th
 test('a remember launch has no MCP servers, no runtime capability and every tool off', async (t) => {
 	const r = await setup(t);
 	const s = service(r);
-	await s.postUserMessage(r.bot.id, 'remember-wait', 'hold');
-	await until(s, 'changed', () =>
-		rememberSessions(r).some(
-			(p) =>
-				p.state === 'running' && r.prompts.some((x) => x.sessionId === p.id),
-		),
-	);
-	const [pass] = rememberSessions(r);
+	const pass = await holdRememberPass(r, 'remember-wait');
 	const options = r.processes.find((o) => o.sessionId === pass.id);
 	assert.equal(options.purpose, 'remember');
 	assert.deepEqual(options.mcpServers, []);
@@ -602,15 +615,9 @@ test('a remember execution is stopped at 2 minutes with confirmed cleanup, recor
 	r.hooks.clearTimeout = (handle) => {
 		if (typeof handle !== 'number') clearTimeout(handle);
 	};
-	await s.postUserMessage(r.bot.id, `remember-wait\nremember: ${RULE}`, 'hold');
-	await until(s, 'changed', () =>
-		rememberSessions(r).some(
-			(p) =>
-				p.state === 'running' && r.prompts.some((x) => x.sessionId === p.id),
-		),
-	);
+	const held = await holdRememberPass(r, `remember-wait\nremember: ${RULE}`);
 	await s.postUserMessage(r.bot.id, `remember: ${RULE}`, 'next');
-	const [held] = rememberSessions(r).filter((p) => p.state === 'running');
+	assert.equal(r.state.sessions.get(held.id).state, 'running');
 	assert.equal(timers.length, 1);
 	timers[0]();
 	await quiet(r);
