@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { BROWSER_WORKSPACE, test as browserTest } from './support/browser-workspace';
+import { reviewImage } from './support/review-images';
 import { settingsSwitch } from './support/settings';
 import { waitUntilBusy } from './support/busy-terminals';
 import {
@@ -971,13 +972,7 @@ browserTest('deleting the worktree on screen moves its terminals to General and 
 	await expect(
 		terminalRowIn(mainWindow, 'General', generalSession),
 	).not.toHaveClass(/folders-tree__row--active/);
-	const shot = await mainWindow.screenshot({
-		path: testInfo.outputPath('screenshots', 'worktree-deleted-focus-kept.png'),
-	});
-	await testInfo.attach('worktree-deleted-focus-kept.png', {
-		body: shot,
-		contentType: 'image/png',
-	});
+	await reviewImage(mainWindow, testInfo, 'worktree-deleted-focus-kept');
 	await mainWindow.keyboard.type("printf 'still-%s\\n' focused\n");
 	await expect(
 		terminalPanelForSession(mainWindow, focused).locator('.xterm-rows'),
@@ -1305,9 +1300,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await expect(
 		folderRow(mainWindow, 'alpha').locator('.folders-tree__activity--deleting'),
 	).toBeVisible();
-	await foldersColumn(mainWindow).screenshot({
-		path: testInfo.outputPath('screenshots', '04-linked-deleting.png'),
-	});
+	await reviewImage(foldersColumn(mainWindow), testInfo, '04-linked-deleting');
 	await writeFile(answer, '');
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
 		timeout: 20_000,
@@ -1473,23 +1466,23 @@ browserTest('pulling General moves nothing in the tree, and its icon is still un
 				return `${row.querySelector('.folders-tree__name')?.textContent}@${box.top}+${box.height}`;
 			});
 		});
-	// The rows animate in as the folders load; the baseline is where they
-	// come to rest, read the same twice half a second apart. Back-to-back
-	// readings can land in one frame and agree mid-move (run 33027).
+	// The rows animate in as the folders load. Wait for the cards' layout
+	// transforms to clear and compare positions on distinct frames (run 33027).
 	let before = await place();
 	await expect
 		.poll(async () => {
-			await mainWindow.waitForTimeout(500);
+			await nextAnimationFrame(mainWindow);
+			const moving = await foldersColumn(mainWindow)
+				.locator('.folders-tree__folder')
+				.evaluateAll((cards) => cards.some((card) => getComputedStyle(card).transform !== 'none'));
+			if (moving) return false;
 			const now = await place();
 			const settled = JSON.stringify(now) === JSON.stringify(before);
 			before = now;
 			return settled;
 		})
 		.toBe(true);
-	const shot = async (name: string) =>
-		await foldersColumn(mainWindow).screenshot({
-			path: testInfo.outputPath('screenshots', `${name}.png`),
-		});
+	const shot = (name: string) => reviewImage(foldersColumn(mainWindow), testInfo, name);
 	await shot('01-general-idle');
 
 	await openFolderMenu(mainWindow, 'General');
@@ -1544,15 +1537,22 @@ browserTest('pulling General moves nothing in the tree, and its icon is still un
 	const alphaLabel = folderRow(mainWindow, 'alpha').locator(
 		'.folders-tree__text > .folders-tree__name',
 	);
-	await alphaLabel.hover();
-	await expect(detailsTooltip(mainWindow)).toBeVisible({ timeout: 3_000 });
-	await alphaIcon.hover();
-	await expect(detailsTooltip(mainWindow)).toHaveCount(0);
-	await alphaLabel.hover();
-	await mainWindow.waitForTimeout(300);
-	await alphaIcon.hover();
-	await mainWindow.waitForTimeout(1_500);
-	await expect(detailsTooltip(mainWindow)).toHaveCount(0);
+	await holdRendererClock(mainWindow);
+	try {
+		await alphaLabel.hover();
+		await advanceRendererClock(mainWindow, 1_500);
+		await expect(detailsTooltip(mainWindow)).toBeVisible({ timeout: 3_000 });
+		await alphaIcon.hover();
+		await expect(detailsTooltip(mainWindow)).toHaveCount(0);
+		await alphaLabel.hover();
+		await advanceRendererClock(mainWindow, 300);
+		await expect(detailsTooltip(mainWindow)).toHaveCount(0);
+		await alphaIcon.hover();
+		await advanceRendererClock(mainWindow, 1_500);
+		await expect(detailsTooltip(mainWindow)).toHaveCount(0);
+	} finally {
+		await releaseRendererClock(mainWindow);
+	}
 	await expect(alphaIcon).toHaveAttribute('title', 'Pulling from origin…');
 	await writeFile(answer, '');
 	await expect(
@@ -2506,10 +2506,7 @@ browserTest("a folder card colours its branch only when its checkout is dirty, k
 		for (const extra of await extras.all())
 			if (wide) await expect(extra).toBeVisible();
 			else await expect(extra).toBeHidden();
-		await testInfo.attach(`folders-column-${Math.round(width)}px.png`, {
-			body: await foldersColumn(mainWindow).screenshot(),
-			contentType: 'image/png',
-		});
+		await reviewImage(foldersColumn(mainWindow), testInfo, `folders-column-${Math.round(width)}px`);
 	}
 
 	// General holds the focused terminal: its row is highlighted and its
@@ -3719,12 +3716,7 @@ browserTest('a worktree card keeps its facts on screen while another folder is c
 	createWorkspace,
 	mainWindow,
 }, testInfo) => {
-	const shoot = async (name: string): Promise<void> => {
-		await testInfo.attach(name, {
-			body: await foldersColumn(mainWindow).screenshot(),
-			contentType: 'image/png',
-		});
-	};
+	const shoot = (name: string) => reviewImage(foldersColumn(mainWindow), testInfo, name);
 	const repo = await repository(createWorkspace, 'lf-facts-kept', [
 		'alpha',
 		'beta',
