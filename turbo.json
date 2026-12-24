@@ -276,6 +276,7 @@
       ],
       "inputs": [
         "scripts/prebundle-e2e-vite-deps.mjs",
+        "patches/**",
         "e2e/support/shared-web-shell-fixture.ts",
         "e2e/fixtures/**",
         "src/**",

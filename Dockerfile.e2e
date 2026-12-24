@@ -9,7 +9,10 @@ FROM ${E2E_BASE_IMAGE}
 USER root
 COPY --chown=node:node . .
 # BuildKit otherwise creates the cache mount parent as root, blocking Turbo logs.
-RUN install -d -o node -g node /workspace/.turbo
+# Vite hashes the patches directory mtime alongside npm's hidden lockfile.
+# Checkouts give identical patches different timestamps. Normalize only this
+# image's copy. Turbo tracks the actual patch files as optimizer inputs.
+RUN install -d -o node -g node /workspace/.turbo && touch -d @0 patches
 
 USER node
 ARG TURBO_TEAM=wylde
