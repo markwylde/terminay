@@ -2384,6 +2384,10 @@ test.describe('Home: Bots', () => {
 				.first()
 				.locator(':scope > .bots-msg')
 				.first();
+			// Returning to a long chat follows its end. A real Home gesture
+			// releases that pin before the pointer targets the first row's toolbar.
+			await message.press('Home');
+			await expect(tab.locator('.bots-msgs')).toHaveJSProperty('scrollTop', 0);
 			await message.hover();
 			await message.locator('[data-terminay-bot-reply-in-thread]').click();
 			await expect(tab.locator('[data-terminay-bot-thread]')).toBeFocused();

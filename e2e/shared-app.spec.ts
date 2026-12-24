@@ -49,11 +49,19 @@ test('a test may leave projects, storage, settings, dialogs and windows changed'
 		await clipboard.writeText('shared-app-left-behind');
 		dialog.showErrorBox = function leftBehind() {};
 		screen.getCursorScreenPoint = () => ({ x: -99999, y: -99999 });
-		new BrowserWindow({ show: false });
 		BrowserWindow.getAllWindows()
 			.find((window) => window.isVisible())
 			?.webContents.setZoomLevel(2);
 	});
+	// Teardown destroys this window. Let Electron finish creating its renderer
+	// and Playwright attach to it before handing the app back for reset.
+	await Promise.all([
+		electronApp.waitForEvent('window'),
+		electronApp.evaluate(async ({ BrowserWindow }) => {
+			const extra = new BrowserWindow({ show: false });
+			await extra.loadURL('about:blank');
+		}),
+	]);
 });
 
 // @covers pull-request-ci: End-to-end tests share a running app
