@@ -1,5 +1,5 @@
+import { reviewImage as shot } from './support/review-images';
 import { gzipSync } from 'node:zlib';
-import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { activeHome, expectHomeSection } from './support/home-tabs';
 
@@ -124,12 +124,6 @@ function writeOctal(target: Buffer, offset: number, length: number, value: numbe
 	target.write(`${text} \0`, offset, length, 'ascii');
 }
 
-
-async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
-}
 
 test('forge account filter: Home sections narrow to one account and remember it per section', async ({
 	appHarness,

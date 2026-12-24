@@ -48,7 +48,12 @@ workflows.set(
 );
 
 test('server Dockerfile assembles the self-contained server and runs as a non-root user', () => {
-	assert.match(dockerfile, /^FROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim AS build/m);
+	assert.match(dockerfile, /^FROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim AS toolchain/m);
+	assert.match(dockerfile, /^FROM toolchain AS build$/m);
+	const runtime = dockerfile.split('FROM toolchain AS node-runtime')[1].split('FROM toolchain AS build')[0];
+	assert.match(runtime, /COPY scripts\/pty-runtime-platforms\.mjs/u);
+	assert.doesNotMatch(runtime, /COPY \. \.|OCI_REVISION/u);
+	assert.match(dockerfile, /COPY --from=node-runtime \/tmp\/node-runtime\.tar\.xz/u);
 	assert.match(dockerfile, /npm install --global npm@12\.2\.1/u);
 	assert.match(
 		dockerfile,
@@ -422,6 +427,49 @@ test('image assembly publishes the verified payload without a compress/extract r
 	assert.match(dockerfile, /--output-tree \/out\/terminay/u);
 	assert.doesNotMatch(dockerfile, /tar -xzf.*standalone-build/u);
 	assert.ok(builder.indexOf('publishStandalonePayload({') > builder.indexOf('await normalizeArtifactModes(root, executables);', builder.indexOf('artifact-manifest.json')));
+});
+
+test('the smoke client and packaged server are separate outputs from one build', () => {
+	assert.match(dockerfile, /^FROM build AS smoke-client-build\nRUN node scripts\/container-image-smoke\.mjs --build-client \/smoke-client\.mjs$/mu);
+	assert.match(dockerfile, /^FROM scratch AS smoke-client\nCOPY --from=smoke-client-build \/smoke-client\.mjs \/client\.mjs\n\nFROM build AS package$/mu);
+	const runtime = dockerfile.slice(dockerfile.indexOf(' AS runtime\n'));
+	assert.match(runtime, /^COPY --from=package \/out\/terminay \/opt\/terminay$/mu);
+	assert.doesNotMatch(runtime, /smoke-client/u);
+});
+
+test('all smoke cases start with the provided client and no installed Node packages', async (t) => {
+	const { copyFile, mkdtemp, rm, writeFile } = await import('node:fs/promises');
+	const { tmpdir } = await import('node:os');
+	const { join } = await import('node:path');
+	const { spawnSync } = await import('node:child_process');
+	const directory = await mkdtemp(join(tmpdir(), 'terminay-prebuilt-smoke-'));
+	t.after(() => rm(directory, { recursive: true, force: true }));
+
+	const smoke = join(directory, 'container-image-smoke.mjs');
+	const engine = join(directory, 'engine');
+	const client = join(directory, 'client.mjs');
+	await copyFile(new URL('./container-image-smoke.mjs', import.meta.url), smoke);
+	await writeFile(client, 'export {};');
+	await writeFile(engine, `#!/bin/sh
+if [ "$1" = --version ]; then
+  echo 'Docker version test'
+  exit 0
+fi
+echo 'fixture stops before starting containers' >&2
+exit 1
+`, { mode: 0o755 });
+
+	const result = spawnSync(process.execPath, [smoke, '--image', 'test:commit', '--client', client, '--engine', engine], {
+		cwd: directory,
+		encoding: 'utf8',
+		timeout: 10000,
+	});
+	assert.equal(result.status, 1, result.stderr);
+	for (const name of ['bare', 'advertised', 'derived', 'control']) {
+		assert.match(result.stdout, new RegExp(`--- ${name}\n`, 'u'));
+		assert.match(result.stdout, new RegExp(`failed ${name} \\(exit 1\\)`, 'u'));
+	}
+	assert.doesNotMatch(result.stdout + result.stderr, /Cannot find package|ERR_MODULE_NOT_FOUND/u);
 });
 
 test('local image confidence checks describe upgrades offline while explicit upgrade remains a published-release test', async () => {

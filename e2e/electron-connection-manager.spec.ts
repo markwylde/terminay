@@ -139,13 +139,27 @@ test('Create pairing link opens the pairing dialog over Settings, and Escape clo
 	const manager = await appHarness.openRemoteAccessSettings(mainWindow);
 	const exposure = manager.getByRole('region', { name: 'Server exposure' });
 	const expose = exposure.getByRole('button', { name: 'Expose this server…' });
+	const unavailable = exposure.getByText(
+		'Desktop WebRTC Relay is unavailable in this build because its authenticated hosted signaling runtime is not installed.',
+		{ exact: true },
+	);
+	const createPairingLink = exposure.getByRole('button', { name: 'Create pairing link' });
 	await expect(expose).toBeVisible();
+	// The panel initially shows an enabled button before the server status
+	// arrives. Skip only for the server's explicit build capability error.
+	if (!(await unavailable.isVisible())) {
+		try {
+			await expose.click({ timeout: 5_000 });
+		} catch (error) {
+			if (!(await unavailable.isVisible())) throw error;
+		}
+	}
+	await expect(createPairingLink.or(unavailable)).toBeVisible();
 	test.skip(
-		await expose.isDisabled(),
+		await unavailable.isVisible(),
 		'WebRTC exposure is unavailable in this build, so no pairing link can be made.',
 	);
-	await expose.click();
-	await exposure.getByRole('button', { name: 'Create pairing link' }).click();
+	await createPairingLink.click();
 	const dialog = manager.getByRole('dialog');
 	await expect(dialog).toBeVisible();
 	await manager.keyboard.press('Escape');

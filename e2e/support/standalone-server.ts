@@ -1,21 +1,39 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { createInterface } from 'node:readline';
+import { withDeadline } from './test-teardown';
+
+const READINESS_TIMEOUT_MS = 60_000;
+const STOP_GRACE_MS = 5_000;
+const KILL_GRACE_MS = 5_000;
+const MAX_STDERR_LENGTH = 64 * 1024;
 
 export type StandaloneServer = Readonly<{
 	pairingUrl: string;
 	stop: () => Promise<void>;
 }>;
 
-/** Start the compiled standalone server on a loopback HTTP port of its own
- * choosing and return the one-time pairing URL it advertises. */
-export async function startStandaloneServer(root: string): Promise<StandaloneServer> {
+type StandaloneServerOptions = Readonly<{
+	env?: NodeJS.ProcessEnv;
+	httpPort?: number;
+	onStderr?: (text: string) => void;
+	webOrigin?: string;
+}>;
+
+/** Start the compiled standalone server and wait for its one-time pairing URL. */
+export async function startStandaloneServer(
+	root: string,
+	options: StandaloneServerOptions = {},
+): Promise<StandaloneServer> {
 	const dataRoot = path.join(root, 'standalone-data');
 	const projectRoot = path.join(root, 'standalone-project');
-	await mkdir(dataRoot, { recursive: true });
-	await mkdir(projectRoot, { recursive: true });
-	const child: ChildProcess = spawn(
+	await Promise.all([
+		mkdir(dataRoot, { recursive: true }),
+		mkdir(projectRoot, { recursive: true }),
+	]);
+	const hasProcessGroup = process.platform !== 'win32';
+	const child = spawn(
 		process.execPath,
 		[
 			path.resolve('apps/terminay-server/dist/cli.js'),
@@ -28,60 +46,125 @@ export async function startStandaloneServer(root: string): Promise<StandaloneSer
 			'--http-host',
 			'127.0.0.1',
 			'--http-port',
-			'0',
+			String(options.httpPort ?? 0),
+			...(options.webOrigin === undefined
+				? []
+				: ['--web-origin', options.webOrigin]),
 		],
-		{ stdio: ['ignore', 'pipe', 'pipe'] },
+		{
+			detached: hasProcessGroup,
+			env: { ...process.env, TERMINAY_SESSION_HOLDER: '0', ...options.env },
+			stdio: ['ignore', 'pipe', 'pipe'],
+		},
 	);
 	let stderr = '';
-	child.stderr?.on('data', (chunk) => {
-		stderr += String(chunk);
+	child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+		stderr = (stderr + chunk).slice(-MAX_STDERR_LENGTH);
+		options.onStderr?.(chunk);
 	});
-	const stop = async () => {
-		if (child.exitCode !== null) return;
-		child.kill('SIGTERM');
-		await Promise.race([
-			once(child, 'exit'),
-			new Promise((resolve) => setTimeout(resolve, 5_000)),
-		]);
-		if (child.exitCode === null) child.kill('SIGKILL');
+	child.stdout.setEncoding('utf8');
+
+	let groupReaped = false;
+	let groupError: unknown;
+	const killGroup = () => {
+		if (groupReaped || !hasProcessGroup || child.pid === undefined) return;
+		groupReaped = true;
+		try {
+			process.kill(-child.pid, 'SIGKILL');
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ESRCH') groupError = error;
+		}
 	};
-	try {
-		const pairingUrl = await new Promise<string>((resolve, reject) => {
-			let buffered = '';
-			const timeout = setTimeout(
-				() => reject(new Error(`standalone server was not ready: ${stderr}`)),
-				20_000,
+
+	// Start observing immediately, including on spawn failure. 'close' is after
+	// the pipes have drained, so a failed start reports its final stderr.
+	let spawnError: Error | undefined;
+	child.on('error', (error) => {
+		spawnError = error;
+	});
+	const closed = new Promise<void>((resolve) =>
+		child.once('close', () => resolve()),
+	);
+	child.once('exit', killGroup);
+
+	let stopping: Promise<void> | undefined;
+	async function stopProcess() {
+		if (
+			child.pid !== undefined &&
+			child.exitCode === null &&
+			child.signalCode === null
+		) {
+			child.kill('SIGTERM');
+		}
+		try {
+			await withDeadline(
+				closed,
+				STOP_GRACE_MS,
+				'Stopping the standalone server',
 			);
-			child.once('exit', (code) => {
-				clearTimeout(timeout);
-				reject(new Error(`standalone server exited ${code}: ${stderr}`));
+		} catch {
+			if (hasProcessGroup) killGroup();
+			else child.kill('SIGKILL');
+			await withDeadline(
+				closed,
+				KILL_GRACE_MS,
+				'Reaping the standalone server',
+			);
+		}
+		if (groupError !== undefined) throw groupError;
+	}
+	const stop = () => (stopping ??= stopProcess());
+
+	const stdout = createInterface({ input: child.stdout, crlfDelay: Infinity });
+	try {
+		const ready = new Promise<string>((resolve, reject) => {
+			void closed.then(() => {
+				reject(
+					spawnError ??
+						new Error(`CLI exited (${child.exitCode ?? child.signalCode})`),
+				);
 			});
-			child.stdout?.on('data', (chunk) => {
-				buffered += String(chunk);
-				const lines = buffered.split('\n');
-				buffered = lines.pop() ?? '';
-				for (const line of lines) {
-					try {
-						const parsed = JSON.parse(line) as {
-							ready?: unknown;
-							pairing?: { pairingUrl?: unknown };
-						};
-						if (
-							parsed.ready === true &&
-							typeof parsed.pairing?.pairingUrl === 'string'
-						) {
-							clearTimeout(timeout);
-							resolve(parsed.pairing.pairingUrl);
-						}
-					} catch {
-						// Only the readiness line is protocol output.
-					}
+			stdout.on('line', (line) => {
+				try {
+					const record = JSON.parse(line) as {
+						ready?: unknown;
+						pairing?: { pairingUrl?: unknown };
+					} | null;
+					if (
+						record?.ready === true &&
+						typeof record.pairing?.pairingUrl === 'string'
+					)
+						resolve(record.pairing.pairingUrl);
+				} catch {
+					// Only the CLI's structured readiness line can complete startup.
 				}
 			});
 		});
+		const pairingUrl = await withDeadline(
+			ready,
+			READINESS_TIMEOUT_MS,
+			'Starting the standalone server',
+		);
 		return { pairingUrl, stop };
 	} catch (error) {
-		await stop();
-		throw error;
+		let cleanupError: unknown;
+		try {
+			await stop();
+		} catch (failure) {
+			cleanupError = failure;
+		}
+		const startupError = new Error(
+			`Standalone server was not ready (${error instanceof Error ? error.message : String(error)}). stderr:\n${stderr || '(empty)'}`,
+			{ cause: error },
+		);
+		if (cleanupError !== undefined)
+			throw new AggregateError(
+				[startupError, cleanupError],
+				startupError.message,
+			);
+		throw startupError;
+	} finally {
+		stdout.close();
+		child.stdout.resume();
 	}
 }

@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { settingsSwitch } from './support/settings';
+import { expect, OWN_APP, test } from './fixtures';
+import { readyAgentStatusSetting } from './support/settings';
 import { sendAppCommand } from './support/app';
+import { HELD_SERVER_CLOCK, INPUT_QUIET_MS, serverClock } from './support/server-clock';
 import { runShellCommand } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
 import { openFileExplorer, selectSidebarGroup } from './support/ui';
@@ -252,10 +253,12 @@ test('a completed agent resumes working while a second running agent appears', a
 });
 
 // @covers agent-status-and-sidebar: External sessions
-test("a detached server spawned from a terminal shows as external and leaves the tab's dot alone", async ({
+test("a detached server spawned from a terminal shows as external and leaves the tab's dot alone", { tag: HELD_SERVER_CLOCK }, async ({
+	electronApp,
 	mainWindow,
 }) => {
 	test.setTimeout(60_000);
+	const clock = serverClock(electronApp);
 	const terminalSessionId =
 		await createTerminalAndGetActiveSessionId(mainWindow);
 	const panel = mainWindow.locator(
@@ -266,7 +269,7 @@ test("a detached server spawned from a terminal shows as external and leaves the
 	// as the shared Codex server is.
 	await runShellCommand(
 		mainWindow,
-		`node -e "const c=require('child_process').spawn('sleep',['600'],{detached:true,stdio:'ignore'});console.log('PIDS:'+process.pid+':'+c.pid+':');setInterval(()=>{},1e6)" &`,
+		`node -e "const c=require('child_process').spawn('sleep',['600'],{detached:true,stdio:'ignore'});console.log('PIDS:'+process.pid+':'+c.pid+':');setInterval(()=>{},1e6)" & PS1='detached-shell-''idle> '`,
 		terminalSessionId,
 	);
 	let pids: [number, number] | undefined;
@@ -296,6 +299,28 @@ test("a detached server spawned from a terminal shows as external and leaves the
 		const tab = mainWindow
 			.locator('.terminal-tab-content')
 			.filter({ hasText: 'Terminal 2' });
+		// The prompt can return while the server still has an input-quiet
+		// deadline. Let it expire while this terminal can acknowledge it.
+		await expect(panel.locator('.xterm-rows')).toContainText('detached-shell-idle>', {
+			timeout: 20_000,
+		});
+		await expect(panel.locator('.xterm-helper-textarea')).toBeFocused();
+		const beforeQuiet = (await clock.activity(terminalSessionId))?.revision ?? 0;
+		await clock.advance(INPUT_QUIET_MS);
+		await expect.poll(async () => {
+			const activity = await clock.activity(terminalSessionId);
+			return {
+				advanced: (activity?.revision ?? 0) > beforeQuiet,
+				acknowledged: activity?.acknowledged,
+				source: activity?.source,
+				status: activity?.status,
+			};
+		}, { timeout: 15_000 }).toEqual({
+			advanced: true,
+			acknowledged: true,
+			source: 'structured:acknowledge',
+			status: 'idle',
+		});
 		await mainWindow
 			.locator('.terminal-tab-content')
 			.filter({ hasText: 'Terminal 1' })
@@ -337,39 +362,36 @@ test('agent integration setting disables and restores session status', async ({
 	appHarness,
 	mainWindow,
 }) => {
-	const settingsWindow = await appHarness.openSettingsWindow({
-		page: mainWindow,
-		sectionId: 'agent-integration',
-	});
-	const control = settingsSwitch(settingsWindow, 'Agent status and sidebar');
-	const toggle = control;
-	// The switch initially shows defaults while settings load. Observe the
-	// loaded value, and the completed save, before closing this window.
-	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
-	await expect(toggle).toBeChecked();
-	await control.click();
-	await expect(toggle).not.toBeChecked();
-	await expect(settingsWindow.locator('.settings-status')).toHaveText('Saved');
-	await settingsWindow.close();
+	test.setTimeout(60_000);
+	const ready = { timeout: 15_000 };
+	const openAgentSettings = async () => {
+		const page = await appHarness.openSettingsWindow({
+			page: mainWindow,
+			sectionId: 'agent-integration',
+		});
+		const { toggle, status } = await readyAgentStatusSetting(page);
+		return { page, toggle, status };
+	};
+
+	const settings = await openAgentSettings();
+	await expect(settings.toggle).toBeChecked();
+	await settings.toggle.click();
+	await expect(settings.toggle).not.toBeChecked();
+	await expect(settings.status).toHaveText('Saved', ready);
+	await settings.page.close();
 	await openFileExplorer(mainWindow);
 	await expect(mainWindow.getByRole('button', { name: /^Agents/ })).toHaveCount(
 		0,
 	);
 
-	const restoredWindow = await appHarness.openSettingsWindow({
-		page: mainWindow,
-		sectionId: 'agent-integration',
-	});
-	const restoredControl = settingsSwitch(restoredWindow, 'Agent status and sidebar');
-	const restoredToggle = restoredControl;
-	await expect(restoredWindow.locator('.settings-status')).toHaveText('Saved');
+	const restored = await openAgentSettings();
 	// Prove that disabling persisted before asking to enable it. A blind
 	// click on a still-loading default can disable the setting again.
-	await expect(restoredToggle).not.toBeChecked();
-	await restoredControl.click();
-	await expect(restoredToggle).toBeChecked();
-	await expect(restoredWindow.locator('.settings-status')).toHaveText('Saved');
-	await restoredWindow.close();
+	await expect(restored.toggle).not.toBeChecked();
+	await restored.toggle.click();
+	await expect(restored.toggle).toBeChecked();
+	await expect(restored.status).toHaveText('Saved', ready);
+	await restored.page.close();
 	const sessionId = await getActiveSessionId(mainWindow);
 	await publish(mainWindow, [
 		await sessionIn(mainWindow, sessionId, {
@@ -385,7 +407,7 @@ test('agent integration setting disables and restores session status', async ({
 });
 
 // @covers agent-status-and-sidebar: Agent authority isolation between server instances
-test('two live Desktop profiles keep Agents panes isolated', async ({
+test('two live Desktop profiles keep Agents panes isolated', { tag: OWN_APP }, async ({
 	mainWindow,
 	appHarness,
 }) => {

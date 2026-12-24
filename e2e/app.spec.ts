@@ -268,7 +268,8 @@ test('opens Settings at Macros', async ({ appHarness, mainWindow }) => {
   const macrosWindow = await appHarness.openMacrosSettings(mainWindow)
 
   // Macros opens on its list, named by the page's title, with New macro in the page header.
-  await expect(macrosWindow.locator('.settings-shell .tds-hd-title').filter({ hasText: /^Macros$/u })).toBeVisible()
+  // The new window loads its own copy of the app first, which is slow on a busy host.
+  await expect(macrosWindow.locator('.settings-shell .tds-hd-title').filter({ hasText: /^Macros$/u })).toBeVisible({ timeout: 20_000 })
   await expect(macrosWindow.getByRole('region', { name: 'Macros', exact: true })).toBeVisible()
   await expect(macrosWindow.getByRole('button', { name: 'New macro', exact: true })).toBeVisible()
   await expect(macrosWindow.getByLabel('Filter macros')).toBeVisible()

@@ -41,10 +41,13 @@ test('every Docker Hub base image in a CI-built Dockerfile goes through DOCKER_H
 	]) {
 		const text = await read(file);
 		assert.match(text, /^ARG DOCKER_HUB=docker\.io\/library$/mu, file);
-		const from = [...text.matchAll(/^FROM (\S+)/gmu)].map(([, image]) => image);
+		const from = [...text.matchAll(/^FROM (\S+)(?: AS (\S+))?$/gmu)];
 		assert.ok(from.length > 0, file);
-		for (const image of from)
-			assert.match(image, /^\$\{DOCKER_HUB\}\//u, `${file}: ${image}`);
+		const stages = new Set();
+		for (const [, image, name] of from) {
+			if (image !== 'scratch' && !stages.has(image)) assert.match(image, /^\$\{DOCKER_HUB\}\//u, `${file}: ${image}`);
+			if (name) stages.add(name);
+		}
 		// The frontend the mirror holds is the one these files ask for.
 		const syntax = /^# syntax=(\S+)$/mu.exec(text)?.[1];
 		if (syntax) assert.equal(syntax, 'docker/dockerfile:1.7', file);

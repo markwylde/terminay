@@ -488,15 +488,15 @@
 	box-shadow: 0 20px 60px var(--tds-shadow);
 }
 
-/* New bot: outside a page, so it sets the page's measures itself. */
+/* New bot: outside a page, so `tds-dialog-host` gives it the page's measures.
+   The space around it is its margin, so the host measures the whole page. */
+.bots-modal.tds-dialog-host {
+	padding: 0;
+}
 .bots-newbot {
-	--tds-g: 16px;
-	--tds-hang: 12px;
-	--tds-rr: var(--tds-radius);
-	--tds-rb: transparent;
-	--tds-hl: transparent;
+	margin: 16px;
 	width: 460px;
-	max-height: 100%;
+	max-height: calc(100% - 32px);
 	overflow: hidden auto;
 	background: var(--tds-page);
 	border: 1px solid var(--tds-overlay-edge);
@@ -521,6 +521,15 @@
 	font-size: var(--tds-size-title);
 	font-weight: 600;
 	color: var(--tds-strong);
+}
+/* Wide, the card is inset: the dialog closes under it. */
+@container tds-page (min-width: 600px) {
+	.bots-newbot {
+		padding-bottom: 8px;
+	}
+	.bots-newbot .tds-card {
+		border-bottom: 1px solid var(--tds-line);
+	}
 }
 
 .bots-ui .bots-in {

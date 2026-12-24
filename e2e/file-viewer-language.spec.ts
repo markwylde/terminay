@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test } from './support/browser-workspace'
 import { fileExplorerItem, openFileExplorer, setProjectRoot } from './support/ui'
 
 const TYPESCRIPT_LANGUAGE_EXTENSION_ID = 'com.terminay.language.typescript'

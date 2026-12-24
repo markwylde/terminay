@@ -1,4 +1,5 @@
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import { reviewImage as shot } from './support/review-images';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import {
 	createPlainFolder,
@@ -90,12 +91,6 @@ async function seedTabs(page: Page): Promise<void> {
 		.click();
 	await renameTerminal(page, 'Servers', { index: 0, count: 1 }, 'api tests');
 	await selectFolder(page, 'General');
-}
-
-async function shot(page: Page, testInfo: TestInfo, name: string) {
-	const path = testInfo.outputPath('screenshots', `${name}.png`);
-	await page.screenshot({ path });
-	await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
 // @covers project-sidebar-layout: Left column chrome band

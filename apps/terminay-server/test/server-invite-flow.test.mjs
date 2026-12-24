@@ -12,6 +12,7 @@ import {
 	verifyInviteSignature,
 } from '@terminay/protocol';
 import { ServerInviteAuthority } from '@terminay/server-core/remote';
+import { loopbackIceServers } from '../../../scripts/support/loopbackStun.mjs';
 import { createHostedHostKey } from '../dist/remote/hostedHostKey.js';
 import {
 	INVITED_OPEN_TIMEOUT_MS,
@@ -28,6 +29,8 @@ import {
 	startRelay,
 	waitFor,
 } from './fixtures/hosted-relay-client.mjs';
+
+const ICE_SERVERS = await loopbackIceServers();
 
 /** Joining with a server invite over real loopback WebRTC (ADR-0230). */
 
@@ -81,7 +84,7 @@ async function setup(t, change = {}) {
 		serverId: 'server-a',
 		signal: { connectHost: '127.0.0.1' },
 		webrtcRuntimeRoot: RUNTIME_ROOT,
-		iceServers: [],
+		iceServers: ICE_SERVERS,
 		rotateHandoff: () => exposure.rotate(),
 		...change,
 		onDiagnostic: (event) => {
@@ -322,8 +325,6 @@ test('a live invite enrols one device with its own key and no match code', optio
 	s.saysNothingOf(invite, second);
 });
 
-// @covers account-sync: A refused invite is answered
-// @covers account-sync: Joining with an invite
 // @covers server-summaries: A summary connection can do nothing else
 test('an invited peer reads no summary, before or after it enrols', options, async (t) => {
 	const { enrol, exposure, join } = await setup(t, {
@@ -338,6 +339,8 @@ test('an invited peer reads no summary, before or after it enrols', options, asy
 	await assert.rejects(ask(ticket), /cannot read summaries/u);
 });
 
+// @covers account-sync: A refused invite is answered
+// @covers account-sync: Joining with an invite
 test('an unusable invite is refused by the server and a forged one ignored', options, async (t) => {
 	const s = await setup(t);
 	const other = s.exposure.startInviteChain();

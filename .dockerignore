@@ -1,6 +1,5 @@
 .git
 .turbo
-.github
 .vscode
 node_modules
 **/node_modules
@@ -23,3 +22,4 @@ coverage
 .task20-pg.*
 .env
 .env.*
+.e2e-listing.json

@@ -1,3 +1,4 @@
+import { keepReviewImages } from './support/review-images';
 import type {
 	ElectronApplication,
 	Locator,
@@ -136,6 +137,7 @@ async function shot(
 	testInfo: TestInfo,
 	name: string,
 ): Promise<void> {
+	if (!keepReviewImages(testInfo)) return;
 	const path = testInfo.outputPath(`${name}.png`);
 	await page.screenshot({ path });
 	await testInfo.attach(name, { path, contentType: 'image/png' });
@@ -161,7 +163,7 @@ async function setWindowSize(
 test("a terminal's text sits 8px in from its pane at desktop and phone widths and in a split", async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	await setWindowSize(mainWindow, electronApp, 1280, 873);
@@ -194,7 +196,7 @@ test("a terminal's text sits 8px in from its pane at desktop and phone widths an
 	});
 
 	// Every pane of a split: the terminal splits to the right, then downwards.
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const right = await mcp(callerPanel, 'split_terminal', {
 		terminal: caller,
 		direction: 'right',

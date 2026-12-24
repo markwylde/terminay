@@ -8,23 +8,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { assertExactlyOnce, E2E_SHARDS, nativePlaywrightAPI, SHARD_BUDGET_SECONDS } from './support/verify-native-e2e-shard-lists.mjs';
+import { assertExactlyOnce, E2E_SHARDS, nativePlaywrightAPI } from './support/verify-native-e2e-shard-lists.mjs';
 
 // @covers pull-request-ci: Balanced E2E shards
+// @covers pull-request-ci: One E2E job runs the whole suite
 test('actual Playwright identities are covered once and accepted by its test-list selector', { timeout: 115_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), 'terminay-shard-selection-'));
   try {
     const run = promisify(execFile);
     await run(process.execPath, [fileURLToPath(new URL('./support/verify-native-e2e-shard-lists.mjs', import.meta.url)), directory], {
-      timeout: 50_000, maxBuffer: 64 * 1024 * 1024,
+      // About 20 whole-suite discoveries: 6s idle, past 50s on a busy runner.
+      timeout: 110_000, maxBuffer: 64 * 1024 * 1024,
     });
-    const { expected, selected, overlap, estimates } = JSON.parse(await readFile(join(directory, 'coverage.json'), 'utf8'));
+    const { expected, selected, overlap, parts } = JSON.parse(await readFile(join(directory, 'coverage.json'), 'utf8'));
     assert.ok(expected.length);
     assert.equal(selected.length, E2E_SHARDS);
-    // The suite outgrows its shards before a pull request waits on it: raise
-    // E2E_SHARDS (and ci.yml's matrix) or refresh the duration snapshot.
-    const over = estimates.map((seconds, index) => ({ shard: index + 1, seconds })).filter(({ seconds }) => seconds > SHARD_BUDGET_SECONDS);
-    assert.deepEqual(over.map(({ shard, seconds }) => `shard ${shard}/${E2E_SHARDS}: ${Math.round(seconds)}s`), [], `shards planned over the ${SHARD_BUDGET_SECONDS}s budget`);
+    // A pull request's two containers: both have work, and miss nothing.
+    assert.equal(parts.length, 2);
+    assert.ok(parts.every(identities => identities.length));
+    assertExactlyOnce(expected, parts);
     assert.ok(selected.every(identities => identities.length));
     // Compare a multiset, preserving duplicate selections across actual shards.
     assertExactlyOnce(expected, selected);

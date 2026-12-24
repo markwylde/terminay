@@ -1,3 +1,4 @@
+import { saveReviewImage } from './support/review-images';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -63,12 +64,12 @@ async function expectRailBack(page: Page, sessionId: string): Promise<void> {
 async function callFrom(
 	page: Page,
 	sessionId: string,
-	userDataDir: string,
+	tempDir: string,
 	op: string,
 	params: Record<string, unknown>,
 ): Promise<string> {
-	const script = path.join(userDataDir, 'workflow-narrow-e2e.mjs');
-	const file = path.join(userDataDir, 'workflow-narrow-params.json');
+	const script = path.join(tempDir, 'workflow-narrow-e2e.mjs');
+	const file = path.join(tempDir, 'workflow-narrow-params.json');
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(file, JSON.stringify(params));
 	const rows = panelFor(page, sessionId).locator('.xterm-rows');
@@ -84,13 +85,13 @@ async function callFrom(
 test('in a narrow pane the expanded panel opens over the terminal and gives the keyboard back on Escape', async ({
 	electronApp,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
 	const sessionId = await settledTerminalSessionId(mainWindow.locator('.terminal-panel:visible'));
 	const panel = panelFor(mainWindow, sessionId);
 	expect(
-		await callFrom(mainWindow, sessionId, userDataDir, 'create_workflow', {
+		await callFrom(mainWindow, sessionId, tempDir, 'create_workflow', {
 			name: 'Narrow',
 			steps: [{ title: 'One' }, { title: 'Two' }],
 		}),
@@ -105,14 +106,14 @@ test('in a narrow pane the expanded panel opens over the terminal and gives the 
 	// With the setting collapsed, expanding a narrow pane opens the overlay at
 	// once and leaves the setting alone.
 	await expect(workflowPanel(mainWindow, sessionId)).toHaveAttribute('data-workflow-mode', 'forced-collapsed', { timeout: READY_TIMEOUT_MS });
-	await mainWindow.screenshot({ path: testInfo.outputPath('narrow-rail.png') });
+	await saveReviewImage(mainWindow, testInfo, 'narrow-rail.png');
 	await workflowPanel(mainWindow, sessionId).getByRole('button', { name: 'Expand workflow' }).click();
 	await expect(overlayOf(mainWindow, sessionId)).toBeFocused();
 	await expectRailHidden(mainWindow, sessionId);
-	await mainWindow.screenshot({ path: testInfo.outputPath('narrow-overlay.png') });
+	await saveReviewImage(mainWindow, testInfo, 'narrow-overlay.png');
 	await mainWindow.keyboard.press('Escape');
 	await expectRailBack(mainWindow, sessionId);
-	await mainWindow.screenshot({ path: testInfo.outputPath('narrow-rail-restored.png') });
+	await saveReviewImage(mainWindow, testInfo, 'narrow-rail-restored.png');
 	expect(await mainWindow.evaluate(() => localStorage.getItem('terminay.workflowPanel.v1'))).toBeNull();
 
 	await mainWindow.evaluate(() => localStorage.setItem('terminay.workflowPanel.v1', 'expanded'));

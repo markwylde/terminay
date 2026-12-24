@@ -31,7 +31,7 @@ export interface DesktopServerOwnedExposureOptions {
 		transport: ByteTransport,
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
-	/** Reads the embedded server's summary for a paired device (ADR-0233). */
+	/** Reads the embedded server's summary for a paired device (ADR-0236). */
 	readonly readSummary?: HostedPairingHostOptions['readSummary'];
 	/** Builds an exposure holding `devices`. */
 	readonly createExposure?: (
