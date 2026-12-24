@@ -49,8 +49,8 @@ workflows.set(
 
 test('server Dockerfile assembles the self-contained server and runs as a non-root user', () => {
 	assert.match(dockerfile, /^FROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim AS toolchain/m);
-	assert.match(dockerfile, /^FROM toolchain AS build$/m);
-	const runtime = dockerfile.split('FROM toolchain AS node-runtime')[1].split('FROM toolchain AS build')[0];
+	assert.match(dockerfile, /^FROM toolchain AS dependencies$/m);
+	const runtime = dockerfile.split('FROM toolchain AS node-runtime')[1].split('FROM toolchain AS dependencies')[0];
 	assert.match(runtime, /COPY scripts\/pty-runtime-platforms\.mjs/u);
 	assert.doesNotMatch(runtime, /COPY \. \.|OCI_REVISION/u);
 	assert.match(dockerfile, /COPY --from=node-runtime \/tmp\/node-runtime\.tar\.xz/u);
@@ -87,6 +87,16 @@ test('server Dockerfile assembles the self-contained server and runs as a non-ro
 	);
 	assert.match(ignore, /^node_modules$/mu);
 	assert.match(ignore, /^\.git$/mu);
+});
+
+test('WebRTC staging depends on its builder, patches, selection and locked dependencies only', () => {
+	const stage = dockerfile.split('FROM dependencies AS webrtc-runtime\n')[1].split('FROM dependencies AS build\n')[0];
+	assert.match(stage, /COPY scripts\/stage-selected-secure-werift-runtime\.mjs scripts\/build-secure-werift-candidate\.mjs scripts\/npm-pack-result\.mjs/u);
+	assert.match(stage, /COPY scripts\/patches /u);
+	assert.match(stage, /COPY build\/webrtc-runtime\/selection\.json /u);
+	assert.match(stage, /node scripts\/stage-selected-secure-werift-runtime\.mjs$/mu);
+	assert.doesNotMatch(stage, /COPY \. \.|OCI_REVISION|--reuse-validated/u);
+	assert.match(dockerfile, /^COPY --from=webrtc-runtime \/workspace\/build\/webrtc-runtime\/artifact \.\/build\/webrtc-runtime\/artifact$/mu);
 });
 
 test('a bare run of the image is an exposed, pairable server', () => {
