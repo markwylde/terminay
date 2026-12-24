@@ -8706,7 +8706,7 @@ function App({
 		// was scheduled with would remove panels this client has since adopted
 		// from a newer one — and removing a canonical panel closes the terminal
 		// session behind it, so a stale pass would destroy live shells.
-		const runPass = (): number => {
+		const runPass = () => {
 			recordBootstrapDiagnostic('app.workspace.reconcile-frame');
 			const snapshot = store.snapshot;
 			if (snapshot === null) return 0;
