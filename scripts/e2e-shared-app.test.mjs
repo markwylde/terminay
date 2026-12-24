@@ -39,13 +39,13 @@ test('a spec that shares an app needs nothing from its launch', () => {
 // @covers pull-request-ci: End-to-end tests share a running app
 test('sharing specs run as their own project, and the fixture owns the workspace reset', () => {
 	const config = source('playwright.config.ts');
-	assert.match(config, /name: 'shared-app', testMatch: SHARED_APP_SPECS/u);
-	assert.match(config, /name: 'shared-bots'.*testMatch: '\*\*\/bots\.spec\.ts'.*grepInvert: NEEDS_OWN_APP/u);
-	assert.match(config, /name: 'browser-workspace'.*testMatch: browserWorkspaces.*grep: browserWorkspaceSelection/u);
+	assert.match(config, /name: 'shared-app', testMatch: specFileNames\(sharedWorkspaceSpecs\)/u);
+	assert.match(config, /name: 'shared-bots'.*testMatch: specFileNames\(\['bots\.spec\.ts'\]\).*grepInvert: NEEDS_OWN_APP/u);
+	assert.match(config, /name: 'browser-workspace'.*testMatch: specFileNames\(browserWorkspaces\).*grep: browserWorkspaceSelection/u);
 	assert.match(config, /name: 'shared-app'.*grepInvert: SHARED_DESKTOP_EXCLUSIONS/u);
-	assert.match(config, /name: 'own-app'.*concat\(browserOnly\)/u);
-	assert.match(config, /name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.*grep: NEEDS_OWN_APP/u);
-	assert.match(config, /name: 'own-app', testIgnore: SHARED_APP_SPECS/u);
+	assert.match(config, /name: 'desktop-servers', workers: 2, testMatch: specFileNames\(desktopServers\)/u);
+	assert.match(config, /name: 'own-app-tagged', testMatch: specFileNames\(SHARED_APP_SPECS\).*grep: NEEDS_OWN_APP/u);
+	assert.match(config, /name: 'own-app', testIgnore: specFileNames\(\[\.\.\.SHARED_APP_SPECS, \.\.\.browserOnlySpecs, \.\.\.desktopServers\]\)/u);
 	const fixtures = source('e2e/fixtures.ts');
 	assert.match(fixtures, /options\.shared \? path\.resolve\('e2e\/support\/shared-app-main\.mjs'\) : '\.'/u);
 	const shared = source('e2e/support/shared-app-main.mjs');

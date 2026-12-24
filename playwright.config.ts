@@ -11,6 +11,13 @@ const NEEDS_OWN_APP = /@own-app\b|@held-server-clock\b/u
 const BROWSER_WORKSPACE = /@browser-workspace\b/u
 const SHARED_DESKTOP_EXCLUSIONS = new RegExp(`${NEEDS_OWN_APP.source}|${BROWSER_WORKSPACE.source}`, 'u')
 
+// Playwright applies these matchers to full paths repeatedly during discovery.
+function specFileNames(names: readonly string[]): RegExp {
+  return new RegExp(String.raw`(?:^|[\\/])(?:${names.map((name) => RegExp.escape(name)).join('|')})$`, 'i')
+}
+
+const sharedWorkspaceSpecs = SHARED_APP_SPECS.filter((spec) => spec !== 'bots.spec.ts')
+
 // Keep one standalone server warm per worker across files. Only these
 // browser journeys restore their projects through the workspace protocol.
 const browserOnlySpecs = [
@@ -27,12 +34,21 @@ const browserOnlySpecs = [
   'shared-column-widths.spec.ts',
 ]
 const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts']
-const browserOnly = browserOnlySpecs.map((spec) => `**/${spec}`)
-const browserWorkspaces = [...browserOnly, ...mixedWorkspaceSpecs.map((spec) => `**/${spec}`)]
+const browserWorkspaces = [...browserOnlySpecs, ...mixedWorkspaceSpecs]
 const browserWorkspaceSelection = new RegExp(
   [BROWSER_WORKSPACE.source, ...browserOnlySpecs.map((spec) => spec.replaceAll('.', '\\.'))].join('|'),
   'u',
 )
+
+// Each case here can launch a full server alongside a private Electron app.
+// Spread these launches across other work instead of starting eight servers
+// together when the scheduler reaches the loopback pairing file.
+const desktopServers = [
+  'account-sync-desktop.spec.ts',
+  'desktop-loopback-standalone-pairing.spec.ts',
+  'desktop-remote-large-app-windows.spec.ts',
+  'server-upgrade.spec.ts',
+]
 
 export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
@@ -81,12 +97,13 @@ export default defineConfig<{ sharedApp: boolean }>({
   // The specs that share a running app are a project of their own, so a worker
   // runs them back to back instead of between specs that start their own.
   projects: [
-    { name: 'shared-app', testMatch: SHARED_APP_SPECS.filter((spec) => spec !== 'bots.spec.ts').map((spec) => `**/${spec}`), grepInvert: SHARED_DESKTOP_EXCLUSIONS, use: { sharedApp: true } },
+    { name: 'shared-app', testMatch: specFileNames(sharedWorkspaceSpecs), grepInvert: SHARED_DESKTOP_EXCLUSIONS, use: { sharedApp: true } },
     // Keep the fake engine warm together, after the initial packaging load.
-    { name: 'shared-bots', workers: 4, testMatch: '**/bots.spec.ts', grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
-    { name: 'browser-workspace', workers: 4, testMatch: browserWorkspaces, grep: browserWorkspaceSelection },
-    { name: 'own-app-tagged', testMatch: SHARED_APP_SPECS.map((spec) => `**/${spec}`), grep: NEEDS_OWN_APP, grepInvert: BROWSER_WORKSPACE },
-    { name: 'own-app', testIgnore: SHARED_APP_SPECS.map((spec) => `**/${spec}`).concat(browserOnly), grepInvert: BROWSER_WORKSPACE },
+    { name: 'shared-bots', workers: 4, testMatch: specFileNames(['bots.spec.ts']), grepInvert: NEEDS_OWN_APP, use: { sharedApp: true } },
+    { name: 'browser-workspace', workers: 4, testMatch: specFileNames(browserWorkspaces), grep: browserWorkspaceSelection },
+    { name: 'desktop-servers', workers: 2, testMatch: specFileNames(desktopServers) },
+    { name: 'own-app-tagged', testMatch: specFileNames(SHARED_APP_SPECS), grep: NEEDS_OWN_APP, grepInvert: BROWSER_WORKSPACE },
+    { name: 'own-app', testIgnore: specFileNames([...SHARED_APP_SPECS, ...browserOnlySpecs, ...desktopServers]), grepInvert: BROWSER_WORKSPACE },
   ],
   workers: process.env.CI ? Number(process.env.PLAYWRIGHT_WORKERS ?? '1') : 1,
   use: {

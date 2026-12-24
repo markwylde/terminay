@@ -131,7 +131,16 @@ test('a failed scenario stops siblings, removes every container and fails the ru
 	assert.equal(removed.length, 4);
 });
 
-test('shared source preparation preserves every payload byte and mode and binds original provenance', async () => {
+test('shared source preparation preserves payload and provenance without installed workspace dependencies', async (t) => {
+	const { isBuiltin, registerHooks } = await import('node:module');
+	const imports = registerHooks({
+		resolve(specifier, context, nextResolve) {
+			assert.ok(isBuiltin(specifier) || /^(?:\.{1,2}\/|\/|file:)/u.test(specifier),
+				`Preparing a downloaded archive must not resolve an installed package: ${specifier}`);
+			return nextResolve(specifier, context);
+		},
+	});
+	t.after(() => imports.deregister());
 	const { prepareSystemdSourceArchive, verifyPreparedSystemdSourceArchive } = await import('./systemd-source-archive.mjs');
 	const { mkdir, mkdtemp, writeFile, rm, readFile: readText } = await import('node:fs/promises');
 	const { existsSync } = await import('node:fs');
