@@ -329,9 +329,9 @@ test('the two parts of a run hold every test once, native packaging alone', () =
 		file('canonical-runtime-executable-parity.spec.ts', 'packages'),
 		file('together.spec.ts', 'first', 'second'),
 	] };
-	assert.deepEqual(suitePartLists(report, (name) => name === 'together.spec.ts'), {
-		suite: ['a.spec.ts › one', 'a.spec.ts › two', 'together.spec.ts'],
-		exclusive: ['canonical-runtime-executable-parity.spec.ts › packages'],
+	assert.deepEqual(suitePartLists(report), {
+		suite: ['a.spec.ts', 'together.spec.ts'],
+		exclusive: ['canonical-runtime-executable-parity.spec.ts'],
 	});
 });
 

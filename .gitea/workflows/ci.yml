@@ -405,8 +405,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
     timeout-minutes: 30
     permissions:
       contents: read
@@ -433,8 +431,6 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           sh scripts/install-ci-dependencies.sh
       - name: Build the production bot image and require real MCP ownership tests
@@ -776,8 +772,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
     # The first half of the fast gate, npm run smoke:units. It normally takes
     # two to three minutes; scripts/ci-watchdog.mjs kills and fails it at five,
@@ -804,8 +798,6 @@ jobs:
 
       - name: Install dependencies
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           sh scripts/install-ci-dependencies.sh
 
@@ -825,8 +817,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
     # The second half of the fast gate, npm run smoke:build, and the suites
     # that need what it builds. It normally takes four to five minutes, more on
@@ -853,8 +843,6 @@ jobs:
 
       - name: Install dependencies
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           sh scripts/install-ci-dependencies.sh
 
@@ -876,8 +864,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
       options: --tmpfs /test-tmp:rw,exec,size=2g,mode=1777
     timeout-minutes: 10
     env:
@@ -901,8 +887,6 @@ jobs:
 
       - name: Install dependencies
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           sh scripts/install-ci-dependencies.sh
 
@@ -921,8 +905,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
     timeout-minutes: 20
     env:
       TERMINAY_CI_JOB_TIMEOUT_MINUTES: 20
@@ -952,8 +934,6 @@ jobs:
       # No node_modules tree or cache archive is shared between jobs.
       - name: Install dependencies from the clean manifest
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           sh scripts/install-ci-dependencies.sh
 
@@ -1099,8 +1079,6 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: git.i.wylde.net/docker/dind:latest
-      volumes:
-        - terminay-ci-npm-cache:/var/cache/terminay-npm
     needs: changes
     if: needs.changes.outputs.code == 'true'
     timeout-minutes: 30
@@ -1132,8 +1110,6 @@ jobs:
 
       - name: Install dependencies and build the CLI that drives the install
         shell: node scripts/ci-watchdog.mjs bash --noprofile --norc -eo pipefail {0}
-        env:
-          npm_config_cache: /var/cache/terminay-npm
         run: |
           node scripts/prepare-systemd-ci.mjs
 

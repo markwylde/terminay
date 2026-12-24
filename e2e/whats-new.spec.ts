@@ -4,7 +4,9 @@ import type {
 	Page,
 	Route,
 } from '@playwright/test';
+import { WHATS_NEW_READY_TIMEOUT_MS } from '../src/workspace/whatsNew/whatsNewModel';
 import { expect, test } from './fixtures';
+import { installRendererClock } from './support/renderer-clock';
 
 /**
  * What's New: terminay.com's monthly post, framed in a Home section
@@ -192,15 +194,19 @@ test.describe("What's new", () => {
 		const context = mainWindow.context();
 		await serveTerminayCom(context, { page: 'down' });
 		await homeControl(mainWindow).click();
-		await whatsNewItem(mainWindow).click();
+		await installRendererClock(mainWindow);
+		await Promise.all([
+			mainWindow.waitForEvent('requestfailed', (request) =>
+				request.url().startsWith('https://terminay.com/whats-new/embed/'),
+			),
+			whatsNewItem(mainWindow).click(),
+		]);
 
-		await expect(panel(mainWindow)).toHaveAttribute(
-			'data-terminay-whats-new',
-			'failed',
-			{
-				timeout: 25_000,
-			},
-		);
+		// A failed frame can still fire load. The actual watch waits for the
+		// post's ready message, so advance its deadline after the network failure.
+		await expect(panel(mainWindow)).toHaveAttribute('data-terminay-whats-new', 'loading');
+		await mainWindow.clock.fastForward(WHATS_NEW_READY_TIMEOUT_MS);
+		await expect(panel(mainWindow)).toHaveAttribute('data-terminay-whats-new', 'failed');
 		await expect(
 			panel(mainWindow).getByText("Couldn't load What's new"),
 		).toBeVisible();

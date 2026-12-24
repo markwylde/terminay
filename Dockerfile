@@ -33,7 +33,7 @@ RUN set -eu; \
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
     --output /tmp/node-runtime.tar.xz "$node_archive_url"
 
-FROM toolchain AS build
+FROM toolchain AS dependencies
 COPY package.json package-lock.json ./
 COPY apps/terminay-cli/package.json ./apps/terminay-cli/package.json
 COPY apps/terminay-desktop/package.json ./apps/terminay-desktop/package.json
@@ -64,8 +64,18 @@ COPY scripts/node-build-header-prefix.mjs ./scripts/node-build-header-prefix.mjs
 RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked \
   header_prefix="$(node scripts/node-build-header-prefix.mjs)" \
   && test -n "$header_prefix" \
-  && npm_config_nodedir="$header_prefix" npm ci
+  && npm_config_nodedir="$header_prefix" npm ci --prefer-offline --no-audit --no-fund
 
+# Build both candidates and compare them before staging, independently of
+# the application sources and revision. The dependency layer pins esbuild.
+FROM dependencies AS webrtc-runtime
+COPY scripts/stage-selected-secure-werift-runtime.mjs scripts/build-secure-werift-candidate.mjs scripts/npm-pack-result.mjs ./scripts/
+COPY scripts/patches ./scripts/patches
+COPY build/webrtc-runtime/selection.json ./build/webrtc-runtime/
+RUN --mount=type=cache,id=terminay-npm-cache-node24,target=/root/.npm,sharing=locked \
+  node scripts/stage-selected-secure-werift-runtime.mjs
+
+FROM dependencies AS build
 COPY . .
 
 ARG OCI_VERSION=0.0.0
@@ -100,6 +110,7 @@ FROM scratch AS smoke-client
 COPY --from=smoke-client-build /smoke-client.mjs /client.mjs
 
 FROM build AS package
+COPY --from=webrtc-runtime /workspace/build/webrtc-runtime/artifact ./build/webrtc-runtime/artifact
 COPY --from=node-runtime /tmp/node-runtime.tar.xz /tmp/node-runtime.tar.xz
 ARG TARGETARCH
 ARG OCI_REVISION=unknown
@@ -122,7 +133,6 @@ RUN set -eu; \
   if ! printf '%s' "$revision" | grep -Eq '^[a-f0-9]{40}$'; then \
     channel=source; revision=0000000000000000000000000000000000000000; \
   fi; \
-  node scripts/stage-selected-secure-werift-runtime.mjs; \
   node scripts/build-standalone-server-artifact.mjs \
     --target "$target" \
     --channel "$channel" \

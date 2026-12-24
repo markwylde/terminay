@@ -116,13 +116,22 @@ const mainGlobals = (app: ElectronApplication) =>
 	app.evaluate(() => Object.getOwnPropertyNames(globalThis));
 
 async function firstTerminal(window: Page): Promise<void> {
-	await window
-		.locator('.project-tabbar')
-		.waitFor({ timeout: READY_TIMEOUT_MS });
-	await window
-		.locator('.terminal-tab-content')
-		.first()
-		.waitFor({ timeout: READY_TIMEOUT_MS });
+	// Watch both parts of the first workspace in the renderer on each frame.
+	// Two sequential locator waits back off separately on every app reload.
+	await window.waitForFunction(
+		() => {
+			const visible = (element: Element | null) => {
+				if (!element?.checkVisibility({ visibilityProperty: true })) return false;
+				const { width, height } = element.getBoundingClientRect();
+				return width > 0 && height > 0;
+			};
+			const bars = document.querySelectorAll('.project-tabbar');
+			return bars.length === 1 && visible(bars.item(0)) &&
+				visible(document.querySelector('.terminal-tab-content'));
+		},
+		undefined,
+		{ timeout: READY_TIMEOUT_MS },
+	);
 }
 
 /** What a test may emulate, as the page sees it. */

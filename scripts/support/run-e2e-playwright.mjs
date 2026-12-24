@@ -106,8 +106,8 @@ if (partAt !== -1) {
 	const part = args[partAt].slice('--part='.length);
 	if (!SUITE_PARTS.includes(part)) throw new Error(`no part ${part} of the suite`);
 	// Never fall back here: the other half would not know what this one ran.
-	const { report, keepsTogether } = readSuite([]);
-	const lines = suitePartLists(report, keepsTogether)[part];
+	const { report } = readSuite([]);
+	const lines = suitePartLists(report)[part];
 	const policy = shardWorkerPolicy(lines, Number(process.env.TERMINAY_E2E_WORKERS || SHARD_WORKERS));
 	isolateWorkerDisplays = policy.workers > 1;
 	args.splice(partAt, 1, `--test-list=${writeTestList(lines)}`, `--workers=${policy.workers}`);
