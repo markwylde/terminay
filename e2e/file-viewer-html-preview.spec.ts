@@ -1,6 +1,6 @@
 import path from 'node:path'
 import type { FrameLocator, Page } from '@playwright/test'
-import { expect, test } from './fixtures'
+import { expect, test } from './support/browser-workspace'
 import { fileExplorerItem, openFileExplorer, selectFileView, setMonacoValue, setProjectRoot } from './support/ui'
 
 const PIXEL = Buffer.from(

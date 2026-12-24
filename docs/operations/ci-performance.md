@@ -138,8 +138,8 @@ were busy and one idle at that instant; availability changes with live work.
 The GPU label does not provide `ubuntu-latest` capacity. Query instance-level
 fleet state with `tea api` when authorized; repository-local runners may be empty.
 
-Optimize scheduling and total work for these thirteen Linux slots. Thirty
-shards necessarily use more than one scheduling wave when other jobs occupy
+Optimize scheduling and total work for these thirteen Linux slots. Fifteen
+shards can still need more than one scheduling wave when other jobs occupy
 slots. Start shared-image producers early, shorten long jobs and balance actual
 shard durations; measure execution paths, queues and actual full readiness time.
 
@@ -312,7 +312,37 @@ The allocator now reserves the native-packaging bin at capacity one and assigns
 remaining units by predicted completion time at each bin’s worker capacity.
 On run 25350 evidence this reduces the native bin from about 165 to 85 seconds
 and keeps ordinary bins near 85 seconds, with exactly-once native selection
-validated for all 718 identities. Thirty shards are the selected plan: with the run 32127 snapshot each is planned at about 77 seconds of tests, under the 120-second shard budget that e2e-real-shard-list.test.mjs enforces.
+validated for all 718 identities. A pull request runs the suite in one job of eight workers (ADR-0234); the flake hunt keeps fifteen shards of two.
+
+Most of a light desktop test used to be Terminay starting: about 2.3 seconds of
+hooks and 2.9 CPU-seconds each. The specs in `e2e/support/shared-app-specs.ts`
+take a running app from an earlier test instead, which costs about 0.45 seconds.
+Add a spec there when its tests need nothing from the app's launch; tag a single
+exception `OWN_APP`. A shard log's `[shared app] closed: ...` lines say when an
+app could not be reused and why. Each shard also logs the host's load. What a
+host carries is its busy runners times the workers of a shard: in run 35613 twelve
+shards of three took 24 CPUs to a load of 100 and 3.6 GiB of free memory, and
+tests timed out. The image also holds the suite's listing, so a
+shard does not load every spec to deal its share.
+
+For workspace tests that do not depend on Electron, import the fixture
+from `e2e/support/browser-workspace.ts` and include the spec in
+`browserWorkspaces` in `playwright.config.ts`. Two workers each run a
+standalone server. Each test uses a fresh browser context and real project
+operations restore the initial workspace. Keep native launch, settings and
+restart coverage in desktop specs. Shared Electron tests start through
+`e2e/support/shared-app-main.mjs`, which imports the compiled application
+and owns the reset operation (ADR-0235).
+
+Set `BOTS_UI_SCREENSHOTS=1` for a local Docker E2E run to keep optional
+bot review images in the test output directory. CI records actions without
+a screencast or per-action DOM snapshots and retains failed test output.
+Pixel assertions always take their own images.
+
+The built script tests and real WebRTC checks use the same verified Linux
+image as E2E. Their local npm commands still build their prerequisites.
+`scripts/ensure-ci-e2e-image.sh` checks the content label before reuse and
+after a pull. The official server image smoke builds its own Dockerfile.
 
 E2E runs each test once, with no retries: a pass on a second attempt hides an
 intermittent failure. CI keeps the failing attempt's trace, screenshot and error

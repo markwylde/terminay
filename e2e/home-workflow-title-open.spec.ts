@@ -39,10 +39,10 @@ socket.on('error', (error) => {
 });
 `;
 
-async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
-	const script = path.join(userDataDir, 'workflow-title-open-e2e.mjs');
-	const paramsFile = path.join(userDataDir, `workflow-title-open-${op}.json`);
-	const outFile = path.join(userDataDir, `workflow-title-open-${op}.out`);
+async function mcp(page: Page, tempDir: string, panel: Locator, op: string, params: Record<string, unknown>) {
+	const script = path.join(tempDir, 'workflow-title-open-e2e.mjs');
+	const paramsFile = path.join(tempDir, `workflow-title-open-${op}.json`);
+	const outFile = path.join(tempDir, `workflow-title-open-${op}.out`);
 	await writeFile(script, MCP_SCRIPT);
 	await writeFile(paramsFile, JSON.stringify(params));
 	await submitTerminalCommand(page, `clear; '${process.execPath}' '${script}' ${op} '${paramsFile}' '${outFile}'`, panel);
@@ -54,12 +54,12 @@ async function mcp(page: Page, userDataDir: string, panel: Locator, op: string, 
 // @covers workspace-dashboard: Opening a workflow's terminal
 test('A workflow column has no Open button: its full-width heading opens the terminal by mouse and keyboard', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(180_000);
 	const session = await activeTerminalSessionId(mainWindow);
 	const panel = terminalPanelForSession(mainWindow, session);
-	await mcp(mainWindow, userDataDir, panel, 'create_workflow', {
+	await mcp(mainWindow, tempDir, panel, 'create_workflow', {
 		name: 'Bot Triggered OpenSpec Workflow',
 		title: TITLE,
 		steps: ['Propose', 'Implement', 'Open PR'].map((title) => ({ title })),

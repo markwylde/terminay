@@ -31,7 +31,7 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.match(dockerfile, /^ARG DOCKER_HUB=docker\.io\/library\nFROM \$\{DOCKER_HUB\}\/node:24\.15\.0-bookworm-slim$/mu);
   assert.match(dockerfile, /npm install --global npm@12\.2\.1/u);
   assert.match(dockerfile, /COPY --chown=node:node scripts\/ensure-node-pty-helper-mode\.mjs scripts\/ensure-node-pty-helper-mode\.mjs/u);
-  assert.match(dockerfile, /USER node\n(?:#[^\n]*\n)*RUN header_prefix="\$\(node scripts\/node-build-header-prefix\.mjs\)" \\\n\s+&& test -n "\$header_prefix" \\\n\s+&& npm_config_nodedir="\$header_prefix" npm ci \\\n\s+&& node node_modules\/electron\/install\.js \\\n\s+&& npx playwright install chromium/u);
+  assert.match(dockerfile, /USER node\n(?:#[^\n]*\n)*RUN --mount=type=cache,id=terminay-e2e-npm,target=\/home\/node\/\.npm,uid=1000,gid=1000 \\\n\s+header_prefix="\$\(node scripts\/node-build-header-prefix\.mjs\)" \\\n\s+&& test -n "\$header_prefix" \\\n\s+&& npm_config_nodedir="\$header_prefix" npm ci \\\n\s+&& node node_modules\/electron\/install\.js \\\n\s+&& npx playwright install chromium/u);
   assert.match(dockerfile, /USER root\nRUN npx playwright install-deps chromium/u);
   assert.match(dockerfile, /apt-get install --yes --no-install-recommends libgtk-3-0 libxss1 xauth/u);
   assert.match(dockerignore, /^\*\.tsbuildinfo$/mu);
@@ -54,7 +54,7 @@ test("local Electron E2E defaults to an isolated Linux container", async () => {
   assert.match(runner, /--secret id=turbo_signature_key,env=TURBO_REMOTE_CACHE_SIGNATURE_KEY/u);
   assert.match(runner, /preloaded_image=\$\{TERMINAY_E2E_IMAGE_IS_PRELOADED:-\}/u);
   assert.match(runner, /if \[ "\$preloaded_image" = 1 \]; then\n\s+if ! docker image inspect "\$image"/u);
-  assert.match(runner, /--shm-size 2g/u);
+  assert.match(runner, /--shm-size "\$\{TERMINAY_E2E_SHM_SIZE:-2g\}"/u);
   assert.doesNotMatch(runner, /--volume[^\n]*repo_dir/u);
 });
 
@@ -121,12 +121,17 @@ test("busy torn-off window E2E waits for a non-shell process the container can r
   );
 });
 
-test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint", async () => {
+// @covers pull-request-ci: One E2E job runs the whole suite
+test("Gitea CI runs Electron E2E in one job through the same isolated Docker entrypoint", async () => {
   const workflow = await text(".gitea/workflows/ci.yml");
   assert.match(await text("scripts/install-ci-dependencies.sh"), /npm install --global npm@12\.2\.1/u);
 
   const e2eJob = job(workflow, "e2e-test");
-  assert.match(e2eJob, /shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30\]/u, "Gitea E2E job must retain thirty shards");
+  assert.doesNotMatch(e2eJob, /matrix/u, "the suite runs in one job");
+  assert.match(e2eJob, /TERMINAY_E2E_WORKERS: "8"/u);
+  const suite = await text("scripts/run-e2e-suite.sh");
+  for (const part of ["suite", "exclusive"])
+    assert.match(suite, new RegExp(`sh scripts/run-e2e-container\\.sh --part=${part}`, "u"));
   assert.match(e2eJob, /^ {4}needs: \[changes, e2e-image\]$/mu);
   assert.match(e2eJob, new RegExp([
     "TERMINAY_E2E_IMAGE: \\$\\{\\{ needs\\.e2e-image\\.outputs\\.image \\}\\}",
@@ -135,11 +140,11 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(e2eJob, /TERMINAY_E2E_PLATFORM: linux\/amd64/u);
   assert.match(e2eJob, /Require amd64 Docker host/u);
   assert.match(e2eJob, /x86_64\|amd64/u);
-  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/shard-\$\{\{ matrix\.shard \}\}-of-30/u);
-  assert.match(e2eJob, /run: npm run test:e2e -- --shard=\$\{\{ matrix\.shard \}\}\/30/u);
+  assert.match(e2eJob, /TERMINAY_E2E_ARTIFACT_DIR: \$\{\{ github\.workspace \}\}\/.docker-cache\/e2e\/run/u);
+  assert.match(e2eJob, /run: sh scripts\/run-e2e-suite\.sh/u);
   assert.doesNotMatch(e2eJob, /run: xvfb-run -a npm run test:e2e:host/u);
   assert.match(e2eJob, /if: \$\{\{ always\(\) \}\}/u);
-  assert.match(e2eJob, /name: playwright-report-\$\{\{ matrix\.shard \}\}-of-30/u);
+  assert.match(e2eJob, /name: playwright-report$/mu);
   assert.match(e2eJob, /retention-days: 7/u);
 
   const giteaImage = job(workflow, "e2e-image");
@@ -147,6 +152,8 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(giteaImage, /git\.i\.wylde\.net\/markwylde\/terminay-e2e:\$IMAGE_KEY/u);
   assert.match(giteaImage, /docker manifest inspect "\$IMAGE_TAG"/u);
   assert.match(giteaImage, /docker push "\$IMAGE_TAG"/u);
+  assert.equal((giteaImage.match(/docker manifest inspect "\$IMAGE_TAG"/gu) ?? []).length, 1);
+  assert.equal((giteaImage.match(/if: steps\.published\.outputs\.exists != 'true'/gu) ?? []).length, 2);
   // The dependency base is keyed by its inputs, restored when published, and
   // otherwise built and pushed before the per-commit image is built on it.
   assert.match(giteaImage, /node scripts\/e2e-base-image-key\.mjs/u);
@@ -157,14 +164,55 @@ test("Gitea CI shards Electron E2E through the same isolated Docker entrypoint",
   assert.match(giteaImage, /--build-arg E2E_BASE_IMAGE="\$BASE_TAG"/u);
   assert.ok(
     giteaImage.indexOf("Build or restore the dependency base image") <
-      giteaImage.indexOf("Build or restore the content-addressed E2E image"),
+      giteaImage.indexOf("Build and publish the content-addressed E2E image"),
     "the base must be ready before the per-commit image is built",
   );
   assert.doesNotMatch(giteaImage, /docker save|Upload shared E2E image|upload-artifact/u);
   assert.match(e2eJob, /docker login git\.i\.wylde\.net/u);
-  assert.match(e2eJob, /docker pull "\$IMAGE_TAG"/u);
+  assert.match(e2eJob, /sh scripts\/ensure-ci-e2e-image\.sh "\$IMAGE_TAG" "\$IMAGE_KEY"/u);
   assert.match(e2eJob, /needs\.e2e-image\.outputs\.image-key/u);
   assert.doesNotMatch(e2eJob, /download-artifact|docker load|image-id/u);
+});
+
+test("CI reuses a verified local E2E image and validates any pull before starting tests", async (t) => {
+  const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "terminay-ci-e2e-image-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const docker = join(dir, "docker");
+  const log = join(dir, "docker.log");
+  const image = join(dir, "image");
+  await writeFile(docker, `#!/bin/sh
+printf '%s\n' "$1" >> "$DOCKER_LOG"
+case "$1" in
+  image) cat "$LOCAL_IMAGE" ;;
+  pull) printf '%s\n' "$PULLED_KEY" > "$LOCAL_IMAGE" ;;
+  *) exit 1 ;;
+esac
+`, { mode: 0o755 });
+
+  const workflow = await text(".gitea/workflows/ci.yml");
+  for (const name of ["e2e-test", "script-tests-built", "script-tests-browser", "script-tests-bots-1", "script-tests-bots-2", "real-webrtc", "ui-review"]) {
+    assert.match(job(workflow, name), /sh scripts\/ensure-ci-e2e-image\.sh "\$IMAGE_TAG" "\$IMAGE_KEY"/u, name);
+  }
+
+  const run = async (localKey, pulledKey) => {
+    await writeFile(image, `${localKey}\n`);
+    await writeFile(log, "");
+    const result = spawnSync("sh", [new URL("ensure-ci-e2e-image.sh", import.meta.url).pathname, "test:content", "key"], {
+      encoding: "utf8",
+      timeout: 2000,
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, DOCKER_LOG: log, LOCAL_IMAGE: image, PULLED_KEY: pulledKey },
+    });
+    return [result.status, (await readFile(log, "utf8")).trim().split("\n")];
+  };
+
+  assert.deepEqual(await run("key", "other"), [0, ["image"]]);
+  assert.deepEqual(await run("other", "key"), [0, ["image", "pull", "image"]]);
+  assert.deepEqual(await run("other", "other"), [1, ["image", "pull", "image"]]);
 });
 
 test("trusted Gitea builds use the signed internal Turborepo cache without baking credentials into the E2E image", async () => {
@@ -200,7 +248,6 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
   assert.match(job(workflow, "build-and-test"), cacheEnvironment);
   assert.match(job(workflow, "application-build"), cacheEnvironment);
   assert.match(job(workflow, "workspace-tests"), cacheEnvironment);
-  assert.match(job(workflow, "script-tests-built"), cacheEnvironment);
   const e2eImage = job(workflow, "e2e-image");
   assert.match(e2eImage, cacheEnvironment);
   assert.match(e2eImage, /DOCKER_BUILDKIT=1 docker build/u);
@@ -209,7 +256,7 @@ test("trusted Gitea builds use the signed internal Turborepo cache without bakin
   assert.match(dockerfile, /^# syntax=docker\/dockerfile:1\.7$/mu);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_token,required=false/u);
   assert.match(dockerfile, /--mount=type=secret,id=turbo_signature_key,required=false/u);
-  assert.match(dockerfile, /npm run build:application-graph/u);
+  assert.doesNotMatch(dockerfile, /npm run build:application-graph/u);
   assert.match(dockerfile, /--alongside=build:production-bundles/u);
   assert.match(dockerfile, /npm run build:server-postcompile/u);
 });
@@ -376,12 +423,13 @@ test("the base image key ignores npm scripts an install never runs", async () =>
 // @covers pull-request-ci: Warm browser-fixture dependency cache
 test("the per-commit image ships a committed browser-fixture dependency cache", async () => {
   const dockerfile = await text("Dockerfile.e2e");
-  // build:app is the application graph, the production bundles and the
-  // post-compile; the image runs the optimizer in the bundles' Turbo run.
-  const graphAt = dockerfile.indexOf("npm run build:application-graph");
+  // Both Turbo tasks have workspace prerequisites and share one traversal.
   const prebundleAt = dockerfile.indexOf("node --experimental-strip-types scripts/prebundle-e2e-vite-deps.mjs --cached --alongside=build:production-bundles");
   const postcompileAt = dockerfile.indexOf("npm run build:server-postcompile");
-  assert.ok(graphAt !== -1 && prebundleAt > graphAt && postcompileAt > prebundleAt, "the optimizer runs beside the production bundles, after the workspaces it imports");
+  assert.ok(prebundleAt !== -1 && postcompileAt > prebundleAt, "Turbo builds the optimizer beside the bundles before post-compile");
+  const { tasks } = JSON.parse(await text("turbo.json"));
+  const optimizerDependencies = tasks["//#prebundle:e2e-vite"].dependsOn;
+  assert.deepEqual(optimizerDependencies, tasks["//#build:production-bundles"].dependsOn);
   const manifest = JSON.parse(await text("package.json"));
   assert.equal(manifest.scripts["build:app"], "npm run build:application-graph && turbo run build:production-bundles && npm run build:server-postcompile");
   const script = await text("scripts/prebundle-e2e-vite-deps.mjs");
@@ -420,7 +468,7 @@ test("E2E runs once with no retries and keeps the failure's trace, screenshot an
   const config = await text("playwright.config.ts");
   assert.match(config, /^\s*retries: 0,$/mu);
   assert.doesNotMatch(config, /on-first-retry/u);
-  assert.match(config, /trace: 'retain-on-failure'/u);
+  assert.match(config, /trace: \{ mode: 'retain-on-failure'/u);
   assert.match(config, /screenshot: 'only-on-failure'/u);
   assert.match(config, /\['list'\]/u);
 });
@@ -486,7 +534,8 @@ test("every Dockerfile that installs from the lockfile copies the dependency pat
   }
   assert.ok(dockerfiles.length >= 4, `found only ${dockerfiles.map(([path]) => path).join(", ")}`);
   for (const [path, dockerfile] of dockerfiles) {
-    const beforeInstall = dockerfile.slice(0, dockerfile.search(/\bnpm ci\b/u));
+    const instructions = dockerfile.replace(/^#.*$/gmu, "");
+    const beforeInstall = instructions.slice(0, instructions.search(/\bnpm ci\b/u));
     assert.match(beforeInstall, /^COPY\s+(?:--\S+\s+)*patches \S*patches$/mu, `${path} must copy patches before npm ci`);
     assert.match(
       beforeInstall,

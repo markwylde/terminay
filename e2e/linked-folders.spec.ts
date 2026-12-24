@@ -303,6 +303,10 @@ const sessionsUnder = async (page: Page, folder: string): Promise<string[]> =>
 		)
 	).sort();
 
+/** Shell lines that wait for a file to exist, for no longer than 25 seconds. */
+const waitForFile = (file: string) =>
+	`n=0\nwhile [ ! -e '${file}' ] && [ "$n" -lt 500 ]; do sleep 0.05; n=$((n+1)); done\n`;
+
 // @covers project-folders: Projects without Git
 test('a repository project shows General and a linked folder per worktree with its branch; a project with no repository shows only General', async ({
 	appHarness,
@@ -1281,9 +1285,10 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await expect(deleteDialog(mainWindow)).toBeVisible();
 	await expect(closeTerminalsSwitch(mainWindow)).toHaveCount(0);
 	// Git checks the worktree is clean before removing it; a monitor hook that
-	// takes a few seconds to answer holds the removal long enough to look at.
+	// does not answer until it is told to holds the removal to be looked at.
 	const slowMonitor = join(repo.root, '..', 'slow-fsmonitor.sh');
-	await writeFile(slowMonitor, '#!/bin/sh\nsleep 4\nexit 1\n', {
+	const answer = join(repo.root, '..', 'fsmonitor-may-answer');
+	await writeFile(slowMonitor, `#!/bin/sh\n${waitForFile(answer)}exit 1\n`, {
 		mode: 0o755,
 	});
 	await git(repo.root, 'config', 'extensions.worktreeConfig', 'true');
@@ -1301,6 +1306,7 @@ test('a worktree being deleted shows a trash icon in place of its branch icon un
 	await foldersColumn(mainWindow).screenshot({
 		path: testInfo.outputPath('screenshots', '04-linked-deleting.png'),
 	});
+	await writeFile(answer, '');
 	await expect(folderRow(mainWindow, 'alpha')).toHaveCount(0, {
 		timeout: 20_000,
 	});
@@ -1422,8 +1428,8 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	const repo = await repository(createWorkspace, 'lf-pulling-general', [
 		'alpha',
 	]);
-	// An origin that answers only after a few seconds, so the pull is held
-	// long enough to look at and photograph: an "ssh" transport whose command
+	// An origin that answers only when told to, so the pull is held to be
+	// looked at and photographed: an "ssh" transport whose command
 	// waits, then runs the requested Git service on the local bare repository.
 	const origin = join(repo.root, '..', 'origin.git');
 	await git(repo.root, 'init', '--bare', origin);
@@ -1431,9 +1437,10 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	await git(repo.root, 'push', '-u', 'origin', 'main');
 	await git(repo.worktree('alpha'), 'push', '-u', 'origin', 'alpha');
 	const slowSsh = join(repo.root, '..', 'slow-ssh.sh');
+	const answer = join(repo.root, '..', 'origin-may-answer');
 	await writeFile(
 		slowSsh,
-		'#!/bin/sh\nfor last; do :; done\nsleep 8\nexec sh -c "$last"\n',
+		`#!/bin/sh\nfor last; do :; done\n${waitForFile(answer)}exec sh -c "$last"\n`,
 		{ mode: 0o755 },
 	);
 	await git(repo.root, 'config', 'core.sshCommand', slowSsh);
@@ -1510,6 +1517,7 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	expect(await animation()).toBe('none');
 	await mainWindow.emulateMedia({ reducedMotion: 'no-preference' });
 
+	await writeFile(answer, '');
 	await expect(icon).toHaveCount(0, { timeout: 20_000 });
 	await expect(
 		folderRow(mainWindow, 'General').locator('.folders-tree__icon'),
@@ -1518,6 +1526,7 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	await expect(mainWindow.locator('.error-banner')).toHaveCount(0);
 
 	// A linked folder being pulled, photographed beside General at rest.
+	await rm(answer);
 	await openFolderMenu(mainWindow, 'alpha');
 	await contextMenuItem(mainWindow, 'Pull from origin').click();
 	const alphaIcon = folderRow(mainWindow, 'alpha').locator(
@@ -1542,6 +1551,7 @@ test('pulling General moves nothing in the tree, and its icon is still under red
 	await mainWindow.waitForTimeout(1_500);
 	await expect(detailsTooltip(mainWindow)).toHaveCount(0);
 	await expect(alphaIcon).toHaveAttribute('title', 'Pulling from origin…');
+	await writeFile(answer, '');
 	await expect(
 		foldersColumn(mainWindow).locator('.folders-tree__activity'),
 	).toHaveCount(0, { timeout: 20_000 });

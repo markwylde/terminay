@@ -240,10 +240,10 @@ test('managing automations over MCP asks inline in the calling terminal', async 
 test('the approval prompt sits at the bottom of the calling terminal pane, below its output', async ({
 	mainWindow,
 	electronApp,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'mcp-approval-bottom-e2e.mjs');
+	const script = path.join(tempDir, 'mcp-approval-bottom-e2e.mjs');
 	await writeFile(script, MCP_SCRIPT);
 	const run = (name: string) =>
 		submitTerminalCommand(
@@ -392,13 +392,13 @@ const detail = (page: Page, label: string): Locator =>
 test('terminal-management prompts state the keys a write presses and where a terminal opens (#1017)', async ({
 	mainWindow,
 	appHarness,
-	userDataDir,
+	tempDir,
 }, testInfo) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'mcp-terminal-details-e2e.mjs');
+	const script = path.join(tempDir, 'mcp-terminal-details-e2e.mjs');
 	await writeFile(script, TERMINAL_SCRIPT);
 	const send = async (op: string, tag: string, params: object) => {
-		const file = path.join(userDataDir, `mcp-terminal-details-${tag}.json`);
+		const file = path.join(tempDir, `mcp-terminal-details-${tag}.json`);
 		await writeFile(file, JSON.stringify(params));
 		await submitTerminalCommand(
 			mainWindow,
@@ -458,11 +458,11 @@ test('terminal-management prompts state the keys a write presses and where a ter
 test('Notifications is set from one window and governs sends asked for in another', async ({
 	mainWindow,
 	appHarness,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(120_000);
-	const script = path.join(userDataDir, 'mcp-notification-e2e.mjs');
-	const params = path.join(userDataDir, 'mcp-notification-e2e.json');
+	const script = path.join(tempDir, 'mcp-notification-e2e.mjs');
+	const params = path.join(tempDir, 'mcp-notification-e2e.json');
 	await writeFile(script, NOTIFICATION_SCRIPT);
 	await writeFile(
 		params,

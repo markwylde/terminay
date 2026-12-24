@@ -64,10 +64,10 @@ function focusedTerminal(layout: Layout): string | undefined {
 
 test('an agent builds a 2x2 grid with split_terminal, each call opening one terminal, and reads the real layout back', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(150_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const from = terminalPanelForSession(mainWindow, caller);
 
@@ -124,10 +124,10 @@ test('an agent builds a 2x2 grid with split_terminal, each call opening one term
 // @covers mcp-workspace-view: View tools
 test('arrange, move, resize, open, and focus change this window and report exactly what it shows', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const caller = await activeTerminalSessionId(mainWindow);
 	const from = terminalPanelForSession(mainWindow, caller);
 
@@ -216,10 +216,10 @@ test('arrange, move, resize, open, and focus change this window and report exact
 test('folders, file tabs, and closing tabs; no other project is reachable', async ({
 	createWorkspace,
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(180_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 	const elsewhere = await activeTerminalSessionId(mainWindow);
 	const workspace = await createWorkspace({ seed: { files: { 'notes.md': '# Notes from the agent test\n' } } });
 	await createStartedProject(mainWindow, { folder: workspace.rootDir });

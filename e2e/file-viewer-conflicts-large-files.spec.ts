@@ -1,6 +1,6 @@
 import { appendFile, open, rename, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { expect, test } from './fixtures'
+import { expect, test } from './support/browser-workspace'
 import { activateDockTab, fileExplorerItem, openFileExplorer, selectFileView, setMonacoValue, setProjectRoot, leaveDocumentView } from './support/ui'
 
 async function replaceFileAtomically(filePath: string, contents: string): Promise<void> {
@@ -55,7 +55,7 @@ test('file viewer keeps reloading after repeated atomic saves', async ({ createW
 })
 
 // @covers file-viewer: Conflict resolution actions
-test('dirty file edits stay local until saved even after an external write', async ({ appHarness, createWorkspace, mainWindow }) => {
+test('dirty file edits stay local until saved even after an external write', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-conflict',
     seed: {
@@ -97,7 +97,7 @@ test('dirty file edits stay local until saved even after an external write', asy
   await expect(conflict).toHaveCount(0)
 
   await activateDockTab(mainWindow, 'conflict.txt')
-  await appHarness.sendAppCommand('save-active')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
   await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
   await expect.poll(() => workspace.readText('conflict.txt')).toBe('local draft\n')
 })

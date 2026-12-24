@@ -49,9 +49,9 @@ type Response = {
 };
 
 /** An MCP caller bound to whichever terminal's capability runs the script. */
-function mcpFrom(page: Page, userDataDir: string) {
+function mcpFrom(page: Page, tempDir: string) {
 	let sequence = 0;
-	const script = path.join(userDataDir, 'mcp-move-e2e.mjs');
+	const script = path.join(tempDir, 'mcp-move-e2e.mjs');
 	let written = false;
 	return async (
 		panel: Locator,
@@ -63,8 +63,8 @@ function mcpFrom(page: Page, userDataDir: string) {
 			written = true;
 		}
 		const n = ++sequence;
-		const paramsFile = path.join(userDataDir, `mcp-move-${n}.json`);
-		const outFile = path.join(userDataDir, `mcp-move-${n}.out`);
+		const paramsFile = path.join(tempDir, `mcp-move-${n}.json`);
+		const outFile = path.join(tempDir, `mcp-move-${n}.out`);
 		await writeFile(paramsFile, JSON.stringify(params));
 		await submitTerminalCommand(
 			page,
@@ -80,10 +80,10 @@ function mcpFrom(page: Page, userDataDir: string) {
 
 test('an agent in a terminal moved to another project can still use Terminay MCP there', async ({
 	mainWindow,
-	userDataDir,
+	tempDir,
 }) => {
 	test.setTimeout(150_000);
-	const mcp = mcpFrom(mainWindow, userDataDir);
+	const mcp = mcpFrom(mainWindow, tempDir);
 
 	const stays = await activeTerminalSessionId(mainWindow);
 	const moved = await createTerminal(mainWindow);
