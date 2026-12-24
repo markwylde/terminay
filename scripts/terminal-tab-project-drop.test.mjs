@@ -75,7 +75,7 @@ test('the drop moves through the one existing move path', () => {
 	)
 	assert.equal(app.split('.exportTerminalForMove(').length - 1, 1)
 	assert.equal(app.split('.acceptMovedTerminal(').length - 1, 1)
-	const reconcile = between(app, 'const runPass = () => {', 'const schedulePass = () => {')
+	const reconcile = between(app, 'const runPass = () => {', 'const passes = createPresentationPasses({')
 	assert.ok(reconcile.includes('.exportTerminalForMove('))
 	assert.ok(reconcile.includes('.acceptMovedTerminal('))
 	assert.match(
@@ -111,7 +111,7 @@ test('a drop on a folder moves through the one folder move path', () => {
 		/moveTerminalToFolder\(\s*ended\.sourceProjectId,\s*ended\.panelId,\s*targetFolderId,\s*\)/,
 	)
 	// Only the device that asked follows the terminal, to its folder.
-	const reconcile = between(app, 'const runPass = () => {', 'const schedulePass = () => {')
+	const reconcile = between(app, 'const runPass = () => {', 'const passes = createPresentationPasses({')
 	assert.match(reconcile, /if \(requestedHere\) \{\s*selectFolder\(session\.projectId, panel\.folderId\);/)
 })
 

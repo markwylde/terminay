@@ -363,6 +363,10 @@ import {
 	isConnectionLoss,
 	type ResynchronisedProject,
 } from './workspace/projectCreationRecovery';
+import {
+	createPresentationPasses,
+	type PresentationPasses,
+} from './workspace/presentationPasses';
 import { newProjectCreateRequest } from './workspace/projectCreationRequest';
 import { projectAwaitsStartChoice } from './workspace/projectStart';
 import { ProjectStartChooser } from './workspace/ProjectStartChooser';
@@ -984,6 +988,8 @@ type ProjectWorkspaceHandle = {
 };
 
 type ProjectWorkspaceProps = {
+	/** This workspace's panel host now exists and can be given a panel. */
+	onWorkspaceReady: () => void;
 	auxiliaryRoutes: AuxiliaryRouteController;
 	isActive: boolean;
 	isMac: boolean;
@@ -1847,6 +1853,7 @@ const ProjectWorkspace = memo(forwardRef<
 			onFoldersTreeWidthCommit,
 			onSidebarWidthCommit,
 			onSelectFolder,
+			onWorkspaceReady,
 			onMoveTerminalToFolder,
 			onMoveTerminalToProject,
 			onPopoutProject,
@@ -6859,6 +6866,7 @@ const ProjectWorkspace = memo(forwardRef<
 											};
 											event.api.onDidLayoutChange(notify);
 											event.api.onDidActivePanelChange(notify);
+											onWorkspaceReady();
 										}}
 										floatingGroupBounds="boundedWithinViewport"
 									/>
@@ -7696,6 +7704,12 @@ function App({
 	// One workspace per folder of each project, found by project and folder.
 	const workspaceRefs = useRef(
 		new FolderWorkspaceRegistry<ProjectWorkspaceHandle>(),
+	);
+	// Looks again for terminals to show whenever a workspace can take them.
+	const presentationPassesRef = useRef<PresentationPasses | null>(null);
+	const presentWaitingTerminals = useCallback(
+		() => presentationPassesRef.current?.workspaceReady(),
+		[],
 	);
 	// One ref callback per workspace for as long as it is mounted. A new
 	// function on every render would be a new prop on every render.
@@ -8690,21 +8704,6 @@ function App({
 		const store = terminalClientContext?.workspaceSnapshotStore;
 		if (store === undefined) return;
 
-		let disposed = false;
-		let reconcileFrame: number | null = null;
-		let reconcileRetryTimer: number | null = null;
-		let reconcileRetryRevision = -1;
-		let reconcileRetryDeadline = 0;
-		const cancelPendingPass = () => {
-			if (reconcileFrame !== null) {
-				window.cancelAnimationFrame(reconcileFrame);
-				reconcileFrame = null;
-			}
-			if (reconcileRetryTimer !== null) {
-				window.clearTimeout(reconcileRetryTimer);
-				reconcileRetryTimer = null;
-			}
-		};
 		// A published projection decides only *that* a pass is due. What the pass
 		// sees is read here, when it runs. A pass that replayed the projection it
 		// was scheduled with would remove panels this client has since adopted
@@ -8712,10 +8711,8 @@ function App({
 		// session behind it, so a stale pass would destroy live shells.
 		const runPass = () => {
 			recordBootstrapDiagnostic('app.workspace.reconcile-frame');
-			reconcileFrame = null;
-			if (disposed) return;
 			const snapshot = store.snapshot;
-			if (snapshot === null) return;
+			if (snapshot === null) return 0;
 			let pendingPresentations = 0;
 			// The terminal this device had in front of a folder that is now gone,
 			// by session. It is read before anything below lets go of a panel.
@@ -8785,7 +8782,8 @@ function App({
 				}
 				// A terminal is presented by the workspace of the folder the server
 				// places it in. A folder that has just gained its first panel has
-				// no workspace until the next render; the pass is retried.
+				// no workspace until the next render; a pass follows once it is
+				// ready.
 				const workspace = workspaceRefs.current.get(
 					session.projectId,
 					panel.folderId,
@@ -8866,43 +8864,31 @@ function App({
 			for (const workspace of workspaceRefs.current.all()) {
 				workspace.reconcileServerPanels(canonicalTerminalPanels, canHandOver);
 			}
-			if (
-				pendingPresentations > 0 &&
-				reconcileRetryTimer === null &&
-				performance.now() < reconcileRetryDeadline
-			) {
-				reconcileRetryTimer = window.setTimeout(() => {
-					reconcileRetryTimer = null;
-					schedulePass();
-				}, 50);
-			}
+			return pendingPresentations;
 		};
-		const schedulePass = () => {
-			if (disposed) return;
-			reconcileFrame = window.requestAnimationFrame(runPass);
-		};
+		const passes = createPresentationPasses({
+			run: runPass,
+			requestFrame: (callback) => window.requestAnimationFrame(callback),
+			cancelFrame: (handle) => window.cancelAnimationFrame(handle),
+			setTimer: (callback, delayMs) => window.setTimeout(callback, delayMs),
+			clearTimer: (handle) => window.clearTimeout(handle),
+			now: () => performance.now(),
+		});
+		presentationPassesRef.current = passes;
 		const reconcile = (snapshot: NonNullable<typeof store.snapshot>) => {
-			if (disposed) return;
-			if (snapshot.revision !== reconcileRetryRevision) {
-				reconcileRetryRevision = snapshot.revision;
-				reconcileRetryDeadline = performance.now() + 2_000;
-			}
 			recordBootstrapDiagnostic(
 				'app.workspace.reconcile',
 				Object.keys(snapshot.terminalSessions).length,
 			);
-			// A newer projection supersedes every pass still pending from an older
-			// one, retries included. One pass is pending at a time, and it reads
-			// the projection this client has confirmed.
-			cancelPendingPass();
-			schedulePass();
+			passes.projectionChanged(snapshot.revision);
 			recordBootstrapDiagnostic('app.workspace.reconcile.end');
 		};
 		const unsubscribe = store.subscribe(reconcile);
 		return () => {
-			disposed = true;
 			unsubscribe();
-			cancelPendingPass();
+			passes.dispose();
+			if (presentationPassesRef.current === passes)
+				presentationPassesRef.current = null;
 		};
 	}, [
 		rememberedFolderId,
@@ -13379,6 +13365,7 @@ function App({
 						<ProjectWorkspace
 							key={folderWorkspaceKey(project.id, folder.id)}
 							ref={workspaceRefFor(project.id, folder.id)}
+							onWorkspaceReady={presentWaitingTerminals}
 							agentStatusSnapshot={agentStatusSnapshot}
 							auxiliaryRoutes={auxiliaryRouteController}
 							folder={folder}

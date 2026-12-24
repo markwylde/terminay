@@ -51,19 +51,19 @@ const desktopServers = [
   'server-upgrade.spec.ts',
 ]
 
+const repeatEach = Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1')
+const suiteMinutes = repeatEach > 1 ? 15 * repeatEach : 25
+
 export default defineConfig<{ sharedApp: boolean }>({
   testDir: './e2e',
   // Warms Vite's dependency cache for the browser-shell fixtures; see
   // prebundleSharedWebShellDependencies.
   globalSetup: './e2e/support/global-setup.ts',
   timeout: 30_000,
-  // Leave two minutes for setup and reports before the twenty-minute job's
-  // watchdog starts diagnostics at minute seventeen. Keep individual
-  // test deadlines independent of contention across the whole suite.
-  // A repeated run (the flake hunt) gets that many times as long.
-  globalTimeout: process.env.CI
-    ? 15 * 60_000 * Math.max(1, Number(process.env.TERMINAY_E2E_REPEAT_EACH ?? '1'))
-    : 0,
+  // A busy runner can still be completing tests at minute 15. Leave two
+  // minutes for setup and reports before the job watchdog fires at minute 27.
+  // The scheduled flake hunt budgets 15 minutes per repetition of a shard.
+  globalTimeout: process.env.CI ? suiteMinutes * 60_000 : 0,
   expect: {
     timeout: 5_000,
   },

@@ -248,7 +248,8 @@ test("every CI test job explains itself before its timeout", async () => {
   // Playwright stops a CI shard itself, reports the tests it interrupted,
   // and writes its artifacts well before the watchdog and the job timeout.
   // A repeated run (the flake hunt) multiplies it; a pull request runs once.
-  const globalTimeout = /globalTimeout: process\.env\.CI\s*\?\s*(\d+) \* 60_000/u.exec(playwrightConfig)?.[1];
+  assert.match(playwrightConfig, /globalTimeout: process\.env\.CI \? suiteMinutes \* 60_000 : 0/u);
+  const globalTimeout = /const suiteMinutes = repeatEach > 1 \? 15 \* repeatEach : (\d+)/u.exec(playwrightConfig)?.[1];
   assert.ok(globalTimeout, "CI shards carry a Playwright global timeout");
   const e2eTimeoutMinutes = Number(/^ {4}timeout-minutes: (\d+)$/mu.exec(job(giteaCi, "e2e-test"))[1]);
   const setupAndSalvageMinutes = 2;
