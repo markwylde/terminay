@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, killHolders, launchDesktopApp, test } from './fixtures';
 import { settledTerminalSessionId } from './support/terminal-session';
 
 /**
@@ -132,7 +132,7 @@ for (const [ending, end] of Object.entries(ENDINGS)) {
 			expect(inherited, 'the holder holds part of the app single-instance lock').toEqual([]);
 		} finally {
 			await relaunched.close().catch(() => undefined);
-			for (const pid of holderPids(userDataDir)) if (isAlive(pid)) process.kill(pid, 'SIGKILL');
+			await killHolders(userDataDir);
 		}
 	});
 }
@@ -157,5 +157,5 @@ test('a second launch on the same data directory says why it exits', async ({ el
 	}
 	expect(isAlive(first!)).toBe(true);
 	await ENDINGS.killed(electronApp);
-	for (const pid of holderPids(userDataDir)) if (isAlive(pid)) process.kill(pid, 'SIGKILL');
+	await killHolders(userDataDir);
 });
