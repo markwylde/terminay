@@ -303,3 +303,11 @@ test('a window reaches the account only through the host capability', async () =
 	});
 	assert.deepEqual(heard, ['signed-in']);
 });
+
+// @covers lost-device-response: Account actions say that they revoke nothing
+test('signing out of an ended sign-in or a changed key says it revokes nothing too', () => {
+	const ended = view({ status: 'sign-in-needed', displayName: 'Sam' });
+	assert.equal(ended.match(/revokes no server access/gu)?.length, 2);
+	const changed = view({ status: 'key-changed', displayName: 'Sam' });
+	assert.match(changed, /sign out, which revokes no server access/u);
+});

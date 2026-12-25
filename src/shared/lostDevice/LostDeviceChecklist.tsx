@@ -3,6 +3,7 @@ import {
 	EmptyState,
 	Form,
 	formatAgo,
+	formatFull,
 	Placeholder,
 	Row,
 	Section,
@@ -115,7 +116,7 @@ const REACH: readonly Readonly<{ title: string; detail: string }>[] = [
 	{
 		title: 'Revoke it on a server',
 		detail:
-			'That server closes its connections, refuses it from then on, even if it is offline now and returns later, and ends its outstanding invites. Other servers are not changed.',
+			'That server closes its connections, refuses it from then on, even if the lost device is offline now and returns later, and ends its outstanding invites. A server that is offline is not changed until you revoke on it: it lets the device in when it returns.',
 	},
 ];
 
@@ -202,7 +203,10 @@ function ServerDevices({
 }: Readonly<{ access: ServerAccess; server: KnownServer }>) {
 	const confirm = useConfirm();
 	const [reading, setReading] = useState<ServerReading>();
-	const [attempt, setAttempt] = useState<Attempt>();
+	// One per device: a later revocation must not hide an earlier failure.
+	const [attempts, setAttempts] = useState<Readonly<Record<string, Attempt>>>(
+		{},
+	);
 	const [busy, setBusy] = useState(true);
 	const { id, current, local, synced, label } = server;
 	const latest = useRef(server);
@@ -220,7 +224,10 @@ function ServerDevices({
 	const send = async (device: ListedDevice) => {
 		setBusy(true);
 		const outcome = await revokeOnServer(access, server, device.deviceId);
-		setAttempt({ device, outcome });
+		setAttempts((all) => ({
+			...all,
+			[device.deviceId]: { device, outcome },
+		}));
 		if (outcome.state === 'revoked')
 			setReading({ state: 'read', devices: outcome.devices });
 		setBusy(false);
@@ -256,8 +263,9 @@ function ServerDevices({
 		<div data-lost-device-server={label}>
 			<Section title={current ? `${label} (this window’s server)` : label}>
 				<Form card label={`Devices on ${label}`}>
-					{attempt === undefined ? null : (
+					{Object.values(attempts).map((attempt) => (
 						<Row
+							key={attempt.device.deviceId}
 							role="status"
 							data-outcome={attempt.outcome.state}
 							title={outcomeTitle(attempt)}
@@ -268,11 +276,11 @@ function ServerDevices({
 								: {
 										action: retry(
 											() => send(attempt.device),
-											`revoking on ${label}`,
+											`revoking …${shortDeviceId(attempt.device.deviceId)} on ${label}`,
 										),
 									})}
 						/>
-					)}
+					))}
 					{reading === undefined ? (
 						<Placeholder rows={2} two waitingFor={`Reading ${label}`} />
 					) : reading.state !== 'read' ? (
@@ -286,7 +294,8 @@ function ServerDevices({
 									: REASON_DETAIL[reading.reason]
 							}
 							wrap
-							{...(reading.reason === 'synced'
+							// Nothing changes by asking again from this window.
+							{...(reading.reason === 'synced' || reading.reason === 'no-lane'
 								? {}
 								: { action: retry(read, `reading ${label}`) })}
 						/>
@@ -300,15 +309,18 @@ function ServerDevices({
 									key={device.deviceId}
 									data-device={shortDeviceId(device.deviceId)}
 									title={device.thisDevice ? `${name} (this device)` : name}
-									detail={`${
-										device.joined
-											? 'Joined through sync, not yet reviewed. '
-											: ''
-									}Added ${ago(device.addedAt)}. Last seen ${
-										device.lastSeenAt === null
-											? 'never'
-											: ago(device.lastSeenAt)
-									}. ID …${shortDeviceId(device.deviceId)}`}
+									detail={
+										<span title={fullDates(device)}>
+											{device.joined
+												? 'Joined through sync, not yet reviewed. '
+												: ''}
+											{`Added ${ago(device.addedAt)}. Last seen ${
+												device.lastSeenAt === null
+													? 'never'
+													: ago(device.lastSeenAt)
+											}. ID …${shortDeviceId(device.deviceId)}`}
+										</span>
+									}
 									wrap
 									{...(device.thisDevice
 										? {}
@@ -334,6 +346,14 @@ function ServerDevices({
 	);
 }
 
+function fullDates(device: ListedDevice): string {
+	const full = (value: string | null) => {
+		const time = value === null ? Number.NaN : new Date(value).getTime();
+		return Number.isNaN(time) ? 'unknown' : formatFull(time);
+	};
+	return `Added ${full(device.addedAt)}. Last seen ${full(device.lastSeenAt)}.`;
+}
+
 function ago(value: string): string {
 	const time = new Date(value).getTime();
 	return Number.isNaN(time) ? 'at an unknown time' : formatAgo(time);
@@ -349,7 +369,8 @@ const READ_TITLE: Readonly<Record<Failure, string>> = {
 const READ_DETAIL: Readonly<Record<Failure, string>> = {
 	offline:
 		'The server is offline or did not answer. A lost device it trusts can use it again when it returns, so retry then.',
-	unavailable: 'This app cannot manage devices on this server’s version.',
+	unavailable:
+		'This server cannot be managed from here right now. It may not be ready, or be an older version.',
 	'permission-denied':
 		'The server does not let this device manage it. Use a trusted computer.',
 	failed: 'The server reported a failure.',
@@ -360,6 +381,8 @@ const REASON_DETAIL = {
 		'It is in your account and was never opened on this computer, so nothing here can revoke on it. Use a computer that has opened it.',
 	'no-lane':
 		'This window cannot reach it. Switch to that server and open this checklist there.',
+	'window-limit':
+		'This device has as many windows on this server as it allows. Close one, then retry.',
 } as const;
 
 function outcomeTitle({ device, outcome }: Attempt): string {

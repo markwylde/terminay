@@ -194,6 +194,18 @@ test('an offline server, a refusing one and a failing one each say so, beside on
 					'This device already has as many windows connected to this server as it allows.',
 			},
 		},
+		// What Desktop's two lanes say: Electron IPC keeps only the message.
+		hosted: {
+			devices: [],
+			refuses: {
+				message:
+					"Error invoking remote method 'x': Error: The server revoked this paired device.",
+			},
+		},
+		direct: {
+			devices: [],
+			refuses: { message: 'Desktop reconnect was denied by the server.' },
+		},
 	};
 	const { access, open } = fleet(servers);
 	const outcomes = {};
@@ -208,6 +220,8 @@ test('an offline server, a refusing one and a failing one each say so, beside on
 		cut: 'offline',
 		old: 'unavailable',
 		full: 'unavailable',
+		hosted: 'permission-denied',
+		direct: 'permission-denied',
 	});
 	assert.equal(open.size, 0);
 });
@@ -326,7 +340,7 @@ test('the checklist separates the three kinds of action and says what stays reac
 	])
 		assert.ok(markup.includes(title), title);
 	assert.match(markup, /before you forget any server/u);
-	assert.match(markup, /even if it is offline now/u);
+	assert.match(markup, /even if the lost device is offline now.*A server that is offline is not changed/u);
 	assert.match(markup, /only after your account is secured/u);
 	assert.match(markup, /cannot say any other is safe/u);
 	const entry = renderToStaticMarkup(React.createElement(lost.LostDevice));
@@ -362,4 +376,99 @@ test('no more than four servers are spoken to at once, and all are read', async 
 	);
 	assert.equal(most, 4);
 	assert.ok(readings.every((reading) => reading.state === 'read'));
+});
+
+// @covers lost-device-response: Each known server lists its own trusted devices
+test('an older server with no joins is still listed', () => {
+	assert.deepEqual(
+		lost
+			.listedDevices({ pairedDevices: [paired('lost')] })
+			.map((device) => [device.deviceId, device.joined]),
+		[['lost', false]],
+	);
+});
+
+// @covers lost-device-response: A lost device has a guided checklist
+test('another saved route to the window’s server is not listed again', () => {
+	const servers = lost.knownServers(
+		[
+			{ id: 'remote:first', label: 'By address', serverId: 'b' },
+			{ id: 'remote:second', label: 'By name', serverId: 'b' },
+		],
+		{ profileId: 'remote:second', label: 'This server', serverId: 'b' },
+	);
+	assert.deepEqual(
+		servers.map(({ id, label }) => [id, label]),
+		[['remote:second', 'By name']],
+	);
+});
+
+// @covers lost-device-response: Outcomes are per server and truthful
+test('a full server says to close a window', async () => {
+	const { access } = fleet({
+		full: {
+			devices: [],
+			refuses: {
+				message:
+					'This device already has as many windows connected to this server as it allows.',
+			},
+		},
+	});
+	assert.deepEqual(await lost.readServer(access, known('full')), {
+		state: 'unavailable',
+		reason: 'window-limit',
+	});
+});
+
+// @covers lost-device-response: Revocation is one device on one server
+test('a second operation on a server waits for the first, so neither cuts the other off', async () => {
+	const order = [];
+	const access = {
+		open: async () => {
+			order.push('open');
+			const say = async () => {
+				await new Promise((resolve) => setTimeout(resolve, 5));
+				return { pairedDevices: [], joinedDevices: [] };
+			};
+			return {
+				status: say,
+				revokeDevice: say,
+				close: async () => void order.push('close'),
+			};
+		},
+		abandon: () => undefined,
+	};
+	await Promise.all([
+		lost.revokeOnServer(access, known('same'), 'lost'),
+		lost.readServer(access, known('same')),
+	]);
+	assert.deepEqual(order, ['open', 'close', 'open', 'close']);
+});
+
+// @covers lost-device-response: Outcomes are per server and truthful
+test('a connection that ends before the command leaves is offline, not an old server', () => {
+	const notSent = Object.assign(new Error('request was not sent'), {
+		name: 'RequestNotSentError',
+		code: 'unavailable',
+	});
+	assert.equal(lost.classifyFailure(notSent), 'offline');
+});
+
+// @covers lost-device-response: Revocation is one device on one server
+test('a revocation does not wait behind servers that are not answering', async () => {
+	const hung = new Promise(() => {});
+	const access = {
+		open: async () => ({
+			status: () => hung,
+			revokeDevice: async () => ({ pairedDevices: [], joinedDevices: [] }),
+			close: async () => undefined,
+		}),
+		abandon: () => undefined,
+	};
+	const reads = [1, 2, 3, 4].map((n) =>
+		lost.readServer(access, known(`hung${n}`), 200),
+	);
+	const revoked = await lost.revokeOnServer(access, known('up'), 'lost', 50);
+	assert.equal(revoked.state, 'revoked');
+	await Promise.all(reads);
 });

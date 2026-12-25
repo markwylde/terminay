@@ -20,6 +20,10 @@ export type ServerLane = Readonly<{
 	close(profileId: string): Promise<void>;
 }>;
 
+/** Who last opened a lane to each profile. A lane given up on may answer late,
+ * and must not close the one that replaced it. */
+const holder = new Map<string, symbol>();
+
 export function createServerAccess(
 	options: Readonly<{
 		/** Clients this window already holds, by profile. */
@@ -52,10 +56,14 @@ export function createServerAccess(
 			if (server.current) throw new Error('The server is not connected.');
 			const { lane } = options;
 			if (lane === undefined) throw new NoServerLaneError();
+			const mine = Symbol();
+			holder.set(server.id, mine);
 			const transport = await lane.open(server.id);
 			const client = createClient(transport);
 			const close = async () => {
 				await client.close().catch(() => undefined);
+				if (holder.get(server.id) !== mine) return;
+				holder.delete(server.id);
 				await lane.close(server.id);
 			};
 			try {

@@ -48,7 +48,12 @@ export function AccountSyncPanel({
 		);
 	};
 	if (state === undefined)
-		return error === undefined ? null : <Banner role="alert" title={error} />;
+		return error === undefined ? null : (
+			<>
+				<Banner role="alert" title={error} />
+				<LostDevice />
+			</>
+		);
 	return (
 		<>
 			<AccountSyncView
@@ -157,7 +162,7 @@ export function AccountSyncView({
 				<Banner
 					role="status"
 					title="Sign in again"
-					detail="Your servers still work. Changes stay on this computer until you sign in."
+					detail="Your servers still work. Changes stay on this computer until you sign in. Signing out revokes no server access."
 					action={{ label: 'Sign in…', onPress: () => act(account.signIn) }}
 				/>
 			) : null}
@@ -165,7 +170,7 @@ export function AccountSyncView({
 				<Banner
 					role="alert"
 					title="Your account’s key changed"
-					detail="This happens when a password is reset. If that was not you, sign out. Your account stays as it is until you choose."
+					detail="This happens when a password is reset. If that was not you, sign out, which revokes no server access. Your account stays as it is until you choose."
 					action={{ label: 'Review…', onPress: () => act(account.confirmKey) }}
 					second={{ label: 'Sign out', onPress: () => act(account.declineKey) }}
 				/>
@@ -187,7 +192,7 @@ export function AccountSyncView({
 					{status === 'unavailable' ? (
 						<Row
 							title="Account unavailable"
-							detail="Your account is still saved on this computer. Changes stay here until Terminay can read it."
+							detail="Your account is still saved on this computer. Changes stay here until Terminay can read it. Signing out revokes no server access."
 							wrap
 							action={
 								<>
@@ -221,7 +226,7 @@ export function AccountSyncView({
 							title={state.displayName ?? 'Your account'}
 							detail={
 								status === 'sign-in-needed'
-									? 'Your sign-in has ended.'
+									? 'Your sign-in has ended. Signing out revokes no server access.'
 									: 'Signing out affects only this computer and revokes no server access. If you lose a device, revoke it on each server and sign it out of your account too.'
 							}
 							wrap

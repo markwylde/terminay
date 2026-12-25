@@ -45,6 +45,9 @@ export type Failure =
 	| 'permission-denied'
 	| 'failed';
 
+/** Why a server cannot be managed, where the user can do something about it. */
+export type Reason = 'no-lane' | 'window-limit';
+
 export type ListedDevice = Readonly<{
 	deviceId: string;
 	name: string;
@@ -57,11 +60,11 @@ export type ListedDevice = Readonly<{
 
 export type ServerReading =
 	| Readonly<{ state: 'read'; devices: readonly ListedDevice[] }>
-	| Readonly<{ state: Failure; reason?: 'synced' | 'no-lane' }>;
+	| Readonly<{ state: Failure; reason?: 'synced' | Reason }>;
 
 export type Revocation =
 	| Readonly<{ state: 'revoked'; devices: readonly ListedDevice[] }>
-	| Readonly<{ state: Failure; reason?: 'no-lane' }>;
+	| Readonly<{ state: Failure; reason?: Reason }>;
 
 /** Thrown by a host that has no way to reach a server from this window. */
 export class NoServerLaneError extends Error {
@@ -84,15 +87,21 @@ export function knownServers(
 		| Readonly<{ profileId: string; label: string; serverId?: string }>
 		| undefined,
 ): readonly KnownServer[] {
-	const own = profiles.find(
-		(profile) =>
-			profile.id === current?.profileId ||
-			(current?.serverId !== undefined &&
-				profile.serverId === current.serverId),
-	);
+	const own =
+		profiles.find((profile) => profile.id === current?.profileId) ??
+		profiles.find(
+			(profile) =>
+				current?.serverId !== undefined &&
+				profile.serverId === current.serverId,
+		);
 	const others = profiles
 		.filter(
-			(profile) => profile.id !== own?.id && profile.id !== current?.profileId,
+			(profile) =>
+				profile.id !== own?.id &&
+				profile.id !== current?.profileId &&
+				// Another saved route to the window's server is the same server.
+				(current?.serverId === undefined ||
+					profile.serverId !== current.serverId),
 		)
 		.map((profile) => ({
 			id: profile.id,
@@ -118,8 +127,11 @@ export function knownServers(
 export function listedDevices(
 	status: RemoteAccessStatus,
 ): readonly ListedDevice[] {
-	const joined = new Set(status.joinedDevices.map((device) => device.deviceId));
-	return status.pairedDevices
+	// An older server answers without the joins.
+	const joined = new Set(
+		(status.joinedDevices ?? []).map((device) => device.deviceId),
+	);
+	return (status.pairedDevices ?? [])
 		.map((device) => ({
 			deviceId: device.deviceId,
 			name: device.name,
@@ -136,35 +148,47 @@ export function shortDeviceId(deviceId: string): string {
 	return deviceId.slice(-6);
 }
 
-/** What a failure to reach or ask a server means to the user. */
-export function classifyFailure(cause: unknown): Failure {
+/** The codes and messages of a failure and of everything that caused it. */
+function told(cause: unknown) {
 	const codes = new Set<string>();
 	const messages: string[] = [];
+	let notSent = false;
 	for (
 		let current = cause, depth = 0;
 		current !== null && typeof current === 'object' && depth < 5;
 		current = (current as { cause?: unknown }).cause, depth += 1
 	) {
-		const { code, message } = current as {
+		const { code, message, name } = current as {
 			code?: unknown;
 			message?: unknown;
+			name?: unknown;
 		};
-		if (typeof code === 'string') codes.add(code);
+		// A connection that ended first, though its code reads "unavailable".
+		if (name === 'RequestNotSentError') notSent = true;
+		else if (typeof code === 'string') codes.add(code);
 		if (typeof message === 'string') messages.push(message);
 	}
 	const said = messages.join(' ');
+	const windowLimit =
+		codes.has('window-limit') || /as many windows|window[- ]limit/iu.test(said);
+	return { codes, said, notSent, windowLimit };
+}
+
+/** What a failure to reach or ask a server means to the user. */
+export function classifyFailure(cause: unknown): Failure {
+	const { codes, said, notSent, windowLimit } = told(cause);
 	if (
 		codes.has('forbidden') ||
 		codes.has('unauthorized') ||
 		codes.has('pairing-required') ||
-		/paired again|pair(?:ing)? (?:this device )?again|re-?pair|no paired device|device is (?:revoked|not registered|not trusted)/iu.test(
+		/revoked this paired device|reconnect was denied|paired again|pair(?:ing)? (?:this device )?again|re-?pair|no paired device|device is (?:revoked|not registered|not trusted)/iu.test(
 			said,
 		)
 	)
 		return 'permission-denied';
+	if (notSent) return 'offline';
 	if (
-		codes.has('window-limit') ||
-		/as many windows|window[- ]limit/iu.test(said) ||
+		windowLimit ||
 		codes.has('unavailable') ||
 		codes.has('unsupported') ||
 		codes.has('incompatible') ||
@@ -177,7 +201,16 @@ export function classifyFailure(cause: unknown): Failure {
 	return 'offline';
 }
 
-/** How many servers are spoken to at once. */
+function failed(cause: unknown): Readonly<{ state: Failure; reason?: Reason }> {
+	if (cause instanceof NoServerLaneError)
+		return { state: 'unavailable', reason: 'no-lane' };
+	return told(cause).windowLimit
+		? { state: 'unavailable', reason: 'window-limit' }
+		: { state: classifyFailure(cause) };
+}
+
+/** How many servers are read at once. A revocation never waits for a place:
+ * one the user asked for must not sit behind servers that are not answering. */
 const AT_ONCE = 4;
 let working = 0;
 const waiting: (() => void)[] = [];
@@ -193,6 +226,24 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 		if (next === undefined) working -= 1;
 		else next();
 	}
+}
+
+const lastFor = new Map<string, Promise<void>>();
+
+/** One operation at a time on one server: a second lane replaces the first,
+ * so a read must never cut off a revocation, even across two checklists. */
+function afterOthers<T>(serverId: string, work: () => Promise<T>): Promise<T> {
+	const next = (lastFor.get(serverId) ?? Promise.resolve()).then(work);
+	// Only the turn is kept, never what a server answered.
+	const turn: Promise<void> = next.then(
+		() => undefined,
+		() => undefined,
+	);
+	lastFor.set(serverId, turn);
+	void turn.then(() => {
+		if (lastFor.get(serverId) === turn) lastFor.delete(serverId);
+	});
+	return next;
 }
 
 /** Run one bounded piece of work on a server, and always let go of it. */
@@ -237,14 +288,14 @@ export async function readServer(
 ): Promise<ServerReading> {
 	if (server.synced) return { state: 'unavailable', reason: 'synced' };
 	try {
-		const status = await inTurn(() =>
-			withServer(access, server, waitMs, (management) => management.status()),
+		const status = await afterOthers(server.id, () =>
+			inTurn(() =>
+				withServer(access, server, waitMs, (management) => management.status()),
+			),
 		);
 		return { state: 'read', devices: listedDevices(status) };
 	} catch (cause) {
-		return cause instanceof NoServerLaneError
-			? { state: 'unavailable', reason: 'no-lane' }
-			: { state: classifyFailure(cause) };
+		return failed(cause);
 	}
 }
 
@@ -260,7 +311,7 @@ export async function revokeOnServer(
 	waitMs = SERVER_WAIT_MS,
 ): Promise<Revocation> {
 	try {
-		const status = await inTurn(() =>
+		const status = await afterOthers(server.id, () =>
 			withServer(access, server, waitMs, (management) =>
 				management.revokeDevice(deviceId),
 			),
@@ -270,8 +321,6 @@ export async function revokeOnServer(
 			? { state: 'failed' }
 			: { state: 'revoked', devices };
 	} catch (cause) {
-		return cause instanceof NoServerLaneError
-			? { state: 'unavailable', reason: 'no-lane' }
-			: { state: classifyFailure(cause) };
+		return failed(cause);
 	}
 }

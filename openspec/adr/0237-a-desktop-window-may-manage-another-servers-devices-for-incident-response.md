@@ -22,7 +22,8 @@ connection is closed when the operation ends.
 - It happens only when the user opens the checklist or acts in it.
 - It shows that server's trusted devices and nothing else of it.
 - It uses this device's own trust on that server. It never enrols.
-- At most four are open at once.
+- At most four are open for reading at once. A revocation does not wait behind
+  reads of other servers.
 - A bundle a server supplied is never given this: in a browser, the checklist
   manages only the window's own server.
 
