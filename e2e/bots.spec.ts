@@ -110,9 +110,14 @@ async function openBots(page: Page): Promise<Locator> {
 	// Keyboard activation avoids waiting for pointer geometry during setup.
 	const home = page.locator('[data-terminay-home-control="true"]');
 	await expect(home).toBeVisible();
-	await home.press('Enter');
 	const bots = page.locator('[data-terminay-home-section-tab="bots"]');
-	await expect(bots).toBeVisible();
+	// Right after a (re)launch the restored workspace can land after the
+	// press and select its project again; selecting Home is idempotent, so
+	// press until Home's sections show.
+	await expect(async () => {
+		await home.press('Enter');
+		await expect(bots).toBeVisible({ timeout: 2_000 });
+	}).toPass({ timeout: 15_000 });
 	await bots.press('Enter');
 	await expect(activeHome(page)).toHaveAttribute(
 		'data-terminay-home-view',
