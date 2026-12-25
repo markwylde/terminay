@@ -6,6 +6,7 @@ import type { ConnectionProfileSummary } from '../../shared/connections/hostConn
 import { useAccountState } from '../../shared/connections/useAccountState';
 import { LostDevice } from '../../shared/lostDevice/LostDeviceChecklist';
 import { friendlyPairingActionError } from '../../shared/pairingActionError';
+import { AccountAccessDialog } from './AccountAccess';
 
 type ServerChange = Readonly<{ busy?: boolean; error?: string }>;
 
@@ -120,7 +121,7 @@ function RowError({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 const SIGN_IN_DETAIL =
-	'Your browser opens to sign you in. Every server you connect to is then on every device you sign in to. The list is encrypted before it leaves this computer, so neither the account service nor Terminay’s hosting can read it. Terminay works the same without an account.';
+	'Your browser opens to sign you in. Servers whose owners allow your account are then on every device you sign in to. The list is encrypted before it leaves this computer, so neither the account service nor Terminay’s hosting can read it. Terminay works the same without an account.';
 
 export function AccountSyncView({
 	account,
@@ -144,6 +145,7 @@ export function AccountSyncView({
 	profiles: readonly ConnectionProfileSummary[];
 	state: TerminayHostAccountState;
 }>) {
+	const [asking, setAsking] = useState(false);
 	const { status } = state;
 	const signedIn =
 		status !== 'signed-out' &&
@@ -154,6 +156,19 @@ export function AccountSyncView({
 	);
 	return (
 		<section aria-label="Account" data-account-status={status}>
+			<AccountAccessDialog
+				open={asking}
+				state={state}
+				onEnable={() => {
+					setAsking(false);
+					act(account.allowAccess);
+				}}
+				onKeep={() => {
+					setAsking(false);
+					act(account.stopAccess);
+				}}
+				onDismiss={() => setAsking(false)}
+			/>
 			{failure === undefined ? null : <Banner role="alert" title={failure} />}
 			{state.problem === undefined ? null : (
 				<Banner role="alert" title={state.problem} />
@@ -244,7 +259,14 @@ export function AccountSyncView({
 									(candidate) => candidate.id === server.profileId,
 								);
 								if (profile === undefined) return null;
-								const wanted = WANTED[server.sync];
+								// This computer's own server is allowed by its user, here.
+								const allow =
+									profile.isLocal === true &&
+									server.sync !== 'unavailable' &&
+									state.ownServer !== undefined &&
+									(state.ownServer.consent !== 'allowed' ||
+										state.ownServer.otherAccount);
+								const wanted = allow ? ALLOW : WANTED[server.sync];
 								return (
 									<ServerRow
 										key={server.profileId}
@@ -257,7 +279,9 @@ export function AccountSyncView({
 											: {
 													...wanted,
 													onAction: () =>
-														change(server.profileId, account.addServer),
+														allow
+															? setAsking(true)
+															: change(server.profileId, account.addServer),
 												})}
 									/>
 								);
@@ -317,6 +341,8 @@ export function AccountSyncView({
 		</section>
 	);
 }
+
+const ALLOW = { action: 'Allow…', busyAction: 'Allowing…' };
 
 /** What a server that is not simply in the account offers to do about it. */
 const WANTED: Readonly<

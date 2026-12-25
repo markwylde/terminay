@@ -24,6 +24,12 @@ export type AccountHost = Readonly<{
 	/** Add a server that is not in the account, or let new devices join one
 	 * again after a device was removed from it. */
 	addServer(profileId: string): Promise<void>;
+	/** Let the signed-in account add devices to this computer's server. */
+	allowAccess(): Promise<void>;
+	/** Manual pairing only, signed in or not. */
+	stopAccess(): Promise<void>;
+	/** The question was closed without an answer. */
+	askLater(): Promise<void>;
 	/** The host asks the user itself before it deletes anything. */
 	deleteRecords(): Promise<void>;
 }>;
@@ -65,6 +71,9 @@ export function createHostAccount(
 		declineKey: () => act({ type: 'account.key-decline' }),
 		addServer: (profileId: string) =>
 			act({ type: 'account.server-add', profileId }),
+		allowAccess: () => act({ type: 'account.access-allow' }),
+		stopAccess: () => act({ type: 'account.access-stop' }),
+		askLater: () => act({ type: 'account.access-later' }),
 		deleteRecords: () => act({ type: 'account.records-delete' }),
 	});
 }

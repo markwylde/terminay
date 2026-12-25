@@ -1,7 +1,15 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import {
+	createHash,
+	generateKeyPairSync,
+	randomBytes,
+	timingSafeEqual,
+} from 'node:crypto';
+import {
+	type AccountAccess,
+	accountAccessCode,
 	INVITE_LIFETIME_MS,
 	INVITE_REFRESH_BEFORE_MS,
+	isAccountProof,
 	isServerInviteChainId,
 	isServerInviteId,
 	type ProtocolId,
@@ -28,14 +36,33 @@ export interface InvitedDeviceNotice {
 	readonly joinedAt: number;
 }
 
+/** What the server's owner chose about account access (ADR-0238). Only a
+ * digest of the approved account's proof is kept. */
+export type ServerAccountAccess = Readonly<
+	| { choice: 'undecided' | 'declined' }
+	| { choice: 'allowed'; proofDigest: string }
+>;
+
+/** A refused account an administrator may still allow. */
+export interface AccountAccessRequest {
+	readonly proofDigest: string;
+	readonly deviceName: string;
+	readonly requestedAt: number;
+	/** One request is kept for each asking device. */
+	readonly deviceId: string;
+}
+
 export interface ServerInviteState {
-	readonly version: 1;
+	readonly version: 2;
 	readonly chains: readonly StoredChain[];
 	/** Invites that no longer enrol. Kept so a holder can be told so. */
 	readonly retired: readonly StoredInvite[];
 	readonly joined: readonly InvitedDeviceNotice[];
 	/** Why no chain is live, when a removed device is the reason. */
 	readonly endedByRevocation: boolean;
+	/** Every live chain was started under this. */
+	readonly access: ServerAccountAccess;
+	readonly requests: readonly AccountAccessRequest[];
 }
 
 export interface ServerInviteAuthorityOptions {
@@ -54,17 +81,24 @@ export const MAX_INVITE_CHAINS = 8;
 export const MAX_LIVE_INVITES_PER_CHAIN = 2;
 const MAX_RETIRED = 64;
 const MAX_JOINED = 64;
+export const MAX_ACCOUNT_ACCESS_REQUESTS = 8;
 
 export const EMPTY_SERVER_INVITE_STATE: ServerInviteState = Object.freeze({
-	version: 1,
+	version: 2,
 	chains: Object.freeze([]),
 	retired: Object.freeze([]),
 	joined: Object.freeze([]),
 	endedByRevocation: false,
+	access: Object.freeze({ choice: 'undecided' }),
+	requests: Object.freeze([]),
 });
 
 export class ServerInviteError extends Error {
-	readonly code: 'invite-unavailable' | 'chain-ended' | 'forbidden';
+	readonly code:
+		| 'invite-unavailable'
+		| 'chain-ended'
+		| 'consent-required'
+		| 'forbidden';
 	constructor(code: ServerInviteError['code'], message: string) {
 		super(message);
 		this.name = 'ServerInviteError';
@@ -73,7 +107,9 @@ export class ServerInviteError extends Error {
 }
 
 /**
- * The server's own record of who it has invited (ADR-0230). It belongs to the
+ * The server's own record of who it has invited (ADR-0230), and of the one
+ * account its owner lets be invited (ADR-0238). Every mint and redemption is
+ * checked against that consent here, so no caller can skip it. It belongs to the
  * server rather than to one exposure, because rotating an exposure replaces
  * it. Every method is synchronous, so checking and spending an invite is one
  * step that nothing else can interleave with.
@@ -103,9 +139,86 @@ export class ServerInviteAuthority {
 		return this.state.chains.length > 0;
 	}
 
+	get accessChoice(): ServerAccountAccess['choice'] {
+		return this.state.access.choice;
+	}
+
+	/** What a client that proves this account, or none, may be told. */
+	accessFor(proof?: string): AccountAccess {
+		const { access } = this.state;
+		if (access.choice !== 'allowed') return 'manual-only';
+		return isAccountProof(proof) && same(access.proofDigest, digest(proof))
+			? 'allowed'
+			: 'other-account';
+	}
+
+	/** The owner allows one account. No request from a device reaches this. */
+	allow(proof: string): void {
+		if (!isAccountProof(proof)) throw new TypeError('Account proof is invalid.');
+		this.allowDigest(digest(proof));
+	}
+
+	/** An administrator allows one of the accounts that asked. */
+	allowRequest(code: string): Readonly<{ deviceName: string }> {
+		const request = this.state.requests.find(
+			(entry) => accountAccessCode(entry.proofDigest) === code,
+		);
+		if (request === undefined)
+			throw new ServerInviteError(
+				'forbidden',
+				'No request has that code. Ask again from the device, then list the requests.',
+			);
+		this.allowDigest(request.proofDigest);
+		return { deviceName: request.deviceName };
+	}
+
+	accessRequests(): readonly Readonly<{
+		code: string;
+		deviceName: string;
+		requestedAt: number;
+	}>[] {
+		return this.state.requests.map(
+			({ proofDigest, deviceName, requestedAt }) => ({
+				code: accountAccessCode(proofDigest),
+				deviceName,
+				requestedAt,
+			}),
+		);
+	}
+
+	/**
+	 * Manual pairing only, from now on. Like `endAll` it takes effect here even
+	 * when it cannot be saved, and then throws. `undecided` is for a server
+	 * whose identity was reset, so its owner is asked again.
+	 */
+	withdrawAccess(choice: 'declined' | 'undecided' = 'declined'): void {
+		this.finish({
+			...this.state,
+			chains: [],
+			retired: retire(
+				this.state.retired,
+				this.state.chains.flatMap((chain) => chain.invites),
+			),
+			access: { choice },
+			requests: [],
+		});
+	}
+
 	/** Start a chain. After a device was removed only a person's request may:
 	 * that device could still be signed in and would follow the new invite. */
-	start(options: Readonly<{ again?: boolean }> = {}): ServerInvite {
+	start(
+		options: Readonly<{
+			proof?: string;
+			again?: boolean;
+			/** Who asked, kept for an administrator when the account is refused. */
+			device?: Readonly<{ deviceId: string; deviceName: string }>;
+		}> = {},
+	): ServerInvite {
+		if (this.accessFor(options.proof) !== 'allowed') {
+			if (options.proof !== undefined && options.device !== undefined)
+				this.remember(options.proof, options.device);
+			throw consentRequired();
+		}
 		if (this.state.endedByRevocation && options.again !== true)
 			throw new ServerInviteError(
 				'chain-ended',
@@ -135,7 +248,8 @@ export class ServerInviteAuthority {
 	}
 
 	/** Mint into a live chain, retiring the oldest beyond the bound. */
-	refresh(chainId: string): ServerInvite {
+	refresh(chainId: string, proof: string | undefined): ServerInvite {
+		if (this.accessFor(proof) !== 'allowed') throw consentRequired();
 		const chain = this.liveChain(chainId);
 		const minted = this.mint();
 		this.commit(this.withMinted(this.state, chain, minted.stored));
@@ -144,7 +258,12 @@ export class ServerInviteAuthority {
 
 	/** Whether a chain still holds this invite with plenty of time left, so a
 	 * client that keeps it stored need not replace it. */
-	holds(chainId: string, inviteId: string): boolean {
+	holds(
+		chainId: string,
+		inviteId: string,
+		proof: string | undefined,
+	): boolean {
+		if (this.accessFor(proof) !== 'allowed') throw consentRequired();
 		return this.liveChain(chainId).invites.some(
 			(invite) =>
 				invite.inviteId === inviteId &&
@@ -193,7 +312,11 @@ export class ServerInviteAuthority {
 			if (invite !== undefined)
 				return {
 					publicKey: invite.publicKey,
-					state: invite.expiresAt > this.now() ? 'live' : 'refused',
+					state:
+						this.state.access.choice === 'allowed' &&
+						invite.expiresAt > this.now()
+							? 'live'
+							: 'refused',
 				};
 		}
 		const retired = this.state.retired.find(
@@ -216,6 +339,7 @@ export class ServerInviteAuthority {
 		);
 		const invite = chain?.invites.find((entry) => entry.inviteId === inviteId);
 		if (
+			this.state.access.choice !== 'allowed' ||
 			chain === undefined ||
 			invite === undefined ||
 			invite.expiresAt <= this.now()
@@ -285,11 +409,19 @@ export class ServerInviteAuthority {
 	forgetJoined(deviceId?: string): void {
 		const joined =
 			deviceId === undefined ? [] : this.joinedDevices(deviceId);
-		if (joined.length === this.state.joined.length) {
+		// Nor does a removed device's request stay for someone to allow.
+		const requests =
+			deviceId === undefined
+				? []
+				: this.state.requests.filter((entry) => entry.deviceId !== deviceId);
+		if (
+			joined.length === this.state.joined.length &&
+			requests.length === this.state.requests.length
+		) {
 			if (this.unsaved) this.save(this.state);
 			return;
 		}
-		this.withdraw({ ...this.state, joined });
+		this.withdraw({ ...this.state, joined, requests });
 	}
 
 	/** Told whenever a chain ends, so invited handshakes can be closed. */
@@ -301,6 +433,56 @@ export class ServerInviteAuthority {
 	onChange(listener: () => void): () => void {
 		this.changeListeners.add(listener);
 		return () => this.changeListeners.delete(listener);
+	}
+
+	/** A different account ends every chain of the one before it. */
+	private allowDigest(proofDigest: string): void {
+		const { access } = this.state;
+		if (access.choice === 'allowed' && same(access.proofDigest, proofDigest))
+			return;
+		const ended = this.state.chains.length > 0;
+		this.commit({
+			...this.state,
+			chains: [],
+			retired: retire(
+				this.state.retired,
+				this.state.chains.flatMap((chain) => chain.invites),
+			),
+			// The owner's own choice, made now, also lifts an earlier removal.
+			endedByRevocation: false,
+			access: { choice: 'allowed', proofDigest },
+			requests: [],
+		});
+		if (ended) this.notify(this.endedListeners);
+	}
+
+	private remember(
+		proof: string,
+		device: Readonly<{ deviceId: string; deviceName: string }>,
+	): void {
+		if (!isAccountProof(proof)) return;
+		const proofDigest = digest(proof);
+		const { requests } = this.state;
+		if (
+			requests.some(
+				(entry) =>
+					entry.proofDigest === proofDigest &&
+					entry.deviceId === device.deviceId,
+			)
+		)
+			return;
+		this.commit({
+			...this.state,
+			requests: [
+				...requests.filter((entry) => entry.deviceId !== device.deviceId),
+				{
+					proofDigest,
+					deviceId: device.deviceId,
+					deviceName: device.deviceName.replace(/\p{Cc}/gu, '').slice(0, 128),
+					requestedAt: this.now(),
+				},
+			].slice(-MAX_ACCOUNT_ACCESS_REQUESTS),
+		});
 	}
 
 	private liveChain(chainId: string): StoredChain {
@@ -390,11 +572,24 @@ export class ServerInviteAuthority {
 
 /** Refuse anything but a complete state this server could have written. */
 export function parseServerInviteState(value: unknown): ServerInviteState {
-	const input = value as ServerInviteState;
+	// A state saved before consent existed loads with every invite ended.
+	const early = (value as { version?: unknown } | null)?.version === 1;
+	const input = (
+		early
+			? {
+					...(value as object),
+					version: 2,
+					access: { choice: 'undecided' },
+					requests: [],
+				}
+			: value
+	) as ServerInviteState;
 	if (
 		typeof input !== 'object' ||
 		input === null ||
-		input.version !== 1 ||
+		input.version !== 2 ||
+		!Array.isArray(input.requests) ||
+		input.requests.length > MAX_ACCOUNT_ACCESS_REQUESTS ||
 		!Array.isArray(input.chains) ||
 		!Array.isArray(input.retired) ||
 		!Array.isArray(input.joined) ||
@@ -420,8 +615,26 @@ export function parseServerInviteState(value: unknown): ServerInviteState {
 			expiresAt: entry.expiresAt,
 		};
 	};
-	return {
-		version: 1,
+	const parsed: ServerInviteState = {
+		version: 2,
+		access: parseAccess(input.access),
+		requests: input.requests.map((request) => {
+			if (
+				!isDigest(request?.proofDigest) ||
+				typeof request.deviceName !== 'string' ||
+				request.deviceName.length > 128 ||
+				typeof request.deviceId !== 'string' ||
+				!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(request.deviceId) ||
+				!timestamp(request.requestedAt)
+			)
+				throw invalid();
+			return {
+				proofDigest: request.proofDigest,
+				deviceName: request.deviceName,
+				requestedAt: request.requestedAt,
+				deviceId: request.deviceId,
+			};
+		}),
 		chains: input.chains.map((chain) => {
 			if (
 				!isServerInviteChainId(chain?.chainId) ||
@@ -456,6 +669,28 @@ export function parseServerInviteState(value: unknown): ServerInviteState {
 		}),
 		endedByRevocation: input.endedByRevocation,
 	};
+	if (!early) {
+		// Chains exist only under consent; anything else was not written here.
+		if (parsed.access.choice !== 'allowed' && parsed.chains.length > 0)
+			throw invalid();
+		return parsed;
+	}
+	return {
+		...parsed,
+		chains: [],
+		retired: retire(
+			parsed.retired,
+			parsed.chains.flatMap((chain) => chain.invites),
+		),
+	};
+}
+
+function parseAccess(value: ServerAccountAccess): ServerAccountAccess {
+	if (value?.choice === 'undecided' || value?.choice === 'declined')
+		return { choice: value.choice };
+	if (value?.choice === 'allowed' && isDigest(value.proofDigest))
+		return { choice: 'allowed', proofDigest: value.proofDigest };
+	throw invalid();
 }
 
 function retire(
@@ -471,6 +706,27 @@ function token(): string {
 
 function timestamp(value: unknown): boolean {
 	return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function digest(proof: string): string {
+	return createHash('sha256').update(proof).digest('base64url');
+}
+
+function isDigest(value: unknown): value is string {
+	return typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/u.test(value);
+}
+
+function same(left: string, right: string): boolean {
+	const a = Buffer.from(left);
+	const b = Buffer.from(right);
+	return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function consentRequired(): ServerInviteError {
+	return new ServerInviteError(
+		'consent-required',
+		'This server allows manual pairing only.',
+	);
 }
 
 function invalid(): TypeError {

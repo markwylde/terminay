@@ -1,3 +1,4 @@
+import { ConnectedAccountAccessPrompt } from '../components/settings/AccountAccess';
 import { ConnectionProfileStore } from '@terminay/client-core';
 import type { ByteTransport, TerminayHostContext } from '@terminay/protocol';
 import {
@@ -548,6 +549,7 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 					{content}
 					<ServerUpgradeModal profileId={primary?.profileId} />
 					<ServerDiagnosticsBinding />
+					<ConnectedAccountAccessPrompt />
 				</ServerUpgradeBoardHost>
 			</ConnectionsProvider>
 		</WorkspaceErrorBoundary>

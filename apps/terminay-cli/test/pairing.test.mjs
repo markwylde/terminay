@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 
 import {
 	PairingError,
+	runAccountAccess,
 	runApprovals,
 	runPairing,
 	runResolveApproval,
@@ -623,5 +624,33 @@ test('an error from the server surfaces rather than being swallowed', async () =
 				send: async () => ({ ok: false, error: 'no such approval' }),
 			}),
 		/no such approval/u,
+	);
+});
+
+// @covers daemon-cli: The daemon command controls account access
+test('account-access lists who asked, and allows by code over the socket', async () => {
+	const sent = [];
+	const lines = [];
+	const send = async (request) => {
+		sent.push(request);
+		return {
+			ok: true,
+			accountAccess: {
+				access: request.op === 'account-access-allow' ? 'allowed' : 'off',
+				requests:
+					request.op === 'account-access'
+						? [{ code: 'AB12-CD34-EF56-0789', deviceName: 'Phone', requestedAt: 0 }]
+						: [],
+			},
+		};
+	};
+	await runAccountAccess({ action: 'status' }, contextWith(lines), { send });
+	assert.match(lines.join('\n'), /Manual pairing only[\s\S]*AB12-CD34-EF56-0789 {2}asked from Phone/u);
+	await runAccountAccess({ action: 'allow', code: 'AB12-CD34-EF56-0789' }, contextWith(lines), { send });
+	assert.deepEqual(sent.at(-1), { op: 'account-access-allow', code: 'AB12-CD34-EF56-0789' });
+	assert.match(lines.at(-1), /is allowed to add devices/u);
+	await assert.rejects(
+		runAccountAccess({ action: 'off' }, contextWith([]), { send: async () => ({ ok: false, error: 'no running server' }) }),
+		/no running server/u,
 	);
 });

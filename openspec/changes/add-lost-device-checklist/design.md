@@ -14,7 +14,7 @@ A server alone decides who it trusts (ADR-0013, ADR-0230). `remote-access.status
 
 For a saved server other than the window's own, the checklist asks the host for that profile's byte endpoint (`connections.attach`), runs one protocol client over it, performs one read or one revocation, and detaches. The window's own server uses its live client.
 
-**Boundary crossed:** ADR-0047's one server per window, for one operation at a time (ADR-0238). Only Desktop's packaged bundle is given the lane; a server-supplied bundle in a browser is not. The host keeps every credential and picks the transport, the server authorises with this device's own trust, and Desktop main still decodes nothing. At most four servers are read at once, a revocation never waits behind those reads, and each operation is given up after 60 seconds. A window the server refuses at its window limit is shown as unavailable.
+**Boundary crossed:** ADR-0047's one server per window, for one operation at a time (ADR-0239). Only Desktop's packaged bundle is given the lane; a server-supplied bundle in a browser is not. The host keeps every credential and picks the transport, the server authorises with this device's own trust, and Desktop main still decodes nothing. At most four servers are read at once, a revocation never waits behind those reads, and each operation is given up after 60 seconds. A window the server refuses at its window limit is shown as unavailable.
 
 *Alternative:* have Desktop main run the protocol client and add `incident.*` host actions. It would make main decode feature commands, which `connections-and-client-hosts` forbids, and leave the browser host without the feature.
 *Alternative:* a new `/api/devices` endpoint on the signaling lane. That is a second revocation path to secure, and older servers would not have it.
@@ -47,7 +47,7 @@ Only the server knows which record is the connection asking. The status projecti
 - [An attach is briefly visible as a connected saved server] → accepted; it ends with the operation.
 - [An attach supersedes a live lane to the same profile] → a profile this window already holds a connection to uses that connection's client instead.
 - [A server is slow or gone] → every operation is bounded and reports "offline"; servers are read independently.
-- [`one-window-one-server` removes attach] → ADR-0238 keeps `attach` and `detach`; that change's tasks are updated.
+- [`one-window-one-server` removes attach] → ADR-0239 keeps `attach` and `detach`; that change's tasks are updated.
 
 ## Migration Plan
 

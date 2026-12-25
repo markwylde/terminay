@@ -19,6 +19,7 @@ export type DaemonCommand =
 	| 'upgrade'
 	| 'qr-code'
 	| 'approvals'
+	| 'account-access'
 	| 'approve'
 	| 'deny'
 	| 'reset-identity';
@@ -59,6 +60,10 @@ export interface ParsedCommandLine {
 	readonly ref?: string;
 	/** `approve` and `deny` take a required approval id. */
 	readonly approvalId?: string;
+	/** What `account-access` was asked to do. */
+	readonly accountAccess?: Readonly<
+		{ action: 'status' | 'off' } | { action: 'allow'; code: string }
+	>;
 	readonly options: DaemonOptions;
 }
 
@@ -72,6 +77,7 @@ const COMMANDS: readonly DaemonCommand[] = [
 	'upgrade',
 	'qr-code',
 	'approvals',
+	'account-access',
 	'approve',
 	'deny',
 	'reset-identity',
@@ -147,6 +153,7 @@ const ACCEPTED: Readonly<Record<DaemonCommand, readonly string[]>> =
 		doctor: ['--system', '--user'],
 		'qr-code': ['--system', '--user', '--no-wait', '--mode'],
 		approvals: ['--system', '--user'],
+		'account-access': ['--system', '--user'],
 		approve: ['--system', '--user'],
 		deny: ['--system', '--user'],
 		'reset-identity': ['--system', '--user', '--yes'],
@@ -156,10 +163,31 @@ const REF_COMMANDS: readonly DaemonCommand[] = ['install', 'upgrade'];
 const APPROVAL_ID_COMMANDS: readonly DaemonCommand[] = ['approve', 'deny'];
 const APPROVAL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 
+const ACCESS_CODE = /^[0-9A-F]{4}(-[0-9A-F]{4}){3}$/u;
+
 export class UsageError extends Error {}
 
 function fail(message: string): never {
 	throw new UsageError(message);
+}
+
+function parseAccountAccess(
+	positional: readonly string[],
+): NonNullable<ParsedCommandLine['accountAccess']> {
+	const [action, code, ...rest] = positional;
+	if (action === undefined) return { action: 'status' };
+	if (action === 'off' && code === undefined) return { action: 'off' };
+	const upper = code?.toUpperCase();
+	if (
+		action === 'allow' &&
+		rest.length === 0 &&
+		upper !== undefined &&
+		ACCESS_CODE.test(upper)
+	)
+		return { action: 'allow', code: upper };
+	return fail(
+		'usage: `daemon account-access [allow <code> | off]`, with the code the device shows',
+	);
 }
 
 function parsePort(raw: string): number {
@@ -471,6 +499,7 @@ export function parseCommandLine(argv: readonly string[]): ParsedCommandLine {
 
 	let ref: string | undefined;
 	let approvalId: string | undefined;
+	let accountAccess: ParsedCommandLine['accountAccess'];
 	if (REF_COMMANDS.includes(command)) {
 		if (positional.length > 1)
 			fail(`\`daemon ${command}\` takes at most one version reference`);
@@ -481,6 +510,8 @@ export function parseCommandLine(argv: readonly string[]): ParsedCommandLine {
 		approvalId = positional[0] as string;
 		if (!APPROVAL_ID.test(approvalId))
 			fail('approval id is not a valid identifier');
+	} else if (command === 'account-access') {
+		accountAccess = parseAccountAccess(positional);
 	} else if (positional.length > 0) {
 		fail(`\`daemon ${command}\` takes no arguments`);
 	}
@@ -537,6 +568,7 @@ export function parseCommandLine(argv: readonly string[]): ParsedCommandLine {
 		command,
 		...(ref === undefined ? {} : { ref }),
 		...(approvalId === undefined ? {} : { approvalId }),
+		...(accountAccess === undefined ? {} : { accountAccess }),
 		options,
 	});
 }
@@ -565,6 +597,10 @@ Commands:
   approvals            List pending device approvals.
   approve <id>         Approve a pending device.
   deny <id>            Deny a pending device.
+  account-access       Show whether a Puzed account may add devices (default: no).
+  account-access allow <code>
+                       Allow the account showing this code to add devices.
+  account-access off   Allow manual pairing only and end outstanding invitations.
   reset-identity       Rotate the host key and revoke every paired device.
   desktop install      As root on Debian: install what the server desktop
                        needs. Takes no options; installs a fixed package

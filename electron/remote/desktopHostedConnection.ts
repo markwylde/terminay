@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import {
+	ACCOUNT_ACCESS_STATUS_PATH,
+	type AccountAccess,
+	parseAccountAccessStatus,
 	AUTHENTICATED_WEBRTC_TRANSPORT_VERSION,
 	classifyPairingOrigin,
 	deviceJoinProofPayload,
@@ -969,16 +972,26 @@ export async function connectDesktopHostedRemote(
 
 /** What a paired Desktop may ask about a server's invites. */
 export type DesktopInviteRequest =
+	/** Whether the server's owner allows the account proved. Mints nothing. */
+	| Readonly<{ action: 'access'; accountProof: string }>
 	/** `again` says a person asked, which a server needs after a removal. */
-	| Readonly<{ action: 'start'; again?: true }>
+	| Readonly<{ action: 'start'; again?: true; accountProof: string }>
 	/** `inviteId` names the invite already stored, so it is kept while good. */
-	| Readonly<{ action: 'refresh'; chainId: string; inviteId?: string }>
+	| Readonly<{
+			action: 'refresh';
+			chainId: string;
+			inviteId?: string;
+			accountProof: string;
+	  }>
 	| Readonly<{ action: 'end'; chainId: string }>;
 
 export type DesktopInviteAnswer =
 	/** No invite when the one named is still good. */
 	| Readonly<{ status: 'live'; invite?: ServerInvite }>
-	| Readonly<{ status: 'ended'; deviceRemoved: boolean }>;
+	| Readonly<{ status: 'ended'; deviceRemoved: boolean }>
+	| Readonly<{ status: 'access'; access: AccountAccess }>
+	/** The owner has not allowed this account. */
+	| Readonly<{ status: 'consent-required' }>;
 
 /**
  * Ask a paired server about its invites on a short peer of its own, so no
@@ -998,11 +1011,19 @@ export async function requestDesktopInvite(
 	try {
 		const { action, ...body } = options.request;
 		const value = await peer.api.postJson<Record<string, unknown> | null>(
-			`/api/invites/${action}`,
+			action === 'access'
+				? ACCOUNT_ACCESS_STATUS_PATH
+				: `/api/invites/${action}`,
 			{ ...body, ticket: await ticket() },
 		);
 		return Object.freeze({
-			answer: parseInviteAnswer(value),
+			answer:
+				action === 'access'
+					? Object.freeze({
+							status: 'access' as const,
+							access: parseAccountAccessStatus(value).access,
+						})
+					: parseInviteAnswer(value),
 			serverId: peer.serverId,
 			hostPublicKey: peer.hostPublicKey.publicKey,
 		});
@@ -1014,6 +1035,8 @@ export async function requestDesktopInvite(
 function parseInviteAnswer(
 	value: Record<string, unknown> | null,
 ): DesktopInviteAnswer {
+	if (value?.status === 'consent-required')
+		return Object.freeze({ status: 'consent-required' });
 	if (value?.status === 'ended')
 		return Object.freeze({
 			status: 'ended',

@@ -85,6 +85,19 @@ terminay-server approve <approval-id> --data-root /var/lib/terminay
 terminay-server deny <approval-id> --data-root /var/lib/terminay
 ```
 
+A server allows manual pairing only. A signed-in device cannot add it to a
+Puzed account until you allow that account here. Choose **Add** on
+the device, compare the code it shows with the one listed, and allow it:
+
+```sh
+terminay-server account-access --data-root /var/lib/terminay             # state and requests
+terminay-server account-access allow <code> --data-root /var/lib/terminay
+terminay-server account-access off --data-root /var/lib/terminay
+```
+
+With the daemon, use `daemon account-access` in the same way. Turning access
+off ends outstanding invitations. It revokes no device.
+
 These commands talk to the running server through an owner-only socket inside
 the data root, so anyone who can approve a device already owns the data root.
 `terminay-server reset-identity` (with the server stopped) rotates the host
@@ -142,6 +155,7 @@ requirement.
 | `daemon start` / `daemon stop` | Wrap the unit and wait for readiness or exit |
 | `daemon qr-code` | Terminal QR, pairing URLs, and the approval prompt |
 | `daemon approvals` / `approve <id>` / `deny <id>` | The same approvals, non-interactively |
+| `daemon account-access` / `allow <code>` / `off` | Whether a Puzed account may add devices without a match code |
 | `daemon reset-identity` | Rotate the host key and revoke every device |
 | `daemon uninstall [--purge]` | Remove the unit and versions; keep the data root unless purged |
 

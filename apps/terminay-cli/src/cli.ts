@@ -15,6 +15,7 @@ import {
 	runStop,
 } from './commands/lifecycle.js';
 import {
+	runAccountAccess,
 	runApprovals,
 	runPairing,
 	runResolveApproval,
@@ -147,6 +148,12 @@ async function main(argv: readonly string[]): Promise<number> {
 			case 'approvals':
 				await runApprovals(target);
 				return 0;
+			case 'account-access':
+				await runAccountAccess(
+					parsed.accountAccess ?? { action: 'status' },
+					target,
+				);
+				return 0;
 			case 'approve':
 			case 'deny':
 				await runResolveApproval(
@@ -193,6 +200,12 @@ async function main(argv: readonly string[]): Promise<number> {
 			return 0;
 		case 'approvals':
 			await runApprovals(context);
+			return 0;
+		case 'account-access':
+			await runAccountAccess(
+				parsed.accountAccess ?? { action: 'status' },
+				context,
+			);
 			return 0;
 		case 'approve':
 		case 'deny':

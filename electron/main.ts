@@ -1315,6 +1315,13 @@ const accountSync = new AccountSync({
 		}),
 	invites: askServerAboutInvites,
 	identity: accountServerIdentity,
+	consent: {
+		choice: () =>
+			(desktopRemoteExposure as DesktopServerOwnedExposure | undefined)
+				?.accountConsent,
+		allow: (proof) => desktopRemoteExposure.allowAccount(proof),
+		decline: () => desktopRemoteExposure.declineAccount(),
+	},
 	rename: renameRememberedRemoteConnection,
 	forget: forgetOnThisComputer,
 	hasCredential: async (origin) =>
@@ -1493,16 +1500,39 @@ function askEmbeddedServerAboutInvites(
 			exposure.syncEndedByRevocation;
 		return { ...identity, answer: { status: 'ended', deviceRemoved } };
 	}
+	if (request.action === 'access')
+		return {
+			...exposure.syncIdentity(),
+			answer: {
+				status: 'access',
+				access: exposure.accountAccessFor(request.accountProof),
+			},
+		};
 	try {
 		const { invite, ...identity } =
 			request.action === 'start'
-				? exposure.createSyncInvite(undefined, undefined, request.again)
-				: exposure.createSyncInvite(request.chainId, request.inviteId);
+				? exposure.createSyncInvite(
+						undefined,
+						undefined,
+						request.again,
+						request.accountProof,
+					)
+				: exposure.createSyncInvite(
+						request.chainId,
+						request.inviteId,
+						false,
+						request.accountProof,
+					);
 		return {
 			...identity,
 			answer: { status: 'live', ...(invite === undefined ? {} : { invite }) },
 		};
 	} catch (error) {
+		if ((error as { code?: unknown }).code === 'consent-required')
+			return {
+				...exposure.syncIdentity(),
+				answer: { status: 'consent-required' },
+			};
 		if ((error as { code?: unknown }).code !== 'chain-ended') throw error;
 		return {
 			...exposure.syncIdentity(),
@@ -5332,6 +5362,15 @@ function createWindow(options?: {
 						return;
 					case 'account.server-add':
 						await accountSync.addServer(action.profileId);
+						return;
+					case 'account.access-allow':
+						await accountSync.allowAccess();
+						return;
+					case 'account.access-stop':
+						await accountSync.stopAccess();
+						return;
+					case 'account.access-later':
+						accountSync.askLater();
 						return;
 					case 'account.records-delete':
 						await accountSync.deleteRecords();

@@ -399,6 +399,8 @@ else if (options.command === 'mcp') {
 		options.command === 'approvals'
 	) {
 		await runApprovalCommand(options);
+	} else if (options.command === 'account-access') {
+		await runAccountAccessCommand(options);
 	} else if (options.command === 'reset-identity') {
 		await runResetIdentityCommand(options, remote, devicePersistence);
 	} else if (options.command === 'end-sessions') {
@@ -563,6 +565,19 @@ else if (options.command === 'mcp') {
 							denyEnrollment: (approvalId) =>
 								remoteAccess!.denyDevice(approvalId),
 							exposureModes: () => remoteAccess!.activeModes,
+							accountAccess: {
+								read: () => ({
+									access:
+										remote.invites.accessChoice === 'allowed'
+											? 'allowed'
+											: 'off',
+									requests: remote.invites.accessRequests(),
+								}),
+								allow: (code) => {
+									remote.invites.allowRequest(code);
+								},
+								off: () => remote.invites.withdrawAccess(),
+							},
 							// Service metadata for an operator with no service unit to
 							// ask: readiness, build, and reachability, and nothing else.
 							serverStatus: () => {
@@ -2240,6 +2255,25 @@ async function runApprovalCommand(options: ServerCliOptions): Promise<void> {
 					approvalId: options.approvalId!,
 				} as const);
 	const response = await sendApprovalSocketRequest(socketPath, request);
+	process.stdout.write(`${JSON.stringify(response)}\n`);
+	if (!response.ok) process.exitCode = 1;
+}
+
+async function runAccountAccessCommand(
+	options: ServerCliOptions,
+): Promise<void> {
+	const action = options.accountAccess!;
+	const response = await sendApprovalSocketRequest(
+		approvalSocketPath(options.dataRoot),
+		action.action === 'allow'
+			? { op: 'account-access-allow', code: action.code }
+			: {
+					op:
+						action.action === 'off'
+							? 'account-access-off'
+							: 'account-access',
+				},
+	);
 	process.stdout.write(`${JSON.stringify(response)}\n`);
 	if (!response.ok) process.exitCode = 1;
 }

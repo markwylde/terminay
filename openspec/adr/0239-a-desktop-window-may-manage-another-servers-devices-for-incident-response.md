@@ -1,4 +1,4 @@
-# ADR-0238: A Desktop window may manage another server's devices for incident response
+# ADR-0239: A Desktop window may manage another server's devices for incident response
 
 Status: accepted, supersedes ADR-0047 in part
 Date: 2026-12-25

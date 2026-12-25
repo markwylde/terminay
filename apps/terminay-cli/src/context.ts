@@ -53,6 +53,7 @@ export const FOREGROUND_COMMANDS: readonly DaemonCommand[] = [
 	'approvals',
 	'approve',
 	'deny',
+	'account-access',
 ];
 
 /**
