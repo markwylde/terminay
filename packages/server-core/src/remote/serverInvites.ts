@@ -36,7 +36,7 @@ export interface InvitedDeviceNotice {
 	readonly joinedAt: number;
 }
 
-/** What the server's owner chose about account access (ADR-0237). Only a
+/** What the server's owner chose about account access (ADR-0238). Only a
  * digest of the approved account's proof is kept. */
 export type ServerAccountAccess = Readonly<
 	| { choice: 'undecided' | 'declined' }
@@ -108,7 +108,7 @@ export class ServerInviteError extends Error {
 
 /**
  * The server's own record of who it has invited (ADR-0230), and of the one
- * account its owner lets be invited (ADR-0237). Every mint and redemption is
+ * account its owner lets be invited (ADR-0238). Every mint and redemption is
  * checked against that consent here, so no caller can skip it. It belongs to the
  * server rather than to one exposure, because rotating an exposure replaces
  * it. Every method is synchronous, so checking and spending an invite is one

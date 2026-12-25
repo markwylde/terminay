@@ -58,6 +58,11 @@ test('4.5/4.6 credential facade stores binary values without returning them and 
 		peers: (bot) =>
 			[id, 'def123abc456', 'fed654cba321'].filter((b) => b !== bot),
 		deviceSignedIn: () => true,
+		customProvider: {
+			driver: () => 'claude-code-cli',
+			url: () => null,
+			set: () => assert.fail('no provider is saved here'),
+		},
 		deviceSignOut: async () => {
 			signedOut++;
 		},

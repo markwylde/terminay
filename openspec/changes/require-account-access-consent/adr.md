@@ -16,7 +16,7 @@
 
 ## Repository-Level ADRs Created
 
-- openspec/adr/0237-account-access-needs-the-server-owners-consent.md - the owner allows one account, enforced by the server
+- openspec/adr/0238-account-access-needs-the-server-owners-consent.md - the owner allows one account, enforced by the server
 
 ## Notes
 

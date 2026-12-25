@@ -236,10 +236,11 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0228](./0228-a-workflow-is-deleted-with-its-owner.md) | A workflow is deleted with its owner | accepted, supersedes ADR-0221 in part | 2026-12-21 |
 | [0229](./0229-a-bot-messages-mdx-runs-in-the-banners-sandbox.md) | A bot message's MDX runs in the banner's sandbox, with no way to act | accepted, supersedes ADR-0220 in part | 2026-12-21 |
 | [0230](./0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) | An optional account syncs invites a server mints, never device keys | accepted, supersedes ADR-0013 in part (superseded by 0231 in part) | 2026-12-22 |
-| [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part (superseded by 0237 in part) | 2026-12-22 |
+| [0231](./0231-signing-in-syncs-every-connection.md) | Signing in syncs every connection | accepted, supersedes ADR-0230 in part (superseded by 0238 in part) | 2026-12-22 |
 | [0232](./0232-a-users-mention-gives-the-host-one-closing-turn.md) | A user's mention gives the host bot one closing turn | accepted, supersedes 0177 in part | 2026-12-23 |
 | [0233](./0233-end-to-end-tests-share-a-running-app.md) | End-to-end tests share a running app | accepted (superseded by 0235 in part) | 2026-12-24 |
 | [0234](./0234-one-job-runs-the-end-to-end-suite.md) | One job runs the end-to-end suite | accepted | 2026-12-24 |
 | [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |
 | [0236](./0236-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md) | The manager may ask a server for a summary with its vaulted key | accepted, supersedes ADR-0012 in part | 2026-12-23 |
-| [0237](./0237-account-access-needs-the-server-owners-consent.md) | Account access needs the server owner's consent | accepted, supersedes ADR-0231 in part | 2026-12-25 |
+| [0237](./0237-a-custom-provider-key-is-bound-to-the-address-it-was-entered-for.md) | A custom provider key is bound to the address it was entered for | accepted | 2026-12-25 |
+| [0238](./0238-account-access-needs-the-server-owners-consent.md) | Account access needs the server owner's consent | accepted, supersedes ADR-0231 in part | 2026-12-25 |

@@ -31,4 +31,4 @@ None.
 - `apps/terminay-cli`: `daemon account-access`.
 - Desktop: eligibility before upload, consent dialog, Server Settings control, reconciliation.
 - `terminay.com` hosted manager: must send the proof; until it does, it can add no device to a new server.
-- Supersedes ADR-0231 decisions 1 and 2 in a new ADR-0237.
+- Supersedes ADR-0231 decisions 1 and 2 in a new ADR-0238.

@@ -405,7 +405,7 @@ export class AccountSync {
 
 	// Consent for this computer's own server ------------------------------------
 
-	/** The user chose **Enable account access** (ADR-0237). */
+	/** The user chose **Enable account access** (ADR-0238). */
 	async allowAccess(): Promise<void> {
 		const ready = await this.ready();
 		const server = this.options.servers().find((item) => item.embedded);

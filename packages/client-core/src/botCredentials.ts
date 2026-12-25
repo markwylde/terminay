@@ -59,6 +59,59 @@ export class BotCredentialClient {
 			options,
 		);
 	}
+	/** Save a Custom Provider and sign the bot in with it. */
+	async customSave(
+		botId: string,
+		baseUrl: string,
+		key: Uint8Array,
+		options: CommandOptions = {},
+	): Promise<void> {
+		try {
+			await this.transport.commandWithBody(
+				op.customSave,
+				{ botId: botEnvironmentId(botId), baseUrl },
+				key,
+				options,
+			);
+		} finally {
+			key.fill(0);
+		}
+	}
+	async customCopy(
+		sourceBotId: string,
+		botId: string,
+		options: CommandOptions = {},
+	): Promise<void> {
+		await this.transport.command(
+			op.customCopy,
+			{
+				sourceBotId: botEnvironmentId(sourceBotId),
+				botId: botEnvironmentId(botId),
+			},
+			options,
+		);
+	}
+	async customRemove(
+		botId: string,
+		options: CommandOptions = {},
+	): Promise<void> {
+		await this.transport.command(
+			op.customRemove,
+			{ botId: botEnvironmentId(botId) },
+			options,
+		);
+	}
+	/** The models the bot's saved provider lists, read by the server. */
+	async customModels(
+		botId: string,
+		options: QueryOptions = {},
+	): Promise<JsonValue> {
+		return this.transport.query(
+			op.customModels,
+			{ botId: botEnvironmentId(botId) },
+			options,
+		);
+	}
 	/** Sign out of the device sign-in kept in this bot's home. */
 	async deviceSignOut(
 		botId: string,

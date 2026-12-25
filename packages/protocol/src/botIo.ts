@@ -38,6 +38,10 @@ export const BOT_CREDENTIAL_OPERATIONS = Object.freeze({
 	copy: 'bots.credentials.copy',
 	remove: 'bots.credentials.remove',
 	deviceSignOut: 'bots.credentials.device-sign-out',
+	customSave: 'bots.credentials.custom.save',
+	customCopy: 'bots.credentials.custom.copy',
+	customRemove: 'bots.credentials.custom.remove',
+	customModels: 'bots.credentials.custom.models',
 });
 
 /** Ends in a row, with no change between them, after which a bot file watch

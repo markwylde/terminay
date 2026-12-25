@@ -1,4 +1,4 @@
-# ADR-0237: Account access needs the server owner's consent
+# ADR-0238: Account access needs the server owner's consent
 
 Status: accepted, supersedes ADR-0231 in part
 Date: 2026-12-25

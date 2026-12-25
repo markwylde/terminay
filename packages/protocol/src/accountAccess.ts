@@ -1,5 +1,5 @@
 /**
- * Account access consent (ADR-0237). A server mints invites only for the one
+ * Account access consent (ADR-0238). A server mints invites only for the one
  * account its owner allowed, which a client names with an opaque per-server
  * proof. The server, Desktop and the hosted manager share this contract
  * (docs/contracts/account-access.md); fixed vectors keep them equal.

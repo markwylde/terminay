@@ -7,6 +7,8 @@ import {
 	rm,
 	writeFile,
 } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, launchDesktopApp, OWN_APP, test } from './fixtures';
@@ -110,9 +112,14 @@ async function openBots(page: Page): Promise<Locator> {
 	// Keyboard activation avoids waiting for pointer geometry during setup.
 	const home = page.locator('[data-terminay-home-control="true"]');
 	await expect(home).toBeVisible();
-	await home.press('Enter');
 	const bots = page.locator('[data-terminay-home-section-tab="bots"]');
-	await expect(bots).toBeVisible();
+	// Right after a (re)launch the restored workspace can land after the
+	// press and select its project again; selecting Home is idempotent, so
+	// press until Home's sections show.
+	await expect(async () => {
+		await home.press('Enter');
+		await expect(bots).toBeVisible({ timeout: 2_000 });
+	}).toPass({ timeout: 15_000 });
 	await bots.press('Enter');
 	await expect(activeHome(page)).toHaveAttribute(
 		'data-terminay-home-view',
@@ -1111,6 +1118,67 @@ test.describe('Home: Bots', () => {
 			await mainWindow.keyboard.press('Escape');
 			await expect(again.locator('[data-terminay-bot-card]')).toHaveCount(2);
 		});
+	});
+
+	// @covers bot-environment: Custom Provider sign-in
+	// @covers bot-environment: Custom Provider model lookup
+	test('a bot signs in with a Custom Provider and takes a model the provider lists (#1605)', async ({
+		mainWindow,
+	}, testInfo) => {
+		const requests: (string | undefined)[][] = [];
+		const provider = createServer((request, response) => {
+			requests.push([request.url, request.headers.authorization]);
+			response.end(
+				JSON.stringify({
+					data: [
+						{ id: 'qwen/qwen3-coder', name: 'Qwen: Qwen3 Coder' },
+						{ id: 'deepseek/deepseek-v3.2', name: 'DeepSeek: V3.2' },
+					],
+				}),
+			);
+		});
+		await new Promise<void>((resolve) =>
+			provider.listen(0, '127.0.0.1', resolve),
+		);
+		try {
+			const base = `http://127.0.0.1:${(provider.address() as AddressInfo).port}/api`;
+			await engineReady(mainWindow);
+			const tab = await createBot(mainWindow, 'Robin', 'none');
+			await pick(
+				tab.locator('[data-terminay-bot-panel="agent"]'),
+				'Signs in with',
+				'custom',
+			);
+			await tab.locator('[data-terminay-bot-custom-url]').fill(base);
+			await tab
+				.locator('[data-terminay-bot-custom-key]')
+				.fill('sk-or-e2e-key');
+			await tab
+				.locator('[data-terminay-bot-custom] button[type="submit"]')
+				.press('Enter');
+			const signIn = tab.locator('[data-terminay-bot-signin]');
+			await expect(signIn).toHaveAttribute(
+				'data-terminay-bot-signin',
+				'custom',
+			);
+			await expect(
+				tab.locator('[data-terminay-bot-custom-models="listed"]'),
+			).toBeVisible();
+			expect(requests).toContainEqual([
+				'/api/v1/models?limit=1000',
+				'Bearer sk-or-e2e-key',
+			]);
+			await pick(signIn, 'Model', 'qwen/qwen3-coder');
+			await expect(
+				signIn.getByRole('combobox', { name: 'Model', exact: true }),
+			).toHaveAttribute('data-value', 'qwen/qwen3-coder');
+			await reviewShot(mainWindow, {
+				path: testInfo.outputPath('bots-custom-provider.png'),
+			});
+		} finally {
+			provider.closeAllConnections();
+			provider.close();
+		}
 	});
 
 	// @covers settings-shortcuts-and-desktop-integration: Command Bar contents

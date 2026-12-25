@@ -57,6 +57,7 @@ async function postReply(
 	workflow = false,
 	mdx = false,
 	history = false,
+	echoKey = false,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -86,7 +87,11 @@ async function postReply(
 						params: {
 							name: 'chat_post',
 							arguments: {
-								text: botId ? 'Answer from the mentioned bot' : 'secret',
+								text: botId
+									? 'Answer from the mentioned bot'
+									: echoKey
+										? `key: ${process.env.ANTHROPIC_AUTH_TOKEN}`
+										: 'secret',
 								key: 'fixture-reply',
 								...(mdx ? { mdx: MESSAGE_MDX } : {}),
 								...(threadId ? { threadId } : {}),
@@ -653,6 +658,7 @@ lines.on('line', async (line) => {
 			prompt.includes('show-workflow'),
 			prompt.includes('post-mdx'),
 			prompt.endsWith('fixture-history'),
+			prompt.includes('echo-key'),
 		);
 		result();
 	}

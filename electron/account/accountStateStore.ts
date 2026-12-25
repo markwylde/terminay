@@ -26,7 +26,7 @@ export type SyncedServerEntry = Readonly<{
 	/** `device-removed`: in the account, and no new device may join.
 	 * `removed`: out of the account, and not added again by itself. */
 	ended?: 'device-removed' | 'removed';
-	/** What the server last answered about this account (ADR-0237). */
+	/** What the server last answered about this account (ADR-0238). */
 	access?: 'allowed' | 'manual-only' | 'other-account' | 'unsupported';
 	/** What its administrator compares, once asked. */
 	code?: string;

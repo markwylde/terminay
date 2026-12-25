@@ -1,7 +1,7 @@
 # Account access contract, version 1
 
 A Terminay Server mints invites only for the one account its owner allowed
-(ADR-0237). This is what a client of that server, including the hosted manager,
+(ADR-0238). This is what a client of that server, including the hosted manager,
 builds against. The types and helpers are in
 `packages/protocol/src/accountAccess.ts`, and the fixed vectors and exchanges in
 `packages/protocol/test/fixtures/account-access-v1.json`.

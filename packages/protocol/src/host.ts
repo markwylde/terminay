@@ -139,7 +139,7 @@ export type TerminayHostAccountState = Readonly<{
 	problem?: string;
 	/** The account service this host signs in to. */
 	appServerHost?: string;
-	/** What the host's own server allows (ADR-0237). */
+	/** What the host's own server allows (ADR-0238). */
 	ownServer?: Readonly<{
 		name: string;
 		consent: 'undecided' | 'declined' | 'allowed';

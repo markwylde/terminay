@@ -13,7 +13,7 @@
 - [x] 3.3 `account-access` command over the approval socket. Verify: CLI and socket tests.
 
 - [x] 3.4 `terminay daemon account-access [allow CODE | off]`, `daemon-cli` delta, operator runbook. Verify: `apps/terminay-cli` tests.
-- [x] 3.5 ADR-0237 and `adr.md`; ADR-0230 and 0231 untouched. Verify: `git diff --stat openspec/adr`.
+- [x] 3.5 ADR-0238 and `adr.md`; ADR-0230 and 0231 untouched. Verify: `git diff --stat openspec/adr`.
 
 ## 4. Desktop
 

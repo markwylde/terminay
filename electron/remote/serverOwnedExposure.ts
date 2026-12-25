@@ -428,7 +428,7 @@ export class DesktopServerOwnedExposure {
 		return this.invites.accessFor(proof);
 	}
 
-	/** Only the user's own answer reaches this (ADR-0237). */
+	/** Only the user's own answer reaches this (ADR-0238). */
 	allowAccount(proof: string): void {
 		this.invites.allow(proof);
 	}

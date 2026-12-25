@@ -12,7 +12,7 @@ const DARKAUTH_URL = 'https://darkauth.com';
 
 /**
  * The one question that lets an account add devices to this computer without a
- * match code (ADR-0237). It starts on the answer that changes least, and Escape
+ * match code (ADR-0238). It starts on the answer that changes least, and Escape
  * records none.
  */
 export function AccountAccessDialog({

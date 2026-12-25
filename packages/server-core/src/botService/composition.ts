@@ -21,6 +21,10 @@ import { createBotBookmarkOperations } from './bookmarkProtocol.js';
 import { createBotCredentialOperations } from './credentialProtocol.js';
 import type { BotCredentialLease } from './credentials.js';
 import { noBotCredentials } from './credentials.js';
+import {
+	customKeyEnvironmentName,
+	customKeyVariable,
+} from './customProvider.js';
 import { BotDeletions } from './deletions.js';
 import { BotEngine, type EnginePin } from './engine.js';
 import { BotEngineService, validateEnginePin } from './engineService.js';
@@ -185,6 +189,34 @@ export function createBotServerService(options: BotServerOptions): BotService {
 	): Promise<BotTokenLease> => {
 		const profile = snapshot ?? bots.get(id);
 		const a = agent(profile.agentId);
+		if (profile.signIn.kind === 'custom') {
+			const variable = customKeyVariable(profile.signIn.baseUrl);
+			const name = customKeyEnvironmentName(a.nativeDriver);
+			return tokens
+				.acquire(id, [
+					{
+						environmentVariable: variable,
+						kind: 'api-key',
+						label: 'Custom Provider API key',
+						help: '',
+					},
+				])
+				.then((lease) => ({
+					environmentNames: [name],
+					withEnvironment: (callback) =>
+						lease.withEnvironment(async (env) => {
+							const renamed = {} as NodeJS.ProcessEnv;
+							renamed[name] = env[variable];
+							try {
+								return await callback(renamed);
+							} finally {
+								delete renamed[name];
+							}
+						}),
+					redactor: () => lease.redactor(),
+					release: () => lease.release(),
+				}));
+		}
 		if (
 			profile.signIn.kind === 'token' &&
 			!a.credentialSecrets?.some(
@@ -316,6 +348,10 @@ export function createBotServerService(options: BotServerOptions): BotService {
 				.catch(() => service.emit('cleanup-failed', { connectionId: id }));
 		},
 		agents: options.agents,
+		customProvider: {
+			configured: (id, url) => tokens.configured(id, customKeyVariable(url)),
+			remove: (id, url) => tokens.remove(id, customKeyVariable(url)),
+		},
 		environment,
 		deletion: {
 			begin: (id, deleteHome) => deletions.begin(id, deleteHome, pin),
@@ -442,6 +478,11 @@ export function createBotServerService(options: BotServerOptions): BotService {
 						authority: (context) => service.connections.authority(context),
 						agent: (id) => agent(bots.get(id).agentId),
 						tokens,
+						customProvider: {
+							driver: (id) => agent(bots.get(id).agentId).nativeDriver,
+							url: (id) => bots.get(id).customProviderUrl ?? null,
+							set: (id, url) => service.setCustomProvider(id, url),
+						},
 						peers: (id) => {
 							const { agentId } = bots.get(id);
 							return bots

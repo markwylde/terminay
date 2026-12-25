@@ -177,6 +177,8 @@ export type ChoiceProps = FieldNote & {
 	 * without its words.
 	 */
 	bare?: boolean | 'mark';
+	/** Searches even a short list: a lookup of names the product does not know. */
+	search?: boolean;
 	data?: Data;
 };
 
@@ -195,6 +197,7 @@ export function Choice({
 	retry,
 	action,
 	bare,
+	search,
 	data,
 }: ChoiceProps) {
 	const reason = typeof off === 'string' && off ? off : undefined;
@@ -208,7 +211,7 @@ export function Choice({
 	if (off && open) setOpen(false);
 	const current = options.find((option) => option.value === value);
 	const close = () => setOpen(false);
-	const searches = options.length >= SEARCH_FROM;
+	const searches = search || options.length >= SEARCH_FROM;
 	const popup = (
 		<OptionPopup
 			id={`${id}-list`}
@@ -427,12 +430,14 @@ function OptionPopup({
 	);
 }
 
-/** Matches what was typed anywhere in an option's name. */
+/** Matches what was typed anywhere in an option's name or the words under it. */
 export function filterOptions(options: Option[], text: string): Option[] {
 	const wanted = text.trim().toLowerCase();
 	if (!wanted) return options;
 	return options.filter((option) =>
-		`${option.label} ${option.group ?? ''}`.toLowerCase().includes(wanted),
+		`${option.label} ${option.group ?? ''} ${typeof option.detail === 'string' ? option.detail : ''}`
+			.toLowerCase()
+			.includes(wanted),
 	);
 }
 
