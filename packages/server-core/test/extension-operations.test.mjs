@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { validManifestFixture } from "@terminay/extension-api";
 import { createExtensionOperationHandlers, extensionLaunchDescriptor } from "../dist/extensions/index.js";
+import { declaredDependencies } from "../dist/extensions/npmClient.js";
 import { createServerCoreComposition } from "../dist/index.js";
 
 const context = (permissions, expectedRevision) => ({ connectionId: "conn", clientId: "client", authScope: "write", permissions, claims: {}, signal: new AbortController().signal, expectedRevision });
@@ -218,4 +219,44 @@ test("a source changing state tells every client its extensions list changed", (
   composition.eventJournal.subscribe((event) => events.push([event.event, event.payload]));
   changed();
   assert.deepEqual(events, [["extensions.changed", {}]]);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("a preview with no audit result reports the audit as absent", async () => {
+  const handlers = createExtensionOperationHandlers({ installer: installer(), authorityLabel: "This server" });
+  const preview = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
+  assert.equal(preview.audit, null);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("a preview carries the declared dependencies", async () => {
+  const fixture = installer();
+  const base = await fixture.preview();
+  fixture.preview = async () => ({ ...base, dependencies: ["left-pad@^1.3.0"] });
+  const handlers = createExtensionOperationHandlers({ installer: fixture, authorityLabel: "This server" });
+  const preview = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
+  assert.deepEqual(preview.dependencies, ["left-pad@^1.3.0"]);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("preview dependencies are cleaned, bounded, and say what is left out", async () => {
+  const fixture = installer();
+  const base = await fixture.preview();
+  const many = Array.from({ length: 600 }, (_, index) => `dep-${index}@1.0.0`);
+  many[0] = `evil\u202e\n@${"9".repeat(400)}`;
+  fixture.preview = async () => ({ ...base, dependencies: many, manifestMetadata: { id: "dev.example.fixture", extensionDependencies: [{ extensionId: "dev.example.base", apiRange: "^1", optional: true }] } });
+  const handlers = createExtensionOperationHandlers({ installer: fixture, authorityLabel: "This server" });
+  const preview = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
+  assert.equal(preview.dependencies.length, 512);
+  assert.equal(preview.dependencies[0].length, 256);
+  assert.ok(preview.dependencies[0].startsWith("evil @999"));
+  assert.equal(preview.dependencies[511], "and 90 more");
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("declared dependencies cover runtime, optional, and peer declarations only", () => {
+  assert.deepEqual(
+    declaredDependencies({ dependencies: { a: "1", b: "2" }, optionalDependencies: { b: "3" }, peerDependencies: { a: "4", c: "5" }, devDependencies: { d: "6" } }),
+    ["a@1", "b@3 (optional)", "c@5 (peer)"],
+  );
 });

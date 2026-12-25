@@ -134,3 +134,19 @@ test("a renderer extension DTO carries only bounded declarative fields, never co
   assert.deepEqual(summary.agentSessionSources, [{ id: "com.example.agents/agents", displayName: "Agents", harnesses: [{ id: "a", displayName: "A" }] }]);
   for (const value of Object.values(summary)) assert.notEqual(typeof value, "function");
 });
+
+const previewResponse = (extra) => ({ previewDigest: "d", packageName: "p", exactVersion: "1.0.0", registryIntegrity: "sha512-x", official: false, permissions: [], dependencies: [], audit: null, ...extra });
+
+// @covers extension-platform: An install review states what the package asks for
+test("a preview keeps a missing or malformed audit as no audit", async () => {
+  for (const audit of [null, undefined, {}, { low: 0, moderate: 0, high: 0 }, { low: -1, moderate: 0, high: 0, critical: 0 }])
+    assert.equal((await clientFor(previewResponse({ audit })).previewInstall("p")).audit, null);
+  const audit = { low: 1, moderate: 2, high: 3, critical: 4 };
+  assert.deepEqual((await clientFor(previewResponse({ audit })).previewInstall("p")).audit, audit);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("a preview whose lists cannot be accepted fails rather than reading as empty", async () => {
+  for (const extra of [{ permissions: undefined }, { permissions: Array(129).fill("network") }, { dependencies: undefined }, { dependencies: Array(513).fill("a@1") }])
+    await assert.rejects(async () => clientFor(previewResponse(extra)).previewInstall("p"), TypeError);
+});

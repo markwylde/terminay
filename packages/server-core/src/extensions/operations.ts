@@ -502,19 +502,49 @@ function previewDto(
 				? String(value.manifestMetadata.id)
 				: '',
 		permissions: [...value.declaredPermissions],
-		dependencies: [],
+		dependencies: reviewDependencies(value),
 		provenance:
 			value.provenance === 'verified'
 				? 'verified'
 				: value.provenance === 'unverified'
 					? 'failed'
 					: 'unavailable',
-		audit: value.audit ?? { low: 0, moderate: 0, high: 0, critical: 0 },
+		// Absent means no audit ran; zeros would claim a clean one.
+		audit: value.audit ?? null,
 		official: value.official,
 		...(value.trustedCodeWarning
 			? { trustedCodeWarning: value.trustedCodeWarning }
 			: {}),
 	} as JsonValue;
+}
+/** The client's bounds on the preview's dependency list and each entry. */
+const MAX_REVIEW_DEPENDENCIES = 512;
+const MAX_REVIEW_DEPENDENCY_LENGTH = 256;
+/** Package-supplied strings, made safe to show: no control or formatting
+ * characters, bounded, and never silently cut short. */
+function reviewDependencies(
+	value: Awaited<ReturnType<ExtensionInstaller['preview']>>,
+): string[] {
+	const extensions = (
+		value.manifestMetadata as { extensionDependencies?: unknown } | undefined
+	)?.extensionDependencies;
+	const entries = [
+		...(value.dependencies ?? []),
+		...(Array.isArray(extensions) ? extensions : []).map(
+			(item: { extensionId: string; apiRange: string; optional?: boolean }) =>
+				`${item.extensionId}@${item.apiRange} (${item.optional ? 'optional extension' : 'extension'})`,
+		),
+	]
+		.map((entry) => {
+			const clean = entry.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+			return clean.length > MAX_REVIEW_DEPENDENCY_LENGTH
+				? `${clean.slice(0, MAX_REVIEW_DEPENDENCY_LENGTH - 1)}…`
+				: clean;
+		})
+		.filter(Boolean);
+	if (entries.length <= MAX_REVIEW_DEPENDENCIES) return entries;
+	const shown = entries.slice(0, MAX_REVIEW_DEPENDENCIES - 1);
+	return [...shown, `and ${entries.length - shown.length} more`];
 }
 function exact(
 	value: unknown,

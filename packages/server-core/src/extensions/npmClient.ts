@@ -164,11 +164,7 @@ export class NpmRegistryClient
 						.filter(Boolean)
 						.slice(0, 20)
 				: [],
-			dependencyCount:
-				typeof metadata.dependencies === 'object' &&
-				metadata.dependencies !== null
-					? Object.keys(metadata.dependencies).length
-					: 0,
+			dependencies: declaredDependencies(metadata),
 			manifestMetadata: metadata.terminay,
 			provenance: 'unavailable' as const,
 		});
@@ -328,6 +324,31 @@ function errorCode(error: unknown): string {
 	if (typeof error !== 'object' || error === null) return 'unknown';
 	if ('killed' in error && error.killed === true) return 'ETIMEDOUT_WORKER';
 	return 'code' in error ? String(error.code) : 'unknown';
+}
+
+/** The dependencies a package manifest declares, for the install review. An
+ * optional declaration overrides a runtime one, as npm reads them; a peer
+ * declaration overrides neither. */
+export function declaredDependencies(
+	manifest: Readonly<Record<string, unknown>>,
+): readonly string[] {
+	const found = new Map<string, string>();
+	for (const [field, note] of [
+		['dependencies', ''],
+		['optionalDependencies', ' (optional)'],
+		['peerDependencies', ' (peer)'],
+	] as const) {
+		const declared = manifest[field];
+		if (typeof declared !== 'object' || declared === null) continue;
+		for (const [name, range] of Object.entries(declared)) {
+			if (field === 'peerDependencies' && found.has(name)) continue;
+			found.set(
+				name,
+				`${name}${typeof range === 'string' ? `@${range}` : ''}${note}`,
+			);
+		}
+	}
+	return [...found.values()];
 }
 
 function requiredArchivePath(resolution: RegistryPackageResolution): string {

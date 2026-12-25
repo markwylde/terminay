@@ -620,6 +620,23 @@ export function ExtensionPreview({ preview, serverName, update, busy, onCancel, 
 					title="Trusted code confirmation"
 					detail={`Review this exact package before running it on ${serverInSentence(serverName)}.`}
 				/>
+				{preview.trustedCodeWarning === undefined ? null : (
+					<Row
+						wrap
+						title="Warning"
+						detail={`This is third-party trusted code. It runs on ${serverInSentence(serverName)} and can access files and networks available to that server account.`}
+					/>
+				)}
+				<Row
+					wrap
+					title="Permissions"
+					detail={preview.permissions.join(', ') || 'None requested'}
+				/>
+				<Row
+					wrap
+					title="Dependencies"
+					detail={preview.dependencies.join(', ') || 'None declared'}
+				/>
 				<Row wrap title="Publisher" detail={preview.publisher ?? 'Not provided'} />
 				<Row
 					wrap
@@ -635,7 +652,11 @@ export function ExtensionPreview({ preview, serverName, update, busy, onCancel, 
 				<Row
 					wrap
 					title="Audit"
-					detail={`${preview.audit.critical} critical · ${preview.audit.high} high · ${preview.audit.moderate} moderate · ${preview.audit.low} low`}
+					detail={
+						preview.audit === null
+							? 'Not checked'
+							: `${preview.audit.critical} critical · ${preview.audit.high} high · ${preview.audit.moderate} moderate · ${preview.audit.low} low`
+					}
 				/>
 				<Actions>
 					<Button kind="primary" busy={busy} onClick={() => void onConfirm()}>
