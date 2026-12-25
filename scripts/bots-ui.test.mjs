@@ -10583,7 +10583,7 @@ test('a Custom Provider bot searches the provider’s models in Sign-in, and the
 		);
 		await model.click();
 		// A short list searches too.
-		await page.getByRole('searchbox', { name: 'Search model' }).fill('devstral');
+		await page.getByRole('searchbox', { name: 'Search model' }).fill('Mistral: Devstral');
 		const options = page
 			.getByRole('listbox', { name: 'Model', exact: true })
 			.getByRole('option');
@@ -10594,6 +10594,33 @@ test('a Custom Provider bot searches the provider’s models in Sign-in, and the
 				(c) =>
 					c.op === 'save' &&
 					c.args[0].modelId === 'mistralai/devstral-medium',
+			),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('another sign-in way hides the Custom Provider’s model, and a saved provider is replaced or deleted', async () => {
+	const page = await agentTab(customBot({ modelId: 'qwen/qwen3-coder' }));
+	try {
+		const models = page.locator('[data-terminay-bot-custom-models]');
+		await models.waitFor();
+		await pick(page, 'Signs in with', 'CODEX_API_KEY');
+		await models.waitFor({ state: 'detached' });
+		await pick(page, 'Signs in with', 'custom');
+		await models.waitFor();
+		await page.getByRole('button', { name: 'Replace', exact: true }).click();
+		await page.getByText('The address must be reachable').waitFor();
+		await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await page.getByRole('button', { name: 'Delete', exact: true }).click();
+		await page
+			.getByRole('alertdialog')
+			.getByRole('button', { name: 'Delete', exact: true })
+			.click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) =>
+				JSON.stringify(c).includes('bots.credentials.custom.remove'),
 			),
 		);
 	} finally {

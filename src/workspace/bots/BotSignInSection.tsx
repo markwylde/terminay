@@ -412,6 +412,7 @@ export function BotSignInSection({
 					) : null}
 					{custom && shown === CUSTOM_WAY ? (
 						<CustomControls
+							key={`${bot.id} ${custom.api}`}
 							bot={bot}
 							custom={custom}
 							busy={busy}
@@ -439,7 +440,7 @@ export function BotSignInSection({
 							}
 						/>
 					) : null}
-					{bot.signIn.kind === 'custom' ? (
+					{shown === CUSTOM_WAY && bot.signIn.kind === 'custom' ? (
 						<CustomModel
 							key={`${bot.id} ${bot.signIn.baseUrl} ${providerSaves}`}
 							bot={bot}
@@ -737,7 +738,7 @@ function CustomControls({
 			<Row
 				title={custom.baseUrl ?? 'Not set'}
 				detail={
-					configured
+					configured && !editing
 						? 'API key saved, value hidden.'
 						: `Any provider with the ${custom.api}. The address must be reachable from the bot’s container.`
 				}

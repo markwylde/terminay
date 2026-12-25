@@ -88,7 +88,7 @@ export async function listCustomModels(
 			},
 		);
 		if (!response.ok) {
-			await response.body?.cancel();
+			await response.body?.cancel().catch(() => undefined);
 			throw unavailable(
 				response.status === 401 || response.status === 403
 					? `The provider refused the key (HTTP ${response.status}).`
@@ -120,7 +120,7 @@ export async function listCustomModels(
 		const id = model?.id;
 		if (typeof id !== 'string' || !isBotCustomModelId(id)) continue;
 		const name = model?.display_name ?? model?.name;
-		models.set(id, typeof name === 'string' ? name.slice(0, 160) : id);
+		models.set(id, typeof name === 'string' && name ? name.slice(0, 160) : id);
 	}
 	return [...models].map(([id, displayName]) => ({ id, displayName }));
 }

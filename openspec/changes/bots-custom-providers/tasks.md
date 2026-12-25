@@ -14,6 +14,6 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Tag a test `// @covers` for every added requirement. Verified by `node scripts/spec-coverage.mjs`.
-- [ ] 4.2 `openspec validate --all`, lint, typecheck, width-cap check. Verified by each exiting 0.
-- [ ] 4.3 Screenshots, light and dark, desktop and phone width. Verified by viewing each.
+- [x] 4.1 Tag a test `// @covers` for every added requirement. Verified by `node scripts/spec-coverage.mjs`.
+- [x] 4.2 `openspec validate --all`, lint, typecheck, width-cap check. Verified by each exiting 0.
+- [x] 4.3 Screenshots, light and dark, desktop and phone width. Verified by viewing each.

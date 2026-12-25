@@ -1553,8 +1553,15 @@ test('Custom Provider: save, list the models, choose one and run Claude Code aga
 	const settings = JSON.parse(exec.Cmd[exec.Cmd.indexOf('--settings') + 1]);
 	assert.equal(settings.env.ANTHROPIC_BASE_URL, base);
 	assert.equal(settings.env.ANTHROPIC_AUTH_TOKEN, undefined);
-	const session = await c.bots.session(bot.id, sent.sessionId);
-	assert.ok(!JSON.stringify(session).includes(PROVIDER_KEY));
+	const echoed = await c.bots.send(bot.id, 'echo-key');
+	await until(
+		r.service,
+		'changed',
+		() => r.service.sessions.get(echoed.sessionId).state === 'completed',
+	);
+	const chat = JSON.stringify(r.service.messages.list(bot.id));
+	assert.ok(!chat.includes(PROVIDER_KEY));
+	assert.match(chat, /key: \[redacted\]/);
 });
 
 // @covers bot-environment: Custom Provider key stays with its address

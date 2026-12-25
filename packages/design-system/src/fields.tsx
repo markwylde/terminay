@@ -430,12 +430,14 @@ function OptionPopup({
 	);
 }
 
-/** Matches what was typed anywhere in an option's name. */
+/** Matches what was typed anywhere in an option's name or the words under it. */
 export function filterOptions(options: Option[], text: string): Option[] {
 	const wanted = text.trim().toLowerCase();
 	if (!wanted) return options;
 	return options.filter((option) =>
-		`${option.label} ${option.group ?? ''}`.toLowerCase().includes(wanted),
+		`${option.label} ${option.group ?? ''} ${typeof option.detail === 'string' ? option.detail : ''}`
+			.toLowerCase()
+			.includes(wanted),
 	);
 }
 

@@ -204,10 +204,14 @@ export function createBotServerService(options: BotServerOptions): BotService {
 				.then((lease) => ({
 					environmentNames: [name],
 					withEnvironment: (callback) =>
-						lease.withEnvironment((env) => {
+						lease.withEnvironment(async (env) => {
 							const renamed = {} as NodeJS.ProcessEnv;
 							renamed[name] = env[variable];
-							return callback(renamed);
+							try {
+								return await callback(renamed);
+							} finally {
+								delete renamed[name];
+							}
 						}),
 					redactor: () => lease.redactor(),
 					release: () => lease.release(),
