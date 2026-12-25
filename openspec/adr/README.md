@@ -242,4 +242,5 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0234](./0234-one-job-runs-the-end-to-end-suite.md) | One job runs the end-to-end suite | accepted | 2026-12-24 |
 | [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |
 | [0236](./0236-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md) | The manager may ask a server for a summary with its vaulted key | accepted, supersedes ADR-0012 in part | 2026-12-23 |
+| [0237](./0237-a-custom-provider-key-is-bound-to-the-address-it-was-entered-for.md) | A custom provider key is bound to the address it was entered for | accepted | 2026-12-25 |
 | [0238](./0238-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |

@@ -205,6 +205,12 @@ test('the highest sequence counts the replies of each root', () => {
 
 test('a refusal names sign-in', () => {
 	assert.equal(needsSignIn('This bot is not signed in.'), true);
+	assert.equal(
+		needsSignIn(
+			'This bot has no model chosen. Choose one under Configure › Agent › Sign-in.',
+		),
+		true,
+	);
 	assert.equal(needsSignIn('Unreachable'), false);
 	assert.equal(needsSignIn(undefined), false);
 });

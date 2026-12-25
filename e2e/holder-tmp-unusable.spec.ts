@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { expect, launchDesktopApp, test } from './fixtures';
+import { expect, killHolders, launchDesktopApp, test } from './fixtures';
 import { prepareWindow } from './support/app';
 import { createTerminal, settledTerminalSessionId } from './support/terminal-session';
 
@@ -101,12 +101,6 @@ test('a kept terminal whose temporary directory is gone says so, and a new termi
 		await window.screenshot({ path: testInfo.outputPath('new-terminal-unaffected.png') });
 	} finally {
 		await relaunched?.close().catch(() => undefined);
-		for (const pid of holderPids(userDataDir)) {
-			try {
-				process.kill(pid, 'SIGKILL');
-			} catch {
-				/* already gone */
-			}
-		}
+		await killHolders(userDataDir);
 	}
 });

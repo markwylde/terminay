@@ -160,6 +160,7 @@ test("the docs-only allow-list covers only prose, YAML and images", async () => 
     "openspec/schemas/x/template.txt",
     "docs/script.js",
     "docs/operations/standalone-server.md",
+    "docs/security/release-integrity.md",
     "docs",
     "openspec",
     "README.md.ts",

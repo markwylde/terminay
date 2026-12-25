@@ -39,5 +39,6 @@ export * from './socketTransport.js';
 export * from './startup.js';
 export * from './store.js';
 export * from './streamAuthority.js';
+export * from './customProvider.js';
 export * from './tokens.js';
 export * from './triggers.js';

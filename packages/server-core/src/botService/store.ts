@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import {
 	BOT_OTHER_BOTS,
+	botCustomProviderUrl,
 	type BotDraft,
 	type BotEnvironmentSetSettings,
 	type BotEnvironmentSettings,
@@ -118,6 +119,10 @@ export function signIn(value: unknown): BotSignIn {
 	const data = object(value);
 	if (data.kind === 'none' || data.kind === 'device')
 		return { kind: data.kind };
+	if (data.kind === 'custom') {
+		const baseUrl = botCustomProviderUrl(data.baseUrl);
+		if (baseUrl !== null) return { kind: 'custom', baseUrl };
+	}
 	if (
 		data.kind === 'token' &&
 		typeof data.environmentVariable === 'string' &&
@@ -189,6 +194,7 @@ function profile(value: unknown): BotProfile {
 		agentId: text(d.agentId, 256, 'agent id'),
 		modelId: d.modelId === null ? null : text(d.modelId, 256, 'model id'),
 		signIn: signIn(d.signIn),
+		customProviderUrl: botCustomProviderUrl(d.customProviderUrl),
 		approvalMode: d.approvalMode,
 		investigateFailures:
 			d.investigateFailures === undefined

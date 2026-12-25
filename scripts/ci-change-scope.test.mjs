@@ -63,6 +63,7 @@ test('added active changes are new directories only, never archived or edited on
 
 test('runbooks that tests assert on count as code', () => {
 	assert.equal(classifyChangedPaths(['docs/operations/standalone-server.md']).code, true);
+	assert.equal(classifyChangedPaths(['docs/security/release-integrity.md']).code, true);
 	assert.equal(classifyChangedPaths(['docs/product-overview.md']).code, false);
 });
 

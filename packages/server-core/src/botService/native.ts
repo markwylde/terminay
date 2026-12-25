@@ -13,6 +13,7 @@ import {
 	type BotCredentialLease,
 	redactBotJson,
 } from './credentials.js';
+import { customCodexArguments } from './customProvider.js';
 import { BotError, object } from './store.js';
 
 export type BotNativeDriver = 'codex-cli' | 'claude-code-cli';
@@ -89,6 +90,8 @@ export interface BotNativePinned {
 	readonly environment?: Readonly<Record<string, string>>;
 	/** The declared native memory directory, relative to /home/bot. */
 	readonly nativeMemory?: string;
+	/** The Custom Provider address Codex is configured with. */
+	readonly provider?: string;
 }
 /**
  * Environment a native work launch starts with, under everything else. A
@@ -195,8 +198,10 @@ export function nativeArguments(
 			'unavailable',
 			'Codex bots support Autonomous mode only',
 		);
-	const config: string[] = token
-		? [
+	const config: string[] = pinned.provider
+		? customCodexArguments(pinned.provider)
+		: token
+			? [
 				'-c',
 				'model_providers.openai.env_key="CODEX_API_KEY"',
 				'-c',
@@ -204,7 +209,7 @@ export function nativeArguments(
 				'-c',
 				'cli_auth_credentials_store="ephemeral"',
 			]
-		: [];
+			: [];
 	for (const [name, value] of Object.entries(mcp)) {
 		if (!/^[a-zA-Z0-9_-]+$/.test(name))
 			throw new BotError('validation', 'invalid MCP name');

@@ -45,7 +45,7 @@ When a bot's avatar style is Critter, every surface showing the bot's avatar SHA
 
 The Profile SHALL let the user switch between Critter and Character and SHALL show a live avatar preview that reflects the current name and avatar settings. The character input and colour swatches SHALL be shown when Character is selected and hidden when Critter is selected. A bot whose saved profile has no explicit avatar style SHALL default to Critter.
 
-The agent SHALL be chosen only from the bot agents that installed extensions contribute. The model SHALL be chosen only from the models that agent lists, or **Default**, which leaves the choice to the agent. Terminay SHALL NOT keep a provider or model list of its own.
+The agent SHALL be chosen only from the bot agents that installed extensions contribute. The model SHALL be chosen only from the models that agent lists, or **Default**, which leaves the choice to the agent; a bot with a Custom Provider instead takes a model the provider lists, or a well-formed model ID (see bot-environment). Terminay SHALL NOT keep a provider or model list of its own.
 
 The agent picker SHALL group agents by the extension that contributes them. It SHALL show each agent's status — ready, not signed in, not installed in the bot image, or unavailable — and SHALL name the action that makes an agent ready.
 
@@ -1690,9 +1690,9 @@ The CPUs, Memory and Processes limits SHALL have no Save button. A changed limit
 A bot's settings SHALL be divided between two Configure tabs:
 
 - **Profile**: who the bot is and how it behaves. It SHALL hold an Identity card (name, avatar, description, instructions), a Behaviour card (Investigate failures, Remember rules), and Delete. It SHALL have no Save button.
-- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots).
+- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots). While the bot signs in with a Custom Provider, the model setting SHALL be in the Sign-in card instead of the Agent card.
 
-No setting SHALL appear on both tabs. In the list of Configure's places, Agent SHALL name the bot's agent and model.
+No setting SHALL appear on both tabs. In the list of Configure's places, Agent SHALL name the bot's agent and model, or say that no model is chosen.
 
 #### Scenario: Agent settings are not on Profile
 
@@ -1718,6 +1718,11 @@ No setting SHALL appear on both tabs. In the list of Configure's places, Agent S
 
 - **WHEN** a user changes a bot's approval mode on the Agent tab, and then edits its name on Profile
 - **THEN** the Agent tab's save sends only the approval mode, Profile's save sends the name and no other Profile or Agent setting, and the bot has both the new approval mode and the new name
+
+#### Scenario: Model with a Custom Provider
+
+- **WHEN** a user opens the Agent tab of a bot that signs in with a Custom Provider
+- **THEN** the model setting is in the Sign-in card and the Agent card shows no model setting
 
 ### Requirement: Bot chat follows content zoom
 

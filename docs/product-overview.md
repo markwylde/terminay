@@ -236,6 +236,10 @@ an installation or links one user's servers.
 
 ### Security boundaries
 
+Who is trusted for remote access is described in the
+[trust model](./security/remote-access-trust-model.md), and how released code
+reaches a machine in [release integrity](./security/release-integrity.md).
+
 Client and renderer code is untrusted at every privileged boundary. It receives
 neither Node access nor ambient Electron IPC. The server validates every
 command against the authenticated device and exact server, project, panel, and

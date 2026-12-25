@@ -591,6 +591,22 @@ for (const [name, models, expected] of [
 		);
 	});
 
+test('a Custom Provider bot remembers on its own model, not the background model', async (t) => {
+	const r = await setup(t, { backgroundModel: 'haiku' });
+	const s = service(r);
+	s.setCustomProvider(r.bot.id, 'https://openrouter.ai/api');
+	s.bots.save({ ...s.bots.get(r.bot.id), modelId: 'qwen/qwen3-coder' });
+	await post(r, 'hello');
+	const [pass] = rememberSessions(r);
+	assert.equal(
+		r.processes.find((o) => o.sessionId === pass.id).modelId,
+		'qwen/qwen3-coder',
+	);
+	// Leaving the provider leaves its model behind.
+	s.setCustomProvider(r.bot.id, null);
+	assert.equal(s.bots.get(r.bot.id).modelId, null);
+});
+
 test('an agent with no background model remembers on the bot model', async (t) => {
 	const r = await setup(t, { modelId: 'selected' });
 	await post(r, 'hello');

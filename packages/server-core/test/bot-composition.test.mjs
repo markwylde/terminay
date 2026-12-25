@@ -8,6 +8,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -30,6 +31,7 @@ import {
 	createMemoryWorkflowTemplateBackend,
 	WorkflowTemplateRepository,
 } from '../dist/index.js';
+import { listCustomModels } from '../dist/botService/index.js';
 import { BotMessagesClient } from '@terminay/client-core';
 import { startBotSocketServer } from './fixtures/bot-socket-server.mjs';
 import { until } from './fixtures/bot-test-runtime.mjs';
@@ -1408,4 +1410,269 @@ test('a connected client searches every bot through bots.messages.search, and re
 			(e) => e.code === 'forbidden',
 		);
 	}
+});
+
+const PROVIDER_KEY = 'sk-or-provider-secret';
+/** A provider on this machine, recording what it is sent. */
+async function provider(t) {
+	const requests = [];
+	const server = createServer((request, response) => {
+		requests.push({ url: request.url, ...request.headers });
+		if (request.url.startsWith('/redirect/')) {
+			response.writeHead(302, { location: '/elsewhere' }).end();
+		} else if (request.url.startsWith('/refused/')) {
+			response.writeHead(401).end(`bad key ${PROVIDER_KEY}`);
+		} else if (request.url.startsWith('/odd/')) {
+			response.end('{"models":[]}');
+		} else if (request.url.startsWith('/slow/')) {
+			// Never answered.
+		} else
+			response.end(
+				JSON.stringify({
+					data: [
+						{ id: 'qwen/qwen3-coder', name: 'Qwen 3 Coder' },
+						{ id: 'meta/llama-4:free' },
+						{ id: 'not a model id' },
+					],
+				}),
+			);
+	});
+	await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+	t.after(() => {
+		server.closeAllConnections();
+		server.close();
+	});
+	return { base: `http://127.0.0.1:${server.address().port}`, requests };
+}
+const codexAgent = {
+	...agent,
+	id: 'fake/codex',
+	displayName: 'Fake Codex',
+	nativeDriver: 'codex-cli',
+	autonomousOnly: true,
+};
+async function customSetup(t) {
+	const r = await setup(t);
+	r.agents.botAgentContributions = () =>
+		[agent, codexAgent].map((contribution) => ({
+			extensionId: 'fake',
+			extensionName: 'Fake extension',
+			contribution,
+		}));
+	const c = await r.connect();
+	await c.engine.build();
+	const models = await provider(t);
+	const keys = (botId) =>
+		[...r.v.values.keys()].filter((id) =>
+			id.startsWith(`bot:${botId}:CUSTOM_PROVIDER_KEY_`),
+		);
+	const profile = (botId) => r.service.bots.get(botId);
+	return { r, c, models, keys, profile };
+}
+const agentExec = (r, program) =>
+	[...r.api.execs.values()].findLast(
+		(e) => e.Cmd?.[0] === 'terminay-run' && e.Cmd[3] === program,
+	);
+const execEnvironment = (exec) =>
+	Object.fromEntries(
+		exec.Env.map((line) => [
+			line.slice(0, line.indexOf('=')),
+			line.slice(line.indexOf('=') + 1),
+		]),
+	);
+
+// @covers bot-environment: Custom Provider sign-in
+// @covers bot-environment: Custom Provider Base URL is a plain web address
+// @covers bot-environment: Custom Provider model lookup
+// @covers bot-environment: A Custom Provider bot needs a chosen model
+// @covers bot-cli-runtime: Custom Provider executions use the harness's own settings
+test('Custom Provider: save, list the models, choose one and run Claude Code against it', {
+	timeout: 30000,
+}, async (t) => {
+	const { r, c, models, keys, profile } = await customSetup(t);
+	const bot = await c.bots.save({ name: 'Bird', agentId: agent.id });
+	for (const address of [
+		'ftp://example.test',
+		'https://user:pw@example.test',
+		'https://example.test/v1?key=1',
+		'example.test',
+	])
+		await assert.rejects(
+			c.credentials.customSave(bot.id, address, Buffer.from(PROVIDER_KEY)),
+			/http or https address/,
+		);
+	assert.deepEqual(keys(bot.id), []);
+	const typed = Buffer.from(PROVIDER_KEY);
+	await c.credentials.customSave(bot.id, `${models.base}/api/`, typed);
+	assert.ok(typed.every((v) => v === 0));
+	const base = `${models.base}/api`;
+	assert.deepEqual(profile(bot.id).signIn, { kind: 'custom', baseUrl: base });
+	assert.equal(profile(bot.id).modelId, null);
+	const options = await c.credentials.options(bot.id);
+	assert.equal(options.custom.baseUrl, base);
+	assert.ok(!JSON.stringify(options).includes(PROVIDER_KEY));
+
+	const listed = await c.credentials.customModels(bot.id);
+	assert.deepEqual(listed.models, [
+		{ id: 'qwen/qwen3-coder', displayName: 'Qwen 3 Coder' },
+		{ id: 'meta/llama-4:free', displayName: 'meta/llama-4:free' },
+	]);
+	const request = models.requests.at(-1);
+	assert.equal(request.url, '/api/v1/models?limit=1000');
+	assert.equal(request.authorization, `Bearer ${PROVIDER_KEY}`);
+
+	await assert.rejects(c.bots.send(bot.id, 'normal'), /no model chosen/);
+	assert.equal(agentExec(r, 'claude'), undefined);
+	await assert.rejects(
+		c.bots.save({ ...profile(bot.id), modelId: 'not a model' }),
+		/not a model ID/,
+	);
+	await c.bots.save({ ...profile(bot.id), modelId: 'qwen/qwen3-coder' });
+	const sent = await c.bots.send(bot.id, 'normal');
+	await until(
+		r.service,
+		'changed',
+		() => r.service.sessions.get(sent.sessionId).state === 'completed',
+	);
+	const exec = agentExec(r, 'claude');
+	const env = execEnvironment(exec);
+	assert.equal(env.ANTHROPIC_BASE_URL, base);
+	assert.equal(env.ANTHROPIC_AUTH_TOKEN, PROVIDER_KEY);
+	assert.equal(env.ANTHROPIC_API_KEY, '');
+	assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, '');
+	for (const alias of [
+		'ANTHROPIC_DEFAULT_OPUS_MODEL',
+		'ANTHROPIC_DEFAULT_SONNET_MODEL',
+		'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+		'ANTHROPIC_SMALL_FAST_MODEL',
+		'CLAUDE_CODE_SUBAGENT_MODEL',
+	])
+		assert.equal(env[alias], 'qwen/qwen3-coder');
+	assert.match(env.TERMINAY_CREDENTIAL_VARIABLES, /ANTHROPIC_AUTH_TOKEN/);
+	assert.ok(!exec.Cmd.join(' ').includes(PROVIDER_KEY));
+	const settings = JSON.parse(exec.Cmd[exec.Cmd.indexOf('--settings') + 1]);
+	assert.equal(settings.env.ANTHROPIC_BASE_URL, base);
+	assert.equal(settings.env.ANTHROPIC_AUTH_TOKEN, undefined);
+	const echoed = await c.bots.send(bot.id, 'echo-key');
+	await until(
+		r.service,
+		'changed',
+		() => r.service.sessions.get(echoed.sessionId).state === 'completed',
+	);
+	const chat = JSON.stringify(r.service.messages.list(bot.id));
+	assert.ok(!chat.includes(PROVIDER_KEY));
+	assert.match(chat, /key: \[redacted\]/);
+});
+
+// @covers bot-environment: Custom Provider key stays with its address
+// @covers bot-environment: A saved Custom Provider can be replaced, deleted and copied
+test('Custom Provider: the key stays with its address, and is copied, deleted and dropped with the harness', {
+	timeout: 30000,
+}, async (t) => {
+	const { c, models, keys, profile } = await customSetup(t);
+	const bot = await c.bots.save({ name: 'Bird', agentId: agent.id });
+	const key = () => Buffer.from(PROVIDER_KEY);
+	await c.credentials.customSave(bot.id, `${models.base}/api`, key());
+	await c.bots.save({ ...profile(bot.id), modelId: 'qwen/qwen3-coder' });
+	const [first] = keys(bot.id);
+	// Replacing the key of the same address keeps the model.
+	await c.credentials.customSave(bot.id, `${models.base}/api`, key());
+	assert.equal(profile(bot.id).modelId, 'qwen/qwen3-coder');
+	// No key is saved for another address, so nothing can sign in to it.
+	await assert.rejects(
+		c.bots.save({
+			...profile(bot.id),
+			signIn: { kind: 'custom', baseUrl: `${models.base}/other` },
+		}),
+		/Save the Custom Provider/,
+	);
+	// A client cannot move the saved address either.
+	await c.bots.save({
+		...profile(bot.id),
+		customProviderUrl: `${models.base}/other`,
+	});
+	assert.equal(profile(bot.id).customProviderUrl, `${models.base}/api`);
+	assert.equal(models.requests.length, 0);
+
+	await c.credentials.customSave(bot.id, `${models.base}/redirect`, key());
+	assert.equal(keys(bot.id).length, 1);
+	assert.notEqual(keys(bot.id)[0], first);
+	assert.equal(profile(bot.id).modelId, null);
+	await assert.rejects(c.credentials.customModels(bot.id), /could not be read/);
+	assert.deepEqual(
+		models.requests.map((q) => q.url),
+		['/redirect/v1/models?limit=1000'],
+	);
+	await c.credentials.customSave(bot.id, `${models.base}/refused`, key());
+	await assert.rejects(c.credentials.customModels(bot.id), (error) => {
+		assert.match(error.message, /refused the key \(HTTP 401\)/);
+		assert.ok(!error.message.includes(PROVIDER_KEY));
+		return true;
+	});
+
+	const peer = await c.bots.save({ name: 'Owl', agentId: agent.id });
+	assert.deepEqual((await c.credentials.options(peer.id)).custom.copySources, [
+		bot.id,
+	]);
+	await c.credentials.customCopy(bot.id, peer.id);
+	assert.equal(profile(peer.id).signIn.baseUrl, `${models.base}/refused`);
+	assert.equal(keys(peer.id).length, 1);
+
+	await c.credentials.customRemove(bot.id);
+	assert.deepEqual(keys(bot.id), []);
+	assert.deepEqual(profile(bot.id).signIn, { kind: 'none' });
+	assert.equal(profile(bot.id).customProviderUrl, null);
+	await assert.rejects(c.credentials.customModels(bot.id), /first/);
+
+	await c.bots.save({ ...profile(peer.id), agentId: codexAgent.id });
+	assert.deepEqual(profile(peer.id).signIn, { kind: 'none' });
+	assert.equal(profile(peer.id).customProviderUrl, null);
+	assert.deepEqual(keys(peer.id), []);
+
+	await c.credentials.customSave(bot.id, `${models.base}/api`, key());
+	await c.bots.remove(bot.id, true, true);
+	assert.deepEqual(keys(bot.id), []);
+});
+
+test('Custom Provider: Codex is configured with the provider and reads the key from its environment', {
+	timeout: 30000,
+}, async (t) => {
+	const { r, c, models, profile } = await customSetup(t);
+	const bot = await c.bots.save({ name: 'Bird', agentId: codexAgent.id });
+	const base = `${models.base}/api/v1`;
+	await c.credentials.customSave(bot.id, base, Buffer.from(PROVIDER_KEY));
+	await c.credentials.customModels(bot.id);
+	assert.equal(models.requests.at(-1).url, '/api/v1/models');
+	await c.bots.save({ ...profile(bot.id), modelId: 'qwen/qwen3-coder' });
+	await c.bots.send(bot.id, 'normal');
+	await until(r.service, 'changed', () => agentExec(r, 'codex') !== undefined);
+	const exec = agentExec(r, 'codex');
+	const env = execEnvironment(exec);
+	assert.equal(env.CUSTOM_PROVIDER_API_KEY, PROVIDER_KEY);
+	assert.equal(env.ANTHROPIC_BASE_URL, undefined);
+	const args = exec.Cmd.join('\n');
+	assert.ok(
+		args.includes(`model_providers.terminay_custom.base_url="${base}"`),
+	);
+	assert.ok(args.includes('model_provider="terminay_custom"'));
+	assert.ok(args.includes('cli_auth_credentials_store="ephemeral"'));
+	assert.match(
+		args,
+		/shell_environment_policy.exclude=.*CUSTOM_PROVIDER_API_KEY/,
+	);
+	assert.ok(!args.includes(PROVIDER_KEY));
+});
+
+// @covers bot-environment: Model list requests are bounded
+test('Custom Provider: a model list request ends on time and reads only a model list', async (t) => {
+	const models = await provider(t);
+	const signal = new AbortController().signal;
+	await assert.rejects(
+		listCustomModels('codex-cli', `${models.base}/slow`, 'k', signal, 100),
+		/could not be read/,
+	);
+	await assert.rejects(
+		listCustomModels('codex-cli', `${models.base}/odd`, 'k', signal),
+		/not a model list/,
+	);
 });

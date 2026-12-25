@@ -600,6 +600,8 @@ export async function startBotSocketServer(root, options = {}) {
 		children,
 		closed,
 		terminals,
+		/** Each exec created: its command and environment. */
+		execs,
 		async close() {
 			for (const s of sockets) s.destroy();
 			for (const c of children) c.kill('SIGKILL');
