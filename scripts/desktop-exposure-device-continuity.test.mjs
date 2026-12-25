@@ -65,6 +65,11 @@ function storedDevice(deviceId, deviceName) {
 class TestExposure extends DesktopServerOwnedExposure {
 	whileRegistering = undefined;
 
+	/** Asked as the account this computer's user allowed. */
+	createSyncInvite(chainId, holding, again, proof = PROOF) {
+		return super.createSyncInvite(chainId, holding, again, proof);
+	}
+
 	async register() {
 		const during = this.whileRegistering;
 		this.whileRegistering = undefined;
@@ -82,6 +87,7 @@ function hostKeyStore() {
 }
 
 const ORIGIN = 'https://server731.terminay.com';
+const PROOF = 'A'.repeat(43);
 
 function createDesktop(change = {}) {
 	const current = { origin: ORIGIN };
@@ -100,6 +106,7 @@ function createDesktop(change = {}) {
 		webrtcRuntimeRoot: outDir,
 		...change,
 	});
+	desktop.allowAccount(PROOF);
 	return { current, desktop, joined, persisted };
 }
 
@@ -247,10 +254,12 @@ test('resetting identity before the first exposure ends every invite', async () 
 	const { desktop } = createDesktop();
 	const { invite } = desktop.createSyncInvite();
 	await desktop.resetIdentity();
-	assert.throws(() => desktop.createSyncInvite(invite.chainId), { code: 'chain-ended' });
-	// Only a person lets new devices in again.
-	assert.throws(() => desktop.createSyncInvite(), { code: 'chain-ended' });
-	assert.equal(desktop.createSyncInvite(undefined, undefined, true).hostPublicKey, 'key-1');
+	// A new identity is a new server: nothing until its user allows it again.
+	assert.equal(desktop.accountConsent, 'undecided');
+	assert.throws(() => desktop.createSyncInvite(invite.chainId), { code: 'consent-required' });
+	assert.throws(() => desktop.createSyncInvite(), { code: 'consent-required' });
+	desktop.allowAccount(PROOF);
+	assert.equal(desktop.createSyncInvite().hostPublicKey, 'key-1');
 	await desktop.shutdown();
 });
 
@@ -268,7 +277,8 @@ function restarted(change = {}) {
 			disk.state = state;
 		},
 	});
-	const invite = before.start();
+	before.allow(PROOF);
+	const invite = before.start({ proof: PROOF });
 	before.redeem(invite.inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
 	const invites = new ServerInviteAuthority({
 		initial: disk.state,

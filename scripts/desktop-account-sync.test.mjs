@@ -76,6 +76,7 @@ function desktop(service, change = {}) {
 		servers: change.servers ?? [laptop, studio],
 		hosts: change.hosts ?? hosts(),
 		away: new Set(),
+		owner: change.owner ?? 'allows',
 		asked: [],
 		enrolled: [],
 		credentials: new Set(),
@@ -99,6 +100,11 @@ function desktop(service, change = {}) {
 			world.dialogs.push('delete');
 			return world.answers.delete;
 		},
+		consent: {
+			choice: () => world.hosts.get('server-laptop')?.accessChoice,
+			allow: (proof) => world.hosts.get('server-laptop').allow(proof),
+			decline: () => world.hosts.get('server-laptop').withdrawAccess(),
+		},
 		invites: async (server, request) => {
 			world.asked.push({ serverId: server.serverId, ...request });
 			if (world.away.has(server.serverId)) throw new Error('Desktop could not reach hosted signaling.');
@@ -108,11 +114,22 @@ function desktop(service, change = {}) {
 				sessionOrigin: server.origin ?? origin('laptop-0001'),
 				hostPublicKey,
 			};
+			const proof = request.accountProof;
+			if (request.action === 'access') {
+				if (world.older?.has(server.serverId)) throw new Error('Not found');
+				// Unless a test says otherwise, each server's owner allows the
+				// account that asks.
+				if (world.owner === 'allows') authority.allow(proof);
+				return { ...identity, answer: { status: 'access', access: authority.accessFor(proof) } };
+			}
 			if (request.action === 'start')
 				try {
-					return { ...identity, answer: { status: 'live', invite: authority.start({ again: request.again === true }) } };
-				} catch {
-					return { ...identity, answer: { status: 'ended', deviceRemoved: true } };
+					return { ...identity, answer: { status: 'live', invite: authority.start({ again: request.again === true, proof, device: { deviceId: 'device-this', deviceName: 'Terminay Desktop' } }) } };
+				} catch (error) {
+					return {
+						...identity,
+						answer: error.code === 'consent-required' ? { status: 'consent-required' } : { status: 'ended', deviceRemoved: true },
+					};
 				}
 			if (request.action === 'end') {
 				authority.end(request.chainId);
@@ -122,9 +139,9 @@ function desktop(service, change = {}) {
 				return {
 					...identity,
 					answer:
-						request.inviteId !== undefined && authority.holds(request.chainId, request.inviteId)
+						request.inviteId !== undefined && authority.holds(request.chainId, request.inviteId, proof)
 							? { status: 'live' }
-							: { status: 'live', invite: authority.refresh(request.chainId) },
+							: { status: 'live', invite: authority.refresh(request.chainId, proof) },
 				};
 			} catch {
 				return { ...identity, answer: { status: 'ended', deviceRemoved: authority.endedByRevocation } };
@@ -177,10 +194,33 @@ function desktop(service, change = {}) {
 	return { sync, world };
 }
 
+/** A server whose owner allows the account. What a test does to it directly is
+ * done as that account. */
+class AllowedInvites extends ServerInviteAuthority {
+	account = 'A'.repeat(43);
+	constructor(...options) {
+		super(...options);
+		super.allow(this.account);
+	}
+	allow(proof) {
+		this.account = proof;
+		super.allow(proof);
+	}
+	start(options = {}) {
+		return super.start({ proof: this.account, ...options });
+	}
+	refresh(chainId, proof = this.account) {
+		return super.refresh(chainId, proof);
+	}
+	holds(chainId, inviteId, proof = this.account) {
+		return super.holds(chainId, inviteId, proof);
+	}
+}
+
 function hosts() {
 	return new Map([
-		['server-studio', new ServerInviteAuthority()],
-		['server-laptop', new ServerInviteAuthority()],
+		['server-studio', new AllowedInvites()],
+		['server-laptop', new AllowedInvites()],
 	]);
 }
 
@@ -308,14 +348,16 @@ test('signed out, nothing is requested and no server is asked anything', async (
 	assert.equal(sync.inAccount('remote:studio'), false);
 	await assert.rejects(sync.addServer('remote:studio'), /Sign in first/u);
 	await assert.rejects(sync.deleteRecords(), /Sign in first/u);
-	assert.deepEqual(sync.snapshot(), { status: 'signed-out', unreadable: 0, servers: [] });
+	assert.deepEqual(sync.snapshot(), { status: 'signed-out', appServerHost: 'app.example.com',
+		ownServer: { name: 'Laptop', consent: 'allowed', otherAccount: false, ask: false },
+		unreadable: 0, servers: [] });
 	assert.deepEqual(sync.syncedProfiles(), []);
 	assert.deepEqual(account.requests, []);
 	assert.deepEqual(world.asked, []);
 	assert.equal(existsSync(world.file), false);
 });
 
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 // @covers account-sync: The account key stays where it is held
 test('signing in adds the servers this computer has, and no secret is shown or stored in the clear', async () => {
 	const account = service();
@@ -324,6 +366,8 @@ test('signing in adds the servers this computer has, and no secret is shown or s
 	assert.deepEqual(sync.snapshot(), {
 		status: 'signed-in',
 		displayName: 'Alex',
+		appServerHost: 'app.example.com',
+		ownServer: { name: 'Laptop', consent: 'allowed', otherAccount: false, ask: false },
 		unreadable: 0,
 		servers: [
 			{ profileId: 'local:own', sync: 'unavailable', detail: 'Expose this server to add it to your account.' },
@@ -355,31 +399,34 @@ test('signing in adds the servers this computer has, and no secret is shown or s
 	assert.equal(account.opened.length, 1);
 });
 
-// @covers account-sync: Every connection is in the account while signed in
-test('a server that is away, or too old for invites, is in the account all the same', async () => {
+// @covers account-sync: Clients learn eligibility before they upload
+test('a server that is away, or cannot say it allows the account, is not put in it', async () => {
 	const account = service();
 	const one = desktop(account);
 	one.world.away.add('server-studio');
 	await joined(one);
-	const [record] = await opened(account);
-	assert.equal(record.displayName, 'Studio');
-	assert.equal('invite' in record, false);
-	const listed = one.sync.snapshot().servers[1];
-	assert.equal(listed.sync, 'on');
-	assert.match(listed.detail, /need a pairing link/u);
+	assert.equal(account.records.size, 0);
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'off');
 
-	const two = desktop(account, { servers: [], hosts: one.world.hosts });
-	await joined(two);
-	const [entry] = two.sync.syncedProfiles();
-	assert.equal(entry.label, 'Studio');
-	await assert.rejects(two.sync.open(entry.id), /Studio needs a pairing link the first time/u);
-	// Once the first Desktop reaches it, the second needs no link and no new list.
 	one.world.away.clear();
-	await one.sync.connected('remote:studio');
-	assert.equal(await two.sync.open(entry.id), 'remote:server-studio');
+	one.world.older = new Set(['server-studio']);
+	await reached(one);
+	assert.equal(account.records.size, 0);
+	assert.match(one.sync.snapshot().servers[1].detail, /needs a newer version/u);
+
+	one.world.older.clear();
+	await reached(one);
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'on');
+	assert.equal(account.records.size, 1);
+
+	// A server that stops being able to say so leaves the account, not this device.
+	one.world.older.add('server-studio');
+	await reached(one);
+	assert.equal(account.records.size, 0);
+	assert.equal(one.world.servers.length, 2);
 });
 
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 test('a server paired, or exposed, while signed in is added without being asked', async () => {
 	const account = service();
 	const { sync, world } = desktop(account, { servers: [laptop] });
@@ -543,6 +590,7 @@ test('a record that is merely gone deletes nothing, and is not made again by its
 	account.records.clear();
 	await sync.refreshList(true);
 	await sync.signIn();
+	await reached({ sync, world });
 	assert.equal(stateOf(sync, 'remote:studio'), 'on', 'signing in adds it too');
 });
 
@@ -580,12 +628,12 @@ test('an old deletion is cleared away', async () => {
 	assert.equal(account.records.size, 0);
 });
 
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 test('state written before every connection was kept in the account still reads', async () => {
 	const file = join(root, 'earlier.json');
 	const save = (servers) =>
 		writeFileSync(file, JSON.stringify({ schema: 1, encrypted: Buffer.from(codec().encrypt(JSON.stringify({ version: 1, servers, pendingEnds: [] }))).toString('base64') }));
-	const chainId = new ServerInviteAuthority().start().chainId;
+	const chainId = new AllowedInvites().start().chainId;
 	save([{ serverId: 'server-studio', chainId, recordId: randomBytes(32).toString('base64url') }, { serverId: 'server-b', chainId, ended: 'turned-off' }]);
 	const state = new AccountStateStore({ file, codec: codec() }).load();
 	assert.equal(state.servers.length, 2);
@@ -1007,7 +1055,7 @@ test('two requests at once spend one refresh token', async () => {
 // Per server -------------------------------------------------------------------
 
 
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 test('a server that cannot be in the account says why', async () => {
 	const account = service();
 	const { sync, world } = desktop(account);
@@ -1194,7 +1242,8 @@ test('another device lists a synced server without reaching it, then opens it wi
 	await two.sync.signIn();
 	const [entry] = two.sync.syncedProfiles();
 	assert.deepEqual({ ...entry, id: undefined }, { id: undefined, label: 'Studio', serverId: 'server-studio' });
-	assert.deepEqual(two.world.asked, []);
+	// Only its own server is asked anything, in this process.
+	assert.deepEqual(two.world.asked.filter((request) => request.serverId !== 'server-other'), []);
 	assert.deepEqual(two.world.enrolled, []);
 
 	const [profile, again] = await Promise.all([two.sync.open(entry.id), two.sync.open(entry.id)]);
@@ -1336,4 +1385,229 @@ test('a window on a server bundle may not use the account, or a server that is o
 	}
 	refuseAccountUse({ type: 'connections.list' }, synced);
 	refuseAccountUse({ type: 'account-page.open' }, synced);
+});
+
+// @covers account-sync: Approved connections are in the account while signed in
+// @covers account-sync: The owner is asked before anything is uploaded
+test('signing in uploads nothing about a server whose owner never allowed the account', async () => {
+	const account = service();
+	const silent = new Map([
+		['server-studio', new ServerInviteAuthority()],
+		['server-laptop', new ServerInviteAuthority()],
+	]);
+	const one = desktop(account, { owner: 'silent', hosts: silent });
+	await one.sync.signIn();
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	assert.equal(account.records.size, 0, 'a record was uploaded without consent');
+});
+
+/** A Desktop whose servers' owners have allowed nobody, with `servers`. */
+function unasked(account, servers) {
+	const silent = new Map([
+		['server-studio', new ServerInviteAuthority()],
+		['server-laptop', new ServerInviteAuthority()],
+	]);
+	const one = desktop(account, { owner: 'silent', hosts: silent, servers });
+	return { ...one, silent };
+}
+
+const exposedLaptop = { ...laptop, exposed: true };
+
+// @covers account-sync: The owner is asked before anything is uploaded
+// @covers account-sync: Account access needs the server owner's consent
+test('the question follows signing in or exposing, and only the answer uploads', async () => {
+	const account = service();
+	const { sync, world, silent } = unasked(account, [laptop]);
+	await sync.signIn();
+	assert.equal(sync.snapshot().ownServer.ask, false, 'nothing is exposed yet');
+	world.servers = [exposedLaptop];
+	sync.exposed('local:own');
+	assert.equal(sync.snapshot().ownServer.ask, true);
+	sync.askLater();
+	assert.deepEqual(sync.snapshot().ownServer, { name: 'Laptop', consent: 'undecided', otherAccount: false, ask: false });
+	await sync.signIn();
+	await reached({ sync, world });
+	assert.equal(sync.snapshot().ownServer.ask, true, 'a later sign-in asks again');
+	assert.equal(account.records.size, 0);
+
+	await sync.allowAccess();
+	assert.equal(silent.get('server-laptop').accessChoice, 'allowed');
+	assert.equal(account.records.size, 1);
+	assert.equal(stateOf(sync, 'local:own'), 'on');
+});
+
+// @covers account-sync: The owner is asked before anything is uploaded
+test('a decline is remembered, and a restart asks nothing by itself', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop]);
+	await one.sync.signIn();
+	await one.sync.stopAccess();
+	await one.sync.signIn();
+	await reached(one);
+	assert.equal(one.sync.snapshot().ownServer.ask, false);
+	assert.equal(account.records.size, 0);
+
+	const two = unasked(account, [exposedLaptop]);
+	await two.sync.signIn();
+	const again = desktop(account, { owner: 'silent', hosts: two.silent, file: two.world.file, servers: [exposedLaptop] });
+	await again.sync.refreshList(true);
+	assert.equal(again.sync.snapshot().ownServer.ask, false, 'nothing opens at startup');
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('turning access off ends the invites at once, and the record goes when the account is reached', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop, studio]);
+	await joined(one);
+	await one.sync.allowAccess();
+	assert.equal(account.records.size, 1);
+	const authority = one.silent.get('server-laptop');
+	assert.equal(authority.hasLiveChain, true);
+	one.world.credentials.add(studio.origin);
+
+	account.offline = true;
+	await one.sync.stopAccess();
+	assert.equal(authority.hasLiveChain, false);
+	assert.equal(authority.accessChoice, 'declined');
+	assert.equal(account.records.size, 1, 'it cannot be reached yet');
+
+	// After a restart the deletion is still owed.
+	account.offline = false;
+	const again = desktop(account, { owner: 'silent', hosts: one.silent, file: one.world.file, servers: [exposedLaptop, studio] });
+	await again.sync.refreshList(true);
+	await again.sync.connected('local:own');
+	assert.equal(account.records.size, 0);
+	assert.equal(again.world.servers.length, 2);
+	assert.equal(one.world.credentials.has(studio.origin), true);
+
+	// Allowing again puts it back.
+	await again.sync.allowAccess();
+	assert.equal(account.records.size, 1);
+});
+
+// @covers account-sync: Consent is bound to one account by an opaque proof
+test('another account is not prompted, and uploads nothing until the owner allows it', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop]);
+	await joined(one);
+	await one.sync.allowAccess();
+	one.sync.signOut();
+
+	const other = createAccountService({ appServer: endpoints.appServer });
+	other.subject = 'another-user';
+	const two = desktop(other, { owner: 'silent', hosts: one.silent, servers: [exposedLaptop] });
+	await joined(two);
+	assert.equal(other.records.size, 0);
+	assert.deepEqual(
+		{ ...two.sync.snapshot().ownServer, name: undefined },
+		{ name: undefined, consent: 'allowed', otherAccount: true, ask: false },
+	);
+	await two.sync.allowAccess();
+	assert.equal(other.records.size, 1);
+});
+
+// @covers account-sync: A standalone administrator allows account access from the command line
+test('adding a server that refuses the account shows the code its administrator allows', async () => {
+	const account = service();
+	const one = unasked(account, [studio]);
+	await joined(one);
+	await one.sync.addServer('remote:studio');
+	const authority = one.silent.get('server-studio');
+	const [{ code }] = authority.accessRequests();
+	assert.match(one.sync.snapshot().servers[0].detail, new RegExp(`account-access allow ${code}`, 'u'));
+	assert.equal(account.records.size, 0);
+
+	authority.allowRequest(code);
+	await one.sync.addServer('remote:studio');
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'on');
+	assert.equal(account.records.size, 1);
+});
+
+// @covers account-sync: Clients learn eligibility before they upload
+test('a record uploaded before consent existed is removed once its server is reached', async () => {
+	const account = service();
+	const before = desktop(account, { servers: [studio] });
+	await joined(before);
+	assert.equal(account.records.size, 1);
+	before.world.credentials.add(studio.origin);
+	before.world.hosts.get('server-studio').withdrawAccess('undecided');
+	before.world.owner = 'silent';
+	await reached(before);
+	assert.equal(account.records.size, 0);
+	assert.equal(before.world.servers.length, 1);
+	assert.equal(before.world.credentials.has(studio.origin), true);
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('access turned off while another device is enrolling lets nothing in', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop]);
+	await joined(one);
+	await one.sync.allowAccess();
+	const two = desktop(account, { owner: 'silent', hosts: one.silent, servers: [] });
+	await joined(two);
+	const [{ id }] = two.sync.syncedProfiles();
+	two.world.beforeEnrol = () => one.sync.stopAccess();
+	await assert.rejects(two.sync.open(id), /pairing link/u);
+	assert.equal(one.silent.get('server-laptop').hasLiveChain, false);
+	assert.equal(two.world.servers.length, 0);
+});
+
+// @covers account-sync: An action that fails says so where it was asked for
+test('adding a server that cannot be reached says so', async () => {
+	const account = service();
+	const one = desktop(account);
+	one.world.away.add('server-studio');
+	await joined(one);
+	await assert.rejects(one.sync.addServer('remote:studio'), /could not be reached/u);
+	assert.equal(account.records.size, 0);
+});
+
+// @covers account-sync: Approved connections are in the account while signed in
+// @covers account-sync: Account access is reversible in Server Settings
+test('an unexposed server is allowed or refused without being uploaded, and says for which account', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop]);
+	await joined(one);
+	await one.sync.stopAccess();
+	one.world.servers = [laptop];
+	await one.sync.allowAccess();
+	assert.equal(account.records.size, 0, 'unexposed, it is not in the account');
+	assert.equal(one.sync.snapshot().ownServer.consent, 'allowed');
+	one.sync.signOut();
+
+	const other = createAccountService({ appServer: endpoints.appServer });
+	other.subject = 'another-user';
+	const two = desktop(other, { owner: 'silent', hosts: one.silent, servers: [laptop] });
+	await two.sync.signIn();
+	assert.equal(two.sync.snapshot().ownServer.otherAccount, true);
+	assert.equal(other.records.size, 0);
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('a deletion that failed is made later, even while its server is away', async () => {
+	const account = service();
+	const one = desktop(account, { servers: [studio] });
+	await joined(one);
+	one.world.hosts.get('server-studio').withdrawAccess();
+	one.world.owner = 'silent';
+	const { fetch } = account;
+	let refuse = true;
+	const failing = desktop(account, {
+		owner: 'silent',
+		hosts: one.world.hosts,
+		file: one.world.file,
+		servers: [studio],
+		options: {
+			fetch: (url, init) =>
+				refuse && init?.method === 'DELETE' ? Promise.reject(new Error('offline')) : fetch(url, init),
+		},
+	});
+	await failing.sync.connected('remote:studio');
+	assert.equal(account.records.size, 1);
+	refuse = false;
+	failing.world.away.add('server-studio');
+	await failing.sync.refreshList(true);
+	assert.equal(account.records.size, 0);
+	assert.equal(stateOf(failing.sync, 'remote:studio'), 'off');
 });

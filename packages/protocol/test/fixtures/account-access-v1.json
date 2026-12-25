@@ -1,0 +1,131 @@
+{
+	"version": 1,
+	"label": "terminay account v1 server access",
+	"vectors": [
+		{
+			"name": "a server",
+			"accountKey": "ERERERERERERERERERERERERERERERERERERERERERE",
+			"subject": "subject-1",
+			"serverId": "server-studio",
+			"hostPublicKey": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM",
+			"proof": "G5dnSNowlFHKnjwHTDozbg8GcT9bsk-2dRYjJbb1QLE",
+			"proofDigest": "FfVUTAW9j9rg2uXQLZHlM2OgyXr8Ja0YiZK4scaYq60",
+			"code": "15F5-544C-05BD-8FDA"
+		},
+		{
+			"name": "another server id",
+			"accountKey": "ERERERERERERERERERERERERERERERERERERERERERE",
+			"subject": "subject-1",
+			"serverId": "server-laptop",
+			"hostPublicKey": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM",
+			"proof": "qZkxZnLn9Hhge502cYg_u24URoFFIqmEX1lxelspN9g",
+			"proofDigest": "Tx3Nxm29WmwvUDXptbgV_KR6mrfg0lMWCdwMw6bKygg",
+			"code": "4F1D-CDC6-6DBD-5A6C"
+		},
+		{
+			"name": "the same id under another host key",
+			"accountKey": "ERERERERERERERERERERERERERERERERERERERERERE",
+			"subject": "subject-1",
+			"serverId": "server-studio",
+			"hostPublicKey": "REREREREREREREREREREREREREREREREREREREREREQ",
+			"proof": "3vT4EgcjF7sw9dulw7MXlSmE0d_rCOXzUXWzyhrfG0s",
+			"proofDigest": "QKeKXLu0-gj8NqFB2Xg5uEELkRUBDEwXJet2EfG6VlY",
+			"code": "40A7-8A5C-BBB4-FA08"
+		},
+		{
+			"name": "another account key",
+			"accountKey": "IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI",
+			"subject": "subject-1",
+			"serverId": "server-studio",
+			"hostPublicKey": "MzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzM",
+			"proof": "kvT56T1fqpga-n8UHaaDpNaQbEo8-0AgsMSn16WbYSY",
+			"proofDigest": "MAobDrwzG33VlnAAZyQ32XT-JAq8uIR5EsTHwsAf1iM",
+			"code": "300A-1B0E-BC33-1B7D"
+		}
+	],
+	"exchanges": [
+		{
+			"name": "allowed account",
+			"path": "/api/account-access/status",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"accountProof": "G5dnSNowlFHKnjwHTDozbg8GcT9bsk-2dRYjJbb1QLE"
+			},
+			"response": {
+				"version": 1,
+				"access": "allowed"
+			}
+		},
+		{
+			"name": "another account is allowed",
+			"path": "/api/account-access/status",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"accountProof": "kvT56T1fqpga-n8UHaaDpNaQbEo8-0AgsMSn16WbYSY"
+			},
+			"response": {
+				"version": 1,
+				"access": "other-account"
+			}
+		},
+		{
+			"name": "manual pairing only",
+			"path": "/api/account-access/status",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"accountProof": "G5dnSNowlFHKnjwHTDozbg8GcT9bsk-2dRYjJbb1QLE"
+			},
+			"response": {
+				"version": 1,
+				"access": "manual-only"
+			}
+		},
+		{
+			"name": "start refused",
+			"path": "/api/invites/start",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"accountProof": "G5dnSNowlFHKnjwHTDozbg8GcT9bsk-2dRYjJbb1QLE"
+			},
+			"response": {
+				"status": "consent-required",
+				"code": "15F5-544C-05BD-8FDA"
+			}
+		},
+		{
+			"name": "start without a proof",
+			"path": "/api/invites/start",
+			"request": {
+				"ticket": "ticket-from-the-api-lane"
+			},
+			"response": {
+				"status": "consent-required"
+			}
+		},
+		{
+			"name": "refresh refused",
+			"path": "/api/invites/refresh",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"chainId": "chain-AAAAAAAAAAAAAAAAAAAAAA",
+				"accountProof": "G5dnSNowlFHKnjwHTDozbg8GcT9bsk-2dRYjJbb1QLE"
+			},
+			"response": {
+				"status": "consent-required",
+				"code": "15F5-544C-05BD-8FDA"
+			}
+		},
+		{
+			"name": "end needs no proof",
+			"path": "/api/invites/end",
+			"request": {
+				"ticket": "ticket-from-the-api-lane",
+				"chainId": "chain-AAAAAAAAAAAAAAAAAAAAAA"
+			},
+			"response": {
+				"status": "ended",
+				"deviceRemoved": false
+			}
+		}
+	]
+}

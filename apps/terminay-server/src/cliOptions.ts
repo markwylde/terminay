@@ -5,6 +5,7 @@ import {
 	HostedEndpointsError,
 	PRODUCTION_HOSTED_ENDPOINTS,
 	parseHostedEndpoints,
+	isAccountAccessCode,
 } from '@terminay/protocol';
 import type { AdvertisedIceAddress } from './remote/hostedPeerLifecycle.js';
 
@@ -50,9 +51,14 @@ export interface ServerCliOptions {
 		| 'deny'
 		| 'approvals'
 		| 'reset-identity'
-		| 'end-sessions';
+		| 'end-sessions'
+		| 'account-access';
 	/** Pending approval id for the approve and deny commands. */
 	readonly approvalId?: string;
+	/** What the account-access command was asked to do. */
+	readonly accountAccess?: Readonly<
+		{ action: 'status' | 'off' } | { action: 'allow'; code: string }
+	>;
 	readonly serverId: string;
 	/** True only when the operator provided --server-id or TERMINAY_SERVER_ID.
 	 * Implicit ids are resolved from the leased data root before startup. */
@@ -144,6 +150,7 @@ export function parseServerCliOptions(
 								argv[0] === 'deny' ||
 								argv[0] === 'approvals' ||
 								argv[0] === 'reset-identity' ||
+								argv[0] === 'account-access' ||
 								argv[0] === 'end-sessions'
 							? argv[0]
 							: 'start';
@@ -151,6 +158,8 @@ export function parseServerCliOptions(
 		command === 'approve' || command === 'deny'
 			? parseApprovalId(argv[1])
 			: undefined;
+	const accountAccess =
+		command === 'account-access' ? parseAccountAccess(argv) : undefined;
 	if (env.TERMINAY_REMOTE_PAIRING_PIN !== undefined) {
 		throw new Error(
 			'TERMINAY_REMOTE_PAIRING_PIN is no longer used: remote pairing is approved on the host with a match code. Remove the variable.',
@@ -280,6 +289,7 @@ export function parseServerCliOptions(
 		remoteOrigin,
 		remoteOriginExplicit: configuredRemoteOrigin !== undefined,
 		...(approvalId === undefined ? {} : { approvalId }),
+		...(accountAccess === undefined ? {} : { accountAccess }),
 		...(publicOrigin === undefined
 			? {}
 			: { publicOrigin: normalizePublicOrigin(publicOrigin) }),
@@ -341,6 +351,9 @@ export function formatServerHelp(): string {
 		'  approvals          list devices waiting for pairing approval on the running server',
 		'  approve ID         approve a pending device by its approval id after comparing the match code',
 		'  deny ID            deny a pending device by its approval id',
+		'  account-access     show whether a Puzed account may add devices, and who has asked (default: off)',
+		'  account-access allow CODE  allow the account that shows this code to add devices without a match code',
+		'  account-access off  allow manual pairing only and end outstanding invitations',
 		'  reset-identity     rotate the server host key and revoke every paired device',
 		'  end-sessions       end every terminal session kept for a stopped server',
 		'  --status           print redacted runtime configuration',
@@ -350,6 +363,26 @@ export function formatServerHelp(): string {
 		'Environment:',
 		'  TERMINAY_SESSIONS_MEMORY_HIGH  Linux, under a delegated systemd unit: memory.high for terminals and other workload, as a percentage of available memory (70%), a size (12G), or max; default 80%',
 	].join('\n')}\n`;
+}
+
+function parseAccountAccess(
+	argv: readonly string[],
+): NonNullable<ServerCliOptions['accountAccess']> {
+	const [, action, code] = argv;
+	// The action comes first: one written after a flag must not be ignored.
+	const later = argv.includes('allow') || argv.includes('off');
+	if (action === undefined || (action.startsWith('--') && !later))
+		return { action: 'status' };
+	// Nothing but flags may follow, so no argument is silently dropped.
+	const ends = (at: number) =>
+		argv[at] === undefined || argv[at].startsWith('--');
+	if (action === 'off' && ends(2)) return { action: 'off' };
+	const upper = code?.toUpperCase();
+	if (action === 'allow' && isAccountAccessCode(upper) && ends(3))
+		return { action: 'allow', code: upper };
+	throw new Error(
+		'usage: terminay-server account-access [allow CODE | off], with the code the device shows',
+	);
 }
 
 function parseApprovalId(value: string | undefined): string {

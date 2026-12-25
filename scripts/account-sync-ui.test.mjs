@@ -14,6 +14,7 @@ await build({
 	stdin: {
 		contents: `
 			export { AccountElsewherePanel, AccountSyncView } from './src/components/settings/AccountSyncPanel';
+			export { AccountAccessDialog } from './src/components/settings/AccountAccess';
 			export { JoinedDevicesSection } from './src/shared/JoinedDevices';
 			export { RemoteAccessConnectionMenu } from './src/workspace/RemoteAccessConnectionMenu';
 			export { ConnectionsControl, serverRows } from './src/workspace/ConnectionsControl';
@@ -38,7 +39,7 @@ test.after(() => rm(directory, { force: true, recursive: true }));
 const noop = async () => {};
 const account = {
 	read: noop, subscribe: () => noop, signIn: noop, cancelSignIn: noop, signOut: noop,
-	confirmKey: noop, declineKey: noop, addServer: noop, deleteRecords: noop,
+	confirmKey: noop, declineKey: noop, addServer: noop, deleteRecords: noop, allowAccess: noop, stopAccess: noop, askLater: noop,
 };
 const profiles = [
 	{ id: 'local:a', label: 'Local', status: 'connected', isLocal: true },
@@ -46,7 +47,7 @@ const profiles = [
 	{ id: 'remote:c', label: 'LAN box', status: 'offline' },
 ];
 const view = (state, more = {}) =>
-	renderToStaticMarkup(
+	rooted(
 		React.createElement(ui.AccountSyncView, {
 			account,
 			act: noop,
@@ -78,7 +79,7 @@ test('an account that cannot be read is not shown as signed out', () => {
 	assert.doesNotMatch(markup, /Not signed in|Sign in…|data-sync-state|Delete…/u);
 });
 
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 test('signed in, every server is listed, with what can be done about one that is not in the account', () => {
 	const markup = view(
 		{
@@ -156,6 +157,19 @@ test('a window on another server offers to open the account elsewhere and shows 
 	const markup = renderToStaticMarkup(React.createElement(ui.AccountElsewherePanel, { open: noop }));
 	assert.match(markup, /Open account/u);
 	assert.match(markup, /cannot see your account/u);
+});
+
+// @covers account-sync: Account access is reversible in Server Settings
+test('this computer’s own server is allowed through the question, not by adding it', () => {
+	const own = { name: 'studio-mac', consent: 'declined', otherAccount: false, ask: false };
+	const markup = view({ ownServer: own, servers: [{ profileId: 'local:a', sync: 'off' }] });
+	assert.match(markup, /aria-label="Allow… Local"/u);
+	assert.doesNotMatch(markup, /aria-label="Add Local"/u);
+	const allowed = view({
+		ownServer: { ...own, consent: 'allowed' },
+		servers: [{ profileId: 'local:a', sync: 'on' }],
+	});
+	assert.doesNotMatch(allowed, /Allow…/u);
 });
 
 // @covers account-sync: A changed account key is confirmed first

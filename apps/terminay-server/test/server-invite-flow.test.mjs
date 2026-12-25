@@ -41,6 +41,8 @@ const options = {
 	timeout: 120_000,
 };
 
+const PROOF = 'A'.repeat(43);
+
 async function setup(t, change = {}) {
 	const relay = await startRelay();
 	const sessionOrigin = `http://${SESSION_ID}.localhost:${relay.port}`;
@@ -48,6 +50,7 @@ async function setup(t, change = {}) {
 	const invites = new ServerInviteAuthority({
 		now: () => Date.now() + clock.offset,
 	});
+	invites.allow(PROOF);
 	const exposure = createServerRemoteExposure({
 		serverId: 'server-a',
 		sessionOrigin,
@@ -257,7 +260,7 @@ async function setup(t, change = {}) {
 // @covers account-sync: The account key stays where it is held
 test('a live invite enrols one device with its own key and no match code', options, async (t) => {
 	const s = await setup(t);
-	const invite = s.exposure.startInviteChain();
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	const key = deviceKey();
 	const client = await s.join(invite);
 	await client.open();
@@ -330,7 +333,7 @@ test('an invited peer reads no summary, before or after it enrols', options, asy
 	const { enrol, exposure, join } = await setup(t, {
 		readSummary: () => assert.fail('nothing is read'),
 	});
-	const invite = exposure.startInviteChain();
+	const invite = exposure.startInviteChain({ proof: PROOF });
 	const client = await join(invite);
 	await waitFor(() => client.channels.get('api')?.readyState === 'open', 'api lane');
 	const ask = (ticket) => client.request('/api/summary', { ticket, version: 1 });
@@ -343,8 +346,8 @@ test('an invited peer reads no summary, before or after it enrols', options, asy
 // @covers account-sync: Joining with an invite
 test('an unusable invite is refused by the server and a forged one ignored', options, async (t) => {
 	const s = await setup(t);
-	const other = s.exposure.startInviteChain();
-	const invite = s.exposure.startInviteChain();
+	const other = s.exposure.startInviteChain({ proof: PROOF });
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	await s.ignored(
 		() => s.join({ ...invite, privateKey: other.privateKey }),
 		/does not verify/u,
@@ -374,7 +377,7 @@ test('an unusable invite is refused by the server and a forged one ignored', opt
 // @covers account-sync: Joining with an invite
 test('a second holder cannot end the handshake of the first', options, async (t) => {
 	const s = await setup(t);
-	const invite = s.exposure.startInviteChain();
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	const first = await s.join(invite);
 	await first.open();
 	await s.refused(invite);
@@ -402,7 +405,7 @@ async function letIn(s, invite, since) {
 // @covers account-sync: Joining with an invite
 test('a holder that goes away gives its invite back', options, async (t) => {
 	const s = await setup(t);
-	const invite = s.exposure.startInviteChain();
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	const first = await s.join(invite);
 	await first.open();
 	await s.refused(invite);
@@ -420,7 +423,7 @@ test('a holder that never connects keeps its invite only a short while', options
 	assert.ok(INVITED_OPEN_TIMEOUT_MS <= 20_000);
 	// Gathering candidates can itself take five seconds.
 	const s = await setup(t, { invitedOpenTimeoutMs: 7_000 });
-	const invite = s.exposure.startInviteChain();
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	const started = Date.now();
 	const silent = await s.join(invite, { dial: { answer: false } });
 	await waitFor(() => silent.transcript !== undefined, 'the offer');
@@ -441,7 +444,7 @@ test('a holder that never connects keeps its invite only a short while', options
 // @covers account-sync: Enrolment by invite
 test('removing a device ends every invite, including one part-way in', options, async (t) => {
 	const s = await setup(t);
-	const invite = s.exposure.startInviteChain();
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
 	const phone = deviceKey();
 	const client = await s.join(invite);
 	await client.open();
@@ -474,7 +477,7 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 	});
 	const { client, ticket } = await s.reconnect(deviceId, key);
 	const start = async (value) =>
-		client.request('/api/invites/start', { ticket: value });
+		client.request('/api/invites/start', { ticket: value, accountProof: PROOF });
 	await assert.rejects(start('nonsense-nonsense'), /ticket/u);
 	await assert.rejects(start(undefined), /ticket/u);
 	const spent = await ticket();
@@ -488,6 +491,7 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 		client.request('/api/invites/refresh', {
 			ticket: await ticket(),
 			chainId: invite.chainId,
+			accountProof: PROOF,
 		});
 	assert.equal((await refresh()).invite.chainId, invite.chainId);
 	assert.deepEqual(
@@ -509,6 +513,7 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 	const allowed = await client.request('/api/invites/start', {
 		ticket: await ticket(),
 		again: true,
+		accountProof: PROOF,
 	});
 	assert.equal(allowed.status, 'live');
 	await client.request('/api/invites/end', {
@@ -526,4 +531,57 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 	await assert.rejects(start(held), /ticket|revoked/u);
 	assert.equal(s.exposure.devices.list().length, count);
 	assert.equal(s.invites.hasLiveChain, false);
+});
+
+// @covers account-sync: Clients learn eligibility before they upload
+// @covers account-sync: Account access needs the server owner's consent
+test('a paired device learns eligibility, is refused without consent, and cannot grant it', options, async (t) => {
+	const s = await setup(t);
+	const key = deviceKey();
+	const { deviceId } = s.exposure.devices.enroll({
+		deviceName: 'Laptop',
+		publicKeyPem: key.publicKey,
+	});
+	const { client, ticket } = await s.reconnect(deviceId, key);
+	const ask = async (path, body = {}) =>
+		client.request(path, { ...body, ticket: await ticket() });
+	const access = async (accountProof) =>
+		(await ask('/api/account-access/status', accountProof ? { accountProof } : {})).access;
+	const other = `${'B'.repeat(42)}A`;
+	await assert.rejects(client.request('/api/account-access/status', {}), /ticket/u);
+	assert.equal(await access(PROOF), 'allowed');
+	assert.equal(await access(other), 'other-account');
+
+	s.invites.withdrawAccess();
+	assert.equal(await access(PROOF), 'manual-only');
+	const refused = await ask('/api/invites/start', { accountProof: PROOF, again: true });
+	assert.equal(refused.status, 'consent-required');
+	assert.equal(s.invites.hasLiveChain, false);
+	// Asking records a request and grants nothing.
+	assert.deepEqual(
+		s.invites.accessRequests().map((request) => [request.code, request.deviceName]),
+		[[refused.code, 'Laptop']],
+	);
+	assert.equal(await access(PROOF), 'manual-only');
+	assert.deepEqual(await ask('/api/invites/start'), { status: 'consent-required' });
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('turning access off ends a handshake part-way in, and leaves reconnect and manual devices alone', options, async (t) => {
+	const s = await setup(t);
+	const key = deviceKey();
+	const { deviceId } = s.exposure.devices.enroll({
+		deviceName: 'Laptop',
+		publicKeyPem: key.publicKey,
+	});
+	const invite = s.exposure.startInviteChain({ proof: PROOF });
+	s.invites.withdrawAccess();
+	assert.equal(s.invites.lookup(invite.inviteId).state, 'refused');
+	assert.throws(() => s.invites.redeem(invite.inviteId, { deviceId: 'device-late', deviceName: 'Late' }), {
+		code: 'invite-unavailable',
+	});
+	const { client, ticket } = await s.reconnect(deviceId, key);
+	const answer = await client.request('/api/account-access/status', { ticket: await ticket(), accountProof: PROOF });
+	assert.equal(answer.access, 'manual-only');
+	assert.equal(s.exposure.devices.list().length, 1);
 });

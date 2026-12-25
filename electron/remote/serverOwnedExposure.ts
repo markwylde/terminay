@@ -394,6 +394,7 @@ export class DesktopServerOwnedExposure {
 		chainId?: string,
 		holding?: string,
 		again = false,
+		proof?: string,
 	): Readonly<{
 		serverId: string;
 		sessionOrigin: string;
@@ -404,15 +405,37 @@ export class DesktopServerOwnedExposure {
 			...this.syncIdentity(),
 			...(chainId !== undefined &&
 			holding !== undefined &&
-			this.invites.holds(chainId, holding)
+			this.invites.holds(chainId, holding, proof)
 				? {}
 				: {
 						invite:
 							chainId === undefined
-								? this.invites.start({ again })
-								: this.invites.refresh(chainId),
+								? this.invites.start({
+										again,
+										...(proof === undefined ? {} : { proof }),
+									})
+								: this.invites.refresh(chainId, proof),
 					}),
 		};
+	}
+
+	/** Whether the owner of this computer allows an account to add devices. */
+	get accountConsent(): 'undecided' | 'declined' | 'allowed' {
+		return this.invites.accessChoice;
+	}
+
+	accountAccessFor(proof: string) {
+		return this.invites.accessFor(proof);
+	}
+
+	/** Only the user's own answer reaches this (ADR-0238). */
+	allowAccount(proof: string): void {
+		this.invites.allow(proof);
+	}
+
+	/** Manual pairing only: every invite ends, durably. */
+	declineAccount(): void {
+		this.invites.withdrawAccess('declined');
 	}
 
 	/** True when the chain was live until now. */
@@ -450,7 +473,12 @@ export class DesktopServerOwnedExposure {
 		// reset then fails at the end rather than being reported as done.
 		let unsaved: { readonly error: unknown } | undefined;
 		try {
-			this.withdrawInvites();
+			try {
+				this.withdrawInvites();
+			} finally {
+				// A new identity is a new server: its owner is asked again.
+				this.invites.withdrawAccess('undecided');
+			}
 		} catch (error) {
 			unsaved = { error };
 		}

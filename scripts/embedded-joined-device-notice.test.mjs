@@ -21,15 +21,22 @@ const {
 test('a device never sees its own arrival, and cannot answer for it', async (t) => {
 	const serverId = 'joined-notice';
 	const invites = new ServerInviteAuthority();
-	invites.redeem(invites.start().inviteId, { deviceId: 'device-phone', deviceName: 'Phone' });
+	const proof = 'A'.repeat(43);
+	invites.allow(proof);
+	invites.redeem(invites.start({ proof }).inviteId, {
+		deviceId: 'device-phone',
+		deviceName: 'Phone',
+	});
 	const asked = [];
 	// The whole notice list, as Desktop's exposure gives it to this server.
 	const status = () => ({
-		joinedDevices: invites.joinedDevices().map(({ deviceId, deviceName, joinedAt }) => ({
-			deviceId,
-			joinedAt: new Date(joinedAt).toISOString(),
-			name: deviceName,
-		})),
+		joinedDevices: invites
+			.joinedDevices()
+			.map(({ deviceId, deviceName, joinedAt }) => ({
+				deviceId,
+				joinedAt: new Date(joinedAt).toISOString(),
+				name: deviceName,
+			})),
 	});
 	const authority = new ServerTerminalAuthority({
 		serverId,
@@ -90,22 +97,35 @@ test('a device never sees its own arrival, and cannot answer for it', async (t) 
 	const laptop = await connect('device-laptop');
 	const local = await connect(undefined);
 	const seen = async (client) =>
-		(await client.query('remote-access.status', {})).joinedDevices.map((device) => device.name);
+		(await client.query('remote-access.status', {})).joinedDevices.map(
+			(device) => device.name,
+		);
 	assert.deepEqual(await seen(phone), []);
 	assert.deepEqual(await seen(laptop), ['Phone']);
 	assert.deepEqual(await seen(local), ['Phone']);
 
-	const keep = (client) => client.command('remote-access.keep-device', { deviceId: 'device-phone' });
+	const keep = (client) =>
+		client.command('remote-access.keep-device', { deviceId: 'device-phone' });
 	await assert.rejects(keep(phone));
-	assert.deepEqual(asked.at(-1), ['keep-device', 'device-phone', 'device-phone']);
+	assert.deepEqual(asked.at(-1), [
+		'keep-device',
+		'device-phone',
+		'device-phone',
+	]);
 	assert.deepEqual(await seen(laptop), ['Phone']);
 
 	// Nor does the answer to any other request tell it.
-	const denied = await phone.command('remote-access.deny-device', { approvalId: 'approval-1' });
+	const denied = await phone.command('remote-access.deny-device', {
+		approvalId: 'approval-1',
+	});
 	assert.deepEqual(denied.joinedDevices, []);
 
 	assert.deepEqual((await keep(laptop)).joinedDevices, []);
-	assert.deepEqual(asked.at(-1), ['keep-device', 'device-phone', 'device-laptop']);
+	assert.deepEqual(asked.at(-1), [
+		'keep-device',
+		'device-phone',
+		'device-laptop',
+	]);
 	assert.deepEqual(await seen(local), []);
 });
 

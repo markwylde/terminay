@@ -66,7 +66,17 @@ async function setup(t) {
 	const endpoints = loopbackHostedEndpoints(`http://localhost:${relay.port}`);
 	const sessionOrigin = `http://server123.localhost:${relay.port}`;
 	const clock = { offset: 0 };
-	const invites = new ServerInviteAuthority({ now: () => Date.now() + clock.offset });
+	/** What a test asks the server directly, it asks as the allowed account. */
+	const invites = new (class extends ServerInviteAuthority {
+		account;
+		allow(proof) {
+			this.account = proof;
+			super.allow(proof);
+		}
+		holds(chainId, inviteId) {
+			return super.holds(chainId, inviteId, this.account);
+		}
+	})({ now: () => Date.now() + clock.offset });
 	const exposure = createServerRemoteExposure({
 		serverId: 'server-a',
 		sessionOrigin,
@@ -124,8 +134,11 @@ async function setup(t) {
 			openBrowser: account.browser,
 			confirmKeyChange: async () => true,
 			confirmDeleteRecords: async () => true,
+			// No Desktop here hosts the server; its owner allows each account.
+			consent: { choice: () => undefined, allow: () => undefined, decline: () => undefined },
 			invites: async (server, request) => {
 				if (world.away) throw new Error('Desktop could not reach hosted signaling.');
+				if (request.action === 'access') invites.allow(request.accountProof);
 				const { answer, serverId, hostPublicKey } = await requestDesktopInvite({
 					...dial,
 					origin: server.origin,
@@ -207,7 +220,7 @@ async function setup(t) {
 }
 
 // @covers account-sync: Opening a synced server enrols the device
-// @covers account-sync: Every connection is in the account while signed in
+// @covers account-sync: Approved connections are in the account while signed in
 // @covers account-sync: A deletion reaches every device
 test('a paired Desktop syncs its server and another one joins with the invite, then connects', options, async (t) => {
 	const { connections, desktop, exposure, hostKey, invites, paired, sessionOrigin, stored } = await setup(t);

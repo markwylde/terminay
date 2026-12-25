@@ -6,6 +6,7 @@ import {
 	type Socket,
 } from 'node:net';
 import { dirname, join } from 'node:path';
+import { isAccountAccessCode } from '@terminay/protocol';
 import type { PendingEnrollmentApprovalSummary } from './serverExposure.js';
 import type { TerminalProbeResult } from './terminalProbe.js';
 
@@ -28,7 +29,20 @@ export type ApprovalSocketRequest =
 	| Readonly<{ op: 'deny'; approvalId: string }>
 	| Readonly<{ op: 'pairing'; rotate?: boolean }>
 	| Readonly<{ op: 'status' }>
-	| Readonly<{ op: 'probe-terminal' }>;
+	| Readonly<{ op: 'probe-terminal' }>
+	| Readonly<{ op: 'account-access' }>
+	| Readonly<{ op: 'account-access-allow'; code: string }>
+	| Readonly<{ op: 'account-access-off' }>;
+
+/** Account access as the administrator sees it: codes, never proofs. */
+export interface AccountAccessSummary {
+	readonly access: 'allowed' | 'off';
+	readonly requests: readonly Readonly<{
+		code: string;
+		deviceName: string;
+		requestedAt: number;
+	}>[];
+}
 
 /**
  * What a running server says about itself to its operator: whether it is
@@ -75,6 +89,7 @@ export type ApprovalSocketResponse =
 	  }>
 	| Readonly<{ ok: true; status: ServerStatusSummary }>
 	| Readonly<{ ok: true; terminal: TerminalProbeResult }>
+	| Readonly<{ ok: true; accountAccess: AccountAccessSummary }>
 	| Readonly<{ ok: false; error: string }>;
 
 export interface ApprovalSocketAuthority {
@@ -102,6 +117,12 @@ export interface ApprovalSocketAuthority {
 	serverStatus?(): ServerStatusSummary;
 	/** Whether the shell a new terminal would start can run at all. */
 	probeTerminal?(): Promise<TerminalProbeResult>;
+	/** Account access (ADR-0238). Only this owner-only socket may allow it. */
+	accountAccess?: {
+		read(): AccountAccessSummary;
+		allow(code: string): void;
+		off(): void;
+	};
 }
 
 export function approvalSocketPath(dataRoot: string): string {
@@ -129,6 +150,16 @@ export function parseApprovalSocketRequest(
 		if (Object.keys(input).length !== 1)
 			throw new Error('approval request is invalid');
 		return Object.freeze({ op: 'probe-terminal' });
+	}
+	if (input.op === 'account-access' || input.op === 'account-access-off') {
+		if (Object.keys(input).length !== 1)
+			throw new Error('approval request is invalid');
+		return Object.freeze({ op: input.op });
+	}
+	if (input.op === 'account-access-allow') {
+		if (Object.keys(input).length !== 2 || !isAccountAccessCode(input.code))
+			throw new Error('approval request is invalid');
+		return Object.freeze({ op: input.op, code: input.code });
 	}
 	if (input.op === 'pairing') {
 		if (Object.keys(input).some((key) => key !== 'op' && key !== 'rotate')) {
@@ -228,6 +259,19 @@ export async function handleApprovalSocketRequest(
 				exposure: Object.freeze([...modes]),
 				handoffs: Object.freeze([...handoffs]),
 			});
+		}
+		if (
+			request.op === 'account-access' ||
+			request.op === 'account-access-allow' ||
+			request.op === 'account-access-off'
+		) {
+			const { accountAccess } = authority;
+			if (accountAccess === undefined)
+				throw new Error('this server does not offer account access');
+			if (request.op === 'account-access-allow')
+				accountAccess.allow(request.code);
+			if (request.op === 'account-access-off') accountAccess.off();
+			return Object.freeze({ ok: true, accountAccess: accountAccess.read() });
 		}
 		const resolved = await (request.op === 'approve'
 			? authority.approveEnrollment(request.approvalId)

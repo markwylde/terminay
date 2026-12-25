@@ -569,7 +569,9 @@ export class ServerRemoteExposure {
 		});
 	}
 
-	startInviteChain(options?: Readonly<{ again?: boolean }>): ServerInvite {
+	startInviteChain(
+		options?: Parameters<ServerInviteAuthority['start']>[0],
+	): ServerInvite {
 		const invite = this.invites.start(options);
 		this.audit.record({ action: 'invite-chain-started' });
 		return invite;
@@ -599,9 +601,19 @@ export class ServerRemoteExposure {
 	 */
 	distrustAllDevices(): void {
 		try {
-			this.invites.endAll();
+			this.endInvitesAndConsent();
 		} finally {
 			this.withdrawEveryDevice();
+		}
+	}
+
+	/** A reset identity is a server its owner has not yet been asked about,
+	 * even when ending the invites cannot be saved. */
+	private endInvitesAndConsent(): void {
+		try {
+			this.invites.endAll();
+		} finally {
+			this.invites.withdrawAccess('undecided');
 		}
 	}
 
@@ -621,7 +633,7 @@ export class ServerRemoteExposure {
 		let revoked = 0;
 		let unsaved: { readonly error: unknown } | undefined;
 		try {
-			this.invites.endAll();
+			this.endInvitesAndConsent();
 		} catch (error) {
 			unsaved = { error };
 		}
@@ -885,7 +897,7 @@ function summarizeApproval(
 function normalizeDeviceName(value: string): string {
 	const name = String(value ?? '')
 		.trim()
-		.replace(/[\0\r\n]/gu, '')
+		.replace(/\p{Cc}/gu, '')
 		.slice(0, 128);
 	return name.length === 0 ? 'Browser' : name;
 }

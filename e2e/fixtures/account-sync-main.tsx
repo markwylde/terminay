@@ -3,6 +3,10 @@ import '@terminay/design-system/styles.css';
 import type { TerminayHostAccountState } from '@terminay/protocol';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import {
+	AccountAccessPrompt,
+	AccountAccessSection,
+} from '../../src/components/settings/AccountAccess';
 import { AccountSyncPanel } from '../../src/components/settings/AccountSyncPanel';
 import type { AccountHost } from '../../src/shared/connections/hostAccount';
 import { RemoteExposurePanel } from '../../src/shared/RemoteExposurePanel';
@@ -31,6 +35,13 @@ function fakeAccount(): AccountHost {
 	let state: TerminayHostAccountState = {
 		status: (query.get('status') ?? 'signed-out') as TerminayHostAccountState['status'],
 		unreadable: 0,
+		appServerHost: 'app.terminay.com',
+		ownServer: {
+			name: 'studio-mac',
+			consent: (query.get('consent') ?? 'undecided') as 'undecided',
+			otherAccount: false,
+			ask: query.get('ask') === '1',
+		},
 		servers: [],
 	};
 	const listeners = new Set<(next: TerminayHostAccountState) => void>();
@@ -78,6 +89,22 @@ function fakeAccount(): AccountHost {
 		confirmKey: act('key-confirm', signedIn),
 		declineKey: act('key-decline', { status: 'signed-out', servers: [] }),
 		deleteRecords: act('records-delete', {}),
+		allowAccess: async () => {
+			hostActions.push('access-allow');
+			become({
+				ownServer: { ...state.ownServer!, consent: 'allowed', ask: false },
+			});
+		},
+		stopAccess: async () => {
+			hostActions.push('access-stop');
+			become({
+				ownServer: { ...state.ownServer!, consent: 'declined', ask: false },
+			});
+		},
+		askLater: async () => {
+			hostActions.push('access-later');
+			become({ ownServer: { ...state.ownServer!, ask: false } });
+		},
 		addServer: async (profileId) => {
 			hostActions.push(`add:${profileId}`);
 			// The first press fails, as with a server that is away.
@@ -158,11 +185,15 @@ function Fixture() {
 			onCategorySelect={setCategory}
 			ownEdge
 		>
+			<AccountAccessPrompt account={account} />
 			{exposure ? (
-				<RemoteExposurePanel
-					openSettings={async () => undefined}
-					statusClient={statusClient}
-				/>
+				<>
+					<AccountAccessSection account={account} />
+					<RemoteExposurePanel
+						openSettings={async () => undefined}
+						statusClient={statusClient}
+					/>
+				</>
 			) : (
 				<AccountSyncPanel
 					account={account}

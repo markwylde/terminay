@@ -15,6 +15,14 @@ import { selectStandaloneSessionOrigin } from '../dist/remote/sessionOrigin.js';
 const MATCH_CODE = 'K7Q2M';
 const DIRECT_ORIGIN = 'https://203.0.113.5:8443';
 
+const PROOF = 'A'.repeat(43);
+
+/** Invites are minted only for an account the server's owner allowed. */
+function startChain(remote, options = {}) {
+	remote.invites.allow(PROOF);
+	return remote.startInviteChain({ ...options, proof: PROOF });
+}
+
 function fixture({
 	configuredModes = [],
 	failModes = new Set(),
@@ -378,7 +386,7 @@ test('removing a device saves the ended invites before the device', async () => 
 	const { writes, state, ...options } = saves();
 	const { controller, remote } = fixture(options);
 	const phone = enrollDevice(remote);
-	remote.startInviteChain();
+	startChain(remote);
 	writes.length = 0;
 	await controller.revokeDevice(phone.deviceId);
 	assert.deepEqual(writes, ['chains:0', 'trusted:0']);
@@ -387,7 +395,7 @@ test('removing a device saves the ended invites before the device', async () => 
 	// and the removal is not reported as done.
 	remote.rotate();
 	const tablet = enrollDevice(remote, 'Tablet');
-	const invite = remote.startInviteChain({ again: true });
+	const invite = startChain(remote, { again: true });
 	writes.length = 0;
 	state.fail = true;
 	await assert.rejects(
@@ -404,16 +412,17 @@ test('a reset has ended invites and saved trust before it answers', async () => 
 	const { writes, state, ...options } = saves();
 	const { controller, remote } = fixture(options);
 	enrollDevice(remote);
-	remote.startInviteChain();
+	startChain(remote);
 	writes.length = 0;
 	const answer = await controller.resetIdentity();
-	assert.deepEqual(writes, ['chains:0', 'trusted:0']);
+	// The invites end, then the consent is withdrawn, both before trust is saved.
+	assert.deepEqual(writes, ['chains:0', 'chains:0', 'trusted:0']);
 	assert.equal(answer.errorMessage, null);
 	await settle();
 
 	remote.rotate();
 	enrollDevice(remote);
-	remote.startInviteChain({ again: true });
+	startChain(remote, { again: true });
 	state.fail = true;
 	assert.match(
 		(await controller.resetIdentity()).errorMessage,
@@ -432,7 +441,7 @@ test('a reset that cannot be saved still closes and re-registers every mode', as
 	});
 	await controller.expose();
 	enrollDevice(remote);
-	remote.startInviteChain();
+	startChain(remote);
 	state.fail = true;
 	const answer = await controller.resetIdentity();
 	assert.match(answer.errorMessage, /could not be saved/u);
@@ -470,7 +479,7 @@ test('everyone but the device that joined is told and may answer', async () => {
 	const key = generateKeyPairSync('rsa', { modulusLength: 2048 });
 	const before = changes();
 	const phone = remote.enrollInvitedDevice({
-		inviteId: remote.startInviteChain().inviteId,
+		inviteId: startChain(remote).inviteId,
 		deviceName: 'Phone',
 		publicKeyPem: key.publicKey.export({ type: 'spki', format: 'pem' }),
 		peerId: 'peer-a',

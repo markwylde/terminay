@@ -24,8 +24,8 @@ from that source and say *hosted source*; what is deployed can differ.
 - **Encryption protects data, not code.** Whoever can change the code you run
   (an installed build, or the web app your browser downloads) can use your keys
   and read your terminals.
-- An account is optional. If you use one, it can admit a device to your servers
-  without a match code.
+- An account is optional. A server you allow it on lets that account admit a
+  device without a match code; every server starts in manual pairing only.
 
 ## Confidentiality and integrity are separate
 
@@ -188,7 +188,18 @@ access, what metadata remains, and what a lost device or account means.
   public key; at most eight chains with two live invitations each, a successor
   being issued on redemption (`packages/server-core/src/remote/serverInvites.ts`,
   `packages/protocol/src/serverInvites.ts`).
-- **Who can ask:** any device already paired, or the server's own Desktop.
+- **Consent:** a server makes, renews and redeems invitations only for the one
+  account its owner allowed, and is manual pairing only until then
+  (`packages/server-core/src/remote/serverInvites.ts`,
+  [ADR-0238](../../openspec/adr/0238-account-access-needs-the-server-owners-consent.md),
+  [contract](../contracts/account-access.md)). The owner answers on the server's
+  Desktop or with the standalone server's `account-access` command. A request
+  names the account by a proof derived from the account key; the server stores
+  only its digest.
+- **Who can ask:** any device already paired, or the server's own Desktop, with
+  the proof of the allowed account. Asking with another one grants nothing.
+- **Withdrawal:** turning account access off ends outstanding invitations at
+  once, including across restarts. It revokes no device.
 - **Effect:** the holder enrols a new device with its own key, **with no match
   code and no approval**. Connected clients are told and offered *Revoke* or
   *Keep*.
@@ -212,6 +223,7 @@ access, what metadata remains, and what a lost device or account means.
 | Sign out | No | Removes account keys from that device only |
 | Forget a server | No | Removes the connection from your devices |
 | Delete synced data | No | Invitations already copied stay usable until they expire or a revocation ends them |
+| Turn account access off | No | Ends outstanding invitations on that server; no new device joins by account |
 | Revoke a device | Yes, on that server | |
 | Reset server identity | Yes, every device on that server | |
 
@@ -220,11 +232,11 @@ access, what metadata remains, and what a lost device or account means.
   revoked, and nothing wipes the device. Review the device list for devices you
   do not recognise.
 - **Lost signed-in device:** it still holds the account key. After **Allow**,
-  new invitations are written to records it can read, so secure the account
-  first.
+  new invitations are written to records it can read on servers that allow the
+  account, so secure the account first.
 - **Compromised account, including its key:** the holder can enrol on every
-  synced server. There is no account-wide switch: secure the account, then
-  revoke on each server, using *reset server identity* if in doubt.
+  server that allows it. There is no account-wide switch: secure the account,
+  turn account access off on each server, then revoke on each server, using *reset server identity* if in doubt.
 - **Changed account key:** nothing is read or written under it until the user
   confirms. Invitations made under the old key stay live until used, expired or
   ended.
@@ -242,18 +254,13 @@ Accepted ADRs are not edited. This is how shipped behaviour compares.
 | --- | --- | --- |
 | [ADR-0011](../../openspec/adr/0011-security-trust-boundary-model.md) trust boundaries | Holds for signaling, transcript binding and pinning | Its text speaks of PIN approval; approval is a match code ([ADR-0013](../../openspec/adr/0013-device-bound-host-approval-and-channel-only-credentials.md)), or an invitation. The downloaded workspace relies on the authenticated channel and server for its integrity; a browser does not itself recompute the bundle hash |
 | [ADR-0230](../../openspec/adr/0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) account syncs invitations | Decisions 1–4 and 6 shipped; 5 as restated by ADR-0231 | The fixed-identity-provider rule covers Desktop; the web app is told its provider by the hosted service |
-| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped | **Allow** is a request from a paired device, which the server trusts as it trusts that device |
-| #1632 account consent | **Not shipped** | See below |
+| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped, superseded in part by ADR-0238 | **Allow** is a request from a paired device, which the server trusts as it trusts that device; it cannot grant account access |
+| [ADR-0238](../../openspec/adr/0238-account-access-needs-the-server-owners-consent.md) account access needs consent | Shipped | |
 
 ## Not yet shipped
 
-Neither is part of any release described above.
+This is not part of any release described above.
 
-- **Account-access consent** (issue #1632, pull request #1643, unmerged). A
-  server would be manual-pairing only until its owner allows a named account,
-  checked by the server on every invitation start, renewal, redemption and
-  successor, off by default, with withdrawal ending outstanding chains but
-  revoking no device. It would supersede part of ADR-0231.
 - **Lost-device checklist** (issue #1633, pull request #1641, unmerged). A
   guided per-server revocation flow with clearer sign-out, forget and delete
   wording. It adds no new authority.
