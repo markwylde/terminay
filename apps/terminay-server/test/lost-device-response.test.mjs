@@ -50,7 +50,10 @@ test('a revoked device and its kept invite stay refused after a restart, and a h
 		}).deviceId;
 	const lost = enrol();
 	const kept = enrol();
-	const invite = first.exposure.startInviteChain();
+	// Invites are minted only for an account the server's owner allowed.
+	const proof = 'A'.repeat(43);
+	first.exposure.invites.allow(proof);
+	const invite = first.exposure.startInviteChain({ proof });
 
 	await first.exposure.revokeDevice(lost);
 	first.save();
