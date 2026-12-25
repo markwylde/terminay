@@ -769,6 +769,18 @@ export class ExtensionInstaller {
 				throw new Error(
 					'materialized extension manifest differs from the confirmed preview',
 				);
+			// Refused before the probe: the probe runs the package with this id's
+			// data folder and secret scope. A release
+			// built-in may replace whatever holds its own id.
+			const owner = state.extensions[validated.manifest.id];
+			if (
+				owner !== undefined &&
+				owner.packageName !== resolution.packageName &&
+				resolution.source !== 'built-in'
+			)
+				throw new Error(
+					'extension identity is already owned by another package',
+				);
 			const slotId =
 				`${validated.manifest.id}-${resolution.version}-${validated.inventoryHash.slice(0, 16)}`.replace(
 					/[^a-zA-Z0-9._-]/gu,
@@ -833,14 +845,6 @@ export class ExtensionInstaller {
 				await rm(staging, { recursive: true, force: true });
 			}
 			const persisted = state.extensions[receipt.extensionId];
-			if (
-				persisted !== undefined &&
-				persisted.packageName !== receipt.packageName &&
-				resolution.source !== 'built-in'
-			)
-				throw new Error(
-					'extension identity is already owned by another package',
-				);
 			// Built-in IDs are release-owned identities. Older Terminay versions could
 			// leave a failed manual-install placeholder under one of those IDs. A
 			// verified release artifact must be able to replace that unusable record,
