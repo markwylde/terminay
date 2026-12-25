@@ -56,6 +56,9 @@ export interface WorkspaceConnectionHost {
 	/** False when this host has no `connections` capability: the window runs
 	 * its primary connection and the connections control offers no attaching. */
 	readonly supportsAttach: boolean;
+	/** True where this window runs the host's own bundle, which may hold a
+	 * second server's lane long enough to manage its devices (ADR-0239). */
+	readonly supportsServerManagement?: boolean;
 	listProfiles(): Promise<readonly ConnectionProfileSummary[]>;
 	attach(profileId: string): Promise<AttachedTransport>;
 	detach(profileId: string): Promise<void>;
@@ -148,6 +151,7 @@ export function createDesktopConnectionHost(
 	);
 	const connectionHost: WorkspaceConnectionHost = {
 		supportsAttach,
+		supportsServerManagement: supportsAttach,
 		...(account === undefined ? {} : { account }),
 		...(account !== undefined || context.capabilities.accountPage === undefined
 			? {}
@@ -335,7 +339,8 @@ function readProfiles(
 		if (typeof record.id !== 'string' || typeof record.label !== 'string')
 			continue;
 		const status =
-			typeof record.status === 'string' && CONNECTION_STATUSES.has(record.status)
+			typeof record.status === 'string' &&
+			CONNECTION_STATUSES.has(record.status)
 				? (record.status as TerminayHostConnectionStatus)
 				: 'unavailable';
 		profiles.push(

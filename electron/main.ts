@@ -1310,7 +1310,7 @@ const accountSync = new AccountSync({
 			title: 'Delete account data',
 			message: 'Delete every server from your account?',
 			detail:
-				'The servers stay on this computer and on every device that has opened them. Devices that have not opened them yet stop finding them. An invite that was already copied can work for up to 30 days. This cannot be undone.',
+				'This does not revoke any device’s access to a server. The servers stay on this computer and on every device that has opened them. Devices that have not opened them yet stop finding them. An invite that was already copied can work for up to 30 days. This cannot be undone.',
 			verb: 'Delete',
 		}),
 	invites: askServerAboutInvites,
@@ -1901,7 +1901,9 @@ async function confirmAccountWideChange(
 		title: `${verb} server`,
 		message: `${verb} ${label} on all your devices?`,
 		detail:
-			'It is in your account, so every device signed in to your account changes too.',
+			verb === 'Forget'
+				? 'It is in your account, so every device signed in to your account changes too. This does not revoke server access: a device that already opened it keeps access until you revoke it on that server.'
+				: 'It is in your account, so every device signed in to your account changes too.',
 		verb,
 	});
 	if (!confirmed) throw new Error('Nothing was changed.');
@@ -5345,7 +5347,7 @@ function createWindow(options?: {
 								message:
 									'Sign out without reading this computer’s account record?',
 								detail:
-									'The record is deleted. A server you forgot while your account could not be reached stays on your other devices.',
+									'This revokes no server access. The record is deleted. A server you forgot while your account could not be reached stays on your other devices.',
 								verb: 'Sign Out',
 							}))
 						)

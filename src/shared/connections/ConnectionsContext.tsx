@@ -18,11 +18,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from 'react';
-import type {
-	ConnectionRegistry,
-	ConnectionsSnapshot,
-	WorkspaceConnection,
-} from './connectionRegistry';
+import type { ServerLane } from '../lostDevice/access';
 import {
 	buildComposition,
 	type CompositionPersistence,
@@ -31,6 +27,11 @@ import {
 	createCompositionSession,
 	NO_COMPOSITION_PERSISTENCE,
 } from './composition';
+import type {
+	ConnectionRegistry,
+	ConnectionsSnapshot,
+	WorkspaceConnection,
+} from './connectionRegistry';
 import type { AccountHost } from './hostAccount';
 import type {
 	ConnectionProfileSummary,
@@ -58,6 +59,9 @@ export type ConnectionsContextValue = Readonly<{
 	forgetProfile?: (profileId: string) => Promise<void>;
 	/** The profile this window is showing, where the host says. */
 	currentProfileId?: string;
+	/** A short-lived byte lane to another saved server, for managing it without
+	 * showing it. Present only in the host's own bundle (ADR-0239). */
+	serverLane?: ServerLane;
 	/** Show another remembered server in this window. Present only where the
 	 * host can. */
 	selectServer?: (profileId: string) => Promise<void>;
@@ -202,12 +206,9 @@ export function ConnectionsProvider({
 		.filter((connection) => connection.role === 'attached')
 		.map((connection) => connection.profileId)
 		.join('\u0000');
-	const setTabOrder = useCallback(
-		(order: readonly CompositionTabHandle[]) => {
-			setRememberedTabOrder(order);
-		},
-		[],
-	);
+	const setTabOrder = useCallback((order: readonly CompositionTabHandle[]) => {
+		setRememberedTabOrder(order);
+	}, []);
 	// The composition is written whenever what it describes changes: the
 	// attached set, or the order the tabs are in.
 	useEffect(() => {
@@ -230,12 +231,23 @@ export function ConnectionsProvider({
 		session,
 		tabOrder,
 	]);
+	const serverLane = useMemo<ServerLane | undefined>(
+		() =>
+			host?.supportsServerManagement !== true
+				? undefined
+				: {
+						open: async (profileId) => (await host.attach(profileId)).transport,
+						close: (profileId) => host.detach(profileId),
+					},
+		[host],
+	);
 	const value = useMemo<ConnectionsContextValue>(
 		() =>
 			Object.freeze({
 				connections: snapshot.connections,
 				byServerId: snapshot.byServerId,
 				supportsAttach: host?.supportsAttach === true,
+				...(serverLane === undefined ? {} : { serverLane }),
 				profiles,
 				refreshProfiles,
 				attach,
@@ -274,6 +286,7 @@ export function ConnectionsProvider({
 			profiles,
 			refreshProfiles,
 			renameProfile,
+			serverLane,
 			setTabOrder,
 			snapshot,
 			tabOrder,

@@ -1,15 +1,10 @@
-import {
-	Banner,
-	Button,
-	Form,
-	Row,
-	Section,
-} from '@terminay/design-system';
+import { Banner, Button, Form, Row, Section } from '@terminay/design-system';
 import type { TerminayHostAccountState } from '@terminay/protocol';
 import { type ReactNode, useState } from 'react';
 import type { AccountHost } from '../../shared/connections/hostAccount';
 import type { ConnectionProfileSummary } from '../../shared/connections/hostConnections';
 import { useAccountState } from '../../shared/connections/useAccountState';
+import { LostDevice } from '../../shared/lostDevice/LostDeviceChecklist';
 import { friendlyPairingActionError } from '../../shared/pairingActionError';
 import { AccountAccessDialog } from './AccountAccess';
 
@@ -32,9 +27,9 @@ export function AccountSyncPanel({
 }>) {
 	const { state, error } = useAccountState(account);
 	const [failure, setFailure] = useState<string>();
-	const [changes, setChanges] = useState<Readonly<Record<string, ServerChange>>>(
-		{},
-	);
+	const [changes, setChanges] = useState<
+		Readonly<Record<string, ServerChange>>
+	>({});
 	const act = (action: () => Promise<void>) => {
 		setFailure(undefined);
 		void action().catch((cause: unknown) =>
@@ -54,18 +49,26 @@ export function AccountSyncPanel({
 		);
 	};
 	if (state === undefined)
-		return error === undefined ? null : <Banner role="alert" title={error} />;
+		return error === undefined ? null : (
+			<>
+				<Banner role="alert" title={error} />
+				<LostDevice />
+			</>
+		);
 	return (
-		<AccountSyncView
-			account={account}
-			act={act}
-			change={change}
-			changes={changes}
-			{...(failure === undefined ? {} : { failure })}
-			{...(openServer === undefined ? {} : { openServer })}
-			profiles={profiles}
-			state={state}
-		/>
+		<>
+			<AccountSyncView
+				account={account}
+				act={act}
+				change={change}
+				changes={changes}
+				{...(failure === undefined ? {} : { failure })}
+				{...(openServer === undefined ? {} : { openServer })}
+				profiles={profiles}
+				state={state}
+			/>
+			<LostDevice />
+		</>
 	);
 }
 
@@ -75,34 +78,37 @@ export function AccountElsewherePanel({
 }: Readonly<{ open: () => Promise<void> }>) {
 	const [failure, setFailure] = useState<string>();
 	return (
-		<Section title="Account">
-			<Form card label="Account">
-				<Row
-					title="Your account opens in its own window"
-					detail={
-						failure === undefined ? (
-							'This window shows another server, which cannot see your account.'
-						) : (
-							<RowError>{failure}</RowError>
-						)
-					}
-					wrap
-					action={
-						<Button
-							kind="primary"
-							onClick={() => {
-								setFailure(undefined);
-								void open().catch((cause: unknown) =>
-									setFailure(friendlyPairingActionError(cause)),
-								);
-							}}
-						>
-							Open account
-						</Button>
-					}
-				/>
-			</Form>
-		</Section>
+		<>
+			<Section title="Account">
+				<Form card label="Account">
+					<Row
+						title="Your account opens in its own window"
+						detail={
+							failure === undefined ? (
+								'This window shows another server, which cannot see your account.'
+							) : (
+								<RowError>{failure}</RowError>
+							)
+						}
+						wrap
+						action={
+							<Button
+								kind="primary"
+								onClick={() => {
+									setFailure(undefined);
+									void open().catch((cause: unknown) =>
+										setFailure(friendlyPairingActionError(cause)),
+									);
+								}}
+							>
+								Open account
+							</Button>
+						}
+					/>
+				</Form>
+			</Section>
+			<LostDevice />
+		</>
 	);
 }
 
@@ -171,7 +177,7 @@ export function AccountSyncView({
 				<Banner
 					role="status"
 					title="Sign in again"
-					detail="Your servers still work. Changes stay on this computer until you sign in."
+					detail="Your servers still work. Changes stay on this computer until you sign in. Signing out revokes no server access."
 					action={{ label: 'Sign in…', onPress: () => act(account.signIn) }}
 				/>
 			) : null}
@@ -179,7 +185,7 @@ export function AccountSyncView({
 				<Banner
 					role="alert"
 					title="Your account’s key changed"
-					detail="This happens when a password is reset. If that was not you, sign out. Your account stays as it is until you choose."
+					detail="This happens when a password is reset. If that was not you, sign out, which revokes no server access. Your account stays as it is until you choose."
 					action={{ label: 'Review…', onPress: () => act(account.confirmKey) }}
 					second={{ label: 'Sign out', onPress: () => act(account.declineKey) }}
 				/>
@@ -201,11 +207,13 @@ export function AccountSyncView({
 					{status === 'unavailable' ? (
 						<Row
 							title="Account unavailable"
-							detail="Your account is still saved on this computer. Changes stay here until Terminay can read it."
+							detail="Your account is still saved on this computer. Changes stay here until Terminay can read it. Signing out revokes no server access."
 							wrap
 							action={
 								<>
-									<Button onClick={() => act(account.signOut)}>Sign out…</Button>
+									<Button onClick={() => act(account.signOut)}>
+										Sign out…
+									</Button>
 									<Button
 										kind="primary"
 										onClick={() => act(async () => void (await account.read()))}
@@ -222,7 +230,9 @@ export function AccountSyncView({
 							detail="Finish signing in there, then come back."
 							wrap
 							action={
-								<Button onClick={() => act(account.cancelSignIn)}>Cancel</Button>
+								<Button onClick={() => act(account.cancelSignIn)}>
+									Cancel
+								</Button>
 							}
 						/>
 					) : null}
@@ -231,8 +241,8 @@ export function AccountSyncView({
 							title={state.displayName ?? 'Your account'}
 							detail={
 								status === 'sign-in-needed'
-									? 'Your sign-in has ended.'
-									: 'If you lose a device, revoke it on each server and sign it out of your account too.'
+									? 'Your sign-in has ended. Signing out revokes no server access.'
+									: 'Signing out affects only this computer and revokes no server access. If you lose a device, revoke it on each server and sign it out of your account too.'
 							}
 							wrap
 							action={signOut}
@@ -312,7 +322,7 @@ export function AccountSyncView({
 							<Form card label="Danger zone">
 								<Row
 									title="Delete account data"
-									detail="Remove every server from your account. They stay on this computer and on every device that has opened them."
+									detail="Remove every server from your account. They stay on this computer and on every device that has opened them. This does not revoke any device’s access to a server."
 									wrap
 									action={
 										<Button

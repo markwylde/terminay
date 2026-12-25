@@ -18,6 +18,8 @@ type StandaloneServerOptions = Readonly<{
 	env?: NodeJS.ProcessEnv;
 	httpPort?: number;
 	onStderr?: (text: string) => void;
+	/** Two servers one device knows at once need identities of their own. */
+	serverId?: string;
 	webOrigin?: string;
 }>;
 
@@ -38,7 +40,7 @@ export async function startStandaloneServer(
 		[
 			path.resolve('apps/terminay-server/dist/cli.js'),
 			'--server-id',
-			'build-box',
+			options.serverId ?? 'build-box',
 			'--data-root',
 			dataRoot,
 			'--project-root',
