@@ -205,7 +205,7 @@ export class ExtensionInstaller {
 		const extensions = { ...state.extensions };
 		delete extensions[record.extensionId];
 		const next = await this.write({
-			schemaVersion: 1,
+			...withClaim(state, record),
 			revision: state.revision + 1,
 			extensions,
 		});
@@ -532,7 +532,7 @@ export class ExtensionInstaller {
 			const extensions = { ...state.extensions };
 			delete extensions[extensionId];
 			const next = await this.write({
-				schemaVersion: 1,
+				...withClaim(state, current),
 				revision: state.revision + 1,
 				extensions,
 			});
@@ -766,17 +766,8 @@ export class ExtensionInstaller {
 					'materialized extension manifest differs from the confirmed preview',
 				);
 			// Refused before the probe: the probe runs the package with this id's
-			// data folder and secret scope. A release
-			// built-in may replace whatever holds its own id.
-			const owner = state.extensions[validated.manifest.id];
-			if (
-				owner !== undefined &&
-				owner.packageName !== resolution.packageName &&
-				resolution.source !== 'built-in'
-			)
-				throw new Error(
-					'extension identity is already owned by another package',
-				);
+			// data folder and secret scope.
+			assertOwnsIdentity(state, validated.manifest.id, resolution);
 			const slotId =
 				`${validated.manifest.id}-${resolution.version}-${validated.inventoryHash.slice(0, 16)}`.replace(
 					/[^a-zA-Z0-9._-]/gu,
@@ -979,7 +970,8 @@ export class ExtensionInstaller {
 			Object.fromEntries(bundled.map((slot) => [slot.slotId, slot])),
 		);
 		const next = await this.commit(
-			state,
+			// The override's source stays a claim on the data it wrote.
+			withClaim(state, current),
 			{
 				...current,
 				slots,
@@ -1005,7 +997,7 @@ export class ExtensionInstaller {
 		kind: string,
 	): Promise<ExtensionRegistrySnapshot> {
 		const next = await this.write({
-			schemaVersion: 1,
+			...state,
 			revision: state.revision + 1,
 			extensions: { ...state.extensions, [record.extensionId]: record },
 		});
@@ -1130,6 +1122,68 @@ export class ExtensionInstaller {
 	}
 }
 
+/** A release built-in may take any id: its ids are owned by the release. */
+function assertOwnsIdentity(
+	state: ExtensionRegistrySnapshot,
+	extensionId: string,
+	{ packageName, source = 'npmjs' }: RegistryPackageResolution,
+): void {
+	if (source === 'built-in') return;
+	const owner = state.extensions[extensionId];
+	if (owner !== undefined) {
+		if (owner.packageName !== packageName)
+			throw new Error('extension identity is already owned by another package');
+		// A failed built-in's record has no slot and must not hide a claim.
+		if (Object.keys(owner.slots).length > 0) return;
+	}
+	const claim = state.retained?.[extensionId];
+	if (
+		claim !== undefined &&
+		(claim.packageName !== packageName || !claim.sources.includes(source))
+	)
+		throw new Error(
+			`extension identity has retained data that only ${claim.packageName} (${claim.sources.join(' or ')}) can use`,
+		);
+	if (
+		owner === undefined &&
+		Object.values(state.extensions).some(
+			(record) => record.packageName === packageName,
+		)
+	)
+		throw new Error(
+			'extension package is already installed under a different identity',
+		);
+}
+
+/** The snapshot with what `record`'s slots are about to stop saying: who held
+ * its id. A record with no slot never ran, so it adds no claim. */
+function withClaim(
+	state: ExtensionRegistrySnapshot,
+	record: InstalledExtensionRecord,
+): ExtensionRegistrySnapshot {
+	const { extensionId, packageName } = record;
+	const sources = Object.values(record.slots).map(
+		(slot) => slot.receipt.source ?? 'npmjs',
+	);
+	if (sources.length === 0) return state;
+	const held = state.retained?.[extensionId];
+	return {
+		...state,
+		retained: {
+			...state.retained,
+			[extensionId]: {
+				packageName,
+				sources: [
+					...new Set([
+						...(held?.packageName === packageName ? held.sources : []),
+						...sources,
+					]),
+				].sort(),
+			},
+		},
+	};
+}
+
 function orderBuiltIns(
 	artifacts: readonly BuiltInExtensionArtifact[],
 ): readonly BuiltInExtensionArtifact[] {
@@ -1204,7 +1258,8 @@ function validateRegistry(value: unknown): ExtensionRegistrySnapshot {
 		(value as { schemaVersion?: unknown }).schemaVersion !== 1 ||
 		!Number.isSafeInteger((value as { revision?: unknown }).revision) ||
 		typeof (value as { extensions?: unknown }).extensions !== 'object' ||
-		(value as { extensions?: unknown }).extensions === null
+		(value as { extensions?: unknown }).extensions === null ||
+		!validClaims((value as { retained?: unknown }).retained)
 	)
 		throw new Error('extension registry is invalid');
 	const registry = structuredClone(value) as ExtensionRegistrySnapshot;
@@ -1212,6 +1267,26 @@ function validateRegistry(value: unknown): ExtensionRegistrySnapshot {
 		for (const slot of Object.values(record?.slots ?? {}))
 			readInstallerVersion(slot?.receipt);
 	return registry;
+}
+function validClaims(value: unknown): boolean {
+	if (value === undefined) return true;
+	if (typeof value !== 'object' || value === null || Array.isArray(value))
+		return false;
+	return Object.values(value).every((claim) => {
+		const { packageName, sources } = (claim ?? {}) as {
+			packageName?: unknown;
+			sources?: unknown;
+		};
+		return (
+			typeof packageName === 'string' &&
+			packageName !== '' &&
+			Array.isArray(sources) &&
+			sources.length > 0 &&
+			sources.every((source) =>
+				['npmjs', 'uploaded', 'built-in'].includes(source),
+			)
+		);
+	});
 }
 /** Receipts written by the npm CLI installer record `npmVersion`; read it as
  * the installer version without rewriting the receipt on disk. */
