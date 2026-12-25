@@ -157,6 +157,17 @@ test("a built-in this release no longer ships is forgotten rather than left fail
   } finally { await value.cleanup(); }
 });
 
+// @covers extension-platform: A retained extension identity belongs to the package that held it
+test("a withdrawn built-in leaves its identity claimed by its package", async () => {
+  const value = await fixture();
+  try {
+    await value.installer.initialize();
+    value.builtIns.available = false;
+    const state = await value.installer.reconcileBuiltIns();
+    assert.deepEqual(state.retained, { [EXTENSION]: { packageName: PACKAGE, sources: ["npmjs"] } });
+  } finally { await value.cleanup(); }
+});
+
 test("a withdrawn built-in reports whether the user had disabled it before it is forgotten", async () => {
   const dataRoot = await mkdtemp(join(tmpdir(), "terminay-built-in-withdrawn-"));
   const npm = new Npm(); const builtIns = new BuiltIns("1.0.0");

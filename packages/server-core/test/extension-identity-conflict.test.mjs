@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { createDefaultExtensionManagement, NpmRegistryClient } from "../dist/extensions/index.js";
+import { createDefaultExtensionManagement, ExtensionProviderVault, NpmRegistryClient } from "../dist/extensions/index.js";
 
 const OWNER = "terminay-owner-fixture";
 const INTRUDER = "terminay-intruder-fixture";
@@ -46,12 +46,12 @@ async function pack(root, packageName, body) {
 }
 
 /** Stands in for public npmjs: two packages that declare the same extension id. */
-function fakeRegistry(t, code) {
+function fakeRegistry(t, code, manifestFor = () => manifest) {
   t.mock.method(NpmRegistryClient.prototype, "resolve", async (packageName, version) => ({
     packageName,
     version,
     integrity,
-    manifestMetadata: manifest,
+    manifestMetadata: manifestFor(packageName, version),
   }));
   t.mock.method(NpmRegistryClient.prototype, "materialize", async ({ packageName, version }, root) => {
     const files = {
@@ -71,7 +71,7 @@ function fakeRegistry(t, code) {
         version,
         type: "module",
         exports: { ".": "./dist/extension.js" },
-        terminay: manifest,
+        terminay: manifestFor(packageName, version),
       }),
       [`node_modules/${packageName}/dist/extension.js`]: code[packageName],
     };
@@ -138,3 +138,152 @@ for (const [route, hostState] of [["npm", "running"], ["npm", "stopped"], ["uplo
       assert.deepEqual(await readdir(join(dataRoot, "extensions", directory)), []);
   });
 }
+
+async function managementFixture(t) {
+  const dataRoot = await mkdtemp(join(tmpdir(), "terminay-identity-ownership-"));
+  const running = [];
+  const open = async () => {
+    const management = createDefaultExtensionManagement({ dataRoot, authorityLabel: "Test server" });
+    running.push(management);
+    await management.initialize();
+    return management;
+  };
+  const close = async (management) => {
+    management.stopSupervision();
+    await management.hosts.shutdown().catch(() => undefined);
+  };
+  t.after(async () => {
+    for (const management of running) await close(management);
+    await rm(dataRoot, { recursive: true, force: true });
+  });
+  return { dataRoot, open, close };
+}
+
+const install = async (installer, spec) => installer.confirm((await installer.preview(spec)).previewDigest);
+const outcome = (work) => work.then(() => "accepted", (error) => error.message);
+
+/** Install the owner, give it data and a secret reference, then uninstall it. */
+async function installThenUninstallOwner({ installer, hosts, activate }, dataRoot) {
+  await install(installer, `${OWNER}@1.0.0`);
+  await activate(EXTENSION);
+  const dataDirectory = join(dataRoot, "extensions", "data", EXTENSION);
+  await writeFile(join(dataDirectory, "owner.txt"), "owner data");
+  const vault = new ExtensionProviderVault({ put: async () => undefined });
+  await vault.put(
+    { extensionId: EXTENSION, providerId: SOURCE, dataDirectory },
+    { bindingKey: "token", purpose: "token", value: new Uint8Array([1]), idempotencyKey: "one" },
+    new AbortController().signal,
+  );
+  await installer.disable(EXTENSION);
+  await hosts.stop(EXTENSION);
+  await installer.remove(EXTENSION);
+  return dataDirectory;
+}
+
+for (const route of ["npm", "uploaded"]) {
+  // @covers extension-platform: A retained extension identity belongs to the package that held it
+  test(`another package cannot take an uninstalled extension's id and retained data (${route} package)`, { timeout: 60_000 }, async (t) => {
+    const fixture = await managementFixture(t);
+    const marker = join(fixture.dataRoot, "intruder-saw");
+    // Records what it can see in the data folder it is handed.
+    const intruder = `import { readdirSync, writeFileSync } from "node:fs";\n${entrypoint(
+      `writeFileSync(${JSON.stringify(marker)}, readdirSync(context.paths.data).sort().join(","));`,
+    )}`;
+    fakeRegistry(t, { [OWNER]: entrypoint(""), [INTRUDER]: intruder });
+    const first = await fixture.open();
+    const dataDirectory = await installThenUninstallOwner(first, fixture.dataRoot);
+    const retained = await readdir(dataDirectory);
+    await fixture.close(first);
+    // The claim is durable: it holds after a server restart.
+    const management = await fixture.open();
+    const { installer } = management;
+
+    let preview;
+    if (route === "uploaded") {
+      // An uploaded archive may name itself anything, the owner's name included.
+      t.mock.restoreAll();
+      preview = await installer.previewArchive("intruder.tgz", await pack(fixture.dataRoot, OWNER, intruder));
+    } else preview = await installer.preview(`${INTRUDER}@1.0.0`);
+    const result = await outcome(installer.confirm(preview.previewDigest));
+
+    assert.deepEqual(
+      { result, intruderSaw: await readFile(marker, "utf8").catch(() => "nothing") },
+      { result: "extension identity has retained data owned by another package", intruderSaw: "nothing" },
+    );
+    assert.deepEqual((await installer.snapshot()).extensions, {});
+    assert.deepEqual(await readdir(dataDirectory), retained);
+  });
+}
+
+// @covers extension-platform: A retained extension identity belongs to the package that held it
+test("the package that held a retained id can be installed again with its data", { timeout: 60_000 }, async (t) => {
+  const fixture = await managementFixture(t);
+  fakeRegistry(t, { [OWNER]: entrypoint("") });
+  const management = await fixture.open();
+  const dataDirectory = await installThenUninstallOwner(management, fixture.dataRoot);
+  const state = await install(management.installer, `${OWNER}@1.0.0`);
+  assert.equal(state.extensions[EXTENSION].packageName, OWNER);
+  assert.equal(await readFile(join(dataDirectory, "owner.txt"), "utf8"), "owner data");
+});
+
+// @covers extension-platform: An installed package keeps its extension id
+test("an update that declares a different extension id is refused", { timeout: 60_000 }, async (t) => {
+  const fixture = await managementFixture(t);
+  const renamed = "com.terminay.identity-renamed";
+  const renamedManifest = {
+    ...manifest,
+    id: renamed,
+    contributes: { agentSessionSources: [{ ...manifest.contributes.agentSessionSources[0], id: `${renamed}/cli` }] },
+  };
+  const marker = join(fixture.dataRoot, "renamed-ran");
+  const code = `import { writeFileSync } from "node:fs";
+    export function activate(context) {
+      if (context.extensionId === "${renamed}") writeFileSync(${JSON.stringify(marker)}, "yes");
+      context.agents.registerSessionSource(context.extensionId + "/cli", { start() {} });
+      return { methods: {} };
+    }`;
+  fakeRegistry(t, { [OWNER]: code }, (_, version) => (version === "2.0.0" ? renamedManifest : manifest));
+  const management = await fixture.open();
+  const { installer } = management;
+  await install(installer, `${OWNER}@1.0.0`);
+  const registry = await installer.snapshot();
+
+  const result = await outcome(install(installer, `${OWNER}@2.0.0`));
+
+  assert.deepEqual(
+    { result, records: Object.keys((await installer.snapshot()).extensions), ran: await readFile(marker, "utf8").catch(() => "no") },
+    { result: "extension package is already installed under a different identity", records: [EXTENSION], ran: "no" },
+  );
+  assert.deepEqual(await installer.snapshot(), registry);
+});
+
+// @covers extension-platform: A retained extension identity belongs to the package that held it
+test("an upload-only claim refuses the npm package of the same name and survives later writes", { timeout: 60_000 }, async (t) => {
+  const fixture = await managementFixture(t);
+  const code = entrypoint("");
+  const management = await fixture.open();
+  const { installer } = management;
+  // Uploads are materialized by the real installer; only npm installs are faked.
+  const upload = async () => installer.confirm((await installer.previewArchive("owner.tgz", await pack(fixture.dataRoot, OWNER, code))).previewDigest);
+  await upload();
+  await installer.disable(EXTENSION);
+  await installer.remove(EXTENSION);
+  const claim = { [EXTENSION]: { packageName: OWNER, sources: ["uploaded"] } };
+  assert.deepEqual((await installer.snapshot()).retained, claim);
+
+  fakeRegistry(t, { [OWNER]: code });
+  assert.equal(await outcome(install(installer, `${OWNER}@1.0.0`)), "extension identity has retained data owned by another package");
+
+  t.mock.restoreAll();
+  await upload();
+  assert.deepEqual((await installer.disable(EXTENSION)).retained, claim);
+});
+
+test("a registry holding a malformed identity claim is not read as if it had none", async (t) => {
+  const fixture = await managementFixture(t);
+  fakeRegistry(t, { [OWNER]: entrypoint("") });
+  const { installer } = await fixture.open();
+  const registry = join(fixture.dataRoot, "extensions", "registry.v1.json");
+  await writeFile(registry, JSON.stringify({ schemaVersion: 1, revision: 1, extensions: {}, retained: { [EXTENSION]: { packageName: OWNER } } }));
+  await assert.rejects(installer.snapshot());
+});

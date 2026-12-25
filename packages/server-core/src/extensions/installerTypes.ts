@@ -73,10 +73,18 @@ export interface InstalledExtensionRecord {
 	readonly failureClass?: string;
 }
 
+/** Who held the id of a removed extension, whose data and secret references
+ * are retained under it. */
+export interface ExtensionIdentityClaim {
+	readonly packageName: string;
+	readonly sources: readonly ('npmjs' | 'uploaded')[];
+}
+
 export interface ExtensionRegistrySnapshot {
 	readonly schemaVersion: 1;
 	readonly revision: number;
 	readonly extensions: Readonly<Record<string, InstalledExtensionRecord>>;
+	readonly retained?: Readonly<Record<string, ExtensionIdentityClaim>>;
 }
 
 export interface ExtensionRegistryClient {
