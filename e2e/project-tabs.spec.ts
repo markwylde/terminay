@@ -729,9 +729,14 @@ test.describe('project tabs', () => {
 
 		const projectTabs = mainWindow.locator('.project-tab');
 		await expect(projectTabs).toHaveCount(20);
+		// A pending tab is briefly shown beside the project that replaces it, so
+		// wait until every creation has settled before sampling.
+		await expect(mainWindow.locator('[data-pending-project-id]')).toHaveCount(
+			0,
+		);
+		await expect(projectTabs).toHaveCount(20);
 
-		// Pending tabs can be replaced while individual locator reads are in
-		// flight. Sample all colors atomically from one DOM state.
+		// Sample all colors atomically from one DOM state.
 		const colors = await projectTabs.evaluateAll((tabs) =>
 			tabs.map((tab) => {
 				const color = (tab as HTMLElement).style
