@@ -30,6 +30,6 @@ Out of scope: consent for account access and invite enforcement (issue #1632), a
 - **Renderer:** new `src/shared/lostDevice/`; entry points in `RemoteExposurePanel` and `AccountSyncPanel`; `ConnectionsContext` lends a short-lived byte lane to a saved server.
 - **Server:** `projectRemoteAccessStatus` marks the reading device (`thisDevice`). No new operation, no new authority.
 - **Electron main:** dialog copy only.
-- **Decisions:** ADR-0237 supersedes ADR-0047 in part.
+- **Decisions:** ADR-0238 supersedes ADR-0047 in part.
 - **Browser:** the checklist manages the window's own server and says how to reach the others.
-- **Coordination:** the hosted manager at `app.terminay.com` (`terminay.com` repository) should use the same three terms. The unarchived `one-window-one-server` change removes attached connections; ADR-0237 keeps the two host actions this checklist uses, and that change's tasks say so.
+- **Coordination:** the hosted manager at `app.terminay.com` (`terminay.com` repository) should use the same three terms. The unarchived `one-window-one-server` change removes attached connections; ADR-0238 keeps the two host actions this checklist uses, and that change's tasks say so.

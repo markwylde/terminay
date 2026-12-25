@@ -73,7 +73,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0044](./0044-output-path-work-is-proportional-to-the-output-event.md) | Work on the terminal output path is proportional to the output event | accepted | 2026-10-07 |
 | [0045](./0045-the-mcp-adapter-may-read-a-document-the-agent-names.md) | The MCP adapter may read a document the agent names, to show the user; the server never opens it | accepted (superseded by 0212 and 0213 in part) | 2026-10-07 |
 | [0046](./0046-window-attachments-are-an-unbounded-streamed-scratch-write.md) | Window message attachments are a streamed scratch write with no size limit, and Terminay does not remove them | accepted | 2026-10-07 |
-| [0047](./0047-a-window-is-one-server-running-the-host-bundle.md) | A window is bound to one server; Desktop runs its packaged bundle for it, with compatibility negotiated by the protocol | accepted, supersedes 0018 (superseded by 0237 in part) | 2026-10-07 |
+| [0047](./0047-a-window-is-one-server-running-the-host-bundle.md) | A window is bound to one server; Desktop runs its packaged bundle for it, with compatibility negotiated by the protocol | accepted, supersedes 0018 (superseded by 0238 in part) | 2026-10-07 |
 | [0048](./0048-a-connection-belongs-to-a-window-and-authority-to-a-device.md) | A live connection belongs to a client window; authority belongs to the device | accepted | 2026-10-07 |
 | [0049](./0049-a-folder-groups-panels-and-is-not-an-identity-boundary.md) | A folder groups a project's panels and is not an identity boundary | accepted | 2026-10-08 |
 | [0050](./0050-a-project-reaches-its-repositorys-worktrees-through-server-resolved-folder-roots.md) | A project reaches its repository's worktrees through folder roots the server resolves | accepted | 2026-10-08 |
@@ -242,4 +242,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0234](./0234-one-job-runs-the-end-to-end-suite.md) | One job runs the end-to-end suite | accepted | 2026-12-24 |
 | [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |
 | [0236](./0236-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md) | The manager may ask a server for a summary with its vaulted key | accepted, supersedes ADR-0012 in part | 2026-12-23 |
-| [0237](./0237-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |
+| [0238](./0238-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |

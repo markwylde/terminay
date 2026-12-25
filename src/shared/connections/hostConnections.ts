@@ -57,7 +57,7 @@ export interface WorkspaceConnectionHost {
 	 * its primary connection and the connections control offers no attaching. */
 	readonly supportsAttach: boolean;
 	/** True where this window runs the host's own bundle, which may hold a
-	 * second server's lane long enough to manage its devices (ADR-0237). */
+	 * second server's lane long enough to manage its devices (ADR-0238). */
 	readonly supportsServerManagement?: boolean;
 	listProfiles(): Promise<readonly ConnectionProfileSummary[]>;
 	attach(profileId: string): Promise<AttachedTransport>;

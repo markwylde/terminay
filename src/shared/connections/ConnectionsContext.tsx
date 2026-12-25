@@ -60,7 +60,7 @@ export type ConnectionsContextValue = Readonly<{
 	/** The profile this window is showing, where the host says. */
 	currentProfileId?: string;
 	/** A short-lived byte lane to another saved server, for managing it without
-	 * showing it. Present only in the host's own bundle (ADR-0237). */
+	 * showing it. Present only in the host's own bundle (ADR-0238). */
 	serverLane?: ServerLane;
 	/** Show another remembered server in this window. Present only where the
 	 * host can. */

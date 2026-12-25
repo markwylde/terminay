@@ -20,6 +20,6 @@
 
 ## 5. Checks
 
-- [x] 5.0 Sync the delta into `openspec/specs/lost-device-response/spec.md`, record ADR-0237 and note it in `one-window-one-server`'s tasks. Verified by `openspec validate --all`.
+- [x] 5.0 Sync the delta into `openspec/specs/lost-device-response/spec.md`, record ADR-0238 and note it in `one-window-one-server`'s tasks. Verified by `openspec validate --all`.
 - [x] 5.1 `@covers lost-device-response:` tags on the tests. Verified by `node scripts/spec-coverage.mjs`.
 - [x] 5.2 Typecheck, lint, `check:ui`, `openspec validate --all`. Verified by each exiting 0.
