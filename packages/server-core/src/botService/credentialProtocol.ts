@@ -84,9 +84,16 @@ export function createBotCredentialOperations(
 	/** Record the provider, then delete the key it replaces. */
 	const adopt = async (botId: string, url: string): Promise<void> => {
 		const earlier = custom.url(botId);
-		custom.set(botId, url);
-		if (earlier !== null && earlier !== url)
-			await hooks.tokens.remove(botId, customKeyVariable(earlier));
+		try {
+			if (earlier !== null && earlier !== url)
+				await hooks.tokens.remove(botId, customKeyVariable(earlier));
+			custom.set(botId, url);
+		} catch (error) {
+			// A bot being deleted takes no provider, and keeps no new key.
+			if (earlier !== url)
+				await hooks.tokens.remove(botId, customKeyVariable(url));
+			throw error;
+		}
 		hooks.changed?.(botId);
 	};
 	return {
@@ -203,8 +210,8 @@ export function createBotCredentialOperations(
 				const botId = botEnvironmentId(payload(request).botId);
 				const url = custom.url(botId);
 				if (url !== null) {
-					custom.set(botId, null);
 					await hooks.tokens.remove(botId, customKeyVariable(url));
+					custom.set(botId, null);
 					hooks.changed?.(botId);
 				}
 				return { result: null };

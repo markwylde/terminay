@@ -948,6 +948,15 @@ export class BotService extends EventEmitter {
 				'validation',
 				'agent does not declare this credential',
 			);
+		// Listed before the bot is read: what is read below is written back, and a
+		// sign-in may complete while an extension lists its models.
+		const kind =
+			draft.signIn?.kind ??
+			(draft.id ? this.bots.get(draft.id).signIn.kind : 'none');
+		const listed =
+			draft.modelId && kind !== 'custom'
+				? await this.hooks.agents.botAgentModels(agent.id)
+				: undefined;
 		const previous = draft.id ? this.bots.get(draft.id) : undefined;
 		// Another harness takes another address layout, so its provider goes.
 		const otherHarness =
@@ -962,11 +971,15 @@ export class BotService extends EventEmitter {
 		if (signIn.kind === 'custom') {
 			const baseUrl = botCustomProviderUrl(signIn.baseUrl);
 			if (otherHarness) signIn = { kind: 'none' };
+			// A provider the save only carries over does not need its key to be
+			// readable, or nothing else about the bot could be changed.
 			else if (
 				!previous ||
 				baseUrl === null ||
 				baseUrl !== customProviderUrl ||
-				!this.hooks.customProvider?.configured(previous.id, baseUrl)
+				((previous.signIn.kind !== 'custom' ||
+					previous.signIn.baseUrl !== baseUrl) &&
+					!this.hooks.customProvider?.configured(previous.id, baseUrl))
 			)
 				throw new BotError(
 					'validation',
@@ -983,10 +996,9 @@ export class BotService extends EventEmitter {
 				if (!isBotCustomModelId(draft.modelId))
 					throw new BotError('validation', 'that is not a model ID');
 			} else {
-				const models = await this.hooks.agents.botAgentModels(agent.id);
 				if (
-					!models.available ||
-					!models.value.some((m) => m.id === draft.modelId)
+					!listed?.available ||
+					!listed.value.some((m) => m.id === draft.modelId)
 				)
 					throw new BotError('validation', 'model is not listed by this agent');
 			}
@@ -1004,6 +1016,13 @@ export class BotService extends EventEmitter {
 		await this.hooks.validateSignIn?.(draft, signIn, agent);
 		if (draft.id && this.deleting.has(draft.id))
 			throw new BotError('conflict', 'This bot is being deleted.');
+		// The key goes before its address is forgotten, so a vault that cannot
+		// delete it refuses the save and leaves both as they were.
+		if (otherHarness && previous.customProviderUrl)
+			await this.hooks.customProvider?.remove(
+				previous.id,
+				previous.customProviderUrl,
+			);
 		const bot = this.bots.save(
 			{
 				...draft,
@@ -1018,11 +1037,6 @@ export class BotService extends EventEmitter {
 		// executions too, before the save is reported (ADR-0100).
 		if (previous?.terminayMcpAccess === true && bot.terminayMcpAccess !== true)
 			this.revokeTerminayMcp(bot.id);
-		if (otherHarness && previous.customProviderUrl)
-			await this.hooks.customProvider?.remove(
-				bot.id,
-				previous.customProviderUrl,
-			);
 		this.register(bot);
 		if (bot.investigateFailures === false || bot.enabled === false)
 			this.failureFollowUps.clear(bot.id);

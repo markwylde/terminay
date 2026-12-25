@@ -2,7 +2,7 @@
 
 - [x] 1.1 `BotSignIn` `custom`, `customProviderUrl`, URL normaliser, operations and client methods. Verified by typecheck and `packages/client-core` tests.
 
-## 2. Server (`packages/server-core/test/bot-custom-provider.test.mjs`, `node --test --test-force-exit --test-timeout=120000`)
+## 2. Server (`packages/server-core/test/bot-composition.test.mjs`, `node --test --test-force-exit --test-timeout=120000`)
 
 - [x] 2.1 Store and service rules: save and model reset, driver change, bot deletion, no-model refusal kept in `startUserMessage`, remember model. Verified by the test.
 - [x] 2.2 Credential operations: address-bound key, save, copy, delete, model list limits. Verified by the test against a local provider.
