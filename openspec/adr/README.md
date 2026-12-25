@@ -245,3 +245,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0237](./0237-a-custom-provider-key-is-bound-to-the-address-it-was-entered-for.md) | A custom provider key is bound to the address it was entered for | accepted | 2026-12-25 |
 | [0238](./0238-account-access-needs-the-server-owners-consent.md) | Account access needs the server owner's consent | accepted, supersedes ADR-0231 in part | 2026-12-25 |
 | [0239](./0239-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |
+| [0240](./0240-an-extension-id-stays-bound-to-the-package-that-held-it.md) | An extension id stays bound to the package that held it | accepted | 2026-12-25 |
