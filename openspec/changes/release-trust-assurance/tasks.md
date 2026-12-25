@@ -12,7 +12,7 @@
 
 ## 3. Private material
 
-- [ ] 3.1 Post the evidence matrix, findings and independent-review scope on the pull request. Verify: the PR shows them; no committed file contains them.
+- [x] 3.1 Post the evidence matrix, findings and independent-review scope on the pull request. Verify: the PR shows them; no committed file contains them.
 
 ## 4. Validation
 
