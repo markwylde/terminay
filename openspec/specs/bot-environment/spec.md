@@ -464,7 +464,8 @@ The list SHALL say that workloads are attributed by the bot's engine proxy and t
 Each bot SHALL have a **Sign-in** setting on its Configure › Agent tab. It SHALL offer, from what the bot's agent declares:
 
 - one option for each declared credential secret, such as a sign-in token or an API key, whose value the user enters for that bot;
-- the agent's device sign-in, such as **Sign in with ChatGPT**, when the agent declares one.
+- the agent's device sign-in, such as **Sign in with ChatGPT**, when the agent declares one;
+- **Custom Provider**, for every Claude Code and Codex bot (see Custom Provider sign-in).
 
 A bot SHALL sign in only with its own credential. Terminay SHALL NOT read, detect, mount, or copy any login of the server account. A new bot SHALL be **Not signed in** until the user chooses a sign-in. While a bot is not signed in:
 
@@ -482,7 +483,7 @@ A change of sign-in SHALL apply to sessions that start after it. A session SHALL
 #### Scenario: Claude Code options
 
 - **WHEN** a user opens Sign-in for a Claude Code bot on any platform
-- **THEN** it offers Sign in with Claude through its own sign-in terminal, a sign-in token from `claude setup-token`, and an API key
+- **THEN** it offers Sign in with Claude through its own sign-in terminal, a sign-in token from `claude setup-token`, an API key, and Custom Provider
 
 #### Scenario: Server account already signed in
 
@@ -534,7 +535,7 @@ When the user presses Sign in under an agent's device sign-in, the server SHALL 
 
 A token SHALL be entered in a bot's Agent tab, and SHALL be kept in the server vault for that bot. Terminay SHALL pass a token only into the environment of the agent processes it starts for that bot. The server SHALL supply the value in the execution environment through the pinned local engine’s socket API; it SHALL NOT interpolate the value into a command or process argument.
 
-Terminay SHALL NEVER put the value in process arguments, the container's configuration, the image, the volume, logs, diagnostics, or errors. It SHALL launch each agent with the declared bot config files and launch environment that keep the agent itself from writing the token to the bot's home or passing it to tool shells. The image SHALL provide `terminay-tool-shell`, which runs a command without the variables named in `TERMINAY_CREDENTIAL_VARIABLES`, and Terminay SHALL set that variable, for each agent it starts, to the names of the agent's declared credential variables, never their values. Copying a token to another bot SHALL be an explicit user action.
+Terminay SHALL NEVER put the value in process arguments, the container's configuration, the image, the volume, logs, diagnostics, or errors. It SHALL launch each agent with the declared bot config files and launch environment that keep the agent itself from writing the token to the bot's home or passing it to tool shells. The image SHALL provide `terminay-tool-shell`, which runs a command without the variables named in `TERMINAY_CREDENTIAL_VARIABLES`, and Terminay SHALL set that variable, for each agent it starts, to the names of the agent's declared credential variables and of the Custom Provider's key variable, never their values. Copying a token to another bot SHALL be an explicit user action.
 
 The agent and anything it runs act as the same user, so they can read the token from the agent's own process. The Agent tab and Settings SHALL say so where a token is entered.
 
@@ -916,9 +917,9 @@ The Memories tab and Files SHALL keep reading `memories` itself. Files SHALL kee
 
 ### Requirement: Sign-in shows only the chosen way
 
-The Sign-in setting SHALL be one card. Its choice SHALL list every way the agent declares, each saying whether it is ready on this bot: a token Saved or Not set, a device sign-in Signed in or Not signed in. Under the choice, the card SHALL show only the controls of the way that is chosen: for a device sign-in, its state, Sign in (Sign in again when it is the bot's sign-in), and Sign out only while it is the bot's sign-in; for a token, its state and either its value field with Save, while no value is saved or one is being replaced, or Replace and Delete once a value is saved, with its copy menu beside Save or Replace. The controls of the ways not chosen SHALL NOT be shown. While the bot is not signed in and no way is chosen, the card SHALL show only the choice.
+The Sign-in setting SHALL be one card. Its choice SHALL list every way the agent declares, each saying whether it is ready on this bot: a token Saved or Not set, a device sign-in Signed in or Not signed in. Under the choice, the card SHALL show only the controls of the way that is chosen: for a device sign-in, its state, Sign in (Sign in again when it is the bot's sign-in), and Sign out only while it is the bot's sign-in; for a token, its state and either its value field with Save, while no value is saved or one is being replaced, or Replace and Delete once a value is saved, with its copy menu beside Save or Replace; for Custom Provider, the controls Custom Provider sign-in describes. The controls of the ways not chosen SHALL NOT be shown. While the bot is not signed in and no way is chosen, the card SHALL show only the choice.
 
-Choosing a token that is saved for this bot SHALL make it the bot's sign-in at once. Choosing any other way SHALL show its controls without changing the bot's sign-in: a token SHALL become the bot's sign-in when its value is saved or copied there, and a device sign-in when it completes. While the way shown is not the bot's sign-in, the card SHALL name the way the bot still signs in with.
+Choosing a token or a Custom Provider that is saved for this bot SHALL make it the bot's sign-in at once. Choosing any other way SHALL show its controls without changing the bot's sign-in: a token SHALL become the bot's sign-in when its value is saved or copied there, and a device sign-in when it completes. While the way shown is not the bot's sign-in, the card SHALL name the way the bot still signs in with.
 
 #### Scenario: Only the chosen way is shown
 
@@ -1036,3 +1037,96 @@ A bot's container that is not running SHALL start again however its last run end
 
 - **WHEN** a running bot's container is killed and the bot is then needed again
 - **THEN** the same container starts, its desktop, browser and application launcher come up, and the bot reaches running without being recreated
+
+### Requirement: Custom Provider sign-in
+
+Sign-in SHALL offer **Custom Provider** to every Claude Code and Codex bot, taking a Base URL, with OpenRouter's address for that agent as the placeholder, and an API key. Saving both SHALL make it the bot's sign-in. The card SHALL say which API the provider must offer and that the address must be reachable from the bot's container.
+
+#### Scenario: Saving a provider
+
+- **WHEN** a user chooses Custom Provider, enters a Base URL and an API key and saves
+- **THEN** the bot signs in with that provider and the card shows the Base URL and a hidden key
+
+#### Scenario: Saving with a field empty
+
+- **WHEN** a user presses Save with no Base URL or no key
+- **THEN** the card says what is missing and nothing is sent
+
+### Requirement: Custom Provider Base URL is a plain web address
+
+The Base URL SHALL be an `http` or `https` address of at most 2048 characters with no user name, password, query or fragment. A trailing slash SHALL be dropped.
+
+#### Scenario: Address that cannot be used
+
+- **WHEN** a user saves a Base URL that is not `http` or `https`, or that holds a password
+- **THEN** the save is refused with the reason and nothing is stored
+
+### Requirement: Custom Provider key stays with its address
+
+The API key SHALL be kept in the server vault for that bot and for the Base URL it was entered with. Terminay SHALL send it only to that address and SHALL NEVER return it to a client or put it in logs, errors or process arguments. A key saved for one address SHALL NOT be used for another, and saving a key for a new address SHALL delete the earlier one.
+
+#### Scenario: Another address without a key
+
+- **WHEN** a client asks to sign a bot in to an address no key is saved for
+- **THEN** it is refused and no request is made to that address
+
+#### Scenario: A new address
+
+- **WHEN** a user saves another Base URL with a key
+- **THEN** the earlier address's key is deleted
+
+### Requirement: A saved Custom Provider can be replaced, deleted and copied
+
+The card SHALL offer Replace and Delete for a saved provider, and Copy from another bot when another bot of the same agent has one saved, which copies the Base URL with the key. Deleting the provider in use SHALL leave the bot not signed in. Changing the bot to an agent with another kind of address, and deleting the bot, SHALL delete its provider and key.
+
+#### Scenario: Copying from a peer
+
+- **WHEN** a user copies the provider of another bot of the same agent
+- **THEN** this bot has the same Base URL and its own copy of the key, and signs in with it
+
+#### Scenario: Deleting the provider in use
+
+- **WHEN** a user deletes the saved provider of a bot that signs in with it
+- **THEN** the key is gone and the bot is Not signed in with no chosen model
+
+#### Scenario: Changing from Claude Code to Codex
+
+- **WHEN** a Claude Code bot with a Custom Provider is changed to Codex
+- **THEN** the bot is Not signed in and the provider and its key are deleted
+
+### Requirement: Custom Provider model lookup
+
+While a bot signs in with a Custom Provider, its Model setting SHALL be in the Sign-in card as a searchable list of the models the provider lists, whichever their maker. The server SHALL read the list with the saved key. When the list cannot be read or is empty, the card SHALL say why, offer to try again and let the user enter a model ID.
+
+#### Scenario: Choosing any model
+
+- **WHEN** a provider lists `qwen/qwen3-coder` and the user searches for it and chooses it
+- **THEN** the bot's next session runs with `qwen/qwen3-coder`
+
+#### Scenario: The list cannot be read
+
+- **WHEN** the provider refuses the key
+- **THEN** the card says the provider refused it, offers to try again, and accepts a typed model ID
+
+### Requirement: Model list requests are bounded
+
+The model list request SHALL NOT follow redirects, SHALL end after 20 seconds, SHALL read at most 8 MiB, and SHALL return at most 2000 well-formed model ids. A failure SHALL report only a fixed reason or the HTTP status, never the response body.
+
+#### Scenario: Redirecting provider
+
+- **WHEN** the provider answers the model list request with a redirect
+- **THEN** Terminay does not follow it and reports that the models could not be read
+
+### Requirement: A Custom Provider bot needs a chosen model
+
+A Custom Provider has no Default model. Until a model is chosen, the bot's sessions SHALL be refused with a reason that says to choose one under Sign-in, and the bot SHALL be shown as having no model chosen. Changing the sign-in to or from a Custom Provider, or its Base URL, SHALL clear the chosen model; replacing the key for the same address SHALL keep it.
+
+#### Scenario: No model chosen
+
+- **WHEN** a message is sent to a bot with a Custom Provider and no model
+- **THEN** it is refused with a reason that says to choose a model, and no agent starts
+
+#### Scenario: Replacing the key
+
+- **WHEN** a user replaces the key of the same Base URL
+- **THEN** the chosen model stays

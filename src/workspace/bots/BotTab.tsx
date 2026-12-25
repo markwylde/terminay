@@ -435,7 +435,7 @@ export function BotTab({
 		icon: <Icon of={CONFIG_ICONS[tab]} />,
 		detail:
 			tab === 'agent'
-				? `${agent?.displayName ?? bot.agentId} / ${bot.modelId ?? 'Default model'}`
+				? `${agent?.displayName ?? bot.agentId} / ${bot.modelId ?? (bot.signIn.kind === 'custom' ? 'No model chosen' : 'Default model')}`
 				: tab === 'environment'
 					? machineWords(environment)
 					: undefined,

@@ -252,5 +252,5 @@ export function highestSequence(
 
 /** A refusal that a sign-in would fix. */
 export function needsSignIn(error: string | undefined): boolean {
-	return error !== undefined && /not signed in/i.test(error);
+	return error !== undefined && /not signed in|no model chosen/i.test(error);
 }

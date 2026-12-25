@@ -183,36 +183,39 @@ export function BotAgentPanel({
 									.finally(() => server.refreshAgents())
 							}
 						/>
-						<Choice
-							label="Model"
-							value={shown.modelId ?? ''}
-							off={agent === undefined}
-							onChange={(modelId) =>
-								change('modelId', { modelId: modelId || null })
-							}
-							error={refused('modelId', modelName(agent, saved.modelId))}
-							data={{ 'data-terminay-bot-profile': 'model' }}
-							options={[
-								{
-									value: '',
-									label: 'Default',
-									detail: 'Let the agent choose',
-								},
-								...(shown.modelId !== null &&
-								!agent?.models.some((m) => m.id === shown.modelId)
-									? [{ value: shown.modelId, label: shown.modelId }]
-									: []),
-								...(agent?.models.map((model) => ({
-									value: model.id,
-									label: model.displayName,
-								})) ?? []),
-							]}
-							help={
-								agent !== undefined && !agent.modelsAvailable
-									? 'This agent did not list its models. Default lets it choose.'
-									: undefined
-							}
-						/>
+						{/* A Custom Provider's models are in the Sign-in card. */}
+						{saved.signIn.kind === 'custom' ? null : (
+							<Choice
+								label="Model"
+								value={shown.modelId ?? ''}
+								off={agent === undefined}
+								onChange={(modelId) =>
+									change('modelId', { modelId: modelId || null })
+								}
+								error={refused('modelId', modelName(agent, saved.modelId))}
+								data={{ 'data-terminay-bot-profile': 'model' }}
+								options={[
+									{
+										value: '',
+										label: 'Default',
+										detail: 'Let the agent choose',
+									},
+									...(shown.modelId !== null &&
+									!agent?.models.some((m) => m.id === shown.modelId)
+										? [{ value: shown.modelId, label: shown.modelId }]
+										: []),
+									...(agent?.models.map((model) => ({
+										value: model.id,
+										label: model.displayName,
+									})) ?? []),
+								]}
+								help={
+									agent !== undefined && !agent.modelsAvailable
+										? 'This agent did not list its models. Default lets it choose.'
+										: undefined
+								}
+							/>
+						)}
 						<Choice
 							label="Approval"
 							value={approvalMode}
@@ -252,6 +255,11 @@ export function BotAgentPanel({
 					agent={server.agents.find((a) => a.id === saved.agentId)}
 					credentials={credentials}
 					onSignInChange={saveSignIn}
+					model={{
+						value: shown.modelId,
+						error: refused('modelId', saved.modelId ?? 'without a model'),
+						onChange: (modelId) => change('modelId', { modelId }),
+					}}
 				/>
 				<Section title="Access">
 					<Form card label="Access">
