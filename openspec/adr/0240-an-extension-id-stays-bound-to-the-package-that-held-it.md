@@ -12,7 +12,8 @@ decide who may read them.
 ## Decision
 
 Removing an extension's record leaves a claim in the extension registry: the
-package name and source (public npmjs or uploaded file) that held the id. Only a
+package name and source (public npmjs, uploaded file or release built-in) that
+held the id. Only a
 matching package may take the id again. An installed package may not change its
 id. Release built-ins are exempt, because their ids are owned by the release.
 

@@ -4,7 +4,7 @@ Someone who uninstalls an extension can later install an unrelated package that 
 
 ## What Changes
 
-- The registry keeps, for every removed extension, the package name and source (public npmjs or uploaded file) that held its id.
+- The registry keeps, for every removed extension, the package name and source (public npmjs, uploaded file or release built-in) that held its id.
 - A package that does not match that claim is refused before any of its code runs.
 - A new version of an installed package declaring a different id is refused before any of its code runs.
 

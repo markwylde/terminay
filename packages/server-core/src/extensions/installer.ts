@@ -205,10 +205,9 @@ export class ExtensionInstaller {
 		const extensions = { ...state.extensions };
 		delete extensions[record.extensionId];
 		const next = await this.write({
-			...state,
+			...withClaim(state, record),
 			revision: state.revision + 1,
 			extensions,
-			retained: retainClaim(state, record),
 		});
 		await this.options.audit?.({
 			kind,
@@ -537,10 +536,9 @@ export class ExtensionInstaller {
 			const extensions = { ...state.extensions };
 			delete extensions[extensionId];
 			const next = await this.write({
-				...state,
+				...withClaim(state, current),
 				revision: state.revision + 1,
 				extensions,
-				retained: retainClaim(state, current),
 			});
 			await this.options.audit?.({
 				kind: 'extension.removed',
@@ -976,7 +974,8 @@ export class ExtensionInstaller {
 			Object.fromEntries(bundled.map((slot) => [slot.slotId, slot])),
 		);
 		const next = await this.commit(
-			state,
+			// The override's source stays a claim on the data it wrote.
+			withClaim(state, current),
 			{
 				...current,
 				slots,
@@ -1131,25 +1130,26 @@ export class ExtensionInstaller {
 function assertOwnsIdentity(
 	state: ExtensionRegistrySnapshot,
 	extensionId: string,
-	{ packageName, source }: RegistryPackageResolution,
+	{ packageName, source = 'npmjs' }: RegistryPackageResolution,
 ): void {
 	if (source === 'built-in') return;
 	const owner = state.extensions[extensionId];
 	if (owner !== undefined) {
 		if (owner.packageName !== packageName)
 			throw new Error('extension identity is already owned by another package');
-		return;
+		// A failed built-in's record has no slot and must not hide a claim.
+		if (Object.keys(owner.slots).length > 0) return;
 	}
 	const claim = state.retained?.[extensionId];
 	if (
 		claim !== undefined &&
-		(claim.packageName !== packageName ||
-			!claim.sources.includes(claimSource(source)))
+		(claim.packageName !== packageName || !claim.sources.includes(source))
 	)
 		throw new Error(
-			'extension identity has retained data owned by another package',
+			`extension identity has retained data that only ${claim.packageName} (${claim.sources.join(' or ')}) can use`,
 		);
 	if (
+		owner === undefined &&
 		Object.values(state.extensions).some(
 			(record) => record.packageName === packageName,
 		)
@@ -1159,34 +1159,31 @@ function assertOwnsIdentity(
 		);
 }
 
-function claimSource(
-	source: RegistryPackageResolution['source'],
-): 'npmjs' | 'uploaded' {
-	return source === 'uploaded' ? 'uploaded' : 'npmjs';
-}
-
-/** The claims to keep once `record` is gone. A record with no slot never ran,
- * so it adds none. */
-function retainClaim(
+/** The snapshot with what `record`'s slots are about to stop saying: who held
+ * its id. A record with no slot never ran, so it adds no claim. */
+function withClaim(
 	state: ExtensionRegistrySnapshot,
 	record: InstalledExtensionRecord,
-): ExtensionRegistrySnapshot['retained'] {
+): ExtensionRegistrySnapshot {
 	const { extensionId, packageName } = record;
-	const sources = Object.values(record.slots).map((slot) =>
-		claimSource(slot.receipt.source),
+	const sources = Object.values(record.slots).map(
+		(slot) => slot.receipt.source ?? 'npmjs',
 	);
-	if (sources.length === 0) return state.retained;
+	if (sources.length === 0) return state;
 	const held = state.retained?.[extensionId];
 	return {
-		...state.retained,
-		[extensionId]: {
-			packageName,
-			sources: [
-				...new Set([
-					...(held?.packageName === packageName ? held.sources : []),
-					...sources,
-				]),
-			].sort(),
+		...state,
+		retained: {
+			...state.retained,
+			[extensionId]: {
+				packageName,
+				sources: [
+					...new Set([
+						...(held?.packageName === packageName ? held.sources : []),
+						...sources,
+					]),
+				].sort(),
+			},
 		},
 	};
 }
@@ -1286,8 +1283,12 @@ function validClaims(value: unknown): boolean {
 		};
 		return (
 			typeof packageName === 'string' &&
+			packageName !== '' &&
 			Array.isArray(sources) &&
-			sources.every((source) => source === 'npmjs' || source === 'uploaded')
+			sources.length > 0 &&
+			sources.every((source) =>
+				['npmjs', 'uploaded', 'built-in'].includes(source),
+			)
 		);
 	});
 }

@@ -77,7 +77,7 @@ export interface InstalledExtensionRecord {
  * are retained under it. */
 export interface ExtensionIdentityClaim {
 	readonly packageName: string;
-	readonly sources: readonly ('npmjs' | 'uploaded')[];
+	readonly sources: readonly ('npmjs' | 'uploaded' | 'built-in')[];
 }
 
 export interface ExtensionRegistrySnapshot {

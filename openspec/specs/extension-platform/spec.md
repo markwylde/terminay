@@ -251,7 +251,7 @@ The server SHALL refuse an npm or uploaded package whose manifest declares an ex
 
 ### Requirement: A retained extension identity belongs to the package that held it
 
-When an extension's record is removed, including a withdrawn release built-in, the server SHALL durably keep the package name and sources (public npmjs, which covers release built-ins, or uploaded file) that held its id. Reinstalling the package SHALL NOT narrow that claim. Release built-ins SHALL NOT be refused by it. It SHALL refuse an npm or uploaded package that declares that id unless both the package name and the source match, before any of the package's code runs, so the package never receives that id's data folder or secret references. The refusal SHALL state that the retained data is owned by another package.
+When an extension's record is removed, including a withdrawn release built-in, the server SHALL durably keep the package name and sources (public npmjs, uploaded file or release built-in) that held its id. Removing an external override of a built-in SHALL keep the override's source in that claim. Reinstalling the package SHALL NOT narrow that claim. Release built-ins SHALL NOT be refused by it. It SHALL refuse an npm or uploaded package that declares that id unless both the package name and the source match, before any of the package's code runs, so the package never receives that id's data folder or secret references. The refusal SHALL name the package and sources that can use the retained data.
 
 #### Scenario: A different package claims a retained id
 

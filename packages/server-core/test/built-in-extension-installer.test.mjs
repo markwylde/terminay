@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -164,7 +164,36 @@ test("a withdrawn built-in leaves its identity claimed by its package", async ()
     await value.installer.initialize();
     value.builtIns.available = false;
     const state = await value.installer.reconcileBuiltIns();
-    assert.deepEqual(state.retained, { [EXTENSION]: { packageName: PACKAGE, sources: ["npmjs"] } });
+    assert.deepEqual(state.retained, { [EXTENSION]: { packageName: PACKAGE, sources: ["built-in"] } });
+    // Its name on public npm is not the built-in.
+    const preview = await value.installer.preview(`${PACKAGE}@2.0.0`);
+    await assert.rejects(value.installer.confirm(preview.previewDigest), /retained data that only/u);
+    // The release may ship it again.
+    value.builtIns.available = true;
+    assert.ok((await value.installer.reconcileBuiltIns()).extensions[EXTENSION].activeSlotId);
+  } finally { await value.cleanup(); }
+});
+
+// @covers extension-platform: A retained extension identity belongs to the package that held it
+test("a removed override stays in the claim, and a failed built-in's empty record does not hide it", async () => {
+  const value = await fixture();
+  try {
+    await value.installer.initialize();
+    const preview = await value.installer.preview(`${PACKAGE}@2.0.0`);
+    await value.installer.confirm(preview.previewDigest);
+    const state = await value.installer.remove(EXTENSION);
+    assert.deepEqual(state.retained, { [EXTENSION]: { packageName: PACKAGE, sources: ["built-in", "npmjs"] } });
+
+    // The release drops it, then ships it again in a form that fails to install.
+    value.builtIns.available = false;
+    await value.installer.reconcileBuiltIns();
+    const registry = join(value.dataRoot, "extensions", "registry.v1.json");
+    const stored = JSON.parse(await readFile(registry, "utf8"));
+    stored.extensions[EXTENSION] = { extensionId: EXTENSION, packageName: PACKAGE, state: "failed", enabled: true, slots: {} };
+    stored.retained[EXTENSION] = { packageName: "terminay-earlier-holder", sources: ["npmjs"] };
+    await writeFile(registry, JSON.stringify(stored));
+    const again = await value.installer.preview(`${PACKAGE}@2.0.0`);
+    await assert.rejects(value.installer.confirm(again.previewDigest), /retained data that only terminay-earlier-holder/u);
   } finally { await value.cleanup(); }
 });
 

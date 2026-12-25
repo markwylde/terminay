@@ -160,6 +160,7 @@ async function managementFixture(t) {
 }
 
 const install = async (installer, spec) => installer.confirm((await installer.preview(spec)).previewDigest);
+const refusal = (sources) => `extension identity has retained data that only ${OWNER} (${sources}) can use`;
 const outcome = (work) => work.then(() => "accepted", (error) => error.message);
 
 /** Install the owner, give it data and a secret reference, then uninstall it. */
@@ -208,7 +209,7 @@ for (const route of ["npm", "uploaded"]) {
 
     assert.deepEqual(
       { result, intruderSaw: await readFile(marker, "utf8").catch(() => "nothing") },
-      { result: "extension identity has retained data owned by another package", intruderSaw: "nothing" },
+      { result: refusal("npmjs"), intruderSaw: "nothing" },
     );
     assert.deepEqual((await installer.snapshot()).extensions, {});
     assert.deepEqual(await readdir(dataDirectory), retained);
@@ -272,7 +273,7 @@ test("an upload-only claim refuses the npm package of the same name and survives
   assert.deepEqual((await installer.snapshot()).retained, claim);
 
   fakeRegistry(t, { [OWNER]: code });
-  assert.equal(await outcome(install(installer, `${OWNER}@1.0.0`)), "extension identity has retained data owned by another package");
+  assert.equal(await outcome(install(installer, `${OWNER}@1.0.0`)), refusal("uploaded"));
 
   t.mock.restoreAll();
   await upload();
