@@ -19,7 +19,7 @@ import type {
 	InstalledExtensionRecord,
 	RegistryPackageResolution,
 } from './installerTypes.js';
-import { parsePublicNpmSpec } from './npmClient.js';
+import { declaredDependencies, parsePublicNpmSpec } from './npmClient.js';
 import {
 	inspectNpmPackArchive,
 	MAX_EXTENSION_ARCHIVE_BYTES,
@@ -258,11 +258,7 @@ export class ExtensionInstaller {
 			archivePath,
 			manifestMetadata: inspected.packageJson.terminay,
 			provenance: 'unverified',
-			dependencyCount:
-				typeof inspected.packageJson.dependencies === 'object' &&
-				inspected.packageJson.dependencies !== null
-					? Object.keys(inspected.packageJson.dependencies).length
-					: 0,
+			dependencies: declaredDependencies(inspected.packageJson),
 		});
 		const previewDigest = digest(
 			canonicalJson({

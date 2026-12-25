@@ -23,7 +23,9 @@ export interface RegistryPackageResolution {
 		moderate: number;
 		low: number;
 	}>;
-	readonly dependencyCount?: number;
+	/** Runtime, optional, and peer dependencies the package's manifest declares,
+	 * as `name@range`. Unbounded and untrusted until the preview DTO. */
+	readonly dependencies?: readonly string[];
 	readonly manifestMetadata?: unknown;
 	/** `built-in` is a verified release artifact. It never reaches npm at
 	 * runtime and is materially distinct from an npm-installed override. */

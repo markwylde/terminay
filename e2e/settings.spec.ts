@@ -15,9 +15,11 @@ import {
   settingsField,
   settingsHeaderAction,
   settingsSearch,
+  setDeviceAppearance,
   settingsSidebar,
   settingsSwitch,
 } from './support/settings'
+import { keepReviewImages } from './support/review-images'
 import { typeInVisibleTerminal } from './support/terminal-input'
 
 function customExtensionRows(page: Page) {
@@ -39,7 +41,8 @@ function listItem(page: Page, label: string) {
 // @covers extension-platform: Install from an uploaded package file
 // @covers extension-platform: Uploaded package labelling
 // @covers settings-shortcuts-and-desktop-integration: Settings and Extensions surfaces select a server
-test('shows selected-server extensions and installs an uploaded extension', async ({ appHarness, mainWindow }) => {
+// @covers extension-platform: An install review states what the package asks for
+test('shows selected-server extensions and installs an uploaded extension', async ({ appHarness, mainWindow }, testInfo) => {
   const settingsWindow = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'extensions' })
 
   // Extensions are the server's: Settings opens on the Local server.
@@ -99,6 +102,30 @@ test('shows selected-server extensions and installs an uploaded extension', asyn
   await expect(reopenedSettings.getByText(/Uploaded package.*Unverified/u)).toBeVisible()
   await expect.soft(reopenedSettings.getByText('Review this exact package before running it on this server.', { exact: true })).toBeVisible()
   await expect.soft(reopenedSettings.getByRole('button', { name: /Install on/u })).toHaveText('Install on this server')
+  // The review states what the package asks for, and never an audit that did
+  // not run.
+  const review = reopenedSettings.getByRole('form', { name: 'Extension installation preview' })
+  if (keepReviewImages(testInfo)) {
+    // System, so the emulated colour scheme picks the palette.
+    await setDeviceAppearance(reopenedSettings, 'system')
+    const size = reopenedSettings.viewportSize()
+    await reopenedSettings.setViewportSize({ width: 1180, height: 1500 })
+    for (const scheme of ['light', 'dark'] as const) {
+      await reopenedSettings.emulateMedia({ colorScheme: scheme })
+      await review.scrollIntoViewIfNeeded()
+      await reopenedSettings.waitForTimeout(250)
+      const path = testInfo.outputPath(`install-review-${scheme}.png`)
+      await review.screenshot({ path })
+      await testInfo.attach(`install-review-${scheme}`, { path, contentType: 'image/png' })
+    }
+    await reopenedSettings.emulateMedia({ colorScheme: null })
+    if (size) await reopenedSettings.setViewportSize(size)
+  }
+  await expect.soft(review).toContainText('agent-observation')
+  await expect.soft(review).toContainText('None declared')
+  await expect.soft(review).toContainText('This is third-party trusted code.')
+  await expect.soft(review).toContainText('Not checked')
+  await expect.soft(review).not.toContainText('0 critical')
   // The progress message comes and goes, so keep every one that is shown.
   await reopenedSettings.evaluate(() => {
     const seen = new Set<string>()

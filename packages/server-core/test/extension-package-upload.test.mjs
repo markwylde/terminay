@@ -40,3 +40,19 @@ test("uploaded package inspection rejects invalid names and malformed or oversiz
     await assert.rejects(inspectNpmPackArchive(Buffer.alloc(12 * 1024 * 1024 + 1)), /12 MiB/u);
   } finally { await fixture.cleanup(); }
 });
+
+// @covers extension-platform: An install review states what the package asks for
+test("an uploaded archive and a registry package both carry their declared dependencies", async () => {
+  const root = await mkdtemp(join(tmpdir(), "terminay-review-dependencies-")); const source = join(root, "source");
+  const packageJson = { name: "terminay-review-fixture", version: "1.0.0", dependencies: { "left-pad": "^1.3.0" }, terminay: manifest };
+  try {
+    await mkdir(source); await writeFile(join(source, "package.json"), JSON.stringify(packageJson));
+    const file = join(root, "fixture.tgz");
+    await pacote.tarball.file(source, file, { Arborist: createRequire(import.meta.url)("@npmcli/arborist"), ignoreScripts: true, cache: join(root, "cache") });
+    const uploader = new ExtensionInstaller({ dataRoot: join(root, "data"), registryClient: new NpmRegistryClient({ workRoot: join(root, "npm") }), materializer: {} });
+    await uploader.initialize();
+    assert.deepEqual((await uploader.previewArchive("fixture.tgz", await readFile(file))).dependencies, ["left-pad@^1.3.0"]);
+    const registry = new NpmRegistryClient({ workRoot: join(root, "registry"), installerVersion: "test", runner: async () => ({ ok: true, manifest: { ...packageJson, dist: { integrity: "sha512-x" } } }) });
+    assert.deepEqual((await registry.resolve("terminay-review-fixture", "1.0.0")).dependencies, ["left-pad@^1.3.0"]);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

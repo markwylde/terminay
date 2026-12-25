@@ -283,7 +283,9 @@ test('a package review names the server in its sentence and on its button', () =
 		version: '2.0.0',
 		source: 'npm',
 		integrity: 'sha512-example',
-		audit: { critical: 0, high: 0, moderate: 0, low: 0 },
+		permissions: [],
+		dependencies: [],
+		audit: null,
 	};
 	const review = (serverName, update) =>
 		renderToStaticMarkup(
@@ -305,3 +307,62 @@ test('a package review names the server in its sentence and on its button', () =
 	assert.equal(installCompletion(preview, true, 'This server'), 'example@2.0.0 was updated on this server.');
 	assert.equal(installCompletion(preview, true, 'Build Box'), 'example@2.0.0 was updated on Build Box.');
 });
+
+function renderReview(preview) {
+	return renderToStaticMarkup(
+		React.createElement(ExtensionPreview, {
+			preview: {
+				previewDigest: 'digest',
+				packageName: 'example',
+				version: '2.0.0',
+				source: 'npmjs',
+				integrity: 'sha512-example',
+				permissions: [],
+				dependencies: [],
+				audit: null,
+				...preview,
+			},
+			serverName: 'This server',
+			update: false,
+			busy: false,
+			onCancel: () => {},
+			onConfirm: async () => {},
+		}),
+	);
+}
+
+// @covers extension-platform: An install review states what the package asks for
+test('a package review lists permissions, dependencies and the warning', () => {
+	const markup = renderReview({
+		permissions: ['network', 'agent-observation'],
+		dependencies: ['left-pad@^1.3.0'],
+		trustedCodeWarning: 'This is third-party trusted code.',
+		audit: { critical: 1, high: 2, moderate: 3, low: 4 },
+	});
+	assert.match(markup, /network, agent-observation/u);
+	assert.match(markup, /left-pad@\^1\.3\.0/u);
+	assert.match(markup, /This is third-party trusted code\./u);
+	assert.match(markup, /1 critical · 2 high · 3 moderate · 4 low/u);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test('a package review says what is absent and that no audit ran', () => {
+	const markup = renderReview({ audit: { critical: 0, high: 0, moderate: 0, low: 0 } });
+	assert.match(markup, /None requested/u);
+	assert.match(markup, /None declared/u);
+	const unaudited = renderReview({ audit: null });
+	assert.match(unaudited, /Not checked/u);
+	assert.doesNotMatch(unaudited, /critical/u);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test('a package review warns only for third-party code and never claims unreported dependencies', () => {
+	const official = renderReview({ dependencies: null });
+	assert.match(official, /Not reported by this server/u);
+	assert.doesNotMatch(official, /None declared|third-party/u);
+	assert.match(
+		renderReview({ trustedCodeWarning: 'x' }),
+		/third-party trusted code\. It runs on this server/u,
+	);
+});
+
