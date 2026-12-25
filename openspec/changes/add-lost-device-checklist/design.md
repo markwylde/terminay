@@ -27,7 +27,7 @@ A profile that is only in the account (`synced`) has no identity on this device.
 
 ### Outcomes are derived, never assumed
 
-`revoked` is shown only when the revoke command answered and the returned status no longer lists the device. A lane that closes before the answer is "not confirmed". A server that answers `forbidden`, or refuses this device's credential, is permission denied. Retry sends the revocation again even when the device is no longer listed, because a revocation that took effect in memory but failed to save is reported as failed and only another attempt proves it saved.
+`revoked` is shown only when the revoke command answered and the returned status no longer lists the device. A lane that closes before the answer is "not confirmed". A server that answers `forbidden`, or refuses this device's credential, is permission denied. Titles lead with the product's status words (Offline, Stopped, Failed); the reason, including permission denied, is in the detail. Retry sends the revocation again even when the device is no longer listed, because a revocation that took effect in memory but failed to save is reported as failed and only another attempt proves it saved.
 
 ### Nothing is stored or logged
 

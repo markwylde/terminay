@@ -361,8 +361,8 @@ function ago(value: string): string {
 
 const READ_TITLE: Readonly<Record<Failure, string>> = {
 	offline: 'Offline: nothing revoked here',
-	unavailable: 'Unavailable: nothing revoked here',
-	'permission-denied': 'Permission denied: nothing revoked here',
+	unavailable: 'Stopped: nothing revoked here',
+	'permission-denied': 'Failed: nothing revoked here',
 	failed: 'Could not read this server',
 };
 
@@ -372,7 +372,7 @@ const READ_DETAIL: Readonly<Record<Failure, string>> = {
 	unavailable:
 		'This server cannot be managed from here right now. It may not be ready, or be an older version.',
 	'permission-denied':
-		'The server does not let this device manage it. Use a trusted computer.',
+		'Permission denied: the server does not let this device manage it. Use a trusted computer.',
 	failed: 'The server reported a failure.',
 };
 
@@ -391,11 +391,11 @@ function outcomeTitle({ device, outcome }: Attempt): string {
 		case 'revoked':
 			return `Revoked ${name}`;
 		case 'offline':
-			return `Pending: ${name} is not confirmed revoked`;
+			return `Offline: ${name} is not confirmed revoked`;
 		case 'unavailable':
-			return `Unavailable: ${name} is not revoked`;
+			return `Stopped: ${name} is not revoked`;
 		case 'permission-denied':
-			return `Permission denied: ${name} is not revoked`;
+			return `Failed: ${name} is not revoked`;
 		case 'failed':
 			return `Failed: treat ${name} as not revoked`;
 	}
