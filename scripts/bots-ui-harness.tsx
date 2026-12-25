@@ -74,6 +74,9 @@ type Scenario = {
 	environments?: Record<string, string>;
 	agents: BotAgentOption[];
 	signIn?: Record<string, unknown>;
+	/** What the Custom Provider lists, or why it cannot be read. */
+	providerModels?: { id: string; displayName: string }[];
+	providerRefusal?: string;
 	files?: unknown[];
 	containers?: BotSiblingContainer[];
 	socketShared?: boolean;
@@ -545,6 +548,10 @@ const transport = {
 				return engineStatus;
 			case 'bots.credentials.options':
 				return scenario.signIn ?? { device: null, tokens: [] };
+			case 'bots.credentials.custom.models':
+				if (scenario.providerRefusal)
+					throw new Error(scenario.providerRefusal);
+				return { models: scenario.providerModels ?? [] };
 			case 'bots.files.list':
 				return { entries: scenario.files ?? [], truncated: false };
 			default:

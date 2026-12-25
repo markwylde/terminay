@@ -70,7 +70,29 @@ export type BotSignIn =
 			readonly kind: 'token';
 			readonly environmentVariable: string;
 	  }
+	| { readonly kind: 'custom'; readonly baseUrl: string }
 	| { readonly kind: 'none' };
+export const BOT_CUSTOM_PROVIDER_URL_LIMIT = 2048;
+/**
+ * The address of a Custom Provider as it is stored and compared: `http` or
+ * `https`, no user name, password, query or fragment, no trailing slash.
+ * Null when the text is not such an address.
+ */
+export function botCustomProviderUrl(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const text = value.trim();
+	if (!/^https?:\/\//i.test(text) || text.length > BOT_CUSTOM_PROVIDER_URL_LIMIT)
+		return null;
+	let url: URL;
+	try {
+		url = new URL(text);
+	} catch {
+		return null;
+	}
+	if (url.username || url.password || /[?#]/.test(text)) return null;
+	const normal = `${url.origin}${url.pathname}`.replace(/\/+$/, '');
+	return normal.length > BOT_CUSTOM_PROVIDER_URL_LIMIT ? null : normal;
+}
 export type BotApprovalMode = 'autonomous' | 'ask';
 /** A bot's access to other bots (ADR-0177). */
 export type BotOtherBots = 'none' | 'read' | 'post';
@@ -93,6 +115,11 @@ export interface BotProfile {
 	readonly agentId: string;
 	readonly modelId: string | null;
 	readonly signIn: BotSignIn;
+	/**
+	 * The address of the Custom Provider saved for this bot, whether or not it
+	 * is the sign-in in use. Only the server sets it.
+	 */
+	readonly customProviderUrl?: string | null;
 	readonly approvalMode: BotApprovalMode;
 	/** Wake the bot to investigate its own failures. Missing reads as true. */
 	readonly investigateFailures?: boolean;

@@ -35,6 +35,7 @@ import {
 	botTriggerOrigin,
 	foldTranscript,
 	isBotImageMime,
+	botCustomProviderUrl,
 } from '@terminay/protocol';
 import type { OperationRegistries, RequestContext } from '../types.js';
 import {
@@ -46,6 +47,7 @@ import { assertBotAuthority } from './authority.js';
 import { BotBannerStore, bannerValues, fillBannerMessage } from './banner.js';
 import { BotCheckIns } from './checkIns.js';
 import { BotConnectionResources } from './connections.js';
+import { isBotCustomModelId } from './customProvider.js';
 import type { BotCredentialLease } from './credentials.js';
 import {
 	BOT_KILL_DEADLINE_MS,
@@ -67,6 +69,12 @@ import {
 	BotMentionHandOvers,
 	type MentionEntry,
 } from './mentions.js';
+
+/** Why a Custom Provider bot without a model starts nothing. */
+const BOT_NO_MODEL =
+	'This bot has no model chosen. Choose one under Configure › Agent › Sign-in.';
+const customAddress = (signIn: BotProfile['signIn']): string | null =>
+	signIn.kind === 'custom' ? signIn.baseUrl : null;
 
 /** Shown while a blocked bot's earlier process cleanup is still unconfirmed. */
 const BOT_CLEANUP_UNCONFIRMED =
@@ -216,6 +224,11 @@ export interface BotServiceHooks {
 	readonly setTimeout?: (fn: () => void, ms: number) => unknown;
 	readonly clearTimeout?: (handle: unknown) => void;
 	readonly removeTriggers?: (botId: string) => Promise<void>;
+	/** The vault side of Custom Provider sign-ins. */
+	readonly customProvider?: {
+		configured(botId: string, baseUrl: string): boolean;
+		remove(botId: string, baseUrl: string): Promise<void>;
+	};
 	readonly validateSignIn?: (
 		draft: BotDraft,
 		signIn: BotProfile['signIn'],
@@ -925,12 +938,6 @@ export class BotService extends EventEmitter {
 				? draft.signIn.environmentVariable
 				: undefined;
 		const agent = this.agent(draft.agentId);
-		const models = await this.hooks.agents.botAgentModels(agent.id);
-		if (
-			draft.modelId &&
-			(!models.available || !models.value.some((m) => m.id === draft.modelId))
-		)
-			throw new BotError('validation', 'model is not listed by this agent');
 		if (
 			draft.signIn?.kind === 'token' &&
 			!agent.credentialSecrets?.some(
@@ -942,7 +949,48 @@ export class BotService extends EventEmitter {
 				'agent does not declare this credential',
 			);
 		const previous = draft.id ? this.bots.get(draft.id) : undefined;
-		const signIn = draft.signIn ?? previous?.signIn ?? { kind: 'none' };
+		// Another harness takes another address layout, so its provider goes.
+		const otherHarness =
+			previous !== undefined &&
+			previous.agentId !== agent.id &&
+			this.driverOf(previous.agentId) !== agent.nativeDriver;
+		const customProviderUrl = otherHarness
+			? null
+			: (previous?.customProviderUrl ?? null);
+		let signIn: BotProfile['signIn'] = draft.signIn ??
+			previous?.signIn ?? { kind: 'none' };
+		if (signIn.kind === 'custom') {
+			const baseUrl = botCustomProviderUrl(signIn.baseUrl);
+			if (otherHarness) signIn = { kind: 'none' };
+			else if (
+				!previous ||
+				baseUrl === null ||
+				baseUrl !== customProviderUrl ||
+				!this.hooks.customProvider?.configured(previous.id, baseUrl)
+			)
+				throw new BotError(
+					'validation',
+					'Save the Custom Provider’s Base URL and API key first.',
+				);
+			else signIn = { kind: 'custom', baseUrl };
+		}
+		// Models belong to a provider: entering or leaving one clears the model.
+		const providerChanged =
+			previous !== undefined &&
+			customAddress(previous.signIn) !== customAddress(signIn);
+		if (draft.modelId && !providerChanged) {
+			if (signIn.kind === 'custom') {
+				if (!isBotCustomModelId(draft.modelId))
+					throw new BotError('validation', 'that is not a model ID');
+			} else {
+				const models = await this.hooks.agents.botAgentModels(agent.id);
+				if (
+					!models.available ||
+					!models.value.some((m) => m.id === draft.modelId)
+				)
+					throw new BotError('validation', 'model is not listed by this agent');
+			}
+		}
 		// A device sign-in is recorded only when the agent's own sign-in
 		// succeeds inside the container; a client cannot claim one.
 		if (
@@ -960,6 +1008,8 @@ export class BotService extends EventEmitter {
 			{
 				...draft,
 				signIn,
+				customProviderUrl,
+				...(providerChanged ? { modelId: null } : {}),
 				...(agent.autonomousOnly ? { approvalMode: 'autonomous' } : {}),
 			},
 			expectedRevision,
@@ -968,6 +1018,11 @@ export class BotService extends EventEmitter {
 		// executions too, before the save is reported (ADR-0100).
 		if (previous?.terminayMcpAccess === true && bot.terminayMcpAccess !== true)
 			this.revokeTerminayMcp(bot.id);
+		if (otherHarness && previous.customProviderUrl)
+			await this.hooks.customProvider?.remove(
+				bot.id,
+				previous.customProviderUrl,
+			);
 		this.register(bot);
 		if (bot.investigateFailures === false || bot.enabled === false)
 			this.failureFollowUps.clear(bot.id);
@@ -1015,6 +1070,37 @@ export class BotService extends EventEmitter {
 		return () => host.open(botId, executionId, isAllowed);
 	}
 
+	private driverOf(agentId: string): string | undefined {
+		return this.hooks.agents
+			.botAgentContributions()
+			.find((a) => a.contribution.id === agentId)?.contribution.nativeDriver;
+	}
+	/**
+	 * Record the bot's saved Custom Provider and sign in with it, or forget it.
+	 * The caller has already stored the key, and removes a replaced one.
+	 */
+	setCustomProvider(botId: string, baseUrl: string | null): void {
+		const bot = this.bots.get(botId);
+		if (this.deleting.has(botId))
+			throw new BotError('conflict', 'This bot is being deleted.');
+		const signIn: BotProfile['signIn'] =
+			baseUrl !== null
+				? { kind: 'custom', baseUrl }
+				: bot.signIn.kind === 'custom'
+					? { kind: 'none' }
+					: bot.signIn;
+		const saved = this.bots.save({
+			...bot,
+			signIn,
+			customProviderUrl: baseUrl,
+			...(customAddress(bot.signIn) !== customAddress(signIn)
+				? { modelId: null }
+				: {}),
+		});
+		this.register(saved);
+		this.changed(botId);
+	}
+
 	/** Record (or forget) the device sign-in now held in the bot's own home. */
 	async setDeviceSignIn(botId: string, signedIn: boolean): Promise<void> {
 		const bot = this.bots.get(botId);
@@ -1024,6 +1110,7 @@ export class BotService extends EventEmitter {
 		const saved = this.bots.save({
 			...bot,
 			signIn: signedIn ? { kind: 'device' } : { kind: 'none' },
+			...(bot.signIn.kind === 'custom' ? { modelId: null } : {}),
 		});
 		this.register(saved);
 		this.changed(botId);
@@ -1083,6 +1170,11 @@ export class BotService extends EventEmitter {
 		this.handOvers.removeBot(botId);
 		this.startupUncleaned.delete(botId);
 		await this.hooks.removeTriggers?.(botId);
+		const address = this.bots.get(botId).customProviderUrl;
+		if (address)
+			await this.hooks.customProvider
+				?.remove(botId, address)
+				.catch(() => undefined);
 		this.sessions.removeBot(botId);
 		this.banners.removeBot(botId);
 		this.messages.removeBot(botId);
@@ -1605,7 +1697,9 @@ export class BotService extends EventEmitter {
 				failure instanceof BotError &&
 				failure.message === BOT_CLEANUP_UNCONFIRMED
 					? BOT_CLEANUP_UNCONFIRMED
-					: this.bots.get(botId).signIn.kind === 'none'
+					: failure instanceof BotError && failure.message === BOT_NO_MODEL
+						? BOT_NO_MODEL
+						: this.bots.get(botId).signIn.kind === 'none'
 						? 'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.'
 						: 'The execution could not start. Check sign-in and the container engine, then retry.';
 			try {
@@ -1953,7 +2047,7 @@ export class BotService extends EventEmitter {
 				if (this.queue.remembering(botId).length >= BOT_REMEMBER_WAITING_MAX)
 					throw new BotSkippedError('The remember queue is full.');
 			}
-			this.requireSignIn(bot.signIn);
+			this.requireSignIn(bot);
 			if (id) this.ownedSession(botId, id);
 			let record: BotSessionRecord | undefined;
 			if (reservedId) {
@@ -2280,8 +2374,10 @@ export class BotService extends EventEmitter {
 	private async suspend(id: string): Promise<void> {
 		if (this.live.has(id)) await this.closeLive(id, 'suspend');
 	}
-	private requireSignIn(signIn: BotProfile['signIn']): void {
-		if (signIn.kind === 'none')
+	private requireSignIn(bot: Pick<BotProfile, 'signIn' | 'modelId'>): void {
+		if (bot.signIn.kind === 'custom' && bot.modelId === null)
+			throw new BotBlockedError('agent', BOT_NO_MODEL);
+		if (bot.signIn.kind === 'none')
 			throw new BotBlockedError(
 				'agent',
 				'This bot is not signed in. Choose how it signs in under Configure › Agent › Sign-in.',
@@ -2527,7 +2623,7 @@ export class BotService extends EventEmitter {
 				)
 			: undefined;
 		try {
-			this.requireSignIn(this.bots.get(record.botId).signIn);
+			this.requireSignIn(this.bots.get(record.botId));
 			const snapshot = record.runtime?.triggerAttachments ?? [];
 			try {
 				files = snapshot.map((a) => ({
@@ -2736,7 +2832,10 @@ export class BotService extends EventEmitter {
 					'The agent process failed. See Runner output for details.';
 				stage = 'agent-launch';
 				const rememberModel = remember
-					? await this.rememberModel(agent, record.snapshot.modelId)
+					? // A provider lists its own models, not the agent's.
+						record.snapshot.signIn.kind === 'custom'
+						? record.snapshot.modelId
+						: await this.rememberModel(agent, record.snapshot.modelId)
 					: undefined;
 				// A bound that fired while the model list was read stopped the
 				// start; launching now would run the pass with no time bound.

@@ -1,5 +1,6 @@
 import type { BotAgentContribution } from '@terminay/extension-api';
 import {
+	botCustomProviderUrl,
 	botEnvironmentId,
 	type JsonValue,
 	BOT_CREDENTIAL_OPERATIONS as op,
@@ -10,6 +11,7 @@ import type {
 	QueryRequest,
 	RequestContext,
 } from '../types.js';
+import { customKeyVariable, listCustomModels } from './customProvider.js';
 import {
 	assertBotStreamAuthority,
 	type BotStreamAuthority,
@@ -20,6 +22,13 @@ export interface BotCredentialProtocolHooks {
 	readonly authority: (context: RequestContext) => BotStreamAuthority;
 	readonly agent: (botId: string) => BotAgentContribution;
 	readonly tokens: BotTokenService;
+	/** The bot's saved Custom Provider, as the service records it. */
+	readonly customProvider: {
+		readonly driver: (botId: string) => 'codex-cli' | 'claude-code-cli';
+		readonly url: (botId: string) => string | null;
+		/** Sign the bot in with this address, or with null forget it. */
+		readonly set: (botId: string, baseUrl: string | null) => void;
+	};
 	/** The other bots that run the same agent as this one. */
 	readonly peers: (botId: string) => readonly string[];
 	readonly changed?: (botId: string) => void;
@@ -28,6 +37,17 @@ export interface BotCredentialProtocolHooks {
 	/** Run the agent's sign-out in the container and forget the device sign-in. */
 	readonly deviceSignOut: (botId: string) => Promise<void>;
 }
+/** Each harness takes another address layout and speaks another API. */
+const CUSTOM_PROVIDER_FACTS = {
+	'claude-code-cli': {
+		example: 'https://openrouter.ai/api',
+		api: 'Anthropic Messages API',
+	},
+	'codex-cli': {
+		example: 'https://openrouter.ai/api/v1',
+		api: 'OpenAI Responses API',
+	},
+} as const;
 /** Secrets are accepted as binary command bodies; responses contain metadata
  * only. Token options and copy destinations are rechecked against manifests. */
 export function createBotCredentialOperations(
@@ -50,6 +70,25 @@ export function createBotCredentialOperations(
 		if (!found) throw new Error('undeclared bot credential');
 		return found;
 	};
+	const custom = hooks.customProvider;
+	/** The saved address whose key is in the vault, or null. */
+	const saved = (botId: string): string | null => {
+		const url = custom.url(botId);
+		return url !== null && hooks.tokens.configured(botId, customKeyVariable(url))
+			? url
+			: null;
+	};
+	/** Peers run the same agent, so their address has the same layout. */
+	const providerPeers = (botId: string) =>
+		hooks.peers(botId).filter((peer) => saved(peer) !== null);
+	/** Record the provider, then delete the key it replaces. */
+	const adopt = async (botId: string, url: string): Promise<void> => {
+		const earlier = custom.url(botId);
+		custom.set(botId, url);
+		if (earlier !== null && earlier !== url)
+			await hooks.tokens.remove(botId, customKeyVariable(earlier));
+		hooks.changed?.(botId);
+	};
 	return {
 		policies: Object.fromEntries(
 			Object.values(op).map((name) => [name, { scope: 'write' as const }]),
@@ -66,6 +105,11 @@ export function createBotCredentialOperations(
 								signedIn: hooks.deviceSignedIn(p.botId as string),
 							}
 						: null,
+					custom: {
+						...CUSTOM_PROVIDER_FACTS[custom.driver(p.botId as string)],
+						baseUrl: saved(p.botId as string),
+						copySources: providerPeers(p.botId as string),
+					},
 					tokensReadableByTools: true,
 					redactionLimits: [
 						'device-login',
@@ -89,8 +133,82 @@ export function createBotCredentialOperations(
 					})),
 				};
 			},
+			[op.customModels]: async (request) => {
+				const botId = botEnvironmentId(payload(request).botId);
+				const url = saved(botId);
+				if (url === null)
+					throw new BotError(
+						'validation',
+						'Save the Custom Provider’s Base URL and API key first.',
+					);
+				const driver = custom.driver(botId);
+				const lease = await hooks.tokens.acquire(botId, [
+					{
+						environmentVariable: customKeyVariable(url),
+						kind: 'api-key',
+						label: 'API key',
+						help: '',
+					},
+				]);
+				try {
+					return {
+						models: await lease.withEnvironment((env) =>
+							listCustomModels(
+								driver,
+								url,
+								env[customKeyVariable(url)]!,
+								request.context.signal,
+							),
+						),
+					};
+				} finally {
+					lease.release();
+				}
+			},
 		},
 		commands: {
+			[op.customSave]: async (request) => {
+				try {
+					const p = payload(request),
+						botId = botEnvironmentId(p.botId),
+						url = botCustomProviderUrl(p.baseUrl);
+					if (url === null)
+						throw new BotError(
+							'validation',
+							'The Base URL must be an http or https address with no user name, password, ? or #.',
+						);
+					custom.driver(botId);
+					await hooks.tokens.save(botId, customKeyVariable(url), request.body);
+					await adopt(botId, url);
+					return { result: null };
+				} finally {
+					request.body.fill(0);
+				}
+			},
+			[op.customCopy]: async (request) => {
+				const p = payload(request),
+					botId = botEnvironmentId(p.botId),
+					source = botEnvironmentId(p.sourceBotId);
+				const url = saved(source);
+				if (url === null || !hooks.peers(botId).includes(source))
+					throw new BotError(
+						'validation',
+						'That bot has no saved Custom Provider to copy.',
+					);
+				await hooks.tokens.copy(source, botId, customKeyVariable(url));
+				await adopt(botId, url);
+				return { result: null };
+			},
+			[op.customRemove]: async (request) => {
+				const botId = botEnvironmentId(payload(request).botId);
+				const url = custom.url(botId);
+				if (url !== null) {
+					custom.set(botId, null);
+					await hooks.tokens.remove(botId, customKeyVariable(url));
+					hooks.changed?.(botId);
+				}
+				return { result: null };
+			},
 			[op.save]: async (request) => {
 				try {
 					const p = payload(request),

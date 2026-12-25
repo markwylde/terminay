@@ -4,6 +4,10 @@ import type {
 } from '@terminay/extension-api';
 import type { BotSessionSnapshot, JsonValue } from '@terminay/protocol';
 import { type BotAgentStream, type BotCredentialLease } from './credentials.js';
+import {
+	customEnvironment,
+	customKeyEnvironmentName,
+} from './customProvider.js';
 import { BOT_KILL_DEADLINE_MS, type EngineDriver } from './engine.js';
 import {
 	BotNativeClient,
@@ -99,13 +103,23 @@ export class BotAgentProcess {
 					'validation',
 					'Native bot launch arguments are host-owned; use the declared model',
 				);
+			const provider =
+				o.snapshot.signIn.kind === 'custom' ? o.snapshot.signIn.baseUrl : null;
+			const providerEnvironment =
+				provider === null
+					? {}
+					: customEnvironment(o.agent.nativeDriver, provider, model ?? '');
 			const publicEnvironment = {
 				...o.agent.launchEnvironment,
 				...launch.env,
 				...o.sessionEnvironment,
-				[CREDENTIAL_VARIABLES]: (o.agent.credentialSecrets ?? [])
-					.map((s) => s.environmentVariable)
-					.join(' '),
+				...providerEnvironment,
+				[CREDENTIAL_VARIABLES]: [
+					...(o.agent.credentialSecrets ?? []).map((s) => s.environmentVariable),
+					...(provider === null
+						? []
+						: [customKeyEnvironmentName(o.agent.nativeDriver)]),
+				].join(' '),
 			};
 			const environment: Record<string, string> = {
 				...nativeDefaultEnvironment(o.agent.nativeDriver, o.purpose ?? 'work'),
@@ -123,6 +137,7 @@ export class BotAgentProcess {
 			const declared: Record<string, string> = {
 				...o.agent.launchEnvironment,
 				...launch.env,
+				...providerEnvironment,
 			};
 			for (const [key, value] of Object.entries(declared))
 				if (
@@ -143,6 +158,7 @@ export class BotAgentProcess {
 				o.purpose ?? 'work',
 				{
 					environment: pinnedEnvironment,
+					...(provider === null ? {} : { provider }),
 					...(o.agent.nativeMemory
 						? { nativeMemory: o.agent.nativeMemory.directory }
 						: {}),

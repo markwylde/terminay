@@ -10497,3 +10497,185 @@ test('Shortcuts offers Workflows to a bot with none, and not where the server ke
 		await without.close();
 	}
 });
+
+const CUSTOM_SIGN_IN = (baseUrl) => ({
+	device: null,
+	tokens: [
+		{
+			variable: 'CODEX_API_KEY',
+			kind: 'api-key',
+			label: 'API key',
+			help: '',
+			configured: false,
+		},
+	],
+	custom: {
+		baseUrl,
+		example: 'https://openrouter.ai/api/v1',
+		api: 'OpenAI Responses API',
+		copySources: [],
+	},
+});
+const PROVIDER_MODELS = [
+	{ id: 'qwen/qwen3-coder', displayName: 'Qwen: Qwen3 Coder' },
+	{ id: 'deepseek/deepseek-v3.2', displayName: 'DeepSeek: V3.2' },
+	{ id: 'mistralai/devstral-medium', displayName: 'Mistral: Devstral Medium' },
+];
+const customBot = (patch = {}) => ({
+	bots: [
+		bot(BIRD, 'Bird', {
+			signIn: { kind: 'custom', baseUrl: 'https://openrouter.ai/api/v1' },
+			customProviderUrl: 'https://openrouter.ai/api/v1',
+			modelId: null,
+			...patch,
+		}),
+	],
+	signIn: CUSTOM_SIGN_IN('https://openrouter.ai/api/v1'),
+	providerModels: PROVIDER_MODELS,
+});
+
+test('a Custom Provider asks for a Base URL and API key, and Save says what is missing', async () => {
+	const page = await agentTab({
+		bots: [bot(BIRD, 'Bird', { signIn: { kind: 'none' } })],
+		signIn: CUSTOM_SIGN_IN(null),
+	});
+	try {
+		await pick(page, 'Signs in with', 'custom');
+		const card = page.locator('[data-terminay-bot-custom="not-set"]');
+		const url = card.locator('[data-terminay-bot-custom-url]');
+		assert.equal(
+			await url.getAttribute('placeholder'),
+			'https://openrouter.ai/api/v1',
+		);
+		await card.locator('button[type="submit"]').click();
+		await card.getByText('Enter an http or https address').waitFor();
+		await card.getByText('Paste the API key first.').waitFor();
+		const secret = 'sk-or-secret-value-123';
+		await url.fill('https://openrouter.ai/api/v1/');
+		await card.locator('[data-terminay-bot-custom-key]').fill(secret);
+		await card.locator('button[type="submit"]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'transport.commandWithBody' &&
+					c.args[0] === 'bots.credentials.custom.save' &&
+					c.args[1].baseUrl === 'https://openrouter.ai/api/v1',
+			),
+		);
+		assert.equal((await page.content()).includes(secret), false);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a Custom Provider bot searches the provider’s models in Sign-in, and the Agent card has no Model', async () => {
+	const page = await agentTab(customBot());
+	try {
+		await page.locator('[data-terminay-bot-custom-models="listed"]').waitFor();
+		const model = page.getByRole('combobox', { name: 'Model', exact: true });
+		assert.equal(await model.count(), 1);
+		assert.equal(
+			await page
+				.locator('[data-terminay-bot-signin]')
+				.getByRole('combobox', { name: 'Model', exact: true })
+				.count(),
+			1,
+		);
+		await model.click();
+		// A short list searches too.
+		await page.getByRole('searchbox', { name: 'Search model' }).fill('devstral');
+		const options = page
+			.getByRole('listbox', { name: 'Model', exact: true })
+			.getByRole('option');
+		assert.equal(await options.count(), 1);
+		await options.click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) =>
+					c.op === 'save' &&
+					c.args[0].modelId === 'mistralai/devstral-medium',
+			),
+		);
+	} finally {
+		await page.close();
+	}
+});
+
+test('a Custom Provider whose models cannot be read offers Try again and a typed model ID', async () => {
+	const page = await agentTab({
+		...customBot(),
+		providerRefusal: 'The provider refused the key (HTTP 401).',
+	});
+	try {
+		await page.getByText('The provider refused the key (HTTP 401).').waitFor();
+		await page.getByRole('button', { name: 'Try again' }).waitFor();
+		await page
+			.locator('[data-terminay-bot-custom-model-id]')
+			.fill('qwen/qwen3-coder');
+		await page.getByRole('button', { name: 'Use model' }).click();
+		await page.waitForFunction(() =>
+			window.__calls.some(
+				(c) => c.op === 'save' && c.args[0].modelId === 'qwen/qwen3-coder',
+			),
+		);
+		await shot(page, 'custom-provider-models-refused');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Custom Provider settings and model lookup render in both themes, desktop and phone', async () => {
+	for (const colorScheme of ['dark', 'light'])
+		for (const [size, viewport, device] of [
+			['desktop', { width: 1280, height: 900 }, {}],
+			['phone', { width: 390, height: 844 }, { hasTouch: true }],
+		])
+			for (const state of ['not-set', 'saved', 'lookup']) {
+				const page = await open(
+					TAB(
+						state === 'not-set'
+							? {
+									bots: [bot(BIRD, 'Bird', { signIn: { kind: 'none' } })],
+									signIn: CUSTOM_SIGN_IN(null),
+								}
+							: customBot({ modelId: 'qwen/qwen3-coder' }),
+					),
+					viewport,
+					{ colorScheme, ...device },
+				);
+				try {
+					await page.addStyleTag({
+						content: 'html, body, #root { background: var(--tds-bg); }',
+					});
+					await botMenu(page, 'settings');
+					await page.locator('[data-terminay-bot-config-tab="agent"]').click();
+					if (state === 'not-set') {
+						await pick(page, 'Signs in with', 'custom');
+						await page.locator('[data-terminay-bot-custom-url]').waitFor();
+					} else
+						await page
+							.locator('[data-terminay-bot-custom-models="listed"]')
+							.waitFor();
+					await page
+						.locator('[data-terminay-bot-signin]')
+						.scrollIntoViewIfNeeded();
+					if (state === 'lookup') {
+						await page
+							.getByRole('combobox', { name: 'Model', exact: true })
+							.click();
+						await page
+							.getByRole('listbox', { name: 'Model', exact: true })
+							.waitFor();
+					}
+					const wider = await page.evaluate(
+						() => document.documentElement.scrollWidth > window.innerWidth,
+					);
+					assert.equal(wider, false, `${size} scrolls sideways`);
+					// The phone's sheet slides in; the picture is of it at rest.
+					if (SHOTS) await page.waitForTimeout(600);
+					await shot(page, `custom-provider-${state}-${size}-${colorScheme}`);
+				} finally {
+					await page.close();
+				}
+			}
+});
