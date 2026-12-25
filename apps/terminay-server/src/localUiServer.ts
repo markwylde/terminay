@@ -377,6 +377,9 @@ export class LocalUiServer {
 		socket: Duplex,
 		head: Buffer,
 	): Promise<void> {
+		// Node hands over an upgrade socket with no `error` listener, and a client
+		// may reset it during any await below. Unheard, that ends the process.
+		socket.on('error', () => socket.destroy());
 		try {
 			const url = new URL(request.url ?? '/', 'http://terminay.local');
 			const signaling = this.options.signalingUpgrade;
