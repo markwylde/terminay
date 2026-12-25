@@ -49,6 +49,7 @@ const desktopServers = [
   'corrupt-state.spec.ts',
   'desktop-loopback-standalone-pairing.spec.ts',
   'desktop-remote-large-app-windows.spec.ts',
+  'lost-device.spec.ts',
   'server-upgrade.spec.ts',
 ]
 

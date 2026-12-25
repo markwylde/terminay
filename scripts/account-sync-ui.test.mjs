@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -106,6 +106,21 @@ test('signed in, every server is listed, with what can be done about one that is
 	assert.match(markup, /Sam/u);
 	assert.match(markup, /Sign out/u);
 	assert.match(markup, /Delete account data/u);
+});
+
+// @covers lost-device-response: Account actions say that they revoke nothing
+test('signing out and deleting account data say that no server access is revoked', () => {
+	const markup = view({ displayName: 'Sam', servers: [] });
+	assert.match(markup, /Signing out[^<]*revokes no server access/u);
+	assert.match(markup, /Delete account data.*does not revoke any device’s access to a server/u);
+});
+
+// @covers lost-device-response: Account actions say that they revoke nothing
+test('forgetting and deleting across the account are confirmed with what stays allowed', async () => {
+	const main = await readFile('electron/main.ts', 'utf8');
+	const dialog = (from) => main.slice(main.indexOf(from), main.indexOf(from) + 900);
+	assert.match(dialog('async function confirmAccountWideChange'), /does not revoke server access/u);
+	assert.match(dialog('confirmDeleteRecords: () =>'), /does not revoke any device’s access to a server/u);
 });
 
 // @covers account-sync: An action that fails says so where it was asked for

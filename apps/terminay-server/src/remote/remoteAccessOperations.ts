@@ -4,6 +4,7 @@ import type {
 	OrderedEventJournalLike,
 	QueryRequest,
 } from '@terminay/server-core';
+import { markReadingDevice } from './remoteAccessStatus.js';
 import type { StandaloneRemoteAccess } from './standaloneRemoteAccess.js';
 
 export const REMOTE_ACCESS_CHANGED_EVENT = 'remote-access.changed';
@@ -36,6 +37,21 @@ export function createRemoteAccessOperations(
 			throw protocolError('unavailable', 'remote access is not ready yet');
 		return current;
 	};
+	const status = (
+		remote: StandaloneRemoteAccess,
+		{ context }: QueryRequest | CommandRequest,
+	): JsonValue => {
+		const current = remote.status(context.deviceId);
+		return {
+			...current,
+			// A connection on the server's own listener names its device as the
+			// client rather than as `deviceId`.
+			pairedDevices: markReadingDevice(
+				current.pairedDevices,
+				context.deviceId ?? context.clientId,
+			),
+		} as unknown as JsonValue;
+	};
 	const command =
 		(
 			run: (
@@ -46,14 +62,12 @@ export function createRemoteAccessOperations(
 		async (request: CommandRequest): Promise<JsonValue> => {
 			const remote = authorized(request);
 			await run(remote, request);
-			return remote.status(request.context.deviceId) as unknown as JsonValue;
+			return status(remote, request);
 		};
 	return Object.freeze({
 		queries: Object.freeze({
 			'remote-access.status': async (request: QueryRequest) =>
-				authorized(request).status(
-					request.context.deviceId,
-				) as unknown as JsonValue,
+				status(authorized(request), request),
 		}),
 		commands: Object.freeze({
 			'remote-access.toggle-server': command((remote) => remote.toggle()),

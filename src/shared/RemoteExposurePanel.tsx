@@ -19,6 +19,7 @@ import {
 import type { RemoteAccessStatusClient } from '../services/remoteAccessStatusClient';
 import { useRemoteAccessController } from '../workspace/useRemoteAccessController';
 import { JoinedDevicesSection } from './JoinedDevices';
+import { LostDevice } from './lostDevice/LostDeviceChecklist';
 import { RemotePairingModal } from './RemotePairingModal';
 import {
 	deviceDisplayName,
@@ -243,6 +244,7 @@ export function RemoteExposurePanel({
 					)}
 				</Form>
 			</Section>
+			<LostDevice />
 			<Section title="Active connections">
 				<Form card label="Active connections">
 					{activeConnections.length === 0 ? (

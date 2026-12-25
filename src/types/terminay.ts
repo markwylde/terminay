@@ -244,6 +244,8 @@ export type RemoteAccessStatus = {
 		deviceId: string;
 		lastSeenAt: string | null;
 		name: string;
+		/** The device reading this status. */
+		thisDevice?: boolean;
 	}>;
 	webRtcPairingExpiresAt: string | null;
 	webRtcPairingQrCodeDataUrl: string | null;

@@ -2,6 +2,7 @@ import {
 	createBotServerService,
 	installedBotAgentCatalog,
 } from '../packages/server-core/src/botService/composition';
+import { markReadingDevice } from '../apps/terminay-server/src/remote/remoteAccessStatus';
 import {
 	type LocalConnectionObservation,
 	observeLocalConnection,
@@ -2645,9 +2646,14 @@ function withoutOwnArrival(
 	const joined = (status as Partial<RemoteAccessStatus> | undefined)
 		?.joinedDevices;
 	if (reader === undefined || !Array.isArray(joined)) return status;
+	const paired = (status as RemoteAccessStatus).pairedDevices;
 	return {
 		...(status as RemoteAccessStatus),
 		joinedDevices: joined.filter((device) => device.deviceId !== reader),
+		// Only the server knows which trusted device is asking.
+		...(Array.isArray(paired)
+			? { pairedDevices: markReadingDevice(paired, reader) }
+			: {}),
 	};
 }
 

@@ -49,6 +49,8 @@ export type RemoteAccessStatus = {
 		deviceId: string;
 		lastSeenAt: string | null;
 		name: string;
+		/** The device reading this status. */
+		thisDevice?: boolean;
 	}>;
 	webRtcPairingExpiresAt: string | null;
 	webRtcPairingQrCodeDataUrl: string | null;
@@ -82,8 +84,21 @@ export interface RemoteAccessStatusInput {
 		devices: ReturnType<ServerRemoteExposure['devices']['list']>;
 		joined: ReturnType<ServerRemoteExposure['listJoinedDevices']>;
 	}>;
-	/** The device reading this. It is never shown its own arrival. */
+	/** The device reading this. It is never shown its own arrival, and its
+	 * trusted-device record is marked. */
 	readonly readerDeviceId?: string;
+}
+
+/** Only the server knows which trusted device is asking. */
+export function markReadingDevice(
+	devices: RemoteAccessStatus['pairedDevices'],
+	readerDeviceId: string | undefined,
+): RemoteAccessStatus['pairedDevices'] {
+	return devices.map((device) =>
+		device.deviceId === readerDeviceId
+			? { ...device, thisDevice: true }
+			: device,
+	);
 }
 
 /** One projection of server-owned exposure state for every server host. */
@@ -108,7 +123,9 @@ export function projectRemoteAccessStatus(
 		deviceId: string;
 	}>[];
 	const devices = (
-		(exposure?.devices.list() ?? input.resting?.devices ?? []) as readonly Readonly<{
+		(exposure?.devices.list() ??
+			input.resting?.devices ??
+			[]) as readonly Readonly<{
 			createdAt: number;
 			deviceId: string;
 			deviceName: string;
@@ -164,15 +181,18 @@ export function projectRemoteAccessStatus(
 		errorMessage,
 		isRunning,
 		pairedDeviceCount: devices.length,
-		pairedDevices: devices.map((device) => ({
-			addedAt: new Date(device.createdAt).toISOString(),
-			deviceId: device.deviceId,
-			lastSeenAt:
-				device.lastSeenAt === null
-					? null
-					: new Date(device.lastSeenAt).toISOString(),
-			name: device.deviceName,
-		})),
+		pairedDevices: markReadingDevice(
+			devices.map((device) => ({
+				addedAt: new Date(device.createdAt).toISOString(),
+				deviceId: device.deviceId,
+				lastSeenAt:
+					device.lastSeenAt === null
+						? null
+						: new Date(device.lastSeenAt).toISOString(),
+				name: device.deviceName,
+			})),
+			input.readerDeviceId,
+		),
 		webRtcPairingExpiresAt:
 			pairing === undefined ? null : new Date(pairing.expiresAt).toISOString(),
 		webRtcPairingQrCodeDataUrl: null,
