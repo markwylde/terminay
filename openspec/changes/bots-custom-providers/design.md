@@ -14,7 +14,9 @@ not the vault: the card reads it without resolving a secret and with the vault l
 
 Saving, copying and deleting a provider are single server commands
 (`bots.credentials.custom.save|copy|remove`) that change the key, the address, the sign-in and the
-model together, so no failure between two client calls leaves a sign-in pointing at a deleted key.
+model, so the client never has to keep them in step. A key is deleted before its address is forgotten:
+a vault that cannot delete it (locked) refuses the change and leaves both, and no key is left in the
+vault with nothing pointing at it.
 `bots.credentials.options` returns `custom: { baseUrl, example, api, copySources }`, with a null
 `baseUrl` while none is saved. Switching to another saved way and back is an ordinary `bots.save`.
 
