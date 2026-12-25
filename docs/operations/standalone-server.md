@@ -86,7 +86,7 @@ terminay-server deny <approval-id> --data-root /var/lib/terminay
 ```
 
 A server allows manual pairing only. A signed-in device cannot add it to a
-Puzed account until you allow that account here. Choose **Request access** on
+Puzed account until you allow that account here. Choose **Add** on
 the device, compare the code it shows with the one listed, and allow it:
 
 ```sh

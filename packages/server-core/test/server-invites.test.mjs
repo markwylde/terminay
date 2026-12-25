@@ -295,3 +295,26 @@ test('a state saved before consent loads with its invites ended', () => {
 	assert.equal(upgraded.hasLiveChain, false);
 	assert.equal(upgraded.lookup(invite.inviteId).state, 'refused');
 });
+
+// @covers account-sync: A standalone administrator allows account access from the command line
+test('a removed device’s request goes with it, and its name carries no control characters', () => {
+	const invites = new ServerInviteAuthority();
+	for (const id of ['device-a', 'device-b'])
+		assert.throws(() => invites.start({ proof, device: { deviceId: id, deviceName: `${id}\u001b[2K\u009b` } }), { code: 'consent-required' });
+	assert.deepEqual(invites.accessRequests().map((request) => request.deviceName), ['device-a[2K', 'device-b[2K']);
+	invites.forgetJoined('device-a');
+	assert.equal(invites.accessRequests().length, 1);
+	invites.forgetJoined();
+	assert.deepEqual(invites.accessRequests(), []);
+});
+
+// @covers account-sync: Revoking a device ends sync for the server
+test('consent is withdrawn after a reset even when ending the invites cannot be saved', () => {
+	let fail = false;
+	const invites = new ServerInviteAuthority({ persist: () => { if (fail) throw new Error('disk full'); } });
+	invites.allow(proof);
+	invites.start({ proof });
+	fail = true;
+	assert.throws(() => { try { invites.endAll(); } finally { invites.withdrawAccess('undecided'); } }, /disk full/u);
+	assert.equal(invites.accessChoice, 'undecided');
+});

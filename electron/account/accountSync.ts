@@ -322,7 +322,8 @@ export class AccountSync {
 
 	private whyNot(server: AccountServer): string | undefined {
 		if (server.embedded)
-			return server.exposed === true || this.entry(server.serverId) !== undefined
+			return server.exposed === true ||
+				this.entry(server.serverId)?.recordId !== undefined
 				? undefined
 				: 'Expose this server to add it to your account.';
 		const endpoints = this.options.endpoints();
@@ -419,8 +420,9 @@ export class AccountSync {
 			ready.check();
 			this.options.consent.allow(proof);
 			this.asking = false;
+			this.publish();
 			if (this.entry(serverId)?.ended === 'removed') this.dropEntry(serverId);
-			if (server.exposed === true || this.entry(serverId) !== undefined)
+			if (this.whyNot(server) === undefined)
 				await this.settle(ready, server, serverId, { reach: true });
 		});
 		this.publish();
@@ -558,6 +560,7 @@ export class AccountSync {
 				...earlier(entry.recordId ?? entry.earlierRecordId),
 			})),
 		});
+		this.asking = true;
 		this.publish();
 		await this.refreshList(true);
 		this.reachServers();
@@ -582,7 +585,11 @@ export class AccountSync {
 			const entry = this.entry(serverId);
 			const again = entry?.ended === 'device-removed';
 			if (entry?.ended === 'removed') this.dropEntry(serverId);
-			await this.settle(ready, server, serverId, { reach: true, again });
+			await this.settle(ready, server, serverId, {
+				reach: true,
+				again,
+				asked: true,
+			});
 			if (!server.embedded) await this.requestAccess(ready, server, serverId);
 		});
 		this.publish();
@@ -697,6 +704,8 @@ export class AccountSync {
 		how: Readonly<{
 			/** The server can be asked about its invites. */
 			reach?: boolean;
+			/** A person pressed for this, so not reaching the server is said. */
+			asked?: boolean;
 			/** A person let new devices join after one was removed. */
 			again?: boolean;
 			/** A record listed moments ago. */
@@ -738,9 +747,16 @@ export class AccountSync {
 					? await this.eligibility(ready, server, serverId, record)
 					: undefined;
 			ready.check();
-			if (eligible !== undefined && eligible.access !== 'allowed') {
+			// A deletion still owed is made even while the server is away.
+			const refused =
+				eligible !== undefined
+					? eligible.access
+					: entry?.recordId !== undefined
+						? entry.access
+						: undefined;
+			if (refused !== undefined && refused !== 'allowed') {
 				try {
-					await this.withdraw(ready, server, serverId, eligible.access, {
+					await this.withdraw(ready, server, serverId, refused, {
 						recordId,
 						stored: record === undefined ? null : stored,
 						chainId: record?.invite?.chainId ?? entry?.chainId,
@@ -758,7 +774,7 @@ export class AccountSync {
 			}
 			// Nothing new is written without the server's word that it may be.
 			if (record === undefined && eligible === undefined) {
-				if (how.again === true) throw new Error(NOT_REACHED);
+				if (how.asked === true) throw new Error(NOT_REACHED);
 				return;
 			}
 			const name = agreedName(server, entry, record);
@@ -822,9 +838,11 @@ export class AccountSync {
 				addedAt: recorded ? (entry?.addedAt ?? this.now()) : this.now(),
 				...(chainId === undefined ? {} : { chainId }),
 				...(ended === undefined ? {} : { ended }),
-				...(eligible !== undefined || entry?.access === 'allowed'
+				...(eligible !== undefined
 					? { access: 'allowed' as const }
-					: {}),
+					: entry?.access === undefined
+						? {}
+						: { access: entry.access }),
 			});
 			// A rename made while this ran is the newer one, and settles next.
 			if (
@@ -1238,7 +1256,28 @@ export class AccountSync {
 		}
 		// Desktop is always connected to its own server.
 		const own = held.find((server) => server.embedded);
+		if (own !== undefined) await this.checkOwn(ready, own);
 		if (own !== undefined) void this.connected(own.profileId);
+	}
+
+	/** Unexposed, this computer's server is not in the account, but Settings
+	 * still says whether it is allowed for this account or another. */
+	private async checkOwn(ready: Ready, own: AccountServer): Promise<void> {
+		const { serverId } = own;
+		if (serverId === undefined || this.options.consent.choice() !== 'allowed')
+			return;
+		await this.serially(serverId, async () => {
+			if (this.whyNot(own) === undefined) return;
+			const eligible = await this.eligibility(
+				ready,
+				own,
+				serverId,
+				undefined,
+			);
+			ready.check();
+			if (eligible !== undefined)
+				this.setEntry({ serverId, access: eligible.access });
+		});
 	}
 
 	/** Pair with a synced server and give the ordinary connection it became.
@@ -1853,11 +1892,11 @@ function notAllowedDetail(
 		return entry.access === 'other-account'
 			? 'Allowed for another account. Change this in Settings.'
 			: 'Manual pairing only. Turn on account access in Settings.';
-	const allow =
+	const code =
 		entry.code === undefined
-			? 'Choose Add, then allow it on the server.'
-			: `On the server, run: terminay-server account-access allow ${entry.code}`;
-	return `Manual pairing only. ${allow}`;
+			? 'Choose Add to get a code.'
+			: `On a server without a screen, run: terminay-server account-access allow ${entry.code} (or terminay daemon account-access allow ${entry.code}).`;
+	return `Manual pairing only. On a computer running Terminay, turn on account access in its Settings. ${code}`;
 }
 
 /** What a server said about its invites. */

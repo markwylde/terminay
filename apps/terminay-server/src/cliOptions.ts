@@ -369,11 +369,16 @@ function parseAccountAccess(
 	argv: readonly string[],
 ): NonNullable<ServerCliOptions['accountAccess']> {
 	const [, action, code] = argv;
-	if (action === undefined || action.startsWith('--'))
+	// The action comes first: one written after a flag must not be ignored.
+	const later = argv.includes('allow') || argv.includes('off');
+	if (action === undefined || (action.startsWith('--') && !later))
 		return { action: 'status' };
-	if (action === 'off') return { action: 'off' };
+	// Nothing but flags may follow, so no argument is silently dropped.
+	const ends = (at: number) =>
+		argv[at] === undefined || argv[at].startsWith('--');
+	if (action === 'off' && ends(2)) return { action: 'off' };
 	const upper = code?.toUpperCase();
-	if (action === 'allow' && isAccountAccessCode(upper))
+	if (action === 'allow' && isAccountAccessCode(upper) && ends(3))
 		return { action: 'allow', code: upper };
 	throw new Error(
 		'usage: terminay-server account-access [allow CODE | off], with the code the device shows',

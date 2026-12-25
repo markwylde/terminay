@@ -582,7 +582,7 @@ Desktop SHALL ask "Allow access to <server> through your Puzed account?" when it
 
 ### Requirement: Account access is reversible in Server Settings
 
-The Local window's Settings SHALL show whether this computer's server allows account access, and SHALL turn it on and off, whether or not the server is exposed. A server allowed for another account SHALL say so and offer to allow the signed-in one.
+The Local window's Settings SHALL show whether this computer's server allows account access, and SHALL turn it on and off, whether or not the server is exposed. A server allowed for another account SHALL say so and offer to allow the signed-in one. Declining that offer SHALL leave the other account's access as it was.
 
 #### Scenario: Enabled after a decline
 

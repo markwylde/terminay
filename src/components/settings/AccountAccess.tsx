@@ -29,15 +29,19 @@ export function AccountAccessDialog({
 	onDismiss: () => void;
 }>) {
 	if (state.ownServer === undefined) return null;
+	// Saying no while another account is allowed must not take its access away.
+	const { otherAccount } = state.ownServer;
 	return (
 		<Confirm
 			open={open}
 			danger={false}
 			title={`Allow access to ${state.ownServer.name} through your Puzed account?`}
 			body={`Signed in as ${state.displayName ?? 'your account'} on ${state.appServerHost ?? 'app.terminay.com'}. Devices signed in to this account are then added to this computer by themselves, without manual pairing: no link and no match code.`}
-			cancel="Keep manual pairing only"
+			cancel={otherAccount ? 'Cancel' : 'Keep manual pairing only'}
 			verb="Enable account access"
-			onAnswer={(yes) => (yes ? onEnable() : onKeep())}
+			onAnswer={(yes) =>
+				yes ? onEnable() : otherAccount ? onDismiss() : onKeep()
+			}
 			onDismiss={onDismiss}
 			data={{ 'data-account-access': 'ask' }}
 		>
@@ -92,19 +96,32 @@ export function AccountAccessPrompt({
 	account,
 }: Readonly<{ account: AccountHost }>) {
 	const { state } = useAccountState(account);
-	const [failure, setFailure] = useState<string>();
+	const [failed, setFailed] =
+		useState<Readonly<{ why: string; action: () => Promise<void> }>>();
 	if (state === undefined) return null;
 	const answer = (action: () => Promise<void>) => {
-		setFailure(undefined);
+		setFailed(undefined);
 		void action().catch((cause: unknown) =>
-			setFailure(friendlyPairingActionError(cause)),
+			setFailed({ why: friendlyPairingActionError(cause), action }),
 		);
 	};
 	return (
 		<>
-			{failure === undefined ? null : <Banner role="alert" title={failure} />}
+			<Confirm
+				open={failed !== undefined}
+				danger={false}
+				title="Account access was not finished"
+				body={failed?.why}
+				cancel="Close"
+				verb="Try again"
+				onAnswer={(yes) =>
+					yes && failed !== undefined
+						? answer(failed.action)
+						: setFailed(undefined)
+				}
+			/>
 			<AccountAccessDialog
-				open={state.ownServer?.ask === true}
+				open={state.ownServer?.ask === true && failed === undefined}
 				state={state}
 				onEnable={() => answer(account.allowAccess)}
 				onKeep={() => answer(account.stopAccess)}

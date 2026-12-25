@@ -473,9 +473,12 @@ export class DesktopServerOwnedExposure {
 		// reset then fails at the end rather than being reported as done.
 		let unsaved: { readonly error: unknown } | undefined;
 		try {
-			this.withdrawInvites();
-			// A new identity is a new server: its owner is asked again.
-			this.invites.withdrawAccess('undecided');
+			try {
+				this.withdrawInvites();
+			} finally {
+				// A new identity is a new server: its owner is asked again.
+				this.invites.withdrawAccess('undecided');
+			}
 		} catch (error) {
 			unsaved = { error };
 		}

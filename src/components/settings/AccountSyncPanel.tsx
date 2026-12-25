@@ -252,6 +252,7 @@ export function AccountSyncView({
 								// This computer's own server is allowed by its user, here.
 								const allow =
 									profile.isLocal === true &&
+									server.sync !== 'unavailable' &&
 									state.ownServer !== undefined &&
 									(state.ownServer.consent !== 'allowed' ||
 										state.ownServer.otherAccount);

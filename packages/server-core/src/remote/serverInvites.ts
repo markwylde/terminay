@@ -409,11 +409,19 @@ export class ServerInviteAuthority {
 	forgetJoined(deviceId?: string): void {
 		const joined =
 			deviceId === undefined ? [] : this.joinedDevices(deviceId);
-		if (joined.length === this.state.joined.length) {
+		// Nor does a removed device's request stay for someone to allow.
+		const requests =
+			deviceId === undefined
+				? []
+				: this.state.requests.filter((entry) => entry.deviceId !== deviceId);
+		if (
+			joined.length === this.state.joined.length &&
+			requests.length === this.state.requests.length
+		) {
 			if (this.unsaved) this.save(this.state);
 			return;
 		}
-		this.withdraw({ ...this.state, joined });
+		this.withdraw({ ...this.state, joined, requests });
 	}
 
 	/** Told whenever a chain ends, so invited handshakes can be closed. */
@@ -470,7 +478,7 @@ export class ServerInviteAuthority {
 				{
 					proofDigest,
 					deviceId: device.deviceId,
-					deviceName: device.deviceName.slice(0, 128),
+					deviceName: device.deviceName.replace(/\p{Cc}/gu, '').slice(0, 128),
 					requestedAt: this.now(),
 				},
 			].slice(-MAX_ACCOUNT_ACCESS_REQUESTS),
@@ -661,7 +669,12 @@ export function parseServerInviteState(value: unknown): ServerInviteState {
 		}),
 		endedByRevocation: input.endedByRevocation,
 	};
-	if (!early) return parsed;
+	if (!early) {
+		// Chains exist only under consent; anything else was not written here.
+		if (parsed.access.choice !== 'allowed' && parsed.chains.length > 0)
+			throw invalid();
+		return parsed;
+	}
 	return {
 		...parsed,
 		chains: [],
@@ -679,8 +692,6 @@ function parseAccess(value: ServerAccountAccess): ServerAccountAccess {
 		return { choice: 'allowed', proofDigest: value.proofDigest };
 	throw invalid();
 }
-
-
 
 function retire(
 	retired: readonly StoredInvite[],

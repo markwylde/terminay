@@ -1242,7 +1242,8 @@ test('another device lists a synced server without reaching it, then opens it wi
 	await two.sync.signIn();
 	const [entry] = two.sync.syncedProfiles();
 	assert.deepEqual({ ...entry, id: undefined }, { id: undefined, label: 'Studio', serverId: 'server-studio' });
-	assert.deepEqual(two.world.asked, []);
+	// Only its own server is asked anything, in this process.
+	assert.deepEqual(two.world.asked.filter((request) => request.serverId !== 'server-other'), []);
 	assert.deepEqual(two.world.enrolled, []);
 
 	const [profile, again] = await Promise.all([two.sync.open(entry.id), two.sync.open(entry.id)]);
@@ -1550,4 +1551,63 @@ test('access turned off while another device is enrolling lets nothing in', asyn
 	await assert.rejects(two.sync.open(id), /pairing link/u);
 	assert.equal(one.silent.get('server-laptop').hasLiveChain, false);
 	assert.equal(two.world.servers.length, 0);
+});
+
+// @covers account-sync: An action that fails says so where it was asked for
+test('adding a server that cannot be reached says so', async () => {
+	const account = service();
+	const one = desktop(account);
+	one.world.away.add('server-studio');
+	await joined(one);
+	await assert.rejects(one.sync.addServer('remote:studio'), /could not be reached/u);
+	assert.equal(account.records.size, 0);
+});
+
+// @covers account-sync: Approved connections are in the account while signed in
+// @covers account-sync: Account access is reversible in Server Settings
+test('an unexposed server is allowed or refused without being uploaded, and says for which account', async () => {
+	const account = service();
+	const one = unasked(account, [exposedLaptop]);
+	await joined(one);
+	await one.sync.stopAccess();
+	one.world.servers = [laptop];
+	await one.sync.allowAccess();
+	assert.equal(account.records.size, 0, 'unexposed, it is not in the account');
+	assert.equal(one.sync.snapshot().ownServer.consent, 'allowed');
+	one.sync.signOut();
+
+	const other = createAccountService({ appServer: endpoints.appServer });
+	other.subject = 'another-user';
+	const two = desktop(other, { owner: 'silent', hosts: one.silent, servers: [laptop] });
+	await two.sync.signIn();
+	assert.equal(two.sync.snapshot().ownServer.otherAccount, true);
+	assert.equal(other.records.size, 0);
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('a deletion that failed is made later, even while its server is away', async () => {
+	const account = service();
+	const one = desktop(account, { servers: [studio] });
+	await joined(one);
+	one.world.hosts.get('server-studio').withdrawAccess();
+	one.world.owner = 'silent';
+	const { fetch } = account;
+	let refuse = true;
+	const failing = desktop(account, {
+		owner: 'silent',
+		hosts: one.world.hosts,
+		file: one.world.file,
+		servers: [studio],
+		options: {
+			fetch: (url, init) =>
+				refuse && init?.method === 'DELETE' ? Promise.reject(new Error('offline')) : fetch(url, init),
+		},
+	});
+	await failing.sync.connected('remote:studio');
+	assert.equal(account.records.size, 1);
+	refuse = false;
+	failing.world.away.add('server-studio');
+	await failing.sync.refreshList(true);
+	assert.equal(account.records.size, 0);
+	assert.equal(stateOf(failing.sync, 'remote:studio'), 'off');
 });
