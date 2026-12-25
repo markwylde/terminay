@@ -254,7 +254,7 @@ CI dependency installation SHALL retry transient npm registry failures three tim
 
 ### Requirement: CI decides whether a change touches code
 
-CI SHALL first decide whether a change touches code, comparing a pull request's head with its merge base and a push with the commit before it. A change SHALL be docs-only when every changed path is a root Markdown file, or a `.md`, `.yaml`, `.png` or `.svg` file under `openspec/` or `docs/` outside `docs/operations/`. Any other path SHALL count as code. A change whose paths cannot be computed, or that has none, SHALL count as code.
+CI SHALL first decide whether a change touches code, comparing a pull request's head with its merge base and a push with the commit before it. A change SHALL be docs-only when every changed path is a root Markdown file, or a `.md`, `.yaml`, `.png` or `.svg` file under `openspec/` or `docs/` outside `docs/operations/` and `docs/security/`. Any other path SHALL count as code. A change whose paths cannot be computed, or that has none, SHALL count as code.
 
 #### Scenario: Specification files only
 
@@ -274,6 +274,11 @@ CI SHALL first decide whether a change touches code, comparing a pull request's 
 #### Scenario: A runbook that tests read
 
 - **WHEN** a pull request changes only a file under `docs/operations/`
+- **THEN** the change counts as code
+
+#### Scenario: A security document that tests read
+
+- **WHEN** a pull request changes only a file under `docs/security/`
 - **THEN** the change counts as code
 
 #### Scenario: Code kept as evidence under openspec
