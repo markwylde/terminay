@@ -340,7 +340,10 @@ test('the checklist separates the three kinds of action and says what stays reac
 	])
 		assert.ok(markup.includes(title), title);
 	assert.match(markup, /before you forget any server/u);
-	assert.match(markup, /even if the lost device is offline now.*A server that is offline is not changed/u);
+	assert.match(
+		markup,
+		/even if the lost device is offline now.*A server that is offline is not changed/u,
+	);
 	assert.match(markup, /only after your account is secured/u);
 	assert.match(markup, /cannot say any other is safe/u);
 	const entry = renderToStaticMarkup(React.createElement(lost.LostDevice));
