@@ -11,8 +11,8 @@ Privacy and data). Terms here match those pages: *server*, *device*,
 *reset server identity*.
 
 Hosted code (the web app, session pages, signaling relay and account record
-store) lives in the `terminay.com` repository. Statements about it were read
-from that repository's source and say so; what is deployed can differ.
+store) lives in a separate, private repository. Statements about it were read
+from that source and say *hosted source*; what is deployed can differ.
 
 ## In short
 
@@ -51,7 +51,7 @@ access, what metadata remains, and what a lost device or account means.
   `safeStorage`, mode 0600, refusing the unprotected `basic_text` backend
   (`electron/remote/deviceCredentialStore.ts`). A browser keeps a
   non-extractable key in IndexedDB, per session origin or in the web app's
-  vault (`terminay.com`: `app/src/protocol.js`, `app/src/deviceVault.js`;
+  vault (hosted source;
   [ADR-0012](../../openspec/adr/0012-pwa-framed-session-host.md)).
 - **Authorises:** the server admits a key by host approval or by an invitation.
 - **Metadata:** the server records public key, device name, timestamps and
@@ -109,8 +109,8 @@ access, what metadata remains, and what a lost device or account means.
   the offered SDP (`src/remote/services/authenticatedWebRtcTransport.ts`).
 - The client's answer is not signed; the server authenticates the client
   afterwards, by device signature, ticket, pairing secret or invitation.
-- Browser verification is in `terminay.com`: `app/src/transportAuthentication.js`.
-  It was not reviewed for this document.
+- Browser verification is in the hosted source. It was not reviewed for this
+  document.
 
 ### Signaling relay, STUN and TURN
 
@@ -119,9 +119,8 @@ access, what metadata remains, and what a lost device or account means.
   host registration with another key.
 - **Metadata it sees:** client IP addresses, session, room and device ids,
   nonces, device proofs, the host public key, SDP and ICE candidates (network
-  addresses) and timing. In `terminay.com`, signaling events have a 60-second
-  retention and rate limits are keyed by IP (`server/signaling.js`,
-  `server/schema.sql`). Proxy, CDN and hosting access logs and their retention
+  addresses) and timing. In the hosted source, signaling events have a
+  60-second retention and rate limits are keyed by IP. Proxy, CDN and hosting access logs and their retention
   are **unknown**.
 - **STUN and TURN:** a public Google STUN server is the default and sees client
   addresses (`apps/terminay-server/src/remote/hostedPeerLifecycle.ts`). No TURN
@@ -141,7 +140,7 @@ access, what metadata remains, and what a lost device or account means.
   hosting and the server. Cached copies are not encrypted by the app.
 - **Trusted:** whoever can publish or serve `app.terminay.com` or a session
   origin. Manager pages enforce a content security policy and CI signs their
-  file list (`terminay.com`: `server/index.js`, `scripts/app-manifest.mjs`).
+  file list (hosted source).
 
 ### Desktop renderer and preload boundary
 
@@ -167,7 +166,7 @@ access, what metadata remains, and what a lost device or account means.
 - **Stored:** Desktop keeps the account key and refresh token in one
   `safeStorage`-encrypted file (`electron/account/accountStateStore.ts`). A
   browser keeps keys derived from the account key, non-extractable, and the
-  refresh token as an ordinary value (`terminay.com`: `app/src/accountStore.js`).
+  refresh token as an ordinary value (hosted source).
   Anyone who can use that browser profile can use the synced list.
 - **Trusted:** the identity provider and its sign-in page. How it creates,
   wraps and holds the account key is **unknown** from this repository.
@@ -178,8 +177,7 @@ access, what metadata remains, and what a lost device or account means.
   account key, padded to one size: server name, address, host key, invitation
   and deletion markers (`packages/protocol/src/accountRecords.ts`).
 - **Metadata the store keeps:** a hash of the account's issuer and subject,
-  opaque record ids, revision and ciphertext (`terminay.com`:
-  `server/schema.sql`). It also observes the account on each request, record
+  opaque record ids, revision and ciphertext (hosted source). It also observes the account on each request, record
   count, timing and IP address.
 - **A hostile store** can withhold, replay or delete. It cannot read records
   with what it holds, or remove a connection from a device.
@@ -244,7 +242,7 @@ Accepted ADRs are not edited. This is how shipped behaviour compares.
 | --- | --- | --- |
 | [ADR-0011](../../openspec/adr/0011-security-trust-boundary-model.md) trust boundaries | Holds for signaling, transcript binding and pinning | Its text speaks of PIN approval; approval is a match code ([ADR-0013](../../openspec/adr/0013-device-bound-host-approval-and-channel-only-credentials.md)), or an invitation. The downloaded workspace relies on the authenticated channel and server for its integrity; a browser does not itself recompute the bundle hash |
 | [ADR-0230](../../openspec/adr/0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) account syncs invitations | Decisions 1–4 and 6 shipped; 5 as restated by ADR-0231 | The fixed-identity-provider rule covers Desktop; the web app is told its provider by the hosted service |
-| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped | "Until a person allows" is carried as a field in the client's request, so it relies on the paired client |
+| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped | **Allow** is a request from a paired device, which the server trusts as it trusts that device |
 | #1632 account consent | **Not shipped** | See below |
 
 ## Not yet shipped

@@ -11,8 +11,8 @@ why this matters. **Unknown** means the repository cannot show it.
 | --- | --- | --- | --- |
 | Canonical forge | `.gitea/workflows/trigger-release.yml`, manual | macOS arm64 and Linux x64 Desktop, checksums | No |
 | GitHub Stable | `.github/workflows/trigger-release.yml`, manual | macOS, Linux, Windows Desktop; Linux server archives; the `terminay` npm package; dispatches the image | Yes: Desktop and standalone server |
-| Nightly | `.github/workflows/nightly.yml` → `.github/workflows/main-prerelease.yml` | signed and notarized rolling prerelease | Yes, Nightly channel |
-| Canary | `.github/workflows/canary.yml` → `.github/workflows/main-prerelease.yml` | signed, not notarized, every push to `main` | Yes, Canary channel |
+| Nightly | `.github/workflows/nightly.yml` → `.github/workflows/main-prerelease.yml` | rolling prerelease: Desktop (macOS signed and notarized), server archives, image | Yes, Nightly channel |
+| Canary | `.github/workflows/canary.yml` → `.github/workflows/main-prerelease.yml` | every push to `main`: Desktop (macOS signed, not notarized), server archives, image | Yes, Canary channel |
 | Container image | `.github/workflows/server-image.yml` | GHCR and Docker Hub images | Image tags |
 
 GitHub builds from the mirror of `main`. The mirror repository's protections
@@ -22,10 +22,11 @@ decide what reaches it.
 
 ### Source
 
-Release jobs require the built commit to be the one the tag names
-(`test "$TAG_COMMIT" = "$EXPECTED_COMMIT"`), use actions pinned to reviewed
-commit ids, do not persist checkout credentials, and install from the lockfile
-(`scripts/npm-ci.mjs`). The WebRTC runtime is a hash-pinned patch set with an
+The Stable and canonical-forge build jobs require the built commit to be the
+one the tag names; prerelease jobs require the planned commit, and the image
+workflow checks the commit is on the default branch or is a release tag.
+Workflows use actions pinned to reviewed commit ids, do not persist checkout
+credentials, and install from the lockfile. The WebRTC runtime is a hash-pinned patch set with an
 offline rebuild proof on the standalone server build.
 
 ### Credentials
@@ -36,9 +37,9 @@ offline rebuild proof on the standalone server build.
 | Apple app-specific password | secret | notarization; never given to Canary |
 | Ed25519 release signing key | GitHub secret; public half a variable and embedded in `apps/terminay-cli/src/verify.ts` | signing server archives only |
 | npm | none: trusted publishing by workflow identity, with provenance | `publish-cli` |
-| Docker Hub token | GitHub secret | image publication |
-| Forge and GitHub tokens | the run's own token, write only in publishing jobs | releases |
-| OpenRouter key | secret | release notes; receives commit subjects and diff statistics |
+| Docker Hub user and token | GitHub secrets; without the token only GHCR is published | image publication |
+| Forge and GitHub tokens | the run's own token; jobs that build and upload assets or images hold write scopes, not only the publish job | releases, packages |
+| OpenRouter key | secret | release notes; receives commit ids and subjects, changed file names and diff statistics |
 
 Who can read or change a secret, run a release workflow, or push to `main` is
 set in forge settings: **unknown** here. Credential preparation is in
@@ -60,12 +61,13 @@ partial uploads. It does not detect someone who can replace both. Where the
 publisher signature is **none**, authenticity rests on HTTPS and on who can
 write to the GitHub release.
 
-Desktop updates (`electron/appUpdater.ts`) read only the GitHub releases of
-`markwylde/terminay`; Stable never installs an older version, and only an
-explicit **Install latest** may
+Desktop updates (`electron/appUpdater.ts`) are configured to read the GitHub
+releases of `markwylde/terminay`. No channel moves to an older version by
+itself; only an explicit **Install latest** may
 ([ADR-0117](../../openspec/adr/0117-installing-a-channels-latest-build-may-move-backwards-only-on-explicit-request.md)).
-Unpackaged builds do not update in place, and Linux
-does so only when the AppImage and its folder are writable.
+Unpackaged builds do not update in place; Linux
+does so only when the AppImage and its folder are writable, and Windows only
+from its writable per-user install folder.
 
 The web app is not released from this repository. Its build signs a file list
 and `.github/workflows/verify-hosted-app.yml` compares the live app with it
@@ -109,7 +111,7 @@ write **unknown**; do not tick it.
 ### After publication, from a machine outside CI
 
 - [ ] Download each asset; verify its `.sha256` (operator).
-- [ ] `node scripts/release-signature.mjs verify <archive> <archive>.sig` for each server archive, with the public key from operator custody, not from the release (operator).
+- [ ] For each server archive, run `node scripts/release-signature.mjs verify <archive> <archive>.sig` with `TERMINAY_RELEASE_SIGNING_PUBLIC_KEY_B64` set to the public key from operator custody, not from the release (operator).
 - [ ] macOS: `codesign --verify --deep --strict`, `codesign -dvv` shows the expected Team ID, `spctl --assess --type execute`, `xcrun stapler validate` (operator).
 - [ ] Windows and Linux Desktop: record that there is no publisher signature; compare digests with the run's own (operator).
 - [ ] Install the previous release and update to this one on each platform (operator).

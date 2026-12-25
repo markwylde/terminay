@@ -45,6 +45,8 @@ test('the canonical-forge release confines write access and bounds every job', (
     (w) => { w.jobs.notify = { 'runs-on': 'ubuntu-latest', steps: [] } },
     (w) => { delete w.jobs.publish['timeout-minutes'] },
     (w) => { w.jobs.publish.steps[0].shell = 'sh' },
+    (w) => { delete w.defaults },
+    (w) => { w.jobs.release.permissions = 'write-all' },
     (w) => { w.concurrency['cancel-in-progress'] = true },
   ]) assert.throws(() => checkForgeRelease(edited(source, change)), assert.AssertionError)
 })
@@ -73,6 +75,7 @@ test('macOS packaging keeps the hardened runtime and the reviewed entitlements',
   checkHardening(builder, plists)
   const added = plists[0].replace('<dict>', '<dict><key>com.apple.security.get-task-allow</key><true/>')
   assert.throws(() => checkHardening(builder, [added, plists[1]]), assert.AssertionError)
+  assert.throws(() => checkHardening(builder, [plists[0], plists[1].replace('<key>com.apple.security.cs.allow-jit</key>', '')]), assert.AssertionError)
   assert.throws(
     () => checkHardening(builder.replace('"hardenedRuntime": true', '"hardenedRuntime": false'), plists),
     assert.AssertionError,
@@ -141,6 +144,7 @@ test('the private release signing key is given only to signing steps', () => {
     (w) => { w.jobs['publish-cli'].steps.at(-1).env = leak },
     (w) => { w.jobs['publish-cli'].env = leak },
     (w) => { w.env = leak },
+    (w) => { w.jobs['publish-cli'].steps.at(-1).run = 'echo ${{ toJSON(secrets) }}' },
     (w) => { w.jobs['publish-cli'].secrets = 'inherit' },
   ]) assert.throws(() => checkSigningKeyReach('broken', edited(release, change)), assert.AssertionError)
 })
@@ -149,11 +153,10 @@ const DOCUMENTS = ['docs/security/remote-access-trust-model.md', 'docs/security/
 const REPOSITORY_PATH = /^(?:(?:apps|build|docker|docs|e2e|electron|extensions|packages|public|openspec|scripts|src|vendor|\.github|\.gitea)\/\S+|Dockerfile|electron-builder\.json5|package\.json)$/u
 
 function citedPaths(path, markdown) {
-  // Paths that belong to the hosted repository are introduced by its name.
-  const local = markdown.replace(/`terminay\.com`:\s*(?:`[^`]+`(?:,\s*)?)+/gu, '')
   return [
-    ...[...local.matchAll(/`([^`\n]+)`/gu)].map((match) => match[1]).filter((token) => REPOSITORY_PATH.test(token)),
-    ...[...local.matchAll(/\]\((?![a-z]+:|#)([^)#]+)(?:#[^)]*)?\)/gu)].map((match) => resolve(dirname(path), match[1])),
+    // A span may be a path, or a command that names one.
+    ...[...markdown.matchAll(/`([^`\n]+)`/gu)].flatMap((match) => match[1].split(' ')).filter((word) => REPOSITORY_PATH.test(word)),
+    ...[...markdown.matchAll(/\]\((?![a-z]+:|#)([^)#]+)(?:#[^)]*)?\)/gu)].map((match) => resolve(dirname(path), match[1])),
   ]
 }
 
@@ -166,7 +169,7 @@ function checkCitedPaths(path, markdown) {
 // @covers release-assurance: Security documentation names files that exist
 test('every file the security documentation cites exists', () => {
   for (const path of DOCUMENTS) checkCitedPaths(path, read(path))
-  for (const broken of ['see `electron/gone.ts`', 'see [gone](../operations/gone.md)', 'see [gone](gone.md)', 'see `extensions/gone/index.ts`']) {
+  for (const broken of ['see `electron/gone.ts`', 'see [gone](../operations/gone.md)', 'see [gone](gone.md)', 'see `extensions/gone/index.ts`', 'run `node scripts/gone.mjs verify`']) {
     assert.throws(() => checkCitedPaths(DOCUMENTS[0], broken), assert.AssertionError)
   }
 })
