@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { submitTerminalCommand } from './support/terminal';
-import { pressInTerminal } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
 
 /**
@@ -22,6 +21,7 @@ import { settledTerminalSessionId } from './support/terminal-session';
  */
 
 const RECOVERY_TIMEOUT_MS = 30_000;
+const FLOOD_SECONDS = 20;
 
 type RefusalDiagnostic = Readonly<{
 	kind: string;
@@ -75,10 +75,14 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 	await expect(rows).toContainText('replay-window-baseline', { timeout: 5_000 });
 
 	// A sustained flood: 8 KiB every 40ms, so any gap at all outruns a 16 KiB
-	// window and the position this display rendered is no longer retained.
+	// window and the position this display rendered is no longer retained. It
+	// ends by itself and then prints a marker, so live output after recovery is
+	// proven without interrupting it: a Ctrl+C sent just after the fresh
+	// presentation was either lost to the loop (flake hunt 33190) or followed
+	// by the shell exiting (35871), leaving nothing to print the marker.
 	await submitTerminalCommand(
 		mainWindow,
-		`while :; do head -c 8192 /dev/zero | tr '\\0' x; printf '\\n'; sleep 0.04; done`,
+		`end=$((SECONDS+${FLOOD_SECONDS})); while [ "$SECONDS" -lt "$end" ]; do head -c 8192 /dev/zero | tr '\\0' x; printf '\\n'; sleep 0.04; done; printf 'replay-window-%s\\n' recovered`,
 		panel,
 	);
 	await expect(rows).toContainText('xxxxxxxx', { timeout: 10_000 });
@@ -133,19 +137,9 @@ test('a terminal whose rendered position left the replay window recovers to a fr
 		timeout: RECOVERY_TIMEOUT_MS,
 	});
 
-	// Live output after the fresh presentation: stop the flood and print again.
-	// Ctrl+C only reaches the shell once the recovered panel owns window focus,
-	// and an interrupt that lands mid-pipeline can be swallowed by the loop, so
-	// repeat it until the shell is back at a prompt and runs the next command.
-	await expect(async () => {
-		await pressInTerminal('Control+C', panel);
-		await submitTerminalCommand(
-			mainWindow,
-			`printf 'replay-window-%s\\n' recovered`,
-			panel,
-		);
-		await expect(rows).toContainText('replay-window-recovered', {
-			timeout: 5_000,
-		});
-	}).toPass({ timeout: 30_000 });
+	// Live output after the fresh presentation: the flood ends and the shell
+	// prints the marker into the recovered display.
+	await expect(rows).toContainText('replay-window-recovered', {
+		timeout: FLOOD_SECONDS * 1_000 + RECOVERY_TIMEOUT_MS,
+	});
 });
