@@ -237,7 +237,7 @@ One npm package SHALL contribute one immutable extension identity. Its `package.
 
 ### Requirement: A reused extension identity is refused before it runs
 
-The server SHALL refuse an npm or uploaded package whose manifest declares an extension id that an installed record holds for a different package name. It SHALL refuse it before any of the package's code runs, so the package never receives that id's data folder or secret scope. The refusal SHALL leave the installed extension's record and host as they were, and SHALL keep none of the refused package's files.
+The server SHALL refuse an npm or uploaded package whose manifest declares an extension id that an installed record holds for a different package name. It SHALL refuse it before any of the package's code runs, so the package never receives that id's data folder or secret scope. The refusal SHALL leave the installed extension's record and host as they were, and SHALL leave no installed slot for the refused package.
 
 #### Scenario: Installed extension is running
 
