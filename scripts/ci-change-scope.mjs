@@ -19,8 +19,9 @@ const ZERO_SHA = /^0+$/u;
 const SHA = /^[0-9a-f]{7,64}$/u;
 const DOCS_ROOTS = ['openspec/', 'docs/'];
 const DOCS_EXTENSIONS = ['.md', '.yaml', '.png', '.svg'];
-// Runbooks whose contents CLI and release tests assert on: a change to them is code.
-const CODE_UNDER_DOCS = ['docs/operations/'];
+// Runbooks and security documents whose contents tests assert on: a change to
+// them is code.
+const CODE_UNDER_DOCS = ['docs/operations/', 'docs/security/'];
 /** How far back a push looks for the last commit CI reported on. */
 export const VERIFIED_COMMIT_SEARCH_DEPTH = 20;
 
