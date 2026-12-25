@@ -569,7 +569,9 @@ export class ServerRemoteExposure {
 		});
 	}
 
-	startInviteChain(options?: Readonly<{ again?: boolean }>): ServerInvite {
+	startInviteChain(
+		options?: Parameters<ServerInviteAuthority['start']>[0],
+	): ServerInvite {
 		const invite = this.invites.start(options);
 		this.audit.record({ action: 'invite-chain-started' });
 		return invite;
@@ -600,6 +602,8 @@ export class ServerRemoteExposure {
 	distrustAllDevices(): void {
 		try {
 			this.invites.endAll();
+			// A reset identity is a server its owner has not yet been asked about.
+			this.invites.withdrawAccess('undecided');
 		} finally {
 			this.withdrawEveryDevice();
 		}
@@ -622,6 +626,7 @@ export class ServerRemoteExposure {
 		let unsaved: { readonly error: unknown } | undefined;
 		try {
 			this.invites.endAll();
+			this.invites.withdrawAccess('undecided');
 		} catch (error) {
 			unsaved = { error };
 		}

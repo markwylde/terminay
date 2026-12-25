@@ -27,7 +27,20 @@ export type ApprovalRequest =
 	| Readonly<{ op: 'deny'; approvalId: string }>
 	| Readonly<{ op: 'pairing'; rotate?: boolean }>
 	| Readonly<{ op: 'status' }>
-	| Readonly<{ op: 'probe-terminal' }>;
+	| Readonly<{ op: 'probe-terminal' }>
+	| Readonly<{ op: 'account-access' }>
+	| Readonly<{ op: 'account-access-allow'; code: string }>
+	| Readonly<{ op: 'account-access-off' }>;
+
+/** Whether a Puzed account may add devices, and which accounts have asked. */
+export interface AccountAccess {
+	readonly access: 'allowed' | 'off';
+	readonly requests: readonly Readonly<{
+		code: string;
+		deviceName: string;
+		requestedAt: number;
+	}>[];
+}
 
 export interface PendingApproval {
 	readonly approvalId: string;
@@ -70,6 +83,7 @@ export type ApprovalResponse =
 	  }>
 	| Readonly<{ ok: true; status: ServerStatus }>
 	| Readonly<{ ok: true; terminal: TerminalProbe }>
+	| Readonly<{ ok: true; accountAccess: AccountAccess }>
 	| Readonly<{ ok: false; error: string }>;
 
 /** Whether the shell a new terminal would start can run at all. */

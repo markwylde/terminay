@@ -1,6 +1,9 @@
 import { lstatSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
-import { isServerInviteChainId } from '@terminay/protocol';
+import {
+	isAccountAccessCode,
+	isServerInviteChainId,
+} from '@terminay/protocol';
 import {
 	loadSecretStateSync,
 	writeFileDurablySync,
@@ -23,6 +26,10 @@ export type SyncedServerEntry = Readonly<{
 	/** `device-removed`: in the account, and no new device may join.
 	 * `removed`: out of the account, and not added again by itself. */
 	ended?: 'device-removed' | 'removed';
+	/** What the server last answered about this account (ADR-0237). */
+	access?: 'allowed' | 'manual-only' | 'other-account' | 'unsupported';
+	/** What its administrator compares, once asked. */
+	code?: string;
 }>;
 
 export type AccountSession = Readonly<{
@@ -179,8 +186,27 @@ export function parseAccountState(value: unknown): AccountState {
 			const server = closed(
 				entry,
 				['serverId'],
-				['chainId', 'name', 'addedAt', 'recordId', 'earlierRecordId', 'ended'],
+				[
+					'chainId',
+					'name',
+					'addedAt',
+					'recordId',
+					'earlierRecordId',
+					'ended',
+					'access',
+					'code',
+				],
 			);
+			const { access, code } = server;
+			if (
+				access !== undefined &&
+				access !== 'allowed' &&
+				access !== 'manual-only' &&
+				access !== 'other-account' &&
+				access !== 'unsupported'
+			)
+				throw invalid();
+			if (code !== undefined && !isAccountAccessCode(code)) throw invalid();
 			// Written by a version that let the user turn a server off by hand.
 			const ended = server.ended === 'turned-off' ? undefined : server.ended;
 			if (
@@ -205,6 +231,8 @@ export function parseAccountState(value: unknown): AccountState {
 					? {}
 					: { earlierRecordId: key(server.earlierRecordId) }),
 				...(ended === undefined ? {} : { ended }),
+				...(access === undefined ? {} : { access }),
+				...(code === undefined ? {} : { code }),
 			});
 		}),
 		removals: list(input.removals ?? [], (entry) => {

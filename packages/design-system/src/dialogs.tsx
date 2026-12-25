@@ -13,7 +13,7 @@ import { Button } from './buttons.tsx';
 import { Layer, SchemeContext, useFocusReturn, useOnlyOverlay, useRoot } from './root.tsx';
 
 const FOCUSABLE =
-	'button:not([tabindex="-1"]), [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
+	'button:not([tabindex="-1"]), [href], summary, input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
 /** Keeps Tab inside `element`. */
 export function trapTab(event: KeyboardEvent, element: HTMLElement | null) {
@@ -57,6 +57,10 @@ export type ConfirmProps = {
 	/** Deletes or loses something. Left out, the button is primary. */
 	danger?: boolean;
 	onAnswer: (yes: boolean) => void;
+	/** Names the answer that changes nothing, where "Cancel" would not say it. */
+	cancel?: string;
+	/** Escape or a press outside. Left out, they answer no. */
+	onDismiss?: () => void;
 	/** A second answer that loses something: "Discard". It reads before Cancel. */
 	other?: string;
 	onOther?: () => void;
@@ -66,18 +70,32 @@ export type ConfirmProps = {
 };
 
 /** Asks before something that cannot be undone, starting on Cancel (rule 31). */
-export function Confirm({ open, title, body, verb, danger = true, onAnswer, other, onOther, data, children }: ConfirmProps) {
+export function Confirm({
+	open,
+	title,
+	body,
+	verb,
+	danger = true,
+	onAnswer,
+	cancel: cancelLabel = 'Cancel',
+	onDismiss,
+	other,
+	onOther,
+	data,
+	children,
+}: ConfirmProps) {
+	const dismiss = onDismiss ?? (() => onAnswer(false));
 	const { narrow } = useRoot();
 	const id = useId();
 	const box = useRef<HTMLDivElement>(null);
 	const cancel = useRef<HTMLButtonElement>(null);
-	useOnlyOverlay(open, () => onAnswer(false));
+	useOnlyOverlay(open, dismiss);
 	useFocusReturn(open, () => cancel.current);
 	if (!open) return null;
 	const says = body !== undefined && body !== null && body !== '';
 	return (
 		<Layer>
-			<div className="tds-scrim" data-dim="" onPointerDown={() => onAnswer(false)} />
+			<div className="tds-scrim" data-dim="" onPointerDown={dismiss} />
 			<div
 				ref={box}
 				className="tds-dialog"
@@ -91,7 +109,7 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, othe
 					trapTab(event, box.current);
 					if (event.key === 'Escape') {
 						event.preventDefault();
-						onAnswer(false);
+						dismiss();
 					}
 					event.stopPropagation();
 				}}
@@ -110,7 +128,7 @@ export function Confirm({ open, title, body, verb, danger = true, onAnswer, othe
 						</Button>
 					)}
 					<Button ref={cancel} onClick={() => onAnswer(false)}>
-						Cancel
+						{cancelLabel}
 					</Button>
 					<Button kind={danger ? 'danger-filled' : 'primary'} onClick={() => onAnswer(true)}>
 						{verb}

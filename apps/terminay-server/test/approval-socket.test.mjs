@@ -421,3 +421,22 @@ test('the socket answers probe-terminal with the probe, field by field', async (
 		await rm(directory, { recursive: true, force: true });
 	}
 });
+
+// @covers account-sync: A standalone administrator allows account access from the command line
+test('account access is listed, allowed by code and turned off, over a closed shape', async () => {
+	const done = [];
+	const accountAccess = {
+		read: () => ({ access: done.at(-1) === 'AB12-CD34-EF56-0789' ? 'allowed' : 'off', requests: [] }),
+		allow: (code) => done.push(code),
+		off: () => done.push('off'),
+	};
+	const run = (request, extra = { accountAccess }) =>
+		handleApprovalSocketRequest(parseApprovalSocketRequest(request), { ...authority(), ...extra });
+	assert.equal((await run({ op: 'account-access' })).accountAccess.access, 'off');
+	assert.equal((await run({ op: 'account-access-allow', code: 'AB12-CD34-EF56-0789' })).accountAccess.access, 'allowed');
+	assert.equal((await run({ op: 'account-access-off' })).accountAccess.access, 'off');
+	assert.deepEqual(done, ['AB12-CD34-EF56-0789', 'off']);
+	assert.equal((await run({ op: 'account-access' }, {})).ok, false);
+	for (const bad of [{ op: 'account-access', code: 'x' }, { op: 'account-access-allow' }, { op: 'account-access-allow', code: 'nope' }])
+		assert.throws(() => parseApprovalSocketRequest(bad), /invalid/u);
+});

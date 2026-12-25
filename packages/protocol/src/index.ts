@@ -1,3 +1,4 @@
+export * from './accountAccess.js';
 export * from './accountRecords.js';
 export * from './accountSignIn.js';
 export * from './botBanner.js';

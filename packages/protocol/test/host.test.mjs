@@ -5,6 +5,7 @@ import {
 	createTerminayHostBytePacket,
 	evaluateTerminayBundleCompatibility,
 	evaluateTerminayHostCompatibility,
+	parseTerminayHostAccountState,
 	parseTerminayHostAction,
 	parseTerminayHostActionRequest,
 	parseTerminayHostBytePacket,
@@ -1271,6 +1272,9 @@ const ACCOUNT_ACTIONS = [
 	{ type: 'account.key-confirm' },
 	{ type: 'account.key-decline' },
 	{ type: 'account.records-delete' },
+	{ type: 'account.access-allow' },
+	{ type: 'account.access-stop' },
+	{ type: 'account.access-later' },
 	{ type: 'account.server-add', profileId: 'remote:abc' },
 ];
 
@@ -1400,4 +1404,13 @@ test('account state is display state only, and refuses any other field', () => {
 		() => listed([{ ...profiles[0], invite: 'secret' }]),
 		TypeError,
 	);
+});
+
+// @covers account-sync: Account access is reversible in Server Settings
+test('account state carries what this computer allows, and nothing else about it', () => {
+	const ownServer = { name: 'studio', consent: 'allowed', otherAccount: false, ask: false };
+	const state = { status: 'signed-in', unreadable: 0, servers: [], appServerHost: 'app.terminay.com', ownServer };
+	assert.deepEqual(parseTerminayHostAccountState(state), state);
+	for (const bad of [{ ...ownServer, proof: 'x' }, { ...ownServer, consent: 'yes' }, { ...ownServer, ask: 'true' }])
+		assert.throws(() => parseTerminayHostAccountState({ ...state, ownServer: bad }), TypeError);
 });

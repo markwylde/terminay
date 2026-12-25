@@ -3,11 +3,15 @@ import {
 	createPrivateKey,
 	randomBytes,
 	sign,
-	verify,
-} from 'node:crypto';
+	verify, createHash } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import {
+	ACCOUNT_ACCESS_STATUS_PATH,
+	ACCOUNT_ACCESS_VERSION,
+	type AccountAccessStatus,
+	accountAccessCode,
+	isAccountProof,
 	AUTHENTICATED_WEBRTC_TRANSPORT_VERSION,
 	type AuthenticatedWebRtcTransportScope,
 	type ByteTransport,
@@ -1917,6 +1921,8 @@ async function handleApi(
 	// An invite is authority to enrol one device and nothing else.
 	if (auth.scope.kind === 'invite' && !auth.authenticated)
 		throw new Error('An invited device must enrol first.');
+	if (pathname === ACCOUNT_ACCESS_STATUS_PATH)
+		return answerAccountAccess(request, auth, context);
 	if (
 		pathname === '/api/invites/start' ||
 		pathname === '/api/invites/refresh' ||
@@ -2107,8 +2113,30 @@ async function enrollInvited(
 	};
 }
 
+/** Whether the account a paired device proves is the one the owner allowed.
+ * It mints nothing and changes nothing. */
+function answerAccountAccess(
+	request: Record<string, unknown>,
+	auth: PeerAuthState,
+	context: HostContext,
+): AccountAccessStatus {
+	const { remote } = context.options;
+	remote.consumeConnectionTicket(String(request.ticket ?? ''), auth.peerId);
+	return {
+		version: ACCOUNT_ACCESS_VERSION,
+		access: remote.invites.accessFor(proofOf(request)),
+	};
+}
+
+function proofOf(request: Record<string, unknown>): string | undefined {
+	return isAccountProof(request.accountProof)
+		? request.accountProof
+		: undefined;
+}
+
 /** Each request spends a ticket, so a channel left open by a device that has
- * since been removed can mint nothing. */
+ * since been removed can mint nothing. Ending a chain needs no consent; every
+ * other request needs the approved account's proof. */
 function handleInvites(
 	pathname: '/api/invites/start' | '/api/invites/refresh' | '/api/invites/end',
 	request: Record<string, unknown>,
@@ -2116,8 +2144,12 @@ function handleInvites(
 	context: HostContext,
 ): unknown {
 	const { remote } = context.options;
-	remote.consumeConnectionTicket(String(request.ticket ?? ''), auth.peerId);
+	const { deviceId } = remote.consumeConnectionTicket(
+		String(request.ticket ?? ''),
+		auth.peerId,
+	);
 	const chainId = String(request.chainId ?? '');
+	const proof = proofOf(request);
 	if (pathname === '/api/invites/end') {
 		const { endedByRevocation } = remote.invites;
 		const deviceRemoved =
@@ -2128,16 +2160,35 @@ function handleInvites(
 		if (pathname === '/api/invites/start')
 			return {
 				status: 'live',
-				invite: remote.startInviteChain({ again: request.again === true }),
+				invite: remote.startInviteChain({
+					again: request.again === true,
+					...(proof === undefined ? {} : { proof }),
+					device: {
+						deviceId,
+						deviceName: remote.devices.get(deviceId)?.deviceName ?? deviceId,
+					},
+				}),
 			};
 		// A client that names the invite it stored gets another only if it needs one.
 		if (
 			typeof request.inviteId === 'string' &&
-			remote.invites.holds(chainId, request.inviteId)
+			remote.invites.holds(chainId, request.inviteId, proof)
 		)
 			return { status: 'live' };
-		return { status: 'live', invite: remote.invites.refresh(chainId) };
+		return { status: 'live', invite: remote.invites.refresh(chainId, proof) };
 	} catch (error) {
+		if (
+			error instanceof ServerInviteError &&
+			error.code === 'consent-required'
+		)
+			return proof === undefined
+				? { status: 'consent-required' }
+				: {
+						status: 'consent-required',
+						code: accountAccessCode(
+							createHash('sha256').update(proof).digest('base64url'),
+						),
+					};
 		if (!(error instanceof ServerInviteError) || error.code !== 'chain-ended')
 			throw error;
 		return {

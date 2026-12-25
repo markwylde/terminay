@@ -137,6 +137,17 @@ export type TerminayHostAccountState = Readonly<{
 	status: (typeof TERMINAY_HOST_ACCOUNT_STATUSES)[number];
 	displayName?: string;
 	problem?: string;
+	/** The account service this host signs in to. */
+	appServerHost?: string;
+	/** What the host's own server allows (ADR-0237). */
+	ownServer?: Readonly<{
+		name: string;
+		consent: 'undecided' | 'declined' | 'allowed';
+		/** Allowed, for another account than the one signed in. */
+		otherAccount: boolean;
+		/** The question is waiting to be asked. */
+		ask: boolean;
+	}>;
 	/** Synced records this device could not read. */
 	unreadable: number;
 	servers: readonly TerminayHostAccountServer[];
@@ -496,6 +507,12 @@ export type TerminayHostAction =
 	/** Add a server that is not in the account, or let new devices join one
 	 * again after a device was removed from it. */
 	| Readonly<{ type: 'account.server-add'; profileId: string }>
+	/** Allow the signed-in account to add devices to the host's own server. */
+	| Readonly<{ type: 'account.access-allow' }>
+	/** Manual pairing only. Works signed out. */
+	| Readonly<{ type: 'account.access-stop' }>
+	/** The question was closed without an answer. */
+	| Readonly<{ type: 'account.access-later' }>
 	/** Show the account page in a window that may use the account. */
 	| Readonly<{ type: 'account-page.open' }>
 	/** Deletes every record held for the account. Unpairs nothing. */
@@ -821,7 +838,7 @@ export function parseTerminayHostAccountState(
 	exactOptionalKeys(
 		input,
 		['status', 'unreadable', 'servers'],
-		['displayName', 'problem'],
+		['displayName', 'problem', 'appServerHost', 'ownServer'],
 		'account state',
 	);
 	if (
@@ -843,6 +860,18 @@ export function parseTerminayHostAccountState(
 		...(input.problem === undefined
 			? {}
 			: { problem: boundedText(input.problem, 'account problem', 512) }),
+		...(input.appServerHost === undefined
+			? {}
+			: {
+					appServerHost: boundedText(
+						input.appServerHost,
+						'account service',
+						255,
+					),
+				}),
+		...(input.ownServer === undefined
+			? {}
+			: { ownServer: parseOwnServer(input.ownServer) }),
 		servers: Object.freeze(
 			input.servers.map((entry) => {
 				const server = record(entry, 'account server');
@@ -867,6 +896,28 @@ export function parseTerminayHostAccountState(
 				});
 			}),
 		),
+	});
+}
+
+function parseOwnServer(
+	value: unknown,
+): NonNullable<TerminayHostAccountState['ownServer']> {
+	const own = record(value, 'own server');
+	exactKeys(own, ['name', 'consent', 'otherAccount', 'ask'], 'own server');
+	const { consent } = own;
+	if (
+		(consent !== 'undecided' &&
+			consent !== 'declined' &&
+			consent !== 'allowed') ||
+		typeof own.otherAccount !== 'boolean' ||
+		typeof own.ask !== 'boolean'
+	)
+		throw new TypeError('own server is invalid');
+	return Object.freeze({
+		name: boundedText(own.name, 'own server name', 320),
+		consent,
+		otherAccount: own.otherAccount,
+		ask: own.ask,
 	});
 }
 
@@ -1649,6 +1700,9 @@ export function parseTerminayHostAction(value: unknown): TerminayHostAction {
 		case 'account.key-confirm':
 		case 'account.key-decline':
 		case 'account.records-delete':
+		case 'account.access-allow':
+		case 'account.access-stop':
+		case 'account.access-later':
 		case 'account-page.open':
 			exactKeys(action, ['type'], 'account action');
 			return Object.freeze({ type: action.type });
@@ -1769,6 +1823,9 @@ export function requiredTerminayHostCapability(
 		case 'connections.open-window':
 		case 'connections.composition.write':
 			return 'connections';
+		case 'account.access-allow':
+		case 'account.access-stop':
+		case 'account.access-later':
 		case 'account.read':
 		case 'account.sign-in':
 		case 'account.sign-in-cancel':

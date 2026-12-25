@@ -105,6 +105,7 @@ import {
 	type SettingsPlaceKind,
 } from './settings/settingsPlaces';
 import { SettingsPlacesRail, type SettingsRailServer } from './settings/SettingsPlacesRail';
+import { AccountAccessSection } from './settings/AccountAccess';
 import { AccountElsewherePanel, AccountSyncPanel } from './settings/AccountSyncPanel';
 import { DeviceUpdatesNote, DeviceUpdateVersions } from './settings/UpdatesPages';
 import { settingsSectionMatches } from './settings/settingsSearch';
@@ -1112,7 +1113,16 @@ export function SettingsWindow({
 		openAccountPage,
 		profiles: savedServers,
 		selectServer,
+		byServerId,
+		primary,
 	} = useConnections();
+	// Only the user of this computer allows an account on its own server.
+	const placedProfileId = (
+		byServerId.get(selectedServerPlaceId ?? '') ?? primary
+	)?.profileId;
+	const ownServerPlaced = savedServers.some(
+		(profile) => profile.id === placedProfileId && profile.isLocal === true,
+	);
 	const syncAvailable =
 		placeKind === 'device' &&
 		desktop &&
@@ -2998,6 +3008,9 @@ export function SettingsWindow({
 					exposureActive: remoteStatus?.isRunning === true,
 					exposureDetail: (
 						<>
+							{accountHost !== undefined && ownServerPlaced ? (
+								<AccountAccessSection account={accountHost} />
+							) : null}
 							{filteredSections
 								.filter((section) => section.categoryId === 'remote')
 								.map((section) => renderSettingsSection(section))}

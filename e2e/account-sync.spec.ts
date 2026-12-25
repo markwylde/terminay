@@ -33,7 +33,7 @@ for (const size of [
 	test.describe(size.name, () => {
 		test.use({ viewport: { width: size.width, height: size.height } });
 
-		// @covers account-sync: Every connection is in the account while signed in
+		// @covers account-sync: Approved connections are in the account while signed in
 		// @covers account-sync: An action that fails says so where it was asked for
 		test('signing in lists every server, and a press that fails says so on its row', async ({
 			page,
@@ -124,3 +124,71 @@ test('a changed key is reviewed or declined, never accepted here', async ({
 	await expect(row(page, 'Local')).toBeVisible();
 	expect(await hostActions(page)).toEqual(['key-confirm']);
 });
+
+const question = (page: Page) =>
+	page.getByRole('alertdialog', {
+		name: 'Allow access to studio-mac through your Puzed account?',
+	});
+
+for (const size of [
+	{ name: 'phone', width: 390, height: 844 },
+	{ name: 'window', width: 960, height: 800 },
+])
+	for (const scheme of ['light', 'dark'] as const)
+		test.describe(`account access question, ${size.name}, ${scheme}`, () => {
+			test.use({
+				viewport: { width: size.width, height: size.height },
+				colorScheme: scheme,
+			});
+
+			// @covers account-sync: The owner is asked before anything is uploaded
+			// @covers account-sync: The question explains what it grants
+			test('starts on manual pairing, explains itself, and Escape records nothing', async ({
+				page,
+			}, testInfo) => {
+				await page.goto(fixtureUrl('?status=signed-in&ask=1'));
+				const dialog = question(page);
+				await expect(dialog).toContainText('Signed in as Sam Example on app.terminay.com');
+				await expect(
+					dialog.getByRole('button', { name: 'Keep manual pairing only' }),
+				).toBeFocused();
+				await dialog.getByText('How does this work?').click();
+				await expect(dialog).toContainText('works once and is then replaced');
+				await expect(dialog).toContainText('keep their access until you revoke them');
+				await expect(
+					dialog.getByRole('link', { name: 'About DarkAuth, which signs you in' }),
+				).toHaveAttribute('href', 'https://darkauth.com');
+				for (const name of ['Keep manual pairing only', 'Enable account access'])
+					await expect(dialog.getByRole('button', { name })).toBeInViewport();
+				await testInfo.attach(`account-access-question-${size.name}-${scheme}`, {
+					body: await page.screenshot(),
+					contentType: 'image/png',
+				});
+				await page.keyboard.press('Escape');
+				await expect(dialog).toHaveCount(0);
+				expect(await hostActions(page)).toEqual(['access-later']);
+			});
+
+			// @covers account-sync: Account access is reversible in Server Settings
+			test('is turned on and off again in Server Settings', async ({
+				page,
+			}, testInfo) => {
+				await page.goto(
+					fixtureUrl('?page=exposure&status=signed-in&consent=declined'),
+				);
+				const setting = page.locator('[data-account-consent]');
+				await expect(setting).toContainText('Off.');
+				await page.getByRole('button', { name: 'Enable…' }).click();
+				await question(page)
+					.getByRole('button', { name: 'Enable account access' })
+					.click();
+				await expect(setting).toContainText('On.');
+				await testInfo.attach(`account-access-settings-${size.name}-${scheme}`, {
+					body: await page.screenshot(),
+					contentType: 'image/png',
+				});
+				await page.getByRole('button', { name: 'Turn off' }).click();
+				await expect(setting).toContainText('Off.');
+				expect(await hostActions(page)).toEqual(['access-allow', 'access-stop']);
+			});
+		});

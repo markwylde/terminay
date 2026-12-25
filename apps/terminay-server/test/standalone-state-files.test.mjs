@@ -108,7 +108,8 @@ test("saved invites survive a restart, and a corrupt file invites nobody", async
   const root = await dataRoot(t);
   const files = createServerInvitePersistence(root);
   const authority = new ServerInviteAuthority({ initial: files.load(), persist: files.save });
-  const invite = authority.start();
+  authority.allow("A".repeat(43));
+  const invite = authority.start({ proof: "A".repeat(43) });
   const restarted = new ServerInviteAuthority({ initial: createServerInvitePersistence(root).load() });
   assert.equal(restarted.lookup(invite.inviteId).state, "live");
   assert.equal((await readFile(join(root, "remote-invites.v1.json"), "utf8")).includes(invite.privateKey), false);
@@ -326,10 +327,13 @@ test("a server whose settings, macros and paired-devices files came back empty s
 test("resetting identity from the command line ends sync even when no device is paired", async (t) => {
   const root = await dataRoot(t);
   const files = createServerInvitePersistence(root);
-  new ServerInviteAuthority({ initial: files.load(), persist: files.save }).start();
+  const before = new ServerInviteAuthority({ initial: files.load(), persist: files.save });
+  before.allow("A".repeat(43));
+  before.start({ proof: "A".repeat(43) });
   const reset = runServer(root, ["reset-identity"]);
   assert.equal(reset.status, 0, reset.stderr);
   const after = new ServerInviteAuthority({ initial: createServerInvitePersistence(root).load() });
   assert.equal(after.hasLiveChain, false);
   assert.equal(after.endedByRevocation, true);
+  assert.equal(after.accessChoice, "undecided");
 });

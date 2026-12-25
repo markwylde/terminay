@@ -389,3 +389,12 @@ test('the help text documents the public host and the foreground and container b
 	assert.match(HELP_TEXT, /TERMINAY_DATA_ROOT/u);
 	assert.match(HELP_TEXT, /container runtime manages the server/u);
 });
+
+// @covers daemon-cli: The daemon command controls account access
+test('account-access takes nothing, off, or allow with a code', () => {
+	assert.deepEqual(parseCommandLine(['daemon', 'account-access']).accountAccess, { action: 'status' });
+	assert.deepEqual(parseCommandLine(['daemon', 'account-access', 'off']).accountAccess, { action: 'off' });
+	assert.deepEqual(parseCommandLine(['daemon', 'account-access', 'allow', 'ab12-cd34-ef56-0789']).accountAccess, { action: 'allow', code: 'AB12-CD34-EF56-0789' });
+	for (const bad of [['allow'], ['allow', 'nope'], ['on'], ['off', 'x']])
+		assert.throws(() => parseCommandLine(['daemon', 'account-access', ...bad]), /account-access/u);
+});

@@ -213,6 +213,39 @@ export async function runApprovals(
 	return pending;
 }
 
+export async function runAccountAccess(
+	action: Readonly<
+		{ action: 'status' | 'off' } | { action: 'allow'; code: string }
+	>,
+	context: CommandContext | ForegroundContext,
+	dependencies: PairingDependencies = {},
+): Promise<void> {
+	const send = dependencies.send ?? socketSender(context);
+	const response = requireOk(
+		await send(
+			action.action === 'allow'
+				? { op: 'account-access-allow', code: action.code }
+				: {
+						op:
+							action.action === 'off'
+								? 'account-access-off'
+								: 'account-access',
+					},
+		),
+	);
+	if (!('accountAccess' in response)) return;
+	const { access, requests } = response.accountAccess;
+	context.write(
+		access === 'allowed'
+			? 'A Puzed account is allowed to add devices without a match code.'
+			: 'Manual pairing only. No Puzed account may add devices.',
+	);
+	for (const request of requests)
+		context.write(
+			`${request.code}  asked from ${request.deviceName}. Allow with: daemon account-access allow ${request.code}`,
+		);
+}
+
 export async function runResolveApproval(
 	action: 'approve' | 'deny',
 	approvalId: string,
