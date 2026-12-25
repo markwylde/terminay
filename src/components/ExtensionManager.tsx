@@ -635,7 +635,11 @@ export function ExtensionPreview({ preview, serverName, update, busy, onCancel, 
 				<Row
 					wrap
 					title="Dependencies"
-					detail={preview.dependencies.join(', ') || 'None declared'}
+					detail={
+						preview.dependencies === null
+							? `Not reported by ${serverInSentence(serverName)}`
+							: preview.dependencies.join(', ') || 'None declared'
+					}
 				/>
 				<Row wrap title="Publisher" detail={preview.publisher ?? 'Not provided'} />
 				<Row

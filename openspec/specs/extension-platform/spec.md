@@ -258,6 +258,11 @@ as absent.
 - **WHEN** a package declares more dependencies than the preview carries
 - **THEN** the last entry states how many more are declared
 
+#### Scenario: The server does not report these facts
+
+- **WHEN** a preview comes from a server that does not read declared dependencies or audit results
+- **THEN** the review shows the audit as **Not checked** and the dependencies as not reported
+
 ### Requirement: One package, one immutable extension identity
 
 One npm package SHALL contribute one immutable extension identity. Its `package.json` SHALL contain a closed, runtime-validated `terminay` object with:

@@ -491,8 +491,12 @@ function previewDto(
 		exactVersion: value.version,
 		registryIntegrity: value.integrity,
 		source: value.source === 'uploaded' ? 'uploaded' : 'npmjs',
-		...(value.uploadedFilename ? { filename: value.uploadedFilename } : {}),
-		...(value.publisher ? { publisher: value.publisher } : {}),
+		...(value.uploadedFilename
+			? { filename: shownText(value.uploadedFilename) || 'package.tgz' }
+			: {}),
+		...(value.publisher && shownText(value.publisher)
+			? { publisher: shownText(value.publisher) }
+			: {}),
 		maintainers: [...(value.maintainers ?? [])],
 		...(value.repository ? { repository: value.repository } : {}),
 		extensionId:
@@ -503,6 +507,8 @@ function previewDto(
 				: '',
 		permissions: [...value.declaredPermissions],
 		dependencies: reviewDependencies(value),
+		// Tells the client that dependencies and audit are read, not filled in.
+		reviewFacts: true,
 		provenance:
 			value.provenance === 'verified'
 				? 'verified'
@@ -520,8 +526,15 @@ function previewDto(
 /** The client's bounds on the preview's dependency list and each entry. */
 const MAX_REVIEW_DEPENDENCIES = 512;
 const MAX_REVIEW_DEPENDENCY_LENGTH = 256;
-/** Package-supplied strings, made safe to show: no control or formatting
- * characters, bounded, and never silently cut short. */
+/** An uploaded preview is a command result, which travels in the frame header
+ * (64 KiB), so the list as a whole is bounded well inside that. */
+const MAX_REVIEW_DEPENDENCY_BYTES = 32 * 1024;
+/** A package-supplied string without control or formatting characters. */
+function shownText(value: string): string {
+	return value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+}
+/** The declared dependencies, extension ones first, made safe to show:
+ * bounded, and never silently cut short. */
 function reviewDependencies(
 	value: Awaited<ReturnType<ExtensionInstaller['preview']>>,
 ): string[] {
@@ -529,21 +542,37 @@ function reviewDependencies(
 		value.manifestMetadata as { extensionDependencies?: unknown } | undefined
 	)?.extensionDependencies;
 	const entries = [
-		...(value.dependencies ?? []),
 		...(Array.isArray(extensions) ? extensions : []).map(
 			(item: { extensionId: string; apiRange: string; optional?: boolean }) =>
 				`${item.extensionId}@${item.apiRange} (${item.optional ? 'optional extension' : 'extension'})`,
 		),
+		...(value.dependencies ?? []),
 	]
 		.map((entry) => {
-			const clean = entry.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+			const clean = shownText(entry);
 			return clean.length > MAX_REVIEW_DEPENDENCY_LENGTH
 				? `${clean.slice(0, MAX_REVIEW_DEPENDENCY_LENGTH - 1)}…`
 				: clean;
 		})
 		.filter(Boolean);
-	if (entries.length <= MAX_REVIEW_DEPENDENCIES) return entries;
-	const shown = entries.slice(0, MAX_REVIEW_DEPENDENCIES - 1);
+	const bytes = (entry: string) => Buffer.byteLength(JSON.stringify(entry)) + 1;
+	const total = entries.reduce((sum, entry) => sum + bytes(entry), 0);
+	if (
+		entries.length <= MAX_REVIEW_DEPENDENCIES &&
+		total <= MAX_REVIEW_DEPENDENCY_BYTES
+	)
+		return entries;
+	const shown: string[] = [];
+	let used = 0;
+	for (const entry of entries) {
+		used += bytes(entry);
+		if (
+			shown.length === MAX_REVIEW_DEPENDENCIES - 1 ||
+			used > MAX_REVIEW_DEPENDENCY_BYTES
+		)
+			break;
+		shown.push(entry);
+	}
 	return [...shown, `and ${entries.length - shown.length} more`];
 }
 function exact(

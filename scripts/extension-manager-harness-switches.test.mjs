@@ -354,3 +354,15 @@ test('a package review says what is absent and that no audit ran', () => {
 	assert.match(unaudited, /Not checked/u);
 	assert.doesNotMatch(unaudited, /critical/u);
 });
+
+// @covers extension-platform: An install review states what the package asks for
+test('a package review warns only for third-party code and never claims unreported dependencies', () => {
+	const official = renderReview({ dependencies: null });
+	assert.match(official, /Not reported by this server/u);
+	assert.doesNotMatch(official, /None declared|third-party/u);
+	assert.match(
+		renderReview({ trustedCodeWarning: 'x' }),
+		/third-party trusted code\. It runs on this server/u,
+	);
+});
+

@@ -135,7 +135,7 @@ test("a renderer extension DTO carries only bounded declarative fields, never co
   for (const value of Object.values(summary)) assert.notEqual(typeof value, "function");
 });
 
-const previewResponse = (extra) => ({ previewDigest: "d", packageName: "p", exactVersion: "1.0.0", registryIntegrity: "sha512-x", official: false, permissions: [], dependencies: [], audit: null, ...extra });
+const previewResponse = (extra) => ({ previewDigest: "d", packageName: "p", exactVersion: "1.0.0", registryIntegrity: "sha512-x", official: false, permissions: [], dependencies: [], audit: null, reviewFacts: true, ...extra });
 
 // @covers extension-platform: An install review states what the package asks for
 test("a preview keeps a missing or malformed audit as no audit", async () => {
@@ -149,4 +149,11 @@ test("a preview keeps a missing or malformed audit as no audit", async () => {
 test("a preview whose lists cannot be accepted fails rather than reading as empty", async () => {
   for (const extra of [{ permissions: undefined }, { permissions: Array(129).fill("network") }, { dependencies: undefined }, { dependencies: Array(513).fill("a@1") }])
     await assert.rejects(async () => clientFor(previewResponse(extra)).previewInstall("p"), TypeError);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("a preview from a server that does not read these facts claims neither", async () => {
+  const preview = await clientFor(previewResponse({ reviewFacts: undefined, audit: { low: 0, moderate: 0, high: 0, critical: 0 } })).previewInstall("p");
+  assert.equal(preview.audit, null);
+  assert.equal(preview.dependencies, null);
 });

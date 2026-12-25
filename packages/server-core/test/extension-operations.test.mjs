@@ -248,15 +248,28 @@ test("preview dependencies are cleaned, bounded, and say what is left out", asyn
   const handlers = createExtensionOperationHandlers({ installer: fixture, authorityLabel: "This server" });
   const preview = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
   assert.equal(preview.dependencies.length, 512);
-  assert.equal(preview.dependencies[0].length, 256);
-  assert.ok(preview.dependencies[0].startsWith("evil @999"));
+  assert.equal(preview.dependencies[0], "dev.example.base@^1 (optional extension)");
+  assert.equal(preview.dependencies[1].length, 256);
+  assert.ok(preview.dependencies[1].startsWith("evil @999"));
   assert.equal(preview.dependencies[511], "and 90 more");
+  assert.equal(preview.reviewFacts, true);
+});
+
+// @covers extension-platform: An install review states what the package asks for
+test("a long dependency list still fits the frame header and counts the rest", async () => {
+  const fixture = installer();
+  const base = await fixture.preview();
+  fixture.preview = async () => ({ ...base, dependencies: Array.from({ length: 512 }, (_, index) => `dep-${index}@${"1".repeat(200)}`) });
+  const handlers = createExtensionOperationHandlers({ installer: fixture, authorityLabel: "This server" });
+  const { dependencies } = await handlers.queries["extensions.preview-install"](query("extensions.preview-install", { spec: "fixture-extension" }, ["extensions:manage"]));
+  assert.ok(Buffer.byteLength(JSON.stringify(dependencies)) <= 33 * 1024);
+  assert.equal(dependencies.at(-1), `and ${512 - (dependencies.length - 1)} more`);
 });
 
 // @covers extension-platform: An install review states what the package asks for
 test("declared dependencies cover runtime, optional, and peer declarations only", () => {
   assert.deepEqual(
-    declaredDependencies({ dependencies: { a: "1", b: "2" }, optionalDependencies: { b: "3" }, peerDependencies: { a: "4", c: "5" }, devDependencies: { d: "6" } }),
-    ["a@1", "b@3 (optional)", "c@5 (peer)"],
+    declaredDependencies({ dependencies: { a: "1", b: "2" }, optionalDependencies: { b: "3" }, peerDependencies: { a: "4", c: "5", e: "7" }, devDependencies: { d: "6" }, peerDependenciesMeta: { c: { optional: true } } }),
+    ["a@1", "b@3 (optional)", "c@5 (optional peer)", "e@7 (peer)"],
   );
 });

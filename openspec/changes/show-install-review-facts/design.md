@@ -20,8 +20,8 @@ resolved until the confirmed install.
   `name@range`, taken from the same metadata the preview already reads.
   Nothing is fetched or materialized for the preview.
 - **The list is bounded on the server** (512 entries of 256 characters, the
-  client's limits). Overflow is stated in the last entry, because the client
-  reads an over-long list as empty.
+  client's limits). Overflow is stated in the last entry. Extension
+  dependencies come first, so npm declarations cannot crowd them out.
 - **Permissions are shown as their manifest ids**, comma separated in one row.
 - **Extension dependencies join the same list**, marked `(extension)`;
   `devDependencies` are not listed. An optional declaration overrides a runtime
@@ -31,8 +31,11 @@ resolved until the confirmed install.
 - **The warning is worded by the client**, naming the selected server; the
   server's `trustedCodeWarning` decides whether it is shown.
 - **Malformed audit counts are read as absent.**
-- **The UI is served by the server it talks to**, so no version skew between
-  them is handled.
+- **A window can show a server on another release**, so the preview carries
+  `reviewFacts: true`. Without it the client reads the audit and dependencies
+  as unknown, whatever was sent.
+- **The dependency list is also bounded to 32 KiB**, because an uploaded
+  preview is a command result and travels in the 64 KiB frame header.
 
 ## Relation to existing requirements
 

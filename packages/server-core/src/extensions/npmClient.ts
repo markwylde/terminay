@@ -339,12 +339,23 @@ export function declaredDependencies(
 		['peerDependencies', ' (peer)'],
 	] as const) {
 		const declared = manifest[field];
-		if (typeof declared !== 'object' || declared === null) continue;
+		if (
+			typeof declared !== 'object' ||
+			declared === null ||
+			Array.isArray(declared)
+		)
+			continue;
 		for (const [name, range] of Object.entries(declared)) {
-			if (field === 'peerDependencies' && found.has(name)) continue;
+			const peer = field === 'peerDependencies';
+			if (peer && found.has(name)) continue;
+			const meta = manifest.peerDependenciesMeta as
+				| Record<string, { optional?: unknown } | undefined>
+				| undefined;
+			const label =
+				peer && meta?.[name]?.optional === true ? ' (optional peer)' : note;
 			found.set(
 				name,
-				`${name}${typeof range === 'string' ? `@${range}` : ''}${note}`,
+				`${name}${typeof range === 'string' ? `@${range}` : ''}${label}`,
 			);
 		}
 	}
