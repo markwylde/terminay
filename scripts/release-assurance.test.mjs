@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import test from 'node:test'
+import { dump, load } from 'js-yaml'
 
 // Repository configuration a release relies on. These read files only: nothing
 // here builds, signs, publishes or reads a secret. Each check is also run
@@ -9,40 +10,43 @@ import test from 'node:test'
 
 const read = (path) => readFileSync(resolve(path), 'utf8')
 
-function jobsOf(workflow) {
-  const section = workflow.slice(workflow.indexOf('\njobs:\n') + '\njobs:\n'.length)
-  return new Map(
-    [...section.matchAll(/^ {2}([a-z][\w-]*):\n([\s\S]*?)(?=^ {2}[a-z][\w-]*:\n|(?![\s\S]))/gmu)]
-      .map(([, name, body]) => [name, body]),
-  )
+const RELEASE_WRITERS = ['release', 'build-binaries', 'publish']
+const FAIL_CLOSED = 'bash -euo pipefail {0}'
+
+function checkForgeRelease(source) {
+  const workflow = load(source)
+  assert.deepEqual(workflow.permissions, { contents: 'read' }, 'the default token must be read-only')
+  assert.equal(workflow.defaults?.run?.shell, FAIL_CLOSED, 'shell steps must fail closed')
+  assert.equal(workflow.concurrency?.['cancel-in-progress'], false, 'a running release must not be cancelled')
+  const jobs = Object.entries(workflow.jobs ?? {})
+  assert.ok(jobs.length > 0, 'the workflow must declare jobs')
+  for (const [name, job] of jobs) {
+    assert.ok(Number.isInteger(job['timeout-minutes']) && job['timeout-minutes'] > 0, `${name} must bound its runtime`)
+    assert.equal(job.defaults, undefined, `${name} must not replace the shell`)
+    for (const step of job.steps ?? []) assert.equal(step.shell, undefined, `${name} must not replace the shell`)
+    if (RELEASE_WRITERS.includes(name)) assert.deepEqual(job.permissions, { contents: 'write' }, `${name} write access`)
+    else assert.equal(job.permissions, undefined, `${name} must inherit the read-only token`)
+  }
 }
 
-const RELEASE_WRITERS = ['release', 'build-binaries', 'publish']
-
-function checkForgeRelease(workflow) {
-  assert.match(workflow, /^permissions:\n {2}contents: read\n(?! )/mu, 'the default token must be read-only')
-  assert.match(workflow, /^ {4}shell: bash -euo pipefail \{0\}$/mu, 'shell steps must fail closed')
-  assert.match(workflow, /^ {2}cancel-in-progress: false$/mu, 'a running release must not be cancelled')
-  assert.doesNotMatch(workflow, /write-all/u)
-  const jobs = jobsOf(workflow)
-  assert.ok(jobs.size > 0, 'the workflow must declare jobs')
-  for (const [name, body] of jobs) {
-    assert.match(body, /^ {4}timeout-minutes: [1-9]\d*$/mu, `${name} must bound its runtime`)
-    const writes = [...body.matchAll(/^\s+([a-z-]+): write$/gmu)].map((match) => match[1])
-    assert.deepEqual(writes, RELEASE_WRITERS.includes(name) ? ['contents'] : [], `${name} write access`)
-  }
+function edited(source, change) {
+  const workflow = load(source)
+  change(workflow)
+  return dump(workflow, { lineWidth: -1 })
 }
 
 // @covers release-assurance: Canonical-forge release write access is confined and bounded
 test('the canonical-forge release confines write access and bounds every job', () => {
-  const workflow = read('.gitea/workflows/trigger-release.yml')
-  checkForgeRelease(workflow)
-  for (const broken of [
-    workflow.replace('contents: read', 'contents: write'),
-    workflow.replace('      contents: write\n', '      contents: write\n      packages: write\n'),
-    workflow.replace(/^ {4}timeout-minutes: \d+\n/mu, ''),
-    workflow.replace('cancel-in-progress: false', 'cancel-in-progress: true'),
-  ]) assert.throws(() => checkForgeRelease(broken), assert.AssertionError)
+  const source = read('.gitea/workflows/trigger-release.yml')
+  checkForgeRelease(source)
+  for (const change of [
+    (w) => { w.permissions.contents = 'write' },
+    (w) => { w.jobs['build-binaries'].permissions.packages = 'write' },
+    (w) => { w.jobs.notify = { 'runs-on': 'ubuntu-latest', steps: [] } },
+    (w) => { delete w.jobs.publish['timeout-minutes'] },
+    (w) => { w.jobs.publish.steps[0].shell = 'sh' },
+    (w) => { w.concurrency['cancel-in-progress'] = true },
+  ]) assert.throws(() => checkForgeRelease(edited(source, change)), assert.AssertionError)
 })
 
 const ENTITLEMENTS = [
@@ -75,13 +79,20 @@ test('macOS packaging keeps the hardened runtime and the reviewed entitlements',
   )
 })
 
+const PROJECT_URL = /^https:\/\/(?:github\.com|api\.github\.com\/repos)\/\$\{REPOSITORY_OWNER\}\/\$\{REPOSITORY_NAME\}\//u
+
 function checkUpdateFeed(builder, updater) {
+  assert.equal([...builder.matchAll(/"publish"\s*:/gu)].length, 1, 'packaging must declare one update feed')
   const publish = /"publish": \{\s+"provider": "github",\s+"owner": "([^"]+)",\s+"repo": "([^"]+)"/u.exec(builder)
   assert.ok(publish, 'packaging must declare a GitHub update feed')
   assert.deepEqual(publish.slice(1), ['markwylde', 'terminay'], 'the feed must be the project repository')
-  assert.equal(/const REPOSITORY_OWNER = '([^']+)'/u.exec(updater)?.[1], publish[1])
-  assert.equal(/const REPOSITORY_NAME = '([^']+)'/u.exec(updater)?.[1], publish[2])
-  assert.doesNotMatch(updater, /http:\/\//u, 'update addresses must use HTTPS')
+  assert.equal(/const REPOSITORY_OWNER = '([^']+)'/u.exec(updater)?.[1], 'markwylde')
+  assert.equal(/const REPOSITORY_NAME = '([^']+)'/u.exec(updater)?.[1], 'terminay')
+  for (const [url] of updater.matchAll(/https?:\/\/[^'"`\s]+/gu)) {
+    assert.match(url, PROJECT_URL, `${url} is not an HTTPS address of the project repository`)
+  }
+  for (const [, value] of updater.matchAll(/^\s+owner: ([^,\n]+),/gmu)) assert.equal(value, 'REPOSITORY_OWNER')
+  for (const [, value] of updater.matchAll(/^\s+repo: ([^,\n]+),/gmu)) assert.equal(value, 'REPOSITORY_NAME')
 }
 
 // @covers release-assurance: Desktop updates come from the project's own releases
@@ -89,30 +100,33 @@ test('the updater and packaging name one HTTPS update source', () => {
   const builder = read('electron-builder.json5')
   const updater = read('electron/appUpdater.ts')
   checkUpdateFeed(builder, updater)
-  assert.throws(
-    () => checkUpdateFeed(builder.replace('"owner": "markwylde"', '"owner": "someone"'), updater),
-    assert.AssertionError,
-  )
-  assert.throws(
-    () => checkUpdateFeed(builder, updater.replace('https://github.com', 'http://github.com')),
-    assert.AssertionError,
-  )
+  for (const [brokenBuilder, brokenUpdater] of [
+    [builder.replace('"owner": "markwylde"', '"owner": "someone"'), updater],
+    [builder.replace('"mac": {', '"mac": {\n    "publish": null,'), updater],
+    [builder, updater.replace('https://github.com', 'http://github.com')],
+    [builder, updater.replace('owner: REPOSITORY_OWNER,', "owner: 'someone',")],
+    [builder, `${updater}\nconst OTHER = 'https://updates.example/'\n`],
+  ]) assert.throws(() => checkUpdateFeed(brokenBuilder, brokenUpdater), assert.AssertionError)
 })
 
 const PRIVATE_KEY = 'secrets.TERMINAY_RELEASE_SIGNING_PRIVATE_KEY_B64'
+const SIGNING_WORKFLOW = './.github/workflows/main-prerelease.yml'
+const holdsKey = (value) => JSON.stringify(value ?? null).includes(PRIVATE_KEY)
 
-function checkSigningKeyReach(name, workflow) {
-  assert.doesNotMatch(workflow, /secrets: inherit|toJSON\(secrets\)/u, `${name} must name each secret`)
-  for (const [job, body] of jobsOf(workflow)) {
+function checkSigningKeyReach(name, source) {
+  assert.doesNotMatch(source, /toJSON\(secrets\)/u, `${name} must name each secret`)
+  const { jobs = {}, ...workflow } = load(source)
+  assert.ok(!holdsKey(workflow), `${name} must not give every job the signing key`)
+  for (const [id, job] of Object.entries(jobs)) {
+    assert.notEqual(job.secrets, 'inherit', `${name} ${id} must name each secret`)
+    const { steps = [], ...rest } = job
     // A caller of the signing workflow hands the key on; it runs no step.
-    if (/^ {4}uses: \.\/\.github\/workflows\/main-prerelease\.yml$/mu.test(body)) continue
-    for (const step of body.split(/^(?= {4,6}- )/mu)) {
-      if (!step.includes(PRIVATE_KEY)) continue
-      assert.match(step, /release-signature\.mjs sign /u, `${name} ${job} gives the signing key to a step that does not sign`)
+    if (job.uses === SIGNING_WORKFLOW) delete rest.secrets
+    assert.ok(!holdsKey(rest), `${name} ${id} must not give the whole job the signing key`)
+    for (const step of steps.filter(holdsKey)) {
+      assert.match(step.run ?? '', /release-signature\.mjs sign /u, `${name} ${id} gives the signing key to a step that does not sign`)
     }
   }
-  const beforeJobs = workflow.slice(0, workflow.indexOf('\njobs:\n'))
-  assert.ok(!beforeJobs.includes(PRIVATE_KEY), `${name} must not give every job the signing key`)
 }
 
 // @covers release-assurance: The release signing key reaches only signing steps
@@ -122,27 +136,24 @@ test('the private release signing key is given only to signing steps', () => {
   for (const path of workflows) checkSigningKeyReach(path, read(path))
   const release = read('.github/workflows/trigger-release.yml')
   assert.ok(release.includes(PRIVATE_KEY), 'the release must still sign')
-  const leaked = release.replace(
-    '      - name: Publish to npm\n',
-    `      - name: Publish to npm\n        env:\n          LEAKED: \${{ ${PRIVATE_KEY} }}\n`,
-  )
-  assert.throws(() => checkSigningKeyReach('broken', leaked), assert.AssertionError)
-  const jobWide = release.replace(
-    '  publish-cli:\n',
-    `  publish-cli:\n    env:\n      LEAKED: \${{ ${PRIVATE_KEY} }}\n`,
-  )
-  assert.throws(() => checkSigningKeyReach('broken', jobWide), assert.AssertionError)
+  const leak = { LEAKED: `\${{ ${PRIVATE_KEY} }}` }
+  for (const change of [
+    (w) => { w.jobs['publish-cli'].steps.at(-1).env = leak },
+    (w) => { w.jobs['publish-cli'].env = leak },
+    (w) => { w.env = leak },
+    (w) => { w.jobs['publish-cli'].secrets = 'inherit' },
+  ]) assert.throws(() => checkSigningKeyReach('broken', edited(release, change)), assert.AssertionError)
 })
 
 const DOCUMENTS = ['docs/security/remote-access-trust-model.md', 'docs/security/release-integrity.md']
-const REPOSITORY_PATH = /^(?:(?:apps|electron|packages|scripts|openspec|docs|src|build|\.github|\.gitea)\/\S+|electron-builder\.json5)$/u
+const REPOSITORY_PATH = /^(?:(?:apps|build|docker|docs|e2e|electron|extensions|packages|public|openspec|scripts|src|vendor|\.github|\.gitea)\/\S+|Dockerfile|electron-builder\.json5|package\.json)$/u
 
 function citedPaths(path, markdown) {
   // Paths that belong to the hosted repository are introduced by its name.
   const local = markdown.replace(/`terminay\.com`:\s*(?:`[^`]+`(?:,\s*)?)+/gu, '')
   return [
     ...[...local.matchAll(/`([^`\n]+)`/gu)].map((match) => match[1]).filter((token) => REPOSITORY_PATH.test(token)),
-    ...[...local.matchAll(/\]\((\.[^)#]+)(?:#[^)]*)?\)/gu)].map((match) => resolve(dirname(path), match[1])),
+    ...[...local.matchAll(/\]\((?![a-z]+:|#)([^)#]+)(?:#[^)]*)?\)/gu)].map((match) => resolve(dirname(path), match[1])),
   ]
 }
 
@@ -155,7 +166,7 @@ function checkCitedPaths(path, markdown) {
 // @covers release-assurance: Security documentation names files that exist
 test('every file the security documentation cites exists', () => {
   for (const path of DOCUMENTS) checkCitedPaths(path, read(path))
-  for (const broken of ['see `electron/gone.ts`', 'see [gone](../operations/gone.md)']) {
+  for (const broken of ['see `electron/gone.ts`', 'see [gone](../operations/gone.md)', 'see [gone](gone.md)', 'see `extensions/gone/index.ts`']) {
     assert.throws(() => checkCitedPaths(DOCUMENTS[0], broken), assert.AssertionError)
   }
 })
