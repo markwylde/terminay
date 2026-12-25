@@ -44,4 +44,5 @@ release signing key, and the packaging to update-feed trust boundary.
 
 - Documents drift → cited paths are checked; behaviour claims are not, so the
   checklist asks for a re-read when a cited area changes.
-- Workflow checks are text matching → they fail closed when the shape changes.
+- Workflow checks parse the YAML, the others match text → they fail closed
+  when the shape changes.
