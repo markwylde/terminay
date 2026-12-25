@@ -3,6 +3,9 @@
  * reset upgrade socket ends it. A client begins a WebSocket upgrade, resets the
  * TCP connection while the credential check is pending, and only then does the
  * check settle as argv[2] says: `accept`, `refuse` or `fail`.
+ *
+ * With `bad-frame` there is no reset: the listener has no protocol core, and the
+ * client follows its upgrade request with an unmasked, so invalid, frame.
  */
 import assert from 'node:assert/strict';
 import { Server } from 'node:http';
@@ -25,7 +28,7 @@ let settle;
 const settled = new Promise((resolve, reject) => {
 	settle = () => {
 		if (outcome === 'fail') reject(new Error('credential store failed'));
-		else resolve(outcome === 'accept');
+		else resolve(outcome !== 'refuse');
 	};
 });
 let opened = 0;
@@ -35,12 +38,16 @@ const server = createLocalUiServer({
 	host: '127.0.0.1',
 	port: 0,
 	authToken: 'launch-token-0123456789abcdef',
-	protocolCore: {
-		accept: () => {
-			opened += 1;
-			throw new Error('a reset upgrade must not open a connection');
-		},
-	},
+	...(outcome === 'bad-frame'
+		? {}
+		: {
+				protocolCore: {
+					accept: () => {
+						opened += 1;
+						throw new Error('a reset upgrade must not open a connection');
+					},
+				},
+			}),
 	acceptCredential: () => {
 		checking();
 		return settled;
@@ -63,12 +70,19 @@ client.write(
 		'',
 	].join('\r\n'),
 );
+if (outcome === 'bad-frame') client.write(Buffer.from([0x81, 0x01, 0x61]));
 await checkStarted;
 // Not events.once(): that would add the `error` listener under test.
 const closed = new Promise((resolve) => upgradeSocket.once('close', resolve));
-client.resetAndDestroy();
-await closed;
-settle();
+if (outcome === 'bad-frame') {
+	client.resume();
+	settle();
+	await closed;
+} else {
+	client.resetAndDestroy();
+	await closed;
+	settle();
+}
 await new Promise((resolve) => setImmediate(resolve));
 
 const response = await fetch(`${address.origin}/host-bootstrap.json`);

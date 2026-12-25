@@ -431,6 +431,8 @@ export class LocalUiServer {
 	private handleStreamConnection(socket: WebSocket, token: string): void {
 		const core = this.options.protocolCore;
 		if (core === undefined) {
+			// No transport takes this socket over to hear its errors.
+			socket.on('error', () => socket.terminate());
 			socket.close(1013, 'protocol stream is unavailable');
 			return;
 		}

@@ -18,6 +18,8 @@ The boundary crossed is the listener's unauthenticated network edge.
   refusals, the credential wait and the 500 path. The listener stays attached;
   once `ws` owns the socket it only destroys a socket that `ws` would destroy
   anyway. It also absorbs write errors from refusing an already reset socket.
+- A listener with no protocol core closes the new stream at once, so no
+  transport hears its errors. It attaches its own `error` listener first.
 - Rejected: a global `uncaughtException` handler, which would hide unrelated
   faults.
 

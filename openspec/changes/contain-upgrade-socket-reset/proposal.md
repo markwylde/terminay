@@ -11,6 +11,8 @@ No valid credential is needed.
 
 - The local UI listener takes ownership of an upgrade socket's errors as soon as
   the upgrade starts, and destroys the socket.
+- A listener with no protocol core also handles errors on the stream it turns
+  away, so a bad frame there cannot end the process either.
 
 ## Capabilities
 
