@@ -189,6 +189,60 @@ test('file explorer refreshes after external filesystem changes', async ({ creat
   await expect(fileExplorerItem(mainWindow, 'old.txt')).toHaveCount(0)
 })
 
+// @covers file-explorer-and-folder-tabs: A folder that has gone leaves the tree quietly
+test('expanded folders deleted or replaced on disk raise no failure as others are toggled', async ({
+  createWorkspace,
+  mainWindow,
+}) => {
+  const workspace = await createWorkspace({
+    name: 'sidebar-deleted-expanded',
+    seed: {
+      files: {
+        'gone/inner/deep.txt': 'deep\n',
+        'kept/kept.txt': 'kept\n',
+        'replaced/before.txt': 'before\n',
+      },
+    },
+  })
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+  for (const [folder, child] of [
+    ['gone', 'inner'],
+    ['inner', 'deep.txt'],
+    ['replaced', 'before.txt'],
+  ]) {
+    await fileExplorerItem(mainWindow, folder).click()
+    await expect(fileExplorerItem(mainWindow, child)).toBeVisible()
+  }
+  // A failure that came and went between two assertions still counts.
+  await mainWindow.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { explorerFailuresSeen: seen })
+    new MutationObserver(() => {
+      if (document.body.textContent?.includes('Explorer scope is no longer available')) seen.push('banner')
+    }).observe(document.body, { characterData: true, childList: true, subtree: true })
+  })
+
+  await rm(workspace.path('gone'), { recursive: true })
+  await expect(fileExplorerItem(mainWindow, 'gone')).toHaveCount(0)
+  for (let toggle = 0; toggle < 3; toggle += 1) {
+    await fileExplorerItem(mainWindow, 'kept').click()
+    await expect(fileExplorerItem(mainWindow, 'kept.txt')).toHaveCount(toggle % 2 === 0 ? 1 : 0)
+  }
+
+  // The folder made again under the same name is listed, and still watched.
+  await rm(workspace.path('replaced'), { recursive: true })
+  await workspace.writeText('replaced/after.txt', 'after\n')
+  await expect(fileExplorerItem(mainWindow, 'after.txt')).toBeVisible()
+  await workspace.writeText('replaced/later.txt', 'later\n')
+  await expect(fileExplorerItem(mainWindow, 'later.txt')).toBeVisible()
+
+  expect(
+    await mainWindow.evaluate(() => (window as unknown as { explorerFailuresSeen: string[] }).explorerFailuresSeen),
+  ).toEqual([])
+})
+
 // @covers file-explorer-and-folder-tabs: The name dialog says when the name is missing
 test('file explorer context menu supports create rename delete and path actions', async ({
   appHarness,

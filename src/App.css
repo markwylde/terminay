@@ -3456,6 +3456,17 @@ button.macro-launcher-close:focus-visible {
   font-weight: 400;
 }
 
+/* Holds its line but says nothing for the first 300ms (rule 40). */
+.file-explorer-tree-feedback--loading {
+  animation: file-explorer-tree-feedback-appear 1ms 300ms both;
+}
+
+@keyframes file-explorer-tree-feedback-appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 .file-explorer-tree-feedback--error {
   color: var(--tds-error-text);
 }

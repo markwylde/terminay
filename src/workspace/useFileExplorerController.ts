@@ -2,7 +2,6 @@ import { type CutListing, cutListing } from '../components/cutListing';
 import type {
 	FileObservationClient,
 	FileViewerClient,
-	FileWatchHandle,
 	GitSignInChoice,
 	GitWorktreeReference,
 	TerminayGitClient,
@@ -45,7 +44,17 @@ import {
 } from './cleanWorktreeSweep';
 import type { ProjectTab } from './projectTabModel';
 import { getOrCreateDirectoryLoad } from './directoryLoadCoordinator';
+import {
+	createDirectoryWatches,
+	type DirectoryWatches,
+} from './directoryWatches';
+import {
+	listedDirectories,
+	parentDirectory,
+	shownDirectories,
+} from './explorerDirectories';
 import { isDirectoryEntry } from './fileExplorerEntries';
+import { isMissingFeatureResource } from '../shared/featureQueryAuthority';
 import { recordBootstrapDiagnostic } from '../shared/rendererDiagnostics';
 import {
 	createGitPaneSyncLog,
@@ -57,6 +66,8 @@ import {
 } from './gitPaneSyncLog';
 
 const WATCH_REFRESH_DELAY_MS = 120;
+const MISSING_DIRECTORY_MESSAGE =
+	'Can’t find this folder. Reload to look again.';
 
 const EMPTY_WORKTREE_PANEL_STATUS: WorktreePanelStatus = Object.freeze({
 	gitAvailable: true,
@@ -416,7 +427,7 @@ export function useFileExplorerController({
 		undefined,
 	);
 	const refreshTimersRef = useRef<Map<string, number>>(new Map());
-	const unavailableWatchFallbacksRef = useRef<Set<string>>(new Set());
+	const directoryWatchesRef = useRef<DirectoryWatches | undefined>(undefined);
 	const loadVersionsRef = useRef<Map<string, number>>(new Map());
 	const directoryLoadsRef = useRef<Map<string, Promise<void>>>(new Map());
 	const gitRefreshRequestIdRef = useRef(0);
@@ -466,7 +477,7 @@ export function useFileExplorerController({
 	}, []);
 
 	const loadDirectory = useCallback(
-		(dirPath: string): Promise<void> => {
+		function load(dirPath: string): Promise<void> {
 			return getOrCreateDirectoryLoad(
 				directoryLoadsRef.current,
 				dirPath,
@@ -523,6 +534,20 @@ export function useFileExplorerController({
 							)
 						)
 							return;
+						// A folder that was deleted is a change to its parent, not a
+						// failure of the Explorer: the parent's new listing drops the
+						// row. The note is only seen when the parent still lists it.
+						if (
+							dirPath !== project.rootFolder &&
+							isMissingFeatureResource(error)
+						) {
+							await load(parentDirectory(dirPath, project.rootFolder));
+							setDirectoryErrors((current) => ({
+								...current,
+								[dirPath]: MISSING_DIRECTORY_MESSAGE,
+							}));
+							return;
+						}
 						const message = onOperationError('Explorer', error, 'refresh');
 						setDirectoryErrors((current) => ({
 							...current,
@@ -669,13 +694,14 @@ export function useFileExplorerController({
 		[loadDirectory, project.rootFolder, refreshGitStatusesForRoot],
 	);
 
-	const expandedWatchPaths = useMemo(
+	// Keyed by value: a listing that arrives without changing which directories
+	// are shown is no reason to look at their watches.
+	const shownDirectoriesKey = useMemo(
 		() =>
-			Object.entries(expandedPaths)
-				.filter(([, expanded]) => expanded)
-				.map(([path]) => path)
-				.sort(),
-		[expandedPaths],
+			JSON.stringify(
+				shownDirectories(project.rootFolder, expandedPaths, directoryChildren),
+			),
+		[directoryChildren, expandedPaths, project.rootFolder],
 	);
 
 	const refreshFileExplorerTree = useCallback(() => {
@@ -684,11 +710,15 @@ export function useFileExplorerController({
 			window.clearTimeout(timer);
 		refreshTimersRef.current.clear();
 		const paths = new Set([
-			project.rootFolder,
-			...Object.keys(directoryChildren),
+			...listedDirectories(project.rootFolder, directoryChildren),
+			...shownDirectories(
+				project.rootFolder,
+				expandedPaths,
+				directoryChildren,
+			),
 		]);
 		void Promise.all(Array.from(paths, loadDirectory));
-	}, [directoryChildren, loadDirectory, project.rootFolder]);
+	}, [directoryChildren, expandedPaths, loadDirectory, project.rootFolder]);
 
 	const toggleDirectory = useCallback(
 		(path: string) => {
@@ -1025,7 +1055,6 @@ export function useFileExplorerController({
 			for (const timer of refreshTimersRef.current.values())
 				window.clearTimeout(timer);
 			refreshTimersRef.current.clear();
-			unavailableWatchFallbacksRef.current.clear();
 		},
 		[],
 	);
@@ -1033,7 +1062,6 @@ export function useFileExplorerController({
 		for (const timer of refreshTimersRef.current.values())
 			window.clearTimeout(timer);
 		refreshTimersRef.current.clear();
-		unavailableWatchFallbacksRef.current.clear();
 		setDirectoryChildren({});
 		setDirectoryErrors({});
 		setDirectoryCuts({});
@@ -1153,71 +1181,51 @@ export function useFileExplorerController({
 			!fileObservationClient
 		)
 			return;
-		if (expandedWatchPaths.length === 0) return;
-		let disposed = false;
-		const cleanups: Array<() => void> = [];
-		void Promise.all(
-			expandedWatchPaths.map(async (path) => {
-				let handle: FileWatchHandle | undefined;
-				try {
-					handle = await fileObservationClient.startWatch(
-						project.id,
-						getWatchResourcePath(path, project.rootFolder),
-					);
-					if (disposed) {
-						void fileObservationClient.stopWatch(handle.subscriptionId);
-						return;
-					}
-					const startedHandle = handle;
-					const unsubscribe = await fileObservationClient.subscribeWatch(
-						startedHandle,
-						() => scheduleDirectoryRefresh(path),
-						() => scheduleDirectoryRefresh(path),
-					);
-					// The expanded set changed while this watch was still being
-					// subscribed, so the cleanup that would stop it will never run:
-					// release it now or it stays alive until the client disconnects.
-					if (disposed) {
-						unsubscribe();
-						void fileObservationClient.stopWatch(startedHandle.subscriptionId);
-						return;
-					}
-					cleanups.push(() => {
-						unsubscribe();
-						void fileObservationClient.stopWatch(startedHandle.subscriptionId);
-					});
-					// The directory was listed while this watch was still being
-					// started, and whatever changed in between reached nobody. Read
-					// it once more now that the watch is in place: after any listing
-					// already under way, which may itself predate the watch.
-					const underWay = directoryLoadsRef.current.get(path);
-					void (underWay ?? Promise.resolve()).then(() => {
-						if (!disposed) void loadDirectory(path);
-					});
-				} catch {
-					if (!disposed && !unavailableWatchFallbacksRef.current.has(path)) {
-						unavailableWatchFallbacksRef.current.add(path);
-						scheduleDirectoryRefresh(path);
-					}
-					// A watch that was started but never subscribed is still running
-					// on the server; stop it.
-					if (handle !== undefined)
-						void fileObservationClient.stopWatch(handle.subscriptionId);
-				}
-			}),
-		);
+		const watches = createDirectoryWatches({
+			client: fileObservationClient,
+			projectId: project.id,
+			resourceFor: (path) => getWatchResourcePath(path, project.rootFolder),
+			onChange: scheduleDirectoryRefresh,
+			// The directory was listed while this watch was still being started,
+			// and whatever changed in between reached nobody. Read it once more
+			// now that the watch is in place: after any listing already under
+			// way, which may itself predate the watch.
+			onWatching: (path) => {
+				const underWay = directoryLoadsRef.current.get(path);
+				void (underWay ?? Promise.resolve()).then(() => {
+					if (directoryWatchesRef.current === watches)
+						void loadDirectory(path);
+				});
+			},
+			onUnavailable: scheduleDirectoryRefresh,
+		});
+		directoryWatchesRef.current = watches;
 		return () => {
-			disposed = true;
-			for (const cleanup of cleanups) cleanup();
+			directoryWatchesRef.current = undefined;
+			watches.dispose();
 		};
 	}, [
-		expandedWatchPaths,
 		fileObservationClient,
 		loadDirectory,
 		project.id,
 		project.isFileExplorerOpen,
 		project.rootFolder,
 		scheduleDirectoryRefresh,
+	]);
+	// After the effect above, and on its dependencies too, so watches it has just
+	// replaced are given the directories on screen.
+	useEffect(() => {
+		directoryWatchesRef.current?.sync(
+			JSON.parse(shownDirectoriesKey) as string[],
+		);
+	}, [
+		fileObservationClient,
+		loadDirectory,
+		project.id,
+		project.isFileExplorerOpen,
+		project.rootFolder,
+		scheduleDirectoryRefresh,
+		shownDirectoriesKey,
 	]);
 	const cleanWorktreesToDelete = useMemo(() => {
 		const busy = new Set([...deletingWorktreePaths, ...pullingWorktreePaths]);

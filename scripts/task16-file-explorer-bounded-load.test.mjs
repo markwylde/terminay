@@ -7,6 +7,10 @@ const controller = await readFile(
 	new URL('../src/workspace/useFileExplorerController.ts', import.meta.url),
 	'utf8',
 );
+const directoryWatches = await readFile(
+	new URL('../src/workspace/directoryWatches.ts', import.meta.url),
+	'utf8',
+);
 
 test('folder expansion shares one in-flight request and preserves cached children', () => {
 	assert.match(
@@ -30,16 +34,17 @@ test('folder expansion shares one in-flight request and preserves cached childre
 test('file explorer watches fail closed without global terminal errors', () => {
 	assert.doesNotMatch(controller, /WATCH_RECONCILIATION_INTERVAL_MS/);
 	assert.doesNotMatch(controller, /setInterval\(\(\) => \{[\s\S]*loadDirectory/);
-	assert.match(controller, /const expandedWatchPaths = useMemo\(/);
+	assert.match(controller, /const shownDirectoriesKey = useMemo\(/);
 	assert.match(
 		controller,
 		/getWatchResourcePath\(path, project\.rootFolder\)/,
 	);
 	assert.doesNotMatch(controller, /Failed to watch files:/);
 	assert.match(
-		controller,
-		/catch\s*\{\s*if \(!disposed && !unavailableWatchFallbacksRef\.current\.has\(path\)\) \{[\s\S]*scheduleDirectoryRefresh\(path\);/s,
+		directoryWatches,
+		/catch\s*\{[\s\S]*if \(unavailable\.has\(path\)\) return;\s*unavailable\.add\(path\);\s*onUnavailable\(path\);/,
 	);
+	assert.match(controller, /onUnavailable: scheduleDirectoryRefresh/);
 });
 
 test('concurrent expansion renders issue one request and a settled refresh issues one more', async () => {
