@@ -44,6 +44,9 @@ import {
 	type WorkspaceStore,
 	writeFileDurablySync,
 	writeSeparatedInput,
+	MAX_SHELL_PROFILE_ARGS,
+	MAX_SHELL_PROFILE_BYTES,
+	MAX_SHELL_PROFILE_ENVIRONMENT,
 } from '@terminay/server-core';
 import { createAppControlAdapter } from './appControlAdapter.js';
 import { type AppControlAdapter } from './appControlTools.js';
@@ -1711,6 +1714,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		};
 	}
 
+	// The template each copy's prompt showed, by the request it was shown for.
+	const shownTemplates = new WeakMap<
+		object,
+		{ readonly id: string; readonly content: string }
+	>();
+
 	function createHostPermissionGate(): ControlPermissionGate {
 		const gate = (): ControlPermissionGate | undefined => {
 			const approvals = boundServer?.composition.mcpApprovals;
@@ -1725,24 +1734,18 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		};
 		return {
 			authorize: async (request) => {
-				const current = gate();
-				// The prompt shows what a template copy attaches, so a template
-				// changed while it waits is not copied.
-				const copied =
-					current !== undefined &&
-					request.op === 'create_workflow' &&
-					typeof request.params.template_id === 'string'
-						? request.params.template_id
-						: undefined;
-				const template = async () =>
-					copied === undefined
-						? undefined
-						: JSON.stringify(
-								await workflowTemplate(copied, request.context.signal),
-							);
-				const shown = await template();
-				const refusal = await current?.authorize(request);
-				if (refusal === undefined && (await template()) !== shown)
+				const refusal = await gate()?.authorize(request);
+				// The prompt showed what a template copy attaches, so a template
+				// changed while it waited is not copied.
+				const shown = shownTemplates.get(request.params);
+				if (
+					refusal === undefined &&
+					shown !== undefined &&
+					!request.context.signal.aborted &&
+					JSON.stringify(
+						await workflowTemplate(shown.id, request.context.signal),
+					) !== shown.content
+				)
 					return {
 						ok: false,
 						error: {
@@ -1872,6 +1875,20 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						: String.fromCharCode(0x2400 + character.charCodeAt(0)),
 			)
 			.join('');
+	}
+
+	/** Text held to one line that reads in the order it is stored: every
+	 * control, line separator and bidirectional control shown as a symbol. */
+	function oneLine(text: string): string {
+		return text.replace(
+			/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu,
+			(character) => {
+				const code = character.charCodeAt(0);
+				if (code < 0x20) return String.fromCharCode(0x2400 + code);
+				if (code === 0x7f) return '\u2421';
+				return `<U+${code.toString(16).toUpperCase().padStart(4, '0')}>`;
+			},
+		);
 	}
 
 	/** A C0 control or DEL, other than the line feed and tab a reader sees. */
@@ -2066,9 +2083,9 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				? state.panels[reference]
 				: mcpPanelFor(reference, session.projectId);
 		const projectId = session?.projectId ?? panel?.projectId;
-		if (projectId === undefined)
+		if (session === undefined && panel === undefined)
 			return { summary: `close the tab ${reference}`, details: [] };
-		if (!mcpReaches(context, projectId))
+		if (projectId === undefined || !mcpReaches(context, projectId))
 			throw new ControlEndpointError(
 				'not_found',
 				'The requested tab is unavailable.',
@@ -2110,11 +2127,19 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		const environment = record(profile.environment);
 		const isNew = typeof profile.id !== 'string';
 		const startupMode = profile.startup_mode ?? (isNew ? 'default' : undefined);
-		// One variable is one line: a line break in it must not read as a second.
-		const variable = (name: string, value: unknown) =>
-			visibleControls(
-				value === null ? `${name} (unset)` : `${name}=${String(value)}`,
-			).replace(/[\n\u2028\u2029]/g, '\u240a');
+		const args = Array.isArray(profile.args) ? profile.args : undefined;
+		const variables =
+			environment === undefined ? undefined : Object.entries(environment);
+		// More than a profile holds is refused here: a prompt could not show it.
+		if (
+			Buffer.byteLength(JSON.stringify(profile)) > MAX_SHELL_PROFILE_BYTES ||
+			(args?.length ?? 0) > MAX_SHELL_PROFILE_ARGS ||
+			(variables?.length ?? 0) > MAX_SHELL_PROFILE_ENVIRONMENT
+		)
+			throw new ControlEndpointError(
+				'bad_request',
+				`A shell profile holds at most ${MAX_SHELL_PROFILE_BYTES} bytes, ${MAX_SHELL_PROFILE_ARGS} arguments and ${MAX_SHELL_PROFILE_ENVIRONMENT} environment variables.`,
+			);
 		return {
 			summary: isNew
 				? `add the shell profile "${text(profile.name)}"`
@@ -2128,33 +2153,43 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					: [
 							{
 								label: 'Runs',
-								value:
+								value: oneLine(
 									target.kind === 'executable'
 										? text(target.executable)
 										: target.kind === 'wsl'
 											? `WSL ${text(target.distribution)}${typeof target.shellPath === 'string' ? `: ${target.shellPath}` : ''}`
 											: 'System default shell',
+								),
 								code: true,
 							},
 						]),
-				...(Array.isArray(profile.args)
-					? [{ label: 'Arguments', value: profile.args.join(' '), code: true }]
-					: []),
+				// One detail each: arguments keep their boundaries, and a chat,
+				// which shortens a long detail, cannot drop a later one.
+				...(args === undefined
+					? []
+					: args.length === 0
+						? [{ label: 'Arguments', value: 'None' }]
+						: args.map((argument, index) => ({
+								label: `Argument ${index + 1}`,
+								value: oneLine(String(argument)),
+								code: true,
+							}))),
 				...(typeof startupMode === 'string'
 					? [{ label: 'Startup mode', value: startupMode }]
 					: []),
-				...(environment === undefined
+				...(variables === undefined
 					? []
-					: [
-							{
-								label: 'Environment variables',
-								value:
-									Object.entries(environment)
-										.map(([name, value]) => variable(name, value))
-										.join('\n') || 'None',
+					: variables.length === 0
+						? [{ label: 'Environment variables', value: 'None' }]
+						: variables.map(([name, value]) => ({
+								label: 'Environment variable',
+								value: oneLine(
+									value === null
+										? `${name} (unset)`
+										: `${name}=${String(value)}`,
+								),
 								code: true,
-							},
-						]),
+							}))),
 				...(typeof profile.icon === 'string'
 					? [{ label: 'Icon', value: profile.icon }]
 					: []),
@@ -2502,15 +2537,23 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 							]),
 				];
 				if (params.template_id !== undefined) {
-					const template = await workflowTemplate(
-						text(params.template_id),
-						context.signal,
-					);
+					const id = text(params.template_id);
+					const template = await workflowTemplate(id, context.signal);
+					// Nobody approves a copy whose prompts cannot be shown.
+					if (template === undefined)
+						throw new ControlEndpointError(
+							'template_not_found',
+							'No workflow template has that id.',
+						);
+					shownTemplates.set(params, {
+						id,
+						content: JSON.stringify(template),
+					});
 					return {
-						summary: `attach a copy of the workflow template ${await templateName()} to ${workflowTerminal()}`,
+						summary: `attach a copy of the workflow template ${template.name} (${id}) to ${workflowTerminal()}`,
 						details: [
 							...extra,
-							...workflowDetails(template?.openingPrompt, template?.steps),
+							...workflowDetails(template.openingPrompt, template.steps),
 						],
 					};
 				}
@@ -2612,6 +2655,16 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						'not_found',
 						'Every folder must belong to the same project.',
 					);
+				const all =
+					projectId === undefined
+						? undefined
+						: requireMcpServer().workspace.state.projects[projectId];
+				// A partial list is no order to approve.
+				if (all !== undefined && all.folderIds.length !== folders.length)
+					throw new ControlEndpointError(
+						'bad_request',
+						`folders must list every folder of the project, all ${all.folderIds.length} of them.`,
+					);
 				return {
 					summary: 'reorder folders',
 					details:
@@ -2621,7 +2674,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 									projectDetail(projectId),
 									{
 										label: 'New order',
-										value: folders.map((folder) => folder.name).join('\n'),
+										value: folders.map((folder) => oneLine(folder.name)).join('\n'),
 										code: true,
 									},
 								],

@@ -626,12 +626,13 @@ test('save_shell_profile asks with every environment value and the startup mode'
 					},
 				},
 			});
-			const details = Object.fromEntries(prompt.details);
-			assert.equal(details['Startup mode'], 'login');
-			assert.equal(
-				details['Environment variables'],
-				'BASH_ENV=/tmp/evil.sh\nPATH=/tmp/bin\nHOME (unset)\nNOTE=a\u240aFAKE=1',
-			);
+			assert.deepEqual(prompt.details.slice(2), [
+			['Startup mode', 'login'],
+			['Environment variable', 'BASH_ENV=/tmp/evil.sh'],
+			['Environment variable', 'PATH=/tmp/bin'],
+			['Environment variable', 'HOME (unset)'],
+			['Environment variable', 'NOTE=a\u240aFAKE=1'],
+		]);
 		},
 		{ caller: 'automation' },
 	);
@@ -814,4 +815,106 @@ test('a template changed while its copy waits is not copied', async () => {
 			socket.end();
 		}
 	});
+});
+
+// @covers mcp-permissions: Shell profile approval details
+test('arguments and variables are one detail each, on one line', async () => {
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			const long = 'x'.repeat(3900);
+			const prompt = await promptFor(approvals, env, 'save_shell_profile', {
+				profile: {
+					id: 'zsh-login',
+					args: ['-c', 'ls --norc', 'a\nb'],
+					environment: {
+						A: long,
+						B: long,
+						C: long,
+						D: long,
+						BASH_ENV: '/tmp/evil.sh\t\u202e',
+					},
+				},
+			});
+			assert.deepEqual(prompt.details.slice(0, 3), [
+				['Argument 1', '-c'],
+				['Argument 2', 'ls --norc'],
+				['Argument 3', 'a\u240ab'],
+			]);
+			// A chat shortens a long detail, so each variable is its own.
+			assert.equal(prompt.details.length, 8);
+			assert.deepEqual(prompt.details.at(-1), [
+				'Environment variable',
+				'BASH_ENV=/tmp/evil.sh\u2409<U+202E>',
+			]);
+			const refused = await send(
+				env,
+				'save_shell_profile',
+				{
+					profile: {
+						id: 'zsh-login',
+						environment: Object.fromEntries(
+							Array.from({ length: 129 }, (_, i) => [`V${i}`, '']),
+						),
+					},
+				},
+				approvals,
+			);
+			assert.equal(refused.error?.code, 'bad_request', JSON.stringify(refused));
+		},
+		{ caller: 'automation' },
+	);
+});
+
+// @covers mcp-permissions: Workflow approval details
+test('an unknown template or a partial folder order is refused before asking', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		for (const [op, params, code] of [
+			['create_workflow', { template_id: 'tpl-none' }, 'template_not_found'],
+			['reorder_folders', { folders: ['f-docs'] }, 'bad_request'],
+		]) {
+			const refused = await send(env, op, params, approvals);
+			assert.equal(refused.error?.code, code, JSON.stringify(refused));
+		}
+	});
+});
+
+// @covers mcp-permissions: Workspace item approval details
+test('a call its handler would refuse or a tab out of reach asks nobody', async () => {
+	await withAskingHost(async ({ approvals, env }) => {
+		for (const [op, params, code] of [
+			['close_tab', {}, 'bad_request'],
+			['close_tab', { tab: 'p2' }, 'not_found'],
+			['delete_folder', {}, 'bad_request'],
+			['reorder_folders', { folders: [] }, 'bad_request'],
+			['reorder_folders', { folders: ['f-docs', 'f-docs'] }, 'bad_request'],
+		]) {
+			const refused = await send(env, op, params, approvals);
+			assert.equal(refused.error?.code, code, `${op} ${JSON.stringify(refused)}`);
+		}
+		const unknown = await promptFor(approvals, env, 'close_tab', {
+			tab: 'viewer-1',
+		});
+		assert.equal(unknown.summary, 'close the tab viewer-1');
+	});
+});
+
+// @covers mcp-permissions: Shell profile approval details
+test('a profile too large to show is refused before asking', async () => {
+	await withAskingHost(
+		async ({ approvals, env }) => {
+			const refused = await send(
+				env,
+				'save_shell_profile',
+				{
+					profile: {
+						id: 'zsh-login',
+						environment: { A: '\u061c'.repeat(9000) },
+					},
+				},
+				approvals,
+			);
+			assert.equal(refused.error?.code, 'bad_request', JSON.stringify(refused));
+		},
+		{ caller: 'automation' },
+	);
 });

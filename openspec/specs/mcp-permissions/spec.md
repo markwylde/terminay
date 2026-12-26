@@ -456,7 +456,7 @@ An approval prompt for opening a terminal SHALL state its name and working direc
 
 ### Requirement: Shell profile approval details
 
-An approval prompt for saving a shell profile SHALL state every value the call gives: its name, what it runs (with a WSL shell path), its arguments, its startup mode, its icon and color, and each environment variable with its value, or that it is unset. A prompt for a new profile that gives no startup mode SHALL state the default it gets. A line break or other control character in a variable SHALL be shown as a visible symbol, so one variable never reads as two.
+An approval prompt for saving a shell profile SHALL state every value the call gives: its name, what it runs (with a WSL shell path), its arguments, its startup mode, its icon and color, and each environment variable with its value, or that it is unset. Each argument and each variable SHALL be its own detail. A prompt for a new profile that gives no startup mode SHALL state the default it gets. A line break, other control character or bidirectional control in what it runs, an argument or a variable SHALL be shown as a visible symbol, so one never reads as two. More arguments or variables than a profile holds SHALL be refused before anyone is asked.
 
 #### Scenario: New profile with no startup mode
 
@@ -475,7 +475,7 @@ An approval prompt for saving a shell profile SHALL state every value the call g
 
 ### Requirement: Workflow approval details
 
-An approval prompt for creating or changing a workflow or a workflow template SHALL state the opening prompt and, for each step, its title and prompt, as far as the call gives them. A prompt for attaching a copy of a workflow template SHALL name the template and state the opening prompt and steps it copies. A prompt for creating a workflow SHALL also state its pull request address and the workflow it replaces when given. If the template changes or is deleted while the approval is pending, the copy SHALL fail with `conflict`.
+An approval prompt for creating or changing a workflow or a workflow template SHALL state the opening prompt and, for each step, its title and prompt, as far as the call gives them. A prompt for attaching a copy of a workflow template SHALL name the template and state the opening prompt and steps it copies. A prompt for creating a workflow SHALL also state its pull request address and the workflow it replaces when given. A template that cannot be shown SHALL be refused before anyone is asked. If the template changes or is deleted while the approval is pending, the copy SHALL fail with `conflict`.
 
 #### Scenario: Template changes while waiting
 
@@ -494,7 +494,7 @@ An approval prompt for creating or changing a workflow or a workflow template SH
 
 ### Requirement: Workspace item approval details
 
-An approval prompt for closing a tab, deleting a folder or closing a workspace window SHALL name it, and one for reordering folders SHALL list their names in the new order with their project. A tab the server holds no record of SHALL be named by its id. A tab, folder or window the caller cannot reach SHALL be refused before anyone is asked.
+An approval prompt for closing a tab, deleting a folder or closing a workspace window SHALL name it, and one for reordering folders SHALL list their names in the new order with their project. A tab the server holds no record of SHALL be named by its id. A tab, folder or window the caller cannot reach SHALL be refused before anyone is asked, as SHALL a folder order that leaves a folder out.
 
 #### Scenario: Deleting a folder
 

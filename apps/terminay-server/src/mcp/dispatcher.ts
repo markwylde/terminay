@@ -1030,8 +1030,8 @@ const HANDLER_BY_OPERATION: Readonly<
 	stage_window_content: 'stageWindowContent',
 });
 
-/** What each workflow tool's request must parse as before its approval is written. */
-const WORKFLOW_PARSERS: Partial<
+/** What a request must parse as before an approval that describes it is written. */
+const DESCRIBED_PARSERS: Partial<
 	Record<ControlOperation, (params: Record<string, unknown>) => unknown>
 > = {
 	list_workflows: parseListWorkflows,
@@ -1041,6 +1041,13 @@ const WORKFLOW_PARSERS: Partial<
 	delete_workflow: parseDeleteWorkflow,
 	update_workflow_step: parseUpdateWorkflowStep,
 	set_workflow_title: parseSetWorkflowTitle,
+	create_workflow_template: parseCreateWorkflowTemplate,
+	update_workflow_template: parseUpdateWorkflowTemplate,
+	save_shell_profile: parseSaveShellProfile,
+	close_tab: parseCloseTab,
+	delete_folder: parseDeleteFolder,
+	reorder_folders: parseReorderFolders,
+	close_workspace_window: parseCloseWorkspaceWindow,
 };
 
 /** Build the server-owned dispatcher consumed by the local socket. It never
@@ -1452,7 +1459,8 @@ export function createTerminalControlAdapter(
 			isDesktopControlOperation(op) ? desktopUnavailableReason() : undefined,
 		// A terminal write or open, or a notification, is described in full in
 		// its approval, so it is parsed before anyone is asked. A workflow tool's
-		// approval names what it acts on, which takes the same.
+		// approval names what it acts on, which takes the same, as does one that
+		// states what a profile, template, tab, folder or window call applies.
 		validateBeforeAsking: (op, params) => {
 			if (isDesktopControlOperation(op)) return validateDesktopRequest(op, params);
 			if (op === 'send_notification') {
@@ -1464,7 +1472,7 @@ export function createTerminalControlAdapter(
 					? parseWriteTerminal(params, maxTextBytes)
 					: op === 'open_terminal'
 						? parseOpenTerminal(params)
-						: WORKFLOW_PARSERS[op]?.(params);
+						: DESCRIBED_PARSERS[op]?.(params);
 			return parsed !== undefined && isControlFailure(parsed)
 				? parsed
 				: undefined;

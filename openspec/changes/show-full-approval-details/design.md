@@ -16,8 +16,11 @@ prompt is drawn.
 - Names are looked up in the server's workspace state under the caller's reach
   (project boundary), so a prompt never discloses a name outside it. An
   unreachable item is refused with the handler's own `not_found`.
-- Each environment variable is one line, with line breaks and control characters
-  made visible so a value cannot forge a second variable.
+- Each argument and environment variable is its own detail on one line, with
+  control characters made visible, so a value cannot forge a second one and a
+  chat that shortens a long detail cannot drop a later one.
+- A request its handler would refuse to parse, or a profile larger than one can
+  be, is refused before asking.
 - Prompts are preformatted details, never truncated: a shortened prompt could
   hide the dangerous part.
 
@@ -27,6 +30,6 @@ prompt is drawn.
   the template before asking with the one after approval and refuses a change.
   Passing the shown steps to the handler instead was rejected: it would widen
   the dispatcher's handler contract.
-- [Long details] → the request is capped at 64 KiB and a prompt has at most
-  about 110 details, within the client's limits. The strip's details scroll; a
-  chat shortens a detail over 16 KiB, as it does for long terminal writes.
+- [Long prompts] → a profile is capped at 16 KiB, 64 arguments and 128
+  variables, so a prompt stays within the client's 256 details of 64 KiB.
+  The strip's details scroll.
