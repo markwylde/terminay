@@ -124,6 +124,8 @@ type Scenario = {
 	startRefusal?: string;
 	/** Message rows to seed per bot, oldest first, instead of transcripts. */
 	messages?: Record<string, Partial<BotMessage>[]>;
+	/** Holds each memory write until `__releaseMemoryWrite` answers it. */
+	holdMemoryWrite?: boolean;
 	/** The Memories listing's index; null when there is none. */
 	memoryIndex?: {
 		modifiedAt: number;
@@ -203,6 +205,8 @@ declare global {
 		 */
 		__holdSessions?: { state: string; refuse?: string };
 		__releaseSessions?: () => void;
+		/** Answers the memory write held by `holdMemoryWrite`. */
+		__releaseMemoryWrite?: () => void;
 		/** Posts held by `holdPosts`, oldest first, each with its text. */
 		__heldPosts: { text: string; release: (fail?: string) => void }[];
 		/** Answers the oldest held post; with `fail`, refuses it. */
@@ -260,6 +264,9 @@ const record =
 		window.__calls.push({ op, args });
 		return result(...args);
 	};
+
+// What has been written to each memory, so a later read answers with it.
+const writtenMemories = new Map<string, string>();
 
 const transcripts = new Map<string, unknown[]>(
 	Object.entries(scenario.transcripts ?? {}),
@@ -996,14 +1003,17 @@ const client = {
 			},
 		],
 	})),
-	memory: record('memory', (_botId, path) =>
-		path === 'MEMORY.md'
-			? '- [Deploy notes](deploy-notes.md): how we deploy\n- When deploying: use canaries.\n'
-			: '# Deploy notes\n\nUse blue/green.',
+	memory: record(
+		'memory',
+		(_botId, path) =>
+			writtenMemories.get(String(path)) ??
+			(path === 'MEMORY.md'
+				? '- [Deploy notes](deploy-notes.md): how we deploy\n- When deploying: use canaries.\n'
+				: '# Deploy notes\n\nUse blue/green.'),
 	),
 	// A file the tab has not listed is refused as the server's exclusive create
 	// would; another conflict (the engine busy) is not about the name.
-	writeMemory: record('writeMemory', (_botId, path) => {
+	writeMemory: record('writeMemory', (_botId, path, contents) => {
 		if (path === 'written-meanwhile.md')
 			throw Object.assign(new Error('A memory named written-meanwhile.md already exists'), {
 				code: 'conflict',
@@ -1014,6 +1024,17 @@ const client = {
 				code: 'conflict',
 				details: { reason: 'conflict' },
 			});
+		const store = () => {
+			writtenMemories.set(String(path), String(contents));
+		};
+		if (!scenario.holdMemoryWrite) return store();
+		return new Promise<void>((resolve) => {
+			window.__releaseMemoryWrite = () => {
+				window.__releaseMemoryWrite = undefined;
+				store();
+				resolve();
+			};
+		});
 	}),
 	pinMemory: record('pinMemory'),
 	deleteMemory: record('deleteMemory'),

@@ -2527,6 +2527,47 @@ test('Triggers never lets a slow read for an older change replace the read after
 	}
 });
 
+// @covers terminay-bots: Saving a memory keeps later typing
+test('typing during a memory save is kept, and shows as unsaved', async () => {
+	const page = await open(TAB({ holdMemoryWrite: true }));
+	try {
+		await botMenu(page, 'settings');
+		await page.locator('[data-terminay-bot-config-tab="memories"]').click();
+		await page.locator('[data-terminay-bot-memory="deploy-notes.md"]').click();
+		const text = page.locator('[data-terminay-bot-memory-text]');
+		const save = page.locator('[data-terminay-bot-memory-save]');
+		await text.fill('First');
+		await save.click();
+		await page.waitForFunction(() => window.__releaseMemoryWrite !== undefined);
+		await text.fill('First and more typed while saving');
+		const before = (await calls(page, 'memory')).length;
+		await page.evaluate(() => window.__releaseMemoryWrite());
+		// The save re-reads the list, then the memory it changed.
+		await page.waitForFunction(
+			(n) => window.__calls.filter((c) => c.op === 'memory').length > n,
+			before,
+		);
+		assert.equal(await text.inputValue(), 'First and more typed while saving');
+		assert.equal(await save.isEnabled(), true, 'the later typing is unsaved');
+
+		await save.click();
+		await page.waitForFunction(() => window.__releaseMemoryWrite !== undefined);
+		await page.evaluate(() => window.__releaseMemoryWrite());
+		await page.waitForFunction(() =>
+			document
+				.querySelector('[data-terminay-bot-memory-save]')
+				.matches(':disabled, [aria-disabled="true"]'),
+		);
+		assert.equal(
+			(await calls(page, 'writeMemory')).at(-1).args[2],
+			'First and more typed while saving',
+		);
+		assert.equal(await text.inputValue(), 'First and more typed while saving');
+	} finally {
+		await page.close();
+	}
+});
+
 // @covers terminay-bots: Memories
 test('Memories lists, pins and edits memories', async () => {
 	const page = await configure('memories');
