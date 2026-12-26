@@ -44,6 +44,9 @@ import {
 	type WorkspaceStore,
 	writeFileDurablySync,
 	writeSeparatedInput,
+	MAX_SHELL_PROFILE_ARGS,
+	MAX_SHELL_PROFILE_BYTES,
+	MAX_SHELL_PROFILE_ENVIRONMENT,
 } from '@terminay/server-core';
 import { createAppControlAdapter } from './appControlAdapter.js';
 import { type AppControlAdapter } from './appControlTools.js';
@@ -1711,6 +1714,12 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		};
 	}
 
+	// The template each copy's prompt showed, by the request it was shown for.
+	const shownTemplates = new WeakMap<
+		object,
+		{ readonly id: string; readonly content: string }
+	>();
+
 	function createHostPermissionGate(): ControlPermissionGate {
 		const gate = (): ControlPermissionGate | undefined => {
 			const approvals = boundServer?.composition.mcpApprovals;
@@ -1726,6 +1735,25 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		return {
 			authorize: async (request) => {
 				const refusal = await gate()?.authorize(request);
+				// The prompt showed what a template copy attaches, so a template
+				// changed while it waited is not copied.
+				const shown = shownTemplates.get(request.params);
+				if (
+					refusal === undefined &&
+					shown !== undefined &&
+					!request.context.signal.aborted &&
+					JSON.stringify(
+						await workflowTemplate(shown.id, request.context.signal),
+					) !== shown.content
+				)
+					return {
+						ok: false,
+						error: {
+							code: 'conflict',
+							message:
+								'The workflow template changed while this waited for approval. Nothing was attached.',
+						},
+					};
 				if (refusal === undefined) noteChatMcpCall(request);
 				return refusal;
 			},
@@ -1847,6 +1875,20 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						: String.fromCharCode(0x2400 + character.charCodeAt(0)),
 			)
 			.join('');
+	}
+
+	/** Text held to one line that reads in the order it is stored: every
+	 * control, line separator and bidirectional control shown as a symbol. */
+	function oneLine(text: string): string {
+		return text.replace(
+			/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/gu,
+			(character) => {
+				const code = character.charCodeAt(0);
+				if (code < 0x20) return String.fromCharCode(0x2400 + code);
+				if (code === 0x7f) return '\u2421';
+				return `<U+${code.toString(16).toUpperCase().padStart(4, '0')}>`;
+			},
+		);
 	}
 
 	/** A C0 control or DEL, other than the line feed and tab a reader sees. */
@@ -1972,6 +2014,39 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		};
 	}
 
+	/** A stored workflow template, or nothing when it cannot be read. */
+	async function workflowTemplate(
+		id: string,
+		signal: AbortSignal,
+	): Promise<
+		| {
+				readonly id: string;
+				readonly name: string;
+				readonly openingPrompt?: string;
+				readonly steps?: readonly unknown[];
+		  }
+		| undefined
+	> {
+		try {
+			const state = (await runMcpRegistryQuery(
+				requireMcpComposition('workflowOperations').operations,
+				'workflows.templates.get',
+				{},
+				signal,
+			)) as {
+				templates?: readonly {
+					id: string;
+					name: string;
+					openingPrompt?: string;
+					steps?: readonly unknown[];
+				}[];
+			};
+			return state.templates?.find((item) => item.id === id);
+		} catch {
+			return undefined;
+		}
+	}
+
 	/** A shell profile by its name and id, or by its id when it cannot be read. */
 	async function shellProfileName(
 		id: string,
@@ -1990,6 +2065,139 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		} catch {
 			return id;
 		}
+	}
+
+	/**
+	 * A tab-close prompt: the tab by its title, or by its id when only a client
+	 * knows it, as the close itself resolves it. One outside the caller's reach
+	 * is refused before anyone is asked.
+	 */
+	function describeTabClose(
+		reference: string,
+		context: ControlRequestContext,
+	): Pick<McpApprovalDescription, 'summary' | 'details'> {
+		const state = requireMcpServer().workspace.state;
+		const session = state.terminalSessions[reference];
+		const panel =
+			session === undefined
+				? state.panels[reference]
+				: mcpPanelFor(reference, session.projectId);
+		const projectId = session?.projectId ?? panel?.projectId;
+		if (session === undefined && panel === undefined)
+			return { summary: `close the tab ${reference}`, details: [] };
+		if (projectId === undefined || !mcpReaches(context, projectId))
+			throw new ControlEndpointError(
+				'not_found',
+				'The requested tab is unavailable.',
+			);
+		const sessionId =
+			panel?.type === 'terminal' ? panel.sessionId : session && reference;
+		const title =
+			(sessionId === undefined
+				? undefined
+				: mcpTerminalTitle(sessionId, projectId)) ??
+			panel?.title ??
+			reference;
+		return {
+			summary: `close the tab "${title}"`,
+			details: [
+				{
+					label: 'Project',
+					value: state.projects[projectId]?.name ?? projectId,
+				},
+			],
+		};
+	}
+
+	/**
+	 * A shell profile save's prompt: every value the call gives, since new
+	 * shells run it. The request is not yet validated.
+	 */
+	function describeShellProfileSave(
+		params: Readonly<Record<string, unknown>>,
+	): Pick<McpApprovalDescription, 'summary' | 'details'> {
+		const record = (value: unknown): Record<string, unknown> | undefined =>
+			typeof value === 'object' && value !== null
+				? (value as Record<string, unknown>)
+				: undefined;
+		const text = (value: unknown): string =>
+			typeof value === 'string' ? value : '';
+		const profile = record(params.profile) ?? {};
+		const target = record(profile.target);
+		const environment = record(profile.environment);
+		const isNew = typeof profile.id !== 'string';
+		const startupMode = profile.startup_mode ?? (isNew ? 'default' : undefined);
+		const args = Array.isArray(profile.args) ? profile.args : undefined;
+		const variables =
+			environment === undefined ? undefined : Object.entries(environment);
+		// More than a profile holds is refused here: a prompt could not show it.
+		if (
+			Buffer.byteLength(JSON.stringify(profile)) > MAX_SHELL_PROFILE_BYTES ||
+			(args?.length ?? 0) > MAX_SHELL_PROFILE_ARGS ||
+			(variables?.length ?? 0) > MAX_SHELL_PROFILE_ENVIRONMENT
+		)
+			throw new ControlEndpointError(
+				'bad_request',
+				`A shell profile holds at most ${MAX_SHELL_PROFILE_BYTES} bytes, ${MAX_SHELL_PROFILE_ARGS} arguments and ${MAX_SHELL_PROFILE_ENVIRONMENT} environment variables.`,
+			);
+		return {
+			summary: isNew
+				? `add the shell profile "${text(profile.name)}"`
+				: `change the shell profile ${text(profile.id)}`,
+			details: [
+				...(typeof profile.name === 'string'
+					? [{ label: 'Name', value: profile.name }]
+					: []),
+				...(target === undefined
+					? []
+					: [
+							{
+								label: 'Runs',
+								value: oneLine(
+									target.kind === 'executable'
+										? text(target.executable)
+										: target.kind === 'wsl'
+											? `WSL ${text(target.distribution)}${typeof target.shellPath === 'string' ? `: ${target.shellPath}` : ''}`
+											: 'System default shell',
+								),
+								code: true,
+							},
+						]),
+				// One detail each: arguments keep their boundaries, and a chat,
+				// which shortens a long detail, cannot drop a later one.
+				...(args === undefined
+					? []
+					: args.length === 0
+						? [{ label: 'Arguments', value: 'None' }]
+						: args.map((argument, index) => ({
+								label: `Argument ${index + 1}`,
+								value: oneLine(String(argument)),
+								code: true,
+							}))),
+				...(typeof startupMode === 'string'
+					? [{ label: 'Startup mode', value: startupMode }]
+					: []),
+				...(variables === undefined
+					? []
+					: variables.length === 0
+						? [{ label: 'Environment variables', value: 'None' }]
+						: variables.map(([name, value]) => ({
+								label: 'Environment variable',
+								value: oneLine(
+									value === null
+										? `${name} (unset)`
+										: `${name}=${String(value)}`,
+								),
+								code: true,
+							}))),
+				...(typeof profile.icon === 'string'
+					? [{ label: 'Icon', value: profile.icon }]
+					: []),
+				...(typeof profile.color === 'string'
+					? [{ label: 'Colour', value: profile.color }]
+					: []),
+			],
+		};
 	}
 
 	/** Plain words and full details for one MCP request's approval prompt. */
@@ -2055,19 +2263,55 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		// A template is named by its name, with its id when it cannot be read.
 		const templateName = async (): Promise<string> => {
 			const id = text(params.template_id);
-			try {
-				const state = (await runMcpRegistryQuery(
-					requireMcpComposition('workflowOperations').operations,
-					'workflows.templates.get',
-					{},
-					new AbortController().signal,
-				)) as { templates?: readonly { id: string; name: string }[] };
-				const found = state.templates?.find((item) => item.id === id);
-				return found === undefined ? id : `${found.name} (${id})`;
-			} catch {
-				return id;
-			}
+			const found = await workflowTemplate(id, context.signal);
+			return found === undefined ? id : `${found.name} (${id})`;
 		};
+		const promptDetail = (label: string, prompt: unknown) =>
+			typeof prompt === 'string'
+				? [{ label, value: visibleControls(prompt) || 'None', code: true }]
+				: [];
+		// What an agent will follow: the opening prompt, then each step's title
+		// and prompt, as far as they are given.
+		const workflowDetails = (openingPrompt: unknown, steps: unknown) => [
+			...promptDetail('Opening prompt', openingPrompt),
+			...(Array.isArray(steps) ? steps : [])
+				.slice(0, 50)
+				.flatMap((step, index) => {
+					const { title, prompt } = (step ?? {}) as {
+						title?: unknown;
+						prompt?: unknown;
+					};
+					return [
+						{ label: `Step ${index + 1}`, value: text(title) },
+						...promptDetail(`Step ${index + 1} prompt`, prompt),
+					];
+				}),
+		];
+		const pullRequestDetail = () =>
+			params.pull_request_url === undefined
+				? []
+				: [
+						{
+							label: 'Pull request',
+							value: text(params.pull_request_url) || 'None',
+						},
+					];
+		// A folder the caller reaches; any other is refused before asking.
+		const reachedFolder = (id: unknown) => {
+			const folder = requireMcpServer().workspace.state.folders[text(id)];
+			if (folder === undefined || !mcpReaches(context, folder.projectId))
+				throw new ControlEndpointError(
+					'not_found',
+					'The requested folder is unavailable.',
+				);
+			return folder;
+		};
+		const projectDetail = (projectId: string) => ({
+			label: 'Project',
+			value:
+				requireMcpServer().workspace.state.projects[projectId]?.name ??
+				projectId,
+		});
 		switch (op) {
 			case 'create_automation':
 				return requireAutomationMcp().describe({
@@ -2217,60 +2461,8 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				return { summary: 'list the shell profiles', details: [] };
 			case 'get_connection_metrics':
 				return { summary: 'read the connection timings', details: [] };
-			case 'save_shell_profile': {
-				const profile =
-					typeof params.profile === 'object' && params.profile !== null
-						? (params.profile as Record<string, unknown>)
-						: {};
-				const target =
-					typeof profile.target === 'object' && profile.target !== null
-						? (profile.target as Record<string, unknown>)
-						: undefined;
-				return {
-					summary:
-						typeof profile.id === 'string'
-							? `change the shell profile ${profile.id}`
-							: `add the shell profile "${text(profile.name)}"`,
-					details: [
-						...(typeof profile.name === 'string'
-							? [{ label: 'Name', value: profile.name }]
-							: []),
-						...(target === undefined
-							? []
-							: [
-									{
-										label: 'Runs',
-										value:
-											target.kind === 'executable'
-												? text(target.executable)
-												: target.kind === 'wsl'
-													? `WSL ${text(target.distribution)}`
-													: 'System default shell',
-										code: true,
-									},
-								]),
-						...(Array.isArray(profile.args)
-							? [
-									{
-										label: 'Arguments',
-										value: profile.args.join(' '),
-										code: true,
-									},
-								]
-							: []),
-						...(typeof profile.environment === 'object' &&
-						profile.environment !== null
-							? [
-									{
-										label: 'Environment variables',
-										value: Object.keys(profile.environment).join(', '),
-										code: true,
-									},
-								]
-							: []),
-					],
-				};
-			}
+			case 'save_shell_profile':
+				return describeShellProfileSave(params);
 			case 'delete_shell_profile':
 				return {
 					summary: `delete the shell profile ${text(params.profile_id)}`,
@@ -2317,20 +2509,8 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						...(params.name === undefined
 							? []
 							: [{ label: 'Name', value: text(params.name) }]),
-						...(params.pull_request_url === undefined
-							? []
-							: [
-									{
-										label: 'Pull request',
-										value: text(params.pull_request_url) || 'None',
-									},
-								]),
-						...(Array.isArray(params.steps) ? params.steps : [])
-							.slice(0, 50)
-							.map((step, index) => ({
-								label: `Step ${index + 1}`,
-								value: text((step as { title?: unknown } | null)?.title),
-							})),
+						...pullRequestDetail(),
+						...workflowDetails(undefined, params.steps),
 					],
 				};
 			case 'delete_workflow':
@@ -2343,24 +2523,48 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					summary: `read ${await namedWorkflow(() => `the workflow of ${workflowTerminal()}`)}`,
 					details: [],
 				};
-			case 'create_workflow':
-				if (params.template_id !== undefined)
+			case 'create_workflow': {
+				const extra = [
+					...titleDetail(params.title),
+					...pullRequestDetail(),
+					...(params.replace_workflow_id === undefined
+						? []
+						: [
+								{
+									label: 'Replaces workflow',
+									value: text(params.replace_workflow_id),
+								},
+							]),
+				];
+				if (params.template_id !== undefined) {
+					const id = text(params.template_id);
+					const template = await workflowTemplate(id, context.signal);
+					// Nobody approves a copy whose prompts cannot be shown.
+					if (template === undefined)
+						throw new ControlEndpointError(
+							'template_not_found',
+							'No workflow template has that id.',
+						);
+					shownTemplates.set(params, {
+						id,
+						content: JSON.stringify(template),
+					});
 					return {
-						summary: `attach a copy of the workflow template ${text(params.template_id)} to ${workflowTerminal()}`,
-						details: titleDetail(params.title),
+						summary: `attach a copy of the workflow template ${template.name} (${id}) to ${workflowTerminal()}`,
+						details: [
+							...extra,
+							...workflowDetails(template.openingPrompt, template.steps),
+						],
 					};
+				}
 				return {
 					summary: `attach the workflow ${text(params.name)} to ${workflowTerminal()}`,
 					details: [
-						...titleDetail(params.title),
-						...(Array.isArray(params.steps) ? params.steps : [])
-							.slice(0, 50)
-							.map((step, index) => ({
-								label: `Step ${index + 1}`,
-								value: text((step as { title?: unknown } | null)?.title),
-							})),
+						...extra,
+						...workflowDetails(params.opening_prompt, params.steps),
 					],
 				};
+			}
 			case 'list_workflow_templates':
 				return { summary: 'list the workflow templates', details: [] };
 			case 'get_workflow_template':
@@ -2370,8 +2574,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'create_workflow_template':
 			case 'update_workflow_template': {
-				const steps = Array.isArray(params.steps) ? params.steps : undefined;
-				const fields: { label: string; value: string }[] = [];
+				const fields: McpApprovalDescription['details'][number][] = [];
 				if (params.name !== undefined)
 					fields.push({ label: 'Name', value: text(params.name) });
 				if (params.category !== undefined)
@@ -2384,16 +2587,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						label: 'Description',
 						value: text(params.description),
 					});
-				if (params.opening_prompt !== undefined)
-					fields.push({
-						label: 'Opening prompt',
-						value: text(params.opening_prompt),
-					});
-				for (const [index, step] of (steps ?? []).slice(0, 50).entries())
-					fields.push({
-						label: `Step ${index + 1}`,
-						value: text((step as { title?: unknown } | null)?.title),
-					});
+				fields.push(...workflowDetails(params.opening_prompt, params.steps));
 				return {
 					summary:
 						op === 'create_workflow_template'
@@ -2444,10 +2638,50 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 				};
 			case 'focus_home':
 				return { summary: 'show Home', details: [] };
-			case 'delete_folder':
-				return { summary: 'delete a folder', details: [] };
-			case 'reorder_folders':
-				return { summary: 'reorder folders', details: [] };
+			case 'delete_folder': {
+				const folder = reachedFolder(params.folder);
+				return {
+					summary: `delete the folder "${folder.name}"`,
+					details: [projectDetail(folder.projectId)],
+				};
+			}
+			case 'reorder_folders': {
+				const folders = (
+					Array.isArray(params.folders) ? params.folders : []
+				).map(reachedFolder);
+				const projectId = folders[0]?.projectId;
+				if (folders.some((folder) => folder.projectId !== projectId))
+					throw new ControlEndpointError(
+						'not_found',
+						'Every folder must belong to the same project.',
+					);
+				const all =
+					projectId === undefined
+						? undefined
+						: requireMcpServer().workspace.state.projects[projectId];
+				// A partial list is no order to approve.
+				if (all !== undefined && all.folderIds.length !== folders.length)
+					throw new ControlEndpointError(
+						'bad_request',
+						`folders must list every folder of the project, all ${all.folderIds.length} of them.`,
+					);
+				return {
+					summary: 'reorder folders',
+					details:
+						projectId === undefined
+							? []
+							: [
+									projectDetail(projectId),
+									{
+										label: 'New order',
+										value: folders.map((folder) => oneLine(folder.name)).join('\n'),
+										code: true,
+									},
+								],
+				};
+			}
+			case 'close_tab':
+				return describeTabClose(text(params.tab), context);
 			case 'list_projects':
 				return { summary: 'list your projects', details: [] };
 			case 'list_recent_folders':
@@ -2503,8 +2737,17 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					summary: `rename a window to "${text(params.name)}"`,
 					details: [],
 				};
-			case 'close_workspace_window':
-				return { summary: 'close a window', details: [] };
+			case 'close_workspace_window': {
+				const state = requireMcpServer().workspace.state;
+				const viewId = mcpWindowHandles.resolve(text(params.window), state);
+				const view = viewId === undefined ? undefined : state.views[viewId];
+				if (view === undefined)
+					throw new ControlEndpointError(
+						'not_found',
+						'The requested window is unavailable.',
+					);
+				return { summary: `close the window "${view.name}"`, details: [] };
+			}
 			case 'open_file':
 				// The approver sees which file will open, wherever it is.
 				return {
