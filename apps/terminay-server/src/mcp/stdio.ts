@@ -423,7 +423,9 @@ function registerTools(
 				name: name.optional(),
 				cwd: cwd.optional(),
 				split: direction.optional(),
-				beside: terminal.optional(),
+				beside: boundedIdentifier()
+					.describe('A tab id from get_layout or a terminal handle.')
+					.optional(),
 				focus: z.boolean().optional(),
 				project: z.string().regex(PROJECT_HANDLE_PATTERN).optional(),
 				shell_profile: z

@@ -630,3 +630,16 @@ test('an approved command stays with its handle, and fails if that terminal ende
 		ASK_TERMINALS,
 	);
 });
+
+// @covers mcp-permissions: Never Allow refusal
+test('Never Allow refuses a display name without saying whether it names a terminal', async () => {
+	await withHost(
+		[['caller', 'project-a', 'Caller']],
+		async ({ call, accepted }) => {
+			const response = await call('run_command', { terminal: 'Caller', command: 'ls' });
+			assert.equal(response.error?.code, 'permission_denied');
+			assert.equal(accepted.length, 0);
+		},
+		{ policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: 'deny' } },
+	);
+});
