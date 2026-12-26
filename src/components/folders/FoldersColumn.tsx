@@ -10,6 +10,7 @@ import {
 	type ReactNode,
 	useContext,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from 'react';
@@ -23,6 +24,10 @@ import {
 import { SidebarGroupTabs } from '../sidebar/SidebarGroupTabs';
 import { isTerminalSearchShortcut } from '../terminalSearchInteraction';
 import { FOLDERS_COLUMN_TABS } from './foldersColumnTabs';
+import {
+	type FoldersColumnMemory,
+	keepScrollPositions,
+} from './foldersColumnMemory';
 import { FoldersTree, type FoldersTreeProps } from './FoldersTree';
 import './foldersTree.css';
 
@@ -64,6 +69,7 @@ export function FoldersColumn({
 	footer,
 	idPrefix,
 	isMenuOpen = false,
+	memory,
 	onOpenMenu,
 	onSelectTab,
 	selectedTab,
@@ -80,6 +86,8 @@ export function FoldersColumn({
 	/** Distinguishes this column's tab and panel ids from another project's. */
 	idPrefix: string;
 	isMenuOpen?: boolean;
+	/** Where the project's last column left its lists. */
+	memory?: FoldersColumnMemory;
 	/** Opens the menu of what is done to the folders as a list, joined to its ⋯ button. */
 	onOpenMenu?: (button: HTMLElement) => void;
 	onSelectTab: (tabId: FoldersColumnTabId) => void;
@@ -115,6 +123,13 @@ export function FoldersColumn({
 					'aria-labelledby': `${idPrefix}-tab-${tabId}`,
 				}),
 	});
+
+	const columnRef = useRef<HTMLDivElement>(null);
+	// Before the column is painted, so it is never seen at the top first.
+	useLayoutEffect(() => {
+		if (memory === undefined || columnRef.current === null) return;
+		return keepScrollPositions(columnRef.current, memory);
+	}, [memory]);
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const searchToggleRef = useRef<HTMLButtonElement>(null);
@@ -203,6 +218,7 @@ export function FoldersColumn({
 
 	return (
 		<div
+			ref={columnRef}
 			className="folders-column"
 			data-terminay-folders-column="true"
 			onKeyDownCapture={handleKeyDownCapture}
@@ -294,7 +310,15 @@ export function FoldersColumn({
 							/>
 						</div>
 					) : (
-						<FoldersTree {...treeProps} />
+						<FoldersTree
+							{...treeProps}
+							{...(memory === undefined
+								? {}
+								: {
+										keptOpenChecks: memory.openChecks,
+										keptChecks: memory.checks,
+									})}
+						/>
 					)}
 				</div>
 				{agents === undefined ? null : (

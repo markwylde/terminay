@@ -164,6 +164,10 @@ import {
 	FoldersColumn,
 	type FoldersColumnSearch,
 } from './components/folders/FoldersColumn';
+import {
+	createFoldersColumnMemory,
+	type FoldersColumnMemory,
+} from './components/folders/foldersColumnMemory';
 import { WorktreeSignInDialog } from './components/git-panel/WorktreeSignInDialog';
 import { ChangesPane } from './components/git-panel/ChangesPane';
 import { AppUpdateDialog } from './components/AppUpdateDialog';
@@ -1066,6 +1070,7 @@ type ProjectWorkspaceProps = {
 	/** The project's Tabs list search, kept above the folder's workspace so
 	 * selecting a tab in another folder keeps it. */
 	foldersColumnSearch: FoldersColumnSearch;
+	foldersColumnMemory: FoldersColumnMemory;
 	onFoldersColumnSearchChange: (
 		projectId: string,
 		search: FoldersColumnSearch,
@@ -1824,6 +1829,7 @@ const ProjectWorkspace = memo(forwardRef<
 			folder,
 			foldersColumnTab,
 			foldersColumnSearch,
+			foldersColumnMemory,
 			onFoldersColumnSearchChange,
 			collapsedFolderIds,
 			gitListingMemory,
@@ -6734,6 +6740,7 @@ const ProjectWorkspace = memo(forwardRef<
 									onFoldersColumnTabChange(project.id, tabId)
 								}
 								search={foldersColumnSearch}
+								memory={foldersColumnMemory}
 								onSearchChange={(next) =>
 									onFoldersColumnSearchChange(project.id, next)
 								}
@@ -7643,6 +7650,19 @@ function App({
 		foldersColumnSearches[
 			projectSidebarVisibilityKey(currentServerId, projectId)
 		] ?? CLOSED_FOLDERS_COLUMN_SEARCH;
+	// Where each project's left column stands, kept the same way.
+	const foldersColumnMemoriesRef = useRef(
+		new Map<string, FoldersColumnMemory>(),
+	);
+	const foldersColumnMemoryFor = (projectId: string): FoldersColumnMemory => {
+		const key = projectSidebarVisibilityKey(currentServerId, projectId);
+		let memory = foldersColumnMemoriesRef.current.get(key);
+		if (memory === undefined) {
+			memory = createFoldersColumnMemory();
+			foldersColumnMemoriesRef.current.set(key, memory);
+		}
+		return memory;
+	};
 	const changeFoldersColumnSearch = useCallback(
 		(projectId: string, search: FoldersColumnSearch) => {
 			const key = projectSidebarVisibilityKey(currentServerId, projectId);
@@ -13389,6 +13409,7 @@ function App({
 							onToggleFolderCollapsed={toggleFolderCollapsed}
 							onFoldersColumnTabChange={selectFoldersColumnTab}
 							foldersColumnSearch={foldersColumnSearchFor(project.id)}
+							foldersColumnMemory={foldersColumnMemoryFor(project.id)}
 							onFoldersColumnSearchChange={changeFoldersColumnSearch}
 							compactAgentsHost={compactAgentsHost}
 							onCompactAgentActivated={closeCompactSwitcher}
