@@ -502,7 +502,8 @@ function MemoryEditor({
 			)
 			.then(() => {
 				setSaved(contents);
-				setText(contents);
+				// Anything typed while the save was out stays, as unsaved.
+				setText((current) => (current === text ? contents : current));
 				server.refreshBot(bot.id);
 				onSaved(target);
 			})
