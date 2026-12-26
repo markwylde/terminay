@@ -271,6 +271,16 @@ An approval SHALL authorize only the exact operation and parameters that were sh
 - **WHEN** an approval to update an automation is pending and a user edits that automation in Home before approving
 - **THEN** the approved update fails with a conflict and does not overwrite the user's edit
 
+#### Scenario: Titles change while a terminal write is pending
+
+- **WHEN** an approval to run a command in a terminal is pending, terminal titles change, and the user allows it
+- **THEN** the command is typed into the terminal the request's handle names and into no other
+
+#### Scenario: Target terminal ends while pending
+
+- **WHEN** the target terminal of a pending terminal write ends and the user then allows it
+- **THEN** the call fails with `terminal_not_found` and nothing is typed anywhere
+
 ### Requirement: Session grants
 
 A session grant SHALL allow one permission group for one calling capability without further prompts. For a terminal, it SHALL end when that terminal's capability is revoked or replaced, which happens on terminal exit, a move to another project, leaving or entering the automation terminal space, MCP disablement, or server restart. For a chat, it SHALL end when the chat's capability is revoked, which happens when its provider session ends, the chat is cleared or closed, MCP is disabled, or the server restarts. A session grant SHALL NEVER be persisted. It SHALL NEVER apply to another capability: a terminal's grant does not apply to a split, to a terminal the caller opened, or to a chat, and a chat's grant does not apply to any terminal or other chat. A session grant SHALL NEVER override a Never Allow policy.
