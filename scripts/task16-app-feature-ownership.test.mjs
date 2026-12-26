@@ -87,7 +87,7 @@ test('the file explorer controller owns directory, Git, and worktree lifecycle',
 		/const refreshGitStatusesForRoot = useCallback/,
 	);
 	assert.match(fileExplorerController, /\.subscribeStatusChanges\(/);
-	assert.match(fileExplorerController, /fileObservationClient\.startWatch/);
+	assert.match(fileExplorerController, /createDirectoryWatches\(\{\s*client: fileObservationClient/);
 	assert.match(
 		fileExplorerController,
 		/const handleRenameWorktree = useCallback/,

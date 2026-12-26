@@ -315,6 +315,12 @@ export function isCancelledFeatureFailure(error: unknown): boolean {
 	return source instanceof ClientError && source.code === 'cancelled';
 }
 
+/** The server answered that what was asked for is not there. */
+export function isMissingFeatureResource(error: unknown): boolean {
+	const source = failureSource(error);
+	return source instanceof ClientError && source.code === 'not_found';
+}
+
 /**
  * The connection, not the feature, failed: the client was closed, the server
  * was unreachable, or the request outlived its deadline. While the owning

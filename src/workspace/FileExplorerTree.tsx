@@ -426,7 +426,10 @@ export function FileExplorerTree({
 			const entries = directoryChildren[dirPath] ?? [];
 			const errorText = directoryErrors[dirPath];
 			const cut = directoryCuts[dirPath];
-			const isLoading = loadingPaths[dirPath];
+			// A directory that already has its rows keeps them while it is read
+			// again, with no line coming and going beneath them.
+			const isLoading =
+				loadingPaths[dirPath] && !(dirPath in directoryChildren);
 
 			return (
 				<div className="file-explorer-tree-children">
@@ -612,7 +615,7 @@ export function FileExplorerTree({
 					) : null}
 					{isLoading ? (
 						<div
-							className="file-explorer-tree-feedback"
+							className="file-explorer-tree-feedback file-explorer-tree-feedback--loading"
 							style={{ paddingLeft: `${depth * TREE_STEP + TREE_EDGE + 22}px` }}
 						>
 							Loading…

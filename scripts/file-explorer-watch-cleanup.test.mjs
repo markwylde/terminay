@@ -6,14 +6,12 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
-// A folder's watch is started when the folder becomes expanded and stopped when
-// the effect run that wanted it is superseded or the folder stops being
-// expanded. When the set of expanded folders changes while a folder's watch is
-// still being subscribed, the watch that the superseded run started must be
-// torn down, or expanding one folder and then another before the first folder's
-// subscription returns leaves the first folder with two watches, one of which
-// stays alive until the client disconnects (issue #1067). A subscription that
-// fails must stop the watch it was made for.
+// A folder's watch is started when the folder is shown and stopped when it is
+// hidden. A folder that is still shown keeps the watch it has, even one that is
+// still being subscribed when another folder is expanded. A folder hidden while
+// its watch is starting must have that watch torn down once the start returns,
+// or it stays alive until the client disconnects (issue #1067). A subscription
+// that fails must stop the watch it was made for.
 
 const HARNESS = `
 	import React from 'react';
@@ -49,7 +47,13 @@ const HARNESS = `
 
 	const clients = {
 		fileViewerClient: {
-			async listFolder(path) { calls.listFolder.push(path); return { entries: [] }; },
+			async listFolder(path) {
+				calls.listFolder.push(path);
+				const entries = path === '' || path === '.'
+					? ['one', 'two'].map((name) => ({ kind: 'directory', isSymbolicLink: false, name, relativePath: name, size: 0 }))
+					: [];
+				return { entries };
+			},
 		},
 		fileObservationClient: {
 			async startWatch(projectId, resource) {
@@ -165,16 +169,17 @@ test('expanding a second folder while the first is still subscribing leaves one 
 		await page.evaluate(() => { window.holdSubscribeFor = 'one'; });
 		await toggle('/workspace/a/one');
 		await page.waitForFunction(
-			() => window.calls.startWatch >= 3 && window.calls.subscribeWatch >= 3,
+			() => window.calls.startWatch >= 2 && window.calls.subscribeWatch >= 2,
 		);
-		// The first folder is still expanded; only the effect run that started
-		// its watch is superseded.
+		// The first folder is still shown, so the watch it is waiting for stands.
 		await toggle('/workspace/a/two');
 		await page.waitForFunction(
-			() => window.calls.startWatch >= 6 && window.calls.subscribeWatch >= 6,
+			() => window.calls.startWatch >= 3 && window.calls.subscribeWatch >= 3,
 		);
 		await page.evaluate(() => window.releaseSubscribe('one'));
-		await settled();
+		const after = await settled();
+		assert.equal(after.startWatch, 3, 'no folder is watched twice');
+		assert.equal(after.stopWatch, 0);
 		// The root, `one`, and `two` are expanded: one watch and one subscription
 		// each, not a second leaked watch for `one`.
 		assert.deepEqual(await liveResources('liveWatches'), ['', 'one', 'two']);
@@ -189,12 +194,9 @@ test('a folder collapsed while its watch is starting leaves no watch behind', as
 		await page.evaluate(() => { window.holdSubscribeFor = 'one'; });
 		await toggle('/workspace/a/one');
 		await page.waitForFunction(
-			() => window.calls.startWatch >= 3 && window.calls.subscribeWatch >= 3,
+			() => window.calls.startWatch >= 2 && window.calls.subscribeWatch >= 2,
 		);
 		await toggle('/workspace/a/one');
-		await page.waitForFunction(
-			() => window.calls.stopWatch >= 2 && window.calls.subscribeWatch >= 4,
-		);
 		await page.evaluate(() => window.releaseSubscribe('one'));
 		await settled();
 		// Only the root folder is expanded now, so only its watch may be alive.
@@ -209,11 +211,8 @@ test('a folder collapsed while its watch is still starting leaves no watch behin
 		await settled();
 		await page.evaluate(() => { window.holdStartFor = 'one'; });
 		await toggle('/workspace/a/one');
-		await page.waitForFunction(() => window.calls.startWatch >= 3);
+		await page.waitForFunction(() => window.calls.startWatch >= 2);
 		await toggle('/workspace/a/one');
-		await page.waitForFunction(
-			() => window.calls.startWatch >= 4 && window.calls.stopWatch >= 1,
-		);
 		await page.evaluate(() => window.releaseStart('one'));
 		await settled();
 		assert.deepEqual(await liveResources('liveWatches'), ['']);
@@ -244,7 +243,7 @@ test('unmounting the explorer while a watch is starting leaves no watch behind',
 		await page.evaluate(() => { window.holdSubscribeFor = 'one'; });
 		await toggle('/workspace/a/one');
 		await page.waitForFunction(
-			() => window.calls.startWatch >= 3 && window.calls.subscribeWatch >= 3,
+			() => window.calls.startWatch >= 2 && window.calls.subscribeWatch >= 2,
 		);
 		await page.evaluate(() => window.unmount());
 		await page.evaluate(() => window.releaseSubscribe('one'));
