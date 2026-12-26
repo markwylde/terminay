@@ -2700,25 +2700,19 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 		return reachOf(context) === 'workspace' || projectId === context.projectId;
 	}
 
+	/** A terminal is named by its handle only. A title is chosen by people and
+	 * programs and moves while a prompt is open, so it identifies nothing. */
 	function resolveMcpTerminal(
 		context: ControlRequestContext,
 		reference: string,
 	) {
-		const candidates = requireMcpServer()
+		const target = requireMcpServer()
 			.list()
-			.filter((entry) => mcpReaches(context, entry.projectId))
-			.filter(
+			.find(
 				(entry) =>
-					entry.id === reference ||
-					mcpTerminalTitle(entry.id, entry.projectId) === reference,
+					entry.id === reference && mcpReaches(context, entry.projectId),
 			);
-		if (candidates.length === 1) return candidates[0]!;
-		if (candidates.length > 1)
-			throw new ControlEndpointError(
-				'ambiguous_terminal',
-				'The terminal reference is ambiguous.',
-				candidates.map((entry) => entry.id),
-			);
+		if (target !== undefined) return target;
 		throw new ControlEndpointError(
 			'terminal_not_found',
 			'The requested terminal is unavailable.',

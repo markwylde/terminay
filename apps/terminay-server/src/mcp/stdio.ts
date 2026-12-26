@@ -73,7 +73,6 @@ const CONTROL_ERROR_CODES: ReadonlySet<ControlErrorCode> = new Set([
 	'invalid_token',
 	'not_in_terminay',
 	'terminal_not_found',
-	'ambiguous_terminal',
 	'renderer_unavailable',
 	'cancelled',
 	'limit_exceeded',
@@ -266,7 +265,7 @@ function registerTools(
 	) => Promise<CallToolResult>,
 	stage: StageContent,
 ): void {
-	const terminal = boundedIdentifier();
+	const terminal = boundedIdentifier().describe(TERMINAL_HANDLE_NOTE);
 	const text = boundedText();
 	const name = boundedIdentifier(MAX_NAME_CHARS);
 	const cwd = boundedIdentifier(MAX_CWD_CHARS);
@@ -1019,7 +1018,7 @@ function registerMacroTools(
 				"Run a macro in a terminal you can address, with values for its fields by name; a field left out takes its default. Values are checked as the macro launch form checks them: required fields filled, numbers for number fields, booleans for checkboxes, and one of a select field's options. The server types the macro's steps into the terminal; the run continues until it finishes or is cancelled, whatever happens to you. Returns the run's id.",
 			inputSchema: {
 				macro_id: z.string().regex(ID_PATTERN),
-				terminal: z.string().min(1).max(MAX_TERMINAL_REF_CHARS),
+				terminal: boundedIdentifier().describe(TERMINAL_HANDLE_NOTE),
 				values: z
 					.record(z.string().min(1).max(256), z.union([z.string(), z.number(), z.boolean()]))
 					.optional(),
@@ -1073,7 +1072,7 @@ function registerWorkflowTools(
 		signal?: AbortSignal,
 	) => Promise<CallToolResult>,
 ): void {
-	const terminal = z.string().min(1).max(MAX_TERMINAL_REF_CHARS).optional();
+	const terminal = boundedIdentifier().describe(TERMINAL_HANDLE_NOTE).optional();
 	const templateId = z.string().regex(ID_PATTERN);
 	const workflowId = z.string().regex(ID_PATTERN);
 	const pullRequestUrl = z.string().max(2048).optional();
@@ -1444,7 +1443,7 @@ function registerAutomationTools(
 			description: `Start one run of an automation now. A Macro or write-text automation needs terminal: a terminal handle from list_terminals. ${APPROVAL_NOTE}`,
 			inputSchema: {
 				automation_id: automationId,
-				terminal: z.string().min(1).max(MAX_TERMINAL_REF_CHARS).optional(),
+				terminal: boundedIdentifier().describe(TERMINAL_HANDLE_NOTE).optional(),
 			},
 		},
 		async (params, extra) => call('run_automation', params, extra.signal),
@@ -1800,6 +1799,9 @@ function contextBlocks(
 		? []
 		: [{ type: 'text', text: reply.modelContext }];
 }
+
+const TERMINAL_HANDLE_NOTE =
+	'A terminal handle from list_terminals. A display name does not identify a terminal.';
 
 function boundedIdentifier(maxChars = MAX_TERMINAL_REF_CHARS): z.ZodString {
 	return z

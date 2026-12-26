@@ -2362,7 +2362,6 @@ function publicControlError(error: unknown): ControlError {
 		not_in_terminay:
 			'The control operation requires a Terminay terminal capability.',
 		terminal_not_found: 'The requested terminal is unavailable.',
-		ambiguous_terminal: 'The terminal reference is ambiguous.',
 		renderer_unavailable: 'The terminal host is unavailable.',
 		cancelled: 'The control operation was cancelled.',
 		limit_exceeded: 'The control operation exceeded a configured limit.',
@@ -2393,7 +2392,6 @@ function isControlErrorCode(value: unknown): value is ControlError['code'] {
 		value === 'invalid_token' ||
 		value === 'not_in_terminay' ||
 		value === 'terminal_not_found' ||
-		value === 'ambiguous_terminal' ||
 		value === 'renderer_unavailable' ||
 		value === 'cancelled' ||
 		value === 'limit_exceeded' ||
