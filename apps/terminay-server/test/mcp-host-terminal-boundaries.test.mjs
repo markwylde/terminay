@@ -14,8 +14,8 @@ import { createMcpHost } from '../dist/index.js';
 
 /**
  * How the host's own terminal tools address and write to terminals, over its
- * real control socket: a name is a convenience that never picks between
- * terminals, a terminal with no activity record is still listed, and a write
+ * real control socket: a terminal is addressed by its handle and never by a
+ * name, a terminal with no activity record is still listed, and a write
  * goes through the server's terminal input boundary and fails once the
  * terminal has ended or the capability is revoked.
  */

@@ -245,6 +245,14 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 			tools.tools.map((tool) => tool.name).sort(),
 			[...expectedTools].sort(),
 		);
+		// A terminal parameter asks for a handle, never a display name.
+		for (const tool of tools.tools) {
+			const terminal = tool.inputSchema.properties?.terminal;
+			if (terminal !== undefined)
+				assert.match(terminal.description ?? '', /handle from list_terminals/u, tool.name);
+		}
+		const openTool = tools.tools.find((tool) => tool.name === 'open_terminal');
+		assert.match(openTool?.inputSchema.properties?.beside?.description ?? '', /tab id/u);
 		// Every tool tells the agent what it does.
 		for (const tool of tools.tools)
 			assert.ok((tool.description ?? '').length >= 20, `${tool.name} has a description`);
