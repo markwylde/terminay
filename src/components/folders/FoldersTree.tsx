@@ -161,6 +161,10 @@ export type FoldersTreeProps = {
 	onSelectPanel: (folderId: string, panelId: string) => void;
 	/** The folders drawn as their title line alone. */
 	collapsedFolderIds?: ReadonlySet<string>;
+	/** The open checks lists, kept by a caller that draws the tree anew. */
+	keptOpenChecks?: Set<string>;
+	/** What those lists last showed, so one drawn anew keeps its height. */
+	keptChecks?: Map<string, WorktreeChecks>;
 	/** Collapses an open folder or opens a collapsed one. Absent where a card
 	 * only lists, such as in a peek: the cards then have no toggle. */
 	onToggleFolderCollapsed?: (folderId: string) => void;
@@ -237,6 +241,8 @@ export type FoldersTreeProps = {
  */
 export function FoldersTree({
 	folders,
+	keptOpenChecks,
+	keptChecks,
 	onSelectFolder,
 	onSelectPanel,
 	collapsedFolderIds,
@@ -262,15 +268,16 @@ export function FoldersTree({
 	const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 	/** Folders whose list of checks is shown. */
 	const [openChecks, setOpenChecks] = useState<ReadonlySet<string>>(
-		() => new Set(),
+		() => new Set(keptOpenChecks),
 	);
-	const toggleChecks = (folderId: string) =>
-		setOpenChecks((current) => {
-			const next = new Set(current);
-			if (next.has(folderId)) next.delete(folderId);
-			else next.add(folderId);
-			return next;
-		});
+	const toggleChecks = (folderId: string) => {
+		const next = new Set(openChecks);
+		if (next.has(folderId)) next.delete(folderId);
+		else next.add(folderId);
+		if (next.has(folderId)) keptOpenChecks?.add(folderId);
+		else keptOpenChecks?.delete(folderId);
+		setOpenChecks(next);
+	};
 
 	const treeRef = useRef<HTMLDivElement>(null);
 	const serverOrder = folders.map((folder) => folder.id);
@@ -472,6 +479,7 @@ export function FoldersTree({
 								folder={folder}
 								onOpenLink={onOpenLink}
 								onLoadChecks={onLoadChecks}
+								keptChecks={keptChecks}
 							/>
 						) : null}
 						{(collapsed ? [] : folder.panels).map((panel) => (
@@ -1347,25 +1355,34 @@ function FolderChecksList({
 	folder,
 	onOpenLink,
 	onLoadChecks,
+	keptChecks,
 }: Readonly<{
 	folder: FolderTreeFolderRow;
 	onOpenLink: (url: string) => void;
 	onLoadChecks?: (worktreePath: string) => Promise<WorktreeChecks | undefined>;
+	keptChecks?: Map<string, WorktreeChecks> | undefined;
 }>) {
-	const [loaded, setLoaded] = useState<WorktreeChecks | undefined>(undefined);
 	const counts = folder.checks;
 	const countsKey =
 		counts === undefined
 			? ''
 			: `${counts.failed}/${counts.pending}/${counts.passed}/${counts.skipped}`;
 	const worktreePath = folder.worktreePath;
+	// Kept under the counts it was loaded for, so an outdated list is not shown.
+	const keptKey = `${worktreePath}\n${countsKey}`;
+	const [loaded, setLoaded] = useState<WorktreeChecks | undefined>(() =>
+		keptChecks?.get(keptKey),
+	);
 	// Asked again when the counts change: they are what says a check moved.
 	useEffect(() => {
 		if (onLoadChecks === undefined || worktreePath === undefined) return;
 		let cancelled = false;
 		void onLoadChecks(worktreePath)
 			.then((checks) => {
-				if (!cancelled) setLoaded(checks);
+				if (cancelled) return;
+				setLoaded(checks);
+				if (checks === undefined) keptChecks?.delete(keptKey);
+				else keptChecks?.set(keptKey, checks);
 			})
 			.catch(() => undefined);
 		return () => {

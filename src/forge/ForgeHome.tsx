@@ -708,7 +708,10 @@ export function useProjectGitPanes(options: ProjectForgeTabsOptions): ProjectGit
 			: (entry: ForgeListItemView) => openInTab({ sourceId: entry.sourceId, reference: entry.item.reference });
 	const detailFor = (kind: ForgeKind) =>
 		detail === undefined || detail.reference.kind !== kind ? null : (
-			<div className="forge-tab forge-side-detail">
+			<div
+				className="forge-tab forge-side-detail"
+				data-scroll-content={itemKey(detail.reference)}
+			>
 				<ProjectForgeDetail
 					client={client}
 					sourceId={detail.sourceId}
