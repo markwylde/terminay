@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+	DEFAULT_MCP_PERMISSIONS,
 	McpApprovalService,
 	TerminalInputSourceAdapter,
 	TerminalService,
@@ -13,8 +14,8 @@ import { createMcpHost } from '../dist/index.js';
 
 /**
  * How the host's own terminal tools address and write to terminals, over its
- * real control socket: a name is a convenience that never picks between
- * terminals, a terminal with no activity record is still listed, and a write
+ * real control socket: a terminal is addressed by its handle and never by a
+ * name, a terminal with no activity record is still listed, and a write
  * goes through the server's terminal input boundary and fails once the
  * terminal has ended or the capability is revoked.
  */
@@ -64,7 +65,7 @@ function ptyFactory() {
  * fake PTY. `sessions` lists [sessionId, projectId, panel title]; a terminal's
  * panel is omitted when its title is null. No session has an activity record.
  */
-async function serverWith(sessions, { desktop = false } = {}) {
+async function serverWith(sessions, { desktop = false, policies } = {}) {
 	const pty = ptyFactory();
 	const ids = sessions.map(([id]) => id);
 	const terminal = new TerminalService({
@@ -98,7 +99,9 @@ async function serverWith(sessions, { desktop = false } = {}) {
 		composition: {
 			terminal,
 			terminalInputSources,
-			mcpApprovals: new McpApprovalService(),
+			mcpApprovals: new McpApprovalService(
+				policies === undefined ? {} : { policies },
+			),
 			appWindows: { endAll() {}, takeModelContext: () => undefined },
 		},
 		workspace: {
@@ -206,43 +209,26 @@ async function request(env, { id, op, params }) {
 }
 
 // @covers mcp-server: Names are not identities
-test('a name two terminals share returns bounded candidates and picks neither', async () => {
-	const twins = Array.from({ length: 40 }, (_, index) => [
-		`twin-${index}`,
-		'project-a',
-		'Build',
-	]);
+test('a display name never identifies a terminal, shared or not', async () => {
 	await withHost(
 		[
 			['caller', 'project-a', 'Caller'],
-			...twins,
-			['elsewhere', 'project-b', 'Build'],
+			['twin-0', 'project-a', 'Build'],
+			['twin-1', 'project-a', 'Build'],
 			['solo', 'project-a', 'Solo'],
 		],
-		async ({ call, processes, accepted, env }) => {
-			for (const op of ['get_terminal_status', 'read_terminal', 'write_terminal']) {
-				const response = await call(op, { terminal: 'Build', text: 'echo no' });
-				assert.equal(response.ok, false, op);
-				assert.equal(response.error.code, 'ambiguous_terminal', op);
-				const { candidates } = response.error;
-				assert.ok(candidates.length >= 2 && candidates.length <= 32, op);
-				for (const candidate of candidates)
-					assert.match(candidate, /^twin-\d+$/, `${op}: only in-scope terminals`);
-				assert.equal(
-					JSON.stringify(response).includes(env.TERMINAY_CONTROL_TOKEN),
-					false,
-				);
-			}
+		async ({ call, processes, accepted }) => {
+			for (const terminal of ['Build', 'Solo'])
+				for (const op of ['get_terminal_status', 'read_terminal', 'write_terminal']) {
+					const response = await call(op, { terminal, text: 'echo no' });
+					assert.equal(response.ok, false, op);
+					assert.equal(response.error.code, 'terminal_not_found', op);
+					assert.equal('candidates' in response.error, false, op);
+				}
 			// No terminal was chosen, so nothing was typed anywhere.
 			assert.equal(accepted.length, 0);
 			for (const process of Object.values(processes))
 				assert.deepEqual(process.writes, []);
-
-			// A name only one terminal in scope carries still works, and the
-			// same-named terminal of another project never counts.
-			const solo = await call('get_terminal_status', { terminal: 'Solo' });
-			assert.equal(solo.ok, true);
-			assert.equal(solo.result.terminal, 'solo');
 		},
 	);
 });
@@ -405,9 +391,9 @@ test('a reference that only resembles a terminal in scope is not served', async 
 			['other', 'project-b', 'Deploy'],
 		],
 		async ({ call, accepted }) => {
-			const served = await call('get_terminal_status', { terminal: 'Build server' });
+			const served = await call('get_terminal_status', { terminal: 'sibling' });
 			assert.equal(served.ok, true, JSON.stringify(served));
-			for (const terminal of ['build server', 'Build', 'Build server ', 'sibling-1', 'Sibling', 'Deploy', 'other']) {
+			for (const terminal of ['Build server', 'build server', 'Build', 'Build server ', 'sibling-1', 'Sibling', 'Deploy', 'other']) {
 				const response = await call('write_terminal', { terminal, text: 'x' });
 				assert.equal(response.ok, false, terminal);
 				assert.equal(response.error.code, 'terminal_not_found', terminal);
@@ -542,5 +528,118 @@ test('cancelling a pending wait_for_idle ends its inactivity wait instead of tim
 			assert.equal(innerSignal.aborted, true);
 			assert.deepEqual(settled, ['rejected']);
 		},
+	);
+});
+
+const ASK_TERMINALS = {
+	policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: 'ask' },
+};
+
+/** Start a call and wait until it either raises a prompt or is answered. */
+async function prompted(call, approvals, op, params) {
+	let answered;
+	const response = call(op, params).then((value) => {
+		answered = value;
+		return value;
+	});
+	for (let i = 0; i < 300; i += 1) {
+		if (answered !== undefined || approvals.list().length > 0) break;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	const [pending] = approvals.list();
+	assert.ok(pending !== undefined || answered !== undefined, 'the call stalled');
+	return { response, pending };
+}
+
+// @covers mcp-server: Terminal names over MCP
+test('titles swapped while a prompt is open cannot redirect a command (#1517)', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['first', 'project-a', 'Deploy box'],
+			['second', 'project-a', 'Scratch'],
+		],
+		async ({ call, server, processes }) => {
+			const approvals = server.composition.mcpApprovals;
+			const { panels } = server.workspace.state;
+			const { response, pending } = await prompted(call, approvals, 'run_command', {
+				terminal: 'Deploy box',
+				command: 'make deploy',
+			});
+			if (pending !== undefined) {
+				panels['panel-first'].title = 'Scratch';
+				panels['panel-second'].title = 'Deploy box';
+				approvals.decide(pending.id, 'once');
+			}
+			const settled = await response;
+			assert.deepEqual(processes.second.writes, [], 'typed into the other terminal');
+			assert.deepEqual(processes.first.writes, []);
+			assert.equal(settled.error?.code, 'terminal_not_found');
+			assert.equal(pending, undefined, 'nobody is asked about a display name');
+		},
+		ASK_TERMINALS,
+	);
+});
+
+// @covers mcp-server: Names are not identities
+test("a terminal titled with another terminal's handle never makes it ambiguous (#1517)", async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['first', 'project-a', 'One'],
+			['second', 'project-a', 'first'],
+		],
+		async ({ call }) => {
+			const response = await call('get_terminal_status', { terminal: 'first' });
+			assert.equal(response.ok, true, JSON.stringify(response));
+			assert.equal(response.result.terminal, 'first');
+		},
+	);
+});
+
+// @covers mcp-permissions: Approval binds the exact request
+test('an approved command stays with its handle, and fails if that terminal ended', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Caller'],
+			['first', 'project-a', 'Deploy box'],
+			['second', 'project-a', 'Scratch'],
+		],
+		async ({ call, server, processes }) => {
+			const approvals = server.composition.mcpApprovals;
+			const { panels } = server.workspace.state;
+			const params = { terminal: 'first', command: 'make deploy' };
+
+			const swapped = await prompted(call, approvals, 'run_command', params);
+			panels['panel-first'].title = 'Scratch';
+			panels['panel-second'].title = 'first';
+			approvals.decide(swapped.pending.id, 'once');
+			const ran = await swapped.response;
+			assert.equal(ran.ok, true, JSON.stringify(ran));
+			assert.deepEqual(processes.first.writes, ['make deploy', '\r']);
+			assert.deepEqual(processes.second.writes, []);
+
+			const ended = await prompted(call, approvals, 'run_command', params);
+			processes.first.emitExit();
+			approvals.decide(ended.pending.id, 'once');
+			const refused = await ended.response;
+			assert.equal(refused.error?.code, 'terminal_not_found');
+			assert.deepEqual(processes.first.writes, ['make deploy', '\r']);
+			assert.deepEqual(processes.second.writes, []);
+		},
+		ASK_TERMINALS,
+	);
+});
+
+// @covers mcp-permissions: Never Allow refusal
+test('Never Allow refuses a display name without saying whether it names a terminal', async () => {
+	await withHost(
+		[['caller', 'project-a', 'Caller']],
+		async ({ call, accepted }) => {
+			const response = await call('run_command', { terminal: 'Caller', command: 'ls' });
+			assert.equal(response.error?.code, 'permission_denied');
+			assert.equal(accepted.length, 0);
+		},
+		{ policies: { ...DEFAULT_MCP_PERMISSIONS, terminalsManage: 'deny' } },
 	);
 });

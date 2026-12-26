@@ -426,7 +426,6 @@ export type ControlErrorCode =
 	| 'invalid_token'
 	| 'not_in_terminay'
 	| 'terminal_not_found'
-	| 'ambiguous_terminal'
 	| 'renderer_unavailable'
 	| 'cancelled'
 	| 'limit_exceeded'
@@ -613,7 +612,6 @@ const controlErrorCodes = new Set<ControlErrorCode>([
 	'invalid_token',
 	'not_in_terminay',
 	'terminal_not_found',
-	'ambiguous_terminal',
 	'renderer_unavailable',
 	'cancelled',
 	'limit_exceeded',
