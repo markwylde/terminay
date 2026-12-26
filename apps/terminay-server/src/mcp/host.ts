@@ -2194,7 +2194,7 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					? [{ label: 'Icon', value: profile.icon }]
 					: []),
 				...(typeof profile.color === 'string'
-					? [{ label: 'Color', value: profile.color }]
+					? [{ label: 'Colour', value: profile.color }]
 					: []),
 			],
 		};
