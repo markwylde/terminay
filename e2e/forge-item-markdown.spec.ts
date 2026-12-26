@@ -9,6 +9,9 @@ import { activeHome, expectHomeSection } from './support/home-tabs';
  * one issue whose body is Gitea-style Markdown with an `<img>` attachment tag,
  * and answers that attachment through its `image()` call; an image on another
  * origin is shown as a link and never fetched.
+ *
+ * It starts its own app: the extension it installs stays installed, so on a
+ * shared app its pull requests and issues would count on later tests' Home.
  */
 
 test.describe.configure({ timeout: 300_000 });

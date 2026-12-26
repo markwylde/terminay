@@ -10,6 +10,9 @@ import { activeHome, expectHomeSection } from './support/home-tabs';
  * The control narrows each section to one account, is remembered per section
  * on the device, and offers Show all accounts when the chosen account has
  * nothing to list.
+ *
+ * It starts its own app: the extension it installs stays installed, so on a
+ * shared app its pull requests and issues would count on later tests' Home.
  */
 
 test.describe.configure({ timeout: 300_000 });
