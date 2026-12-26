@@ -21,5 +21,5 @@
 
 ## 4. Pull request and CI
 
-- [ ] 4.1 Push to `origin` and open the pull request with `tea`; read back every
+- [x] 4.1 Push to `origin` and open the pull request with `tea`; read back every
   status. Verify: each is `success` or `skipped`.
