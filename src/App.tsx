@@ -135,6 +135,7 @@ import {
 	AgentsSidebar,
 	type AgentsSidebarItem,
 } from './components/AgentsSidebar';
+import { isTerminalCopySource } from './components/terminalClipboardInteraction';
 import { ContextMenu, type ContextMenuItem } from './components/ContextMenu';
 import { DocumentationTree } from './components/DocumentationTree';
 import { ErrorBanner } from './components/ErrorBanner';
@@ -4331,19 +4332,28 @@ const ProjectWorkspace = memo(forwardRef<
 			setMacroQuery('');
 		}, [getActiveSessionId]);
 
-		const copyActiveTerminalSelection = useCallback(() => {
-			const sessionId = getActiveSessionId();
-			if (!sessionId) {
-				document.execCommand('copy');
-				return;
-			}
+		const copyActiveTerminalSelection = useCallback(
+			(event: ClipboardEvent) => {
+				const sessionId = getActiveSessionId();
+				if (
+					!sessionId ||
+					!isTerminalCopySource(
+						event.target,
+						document.getSelection(),
+						sessionId,
+					)
+				) {
+					return;
+				}
 
-			window.dispatchEvent(
-				new CustomEvent('terminay-copy-terminal', {
-					detail: { sessionId },
-				}),
-			);
-		}, [getActiveSessionId]);
+				window.dispatchEvent(
+					new CustomEvent('terminay-copy-terminal', {
+						detail: { sessionId },
+					}),
+				);
+			},
+			[getActiveSessionId],
+		);
 
 		const openActiveTerminalSettings = useCallback(() => {
 			const activePanel = dockviewApiRef.current?.activePanel;
@@ -5534,7 +5544,8 @@ const ProjectWorkspace = memo(forwardRef<
 				return;
 			}
 
-			const onCopyRequest = () => copyActiveTerminalSelection();
+			const onCopyRequest = (event: ClipboardEvent) =>
+				copyActiveTerminalSelection(event);
 			document.addEventListener('copy', onCopyRequest);
 
 			return () => {

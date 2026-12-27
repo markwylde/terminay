@@ -58,6 +58,35 @@ Terminals SHALL support splits, search, copy and paste including bracketed-paste
 - **WHEN** a user splits, searches, copies, pastes, resizes, scrolls back, zooms, or exits a terminal
 - **THEN** each of those interactions is supported by the terminal panel
 
+### Requirement: Copying elsewhere leaves the terminal selection off the clipboard
+
+While a terminal has selected text, a copy made from an input, a textarea or an editable element outside that terminal, from another terminal view, or while text outside it is selected, SHALL NOT put the terminal's selection on the clipboard. A copy made from the active terminal, or made from no editable element with no text selected outside the terminal, SHALL put the active terminal's selected text on the clipboard.
+
+#### Scenario: Copy in the terminal note
+
+- **WHEN** a terminal has selected text and the user selects text in its note and presses the copy shortcut
+- **THEN** the clipboard holds the text selected in the note
+
+#### Scenario: Copy in the Command Bar
+
+- **WHEN** a terminal has selected text and the user selects text in the Command Bar and presses the copy shortcut
+- **THEN** the clipboard holds the text selected in the Command Bar
+
+#### Scenario: Copy of selected text outside the terminal
+
+- **WHEN** a terminal has selected text and the user copies text selected elsewhere in the page
+- **THEN** the terminal's selection is not written to the clipboard
+
+#### Scenario: Copy with nothing else to copy
+
+- **WHEN** a terminal has selected text and a copy is made from no editable element with no other text selected
+- **THEN** the clipboard holds the terminal's selected text
+
+#### Scenario: Copy in the terminal
+
+- **WHEN** a terminal has selected text and has focus and the user presses the terminal copy shortcut
+- **THEN** the clipboard holds the terminal's selected text
+
 ### Requirement: Chunked clipboard paste with visible progress
 
 Clipboard text larger than one bounded chunk SHALL be sent in ordered, bounded chunks, whichever route the paste took: the paste shortcut, a Desktop paste, or a browser's native paste event, which the terminal claims for its own paste path. The terminal SHALL advance the paste one delivered chunk per render frame so its compact indicator reports the actual delivered-byte percentage, and SHALL NOT complete merely because the browser or transport has buffered the remainder. The indicator SHALL include a Stop control that prevents unsent clipboard chunks from reaching the PTY while leaving bytes already accepted by the transport untouched.
