@@ -5753,12 +5753,15 @@ const ProjectWorkspace = memo(forwardRef<
 					projectedFolderId === undefined
 						? undefined
 						: store?.snapshot?.folders[projectedFolderId]?.panelIds;
+				if (store === undefined || canonicalIds === undefined) return;
+				// The layout also lists tabs only this device holds, such as a file's.
+				// The server orders only its own panels.
+				const heldIds = panelIds.filter((panelId) =>
+					canonicalIds.includes(panelId),
+				);
 				if (
-					store === undefined ||
-					canonicalIds === undefined ||
-					panelIds.length !== canonicalIds.length ||
-					panelIds.some((panelId) => !canonicalIds.includes(panelId)) ||
-					panelIds.every((panelId, index) => panelId === canonicalIds[index])
+					heldIds.length !== canonicalIds.length ||
+					heldIds.every((panelId, index) => panelId === canonicalIds[index])
 				)
 					return;
 				void store
@@ -5767,7 +5770,7 @@ const ProjectWorkspace = memo(forwardRef<
 						...(projectedFolderId === undefined
 							? {}
 							: { folderId: projectedFolderId }),
-						panelIds,
+						panelIds: heldIds,
 					})
 					.catch((error: unknown) => {
 						setErrorText(
@@ -8790,7 +8793,18 @@ function App({
 						: [],
 				),
 			);
-			for (const session of Object.values(snapshot.terminalSessions)) {
+			const placeInFolder = (sessionId: string): number => {
+				const panel = panelBySessionId.get(sessionId);
+				if (panel === undefined) return 0;
+				return (
+					snapshot.folders[panel.folderId]?.panelIds.indexOf(panel.id) ?? 0
+				);
+			};
+			// Each tab is added after the ones before it, so terminals are adopted
+			// in their folder's panel order rather than the order they were created.
+			for (const session of Object.values(snapshot.terminalSessions).sort(
+				(a, b) => placeInFolder(a.id) - placeInFolder(b.id),
+			)) {
 				// The automation space's terminals are the Automations section's to
 				// render; no project workspace will ever present them.
 				if (isReservedWorkspaceProject(snapshot.projects[session.projectId]))
