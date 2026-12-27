@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { lstat, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -101,9 +101,19 @@ async function candidateExists(
 		}
 		return { exists: true };
 	} catch (cause) {
-		if ((cause as NodeJS.ErrnoException).code === 'ENOENT')
-			return { exists: false };
+		if ((cause as NodeJS.ErrnoException).code === 'ENOENT') {
+			// A link is the user's chosen file even before its target exists.
+			return { exists: await isSymbolicLink(path) };
+		}
 		return { error: `Could not inspect ${path}: ${describeError(cause)}` };
+	}
+}
+
+async function isSymbolicLink(path: string): Promise<boolean> {
+	try {
+		return (await lstat(path)).isSymbolicLink();
+	} catch {
+		return false;
 	}
 }
 
@@ -248,9 +258,11 @@ export async function installOpenCode(
 				};
 			}
 		}
-		if (existing !== undefined &&
+		if (
+			existing !== undefined &&
 			!options.replace &&
-			!isDeepStrictEqual(existing, entry))
+			!isDeepStrictEqual(existing, entry)
+		)
 			return changedEntryResult(path);
 		if (isDeepStrictEqual(existing, entry)) {
 			return {
