@@ -412,3 +412,12 @@ The extension SHALL report a harness pending until its `ready` fires and failed 
 #### Scenario: Restart while a start is in flight
 - **WHEN** the source is cancelled and started again while Antigravity is still starting
 - **THEN** Claude Code becomes live again at once and no second Antigravity instance runs until the first has stopped
+
+### Requirement: Large live Codex journals
+
+The bundled detector SHALL recover a live Codex turn on startup even when the journal exceeds the runtime's string limit. It SHALL read the journal in bounded chunks, discard processed transcript records and continue following appends.
+
+#### Scenario: Restart mid-turn
+
+- **WHEN** the server starts after a task start near the end of a large open journal
+- **THEN** the source publishes running and publishes idle when the task completes

@@ -38,9 +38,8 @@ export type TerminalActivitySignal =
 	  }
 	| { readonly kind: 'bell' }
 	/** An `OSC 7501` program status record: the raw text after `7501;`, at
-	 * most {@link PROGRAM_STATUS_PAYLOAD_MAX_BYTES} UTF-8 bytes. It carries no
-	 * activity; the service forwards it to session sources and it never
-	 * reaches the reducer. */
+	 * most {@link PROGRAM_STATUS_PAYLOAD_MAX_BYTES} UTF-8 bytes. Live records reach
+	 * session sources and the foreground program fallback. */
 	| { readonly kind: 'programStatusRecord'; readonly payload: string }
 	/** The exact `OSC 7501;?` capability query. The service answers it on the
 	 * PTY; it never reaches the reducer. */

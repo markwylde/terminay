@@ -104,7 +104,8 @@ export class TerminalActivityService {
 	private programTitleListener: ProgramTitleListener | undefined;
 	private terminalQueryReplyListener: TerminalQueryReplyListener | undefined;
 	private programStatusRecordListener: ProgramStatusRecordListener | undefined;
-	private readonly interactionListeners = new Set<TerminalInteractionListener>();
+	private readonly interactionListeners =
+		new Set<TerminalInteractionListener>();
 
 	constructor(private readonly options: TerminalActivityServiceOptions) {
 		assertId(options.serverId, 'server id');
@@ -140,8 +141,7 @@ export class TerminalActivityService {
 		this.terminalQueryReplyListener = listener;
 	}
 
-	/** A program status record is not activity and never reaches the reducer.
-	 * Composition binds the relay that hands it to session sources. */
+	/** Composition binds the relay that hands live records to session sources. */
 	setProgramStatusRecordListener(
 		listener: ProgramStatusRecordListener | undefined,
 	): void {
@@ -227,9 +227,8 @@ export class TerminalActivityService {
 				try {
 					this.programStatusRecordListener?.(identity, signal.payload);
 				} catch {
-					// Forwarding cannot affect terminal activity.
+					// A failed relay must not prevent terminal fallback.
 				}
-				continue;
 			}
 			const event = this.reducer.applySignal(identity.sessionId, signal, {
 				projectId: identity.projectId,

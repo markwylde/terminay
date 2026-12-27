@@ -135,7 +135,7 @@ const PROGRAM_STATUS_STATES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The `id` and `state` of an OSC 7501 program status record, read as
+ * The `id`, `app` and `state` of an OSC 7501 program status record, read as
  * all-your-agents reads it: `:`-separated pairs split at their first `=`,
  * nothing trimmed. `undefined` for a capability query or reply (`?…`), a
  * payload without a known `state`, or one with an empty `id`. A record
@@ -143,7 +143,9 @@ const PROGRAM_STATUS_STATES: ReadonlySet<string> = new Set([
  */
 export function programStatusFields(
 	payload: string,
-): { readonly id?: string; readonly state: string } | undefined {
+):
+	| { readonly id?: string; readonly state: string; readonly app?: string }
+	| undefined {
 	if (payload.startsWith('?')) return undefined;
 	const fields = new Map<string, string>();
 	for (const pair of payload.split(':')) {
@@ -155,7 +157,7 @@ export function programStatusFields(
 	if (state === undefined || !PROGRAM_STATUS_STATES.has(state))
 		return undefined;
 	const id = fields.get('id');
-	if (id === undefined) return { state };
+	if (id === undefined) return { state, app: fields.get('app') };
 	if (id === '') return undefined;
 	return { id, state };
 }
