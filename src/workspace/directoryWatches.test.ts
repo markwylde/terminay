@@ -31,12 +31,16 @@ test('a replaced directory whose reopen found it gone is watched once it is name
 		onWatching: (path) => watching.push(path),
 		onUnavailable: () => undefined,
 	});
-	const nameInRoot = (resource: string) =>
+	let sequence = 0;
+	const nameInRoot = (resource: string) => {
+		sequence += 1;
 		listeners.get('')?.({
 			projectId: 'p',
 			resource,
-			kind: 'change',
-		} as FileWatchEvent);
+			kind: 'changed',
+			sequence,
+		});
+	};
 
 	watches.sync(['', 'replaced']);
 	await flush();
