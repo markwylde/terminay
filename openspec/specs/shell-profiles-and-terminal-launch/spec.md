@@ -935,6 +935,35 @@ When Terminay defines a command default's shell function in an integrated bash, 
 - **WHEN** the same default applies and the user runs `opencode -c` in an integrated zsh
 - **THEN** the command run is `opencode --standalone -c`
 
+### Requirement: Integrated shells pass input to a defaulted command
+
+A command default's shell function SHALL give the command the input the user's command line gives it, whether or not the default's flags apply. In PowerShell, text piped to the function SHALL reach the command, and a call that receives no pipeline input, including one that starts a pipeline, SHALL leave the command reading the terminal's input.
+
+#### Scenario: Piped prompt in an integrated PowerShell
+
+- **WHEN** the `codex` default applies and the user runs `Get-Content prompt.txt | codex exec -` in an integrated PowerShell
+- **THEN** codex receives the lines of `prompt.txt` as its input
+
+#### Scenario: Call outside a pipeline
+
+- **WHEN** the `codex` default applies and the user runs `codex` with nothing piped to it in an integrated PowerShell
+- **THEN** codex reads the terminal's input
+
+#### Scenario: Piped input before an exception
+
+- **WHEN** the `opencode` default has the exception `serve` and the user pipes text to `opencode serve` in an integrated PowerShell
+- **THEN** opencode receives the text and none of the default's flags
+
+#### Scenario: Empty pipeline
+
+- **WHEN** the user pipes an empty collection to a defaulted command in an integrated PowerShell
+- **THEN** the command receives end of input rather than the terminal's input
+
+#### Scenario: Piped prompt in an integrated bash
+
+- **WHEN** the `codex` default applies and the user runs `cat prompt.txt | codex exec -` in an integrated bash
+- **THEN** codex receives the contents of `prompt.txt` as its input
+
 ### Requirement: The profile menu grows out of its chevron
 
 The chevron beside **New terminal tab** in a project's panel tab strip SHALL open a menu of the available shell profiles, drawn by the design system's popup and anchored to that chevron. **New terminal with profile…** from a tab's context menu, a right-click on **New terminal tab**, or the Command Bar SHALL open the same menu from the chevron of that tab's group or of the active group. Choosing a profile SHALL open one terminal with it in that group and change no default. The menu SHALL stay dark with the workspace.
