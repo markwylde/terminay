@@ -679,6 +679,7 @@ export function BotTriggersPanel({
 								setEditing(undefined);
 								reread();
 							}}
+							onResumed={reread}
 						/>
 					</div>
 				</div>

@@ -191,6 +191,7 @@ export function BotTriggerEditor({
 	initialKind,
 	onClose,
 	onSaved,
+	onResumed,
 	onShowSessions,
 }: Readonly<{
 	server: ServerBots;
@@ -200,6 +201,8 @@ export function BotTriggerEditor({
 	initialKind?: TriggerKind;
 	onClose: () => void;
 	onSaved: () => void;
+	/** Read the triggers again; the editor and its draft stay. */
+	onResumed: () => void;
 	/** Open the bot's Sessions tab filtered to the saved trigger. */
 	onShowSessions?: (trigger: SessionsTrigger) => void;
 }>) {
@@ -428,7 +431,7 @@ export function BotTriggerEditor({
 						server={server}
 						bot={bot}
 						trigger={trigger}
-						onResumed={onSaved}
+						onResumed={onResumed}
 					/>
 				) : null}
 				<Section title="Trigger">

@@ -1052,7 +1052,14 @@ const client = {
 	})),
 	resetSource: record('resetSource'),
 	retrySource: record('retrySource'),
-	resumeTrigger: record('resumeTrigger'),
+	// The server clears the blocker of the trigger it resumes.
+	resumeTrigger: record('resumeTrigger', (_botId, triggerId) => {
+		for (const trigger of (scenario.extraTriggers ?? []) as {
+			id: string;
+			blocker?: unknown;
+		}[])
+			if (trigger.id === triggerId) delete trigger.blocker;
+	}),
 	triggers: record('triggers', async () => {
 		const reply = window.__triggerReplies?.shift();
 		if (reply?.delayMs)
@@ -1071,7 +1078,8 @@ const client = {
 					missedCount: 1,
 					missedLatest: 1,
 				},
-				...(scenario.extraTriggers ?? []),
+				// A copy, as each read off the wire would be.
+				...structuredClone(scenario.extraTriggers ?? []),
 			].filter(() => !scenario.noTriggers),
 		};
 	}),
