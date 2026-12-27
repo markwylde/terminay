@@ -61,11 +61,14 @@ export async function atomicWriteConfig(
 ): Promise<void> {
 	const resolved = await resolveWriteTarget(path);
 	const parent = dirname(resolved);
-	// A dangling link may keep a `..`. Creating the folder it steps out of would
-	// make the link reach a file that was never read.
-	if (!parent.split(sep).includes('..')) {
-		await mkdir(parent, { recursive: true });
+	// A dangling link may keep a `..`. Whatever it steps back out of must already
+	// exist: creating it would make the link reach a file that was never read.
+	const segments = parent.split(sep);
+	const lastUp = segments.lastIndexOf('..');
+	if (lastUp !== -1) {
+		await realpath(segments.slice(0, lastUp + 1).join(sep));
 	}
+	await mkdir(parent, { recursive: true });
 	// Canonical before any `join`, which would drop a linked folder before `..`.
 	const directory = await realpath(parent);
 	const target = join(directory, basename(resolved));
