@@ -38,6 +38,8 @@ import {
 	ACTION_LABELS,
 	AUTOMATION_EVENT_LABELS,
 	type AutomationActionKind,
+	AutomationChangedError,
+	type AutomationOpened,
 	type AutomationForm,
 	actionKindsFor,
 	launchesRunTerminal,
@@ -73,6 +75,8 @@ export type AutomationEditorProps = Readonly<{
 	initial: AutomationForm;
 	applicationClient?: TerminayClient;
 	onSave: (draft: AutomationDraft) => Promise<void>;
+	/** Replace what was typed with the automation as it now is. */
+	onLoadNewer?: (current: AutomationOpened) => void;
 	onCancel: () => void;
 	now: number;
 	/** The IANA zone the server evaluates schedules in. Previews use it. */
@@ -186,6 +190,7 @@ export function AutomationEditor({
 	now,
 	onCancel,
 	onChange,
+	onLoadNewer,
 	onSave,
 	timeZone,
 }: AutomationEditorProps) {
@@ -197,6 +202,8 @@ export function AutomationEditor({
 	const [saving, setSaving] = useState(false);
 	/** Why the server refused the save. */
 	const [error, setError] = useState<string>();
+	/** The save was refused because the automation changed elsewhere. */
+	const [changed, setChanged] = useState<AutomationOpened>();
 	/** What the form itself refused, on the field it is about. */
 	const [wrong, setWrong] = useState<
 		Readonly<{ field: DraftField; message: string }>
@@ -292,11 +299,13 @@ export function AutomationEditor({
 		}
 		setSaving(true);
 		setError(undefined);
+		setChanged(undefined);
 		setWrong(undefined);
 		try {
 			await onSave(result.draft);
 		} catch (cause) {
-			setError(refusalMessage(cause));
+			if (cause instanceof AutomationChangedError) setChanged(cause.current);
+			else setError(refusalMessage(cause));
 		} finally {
 			setSaving(false);
 		}
@@ -333,6 +342,22 @@ export function AutomationEditor({
 			}}
 		>
 			<Body>
+				{changed === undefined || onLoadNewer === undefined ? null : (
+					<Banner
+						role="alert"
+						title="This automation changed elsewhere"
+						detail={
+							<span data-terminay-automation-changed="true">
+								Nothing was saved. Loading the newer copy replaces what you
+								typed here.
+							</span>
+						}
+						action={{
+							label: 'Load newer copy',
+							onPress: () => onLoadNewer(changed),
+						}}
+					/>
+				)}
 				{error === undefined ? null : (
 					<Banner
 						role="alert"

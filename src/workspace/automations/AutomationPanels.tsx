@@ -94,6 +94,8 @@ import {
 	emptyAutomationForm,
 	formatDuration,
 	formFromAutomation,
+	type AutomationOpened,
+	saveAutomation,
 	groupSpaceTerminals,
 	hasTerminalSubject,
 	launchesRunTerminal,
@@ -1781,16 +1783,27 @@ export function AutomationEditorPanel({
 					(candidate) => candidate.id === automationId,
 				);
 	// What the editor opened with is fixed the first time it can be known, so
-	// a newer copy of the automation never replaces what is being typed.
-	const [initial, setInitial] = useState<AutomationForm | undefined>(() =>
+	// a newer copy of the automation never replaces what is being typed. Saving
+	// is checked against the same reading.
+	const [opened, setOpened] = useState<
+		Readonly<{ form: AutomationForm; from?: AutomationOpened }> | undefined
+	>(() =>
 		automationId === undefined
-			? { ...emptyAutomationForm(), ...initialForm }
+			? { form: { ...emptyAutomationForm(), ...initialForm } }
 			: undefined,
 	);
+	const revision = ready?.data.revision;
 	useEffect(() => {
-		if (initial === undefined && automation !== undefined)
-			setInitial(formFromAutomation(automation));
-	}, [automation, initial]);
+		if (
+			opened === undefined &&
+			automation !== undefined &&
+			revision !== undefined
+		)
+			setOpened({
+				form: formFromAutomation(automation),
+				from: { automation, revision },
+			});
+	}, [automation, opened, revision]);
 	useCloseWhenGone(
 		host,
 		{
@@ -1825,14 +1838,19 @@ export function AutomationEditorPanel({
 		return (
 			<BindingPlaceholder binding={binding} host={host} title={fallbackTitle} />
 		);
-	if (initial === undefined) return null;
+	if (opened === undefined) return null;
 
 	const { data } = ready;
 	const save = async (draft: AutomationDraft) => {
 		const before = new Set(data.automations.map((existing) => existing.id));
-		const state = await data.client.upsert(draft, {
-			expectedRevision: data.revision,
-		});
+		let state: Awaited<ReturnType<typeof saveAutomation>>;
+		try {
+			state = await saveAutomation(data.client, draft, opened.from);
+		} catch (cause) {
+			// The refusal may be news the list has not heard yet.
+			data.refresh();
+			throw cause;
+		}
 		const saved =
 			draft.id === undefined
 				? state.automations.find((candidate) => !before.has(candidate.id))
@@ -1856,7 +1874,16 @@ export function AutomationEditorPanel({
 			fixed
 		>
 			<AutomationEditor
-				initial={initial}
+				// A newer copy is a new form.
+				key={opened.from?.revision ?? 'new'}
+				initial={opened.form}
+				onLoadNewer={(current) => {
+					setOpened({
+						form: formFromAutomation(current.automation),
+						from: current,
+					});
+					data.refresh();
+				}}
 				now={now}
 				{...(data.timeZone === undefined ? {} : { timeZone: data.timeZone })}
 				onCancel={host.requestClose}
