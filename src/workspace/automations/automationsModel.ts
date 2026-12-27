@@ -12,11 +12,13 @@
 import { formatDuration as formatSharedDuration } from '@terminay/design-system';
 import type {
 	AutomationAction,
+	AutomationClient,
 	AutomationDefinition,
 	AutomationDraft,
 	AutomationEventKind,
 	AutomationRunEntry,
 	AutomationSkipReason,
+	AutomationState,
 	AutomationTrigger,
 	MacroFieldValue,
 } from '@terminay/client-core';
@@ -741,6 +743,98 @@ export function formToDraft(form: AutomationForm): DraftResult {
 			},
 		},
 	});
+}
+
+// --- Saving -----------------------------------------------------------------
+
+/** What a save is made against: what the form was read from. */
+export type AutomationOpened = Readonly<{
+	revision: number;
+	automation: AutomationDefinition;
+}>;
+
+/** The automation changed after the form was read, so nothing was written. */
+export class AutomationChangedError extends Error {
+	readonly current: AutomationOpened;
+
+	constructor(current: AutomationOpened) {
+		super('automation changed elsewhere');
+		this.current = current;
+		this.name = 'AutomationChangedError';
+	}
+}
+
+const SAVE_ATTEMPTS = 3;
+
+/**
+ * Save a draft. An edit is sent at the revision its form was read at; `opened`
+ * is absent for a new automation, which has nothing to overwrite. The revision
+ * covers every automation, so a refusal is read again: the save is made again
+ * only while the one being edited is as the form found it.
+ */
+export async function saveAutomation(
+	client: Pick<AutomationClient, 'get' | 'upsert'>,
+	draft: AutomationDraft,
+	opened?: AutomationOpened,
+): Promise<AutomationState> {
+	if (opened === undefined) return client.upsert(draft);
+	let revision = opened.revision;
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await client.upsert(draft, { expectedRevision: revision });
+		} catch (cause) {
+			if (!isRevisionConflict(cause)) throw cause;
+			const state = await client.get();
+			const current = state.automations.find(
+				(candidate) => candidate.id === opened.automation.id,
+			);
+			if (current === undefined)
+				throw new Error('This automation was deleted. Nothing was saved.');
+			// A save whose reply was lost is already there.
+			const asked = {
+				...opened.automation,
+				...draft,
+				// The server trims the name it is sent.
+				name: draft.name.trim(),
+			} as AutomationDefinition;
+			if (definitionContent(current) === definitionContent(asked)) return state;
+			if (definitionContent(current) !== definitionContent(opened.automation))
+				throw new AutomationChangedError({
+					revision: state.revision,
+					automation: current,
+				});
+			if (attempt === SAVE_ATTEMPTS)
+				throw new Error(
+					'Other automations kept changing, so nothing was saved. Save again.',
+				);
+			revision = state.revision;
+		}
+	}
+}
+
+/** Looks through the causes a client wraps the protocol error in. */
+function isRevisionConflict(cause: unknown): boolean {
+	for (let at = cause, depth = 0; depth < 4; depth++) {
+		if (typeof at !== 'object' || at === null) return false;
+		if ('code' in at && at.code === 'conflict') return true;
+		at = 'cause' in at ? at.cause : undefined;
+	}
+	return false;
+}
+
+/** What a save would overwrite, in an order that does not depend on the wire. */
+function definitionContent(automation: AutomationDefinition): string {
+	// Every field but the server's own progress, so a new one is compared too.
+	const { evaluatedThrough: _progress, ...definition } = automation;
+	return JSON.stringify(
+		definition,
+		(_key, value: unknown) =>
+			typeof value === 'object' && value !== null && !Array.isArray(value)
+				? Object.fromEntries(
+						Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)),
+					)
+				: value,
+	);
 }
 
 /** A server refusal as a sentence a person reads. */
