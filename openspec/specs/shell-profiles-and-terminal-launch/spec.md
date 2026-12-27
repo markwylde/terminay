@@ -888,7 +888,7 @@ The server SHALL reject an initial prompt for a launcher that does not declare `
 #### Scenario: Command-default flags and a prompt
 
 - **WHEN** a client creates a terminal in a zsh profile with the Codex launcher id, the `--no-daemon` command default applies, and the prompt is `Review #88`
-- **THEN** the line typed is the quoted Codex path, then `'--no-daemon'`, then `'Review #88'`
+- **THEN** the line typed ends with the quoted Codex path, then `'--no-daemon'`, then `'Review #88'`
 
 #### Scenario: Prompt that looks like a flag
 

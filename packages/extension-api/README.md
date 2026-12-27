@@ -228,7 +228,9 @@ permission, and register it with
   long options `--name`, which also match `--name=value`. It needs `args`.
 - `commandEnvironment` (since API 3.11) optionally names variables, with
   non-empty values, given to the command alone and not to the shell. A variable
-  the shell already has keeps the user's value.
+  the shell already has keeps the user's value. On a launcher's line only the
+  terminal's launch environment is checked, so a value set by a startup file
+  is replaced there.
 
 Terminay turns each default into a shell function in new terminals with shell
 integration, so typing `example run` runs `example <args> run`, and appends

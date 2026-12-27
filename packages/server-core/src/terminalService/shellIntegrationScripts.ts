@@ -88,7 +88,7 @@ __terminay_define_command_defaults() {
 	builtin unset TERMINAY_COMMAND_DEFAULTS
 	[ -n "$raw" ] || return 0
 	local rs=$'\\x1e' us=$'\\x1f' gs=$'\\x1d' fs=$'\\x1c' pattern='^[A-Za-z0-9_][A-Za-z0-9._-]*$'
-	local environment_pattern='^[A-Z][A-Z0-9_]*=.'
+	local environment_pattern='^[A-Z][A-Z0-9_]*=[^[:cntrl:]]+$' nocase=0
 	local exception_pattern='^([A-Za-z0-9][A-Za-z0-9._:-]*|--[A-Za-z0-9][A-Za-z0-9-]*)$'
 	local rest="$raw$rs" record fields name arg index valid
 	local -a args exceptions pairs
@@ -117,11 +117,14 @@ __terminay_define_command_defaults() {
 				;;
 			"$fs"*)
 				arg=\${arg#"$fs"}
+				# Names are upper case even where the user set nocasematch.
+				builtin shopt -q nocasematch && nocase=1 && builtin shopt -u nocasematch
 				if [[ $arg =~ $environment_pattern && $arg != TERMINAY_* ]]; then
 					pairs[\${#pairs[@]}]=$arg
 				else
 					valid=0
 				fi
+				[ "$nocase" = 0 ] || builtin shopt -s nocasematch
 				;;
 			-*) args[\${#args[@]}]=$arg ;;
 			*) valid=0 ;;
@@ -435,7 +438,7 @@ __terminay_run_command_default() {
 				exceptions+=("$arg")
 			elif [[ $arg == \${fs}* ]]; then
 				arg=\${arg#$fs}
-				[[ $arg =~ '^[A-Z][A-Z0-9_]*=.' && $arg != TERMINAY_* ]] || continue 2
+				[[ $arg =~ '^[A-Z][A-Z0-9_]*=[^[:cntrl:]]+$' && $arg != TERMINAY_* ]] || continue 2
 				pairs+=("$arg")
 			elif [[ $arg == -* ]]; then
 				args+=("$arg")

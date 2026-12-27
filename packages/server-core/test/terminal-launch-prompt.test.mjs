@@ -47,8 +47,8 @@ function createPtyFactory() {
 
 const pathAuthority = { canonicalDirectory: async (value) => (value === "/project" || value === "/home" ? value : null), homeDirectory: async () => "/home", isRoot: (value) => value === "/" };
 
-function fixture(shell = "/bin/zsh") {
-  const system = { id: "system", name: "System default", target: { kind: "executable", executable: shell }, args: [], startupMode: "default", environment: {}, kind: "system", readOnly: true, source: "system", availability: { available: true } };
+function fixture(shell = "/bin/zsh", { environment = {}, commandDefaults } = {}) {
+  const system = { id: "system", name: "System default", target: { kind: "executable", executable: shell }, args: [], startupMode: "default", environment, kind: "system", readOnly: true, source: "system", availability: { available: true } };
   const profiles = {
     catalogue: async () => ({ settingsRevision: 1, defaultProfileId: "system", cwdPolicy: "current", entries: [system], projectReferences: {} }),
     resolveProfile: async (_id, catalogue) => ({ profile: system, definition: system, settingsRevision: catalogue.settingsRevision, target: system.target }),
@@ -78,6 +78,7 @@ function fixture(shell = "/bin/zsh") {
     terminalProfiles: profiles,
     terminalLaunchPathAuthority: pathAuthority,
     terminalLaunchers: launchers,
+    ...(commandDefaults === undefined ? {} : { extensions: { hosts: commandDefaults } }),
   });
   composition.workspaceOperations.applyHostCommand("h0", { type: "project.create", projectId: "project-a", viewId: workspace.state.viewOrder[0], root: "/project", name: "A" });
   let serial = 0;
@@ -186,5 +187,29 @@ test("a real shell hands the program exactly the prompt", async (t) => {
     if (ran === 0) t.skip("no shell available");
   } finally {
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+// @covers shell-profiles-and-terminal-launch: Launching an agent in a new terminal
+test("a launcher line carries a command environment, unless the terminal already has the variable", async () => {
+  const hosts = {
+    terminalCommandDefaultContributions: () => [{ extensionId: "com.terminay.builtin-agents", contribution: { id: "com.terminay.builtin-agents/codex-no-daemon", command: "codex" } }],
+    resolveTerminalCommandDefault: async () => ({ applies: true, args: ["--no-daemon"], commandEnvironment: { HC_TERMINAL_ID: "terminay" } }),
+    onContributionsChanged: () => () => {},
+  };
+  const plain = "'/opt/codex' '--no-daemon'\r";
+  for (const [environment, expected] of [
+    [{}, `command env 'HC_TERMINAL_ID=terminay' ${plain}`],
+    [{ HC_TERMINAL_ID: "" }, plain],
+  ]) {
+    const { composition, pty, create } = fixture("/bin/zsh", { environment, commandDefaults: hosts });
+    try {
+      // The registry answers in the background; the first terminal does not wait.
+      await new Promise((resolve) => setImmediate(resolve));
+      await create({ launcherId: CODEX });
+      assert.deepEqual(pty.processes.at(-1).writes, [expected]);
+    } finally {
+      await composition.shutdown?.();
+    }
   }
 });

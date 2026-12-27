@@ -16,13 +16,13 @@ Codex has no setting or flag for its clipboard mode (`tui/src/terminal_capabilit
 
 ### Reproduction
 
-`packages/server-core/test/terminal-clipboard-sender-routing.test.mjs` resolves a real Terminay launch with `DISPLAY=:786` and applies Codex's routing rule. On unchanged code:
+`packages/server-core/test/terminal-clipboard-sender-routing.test.mjs` runs a sender with Codex's routing rule in an integrated bash, and on a launcher line, with `DISPLAY=:786`. With `packages/server-core/src` as on `main`:
 
 ```
 node --test --test-force-exit --test-timeout=120000 test/terminal-clipboard-sender-routing.test.mjs
-✖ a Codex-like sender in a Terminay terminal with a working DISPLAY emits OSC 52
-  + 'native-first'
-  - 'osc52'
+✖ a Codex-like sender typed in a Terminay shell with a working DISPLAY emits OSC 52
+  + 'COPY:native-first DISPLAY=:786'
+  - 'COPY:osc52 DISPLAY=:786'
 ```
 
 ## Decision

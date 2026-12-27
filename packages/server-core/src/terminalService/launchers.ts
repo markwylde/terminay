@@ -392,9 +392,14 @@ export function launcherCommandLine(
 			? (part: string) => `'${part.replace(/[\\']/gu, '\\$&')}'`
 			: (part: string) => `'${part.replace(/'/gu, `'\\''`)}'`;
 	// `env` gives the variables to this command and not to the shell.
+	// `command` steps past an alias, but csh and others have no such builtin.
+	const command =
+		shell === 'fish' || (shell !== undefined && POSIX_SHELLS.has(shell))
+			? 'command '
+			: '';
 	const prefix =
 		variables.length === 0
 			? ''
-			: `command env ${variables.map(([name, value]) => quoted(`${name}=${value}`)).join(' ')} `;
+			: `${command}env ${variables.map(([name, value]) => quoted(`${name}=${value}`)).join(' ')} `;
 	return `${prefix}${[executable, ...args].map(quoted).join(' ')}\r`;
 }

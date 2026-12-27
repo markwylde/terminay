@@ -1877,7 +1877,7 @@ The host SHALL validate and bound every result, and SHALL cache `models` per act
 
 ### Requirement: Terminal command defaults permission
 
-A terminal command default SHALL require the `terminal-command-defaults` permission. `terminal-command-defaults` SHALL authorize registering the declared command defaults and reporting, for each, whether it applies and which arguments and command environment it adds. It SHALL NOT grant client authority, terminal input or output, the ability to create, read, or write a terminal, shell code, or working directory, or direct canonical-store mutation.
+A terminal command default SHALL require the `terminal-command-defaults` permission. `terminal-command-defaults` SHALL authorize registering the declared command defaults and reporting, for each, whether it applies and which arguments, environment and command environment it adds. It SHALL NOT grant client authority, terminal input or output, the ability to create, read, or write a terminal, shell code, or working directory, or direct canonical-store mutation.
 
 #### Scenario: Missing permission
 

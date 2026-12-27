@@ -21,9 +21,9 @@ import {
  */
 
 /**
- * One command, the flags placed before the user's arguments, and the
- * environment set on the integrated shell (ADR-0124). Either may be empty, but
- * not both. The flags are left out when the user's first argument is one of
+ * One command, the flags placed before the user's arguments, the environment
+ * set on the integrated shell (ADR-0124) and the environment given to the
+ * command alone (ADR-0242). At least one of them is present. The flags are left out when the user's first argument is one of
  * `exceptFirstArguments` (ADR-0183), which is empty when there are none.
  */
 export interface TerminalCommandDefault {
@@ -480,7 +480,9 @@ export function decodeCommandDefaults(
 		if (
 			!isTerminalCommandName(command) ||
 			(args.length > 0 && !isTerminalCommandDefaultArgs(args)) ||
-			(args.length === 0 && pairs.length === 0) ||
+			(args.length === 0 && (pairs.length === 0 || exceptions.length > 0)) ||
+			// A repeated name would hide the value it replaces from the check.
+			Object.keys(commandEnvironment).length !== pairs.length ||
 			(pairs.length > 0 &&
 				!isTerminalCommandDefaultCommandEnvironment(commandEnvironment)) ||
 			(exceptions.length > 0 &&

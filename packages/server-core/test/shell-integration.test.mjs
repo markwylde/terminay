@@ -744,7 +744,6 @@ const SCRIPTS = {
 		'codex resume',
 		'codex serve',
 		'set -q HC_TERMINAL_ID; or echo SHELL:unset',
-		'env HC_TERMINAL_ID=outer true',
 		'set -x HC_TERMINAL_ID mine',
 		'codex',
 		"set -x HC_TERMINAL_ID ''",
@@ -790,7 +789,7 @@ for (const [name, path] of [
 	['bash', which('bash')],
 	['zsh', which('zsh')],
 	['fish', which('fish')],
-	['powershell', which('pwsh')],
+	['powershell', pwsh],
 ]) {
 	// @covers shell-profiles-and-terminal-launch: Integrated shells give a command default's command environment to its command
 	test(`${name}: a command environment reaches its command and not the shell`, {
@@ -827,5 +826,67 @@ for (const [name, path] of [
 			await environmentRun(t, name, path, ENVIRONMENT_ONLY, 'codex x'),
 			['RUN:[x] ID=only NOTE=unset'],
 		);
+	});
+}
+
+const UNREADABLE_VARIABLES = [
+	'TERMINAY_X=1',
+	'lower=1',
+	'HC_TERMINAL_ID=',
+	'HC_TERMINAL_ID',
+	'FOO=a\nb',
+	'FOO=\n',
+	'$(touch PWNED)=1',
+];
+
+for (const [label, shellPath, probe] of [
+	['bash', which('bash'), 'echo KIND:$(type -t codex 2>/dev/null)'],
+	['zsh', which('zsh'), 'echo KIND:$(whence -w codex 2>/dev/null)'],
+	['fish', which('fish'), 'echo KIND:(type -t codex 2>/dev/null)'],
+	[
+		'PowerShell',
+		pwsh,
+		"'KIND:' + (Get-Command codex -ErrorAction SilentlyContinue).CommandType",
+	],
+]) {
+	// @covers shell-profiles-and-terminal-launch: Integrated shells give a command default's command environment to its command
+	test(`${label}: a record with a variable it cannot read defines no function`, {
+		skip: shellPath === undefined,
+	}, async (t) => {
+		const box = await sandbox(t);
+		// A user's nocasematch does not let a lower-case name through.
+		await writeFile(join(box.home, '.bashrc'), 'shopt -s nocasematch\n');
+		const injected = await integration(box.directory).inject({
+			shellPath,
+			args: label === 'PowerShell' ? ['-NoLogo'] : [],
+			env: {},
+		});
+		const args = injected.args.map((arg) =>
+			arg === '-NoExit' ? '-NonInteractive' : arg,
+		);
+		if (label === 'PowerShell') args[args.length - 1] += `; ${probe}`;
+		else args.push(...(label === 'fish' ? [] : ['-i']), '-c', probe);
+		const kind = async (pair) =>
+			(
+				await run(shellPath, args, {
+					env: {
+						HOME: box.home,
+						PATH: `${box.bin}:/usr/bin:/bin`,
+						...injected.env,
+						TERMINAY_COMMAND_DEFAULTS: `codex\u001f\u001c${pair}`,
+					},
+					cwd: box.root,
+					timeout: 30_000,
+				})
+			).stdout;
+		assert.match(await kind('FOO=ok'), /KIND:.*[Ff]unction/u);
+		for (const pair of UNREADABLE_VARIABLES) {
+			assert.doesNotMatch(
+				await kind(pair),
+				/KIND:.*[Ff]unction/u,
+				JSON.stringify(pair),
+			);
+			assert.equal(existsSync(join(box.root, 'PWNED')), false);
+		}
 	});
 }

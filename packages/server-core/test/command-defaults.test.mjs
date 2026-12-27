@@ -392,6 +392,8 @@ test('a command environment applies alone, travels as marked data, and is checke
 		'codex\u001f\u001clower=1',
 		'codex\u001f\u001cHC_TERMINAL_ID=',
 		'codex\u001f\u001cHC_TERMINAL_ID',
+		'codex\u001f\u001cA=\u001f\u001cA=ok',
+		'codex\u001f\u001dserve\u001f\u001cA=ok',
 	])
 		assert.deepEqual(decodeCommandDefaults(bad), [], bad);
 
@@ -423,9 +425,26 @@ test("a launcher line gives a command environment to the launched command alone"
 		"command env 'HC_TERMINAL_ID=terminay' '/opt/codex' '--no-daemon'\r",
 	);
 	assert.equal(line('/usr/bin/fish'), line('/bin/bash'));
+	// csh has no `command` builtin.
+	assert.equal(line('/bin/tcsh'), line('/bin/bash').replace('command ', ''));
 	assert.equal(
 		line('pwsh.exe'),
 		"& { $t0 = -not (Test-Path Env:HC_TERMINAL_ID); if ($t0) { $env:HC_TERMINAL_ID = 'terminay' }; try { & '/opt/codex' '--no-daemon' } finally { if ($t0) { Remove-Item Env:HC_TERMINAL_ID } } }\r",
 	);
 	assert.equal(line('cmd.exe'), '"/opt/codex" "--no-daemon"\r');
+	// Values are quoted, each variable has its own guard, and bad ones drop all.
+	const two = (shell, value) =>
+		launcherCommandLine('/opt/codex', shell, [], undefined, {
+			A: value,
+			B: 'b',
+		});
+	assert.equal(
+		two('/bin/sh', "it's $(x)"),
+		"command env 'A=it'\\''s $(x)' 'B=b' '/opt/codex'\r",
+	);
+	assert.match(
+		two('pwsh', 'a\u2019b'),
+		/\$t1 .*\$t0 .*\$env:A = 'a\u2019\u2019b'/u,
+	);
+	assert.equal(two('/bin/sh', 'x\ny'), "'/opt/codex'\r");
 });
