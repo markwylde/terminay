@@ -1,6 +1,6 @@
 ## 1. Codex replay
 
-- [x] 1.1 Stream catch-up upstream and ship the exact patch. Verify chunk boundaries, continued appends and a journal above the string limit.
+- [x] 1.1 Stream catch-up upstream and ship all-your-agents 1.8.2 in the built-in extension. Verify chunk boundaries, continued appends and a journal above the string limit.
 
 ## 2. Terminal fallback
 

@@ -20,4 +20,4 @@ None.
 
 ## Impact
 
-The server activity service and reducer change. The packaged extension uses a version-specific patch from [all-your-agents #30](https://github.com/markwylde/all-your-agents/pull/30) until the next library release. No renderer or protocol change.
+The server activity service and reducer change. The built-in extension pins [all-your-agents 1.8.2](https://github.com/markwylde/all-your-agents/releases/tag/v1.8.2), which includes the journal replay fix from [#30](https://github.com/markwylde/all-your-agents/pull/30). No renderer or protocol change.
