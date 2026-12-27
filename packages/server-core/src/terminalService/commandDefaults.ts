@@ -4,6 +4,7 @@ import type {
 } from '@terminay/extension-api';
 import {
 	isTerminalCommandDefaultArgs,
+	isTerminalCommandDefaultCommandEnvironment,
 	isTerminalCommandDefaultEnvironment,
 	isTerminalCommandDefaultExceptions,
 	isTerminalCommandName,
@@ -30,6 +31,8 @@ export interface TerminalCommandDefault {
 	readonly args: readonly string[];
 	readonly environment: Readonly<Record<string, string>>;
 	readonly exceptFirstArguments?: readonly string[];
+	/** Environment given to the command alone (ADR-0242). */
+	readonly commandEnvironment?: Readonly<Record<string, string>>;
 }
 
 /** Two or more contributions claimed one command, so none of them applies. */
@@ -75,6 +78,7 @@ interface Resolved {
 				readonly args: readonly string[];
 				readonly environment: Readonly<Record<string, string>>;
 				readonly exceptFirstArguments: readonly string[];
+				readonly commandEnvironment: Readonly<Record<string, string>>;
 		  }
 		| undefined;
 	readonly at: number;
@@ -176,6 +180,13 @@ export class TerminalCommandDefaultRegistry {
 										...resolved.exceptFirstArguments,
 									]),
 								}),
+					...(Object.keys(resolved.commandEnvironment).length === 0
+							? {}
+							: {
+									commandEnvironment: Object.freeze({
+										...resolved.commandEnvironment,
+									}),
+								}),
 					}),
 				);
 		}
@@ -200,6 +211,17 @@ export class TerminalCommandDefaultRegistry {
 	argsForExecutable(executable: string): readonly string[] {
 		const name = executable.replace(/\\/gu, '/').split('/').at(-1) ?? '';
 		return this.current().find((entry) => entry.command === name)?.args ?? [];
+	}
+
+	/** The environment a launcher gives this executable alone, on the same match. */
+	commandEnvironmentForExecutable(
+		executable: string,
+	): Readonly<Record<string, string>> {
+		const name = executable.replace(/\\/gu, '/').split('/').at(-1) ?? '';
+		return (
+			this.current().find((entry) => entry.command === name)
+				?.commandEnvironment ?? {}
+		);
 	}
 
 	/** Ask every eligible default whose answer is missing or stale, and wait for the answers. */
@@ -300,9 +322,11 @@ function appliedParts(
 		args?: unknown;
 		environment?: unknown;
 		exceptFirstArguments?: unknown;
+		commandEnvironment?: unknown;
 	}>,
 ): Resolved['applied'] {
-	const { args, environment, exceptFirstArguments } = result;
+	const { args, environment, exceptFirstArguments, commandEnvironment } =
+		result;
 	if (args !== undefined && !isTerminalCommandDefaultArgs(args))
 		return undefined;
 	if (
@@ -310,7 +334,17 @@ function appliedParts(
 		!isTerminalCommandDefaultEnvironment(environment)
 	)
 		return undefined;
-	if (args === undefined && environment === undefined) return undefined;
+	if (
+		commandEnvironment !== undefined &&
+		!isTerminalCommandDefaultCommandEnvironment(commandEnvironment)
+	)
+		return undefined;
+	if (
+		args === undefined &&
+		environment === undefined &&
+		commandEnvironment === undefined
+	)
+		return undefined;
 	// Exceptions only ever leave flags out, so they need flags.
 	if (
 		exceptFirstArguments !== undefined &&
@@ -322,6 +356,7 @@ function appliedParts(
 		args: Object.freeze([...(args ?? [])]),
 		environment: Object.freeze({ ...(environment ?? {}) }),
 		exceptFirstArguments: Object.freeze([...(exceptFirstArguments ?? [])]),
+		commandEnvironment: Object.freeze({ ...(commandEnvironment ?? {}) }),
 	});
 }
 
@@ -365,6 +400,9 @@ export const COMMAND_DEFAULT_UNIT_SEPARATOR = '\u001f';
 /** Starts a field that is a first-argument exception rather than a flag. */
 export const COMMAND_DEFAULT_EXCEPTION_MARK = '\u001d';
 
+/** Starts a field that is a `NAME=value` for the command alone. */
+export const COMMAND_DEFAULT_ENVIRONMENT_MARK = '\u001c';
+
 /** The exceptions of a default, when it has valid ones. */
 function exceptionsOf(entry: TerminalCommandDefault): readonly string[] {
 	const exceptions = entry.exceptFirstArguments ?? [];
@@ -376,8 +414,9 @@ function exceptionsOf(entry: TerminalCommandDefault): readonly string[] {
 /**
  * The value of `TERMINAY_COMMAND_DEFAULTS`: records of `command`, then each
  * flag, then each first-argument exception marked with a leading ASCII group
- * separator (ADR-0183), joined by ASCII unit separators, and records joined by
- * ASCII record separators. Names, flags and exceptions never hold control
+ * separator (ADR-0183) and each command environment `NAME=value` marked with a
+ * leading ASCII file separator (ADR-0242), joined by ASCII unit separators, and
+ * records joined by ASCII record separators. Names, flags and exceptions never hold control
  * characters, so the encoding cannot be confused, and no part of it is shell
  * syntax. Entries that break the registry's rules are left out, never escaped.
  */
@@ -385,11 +424,17 @@ export function encodeCommandDefaults(
 	defaults: readonly TerminalCommandDefault[],
 ): string {
 	return defaults
-		// A default that only sets environment defines no shell function.
+		// A default that only sets shell environment defines no shell function.
 		.filter(
 			(entry) =>
 				isTerminalCommandName(entry.command) &&
-				isTerminalCommandDefaultArgs(entry.args) &&
+				(isTerminalCommandDefaultArgs(entry.args) ||
+					(entry.args.length === 0 &&
+						entry.commandEnvironment !== undefined)) &&
+				(entry.commandEnvironment === undefined ||
+					isTerminalCommandDefaultCommandEnvironment(
+						entry.commandEnvironment,
+					)) &&
 				// An entry whose exceptions are invalid is left out, not run
 				// without them.
 				((entry.exceptFirstArguments?.length ?? 0) === 0 ||
@@ -402,6 +447,10 @@ export function encodeCommandDefaults(
 				...exceptionsOf(entry).map(
 					(exception) => `${COMMAND_DEFAULT_EXCEPTION_MARK}${exception}`,
 				),
+				...Object.entries(entry.commandEnvironment ?? {}).map(
+					([name, value]) =>
+						`${COMMAND_DEFAULT_ENVIRONMENT_MARK}${name}=${value}`,
+				),
 			].join(COMMAND_DEFAULT_UNIT_SEPARATOR),
 		)
 		.join(COMMAND_DEFAULT_RECORD_SEPARATOR);
@@ -412,26 +461,33 @@ export function decodeCommandDefaults(
 	value: string,
 ): readonly TerminalCommandDefault[] {
 	if (value.length === 0) return [];
-	return value
-		.split(COMMAND_DEFAULT_RECORD_SEPARATOR)
-		.map((record) => {
-			const [command, ...fields] = record.split(COMMAND_DEFAULT_UNIT_SEPARATOR);
-			const args = fields.filter(
-				(field) => !field.startsWith(COMMAND_DEFAULT_EXCEPTION_MARK),
-			);
-			const exceptions = fields
-				.filter((field) => field.startsWith(COMMAND_DEFAULT_EXCEPTION_MARK))
-				.map((field) => field.slice(COMMAND_DEFAULT_EXCEPTION_MARK.length));
-			return { command, args, exceptions };
-		})
-		.filter(
-			({ command, args, exceptions }) =>
-				isTerminalCommandName(command) &&
-				isTerminalCommandDefaultArgs(args) &&
-				(exceptions.length === 0 ||
-					isTerminalCommandDefaultExceptions(exceptions)),
+	return value.split(COMMAND_DEFAULT_RECORD_SEPARATOR).flatMap((record) => {
+		const [command, ...fields] = record.split(COMMAND_DEFAULT_UNIT_SEPARATOR);
+		const args: string[] = [];
+		const exceptions: string[] = [];
+		const pairs: [string, string][] = [];
+		for (const field of fields) {
+			if (field.startsWith(COMMAND_DEFAULT_EXCEPTION_MARK))
+				exceptions.push(field.slice(COMMAND_DEFAULT_EXCEPTION_MARK.length));
+			else if (field.startsWith(COMMAND_DEFAULT_ENVIRONMENT_MARK)) {
+				const pair = field.slice(COMMAND_DEFAULT_ENVIRONMENT_MARK.length);
+				const equals = pair.indexOf('=');
+				if (equals < 0) return [];
+				pairs.push([pair.slice(0, equals), pair.slice(equals + 1)]);
+			} else args.push(field);
+		}
+		const commandEnvironment = Object.fromEntries(pairs);
+		if (
+			!isTerminalCommandName(command) ||
+			(args.length > 0 && !isTerminalCommandDefaultArgs(args)) ||
+			(args.length === 0 && pairs.length === 0) ||
+			(pairs.length > 0 &&
+				!isTerminalCommandDefaultCommandEnvironment(commandEnvironment)) ||
+			(exceptions.length > 0 &&
+				!isTerminalCommandDefaultExceptions(exceptions))
 		)
-		.map(({ command, args, exceptions }) =>
+			return [];
+		return [
 			Object.freeze({
 				command: command as string,
 				args: Object.freeze(args),
@@ -439,6 +495,10 @@ export function decodeCommandDefaults(
 				...(exceptions.length === 0
 					? {}
 					: { exceptFirstArguments: Object.freeze(exceptions) }),
+				...(pairs.length === 0
+					? {}
+					: { commandEnvironment: Object.freeze(commandEnvironment) }),
 			}),
-		);
+		];
+	});
 }

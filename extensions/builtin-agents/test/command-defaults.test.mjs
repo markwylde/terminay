@@ -100,6 +100,7 @@ test('the manifest declares the claude and codex command defaults under their ha
 	]);
 });
 
+// @covers builtin-agents-extension: Codex copies reach the viewing device
 test('a Codex whose help lists --no-daemon gets --no-daemon', async (t) => {
 	const home = await root(t);
 	await codex(home, printing(SUPPORTED_HELP));
@@ -114,6 +115,7 @@ test('a Codex whose help lists --no-daemon gets --no-daemon', async (t) => {
 		{
 			applies: true,
 			args: ['--no-daemon'],
+			commandEnvironment: { HC_TERMINAL_ID: 'terminay' },
 		},
 	);
 });
@@ -187,6 +189,7 @@ test('help is read once per build and again when Codex is replaced', async (t) =
 		{
 			applies: true,
 			args: ['--no-daemon'],
+			commandEnvironment: { HC_TERMINAL_ID: 'terminay' },
 		},
 	);
 	assert.equal(probes, 2);

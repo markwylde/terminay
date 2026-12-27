@@ -128,7 +128,7 @@ export interface TerminalOperationRegistryOptions {
 	 */
 	readonly commandDefaults?: Pick<
 		TerminalCommandDefaultRegistry,
-		'argsForExecutable'
+		'argsForExecutable' | 'commandEnvironmentForExecutable'
 	>;
 	/** Remember, until `onSessionCreated` reads it, the default name a terminal
 	 * about to be spawned starts with. `undefined` forgets it. */
@@ -746,6 +746,14 @@ export function createTerminalOperationRegistry(
 					resolved.shellPath,
 					options.commandDefaults?.argsForExecutable(launcher.executable) ?? [],
 					prompt,
+					// A value the terminal already has is the user's and stays.
+					Object.fromEntries(
+						Object.entries(
+							options.commandDefaults?.commandEnvironmentForExecutable(
+								launcher.executable,
+							) ?? {},
+						).filter(([name]) => resolved.env[name] === undefined),
+					),
 				),
 			});
 		return {
