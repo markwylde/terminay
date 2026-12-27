@@ -553,7 +553,25 @@ export function useProjectCollection<TTerminal>({
 			}
 			if (current.length === 1) {
 				if (!stayOpenWhenEmpty) {
-					void closeHostPresentation();
+					if (workspaceSnapshotStore === undefined) {
+						void closeHostPresentation();
+						return;
+					}
+					// Closing a window changes nothing on the server, so the project
+					// is closed there first. It stays presented until that succeeds.
+					void (async () => {
+						try {
+							await workspaceSnapshotStore.closeProject(projectId);
+							// A browser holds every view's projects in its one window.
+							if (!presentsEveryView && workspaceViewId !== null)
+								await workspaceSnapshotStore.closeView(workspaceViewId);
+							await closeHostPresentation();
+						} catch (error) {
+							setProjectCreationError(
+								error instanceof Error ? error.message : String(error),
+							);
+						}
+					})();
 					return;
 				}
 				// The main window outlives its last project and shows Home.
@@ -597,7 +615,13 @@ export function useProjectCollection<TTerminal>({
 				setActiveProjectId(nextId);
 			}
 		},
-		[confirmProjectClose, stayOpenWhenEmpty, workspaceSnapshotStore],
+		[
+			confirmProjectClose,
+			presentsEveryView,
+			stayOpenWhenEmpty,
+			workspaceSnapshotStore,
+			workspaceViewId,
+		],
 	);
 
 	const adoptProject = useCallback(
