@@ -6,6 +6,7 @@ import type {
 import {
 	isExecutablePath,
 	isTerminalCommandDefaultArgs,
+	isTerminalCommandDefaultCommandEnvironment,
 } from '@terminay/extension-api';
 
 /**
@@ -349,6 +350,7 @@ export function launcherCommandLine(
 	shellPath: string,
 	defaultArgs: readonly string[] = [],
 	prompt?: string,
+	commandEnvironment: Readonly<Record<string, string>> = {},
 ): string {
 	const shell = shellName(shellPath);
 	// Flags are refused unless they pass the registry's rules, so a launcher
@@ -362,6 +364,12 @@ export function launcherCommandLine(
 		checked !== undefined && 'prompt' in checked
 			? [...flags, checked.prompt]
 			: flags;
+	// Names are upper-case words once checked, so they need no quoting.
+	const variables = isTerminalCommandDefaultCommandEnvironment(
+		commandEnvironment,
+	)
+		? Object.entries(commandEnvironment)
+		: [];
 	if (shell === 'cmd') {
 		// cmd has no quoting that stops %VAR% expansion, so only plain flags go.
 		const plain = args.every((arg) => /^[-\w=.,:/+@]+$/u.test(arg));
@@ -369,9 +377,29 @@ export function launcherCommandLine(
 	}
 	if (shell === 'pwsh' || shell === 'powershell')
 		// PowerShell also ends a single-quoted string at typographic single quotes.
-		return `& ${[executable, ...args].map((part) => `'${part.replace(/['\u2018\u2019\u201a\u201b]/gu, '$&$&')}'`).join(' ')}\r`;
+	{
+		const quoted = (part: string) =>
+			`'${part.replace(/['\u2018\u2019\u201a\u201b]/gu, '$&$&')}'`;
+		let line = `& ${[executable, ...args].map(quoted).join(' ')}`;
+		// The variable lasts for this run only, and one already set is kept.
+		for (const [index, [name, value]] of variables.entries())
+			line = `& { $t${index} = -not (Test-Path Env:${name}); if ($t${index}) { $env:${name} = ${quoted(value)} }; try { ${line} } finally { if ($t${index}) { Remove-Item Env:${name} } } }`;
+		return `${line}\r`;
+	}
 	// fish reads \\ and \' inside single quotes; POSIX shells read neither.
-	if (shell === 'fish')
-		return `${[executable, ...args].map((part) => `'${part.replace(/[\\']/gu, '\\$&')}'`).join(' ')}\r`;
-	return `${[executable, ...args].map((part) => `'${part.replace(/'/gu, `'\\''`)}'`).join(' ')}\r`;
+	const quoted =
+		shell === 'fish'
+			? (part: string) => `'${part.replace(/[\\']/gu, '\\$&')}'`
+			: (part: string) => `'${part.replace(/'/gu, `'\\''`)}'`;
+	// `env` gives the variables to this command and not to the shell.
+	// `command` steps past an alias, but csh and others have no such builtin.
+	const command =
+		shell === 'fish' || (shell !== undefined && POSIX_SHELLS.has(shell))
+			? 'command '
+			: '';
+	const prefix =
+		variables.length === 0
+			? ''
+			: `${command}env ${variables.map(([name, value]) => quoted(`${name}=${value}`)).join(' ')} `;
+	return `${prefix}${[executable, ...args].map(quoted).join(' ')}\r`;
 }

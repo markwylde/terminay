@@ -384,3 +384,28 @@ test("the README's command default example passes manifest validation", async ()
 	});
 	assert.equal(result.ok, true, JSON.stringify(result.issues));
 });
+
+// @covers extension-platform: A command default may set environment for its command alone
+test('a command environment is validated like an environment, with no empty value', () => {
+	const check = (extra) =>
+		validateTerminalCommandDefaultResolution({ applies: true, ...extra });
+	const commandEnvironment = { HC_TERMINAL_ID: 'terminay' };
+	assert.deepEqual(check({ commandEnvironment }).value, {
+		applies: true,
+		commandEnvironment,
+	});
+	assert.equal(check({ args: ['--a'], commandEnvironment }).ok, true);
+	for (const bad of [
+		{},
+		{ A: '' },
+		{ TERMINAY_X: '1' },
+		{ lower: '1' },
+		{ A: 'x\ny' },
+		{ A: '1', B: '1', C: '1', D: '1', E: '1' },
+	])
+		assert.equal(check({ commandEnvironment: bad }).ok, false, JSON.stringify(bad));
+	assert.equal(
+		check({ commandEnvironment, exceptFirstArguments: ['serve'] }).ok,
+		false,
+	);
+});

@@ -90,8 +90,9 @@ export type TerminalCommandDefaultSkipReason =
 
 /**
  * What an applying default adds: flags placed before the user's arguments,
- * environment set on the terminal's integrated shell (ADR-0124), or both. At
- * least one of them is present. With flags, `exceptFirstArguments` names
+ * environment set on the terminal's integrated shell (ADR-0124), environment
+ * given to the command alone (ADR-0242), or several of these. At least one of
+ * them is present. With flags, `exceptFirstArguments` names
  * first arguments, subcommand words or long options, before which the flags
  * are left out (ADR-0183): a long option also matches `--option=value`.
  */
@@ -101,6 +102,7 @@ export type TerminalCommandDefaultResolution =
 			args?: string[];
 			environment?: Record<string, string>;
 			exceptFirstArguments?: string[];
+			commandEnvironment?: Record<string, string>;
 	  }
 	| {
 			applies: false;
@@ -339,6 +341,16 @@ export function isTerminalCommandDefaultEnvironment(
 	);
 }
 
+/** A command environment: a command default environment with no empty value. */
+export function isTerminalCommandDefaultCommandEnvironment(
+	value: unknown,
+): value is Record<string, string> {
+	return (
+		isTerminalCommandDefaultEnvironment(value) &&
+		Object.values(value).every((entry) => entry.length > 0)
+	);
+}
+
 const skipReasons: readonly string[] = [
 	'not_installed',
 	'unsupported',
@@ -358,7 +370,18 @@ export function validateTerminalCommandDefaultResolution(
 			!isTerminalCommandDefaultEnvironment(value.environment)
 		)
 			return invalid('environment must be bounded upper-case names');
-		if (value.args === undefined && value.environment === undefined)
+		if (
+			value.commandEnvironment !== undefined &&
+			!isTerminalCommandDefaultCommandEnvironment(value.commandEnvironment)
+		)
+			return invalid(
+				'commandEnvironment must be bounded upper-case names with values',
+			);
+		if (
+			value.args === undefined &&
+			value.environment === undefined &&
+			value.commandEnvironment === undefined
+		)
 			return invalid('an applying default adds flags or environment');
 		if (value.exceptFirstArguments !== undefined) {
 			if (value.args === undefined)
@@ -379,6 +402,9 @@ export function validateTerminalCommandDefaultResolution(
 				...(value.environment === undefined
 					? {}
 					: { environment: { ...value.environment } }),
+				...(value.commandEnvironment === undefined
+					? {}
+					: { commandEnvironment: { ...value.commandEnvironment } }),
 			},
 		};
 	}

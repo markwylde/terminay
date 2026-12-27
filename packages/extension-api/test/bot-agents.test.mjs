@@ -65,7 +65,7 @@ const runtime = (overrides = {}) => ({
 
 // @covers extension-platform: Bot agent contribution
 test('API 3.5 accepts a bot-only manifest, with or without a device sign-in', () => {
-	assert.equal(EXTENSION_API_VERSION, '3.10.0');
+	assert.equal(EXTENSION_API_VERSION, '3.11.0');
 	assert.deepEqual(validateExtensionManifest(manifest), {
 		ok: true,
 		value: manifest,

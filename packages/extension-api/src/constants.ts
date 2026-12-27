@@ -11,9 +11,9 @@ export const EXTENSION_MANIFEST_VERSION = 1 as const;
  * sources, the forge-source permission, and launchers' `initialPrompt`. 3.8
  * added session source readiness. 3.9 added terminal program status for
  * session sources. 3.10 added first-argument exceptions to terminal command
- * defaults.
+ * defaults. 3.11 added command environment to terminal command defaults.
  */
-export const EXTENSION_API_VERSION = '3.10.0' as const;
+export const EXTENSION_API_VERSION = '3.11.0' as const;
 
 export const EXTENSION_LIMITS = Object.freeze({
 	manifestBytes: 64 * 1024,

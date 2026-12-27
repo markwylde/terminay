@@ -716,3 +716,177 @@ test('Windows PowerShell integration also keeps the process directory in step wi
 	assert.ok(linux, 'PowerShell on Linux is integrated');
 	assert.doesNotMatch(linux.args.at(-1), /__TerminayPrompt/u, 'only Windows needs the hook');
 });
+
+const NOTE = '$(touch PWNED) `touch PWNED` \'q\' "d";z & | > <';
+const WITH_ENVIRONMENT = [
+	{
+		command: 'codex',
+		args: ['--no-daemon'],
+		exceptFirstArguments: ['serve'],
+		commandEnvironment: { HC_TERMINAL_ID: 'terminay', CODEX_NOTE: NOTE },
+	},
+];
+const ENVIRONMENT_ONLY = [
+	{ command: 'codex', args: [], commandEnvironment: { HC_TERMINAL_ID: 'only' } },
+];
+const POSIX_SCRIPT = [
+	'codex resume',
+	'codex serve',
+	'echo "SHELL:${HC_TERMINAL_ID-unset}"',
+	'HC_TERMINAL_ID=mine codex',
+	'export HC_TERMINAL_ID=',
+	'codex',
+].join('; ');
+const SCRIPTS = {
+	bash: POSIX_SCRIPT,
+	zsh: POSIX_SCRIPT,
+	fish: [
+		'codex resume',
+		'codex serve',
+		'set -q HC_TERMINAL_ID; or echo SHELL:unset',
+		'set -x HC_TERMINAL_ID mine',
+		'codex',
+		"set -x HC_TERMINAL_ID ''",
+		'codex',
+	].join('; '),
+	powershell: [
+		'codex resume',
+		'codex serve',
+		'if (Test-Path Env:HC_TERMINAL_ID) { "SHELL:set" } else { "SHELL:unset" }',
+		"$env:HC_TERMINAL_ID = 'mine'",
+		'codex',
+		'"SHELL:$env:HC_TERMINAL_ID"',
+	].join('; '),
+};
+
+/** What a fake codex was run with, per line, plus what the shell itself holds. */
+async function environmentRun(t, name, path, defaults, script) {
+	const box = await sandbox(t);
+	await writeFile(
+		join(box.bin, 'codex'),
+		'#!/bin/sh\nprintf "RUN:"; for a in "$@"; do printf "[%s]" "$a"; done; printf " ID=%s NOTE=%s\\n" "${HC_TERMINAL_ID-unset}" "${CODEX_NOTE-unset}"\n',
+	);
+	const injected = await integration(box.directory, defaults).inject({
+		shellPath: path,
+		args: name === 'powershell' ? ['-NoLogo'] : [],
+		env: {},
+	});
+	const args = injected.args.map((arg) =>
+		arg === '-NoExit' ? '-NonInteractive' : arg,
+	);
+	if (name === 'powershell') args[args.length - 1] += `; ${script}`;
+	else args.push('-i', '-c', script);
+	const { stdout } = await run(path, args, {
+		env: { HOME: box.home, PATH: `${box.bin}:/usr/bin:/bin`, ...injected.env },
+		cwd: box.root,
+		timeout: 30_000,
+	});
+	assert.equal(existsSync(join(box.root, 'PWNED')), false);
+	return stdout.split('\n').filter((line) => /^(RUN|SHELL):/u.test(line));
+}
+
+for (const [name, path] of [
+	['bash', which('bash')],
+	['zsh', which('zsh')],
+	['fish', which('fish')],
+	['powershell', pwsh],
+]) {
+	// @covers shell-profiles-and-terminal-launch: Integrated shells give a command default's command environment to its command
+	test(`${name}: a command environment reaches its command and not the shell`, {
+		skip: path === undefined,
+	}, async (t) => {
+		const lines = await environmentRun(
+			t,
+			name,
+			path,
+			WITH_ENVIRONMENT,
+			SCRIPTS[name],
+		);
+		const own = `RUN:[--no-daemon] ID=mine NOTE=${NOTE}`;
+		assert.deepEqual(lines.slice(0, 4), [
+			`RUN:[--no-daemon][resume] ID=terminay NOTE=${NOTE}`,
+			`RUN:[serve] ID=terminay NOTE=${NOTE}`,
+			'SHELL:unset',
+			own,
+		]);
+		// A value the user set, even an empty one, is theirs.
+		assert.deepEqual(
+			lines.slice(4),
+			name === 'powershell'
+				? ['SHELL:mine']
+				: [`RUN:[--no-daemon] ID= NOTE=${NOTE}`],
+		);
+	});
+
+	// @covers shell-profiles-and-terminal-launch: Integrated shells give a command default's command environment to its command
+	test(`${name}: a command environment without flags still defines the function`, {
+		skip: path === undefined,
+	}, async (t) => {
+		assert.deepEqual(
+			await environmentRun(t, name, path, ENVIRONMENT_ONLY, 'codex x'),
+			['RUN:[x] ID=only NOTE=unset'],
+		);
+	});
+}
+
+const UNREADABLE_VARIABLES = [
+	'TERMINAY_X=1',
+	'lower=1',
+	'HC_TERMINAL_ID=',
+	'HC_TERMINAL_ID',
+	'FOO=a\nb',
+	'FOO=\n',
+	'$(touch PWNED)=1',
+];
+
+for (const [label, shellPath, probe] of [
+	['bash', which('bash'), 'echo KIND:$(type -t codex 2>/dev/null)'],
+	['zsh', which('zsh'), 'echo KIND:$(whence -w codex 2>/dev/null)'],
+	['fish', which('fish'), 'echo KIND:(type -t codex 2>/dev/null)'],
+	[
+		'PowerShell',
+		pwsh,
+		"'KIND:' + (Get-Command codex -ErrorAction SilentlyContinue).CommandType",
+	],
+]) {
+	// @covers shell-profiles-and-terminal-launch: Integrated shells give a command default's command environment to its command
+	test(`${label}: a record with a variable it cannot read defines no function`, {
+		skip: shellPath === undefined,
+	}, async (t) => {
+		const box = await sandbox(t);
+		// A user's nocasematch does not let a lower-case name through.
+		await writeFile(join(box.home, '.bashrc'), 'shopt -s nocasematch\n');
+		const injected = await integration(box.directory).inject({
+			shellPath,
+			args: label === 'PowerShell' ? ['-NoLogo'] : [],
+			env: {},
+		});
+		const args = injected.args.map((arg) =>
+			arg === '-NoExit' ? '-NonInteractive' : arg,
+		);
+		if (label === 'PowerShell') args[args.length - 1] += `; ${probe}`;
+		else args.push(...(label === 'fish' ? [] : ['-i']), '-c', probe);
+		const kind = async (pair) =>
+			(
+				await run(shellPath, args, {
+					env: {
+						HOME: box.home,
+						PATH: `${box.bin}:/usr/bin:/bin`,
+						...injected.env,
+						TERMINAY_COMMAND_DEFAULTS: `codex\u001f\u001c${pair}`,
+					},
+					cwd: box.root,
+					timeout: 30_000,
+				})
+			).stdout;
+		assert.match(await kind('FOO=ok'), /KIND:.*[Ff]unction/u);
+		for (const pair of UNREADABLE_VARIABLES) {
+			assert.doesNotMatch(
+				await kind(pair),
+				/KIND:.*[Ff]unction/u,
+				JSON.stringify(pair),
+			);
+			assert.equal(existsSync(join(box.root, 'PWNED')), false);
+		}
+	});
+}

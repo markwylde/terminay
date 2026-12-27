@@ -1877,7 +1877,7 @@ The host SHALL validate and bound every result, and SHALL cache `models` per act
 
 ### Requirement: Terminal command defaults permission
 
-A terminal command default SHALL require the `terminal-command-defaults` permission. `terminal-command-defaults` SHALL authorize registering the declared command defaults and reporting, for each, whether it applies and which arguments it adds. It SHALL NOT grant client authority, terminal input or output, the ability to create, read, or write a terminal, shell code, environment, or working directory, or direct canonical-store mutation.
+A terminal command default SHALL require the `terminal-command-defaults` permission. `terminal-command-defaults` SHALL authorize registering the declared command defaults and reporting, for each, whether it applies and which arguments, environment and command environment it adds. It SHALL NOT grant client authority, terminal input or output, the ability to create, read, or write a terminal, shell code, or working directory, or direct canonical-store mutation.
 
 #### Scenario: Missing permission
 
@@ -1888,9 +1888,9 @@ A terminal command default SHALL require the `terminal-command-defaults` permiss
 
 A package SHALL declare each terminal command default under `contributes.terminalCommandDefaults`. Each declaration SHALL carry a namespaced id, the command name it applies to, and optionally the harness it belongs to, named by the id of a session source the same package declares and a harness id that source declares. The command name SHALL be fixed by the manifest and SHALL meet the command-name rules of the terminal command defaults registry.
 
-At activation the extension SHALL register each declared command default through `context.terminals.registerCommandDefault(id, runtime)`, which SHALL return a disposable registration. Registration SHALL be refused for an undeclared id, a duplicate id, or a registration after deactivation. The runtime SHALL implement `resolve(signal)`, which returns either applies with the arguments to place before the user's arguments, or does not apply with a bounded reason.
+At activation the extension SHALL register each declared command default through `context.terminals.registerCommandDefault(id, runtime)`, which SHALL return a disposable registration. Registration SHALL be refused for an undeclared id, a duplicate id, or a registration after deactivation. The runtime SHALL implement `resolve(signal)`, which returns either applies with what the default adds (arguments to place before the user's arguments, environment, command environment, or several of these), or does not apply with a bounded reason.
 
-The host SHALL include a command default in the registry only while its extension is active, it is registered, its harness, when it names one, is switched on, and its last resolution reported that it applies with arguments that meet the registry's argument rules. The host SHALL NOT call `resolve` for a command default whose harness is switched off. The host SHALL resolve on registration and whenever the harness is switched on, SHALL bound how long `resolve` may run, and SHALL treat a timeout or failure as does not apply. The host SHALL NOT wait for resolution while launching a terminal; a launch uses the registry as it stands.
+The host SHALL include a command default in the registry only while its extension is active, it is registered, its harness, when it names one, is switched on, and its last resolution reported that it applies with additions that meet the registry's rules. The host SHALL NOT call `resolve` for a command default whose harness is switched off. The host SHALL resolve on registration and whenever the harness is switched on, SHALL bound how long `resolve` may run, and SHALL treat a timeout or failure as does not apply. The host SHALL NOT wait for resolution while launching a terminal; a launch uses the registry as it stands.
 
 #### Scenario: Registering a declared command default
 
@@ -2171,3 +2171,17 @@ Where the Extensions section puts the label a server reports for itself inside a
 
 - **WHEN** a server reports the label "Build Box"
 - **THEN** the security note reads "They run on Build Box and can access files and networks available to that server account."
+
+### Requirement: A command default may set environment for its command alone
+
+Since extension API 3.11, an applying terminal command default resolution MAY carry `commandEnvironment`, alone or with arguments or environment. It SHALL follow the name and value rules of command default environment, and every value SHALL be non-empty. The host SHALL treat a resolution that breaks these rules as does not apply.
+
+#### Scenario: Command environment alone
+
+- **WHEN** a resolution applies with only `commandEnvironment`
+- **THEN** the registry holds the default
+
+#### Scenario: Reserved name
+
+- **WHEN** `commandEnvironment` names a `TERMINAY_` variable or has an empty value
+- **THEN** the host treats the resolution as does not apply

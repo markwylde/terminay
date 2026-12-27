@@ -376,3 +376,75 @@ test('a variable two defaults both set is set by neither', () => {
 		{ A: 'a' },
 	);
 });
+
+// @covers extension-platform: A command default may set environment for its command alone
+test('a command environment applies alone, travels as marked data, and is checked', async () => {
+	const commandEnvironment = { HC_TERMINAL_ID: 'terminay' };
+	const encoded = encodeCommandDefaults([
+		{ command: 'codex', args: [], environment: {}, commandEnvironment },
+	]);
+	assert.equal(encoded, 'codex\u001f\u001cHC_TERMINAL_ID=terminay');
+	assert.deepEqual(decodeCommandDefaults(encoded), [
+		{ command: 'codex', args: [], environment: {}, commandEnvironment },
+	]);
+	for (const bad of [
+		'codex\u001f\u001cTERMINAY_X=1',
+		'codex\u001f\u001clower=1',
+		'codex\u001f\u001cHC_TERMINAL_ID=',
+		'codex\u001f\u001cHC_TERMINAL_ID',
+		'codex\u001f\u001cA=\u001f\u001cA=ok',
+		'codex\u001f\u001dserve\u001f\u001cA=ok',
+	])
+		assert.deepEqual(decodeCommandDefaults(bad), [], bad);
+
+	for (const [answer, held] of [
+		[{ applies: true, commandEnvironment }, true],
+		[{ applies: true, commandEnvironment: { TERMINAY_X: '1' } }, false],
+		[{ applies: true, commandEnvironment: { HC_TERMINAL_ID: '' } }, false],
+		[{ applies: true, args: ['--a'], commandEnvironment: {} }, false],
+	]) {
+		const registry = new TerminalCommandDefaultRegistry();
+		registry.attach(fakeSource([codex], { [codex.contribution.id]: answer }));
+		await registry.refresh();
+		assert.equal(registry.current().length === 1, held, JSON.stringify(answer));
+		assert.deepEqual(
+			registry.commandEnvironmentForExecutable('/opt/bin/codex'),
+			held ? commandEnvironment : {},
+		);
+	}
+});
+
+// @covers shell-profiles-and-terminal-launch: Launching an agent in a new terminal
+test("a launcher line gives a command environment to the launched command alone", () => {
+	const line = (shell) =>
+		launcherCommandLine('/opt/codex', shell, ['--no-daemon'], undefined, {
+			HC_TERMINAL_ID: 'terminay',
+		});
+	assert.equal(
+		line('/bin/bash'),
+		"command env 'HC_TERMINAL_ID=terminay' '/opt/codex' '--no-daemon'\r",
+	);
+	assert.equal(line('/usr/bin/fish'), line('/bin/bash'));
+	// csh has no `command` builtin.
+	assert.equal(line('/bin/tcsh'), line('/bin/bash').replace('command ', ''));
+	assert.equal(
+		line('pwsh.exe'),
+		"& { $t0 = -not (Test-Path Env:HC_TERMINAL_ID); if ($t0) { $env:HC_TERMINAL_ID = 'terminay' }; try { & '/opt/codex' '--no-daemon' } finally { if ($t0) { Remove-Item Env:HC_TERMINAL_ID } } }\r",
+	);
+	assert.equal(line('cmd.exe'), '"/opt/codex" "--no-daemon"\r');
+	// Values are quoted, each variable has its own guard, and bad ones drop all.
+	const two = (shell, value) =>
+		launcherCommandLine('/opt/codex', shell, [], undefined, {
+			A: value,
+			B: 'b',
+		});
+	assert.equal(
+		two('/bin/sh', "it's $(x)"),
+		"command env 'A=it'\\''s $(x)' 'B=b' '/opt/codex'\r",
+	);
+	assert.match(
+		two('pwsh', 'a\u2019b'),
+		/\$t1 .*\$t0 .*\$env:A = 'a\u2019\u2019b'/u,
+	);
+	assert.equal(two('/bin/sh', 'x\ny'), "'/opt/codex'\r");
+});

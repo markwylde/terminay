@@ -36,6 +36,15 @@ const HELP_TIMEOUT_MS = 5_000;
 const HELP_OUTPUT_LIMIT = 256 * 1024;
 const NO_DAEMON_OPTION = /^\s*--no-daemon\b/mu;
 
+/**
+ * Codex sends a copy as OSC 52, as well as writing the server's clipboard, only
+ * where it detects a session a viewer can attach to. It has no name for a
+ * Terminay terminal, so it is given the marker of one it knows, for the `codex`
+ * command alone (ADR-0242).
+ */
+export const CODEX_COMMAND_ENVIRONMENT: Readonly<Record<string, string>> =
+	Object.freeze({ HC_TERMINAL_ID: 'terminay' });
+
 /** Runs `<executable> --help` and returns its output, or undefined when it fails. */
 export type HelpProbe = (
 	executable: string,
@@ -81,7 +90,11 @@ export function createCodexCommandDefault(
 				cached = { identity, supported: NO_DAEMON_OPTION.test(help) };
 			}
 			return cached.supported
-				? { applies: true, args: [...CODEX_NO_DAEMON_ARGS] }
+				? {
+						applies: true,
+						args: [...CODEX_NO_DAEMON_ARGS],
+						commandEnvironment: { ...CODEX_COMMAND_ENVIRONMENT },
+					}
 				: {
 						applies: false,
 						reason: 'unsupported',

@@ -190,7 +190,7 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0180](./0180-a-bot-banner-acts-only-through-actions-its-bot-declared.md) | A bot banner runs without network and acts only through actions its bot declared | accepted | 2026-12-05 |
 | [0181](./0181-a-servers-bot-order-is-its-store-order-and-a-reorder-names-every-bot.md) | A server's bot order is its store order, and a reorder names every bot | accepted, supersedes 0153 in part | 2026-12-05 |
 | [0182](./0182-the-server-answers-a-programs-terminal-status-query-and-the-reply-is-not-input.md) | The server answers a program's terminal status query, and the reply is not input | accepted | 2026-12-05 |
-| [0183](./0183-opencode-runs-with-a-private-server-in-terminay-terminals.md) | opencode runs with a private server in Terminay terminals | accepted, supersedes 0124 | 2026-12-06 |
+| [0183](./0183-opencode-runs-with-a-private-server-in-terminay-terminals.md) | opencode runs with a private server in Terminay terminals | accepted, supersedes 0124 (superseded by 0242) | 2026-12-06 |
 | [0184](./0184-the-cli-reads-a-system-install-under-a-relocatable-root.md) | The CLI reads a system install under a relocatable root | accepted | 2026-12-06 |
 | [0185](./0185-a-breaking-major-security-fix-is-adopted-with-an-override-and-a-repository-patch.md) | A security fix in a breaking major is adopted with an override and a repository patch | accepted | 2026-12-06 |
 | [0186](./0186-home-collection-pages-share-one-frame-and-view-vocabulary.md) | Home collection pages share one frame and one view vocabulary | accepted | 2026-12-06 |
@@ -247,3 +247,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0239](./0239-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |
 | [0240](./0240-an-extension-id-stays-bound-to-the-package-that-held-it.md) | An extension id stays bound to the package that held it | accepted | 2026-12-25 |
 | [0241](./0241-foreground-program-reports-in-terminal-fallback.md) | Foreground program reports in terminal fallback | accepted, supersedes 0182 in part | 2026-12-27 |
+| [0242](./0242-codex-is-told-its-terminay-terminal-is-attachable.md) | Codex is told its Terminay terminal is attachable | accepted, supersedes 0183 | 2026-12-27 |
