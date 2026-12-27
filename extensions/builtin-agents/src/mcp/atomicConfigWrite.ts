@@ -59,9 +59,11 @@ export async function atomicWriteConfig(
 	path: string,
 	content: string,
 ): Promise<void> {
-	const target = await resolveWriteTarget(path);
-	const directory = dirname(target);
-	await mkdir(directory, { recursive: true });
+	const resolved = await resolveWriteTarget(path);
+	await mkdir(dirname(resolved), { recursive: true });
+	// Canonical before any `join`, which would drop a linked folder before `..`.
+	const directory = await realpath(dirname(resolved));
+	const target = join(directory, basename(resolved));
 
 	let mode = DEFAULT_CONFIG_MODE;
 	try {

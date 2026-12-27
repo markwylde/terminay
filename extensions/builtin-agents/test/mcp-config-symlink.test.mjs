@@ -44,7 +44,7 @@ test('writing a symlinked config updates its target and keeps the link', async (
 
 	await atomicWriteConfig(path, 'new\n');
 
-	assert.equal((await lstat(path)).isSymbolicLink(), true);
+	assert.equal(await readlink(path), target);
 	assert.equal(await readFile(target, 'utf8'), 'new\n');
 	assert.equal((await stat(target)).mode & 0o777, 0o640);
 	assert.deepEqual(await readdir(home), ['.claude.json']);
@@ -150,4 +150,38 @@ test('a dangling opencode.jsonc link is the config that gets written', async () 
 	assert.equal(result.ok, true, result.error);
 	assert.match(await readFile(target, 'utf8'), /terminay-mcp/);
 	assert.deepEqual(await readdir(directory), ['opencode.jsonc']);
+});
+
+// @covers mcp-server: Installation through a symbolic link keeps the link
+test('a dangling link that climbs out of a linked folder lands where it says', async () => {
+	const { home, dotfiles } = await folders('climb');
+	const path = join(home, 'config.json');
+	await mkdir(join(dotfiles, 'nested'));
+	await symlink(join(dotfiles, 'nested'), join(home, 'sub'));
+	await symlink('sub/../new/config.json', path);
+
+	await atomicWriteConfig(path, 'new\n');
+
+	assert.equal(
+		await readFile(join(dotfiles, 'new', 'config.json'), 'utf8'),
+		'new\n',
+	);
+	assert.equal(await readlink(path), 'sub/../new/config.json');
+	assert.deepEqual((await readdir(home)).sort(), ['config.json', 'sub']);
+});
+
+// @covers mcp-server: Installation through a symbolic link keeps the link
+test('a dangling chain of links is followed to its end', async () => {
+	const { home, dotfiles } = await folders('dangling-chain');
+	const path = join(home, 'config.json');
+	await symlink('new/config.json', join(dotfiles, 'middle'));
+	await symlink('../dotfiles/middle', path);
+
+	await atomicWriteConfig(path, 'new\n');
+
+	assert.equal(
+		await readFile(join(dotfiles, 'new', 'config.json'), 'utf8'),
+		'new\n',
+	);
+	assert.equal(await readlink(join(dotfiles, 'middle')), 'new/config.json');
 });
