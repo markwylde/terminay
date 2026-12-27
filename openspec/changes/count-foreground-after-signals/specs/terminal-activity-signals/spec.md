@@ -2,7 +2,7 @@
 
 ### Requirement: A signalling program is not working by presence
 
-A foreground program that sends progress or a command marker SHALL NOT count as foreground-process evidence until the shell returns to the foreground. Other programs SHALL count, although the session stays claimed against the raw-output timer. Active progress sent before its program is observed SHALL belong to the first program observed while that progress is active.
+A foreground program that sends progress or a command marker SHALL NOT count as foreground-process evidence until the shell returns to the foreground. Other programs SHALL count, although the session stays claimed against the raw-output timer. Active progress sent before its program is observed SHALL belong to the first program observed while that progress is active; other signals sent then belong to none.
 
 #### Scenario: Silent command after progress has ended
 

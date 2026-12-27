@@ -9,5 +9,5 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `openspec validate --all`, `node scripts/spec-coverage.mjs`, lint, typecheck and the server-core tests pass
+- [x] 3.1 `openspec validate --all`, `node scripts/spec-coverage.mjs`, lint, typecheck and the server-core tests pass
 - [x] 3.2 Sync the added requirement into the main spec; `node scripts/spec-coverage.mjs` accepts its tags

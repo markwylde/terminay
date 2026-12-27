@@ -487,3 +487,26 @@ test("an agent leaving the terminal drops the sender with its other evidence", (
   reducer.releaseProvider("s", "claude", { now: at() + 2, agentGone: true });
   assert.equal(status(), "working");
 });
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("a signalling child does not make its signalling parent count again", () => {
+  const { status } = feed([fg("claude"), progress(1), progress(0), fg("cargo"), progress(0), fg("claude")]);
+  assert.equal(status(), "idle");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("a shell observation or a limited one while progress is active keeps the sender", () => {
+  assert.equal(feed([progress(1), fg("zsh"), fg("claude"), progress(0)]).status(), "idle");
+  const limited = { kind: "foreground", observation: "limited" };
+  assert.equal(feed([fg("claude"), progress(1), progress(0), limited]).status(), "idle");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("a sender heard under a provider stays suppressed when only the observer is lost", () => {
+  const { reducer, status, at } = feed([fg("claude")]);
+  reducer.applyProviderActivity("s", { provider: "claude", state: "idle" }, { now: at() + 1 });
+  reducer.applySignal("s", progress(1), { now: at() + 2 });
+  reducer.applySignal("s", progress(0), { now: at() + 3 });
+  reducer.releaseProvider("s", "claude", { now: at() + 4 });
+  assert.equal(status(), "idle");
+});

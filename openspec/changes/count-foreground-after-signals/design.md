@@ -19,10 +19,10 @@ protection (`foregroundBusy`).
 ## Decisions
 
 - **Suppress per sender, not per session.** The reducer remembers the foreground
-  process name in front when progress or any command marker phase arrives. That
-  name does not count by presence until an observation shows the shell. Another
-  program taking the foreground counts, and if the sender takes it back (it ran
-  a child) it is still suppressed. Alternatives: clearing the latch when
+  process names in front when progress or any command marker phase arrives,
+  including under a provider. Those names do not count by presence until an observation shows the shell. Another
+  program taking the foreground counts, and if a sender takes it back (it ran
+  a child, signalling or not) it is still suppressed. Alternatives: clearing the latch when
   progress ends would make a program idling between turns read as working;
   dropping the sender on any other name would do the same after a child exits.
 - **A report may precede discovery.** Active progress that arrives with the
@@ -38,6 +38,9 @@ terminal output gains no new power over another session.
 
 ## Risks / Trade-offs
 
+- [The host reports one program under two names, as a wrapper chain that
+  branches can] → the unrecorded name counts as work while it is reported. A
+  stable identity would need the process group carried in the observation.
 - [A sender exits and a same-named program (`node`, `python`) starts between
   two observations] → treated as the sender until the shell is next observed.
 - [A signal arrives while the observation still names the previous program] →
