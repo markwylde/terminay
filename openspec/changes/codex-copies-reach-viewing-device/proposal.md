@@ -1,7 +1,5 @@
 # Codex copies reach the viewing device
 
-> Status: awaiting a product decision (see design.md, "Decision needed"). Not implemented.
-
 ## Why
 
 Selecting text in Codex CLI in a remote Terminay terminal reports success, but the viewing device's clipboard keeps its old contents, so a user can paste a stale command (#1690).
@@ -10,8 +8,8 @@ Codex 0.180.0 copies to the server's X11 display and emits OSC 52 only if that f
 
 ## What Changes
 
-- In Terminay's integrated shells, `codex` runs with `HC_TERMINAL_ID` set to the terminal's session id, so it copies natively and also sends OSC 52.
-- The variable is set for the `codex` command only, not for the shell.
+- In Terminay terminals, `codex` runs with `HC_TERMINAL_ID=terminay`, so it copies natively and also sends OSC 52.
+- The variable is set for the `codex` command only (integrated shells), and on a terminal created by the Codex launcher.
 - `DISPLAY`, SSH variables, the device opt-out, write-only behaviour and replay protection are unchanged.
 
 ## Capabilities
@@ -27,4 +25,4 @@ None.
 
 ## Impact
 
-`extensions/builtin-agents`, `packages/extension-api`, the server's command default registry and the bash, zsh, fish and PowerShell integration.
+`extensions/builtin-agents`, `packages/extension-api` (3.11), the server's command default registry, terminal creation from a launcher, and the bash, zsh, fish and PowerShell integration.
