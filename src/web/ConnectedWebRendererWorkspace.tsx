@@ -1,3 +1,5 @@
+import { hasUnsavedLibraries } from '../components/settings/retainedLibraries';
+import { resolveSettingsConnection } from '../shared/connections/serverSelection';
 import { useResolvedAppearance } from '../shared/appearance';
 import {
 	RecordingsClient,
@@ -254,9 +256,14 @@ export function ConnectedWebRendererWorkspace({
 	// Settings and the performance log are windows: one of each kind, open
 	// side by side over a workspace that stays usable (rule 56). Edit Tab is a
 	// dialog: one at a time, above them.
+	// Mounted again over unsaved library edits, Settings comes back to show them.
 	const [managementWindows, setManagementWindows] = useState<
 		readonly OpenManagementWindow[]
-	>([]);
+	>(() =>
+		hasUnsavedLibraries(terminalClientContext.serverId)
+			? [{ route: { kind: 'settings' }, front: 0 }]
+			: [],
+	);
 	const [editRoute, setEditRoute] = useState<EditTabRouteRequest | null>(null);
 	const [editRouteGeneration, setEditRouteGeneration] = useState(0);
 	const [aboutOpen, setAboutOpen] = useState(false);
@@ -281,6 +288,22 @@ export function ConnectedWebRendererWorkspace({
 	const settingsPlaceConnection = attachedConnections.find(
 		(connection) => connection.profileId === settingsServerPlaceId,
 	);
+	const shownSettingsProfileId = useRef<string | undefined>(undefined);
+	const shownSettingsConnection = resolveSettingsConnection(
+		attachedConnections,
+		settingsServerPlaceId,
+		shownSettingsProfileId.current,
+		selectedServer.connection,
+	);
+	// Closed, Settings has no server to stay on.
+	// Settings in a window of its own is asked for by the window's address.
+	const isSettingsOpen =
+		managementWindows.some((open) => open.route.kind === 'settings') ||
+		sharedRoute === 'settings' ||
+		requestedView === 'connections';
+	shownSettingsProfileId.current = isSettingsOpen
+		? shownSettingsConnection?.profileId
+		: undefined;
 	// The rail's choice is the selector's choice whenever that connection can
 	// answer, even after the active tab moves to another server.
 	useEffect(() => {
@@ -297,8 +320,7 @@ export function ConnectedWebRendererWorkspace({
 		const activeConnection = attachedConnections.find(
 			(connection) => connection.serverId === workingServerId,
 		);
-		const selectedProfileId =
-			settingsPlaceConnection?.profileId ?? selectedServer.connection?.profileId;
+		const selectedProfileId = shownSettingsConnection?.profileId;
 		return {
 			deviceKind: deviceHostKind(
 				isDesktopHost,
@@ -347,11 +369,11 @@ export function ConnectedWebRendererWorkspace({
 		connectionProfiles,
 		isDesktopHost,
 		selectedServer,
-		settingsPlaceConnection,
+		shownSettingsConnection,
 		workingServerId,
 	]);
 	const renderSettingsServerUpdates = (controls: { openDeviceUpdates: () => void }) => {
-		const connection = settingsPlaceConnection ?? selectedServer.connection;
+		const connection = shownSettingsConnection;
 		if (connection === undefined) return null;
 		return (
 			<SettingsServerUpdates
@@ -363,7 +385,7 @@ export function ConnectedWebRendererWorkspace({
 		);
 	};
 	// Settings › Bots: the selected server's container engine, when it serves bots.
-	const settingsBotsConnection = settingsPlaceConnection ?? selectedServer.connection;
+	const settingsBotsConnection = shownSettingsConnection;
 	const settingsBotsContext =
 		settingsBotsConnection?.context ??
 		(settingsBotsConnection?.role === 'primary' ? terminalClientContext : undefined);
@@ -405,14 +427,29 @@ export function ConnectedWebRendererWorkspace({
 	const applicationClient =
 		selectedServer.connection?.context?.applicationClient ??
 		terminalClientContext.applicationClient;
-	// Macros act on the selected server only; with no client for it, Settings
-	// leaves the category out rather than reaching another server's macros.
+	// Macros and workflows act on the server Settings shows and no other: its id
+	// and its own connection, or none while it is out of reach.
+	const libraryServerId =
+		shownSettingsConnection?.serverId ??
+		shownSettingsConnection?.profileId ??
+		terminalClientContext.serverId;
+	const libraryClient =
+		shownSettingsConnection === undefined
+			? terminalClientContext.applicationClient
+			: settingsBotsContext?.applicationClient;
+	const settingsLibrary = useMemo(
+		() => ({
+			serverId: libraryServerId,
+			...(libraryClient === undefined ? {} : { applicationClient: libraryClient }),
+		}),
+		[libraryClient, libraryServerId],
+	);
 	const macroSettingsClient = useMemo(
 		() =>
-			applicationClient === undefined
+			libraryClient === undefined
 				? undefined
-				: createBrowserMacroSettingsClient(applicationClient),
-		[applicationClient],
+				: createBrowserMacroSettingsClient(libraryClient),
+		[libraryClient],
 	);
 	const recordingsClient = useMemo(() => {
 		if (applicationClient === undefined) {
@@ -643,6 +680,7 @@ export function ConnectedWebRendererWorkspace({
 							: { renderServerBots: renderSettingsServerBots })}
 						serverDiagnostics={settingsServerDiagnostics}
 						macroSettingsClient={macroSettingsClient}
+						library={settingsLibrary}
 						renderRemoteAccess={renderRemoteAccess}
 						remoteAccessStatusClient={remoteAccessStatusClient}
 						settingsClient={serverSettingsClient}

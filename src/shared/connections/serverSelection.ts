@@ -28,3 +28,24 @@ export function resolveSelectedServer(
 		usable[0]
 	);
 }
+
+/**
+ * The connection Settings shows: the one chosen in its rail, else the one it
+ * was showing while that is attached but out of reach, else the selection. A
+ * dropped connection never moves Settings, and what is being edited, to
+ * another server.
+ */
+export function resolveSettingsConnection(
+	connections: readonly WorkspaceConnection[],
+	chosenProfileId: string | undefined,
+	shownProfileId: string | undefined,
+	selected: WorkspaceConnection | undefined,
+): WorkspaceConnection | undefined {
+	const attached = (profileId: string | undefined) =>
+		connections.find((connection) => connection.profileId === profileId);
+	const shown = attached(shownProfileId);
+	return (
+		attached(chosenProfileId) ??
+		(shown !== undefined && shown.context === undefined ? shown : selected)
+	);
+}

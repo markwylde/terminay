@@ -57,10 +57,7 @@ import {
 import { type AiTabMetadataClient } from '../services/ai/aiTabMetadataClient';
 import type { RemoteAccessStatusClient } from '../services/remoteAccessStatusClient';
 import { SettingsMutationCoordinator } from '../settingsMutationCoordinator';
-import {
-	type MacroSettingsClient,
-	MacroSettingsUnavailableError,
-} from '../hooks/useMacroSettings';
+import type { MacroSettingsClient } from '../hooks/useMacroSettings';
 import {
 	type ConnectionsSettingsPresentation,
 	REMOTE_ACCESS_EXPOSURE_ID,
@@ -326,13 +323,6 @@ const IMPORT_EXPORT_SEARCH_TERMS = 'import export copy sync servers bundle file'
 /** How long leaving waits for a save before it asks. */
 const LEAVE_SAVE_TIMEOUT_MS = 5_000;
 
-const unavailableMacroSettingsClient: MacroSettingsClient = Object.freeze({
-	getMacroLibrary: () => Promise.reject(new MacroSettingsUnavailableError()),
-	saveMacroLibrary: () => Promise.reject(new MacroSettingsUnavailableError()),
-	resetMacros: () => Promise.reject(new MacroSettingsUnavailableError()),
-	onMacrosChanged: () => () => {},
-});
-
 type AiModelOption = { id: string; label: string };
 type MicrophoneDeviceOption = { deviceId: string; label: string };
 
@@ -576,6 +566,7 @@ export function SettingsWindow({
 	renderServerBots,
 	serverDiagnostics = false,
 	macroSettingsClient,
+	library,
 	renderRemoteAccess,
 	initialItemId,
 }: Readonly<{
@@ -594,8 +585,13 @@ export function SettingsWindow({
 	renderServerBots?: () => ReactNode;
 	/** Whether the selected server offers diagnostics, or has yet to say. */
 	serverDiagnostics?: boolean;
-	/** The selected server's macros; absent when its connection is unavailable. */
+	/** The shown server's macros; absent while it is out of reach. */
 	macroSettingsClient?: MacroSettingsClient;
+	/**
+	 * The server whose libraries are edited and, while it can be reached, its
+	 * connection. Never another server's.
+	 */
+	library: Readonly<{ serverId: string; applicationClient?: TerminayClient }>;
 	/** Draws the Remote Access category; absent where the host cannot manage it. */
 	renderRemoteAccess?: (settings: ConnectionsSettingsPresentation) => ReactNode;
 	/** The item to select in the initial collection category. */
@@ -754,17 +750,19 @@ export function SettingsWindow({
 	// The macros being edited live as long as Settings, not as long as the
 	// Macros category is in view.
 	const macroEditor = useMacroEditor(
-		macroSettingsClient ?? unavailableMacroSettingsClient,
+		macroSettingsClient,
 		macroSettingsClient !== undefined && selectedServer?.unavailable === undefined,
 		activeCategoryId === 'macros',
+		library.serverId,
 	);
 	// Workflows follow the server chosen in the selector, as macros do.
-	const workflowSettings = useWorkflowSettingsClient(applicationClient);
+	const workflowSettings = useWorkflowSettingsClient(library.applicationClient);
 	const diagnosticsFolder = useServerDiagnosticsFolder(applicationClient);
 	const workflowEditor = useWorkflowEditor(
 		workflowSettings.client,
 		workflowSettings.unavailable === undefined,
 		activeCategoryId === 'workflows',
+		library.serverId,
 	);
 	// A command can ask an open Settings for another category or item (⌘; while
 	// Settings shows Appearance). The first request is the initial state above.
@@ -1104,7 +1102,10 @@ export function SettingsWindow({
 			normalizedQuery,
 		);
 
-	const macrosAvailable = macroSettingsClient !== undefined && placeKind === 'server';
+	// A server out of reach keeps its categories, which say so.
+	const macrosAvailable =
+		(macroSettingsClient !== undefined || selectedServer?.unavailable !== undefined) &&
+		placeKind === 'server';
 	const botsAvailable = renderServerBots !== undefined && placeKind === 'server';
 	const botsQueryMatches =
 		normalizedQuery.length > 0 && BOTS_SEARCH_TERMS.includes(normalizedQuery);
@@ -2573,7 +2574,12 @@ export function SettingsWindow({
 					accountHost !== undefined ||
 					openAccountPage !== undefined,
 			)
-			.filter((id) => id !== 'macros' || macroSettingsClient !== undefined)
+			.filter(
+				(id) =>
+					id !== 'macros' ||
+					macroSettingsClient !== undefined ||
+					selectedServer?.unavailable !== undefined,
+			)
 			.filter((id) => id !== 'workflows' || applicationClient !== undefined)
 			.filter((id) => id !== 'bots' || renderServerBots !== undefined)
 			.filter((id) => id !== 'diagnostics' || serverDiagnostics)

@@ -1845,6 +1845,13 @@ Choosing another place in Settings, or closing Settings shown inside a project w
 - **WHEN** a macro has no name and the user chooses another place
 - **THEN** Settings asks whether to discard it or keep editing, and Keep editing stays on the macro's server
 
+### Requirement: A dropped server stays the one Settings shows
+While the server Settings shows is attached but out of reach, Settings SHALL keep showing that server, with its state, and SHALL NOT move to another one.
+
+#### Scenario: The shown server drops
+- **WHEN** the server shown in Settings loses its connection while another server is connected
+- **THEN** Settings still shows the first server, and shows its settings again when it returns
+
 ### Requirement: Every Settings category has its own icon
 
 Each category in the Settings sidebar SHALL have an icon drawn for it. The icon SHALL differ from every other category's and SHALL NOT be an empty circle.

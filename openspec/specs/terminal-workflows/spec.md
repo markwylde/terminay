@@ -1545,6 +1545,17 @@ A template the server would refuse SHALL NOT be sent: it SHALL keep its edits, t
 - **WHEN** another client changes one template while the user has an unsaved change to a different one
 - **THEN** both changes are stored
 
+### Requirement: Unsaved workflow template edits survive a reconnect
+When the connection to the server being edited is replaced, the workflow template editor SHALL keep every unsaved edit and SHALL send over the new connection what a save did not deliver. A prompt the caret is in SHALL NOT be sent until it is left. The window SHALL NOT say Saved while an edit is not stored. When the workspace is mounted again, Settings SHALL be shown again with the unsaved edits. Edits for one server SHALL NOT be shown or sent for another.
+
+#### Scenario: A save the connection did not take
+- **WHEN** a template edit fails to save because the connection closed and the server is reached again
+- **THEN** the edit is sent over the new connection and the window says Saved
+
+#### Scenario: Typing a prompt through a reconnect
+- **WHEN** the connection is replaced while the user is still typing a prompt
+- **THEN** the typed prompt stays and is stored once the field is left
+
 ### Requirement: Workflow MCP tools reach any workflow by its id
 
 `get_workflow`, `update_workflow`, `update_workflow_step`, `set_workflow_title` and `delete_workflow`, given a workflow id and no terminal, SHALL act on that workflow whether a terminal or a bot owns it, and whether it is open or ended. Reading or changing one that could not be restored SHALL fail with `no_workflow`. `list_workflows` with `all` SHALL list every workflow the caller reaches, open and ended, oldest first, in pages that hold at most 50 and fit the response limit, each with its owner, when it ended if it has, and whether it can be read, and SHALL say where the next page starts. Giving `all` together with a terminal, or an offset without `all`, SHALL fail with `bad_request`. A caller with workspace reach SHALL reach every workflow on its server. A caller with project reach SHALL reach only those of terminals that are in its project now. A workflow outside the caller's reach SHALL NOT be listed, and naming it SHALL fail with `no_workflow`, exactly as one that does not exist. `delete_workflow` SHALL also delete a workflow that could not be restored. `create_workflow` SHALL need a running terminal. Permission and approval SHALL be those of the tool. An approval SHALL name the workflow and its owner, and SHALL NOT be asked for a workflow the caller does not reach.

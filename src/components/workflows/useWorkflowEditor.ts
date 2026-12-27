@@ -7,6 +7,7 @@ import {
 	validCategoryName,
 } from '../../shared/macroLibraryGroups';
 import type { LibraryContent, SaveWhen } from '../settings/libraryAutosave';
+import { libraryKey } from '../settings/retainedLibraries';
 import { LIBRARY_STATUS_TEXT, useLibraryAutosave } from '../settings/useLibraryAutosave';
 import {
 	type DraftStep,
@@ -40,12 +41,18 @@ export function useWorkflowEditor(
 	client: WorkflowClient | undefined,
 	reachable: boolean,
 	active: boolean,
+	serverId: string,
 ) {
 	const source = useMemo(
 		() => (client === undefined ? undefined : createWorkflowLibrarySource(client)),
 		[client],
 	);
-	const { store, snapshot, loadError } = useLibraryAutosave(source, reachable, active);
+	const { store, snapshot, loadError } = useLibraryAutosave(
+		libraryKey('workflows', serverId),
+		source,
+		reachable,
+		active,
+	);
 	const draft = useMemo(
 		() => ({ templates: snapshot.draft.items, categories: snapshot.draft.categories }),
 		[snapshot.draft],
