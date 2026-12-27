@@ -35,9 +35,8 @@ export class MacroRepository {
 
 	async load(): Promise<MacroState> {
 		if (this.current !== undefined) return cloneState(this.current);
-		this.loading ??= this.loadFromBackend().catch((error: unknown) => {
+		this.loading ??= this.loadFromBackend().finally(() => {
 			this.loading = undefined;
-			throw error;
 		});
 		await this.loading;
 		// A command may have committed since the load settled.

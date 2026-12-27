@@ -419,7 +419,14 @@ test("overlapping saves without an expected revision are all kept", async () => 
 
 // @covers macros: Server-owned revisioned macro persistence
 test("a command repeated while it is being written is applied once", async () => {
-  const repository = new MacroRepository(memoryBackend());
+  const backend = memoryBackend();
+  const commit = backend.commit;
+  let commits = 0;
+  backend.commit = async (state) => {
+    commits += 1;
+    await commit(state);
+  };
+  const repository = new MacroRepository(backend);
 
   const [first, second] = await Promise.all([
     repository.upsert({ id: "phone" }, 0, "command-1"),
@@ -427,7 +434,7 @@ test("a command repeated while it is being written is applied once", async () =>
   ]);
 
   assert.deepEqual(second, first);
-  assert.equal(repository.revision, 1);
+  assert.equal(commits, 1);
 });
 
 // @covers macros: Server-owned revisioned macro persistence
@@ -491,5 +498,25 @@ test("a load whose normalising write fails is tried again", async () => {
   await assert.rejects(repository.load(), /disk full/);
   assert.throws(() => repository.state, /not loaded/);
   assert.equal((await repository.load()).macros[0].id, "old");
+  assert.equal(backend.loads, 2);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("overlapping loads share one read, and a failed read is tried again", async () => {
+  const backend = memoryBackend();
+  const load = backend.load;
+  let failures = 1;
+  backend.load = async () => {
+    const stored = await load();
+    if (failures-- > 0) throw new Error("unreadable");
+    return stored;
+  };
+  const repository = new MacroRepository(backend);
+
+  const failed = [repository.load(), repository.load()];
+  for (const attempt of failed) await assert.rejects(attempt, /unreadable/);
+  assert.equal(backend.loads, 1);
+
+  await Promise.all([repository.load(), repository.load()]);
   assert.equal(backend.loads, 2);
 });
