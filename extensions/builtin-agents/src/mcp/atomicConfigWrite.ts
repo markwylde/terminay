@@ -10,7 +10,7 @@ import {
 	stat,
 	unlink,
 } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 
 const DEFAULT_CONFIG_MODE = 0o600;
 const MAX_LINKS = 40;
@@ -60,9 +60,14 @@ export async function atomicWriteConfig(
 	content: string,
 ): Promise<void> {
 	const resolved = await resolveWriteTarget(path);
-	await mkdir(dirname(resolved), { recursive: true });
+	const parent = dirname(resolved);
+	// A dangling link may keep a `..`. Creating the folder it steps out of would
+	// make the link reach a file that was never read.
+	if (!parent.split(sep).includes('..')) {
+		await mkdir(parent, { recursive: true });
+	}
 	// Canonical before any `join`, which would drop a linked folder before `..`.
-	const directory = await realpath(dirname(resolved));
+	const directory = await realpath(parent);
 	const target = join(directory, basename(resolved));
 
 	let mode = DEFAULT_CONFIG_MODE;

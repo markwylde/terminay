@@ -18,6 +18,9 @@ extension cannot import); changing how configs are parsed.
   folder) until a path that is not a link, so a dangling link has its target
   created. The file viewer fails on a dangling link because there is nothing to
   open; an install has content to write and a missing config is created anyway.
+- A dangling target whose folder path holds `..` gets no folders created: the
+  read saw nothing there, and creating them could lead the write to an existing
+  file.
 - The manual walk stops after 40 links, so a loop made during the walk ends.
 - A resolved path that is not a regular file is refused, so a rename never
   replaces a socket or FIFO.

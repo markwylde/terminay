@@ -185,3 +185,20 @@ test('a dangling chain of links is followed to its end', async () => {
 	);
 	assert.equal(await readlink(join(dotfiles, 'middle')), 'new/config.json');
 });
+
+// @covers mcp-server: Installation through a symbolic link keeps the link
+test('a folder the link steps back out of is not created to reach another file', async () => {
+	const { home, dotfiles } = await folders('step-back');
+	const existing = join(dotfiles, 'claude.json');
+	const path = join(home, '.claude.json');
+	await writeFile(existing, '{"keep":true}\n');
+	await symlink('../dotfiles/gone/../claude.json', path);
+
+	const result = await installMcpAgent('claudeCode', server, {
+		homeDirectory: home,
+	});
+
+	assert.equal(result.ok, false);
+	assert.equal(await readFile(existing, 'utf8'), '{"keep":true}\n');
+	assert.deepEqual(await readdir(dotfiles), ['claude.json']);
+});
