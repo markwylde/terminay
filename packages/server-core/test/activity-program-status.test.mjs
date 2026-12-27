@@ -72,7 +72,7 @@ test("an OSC 7501 record split across PTY chunks is reassembled", () => {
   assert.deepEqual(parser.push("\\"), [record("state=working:app=opencode")]);
 });
 
-test("the reducer ignores program status signals entirely", () => {
+test("the reducer ignores queries and unnamed working reports", () => {
   const reducer = createTerminalActivityReducer({ now: () => 0 });
   reducer.applySignal("s", { kind: "userInput" }, { projectId: "p", now: 1 });
   const before = reducer.snapshot();
@@ -98,16 +98,16 @@ const comparable = (snapshot) => {
   return rest;
 };
 
-test("reports leave activity alone", () => {
+test("reports from a different app leave activity alone", () => {
   const { plain, reported, advance } = twinServices();
   const both = (apply) => { apply(plain); apply(reported); };
-  const foreground = (busy) => ({ kind: "foreground", busy, processName: busy ? "opencode" : "zsh" });
+  const foreground = (busy) => ({ kind: "foreground", busy, processName: busy ? "build" : "zsh" });
 
   both(({ service, identity }) => service.ingestSignal(identity, { kind: "userInput" }));
   advance(5_000);
   both(({ service, identity }) => service.ingestSignal(identity, foreground(true)));
   advance(5_000);
-  // The program reports idle, a turn, and idle again while it holds the foreground.
+  // Another app reports idle and working while the build holds the foreground.
   for (const payload of ["state=idle:app=opencode", ...OPENCODE_TURN, "state=blocked:kind=permission:app=opencode"]) {
     reported.service.ingestPtyOutput(reported.identity, report(payload));
     plain.service.ingestPtyOutput(plain.identity, "");
@@ -121,7 +121,61 @@ test("reports leave activity alone", () => {
 });
 
 // @covers terminal-activity-signals: OSC 7501 program status capability reply
-test("the activity service answers the query once, forwards records, and feeds neither to the reducer", () => {
+test("a fresh Codex prompt stays idle through redraws, then yields to the bound journal", () => {
+  const { reported: { service, identity }, advance } = twinServices();
+  const idle = report("state=idle:app=codex");
+  const working = report("state=working:app=codex");
+  service.ingestSignal(identity, { kind: "userInput" });
+  service.ingestPtyOutput(identity, idle);
+  service.ingestSignal(identity, { kind: "foreground", busy: true, processName: "/bin/codex" });
+  advance(60_000);
+  service.tick();
+  service.ingestPtyOutput(identity, "prompt redraw" + report("state=working:app=codex:id=child"));
+  assert.equal(service.get(identity).status, "idle");
+  assert.equal(service.get(identity).acknowledged, true);
+  assert.equal(service.get(identity).authority, "structured");
+  service.ingestPtyOutput(identity, working);
+  assert.equal(service.get(identity).status, "working");
+  service.ingestPtyOutput(identity, idle);
+  assert.equal(service.get(identity).status, "idle");
+  service.ingestProvider(identity, { provider: "fixture", state: "working", sequence: 1 });
+  service.ingestPtyOutput(identity, idle);
+  assert.equal(service.get(identity).status, "working");
+  assert.equal(service.get(identity).authority, "provider");
+  service.ingestProvider(identity, { provider: "fixture", state: "idle", sequence: 2 });
+  service.ingestPtyOutput(identity, working);
+  assert.equal(service.get(identity).status, "idle");
+  service.shutdown();
+});
+
+test("only live root records apply, until clear, a new command or a foreground change", () => {
+  const { reported: { service, identity } } = twinServices();
+  const idle = report("state=idle:app=tool");
+  const foreground = (processName) => service.ingestSignal(identity, { kind: "foreground", busy: true, processName });
+  const status = () => service.get(identity).status;
+  foreground("tool");
+  service.ingestPtyOutput(identity, idle, { retained: true });
+  assert.equal(status(), "working");
+  service.ingestPtyOutput(identity, idle);
+  assert.equal(status(), "idle");
+  service.ingestPtyOutput(identity, report("state=clear"));
+  assert.equal(status(), "working");
+  service.ingestPtyOutput(identity, idle);
+  foreground("build");
+  foreground("tool");
+  assert.equal(status(), "working");
+  service.ingestPtyOutput(identity, idle);
+  service.ingestSignal(identity, { kind: "command", phase: "executing" });
+  assert.equal(status(), "working");
+  service.ingestPtyOutput(identity, idle);
+  assert.equal(status(), "idle");
+  service.ingestSignal(identity, { kind: "progress", state: 3 });
+  assert.equal(status(), "working");
+  service.shutdown();
+});
+
+// @covers terminal-activity-signals: OSC 7501 program status capability reply
+test("the activity service answers the query once, forwards records and ignores child records for activity", () => {
   const service = new TerminalActivityService({ serverId: "server-a", now: () => 100 });
   const identity = { serverId: "server-a", projectId: "project-a", sessionId: "session-a" };
   service.register(identity);

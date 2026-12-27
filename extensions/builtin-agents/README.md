@@ -43,7 +43,7 @@ usual per-user install directories, including nvm's. A missing CLI reports
 ## Detection
 
 All detection is done by [`@markwylde/all-your-agents`](https://github.com/markwylde/all-your-agents),
-pinned to exactly **1.8.0**. The extension runs one library instance with the
+pinned to exactly **1.8.2**. The extension runs one library instance with the
 providers of the switched-on harnesses. It has no journal parser, process
 matcher, status inference, or timer of its own, and it never polls.
 
@@ -63,7 +63,7 @@ session it shows. Terminay forwards those records to the extension (see
 library, which binds the session to the OpenCode TUI's pid. Set `OPENCODE_DB`
 on the server to point the library at a non-default database.
 
-### Capability matrix (all-your-agents 1.8.0)
+### Capability matrix (all-your-agents 1.8.2)
 
 
 | Agent | Live detection | Status | Waiting for | Titles | Model | Tools | Turn outcome | Subagents | Transcript | History | Print mode |

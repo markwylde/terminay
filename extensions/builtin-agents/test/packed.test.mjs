@@ -91,7 +91,7 @@ test('the packed tarball ships compiled code only and a valid manifest', async (
 	assert.equal(validateExtensionManifest(packageJson.terminay).ok, true);
 	assert.equal(
 		packageJson.dependencies['@markwylde/all-your-agents'],
-		'1.8.0',
+		'1.8.2',
 		'the library is pinned exactly',
 	);
 	const { stdout } = await execFileAsync(process.execPath, [

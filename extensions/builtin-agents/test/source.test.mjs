@@ -7,6 +7,7 @@ import * as library from '@markwylde/all-your-agents';
 import AllYourAgents, { claudeCode } from '@markwylde/all-your-agents';
 import {
 	createClaudeFixtureDriver,
+	createCodexFixtureDriver,
 	createMemoryHarness,
 } from '@markwylde/all-your-agents/testing';
 import {
@@ -675,6 +676,50 @@ test('degraded process-exit detection and provider failures are typed diagnostic
 		['process-watch-degraded', 'provider-error'],
 	);
 	assert.doesNotMatch(JSON.stringify(harness.diagnostics()), /secret|\/Users/u);
+	harness.assertConformant();
+});
+
+// @covers builtin-agents-extension: Large live Codex journals
+test('Codex catches up in chunks and still publishes the next completion', async (t) => {
+	const home = await mkdtemp(join(tmpdir(), 'builtin-agents-codex-'));
+	t.after(() => rm(home, { recursive: true, force: true }));
+	const driver = createCodexFixtureDriver(home);
+	await driver.createLiveSession({ id: REAL_ID, pid: 7001, status: 'idle' });
+	await driver.addJournal(REAL_ID, [
+		{
+			type: 'response_item',
+			payload: {
+				type: 'message',
+				role: 'assistant',
+				content: 'x'.repeat(2 * 1024 * 1024),
+			},
+		},
+	]);
+	await driver.rewriteStatus(REAL_ID, 'busy');
+
+	// Enforce a small read ceiling instead of writing half a gigabyte in CI.
+	const fs = library.createLocalFs();
+	const read = fs.readRange.bind(fs);
+	fs.readRange = (path, start, end) => {
+		assert.ok(end - start <= 1024 * 1024, 'unbounded journal read');
+		return read(path, start, end);
+	};
+	const harness = await start(t, {
+		harnesses: [
+			{
+				id: 'codex',
+				displayName: 'Codex',
+				createProvider: () => library.codexCli({ home }),
+			},
+		],
+		enabledHarnesses: ['codex'],
+		createInstance: (options) =>
+			AllYourAgents({ ...options, fs, processes: driver.processes }),
+	});
+	assert.equal(harness.sessions()[0]?.status, 'running');
+	await driver.rewriteStatus(REAL_ID, 'idle');
+	await harness.waitFor((h) => h.sessions()[0]?.status === 'idle', 5000);
+	assert.deepEqual(harness.diagnostics(), []);
 	harness.assertConformant();
 });
 

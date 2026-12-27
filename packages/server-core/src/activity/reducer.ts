@@ -1,3 +1,4 @@
+import { programStatusFields } from './programStatusRelay.js';
 import type {
 	ActivityAuthority,
 	ActivityEvent,
@@ -41,6 +42,8 @@ interface MutableSession {
 	foregroundBusy: boolean;
 	foregroundObservation: ForegroundObservationState;
 	foregroundProcess?: string;
+	/** A root record can arrive before the host observes the new foreground. */
+	program?: { app: string; state: TerminalActivityStatus };
 	explicitSeen: boolean;
 	/** True once the user (or a structured command/progress marker) has asked
 	 * this shell to do something. Until then, start-up noise such as rc files,
@@ -152,19 +155,20 @@ export class TerminalActivityReducer {
 		options: ApplyActivityOptions = {},
 	): ActivityEvent | undefined {
 		assertSessionId(sessionId);
-		// Program status is not activity evidence (ADR-0182): agent state comes
-		// from the session source that reads it.
-		if (
-			signal.kind === 'programStatusRecord' ||
-			signal.kind === 'programStatusQuery'
-		)
-			return undefined;
+		if (signal.kind === 'programStatusQuery') return undefined;
 		if (this.exited.has(sessionId)) return undefined;
 		const at = normalizeTime(options.now ?? this.now());
 		const existing = this.sessionsById.get(sessionId);
 		if (!matchesProject(existing, options.projectId) || isStale(existing, at))
 			return undefined;
 		const session = this.ensure(sessionId, options.projectId, at);
+		if (signal.kind === 'programStatusRecord') {
+			if (
+				session.provider !== undefined ||
+				!recordProgram(session, signal.payload)
+			)
+				return undefined;
+		}
 		this.expire(session, at);
 
 		// Provider state is authoritative for this exact terminal. Structured and
@@ -177,6 +181,12 @@ export class TerminalActivityReducer {
 
 		const before = snapshotOf(session);
 		switch (signal.kind) {
+			case 'programStatusRecord':
+				session.authority = 'structured';
+				session.source = session.program
+					? 'structured:program-status'
+					: 'structured:foreground';
+				break;
 			case 'progress':
 				session.authority = 'structured';
 				session.source = 'structured:progress';
@@ -202,6 +212,7 @@ export class TerminalActivityReducer {
 				}
 				break;
 			case 'command':
+				session.program = undefined;
 				session.authority = 'structured';
 				session.source = 'structured:command';
 				session.explicitSeen = true;
@@ -233,6 +244,7 @@ export class TerminalActivityReducer {
 			case 'foreground':
 				if (signal.observation === 'limited') {
 					session.foregroundObservation = 'limited';
+					session.program = undefined;
 					break;
 				}
 				if (session.provider === undefined) {
@@ -251,7 +263,12 @@ export class TerminalActivityReducer {
 					session.acknowledged = false;
 				}
 				session.foregroundBusy = signal.busy;
-				session.foregroundProcess = signal.processName;
+				session.foregroundProcess = signal.processName
+					.split(/[\\/]/u)
+					.pop()
+					?.replace(/\.exe$/iu, '');
+				if (!signal.busy || session.program?.app !== session.foregroundProcess)
+					session.program = undefined;
 				session.foregroundObservation = 'available';
 				break;
 			case 'notification':
@@ -294,7 +311,8 @@ export class TerminalActivityReducer {
 		const session = this.ensure(sessionId, options.projectId, at);
 		this.expire(session, at);
 		if (session.provider !== undefined) return undefined;
-		if (session.claimed && this.observationSettled) return undefined;
+		if (session.claimed && (this.observationSettled || session.program))
+			return undefined;
 		const before = snapshotOf(session);
 		// Output directly after input is the echo of the user's own typing, or a
 		// repaint answering it, and is not work. Output directly after a resize
@@ -361,6 +379,7 @@ export class TerminalActivityReducer {
 			update.state !== undefined || update.status !== undefined
 				? normalizeProviderState(update.state ?? update.status)
 				: (session.providerState ?? 'idle');
+		session.program = undefined;
 		session.provider = update.provider;
 		session.providerState = state;
 		session.agentId = update.agentId ?? session.agentId;
@@ -591,8 +610,7 @@ export class TerminalActivityReducer {
 			this.expire(session, time);
 			// Provider state is canonical; fallback timeout bookkeeping is allowed
 			// to drain, but must never derive a replacement status or source.
-			if (session.provider === undefined)
-				this.derive(session, time);
+			if (session.provider === undefined) this.derive(session, time);
 			const event = this.commitIfChanged(session, before);
 			if (event) changed.push(event);
 		}
@@ -853,6 +871,25 @@ function createSession(
 	};
 }
 
+/** A first root report may precede the foreground sample. Keep it pending
+ * until that sample, but never use a report to establish process identity. */
+function recordProgram(session: MutableSession, payload: string): boolean {
+	const fields = programStatusFields(payload);
+	if (!fields || fields.id !== undefined) return false;
+	const { app, state } = fields;
+	if (app && session.foregroundBusy && app !== session.foregroundProcess)
+		return false;
+	if (app && (state === 'idle' || state === 'working')) {
+		session.program = { app, state };
+	} else if (
+		session.program &&
+		(app === session.program.app || (!app && state === 'clear'))
+	) {
+		session.program = undefined;
+	} else return false;
+	return session.foregroundBusy;
+}
+
 function derive(
 	session: MutableSession,
 	at: number,
@@ -863,6 +900,8 @@ function derive(
 	// shell echo must stop contributing immediately. Otherwise a completion
 	// marker can remain permanently "working" until some unrelated later call
 	// happens to expire the raw timer.
+	const program = session.foregroundBusy ? session.program : undefined;
+	if (program) session.rawActivityAt = undefined;
 	const rawWorking =
 		!session.explicitSeen &&
 		session.rawActivityAt !== undefined &&
@@ -872,13 +911,17 @@ function derive(
 		(session.foregroundBusy && !session.explicitSeen);
 	session.uncertain =
 		!observationSettled &&
+		!program &&
 		running &&
 		!session.progressBusy &&
 		!rawWorking &&
 		session.lastOutputAt === undefined;
-	const working = session.progressBusy || running || rawWorking;
+	const working =
+		session.progressBusy ||
+		(program ? program.state === 'working' : running || rawWorking);
 	session.status = working && !session.uncertain ? 'working' : 'idle';
-	session.claimed = session.provider !== undefined || session.explicitSeen;
+	session.claimed =
+		session.provider !== undefined || session.explicitSeen || !!program;
 	if (session.provider !== undefined) session.authority = 'provider';
 	session.updatedAt = at;
 }
