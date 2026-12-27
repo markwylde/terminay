@@ -32,7 +32,7 @@ Set `HC_TERMINAL_ID` for `codex` only (chosen by the maintainer over: the same v
 - An applying command default resolution gains `commandEnvironment` (extension API 3.11), validated like `environment`.
 - `TERMINAY_COMMAND_DEFAULTS` carries each variable as a field marked with ASCII FS (`\x1c`), `NAME=value`, read as data only. bash, zsh and fish run the command through `env NAME=value`; PowerShell sets the variable around the call and removes it afterwards.
 - A variable the shell already has is left as the user set it.
-- A launcher types Codex's full path, which skips the shell function, so a terminal created for a launcher gets the matching default's `commandEnvironment` in its own environment. That shell keeps it after Codex exits.
+- A launcher types Codex's full path, which skips the shell function, so the typed line carries the variable: `command env 'NAME=value' …` in POSIX shells and fish, `try`/`finally` around the call in PowerShell, nothing for `cmd.exe`. Putting it in the terminal's environment was rejected: every program in that shell would inherit it. A value set only by a startup file is overridden on this line.
 - The value is the constant `terminay`: Codex only checks that it is non-empty.
 
 `HC_TERMINAL_ID` is preferred to `HERDR_ENV=1`: Herdr refuses to start in a shell carrying the latter ([openai/codex#53208](https://github.com/openai/codex/issues/53208)). Codex added the former for Herdr's `hc` terminals ([openai/codex#65422](https://github.com/openai/codex/issues/65422)). #53208 asks for a setting that would replace this; no release has it.
@@ -49,4 +49,12 @@ Set `HC_TERMINAL_ID` for `codex` only (chosen by the maintainer over: the same v
 - An "attachable" Codex also stops treating the session as a local desktop. It already does for a terminal with no recognised `TERM_PROGRAM`.
 - Programs Codex starts inherit the variable.
 - A `codex` started by a script, by path, or in a shell without integration is not covered.
-- A Codex without `--no-daemon` gets neither; those versions predate the marker.
+- The variable is tied to the `--no-daemon` check: a later Codex that drops that flag loses both.
+- Codex is not asked whether it reads the variable, unlike the Claude Code environment default.
+
+## Boundaries
+
+- Extension to shell (ADR-0082): names and values travel as data and are validated by the host and the shell.
+- Agent observation exception (ADR-0051): one more approved variable, recorded in ADR-0242.
+- An extension may name any upper-case variable except `TERMINAY_*`, as it already may for shell environment; extensions are trusted server code.
+- OSC 52 stays write-only, live-only and device opt-out (ADR-0112).

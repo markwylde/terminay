@@ -247,3 +247,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0239](./0239-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |
 | [0240](./0240-an-extension-id-stays-bound-to-the-package-that-held-it.md) | An extension id stays bound to the package that held it | accepted | 2026-12-25 |
 | [0241](./0241-foreground-program-reports-in-terminal-fallback.md) | Foreground program reports in terminal fallback | accepted, supersedes 0182 in part | 2026-12-27 |
+| [0242](./0242-codex-is-told-its-terminay-terminal-is-attachable.md) | Codex is told its Terminay terminal is attachable | accepted | 2026-12-27 |
