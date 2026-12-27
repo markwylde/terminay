@@ -1078,7 +1078,8 @@ const client = {
 					missedCount: 1,
 					missedLatest: 1,
 				},
-				...(scenario.extraTriggers ?? []),
+				// A copy, as each read off the wire would be.
+				...structuredClone(scenario.extraTriggers ?? []),
 			].filter(() => !scenario.noTriggers),
 		};
 	}),

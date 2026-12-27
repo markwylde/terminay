@@ -2975,12 +2975,20 @@ test('Resume in the trigger editor keeps it open with the unsaved prompt', async
 		const editor = page.locator('[data-terminay-bot-trigger-editor]');
 		const prompt = editor.locator('textarea[name="prompt"]');
 		await prompt.fill('Rewritten prompt');
+		const ops = ['triggers', 'triggerFirings', 'upcomingTriggers'];
+		const before = [];
+		for (const op of ops) before.push((await calls(page, op)).length);
 		await editor.locator('[data-terminay-bot-trigger-resume="tr2"]').click();
 		// The banner goes once the triggers are read again.
 		await editor
 			.locator('[data-terminay-bot-trigger-needs-you="tr2"]')
 			.waitFor({ state: 'detached' });
-		assert.equal((await calls(page, 'resumeTrigger')).length, 1);
+		assert.deepEqual(
+			(await calls(page, 'resumeTrigger')).map((c) => c.args),
+			[[BIRD, 'tr2']],
+		);
+		for (const [i, op] of ops.entries())
+			assert.ok((await calls(page, op)).length > before[i], `${op} is re-read`);
 		assert.equal(await editor.isVisible(), true, 'the editor stays open');
 		assert.equal(await prompt.inputValue(), 'Rewritten prompt');
 		assert.deepEqual(await calls(page, 'updateTrigger'), []);
