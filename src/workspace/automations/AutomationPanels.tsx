@@ -1853,7 +1853,8 @@ export function AutomationEditorPanel({
 		}
 		const saved =
 			draft.id === undefined
-				? state.automations.find((candidate) => !before.has(candidate.id))
+				? // The server appends, and others may have added some unheard of.
+					state.automations.filter((candidate) => !before.has(candidate.id)).at(-1)
 				: state.automations.find((candidate) => candidate.id === draft.id);
 		data.refresh();
 		host.setDirty(false);
@@ -1877,7 +1878,12 @@ export function AutomationEditorPanel({
 				// A newer copy is a new form.
 				key={opened.from?.revision ?? 'new'}
 				initial={opened.form}
-				onLoadNewer={(current) => {
+				onLoadNewer={(refused) => {
+					// The list may have moved on while the notice was up.
+					const current =
+						automation !== undefined && data.revision > refused.revision
+							? { automation, revision: data.revision }
+							: refused;
 					setOpened({
 						form: formFromAutomation(current.automation),
 						from: current,

@@ -90,6 +90,16 @@ test('a change to another automation does not stop the save', async () => {
 	assert.deepEqual(client.sent, [3, 5]);
 });
 
+test('a save already made, its reply lost, is not reported as a conflict', async () => {
+	const client = server(5, { ...opened, name: 'Renamed' });
+	const state = await saveAutomation(client, draft, {
+		revision: 3,
+		automation: opened,
+	});
+	assert.equal(state.revision, 5);
+	assert.deepEqual(client.sent, [3]);
+});
+
 test('a deleted automation is not written back', async () => {
 	const client = server(5);
 	await assert.rejects(

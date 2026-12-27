@@ -790,6 +790,9 @@ export async function saveAutomation(
 			);
 			if (current === undefined)
 				throw new Error('This automation was deleted. Nothing was saved.');
+			// A save whose reply was lost is already there.
+			const asked = { ...opened.automation, ...draft } as AutomationDefinition;
+			if (definitionContent(current) === definitionContent(asked)) return state;
 			if (definitionContent(current) !== definitionContent(opened.automation))
 				throw new AutomationChangedError({
 					revision: state.revision,
