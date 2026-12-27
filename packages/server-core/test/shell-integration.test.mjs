@@ -11,11 +11,12 @@ import {
 	stat,
 	writeFile,
 } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
 import { ShellIntegration, shellIntegrationPlan } from '../dist/index.js';
+import { SHELL_INTEGRATION_SCRIPTS } from '../dist/terminalService/shellIntegrationScripts.js';
 
 const run = promisify(execFile);
 const HOSTILE = '--x=$(touch PWNED) `touch PWNED` \'q\' "d";z & | > <';
@@ -414,7 +415,17 @@ test("fish: the default applies after the user's config", {
 	assert.match(out, /^cleared$/m);
 });
 
-const pwsh = which('pwsh');
+function isFile(path) {
+	return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+// PowerShell installs outside the system directories often enough to search PATH.
+const pwsh =
+	which('pwsh') ??
+	(process.env.PATH ?? '')
+		.split(delimiter)
+		.map((dir) => join(dir, 'pwsh'))
+		.find((path) => isAbsolute(path) && isFile(path));
 test("PowerShell: the default applies after the user's profile", {
 	skip: pwsh === undefined,
 }, async (t) => {
@@ -549,6 +560,87 @@ test('PowerShell: a default leaves its flags out before an exception (ADR-0183)'
 		}),
 		OPENCODE_EXPECTED,
 	);
+});
+
+// @covers shell-profiles-and-terminal-launch: Integrated shells pass input to a defaulted command
+test('PowerShell: a defaulted command receives piped input, and otherwise the terminal input', {
+	skip: pwsh === undefined,
+}, async (t) => {
+	const box = await sandbox(t);
+	await writeFile(
+		join(box.bin, 'codex'),
+		'#!/bin/sh\nprintf "ARGS:"; for a in "$@"; do printf "[%s]" "$a"; done; printf " STDIN:"; cat | tr "\\n" ";"; echo\n',
+	);
+	await chmod(join(box.bin, 'codex'), 0o755);
+	const injected = await integration(box.directory, [
+		{ command: 'codex', args: ['--no-daemon'], exceptFirstArguments: ['serve'] },
+	]).inject({ shellPath: pwsh, args: ['-NoLogo'], env: {} });
+	const args = injected.args.map((arg) =>
+		arg === '-NoExit' ? '-NonInteractive' : arg,
+	);
+	args[args.length - 1] += [
+		'',
+		"'one', 'two' | codex exec -",
+		"'three' | codex serve",
+		'@() | codex empty',
+		"codex typed | ForEach-Object { $_ }",
+	].join('; ');
+	const running = run(pwsh, args, {
+		env: { HOME: box.home, PATH: `${box.bin}:/usr/bin:/bin`, ...injected.env },
+		cwd: box.root,
+		timeout: 30_000,
+	});
+	// What the shell's own input holds, which only the unpiped call may read.
+	running.child.stdin.end('keyboard\n');
+	const { stdout } = await running;
+	assert.deepEqual(
+		stdout.split('\n').filter((line) => line.startsWith('ARGS:')),
+		[
+			'ARGS:[--no-daemon][exec][-] STDIN:one;two;',
+			'ARGS:[serve] STDIN:three;',
+			'ARGS:[--no-daemon][empty] STDIN:',
+			'ARGS:[--no-daemon][typed] STDIN:keyboard;',
+		],
+	);
+});
+
+// Runs where pwsh is not installed, so the runtime test above is skipped.
+test('PowerShell: the command default function forwards pipeline input', () => {
+	assert.match(
+		SHELL_INTEGRATION_SCRIPTS.powershell,
+		/if \(\$MyInvocation\.ExpectingInput\) \{\s*\$input \| & \$application @flags @args\s*\} else \{\s*& \$application @flags @args\s*\}/u,
+	);
+});
+
+// @covers shell-profiles-and-terminal-launch: Integrated shells pass input to a defaulted command
+test('bash: a defaulted command receives piped input', {
+	skip: bash === undefined,
+}, async (t) => {
+	const box = await sandbox(t);
+	await writeFile(
+		join(box.bin, 'codex'),
+		'#!/bin/sh\nprintf "ARGS:"; for a in "$@"; do printf "[%s]" "$a"; done; printf " STDIN:"; cat\n',
+	);
+	const injected = await integration(box.directory).inject({
+		shellPath: bash,
+		args: [],
+		env: {},
+	});
+	const { stdout } = await run(
+		bash,
+		[...injected.args, '-i', '-c', 'echo prompt | codex exec -'],
+		{
+			env: { HOME: box.home, PATH: `${box.bin}:/usr/bin:/bin`, ...injected.env },
+			cwd: box.root,
+			timeout: 20_000,
+		},
+	);
+	// The flags show the function ran, not the fake found straight on PATH.
+	assert.ok(
+		stdout.includes(`ARGS:[--no-daemon][${HOSTILE}][exec][-] STDIN:prompt`),
+		stdout,
+	);
+	assert.equal(existsSync(join(box.root, 'PWNED')), false);
 });
 
 const UNREADABLE_EXCEPTIONS = [

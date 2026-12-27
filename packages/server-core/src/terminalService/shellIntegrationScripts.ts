@@ -259,7 +259,13 @@ if ($__terminayRaw) {
 						}
 					}
 				}
-				& $application @flags @args
+				# Pipeline input stays in $input until passed on. Piping when
+				# there is none would take the console from the application.
+				if ($MyInvocation.ExpectingInput) {
+					$input | & $application @flags @args
+				} else {
+					& $application @flags @args
+				}
 			}.GetNewClosure()
 		} $__terminayName $__terminayDefaults $__terminayExceptions
 		Set-Item -Path "Function:global:$__terminayName" -Value $__terminayFunction
