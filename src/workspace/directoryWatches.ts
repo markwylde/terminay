@@ -91,6 +91,7 @@ export function createDirectoryWatches({
 				unsubscribe();
 				stopHandle(started);
 			};
+			unavailable.delete(path);
 			onWatching(path);
 		} catch {
 			// A watch that was started but never subscribed is still running on
@@ -107,10 +108,18 @@ export function createDirectoryWatches({
 
 	// A directory deleted and made again under the same name leaves its watch on
 	// the one that has gone. Only its parent's watch can tell, by naming it.
+	// The reopen can land while the directory is still gone and fail, so a
+	// directory that could not be watched is tried again when named once more.
 	const reopenReplaced = (parent: string, resource: string) => {
 		for (const [path, watch] of watches) {
 			if (path === parent || watch.resource !== resource) continue;
 			close(path);
+			void open(path);
+			return;
+		}
+		for (const path of unavailable) {
+			if (path === parent || watches.has(path)) continue;
+			if (resourceFor(path) !== resource) continue;
 			void open(path);
 			return;
 		}
