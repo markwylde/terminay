@@ -12,7 +12,7 @@ export const INSIGHT_SOURCE_ID = 'com.terminay.gitea/gitea';
 export const FORGE_SOURCE_ID = 'com.terminay.gitea/forge';
 
 export type { ForgeFetch, GiteaForgeOptions } from './forge.js';
-export { createGiteaForgeSource, mergeStreams, searchStreams } from './forge.js';
+export { createGiteaForgeSource, searchStreams } from './forge.js';
 
 export {
 	checkState,

@@ -42,6 +42,15 @@ export interface GiteaForgeOptions {
 const REQUEST_TIMEOUT_MS = 15_000;
 const CHECK_CONCURRENCY = 6;
 const MAX_COMMENTS = 10;
+/** The most search matches read and sorted at once, before windowing by update time. */
+const READ_AHEAD = 500;
+const SEARCH_LIMIT = 50;
+const SEARCH_CONCURRENCY = 6;
+/** The bound on a window that cannot be narrowed: more than a reading updated in one second. */
+const MAX_SEARCH_PAGES = 100;
+/** How many times an empty reading moves on before the page is answered empty. */
+const MAX_EMPTY_READINGS = 3;
+const DAY_MS = 86_400_000;
 
 class Unauthorized extends Error {}
 
@@ -75,12 +84,19 @@ interface GiteaPull {
 	base?: { ref?: unknown } | null;
 }
 
+/** An item's place among results: its repository and number. */
+type ItemKey = readonly [repository: string, number: number];
+
 /**
- * A stream is one Gitea search request. Involved merges four of them; each
- * position in the cursor is that stream's page and how many of its items
- * have been consumed, or null once it is done.
+ * How far the pages of a query have got. Everything updated after `u` has been
+ * returned, and at `u` everything up to `k`; without `k`, all of `u` too. `t`
+ * is the total the first page reported.
  */
-type StreamCursor = { p: number; o: number } | null;
+interface Cursor {
+	u: number;
+	k?: ItemKey;
+	t?: number;
+}
 
 /**
  * The Gitea forge source (ADR-0106). Accounts are the tea logins and tokens
@@ -208,11 +224,10 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		query(query: ForgeQuery, signal: AbortSignal): Promise<ForgePage> {
 			return withCredential(query.origin, async (token) => {
 				const streams = searchStreams(query);
-				const cursor = decodeCursor(query.cursor, streams.length);
-				const merged = await mergeStreams(streams, cursor, query.pageSize, (params) =>
+				const found = await readPage(streams, decodeCursor(query.cursor), query.pageSize, (params) =>
 					get(query.origin, `/repos/issues/search?${params}`, token, signal),
 				);
-				let items = merged.items
+				let items = found.items
 					.map((issue) => toSummary(issue, query))
 					.filter((item): item is ForgeItemSummary => item !== undefined)
 					.filter((item) => matchesQuery(item, query));
@@ -223,10 +238,8 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 				}
 				return {
 					items,
-					...(merged.next === undefined ? {} : { nextCursor: merged.next }),
-					...(merged.total === undefined || streams.length !== 1 || hasClientFilter(query)
-						? {}
-						: { totalCount: merged.total }),
+					...(found.next === undefined ? {} : { nextCursor: found.next }),
+					...(found.total === undefined || hasClientFilter(query) ? {} : { totalCount: found.total }),
 				};
 			});
 		},
@@ -337,34 +350,161 @@ function hasClientFilter(query: ForgeQuery): boolean {
 	);
 }
 
-function decodeCursor(value: string | undefined, streams: number): StreamCursor[] {
-	const fresh = Array.from({ length: streams }, () => ({ p: 1, o: 0 }));
-	if (value === undefined) return fresh;
+function decodeCursor(value: string | undefined): Cursor | undefined {
+	if (value === undefined) return undefined;
 	try {
-		const parsed = JSON.parse(value) as unknown;
-		if (!Array.isArray(parsed) || parsed.length !== streams) return fresh;
-		return parsed.map((entry) =>
-			entry === null
-				? null
-				: typeof entry === 'object' && Number.isSafeInteger(entry.p) && entry.p >= 1 && Number.isSafeInteger(entry.o) && entry.o >= 0
-					? { p: entry.p as number, o: entry.o as number }
-					: { p: 1, o: 0 },
-		);
+		const parsed = JSON.parse(value) as Partial<Cursor> | null;
+		if (!Number.isSafeInteger(parsed?.u)) return undefined;
+		const { u, k, t } = parsed as Cursor;
+		return {
+			u,
+			...(Array.isArray(k) && typeof k[0] === 'string' && Number.isSafeInteger(k[1]) ? { k } : {}),
+			...(Number.isSafeInteger(t) ? { t } : {}),
+		};
 	} catch {
-		return fresh;
+		return undefined;
 	}
 }
 
-const ITEM_ORDER = (left: GiteaIssue, right: GiteaIssue) =>
-	String(right.updated_at).localeCompare(String(left.updated_at)) ||
-	issueKey(left).localeCompare(issueKey(right));
+/** When an item was last updated. Gitea writes its own UTC offset, so strings do not order. */
+function updatedAt(issue: GiteaIssue): number {
+	const at = Date.parse(String(issue.updated_at));
+	return Number.isNaN(at) ? 0 : at;
+}
 
-function issueKey(issue: GiteaIssue): string {
+function itemKey(issue: GiteaIssue): ItemKey {
 	const repository = issue.repository;
 	const name = typeof repository?.full_name === 'string'
 		? repository.full_name
 		: `${repoOwner(repository)}/${String(repository?.name)}`;
-	return `${name.toLowerCase()}#${String(issue.number)}`;
+	return [name.toLowerCase(), Number(issue.number)];
+}
+
+const compareKeys = (left: ItemKey, right: ItemKey) =>
+	left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : left[1] - right[1];
+
+/** Most recently updated first. */
+const ITEM_ORDER = (left: GiteaIssue, right: GiteaIssue) =>
+	updatedAt(right) - updatedAt(left) || compareKeys(itemKey(left), itemKey(right));
+
+function isPast(issue: GiteaIssue, cursor: Cursor): boolean {
+	const at = updatedAt(issue);
+	if (at !== cursor.u) return at < cursor.u;
+	return cursor.k !== undefined && compareKeys(itemKey(issue), cursor.k) > 0;
+}
+
+type FetchSearch = (params: string) => Promise<{ body: unknown; total: number | undefined }>;
+
+const searchTime = (at: number) => new Date(at).toISOString().replace(/\.\d{3}Z$/u, 'Z');
+
+/**
+ * One search's matches updated no later than `before`. Gitea orders them by
+ * creation and cannot be asked otherwise, so they are all read. When there are
+ * more than `READ_AHEAD`, only those updated since a floor are, the floor
+ * chosen so that at least `want` of them are read: `items` then holds every
+ * match from `floor` to `before`.
+ */
+async function readNewest(
+	stream: URLSearchParams,
+	before: number | undefined,
+	want: number,
+	fetchSearch: FetchSearch,
+): Promise<{ items: GiteaIssue[]; floor: number; total: number | undefined }> {
+	const ask = async (since: number | undefined, page: number) => {
+		const params = new URLSearchParams(stream);
+		if (since !== undefined) params.set('since', searchTime(since));
+		if (before !== undefined) params.set('before', searchTime(before));
+		params.set('page', String(page));
+		params.set('limit', String(SEARCH_LIMIT));
+		const answer = await fetchSearch(params.toString());
+		return { items: Array.isArray(answer.body) ? (answer.body as GiteaIssue[]) : [], total: answer.total };
+	};
+	const readAll = async (since: number | undefined, first: Awaited<ReturnType<typeof ask>>) => {
+		const items = [...first.items];
+		if (first.total === undefined) {
+			for (let page = 2, last = first.items.length; last >= SEARCH_LIMIT && page <= MAX_SEARCH_PAGES; page += 1) {
+				const answer = await ask(since, page);
+				items.push(...answer.items);
+				last = answer.items.length;
+			}
+			return items;
+		}
+		// A server may cap pages below the limit asked for.
+		const size = first.items.length;
+		if (size === 0) return items;
+		const pages = Math.min(MAX_SEARCH_PAGES, Math.ceil(first.total / size));
+		for (let page = 2; page <= pages; page += SEARCH_CONCURRENCY) {
+			const batch = Array.from({ length: Math.min(SEARCH_CONCURRENCY, pages - page + 1) }, (_, index) => ask(since, page + index));
+			for (const answer of await Promise.all(batch)) items.push(...answer.items);
+		}
+		return items;
+	};
+
+	const whole = await ask(undefined, 1);
+	const total = whole.total;
+	if (total === undefined || total <= READ_AHEAD)
+		return { items: await readAll(undefined, whole), floor: -Infinity, total };
+
+	// Widen or narrow the window, in whole seconds, until it holds a reading.
+	const end = Math.floor((before ?? Date.now()) / 1_000) * 1_000;
+	let narrow = 0;
+	let wide: number | undefined;
+	let span = DAY_MS;
+	for (;;) {
+		const since = Math.max(0, end - span);
+		const window = await ask(since, 1);
+		const count = window.total ?? window.items.length;
+		if (count > READ_AHEAD && span > 1_000) wide = span;
+		else if (count < want && since > 0) narrow = span;
+		else return { items: await readAll(since, window), floor: since > 0 ? since : -Infinity, total };
+		if (wide !== undefined && wide - narrow <= 1_000) {
+			const floor = Math.max(0, end - wide);
+			return { items: await readAll(floor, await ask(floor, 1)), floor, total };
+		}
+		span = wide === undefined ? narrow * 8 : Math.floor((narrow + wide) / 2_000) * 1_000 || 1_000;
+	}
+}
+
+/**
+ * One page across a query's searches, most recently updated first, without the
+ * items of earlier pages. An item several searches match is taken once. The
+ * page reaches no lower than the highest floor, below which some search has
+ * matches it has not read.
+ */
+async function readPage(
+	streams: readonly URLSearchParams[],
+	cursor: Cursor | undefined,
+	pageSize: number,
+	fetchSearch: FetchSearch,
+): Promise<{ items: GiteaIssue[]; next?: string; total?: number }> {
+	const limit = Math.max(1, Math.min(50, pageSize));
+	let after = cursor;
+	let total = cursor?.t;
+	for (let reading = 1; ; reading += 1) {
+		const reads = await Promise.all(streams.map((stream) => readNewest(stream, after?.u, limit + 1, fetchSearch)));
+		if (after === undefined && streams.length === 1) total = reads[0]?.total;
+		const floor = Math.max(...reads.map((read) => read.floor));
+		const matches = new Map<string, GiteaIssue>();
+		for (const issue of reads.flatMap((read) => read.items)) matches.set(itemKey(issue).join('#'), issue);
+		const from = after;
+		const left = [...matches.values()]
+			.filter((issue) => updatedAt(issue) >= floor && (from === undefined || isPast(issue, from)))
+			.sort(ITEM_ORDER);
+		const items = left.slice(0, limit);
+		const last = items.at(-1);
+		const next: Cursor | undefined = left.length > limit && last !== undefined
+			? { u: updatedAt(last), k: itemKey(last) }
+			: floor === -Infinity ? undefined : { u: floor };
+		if (items.length === 0 && next !== undefined && reading < MAX_EMPTY_READINGS) {
+			after = next;
+			continue;
+		}
+		return {
+			items,
+			...(next === undefined ? {} : { next: JSON.stringify(total === undefined ? next : { ...next, t: total }) }),
+			...(total === undefined ? {} : { total }),
+		};
+	}
 }
 
 function repoOwner(repository: GiteaIssue['repository']): string {
@@ -373,70 +513,6 @@ function repoOwner(repository: GiteaIssue['repository']): string {
 	if (typeof owner === 'object' && owner !== null && typeof (owner as { login?: unknown }).login === 'string')
 		return (owner as { login: string }).login;
 	return '';
-}
-
-/**
- * Merge sorted streams newest first. The same item seen in several streams
- * is taken once: all streams sit at that item together because they order
- * alike. The page stops early when a stream needs its next page, so the
- * cursor can say exactly where each stream is.
- */
-export async function mergeStreams(
-	streams: readonly URLSearchParams[],
-	cursor: StreamCursor[],
-	pageSize: number,
-	fetchPage: (params: string) => Promise<{ body: unknown; total: number | undefined }>,
-): Promise<{ items: GiteaIssue[]; next?: string; total?: number }> {
-	const limit = Math.max(1, Math.min(50, pageSize));
-	let total: number | undefined;
-	const buffers = await Promise.all(
-		streams.map(async (stream, index) => {
-			const position = cursor[index];
-			if (position == null) return { items: [] as GiteaIssue[], full: false };
-			const params = new URLSearchParams(stream);
-			params.set('page', String(position.p));
-			params.set('limit', String(limit));
-			const answer = await fetchPage(params.toString());
-			if (streams.length === 1) total = answer.total;
-			const items = Array.isArray(answer.body) ? (answer.body as GiteaIssue[]) : [];
-			return { items: items.slice(position.o), full: items.length >= limit };
-		}),
-	);
-	const out: GiteaIssue[] = [];
-	const state = cursor.map((position) => (position == null ? null : { ...position }));
-	while (out.length < limit) {
-		let best: GiteaIssue | undefined;
-		for (const buffer of buffers) {
-			const head = buffer.items[0];
-			if (head !== undefined && (best === undefined || ITEM_ORDER(head, best) < 0)) best = head;
-		}
-		if (best === undefined) break;
-		const key = issueKey(best);
-		let stalled = false;
-		for (const [index, buffer] of buffers.entries()) {
-			const head = buffer.items[0];
-			if (head === undefined || issueKey(head) !== key) continue;
-			buffer.items.shift();
-			const position = state[index];
-			if (position != null) position.o += 1;
-			if (buffer.items.length === 0 && buffer.full) stalled = true;
-		}
-		out.push(best);
-		if (stalled) break;
-	}
-	// Advance each stream: to its next page once its page is used up.
-	const next = state.map((position, index) => {
-		if (position == null) return null;
-		const buffer = buffers[index] as { items: GiteaIssue[]; full: boolean };
-		if (buffer.items.length > 0) return position;
-		return buffer.full ? { p: position.p + 1, o: 0 } : null;
-	});
-	const more = next.some((position) => position !== null);
-	return {
-		items: out,
-		...(more ? { next: JSON.stringify(next) } : {}),
-		...(total === undefined ? {} : { total }),
-	};
 }
 
 function toSummary(
