@@ -39,6 +39,10 @@ per owner differ from the code today; that is left as it is.
   is followed. Without `X-Total-Count`, pages are read until a short one.
 - **Times are compared as instants**, since Gitea writes them with the server's
   UTC offset.
+- **A total that drops mid-read means reading again**, once: an item leaving the
+  set shifts later ones onto a page already read.
+- **Unplaceable items are left out** before paging (no number, no readable
+  update time, an impossible repository name), so they cannot spoil the cursor.
 - **Nothing is cached in the extension.** The host already keeps pages for 60
   seconds.
 

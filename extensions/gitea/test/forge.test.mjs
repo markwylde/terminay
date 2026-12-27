@@ -352,3 +352,59 @@ test('update times order as instants, and a server with smaller pages is read to
 	const capped = signedIn(giteaSearch(many, { maxItems: 20 }).fetch);
 	assert.deepEqual((await readAllPages(capped, everyIssue)).flat(), newestFirst(many));
 });
+
+// @covers built-in-extensions: Gitea forge queries
+test('more items in one second than are read at once are all listed', async () => {
+	const items = [
+		...Array.from({ length: 600 }, (_, index) => issue(index + 1, at(5_000))),
+		...Array.from({ length: 10 }, (_, index) => issue(index + 601, at(index))),
+	];
+	const pages = await readAllPages(signedIn(giteaSearch(items).fetch), everyIssue);
+	assert.deepEqual(pages.flat(), newestFirst(items));
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('an item Terminay cannot place does not cost the items beside it', async () => {
+	const items = [
+		issue(1, at(10)),
+		issue(2, at(10), { number: 'two' }),
+		issue(3, at(10)),
+		issue(4, at(9), { repository: { full_name: `acme/${'x'.repeat(2_000)}` } }),
+		issue(5, 'never'),
+		issue(6, at(8)),
+	];
+	const { fetch } = fakeFetch([[/^\/repos\/issues\/search\?/u, () => ({ body: items, total: String(items.length) })]]);
+	const pages = await readAllPages(signedIn(fetch), { ...everyIssue, pageSize: 1 });
+	assert.deepEqual(pages.flat(), [1, 3, 6]);
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('without a total, a server with smaller pages is still read to the end', async () => {
+	const items = Array.from({ length: 95 }, (_, index) => issue(index + 1, at(index)));
+	for (const total of [null, '']) {
+		const { fetch } = fakeFetch([[/^\/repos\/issues\/search\?/u, (key) => {
+			const page = Number(new URLSearchParams(key.split('?')[1]).get('page'));
+			return { body: items.slice((page - 1) * 20, page * 20), total };
+		}]]);
+		assert.deepEqual((await readAllPages(signedIn(fetch), everyIssue)).flat(), newestFirst(items));
+	}
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('an item closed while the matches are being read does not hide another', async () => {
+	const items = Array.from({ length: 120 }, (_, index) => issue(index + 1, at(index)));
+	const open = [...items];
+	const search = giteaSearch(open);
+	let closed = false;
+	const fetch = async (url, init) => {
+		const answer = await search.fetch(url, init);
+		if (!closed && new URL(url).searchParams.get('page') === '1') {
+			closed = true;
+			open.pop();
+		}
+		return answer;
+	};
+	const pages = await readAllPages(signedIn(fetch), everyIssue);
+	const listed = new Set(pages.flat());
+	assert.ok(open.every((item) => listed.has(item.number)), 'every item still open is listed');
+});

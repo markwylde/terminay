@@ -51,6 +51,8 @@ const MAX_SEARCH_PAGES = 100;
 /** How many times an empty reading moves on before the page is answered empty. */
 const MAX_EMPTY_READINGS = 3;
 const DAY_MS = 86_400_000;
+/** Longer than any Gitea `owner/repo`, and short enough for the cursor. */
+const MAX_REPOSITORY_NAME = 512;
 
 class Unauthorized extends Error {}
 
@@ -137,7 +139,8 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		});
 		if (response.status === 401) throw new Unauthorized('unauthorized');
 		if (!response.ok) throw new Error(`Gitea answered ${response.status}`);
-		const total = Number(response.headers?.get('x-total-count') ?? Number.NaN);
+		const header = response.headers?.get('x-total-count')?.trim();
+		const total = header ? Number(header) : Number.NaN;
 		return {
 			body: await response.json(),
 			total: Number.isSafeInteger(total) && total >= 0 ? total : undefined,
@@ -359,7 +362,7 @@ function decodeCursor(value: string | undefined): Cursor | undefined {
 		return {
 			u,
 			...(Array.isArray(k) && typeof k[0] === 'string' && Number.isSafeInteger(k[1]) ? { k } : {}),
-			...(Number.isSafeInteger(t) ? { t } : {}),
+			...(Number.isSafeInteger(t) && (t as number) >= 0 ? { t } : {}),
 		};
 	} catch {
 		return undefined;
@@ -368,8 +371,12 @@ function decodeCursor(value: string | undefined): Cursor | undefined {
 
 /** When an item was last updated. Gitea writes its own UTC offset, so strings do not order. */
 function updatedAt(issue: GiteaIssue): number {
-	const at = Date.parse(String(issue.updated_at));
-	return Number.isNaN(at) ? 0 : at;
+	return Date.parse(String(issue.updated_at));
+}
+
+/** Whether an item has a place in the order that a cursor can record. */
+function isPageable(issue: GiteaIssue): boolean {
+	return Number.isSafeInteger(issue.number) && !Number.isNaN(updatedAt(issue)) && itemKey(issue)[0].length <= MAX_REPOSITORY_NAME;
 }
 
 function itemKey(issue: GiteaIssue): ItemKey {
@@ -413,16 +420,21 @@ async function readNewest(
 	const ask = async (since: number | undefined, page: number) => {
 		const params = new URLSearchParams(stream);
 		if (since !== undefined) params.set('since', searchTime(since));
-		if (before !== undefined) params.set('before', searchTime(before));
+		if (before !== undefined) params.set('before', searchTime(Math.ceil(before / 1_000) * 1_000));
 		params.set('page', String(page));
 		params.set('limit', String(SEARCH_LIMIT));
 		const answer = await fetchSearch(params.toString());
 		return { items: Array.isArray(answer.body) ? (answer.body as GiteaIssue[]) : [], total: answer.total };
 	};
-	const readAll = async (since: number | undefined, first: Awaited<ReturnType<typeof ask>>) => {
+	const readAll = async (
+		since: number | undefined,
+		first: Awaited<ReturnType<typeof ask>>,
+		again = true,
+	): Promise<GiteaIssue[]> => {
 		const items = [...first.items];
 		if (first.total === undefined) {
-			for (let page = 2, last = first.items.length; last >= SEARCH_LIMIT && page <= MAX_SEARCH_PAGES; page += 1) {
+			// A page as long as the first may be a full one, whatever the server's cap.
+			for (let page = 2, last = first.items.length; last > 0 && last >= first.items.length && page <= MAX_SEARCH_PAGES; page += 1) {
 				const answer = await ask(since, page);
 				items.push(...answer.items);
 				last = answer.items.length;
@@ -435,7 +447,13 @@ async function readNewest(
 		const pages = Math.min(MAX_SEARCH_PAGES, Math.ceil(first.total / size));
 		for (let page = 2; page <= pages; page += SEARCH_CONCURRENCY) {
 			const batch = Array.from({ length: Math.min(SEARCH_CONCURRENCY, pages - page + 1) }, (_, index) => ask(since, page + index));
-			for (const answer of await Promise.all(batch)) items.push(...answer.items);
+			for (const answer of await Promise.all(batch)) {
+				items.push(...answer.items);
+				// An item leaving mid-read shifts the later ones up a place, past a
+				// page already read, so read once more and keep both readings.
+				if (again && answer.total !== undefined && answer.total < first.total)
+					return [...items, ...(await readAll(since, await ask(since, 1), false))];
+			}
 		}
 		return items;
 	};
@@ -457,9 +475,11 @@ async function readNewest(
 		if (count > READ_AHEAD && span > 1_000) wide = span;
 		else if (count < want && since > 0) narrow = span;
 		else return { items: await readAll(since, window), floor: since > 0 ? since : -Infinity, total };
+		// Too many within a second of too few: the wider window is read whole.
 		if (wide !== undefined && wide - narrow <= 1_000) {
 			const floor = Math.max(0, end - wide);
-			return { items: await readAll(floor, await ask(floor, 1)), floor, total };
+			const first = floor === since ? window : await ask(floor, 1);
+			return { items: await readAll(floor, first), floor: floor > 0 ? floor : -Infinity, total };
 		}
 		span = wide === undefined ? narrow * 8 : Math.floor((narrow + wide) / 2_000) * 1_000 || 1_000;
 	}
@@ -485,7 +505,7 @@ async function readPage(
 		if (after === undefined && streams.length === 1) total = reads[0]?.total;
 		const floor = Math.max(...reads.map((read) => read.floor));
 		const matches = new Map<string, GiteaIssue>();
-		for (const issue of reads.flatMap((read) => read.items)) matches.set(itemKey(issue).join('#'), issue);
+		for (const issue of reads.flatMap((read) => read.items).filter(isPageable)) matches.set(itemKey(issue).join('#'), issue);
 		const from = after;
 		const left = [...matches.values()]
 			.filter((issue) => updatedAt(issue) >= floor && (from === undefined || isPast(issue, from)))
