@@ -100,6 +100,22 @@ test('a save already made, its reply lost, is not reported as a conflict', async
 	assert.deepEqual(client.sent, [3]);
 });
 
+test('a conflict the client wrapped is still read as one', async () => {
+	const client = server(5, { ...opened, enabled: false });
+	const upsert = client.upsert;
+	client.upsert = async (sent, options) => {
+		try {
+			return await upsert(sent, options);
+		} catch (cause) {
+			throw new Error('command failed', { cause });
+		}
+	};
+	await assert.rejects(
+		saveAutomation(client, draft, { revision: 3, automation: opened }),
+		AutomationChangedError,
+	);
+});
+
 test('a deleted automation is not written back', async () => {
 	const client = server(5);
 	await assert.rejects(

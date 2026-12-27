@@ -83,7 +83,7 @@ test('saving an editor held open over a change made elsewhere writes nothing unt
 	await expect(detail(other)).toContainText('Runs only when you run it');
 
 	// The first client is told, keeps what was typed, and can take the newer copy.
-	await expect(notice).toBeVisible();
+	await expect(notice).toBeInViewport();
 	await expect(field(mainWindow, 'name')).toHaveValue(`${name} renamed`);
 	await editor(mainWindow)
 		.getByRole('button', { name: 'Load newer copy' })

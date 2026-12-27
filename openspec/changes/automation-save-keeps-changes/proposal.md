@@ -21,7 +21,8 @@ check always passes.
 
 ### Modified Capabilities
 
-- `automations`: adds "Saving keeps changes made elsewhere".
+- `automations`: adds "Saving keeps changes made elsewhere", and "The editor's
+  Save always answers" defers to it for this refusal.
 
 ## Impact
 

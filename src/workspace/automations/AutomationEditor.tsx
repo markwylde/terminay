@@ -76,7 +76,7 @@ export type AutomationEditorProps = Readonly<{
 	applicationClient?: TerminayClient;
 	onSave: (draft: AutomationDraft) => Promise<void>;
 	/** Replace what was typed with the automation as it now is. */
-	onLoadNewer?: (current: AutomationOpened) => void;
+	onLoadNewer: (current: AutomationOpened) => void;
 	onCancel: () => void;
 	now: number;
 	/** The IANA zone the server evaluates schedules in. Previews use it. */
@@ -212,6 +212,13 @@ export function AutomationEditor({
 	const [timeLeft, setTimeLeft] = useState(false);
 	const { macros, profiles } = useServerCatalogues(applicationClient);
 	const root = useRef<HTMLElement>(null);
+	// Save stays on screen while the form scrolls, so the notice is brought to it.
+	useEffect(() => {
+		if (changed !== undefined)
+			root.current
+				?.querySelector('[data-terminay-automation-changed]')
+				?.scrollIntoView({ block: 'center' });
+	}, [changed]);
 	const update = (patch: Partial<AutomationForm>) => {
 		setWrong(undefined);
 		setForm((current) => ({ ...current, ...patch }));
@@ -342,7 +349,7 @@ export function AutomationEditor({
 			}}
 		>
 			<Body>
-				{changed === undefined || onLoadNewer === undefined ? null : (
+				{changed === undefined ? null : (
 					<Banner
 						role="alert"
 						title="This automation changed elsewhere"
