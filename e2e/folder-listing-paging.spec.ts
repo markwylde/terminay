@@ -117,7 +117,9 @@ test('a listing past the limit says so in the Explorer and the Folder tab', asyn
 	await shoot(mainWindow, info, 'explorer-limit', explorerItems.last());
 	await expect.soft(explorer.getByText(note)).toBeVisible({ timeout: 90_000 });
 
-	await fileExplorerItem(mainWindow, 'huge').dblclick();
+	// The first click collapses 5,000 rows, which can hold a loaded runner's
+	// renderer past the 5s action timeout before the second click lands.
+	await fileExplorerItem(mainWindow, 'huge').dblclick({ timeout: 90_000 });
 	const tab = mainWindow.locator('.folder-viewer:visible');
 	await expect(tab.locator('.folder-viewer__meta')).toContainText(/file|item/, {
 		timeout: 90_000,
