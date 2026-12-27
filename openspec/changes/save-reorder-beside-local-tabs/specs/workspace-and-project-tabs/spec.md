@@ -2,7 +2,7 @@
 
 ### Requirement: Panel order is canonical
 
-Dropping a terminal, file, or folder tab at a new position SHALL commit that panel order to canonical workspace state in both desktop and web clients, and a later workspace refresh or reconnect SHALL preserve the dropped order. The committed order SHALL be that of the folder's canonical panels: a device-local tab open beside them SHALL NOT stop it being committed, and has no place in it.
+Dropping the tab of a canonical terminal, file, or folder panel at a new position SHALL commit that panel order to canonical workspace state in both desktop and web clients, and a later workspace refresh or reconnect SHALL preserve the dropped order. The committed order SHALL be that of the folder's canonical panels: a device-local tab open beside them SHALL NOT stop it being committed, and has no place in it.
 
 #### Scenario: Reordering panels
 - **WHEN** a panel tab is dropped at a new position and the workspace later refreshes or reconnects
