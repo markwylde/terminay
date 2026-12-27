@@ -121,7 +121,9 @@ export const test = base.extend<{
 		const restore = await browserWorkspace.seedMacros();
 		const settings = await context.newPage();
 		await settings.addInitScript({ content: browserWorkspace.initScript });
-		await settings.goto(`${browserWorkspace.origin}/server.html?auxiliary=settings&section=macros`);
+		await settings.goto(`${browserWorkspace.origin}/server.html?auxiliary=settings&section=macros`, {
+			timeout: 15_000,
+		});
 		// The shell can mount before the first library snapshot. Wait for the
 		// seeded controls under the same startup budget as the workspace.
 		const library = settings.locator('.settings-shell .macro-nav-item-button');
@@ -135,7 +137,9 @@ export const test = base.extend<{
 	},
 	mainWindow: async ({ browserWorkspace, page }, use, testInfo) => {
 		await page.addInitScript({ content: browserWorkspace.initScript });
-		await page.goto(`${browserWorkspace.origin}/server.html`);
+		// The first load shares the startup budget below: when every shard starts
+		// at once, the page's own load can take longer than a later navigation.
+		await page.goto(`${browserWorkspace.origin}/server.html`, { timeout: 15_000 });
 		await expect(page.locator('.project-tabbar')).toBeVisible({ timeout: 15_000 });
 		await expect(page.locator('.terminal-tab-content')).toHaveCount(1, { timeout: 15_000 });
 		await use(page);

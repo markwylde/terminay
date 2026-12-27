@@ -50,8 +50,6 @@ export const SHARED_APP_SPECS: readonly string[] = [
 	'file-viewer-tasks.spec.ts',
 	'folder-delete-dialog-visual.spec.ts',
 	'folder-panel.spec.ts',
-	'forge-account-filter.spec.ts',
-	'forge-item-markdown.spec.ts',
 	'home-overview.spec.ts',
 	'home-sidebar.spec.ts',
 	'home-tabs.spec.ts',
