@@ -51,6 +51,14 @@ async function left(locator: Locator): Promise<number> {
 	return Math.round(box.x);
 }
 
+/** The window has its new width before the dialog has laid out for it, so
+ * the two are compared once the layout settles. */
+async function expectAligned(a: Locator, b: Locator): Promise<void> {
+	await expect
+		.poll(async () => (await left(a)) - (await left(b)))
+		.toBe(0);
+}
+
 // @covers project-folders: Folder questions and the empty folder use shared parts
 test('the worktree delete question at phone and desktop widths', async ({
 	appHarness,
@@ -89,7 +97,7 @@ test('the worktree delete question at phone and desktop widths', async ({
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 
 	await shot(mainWindow, testInfo, 'wide-delete-worktree');
-	expect(await left(toggle)).toBe(await left(title));
+	await expectAligned(toggle, title);
 	// Turning it on keeps the question where it was and only changes the switch.
 	const before = await dialog.boundingBox();
 	await toggle.click();
@@ -103,7 +111,7 @@ test('the worktree delete question at phone and desktop widths', async ({
 	await resize(mainWindow, electronApp, PHONE);
 	await expect(dialog).toBeVisible();
 	await shot(mainWindow, testInfo, 'phone-delete-worktree');
-	expect(await left(toggle)).toBe(await left(title));
+	await expectAligned(toggle, title);
 	await mainWindow.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 });

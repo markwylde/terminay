@@ -183,3 +183,59 @@ test("a watch the host cannot start is still answered, and reported unavailable"
   assert.equal(journal.replay(0).events[0].payload.subscriptionId, handle.subscriptionId);
   adapter.close();
 });
+
+test("a watch the host could not start is armed again by the next start, not shared dead", async () => {
+  const journal = new OrderedEventJournal();
+  const watchers = [];
+  const host = {
+    async watch(input) {
+      watchers.push(input);
+      if (watchers.length === 1) throw new Error("no such directory");
+    },
+    async calculateFolderSize() { return { bytes: 0, files: 0, directories: 0 }; },
+  };
+  const adapter = new ServerFileObservationAdapter({ serverId: "server-a", host, eventJournal: journal });
+  const start = adapter.operations.commands[FILE_OBSERVATION_OPERATIONS.watchStart];
+  const stop = adapter.operations.commands[FILE_OBSERVATION_OPERATIONS.watchStop];
+  const read = adapter.operations.queries[FILE_OBSERVATION_OPERATIONS.watchRead];
+  const first = await start(command(FILE_OBSERVATION_OPERATIONS.watchStart, { projectId: "project-a", resource: "replaced" }));
+  const again = await start(command(FILE_OBSERVATION_OPERATIONS.watchStart, { projectId: "project-a", resource: "replaced" }));
+  assert.equal(watchers.length, 2, "the host was asked to observe again");
+  assert.equal(again.subscriptionId, first.subscriptionId);
+
+  // The first start's holder lets go; the watch it now shares keeps observing.
+  await stop(command(FILE_OBSERVATION_OPERATIONS.watchStop, { subscriptionId: first.subscriptionId }));
+  assert.equal(watchers[1].signal.aborted, false);
+  watchers[1].publish({ resource: "replaced", kind: "renamed", relatedResource: "later.txt" });
+  const batch = await read(query(FILE_OBSERVATION_OPERATIONS.watchRead, { subscriptionId: again.subscriptionId, afterSequence: again.cursor }));
+  assert.equal(batch.events.at(-1).relatedResource, "later.txt");
+
+  await stop(command(FILE_OBSERVATION_OPERATIONS.watchStop, { subscriptionId: again.subscriptionId }));
+  assert.equal(watchers[1].signal.aborted, true);
+  adapter.close();
+});
+
+test("a start that shares a watch still arming gets its own when that one fails", async () => {
+  const journal = new OrderedEventJournal();
+  const watchers = [];
+  let failFirst;
+  const host = {
+    watch(input) {
+      watchers.push(input);
+      if (watchers.length === 1) return new Promise((_, reject) => { failFirst = () => reject(new Error("no such directory")); });
+    },
+    async calculateFolderSize() { return { bytes: 0, files: 0, directories: 0 }; },
+  };
+  const adapter = new ServerFileObservationAdapter({ serverId: "server-a", host, eventJournal: journal });
+  const start = adapter.operations.commands[FILE_OBSERVATION_OPERATIONS.watchStart];
+  const first = start(command(FILE_OBSERVATION_OPERATIONS.watchStart, { projectId: "project-a", resource: "replaced" }));
+  await new Promise((resolve) => setImmediate(resolve));
+  const shared = start(command(FILE_OBSERVATION_OPERATIONS.watchStart, { projectId: "project-a", resource: "replaced" }));
+  failFirst();
+  assert.equal((await shared).subscriptionId, (await first).subscriptionId);
+  assert.equal(watchers.length, 2, "the shared start armed the host again");
+  watchers[1].publish({ resource: "replaced", kind: "unavailable" });
+  await start(command(FILE_OBSERVATION_OPERATIONS.watchStart, { projectId: "project-a", resource: "replaced" }));
+  assert.equal(watchers.length, 3, "a watch that stopped observing is armed again too");
+  adapter.close();
+});

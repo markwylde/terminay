@@ -86,6 +86,9 @@ interface WatchState {
 	 * start is answered only then, so whatever a client reads after the answer
 	 * was read with the watch already in place. */
 	armed: Promise<void>;
+	/** The host could not observe, or has stopped observing. A later start of
+	 * the same watch arms the host again rather than sharing this one. */
+	lost?: boolean;
 }
 interface SizeJob {
 	readonly projectId: string;
@@ -204,22 +207,38 @@ export class ServerFileObservationAdapter {
 			resource,
 		});
 		const existing = this.watchStates.get(subscription.subscriptionId);
-		if (existing !== undefined) {
-			addConsumer(existing, request.context.connectionId);
-			return existing.armed.then(() => ({
-				subscriptionId: subscription.subscriptionId,
-				projectId,
-				...folder,
-				resource,
-				cursor: this.watches.sequence,
-			}));
+		if (existing !== undefined && existing.lost !== true) {
+			// A start that is still arming may yet fail, as when the directory
+			// is made again just after it was asked for: this start is answered
+			// only with a watch that is observing, or arms its own.
+			return existing.armed.then(() => {
+				if (request.context.signal?.aborted === true)
+					throw new Error('file observation request was cancelled');
+				if (
+					this.watchStates.get(subscription.subscriptionId) !== existing ||
+					existing.lost === true
+				)
+					return this.watch(request, projectId, resource, host, folderId);
+				addConsumer(existing, request.context.connectionId);
+				return {
+					subscriptionId: subscription.subscriptionId,
+					projectId,
+					...folder,
+					resource,
+					cursor: this.watches.sequence,
+				};
+			});
 		}
+		// Whoever shared a lost watch still holds it, and now shares this one.
+		existing?.controller.abort();
+		const consumersByConnection = existing?.consumersByConnection ?? new Map();
+		addConsumer({ consumersByConnection }, request.context.connectionId);
 		const controller = new AbortController();
 		const state: WatchState = {
 			projectId,
 			clientId: request.context.clientId,
 			controller,
-			consumersByConnection: new Map([[request.context.connectionId, 1]]),
+			consumersByConnection,
 			armed: Promise.resolve(),
 		};
 		this.watchStates.set(subscription.subscriptionId, state);
@@ -231,6 +250,8 @@ export class ServerFileObservationAdapter {
 				signal: controller.signal,
 				publish: (event) => {
 					if (controller.signal.aborted) return;
+					if (event.kind === 'unavailable' && event.resource === resource)
+						state.lost = true;
 					const result = this.watches.publish({
 						...event,
 						projectId,
@@ -258,6 +279,7 @@ export class ServerFileObservationAdapter {
 			}),
 		).catch(() => {
 			if (controller.signal.aborted) return;
+			state.lost = true;
 			const result = this.watches.publish({
 				projectId,
 				...folder,
@@ -463,7 +485,10 @@ export class ServerFileObservationAdapter {
 	}
 }
 
-function addConsumer(state: WatchState, connectionId: string): void {
+function addConsumer(
+	state: Pick<WatchState, 'consumersByConnection'>,
+	connectionId: string,
+): void {
 	state.consumersByConnection.set(
 		connectionId,
 		(state.consumersByConnection.get(connectionId) ?? 0) + 1,
