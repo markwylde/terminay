@@ -359,3 +359,164 @@ test("version 1 state gains prefix categories once", () => {
   const cleared = normalizeMacroState({ ...migrated, categories: [], macros: migrated.macros.map((macro) => ({ ...macro, category: "" })) });
   assert.deepEqual(cleared.categories, []);
 });
+
+// @covers macros: Server-owned revisioned macro persistence
+test("two saves overlapping one disk write do not both succeed at the same revision", async () => {
+  let stored;
+  const repository = new MacroRepository({
+    load: async () => stored,
+    commit: async (state) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      stored = structuredClone(state);
+    },
+  });
+  await repository.load();
+
+  const results = await Promise.all([
+    repository.upsert({ id: "phone" }, 0),
+    repository.upsert({ id: "desktop" }, 0),
+  ]);
+
+  const saved = results.filter((result) => result.ok);
+  assert.deepEqual(
+    saved.map((result) => result.revision),
+    [1],
+    "only one save may report success at revision 1",
+  );
+  assert.equal(results.find((result) => !result.ok).conflict.currentRevision, 1);
+  assert.deepEqual(stored.macros.map((macro) => macro.id), ["phone"]);
+});
+
+function memoryBackend(initial) {
+  const backend = {
+    stored: initial,
+    loads: 0,
+    load: async () => {
+      backend.loads += 1;
+      return backend.stored;
+    },
+    commit: async (state) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      backend.stored = structuredClone(state);
+    },
+  };
+  return backend;
+}
+
+const storedIds = (backend) => backend.stored.macros.map((macro) => macro.id);
+
+// @covers macros: Server-owned revisioned macro persistence
+test("overlapping saves without an expected revision are all kept", async () => {
+  const backend = memoryBackend();
+  const repository = new MacroRepository(backend);
+
+  const results = await Promise.all([repository.upsert({ id: "phone" }), repository.upsert({ id: "desktop" })]);
+
+  assert.deepEqual(results.map((result) => result.revision), [1, 2]);
+  assert.deepEqual(storedIds(backend), ["phone", "desktop"]);
+  assert.equal(backend.loads, 1);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("a command repeated while it is being written is applied once", async () => {
+  const backend = memoryBackend();
+  const commit = backend.commit;
+  let commits = 0;
+  backend.commit = async (state) => {
+    commits += 1;
+    await commit(state);
+  };
+  const repository = new MacroRepository(backend);
+
+  const [first, second] = await Promise.all([
+    repository.upsert({ id: "phone" }, 0, "command-1"),
+    repository.upsert({ id: "phone" }, 0, "command-1"),
+  ]);
+
+  assert.deepEqual(second, first);
+  assert.equal(commits, 1);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("a save that is rejected or cannot be written does not stop later saves", async () => {
+  const backend = memoryBackend();
+  const commit = backend.commit;
+  let failures = 1;
+  backend.commit = async (state) => {
+    if (failures-- > 0) throw new Error("disk full");
+    await commit(state);
+  };
+  const repository = new MacroRepository(backend);
+
+  const unwritten = repository.upsert({ id: "lost" });
+  const invalid = repository.apply({ command: { type: "nonsense" } });
+  const later = repository.upsert({ id: "kept" }, 0);
+
+  await assert.rejects(unwritten, /disk full/);
+  await assert.rejects(invalid, /unknown macro command/);
+  assert.equal((await later).revision, 1);
+  assert.deepEqual(storedIds(backend), ["kept"]);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("a save during the normalising write of a load is applied after it", async () => {
+  const backend = memoryBackend({ macros: [{ id: "old", template: "echo" }] });
+  const commit = backend.commit;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let commits = 0;
+  backend.commit = async (state) => {
+    commits += 1;
+    if (commits === 1) await held;
+    await commit(state);
+  };
+  const repository = new MacroRepository(backend);
+
+  const loading = repository.load();
+  await new Promise((resolve) => setImmediate(resolve));
+  const saving = repository.upsert({ id: "new" });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(commits, 1, "the save waits for the load's write");
+  release();
+  await Promise.all([loading, saving]);
+
+  assert.deepEqual(storedIds(backend), ["old", "new"]);
+  assert.equal(backend.loads, 1);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("a load whose normalising write fails is tried again", async () => {
+  const backend = memoryBackend({ macros: [{ id: "old", template: "echo" }] });
+  const commit = backend.commit;
+  let failures = 1;
+  backend.commit = async (state) => {
+    if (failures-- > 0) throw new Error("disk full");
+    await commit(state);
+  };
+  const repository = new MacroRepository(backend);
+
+  await assert.rejects(repository.load(), /disk full/);
+  assert.throws(() => repository.state, /not loaded/);
+  assert.equal((await repository.load()).macros[0].id, "old");
+  assert.equal(backend.loads, 2);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("overlapping loads share one read, and a failed read is tried again", async () => {
+  const backend = memoryBackend();
+  const load = backend.load;
+  let failures = 1;
+  backend.load = async () => {
+    const stored = await load();
+    if (failures-- > 0) throw new Error("unreadable");
+    return stored;
+  };
+  const repository = new MacroRepository(backend);
+
+  const failed = [repository.load(), repository.load()];
+  for (const attempt of failed) await assert.rejects(attempt, /unreadable/);
+  assert.equal(backend.loads, 1);
+
+  await Promise.all([repository.load(), repository.load()]);
+  assert.equal(backend.loads, 2);
+});

@@ -21,7 +21,8 @@ import {
 /** Durable, revisioned server-owned macro definitions. */
 export class MacroRepository {
 	private current: MacroState | undefined;
-	private loaded = false;
+	private loading: Promise<MacroState> | undefined;
+	private queue: Promise<unknown> = Promise.resolve();
 	private readonly outcomes = new Map<string, MacroApplyResult>();
 	readonly limits: Required<MacroLimits>;
 
@@ -33,22 +34,17 @@ export class MacroRepository {
 	}
 
 	async load(): Promise<MacroState> {
-		if (this.loaded && this.current !== undefined)
-			return cloneState(this.current);
-		const raw = await this.backend.load();
-		const state = normalizeMacroState(raw, this.limits);
-		this.current = state;
-		this.loaded = true;
-		if (raw !== undefined && !sameJson(raw, state)) {
-			if (this.backend.backup !== undefined)
-				await this.backend.backup(cloneState(state));
-			await this.backend.commit(cloneState(state));
-		}
-		return cloneState(state);
+		if (this.current !== undefined) return cloneState(this.current);
+		this.loading ??= this.loadFromBackend().finally(() => {
+			this.loading = undefined;
+		});
+		await this.loading;
+		// A command may have committed since the load settled.
+		return this.state;
 	}
 
 	get state(): MacroState {
-		if (!this.loaded || this.current === undefined)
+		if (this.current === undefined)
 			throw new Error('macro repository is not loaded');
 		return cloneState(this.current);
 	}
@@ -61,7 +57,31 @@ export class MacroRepository {
 		return this.state;
 	}
 
-	async apply(envelope: MacroCommandEnvelope): Promise<MacroApplyResult> {
+	/** Commands run one at a time: the next one is judged against the revision
+	 * this one committed. */
+	apply(envelope: MacroCommandEnvelope): Promise<MacroApplyResult> {
+		const result = this.queue.then(() => this.applyNow(envelope));
+		this.queue = result.catch(() => undefined);
+		return result;
+	}
+
+	/** The state counts as loaded only once its normalised form is written, so
+	 * no command can race that write. */
+	private async loadFromBackend(): Promise<MacroState> {
+		const raw = await this.backend.load();
+		const state = normalizeMacroState(raw, this.limits);
+		if (raw !== undefined && !sameJson(raw, state)) {
+			if (this.backend.backup !== undefined)
+				await this.backend.backup(cloneState(state));
+			await this.backend.commit(cloneState(state));
+		}
+		this.current = state;
+		return state;
+	}
+
+	private async applyNow(
+		envelope: MacroCommandEnvelope,
+	): Promise<MacroApplyResult> {
 		const current = this.current ?? (await this.load());
 		if (envelope.commandId !== undefined) {
 			const previous = this.outcomes.get(envelope.commandId);
