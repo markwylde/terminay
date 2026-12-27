@@ -125,6 +125,7 @@ function Harness() {
 	return mounted ? (
 		<SettingsWindow
 			applicationClient={(server === 'studio' ? studio : lab) as never}
+			library={{ serverId: server, applicationClient: (server === 'studio' ? studio : lab) as never }}
 			initialSectionId="dictation"
 			remoteAccessStatusClient={remoteAccessStatusClient as never}
 			settingsClient={settingsClient}

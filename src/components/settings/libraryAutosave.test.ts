@@ -504,14 +504,48 @@ test('a refused reset is not run by itself, and Try again uses the connection of
 // @covers macros: Unsaved macro edits survive a reconnect
 test('a store is kept while it is used or unsaved, and reopens Settings for its server only', async () => {
 	let isDirty = true;
-	const kept = { snapshot: () => ({ isDirty }) };
+	let changed = () => {};
+	const kept = {
+		snapshot: () => ({ isDirty }),
+		subscribe: (listener: () => void) => {
+			changed = listener;
+			return () => {
+				changed = () => {};
+			};
+		},
+	};
 	const key = libraryKey('macros', 'server-a');
 	holdLibrary(key, kept);
 	releaseLibrary(key, kept);
 	assert.equal(retainedLibrary(key), kept);
 	assert.equal(hasUnsavedLibraries('server-a'), true);
 	assert.equal(hasUnsavedLibraries('server-b'), false);
+	// The save under way when it was released is answered.
 	isDirty = false;
-	releaseLibrary(key, kept);
+	changed();
 	assert.equal(retainedLibrary(key), undefined);
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+test('resuming under the caret sends what was being saved, not what was typed since', async () => {
+	const { store: server, connection } = replaceable();
+	let drop = (_error: Error) => {};
+	const autosave = new LibraryAutosave<State, Item>(
+		connection('old', () => new Promise<State>((_resolve, reject) => {
+			drop = reject;
+		})),
+		manualTimers(),
+	);
+	autosave.receive(server.state);
+	autosave.edit((draft) => ({ ...draft, items: [item('a', 'due')] }), 'now');
+	autosave.commit();
+	autosave.edit(retype, 'leave');
+	drop(new Error('transport closed'));
+	await turn();
+	autosave.rebind(connection('new'));
+	autosave.resume(false);
+	await turn();
+	assert.equal(server.state.items[0]?.text, 'due');
+	assert.equal(autosave.snapshot().draft.items[0]?.text, 'typed');
+	assert.equal(autosave.snapshot().status, 'editing');
 });

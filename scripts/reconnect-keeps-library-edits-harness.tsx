@@ -105,6 +105,19 @@ function Workflows() {
 	return null;
 }
 
+const other: MacroLibrary = structuredClone(server);
+let otherSends = 0;
+/** A second server, with macros of the same ids. */
+const otherClient: MacroSettingsClient = {
+	getMacroLibrary: async () => other,
+	saveMacroLibrary: async () => {
+		otherSends += 1;
+		return other;
+	},
+	resetMacros: async () => other,
+	onMacrosChanged: () => () => {},
+};
+
 let connections = 0;
 function connect() {
 	const id = ++connections;
@@ -136,8 +149,8 @@ function connect() {
 	return { client, close };
 }
 
-function Editor({ client }: { client: MacroSettingsClient }) {
-	const editor = useMacroEditor(client, true, true, 'server-a');
+function Editor({ client, serverId }: { client: MacroSettingsClient; serverId: string }) {
+	const editor = useMacroEditor(client, true, true, serverId);
 	const step = editor.selectedMacro?.steps[0];
 	return (
 		<div>
@@ -175,9 +188,12 @@ function Editor({ client }: { client: MacroSettingsClient }) {
 let connection = connect();
 let reconnect = () => {};
 let remount = () => {};
+let showOther = (_shown: boolean) => {};
 function App() {
 	const [client, setClient] = useState(connection.client);
 	const [generation, setGeneration] = useState(1);
+	const [isOther, setOther] = useState(false);
+	showOther = setOther;
 	reconnect = () => {
 		connection = connect();
 		setClient(connection.client);
@@ -188,7 +204,13 @@ function App() {
 		setClient(connection.client);
 		setGeneration((current) => current + 1);
 	};
-	return <Editor key={generation} client={client} />;
+	return (
+		<Editor
+			key={generation}
+			client={isOther ? otherClient : client}
+			serverId={isOther ? 'server-b' : 'server-a'}
+		/>
+	);
 }
 
 Object.assign(window, {
@@ -196,6 +218,9 @@ Object.assign(window, {
 		close: () => connection.close(),
 		reconnect: () => reconnect(),
 		remount: () => remount(),
+		showOther: () => showOther(true),
+		showFirst: () => showOther(false),
+		otherSends: () => otherSends,
 		sends: () => sends,
 		stored: () => script(server),
 		storedPrompt: () => server.macros[0]?.description,

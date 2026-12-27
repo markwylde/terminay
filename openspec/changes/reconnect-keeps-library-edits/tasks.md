@@ -11,4 +11,4 @@
 ## 3. Wire up and check
 
 - [x] 3.1 Add the test to `test:scripts:browser` and sync the requirements into the main specs. Verified by `scripts/script-test-reachability.test.mjs` and `node scripts/spec-coverage.mjs`.
-- [ ] 3.2 Run lint, typecheck, `check:ui`, `check:boundaries`, `openspec validate --all`, and the affected test scripts. Verified when all pass.
+- [x] 3.2 Run lint, typecheck, `check:ui`, `check:boundaries`, `openspec validate --all`, and the affected test scripts. Verified when all pass.

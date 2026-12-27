@@ -256,14 +256,9 @@ export function ConnectedWebRendererWorkspace({
 	// Settings and the performance log are windows: one of each kind, open
 	// side by side over a workspace that stays usable (rule 56). Edit Tab is a
 	// dialog: one at a time, above them.
-	// Mounted again over unsaved library edits, Settings comes back to show them.
 	const [managementWindows, setManagementWindows] = useState<
 		readonly OpenManagementWindow[]
-	>(() =>
-		hasUnsavedLibraries(terminalClientContext.serverId)
-			? [{ route: { kind: 'settings' }, front: 0 }]
-			: [],
-	);
+	>([]);
 	const [editRoute, setEditRoute] = useState<EditTabRouteRequest | null>(null);
 	const [editRouteGeneration, setEditRouteGeneration] = useState(0);
 	const [aboutOpen, setAboutOpen] = useState(false);
@@ -288,33 +283,66 @@ export function ConnectedWebRendererWorkspace({
 	const settingsPlaceConnection = attachedConnections.find(
 		(connection) => connection.profileId === settingsServerPlaceId,
 	);
+	// The server Settings last showed, and one it stays on because it dropped.
 	const shownSettingsProfileId = useRef<string | undefined>(undefined);
+	const heldSettingsProfileId = useRef<string | undefined>(undefined);
+	const lastShownSettingsConnection = attachedConnections.find(
+		(connection) => connection.profileId === shownSettingsProfileId.current,
+	);
+	if (
+		lastShownSettingsConnection !== undefined &&
+		lastShownSettingsConnection.context === undefined
+	)
+		heldSettingsProfileId.current = lastShownSettingsConnection.profileId;
 	const shownSettingsConnection = resolveSettingsConnection(
 		attachedConnections,
 		settingsServerPlaceId,
-		shownSettingsProfileId.current,
+		heldSettingsProfileId.current,
 		selectedServer.connection,
 	);
-	// Closed, Settings has no server to stay on.
-	// Settings in a window of its own is asked for by the window's address.
+	// Closed, Settings has no server to stay on. In a window of its own it is
+	// asked for by the window's address.
 	const isSettingsOpen =
 		managementWindows.some((open) => open.route.kind === 'settings') ||
+		nativeAuxiliaryDocument?.kind === 'settings' ||
 		sharedRoute === 'settings' ||
+		sharedRoute === 'macros' ||
 		requestedView === 'connections';
 	shownSettingsProfileId.current = isSettingsOpen
 		? shownSettingsConnection?.profileId
 		: undefined;
-	// The rail's choice is the selector's choice whenever that connection can
-	// answer, even after the active tab moves to another server.
+	if (!isSettingsOpen || settingsServerPlaceId !== undefined)
+		heldSettingsProfileId.current = undefined;
+	// The rail's choice, or the server Settings stayed on through a drop, is the
+	// selector's choice whenever that connection can answer, even after the
+	// active tab moves to another server.
+	const pinnedSettingsConnection =
+		settingsPlaceConnection ??
+		(heldSettingsProfileId.current === undefined ? undefined : shownSettingsConnection);
 	useEffect(() => {
-		const serverId = settingsPlaceConnection?.serverId;
+		const serverId = pinnedSettingsConnection?.serverId;
 		if (
-			settingsPlaceConnection?.context !== undefined &&
+			pinnedSettingsConnection?.context !== undefined &&
 			serverId !== undefined &&
 			selectedServer.connection?.serverId !== serverId
 		)
 			selectedServer.select(serverId);
-	}, [selectedServer, settingsPlaceConnection]);
+	}, [selectedServer, pinnedSettingsConnection]);
+	// Mounted again over unsaved library edits, Settings comes back on their
+	// server to show them.
+	useEffect(() => {
+		const unsaved = attachedConnections.find((connection) =>
+			hasUnsavedLibraries(connection.serverId ?? connection.profileId),
+		);
+		if (unsaved === undefined) return;
+		setSettingsServerPlaceId(unsaved.profileId);
+		setManagementWindows((current) =>
+			current.some((open) => open.route.kind === 'settings')
+				? current
+				: [...current, { route: { kind: 'settings' }, front: 0 }],
+		);
+		// Only the mount asks: an edit made later is already on show.
+	}, []);
 	const isDesktopHost = hostContext?.hostKind === 'desktop';
 	const settingsPlaces = useMemo((): SettingsPlacesProps => {
 		const activeConnection = attachedConnections.find(
@@ -686,7 +714,7 @@ export function ConnectedWebRendererWorkspace({
 						settingsClient={serverSettingsClient}
 						shellProfilesClient={shellProfilesClient}
 						serverIdentity={
-							selectedServer.connection?.label ??
+							shownSettingsConnection?.label ??
 							terminalClientContext.connectionLabel ??
 							terminalClientContext.serverId
 						}

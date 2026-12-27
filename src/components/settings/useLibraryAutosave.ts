@@ -38,10 +38,15 @@ export const LIBRARY_STATUS_TEXT: Readonly<Record<LibraryStatus, string>> = Obje
  */
 export const AUTOSAVE_GROUP = 'data-autosave-group';
 
-/** Whether the caret is in any field, so what it holds may be half typed. */
+const TYPED_INPUTS: ReadonlySet<string> = new Set(['text', 'number']);
+
+/** Whether the caret is in a field, so what it holds may be half typed. */
 function isTypingInField(): boolean {
 	const active = document.activeElement;
-	return active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement;
+	return (
+		active instanceof HTMLTextAreaElement ||
+		(active instanceof HTMLInputElement && TYPED_INPUTS.has(active.type))
+	);
 }
 
 /** Whether the person is typing inside an autosave group right now. */

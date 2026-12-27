@@ -11,10 +11,9 @@ test('a dropped server stays the one Settings shows, not another one', () => {
 	const local = connection('local', true);
 	const dropped = connection('remote', false);
 	assert.equal(resolveSettingsConnection([local, dropped], undefined, 'remote', local), dropped);
-	// Back again, the selection leads; a rail choice always does.
+	// Back again, it is still the one shown; a rail choice always leads.
 	const back = connection('remote', true);
-	assert.equal(resolveSettingsConnection([local, back], undefined, 'remote', back), back);
-	assert.equal(resolveSettingsConnection([local, back], undefined, 'remote', local), local);
+	assert.equal(resolveSettingsConnection([local, back], undefined, 'remote', local), back);
 	assert.equal(resolveSettingsConnection([local, dropped], 'local', 'remote', local), local);
 	assert.equal(resolveSettingsConnection([local], undefined, 'remote', local), local);
 });

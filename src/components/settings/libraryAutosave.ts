@@ -196,6 +196,8 @@ export class LibraryAutosave<
 	 */
 	private discardedTo: LibraryContent<Item> | undefined;
 	private refusal: string | undefined;
+	/** What the refused save was sending: less than the draft, if typed since. */
+	private refused: LibraryContent<Item> | undefined;
 	/** The refused command, when it was not a save of the draft. */
 	private refusedCommand: LibraryCommand<State, Item> | undefined;
 	private readonly listeners = new Set<() => void>();
@@ -269,12 +271,19 @@ export class LibraryAutosave<
 
 	/**
 	 * The server can be reached again: sends edits it did not receive. With
-	 * `waiting`, also sends those still waiting for their field to be left.
+	 * `waiting`, also sends those still waiting for their field to be left;
+	 * without it, only what was already being saved.
 	 */
 	resume(waiting = false): void {
 		if (this.refusedCommand !== undefined) return;
-		if (this.refusal !== undefined) this.retry();
-		else if (waiting) this.start();
+		if (waiting) {
+			if (this.refusal !== undefined) this.retry();
+			else this.start();
+		} else if (this.refused !== undefined && this.inFlight === undefined) {
+			const { refused } = this;
+			this.clearRefusal();
+			this.send(refused);
+		}
 	}
 
 	/** Saves what is waiting and resolves whether everything is now saved. */
@@ -319,6 +328,7 @@ export class LibraryAutosave<
 
 	private clearRefusal(): void {
 		this.refusal = undefined;
+		this.refused = undefined;
 		this.refusedCommand = undefined;
 	}
 
@@ -380,9 +390,11 @@ export class LibraryAutosave<
 				this.accept(content, saved);
 				return;
 			} catch (error) {
+				// Given up already: there is nothing left to say or to try.
+				if (this.discardedTo !== undefined) return;
 				try {
 					// The connection was replaced under it: ask again on the new one.
-					if (this.adapter !== adapter && this.discardedTo === undefined) {
+					if (this.adapter !== adapter) {
 						// Not one of the attempts at a library that keeps changing.
 						attempt -= 1;
 						continue;
@@ -405,6 +417,7 @@ export class LibraryAutosave<
 						continue;
 					}
 					this.refusal = this.adapter.describeError(failure);
+					this.refused = content;
 					return;
 				}
 			}
@@ -452,6 +465,8 @@ export class LibraryAutosave<
 				: rebaseContent(this.base, this.draft, theirs, this.adapter.fingerprint);
 		if (this.next !== undefined)
 			this.next = rebaseContent(this.base, this.next, theirs, this.adapter.fingerprint);
+		if (this.refused !== undefined)
+			this.refused = rebaseContent(this.base, this.refused, theirs, this.adapter.fingerprint);
 		this.state = state;
 		this.base = theirs;
 	}

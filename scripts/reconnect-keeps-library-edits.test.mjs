@@ -95,6 +95,23 @@ test('a save the closed connection did not take is sent on the new one', async (
 });
 
 // @covers macros: Unsaved macro edits survive a reconnect
+test('another server is never shown or sent the unsaved script', async (t) => {
+	const { page } = await typed(t);
+	await harness(page, 'close');
+	await leave(page);
+	await settle(page);
+	await harness(page, 'showOther');
+	await settle(page);
+	assert.equal(await page.getByRole('textbox', { name: 'Script' }).inputValue(), 'old script');
+	assert.equal(await harness(page, 'otherSends'), 0);
+	await harness(page, 'reconnect');
+	await harness(page, 'showFirst');
+	await settle(page);
+	assert.deepEqual(await shown(page), { draft: 'LONG NEW SCRIPT', status: 'Saved', stored: 'LONG NEW SCRIPT' });
+	assert.equal(await harness(page, 'otherSends'), 0);
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
 test('a workspace that is mounted again still holds the unsaved script and sends it', async (t) => {
 	const { page } = await typed(t);
 	await harness(page, 'close');
