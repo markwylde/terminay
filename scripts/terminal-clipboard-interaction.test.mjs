@@ -57,7 +57,7 @@ const xterm = (sessionId) => {
 const element = ({ terminal, field = false, editable = false } = {}) => ({
   closest: (selector) => {
     if (selector === '.xterm') return terminal ? xterm(terminal) : null
-    return field ? {} : null
+    return field || (terminal && selector.includes('.xterm')) ? {} : null
   },
   isContentEditable: editable,
 })
@@ -80,6 +80,11 @@ test('a copy belongs to the terminal only when nothing else is being copied', ()
   assert.equal(is(element({ field: true })), false)
   assert.equal(is(element({ editable: true })), false)
   assert.equal(is(element({ terminal: 'b', field: true })), false)
+  // Another split, or a view with an xterm and no session of its own.
+  assert.equal(is(element({ terminal: 'b' })), false)
+  assert.equal(is(element({ terminal: 'preview' })), false)
+  assert.equal(is(textIn(element({ editable: true }))), false)
+  assert.equal(is({ parentElement: null }), true)
   assert.equal(is(plain, selected(textIn(plain))), false)
   assert.equal(is(plain, selected(textIn(element({ terminal: 'b' })))), false)
   assert.equal(is(plain, selected(textIn(inside), textIn(plain))), false)

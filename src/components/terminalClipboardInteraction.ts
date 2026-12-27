@@ -32,8 +32,10 @@ export function isTerminalCopySource(
 ): boolean {
   if (isInTerminal(target as Node | null, sessionId)) return true
 
+  // Any other xterm view is a copy of its own, though its selection never
+  // shows in the document's.
   const element = elementOf(target as Node | null)
-  if (element?.closest('input, textarea, select') || (element as HTMLElement | null)?.isContentEditable) {
+  if (element?.closest('input, textarea, select, .xterm') || (element as HTMLElement | null)?.isContentEditable) {
     return false
   }
 

@@ -22,6 +22,8 @@ async function copyWithLateAppWrite(
 	page: Page,
 	app: ElectronApplication,
 ): Promise<string> {
+	// The setup's own copy may have written again since it was cleared.
+	await clearClipboard(app);
 	await app.evaluate(({ clipboard }) => {
 		const write = clipboard.writeText;
 		clipboard.writeText = async (text) => {

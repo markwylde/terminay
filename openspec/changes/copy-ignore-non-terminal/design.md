@@ -15,8 +15,8 @@ terminal" below is the `.xterm` of the active session's panel; other xterm views
 
 1. A `target` inside the terminal is the terminal. This comes first because xterm
    takes keyboard input through a hidden textarea.
-2. Otherwise a target that is inside an input, textarea or select, or is
-   `isContentEditable`, is not.
+2. Otherwise a target that is inside an input, textarea, select or another
+   `.xterm`, or is `isContentEditable`, is not.
 3. Otherwise a non-collapsed document selection with either end outside the
    terminal is not. Selection ends are usually text nodes, resolved to their
    parent element.
