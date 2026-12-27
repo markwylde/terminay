@@ -2953,6 +2953,42 @@ test('Triggers shows plain words, missed firings, upcoming, and Run now on a dis
 	}
 });
 
+// @covers bot-triggers: Needs you is shown on the trigger
+test('Resume in the trigger editor keeps it open with the unsaved prompt', async () => {
+	const page = await configure('triggers', {
+		extraTriggers: [
+			{
+				id: 'tr2',
+				botId: BIRD,
+				name: 'Stuck check',
+				enabled: true,
+				prompt: 'Old prompt',
+				condition: { kind: 'cron', cron: '0 9 * * 1-5' },
+				evaluatedThrough: 0,
+				missedCount: 0,
+				blocker: { reason: 'No password', action: 'Add the password' },
+			},
+		],
+	});
+	try {
+		await page.locator('[data-terminay-bot-trigger="tr2"]').click();
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		const prompt = editor.locator('textarea[name="prompt"]');
+		await prompt.fill('Rewritten prompt');
+		await editor.locator('[data-terminay-bot-trigger-resume="tr2"]').click();
+		// The banner goes once the triggers are read again.
+		await editor
+			.locator('[data-terminay-bot-trigger-needs-you="tr2"]')
+			.waitFor({ state: 'detached' });
+		assert.equal((await calls(page, 'resumeTrigger')).length, 1);
+		assert.equal(await editor.isVisible(), true, 'the editor stays open');
+		assert.equal(await prompt.inputValue(), 'Rewritten prompt');
+		assert.deepEqual(await calls(page, 'updateTrigger'), []);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Sessions filters and reads diagnostics without conversation continuation', async () => {
 	const page = await configure('sessions', {
 		sessions: {
@@ -7390,20 +7426,20 @@ test('a trigger waiting for the user shows Needs you with the action and Resume,
 				(c) => c.op === 'resumeTrigger' && c.args[1] === 'tr2',
 			),
 		);
-		// The editor sheet shows the same, with Resume.
-		await row.locator('[data-terminay-bot-trigger-edit]').click();
+		// The editor sheet of a trigger still waiting shows the same.
+		await off.locator('[data-terminay-bot-trigger-edit]').click();
 		const sheet = page
-			.locator('[data-terminay-bot-trigger-needs-you="tr2"]')
+			.locator('[data-terminay-bot-trigger-needs-you="tr3"]')
 			.first();
 		await page
 			.locator(
-				'[data-terminay-bot-trigger-editor] [data-terminay-bot-trigger-needs-you="tr2"]',
+				'[data-terminay-bot-trigger-editor] [data-terminay-bot-trigger-needs-you="tr3"]',
 			)
 			.waitFor();
 		assert.match(
 			await page
 				.locator(
-					'[data-terminay-bot-trigger-editor] [data-terminay-bot-trigger-needs-you="tr2"]',
+					'[data-terminay-bot-trigger-editor] [data-terminay-bot-trigger-needs-you="tr3"]',
 				)
 				.innerText(),
 			/paused until you choose Resume/,
