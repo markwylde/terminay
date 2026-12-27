@@ -68,7 +68,14 @@ const snapshot = {
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Close the only project of a popped-out window; report what it asked for. */
-async function closeOnlyProject({ confirm, closeProject, closeView } = {}) {
+async function closeOnlyProject({
+	confirm,
+	closeProject,
+	closeView,
+	options,
+	presses = 1,
+	presentsEveryView,
+} = {}) {
 	const calls = [];
 	globalThis.window = { close: () => calls.push('window.close') };
 	const workspaceSnapshotStore = {
@@ -76,8 +83,8 @@ async function closeOnlyProject({ confirm, closeProject, closeView } = {}) {
 		subscribe: () => () => {},
 		closeProject: async (projectId) => {
 			await settled();
-			await closeProject?.();
 			calls.push(`project.close ${projectId}`);
+			await closeProject?.();
 		},
 		closeView: async (viewId) => {
 			await closeView?.();
@@ -95,11 +102,13 @@ async function closeOnlyProject({ confirm, closeProject, closeView } = {}) {
 			workspaceSnapshotStore,
 			workspaceViewId: 'view-popout',
 			confirmProjectClose: confirm,
+			presentsEveryView,
 		});
 		return null;
 	}
 	renderToStaticMarkup(React.createElement(Probe));
-	collection.closeProject('project-1');
+	for (let press = 0; press < presses; press += 1)
+		collection.closeProject('project-1', options);
 	for (let turn = 0; turn < 10; turn += 1) await settled();
 	delete globalThis.window;
 	return calls;
@@ -124,7 +133,7 @@ test('a project the server did not close keeps its window', async () => {
 			throw new Error('offline');
 		},
 	});
-	assert.deepEqual(calls, []);
+	assert.deepEqual(calls, ['project.close project-1']);
 });
 
 test('the window stays when its emptied view cannot be removed', async () => {
@@ -134,4 +143,26 @@ test('the window stays when its emptied view cannot be removed', async () => {
 		},
 	});
 	assert.deepEqual(calls, ['project.close project-1']);
+});
+
+test('closing again before the server answers sends one close', async () => {
+	assert.deepEqual(await closeOnlyProject({ presses: 2 }), [
+		'project.close project-1',
+		'view.close view-popout',
+		'window.close',
+	]);
+});
+
+test('discarding a project that is being replaced keeps the window', async () => {
+	const calls = await closeOnlyProject({
+		options: { skipConfirmation: true, keepWindow: true },
+	});
+	assert.deepEqual(calls, ['project.close project-1']);
+});
+
+test('a browser closes the project and removes no view', async () => {
+	assert.deepEqual(await closeOnlyProject({ presentsEveryView: true }), [
+		'project.close project-1',
+		'window.close',
+	]);
 });

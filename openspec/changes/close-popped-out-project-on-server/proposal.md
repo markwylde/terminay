@@ -28,4 +28,5 @@ None.
 
 ## Impact
 
-`src/workspace/useProjectCollection.ts`. No protocol, server or host change.
+`src/workspace/useProjectCollection.ts`, and the creation retry in
+`src/App.tsx`. No protocol, server or host change.

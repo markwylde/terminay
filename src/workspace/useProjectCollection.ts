@@ -315,6 +315,8 @@ export function useProjectCollection<TTerminal>({
 	);
 	const sidebarCommitTailsRef = useRef<Map<string, Promise<void>>>(new Map());
 	const sidebarCommitSequenceRef = useRef(0);
+	/** Popped-out windows' last projects whose server close is unanswered. */
+	const closingLastProjectRef = useRef(new Set<string>());
 
 	useEffect(() => {
 		sidebarDefaultsRef.current = sidebarSettings;
@@ -538,7 +540,15 @@ export function useProjectCollection<TTerminal>({
 	]);
 
 	const closeProject = useCallback(
-		(projectId: string, options: { skipConfirmation?: boolean } = {}) => {
+		(
+			projectId: string,
+			options: {
+				skipConfirmation?: boolean;
+				/** The project is being replaced, so its window has not emptied. */
+				keepWindow?: boolean;
+			} = {},
+		) => {
+			if (closingLastProjectRef.current.has(projectId)) return;
 			const current = projectsRef.current;
 			const index = current.findIndex((project) => project.id === projectId);
 			if (index === -1) return;
@@ -547,11 +557,12 @@ export function useProjectCollection<TTerminal>({
 				confirmProjectClose !== undefined
 			) {
 				void confirmProjectClose(projectId).then((confirmed) => {
-					if (confirmed) closeProject(projectId, { skipConfirmation: true });
+					if (confirmed)
+						closeProject(projectId, { ...options, skipConfirmation: true });
 				});
 				return;
 			}
-			if (current.length === 1) {
+			if (current.length === 1 && options.keepWindow !== true) {
 				if (!stayOpenWhenEmpty) {
 					if (workspaceSnapshotStore === undefined) {
 						void closeHostPresentation();
@@ -559,17 +570,27 @@ export function useProjectCollection<TTerminal>({
 					}
 					// Closing a window changes nothing on the server, so the project
 					// is closed there first. It stays presented until that succeeds.
+					closingLastProjectRef.current.add(projectId);
+					setProjectCreationError(null);
 					void (async () => {
 						try {
 							await workspaceSnapshotStore.closeProject(projectId);
-							// A browser holds every view's projects in its one window.
-							if (!presentsEveryView && workspaceViewId !== null)
-								await workspaceSnapshotStore.closeView(workspaceViewId);
+							try {
+								// A browser holds every view's projects in its one window.
+								if (!presentsEveryView && workspaceViewId !== null)
+									await workspaceSnapshotStore.closeView(workspaceViewId);
+							} catch {
+								// The server keeps a view that another project has
+								// arrived in, and its window stays to present it.
+								return;
+							}
 							await closeHostPresentation();
 						} catch (error) {
 							setProjectCreationError(
 								error instanceof Error ? error.message : String(error),
 							);
+						} finally {
+							closingLastProjectRef.current.delete(projectId);
 						}
 					})();
 					return;

@@ -15,6 +15,9 @@ window.
   the window open: the server refuses a view that holds a project, and closing
   the window would hide that project.
 - A presentation that holds every view's projects (a browser) removes no view.
+- Discarding a failed project creation in order to retry it does not empty
+  the window, so it closes the project alone.
+- A repeat close is ignored until the first one settles.
 - Without a server workspace there is nothing to close remotely, so the window
   closes at once.
 

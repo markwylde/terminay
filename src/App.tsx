@@ -8465,6 +8465,7 @@ function App({
 			if (pendingProjectCreation.projectId !== undefined) {
 				closeProject(pendingProjectCreation.projectId, {
 					skipConfirmation: true,
+					keepWindow: true,
 				});
 			}
 			setFailedCreationSelectedOver(null);
