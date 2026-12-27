@@ -403,3 +403,87 @@ test("a resize does not hide structured work", () => {
   const executing = reducer.applySignal("session-a", { kind: "command", phase: "executing" }, { now: 10_010 });
   assert.equal(executing.snapshot.status, "working");
 });
+
+// @covers terminal-activity-signals: Foreground-process evidence
+test("a silent command is working after an earlier program's progress has ended", () => {
+  const reducer = createTerminalActivityReducer({ now: () => 0 });
+  reducer.applySignal("session-a", { kind: "userInput" }, { now: 1 });
+  reducer.applySignal("session-a", { kind: "progress", state: 1, value: 50 }, { now: 2_000 });
+  reducer.applySignal("session-a", { kind: "progress", state: 0 }, { now: 3_000 });
+  reducer.applySignal("session-a", { kind: "foreground", busy: true, processName: "make" }, { now: 5_000 });
+  assert.equal(reducer.get("session-a").status, "working");
+});
+
+const fg = (processName) => ({ kind: "foreground", busy: processName !== "zsh", processName });
+const progress = (state) => ({ kind: "progress", state });
+
+/** Feeds each signal two seconds apart, well clear of the input window. */
+function feed(signals, options) {
+  const reducer = createTerminalActivityReducer({ now: () => 0, ...options });
+  let now = 0;
+  for (const signal of signals) {
+    now += 2_000;
+    reducer.applySignal("s", signal, { now });
+  }
+  return { reducer, status: () => reducer.get("s").status, at: () => now };
+}
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("the shell returning lets the next silent program count, raw output still disregarded", () => {
+  const { reducer, status, at } = feed([fg("tool"), progress(1), progress(0), fg("zsh")]);
+  assert.equal(status(), "idle");
+  reducer.applyRawOutput("s", { now: at() + 2_000 });
+  assert.equal(status(), "idle");
+  reducer.applySignal("s", fg("make"), { now: at() + 3_000 });
+  assert.equal(status(), "working");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("another program counts and the sender stays suppressed after its child", () => {
+  const { reducer, status, at } = feed([fg("/usr/bin/claude"), progress(1), progress(0)]);
+  assert.equal(status(), "idle");
+  reducer.applySignal("s", fg("make"), { now: at() + 1 });
+  assert.equal(status(), "working");
+  reducer.applySignal("s", fg("claude"), { now: at() + 2 });
+  assert.equal(status(), "idle");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("a command marker suppresses the program in front", () => {
+  const { status } = feed([fg("ssh"), { kind: "command", phase: "finished", exitCode: 0 }]);
+  assert.equal(status(), "idle");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("active progress belongs to the program discovered after it, ended progress to none", () => {
+  assert.equal(feed([progress(1), fg("claude"), progress(0)]).status(), "idle");
+  assert.equal(feed([progress(1), progress(0), fg("make")]).status(), "working");
+  const stale = feed([progress(1)], { progressStaleMs: 1_000 });
+  stale.reducer.applySignal("s", fg("make"), { now: 10_000 });
+  assert.equal(stale.status(), "working");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("a sender whose progress goes stale is idle, not working by presence", () => {
+  const { reducer, status } = feed([fg("claude"), progress(1)], { progressStaleMs: 1_000 });
+  reducer.tick(60_000);
+  assert.equal(status(), "idle");
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("unsettled observation leaves a sender idle and a later silent program unknown", () => {
+  const { reducer, at } = feed([fg("claude"), progress(1), progress(0)]);
+  reducer.setObservationSettled(false, at() + 1);
+  assert.equal(reducer.get("s").status, "idle");
+  assert.equal(reducer.get("s").uncertain, undefined);
+  reducer.applySignal("s", fg("make"), { now: at() + 2 });
+  assert.equal(reducer.get("s").uncertain, true);
+});
+
+// @covers terminal-activity-signals: A signalling program is not working by presence
+test("an agent leaving the terminal drops the sender with its other evidence", () => {
+  const { reducer, status, at } = feed([fg("claude"), progress(1), progress(0)]);
+  reducer.applyProviderActivity("s", { provider: "claude", state: "idle" }, { now: at() + 1 });
+  reducer.releaseProvider("s", "claude", { now: at() + 2, agentGone: true });
+  assert.equal(status(), "working");
+});

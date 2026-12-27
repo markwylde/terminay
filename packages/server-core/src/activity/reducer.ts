@@ -45,6 +45,10 @@ interface MutableSession {
 	/** A root record can arrive before the host observes the new foreground. */
 	program?: { app: string; state: TerminalActivityStatus };
 	explicitSeen: boolean;
+	/** The foreground program that sent progress or a command marker, whose
+	 * presence is not evidence of work until the shell returns. `null` while
+	 * active progress waits for its program to be observed. */
+	signalSender?: string | null;
 	/** True once the user (or a structured command/progress marker) has asked
 	 * this shell to do something. Until then, start-up noise such as rc files,
 	 * version managers, or a late prompt paint must never read as "finished". */
@@ -194,6 +198,7 @@ export class TerminalActivityReducer {
 				// session even when it is the first observed marker so raw bytes from
 				// the same PTY chunk cannot immediately replace canonical idle state.
 				session.explicitSeen = true;
+				recordSender(session, signal.state !== 0);
 				if (signal.state === 0) {
 					const hadProgress = session.progressBusy;
 					session.progressBusy = false;
@@ -216,6 +221,7 @@ export class TerminalActivityReducer {
 				session.authority = 'structured';
 				session.source = 'structured:command';
 				session.explicitSeen = true;
+				recordSender(session, false);
 				if (signal.phase === 'executing') {
 					session.commandExecuting = true;
 					session.settled = true;
@@ -262,14 +268,9 @@ export class TerminalActivityReducer {
 				) {
 					session.acknowledged = false;
 				}
-				session.foregroundBusy = signal.busy;
-				session.foregroundProcess = signal.processName
-					.split(/[\\/]/u)
-					.pop()
-					?.replace(/\.exe$/iu, '');
+				observeForeground(session, signal.busy, signal.processName);
 				if (!signal.busy || session.program?.app !== session.foregroundProcess)
 					session.program = undefined;
-				session.foregroundObservation = 'available';
 				break;
 			case 'notification':
 			case 'bell':
@@ -467,6 +468,7 @@ export class TerminalActivityReducer {
 			session.progressDeadline = undefined;
 			session.inputQuietDeadline = undefined;
 			session.explicitSeen = false;
+			session.signalSender = undefined;
 			session.rawActivityAt = undefined;
 			session.lastOutputAt = undefined;
 			// The command that ran the agent may have ended unheard: its marker
@@ -760,9 +762,7 @@ export class TerminalActivityReducer {
 			if (signal.observation === 'limited') {
 				session.foregroundObservation = 'limited';
 			} else {
-				session.foregroundBusy = signal.busy;
-				session.foregroundProcess = signal.processName;
-				session.foregroundObservation = 'available';
+				observeForeground(session, signal.busy, signal.processName);
 			}
 		}
 	}
@@ -890,6 +890,29 @@ function recordProgram(session: MutableSession, payload: string): boolean {
 	return session.foregroundBusy;
 }
 
+function recordSender(session: MutableSession, activeProgress: boolean): void {
+	if (session.foregroundBusy) session.signalSender = session.foregroundProcess;
+	else if (activeProgress) session.signalSender = null;
+}
+
+function observeForeground(
+	session: MutableSession,
+	busy: boolean,
+	processName: string,
+): void {
+	session.foregroundBusy = busy;
+	session.foregroundProcess = processName
+		.split(/[\\/]/u)
+		.pop()
+		?.replace(/\.exe$/iu, '');
+	session.foregroundObservation = 'available';
+	if (session.signalSender === null) {
+		// A report may precede discovery; ended progress binds to nothing.
+		if (!session.progressBusy) session.signalSender = undefined;
+		else if (busy) session.signalSender = session.foregroundProcess;
+	} else if (!busy) session.signalSender = undefined;
+}
+
 function derive(
 	session: MutableSession,
 	at: number,
@@ -908,7 +931,8 @@ function derive(
 		at < session.rawActivityAt + rawActivityMs;
 	const running =
 		session.commandExecuting ||
-		(session.foregroundBusy && !session.explicitSeen);
+		(session.foregroundBusy &&
+			session.foregroundProcess !== session.signalSender);
 	session.uncertain =
 		!observationSettled &&
 		!program &&
