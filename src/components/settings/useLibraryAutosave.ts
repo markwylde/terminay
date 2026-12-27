@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
 	type LibraryAdapter,
 	LibraryAutosave,
@@ -6,6 +6,7 @@ import {
 	type LibrarySnapshot,
 	type LibraryStatus,
 } from './libraryAutosave';
+import { holdLibrary, releaseLibrary, retainedLibrary } from './retainedLibraries';
 
 /** A server's library: how to save it, and how to hear that it changed. */
 export interface LibrarySource<State extends { readonly revision: number }, Item extends LibraryItem>
@@ -37,6 +38,17 @@ export const LIBRARY_STATUS_TEXT: Readonly<Record<LibraryStatus, string>> = Obje
  */
 export const AUTOSAVE_GROUP = 'data-autosave-group';
 
+const TYPED_INPUTS: ReadonlySet<string> = new Set(['text', 'number']);
+
+/** Whether the caret is in a field, so what it holds may be half typed. */
+function isTypingInField(): boolean {
+	const active = document.activeElement;
+	return (
+		active instanceof HTMLTextAreaElement ||
+		(active instanceof HTMLInputElement && TYPED_INPUTS.has(active.type))
+	);
+}
+
 /** Whether the person is typing inside an autosave group right now. */
 export function isTypingInGroup(): boolean {
 	const active = document.activeElement;
@@ -47,17 +59,28 @@ export function isTypingInGroup(): boolean {
 }
 
 /**
- * The library of one server, saved as it is edited. A new source is another
- * server and gets its own store; what was waiting goes to the old one.
+ * The library of one server, saved as it is edited. `key` names the library
+ * and its server: the store lives as long as the key, and each new connection's
+ * source is put under it. With no source, while the server is out of reach,
+ * what is held waits. Another key is another store; what was waiting goes to
+ * the old one.
  */
 export function useLibraryAutosave<
 	State extends { readonly revision: number },
 	Item extends LibraryItem,
->(source: LibrarySource<State, Item> | undefined, reachable: boolean, active: boolean) {
-	const store = useMemo(
-		() => (source === undefined ? undefined : new LibraryAutosave<State, Item>(source)),
-		[source],
-	);
+>(key: string, source: LibrarySource<State, Item> | undefined, reachable: boolean, active: boolean) {
+	const held = useRef<{ key: string; store: LibraryAutosave<State, Item> } | undefined>(undefined);
+	if (held.current?.key !== key) {
+		const kept = retainedLibrary<LibraryAutosave<State, Item>>(key);
+		held.current = kept === undefined ? undefined : { key, store: kept };
+	}
+	if (held.current === undefined && source !== undefined)
+		held.current = { key, store: new LibraryAutosave<State, Item>(source) };
+	const store = held.current?.store;
+	// Before anything sends: the store speaks through the connection of now.
+	useLayoutEffect(() => {
+		if (source !== undefined) store?.rebind(source);
+	}, [source, store]);
 	const [failure, setFailure] = useState<{ store: unknown; error: Error } | null>(null);
 	const snapshot = useSyncExternalStore<LibrarySnapshot<State, Item>>(
 		store?.subscribe ?? noSubscription,
@@ -81,7 +104,8 @@ export function useLibraryAutosave<
 		source.load().then(
 			(state) => {
 				receive(state);
-				if (!disposed) store.resume();
+				// A script, prompt or choice the caret is still in waits until it is left.
+				if (!disposed) store.resume(!isTypingInField());
 			},
 			(cause: unknown) => {
 				// A change that already arrived leaves the library current.
@@ -95,8 +119,16 @@ export function useLibraryAutosave<
 		};
 	}, [source, store, reachable]);
 
-	// Leaving the server, or Settings, sends what was waiting.
-	useEffect(() => () => store?.commit(), [store]);
+	// Leaving the server, or Settings, sends what was waiting; what that does
+	// not store is kept for when the editor is back.
+	useEffect(() => {
+		if (store === undefined) return undefined;
+		holdLibrary(key, store);
+		return () => {
+			store.commit();
+			releaseLibrary(key, store);
+		};
+	}, [key, store]);
 
 	useEffect(() => {
 		if (store === undefined || !active) return undefined;

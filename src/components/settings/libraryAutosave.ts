@@ -40,6 +40,12 @@ export interface LibraryAdapter<
 	acknowledge(item: Item, sent: Item, saved: Item): Item;
 }
 
+/** Replaces the whole library through the connection in use when it runs. */
+export type LibraryCommand<
+	State extends { readonly revision: number },
+	Item extends LibraryItem,
+> = (adapter: LibraryAdapter<State, Item>) => Promise<State>;
+
 export interface LibrarySnapshot<State, Item extends LibraryItem> {
 	/** The newest state the server is known to hold; undefined until it arrives. */
 	readonly state: State | undefined;
@@ -190,12 +196,14 @@ export class LibraryAutosave<
 	 */
 	private discardedTo: LibraryContent<Item> | undefined;
 	private refusal: string | undefined;
+	/** What the refused save was sending: less than the draft, if typed since. */
+	private refused: LibraryContent<Item> | undefined;
 	/** The refused command, when it was not a save of the draft. */
-	private refusedCommand: (() => Promise<State>) | undefined;
+	private refusedCommand: LibraryCommand<State, Item> | undefined;
 	private readonly listeners = new Set<() => void>();
 	private current: LibrarySnapshot<State, Item>;
 
-	private readonly adapter: LibraryAdapter<State, Item>;
+	private adapter: LibraryAdapter<State, Item>;
 	private readonly timers: AutosaveTimers;
 
 	constructor(
@@ -213,6 +221,11 @@ export class LibraryAutosave<
 	};
 
 	readonly snapshot = (): LibrarySnapshot<State, Item> => this.current;
+
+	/** The same server over a new connection: everything held stays. */
+	rebind(adapter: LibraryAdapter<State, Item>): void {
+		this.adapter = adapter;
+	}
 
 	/** The server's library arrived, or changed there. */
 	receive(state: State): void {
@@ -256,9 +269,21 @@ export class LibraryAutosave<
 		this.resume();
 	};
 
-	/** The server can be reached again: sends edits it did not receive. */
-	resume(): void {
-		if (this.refusal !== undefined && this.refusedCommand === undefined) this.retry();
+	/**
+	 * The server can be reached again: sends edits it did not receive. With
+	 * `waiting`, also sends those still waiting for their field to be left;
+	 * without it, only what was already being saved.
+	 */
+	resume(waiting = false): void {
+		if (this.refusedCommand !== undefined) return;
+		if (waiting) {
+			if (this.refusal !== undefined) this.retry();
+			else this.start();
+		} else if (this.refused !== undefined && this.inFlight === undefined) {
+			const { refused } = this;
+			this.clearRefusal();
+			this.send(refused);
+		}
 	}
 
 	/** Saves what is waiting and resolves whether everything is now saved. */
@@ -282,14 +307,14 @@ export class LibraryAutosave<
 	}
 
 	/** Runs a command that replaces the whole library, such as a reset. */
-	async replace(command: () => Promise<State>): Promise<void> {
+	async replace(command: LibraryCommand<State, Item>): Promise<void> {
 		this.unschedule();
 		this.next = undefined;
 		while (this.inFlight !== undefined) await this.inFlight;
 		this.clearRefusal();
 		await this.track(async () => {
 			try {
-				const state = await command();
+				const state = await command(this.adapter);
 				this.state = state;
 				this.base = this.adapter.contentOf(state);
 				this.draft = this.base;
@@ -303,6 +328,7 @@ export class LibraryAutosave<
 
 	private clearRefusal(): void {
 		this.refusal = undefined;
+		this.refused = undefined;
 		this.refusedCommand = undefined;
 	}
 
@@ -358,13 +384,22 @@ export class LibraryAutosave<
 	private async save(first: LibraryContent<Item>): Promise<void> {
 		let content = first;
 		for (let attempt = 1; ; attempt += 1) {
+			const adapter = this.adapter;
 			try {
-				const saved = await this.adapter.send(content, this.state?.revision ?? 0);
+				const saved = await adapter.send(content, this.state?.revision ?? 0);
 				this.accept(content, saved);
 				return;
 			} catch (error) {
+				// Given up already: there is nothing left to say or to try.
+				if (this.discardedTo !== undefined) return;
 				try {
-					if (!this.adapter.isStale(error) || attempt >= MAX_STALE_RETRIES) throw error;
+					// The connection was replaced under it: ask again on the new one.
+					if (this.adapter !== adapter) {
+						// Not one of the attempts at a library that keeps changing.
+						attempt -= 1;
+						continue;
+					}
+					if (!adapter.isStale(error) || attempt >= MAX_STALE_RETRIES) throw error;
 					const latest = await this.adapter.load();
 					// Only what was being sent: text typed since is not due yet.
 					content = rebaseContent(
@@ -377,7 +412,12 @@ export class LibraryAutosave<
 				} catch (failure) {
 					// Given up already: there is nothing left to say or to try.
 					if (this.discardedTo !== undefined) return;
+					if (this.adapter !== adapter) {
+						attempt -= 1;
+						continue;
+					}
 					this.refusal = this.adapter.describeError(failure);
+					this.refused = content;
 					return;
 				}
 			}
@@ -425,6 +465,8 @@ export class LibraryAutosave<
 				: rebaseContent(this.base, this.draft, theirs, this.adapter.fingerprint);
 		if (this.next !== undefined)
 			this.next = rebaseContent(this.base, this.next, theirs, this.adapter.fingerprint);
+		if (this.refused !== undefined)
+			this.refused = rebaseContent(this.base, this.refused, theirs, this.adapter.fingerprint);
 		this.state = state;
 		this.base = theirs;
 	}

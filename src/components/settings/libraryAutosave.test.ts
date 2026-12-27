@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+	hasUnsavedLibraries,
+	holdLibrary,
+	libraryKey,
+	releaseLibrary,
+	retainedLibrary,
+} from './retainedLibraries.ts';
 import { AUTOSAVE_IDLE_MS, LibraryAutosave, rebaseContent } from './libraryAutosave.ts';
 
 type Item = { id: string; category: string; text: string; serverId?: string };
@@ -404,4 +411,141 @@ test('a problem put right is no longer stated, even before it is saved', async (
 	type('a', 'put right');
 	assert.deepEqual(store.snapshot().problems, []);
 	assert.equal(store.snapshot().unsavedIds.size, 0);
+});
+
+function replaceable() {
+	const store = { state: state(1, [item('a')]) };
+	const sent: string[] = [];
+	const connection = (name: string, send?: () => Promise<State>) => ({
+		contentOf: ({ items, categories }: State) => ({ items, categories }),
+		fingerprint: (value: Item) => value.text,
+		problems: () => [],
+		send: async (content: { items: readonly Item[] }) => {
+			sent.push(name);
+			if (send !== undefined) return send();
+			store.state = state(store.state.revision + 1, [...content.items]);
+			return store.state;
+		},
+		load: async () => store.state,
+		isStale: () => false,
+		describeError: (error: unknown) => (error as Error).message,
+		acknowledge: (value: Item) => value,
+	});
+	return { store, sent, connection };
+}
+const retype = (draft: { items: readonly Item[]; categories: readonly string[] }) => ({
+	...draft,
+	items: [item('a', 'typed')],
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+// @covers terminal-workflows: Unsaved workflow template edits survive a reconnect
+test('a save unanswered when the connection is replaced is made again on the new one', async () => {
+	const { store: server, sent, connection } = replaceable();
+	let drop = (_error: Error) => {};
+	const autosave = new LibraryAutosave<State, Item>(
+		connection('old', () => new Promise<State>((_resolve, reject) => {
+			drop = reject;
+		})),
+		manualTimers(),
+	);
+	autosave.receive(server.state);
+	autosave.edit(retype, 'now');
+	autosave.commit();
+	autosave.rebind(connection('new'));
+	autosave.resume();
+	drop(new Error('transport closed'));
+	await turn();
+	assert.deepEqual(sent, ['old', 'new']);
+	assert.equal(server.state.items[0]?.text, 'typed');
+	assert.equal(autosave.snapshot().status, 'saved');
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+test('resuming sends text waiting to be left only when asked to', async () => {
+	const { store: server, sent, connection } = replaceable();
+	const autosave = new LibraryAutosave<State, Item>(connection('new'), manualTimers());
+	autosave.receive(server.state);
+	autosave.edit(retype, 'leave');
+	autosave.resume();
+	assert.deepEqual(sent, []);
+	assert.equal(autosave.snapshot().status, 'editing');
+	autosave.resume(true);
+	await turn();
+	assert.deepEqual(sent, ['new']);
+	assert.equal(autosave.snapshot().status, 'saved');
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+test('a refused reset is not run by itself, and Try again uses the connection of then', async () => {
+	const { store: server, connection } = replaceable();
+	const resets: string[] = [];
+	const reset = (name: string, fails: boolean) => ({
+		...connection(name),
+		reset: async () => {
+			resets.push(name);
+			if (fails) throw new Error('transport closed');
+			return state(2, []);
+		},
+	});
+	const autosave = new LibraryAutosave<State, Item>(reset('old', true), manualTimers());
+	autosave.receive(server.state);
+	const command = (adapter: unknown) => (adapter as ReturnType<typeof reset>).reset();
+	await autosave.replace(command);
+	autosave.rebind(reset('new', false));
+	autosave.resume(true);
+	assert.deepEqual(resets, ['old']);
+	autosave.retry();
+	await turn();
+	assert.deepEqual(resets, ['old', 'new']);
+	assert.equal(autosave.snapshot().status, 'saved');
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+test('a store is kept while it is used or unsaved, and reopens Settings for its server only', async () => {
+	let isDirty = true;
+	let changed = () => {};
+	const kept = {
+		snapshot: () => ({ isDirty }),
+		subscribe: (listener: () => void) => {
+			changed = listener;
+			return () => {
+				changed = () => {};
+			};
+		},
+	};
+	const key = libraryKey('macros', 'server-a');
+	holdLibrary(key, kept);
+	releaseLibrary(key, kept);
+	assert.equal(retainedLibrary(key), kept);
+	assert.equal(hasUnsavedLibraries('server-a'), true);
+	assert.equal(hasUnsavedLibraries('server-b'), false);
+	// The save under way when it was released is answered.
+	isDirty = false;
+	changed();
+	assert.equal(retainedLibrary(key), undefined);
+});
+
+// @covers macros: Unsaved macro edits survive a reconnect
+test('resuming under the caret sends what was being saved, not what was typed since', async () => {
+	const { store: server, connection } = replaceable();
+	let drop = (_error: Error) => {};
+	const autosave = new LibraryAutosave<State, Item>(
+		connection('old', () => new Promise<State>((_resolve, reject) => {
+			drop = reject;
+		})),
+		manualTimers(),
+	);
+	autosave.receive(server.state);
+	autosave.edit((draft) => ({ ...draft, items: [item('a', 'due')] }), 'now');
+	autosave.commit();
+	autosave.edit(retype, 'leave');
+	drop(new Error('transport closed'));
+	await turn();
+	autosave.rebind(connection('new'));
+	autosave.resume(false);
+	await turn();
+	assert.equal(server.state.items[0]?.text, 'due');
+	assert.equal(autosave.snapshot().draft.items[0]?.text, 'typed');
+	assert.equal(autosave.snapshot().status, 'editing');
 });

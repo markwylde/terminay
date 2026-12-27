@@ -119,7 +119,12 @@ export function acknowledgeMacro(macro: MacroDefinition, sent: MacroDefinition, 
   return changed ? { ...macro, fields } : macro
 }
 
-export function createMacroLibrarySource(client: MacroSettingsClient): LibrarySource<MacroLibrary, MacroDefinition> {
+export type MacroLibrarySource = LibrarySource<MacroLibrary, MacroDefinition> & {
+  /** Puts the server's own macros back. */
+  reset(): Promise<MacroLibrary>
+}
+
+export function createMacroLibrarySource(client: MacroSettingsClient): MacroLibrarySource {
   return {
     contentOf: (library) => ({ items: normalizeMacros(library.macros), categories: [...library.categories] }),
     fingerprint: (macro) => JSON.stringify(macro),
@@ -130,6 +135,7 @@ export function createMacroLibrarySource(client: MacroSettingsClient): LibrarySo
         expectedRevision,
       ),
     load: () => client.getMacroLibrary(),
+    reset: () => client.resetMacros(),
     subscribe: (listener) => client.onMacrosChanged(listener),
     isStale: (error) => /stale|conflict/i.test(error instanceof Error ? error.message : String(error)),
     describeError: (error) => {

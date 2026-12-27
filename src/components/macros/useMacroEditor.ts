@@ -5,7 +5,8 @@ import { moveMacroInLibrary, nextCategoryName, validCategoryName } from '../../s
 import type { MacroDefinition, MacroFieldDefinition, MacroFieldValue, MacroStep } from '../../types/macros'
 import type { LibraryContent, SaveWhen } from '../settings/libraryAutosave'
 import { isTypingInGroup, LIBRARY_STATUS_TEXT, useLibraryAutosave } from '../settings/useLibraryAutosave'
-import { createMacroLibrarySource } from './macroLibrarySource'
+import { libraryKey } from '../settings/retainedLibraries'
+import { createMacroLibrarySource, type MacroLibrarySource } from './macroLibrarySource'
 
 function createEmptyMacro(nextIndex: number, category: string): MacroDefinition {
   return {
@@ -29,9 +30,18 @@ type MacroContent = LibraryContent<MacroDefinition>
  * Macros category is in view, so what could not be saved is still there when
  * the category is opened again.
  */
-export function useMacroEditor(macroSettingsClient: MacroSettingsClient, reachable: boolean, active: boolean) {
-  const source = useMemo(() => createMacroLibrarySource(macroSettingsClient), [macroSettingsClient])
-  const { store, snapshot, loadError } = useLibraryAutosave(source, reachable, active)
+export function useMacroEditor(
+  /** The connection to `serverId`; undefined while it is out of reach. */
+  macroSettingsClient: MacroSettingsClient | undefined,
+  reachable: boolean,
+  active: boolean,
+  serverId: string,
+) {
+  const source = useMemo(
+    () => (macroSettingsClient === undefined ? undefined : createMacroLibrarySource(macroSettingsClient)),
+    [macroSettingsClient],
+  )
+  const { store, snapshot, loadError } = useLibraryAutosave(libraryKey('macros', serverId), source, reachable, active)
   const draft = useMemo(
     () => ({ macros: snapshot.draft.items, categories: snapshot.draft.categories }),
     [snapshot.draft],
@@ -190,7 +200,8 @@ export function useMacroEditor(macroSettingsClient: MacroSettingsClient, reachab
   const reorderCategories = (categories: readonly string[]) =>
     setCategories((current) => ({ ...current, categories: [...categories] }))
 
-  const reset = () => store?.replace(() => macroSettingsClient.resetMacros())
+  // Asked of the store's source, so Try again uses the connection of then.
+  const reset = () => store?.replace((source) => (source as MacroLibrarySource).reset())
 
   return {
     supportsCategories: snapshot.state?.supportsCategories ?? false,

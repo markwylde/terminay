@@ -35,7 +35,12 @@ test('browser mounts the real App with the exact authenticated client context', 
 	);
 	assert.match(
 		webWorkspace,
-		/createBrowserMacroSettingsClient\(applicationClient\)/u,
+		// Libraries take only the shown server's own client, or none.
+		/createBrowserMacroSettingsClient\(libraryClient\)/u,
+	);
+	assert.match(
+		webWorkspace,
+		/const libraryClient =\s*shownSettingsConnection === undefined\s*\? terminalClientContext\.applicationClient\s*: settingsBotsContext\?\.applicationClient;/u,
 	);
 	assert.match(
 		sharedWorkspace,
