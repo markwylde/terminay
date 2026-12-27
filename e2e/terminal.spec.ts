@@ -415,6 +415,60 @@ test.describe('terminal behavior', () => {
 		]);
 	});
 
+	// @covers workspace-and-project-tabs: Panel order is canonical
+	test('keeps a terminal tab reorder across a reload while a file tab is open', async ({
+		createWorkspace,
+		mainWindow,
+	}) => {
+		const project = await createWorkspace({
+			name: 'reorder-beside-file-tab',
+			seed: { files: { 'notes.txt': 'beside the terminals\n' } },
+		});
+		await setProjectRoot(mainWindow, project.rootDir);
+		await sendAppCommand(mainWindow, 'new-terminal');
+		// The file tab shares the tab markup, so it is left out by name.
+		const terminalTabs = mainWindow
+			.locator('.project-workspace--active .terminal-tab-content')
+			.filter({ hasNotText: 'notes.txt' });
+		await expect(terminalTabs).toHaveCount(2);
+		const terminalTitles = terminalTabs.locator('.terminal-tab-title');
+		const initialTitles = await terminalTitles.allTextContents();
+		await openFileExplorer(mainWindow);
+		await fileExplorerItem(mainWindow, 'notes.txt').dblclick();
+		await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(1);
+
+		const firstBox = await requireBoundingBox(terminalTabs.first(), 'First tab');
+		const secondBox = await requireBoundingBox(terminalTabs.nth(1), 'Second tab');
+		// Onto the far half of the second tab, as a drop on the pane's left edge
+		// would split it instead.
+		await mainWindow.mouse.move(
+			firstBox.x + firstBox.width / 2,
+			firstBox.y + firstBox.height / 2,
+		);
+		await mainWindow.mouse.down();
+		await mainWindow.mouse.move(
+			secondBox.x + secondBox.width - 4,
+			secondBox.y + secondBox.height / 2,
+			{ steps: 10 },
+		);
+		await mainWindow.mouse.up();
+		const reordered = [initialTitles[1]!, initialTitles[0]!];
+		await expect(terminalTitles).toHaveText(reordered);
+		await expect(
+			mainWindow.locator('.project-workspace--active .dv-groupview'),
+		).toHaveCount(1);
+		// The Folders list shows the server's order, so this is the drop saved.
+		await expect(
+			mainWindow
+				.getByRole('tree', { name: 'Folders' })
+				.getByRole('treeitem', { name: /Terminal \d$/ }),
+		).toHaveText(reordered);
+
+		await mainWindow.reload();
+		await expect(terminalTabs).toHaveCount(2, { timeout: 15_000 });
+		await expect(terminalTitles).toHaveText(reordered);
+	});
+
 	test('inserts a Desktop file path when a native screenshot is dropped onto the terminal', async ({
 		createWorkspace,
 		mainWindow,

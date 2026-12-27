@@ -23,5 +23,5 @@ test('the renderer never repairs an empty canonical workspace', async () => {
 	assert.doesNotMatch(app, /initialTerminalSeed(?:ed|Started|Promise|Attempt)/u);
 	assert.doesNotMatch(app, /app\.workspace\.seed\./u);
 	assert.doesNotMatch(app, /setTimeout\(\(\) => resolve\(addTerminal\(\{\}\)\)/u);
-	assert.match(app, /for \(const session of Object\.values\(snapshot\.terminalSessions\)\)/u);
+	assert.match(app, /for \(const session of Object\.values\(snapshot\.terminalSessions\)/u);
 });

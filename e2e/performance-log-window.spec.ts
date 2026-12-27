@@ -134,9 +134,11 @@ test('a terminal without local usage states why instead of showing zero', async 
 		await presentNativeRoute(mainWindow, ROUTE, 'performance-log');
 	});
 
-	const terminals = performanceWindow
-		.locator('.perf-section')
-		.filter({ hasText: 'Terminals' });
+	// By its name: the Startup section's text can mention terminals too.
+	const terminals = performanceWindow.getByRole('region', {
+		name: 'Terminals',
+		exact: true,
+	});
 	await expect(terminals).toBeVisible();
 
 	// Whatever the state, the section never presents an unmeasured terminal as

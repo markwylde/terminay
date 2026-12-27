@@ -78,6 +78,7 @@ import { PixelCompanion } from './pixel/Pixel';
 import { usePixelServer } from './pixel/usePixelServer';
 import { hostStatsItems } from './workspace/hostStatsModel';
 import { useHostStats } from './workspace/useHostStats';
+import { droppedPanelOrder } from './workspace/droppedPanelOrder';
 import type { TerminalLauncherView } from './types/terminalLaunchers';
 import type {
 	FolderMenuActionId,
@@ -5757,21 +5758,16 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 
 		const commitServerPanelOrder = useCallback(
-			(panelIds: readonly string[]) => {
+			(layoutIds: readonly string[], movedId: string) => {
 				const store = terminalClientContext?.workspaceSnapshotStore;
 				// A reorder is of this folder's own panels and of no other's.
 				const canonicalIds =
 					projectedFolderId === undefined
 						? undefined
 						: store?.snapshot?.folders[projectedFolderId]?.panelIds;
-				if (
-					store === undefined ||
-					canonicalIds === undefined ||
-					panelIds.length !== canonicalIds.length ||
-					panelIds.some((panelId) => !canonicalIds.includes(panelId)) ||
-					panelIds.every((panelId, index) => panelId === canonicalIds[index])
-				)
-					return;
+				if (store === undefined || canonicalIds === undefined) return;
+				const panelIds = droppedPanelOrder(layoutIds, movedId, canonicalIds);
+				if (panelIds === undefined) return;
 				void store
 					.reorderPanels({
 						projectId: project.id,
@@ -8801,7 +8797,18 @@ function App({
 						: [],
 				),
 			);
-			for (const session of Object.values(snapshot.terminalSessions)) {
+			const placeInFolder = (sessionId: string): number => {
+				const panel = panelBySessionId.get(sessionId);
+				if (panel === undefined) return 0;
+				return (
+					snapshot.folders[panel.folderId]?.panelIds.indexOf(panel.id) ?? 0
+				);
+			};
+			// Each tab is added after the ones before it, so terminals are adopted
+			// in their folder's panel order rather than the order they were created.
+			for (const session of Object.values(snapshot.terminalSessions).sort(
+				(a, b) => placeInFolder(a.id) - placeInFolder(b.id),
+			)) {
 				// The automation space's terminals are the Automations section's to
 				// render; no project workspace will ever present them.
 				if (isReservedWorkspaceProject(snapshot.projects[session.projectId]))
