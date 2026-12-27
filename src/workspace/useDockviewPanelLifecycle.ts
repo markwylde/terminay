@@ -17,7 +17,7 @@ type LifecycleOptions = {
 	clearActivitySession: (sessionId: string) => void;
 	clearMacroRunsForSession: (sessionId: string) => void;
 	closeServerPanel?: (panelId: string) => void;
-	commitPanelOrder?: (panelIds: readonly string[]) => void;
+	commitPanelOrder?: (panelIds: readonly string[], movedId: string) => void;
 	filePathPanelMapRef: MutableRefObject<Map<string, string>>;
 	focusedSessionIdRef: MutableRefObject<string | null>;
 	folderPathPanelMapRef: MutableRefObject<Map<string, string>>;
@@ -166,7 +166,7 @@ export function useDockviewPanelLifecycle(options: LifecycleOptions) {
 			const panelIds = event.api.groups.flatMap((group) =>
 				group.panels.map((panel) => panel.id),
 			);
-			latest.commitPanelOrder?.(panelIds);
+			latest.commitPanelOrder?.(panelIds, move.panel.id);
 		});
 	}, []);
 

@@ -17,8 +17,9 @@ bar of a window that is already open when another device reorders.
 
 ## Decisions
 
-- Filter in `commitServerPanelOrder`, to the ids in the folder's `panelIds`,
-  then compare and send the filtered list. The callback is the one place that
+- `droppedPanelOrder`, called by `commitServerPanelOrder`, sends nothing unless
+  the dropped tab is in the folder's `panelIds`; else it filters the layout to
+  those ids, then compares and sends the filtered list. The callback is the one place that
   knows what the server holds; the lifecycle hook keeps reporting the layout as
   it is.
 - Adopt terminals in the order of their folder's `panelIds`, so each is appended
@@ -32,5 +33,5 @@ validation are unchanged.
 
 ## Risks / Trade-offs
 
-- A drop that only moves a local tab leaves the filtered order equal to the
-  server's, so nothing is sent, which is correct.
+- An open tab bar is not re-sorted when the order changes elsewhere, so a later
+  terminal drop commits that bar's order.

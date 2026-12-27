@@ -78,6 +78,7 @@ import { PixelCompanion } from './pixel/Pixel';
 import { usePixelServer } from './pixel/usePixelServer';
 import { hostStatsItems } from './workspace/hostStatsModel';
 import { useHostStats } from './workspace/useHostStats';
+import { droppedPanelOrder } from './workspace/droppedPanelOrder';
 import type { TerminalLauncherView } from './types/terminalLaunchers';
 import type {
 	FolderMenuActionId,
@@ -5746,7 +5747,7 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 
 		const commitServerPanelOrder = useCallback(
-			(panelIds: readonly string[]) => {
+			(layoutIds: readonly string[], movedId: string) => {
 				const store = terminalClientContext?.workspaceSnapshotStore;
 				// A reorder is of this folder's own panels and of no other's.
 				const canonicalIds =
@@ -5754,23 +5755,15 @@ const ProjectWorkspace = memo(forwardRef<
 						? undefined
 						: store?.snapshot?.folders[projectedFolderId]?.panelIds;
 				if (store === undefined || canonicalIds === undefined) return;
-				// The layout also lists tabs only this device holds, such as a file's.
-				// The server orders only its own panels.
-				const heldIds = panelIds.filter((panelId) =>
-					canonicalIds.includes(panelId),
-				);
-				if (
-					heldIds.length !== canonicalIds.length ||
-					heldIds.every((panelId, index) => panelId === canonicalIds[index])
-				)
-					return;
+				const panelIds = droppedPanelOrder(layoutIds, movedId, canonicalIds);
+				if (panelIds === undefined) return;
 				void store
 					.reorderPanels({
 						projectId: project.id,
 						...(projectedFolderId === undefined
 							? {}
 							: { folderId: projectedFolderId }),
-						panelIds: heldIds,
+						panelIds,
 					})
 					.catch((error: unknown) => {
 						setErrorText(

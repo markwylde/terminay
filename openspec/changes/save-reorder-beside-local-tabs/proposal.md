@@ -29,6 +29,7 @@ None.
 
 ## Impact
 
-- `src/App.tsx` (`commitServerPanelOrder` and terminal adoption).
-- Tests: `e2e/terminal.spec.ts`.
+- `src/App.tsx` (`commitServerPanelOrder` and terminal adoption),
+  `src/workspace/droppedPanelOrder.ts`, `src/workspace/useDockviewPanelLifecycle.ts`.
+- Tests: `e2e/terminal.spec.ts`, `scripts/dropped-panel-order.test.mjs`.
 - No protocol, server or stored data changes.
