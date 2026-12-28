@@ -1,6 +1,6 @@
 ## Context
 
-`ForgeService` already turns a failed query into a failed source per origin, and the list controller keeps a failed source's items. Neither is reached when `accounts()` omits the account: with no account, no stream is opened.
+`ForgeService` already turns a failed query into a failed source per origin, and the list controller keeps a failed account's items. Neither is reached when `accounts()` omits the account: with no account, no stream is opened.
 
 ## Goals / Non-Goals
 
@@ -15,7 +15,6 @@
 - **Origins are asked concurrently, under one 10 s deadline** that covers reading credentials, under the host's 15 s call limit. Asked in turn with 15 s each, one silent server would abort the whole call and drop every account.
 - **`noAccounts` requires every accounts call to have answered.**
 - **The compact page names failed sources** as the wide page does, with its existing empty state and banner.
-- **The controller keeps items by source and origin**, not by source alone, leaving out any the new answer already holds. An outcome with no origin (the whole source failed) keeps all of that source's items.
 
 No security boundary moves: the extension still holds the credentials and the client still receives only origin, login and error text.
 

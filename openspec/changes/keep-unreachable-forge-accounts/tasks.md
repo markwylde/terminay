@@ -7,10 +7,8 @@
 ## 2. Service and lists
 
 - [x] 2.1 `ForgeService` does not set `noAccounts` when an accounts call failed. Verify: a test in `packages/server-core/test/forge-service.test.mjs`.
-- [x] 2.2 `forgeListController` keeps a failed account's items by source and origin, treating an empty origin as the whole source. Verify: `#1469` tests in `src/forge/forgeListController.test.ts`.
-- [x] 2.3 A failed source with an empty origin is named without empty brackets. Verify: a test in `src/forge/forgeModel.test.ts`.
-- [x] 2.4 The compact page names a failed source and offers Retry, with items or without. Verify: the `#1469` tests in `scripts/forge-ui.test.mjs`.
-- [x] 2.5 An item a failed account already answered is not listed twice. Verify: a `#1469` test in `src/forge/forgeListController.test.ts`.
+- [x] 2.2 A failed source with an empty origin is named without empty brackets. Verify: a test in `src/forge/forgeModel.test.ts`.
+- [x] 2.3 The compact page names a failed source and offers Retry, with items or without. Verify: the `#1469` tests in `scripts/forge-ui.test.mjs`.
 
 ## 3. Checks
 
