@@ -10,7 +10,7 @@
 
 ## Decisions
 
-`ensureImage` returns without building when the state is "failed" and the inspected image's fingerprint equals the plan's. Clearing the state to "current" instead would hide the failure. When a build it started or joined fails, it inspects again and applies the same test. It first waits for a running delete, as a build does, so it never returns an image that is being removed.
+`ensureImage` returns without building when the state is "failed" and the inspected image's fingerprint equals the plan's. Clearing the state to "current" instead would hide the failure. When a build it started or joined fails, it inspects the engine directly and applies the same fingerprint test, leaving the reported failure untouched. While a build runs it joins it rather than trusting the last state. Before each look at the image it waits for a delete already running.
 
 A failed build never moves the `terminay-bot:local` tag (tagging is the last step of a build), so the inspected image is one that built successfully. With no image, or one with another fingerprint, a start still builds.
 

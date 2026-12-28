@@ -401,13 +401,47 @@ test('a start waiting on a rebuild that fails uses the current image', async (t)
 	await service.check();
 	await service.build();
 	const driver = await service.driver();
-	await writeFile(path.join(root, 'build-delay'), '300');
+	await writeFile(path.join(root, 'build-hold'), '');
 	await writeFile(path.join(root, 'build-fail'), '');
 	const rebuild = assert.rejects(service.build({ clean: true }));
-	// Only once the engine is building does the start have to wait for it.
-	while (buildRequests(api) < 2) await new Promise((r) => setTimeout(r, 5));
+	// Only once the engine is building does a start have to wait for it.
+	const deadline = Date.now() + 10_000;
+	while (buildRequests(api) < 2) {
+		assert.ok(Date.now() < deadline, 'the rebuild reached the engine');
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	// Release the engine only once the start is waiting on the rebuild.
+	const build = service.build.bind(service);
+	let joined = false;
+	service.build = (options) => {
+		joined = true;
+		const running = build(options);
+		void rm(path.join(root, 'build-hold'));
+		return running;
+	};
 	assert.equal(await service.ensureImage(driver), service.fingerprint);
 	await rebuild;
+	assert.ok(joined, 'the start waited on the rebuild');
+	assert.equal((await service.status()).image.state, 'failed');
+});
+
+// @covers bot-environment: The bot image is built locally
+test('a failed build stays shown when the image cannot be inspected afterwards', async (t) => {
+	const { root, service } = await harness(t);
+	await service.check();
+	await writeFile(path.join(root, 'build-fail'), '');
+	const driver = await service.driver();
+	const inspect = driver.inspect.bind(driver);
+	let looks = 0;
+	driver.inspect = async (...args) => {
+		if (++looks > 1) throw new Error('engine gone');
+		return inspect(...args);
+	};
+	await assert.rejects(service.ensureImage(driver), /bot image build failed/);
+	driver.inspect = inspect;
+	const { image } = await service.status();
+	assert.equal(image.state, 'failed');
+	assert.match(image.error, /Image build failed/);
 });
 
 // @covers bot-environment: The bot image is built locally

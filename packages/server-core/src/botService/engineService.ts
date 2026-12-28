@@ -453,6 +453,8 @@ export class BotEngineService extends EventEmitter {
 				!!this.image.fingerprint,
 			);
 			this.output = Buffer.alloc(0);
+			// A later probe must not clear this build's failure as its own.
+			this.imageProbeFailed = false;
 			this.image = { ...this.image, state: 'building', error: null };
 			this.changed();
 			try {
@@ -515,8 +517,16 @@ export class BotEngineService extends EventEmitter {
 			try {
 				await this.build();
 			} catch (error) {
-				await this.refreshImage(driver);
-				if (!this.keptImageUsable()) throw error;
+				// Inspected directly: a probe through refreshImage could replace
+				// the build's failure with one of its own.
+				await this.removeTask?.catch(() => undefined);
+				const kept = await driver
+					.inspect('image', BOT_IMAGE)
+					.catch(() => undefined);
+				const fingerprint = kept?.Config?.Labels?.['terminay.fingerprint'];
+				if (!this.plan || fingerprint !== this.plan.fingerprint) throw error;
+				this.imageId = typeof kept?.Id === 'string' ? kept.Id : undefined;
+				return this.plan.fingerprint;
 			}
 		}
 		return this.image.fingerprint!;
@@ -526,6 +536,8 @@ export class BotEngineService extends EventEmitter {
 	 * state stays `failed` to keep the failure shown. */
 	private keptImageUsable(): boolean {
 		return (
+			// While a build runs the state may be stale: join the build.
+			!this.buildTask &&
 			this.image.state === 'failed' &&
 			this.image.fingerprint !== null &&
 			this.image.fingerprint === this.plan?.fingerprint
