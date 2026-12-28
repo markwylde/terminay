@@ -6,18 +6,17 @@
 
 **Goals:** reopening a sheet without unsaved edits shows the current trigger.
 
-**Non-Goals:** merging changes made elsewhere into a draft that has unsaved edits; updating a sheet while it is open.
+**Non-Goals:** merging changes made elsewhere into a draft that has unsaved edits.
 
 ## Decisions
 
-- Unsaved edits means the form differs from the form the editor mounted with, so typing and undoing it counts as none.
-- The editor keeps a panel ref up to date with that. Closing the sheet (close button, Cancel, Escape, backdrop all reach one function in the panel) unmounts it when nothing is unsaved and hides it otherwise, so a clean sheet mounts from the current trigger when opened.
-- Alternative: keep it mounted and change its key on reopen. It needs a counter, and leaves a hidden sheet rendering and its source test running.
+- Unsaved edits means the form differs from the form it loaded, so typing and undoing it counts as none.
+- While there are none, the editor reloads the form whenever the trigger's saved settings change (compared through `formFromTrigger` at a fixed time, so health updates do not count). This covers a change made while the sheet was closed, one the list reads after the sheet is opened, and one made while it is open.
+- Alternative: unmount or remount a clean sheet on close or reopen. It cancels a running source test, and still loads stale values when the sheet is opened before the list has been read again.
 
 No security or architectural boundary is crossed: this is renderer state only.
 
 ## Risks / Trade-offs
 
 - A draft with unsaved edits still saves every field as it was loaded, including ones changed elsewhere since -> accepted: the issue asks for drafts to be kept.
-- A sheet opened before the list has re-read a change (under a second, ADR-0209) loads the older trigger -> accepted: a switch pressed in the table re-reads at once.
-- Closing a clean sheet drops its source test and remembered-ID listing -> both are run again on request.
+- An untouched sheet can change while it is being read -> accepted: it shows what Save would otherwise overwrite.

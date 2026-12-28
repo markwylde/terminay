@@ -21,7 +21,7 @@ import type {
 	BotUpcomingFiring,
 } from '@terminay/protocol';
 import { ChevronDown, History, Play, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SessionsTrigger } from './BotSessionsPanel';
 import {
 	BotTriggerEditor,
@@ -103,15 +103,9 @@ export function BotTriggersPanel({
 	const [error, setError] = useState<string>();
 	const [editing, setEditing] = useState<BotTrigger | 'new'>();
 	const [newKind, setNewKind] = useState<TriggerKind>();
-	// Closing hides an editor with unsaved edits, so reopening the same trigger,
-	// or New trigger again, returns to the draft. One without them is dropped,
-	// so it next opens on the trigger as it is then.
+	// Closing keeps the editor mounted, so reopening the same trigger, or New
+	// trigger again, returns to the unsaved draft.
 	const [editorHidden, setEditorHidden] = useState(false);
-	const unsaved = useRef(false);
-	const closeEditor = useCallback(() => {
-		if (unsaved.current) setEditorHidden(true);
-		else setEditing(undefined);
-	}, []);
 	const [confirmDelete, setConfirmDelete] = useState<string>();
 	// A narrow page shows triggers as cards, at most one of them open.
 	const [openCard, setOpenCard] = useState<string>();
@@ -173,11 +167,11 @@ export function BotTriggersPanel({
 				!event.defaultPrevented &&
 				!isImeComposing(event)
 			)
-				closeEditor();
+				setEditorHidden(true);
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
-	}, [showEditor, closeEditor]);
+	}, [showEditor]);
 	if (server.sourcesSupported === false)
 		return (
 			<Body>
@@ -665,7 +659,7 @@ export function BotTriggersPanel({
 					hidden={editorHidden}
 					data-terminay-bot-trigger-sheet="true"
 					onMouseDown={(event) => {
-						if (event.target === event.currentTarget) closeEditor();
+						if (event.target === event.currentTarget) setEditorHidden(true);
 					}}
 				>
 					<div className="bots-trigsheet__panel">
@@ -679,8 +673,7 @@ export function BotTriggersPanel({
 									? undefined
 									: (triggers?.find((t) => t.id === editing.id) ?? editing)
 							}
-							onClose={closeEditor}
-							unsaved={unsaved}
+							onClose={() => setEditorHidden(true)}
 							onShowSessions={onShowSessions}
 							onSaved={() => {
 								setEditing(undefined);

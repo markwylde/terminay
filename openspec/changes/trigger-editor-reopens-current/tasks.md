@@ -6,7 +6,8 @@
 
 ## 2. Fix
 
-- [x] 2.1 `BotTriggerEditor` reports unsaved edits; `BotTriggersPanel` unmounts a sheet without them on close. Verify: the three tests pass.
+- [x] 2.1 `BotTriggerEditor` reloads a form without unsaved edits when its trigger's saved settings change. Verify: the four tests pass.
+- [x] 2.2 Review fix: a test for a sheet opened before the list is read again. Verify: fails when the form is copied only at mount, passes after.
 
 ## 3. Checks
 

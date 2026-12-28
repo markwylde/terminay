@@ -3075,6 +3075,26 @@ test('a trigger reopened with unsaved edits keeps them', async () => {
 });
 
 // @covers bot-triggers: A reopened trigger sheet is current
+test('a trigger opened before the list is read again catches up when it is', async () => {
+	const page = await watchedTrigger();
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr2"]');
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		await row.waitFor();
+		await page.evaluate(() => {
+			window.__triggerReplies = [{ delayMs: 1500, name: 'Nightly build' }];
+		});
+		await row.getByRole('switch').click();
+		await row.locator('[data-terminay-bot-trigger-edit="tr2"]').click();
+		await editor
+			.getByRole('switch', { name: 'Enabled', checked: false })
+			.waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-triggers: A reopened trigger sheet is current
 test('a trigger reopened after an edit was undone shows it as it is now', async () => {
 	const page = await watchedTrigger();
 	try {

@@ -38,10 +38,8 @@ import {
 } from 'lucide-react';
 import {
 	type InputHTMLAttributes,
-	type MutableRefObject,
 	type ReactNode,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -195,7 +193,6 @@ export function BotTriggerEditor({
 	onSaved,
 	onResumed,
 	onShowSessions,
-	unsaved,
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
@@ -208,10 +205,8 @@ export function BotTriggerEditor({
 	onResumed: () => void;
 	/** Open the bot's Sessions tab filtered to the saved trigger. */
 	onShowSessions?: (trigger: SessionsTrigger) => void;
-	/** Kept up to date with whether the form differs from what it loaded. */
-	unsaved: MutableRefObject<boolean>;
 }>) {
-	const [loaded] = useState<TriggerForm>(() =>
+	const [loaded, setLoaded] = useState<TriggerForm>(() =>
 		trigger
 			? formFromTrigger(trigger, Date.now())
 			: initialKind
@@ -219,9 +214,21 @@ export function BotTriggerEditor({
 				: emptyTriggerForm(Date.now()),
 	);
 	const [form, setForm] = useState(loaded);
-	useLayoutEffect(() => {
-		unsaved.current = JSON.stringify(form) !== JSON.stringify(loaded);
-	}, [form, loaded, unsaved]);
+	// An unedited form follows its trigger, so that Save never sends values
+	// that have since changed elsewhere. One with unsaved edits is left alone.
+	// The fixed time keeps the comparison to what the trigger itself holds.
+	const saved = trigger ? JSON.stringify(formFromTrigger(trigger, 0)) : '';
+	const [followed, setFollowed] = useState(saved);
+	if (
+		trigger &&
+		saved !== followed &&
+		JSON.stringify(form) === JSON.stringify(loaded)
+	) {
+		const next = formFromTrigger(trigger, Date.now());
+		setFollowed(saved);
+		setLoaded(next);
+		setForm(next);
+	}
 	const [error, setError] = useState<string>();
 	const [busy, setBusy] = useState(false);
 	const [test, setTest] = useState<BotSourceTest>();

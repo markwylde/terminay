@@ -4,8 +4,8 @@ Saving a trigger can switch it back on after it was switched off in the list, or
 
 ## What Changes
 
-- A closed sheet keeps its form only when the form has unsaved edits.
-- A sheet without unsaved edits is rebuilt from the current trigger when it is opened again.
+- A trigger sheet whose form has no unsaved edits follows the current trigger, so reopening it shows the trigger as it is.
+- A sheet with unsaved edits keeps them.
 
 ## Capabilities
 
@@ -15,8 +15,8 @@ None.
 
 ### Modified Capabilities
 
-- `bot-triggers`: adds what reopening a closed trigger sheet shows.
+- `bot-triggers`: adds what a reopened trigger sheet shows.
 
 ## Impact
 
-`src/workspace/bots/BotTriggersPanel.tsx`, `src/workspace/bots/BotTriggerEditor.tsx`, and the bots UI tests and harness. No protocol, server or visual change.
+`src/workspace/bots/BotTriggerEditor.tsx`, and the bots UI tests and harness. No protocol, server or visual change.
