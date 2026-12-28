@@ -4,6 +4,7 @@ import {
 	holdNextServerCommand,
 	installHeldServerCommands,
 	releaseHeldServerCommands,
+	stopHoldingServerCommands,
 } from './support/held-server-command';
 import {
 	activateDockTab,
@@ -158,9 +159,13 @@ test('a content read overtaken by typing keeps the typing and offers the conflic
 	const panel = mainWindow.locator('.file-panel');
 	await expect(panel).toHaveAttribute('data-dirty', 'false');
 
-	// The clean file changes on disk; the panel's read of it is held.
+	// The clean file changes on disk; the panel's reads of it are held. The
+	// write can reach the watcher as more than one change (truncate, then
+	// content), and each asks for a read, so every read is held: a second one
+	// let through would load the new text before the typing.
 	await installHeldServerCommands(electronApp);
-	await holdNextServerCommand(electronApp, 'files.content-range');
+	for (let read = 0; read < 4; read += 1)
+		await holdNextServerCommand(electronApp, 'files.content-range');
 	await workspace.writeText('notes.txt', 'changed on disk\n');
 	await expect
 		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
@@ -173,7 +178,7 @@ test('a content read overtaken by typing keeps the typing and offers the conflic
 		'original text\ntyped during read',
 	);
 
-	await releaseHeldServerCommands(electronApp);
+	await stopHoldingServerCommands(electronApp);
 	await expect(conflictNotice(mainWindow)).toBeVisible();
 	expect(await activeMonacoText(mainWindow)).toBe(
 		'original text\ntyped during read',
