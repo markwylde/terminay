@@ -54,10 +54,19 @@ export function useTerminalSettingsClient(): TerminalSettingsClient {
 	return client;
 }
 
+/** What this device's host last told any client here. A Desktop host keeps
+ * these itself, so a client made later has nowhere else to read them. */
+let latestDeviceSettings: JsonValue | undefined;
+
 export function createServerTerminalSettingsClient(
 	client: SettingsClient,
+	/** `serverAway`: the server has no connection, so device changes are told
+	 * from the device's own settings. */
+	options: Readonly<{ serverAway?: boolean }> = {},
 ): TerminalSettingsClient {
-	let connectionHostSettings = readConnectionHostSettings();
+	let connectionHostSettings =
+		(hasNativeSettingsHost() ? latestDeviceSettings : undefined) ??
+		readConnectionHostSettings();
 	let lastServerState: JsonValue | null = null;
 	/** The newest server revision seen, so a slower read cannot roll state back. */
 	let lastServerRevision: number | undefined;
@@ -121,7 +130,8 @@ export function createServerTerminalSettingsClient(
 				writeConnectionHostSettings(selectedDeviceSettings);
 			const current = serverSettings(await client.get<JsonValue>());
 			const serverUpdate = selectServerSettings(settings, current);
-			connectionHostSettings = (await deviceWrite) ?? selectedDeviceSettings;
+			connectionHostSettings = latestDeviceSettings =
+					(await deviceWrite) ?? selectedDeviceSettings;
 			if (!hasNativeSettingsHost())
 				writeConnectionHostSettings(connectionHostSettings);
 			observeServerState(await client.update<JsonValue>(serverUpdate));
@@ -136,7 +146,8 @@ export function createServerTerminalSettingsClient(
 				const deviceWrite = updateDeviceTerminalSettings(selectedDeviceSettings);
 				if (!hasNativeSettingsHost())
 					writeConnectionHostSettings(selectedDeviceSettings);
-				connectionHostSettings = (await deviceWrite) ?? selectedDeviceSettings;
+				connectionHostSettings = latestDeviceSettings =
+					(await deviceWrite) ?? selectedDeviceSettings;
 				if (!hasNativeSettingsHost())
 					writeConnectionHostSettings(connectionHostSettings);
 				return deviceEffectiveSettings() as T;
@@ -152,7 +163,7 @@ export function createServerTerminalSettingsClient(
 				const defaultDeviceSettings = selectConnectionHostSettings(
 					defaultTerminalSettings as unknown as JsonValue,
 				);
-				connectionHostSettings =
+				connectionHostSettings = latestDeviceSettings =
 					(await updateDeviceTerminalSettings(defaultDeviceSettings)) ??
 					defaultDeviceSettings;
 				if (!hasNativeSettingsHost())
@@ -169,7 +180,7 @@ export function createServerTerminalSettingsClient(
 			const defaultDeviceSettings = selectConnectionHostSettings(
 				defaultTerminalSettings as unknown as JsonValue,
 			);
-			connectionHostSettings =
+			connectionHostSettings = latestDeviceSettings =
 				(await updateDeviceTerminalSettings(defaultDeviceSettings)) ?? {};
 			if (!hasNativeSettingsHost())
 				writeConnectionHostSettings(connectionHostSettings);
@@ -185,10 +196,15 @@ export function createServerTerminalSettingsClient(
 			});
 			const emitDeviceSettings = (settings: JsonValue) => {
 				connectionHostSettings = settings;
+				latestDeviceSettings = settings;
 				// The appearance is the device's alone: it applies at once,
 				// whether or not the server answers.
 				syncAppearance(appearanceOf(settings));
 				const emit = async () => {
+					if (options.serverAway) {
+						listener(deviceEffectiveSettings() as unknown as JsonValue);
+						return;
+					}
 					if (lastServerState === null) {
 						try {
 							observeServerState(await client.get<JsonValue>());
@@ -381,6 +397,8 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 	);
 	const [isLoading, setIsLoading] = useState(settingsClient !== undefined);
 	const [error, setError] = useState<Error | null>(null);
+	/** The client `settings` were last read from. */
+	const [readFrom, setReadFrom] = useState<TerminalSettingsClient>();
 
 	useEffect(() => {
 		if (settingsClient === undefined) {
@@ -398,6 +416,7 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 			}
 
 			setSettings(nextSettings);
+			setReadFrom(settingsClient);
 			setError(null);
 			setIsLoading(false);
 		}).catch((cause: unknown) => {
@@ -408,6 +427,7 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 
 		const unsubscribe = settingsClient.onChanged((nextSettings) => {
 			setSettings(nextSettings as unknown as TerminalSettings);
+			setReadFrom(settingsClient);
 			setError(null);
 			setIsLoading(false);
 		});
@@ -426,7 +446,7 @@ function useTerminalSettingsState(settingsClient: TerminalSettingsClient | undef
 		if (loaded) syncAppearance(appearance);
 	}, [appearance, loaded]);
 
-	return { settings, error, isLoading, setSettings, settingsClient };
+	return { settings, error, isLoading, readFrom, setSettings, settingsClient };
 }
 
 function appearanceOf(settings: JsonValue): AppearanceSetting {

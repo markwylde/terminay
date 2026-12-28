@@ -111,6 +111,20 @@ export type ConnectedWebRendererWorkspaceProps = Readonly<{
 
 type BrowserAuxiliaryRoute = 'settings' | 'about';
 
+const refuse = async (): Promise<never> => {
+	throw new Error('The server is out of reach.');
+};
+/** What Settings asks while the server it shows has no connection: nothing is
+ * sent, to that server or to any other. */
+const OUT_OF_REACH_CLIENT = Object.freeze({
+	query: refuse,
+	command: refuse,
+	queryWithBody: refuse,
+	subscribe: refuse,
+	onStateChange: () => () => undefined,
+	snapshot: Object.freeze({}),
+}) as unknown as NonNullable<TerminalPanelClientContextValue['applicationClient']>;
+
 type EditTabRouteRequest = Extract<AuxiliaryRouteRequest, { kind: 'edit-tab' }>;
 type ManagementRouteRequest = Exclude<AuxiliaryRouteRequest, EditTabRouteRequest>;
 /** An open management window, and how many times it has been asked for again. */
@@ -294,11 +308,19 @@ export function ConnectedWebRendererWorkspace({
 		lastShownSettingsConnection.context === undefined
 	)
 		heldSettingsProfileId.current = lastShownSettingsConnection.profileId;
+	// Settings opens on the active tab's server, even one out of reach. Once
+	// open it moves only as the selection or the rail does.
+	const openingSettingsConnection =
+		shownSettingsProfileId.current === undefined && workingServerId !== undefined
+			? attachedConnections.find(
+					(connection) => connection.serverId === workingServerId,
+				)
+			: undefined;
 	const shownSettingsConnection = resolveSettingsConnection(
 		attachedConnections,
 		settingsServerPlaceId,
 		heldSettingsProfileId.current,
-		selectedServer.connection,
+		openingSettingsConnection ?? selectedServer.connection,
 	);
 	// Closed, Settings has no server to stay on. In a window of its own it is
 	// asked for by the window's address.
@@ -455,6 +477,14 @@ export function ConnectedWebRendererWorkspace({
 	const applicationClient =
 		selectedServer.connection?.context?.applicationClient ??
 		terminalClientContext.applicationClient;
+	// Settings asks the server it shows and no other. While that server has no
+	// connection, what Settings asks is refused rather than sent elsewhere.
+	const settingsApplicationClient =
+		shownSettingsConnection !== undefined &&
+		shownSettingsConnection.context === undefined
+			? OUT_OF_REACH_CLIENT
+			: (shownSettingsConnection?.context?.applicationClient ??
+				applicationClient);
 	// Macros and workflows act on the server Settings shows and no other: its id
 	// and its own connection, or none while it is out of reach.
 	const libraryServerId =
@@ -488,13 +518,13 @@ export function ConnectedWebRendererWorkspace({
 		return new RecordingsClient(new TerminayClientFacade(applicationClient));
 	}, [applicationClient]);
 	const aiMetadataClient = useMemo(() => {
-		if (applicationClient === undefined) {
+		if (settingsApplicationClient === undefined) {
 			throw new Error(
 				'Connected browser workspace requires its canonical application client',
 			);
 		}
 		const client = new TerminayAiClient(
-			new TerminayClientFacade(applicationClient),
+			new TerminayClientFacade(settingsApplicationClient),
 		);
 		return Object.freeze({
 			async listModels(provider: 'codex' | 'claudeCode') {
@@ -503,7 +533,7 @@ export function ConnectedWebRendererWorkspace({
 				);
 			},
 		});
-	}, [applicationClient]);
+	}, [settingsApplicationClient]);
 	const serverSettingsClient = useMemo(() => {
 		if (applicationClient === undefined) {
 			throw new Error(
@@ -514,23 +544,36 @@ export function ConnectedWebRendererWorkspace({
 			new SettingsClient(new TerminayClientFacade(applicationClient)),
 		);
 	}, [applicationClient]);
+	const settingsWindowClient = useMemo(
+		() =>
+			settingsApplicationClient === applicationClient ||
+			settingsApplicationClient === undefined
+				? serverSettingsClient
+				: createServerTerminalSettingsClient(
+						new SettingsClient(
+							new TerminayClientFacade(settingsApplicationClient),
+						),
+						{ serverAway: settingsApplicationClient === OUT_OF_REACH_CLIENT },
+					),
+		[applicationClient, serverSettingsClient, settingsApplicationClient],
+	);
 	const sharedTerminalPanelClient = useMemo(
 		() => new TerminayTerminalPanelClient(terminalClientContext.client),
 		[terminalClientContext.client],
 	);
 	const shellProfilesClient = useMemo(() => {
-		if (applicationClient === undefined)
+		if (settingsApplicationClient === undefined)
 			throw new Error(
 				'Connected browser workspace requires its canonical application client',
 			);
-		return new ShellProfilesClient(new TerminayClientFacade(applicationClient));
-	}, [applicationClient]);
+		return new ShellProfilesClient(new TerminayClientFacade(settingsApplicationClient));
+	}, [settingsApplicationClient]);
 	const remoteAccessClients = useMemo(
 		() =>
-			applicationClient === undefined
+			settingsApplicationClient === undefined
 				? undefined
-				: createServerRemoteAccessClients(applicationClient),
-		[applicationClient],
+				: createServerRemoteAccessClients(settingsApplicationClient),
+		[settingsApplicationClient],
 	);
 	const remoteAccessStatusClient =
 		remoteAccessClients?.status ?? createUnavailableRemoteAccessClient();
@@ -694,10 +737,10 @@ export function ConnectedWebRendererWorkspace({
 				onSubmit={submitEditTabRoute}
 			/>
 		) : (
-			<TerminalSettingsClientProvider client={serverSettingsClient}>
+			<TerminalSettingsClientProvider client={settingsWindowClient}>
 				{route.kind === 'settings' ? (
 					<SettingsWindow
-						applicationClient={applicationClient}
+						applicationClient={settingsApplicationClient}
 						aiTabMetadataClient={aiMetadataClient}
 						initialSectionId={route.sectionId}
 						initialItemId={route.itemId}
@@ -711,7 +754,7 @@ export function ConnectedWebRendererWorkspace({
 						library={settingsLibrary}
 						renderRemoteAccess={renderRemoteAccess}
 						remoteAccessStatusClient={remoteAccessStatusClient}
-						settingsClient={serverSettingsClient}
+						settingsClient={settingsWindowClient}
 						shellProfilesClient={shellProfilesClient}
 						serverIdentity={
 							shownSettingsConnection?.label ??

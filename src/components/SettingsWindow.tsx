@@ -704,6 +704,7 @@ export function SettingsWindow({
 		settings: persistedSettings,
 		isLoading,
 		error: settingsError,
+		readFrom: settingsReadFrom,
 		settingsClient,
 	} = useTerminalSettings(settingsClientOverride);
 	const [draft, setDraft] = useState<TerminalSettings>(defaultTerminalSettings);
@@ -1028,12 +1029,16 @@ export function SettingsWindow({
 
 	useEffect(() => {
 		let isMounted = true;
+		// What one server said is not shown for another.
+		setDictationOpenAiKeyConfigured(false);
+		setRemoteStatus(null);
 
 		const credentialStatus = serverAiClient?.dictationCredentialStatus({ provider: 'openai' });
 		void credentialStatus
 			?.then((status) => {
 				if (isMounted) {
 					setDictationOpenAiKeyConfigured(status.configured);
+					setDictationOpenAiKeyError(null);
 				}
 			})
 			.catch((error) => {
@@ -1064,11 +1069,15 @@ export function SettingsWindow({
 				}
 			});
 
-		void remoteAccessStatusClient.getStatus().then((status) => {
-			if (isMounted) {
-				setRemoteStatus(status);
-			}
-		});
+		void remoteAccessStatusClient
+			.getStatus()
+			.then((status) => {
+				if (isMounted) {
+					setRemoteStatus(status);
+				}
+			})
+			// A server out of reach has no status to show.
+			.catch(() => undefined);
 
 		const unsubscribe = remoteAccessStatusClient.subscribe((status) => {
 			setRemoteStatus(status);
@@ -1394,7 +1403,12 @@ export function SettingsWindow({
 			setIsSaving(true);
 
 			const result = await mutationCoordinatorRef.current.run(operation, () =>
-				settingsClient.get<TerminalSettings>(),
+				settingsClient.get<TerminalSettings>().catch((error: unknown) => {
+					// A device change still shows while the server cannot be read.
+					if (placeKind !== 'device' || settingsClient.getDevice === undefined)
+						throw error;
+					return settingsClient.getDevice<TerminalSettings>();
+				}),
 			);
 			if (!result.current) {
 				return false;
@@ -1413,14 +1427,20 @@ export function SettingsWindow({
 			setIsSaving(false);
 			return result.error !== undefined;
 		},
-		[settingsClient],
+		[placeKind, settingsClient],
 	);
 
 	// A change is written only to the place it was made in: a device change
 	// never reaches a server, and a server change never rewrites the device.
 	const saveDraft = useCallback(
 		(nextDraft: TerminalSettings, optimistic = true) =>
-			runSettingsMutation(
+			// A server is never written a draft that was not read from it, such as
+			// the one left from while it was away. The attempt reads it again.
+			placeKind === 'server' && settingsReadFrom !== settingsClient
+				? runSettingsMutation(() =>
+						Promise.reject(new Error('These settings had not been read yet.')),
+					)
+				: runSettingsMutation(
 				() => {
 					const value = nextDraft as unknown as import('@terminay/protocol').JsonValue;
 					return settingsClient.updatePlace === undefined
@@ -1429,7 +1449,7 @@ export function SettingsWindow({
 				},
 				optimistic ? nextDraft : undefined,
 			),
-		[placeKind, runSettingsMutation, settingsClient],
+		[placeKind, runSettingsMutation, settingsClient, settingsReadFrom],
 	);
 
 	const updateField = async (
@@ -2862,6 +2882,9 @@ export function SettingsWindow({
 			onQueryChange={setQuery}
 			onCategorySelect={openCategory}
 			onResetAll={
+				// A server that cannot answer yet is offered nothing to do.
+				serverUnavailable !== undefined ||
+				awaitingServers ||
 				activeCategoryId === 'extensions' ||
 				activeCategoryId === 'macros' ||
 				activeCategoryId === 'workflows' ||

@@ -33,7 +33,7 @@ export function createServerRemoteAccessClients(client: TerminayClient): {
 				if (disposed) return void subscription.unsubscribe();
 				unsubscribe = subscription.unsubscribe;
 				stop = subscription.onEvent(() => void status.getStatus().then(listener));
-			});
+			}).catch(() => undefined);
 			return () => { disposed = true; stop?.(); void unsubscribe?.(); };
 		},
 	} satisfies RemoteAccessStatusClient;
