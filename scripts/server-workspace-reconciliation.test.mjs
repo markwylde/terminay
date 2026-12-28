@@ -388,20 +388,20 @@ test('a linked folder carries its worktree and the panels it holds', () => {
 test('terminal tabs receive active, failed, and stopped recording parameters from the workspace', () => {
 	const state = snapshot();
 	const panel = state.panels['panel-a'];
-	function recordingParameters(fields) {
-		state.panels['panel-a'] = { ...panel, ...fields };
+	function recordingParameters(recording) {
+		state.panels['panel-a'] = { ...panel, recording };
 		return terminalRecordingParameters(parseServerWorkspaceSnapshot(state, 'server-a').panels['panel-a']);
 	}
 
 	assert.deepEqual(recordingParameters({
-		recordingStatus: 'recording', recordingId: 'active-recording', lastRecordingId: 'last-recording',
+		status: 'recording', recordingId: 'active-recording', lastRecordingId: 'last-recording',
 	}), { recordingStatus: 'recording', recordingId: 'active-recording', recordingError: null });
 	assert.deepEqual(recordingParameters({
-		recordingStatus: 'failed', recordingError: 'The recording could not be written.',
+		status: 'failed', recordingId: 'failed-recording', errorMessage: 'The recording could not be written.',
 	}), { recordingStatus: 'failed', recordingId: null, recordingError: 'The recording could not be written.' });
 	assert.deepEqual(recordingParameters({
-		lastRecordingId: 'active-recording',
+		status: 'idle', recordingId: 'active-recording',
 	}), { recordingStatus: 'idle', recordingId: 'active-recording', recordingError: null });
-	assert.throws(() => recordingParameters({ recordingStatus: 'recording' }), /invalid workspace panel/);
+	assert.throws(() => recordingParameters({ status: 'recording' }), /invalid workspace panel/);
 	assert.throws(() => recordingParameters({ recordingId: 'unexpected-id' }), /invalid workspace panel/);
 });

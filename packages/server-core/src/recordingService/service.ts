@@ -120,12 +120,13 @@ export class RecordingService {
 	private readonly active = new Map<string, ActiveRecording>();
 	private readonly terminalMetadata = new Map<
 		string,
-		RecordingSessionMetadata
+		RecordingSessionMetadata & { lastRecordingId?: string }
 	>();
 	private readonly failed = new Map<string, RecordingState>();
 	private dimensionResolver:
 		| ((sessionId: string) => { cols: number; rows: number } | undefined)
 		| undefined;
+	private hasTerminalExited: ((sessionId: string) => boolean) | undefined;
 	private inputSettings: RecordingInputSettings | undefined;
 	private readonly stateListeners = new Set<RecordingStateListener>();
 	private readonly lifecycleListeners = new Set<RecordingStateListener>();
@@ -203,12 +204,10 @@ export class RecordingService {
 		};
 	}
 
-	/** Observe capture start, end and failure without subscribing to PTY progress. */
+	/** Observe start, finalization, and failure without per-event byte counts. */
 	subscribeLifecycle(listener: RecordingStateListener): () => void {
 		this.lifecycleListeners.add(listener);
-		return () => {
-			this.lifecycleListeners.delete(listener);
-		};
+		return () => this.lifecycleListeners.delete(listener);
 	}
 
 	get recordingRoots(): readonly string[] {
@@ -256,6 +255,15 @@ export class RecordingService {
 		);
 	}
 
+	/** A terminal can finish capture before the workspace creates its panel. */
+	getWorkspaceState(sessionId: string): RecordingState {
+		const state = this.getState(sessionId);
+		const lastRecordingId = this.terminalMetadata.get(sessionId)?.lastRecordingId;
+		return state.status === 'idle' && lastRecordingId !== undefined
+			? { ...state, recordingId: lastRecordingId }
+			: state;
+	}
+
 	getSessionScope(sessionId: string): RecordingSessionScope | undefined {
 		this.validateSessionId(sessionId);
 		const metadata = this.terminalMetadata.get(sessionId);
@@ -273,6 +281,8 @@ export class RecordingService {
 		options: RecordingStartOptions = {},
 	): RecordingState {
 		this.validateSessionId(sessionId);
+		if (this.hasTerminalExited?.(sessionId) === true)
+			return this.getState(sessionId);
 		const current = this.active.get(sessionId);
 		if (current !== undefined) {
 			this.updateSessionMetadata(sessionId, options);
@@ -398,7 +408,7 @@ export class RecordingService {
 				errorMessage: errorMessage(error),
 			};
 			this.failed.set(sessionId, state);
-			this.emitLifecycle(state);
+			this.emitStateValue(state, true);
 			return state;
 		}
 		const initialSize = this.castSize(entry.castPath);
@@ -441,7 +451,7 @@ export class RecordingService {
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
 		const state = this.toState(active);
-		this.emitLifecycle(state);
+		this.emitStateValue(state, true);
 		return state;
 	}
 
@@ -459,13 +469,16 @@ export class RecordingService {
 		metadata: RecordingSessionMetadata,
 	): void {
 		this.validateSessionId(sessionId);
+		const previous = this.terminalMetadata.get(sessionId);
 		const next = {
-			...(this.terminalMetadata.get(sessionId) ?? {}),
+			...previous,
 			...metadata,
 			...(metadata.environment === undefined
 				? {}
 				: { environment: safeEnvironment(metadata.environment) }),
 		};
+		if (metadata.projectId !== undefined && metadata.projectId !== previous?.projectId)
+			delete next.lastRecordingId;
 		this.terminalMetadata.set(sessionId, next);
 		const active = this.active.get(sessionId);
 		if (active === undefined) return;
@@ -594,6 +607,11 @@ export class RecordingService {
 		this.dimensionResolver = resolver;
 	}
 
+	/** A start that arrives after a terminal already exited cannot capture it. */
+	setTerminalExitCheck(check: (sessionId: string) => boolean): void {
+		this.hasTerminalExited = check;
+	}
+
 	private liveDimensions(
 		sessionId: string,
 	): { cols: number; rows: number } | undefined {
@@ -689,11 +707,13 @@ export class RecordingService {
 			return this.markFailed(active);
 		}
 		this.active.delete(sessionId);
-		const state = this.toState(
-			active,
-			lifecycle === 'failed' ? 'failed' : 'idle',
-		);
-		this.emitLifecycle(state);
+		const state = this.toState(active, lifecycle === 'failed' ? 'failed' : 'idle');
+		if (lifecycle === 'failed') this.failed.set(sessionId, state);
+		else {
+			const metadata = this.terminalMetadata.get(sessionId);
+			if (metadata !== undefined) metadata.lastRecordingId = active.metadata.recordingId;
+		}
+		this.emitStateValue(state, true);
 		return state;
 	}
 
@@ -906,6 +926,8 @@ export class RecordingService {
 				'Stop the active recording before deleting it.',
 			);
 		this.storage.delete(entry);
+		const metadata = this.terminalMetadata.get(entry.metadata.sessionId);
+		if (metadata?.lastRecordingId === recordingId) delete metadata.lastRecordingId;
 	}
 
 	delete(
@@ -1034,7 +1056,7 @@ export class RecordingService {
 		}
 		this.active.delete(active.sessionId);
 		this.failed.set(active.sessionId, state);
-		this.emitLifecycle(state);
+		this.emitStateValue(state, true);
 		return state;
 	}
 
@@ -1191,19 +1213,14 @@ export class RecordingService {
 	}
 
 	private emitState(active: ActiveRecording): void {
-		this.notifyState(this.stateListeners, this.toState(active));
+		if (this.stateListeners.size > 0)
+			this.emitStateValue(this.toState(active, 'recording'));
 	}
-
-	private emitLifecycle(state: RecordingState): void {
-		this.notifyState(this.lifecycleListeners, state);
-		this.notifyState(this.stateListeners, state);
-	}
-
-	private notifyState(
-		listeners: ReadonlySet<RecordingStateListener>,
-		state: RecordingState,
-	): void {
-		for (const listener of [...listeners]) {
+	private emitStateValue(state: RecordingState, lifecycle = false): void {
+		const listeners = lifecycle
+			? [...this.stateListeners, ...this.lifecycleListeners]
+			: [...this.stateListeners];
+		for (const listener of listeners) {
 			try {
 				listener(state);
 			} catch {
@@ -1211,7 +1228,6 @@ export class RecordingService {
 			}
 		}
 	}
-
 	private toState(
 		active: ActiveRecording,
 		status: RecordingState['status'] = active.metadata.recordingState ===

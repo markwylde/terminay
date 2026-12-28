@@ -19,14 +19,16 @@ export type ServerWorkspacePanel = Readonly<{
 	 * it creates; absent means it may move. */
 	movesToCreatedWorktree?: boolean;
 	sessionId?: string;
-	recordingStatus?: 'recording' | 'failed';
-	recordingId?: string;
-	recordingError?: string;
-	lastRecordingId?: string;
 	cwd?: string;
 	path?: string;
 	/** A terminal's server-owned note. Absent means the terminal has none. */
 	note?: string;
+	recording?: Readonly<{
+		status: 'idle' | 'recording' | 'failed';
+		recordingId: string | null;
+		errorMessage?: string;
+		lastRecordingId?: string;
+	}>;
 }>;
 
 /** A group of a project's panels with its own layout. `general` is the one
@@ -431,7 +433,7 @@ export function parseServerWorkspaceSnapshot(
 			(panel.emoji !== undefined && typeof panel.emoji !== 'string') ||
 			(panel.color !== undefined && typeof panel.color !== 'string') ||
 			(panel.note !== undefined && typeof panel.note !== 'string') ||
-			!validRecordingFields(panel) ||
+			!validRecording(panel) ||
 			(panel.inheritsProjectColor !== undefined &&
 				typeof panel.inheritsProjectColor !== 'boolean') ||
 			(panel.activityIndicatorsEnabled !== undefined &&
@@ -459,36 +461,24 @@ export function parseServerWorkspaceSnapshot(
 	return snapshot;
 }
 
-function validRecordingFields(panel: ServerWorkspacePanel): boolean {
-	const {
-		type,
-		recordingStatus,
-		recordingId,
-		recordingError,
-		lastRecordingId,
-	} = panel;
-	if (type !== 'terminal')
-		return (
-			recordingStatus === undefined &&
-			recordingId === undefined &&
-			recordingError === undefined &&
-			lastRecordingId === undefined
-		);
+function validRecording(panel: ServerWorkspacePanel): boolean {
+	const { recording } = panel;
+	if (recording === undefined) return true;
+	if (panel.type !== 'terminal' || !isRecord(recording)) return false;
+	const { status, recordingId, errorMessage, lastRecordingId } = recording;
+	const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
 	return (
-		(recordingStatus === undefined ||
-			recordingStatus === 'recording' ||
-			recordingStatus === 'failed') &&
-		(recordingStatus === 'recording') === (recordingId !== undefined) &&
-		(recordingError === undefined ||
-			(recordingStatus === 'failed' &&
-				typeof recordingError === 'string' &&
-				recordingError.length <= 256)) &&
-		[recordingId, lastRecordingId].every(
-			(id) =>
-				id === undefined ||
-				(typeof id === 'string' &&
-					/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id)),
-		)
+		['idle', 'recording', 'failed'].includes(status) &&
+		typeof recordingId === 'string' &&
+		idPattern.test(recordingId) &&
+		(lastRecordingId === undefined ||
+			(status !== 'idle' &&
+				typeof lastRecordingId === 'string' &&
+				idPattern.test(lastRecordingId))) &&
+		(errorMessage === undefined ||
+			(status === 'failed' &&
+				typeof errorMessage === 'string' &&
+				errorMessage.length <= 256))
 	);
 }
 

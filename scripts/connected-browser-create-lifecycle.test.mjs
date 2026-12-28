@@ -430,7 +430,7 @@ test('a created terminal whose server panel never arrives gets no local panel id
         },
         onError: (message) => errors.push(message),
         projectId: 'project-a',
-        recordNewTerminals: false,
+        startRecordingAfterCreate: false,
         sendInput: () => assert.fail('no input is sent'),
         startRecording: async () => assert.fail('no recording starts'),
         suppressInitialActivity() {},

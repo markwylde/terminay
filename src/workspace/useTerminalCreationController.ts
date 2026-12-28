@@ -78,7 +78,7 @@ type UseTerminalCreationControllerOptions = {
 	folderId?: string;
 	onError: (message: string | null) => void;
 	projectId: string;
-	recordNewTerminals: boolean;
+	startRecordingAfterCreate: boolean;
 	sendInput: (sessionId: string, data: string) => void;
 	startRecording: (sessionId: string) => Promise<unknown>;
 	splitPanel?: (request: {
@@ -144,7 +144,7 @@ export function useTerminalCreationController({
 	folderId,
 	onError,
 	projectId,
-	recordNewTerminals,
+	startRecordingAfterCreate,
 	sendInput,
 	startRecording,
 	splitPanel,
@@ -201,7 +201,7 @@ export function useTerminalCreationController({
 						sendInput(sessionId, '\r');
 					}, 900);
 				}
-				if (recordNewTerminals) {
+				if (startRecordingAfterCreate) {
 					void startRecording(sessionId);
 				}
 				// The server delta owns presentation creation. Do not resolve the
@@ -250,7 +250,7 @@ export function useTerminalCreationController({
 			folderId,
 			onError,
 			projectId,
-			recordNewTerminals,
+			startRecordingAfterCreate,
 			sendInput,
 			startRecording,
 			splitPanel,

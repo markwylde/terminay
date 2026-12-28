@@ -38,6 +38,10 @@ export const RECORDING_OPERATIONS = Object.freeze({
 
 export interface RecordingAdapter {
 	readonly service: RecordingService;
+	setSessionAuthority?(
+		resolveProject: (sessionId: string) => string | undefined,
+		isRunning: (sessionId: string) => boolean,
+	): void;
 	list(request: RecordingListRequest): RecordingListResult;
 	replay(request: RecordingReplayRequest): RecordingChunk;
 	start(request: RecordingStartRequest): RecordingState;
@@ -55,6 +59,8 @@ export interface RecordingAdapter {
 export class ServerRecordingAdapter implements RecordingAdapter {
 	readonly service: RecordingService;
 	private readonly options: RecordingAdapterOptions;
+	private resolveSessionProject: RecordingAdapterOptions['resolveSessionProject'];
+	private isSessionRunning: RecordingAdapterOptions['isSessionRunning'];
 
 	constructor(service: RecordingService, options: RecordingAdapterOptions) {
 		if (!(service instanceof RecordingService))
@@ -63,6 +69,16 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 			throw new TypeError('recording server id is required');
 		this.service = service;
 		this.options = options;
+		this.resolveSessionProject = options.resolveSessionProject;
+		this.isSessionRunning = options.isSessionRunning;
+	}
+
+	setSessionAuthority(
+		resolveProject: (sessionId: string) => string | undefined,
+		isRunning: (sessionId: string) => boolean,
+	): void {
+		this.resolveSessionProject = this.options.resolveSessionProject ?? resolveProject;
+		this.isSessionRunning = this.options.isSessionRunning ?? isRunning;
 	}
 
 	list(request: RecordingListRequest): RecordingListResult {
@@ -102,15 +118,11 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 			request.metadata?.projectId ??
 			request.authorization.projectId;
 		const scope = this.service.getSessionScope(request.sessionId);
-		const resolved = this.options.resolveSessionProject?.(request.sessionId);
-		if (
-			(this.options.resolveSessionProject !== undefined &&
-				resolved === undefined) ||
-			this.options.isSessionRunning?.(request.sessionId) === false
-		)
+		const resolved = this.resolveSessionProject?.(request.sessionId);
+		if (this.resolveSessionProject !== undefined && resolved === undefined)
 			throw new RecordingServiceError(
 				'not_found',
-				'Terminal session is not running.',
+				'Terminal session does not exist.',
 			);
 		if (scope?.serverId != null && scope.serverId !== this.options.serverId)
 			throw forbidden('recording belongs to another server');
@@ -123,6 +135,8 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 			throw forbidden('recording is outside the terminal project');
 		const projectId = owner ?? requestedProject;
 		this.requireProject(request.authorization, projectId ?? null);
+		if (this.isSessionRunning?.(request.sessionId) === false)
+			return this.service.getState(request.sessionId);
 		const metadata: RecordingStartOptions = {
 			...(request.metadata ?? {}),
 			...(projectId === undefined ? {} : { projectId }),
@@ -136,7 +150,7 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 		this.requireServer(request.authorization);
 		const scope = this.service.getSessionScope(request.sessionId);
 		const owner =
-			this.options.resolveSessionProject?.(request.sessionId) ??
+			this.resolveSessionProject?.(request.sessionId) ??
 			scope?.projectId ??
 			null;
 		if (

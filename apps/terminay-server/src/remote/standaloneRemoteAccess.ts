@@ -50,6 +50,7 @@ export interface StandaloneRemoteAccessOptions {
 			handoff: ServerPairingHandoff;
 			rotateHandoff: () => Promise<ServerPairingHandoff>;
 			hooks: StandalonePairingHostHooks;
+			retryInitialRegistration: boolean;
 		}>,
 	) => Promise<HostedPairingHost>;
 	/** Persist the device registry after a revocation. */
@@ -213,10 +214,16 @@ export class StandaloneRemoteAccess {
 
 	/** Start the exposure modes. Resolves once every mode registered, or
 	 * rejects with the first failure after closing what it started. */
-	expose(): Promise<RemoteAccessStatus> {
+	expose(
+		options: Readonly<{
+			/** The startup exposure: unreachable signaling is retried, not a
+			 * failure. */
+			retryInitialRegistration?: boolean;
+		}> = {},
+	): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
 			if (this.exposed) return this.status();
-			const status = await this.exposeNow();
+			const status = await this.exposeNow(options.retryInitialRegistration);
 			if (!this.exposed)
 				throw new Error(this.errorMessage ?? 'exposure did not start');
 			return status;
@@ -365,7 +372,8 @@ export class StandaloneRemoteAccess {
 				if (wasExposed) {
 					await this.closeHosts();
 					this.exposed = false;
-					await this.exposeNow();
+					// Exposure was on: an outage must not leave it off.
+					await this.exposeNow(true);
 				}
 				this.errorMessage = failure ?? this.errorMessage;
 				this.changed();
@@ -410,7 +418,9 @@ export class StandaloneRemoteAccess {
 		return closing.length > 0;
 	}
 
-	private async exposeNow(): Promise<RemoteAccessStatus> {
+	private async exposeNow(
+		retryInitialRegistration = false,
+	): Promise<RemoteAccessStatus> {
 		if (this.closed) throw new Error('remote access is shut down');
 		try {
 			this.options.assertExposable?.();
@@ -444,6 +454,7 @@ export class StandaloneRemoteAccess {
 					rotateHandoff: async () =>
 						this.options.handoffForMode(mode, await rotateShared(mode)),
 					hooks: this.hooksFor(mode),
+					retryInitialRegistration,
 				});
 				started.push({ mode, host });
 			}
@@ -484,8 +495,14 @@ export class StandaloneRemoteAccess {
 	}
 
 	private async mintOnEveryHost(): Promise<void> {
-		for (const { host } of this.hosts) await host.mintPairing();
+		// Every mode is attempted: the room is shared, so a mode skipped after
+		// another failed would be left without the room now being shown.
+		const failures: unknown[] = [];
+		for (const { host } of this.hosts) {
+			await host.mintPairing().catch((error) => failures.push(error));
+		}
 		this.changed();
+		if (failures.length > 0) throw failures[0];
 	}
 
 	private async waitForRefresh(): Promise<void> {

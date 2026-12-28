@@ -55,10 +55,14 @@ export function terminalRecordingParameters(
 	TerminalPanelParams,
 	'recordingStatus' | 'recordingId' | 'recordingError'
 > {
+	const { recording } = panel;
 	return {
-		recordingStatus: panel.recordingStatus ?? 'idle',
-		recordingId: panel.recordingId ?? panel.lastRecordingId ?? null,
-		recordingError: panel.recordingError ?? null,
+		recordingStatus: recording?.status ?? 'idle',
+		recordingId:
+			(recording?.status === 'failed'
+				? recording.lastRecordingId
+				: recording?.recordingId) ?? null,
+		recordingError: recording?.errorMessage ?? null,
 	};
 }
 

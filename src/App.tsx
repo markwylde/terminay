@@ -313,6 +313,7 @@ import type {
 	FileSearchResult,
 	QuickPushAction,
 	TerminalRecordingStartMetadata,
+	TerminalRecordingState,
 	WorktreePanelStatus,
 } from './types/terminay';
 import {
@@ -2159,6 +2160,12 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 		const fileClientProjectId = project.id;
 		const serverRecordingsClient = featureAuthority?.recordingsClient;
+		const serverOwnsWorkspaceRecording =
+			terminalClientContext?.serverCapabilities?.includes(
+				FEATURE_CAPABILITIES.workspaceAutoRecording,
+			) === true;
+		const startRecordingAfterCreate =
+			!serverOwnsWorkspaceRecording && settings.recording.recordNewTerminals;
 		const serverAiClient = useMemo(
 			() =>
 				terminalClientContext?.applicationClient === undefined
@@ -2663,11 +2670,32 @@ const ProjectWorkspace = memo(forwardRef<
 			],
 		);
 
+		const applyTerminalRecordingState = useCallback(
+			(state: TerminalRecordingState) => {
+				const panel = getPanelForSession(state.sessionId);
+				if (!panel) return;
+
+				panel.api.updateParameters({
+					recordingError: state.errorMessage,
+					recordingId:
+						state.recordingId ??
+						(panel.params as TerminalPanelParams | undefined)?.recordingId ??
+						null,
+					recordingStatus: state.status,
+					titleUpdateNonce: Date.now(),
+				});
+			},
+			[getPanelForSession],
+		);
+
 		const {
 			revealRecording,
 			startRecordingForSession,
 			stopRecordingForSession,
 		} = useTerminalRecordingController({
+			applyLegacyState: serverOwnsWorkspaceRecording
+				? undefined
+				: applyTerminalRecordingState,
 			getStartMetadata: getRecordingStartMetadataForSession,
 			projectId: project.id,
 			serverClient: serverRecordingsClient,
@@ -3478,7 +3506,7 @@ const ProjectWorkspace = memo(forwardRef<
 						})
 					).sessionId;
 					suppressInitialTerminalActivity(sessionId);
-					if (settings.recording.recordNewTerminals) {
+					if (startRecordingAfterCreate) {
 						void startRecordingForSession(sessionId);
 					}
 					const synchronized =
@@ -3522,7 +3550,7 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
-				settings.recording.recordNewTerminals,
+				startRecordingAfterCreate,
 				startRecordingForSession,
 				terminalPanelClientContext,
 				suppressInitialTerminalActivity,
@@ -4494,7 +4522,7 @@ const ProjectWorkspace = memo(forwardRef<
 				: { folderId: projectedFolderId }),
 			onError: setErrorText,
 			projectId: project.id,
-			recordNewTerminals: settings.recording.recordNewTerminals,
+			startRecordingAfterCreate,
 			sendInput: sendTerminalPanelInput,
 			startRecording: startRecordingForSession,
 			splitPanel:
@@ -4740,9 +4768,10 @@ const ProjectWorkspace = memo(forwardRef<
 					const appearance = changedTerminalAppearance(panel.params, canonical);
 					const recording = terminalRecordingParameters(canonical);
 					const recordingChanged =
-						recording.recordingStatus !== panel.params?.recordingStatus ||
-						recording.recordingId !== (panel.params?.recordingId ?? null) ||
-						recording.recordingError !== (panel.params?.recordingError ?? null);
+						(serverOwnsWorkspaceRecording || canonical.recording !== undefined) &&
+						(recording.recordingStatus !== panel.params?.recordingStatus ||
+							recording.recordingId !== (panel.params?.recordingId ?? null) ||
+							recording.recordingError !== (panel.params?.recordingError ?? null));
 					if (recordingChanged || Object.keys(appearance).length > 0)
 						panel.api.updateParameters({
 							...appearance,
@@ -4755,6 +4784,7 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
+				serverOwnsWorkspaceRecording,
 				terminalClientContext?.terminalTitleStore,
 				terminalNoteSync,
 			],
@@ -8710,6 +8740,10 @@ function App({
 	useEffect(() => {
 		const store = terminalClientContext?.workspaceSnapshotStore;
 		if (store === undefined) return;
+		const serverOwnsWorkspaceRecording =
+			terminalClientContext?.serverCapabilities?.includes(
+				FEATURE_CAPABILITIES.workspaceAutoRecording,
+			) === true;
 
 		// A published projection decides only *that* a pass is due. What the pass
 		// sees is read here, when it runs. A pass that replayed the projection it
@@ -8852,7 +8886,9 @@ function App({
 						: workspace.acceptMovedTerminal(
 								{
 									...relocated,
-									...terminalRecordingParameters(panel),
+									...(serverOwnsWorkspaceRecording || panel.recording !== undefined
+										? terminalRecordingParameters(panel)
+										: {}),
 									panelId: panel.id,
 									serverProjectId: session.projectId,
 									terminalSessionStatus: session.status,
@@ -8910,6 +8946,7 @@ function App({
 	}, [
 		rememberedFolderId,
 		selectFolder,
+		terminalClientContext?.serverCapabilities,
 		terminalClientContext?.workspaceSnapshotStore,
 	]);
 

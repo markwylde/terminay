@@ -31,9 +31,10 @@ test("recording start resolves the canonical terminal project and rejects forged
       (error) => error instanceof RecordingServiceError && error.code === "forbidden",
     );
     assert.throws(
-      () => adapter.start({ authorization: auth("write", "project-a"), sessionId: "ended" }),
-      (error) => error instanceof RecordingServiceError && error.code === "not_found",
+      () => adapter.start({ authorization: auth("write", "project-b"), sessionId: "ended" }),
+      (error) => error instanceof RecordingServiceError && error.code === "forbidden",
     );
+    assert.equal(adapter.start({ authorization: auth("write", "project-a"), sessionId: "ended" }).status, "idle");
     assert.equal(adapter.stop({ authorization: auth("write", "project-a"), sessionId: "ended" }).status, "idle");
     assert.equal(adapter.start({
       authorization: auth("write", "project-a"),

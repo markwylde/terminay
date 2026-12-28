@@ -17,6 +17,7 @@ type RecordingClient = {
 };
 
 type TerminalRecordingControllerOptions = {
+	applyLegacyState: ((state: TerminalRecordingState) => void) | undefined;
 	getStartMetadata: (sessionId: string) => TerminalRecordingStartMetadata;
 	projectId: string;
 	serverClient?: RecordingClient;
@@ -40,6 +41,7 @@ export function requireRecordingClient(
 }
 
 export function useTerminalRecordingController({
+	applyLegacyState,
 	getStartMetadata,
 	projectId,
 	serverClient,
@@ -53,6 +55,7 @@ export function useTerminalRecordingController({
 					sessionId,
 					getStartMetadata(sessionId),
 				);
+				applyLegacyState?.(state);
 				if (state.status === 'failed')
 					throw new Error(state.errorMessage ?? 'Recording failed');
 			} catch (error) {
@@ -61,7 +64,7 @@ export function useTerminalRecordingController({
 				);
 			}
 		},
-		[getStartMetadata, serverClient, setErrorText],
+		[applyLegacyState, getStartMetadata, serverClient, setErrorText],
 	);
 
 	const stopRecordingForSession = useCallback(
@@ -69,6 +72,7 @@ export function useTerminalRecordingController({
 			try {
 				const client = requireRecordingClient(serverClient);
 				const state = await client.stop(sessionId, { projectId });
+				applyLegacyState?.(state);
 				if (state.status === 'failed')
 					throw new Error(state.errorMessage ?? 'Recording failed');
 			} catch (error) {
@@ -77,7 +81,7 @@ export function useTerminalRecordingController({
 				);
 			}
 		},
-		[projectId, serverClient, setErrorText],
+		[applyLegacyState, projectId, serverClient, setErrorText],
 	);
 
 	const revealRecording = useCallback(

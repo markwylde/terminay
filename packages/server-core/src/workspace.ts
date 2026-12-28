@@ -106,10 +106,6 @@ export interface PanelBase {
 export interface TerminalPanel extends PanelBase {
 	readonly type: 'terminal';
 	readonly sessionId: ProtocolId;
-	readonly recordingStatus?: 'recording' | 'failed';
-	readonly recordingId?: string;
-	readonly recordingError?: string;
-	readonly lastRecordingId?: string;
 	readonly cwd?: string;
 	/** `Terminal N`, assigned by the server at creation. A terminal's `title`
 	 * here is the named title, else this. What its tab displays may instead be
@@ -121,6 +117,7 @@ export interface TerminalPanel extends PanelBase {
 	/** Absent means the terminal has no note; an empty string is a present,
 	 * empty note. */
 	readonly note?: string;
+	readonly recording?: WorkspaceTerminalRecording;
 	/** Advances whenever the named title or note changes; a program title
 	 * never advances it. Server-assigned; a client patch can never set it.
 	 * Absent means 0. */
@@ -129,6 +126,12 @@ export interface TerminalPanel extends PanelBase {
 	 * folder. Absent means it may; false means it is neither moved nor offered
 	 * the move. */
 	readonly movesToCreatedWorktree?: boolean;
+}
+export interface WorkspaceTerminalRecording {
+	readonly status: 'idle' | 'recording' | 'failed';
+	readonly recordingId: string | null;
+	readonly errorMessage?: string;
+	readonly lastRecordingId?: string;
 }
 export interface FilePanel extends PanelBase {
 	readonly type: 'file';
@@ -425,18 +428,7 @@ export function canonicalizeWorkspaceState(
 					? {}
 					: { namedTitle: panel.namedTitle }),
 				...(panel.note === undefined ? {} : { note: panel.note }),
-				...(panel.recordingStatus === undefined
-					? {}
-					: { recordingStatus: panel.recordingStatus }),
-				...(panel.recordingId === undefined
-					? {}
-					: { recordingId: panel.recordingId }),
-				...(panel.recordingError === undefined
-					? {}
-					: { recordingError: panel.recordingError }),
-				...(panel.lastRecordingId === undefined
-					? {}
-					: { lastRecordingId: panel.lastRecordingId }),
+				...(panel.recording === undefined ? {} : { recording: { ...panel.recording } }),
 				...(panel.metadataRevision === undefined
 					? {}
 					: { metadataRevision: panel.metadataRevision }),
@@ -1111,32 +1103,42 @@ export function validateWorkspace(state: WorkspaceState): void {
 			(panel.type !== 'terminal' || typeof moves !== 'boolean')
 		)
 			throw new TypeError('panel worktree move choice is invalid');
-		if (panel.type === 'terminal') {
-			if (panel.note !== undefined) assertPanelNote(panel.note);
+		if ('recording' in panel && panel.recording !== undefined) {
 			if (
-				panel.recordingStatus !== undefined &&
-				panel.recordingStatus !== 'recording' &&
-				panel.recordingStatus !== 'failed'
-			)
+				panel.type !== 'terminal' ||
+				typeof panel.recording !== 'object' ||
+				panel.recording === null ||
+				Array.isArray(panel.recording)
+			) throw new TypeError('terminal recording is invalid');
+			const { status, recordingId, errorMessage, lastRecordingId } = panel.recording;
+			assertOnlyKnownKeys(
+				panel.recording,
+				['status', 'recordingId', 'errorMessage', 'lastRecordingId'],
+				'terminal recording',
+			);
+			if (!['idle', 'recording', 'failed'].includes(status))
 				throw new TypeError('terminal recording status is invalid');
 			if (
-				(panel.recordingStatus === 'recording') !==
-				(panel.recordingId !== undefined)
+				(recordingId === null
+					? status !== 'failed'
+					: typeof recordingId !== 'string' ||
+						!RECORDING_ID_PATTERN.test(recordingId)) ||
+				(lastRecordingId !== undefined &&
+					(status === 'idle' ||
+						typeof lastRecordingId !== 'string' ||
+						!RECORDING_ID_PATTERN.test(lastRecordingId)))
 			)
 				throw new TypeError('terminal recording identity is invalid');
-			for (const id of [panel.recordingId, panel.lastRecordingId])
-				if (
-					id !== undefined &&
-					(typeof id !== 'string' || !RECORDING_ID_PATTERN.test(id))
-				)
-					throw new TypeError('terminal recording identity is invalid');
 			if (
-				panel.recordingError !== undefined &&
-				(panel.recordingStatus !== 'failed' ||
-					typeof panel.recordingError !== 'string' ||
-					panel.recordingError.length > 256)
+				errorMessage !== undefined &&
+				(status !== 'failed' ||
+					typeof errorMessage !== 'string' ||
+					errorMessage.length > 256)
 			)
 				throw new TypeError('terminal recording error is invalid');
+		}
+		if (panel.type === 'terminal') {
+			if (panel.note !== undefined) assertPanelNote(panel.note);
 			for (const source of [panel.defaultTitle, panel.namedTitle])
 				if (source !== undefined) boundedName(source);
 			if (panel.defaultTitle !== undefined && panel.title !== shownTitle(panel))
@@ -1459,7 +1461,7 @@ function shownTitle(sources: {
 	return sources.namedTitle ?? sources.defaultTitle;
 }
 
-function nextDefaultTerminalTitle(
+export function nextDefaultTerminalTitle(
 	state: WorkspaceState,
 	projectId: ProtocolId,
 	exceptPanelId?: ProtocolId,
@@ -2001,6 +2003,7 @@ export function untrackedTerminalSessionIds(
 
 function hasRecordingFields(panel: object): boolean {
 	return (
+		'recording' in panel ||
 		'recordingStatus' in panel ||
 		'recordingId' in panel ||
 		'recordingError' in panel ||
@@ -2012,29 +2015,29 @@ function withRecordingState(
 	panel: TerminalPanel,
 	state: RecordingState | undefined,
 ): TerminalPanel {
-	const {
-		recordingStatus: _status,
-		recordingId: _id,
-		recordingError: _error,
-		...rest
-	} = panel;
-	if (state?.status === 'recording' && state.recordingId !== null)
-		return {
-			...rest,
-			recordingStatus: 'recording',
-			recordingId: state.recordingId,
-		};
-	if (state?.status === 'failed')
-		return {
-			...rest,
-			recordingStatus: 'failed',
-			...(state.errorMessage === null
-				? {}
-				: { recordingError: state.errorMessage }),
-		};
-	if (state?.status === 'idle' && state.recordingId !== null)
-		return { ...rest, lastRecordingId: state.recordingId };
-	return rest;
+	const { recording, ...rest } = panel;
+	const lastRecordingId =
+		recording?.status === 'idle' ? recording.recordingId ?? undefined : recording?.lastRecordingId;
+	if (state === undefined || (state.recordingId === null && state.status !== 'failed'))
+		return lastRecordingId === undefined
+			? rest
+			: { ...rest, recording: { status: 'idle', recordingId: lastRecordingId } };
+	if (state.status === 'idle')
+		return { ...rest, recording: { status: 'idle', recordingId: state.recordingId } };
+	return {
+		...rest,
+		recording: {
+			status: state.status,
+			recordingId:
+				state.status === 'failed' && recording?.status === 'failed' && recording.recordingId === null
+					? null
+					: state.recordingId,
+			...(state.status === 'failed' && state.errorMessage !== null
+				? { errorMessage: state.errorMessage }
+				: {}),
+			...(lastRecordingId === undefined ? {} : { lastRecordingId }),
+		},
+	};
 }
 
 export class WorkspaceStore {
@@ -2300,10 +2303,10 @@ export class WorkspaceStore {
 				continue;
 			const next = withRecordingState(panel, state);
 			if (
-				next.recordingStatus !== panel.recordingStatus ||
-				next.recordingId !== panel.recordingId ||
-				next.recordingError !== panel.recordingError ||
-				next.lastRecordingId !== panel.lastRecordingId
+				next.recording?.status !== panel.recording?.status ||
+				next.recording?.recordingId !== panel.recording?.recordingId ||
+				next.recording?.errorMessage !== panel.recording?.errorMessage ||
+				next.recording?.lastRecordingId !== panel.recording?.lastRecordingId
 			)
 				updates.push(next);
 		}
@@ -2334,9 +2337,12 @@ export class WorkspaceStore {
 				changedIds.push(id);
 			}
 		for (const [id, panel] of Object.entries(next.panels)) {
-			if (panel.type !== 'terminal' || panel.recordingStatus === undefined)
+			if (panel.type !== 'terminal' || panel.recording?.status === 'idle' ||
+				panel.recording === undefined)
 				continue;
-			next.panels[id] = withRecordingState(panel, undefined);
+			next.panels[id] = panel.recording.status === 'recording'
+				? { ...panel, recording: { status: 'idle', recordingId: panel.recording.recordingId } }
+				: withRecordingState(panel, undefined);
 			changedIds.push(id);
 		}
 		if (changedIds.length === 0) return this.current;
@@ -3119,7 +3125,18 @@ export class WorkspaceStore {
 				targetIds.splice(indexAt(command.index, targetIds.length), 0, panel.id);
 				state.folders[target.id] = withFolderPanels(target, targetIds, panel.id);
 				const moving = { ...panel, projectId: to.id, folderId: target.id };
-				if (moving.type === 'terminal') delete moving.lastRecordingId;
+				if (moving.type === 'terminal') {
+					const recording = moving.recording;
+					if (recording?.status === 'recording')
+						moving.recording = { status: 'recording', recordingId: recording.recordingId };
+					else if (recording?.status === 'failed')
+						moving.recording = {
+							status: 'failed',
+							recordingId: null,
+							...(recording.errorMessage === undefined ? {} : { errorMessage: recording.errorMessage }),
+						};
+					else delete moving.recording;
+				}
 				state.panels[panel.id] = moving;
 				syncProject(state, from.id);
 				syncProject(state, to.id, panel.id);

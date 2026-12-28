@@ -2387,10 +2387,6 @@ const serverRecordingAdapter = new ServerRecordingAdapter(
 	serverRecordingService,
 	{
 		serverId: embeddedServerId,
-		resolveSessionProject: (sessionId) =>
-			serverTerminalAuthority?.workspace.projectForTerminalSession(sessionId),
-		isSessionRunning: (sessionId) =>
-			serverTerminalAuthority?.service.getSession(sessionId)?.status === 'running',
 	},
 );
 

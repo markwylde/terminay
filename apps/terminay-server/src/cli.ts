@@ -533,8 +533,8 @@ else if (options.command === 'mcp') {
 					: createServerHealthServer({
 							port: options.healthPort,
 							// Ready, here as in the startup line, only once every
-							// exposed mode is registered: a probe that passes can
-							// ask for the pairing URL at once.
+							// exposed mode has had its registration attempt: a
+							// probe that passes can ask for the pairing URL at once.
 							health: () => {
 								const health = runtime!.health();
 								return { ...health, ready: health.ready && protocolReady };
@@ -673,9 +673,15 @@ else if (options.command === 'mcp') {
 					);
 					startPairingHostForMode = (
 						mode,
-						{ handoff: modeHandoff, rotateHandoff, hooks },
+						{
+							handoff: modeHandoff,
+							rotateHandoff,
+							hooks,
+							retryInitialRegistration,
+						},
 					) =>
 						startHostedPairingHost({
+							retryInitialRegistration,
 							hostedEndpoints: options.hostedEndpoints,
 							// The direct host reaches its own relay over the loopback
 							// interface and does not verify the certificate it just minted:
@@ -761,8 +767,9 @@ else if (options.command === 'mcp') {
 								: {}),
 						});
 					// `--expose` is the standing decision: every named mode registers
-					// before readiness reports a pairing URL.
-					if (options.exposeModes.length > 0) await remoteAccess!.expose();
+					// before readiness reports a pairing URL, or keeps trying while
+					// signaling is unreachable.
+					if (options.exposeModes.length > 0) await remoteAccess!.expose({ retryInitialRegistration: true });
 					protocolReady = true;
 					// Stores read while starting (automations, extensions, keys).
 					reportStateRecoveries();
@@ -1130,10 +1137,6 @@ async function createServerComposition(
 	const automationRuns = new AutomationRunLog(automationBackends.runs);
 	const recordings = new ServerRecordingAdapter(recordingService, {
 		serverId: options.serverId,
-		resolveSessionProject: (sessionId) =>
-			workspace.projectForTerminalSession(sessionId),
-		isSessionRunning: (sessionId) =>
-			workspace.state.terminalSessions[sessionId]?.status === 'running',
 	});
 	const vault = await createStandaloneVaultComposition({
 		dataRoot: options.dataRoot,

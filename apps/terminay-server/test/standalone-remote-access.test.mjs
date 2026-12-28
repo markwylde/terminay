@@ -237,6 +237,36 @@ test('a mode that fails to register closes the ones already started and stays st
 	await assert.rejects(controller.expose(), /direct signaling unreachable/);
 });
 
+// @covers remote-access: Exposure is explicit and administrator-controlled
+test('only the startup exposure tolerates unreachable signaling', async () => {
+	const startup = fixture({ configuredModes: ['hosted'] });
+	await startup.controller.expose({ retryInitialRegistration: true });
+	assert.equal(startup.hosts[0].input.retryInitialRegistration, true);
+
+	const runtime = fixture({ configuredModes: ['hosted'] });
+	await runtime.controller.toggle();
+	assert.equal(runtime.hosts[0].input.retryInitialRegistration, false);
+});
+
+test('one mode failing to register a new room does not skip the others', async () => {
+	const failMint = new Set(['hosted']);
+	const run = fixture({ configuredModes: ['hosted', 'direct'], failMint });
+	await run.controller.expose();
+	await assert.rejects(run.controller.createPairingLink(), /hosted mint failed/u);
+	assert.deepEqual(
+		run.log.filter((entry) => entry.startsWith('mint:')),
+		['mint:hosted', 'mint:direct'],
+	);
+});
+
+test('resetting the identity re-exposes even while signaling is unreachable', async () => {
+	const run = fixture({ configuredModes: ['hosted'] });
+	await run.controller.expose();
+	await run.controller.resetIdentity();
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.equal(run.hosts.at(-1).input.retryInitialRegistration, true);
+});
+
 test('create-pairing-link rotates once and registers the room on every mode', async () => {
 	const { controller, log } = fixture({
 		configuredModes: ['hosted', 'direct'],

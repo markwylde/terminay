@@ -86,7 +86,7 @@ test('a device pairs only after the host approves its match code, and the ticket
 				connectionId: `connection-${connections.length + 1}`,
 				client,
 				closed: false,
-				start: async () => undefined,
+				start: () => new Promise(() => {}),
 				close: async () => {
 					connection.closed = true;
 					changed();
@@ -549,7 +549,7 @@ test('the data-root socket mints a fresh pairing room while a live peer keeps wo
 			const connection = {
 				connectionId: `connection-${connections.length + 1}`,
 				closed: false,
-				start: async () => undefined,
+				start: () => new Promise(() => {}),
 				close: async () => {
 					connection.closed = true;
 					changed();
@@ -735,7 +735,7 @@ test('hosted and direct exposure share one host key and device registry, so a de
 		const connection = {
 			connectionId: `connection-${connections.length + 1}`,
 			closed: false,
-			start: async () => undefined,
+			start: () => new Promise(() => {}),
 			close: async () => {
 				connection.closed = true;
 			},

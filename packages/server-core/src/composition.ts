@@ -177,6 +177,8 @@ import type {
 } from './macroService/types.js';
 import type { RecordingAdapter } from './recordingService/adapter.js';
 import { recordingLifecycleForExitReason } from './recordingService/lifecycle.js';
+import { startHostTerminalRecording } from './recordingService/policy.js';
+import { bindWorkspaceRecordings } from './recordingService/workspace.js';
 import type {
 	RecordingInputSettings,
 	SensitiveInputPolicy,
@@ -245,6 +247,7 @@ import {
 } from './terminalTitles.js';
 import {
 	isAutomationSpace,
+	nextDefaultTerminalTitle,
 	untrackedTerminalSessionIds,
 	WorkspaceStore,
 } from './workspace.js';
@@ -1047,13 +1050,6 @@ export function createServerCoreComposition(
 									move.sessionId,
 									move.targetProjectId,
 								),
-							() => {
-								const recordings = options.recordings?.service;
-								if (recordings?.getSessionScope(move.sessionId) !== undefined)
-									recordings.updateSessionMetadata(move.sessionId, {
-										projectId: move.targetProjectId,
-									});
-							},
 							() =>
 								appWindows.rehomeSession(move.sessionId, move.targetProjectId),
 							// Approvals and session grants made under the old project end
@@ -1694,6 +1690,23 @@ export function createServerCoreComposition(
 	const terminalOperations = createTerminalOperationRegistry({
 		service: terminal,
 		eventJournal,
+		beforeSessionSpawn: (launch) => {
+			const recorder = options.recordings?.service;
+			const state = options.workspace?.state;
+			if (recorder === undefined || state === undefined) return undefined;
+			const { projectId, sessionId } = launch.identity;
+			const project = state.projects[projectId];
+			if (isAutomationSpace(project)) return undefined;
+			const started = startHostTerminalRecording(recorder, launch, {
+				serverId: launch.identity.serverId,
+				...(project === undefined ? {} : { project }),
+				title: sessionTitles.get(sessionId) ?? nextDefaultTerminalTitle(state, projectId),
+			});
+			if (!started) return undefined;
+			return () => {
+				recorder.finalize(sessionId, null, null, 'failed');
+			};
+		},
 		...(options.terminalPathGrants === undefined
 			? {}
 			: {
@@ -1876,6 +1889,16 @@ export function createServerCoreComposition(
 								throw new Error('workspace operation registry is unavailable');
 							if (!created.ok) throw new Error(created.conflict.message);
 						}
+						// A short-lived shell can exit before its panel is published.
+						if (session.exit !== undefined)
+							workspaceOperations?.applyHostCommand(
+								`terminal-exit-created:${session.sessionId}`.slice(0, 128),
+								{
+									type: 'terminal.markExited',
+									sessionId: session.sessionId,
+									exitCode: session.exit.exitCode,
+								},
+							);
 					},
 				}),
 		...(options.terminalAttachments === undefined
@@ -2154,26 +2177,32 @@ export function createServerCoreComposition(
 	);
 	const recordingOperations = options.recordings?.operations();
 	let unsubscribeRecordingInputSettings: (() => void) | undefined;
-	let unsubscribeRecordingLifecycle: (() => void) | undefined;
+	let unsubscribeRecordingWorkspace: (() => void) | undefined;
 	if (options.recordings !== undefined) {
 		const recordingService = options.recordings.service;
-		if (workspaceOperations !== undefined) {
-			const workspace = workspaceOperations.workspace;
-			const readRecordingState = (sessionId: string) =>
-				recordingService.getState(sessionId);
-			workspace.setRecordingStateReader(readRecordingState);
-			unsubscribeRecordingLifecycle = recordingService.subscribeLifecycle(
-				workspaceOperations.publishRecordingState,
+		options.recordings.setSessionAuthority?.(
+			(sessionId) =>
+				options.workspace?.projectForTerminalSession(sessionId) ??
+				terminal.getSession(sessionId)?.projectId,
+			(sessionId) => terminal.getSession(sessionId)?.status === 'running',
+		);
+		if (
+			workspaceOperations !== undefined &&
+			recordingService.subscribeLifecycle !== undefined
+		)
+			unsubscribeRecordingWorkspace = bindWorkspaceRecordings(
+				recordingService,
+				workspaceOperations,
 			);
-			for (const sessionId of Object.keys(workspace.state.terminalSessions)) {
-				const state = readRecordingState(sessionId);
-				if (state.status !== 'idle')
-					workspaceOperations.publishRecordingState(state);
-			}
-		}
 		recordingService.setDimensionResolver?.(
 			(sessionId) => terminal.getSession(sessionId)?.dimensions,
 		);
+		recordingService.setTerminalExitCheck?.((sessionId) => {
+			const session = terminal.getSession(sessionId);
+			if (session !== undefined) return session.exit !== undefined;
+			const workspaceSession = options.workspace?.state.terminalSessions[sessionId];
+			return workspaceSession !== undefined && workspaceSession.status !== 'running';
+		});
 		if (options.settings !== undefined) {
 			const settings = recordingInputSettingsFrom(options.settings);
 			unsubscribeRecordingInputSettings = settings.unsubscribe;
@@ -2776,10 +2805,7 @@ export function createServerCoreComposition(
 			await attempt(() => terminalTitles?.dispose());
 			await attempt(() => presentationCheckpoints?.close());
 			await attempt(() => options.recordings?.service.shutdown());
-			await attempt(() => unsubscribeRecordingLifecycle?.());
-			await attempt(() =>
-				workspaceOperations?.workspace.setRecordingStateReader(undefined),
-			);
+			await attempt(() => unsubscribeRecordingWorkspace?.());
 			await attempt(() => options.serviceLifecycle?.stop?.());
 			await attempt(() => unsubscribeGitEvents?.());
 			await attempt(() => unsubscribeForgeEvents?.());
@@ -3339,6 +3365,9 @@ function uniqueCapabilities(
 			...(options.recordings === undefined
 				? []
 				: [FEATURE_CAPABILITIES.recording]),
+			...(options.recordings === undefined || options.workspace === undefined
+				? []
+				: [FEATURE_CAPABILITIES.workspaceAutoRecording]),
 			...(options.settings === undefined
 				? []
 				: [FEATURE_CAPABILITIES.settings]),

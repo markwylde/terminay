@@ -147,7 +147,7 @@ The standalone foreground command SHALL report readiness and a clear data and lo
 #### Scenario: Pairing command
 
 - **WHEN** the operator runs the pairing command against a data root a live server owns
-- **THEN** the printed pairing URL belongs to a room that server has registered
+- **THEN** the printed pairing URL belongs to a room that server has registered, or is registering while signaling cannot be reached
 - **AND** a device that opens it reaches that server's approval queue and requires explicit approval
 
 #### Scenario: Pairing command with no running server

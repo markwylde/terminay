@@ -45,7 +45,8 @@ test('standalone exposure hosts serialize the full refresh through relay registr
 		'utf8',
 	);
 	assert.match(cli, /serializePairingRefresh: \(operation\) =>\s*pairingRoomOperations\.run\(operation\)/u);
-	assert.match(host, /options\.serializePairingRefresh\(\(\) => refreshPairingNow\(cause\)\)/u);
+	assert.match(host, /await refreshPairingNow\(cause\)/u);
+	assert.match(host, /options\.serializePairingRefresh\(run\)/u);
 	assert.match(host, /await registerPairing\(currentHandoff\)/u);
 });
 
