@@ -429,6 +429,14 @@ the server vault bound to the extension and origin. An account a source discover
 SHALL NOT be removable in Terminay; an account added through sign-in SHALL be
 removable, which deletes its vault binding.
 
+A source SHALL list each origin it knows and holds a credential for, whether or
+not the origin answers. An origin that cannot be asked, other than by refusing
+the credential, SHALL keep its account `ready` with the login and owners last
+learned, and its queries SHALL fail as that source's failure. One origin that
+does not answer SHALL NOT delay the account list past the host's call limit.
+The service SHALL NOT report that no account is set up when a source's accounts
+could not be listed.
+
 #### Scenario: tea login discovered
 
 - **WHEN** `tea`'s configuration has a login for `https://git.example.net`
@@ -453,6 +461,28 @@ removable, which deletes its vault binding.
   server cannot be reached
 - **THEN** nothing is stored and the user is told the origin could not be
   reached, not that it is not a Gitea server
+
+#### Scenario: The only forge is unreachable
+
+- **WHEN** the one account's server cannot be reached or answers 500
+- **THEN** the account is still listed and a query to it fails
+
+#### Scenario: One of two accounts hangs
+
+- **WHEN** one of two accounts' servers accepts a request and never answers
+- **THEN** both accounts are listed within the host's call limit
+
+#### Scenario: Login never learned
+
+- **WHEN** an origin has not yet answered who its credential belongs to
+- **THEN** its account is listed with the login `tea` records for a Gitea
+  origin, or otherwise `unknown`, and no owners
+
+#### Scenario: Account list fails
+
+- **WHEN** a source's account list fails and no other source has an account
+- **THEN** the list names that source as failed and does not say no account is
+  set up
 
 ### Requirement: Forge settings
 
