@@ -212,8 +212,12 @@ test('placing the caret saves nothing, and a menu option chosen first is saved',
 
 	// The block type menu renders outside the editor; choosing an option there
 	// as the first edit is saved, with the editor's respelling.
-	await editor.getByRole('combobox').first().click();
-	await mainWindow.getByRole('option', { name: 'Heading 2' }).click();
+	// A shard's first tests share the runner with every other worker starting
+	// up, so the menu can take longer than one action timeout to answer.
+	await editor.getByRole('combobox').first().click({ timeout: 15_000 });
+	await mainWindow
+		.getByRole('option', { name: 'Heading 2' })
+		.click({ timeout: 15_000 });
 	await settleAutosave(mainWindow);
 	await expect
 		.poll(() => workspace.readText(name))
