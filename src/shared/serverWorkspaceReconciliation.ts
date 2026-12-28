@@ -23,6 +23,10 @@ export type ServerWorkspacePanel = Readonly<{
 	path?: string;
 	/** A terminal's server-owned note. Absent means the terminal has none. */
 	note?: string;
+	recording?: Readonly<{
+		status: 'idle' | 'recording' | 'failed';
+		recordingId: string;
+	}>;
 }>;
 
 /** A group of a project's panels with its own layout. `general` is the one
@@ -427,6 +431,12 @@ export function parseServerWorkspaceSnapshot(
 			(panel.emoji !== undefined && typeof panel.emoji !== 'string') ||
 			(panel.color !== undefined && typeof panel.color !== 'string') ||
 			(panel.note !== undefined && typeof panel.note !== 'string') ||
+			(panel.recording !== undefined &&
+				(panel.type !== 'terminal' ||
+					!isRecord(panel.recording) ||
+					!['idle', 'recording', 'failed'].includes(panel.recording.status) ||
+					typeof panel.recording.recordingId !== 'string' ||
+					!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(panel.recording.recordingId))) ||
 			(panel.inheritsProjectColor !== undefined &&
 				typeof panel.inheritsProjectColor !== 'boolean') ||
 			(panel.activityIndicatorsEnabled !== undefined &&

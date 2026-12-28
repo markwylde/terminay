@@ -962,6 +962,7 @@ function commandProjectIds(
 		case 'panel.create':
 			return [command.panel.projectId];
 		case 'panel.update':
+		case 'terminal.setRecording':
 		case 'panel.close': {
 			const panel = state.panels[command.panelId];
 			return panel === undefined ? [] : [panel.projectId];
@@ -1378,6 +1379,9 @@ function commandPayload(value: JsonValue): WorkspaceCommand {
 	}
 	if (command.type === 'terminal.markExited') {
 		throw protocolError('forbidden', 'terminal exit marks are host-owned');
+	}
+	if (command.type === 'terminal.setRecording') {
+		throw protocolError('forbidden', 'terminal recording state is host-owned');
 	}
 	if (command.type === 'project.start' || command.type === 'recent.forget') {
 		throw protocolError(

@@ -76,10 +76,9 @@ type UseTerminalCreationControllerOptions = {
 	/** The folder a new terminal is created in. Absent means the project's
 	 * General folder. Named by id only: the server decides the directory. */
 	folderId?: string;
-	hydrateRecording: (sessionId: string) => void;
 	onError: (message: string | null) => void;
 	projectId: string;
-	recordNewTerminals: boolean;
+	startRecordingAfterCreate: boolean;
 	sendInput: (sessionId: string, data: string) => void;
 	startRecording: (sessionId: string) => Promise<unknown>;
 	splitPanel?: (request: {
@@ -143,10 +142,9 @@ export function useTerminalCreationController({
 	apiRef,
 	createSession,
 	folderId,
-	hydrateRecording,
 	onError,
 	projectId,
-	recordNewTerminals,
+	startRecordingAfterCreate,
 	sendInput,
 	startRecording,
 	splitPanel,
@@ -203,10 +201,8 @@ export function useTerminalCreationController({
 						sendInput(sessionId, '\r');
 					}, 900);
 				}
-				if (recordNewTerminals) {
+				if (startRecordingAfterCreate) {
 					void startRecording(sessionId);
-				} else {
-					hydrateRecording(sessionId);
 				}
 				// The server delta owns presentation creation. Do not resolve the
 				// command until that exact presentation has arrived and is active;
@@ -252,10 +248,9 @@ export function useTerminalCreationController({
 			apiRef,
 			createSession,
 			folderId,
-			hydrateRecording,
 			onError,
 			projectId,
-			recordNewTerminals,
+			startRecordingAfterCreate,
 			sendInput,
 			startRecording,
 			splitPanel,

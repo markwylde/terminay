@@ -48,6 +48,10 @@ import type {
 } from './types.js';
 import { TERMINAL_CLOSE_OBSERVATION_TIMEOUT_MS } from './types.js';
 
+export type BeforeTerminalSpawn = (
+	launch: Pick<TerminalResolvedLaunch, 'identity' | 'cwd' | 'shellPath' | 'cols' | 'rows'>,
+) => void;
+
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const DEFAULT_MAX_SESSIONS = 256;
 const DEFAULT_MAX_INPUT_BYTES = 64 * 1024;
@@ -723,6 +727,7 @@ export class TerminalService {
 	 */
 	async createSession(
 		options: TerminalCreateOptions,
+		beforeSpawn?: BeforeTerminalSpawn,
 	): Promise<TerminalSessionHandle> {
 		if (this.stopping)
 			throw new TerminalServiceError(
@@ -826,6 +831,7 @@ export class TerminalService {
 		const release = this.reserveSpawn(sessionId);
 		let shutDownWhileStarting = false;
 		try {
+			beforeSpawn?.({ identity, cwd, shellPath, ...dimensions });
 			const process = await spawn(this.ptyFactory, spawnOptions);
 			if (this.stopping || mutable.status !== 'running') {
 				// Shutdown or a close ended this session while its process was
@@ -891,6 +897,7 @@ export class TerminalService {
 	 * shell/profile/cwd policy deliberately lives in TerminalLaunchResolver. */
 	async createResolvedSession(
 		launch: TerminalResolvedLaunch,
+		beforeSpawn?: BeforeTerminalSpawn,
 	): Promise<TerminalSessionHandle> {
 		if (this.stopping)
 			throw new TerminalServiceError(
@@ -985,6 +992,7 @@ export class TerminalService {
 		const release = this.reserveSpawn(identity.sessionId);
 		let landedAfterShutdown = false;
 		try {
+			beforeSpawn?.(launch);
 			const process = await spawn(this.ptyFactory, spawnOptions);
 			mutable.process = process;
 			if (this.stopping) {
