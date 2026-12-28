@@ -170,6 +170,116 @@ test("the template repository conflicts on a stale revision and keeps order acro
   assert.equal(state.revision, 3);
 });
 
+function holdInitialTemplateRead(backend) {
+  const initialRead = Promise.withResolvers();
+  let firstRead = true;
+  const repository = new WorkflowTemplateRepository({
+    ...backend,
+    load: () => {
+      if (!firstRead) return backend.load();
+      firstRead = false;
+      return initialRead.promise;
+    },
+  });
+  return { repository, initialRead };
+}
+
+// @covers terminal-workflows: Server-owned revisioned template state
+test("a slow initial template load cannot let a second revision-zero save overwrite the first", async () => {
+  const backend = createMemoryWorkflowTemplateBackend();
+  const emptyState = backend.committed();
+  const { repository, initialRead } = holdInitialTemplateRead(backend);
+  const pendingLoad = repository.load();
+  const first = await repository.apply({
+    expectedRevision: 0,
+    command: { type: "upsert", template: template({ id: "tpl-first", name: "First" }) },
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.revision, 1);
+  initialRead.resolve(emptyState);
+
+  const lateLoad = await pendingLoad;
+  const cached = await repository.load();
+  const second = await repository.apply({
+    expectedRevision: 0,
+    command: { type: "upsert", template: template({ id: "tpl-second", name: "Second" }) },
+  });
+  const stored = backend.committed();
+  assert.deepEqual(
+    {
+      lateReadRevision: lateLoad.revision,
+      cachedRevision: cached.revision,
+      secondSave: second.ok ? "saved" : second.conflict.code,
+      secondSaveRevision: second.ok ? second.revision : second.conflict.currentRevision,
+      storedRevision: stored.revision,
+      storedTemplates: stored.templates.map((item) => item.name),
+    },
+    {
+      lateReadRevision: 1,
+      cachedRevision: 1,
+      secondSave: "conflict",
+      secondSaveRevision: 1,
+      storedRevision: 1,
+      storedTemplates: ["First"],
+    },
+  );
+  assert.deepEqual(lateLoad, first.state);
+  assert.deepEqual(cached, first.state);
+});
+
+// @covers terminal-workflows: Server-owned revisioned template state
+test("a save without an expected revision builds on the commit made during a cold template read", async () => {
+  const backend = createMemoryWorkflowTemplateBackend();
+  const seedRepository = new WorkflowTemplateRepository(backend);
+  const existing = await seedRepository.apply({
+    command: { type: "upsert", template: template({ id: "tpl-existing", name: "Existing" }) },
+  });
+  const { repository, initialRead } = holdInitialTemplateRead(backend);
+  const pendingLoad = repository.load();
+  const first = await repository.apply({
+    expectedRevision: existing.revision,
+    command: { type: "upsert", template: template({ id: "tpl-first", name: "First" }) },
+  });
+  assert.equal(first.ok, true);
+  assert.equal(first.revision, 2);
+  initialRead.resolve(existing.state);
+  assert.deepEqual(await pendingLoad, first.state);
+
+  const second = await repository.apply({
+    command: { type: "upsert", template: template({ id: "tpl-second", name: "Second" }) },
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.revision, 3);
+  assert.deepEqual(backend.committed(), second.state);
+  assert.deepEqual(second.state.templates.map((item) => item.name), ["Existing", "First", "Second"]);
+});
+
+test("a failed cold template read can be retried", async () => {
+  const backend = createMemoryWorkflowTemplateBackend();
+  const { repository, initialRead } = holdInitialTemplateRead(backend);
+  const error = new Error("backend load failed");
+  const rejected = assert.rejects(repository.load(), (reason) => reason === error);
+  initialRead.reject(error);
+  await rejected;
+  assert.equal((await repository.load()).revision, 0);
+});
+
+test("a failed cold template read preserves a revision committed while it was pending", async () => {
+  const backend = createMemoryWorkflowTemplateBackend();
+  const { repository, initialRead } = holdInitialTemplateRead(backend);
+  const error = new Error("backend load failed");
+  const rejected = assert.rejects(repository.load(), (reason) => reason === error);
+  const first = await repository.apply({
+    expectedRevision: 0,
+    command: { type: "upsert", template: template({ id: "tpl-first", name: "First" }) },
+  });
+  assert.equal(first.ok, true);
+  initialRead.reject(error);
+  await rejected;
+  assert.deepEqual(await repository.load(), first.state);
+  assert.deepEqual(backend.committed(), first.state);
+});
+
 test("an empty category persists, and a command without categories keeps the stored list", async () => {
   const backend = createMemoryWorkflowTemplateBackend();
   const repository = new WorkflowTemplateRepository(backend);
