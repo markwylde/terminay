@@ -23,14 +23,17 @@ source; the GitHub source.
 - The status request gets a 5-second timeout. The host cancels a forge call at
   15 seconds (`FORGE_CALL_TIMEOUT_MS`), equal to the general request timeout, so
   without this a hanging status request fails the whole call before the catch
-  runs. A shared deadline across the page was rejected: it would cut off healthy
-  reads late in a long page.
+  runs.
+- All status reads of one call also share a 10-second deadline from the start
+  of the call. Reads run 6 at a time, so the per-request timeout alone would let
+  13 or more hanging ones outlast the call. A healthy read after the deadline
+  loses its checks, which is better than losing the list.
 
 ## Risks / Trade-offs
 
 - A pull request whose status cannot be read looks like one with no checks. The
   server keeps pages and details for up to 60 seconds, so this lasts until then
   or a Refresh.
-- Many hanging status requests on one page (they run 6 at a time) can still use
-  up the 15 seconds.
+- A call whose search and `/pulls` reads are themselves slow can still run out
+  its 15 seconds.
 - A healthy status read slower than 5 seconds loses its checks summary.

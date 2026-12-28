@@ -10,8 +10,9 @@ without branches is not listed.
 
 - A failed combined status read leaves the pull request listed and openable,
   with its branches and no checks summary.
-- The status request gives up after 5 seconds, so an unanswered one does not
-  run out the 15-second forge call that the whole list shares.
+- A status request gives up after 5 seconds, and all of one call's after 10, so
+  unanswered ones do not run out the 15-second forge call that the whole list
+  shares.
 
 ## Capabilities
 

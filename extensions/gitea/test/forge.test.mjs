@@ -242,26 +242,41 @@ test('a pull request whose status request fails keeps its branches and has no ch
 });
 
 // @covers built-in-extensions: Gitea forge queries
-test('a status request that never answers is given up within the forge call limit (#1472)', async () => {
-	const pull = issue(30, '2026-11-10T00:00:00Z', { pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/30` });
+test('status requests that never answer are all given up within the forge call limit (#1472)', async () => {
+	// Enough that waiting them out 6 at a time would outlast the call.
+	const numbers = Array.from({ length: 20 }, (_, index) => index + 1);
+	const pulls = numbers.map((number) => issue(number, '2026-11-10T00:00:00Z', { pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/${number}` }));
 	const { fetch } = fakeFetch([
-		[/^\/repos\/issues\/search\?/u, () => ({ body: [pull], total: '1' })],
-		['/repos/acme/app/pulls/30', { number: 30, head: { ref: 'change/30', sha: 'deadbeef' }, base: { ref: 'main' } }],
+		[/^\/repos\/issues\/search\?/u, () => ({ body: pulls, total: '20' })],
+		[/^\/repos\/acme\/app\/pulls\/\d+$/u, { head: { ref: 'change', sha: 'deadbeef' }, base: { ref: 'main' } }],
 	]);
 	const source = signedIn((url, init) =>
 		url.includes('/status?')
-			? new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+			? new Promise((_resolve, reject) => {
+					if (init.signal.aborted) reject(init.signal.reason);
+					init.signal.addEventListener('abort', () => reject(init.signal.reason));
+				})
 			: fetch(url, init),
 	);
+	const controller = new AbortController();
 	let timer;
 	// Terminay cancels a forge call after 15 seconds.
 	const limit = new Promise((resolve) => {
 		timer = setTimeout(resolve, 12_000, undefined);
 	});
-	const page = await Promise.race([source.query({ kind: 'pullRequest', scope: 'all', state: 'open', origin: A, pageSize: 50 }, signal), limit]);
-	clearTimeout(timer);
-	assert.ok(page !== undefined, 'the list answered within the forge call limit');
-	assert.deepEqual(page.items.map((item) => [item.reference.number, item.pullRequest.checks]), [[30, undefined]]);
+	const query = { kind: 'pullRequest', scope: 'all', state: 'open', origin: A, pageSize: 50 };
+	try {
+		const page = await Promise.race([source.query(query, controller.signal), limit]);
+		assert.ok(page !== undefined, 'the list answered within the forge call limit');
+		assert.equal(validateForgePage(page, query).value.dropped, 0);
+		assert.deepEqual(
+			page.items.map((item) => [item.pullRequest.headBranch, item.pullRequest.baseBranch, item.pullRequest.checks]),
+			numbers.map(() => ['change', 'main', undefined]),
+		);
+	} finally {
+		clearTimeout(timer);
+		controller.abort();
+	}
 });
 
 test('detail reads the body and the ten most recent comments, oldest first', async () => {

@@ -40,8 +40,9 @@ export interface GiteaForgeOptions {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
-/** Well inside Terminay's 15 s forge call, so a hanging status read costs only its checks. */
+/** Status reads stay well inside Terminay's 15 s forge call: each one, and all of a call's together. */
 const STATUS_TIMEOUT_MS = 5_000;
+const STATUS_DEADLINE_MS = 10_000;
 const CHECK_CONCURRENCY = 6;
 const MAX_COMMENTS = 10;
 /** The most search matches read and sorted at once, before windowing by update time. */
@@ -150,6 +151,15 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		};
 	};
 
+	/** The reads behind a call's pull request facts; its status reads share one deadline. */
+	const factReads = (origin: string, token: string, signal: AbortSignal) => {
+		const statusSignal = AbortSignal.any([signal, AbortSignal.timeout(STATUS_DEADLINE_MS)]);
+		return {
+			pull: (path: string) => get(origin, path, token, signal).then((value) => value.body),
+			status: (path: string) => get(origin, path, token, statusSignal, STATUS_TIMEOUT_MS).then((value) => value.body),
+		};
+	};
+
 	/** Run with the account's credential; a 401 rejects that credential. */
 	const withCredential = async <T>(
 		origin: string,
@@ -229,6 +239,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 
 		query(query: ForgeQuery, signal: AbortSignal): Promise<ForgePage> {
 			return withCredential(query.origin, async (token) => {
+				const reads = factReads(query.origin, token, signal);
 				const streams = searchStreams(query);
 				const found = await readPage(streams, decodeCursor(query.cursor), query.pageSize, (params) =>
 					get(query.origin, `/repos/issues/search?${params}`, token, signal),
@@ -238,7 +249,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 					.filter((item): item is ForgeItemSummary => item !== undefined)
 					.filter((item) => matchesQuery(item, query));
 				if (query.kind === 'pullRequest') {
-					await addPullRequestFacts(items, (path, timeoutMs) => get(query.origin, path, token, signal, timeoutMs).then((value) => value.body));
+					await addPullRequestFacts(items, reads);
 					// A pull request is listed only with its branches.
 					items = items.filter((item) => item.pullRequest !== undefined);
 				}
@@ -252,6 +263,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 
 		detail(reference: ForgeItemReference, signal: AbortSignal): Promise<ForgeItemDetail> {
 			return withCredential(reference.origin, async (token) => {
+				const reads = factReads(reference.origin, token, signal);
 				const base = `/repos/${encodeURIComponent(reference.owner)}/${encodeURIComponent(reference.name)}`;
 				const issue = (await get(reference.origin, `${base}/issues/${reference.number}`, token, signal)).body as GiteaIssue;
 				const summary = toSummary(
@@ -260,7 +272,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 				);
 				if (summary === undefined) throw new Error('Gitea answered with an item Terminay cannot read');
 				if (reference.kind === 'pullRequest') {
-					await addPullRequestFacts([summary], (path, timeoutMs) => get(reference.origin, path, token, signal, timeoutMs).then((value) => value.body));
+					await addPullRequestFacts([summary], reads);
 					if (summary.pullRequest === undefined) throw new Error('Gitea did not answer with the pull request');
 				}
 				// The most recent comments, oldest first.
@@ -601,7 +613,7 @@ function matchesQuery(item: ForgeItemSummary, query: ForgeQuery): boolean {
 /** Head and base branches, and checks for open pull requests. */
 async function addPullRequestFacts(
 	items: ForgeItemSummary[],
-	get: (path: string, timeoutMs?: number) => Promise<unknown>,
+	reads: { pull(path: string): Promise<unknown>; status(path: string): Promise<unknown> },
 ): Promise<void> {
 	let next = 0;
 	const worker = async () => {
@@ -609,7 +621,7 @@ async function addPullRequestFacts(
 			const item = items[next++] as ForgeItemSummary;
 			const base = `/repos/${encodeURIComponent(item.reference.owner)}/${encodeURIComponent(item.reference.name)}`;
 			try {
-				const pull = (await get(`${base}/pulls/${item.reference.number}`)) as GiteaPull;
+				const pull = (await reads.pull(`${base}/pulls/${item.reference.number}`)) as GiteaPull;
 				const headRef = pull.head?.ref;
 				const baseRef = pull.base?.ref;
 				if (typeof headRef !== 'string' || typeof baseRef !== 'string') continue;
@@ -618,7 +630,7 @@ async function addPullRequestFacts(
 				let checks: ReturnType<typeof toChecks>;
 				if (sha !== undefined && (item.state === 'open' || item.state === 'draft')) {
 					try {
-						const status = (await get(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`, STATUS_TIMEOUT_MS)) as { statuses?: unknown };
+						const status = (await reads.status(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`)) as { statuses?: unknown };
 						checks = Array.isArray(status?.statuses)
 							? toChecks(status.statuses as GiteaCommitStatus[], item.reference.origin)
 							: undefined;
