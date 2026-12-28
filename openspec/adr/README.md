@@ -243,8 +243,9 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0235](./0235-the-e2e-harness-owns-desktop-reset.md) | The E2E harness owns desktop reset | accepted, supersedes 0233 in part | 2026-12-24 |
 | [0236](./0236-the-manager-may-ask-a-server-for-a-summary-with-its-vaulted-key.md) | The manager may ask a server for a summary with its vaulted key | accepted, supersedes ADR-0012 in part | 2026-12-23 |
 | [0237](./0237-a-custom-provider-key-is-bound-to-the-address-it-was-entered-for.md) | A custom provider key is bound to the address it was entered for | accepted | 2026-12-25 |
-| [0238](./0238-account-access-needs-the-server-owners-consent.md) | Account access needs the server owner's consent | accepted, supersedes ADR-0231 in part | 2026-12-25 |
+| [0238](./0238-account-access-needs-the-server-owners-consent.md) | Account access needs the server owner's consent | accepted, supersedes ADR-0231 in part, superseded by 0243 in part | 2026-12-25 |
 | [0239](./0239-a-desktop-window-may-manage-another-servers-devices-for-incident-response.md) | A Desktop window may manage another server's devices for incident response | accepted, supersedes ADR-0047 in part | 2026-12-25 |
 | [0240](./0240-an-extension-id-stays-bound-to-the-package-that-held-it.md) | An extension id stays bound to the package that held it | accepted | 2026-12-25 |
 | [0241](./0241-foreground-program-reports-in-terminal-fallback.md) | Foreground program reports in terminal fallback | accepted, supersedes 0182 in part | 2026-12-27 |
 | [0242](./0242-codex-is-told-its-terminay-terminal-is-attachable.md) | Codex is told its Terminay terminal is attachable | accepted, supersedes 0183 | 2026-12-27 |
+| [0243](./0243-paired-administrators-can-approve-first-account-access.md) | Paired administrators can approve first account access | accepted, supersedes ADR-0238 in part | 2026-12-28 |

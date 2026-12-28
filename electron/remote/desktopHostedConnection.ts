@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import {
+	ACCOUNT_ACCESS_ENABLE_PATH,
 	ACCOUNT_ACCESS_STATUS_PATH,
 	type AccountAccess,
 	parseAccountAccessStatus,
@@ -974,6 +975,12 @@ export async function connectDesktopHostedRemote(
 export type DesktopInviteRequest =
 	/** Whether the server's owner allows the account proved. Mints nothing. */
 	| Readonly<{ action: 'access'; accountProof: string }>
+	/** The host rechecks the confirmation just before sending it. */
+	| Readonly<{
+			action: 'enable';
+			accountProof: string;
+			check: (hostPublicKey: string) => void;
+	  }>
 	/** `again` says a person asked, which a server needs after a removal. */
 	| Readonly<{ action: 'start'; again?: true; accountProof: string }>
 	/** `inviteId` names the invite already stored, so it is kept while good. */
@@ -989,7 +996,7 @@ export type DesktopInviteAnswer =
 	/** No invite when the one named is still good. */
 	| Readonly<{ status: 'live'; invite?: ServerInvite }>
 	| Readonly<{ status: 'ended'; deviceRemoved: boolean }>
-	| Readonly<{ status: 'access'; access: AccountAccess }>
+	| Readonly<{ status: 'access'; access: AccountAccess; canEnable?: true }>
 	/** The owner has not allowed this account. */
 	| Readonly<{ status: 'consent-required' }>;
 
@@ -1009,24 +1016,41 @@ export async function requestDesktopInvite(
 > {
 	const { peer, ticket } = await openPairedPeer(options);
 	try {
-		const { action, ...body } = options.request;
-		const value = await peer.api.postJson<Record<string, unknown> | null>(
-			action === 'access'
-				? ACCOUNT_ACCESS_STATUS_PATH
-				: `/api/invites/${action}`,
-			{ ...body, ticket: await ticket() },
-		);
-		return Object.freeze({
-			answer:
-				action === 'access'
-					? Object.freeze({
-							status: 'access' as const,
-							access: parseAccountAccessStatus(value).access,
-						})
-					: parseInviteAnswer(value),
+		const { request } = options;
+		const identity = {
 			serverId: peer.serverId,
 			hostPublicKey: peer.hostPublicKey.publicKey,
-		});
+		};
+		const token = await ticket();
+		if (request.action === 'access' || request.action === 'enable') {
+			if (request.action === 'enable') request.check(identity.hostPublicKey);
+			const status = parseAccountAccessStatus(
+				await peer.api.postJson(
+					request.action === 'access'
+						? ACCOUNT_ACCESS_STATUS_PATH
+						: ACCOUNT_ACCESS_ENABLE_PATH,
+					{
+						accountProof: request.accountProof,
+						ticket: token,
+						...(request.action === 'access' ? { offer: true } : {}),
+					},
+				),
+			);
+			return {
+				...identity,
+				answer: {
+					status: 'access',
+					access: status.access,
+					...(status.canEnable ? { canEnable: true as const } : {}),
+				},
+			};
+		}
+		const { action, ...body } = request;
+		const value = await peer.api.postJson<Record<string, unknown> | null>(
+			`/api/invites/${action}`,
+			{ ...body, ticket: token },
+		);
+		return Object.freeze({ ...identity, answer: parseInviteAnswer(value) });
 	} finally {
 		peer.close();
 	}

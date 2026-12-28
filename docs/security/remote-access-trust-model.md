@@ -193,9 +193,16 @@ access, what metadata remains, and what a lost device or account means.
   (`packages/server-core/src/remote/serverInvites.ts`,
   [ADR-0238](../../openspec/adr/0238-account-access-needs-the-server-owners-consent.md),
   [contract](../contracts/account-access.md)). The owner answers on the server's
-  Desktop or with the standalone server's `account-access` command. A request
-  names the account by a proof derived from the account key; the server stores
-  only its digest.
+  Desktop or with the standalone server's `account-access` command. Under
+  [ADR-0243](../../openspec/adr/0243-paired-administrators-can-approve-first-account-access.md),
+  a paired administrator can also give the first approval from Desktop.
+  The server requires a fresh device ticket bound to that peer, an undecided
+  policy and no revocation hold. A compromised administrator can make this
+  decision directly. The host confirmation protects against accidental
+  approval in Desktop. Use the server's manual-only setting to block remote
+  approval. An administrator with shell access may also have local operator
+  privileges. A request names the account by a proof derived from the account
+  key. The server stores only its digest.
 - **Who can ask:** any device already paired, or the server's own Desktop, with
   the proof of the allowed account. Asking with another one grants nothing.
 - **Withdrawal:** turning account access off ends outstanding invitations at
@@ -254,8 +261,9 @@ Accepted ADRs are not edited. This is how shipped behaviour compares.
 | --- | --- | --- |
 | [ADR-0011](../../openspec/adr/0011-security-trust-boundary-model.md) trust boundaries | Holds for signaling, transcript binding and pinning | Its text speaks of PIN approval; approval is a match code ([ADR-0013](../../openspec/adr/0013-device-bound-host-approval-and-channel-only-credentials.md)), or an invitation. The downloaded workspace relies on the authenticated channel and server for its integrity; a browser does not itself recompute the bundle hash |
 | [ADR-0230](../../openspec/adr/0230-an-optional-account-syncs-invites-a-server-mints-never-device-keys.md) account syncs invitations | Decisions 1–4 and 6 shipped; 5 as restated by ADR-0231 | The fixed-identity-provider rule covers Desktop; the web app is told its provider by the hosted service |
-| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped, superseded in part by ADR-0238 | **Allow** is a request from a paired device, which the server trusts as it trusts that device; it cannot grant account access |
-| [ADR-0238](../../openspec/adr/0238-account-access-needs-the-server-owners-consent.md) account access needs consent | Shipped | |
+| [ADR-0231](../../openspec/adr/0231-signing-in-syncs-every-connection.md) signing in syncs every connection | Shipped, superseded in part by ADR-0238 | **Allow** is a request from a paired device, which the server trusts as it trusts that device. An invite request cannot grant account access |
+| [ADR-0238](../../openspec/adr/0238-account-access-needs-the-server-owners-consent.md) account access needs consent | Shipped, superseded in part by ADR-0243 | |
+| [ADR-0243](../../openspec/adr/0243-paired-administrators-can-approve-first-account-access.md) first account approval | Implemented | Paired administrators can confirm an undecided server. |
 
 ## Not yet shipped
 

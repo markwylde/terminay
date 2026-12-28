@@ -92,6 +92,11 @@ function desktop(service, change = {}) {
 		endpoints: () => world.endpoints,
 		servers: () => world.servers,
 		openBrowser: (url) => (world.browser ?? service.browser)(url),
+		confirmRemoteAccess: async (question) => {
+			world.dialogs.push(question);
+			await world.beforeConfirm?.();
+			return world.answers.enable === true;
+		},
 		confirmKeyChange: async () => {
 			world.dialogs.push('key');
 			return world.answers.key;
@@ -115,12 +120,28 @@ function desktop(service, change = {}) {
 				hostPublicKey,
 			};
 			const proof = request.accountProof;
+			if (request.action === 'enable') {
+				request.check(world.currentPin ?? hostPublicKey);
+				authority.allowFirstAccount(proof);
+				const access = authority.accessFor(proof);
+				world.afterEnable?.();
+				return { ...identity, answer: { status: 'access', access } };
+			}
 			if (request.action === 'access') {
 				if (world.older?.has(server.serverId)) throw new Error('Not found');
 				// Unless a test says otherwise, each server's owner allows the
 				// account that asks.
 				if (world.owner === 'allows') authority.allow(proof);
-				return { ...identity, answer: { status: 'access', access: authority.accessFor(proof) } };
+				return {
+					...identity,
+					answer: {
+						status: 'access',
+						access: authority.accessFor(proof),
+						...(authority.canEnableRemotely && !world.legacy
+							? { canEnable: true }
+							: {}),
+					},
+				};
 			}
 			if (request.action === 'start')
 				try {
@@ -1511,7 +1532,10 @@ test('adding a server that refuses the account shows the code its administrator 
 	const account = service();
 	const one = unasked(account, [studio]);
 	await joined(one);
+	one.silent.get('server-studio').withdrawAccess();
 	await one.sync.addServer('remote:studio');
+	assert.deepEqual(one.world.dialogs, []);
+	assert.equal(stateOf(one.sync, 'remote:studio'), 'pending');
 	const authority = one.silent.get('server-studio');
 	const [{ code }] = authority.accessRequests();
 	assert.match(one.sync.snapshot().servers[0].detail, new RegExp(`account-access allow ${code}`, 'u'));
@@ -1610,4 +1634,108 @@ test('a deletion that failed is made later, even while its server is away', asyn
 	await failing.sync.refreshList(true);
 	assert.equal(account.records.size, 0);
 	assert.equal(stateOf(failing.sync, 'remote:studio'), 'off');
+});
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('Add asks in the host, then saves the approved server and its invite', async () => {
+	const account = service();
+	const one = unasked(account, [studio]);
+	await joined(one);
+	assert.deepEqual(one.world.dialogs, []);
+	one.world.answers.enable = true;
+	one.world.beforeConfirm = () => assert.equal(account.records.size, 0);
+	await one.sync.addServer(studio.profileId);
+	assert.deepEqual(one.world.dialogs, [
+		{
+			label: studio.label,
+			origin: studio.origin,
+			displayName: 'Alex',
+			appServer: new URL(endpoints.appServer).host,
+		},
+	]);
+	assert.equal(stateOf(one.sync, studio.profileId), 'on');
+	assert.ok((await opened(account))[0].invite);
+	assert.equal(one.silent.get(studio.serverId).accessChoice, 'allowed');
+});
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('a signed-in manual pair offers access after mount, cancel preserves pairing and reconnect stays quiet', async () => {
+	const account = service();
+	const one = unasked(account, [studio]);
+	assert.equal(one.sync.paired(studio.profileId), undefined);
+	await joined(one);
+	const mounted = one.sync.paired(studio.profileId);
+	assert.deepEqual(one.world.dialogs, []);
+	await mounted();
+	await reached(one);
+	assert.equal(one.world.dialogs.length, 1);
+	assert.equal(one.silent.get(studio.serverId).accessChoice, 'undecided');
+	assert.equal(one.silent.get(studio.serverId).accessRequests().length, 0);
+	assert.equal(account.records.size, 0);
+	assert.deepEqual(one.world.servers, [studio]);
+	one.world.answers.enable = true;
+	await one.sync.paired(studio.profileId)();
+	assert.equal(one.world.dialogs.length, 2);
+	assert.equal(account.records.size, 1);
+	assert.deepEqual(one.world.errors, []);
+});
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('stale confirmations cannot grant after sign-out, pin change or a local decision', async () => {
+	for (const change of ['sign-out', 'pin', 'decline', 'switch']) {
+		const account = service();
+		const one = unasked(account, [studio]);
+		await joined(one);
+		const authority = one.silent.get(studio.serverId);
+		one.world.answers.enable = true;
+		one.world.beforeConfirm = () => {
+			if (change === 'sign-out') one.sync.signOut();
+			if (change === 'pin') one.world.currentPin = 'different';
+			if (change === 'decline') authority.withdrawAccess();
+			if (change === 'switch') authority.allow('A'.repeat(43));
+		};
+		await assert.rejects(
+			one.sync.addServer(studio.profileId),
+			/signed out|changed|on the server/u,
+		);
+		assert.equal(
+			authority.accessChoice,
+			change === 'decline'
+				? 'declined'
+				: change === 'switch'
+					? 'allowed'
+					: 'undecided',
+		);
+		assert.equal(account.records.size, 0);
+	}
+});
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('another account or a server without the offer uses the operator path', async () => {
+	for (const legacy of [false, true]) {
+		const account = service();
+		const one = unasked(account, [studio]);
+		one.world.legacy = legacy;
+		if (!legacy) one.silent.get(studio.serverId).allow('A'.repeat(43));
+		await joined(one);
+		await one.sync.addServer(studio.profileId);
+		assert.equal(stateOf(one.sync, studio.profileId), 'pending');
+		assert.deepEqual(one.world.dialogs, []);
+		assert.equal(account.records.size, 0);
+	}
+});
+
+// @covers account-sync: Turning account access off ends it everywhere
+test('withdrawal between confirmation and invite creation prevents the upload', async () => {
+	const account = service();
+	const one = unasked(account, [studio]);
+	await joined(one);
+	one.world.answers.enable = true;
+	one.world.afterEnable = () =>
+		one.silent.get(studio.serverId).withdrawAccess();
+	await assert.rejects(
+		one.sync.addServer(studio.profileId),
+		/no longer allows/u,
+	);
+	assert.equal(account.records.size, 0);
 });

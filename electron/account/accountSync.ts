@@ -124,6 +124,14 @@ export type AccountSyncOptions = Readonly<{
 	/** Asked by the host itself, never by a renderer. */
 	confirmKeyChange: (displayName: string) => Promise<boolean>;
 	confirmDeleteRecords: () => Promise<boolean>;
+	confirmRemoteAccess: (
+		question: Readonly<{
+			label: string;
+			origin: string;
+			displayName: string;
+			appServer: string;
+		}>,
+	) => Promise<boolean>;
 	/** Ask one server about its invites, as a device it knows or as its host. */
 	invites: (
 		server: AccountServer,
@@ -304,7 +312,10 @@ export class AccountSync {
 				...(detail === undefined ? {} : { detail }),
 			});
 		if (entry?.access !== undefined && entry.access !== 'allowed')
-			return say('off', notAllowedDetail(server, entry));
+			return say(
+				entry.code === undefined ? 'off' : 'pending',
+				notAllowedDetail(server, entry),
+			);
 		if (entry?.recordId === undefined)
 			return say('off', 'Not in your account yet.');
 		if (entry.ended === 'removed') return say('off', NOT_IN_ACCOUNT_DETAIL);
@@ -589,10 +600,55 @@ export class AccountSync {
 				reach: true,
 				again,
 				asked: true,
+				offer: !server.embedded,
 			});
-			if (!server.embedded) await this.requestAccess(ready, server, serverId);
 		});
 		this.publish();
+	}
+
+	/** The host owns the question. A renderer cannot answer on the user's behalf. */
+	private async confirmRemoteAccess(
+		ready: Ready,
+		server: AccountServer,
+		eligible: Eligibility,
+	): Promise<Eligibility> {
+		const { identity, proof } = eligible;
+		const session = this.session();
+		if (!session || !identity || server.embedded || !server.origin)
+			throw new Error('Open the server and try again.');
+		const check = (hostPublicKey: string) => {
+			ready.check();
+			const current = this.server(server.profileId);
+			if (
+				this.status() !== 'signed-in' ||
+				current.serverId !== identity.serverId ||
+				current.origin !== identity.sessionOrigin ||
+				current.label !== server.label ||
+				hostPublicKey !== identity.hostPublicKey ||
+				this.removing(identity.serverId)
+			)
+				throw new Error('The account or server changed. Try again.');
+		};
+		check(identity.hostPublicKey);
+		const confirmed = await this.options.confirmRemoteAccess({
+			label: server.label,
+			origin: server.origin,
+			displayName: session.displayName,
+			appServer: new URL(session.appServer).host,
+		});
+		check(identity.hostPublicKey);
+		if (!confirmed) return eligible;
+		const { answer } = await this.ask(server, {
+			action: 'enable',
+			accountProof: proof,
+			check,
+		});
+		ready.check();
+		if (answer.status !== 'access' || answer.access !== 'allowed')
+			throw new Error(
+				'The server did not allow account access. Check its settings.',
+			);
+		return { access: 'allowed', identity, proof };
 	}
 
 	/** A refused start is what an administrator sees and allows by its code. */
@@ -615,13 +671,14 @@ export class AccountSync {
 			action: 'start',
 			accountProof,
 		});
+		ready.check();
 		if (answer.status !== 'consent-required') return;
 		this.setEntry({ ...entry, code: codeFor(accountProof) });
 	}
 
 	/** The user paired with this server just now, so whatever the account says
 	 * of an earlier connection to it no longer holds. */
-	paired(profileId: string): void {
+	paired(profileId: string): (() => Promise<void>) | undefined {
 		this.load();
 		const serverId = this.find(profileId)?.serverId;
 		if (serverId === undefined || !this.loaded) return;
@@ -634,6 +691,33 @@ export class AccountSync {
 			});
 		if (this.entry(serverId) !== undefined) this.dropEntry(serverId);
 		void this.connected(profileId);
+		// Saving the profile precedes reconnect. Only a successful mount can
+		// show this offer, and only for the account signed in at pairing.
+		if (this.status() !== 'signed-in') return;
+		const generation = this.generation;
+		return () =>
+			this.inBackground(profileId, async (server, id) => {
+				if (
+					id !== serverId ||
+					generation !== this.generation ||
+					this.status() !== 'signed-in' ||
+					server.embedded ||
+					this.whyNot(server) !== undefined ||
+					this.entry(id)?.access === 'allowed'
+				)
+					return;
+				try {
+					await this.settle(await this.ready(), server, id, {
+						reach: true,
+						offer: true,
+					});
+				} catch (error) {
+					if (generation === this.generation)
+						this.problem =
+							'Account sync could not finish after pairing. Try Add in Settings › Sync.';
+					throw error;
+				}
+			});
 	}
 
 	/** The user exposed Desktop's own server. */
@@ -706,6 +790,8 @@ export class AccountSync {
 			reach?: boolean;
 			/** A person pressed for this, so not reaching the server is said. */
 			asked?: boolean;
+			/** Only Add or the first successful mount after manual pairing. */
+			offer?: boolean;
 			/** A person let new devices join after one was removed. */
 			again?: boolean;
 			/** A record listed moments ago. */
@@ -713,6 +799,7 @@ export class AccountSync {
 		}>,
 	): Promise<void> {
 		const recordId = await accountRecordId(ready.keys, serverId);
+		let offered = false;
 		for (let attempt = 0; ; attempt += 1) {
 			const entry = this.entry(serverId);
 			if (entry?.ended === 'removed' || this.removing(serverId)) return;
@@ -742,11 +829,15 @@ export class AccountSync {
 			const missing = stored === null && recorded;
 			// Asked before anything is written, and before a record that is gone
 			// is taken to mean more than the owner turning access off.
-			const eligible =
+			let eligible =
 				how.reach === true || (recorded && record === undefined)
 					? await this.eligibility(ready, server, serverId, record)
 					: undefined;
 			ready.check();
+			if (how.offer && !offered && eligible?.canEnable) {
+				offered = true;
+				eligible = await this.confirmRemoteAccess(ready, server, eligible);
+			}
 			// A deletion still owed is made even while the server is away.
 			const refused =
 				eligible !== undefined
@@ -760,11 +851,14 @@ export class AccountSync {
 						recordId,
 						stored: record === undefined ? null : stored,
 						chainId: record?.invite?.chainId ?? entry?.chainId,
+						clearCode: eligible?.canEnable === true,
 					});
 				} catch (error) {
 					if (!isConflict(error) || attempt === 2) throw error;
 					continue;
 				}
+				if (how.asked && !server.embedded && !offered && eligible !== undefined)
+					await this.requestAccess(ready, server, serverId);
 				return;
 			}
 			if (missing) {
@@ -789,7 +883,8 @@ export class AccountSync {
 						eligible.proof,
 					);
 				} catch (error) {
-					if (how.again === true) throw error;
+					if (how.again === true || error instanceof AccessChangedError)
+						throw error;
 					// Away, or busy. It is allowed, so it still belongs in the account.
 					this.options.onBackgroundError?.(error);
 				}
@@ -874,7 +969,15 @@ export class AccountSync {
 				accountProof: proof,
 			});
 			return answer.status === 'access'
-				? { access: answer.access, proof, identity }
+				? {
+						access: answer.access,
+						proof,
+						identity,
+						canEnable:
+							answer.canEnable === true &&
+							answer.access === 'manual-only' &&
+							!server.embedded,
+					}
 				: undefined;
 		} catch (error) {
 			if (isNotFound(error))
@@ -895,13 +998,16 @@ export class AccountSync {
 			recordId: string;
 			stored: StoredAccountRecord | null;
 			chainId: string | undefined;
+			clearCode?: boolean;
 		}>,
 	): Promise<void> {
 		const before = this.entry(serverId);
 		const out: SyncedServerEntry = {
 			serverId,
 			access,
-			...(before?.code === undefined || access === 'unsupported'
+			...(held.clearCode ||
+			before?.code === undefined ||
+			access === 'unsupported'
 				? {}
 				: { code: before.code }),
 		};
@@ -950,7 +1056,7 @@ export class AccountSync {
 			);
 			if (answer.status === 'live')
 				return { identity, invite: answer.invite ?? held?.invite };
-			if (answer.status !== 'ended') throw new Error(ACCESS_CHANGED);
+			if (answer.status !== 'ended') throw new AccessChangedError();
 			if (answer.deviceRemoved && !again)
 				return { identity, deviceRemoved: true };
 		}
@@ -961,7 +1067,7 @@ export class AccountSync {
 		});
 		if (answer.status === 'ended')
 			return { identity, deviceRemoved: answer.deviceRemoved };
-		if (answer.status !== 'live') throw new Error(ACCESS_CHANGED);
+		if (answer.status !== 'live') throw new AccessChangedError();
 		if (answer.invite === undefined)
 			throw new Error('The server did not make an invite. Try again.');
 		return { identity, invite: answer.invite, started: answer.invite.chainId };
@@ -1862,6 +1968,7 @@ export class AccountSync {
 }
 
 type Eligibility = Readonly<{
+	canEnable?: boolean;
 	access: AccountAccess | 'unsupported';
 	proof: string;
 	identity: ServerIdentity | undefined;
@@ -1869,7 +1976,11 @@ type Eligibility = Readonly<{
 
 const NOT_REACHED =
 	'The server could not be reached. Check that it is running and exposed, then try again.';
-const ACCESS_CHANGED = 'The server no longer allows your account.';
+class AccessChangedError extends Error {
+	constructor() {
+		super('The server no longer allows your account.');
+	}
+}
 
 function isNotFound(error: unknown): boolean {
 	return error instanceof Error && /^not found\.?$/iu.test(error.message);
@@ -1892,11 +2003,13 @@ function notAllowedDetail(
 		return entry.access === 'other-account'
 			? 'Allowed for another account. Change this in Settings.'
 			: 'Manual pairing only. Turn on account access in Settings.';
-	const code =
-		entry.code === undefined
-			? 'Choose Add to get a code.'
-			: `On a server without a screen, run: terminay-server account-access allow ${entry.code} (or terminay daemon account-access allow ${entry.code}).`;
-	return `Manual pairing only. On a computer running Terminay, turn on account access in its Settings. ${code}`;
+	const reason =
+		entry.access === 'other-account'
+			? 'This server allows another account.'
+			: 'Manual pairing only.';
+	if (entry.code === undefined)
+		return `${reason} Choose Add to review account access.`;
+	return `${reason} Waiting for approval on the server. Enable account access in its Settings or run terminay-server account-access allow ${entry.code} (or terminay daemon account-access allow ${entry.code}).`;
 }
 
 /** What a server said about its invites. */

@@ -7,6 +7,7 @@ import {
 import { networkInterfaces } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import {
+	ACCOUNT_ACCESS_ENABLE_PATH,
 	ACCOUNT_ACCESS_STATUS_PATH,
 	ACCOUNT_ACCESS_VERSION,
 	type AccountAccessStatus,
@@ -1921,8 +1922,16 @@ async function handleApi(
 	// An invite is authority to enrol one device and nothing else.
 	if (auth.scope.kind === 'invite' && !auth.authenticated)
 		throw new Error('An invited device must enrol first.');
-	if (pathname === ACCOUNT_ACCESS_STATUS_PATH)
-		return answerAccountAccess(request, auth, context);
+	if (
+		pathname === ACCOUNT_ACCESS_STATUS_PATH ||
+		pathname === ACCOUNT_ACCESS_ENABLE_PATH
+	)
+		return answerAccountAccess(
+			request,
+			auth,
+			context,
+			pathname === ACCOUNT_ACCESS_ENABLE_PATH,
+		);
 	if (
 		pathname === '/api/invites/start' ||
 		pathname === '/api/invites/refresh' ||
@@ -2113,18 +2122,48 @@ async function enrollInvited(
 	};
 }
 
-/** Whether the account a paired device proves is the one the owner allowed.
- * It mints nothing and changes nothing. */
+/** Full device peers have the same administrative scope here and on the
+ * workspace connection (ADR-0146). Pairing, invite and summary peers cannot grant. */
+function pairedDeviceScope(remote: ServerRemoteExposure, deviceId: string) {
+	if (remote.devices.get(deviceId)?.revokedAt !== null)
+		throw new Error('This device no longer has access.');
+	return 'admin' as const;
+}
+
 function answerAccountAccess(
 	request: Record<string, unknown>,
 	auth: PeerAuthState,
 	context: HostContext,
+	enable: boolean,
 ): AccountAccessStatus {
 	const { remote } = context.options;
-	remote.consumeConnectionTicket(String(request.ticket ?? ''), auth.peerId);
+	const ticket = remote.consumeConnectionTicket(
+		String(request.ticket ?? ''),
+		auth.peerId,
+	);
+	const proof = proofOf(request);
+	const administrator =
+		context.apiChannelsByPeer.has(auth.peerId) &&
+		auth.scope.kind === 'device' &&
+		ticket.peerId === auth.peerId &&
+		ticket.deviceId === auth.scope.deviceId &&
+		pairedDeviceScope(remote, ticket.deviceId) === 'admin';
+	if (enable) {
+		if (!administrator || proof === undefined)
+			throw new Error(
+				'Account approval requires a paired administrator and account proof.',
+			);
+		remote.invites.allowFirstAccount(proof);
+	}
 	return {
 		version: ACCOUNT_ACCESS_VERSION,
-		access: remote.invites.accessFor(proofOf(request)),
+		access: remote.invites.accessFor(proof),
+		...(request.offer === true &&
+		administrator &&
+		proof !== undefined &&
+		remote.invites.canEnableRemotely
+			? { canEnable: true as const }
+			: {}),
 	};
 }
 
@@ -2306,7 +2345,7 @@ function bindControl(
 			const connection = context.options.acceptApplication!(
 				new HeadlessChannelTransport(asHeadlessChannel(application, stream)),
 				{
-					authScope: 'admin',
+					authScope: pairedDeviceScope(context.options.remote, ticket.deviceId),
 					// Each window is its own client of the workspace. Authority is
 					// still the device's.
 					clientId: windowClientId(ticket.deviceId, windowId),

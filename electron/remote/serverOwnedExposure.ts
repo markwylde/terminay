@@ -69,6 +69,7 @@ export interface DesktopServerOwnedExposureOptions {
 	readonly resolveIceServers?: () => readonly HostedIceServer[];
 	readonly iceRecoveryGraceMs?: number;
 	readonly onStatusChanged?: () => void;
+	readonly onAccountAllowed?: () => void;
 	/** Called once per admitted remote device connection. */
 	readonly onConnectionAdmitted?: (
 		admission: Readonly<{ connectionId: string; deviceId: string; deviceName: string }>,
@@ -150,7 +151,14 @@ export class DesktopServerOwnedExposure {
 		let announced = new Set(
 			this.invites.joinedDevices().map((device) => device.deviceId),
 		);
+		let consent = this.invites.accessChoice;
 		this.invites.onChange(() => {
+			// The first decision may come from a remote administrator while
+			// this computer still has the Local consent question open.
+			const previous = consent;
+			consent = this.invites.accessChoice;
+			if (previous === 'undecided' && consent === 'allowed')
+				options.onAccountAllowed?.();
 			const joined = this.invites.joinedDevices();
 			const fresh = joined.filter((device) => !announced.has(device.deviceId));
 			announced = new Set(joined.map((device) => device.deviceId));

@@ -117,7 +117,7 @@ export interface ApprovalSocketAuthority {
 	serverStatus?(): ServerStatusSummary;
 	/** Whether the shell a new terminal would start can run at all. */
 	probeTerminal?(): Promise<TerminalProbeResult>;
-	/** Account access (ADR-0238). Only this owner-only socket may allow it. */
+	/** Local account policy, including overrides of remote approval (ADR-0243). */
 	accountAccess?: {
 		read(): AccountAccessSummary;
 		allow(code: string): void;

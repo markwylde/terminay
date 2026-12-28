@@ -269,6 +269,7 @@ test('a live invite enrols one device with its own key and no match code', optio
 		['/api/devices/challenge', { deviceId: 'device-1' }],
 		['/api/devices/verify', {}],
 		['/api/devices/enroll', {}],
+		['/api/account-access/enable', { ticket: 'x', accountProof: PROOF }],
 		['/api/invites/start', { ticket: 'x' }],
 	])
 		await assert.rejects(client.request(path, body), /must enrol first/u, path);
@@ -535,7 +536,7 @@ test('only a trusted device mints, one ticket at a time', options, async (t) => 
 
 // @covers account-sync: Clients learn eligibility before they upload
 // @covers account-sync: Account access needs the server owner's consent
-test('a paired device learns eligibility, is refused without consent, and cannot grant it', options, async (t) => {
+test('status and invite requests never grant consent', options, async (t) => {
 	const s = await setup(t);
 	const key = deviceKey();
 	const { deviceId } = s.exposure.devices.enroll({
@@ -585,3 +586,59 @@ test('turning access off ends a handshake part-way in, and leaves reconnect and 
 	assert.equal(answer.access, 'manual-only');
 	assert.equal(s.exposure.devices.list().length, 1);
 });
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test(
+	'remote approval spends a fresh ticket of this peer and checks the current decision',
+	options,
+	async (t) => {
+		const s = await setup(t);
+		s.invites.withdrawAccess('undecided');
+		const key = deviceKey();
+		const { deviceId } = s.exposure.devices.enroll({
+			deviceName: 'Admin',
+			publicKeyPem: key.publicKey,
+		});
+		const { client, ticket } = await s.reconnect(deviceId, key);
+		const status = async (offer) =>
+			client.request('/api/account-access/status', {
+				ticket: await ticket(),
+				accountProof: PROOF,
+				offer,
+			});
+		const enable = (token, accountProof = PROOF) =>
+			client.request('/api/account-access/enable', {
+				ticket: token,
+				accountProof,
+			});
+		assert.deepEqual(await status(), { version: 1, access: 'manual-only' });
+		assert.equal((await status(true)).canEnable, true);
+		assert.equal(s.invites.accessChoice, 'undecided');
+		await assert.rejects(enable(await ticket(), 'invalid'), /proof/u);
+		const otherKey = deviceKey();
+		const other = s.exposure.devices.enroll({
+			deviceName: 'Second',
+			publicKeyPem: otherKey.publicKey,
+		});
+		const second = await s.reconnect(other.deviceId, otherKey);
+		await assert.rejects(enable(await second.ticket()), /peer/u);
+		s.invites.withdrawAccess();
+		await assert.rejects(enable(await ticket()), /on the server/u);
+		assert.equal((await status(true)).canEnable, undefined);
+		s.invites.withdrawAccess('undecided');
+		const once = await ticket();
+		assert.deepEqual(await enable(once), { version: 1, access: 'allowed' });
+		await assert.rejects(enable(once), /ticket/u);
+		await assert.rejects(
+			enable(await ticket(), `${'B'.repeat(42)}A`),
+			/on the server/u,
+		);
+		assert.equal(s.invites.accessFor(PROOF), 'allowed');
+		assert.equal(s.invites.hasLiveChain, false);
+		s.invites.withdrawAccess('undecided');
+		const stale = await ticket();
+		s.exposure.devices.revokeDevice(deviceId);
+		await assert.rejects(enable(stale), /ticket|revoked/u);
+		assert.equal(s.invites.accessChoice, 'undecided');
+	},
+);

@@ -85,9 +85,17 @@ terminay-server approve <approval-id> --data-root /var/lib/terminay
 terminay-server deny <approval-id> --data-root /var/lib/terminay
 ```
 
-A server allows manual pairing only. A signed-in device cannot add it to a
-Puzed account until you allow that account here. Choose **Add** on
-the device, compare the code it shows with the one listed, and allow it:
+A server starts with manual pairing only. A paired administrator signed
+in to Desktop can allow the first Puzed account after pairing or from
+**Settings › Sync › Add**. Check the server and account before choosing
+**Enable account access**. Devices signed in to that account can then
+join without a match code. **Cancel** leaves the decision open.
+
+Run `account-access off` to require local approval. A paired administrator
+cannot override that choice, replace another account or lift a revocation
+hold through remote account approval. When **Add** shows a code, compare
+it with the server's list, allow the matching request here, then choose
+**Check approval** on the device.
 
 ```sh
 terminay-server account-access --data-root /var/lib/terminay             # state and requests
@@ -99,7 +107,7 @@ With the daemon, use `daemon account-access` in the same way. Turning access
 off ends outstanding invitations. It revokes no device.
 
 These commands talk to the running server through an owner-only socket inside
-the data root, so anyone who can approve a device already owns the data root.
+the data root, which limits local CLI access to the server account.
 `terminay-server reset-identity` (with the server stopped) rotates the host
 key and revokes every paired device; each one must pair again.
 

@@ -1297,6 +1297,13 @@ const accountSync = new AccountSync({
 		];
 	},
 	openBrowser: (url) => openInBrowser(url),
+	confirmRemoteAccess: ({ label, origin, displayName, appServer }) =>
+		confirmAccountAction({
+			title: 'Account access',
+			message: `Allow access to ${label} through your Puzed account?`,
+			detail: `Server: ${origin}\nSigned in as ${displayName} on ${appServer}.\n\nDevices signed in to this account can join without a pairing link or match code. Anyone who gains access to your account could add a device. Turning access off later leaves existing devices authorised until you revoke them.`,
+			verb: 'Enable account access',
+		}),
 	confirmKeyChange: (displayName) =>
 		confirmAccountAction({
 			title: 'Account key changed',
@@ -1500,6 +1507,8 @@ function askEmbeddedServerAboutInvites(
 			exposure.syncEndedByRevocation;
 		return { ...identity, answer: { status: 'ended', deviceRemoved } };
 	}
+	if (request.action === 'enable')
+		throw new Error('Use Local settings to allow account access.');
 	if (request.action === 'access')
 		return {
 			...exposure.syncIdentity(),
@@ -3116,6 +3125,9 @@ async function prepareEmbeddedRuntime(): Promise<BrowserWindow> {
 			parseHostedIceServers(
 				readEmbeddedRemoteAccessSettings().webRtcIceServers,
 			),
+		onAccountAllowed: () => {
+			void accountSync.connected(embeddedLocalProfileId);
+		},
 		onStatusChanged: () => {
 			authority.notifyRemoteAccessChanged();
 		},
@@ -5523,6 +5535,7 @@ function createWindow(options?: {
 				return;
 			window.webContents.send('server-ui-host:event', { ...event, attemptId });
 		};
+		let afterPairing: (() => Promise<void>) | undefined;
 		try {
 			await runDesktopPairingAttempt({
 				abort,
@@ -5535,7 +5548,7 @@ function createWindow(options?: {
 					),
 				rememberProfile: (profile) => {
 					rememberRemoteConnection(profile);
-					accountSync.paired(profile.id);
+					afterPairing = accountSync.paired(profile.id);
 				},
 				connect: async (profile, hooks) => {
 					// The server is shown in the workspace window, so the connection
@@ -5565,6 +5578,8 @@ function createWindow(options?: {
 						if (child !== window && !child.isDestroyed()) child.close();
 					await target.mountRemote(profile, remote);
 					if (target.isMainWorkspace) rememberWindowServer(profile.id);
+					if (!abort.aborted && generation === desktopPairingGeneration)
+						void afterPairing?.();
 				},
 				emitApproval: (approval) =>
 					sendPairingEvent({
