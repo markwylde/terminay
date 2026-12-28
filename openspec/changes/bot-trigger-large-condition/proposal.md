@@ -11,7 +11,7 @@ answers capped at 8 KiB.
 ## What Changes
 
 - Long text in a trigger summary is shown cut, beside its full size in bytes.
-- `triggers_get` reads the full condition or gate in slices with a cursor, chosen with `part`.
+- `triggers_get` reads the full condition, gate or status in slices with a cursor, chosen with `part`.
 - A record list page always carries at least one item, reduced to its ID and size when
   it cannot fit, so paging always moves on.
 - Create, update and every other trigger write answer within 8 KiB.

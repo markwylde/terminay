@@ -16,10 +16,10 @@ tools show (they already withhold conditions).
 
 - **Cut in the summary, not in the store.** Text fields over 1 KiB are cut on a
   UTF-8 boundary and gain a `<field>Bytes` sibling; `headers` over the limit is
-  left out with `headersBytes`. The limit drops (256, 64, 16) until the summary's
+  left out with `headersBytes`. The limit drops (256, 64, 32) until the summary's
   JSON is at most 4 KiB, which leaves room for a list page and a prompt slice.
   `name` is at most 256 bytes and is never cut. Short triggers read as before.
-- **`triggers_get` takes `part`** (`prompt` by default, `condition`, `gate`) and
+- **`triggers_get` takes `part`** (`prompt` by default, `condition`, `gate`, `status`) and
   slices it with the existing `sliceText`. The condition is its JSON. Separate
   cursor kinds stop a cursor crossing parts; the content hash still covers the
   uncut definition. Alternative: an `offset` on each field — more surface for

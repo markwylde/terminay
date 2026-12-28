@@ -152,7 +152,7 @@ const draft = schema(
 );
 
 const CUT_NOTE =
-	'Text shown beside a ...Bytes count is cut, and headers with only headersBytes are left out: read them in full with triggers_get (part condition or gate) before repeating them in a draft.';
+	'Text shown beside a ...Bytes count is cut, and headers with only headersBytes are left out: read them in full with triggers_get (part condition, gate or status) before repeating any in a draft.';
 export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_test',
@@ -198,11 +198,11 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_get',
 		description:
-			`Read one of your triggers, with its revision, and a bounded slice of one part: prompt (default), condition (as JSON) or gate. Follow nextCursor, with the same part, for the rest. ${CUT_NOTE}`,
+			`Read one of your triggers, with its revision, and a bounded slice of one part: prompt (default), condition (as JSON), gate, or status (health and blocker, as JSON). Follow nextCursor, with the same part, for the rest. ${CUT_NOTE}`,
 		inputSchema: schema(
 			{
 				triggerId: string,
-				part: { enum: ['prompt', 'condition', 'gate'] },
+				part: { enum: ['prompt', 'condition', 'gate', 'status'] },
 				cursor: string,
 			},
 			['triggerId'],
@@ -274,6 +274,16 @@ function parseCondition(value: unknown): unknown {
 			`Invalid condition: it must be an object, not ${Array.isArray(value) ? 'an array' : `a ${value === null ? 'null' : typeof value}`}; ${kinds}`,
 		);
 	const kind = (value as Record<string, unknown>).kind;
+	// A summary's cut text must not be stored as if it were whole.
+	const { match: matched } = value as { match?: object };
+	const cutField = Object.keys({ ...value, ...matched }).find((key) =>
+		key.endsWith('Bytes'),
+	);
+	if (cutField)
+		throw new BotError(
+			'validation',
+			`Invalid condition: ${cutField} marks a value cut in a summary. Read the whole condition with triggers_get part condition.`,
+		);
 	// Project events are refused by the service, with what to use instead.
 	if (kind === 'event')
 		return checkFields('condition', value, ['kind', 'event'], []);
@@ -353,6 +363,12 @@ const PARTS = {
 	prompt: (t: BotTrigger) => t.prompt,
 	condition: (t: BotTrigger) => JSON.stringify(t.condition),
 	gate: (t: BotTrigger) => t.gate ?? '',
+	status: (t: BotTrigger) =>
+		JSON.stringify({
+			health: t.health,
+			blocker: t.blocker,
+			unsupported: t.unsupported,
+		}),
 };
 
 /** Below the 8 KiB tool response, whose refusal would come after a test ran. */
@@ -471,8 +487,10 @@ export async function callTriggerTool(
 			);
 		const metadata = { ...context(), trigger: summary(trigger) };
 		// Content binding stays stable across scheduler evaluation and unrelated edits.
+		const content = PARTS[part as keyof typeof PARTS](trigger);
 		const hash = createHash('sha256')
 			.update(triggerSubstance(trigger))
+			.update(part === 'status' ? content : '')
 			.digest('hex');
 		return {
 			...metadata,
@@ -481,7 +499,7 @@ export async function callTriggerTool(
 				`trigger-${part}`,
 				`${trigger.id}:${hash}`,
 				1,
-				PARTS[part as keyof typeof PARTS](trigger),
+				content,
 				metadata,
 				a.cursor === undefined ? undefined : text(a.cursor, 4096, 'cursor'),
 			),

@@ -4002,8 +4002,22 @@ test('cut condition, headers and gate are read in full by part', async (t) => {
 			revision: trigger.revision,
 			draft: draft(trigger.condition, { enabled: false }),
 		}),
-		/urlBytes|headersBytes/,
+		/urlBytes.*part condition/,
 	);
+	const { textBytes: _, ...match } = trigger.condition.match;
+	await assert.rejects(
+		call('triggers_update', {
+			triggerId: trigger.id,
+			revision: trigger.revision,
+			draft: draft(
+				{ ...stored.condition, match: { ...match, textBytes: 4096 } },
+				{ enabled: false },
+			),
+		}),
+		/textBytes marks a value cut/,
+	);
+	const status = JSON.parse(await readPart(call, trigger.id, 'status'));
+	assert.equal(status.health.state, 'disabled');
 	// A change only past what the summary shows still ends the read.
 	r.triggers.update(
 		r.bot.id,
@@ -4088,4 +4102,30 @@ test('a row too large for a page is named and paged past', async (t) => {
 		);
 		assert.ok(seen[0].bytes > 9000);
 	}
+});
+
+// @covers bot-message-log: Scoped trigger management
+test('a health error cut in the summary is read in full by the status part', async (t) => {
+	const stderr = `${'e'.repeat(1000)} last line`;
+	const sources = {
+		protect: async (_b, _t, source) => source,
+		async run() {
+			throw new SourceRunError('not-executable', 'Source check failed', {
+				exitCode: 1,
+				stderr,
+			});
+		},
+	};
+	const r = await setup(t, { sources });
+	const { id } = r.triggers.create(
+		r.bot.id,
+		draft(largeDraft('', 16).condition),
+	);
+	await r.time.advance(start + 5 * MINUTE, r.engine);
+	await flush();
+	const call = await runtimeCalls(r);
+	const { trigger } = await call('triggers_get', { triggerId: id });
+	assert.ok(trigger.health.errorBytes > 1024);
+	const status = JSON.parse(await readPart(call, id, 'status'));
+	assert.ok(status.health.error.endsWith('last line'));
 });
