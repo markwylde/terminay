@@ -16,9 +16,9 @@ tools show (they already withhold conditions).
 
 - **Cut in the summary, not in the store.** Text fields over 1 KiB are cut on a
   UTF-8 boundary and gain a `<field>Bytes` sibling; `headers` over the limit is
-  left out with `headersBytes`. The limit drops (256, 64, 32) until the summary's
+  left out with `headersBytes`. The limit drops (256, 64, 16) until the summary's
   JSON is at most 4 KiB, which leaves room for a list page and a prompt slice.
-  `name` is at most 256 bytes and is never cut. Short triggers read as before.
+  `name` (at most 256 bytes), IDs and keywords are never cut. Short triggers read as before.
 - **`triggers_get` takes `part`** (`prompt` by default, `condition`, `gate`, `status`) and
   slices it with the existing `sliceText`. The condition is its JSON. Separate
   cursor kinds stop a cursor crossing parts; the content hash still covers the
@@ -27,8 +27,8 @@ tools show (they already withhold conditions).
 - **A cut condition cannot be written back by accident.** `draft.condition`
   refuses unknown fields such as `commandBytes`, and the tool descriptions say to
   read the whole part first.
-- **`pageRecords` substitutes `{ id, omitted: true, bytes }`** for a first row
-  that cannot fit. The next cursor is computed from the source row, so it moves
+- **`pageRecords` substitutes `{ id, omitted: true, bytes }`** for any row
+  that no page can hold. The next cursor is computed from the source row, so it moves
   on. No bot authority boundary changes: the same rows, scoped the same way.
 
 - **The cursor hash covers `triggerSubstance`**, the uncut definition without

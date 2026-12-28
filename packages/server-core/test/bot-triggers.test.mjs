@@ -3990,6 +3990,10 @@ test('cut condition, headers and gate are read in full by part', async (t) => {
 		call('triggers_get', { triggerId: trigger.id, part: 'name' }),
 		/part must be one of/,
 	);
+	await assert.rejects(
+		call('triggers_get', { triggerId: trigger.id, part: null }),
+		/part must be one of/,
+	);
 	const first = await call('triggers_get', {
 		triggerId: trigger.id,
 		part: 'condition',
@@ -4128,4 +4132,29 @@ test('a health error cut in the summary is read in full by the status part', asy
 	assert.ok(trigger.health.errorBytes > 1024);
 	const status = JSON.parse(await readPart(call, id, 'status'));
 	assert.ok(status.health.error.endsWith('last line'));
+});
+
+// @covers bot-message-log: Scoped trigger management
+test('summaries cut on character boundaries and bound a run firing', async (t) => {
+	const r = await setup(t);
+	const call = await runtimeCalls(r);
+	const name = '\u0001'.repeat(256);
+	const command = largeDraft('', 16);
+	command.condition.command = `x${'😀'.repeat(2000)}`;
+	const cut = within(
+		await call('triggers_create', { draft: { ...command, name: 'Emoji' } }),
+	).trigger.condition;
+	assert.equal(cut.command, `x${'😀'.repeat(255)}`);
+	assert.equal(cut.commandBytes, 8001);
+	const { trigger } = await call('triggers_create', {
+		draft: draft(undefined, { name, enabled: false }),
+	});
+	const run = within(
+		await call('triggers_run', {
+			triggerId: trigger.id,
+			revision: trigger.revision,
+		}),
+	);
+	assert.equal(run.firing.triggerName, name);
+	assert.equal(run.firing.id.length, 24);
 });

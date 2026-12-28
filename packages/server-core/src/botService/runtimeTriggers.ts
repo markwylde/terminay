@@ -314,8 +314,14 @@ function parseDraft(value: unknown): BotTriggerDraft {
 /** A summary this size leaves room for a list page or a detail slice. */
 const SUMMARY_BYTES = 4096;
 const FIRING_BYTES = 2048;
-/** Tried in turn. The last is longer than any ID or keyword, so none is cut. */
-const TEXT_LIMITS = [1024, 256, 64, 32];
+/** Tried in turn, until the value fits. */
+const TEXT_LIMITS = [1024, 256, 64, 16];
+/** Names, IDs and keywords: all short, and no use in part. */
+const WHOLE = new Set(
+	'name triggerName id botId triggerId sessionId generation threadId kind state cause recovery onNeedsHuman initial notice origin outcome'.split(
+		' ',
+	),
+);
 function cutText(value: unknown, limit: number): unknown {
 	if (!value || typeof value !== 'object') return value;
 	return Object.fromEntries(
@@ -325,7 +331,7 @@ function cutText(value: unknown, limit: number): unknown {
 				const size = Buffer.byteLength(JSON.stringify(field));
 				return size > limit ? [['headersBytes', size]] : [[key, field]];
 			}
-			if (typeof field !== 'string' || key === 'name' || key === 'triggerName')
+			if (typeof field !== 'string' || WHOLE.has(key))
 				return [[key, cutText(field, limit)]];
 			const size = Buffer.byteLength(field);
 			return size > limit
@@ -479,7 +485,7 @@ export async function callTriggerTool(
 	};
 	if (name === 'triggers_get') {
 		const trigger = get();
-		const part = a.part ?? 'prompt';
+		const part = a.part === undefined ? 'prompt' : a.part;
 		if (typeof part !== 'string' || !Object.hasOwn(PARTS, part))
 			throw new BotError(
 				'validation',
