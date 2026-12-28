@@ -10,7 +10,9 @@
 
 ## Decisions
 
-- An old item is kept when a failed outcome has its source id and either its reference's origin or no origin (absent or empty). The alternative, removing duplicates by item identity, would still keep items closed on the working account.
+- An old item is kept when a failed outcome has its source id and either its reference's origin or no origin (absent or empty). Removing duplicates by item identity alone would still keep items closed on the working account.
+- An item the answer already holds is not kept as well: an account can answer part of a page and then fail.
+- A list that keeps items does not report that no account is set up, which the server does when the only source cannot list its accounts.
 
 No security or architectural boundary is crossed: this is renderer-side display state.
 

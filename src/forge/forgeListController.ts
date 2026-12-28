@@ -7,7 +7,7 @@
  * a timer. An answer to a request that a newer one replaced is dropped.
  */
 
-import type { ForgeListItemView, ForgeSourceOutcomeView } from './forgeModel.ts';
+import { type ForgeListItemView, type ForgeSourceOutcomeView, itemKey } from './forgeModel.ts';
 
 /** A list's answer is refreshed on focus once it is this old. */
 export const FORGE_FOCUS_REFRESH_MS = 60_000;
@@ -170,21 +170,25 @@ export class ForgeListController<Request extends ForgeListRequestShape> {
 				// A source answers once per account (origin); a failure naming none
 				// is the whole source's.
 				const failed = result.sources.filter((source) => source.state === 'failed');
+				// An account can answer part of a page and then fail.
+				const answered = new Set(result.items.map(({ item }) => itemKey(item.reference)));
 				const kept = replacing
 					? []
-					: this.state.items.filter(({ sourceId, item }) =>
-							failed.some(
-								(source) =>
-									source.sourceId === sourceId &&
-									(!source.origin || source.origin === item.reference.origin),
-							),
+					: this.state.items.filter(
+							({ sourceId, item }) =>
+								!answered.has(itemKey(item.reference)) &&
+								failed.some(
+									(source) =>
+										source.sourceId === sourceId &&
+										(!source.origin || source.origin === item.reference.origin),
+								),
 						);
 				const keptFrom = this.state.staleSince ?? this.state.fetchedAt;
 				this.publish({
 					items: kept.length === 0 ? result.items : [...result.items, ...kept],
 					sources: result.sources,
 					...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
-					noAccounts: result.noAccounts === true,
+					noAccounts: result.noAccounts === true && kept.length === 0,
 					loading: false,
 					loadingMore: false,
 					fetchedAt: this.now(),
