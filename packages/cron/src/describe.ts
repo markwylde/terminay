@@ -1,8 +1,10 @@
 import {
+	coversEveryDay,
 	type CronField,
 	type CronFieldItem,
 	type CronSchedule,
 	parseCron,
+	requiresBothDayFields,
 } from './parse.js';
 
 const MONTHS = [
@@ -152,6 +154,7 @@ function timeWords(schedule: CronSchedule): {
 }
 
 function dayWords(schedule: CronSchedule): string {
+	if (coversEveryDay(schedule)) return '';
 	const { dayOfMonth, dayOfWeek } = schedule;
 	const domRestricted = !dayOfMonth.all;
 	const dowRestricted = !dayOfWeek.all;
@@ -164,13 +167,11 @@ function dayWords(schedule: CronSchedule): string {
 				} ${fieldWords(dayOfMonth, String)} of the month`;
 	const dowText = `on ${weekdayWords(dayOfWeek)}`;
 	if (domRestricted && dowRestricted) {
-		if (dayOfMonth.star || dayOfWeek.star)
+		if (requiresBothDayFields(schedule))
 			return `${domText} when it falls ${dowText}`;
 		return `${domText} or ${dowText}`;
 	}
-	if (domRestricted) return domText;
-	if (dowRestricted) return dowText;
-	return '';
+	return domRestricted ? domText : dowText;
 }
 
 function capitalise(text: string): string {

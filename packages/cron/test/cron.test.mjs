@@ -386,6 +386,100 @@ test('describes schedules in plain words', () => {
 	assert.throws(() => describeCron('61 * * * *'), CronParseError);
 });
 
+for (const expression of ['0 9 1-31 * 1-5', '0 9 1 * 0-6']) {
+	// @covers automations: Schedule trigger
+	// @covers automations: Schedule presets preserve run days
+	test(`full day range preserves weekend runs on a time edit: ${expression}`, () => {
+		const from = new Date('2026-12-25T08:00:00Z');
+		const preview = (cron) => iso(nextOccurrences(cron, from, 5, 'UTC'));
+		const at = (hour) =>
+			[25, 26, 27, 28, 29].map((day) => `2026-12-${day}T${hour}:00:00.000Z`);
+		assert.deepEqual(preview(expression), at('09'));
+
+		const preset = cronToPreset(expression);
+		assert.deepEqual(
+			{
+				description: describeCron(expression),
+				preset,
+				edited: preset && preview(presetToCron({ ...preset, hour: 10 })),
+			},
+			{
+				description: 'Every day at 09:00',
+				preset: { kind: 'daily', hour: 9, minute: 0 },
+				edited: at('10'),
+			},
+		);
+	});
+}
+
+// @covers automations: Schedule presets preserve run days
+test('explicit day coverage preserves the time pattern and selected months', () => {
+	for (const [expression, equivalent] of [
+		['0 9 1 * sun-sat', '0 9 * * *'],
+		['0 9 1 * 1-7', '0 9 * * *'],
+		['0 9 1 * 0,1,2,3,4,5,6', '0 9 * * *'],
+		['0 9 1-31 * mon', '0 9 * * *'],
+		['* * 1-31 * 1-5', '* * * * *'],
+		['*/15 * 1 * 0-6', '*/15 * * * *'],
+		['0 * 1-31 * 1-5', '0 * * * *'],
+		['0 9,17 1-31 * 1-5', '0 9,17 * * *'],
+		['0 9 1-31 jan 1-5', '0 9 * jan *'],
+	]) {
+		const schedule = parseCron(expression);
+		assert.equal(describeCron(schedule), describeCron(equivalent), expression);
+		assert.deepEqual(
+			cronToPreset(schedule),
+			cronToPreset(equivalent),
+			expression,
+		);
+	}
+	// A step spanning the entire hour only matches minute zero.
+	assert.equal(presetToCron(cronToPreset('*/60 * 1-31 * 1-5')), '0 * * * *');
+});
+
+// @covers automations: Schedule presets preserve run days
+test('a leading star in either day field requires both fields to match', () => {
+	const weekdays = '0 9 */1 * 1-5';
+	assert.equal(describeCron(weekdays), 'Every weekday at 09:00');
+	assert.equal(cronToPreset(weekdays).kind, 'weekdays');
+	const friday = new Date('2026-12-25T08:00:00Z');
+	assert.deepEqual(iso(nextOccurrences(weekdays, friday, 2, 'UTC')), [
+		'2026-12-25T09:00:00.000Z',
+		'2026-12-28T09:00:00.000Z',
+	]);
+	assert.equal(describeCron('0 9 1 * */1'), 'At 09:00 on day 1 of the month');
+	assert.equal(cronToPreset('0 9 1 * */1'), null);
+	for (const [expression, equivalent] of [
+		['0 9 1-31 * */2', '0 9 * * 0,2,4,6'],
+		['0 9 1-31 * */7', '0 9 * * sun'],
+		['0 9 */2 * 0-6', '0 9 */2 * *'],
+	]) {
+		assert.equal(describeCron(expression), describeCron(equivalent), expression);
+		assert.deepEqual(
+			cronToPreset(expression),
+			cronToPreset(equivalent),
+			expression,
+		);
+	}
+});
+
+// @covers automations: Schedule presets preserve run days
+test('partial day fields stay custom even when the weekdays match a preset', () => {
+	for (const expression of [
+		'0 9 1 * 1-5',
+		'0 9 13 * 5',
+		'0 9 */2 * 1-5',
+		'0 9 */2 * 1',
+	]) {
+		assert.equal(cronToPreset(expression), null, expression);
+	}
+	assert.equal(
+		describeCron('0 9 1 * 1-5'),
+		'At 09:00 on day 1 of the month or on weekdays',
+	);
+	assert.match(describeCron('0 9 */2 * 1'), /when it falls on Monday/);
+});
+
 test('preset builders produce expressions that round-trip', () => {
 	const cases = [
 		[everyMinute(), '* * * * *', { kind: 'everyMinute' }],
