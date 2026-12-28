@@ -391,3 +391,25 @@ test('a server that never answers is still listed within the account limit (#146
 		clearTimeout(alive);
 	}
 });
+
+// @covers forge-sources: Forge accounts
+test('one server that never answers does not hold back the other, and a known login survives an outage (#1469)', { timeout: 5_000 }, async () => {
+	const answering = graphqlFetch(() => viewerAnswer).fetch;
+	let down = false;
+	const fetch = (url, init) =>
+		url.startsWith('https://api.github.com') && !down
+			? answering(url, init)
+			: new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+	const { store } = cli({ env: { GH_TOKEN: 'env', GH_ENTERPRISE_TOKEN: 'ghe', GH_HOST: 'ghe.internal' } });
+	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials(), accountTimeoutMs: 20 });
+	const alive = setTimeout(() => {}, 4_000);
+	const listed = async () => (await source.accounts(signal)).map((account) => [account.origin, account.login]).sort();
+	try {
+		const expected = [['https://ghe.internal', 'unknown'], [GH, 'me']];
+		assert.deepEqual(await listed(), expected);
+		down = true;
+		assert.deepEqual(await listed(), expected);
+	} finally {
+		clearTimeout(alive);
+	}
+});

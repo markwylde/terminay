@@ -229,6 +229,45 @@ test('empty lists say why: no accounts, no matches, or a failed source', () => {
 });
 
 // @covers pull-requests-and-issues: Empty, signed-out, and failure states
+test('a phone list with nothing loaded says which forge could not be reached (#1469)', () => {
+	const failed = viewHtml(
+		h(views.ForgeCompactPage, {
+			...listProps({ sources: [{ sourceId: 'com.terminay.gitea/forge', origin: ORIGIN, state: 'failed', error: 'timeout' }] }),
+			counts: new Map(),
+			repository: undefined,
+			onRepository() {},
+			accountOptions: [],
+			account: null,
+			onAccountChange() {},
+			notes: null,
+		}),
+	);
+	assert.match(failed, /Could not load pull requests/u);
+	assert.match(failed, /Gitea \(https:\/\/git\.example\.net\) could not be reached: timeout/u);
+	assert.match(failed, />Retry</u);
+	assert.doesNotMatch(failed, /No pull requests here/u);
+});
+
+// @covers pull-requests-and-issues: Empty, signed-out, and failure states
+test('a phone list with items still names a forge that could not be reached (#1469)', () => {
+	const partial = viewHtml(
+		h(views.ForgeCompactPage, {
+			...listProps({ items: [entry(1)], sources: [{ sourceId: 'com.terminay.gitea/forge', origin: 'https://git.other.org', state: 'failed', error: 'timeout' }] }),
+			counts: new Map(),
+			repository: undefined,
+			onRepository() {},
+			accountOptions: [],
+			account: null,
+			onAccountChange() {},
+			notes: null,
+		}),
+	);
+	assert.match(partial, /data-forge-failure="true"/u);
+	assert.match(partial, /Gitea \(https:\/\/git\.other\.org\) could not be reached: timeout/u);
+	assert.match(partial, /Pull request 1/u);
+});
+
+// @covers pull-requests-and-issues: Empty, signed-out, and failure states
 test('a partial failure still shows the items from the others', () => {
 	const markup = viewHtml(
 		h(views.ForgeListPane, listProps({

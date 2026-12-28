@@ -62,8 +62,8 @@ could not be listed.
 #### Scenario: Login never learned
 
 - **WHEN** an origin has not yet answered who its credential belongs to
-- **THEN** its account is listed with the login the CLI configuration records,
-  or `unknown`, and no owners
+- **THEN** its account is listed with the login `tea` records for a Gitea
+  origin, or otherwise `unknown`, and no owners
 
 #### Scenario: Account list fails
 

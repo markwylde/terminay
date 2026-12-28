@@ -520,3 +520,26 @@ test('a server that never answers does not hold back the other accounts (#1469)'
 		clearTimeout(alive);
 	}
 });
+
+// @covers forge-sources: Forge accounts
+test('a rejected login is not carried over to the next credential of an unreachable origin (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: old\n    user: tea-user\n`;
+	let answer = { login: 'alice' };
+	const { fetch } = fakeFetch([['/user', () => answer], ['/user/orgs?limit=50', []], [/^\/repos\/issues\/search/u, { status: 401 }]]);
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials({ [A]: 'new' }) });
+	await source.accounts(signal);
+	await assert.rejects(source.query({ kind: 'issue', scope: 'assigned', state: 'open', origin: A, pageSize: 10 }, signal), /refused/);
+	answer = { status: 500 };
+	assert.deepEqual(
+		(await source.accounts(signal)).map((account) => [account.login, account.credentialSource, account.owners]),
+		[['unknown', 'sign-in', []]],
+	);
+});
+
+// @covers forge-sources: Forge accounts
+test('a tea user name the host would refuse does not cost the account list (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: ta\n    user: Ada Lovelace\n`;
+	const { fetch } = fakeFetch([['/user', { status: 500 }]]);
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials() });
+	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['unknown']);
+});

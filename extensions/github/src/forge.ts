@@ -267,11 +267,12 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 		knownOrigins,
 
 		async accounts(signal) {
+			// One deadline for the whole list, running `gh` for a token included.
+			const bounded = AbortSignal.any([signal, AbortSignal.timeout(options.accountTimeoutMs ?? ACCOUNT_TIMEOUT_MS)]);
 			const origins = new Set([...(await options.cli.origins()), ...knownOrigins]);
 			const account = async (origin: string): Promise<ForgeAccount | undefined> => {
 				const value = await credential(origin);
 				if (value === undefined) return undefined;
-				const bounded = AbortSignal.any([signal, AbortSignal.timeout(options.accountTimeoutMs ?? ACCOUNT_TIMEOUT_MS)]);
 				try {
 					const found = await viewer(origin, value.token, bounded);
 					return { origin, login: found.login, credentialSource: value.source, state: 'ready', owners: found.owners };
