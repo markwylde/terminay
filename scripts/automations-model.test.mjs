@@ -156,6 +156,21 @@ test('the schedule preview describes and lists five runs, or names the invalid f
 	assert.equal(previewSchedule('   ', now, 'UTC').ok, false);
 });
 
+// @covers automations: Schedule presets preserve run days
+test('editing the preset time preserves every preview date including the weekend', () => {
+	const now = Date.UTC(2026, 11, 25, 8);
+	for (const cron of ['0 9 1-31 * 1-5', '0 9 1 * 0-6']) {
+		const preset = presetForCron(cron);
+		assert.equal(preset.kind, 'daily');
+		const edited = cronForPresetKind(preset.kind, { ...preset, hour: 10 });
+		assert.deepEqual(previewSchedule(edited, now, 'UTC'), {
+			ok: true,
+			description: 'Every day at 10:00',
+			next: [25, 26, 27, 28, 29].map((day) => Date.UTC(2026, 11, day, 10)),
+		});
+	}
+});
+
 test('presets round-trip through their expressions', () => {
 	assert.equal(presetForCron('0 * * * *').kind, 'hourly');
 	assert.equal(presetForCron('30 9 * * 1-5').kind, 'weekdays');

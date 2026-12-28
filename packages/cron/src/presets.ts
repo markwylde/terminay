@@ -1,4 +1,4 @@
-import { type CronSchedule, parseCron } from './parse.js';
+import { coversEveryDay, type CronSchedule, parseCron } from './parse.js';
 
 /** Day of week, Sunday 0 through Saturday 6. */
 export type CronWeekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -92,17 +92,20 @@ export function cronToPreset(
 	const schedule =
 		typeof expression === 'string' ? parseCron(expression) : expression;
 	const { minute, hour, dayOfMonth, month, dayOfWeek } = schedule;
-	if (!dayOfMonth.all || !month.all) return null;
+	if (!month.all) return null;
+	const everyDay = coversEveryDay(schedule);
+	if (!everyDay && !dayOfMonth.all) return null;
 	const singleMinute = minute.values.length === 1 ? minute.values[0] : null;
 	const singleHour = hour.values.length === 1 ? hour.values[0] : null;
-	if (dayOfWeek.all) {
+	if (everyDay) {
 		if (minute.all && hour.all) return { kind: 'everyMinute' };
+		// A */60 step has a single minute and exceeds the every-N preset's range.
+		if (hour.all && singleMinute !== null && singleMinute !== undefined) {
+			return { kind: 'hourly', minute: singleMinute };
+		}
 		const [item] = minute.items;
 		if (hour.all && minute.items.length === 1 && item?.star && item.step > 1) {
 			return { kind: 'everyNMinutes', minutes: item.step };
-		}
-		if (hour.all && singleMinute !== null && singleMinute !== undefined) {
-			return { kind: 'hourly', minute: singleMinute };
 		}
 	}
 	if (
@@ -113,7 +116,7 @@ export function cronToPreset(
 	) {
 		return null;
 	}
-	if (dayOfWeek.all) {
+	if (everyDay) {
 		return { kind: 'daily', hour: singleHour, minute: singleMinute };
 	}
 	const days = dayOfWeek.values;
